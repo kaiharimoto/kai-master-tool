@@ -83,7 +83,7 @@ impl Shell {
             if row.hold {
                 return self.hold(app, drawn, key, row.action);
             }
-            if !self.echo.admit(row.action, time) {
+            if !self.echo.admit(row.action, time, false) {
                 return Outcome::taken();
             }
             return self.run_at(app, drawn, row.action, time);
@@ -119,7 +119,7 @@ impl Shell {
             let under = DeskContext { overlay_open: false, ..self.context(app) };
             let row = desk_shortcuts::resolve_shortcut(&chord, &under).filter(|row| Some(row.action) == kept);
             if let Some(row) = row {
-                let runs = !matches!(input, Input::Again(..)) && self.echo.admit(row.action, time);
+                let runs = !matches!(input, Input::Again(..)) && self.echo.admit(row.action, time, false);
                 return if runs { self.run_at(app, drawn, row.action, time) } else { Outcome::taken() };
             }
         }
@@ -188,7 +188,7 @@ impl Shell {
         if stage::plays(app) && action != DeskAction::Dismiss {
             return Outcome::taken();
         }
-        if !desk_menu_bar::enabled(action, &self.context(app)) || !self.echo.admit(action, time) {
+        if !desk_menu_bar::enabled(action, &self.context(app)) || !self.echo.admit(action, time, true) {
             return Outcome::default();
         }
         self.run_at(app, drawn, action, time)
@@ -373,8 +373,13 @@ impl Shell {
         }
         let others = (0..self.pages.len()).filter(|at| *at != shown);
         for at in std::iter::once(shown).chain(others) {
+            let had = self.pages[at].field(app).is_some();
             let outcome = self.pages[at].run(app, drawn, action);
             if outcome.handled {
+                // One field has the keys: a search asked for by its key takes them from Ai's box.
+                if !had && self.pages[at].field(app).is_some() {
+                    hands::lets_go(app);
+                }
                 return outcome;
             }
         }

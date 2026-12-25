@@ -60,6 +60,16 @@ pub struct BookWrite {
     pub after: Option<String>,
 }
 
+/// Where a conversation's crew is kept.
+fn folder(conversation: &str) -> String {
+    format!("{FOLDER}/{}", safe_id(conversation))
+}
+
+/// `CrewReview.deleted(conversation)`: what says that the conversation was deleted, beside the writes of it that wait.
+fn mark(conversation: &str) -> String {
+    format!("{}/deleted.json", folder(conversation))
+}
+
 /// The reviews, for every thread that asks.
 pub struct Reviews {
     files: Arc<dyn Files>,
@@ -102,9 +112,75 @@ impl Reviews {
     /// The writes of `of` written down as `text`.
     fn put(&self, of: &str, text: &str) -> Result<(), String> {
         self.held.lock().unwrap_or_else(PoisonError::into_inner).remove(&safe_id(of));
-        self.files.write(&core::path(of), Some(text))?;
+        let mark = mark(of);
+        // A deleted conversation's stays for as long as one write of it waits ([`Reviews::gone`]), and goes with the last.
+        if self.outside.is_ended(of) || (self.files.size(&mark).is_some() && !self.outside.is_kept(of)) {
+            match core::left(Some(text)).map_err(|why| why.what)? {
+                None => self.files.remove_folder(&folder(of)),
+                Some(left) => {
+                    self.files.write(&mark, Some("{}"))?;
+                    self.files.write(&core::path(of), Some(&left))?;
+                }
+            }
+        } else {
+            self.files.write(&core::path(of), Some(text))?;
+        }
         self.revision.fetch_add(1, Ordering::AcqRel);
         Ok(())
+    }
+
+    /// Whether `conversation` is kept nowhere any more, by the person's Delete here or on another device.
+    fn deleted(&self, conversation: &str) -> bool {
+        !self.outside.is_here(conversation) && !self.outside.is_kept(conversation)
+    }
+
+    /// `gone(conversation)`, and what `AiFiles.deleteSession` does of its crew: it was deleted here, and all of its crew's goes
+    /// with it but the writes that wait for the person's Keep: what they put in Ai's knowledge stands there still. What its
+    /// tasks read from outside is remembered while the app runs.
+    ///
+    /// # Errors
+    ///
+    /// What waits could not be written down: its record stays whole.
+    pub fn gone(&self, conversation: &str) -> Result<(), String> {
+        let _turn = self.turn();
+        self.outside.ends(conversation);
+        self.held.lock().unwrap_or_else(PoisonError::into_inner).remove(&safe_id(conversation));
+        let (folder, path) = (folder(conversation), core::path(conversation));
+        let was = kept(&*self.files, &path);
+        if let Ok(was) = &was
+            && let Ok(None) = core::left(was.as_deref())
+        {
+            self.files.remove_folder(&folder);
+            self.revision.fetch_add(1, Ordering::AcqRel);
+            return Ok(());
+        }
+        self.files.write(&mark(conversation), Some("{}"))?;
+        let mark = mark(conversation);
+        for of in self
+            .files
+            .list(&folder)
+            .iter()
+            .map(|name| format!("{folder}/{name}"))
+            .filter(|of| *of != path && *of != mark)
+        {
+            if self.files.is_folder(&of) { self.files.remove_folder(&of) } else { self.files.write(&of, None)? }
+        }
+        if let Ok(was) = was
+            && let Ok(Some(left)) = core::left(was.as_deref())
+            && was.as_deref() != Some(&*left)
+        {
+            self.files.write(&path, Some(&left))?;
+        }
+        self.revision.fetch_add(1, Ordering::AcqRel);
+        Ok(())
+    }
+
+    /// `leftBehind()`: the deleted conversations of which a write still waits for the person, who finds them behind the panel's
+    /// More, and what waits of each.
+    #[must_use]
+    pub fn left_behind(&self) -> Vec<(String, Vec<CrewWrite>)> {
+        let all = self.waiting_writes().into_iter().filter_map(|(of, waiting)| Some((of, waiting?)));
+        all.filter(|(of, waiting)| !waiting.is_empty() && self.deleted(of)).collect()
     }
 
     /// What each task read from outside the app.

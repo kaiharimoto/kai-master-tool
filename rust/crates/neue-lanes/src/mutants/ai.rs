@@ -577,6 +577,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-session",
         file: CHAT,
+        from: "        answered(self.shortened())\n",
+        to: "        self.shortened()\n",
+        what: "a call the app closed under sent with no answer, which a provider refuses for good",
+    },
+    Mutant {
+        lane: "ai-session",
+        file: CHAT,
+        from: "if joins { turns.next() } else { None }",
+        to: "None.filter(|_: &ChatTurn| joins)",
+        what: "half its calls answered in one turn, and the rest in another",
+    },
+    Mutant {
+        lane: "ai-session",
+        file: CHAT,
         from: "\"by\" never => pub by: String = String::new(),",
         to: "\"by\" => pub by: String = String::new(),",
         what: "a turn's speaker written when empty, which an older build would show as every turn's",
@@ -1169,6 +1183,20 @@ pub const MUTANTS: &[Mutant] = &[
         what: "a call stopped while it ran said to be stopped before it ran",
     },
     // ---- ai-wire -------------------------------------------------------------------------------------------------------
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: ".filter(|e| !matches!(e, Element::Null))",
+        to: "",
+        what: "an error that is null taken for one",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "            Element::Array(all) => all.into_iter().next()?,\n",
+        to: "",
+        what: "a refusal sent in a list shown as it was written",
+    },
     Mutant {
         lane: "ai-wire",
         file: OPENAI,

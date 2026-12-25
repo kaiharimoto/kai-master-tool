@@ -3,7 +3,7 @@
 //!
 //! Parity lane: `take-media`.
 
-use crate::present::{Thrown, low_int};
+use crate::present::low_int;
 
 /// `HEADER`: how many bytes it takes.
 pub const HEADER: usize = 44;
@@ -61,46 +61,41 @@ impl Info {
 
 /// `read(head, fileLength)`: the header of a 16-bit WAV by its first bytes and the file's length; none when it is not
 /// one. A length of nothing, or past the file's end, is read as to the file's end.
-///
-/// # Errors
-///
-/// A chunk so long that Kotlin's place in the file passes an `Int` and turns negative.
-pub fn read(head: &[u8], file_length: i64) -> Result<Option<Info>, Thrown> {
+#[must_use]
+pub fn read(head: &[u8], file_length: i64) -> Option<Info> {
     if head.len() < HEADER {
-        return Ok(None);
+        return None;
     }
     let bytes = |at: usize, n: usize| &head[at..at + n];
     let long = |at: usize| bytes(at, 4).iter().rev().fold(0_i64, |v, b| (v << 8) | i64::from(*b));
     let short = |at: usize| i32::from(head[at]) | (i32::from(head[at + 1]) << 8);
     if bytes(0, 4) != b"RIFF" || bytes(8, 4) != b"WAVE" {
-        return Ok(None);
+        return None;
     }
     // The chunks walked: "fmt ", then "data", anything between skipped.
-    let end = crate::present::size(head.len());
     let (mut rate, mut channels, mut bits) = (0, 0, 0);
-    let mut place = 12_i32;
-    while place.wrapping_add(8) <= end {
-        let at = usize::try_from(place).map_err(|_| Thrown::IndexOutOfBounds)?;
+    let mut at = 12;
+    while at + 8 <= head.len() {
         let size = long(at + 4);
-        if bytes(at, 4) == b"fmt " && place.wrapping_add(24) <= end {
+        if bytes(at, 4) == b"fmt " && at + 24 <= head.len() {
             if short(at + 8) != 1 {
-                return Ok(None);
+                return None;
             }
             channels = short(at + 10);
             rate = low_int(long(at + 12));
             bits = short(at + 22);
         } else if bytes(at, 4) == b"data" {
             if bits != 16 || channels <= 0 || rate <= 0 {
-                return Ok(None);
+                return None;
             }
-            let data_start = place + 8;
+            let data_start = crate::present::size(at + 8);
             let left = (file_length - i64::from(data_start)).max(0);
             let sound = if size <= 0 || size > left { left } else { size };
             let data_bytes = sound - sound % (2 * i64::from(channels));
-            return Ok(Some(Info { rate, channels, data_start, data_bytes }));
+            return Some(Info { rate, channels, data_start, data_bytes });
         }
-        let size = low_int(size);
-        place = place.wrapping_add(8).wrapping_add(size.max(0)).wrapping_add(size & 1);
+        // Past what a head holds, a place too far for a machine's word among them, it is over (B55).
+        at = usize::try_from(size + (size & 1)).ok()?.checked_add(at + 8)?;
     }
-    Ok(None)
+    None
 }

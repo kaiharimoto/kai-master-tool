@@ -50,7 +50,10 @@ object Background {
         last.value = Failure(where, words(e), clock())
     }
 
-    /** What [e] says, in one line: its kind and message, and its cause's when it has one, less what [KeyScrub] leaves out. */
+    /**
+     * What [e] says, in one line: its kind and message, and its cause's when it has one, less what [KeyScrub] leaves out: for the
+     * person's own screen, never for a file, since a message can quote what was typed (B626).
+     */
     fun words(e: Throwable): String {
         val own = "${e::class.simpleName ?: "Error"}${e.message?.let { ": $it" }.orEmpty()}"
         val cause = e.cause?.takeIf { it !== e }?.let { c -> " (${c::class.simpleName}${c.message?.let { ": $it" }.orEmpty()})" }.orEmpty()

@@ -12,8 +12,10 @@ use neue_core::model::deck::Deck;
 use neue_profile::DataRoot;
 use rusqlite::Connection;
 
+use crate::adopt::Stops;
 use crate::check::DATABASE;
 use crate::start::{self, Began};
+use crate::watch::Watch;
 use crate::{decks, schema};
 
 /// The child's folder, and the moment it ends at.
@@ -137,9 +139,10 @@ fn tidy(all: &BTreeMap<PathBuf, Vec<u8>>, at: &str) {
 
 /// What Kotlin agreed with its place before the switch, and what was agreed after it, with a library set aside in between.
 const KEPT_AGREED: [(&str, &[u8]); 2] = [("sync/place.txt", b"folder:kept"), ("sync/state.json", b"{\"kept\":1}")];
-const SINCE: [(&str, &[u8]); 5] = [
+const SINCE: [(&str, &[u8]); 6] = [
     ("sync/aside.txt", b"made-up"),
     ("sync/library.txt", b"mark"),
+    ("sync/lists.txt", b"5\n"),
     ("sync/place.txt", b"folder:since"),
     ("sync/state.json", b"{\"since\":1}"),
     ("sync/taken.jsonl", b"{\"device\":\"mark\"}\n"),
@@ -202,6 +205,45 @@ fn a_first_start_ended_at_any_moment_leaves_the_data_and_the_next_keeps_it_whole
                 "{at}"
             );
         });
+    }
+}
+
+/// The window over a copy closed at every file in turn: the folder is as it was to the last byte, with nothing half made in it, and
+/// the next start begins again and does it whole. The same of a way back, which is still asked for.
+#[test]
+fn a_window_closed_over_the_copy_leaves_the_folder_as_it_was() {
+    let closed_everywhere = |folder: &Path, at: &str| {
+        let was = everything(folder);
+        let root = taken(folder);
+        let mut asks = 0;
+        loop {
+            let watch = Watch::closed_after(asks);
+            match start::begin_watched(&root, "2.0.0", &watch) {
+                Err(Stops::Asked) => assert!(everything(folder) == was, "{at}, closed after {asks}: something changed"),
+                Ok(began) => return (asks, began, watch.far()),
+                other => panic!("{at}, closed after {asks}: {other:?}"),
+            }
+            asks += 1;
+        }
+    };
+    for layout in LAYOUTS {
+        let dir = tempfile::tempdir().expect("a folder");
+        let folder = &dir.path().join(layout);
+        home(folder);
+        let (asks, began, far) = closed_everywhere(folder, layout);
+        assert!(matches!(began, Began::Kept(_)) && asks > 6, "{layout}: {asks} times asked");
+        assert_eq!((far.done, far.of, far.back), (3, 3, false), "the library and two files");
+        let root = taken(folder);
+        assert_eq!(start::kept(&root), ["backups/before-1.3.3"]);
+        tidy(&everything(folder), layout);
+
+        root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+        put(folder, "ai/decks/d1.md", b"- written since\n");
+        start::ask_back(&root, "backups/before-1.3.3").expect("asked");
+        let (asks, began, far) = closed_everywhere(folder, layout);
+        assert!(matches!(began, Began::PutBack(_)) && asks > 4 && far.back, "{layout}: {asks} times asked, {began:?}");
+        assert_eq!(data(folder)[Path::new("ai/decks/d1.md")], b"- a made-up note\n");
+        tidy(&everything(folder), layout);
     }
 }
 

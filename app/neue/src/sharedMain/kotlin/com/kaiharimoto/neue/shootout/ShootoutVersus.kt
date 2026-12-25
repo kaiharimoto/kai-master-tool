@@ -91,6 +91,9 @@ class ShootoutVersus(private val s: Shootouts, private val h: NeueHolders) {
 
     private var run: VersusRun? = null
     private var path: String? = null
+
+    /** The comparison's hands as last read or written: what a sync put in the file since is told by it (B681). */
+    private var written: ShootoutLog? = null
     private var sessionId = ""
     private var sessionStart = 0L
     private var shownAt = 0L
@@ -111,7 +114,7 @@ class ShootoutVersus(private val s: Shootouts, private val h: NeueHolders) {
     fun leave() {
         end()
         phase = Phase.SETUP
-        s.view = Shootouts.View.SETUP
+        s.toSetup()
     }
 
     /** The deck or target changed under it: the session ends, the cards stay chosen while the new deck holds them. */
@@ -173,7 +176,7 @@ class ShootoutVersus(private val s: Shootouts, private val h: NeueHolders) {
 
     /** The earlier comparisons of this deck and target, newest first. */
     private fun readEarlier() {
-        val deck = s.deckId ?: h.builder.deckId ?: return
+        val deck = s.readDeck ?: return
         val prefix = (s.opponentId?.let(ShootoutPaths::safe) ?: "alone") + "."
         s.scope.launch {
             earlier = withContext(Dispatchers.IO) {
@@ -199,7 +202,7 @@ class ShootoutVersus(private val s: Shootouts, private val h: NeueHolders) {
     fun begin(showResults: Boolean = false) {
         if (thinking || running) return
         val input = s.input ?: return
-        val deck = s.deckId ?: h.builder.deckId ?: return
+        val deck = s.readDeck ?: return
         val c = card ?: return
         val sub = substitute ?: return
         problem()?.let { h.neue.note = Note(it); return }
@@ -209,7 +212,7 @@ class ShootoutVersus(private val s: Shootouts, private val h: NeueHolders) {
             try {
                 val now = h.deps.now()
                 val file = ShootoutPaths.versus(deck, input.opponent?.id, c, sub)
-                val kept = withContext(Dispatchers.IO) { File(s.dataDir, file).takeIf { it.isFile }?.readText() }?.let(ShootoutCodec::decode)
+                val kept = withContext(Dispatchers.IO) { s.handsIn(File(s.dataDir, file)) }
                 val log = (kept ?: ShootoutLog(deck = deck, opponent = input.opponent?.id, versus = VersusPick(c, sub)))
                     .copy(opponentName = input.opponent?.name, versus = VersusPick(c, sub))
                 val (b, r) = withContext(Dispatchers.Default) {
@@ -218,12 +221,15 @@ class ShootoutVersus(private val s: Shootouts, private val h: NeueHolders) {
                 }
                 bench = b
                 path = file
+                written = log
                 if (showResults) {
                     results = withContext(Dispatchers.Default) { r.results() }
                     phase = Phase.RESULTS
                     return@launch
                 }
                 run = r
+                // Carried where its deck cannot deal it any more: the picker says what is dealt.
+                pinned = r.pinned
                 sessionId = "v" + now.toString(36)
                 sessionStart = now
                 sessionAnswers = 0
@@ -263,7 +269,7 @@ class ShootoutVersus(private val s: Shootouts, private val h: NeueHolders) {
             try {
                 s.fitting.withLock { withContext(Dispatchers.Default) { r.answer(d, answer, id, now, ms, sessionId, draws) } }
                 given++
-                path?.let { s.write(it, r.log) }
+                path?.let { keep(r, it) }
                 if (run !== r) return@launch
                 val (next, p) = s.fitting.withLock { withContext(Dispatchers.Default) { r.next() to r.progress() } }
                 if (run !== r) return@launch
@@ -278,6 +284,14 @@ class ShootoutVersus(private val s: Shootouts, private val h: NeueHolders) {
                 thinking = false
             }
         }
+    }
+
+    /** [r]'s hands written to [file], and what a sync had put there since taken in by it. */
+    private suspend fun keep(r: VersusRun, file: String) {
+        val ours = r.log
+        val all = s.write(file, ours, written)
+        written = all
+        if (all.trials != ours.trials) s.fitting.withLock { withContext(Dispatchers.Default) { r.rewrite { it.joined(ours, all) } } }
     }
 
     /** The session stopped and its results shown; every answer is already kept. */
@@ -303,6 +317,7 @@ class ShootoutVersus(private val s: Shootouts, private val h: NeueHolders) {
         end()
         phase = Phase.SETUP
         readEarlier()
+        s.followAgain()
     }
 
     private fun end() {

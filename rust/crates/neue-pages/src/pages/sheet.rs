@@ -157,7 +157,7 @@ impl<'a, H: Held> Sheet<'a, H> {
     /// The keys of `actions` in one, where there are keys (`KeyCap`).
     pub fn cap(&self, actions: &[DeskAction]) -> Option<Node> {
         let keys: Vec<String> = actions.iter().filter_map(|action| chord(*action)).collect();
-        (!self.phone && !self.kit.touch && !keys.is_empty()).then(|| self.kit.keys(&keys.join(" ")))
+        (!self.phone && self.kit.has_keys() && !keys.is_empty()).then(|| self.kit.keys(&keys.join(" ")))
     }
 
     /// `Amount`: a value stepped by its two signs, each called `name` and its sign; the signs off at the ends.

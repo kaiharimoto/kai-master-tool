@@ -13,7 +13,7 @@ use neue_core::ai::chat::{AiSession, ToolResult, ToolUse};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
-use neue_core::ai::crew::run_profile::RunProfile;
+use neue_core::ai::crew::run_profile::{PARTS_MAX, RunProfile};
 use neue_core::json::{self, Element, Object, parse};
 use neue_core::kotlinx::{self, Config, Typed};
 use neue_core::model::card::{Card, CardId, Format};
@@ -255,6 +255,7 @@ impl Under {
                     h.say(app, id, Said::Confirmed(said));
                 }
             });
+            std::thread::sleep(std::time::Duration::from_millis(1));
         }
         panic!("{name} never came back")
     }
@@ -969,6 +970,45 @@ fn the_editor_shows_what_ai_is_at() {
     done(&mut u, "world_new", r#"{"title":"Next"}"#);
     done(&mut u, "world_new", &format!(r#"{{"world_id":"{first}"}}"#));
     assert_eq!(u.panel("world_read", r#"{"path":"lab/c.js"}"#).content, "    1  mine");
+}
+
+/// B660: proofs and predictions that are there, and read, and say nothing this version knows (a damaged file, or a newer
+/// version's) are not none: nothing is written over them.
+#[test]
+fn proofs_and_predictions_that_say_nothing_are_never_written_over() {
+    let mut u = real(Double::default()).free();
+    let root = u.w.hands.app.folder.as_ref().expect("a folder").file_path("ai").expect("Ai's");
+    let refused = |path: &str| {
+        format!(
+            "{path} is there but this version of Neue cannot read what it says, so nothing was written and it is as it was. A newer version may have written it: update Neue. If it is damaged, put it back from a backup."
+        )
+    };
+    std::fs::create_dir_all(root.join("evidence")).expect("a folder");
+    let library = u.w.hands.app.library.as_ref().expect("a library");
+    neue_store::decks::save(library, "deck-1", "One", &Deck::default(), None, "", 1).expect("saved");
+    u.w.hands.app.builder.deck_id = Some("deck-1".into());
+    let (guide, ledger, chances) = (root.join("guides/deck-1.md"), "evidence/deck-1.json", "predictions.json");
+    let add = r#"{"scope":"guide","action":"add","text":"Open with the warden."}"#;
+    for torn in [r#"[{"entry":"It opens 40% of"#, r#"{"version":9,"proofs":[]}"#] {
+        std::fs::write(root.join(ledger), torn).expect("torn");
+        let said = u.panel("memory", add);
+        assert_eq!((said.is_error, said.content), (true, refused(ledger)));
+        assert_eq!(std::fs::read_to_string(root.join(ledger)).expect("there"), torn);
+        assert!(!guide.exists(), "neither half was written");
+    }
+    std::fs::write(root.join(ledger), "[]").expect("none");
+    assert!(!u.panel("memory", add).is_error && guide.exists());
+
+    u.w.hands.app.with(neue_pages::prep::Prep::new_event);
+    let ask = r#"{"about":"round","round":1,"chance":0.6}"#;
+    let torn = r#"{"version":1,"predictions":[{"id":"p1","chance":0."#;
+    std::fs::write(root.join(chances), torn).expect("torn");
+    let said = u.panel("predict", ask);
+    assert_eq!((said.is_error, said.content), (true, format!("predict failed: {}", refused(chances))));
+    assert_eq!(std::fs::read_to_string(root.join(chances)).expect("there"), torn);
+    std::fs::remove_file(root.join(chances)).expect("gone");
+    let said = u.panel("predict", ask);
+    assert!(!said.is_error, "{}", said.content);
 }
 
 /// `UnreadFileTest`: a file of Ai's that is there and could not be read is not an absent one. What would have been made of
@@ -1811,4 +1851,14 @@ fn a_rubric_that_cannot_be_read_is_not_written_over() {
         assert!(said.is_error && said.content.contains("could not be read"), "{}", said.content);
     }
     assert!(rubric.is_dir());
+}
+
+/// A crew may be given forty parts, and a plan that kept twenty items could never have marked them all.
+#[test]
+fn a_plan_keeps_every_part_a_crew_may_have_and_its_own_items() {
+    let mut w = Window::desk(PageId::Builder);
+    let items = |n: usize| (0..n).map(|i| format!("\"[x] Part {i}\"")).collect::<Vec<_>>().join(",");
+    let mut asked = |n: usize| common::mapper::asked(&mut w, "todo_write", &format!(r#"{{"items":[{}]}}"#, items(n))).1;
+    assert_eq!(asked(PARTS_MAX + 20), "Plan shown: 60 of 60 done.");
+    assert_eq!(asked(90), "Plan shown: 60 of 60 done.");
 }

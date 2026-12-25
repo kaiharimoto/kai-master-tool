@@ -204,10 +204,30 @@ pub fn whole(passcode: i32) -> i32 {
 
 /// A picture's file, PNG or JPEG, decoded to pixels: on any thread, so a window decodes off its own.
 pub fn decode(passcode: i32, encoded: &[u8]) -> Result<Image, String> {
-    let image = Image::from_encoded(Data::new_copy(encoded))
-        .ok_or_else(|| format!("the picture of {passcode} does not decode"))?;
-    // Decoded now, once, rather than at every draw of a lazy picture.
-    image.make_raster_image(None, None).ok_or_else(|| format!("the picture of {passcode} has no pixels"))
+    pixels(encoded).ok_or_else(|| format!("the picture of {passcode} does not decode"))
+}
+
+/// The most pixels a file of `bytes` may say it holds: as many as a talk's picture may, whatever the file's size, and of a
+/// large file, more, for a camera's photograph is large on disk too.
+fn most_pixels(bytes: usize) -> i64 {
+    /// The most a picture in a talk may have.
+    const ANY: i64 = 24_000_000;
+    /// The most of any picture: twice a large camera's.
+    const MOST: i64 = 200_000_000;
+    /// What a pixel of a photograph or of a large screenshot takes at the least: a part of a byte.
+    const A_BYTE: i64 = 64;
+    i64::try_from(bytes).unwrap_or(MOST).saturating_mul(A_BYTE).clamp(ANY, MOST)
+}
+
+/// A picture's file as pixels, now and once, rather than at every draw of a lazy picture. None for what is no picture, and
+/// for one that says it is far larger than its file could be: its size is read off its first bytes, before any pixel.
+pub fn pixels(encoded: &[u8]) -> Option<Image> {
+    let image = Image::from_encoded(Data::new_copy(encoded))?;
+    let size = i64::from(image.width()) * i64::from(image.height());
+    if size > most_pixels(encoded.len()) {
+        return None;
+    }
+    image.make_raster_image(None, None)
 }
 
 /// `picture` drawn whole in the middle of its box, as large as it fits (`ContentScale.Fit`).
@@ -936,8 +956,12 @@ impl Foiled {
             self.ground.into_iter().for_each(|ground| grounded(canvas, bounds, ground));
             return;
         };
-        let (light, still) = self.lights.on(self.slot, self.eased);
         let raster = canvas.peek_pixels().is_some();
+        // Out of sight, as most of a long list is: Skia would leave out every pixel of it, and only after all of its foil was made.
+        if raster && seen.is_empty() {
+            return;
+        }
+        let (light, still) = self.lights.on(self.slot, self.eased);
         let (lies, corner) = Lies::of(&matrix, (place.left, place.top));
         let key = Key {
             picture,
@@ -949,7 +973,7 @@ impl Foiled {
             shine: self.shine,
             lies,
         };
-        if !raster || matrix.has_perspective() || seen.is_empty() {
+        if !raster || matrix.has_perspective() {
             self.stamped(canvas, bounds, (light, &key, raster), print);
             return;
         }

@@ -5,6 +5,7 @@ mod common;
 
 use common::window::Window;
 use neue_core::hand::hand_goal::{Ask as Asks, HandGoal};
+use neue_core::model::card::{CardCategory, CardId};
 use neue_core::model::deck::DeckSection;
 use neue_core::update::release_track::{Release, Update};
 use neue_kit::tokens::{Look, tokens};
@@ -173,6 +174,16 @@ fn a_card_filed_under_a_kind_searches_the_pool_by_it() {
     let mut w = opened(DESK, DeckSection::Main);
     press(&mut w, "viewer:race");
     assert_eq!(w.hands.app.builder.filter.races, ["Spellcaster"]);
+    // A Spell's is its property, which the filters keep apart from the monsters' types.
+    let state = &w.hands.app.builder;
+    let own = |id: &CardId| state.cards.by_id(*id).filter(|c| c.category() == CardCategory::Spell).cloned();
+    let spell = state.deck.main.iter().find_map(own).expect("a Spell in the deck");
+    w.hands.app.desk.viewing = Some(spell.id);
+    w.hands.lay_out();
+    press(&mut w, "viewer:race");
+    let filter = &w.hands.app.builder.filter;
+    assert_eq!((filter.races.len(), filter.properties.clone()), (0, vec![spell.race.clone().expect("its property")]));
+    assert!(filter.matches(&spell));
 }
 
 #[test]
@@ -253,8 +264,8 @@ fn an_edit_says_how_far_it_moved_a_question_and_a_card_what_a_copy_more_would() 
     w.hands.app.builder.selection = Some(Selection::InDeck(id, DeckSection::Main, 0));
     w.key("delete");
     w.settled();
-    // As Kotlin has it: a question first counted after it is written says nothing of the edit that follows.
-    assert!(!w.said().iter().any(|said| said.starts_with('\u{2212}') && said.contains('.')));
+    // What it came to as it was written is what the first edit after it is measured from (B602).
+    assert!(w.said().iter().any(|said| said.starts_with('\u{2212}') && said.contains('.')));
     w.hands.app.builder.selection = Some(Selection::InDeck(id, DeckSection::Main, 3));
     w.key("delete");
     w.settled();
@@ -485,7 +496,8 @@ fn a_cards_art_alone_covers_the_window_whatever_its_shape() {
         // It stands in the other look, on that look's paper.
         let paper = tokens().colors(Look::Dark, false).paper;
         let pixels = surface.peek_pixels().expect("its pixels");
-        let points = (1..10).flat_map(|i| (1..10).map(move |j| (wide * i / 10, high * j / 10)));
+        // Under the controls in the corner, which stand on paper.
+        let points = (1..10).flat_map(|i| (2..10).map(move |j| (wide * i / 10, high * j / 10)));
         let bare: Vec<_> = points.filter(|at| pixels.get_color(*at) == paper).collect();
         assert_eq!(bare, Vec::new(), "nothing of the card there, of {wide} by {high}");
     }

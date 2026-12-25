@@ -117,6 +117,8 @@ internal fun logFinishedDuel(h: NeueHolders) {
     val mine = g.header.seats.getOrNull(me) ?: return
     val theirs = g.header.seats.getOrNull(1 - me) ?: return
     val deckId = mine.deckId ?: return
+    // One deck in both the person's hands is nobody's win: it would count as a loss, or a win, of the deck against itself (B705).
+    if (!aiSat && theirs.deckId == deckId) return
     val foeName = theirs.deckName
     // First or second from who really had turn 1 — the dice's winner's choice when the roll decided it (Phase C; before,
     // seat 0 was always logged as going first).
@@ -128,8 +130,9 @@ internal fun logFinishedDuel(h: NeueHolders) {
         source = if (aiSat) TestGame.SOURCE_AI else TestGame.SOURCE_SELF,
     )?.copy(opening = DuelResults.openingHand(g, me).takeIf { it.isNotEmpty() }) ?: return
     // The same end looked at again; or one the person took out of Prep themselves.
-    if (kept?.result == game.result || (kept == null && duels.loggedDuel == id)) return
+    if (kept == null && duels.loggedDuel == id) return
     duels.loggedDuel = id
+    if (kept?.result == game.result) return
     h.prep.log(game)
     val word = when (game.result) {
         TestGame.WIN -> "win"
@@ -348,8 +351,10 @@ internal fun DuelAiDialog(h: NeueHolders) {
     val neue = h.neue
     val d = neue.prefs.duel
     val g = duels.game
+    // The duel a turn is recorded from: over an open replay the replay, whose deck the combos kept here are then.
+    val recorded = duels.combosPart.recorded
     val scope = rememberCoroutineScope()
-    val seat = if (g?.state?.solo == true) 0 else duels.bottom
+    val seat = if (recorded?.state?.solo == true) 0 else duels.bottom
     val deckId = duels.deckOf(seat) ?: if (g == null) h.builder.deckId else null
     var book by remember(deckId) { mutableStateOf(ComboBook()) }
     var name by remember { mutableStateOf("") }
@@ -457,16 +462,16 @@ internal fun DuelAiDialog(h: NeueHolders) {
                         })
                     }
                 } }
-                if (g != null) {
+                if (recorded != null && duels.deckOf(seat) == deckId) {
                     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
                         Field(name, { name = it }, Modifier.weight(1f), label = "A line of this turn's", placeholder = "Its name")
                         Action("Record this turn", {
                             // From the start of this turn (the last End Turn), past its draw and phases (1.0.86), the bottom seat's own moves.
-                            val turnFrom = g.entries.subList(0, g.cursor).indexOfLast { it.action == DuelAction.EndTurn }.let { if (it < 0) g.floor else it + 1 }
-                            val from = TurnStart.afterOpening(g.entries, turnFrom, g.cursor)
-                            val start = g.stateAt(from)
-                            val span = g.entries.subList(from, g.cursor).filter { it.seat == seat }
-                            val steps = ComboRecorder.steps(start, span, duels.catalog, seat, g.header.seed)
+                            val turnFrom = recorded.entries.subList(0, recorded.cursor).indexOfLast { it.action == DuelAction.EndTurn }.let { if (it < 0) recorded.floor else it + 1 }
+                            val from = TurnStart.afterOpening(recorded.entries, turnFrom, recorded.cursor)
+                            val start = recorded.stateAt(from)
+                            val span = recorded.entries.subList(from, recorded.cursor).filter { it.seat == seat }
+                            val steps = ComboRecorder.steps(start, span, duels.catalog, seat, recorded.header.seed)
                             if (steps.isEmpty()) { neue.note = Note("Nothing played this turn to record."); return@Action }
                             val combo = Combo("c${System.currentTimeMillis()}", name.ifBlank { "Line ${book.combos.size + 1}" }, deckId, ComboRecorder.needs(start, seat, span, duels.catalog), steps, created = System.currentTimeMillis())
                             scope.launch {

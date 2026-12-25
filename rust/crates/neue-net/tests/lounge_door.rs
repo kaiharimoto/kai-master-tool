@@ -327,7 +327,8 @@ fn nothing_is_told_before_the_passcode() {
     let again = get(port, "/cards.json", &[mine[0], ("If-None-Match", tag)]);
     assert_eq!((again.status, again.body.len()), (304, 0));
     // A tunnel may say the tag weakly, or among others; one that only looks like it is another.
-    for (asks, status) in [(format!("W/{tag}"), 304), (format!("\"x\", W/{tag}"), 304), (format!("X/{tag}"), 200)] {
+    let asked = [("W/", 304), ("\"x\", W/", 304), ("X/", 200)].map(|(before, is)| (format!("{before}{tag}"), is));
+    for (asks, status) in asked.into_iter().chain([("*".to_string(), 304)]) {
         assert_eq!(get(port, "/cards.json", &[mine[0], ("If-None-Match", &asks)]).status, status, "{asks}");
     }
     assert_eq!(get(port, "/cards.json", &[("If-None-Match", tag)]).status, 401);
@@ -798,4 +799,20 @@ fn the_door_shut_lets_everyone_go_and_its_port_with_it() {
     drop(holds);
     assert_eq!(ash.closed(), 1000);
     soon("the port is free", || door::open(Box::new(Doorman(Arc::clone(&house))), "x", port, false).is_ok());
+}
+
+/// The system's own list of its sockets says which of them it asks after: `tr` is 02 while it waits to ask.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_friend_who_goes_without_a_goodbye_is_asked_after_by_the_system() {
+    let (_house, door) = opened();
+    let _friend = Friend::new(door.port, &cookie(door.port, RIGHT), &own(door.port));
+    let mine = format!(":{:04X}", door.port);
+    soon("the door's end of it is asked after", || {
+        let sockets = std::fs::read_to_string("/proc/net/tcp").unwrap();
+        sockets.lines().skip(1).any(|line| {
+            let told: Vec<&str> = line.split_ascii_whitespace().collect();
+            told[1].ends_with(&mine) && told[3] == "01" && told[5].starts_with("02:")
+        })
+    });
 }

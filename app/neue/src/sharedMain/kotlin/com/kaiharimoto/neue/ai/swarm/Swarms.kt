@@ -30,6 +30,7 @@ import com.kaiharimoto.mastertool.core.ai.usage.Spend
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeeperCalibration
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignEntry
+import com.kaiharimoto.mastertool.core.ai.swarm.ForReview
 import com.kaiharimoto.mastertool.core.ai.swarm.Steer
 import com.kaiharimoto.mastertool.core.ai.swarm.RouteStep
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmFeed
@@ -432,17 +433,36 @@ class Swarms(private val h: NeueHolders) {
     /** Whether [d], waiting, may be judged again now (the X.1–X.3 review): only once what it waited on has changed. */
     internal suspend fun readyAgain(d: Draft): Boolean {
         val busy = ai.crews.board.holders().values.any { cs -> cs.any { it.write && it.resource == "playbook:${d.deck}" } }
-        return WaitFor.ready(d.waitFor, d.waitedAt, System.currentTimeMillis(), engineBusy = h.mapper.running != null, claimBusy = busy, sitting = ai.exams.sitsOn(d.deck))
+        return WaitFor.ready(d.waitFor, d.waitedAt, System.currentTimeMillis(), engineBusy = h.mapper.running != null, claimBusy = busy, sitting = ai.exams.sitsOn(d.deck), reviewing = reviewing(d.campaign))
     }
+
+    private fun settledState(outcome: JournalOutcome): String = when (outcome) {
+        JournalOutcome.KEPT -> DraftState.KEPT
+        JournalOutcome.UNDONE -> DraftState.UNDONE
+        JournalOutcome.REFUSED -> DraftState.REFUSED
+        JournalOutcome.HELD -> DraftState.HELD
+        JournalOutcome.WAITING -> DraftState.WAITING
+    }
+
+    /** Whether [campaign] waits for the person's review ([ForReview]). A unit started by hand is of no campaign. */
+    internal fun reviewing(campaign: String): Boolean = !campaign.startsWith(HAND) && ForReview.full(ForReview.held(draftsOf(campaign)))
 
     private suspend fun judgeNow(d: Draft): String {
         if (!on()) return "Heavy Swarm is off: the draft waits."
         // Files are read off the frame thread (the X.4 review); only the stores' writes come back to it.
+        // One that is there and does not read says nothing of what was decided: nothing is judged on it (B465).
+        val journal = withContext(Dispatchers.IO) { runCatching { journalToJudge(d.campaign) }.getOrNull() }
+            ?: return "The campaign's journal could not be read: the draft waits."
+        // Decided, and the app ended before its draft said so (B465): settled by that line, never judged or kept again.
+        KeepJournal.settledBy(journal, d)?.let { e ->
+            saveDraft(d.copy(state = settledState(e.outcome), entry = e.n, decided = null, waitFor = ""))
+            return "Draft ${d.id} is already ${e.outcome.word}."
+        }
         val stored = withContext(Dispatchers.IO) { ai.playbookStored(d.deck) } ?: return waits(d, DraftState.WAITING, "the playbook of ${d.deck} could not be read: the draft waits")
         // A Keep the app stopped between its save and its journal: its entries are there, so it is checked as any Keep is (G10)
         // and settled — never applied twice, never journalled KEPT without its check.
-        KeepJournal.keeping(journal(d.campaign), d.id)?.let { intent ->
-            if (KeepApply.landed(stored, intent.undo)) {
+        KeepJournal.keeping(journal, d.id)?.let { intent ->
+            if (KeepApply.landed(stored, intent.undo) && !KeepJournal.givenAway(journal, intent)) {
                 // Settled as any Keep lands (the on-path review): under the playbook's claim, never during a sitting, past a
                 // cancellation.
                 return landKeep(d, intent.copy(reasons = intent.reasons.drop(1)), recovered = intent)
@@ -477,6 +497,7 @@ class Swarms(private val h: NeueHolders) {
             settle(d, DraftState.HELD, base.copy(outcome = JournalOutcome.HELD, reasons = listOf("${cls.words} is paused by your checks: held for you")))
             return "Held for you: its class is paused."
         }
+        if (withContext(Dispatchers.IO) { reviewing(d.campaign) }) return waits(d, DraftState.AWAITING_KEEPER, ForReview.WAITS, WaitFor.REVIEW)
         val brief = KeeperBrief.of(
             d, unitBriefOf(d), candidates,
             related = rel, cards = cards, precedents = prior, omitted = Conflicts.omitted(d, stored),
@@ -566,6 +587,10 @@ class Swarms(private val h: NeueHolders) {
         if (!on()) return false
         if (survivors.size <= 1) {
             survivors.forEach { judgeNow(it) }
+            return false
+        }
+        if (reviewing(campaign)) {
+            survivors.forEach { waits(it, DraftState.AWAITING_KEEPER, ForReview.WAITS, WaitFor.REVIEW) }
             return false
         }
         val labelled = ThreeWay.labelled(survivors, survivors.first().at)
@@ -855,7 +880,7 @@ class Swarms(private val h: NeueHolders) {
             val all = journal(c.id)
             val standing = KeepJournal.standing(all)
             val reversed = all.mapNotNull { it.reverses }.toSet()
-            KeepJournal.decisions(all).takeLast(SwarmFeed.MOST_ROWS).forEach { e -> rows += SwarmFeed.row(e, KeeperCalibration.of(e).id, e.n in reversed, standing[e.draft]) }
+            SwarmFeed.shown(KeepJournal.decisions(all), standing, reversed).forEach { e -> rows += SwarmFeed.row(e, KeeperCalibration.of(e).id, e.n in reversed, standing[e.draft]) }
             val ds = draftsOf(c.id)
             ds.filter { it.state in setOf(DraftState.WAITING, DraftState.AWAITING_KEEPER, DraftState.HELD, DraftState.REFUSED) }
                 .takeLast(SwarmFeed.MOST_DRAFTS).forEach { d -> drafts += SwarmFeed.DraftStatus(c.id, d.id, KeepJournal.title(d), d.state, d.entry) }
@@ -870,6 +895,7 @@ class Swarms(private val h: NeueHolders) {
                 spend = campaigns.today(c),
                 counts = KeepJournal.counts(all).mapKeys { it.key.word },
                 targets = campaigns.targets(c),
+                review = ForReview.words(v.state, ForReview.held(ds)),
             )
             card.copy(print = SwarmFeed.print(card))
         }

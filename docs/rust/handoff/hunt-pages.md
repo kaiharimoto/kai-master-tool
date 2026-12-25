@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B353.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B956, B960 to B969.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -11,7 +11,7 @@
   with the kit it is handed. On `rust-work/r713`, `pool_header`'s own `for_touch` can go when the two meet. The
   menus of choices are the second improvement pair's; in Rust a menu is never wider than 320 dp, so only Kotlin's opens so wide.
 - **Two worktrees must not share a `target` folder**: cargo gives their crates one name, and one is linked with the other's.
-- **Listed and open**: B301, B302, B310 to B313 and B317 in both apps, and what is left of B309 (its row says). B305 and B306 are mended on `rust-work/r713`.
+- **Listed and open**: what is left of B309 (its row says). B305 and B306 are mended on `rust-work/r713`.
 - **Looked at**: about 4,100 random runs of 80 to 150 steps over Builder, Decks, Siding, Format, Prep, Shootout, Settings and Present, at eight
   window sizes, with odd deck names. Nothing stopped the app. In the last 2,400 of them, after every step, the open deck, the webs and their decks were
   the same as the library's, and undoing everything and redoing it gave the same deck. Every page's words and controls were
@@ -107,3 +107,41 @@
   code as mended: 520 more of the microphones and 120 of a study with its deck deleted, nothing found. B342 to B348 are mended, and B347 once more on critic A's
   reading. Kotlin's `HeardWordsTest` and `hearing.rs` hold the same cases: a case goes in both.
 - **Not done**: a real microphone, a real voice, a speech model or Android on a device; all of `:neue`; the whole gate. The random runners are not kept.
+- **The third hunt: two weeks of a person** (the lead's, 24 and 25 December). One made-up person and a second device of theirs, the
+  app closed and opened between days, a sync each evening, and between them games, drills, siding, Shootout, the Mapper, duels, a guide
+  and its suggestions, seminars, a take, schedules, a crew's write, a chat, decks and webs made and deleted, backups put back.
+  The clock was moved (libfaketime), so that weekly backups and schedules came due. After each sync both devices held the same;
+  a second morning with nothing done wrote nothing, no note or question came back, and three weeks of only opening it added
+  the weekly backups and the schedules' own runs.
+- **Where the faults were**: not in the runs but beside them, in what Kotlin does by itself and Rust did not. `NeueEffects.kt`,
+  `SyncCenter.reload`, `BackupCenter.restore`, `NeueHolders`' hooks and `AiRun.finish` are read beside Rust: B350, B351, B353 to B356.
+  B352's Mapper half is mended in Rust, and is not to be in Kotlin.
+- **As it should be in both**: the deck on the builder, deleted on another device, stays on show until the app is closed; webs come
+  in another order on another device.
+- **Tests that were red here and are mended**: `neue-runs`' `crews_played` read the day of the week, `crews_law` did not list it,
+  `neue-host`'s `waits` was of talk mode before B348, and `fixtures/tools/closers.json` of a deletion before B342.
+- **The third hunt is finished** (25 December). About 580 short fortnights and 20 of fourteen days in all; the last 240 found nothing. B357 came of
+  asking which of `:neue`'s functions no Rust file names (396 of them, their names read, the ones that sounded like a behaviour looked up).
+  A function of Kotlin's that Rust has under another name is in that list too, so it proves nothing by itself. `:table` was not asked so.
+- **What Kotlin starts by itself** is one table now, [by-itself](../start/by-itself.md), with the test that holds each: B358 to B361 came of it,
+  mended here. Not read so: the pages' own `LaunchedEffect`s, which mostly read a page's files as it is opened.
+- **Not run**: the whole gate, all of `:neue`, a real model for B356, Android, a real server for sync. The guide and its suggestions were put
+  there as files and pressed at random; no model wrote them.
+- **What Rust does not name** is a tool now, `tools/rewrite/unnamed.py`, with [its list](../start/unnamed.txt): it fails for a name that is new. A
+  reason in the list says what kind of thing a name is, from its declaration, and is no proof by itself; the list's head says what was read.
+  B362 to B367 came of it, all Rust alone and mended here, B361 (a tablet's keyboard) with them. B365 and B366 change what every
+  tap of a finger does, on the window's chrome and in dialogs: Android was not tried with them.
+- **Linking all of `neue-pages`' tests at once fills the disk** here (some 190 binaries). Eight files at a time, each lot's deleted after.
+- **B301, B302 and B317** (the lead's ask, 25 December) are mended in both, Kotlin's in a commit of its own, `PageWidthTest`; improve-a reads them. B310 was B535 and done.
+- **Open in both, on the pages** (the lead's ask, 25 December): B82, B88, B313 and B634 are mended, and B83 in Rust, alone wrong; B659, B627 and B658 were already, under other numbers.
+  Left, by what they cost: B12 (its file was `rust-work/r67c`'s that day), B601, B602, B15, B312, B311, B341 with B325, B328 (the lead's to say).
+- **On the base `56fc9b34a`**, the lead's ask of 25 December: B601, B602 and B15, then B341 with B325, and B312, each Kotlin's commit
+  and Rust's; B368 found beside them, Kotlin's alone. B311 was mended with B525, and has a test in each app now. `unnamed.py` lists nothing.
+  `deck-reorder`'s reference was shot again (twice, the same): only what is picked out changed. Not run: the whole gate, all of `:neue`.
+- **Passed by improve-a**: B634, B88, B82, B313 and B83. B83's test now notices the board marking by today's list, and points in Genesys.
+  **Not looked at**: Windows' own save dialog where Explorer hides endings (B88), and that dialog has no test in Rust.
+- **The lead's twelve of 25 December** are done (their rows); B369 and B950 came of them. B60 is left as taste.
+- **Read at 1,000 dp with text at 130 %**: every desk scene the studio's lists have (about 700), put in a window 1,000 by 720 with a throwaway
+  test that names each line or control narrower than its words, and then by eye. B951 to B955 and B957 are mended, B958 is open, and
+  the duel table's (the replay's bar, a finished match's) are told to hunt/duel. Not looked at so: a tablet's scenes, Material, dark.
+- **A control that must never be cut** at the end of a row: `EndsOrLines` (Kotlin), `parts::ends` (Rust). A page's `barRoom` grows with the letters.

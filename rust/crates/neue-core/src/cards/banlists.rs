@@ -8,7 +8,7 @@
 
 use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 use super::wikitext;
@@ -513,8 +513,9 @@ pub fn read(title: &str, wikitext: &str, region: Option<Format>) -> Outcome {
     };
     let mut fields: Vec<(String, String)> = Vec::new();
     let mut statuses: Vec<(String, BanStatus)> = Vec::new();
+    let mut named: HashSet<String> = HashSet::new();
     let mut add = |name: String, status: BanStatus| {
-        if !statuses.iter().any(|(n, _)| *n == name) {
+        if named.insert(name.clone()) {
             statuses.push((name, status));
         }
     };

@@ -648,6 +648,11 @@ word on why, never deleted.
 - **Change**. Fix each in Kotlin with a test, move the lanes' fixtures in the same commit and the Rust port with them
   (the lanes fail until both agree).
 - **Size** S each. **Release** Both tracks: search runs on the desktop and the tablet.
+- **Mended** in both apps on 2026-12-25, waiting for a release: the first, the third and the last (B16, B18, B19). The second (B17) is
+  met by nobody, since every search says the day.
+- **Left**, small, seen as it was read: "You cannot Special Summon monsters, except…" and "cannot be Normal or Special Summoned" still count
+  as Special Summoning. An archetype in the possessive in a card's name does not count for "Cards like this". A text that writes two
+  apostrophes for a quotation mark is not met either: count those in a real pool first.
 
 ### 90. Edge cases in the cursor and the deck's layout, found porting them to Rust
 
@@ -667,7 +672,7 @@ word on why, never deleted.
 
 - **Seen** on 2026-12-15, porting the deck's editing to Rust (lanes `deck-editor`, `deck-history`, `deck-marks`,
   which hold the port to these answers on purpose):
-  - A group's mark never settles when more than 37 groups share an initial (`GroupMarks.kt:36,66`): the search for a
+  - (Mended, B8.) A group's mark never settles when more than 37 groups share an initial (`GroupMarks.kt:36,66`): the search for a
     free mark has 36 suffixes and `first { it !in taken }` then never returns, so the app would hang.
   - A group named with an emoji first gets half of it as its mark (`GroupMarks.kt:80,82` cut by UTF-16 unit).
   - What uses a card is matched by substring and ignoring case (`DeckDependents.kt:33-34`): "Made-up Twin" also
@@ -780,7 +785,7 @@ word on why, never deleted.
 
 - **Seen** on 2026-12-22, in the code, porting Present to Rust (R7.7a), which copies both on purpose. Neither has been
   seen in the app.
-  - `PresentWriter` takes any number for a text's size (`PresentWriter.kt:380`, read at `:215`), and `"NaN"` or `1e39`
+  - (Mended, B7.) `PresentWriter` takes any number for a text's size (`PresentWriter.kt:380`, read at `:215`), and `"NaN"` or `1e39`
     reads as one. The JSON writer refuses such a number, so every later save of that presentation fails
     (`Presentations.kt:449`), and what the person does to it after that is lost when the app closes.
   - A colour or a group's name given as a list or an object, or a fill that does not read, throws past `apply`, which
@@ -803,7 +808,7 @@ word on why, never deleted.
   the fixture and the Rust port in the same commit.
 - **Size** S. **Release** Desktop.
 
-### 101. Folding a playbook entry into itself deletes it, found porting the playbook to Rust
+### 101. Folding a playbook entry into itself deletes it, found porting the playbook to Rust (mended, B6)
 
 - **Seen** on 2026-12-22, in the code, porting the playbook to Rust (R6.4a), which copies it on purpose. Not seen in the app.
   `PlaybookEdits.merge` leaves the kept entry out of the ones it folds by comparing ids exactly as they were typed
@@ -891,7 +896,7 @@ word on why, never deleted.
   stops them. Esc puts every step away for good and does not say that Settings has them. *Later*, *Skip* and *Next* all mean "not
   now" on three steps. Five of the eleven steps ask about pages nobody has seen yet. Some words are an insider's: a file's path,
   "Cloudflare's tunnel", "WebDAV", a line of table notation.
-- **Change**: the download waits for its answer. Leaving says where the steps are kept. One word for "not now". Voice, Python, the
+- **Change**: the download waits for its answer (kai asked for this on 24 December: being built in both apps). Leaving says where the steps are kept. One word for "not now". Voice, Python, the
   camera, the Lounge and seminars ask on the first opening of their own page. Plain words. Then the walk again with a newcomer.
 - **Size**: M. **Release**: after the switch (Rust), before the public release.
 
@@ -909,6 +914,39 @@ word on why, never deleted.
   photo with no code in it is offered to Ai.
 - **Size**: L; the empty Decks page saying "or drop your .ydk files here" is S by itself. **Release**: after the switch, before
   the public release, in the Rust app alone.
+
+### 111. From an empty builder to a first game, for somebody with nothing
+
+- **What happens** (two strangers from an empty home on 25 December, at a desk and at a phone's size; `docs/usability/from-nothing.md`
+  on `usability/practice` has each step): both reached a legal deck, kept, and one turn played without help, in 94 and 82 actions.
+  Two places are where a beginner would leave. The empty builder shows 14,752 cards by the alphabet and "1 issue", and nothing says
+  where to begin. At the table a Spell resolved and nothing happened, and nothing says that cards are moved by hand. A finished deck
+  has no word for playing it.
+- **Change**: over an empty deck, *Start from a deck…* and *Import…*. *Test hand* beside "Legal in TCG" from the fortieth card on, and
+  in the deck's menu. On the first table: "You move the cards yourself. Neue keeps the zones and the count, not the effects." Then the
+  walk again with somebody new.
+- **Size**: M. **Release**: after the switch (Rust), before the public release.
+
+### 112. A cover between turns, with two people at one computer
+
+- **What happened** (2026-12): with the table set to show only the near seat's cards, *Tab* and the seat's button turn it at once.
+  The next player's hand is on the screen before the two have changed places, so whoever sat there sees it.
+- **Change**: turning the table lays a cover over it first: the page's ground with "Sam's turn to look. Press Enter, or tap, when you
+  are the only one here." While it is up there is no hand and no Set card anywhere: not on the table, in the log, by the pointer or
+  read aloud, and Enter, a tap or a click alone takes it off. Only where one seat's eyes are shown; with both hands open, with Ai at
+  the other seat and at a table of two devices, nothing changes. A switch in the Table menu, on. Ending the turn could turn the table
+  by itself: a second switch, off.
+- **Size**: S. `neue-pages/tests/duel_hot_seat.rs` already plays each duel twice with other hidden cards; the cover joins it.
+- **Release**: after the switch (Rust).
+
+### 113. A backup with one damaged entry gives back the rest
+
+- **What happened** (2026-12): one damaged entry in a backup's file refuses the whole of it, in both apps ("invalid checksum"), and
+  nothing is put back. That is safe, and it is hardest on whoever has only that file left.
+- **Change**: say which entry is damaged and offer to put back everything else, named: "One deck in it is damaged: Lanterns. Put back the
+  other 41 decks and everything else?" Nothing is put back before the yes, and a backup of what is here is made first, as always.
+- **Size**: S. `neue-store/src/backup.rs` reads every entry before it writes one, so it knows which do not read.
+- **Release**: after the switch (Rust).
 
 ## Done
 

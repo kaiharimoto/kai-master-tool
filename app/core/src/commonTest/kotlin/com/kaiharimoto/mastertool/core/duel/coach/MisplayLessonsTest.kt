@@ -44,7 +44,10 @@ class MisplayLessonsTest {
         assertEquals("replay:r9:4", d.sources!!.single().ref)
         // A decision the playbook keeps whole, and one kept is never offered again.
         val kept = PlaybookEdits.add(Playbook("d"), listOf(d), now = 1)
-        assertEquals(listOf("decision-1"), kept.changed)
+        assertEquals(listOf(kept.book.nth(1)), kept.changed)
         assertEquals(emptyList(), MisplayLessons.of(book, names, known = setOf(MisplayLessons.ref("r9", 4))))
     }
+
+    /** The id of the entry numbered [n]: a print of its words stands before the number. */
+    private fun Playbook.nth(n: Int) = entries.single { it.id.endsWith("-$n") }.id
 }

@@ -4,6 +4,7 @@ use super::pct;
 use super::policy::{self, Swiss};
 use super::practice_plan::{self, Step};
 use super::test_stats::{Other, Row, SURE, TurnCall, field as field_of, matrix, mirrored, turn_call};
+use crate::kotlin;
 use crate::shootout::double;
 use crate::stored::generated::{PrepEvent, TestGame, WebEntry};
 use crate::world::match_math::{self, FieldDraws, Interval};
@@ -71,19 +72,40 @@ pub fn read(
     }
 }
 
+impl Reading {
+    /// The same with a deck nobody has played yet called as `named` has it by its id, where the next games are against one (B89).
+    #[must_use]
+    pub fn named(mut self, named: impl Fn(&str) -> Option<String>) -> Self {
+        if let Some(step) = self.next.as_mut().filter(|step| step.name == step.opponent) {
+            step.name = match named(&step.opponent) {
+                Some(name) if kotlin::is_blank(&name) => "Untitled Deck".into(),
+                Some(name) => name,
+                None => "a deck".into(),
+            };
+        }
+        self
+    }
+}
+
 /// `words(i, games)`: "49% (41%–58%), 37 games".
 #[must_use]
 pub fn words(i: Interval, games: i32) -> String {
-    format!("{} ({}–{}), {games} {}", pct(i.point), pct(i.low), pct(i.high), if games == 1 { "game" } else { "games" })
+    format!("{} ({}–{}), {}", pct(i.point), pct(i.low), pct(i.high), games_words(games))
+}
+
+/// `gamesWords(n)`: "1 game", "14 games".
+#[must_use]
+pub fn games_words(n: i32) -> String {
+    if n == 1 { "1 game".to_string() } else { format!("{n} games") }
 }
 
 /// `callWords(call)`: "go second (83% sure, 14 games)", or why not yet.
 #[must_use]
 pub fn call_words(call: TurnCall) -> String {
     match call.choice(SURE) {
-        Some(false) => format!("go second ({} sure, {} games)", pct(call.second_better), call.games),
-        Some(true) => format!("go first ({} sure, {} games)", pct(1.0 - call.second_better), call.games),
+        Some(false) => format!("go second ({} sure, {})", pct(call.second_better), games_words(call.games)),
+        Some(true) => format!("go first ({} sure, {})", pct(1.0 - call.second_better), games_words(call.games)),
         None if call.games == 0 => "no Game 1s yet".to_string(),
-        None => format!("too close to call ({} games)", call.games),
+        None => format!("too close to call ({})", games_words(call.games)),
     }
 }

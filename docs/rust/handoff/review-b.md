@@ -79,8 +79,10 @@
   `ea0caff21` and `ed9406b62` (B328; its B213 and B214 give way to `r62-book`'s); `rust-work/r713` `40ea582fa` (B1040, Kotlin) and
   `014f140c3` (Rust, but the Rust app on Android still writes a deck's file name into the device's log, and neither law sees
   `entry.name` or `builder.name`).
-- **Prep and Shootout read as one** at `233f49192`: yes. Found, in both apps: a deck opened in the builder during a session or a
-  comparison leaves the page naming one deck and showing another once it ends, until the page is left and come back to. It has no row yet.
+- **Prep and Shootout read as one** at `233f49192`: yes. B1080 found, and mended in both apps over that base: `e19125d8e` (Kotlin, not
+  compiled here: CI's) and `aca8ec0a2` (Rust, its test fails without the mend). `fixtures/pages/shootout.json` has the fault in script 2
+  from step 28 on: Kotlin has to write it again (`PageFixtureTest`), and until then `shootout_asked` fails.
+- **Passed on `rust-work/r68a`**: `0f7879487` and `af6cdea04` (B1066), `e803e26ec` (B1063, Kotlin).
 - **Next**: two more on `release-prep/security` (ReaderGuideSample's made-up words, `known_as`), when they are on the base.
 - **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
 - **Two small mends of mine** are on the lead's base at `758caf0c2`: an em space after a name typed at the duel table, and where

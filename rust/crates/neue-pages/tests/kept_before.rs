@@ -4,6 +4,7 @@
 mod common;
 
 use common::window::Window;
+use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::{Deck, DeckSection};
 use neue_pages::builder::Form;
@@ -64,6 +65,42 @@ fn the_deck_on_the_builder_opened_again_is_as_it_stands() {
         assert_eq!(window.hands.app.builder.deck.main.len(), 3, "auto save {auto}");
         assert!(window.hands.app.builder.history.can_undo());
     }
+}
+
+/// B983: two decks were named, with no card in them yet, and were gone when the next was begun.
+#[test]
+fn a_deck_somebody_named_is_kept_before_it_has_a_card() {
+    let mut window = changed(true);
+    let names = |window: &Window| -> Vec<String> {
+        let library = window.hands.app.library.as_ref().expect("a library");
+        let mut names: Vec<_> =
+            neue_store::decks::all(library).expect("read").into_iter().map(|d| d.entry.name).collect();
+        names.sort();
+        names
+    };
+    let new = |window: &mut Window| {
+        window.hands.dispatch(Input::Key("n", true, false, false));
+        window.settled();
+    };
+    let call = |window: &mut Window, name: &str| {
+        let builder = &mut window.hands.app.builder;
+        (builder.name, builder.dirty) = (name.to_string(), true);
+    };
+    new(&mut window);
+    call(&mut window, "Herons");
+    new(&mut window);
+    assert_eq!(names(&window), ["First", "Herons", "Second"]);
+    // One nobody named, or only looked at the name of, leaves nothing behind.
+    call(&mut window, " ");
+    new(&mut window);
+    assert!(library::load(&mut window.hands.app, "b"));
+    assert_eq!(names(&window), ["First", "Herons", "Second"]);
+    // With Auto save off it is asked about, as a deck with cards is.
+    window.hands.app.update_settings(|s| s.auto_save_on = false);
+    new(&mut window);
+    call(&mut window, "Kilns");
+    new(&mut window);
+    assert!(window.mentions("Kilns") && window.hands.app.dialog_open(), "{:?}", window.said());
 }
 
 #[test]
@@ -291,18 +328,19 @@ fn a_step_along_a_web_waits_for_the_deck_it_leaves() {
     }
 }
 
-/// An empty deck never saved has nothing to lose, whatever its name.
+/// An empty deck never saved and never named has nothing to lose. One somebody named has (B983).
 #[test]
 fn an_empty_deck_never_saved_is_not_asked_about() {
     for (way, takes) in WAYS {
         let mut window = changed(false);
         assert!(library::save_builder(&mut window.hands.app).is_ok());
         window.hands.app.builder.new_deck();
-        (window.hands.app.builder.name, window.hands.app.builder.dirty) = ("Never saved".into(), true);
+        window.hands.app.builder.dirty = true;
+        assert_eq!(window.hands.app.builder.name, library::UNTITLED);
         window.settled();
         takes(&mut window);
         window.settled();
-        assert!(!window.hands.app.dialog_open() && window.hands.app.builder.name != "Never saved", "{way}");
+        assert!(!window.hands.app.dialog_open(), "{way}");
         assert_eq!(window.kept().len(), 2, "{way}");
     }
 }
@@ -315,4 +353,104 @@ fn a_code_with_no_deck_in_it_asks_nothing() {
     window.settled();
     let builder = &window.hands.app.builder;
     assert!(!window.hands.app.dialog_open() && builder.dirty && builder.deck_id.as_deref() == Some("a"));
+}
+
+/// Files called `names`, a deck in each, dropped together.
+fn dropped(window: &mut Window, names: &[&str]) {
+    for name in names {
+        window.hands.app.given(&format!("{name}.ydk"), b"#main\n900000001\n900000002\n");
+    }
+    window.settled();
+}
+
+/// Four files dropped together on an empty builder with Auto save off: the first is on it, and three wait.
+fn three_waiting() -> Window {
+    let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    window.hands.app.update_settings(|s| s.auto_save_on = false);
+    dropped(&mut window, &["One", "Two", "Three", "Four"]);
+    let waits = "3 are waiting: each is saved before the next, and the last stays open.";
+    assert!(window.mentions(waits), "{:?}", window.said());
+    window
+}
+
+fn names(window: &Window) -> Vec<String> {
+    let mut names: Vec<_> = window.kept().into_iter().map(|d| d.entry.name).collect();
+    names.sort();
+    names
+}
+
+/// Files dropped together are one question, and none of them is lost by its answer (B871).
+#[test]
+fn several_files_dropped_together_are_asked_about_once_and_all_come() {
+    let all = ["One", "Three", "Two"];
+    for (answer, kept) in [("unsaved:save", &all[..]), ("unsaved:discard", &all[1..])] {
+        let mut window = three_waiting();
+        window.click(answer);
+        window.settled();
+        assert!(!window.hands.app.dialog_open() && window.hands.app.builder.name == "Four", "{answer}");
+        assert_eq!(names(&window), kept, "{answer}: only what the person let go of is gone");
+    }
+    // Put away, the first stays on the builder and it is said that the others did not come.
+    let mut window = three_waiting();
+    window.key("escape");
+    window.settled();
+    assert!(!window.hands.app.dialog_open() && window.hands.app.builder.name == "One" && names(&window).is_empty());
+    assert_eq!(said(&window), "3 decks were not taken in. \u{201c}One\u{201d} is on the builder");
+}
+
+/// The library refusing partway leaves the question up, of the deck that stands there now, with the rest in it; they come once it
+/// takes them.
+#[test]
+fn files_that_wait_come_once_the_library_takes_the_one_before() {
+    let mut window = three_waiting();
+    refuses(&window, "on");
+    window.click("unsaved:discard");
+    window.settled();
+    assert!(window.hands.app.dialog_open() && window.hands.app.builder.name == "Two");
+    assert!(window.mentions("\u{201c}Two\u{201d} has never been saved."), "{:?}", window.said());
+    refuses(&window, "off");
+    window.click("unsaved:save");
+    window.settled();
+    assert!(!window.hands.app.dialog_open() && window.hands.app.builder.name == "Four");
+    assert_eq!(names(&window), ["Three", "Two"]);
+}
+
+/// A deck that arrives while files wait answers their question, and one opened from the library takes their turn: either way it is
+/// said that they did not come.
+#[test]
+fn files_that_wait_give_way_to_another_deck_and_it_is_said() {
+    let mut window = three_waiting();
+    let deck = cards(&window, 0..3);
+    window.hands.app.builder.adopt(deck, "Another", None);
+    window.settled();
+    assert!(!window.hands.app.dialog_open() && window.hands.app.builder.name == "Another");
+    assert_eq!(said(&window), "3 decks were not taken in. \u{201c}Another\u{201d} is on the builder");
+
+    let mut window = three_waiting();
+    neue_pages::imports::scanned(&mut window.hands.app, "#main\n900000001\n");
+    window.settled();
+    assert!(window.hands.app.dialog_open() && !window.mentions("are waiting"), "{:?}", window.said());
+    assert_eq!(said(&window), "3 decks were not taken in. \u{201c}One\u{201d} is on the builder");
+}
+
+/// What was open as the files dropped is closed by the page turned to, and the first Escape after that is the question's.
+#[test]
+fn the_first_escape_closes_the_question_whatever_was_open_as_the_files_dropped() {
+    for open in ["nothing", "a menu", "the palette"] {
+        let mut window = changed(false);
+        assert!(library::keep_standing(&mut window.hands.app));
+        match open {
+            "a menu" => window.right_click("decks:row:b"),
+            "the palette" => drop(window.hands.dispatch(Input::Chosen(DeskAction::Palette))),
+            _ => {}
+        }
+        window.settled();
+        assert_eq!(window.hands.app.menu.is_some() || window.hands.app.palette.is_some(), open != "nothing", "{open}");
+        dropped(&mut window, &["One", "Two", "Three"]);
+        let app = &window.hands.app;
+        assert!(app.dialog_open() && app.menu.is_none() && app.palette.is_none(), "{open}");
+        window.key("escape");
+        window.settled();
+        assert!(!window.hands.app.dialog_open() && window.hands.app.builder.name == "One", "{open}");
+    }
 }

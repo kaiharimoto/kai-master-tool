@@ -131,11 +131,8 @@ pub fn crash_status(input: &Value) -> Value {
     match text(input, "op") {
         "constants" => json!({ "PHRASE": crash_status::PHRASE, "PATH": release_notes_book::PATH }),
         "of" => {
-            match crash_status::of(text(input, "id"), text(input, "key"), &texts(input, "seen"), &pairs(input, "notes"))
-            {
-                Ok(status) => json!({ "ok": status }),
-                Err(_) => json!({ "throws": "NumberFormatException" }),
-            }
+            let (seen, notes) = (texts(input, "seen"), pairs(input, "notes"));
+            json!({ "ok": crash_status::of(text(input, "id"), text(input, "key"), &seen, &notes) })
         }
         "notesDecode" => pairs_out(&release_notes_book::decode(field(input, "text").as_str())),
         "notesEncode" => Value::String(release_notes_book::encode(&pairs(input, "notes"))),

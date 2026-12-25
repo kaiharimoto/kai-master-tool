@@ -312,6 +312,20 @@ pub const MUTANTS: &[Mutant] = &[
     // ---- profile-guide -------------------------------------------------------------------------------------------------
     Mutant {
         lane: "profile-guide",
+        file: GUIDE,
+        from: "c.role || c.zone != Some(**z)",
+        to: "c.zone != Some(**z)",
+        what: "a role's note handing a chapter's to the Side Deck",
+    },
+    Mutant {
+        lane: "profile-guide",
+        file: GUIDE,
+        from: "\"\\\\bside(?:[ -]?deck|[ -]?boarding|[ -]?board)\\\\b|",
+        to: "\"\\\\bside(?:[ -]?deck|boarding|board)?\\\\b|",
+        what: "any side taken for the Side Deck",
+    },
+    Mutant {
+        lane: "profile-guide",
         file: PLAN,
         from: "notes_hash: String::new(), deck_print: String::new(), ..chapter.clone()",
         to: "..chapter.clone()",

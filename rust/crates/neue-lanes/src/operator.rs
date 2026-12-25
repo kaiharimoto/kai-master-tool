@@ -14,6 +14,8 @@ use neue_core::ai::exam::author_exam;
 use neue_core::ai::feedback;
 use neue_core::ai::operator::operator_evidence::{self, OperatorEvidence};
 use neue_core::ai::proposals::proposals::Proposal;
+use neue_core::ai::swarm::campaign::RUNNING;
+use neue_core::ai::swarm::failover::for_review;
 use neue_core::ai::swarm::keep::{draft, keep_journal};
 use neue_core::ai::trace::run_trace;
 use neue_core::crash::crash_entry::crash_journal;
@@ -927,6 +929,10 @@ fn digest(input: &Value) -> Value {
     });
     let book: Vec<Proposal> = read(text(input, "book")).unwrap_or_default();
     let journal = keep_journal::read(maybe(input, "journal"));
+    let reviews = inner(input, "reviews").iter().map(|r| {
+        let held = word(&r[2]).parse().expect("a count");
+        operator_digest::waits(&word(&r[0]), &word(&r[1]), &for_review::words(RUNNING, held))
+    });
     let d = DigestInput {
         from: long(input, "from"),
         to: long(input, "to"),
@@ -942,6 +948,7 @@ fn digest(input: &Value) -> Value {
         last_digest: long(input, "last"),
         measures: text(input, "measures").to_string(),
         feedback: maybe(input, "taps").map(|t| feedback::read(Some(t))),
+        reviews: reviews.collect(),
     };
     json!(operator_digest::of(&d, hour))
 }

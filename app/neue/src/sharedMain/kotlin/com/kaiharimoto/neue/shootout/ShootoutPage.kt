@@ -64,6 +64,7 @@ import com.kaiharimoto.neue.kit.EmptyState
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Keys
 import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.Space
@@ -94,15 +95,15 @@ import kotlinx.coroutines.withTimeoutOrNull
 @Composable
 fun ShootoutPage(h: NeueHolders) {
     val s = h.shootout
-    // The builder's deck, read afresh while the page follows it — never under a session's feet.
-    LaunchedEffect(h.builder.deckId, h.webs.loaded, h.decksReload) {
-        if (!s.running && (s.deckId == null || s.bench == null && s.problem == null)) s.prepare()
+    // The deck read afresh — the builder's while the page follows it, a chosen one when it has changed.
+    LaunchedEffect(h.builder.deckId, h.webs.loaded, h.decksReload, h.builder.index) {
+        s.follow()
     }
     val phone = LocalPhone.current
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             when {
-                !s.running -> PageHeader(numeral = 9, title = "Shootout", subtitle = subtitle(s), barRoom = BAR_ROOM) { HeaderActions(h, phone) }
+                !s.running -> PageHeader(numeral = 9, title = "Shootout", subtitle = subtitle(s), barRoom = barRoom(h)) { HeaderActions(h, phone) }
                 phone -> PhoneSessionRow(h)
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -124,7 +125,12 @@ fun ShootoutPage(h: NeueHolders) {
 }
 
 /** The page's width under which its deck, its opponent, Results and Trust stand on the page and not in the bar. */
-private val BAR_ROOM = 1000.dp
+private val BAR_ROOM = 1060.dp
+
+/** The same where Trust is there too, and Ai's face after it. */
+private val BAR_ROOM_TEACHING = 1200.dp
+
+internal fun barRoom(h: NeueHolders): Dp = if (h.ai.enabled && h.shootout.teachShown) BAR_ROOM_TEACHING else BAR_ROOM
 
 /** The deck, the target and the hands judged: the header's line, and the bar's while a session runs. */
 internal fun subtitle(s: Shootouts): String {
@@ -148,7 +154,7 @@ internal fun KeyCap(text: String) {
 @Composable
 private fun HeaderActions(h: NeueHolders, phone: Boolean) {
     val s = h.shootout
-    val chosen = s.deckId ?: h.builder.deckId
+    val chosen = s.deckNamed
     if (s.decks.isNotEmpty()) {
         Choice.menu(chosen, s.decks.map { it.id }, { id -> s.decks.firstOrNull { it.id == id }?.name ?: "Choose a deck" }, { id ->
             s.chooseDeck(if (id == h.builder.deckId) null else id)
@@ -237,7 +243,7 @@ private fun SetupView(h: NeueHolders) {
                         Words(why, Modifier.weight(1f, fill = false), quiet = true)
                     }
                 }
-                val deck = s.deckId ?: h.builder.deckId
+                val deck = s.readDeck
                 if (deck != null) Action("Write the plans on Siding", { h.webs.side(deck, s.opponentId) }, Modifier.flushStart(), goes = true)
             }
         }
@@ -355,7 +361,8 @@ private fun ColumnScope.TrialBody(h: NeueHolders, p: Proposal, alone: Boolean, p
                 Action("This one →", { s.prefer(false) }, enabled = !s.thinking, reason = "Thinking")
             }
         }
-        if (!phone) KeysLine(p is Proposal.Compare, alone)
+        // Without a keyboard there are no keys to name (B123).
+        if (!phone && LocalHardwareKeyboard.current) KeysLine(p is Proposal.Compare, alone)
     }
 }
 
@@ -410,11 +417,11 @@ private fun WhyView(h: NeueHolders, a: Shootouts.WhyAsk, alone: Boolean, phone: 
             }
         }
         if (t.kind == StoredTrial.RATE) WhyRow(h, a.tags, a.decisive, alone, phone, s::toggleTag)
-        Field(a.note, s::whyNote, Modifier.fillMaxWidth().widthIn(max = 760.dp), placeholder = "A few words, if you like: “they had Imperm for my only starter”")
+        Field(a.note, s::whyNote, Modifier.widthIn(max = 760.dp).fillMaxWidth(), placeholder = "A few words, if you like: “they had Imperm for my only starter”")
         Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Action("Skip", { s.closeWhy(false) })
             Action("Done", { s.closeWhy(true) }, primary = true)
-            if (!phone) {
+            if (!phone && LocalHardwareKeyboard.current) {
                 KeyCap(keyOf(DeskAction.SHOOTOUT_START, "Enter"))
                 Label("done", quiet = true)
                 KeyCap("Esc")
@@ -485,7 +492,7 @@ private fun RateHands(h: NeueHolders, p: Proposal.Rate, width: Dp, height: Dp, p
     val mine = s.myShown(p)
     val theirs = s.theirShown(p)
     val gap = if (phone) 6.dp else 12.dp
-    val label = 28.dp
+    val label = headHeight()
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
         if (theirs != null) {
             val room = height - label * 2 - gap * 3
@@ -526,6 +533,10 @@ private fun ordinal(n: Int): String = when (n) {
     else -> "${n}th"
 }
 
+/** How high a [HandHead] stands: its button is a finger's where there is one, and the cards have what is left (B130). */
+@Composable
+internal fun headHeight(): Dp = if (LocalTouchFirst.current) 48.dp else 28.dp
+
 /**
  * A hand's label and its draw button: a card turned up off that side's deck for an effect that draws — a look ahead
  * only, the opening hand is still what is rated.
@@ -541,11 +552,13 @@ internal fun HandHead(words: String, draw: String, key: String, phone: Boolean, 
 
 /** A comparison: two of your hands, the same opponent and turn; a press on either chooses it. */
 @Composable
-private fun CompareHands(h: NeueHolders, p: Proposal.Compare, width: Dp, height: Dp, phone: Boolean) {
+private fun CompareHands(h: NeueHolders, p: Proposal.Compare, width: Dp, within: Dp, phone: Boolean) {
     val s = h.shootout
     val bench = s.bench ?: return
     val gap = if (phone) 6.dp else 12.dp
     val theirs = p.opponent?.let(bench::opponentIds)
+    // Their hand's head is taller under a finger, and the hands share what is left.
+    val height = if (theirs != null) within - (headHeight() - 28.dp) else within
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(gap)) {
         val room = if (theirs != null) height * 0.72f else height
         if (theirs != null) {
@@ -820,6 +833,9 @@ internal fun ReadingStrip(card: Card?) {
     }
 }
 
+/** The width under which a phone is held upright. */
+private val UPRIGHT = 600.dp
+
 /**
  * The five answers, best to worst, each a word and its band in tens ("Clear win · 8+ in 10"); on the desk each under its
  * key. In supervised mode Ai's answer is marked in its own place, [aiSaid], with its name over it (design review, 1.1.6).
@@ -827,15 +843,19 @@ internal fun ReadingStrip(card: Card?) {
  */
 @Composable
 internal fun AnswerScale(thinking: Boolean, onAnswer: (Answer) -> Unit, alone: Boolean, phone: Boolean, aiSaid: Answer? = null, aiName: String = "") {
-    Row(Modifier.fillMaxWidth().height(if (phone) 64.dp else 72.dp), horizontalArrangement = Arrangement.spacedBy(if (phone) 4.dp else 8.dp)) {
-        ShootoutWords.SCALE.forEach { a ->
-            key(a) { AnswerBox(thinking, onAnswer, a, alone, phone, if (a == aiSaid) aiName else null, Modifier.weight(1f).fillMaxSize()) }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // A fifth of an upright phone is no room for "Plays through" on one line: it has two there, and less round them (B131).
+        val upright = phone && maxWidth < UPRIGHT
+        Row(Modifier.fillMaxWidth().height(if (phone) 64.dp else 72.dp), horizontalArrangement = Arrangement.spacedBy(if (phone) 4.dp else 8.dp)) {
+            ShootoutWords.SCALE.forEach { a ->
+                key(a) { AnswerBox(thinking, onAnswer, a, alone, phone, upright, if (a == aiSaid) aiName else null, Modifier.weight(1f).fillMaxSize()) }
+            }
         }
     }
 }
 
 @Composable
-private fun AnswerBox(thinking: Boolean, onAnswer: (Answer) -> Unit, a: Answer, alone: Boolean, phone: Boolean, ai: String?, modifier: Modifier) {
+private fun AnswerBox(thinking: Boolean, onAnswer: (Answer) -> Unit, a: Answer, alone: Boolean, phone: Boolean, upright: Boolean, ai: String?, modifier: Modifier) {
     val label = ShootoutWords.label(a, alone)
     Box(
         modifier
@@ -843,7 +863,7 @@ private fun AnswerBox(thinking: Boolean, onAnswer: (Answer) -> Unit, a: Answer, 
             .muClickable(enabled = !thinking) { onAnswer(a) },
     ) {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = if (phone) 6.dp else 12.dp, vertical = 8.dp),
+            Modifier.fillMaxSize().padding(horizontal = if (upright) 4.dp else if (phone) 6.dp else 12.dp, vertical = if (upright) 3.dp else 8.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -924,7 +944,7 @@ internal fun dismissShootout(h: NeueHolders): Boolean {
         s.asking != null -> s.closeWhy(false)
         s.reading != null -> s.reading = null
         s.running -> s.stop()
-        s.view == Shootouts.View.RESULTS || s.view == Shootouts.View.EXAM -> s.view = Shootouts.View.SETUP
+        s.view == Shootouts.View.RESULTS || s.view == Shootouts.View.EXAM -> s.toSetup()
         else -> return false
     }
     return true

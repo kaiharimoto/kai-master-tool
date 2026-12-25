@@ -65,6 +65,38 @@ is written out by hand, held to git's own, since the workspace has no crate for 
 
 **Kotlin builds here** need the lead's `tools/rewrite/maven.sh` first. The parity run took 16 minutes. `:neue`'s desktop build needs no Android SDK: `./gradlew -Pmastertool.android=true -Pmastertool.web=false :neue:jvmTest`.
 
-**R7.8g, in hand** (every button that begins a conversation of its own kind; the list is its row in `REMAINING.md`). Done, needing no run: a proposal's Apply (`ai/proposed.rs`), a
-drill's position on the Duel page (`pages/prep/drills.rs`), "What can you do?" in the palette. The rest waits for r78a's run. Two differences: a proposal decided elsewhere
-since its card was drawn is not applied again, and what the games since say of it is read as its conversation comes on screen, not at each game.
+**R7.8g, this branch's half: done.** Three pieces, each recorded in `R7.md`: what needs no run (`ea9d563d9`, `7a69883b2`), Fine Tuning's lessons (`547f1a818`, critic A: yes), and the writing pass over a chapter
+(`a17621d04`, critic A: yes). Shootout's part is `r76b`'s and built, a course is `r76b`'s, the seminar `r712`'s. A new start of a lesson goes through `lessons::begins`, which sets its room in the guide.
+Not here: Kotlin refuses a reader's edit while a Heavy Swarm campaign writes the same guide on the desk; no edit in Rust asks that yet.
+- `hunt/pages`' B344 to B348 in Kotlin: **yes**, at `62a0bdf3a`. Seven planted mistakes got through their tests; `hunt/pages` has the list. The whole suite, Android and a real microphone were not tried.
+- r713's pages for a new session (`docs/rust/start/`): **yes**, at `09970c0b8`, with five small mends sent to its builder. A setting was added from the pages alone and compiled first time; "Add a key" and a real `--write` were not tried.
+
+**Built, for reviewer C:** where a waiting entry came from is said when it is read, a commit in each language. The lead has the rest by message. `sound_pins` is red on this branch alone, by its own seminar warning
+(21) not yet taken; `guest_law` is red on the base too, by five functions of Ai's face and the setup.
+- `release-prep/security`'s Kotlin for a deck past a thousand cards: **yes**, at `7e1c00fe4` and `f180b99f2`. Ai's `add_deck_to_web` with a text is one door still open there, in both apps.
+
+**Built, for reviewer C:** what waits for the person's Keep stays when its conversation is deleted, and is found behind the panel's More under "From a deleted conversation", a commit in each language. In Rust a deleted
+conversation's crew files had stayed whole; they go now, but for those writes.
+Reviewer C's two findings in it are mended (`17da28981`, `23fb8d5a6`): what a deleted conversation's tasks had read is remembered while the app runs, and one that comes back is like any other. The four commits go in together.
+- `rust-work/r78a`'s page laid out once, with its two mends and the duel's log and the guide at a new width: **yes**, at `18c3cf211`.
+- `hunt/pages`' B301, B302 and B317: **yes**, at `c55ea8218` (Kotlin) and `a79278098` (Rust).
+Both halves and `hunt/ai`'s B458 are one thing on the lead's branch now, and this branch holds it (`b55821399`).
+- The tools' scenes (`ToolScenes.kt`) run on the app's own thread now (`4ba63fe88`): on a pool of threads a deck half opened was edited, and "unsaved changes" went missing now and then.
+- Kotlin's four files of swarm tests at the operator are all held in Rust now: most were there under other names, and three whole ones are new in `neue-runs/src/swarm_tests.rs`.
+- Usability's `aad5a262b`, `b0fe91b27` and `08c880ba7`, and `release-prep/security`'s `c531adcaf`: **yes** to each. The last goes in with its Rust half, `65e82cf1b`, not read here.
+Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mistake that got through there mends itself within the same input, so no test can see it; the line taken out whole is caught.
+- `rust-work/r76b`'s `9c45c2967` and `905c3aee6`: **yes** to each. `hunt/pages`' `33a047e22`, `1a551efe1` and `f717ac35b`: **yes** to each.
+- `hunt/pages`' `10034ee92` and `c5f300a8a` (B341, B325, B312, B311, B368): **yes**; two moved icons can still share a cell, an older fault told to its builder.
+- A seminar said "Opened the deck Untitled Deck" when a deck was saved for the first time, as opening another one does by itself: mended in both apps (`76b2c1c25`), for whoever reads it next.
+  The lead takes `rust-work/r64b`'s form of that mend, with this one's comparison by the cards alone, so `76b2c1c25` is not joined itself.
+- The guide `docs/help/from-nothing.md`, at `c9be2f3b9` on `usability/practice`: **yes**, walked by its own words in the Rust app, at a desk and on a phone's window. Told: a Ritual monster is light blue and counts towards the 40.
+- `release-prep/installs`' `e952372c1`, `05a047ff7` and `cd3c097fa`, a damaged duel in play set aside: **yes** to each. `coverage` is red on that branch by an older `STORE_MARK`.
+- The checkouts that share this one's `rust/target` fill the disk after some sixty test programs: run `neue-pages`' tests twenty at a time, and delete the programs between.
+- Usability's B980 to B984: **yes** (`28579993f`, `983f88705`, `042fb1b20`, `bf8611659`, `2b9c61825`, `ecfe172e5`, `9027e88ff`). B983 left `fixtures/tools/edits.json` behind, which I did not run: its builder sends new commits.
+- `rust-work/r67c`'s B843: **yes**, with the row left open for the dialogs that scroll themselves (Present's card picker, the replay library).
+- `hunt/duel`'s `7e107c188` and `371e1da12`: **yes**, but for B149, taken from `rust-work/r64b`. The wrong ports of `train-loop` were not run to the end.
+- Kotlin's tests that failed now and then: `PresentOpsTest` (no print is waited for until the pictures are agreed to), `DeckGoneTest` (a web made before the webs were read was put away), `WindowHandoverTest`
+  (eight frames were over before the change was told). Mended in the tests, `bfd7494d4`, `0640e7365` and the commit before this note. The app has the second one too, in its first moment: `Webs.load` and `Prep.load`.
+- Two tests that failed on GitHub's Mac: `ai_lessons` pressed "Teach it more" while the teaching notes were still being read (the button moves down as they come; with the reading slowed by 40 ms it failed here the same way), and
+  `keyboard` looked for "Ctrl K" where a Mac says ⌘. Both mended in the tests (`notes_read` in `common/ai.rs`), not yet seen on a Mac. `Webs.load` and `Prep.load` are row B995, left open.
+- **Owed:** joining the lead's branch again. `goal_count.rs` meets its "a card the deck has none of" with this branch's names with commas and looks; `prep/ledger.rs` and `siding/mod.rs` follow from it.

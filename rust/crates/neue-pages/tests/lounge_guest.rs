@@ -14,6 +14,7 @@ use common::hands::Hands;
 use common::lounge::{Door, Friend};
 use common::table::Table;
 use neue_core::duel::action::{DuelAction, GoFirst, OpeningRoll};
+use neue_core::duel::lounge::lounge_match::MatchScore;
 use neue_core::duel::lounge::lounge_wire::{
     self, Create, Enter, Hi, LoungeWire, Ready, RoomSet, Said, Seated, Side, Sit, State, Welcome,
 };
@@ -341,6 +342,12 @@ fn a_friend_comes_in_makes_a_deck_and_duels_from_the_page() {
     b.hands.dispatch(Input::Key("m", false, false, false));
     b.hands.lay_out();
     assert!(b.says("is not on the Lounge's page") && !b.says("The app you have"), "{:?}", b.said());
+    b.hands.dispatch(Input::Key("slash", false, false, false));
+    b.hands.lay_out();
+    let said = b.said();
+    assert!(said.iter().any(|w| w.contains("Type a move, or ask")) && !said.iter().any(|w| w == "Speak"), "{said:?}");
+    b.hands.dispatch(Input::Key("Escape", false, false, false));
+    b.hands.lay_out();
     // Pressing anything else is a no to the question.
     b.click("guest:concede");
     b.click("guest:screen:0");
@@ -547,6 +554,64 @@ fn a_page_away_for_longer_than_a_seat_is_kept_says_that_it_is_free() {
     heard(&mut b, LoungeWire::State(State { lounge: idle.clone() }));
     idle.rooms[0].seats[1] = rooms::Seat::default();
     assert!(!comes_back(&mut b, (0, 200_000), &idle, None));
+    // Between two games of a match nothing is played, and a seat waits all the same.
+    let score = MatchScore {
+        best_of: 3,
+        wins: vec![1, 0],
+        games: 1,
+        siding: true,
+        sided: vec![false, false],
+        chooser: Some(1),
+        first: None,
+    };
+    let siding = rooms::Room { playing: false, score: Some(score), ..lounge.rooms[0].clone() };
+    let mut between = Lounge { rooms: vec![siding], ..lounge.clone() };
+    heard(&mut b, LoungeWire::State(State { lounge: between.clone() }));
+    between.rooms[0].seats[1] = rooms::Seat::default();
+    assert!(comes_back(&mut b, (0, 200_000), &between, None));
+    // Who only watched had no seat, however long they were away.
+    heard(&mut b, LoungeWire::State(State { lounge: free.clone() }));
+    assert!(!comes_back(&mut b, (0, 200_000), &free, None));
+}
+
+/// Its line went first, and it was put to sleep while it tried: ten minutes later it had tried for ten minutes, and gave up at once.
+#[test]
+fn a_phone_that_slept_while_it_tried_tries_as_long_as_any() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    b.cut(true);
+    pass(600_000);
+    b.told(Answer::Closed(600_000));
+    assert!(!b.says("Join again"), "{:?}", b.said());
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(b.socket.is_some() && !b.says("Join again"), "{:?}", b.said());
+}
+
+/// The app was opened anew, or kai changed the passcode: the page knocked for three minutes and then said that the connection closed.
+#[test]
+fn a_page_whose_passcode_is_no_longer_known_asks_for_it_at_once() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    b.cut(true);
+    // Refused while the door knows it after all: a line like any other, tried again.
+    b.told(Answer::NotLetIn);
+    b.runs(&mut t);
+    assert!(b.says("Table") && !b.says("asks for the passcode again"), "{:?}", b.said());
+    let opened = |b: &Browser| b.asked.iter().filter(|ask| **ask == Asks::Open).count();
+    b.cut(true);
+    b.let_in = false;
+    b.told(Answer::NotLetIn);
+    let before = opened(&b);
+    b.runs(&mut t);
+    assert!(b.says("asks for the passcode again") && !b.says("Join again"), "{:?}", b.said());
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert_eq!(opened(&b), before, "it knocks no more");
+    b.types("made-up");
+    b.click("guest:enter");
+    b.runs(&mut t);
+    assert!(b.duels().my_seat() == 1 && !b.says("Your name here"), "{:?}", b.said());
 }
 
 #[test]

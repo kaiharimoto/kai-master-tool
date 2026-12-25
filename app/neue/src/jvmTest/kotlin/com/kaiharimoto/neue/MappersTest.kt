@@ -309,6 +309,28 @@ class MappersTest {
         withContext(Dispatchers.Main) { assertTrue("zz-their-board" in m.sides.getValue(true).library.byKey, "on the page too") }
     }
 
+    /** B682: another deck was opened while a stress test ran, and has a set of the same cards: the report is not its own. */
+    @Test
+    fun aStressTestsReportIsNeverAnotherDecks() = runBlocking {
+        val m = opened(dir())
+        assertNotNull(withContext(Dispatchers.Main) { m.startStarters(deck, kit) }).join()
+        val set = StressSet(listOf(CALLER))
+        val boards = withContext(Dispatchers.Main) { m.side.library.boards.map { it.key } }
+        assertNotNull(withContext(Dispatchers.Main) { m.startStress(deck, kit, set, boards) }).join()
+        withContext(Dispatchers.Main) { assertNotNull(m.stressReport(set.key), "its own deck's is shown") }
+        val job = withContext(Dispatchers.Main) {
+            val run = m.startStress(deck, kit, set, boards)
+            m.open("other")
+            run
+        }
+        assertNotNull(job).join()
+        withContext(Dispatchers.Main) {
+            assertEquals("other", m.deckId)
+            assertNull(m.stressReport(set.key))
+            assertTrue(m.said.orEmpty().startsWith("Stress tested"), m.said)
+        }
+    }
+
     @Test
     fun aLinePlayedAgainOpensOnTheDuelPageAndADeletedDecksFolderGoes() = runBlocking {
         val effects = dir()

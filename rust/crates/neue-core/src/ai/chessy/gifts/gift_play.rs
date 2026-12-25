@@ -145,12 +145,13 @@ impl GiftPlay {
         self.add(g, events);
     }
 
-    /// One more out. More than the room holds, and the one out longest goes back into the chest, unless it is held.
+    /// One more out, the last among them. More than the room holds, and the one out longest goes back into the chest, never one in a
+    /// hand nor the one just come.
     fn add(&mut self, g: GiftBody, events: &mut Vec<ToyEvent>) {
         self.out.push(g);
         while self.out.len() > MAX_OUT {
             let mut old: Option<usize> = None;
-            for (i, g) in self.out.iter().enumerate() {
+            for (i, g) in self.out.iter().enumerate().take(self.out.len() - 1) {
                 if !g.held && old.is_none_or(|o| g.age() > self.out[o].age()) {
                     old = Some(i);
                 }
@@ -216,4 +217,31 @@ impl GiftPlay {
 fn tumble(random: &mut Random, most: [f64; 3]) -> V3 {
     let [x, y, z] = most.map(|m| random.next_double_range(-m, m));
     V3::of(x, y, z)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ai::chessy::gifts::gift_catalog::GiftCatalog;
+
+    /// `GiftsTest`: with all of them in a hand, one more out of the chest stays out, and the hands empty again the next sends the
+    /// oldest back until the room holds them (B620, B623).
+    #[test]
+    fn a_gift_just_taken_out_never_goes_straight_back_in() {
+        let catalog = GiftCatalog::new(Vec::new());
+        let cupcake = catalog.by_id("cupcake").expect("a cupcake");
+        let sake = catalog.all().iter().find(|gift| gift.id != "cupcake").expect("another");
+        let (room, mut random, mut events) = (PetRoom::default(), Random::new(3), Vec::new());
+        let mut play = GiftPlay::default();
+        for _ in 0..MAX_OUT {
+            play.take_out(cupcake, &room, &mut random, &mut events);
+        }
+        let hold = |play: &mut GiftPlay, held: bool| play.out.iter_mut().for_each(|gift| gift.held = held);
+        hold(&mut play, true);
+        play.take_out(sake, &room, &mut random, &mut events);
+        assert_eq!((play.out().len(), events.len()), (MAX_OUT + 1, 0));
+        hold(&mut play, false);
+        play.take_out(sake, &room, &mut random, &mut events);
+        assert_eq!((play.out().len(), events.len()), (MAX_OUT, 2));
+    }
 }

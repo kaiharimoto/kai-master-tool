@@ -464,6 +464,7 @@ internal object ParityDeck {
         Combo(id = "c3", name = "Made-up Third", needs = listOf("Made-up Ash")),
         Combo(id = "c4", name = "Made-up Fourth", needs = listOf("Made-up Twin"), steps = listOf("Made-up Twinkle summon")),
         Combo(id = "c5", name = "Made-up Fifth", needs = listOf("\u001cMade-up Padded"), steps = listOf("then MADE-UP \u00c9LAN")),
+        Combo(id = "c0", name = "Made-up Inside", steps = listOf("Summon Made-up Twinkle, premade-up twin")),
         Combo(id = "c6", name = "Made-up Sixth", steps = listOf("activate MADE-UP \u039f\u0394\u039f\u03a3 now")),
     ) + (7..12).map { Combo(id = "c$it", name = "Made-up Line $it", needs = listOf("Made-up Speaker")) }
 
@@ -773,6 +774,11 @@ internal object ParityDeck {
                     put("marks", pairs(GroupMarks.marksFor(entries).entries.map { (id, m) -> id to shown(m) }))
                 }))
             }
+            // B8: more of one letter than two characters can tell apart.
+            val crowd = (0 until 60).map { "c$it" to if (it % 7 == 0) "Gem line" else "Group" }
+            add(ParityCase("group marks of a crowd", buildJsonObject { put("op", "marksFor"); put("entries", pairs(crowd)) }, buildJsonObject {
+                put("marks", pairs(GroupMarks.marksFor(crowd).entries.map { (id, m) -> id to shown(m) }))
+            }))
             val groups = listOf(DeckGroup("g2", "Starter", 1, 1), DeckGroup("g1", "Starter", 0, 0), DeckGroup("g3", "Extender", 2, 2), DeckGroup("g4", "Engine", 3, 3))
             add(ParityCase("group marks of groups", buildJsonObject {
                 put("op", "groupMarks"); put("groups", buildJsonArray { groups.forEach { g -> add(buildJsonObject { put("id", g.id); put("name", g.name); put("color", g.color); put("order", g.order) }) } })

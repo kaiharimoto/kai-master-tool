@@ -313,7 +313,8 @@ class Mappers(private val effectsDir: File) {
             val t0 = System.nanoTime()
             val (next, report) = StressRun.run(lib, rows, deck, set, kit, keys, budget, seed = from.starters?.seed ?: 1L, stop = { stopping }) { done, all -> posted(done, all, t0) }
             write(id, first, from.library, library = next)
-            withContext(Dispatchers.Main) { stressed = stressed + ((set.key to first) to report) }
+            // Another deck may have been opened since: its sets have the same names (B682).
+            withContext(Dispatchers.Main) { if (deckId == id) stressed = stressed + ((set.key to first) to report) }
             "Stress tested ${report.tested} boards (${report.settled} settled) and ${report.hands.size} starters: ${GoldfishWords.count(report.moves.toInt())} engine moves." +
                 if (report.stopped) " Stopped before the end; what was tested is kept." else ""
         }

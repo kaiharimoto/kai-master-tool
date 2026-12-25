@@ -119,6 +119,14 @@ impl Crews {
         }
     }
 
+    /// Whether a conversation stands in the middle of an answer: its last turn is words or results nobody answered yet, or calls
+    /// nobody ran. None for one that is not kept.
+    pub(super) fn root_cut_off(&self, conversation: &str) -> Option<bool> {
+        let session = self.0.app.session(conversation)?;
+        let last = session.turns.last()?;
+        Some(last.role != Role::Assistant || !last.tool_uses().is_empty())
+    }
+
     /// `resumeRoot(conversation)`: a crew taken up again after the app closed under it: its root's own answer was cut off too.
     /// Cued to carry on when its profile goes on by itself and its conversation is the panel's and idle; else Claude is told,
     /// and it waits for the conversation to be opened.
@@ -127,9 +135,7 @@ impl Crews {
         if !self.profile_of(conversation).is_some_and(|profile| profile.sanitised().resume) {
             return;
         }
-        let Some(last) = app.session(conversation).and_then(|session| session.turns.last().cloned()) else { return };
-        // Cut off in the middle of an answer: the last turn is words or results nobody answered yet.
-        if last.role == Role::Assistant && last.tool_uses().is_empty() {
+        if self.root_cut_off(conversation) != Some(true) {
             return;
         }
         if app.panel_is(conversation) != Panel::Idle {
@@ -162,7 +168,7 @@ pub fn opening(brief: &str, profile: &RunProfile, by: Option<&str>, deck: &dyn F
     } else {
         let parts: Vec<String> = sane.parts.iter().enumerate().map(|(n, p)| format!("{}. {p}", n + 1)).collect();
         format!(
-            " Its parts: {} Keep your plan with todo_write and mark each part [x] once it is done: the run goes on while one is open.",
+            " Its parts: {} Keep your plan with todo_write and mark each part [x], in its own words, once it is done: the run goes on while one is open.",
             parts.join(" ")
         )
     };

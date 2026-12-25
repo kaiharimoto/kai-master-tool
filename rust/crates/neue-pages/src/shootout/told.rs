@@ -14,7 +14,6 @@ use neue_core::shootout::teach::priors_brief;
 
 use super::worker::Table;
 use super::{Matchup, Shootouts};
-use crate::shell::App;
 
 /// An answer on its way: its words, or that it cannot be read and why; or what broke down. Let go of with nothing said where the
 /// deck could not be read at all.
@@ -132,10 +131,10 @@ impl Shootouts {
     /// `rubricTarget()`: the matchup a rubric is written for: an interview's while it is on screen, whatever the page turned to
     /// meanwhile, else the page's; none before the deck is read.
     /// `on`: the interview on screen, by its conversation's id.
-    pub(crate) fn rubric_target(&self, app: &App, on: Option<&str>) -> Option<Matchup> {
+    pub(crate) fn rubric_target(&self, on: Option<&str>) -> Option<Matchup> {
         let interviewed = self.interviewing.as_ref().filter(|(id, _)| on == Some(id.as_str()));
         interviewed.map(|(_, of)| of.clone()).or_else(|| {
-            let (deck, opponent) = self.target(app)?;
+            let (deck, opponent) = self.target()?;
             let opponent_name = self.opponent_name().map(String::from);
             Some(Matchup { deck, deck_name: self.deck_name.clone(), opponent, opponent_name })
         })

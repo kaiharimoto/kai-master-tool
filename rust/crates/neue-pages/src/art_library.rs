@@ -15,7 +15,6 @@
 //! How a picture is fetched is the app's to hand over ([`Ways`]); it is kept in the app's own folder, under [`FOLDER`].
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::io;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -32,6 +31,7 @@ use skia_safe::Image;
 use crate::faces;
 use crate::menus::Ask;
 use crate::shell::{App, Held, PageId, Waker, Work};
+use crate::start;
 
 /// Where they are kept, in the app's folder (`card-art-hd`).
 pub const FOLDER: &str = "card-art-hd";
@@ -222,11 +222,7 @@ fn is_picture(bytes: &[u8]) -> bool {
 /// language, and by those words alone, for the path beside them may have any in it.
 fn unkept(why: &Refusal) -> &'static str {
     let Refusal::Io { error, .. } = why else { return AWAY };
-    let number = error.rsplit_once("(os error ").and_then(|(_, n)| n.strip_suffix(')')?.parse().ok());
-    let full = number.is_some_and(|n| {
-        matches!(io::Error::from_raw_os_error(n).kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded)
-    });
-    if full || kotlin::contains_ignore_case(error, "space") { FULL } else { AWAY }
+    if why.is_full() || kotlin::contains_ignore_case(error, "space") { FULL } else { AWAY }
 }
 
 /// Keeps a picture in the data folder.
@@ -623,8 +619,8 @@ pub fn described(app: &App) -> String {
     let Some(art) = app.held::<Art>() else { return String::new() };
     let on = app.settings().hd_art;
     let waits = if on && art.waits { "Waiting for Wi-Fi. " } else { "" };
-    let enabled = on && !art.waits;
-    format!("{waits}{}", offline::art_line(&art.told.count, enabled, art.told.problem))
+    let enabled = on && !art.waits && !start::art_unanswered(app);
+    format!("{waits}{}", offline::art_line(&art.told.count, enabled, art.told.problem, on))
 }
 
 /// `Download all`: turned on, and nothing waited for but a phone's Wi-Fi.
@@ -662,10 +658,11 @@ pub fn line(app: &App) -> Option<String> {
 }
 
 impl Art {
-    /// The library on or off as the settings and the network have it.
+    /// The library on or off as the settings and the network have it, and never before the setup's step is answered here
+    /// (`followArt`).
     fn enables(&mut self, app: &App, now: bool) {
         let Some(library) = &self.library else { return };
-        let on = app.settings().hd_art;
+        let on = app.settings().hd_art && !start::art_unanswered(app);
         let due = now || self.looked.is_none_or(|at| app.android && on && app.time - at >= LOOKS);
         if on && due {
             (self.waits, self.looked) = (!(app.unmetered)(), Some(app.time));

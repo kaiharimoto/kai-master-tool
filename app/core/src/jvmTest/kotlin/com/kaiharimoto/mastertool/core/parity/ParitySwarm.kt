@@ -20,6 +20,7 @@ import com.kaiharimoto.mastertool.core.ai.swarm.CheckBackoff
 import com.kaiharimoto.mastertool.core.ai.swarm.EffectsBudget
 import com.kaiharimoto.mastertool.core.ai.swarm.EffectsPlan
 import com.kaiharimoto.mastertool.core.ai.swarm.Failover
+import com.kaiharimoto.mastertool.core.ai.swarm.ForReview
 import com.kaiharimoto.mastertool.core.ai.swarm.GapBoard
 import com.kaiharimoto.mastertool.core.ai.swarm.Handover
 import com.kaiharimoto.mastertool.core.ai.swarm.PlanAdmit
@@ -254,6 +255,11 @@ internal object ParitySwarm {
         val read = drafts.map { DraftCodec.read(it)!! }
         for (k in 0..4) for (required in listOf("", " \n", "  Check it.\n")) c.ask("handover", { put("drafts", strs(drafts.take(k))); put("brief", " Study it. "); put("required", required); put("from", "a"); put("why", Failover.Out.KEY.words) }, JsonPrimitive(Handover.brief(" Study it. ", read.take(k), required, "a", Failover.Out.KEY.words)))
         for (k in 0..4) c.ask("backlog", { put("drafts", strs(drafts.take(k))) }, Backlog.waiting(read.take(k)).let { n -> list(n, Backlog.words(n, "a"), Backlog.writingAllowed(n, Campaign("c", deck = "d", keepBacklog = 2)), Backlog.writingAllowed(n, Campaign("c", deck = "d", keepBacklog = 1))) })
+
+        val spells = listOf(emptyList(), listOf(CampaignKinds.REVIEW_WAITS), listOf(CampaignKinds.REVIEW_WAITS, CampaignKinds.PAUSED, CampaignKinds.RESUMED), listOf(CampaignKinds.REVIEW_WAITS, CampaignKinds.REVIEW_OVER), listOf(CampaignKinds.REVIEW_OVER, CampaignKinds.REVIEW_WAITS), listOf(CampaignKinds.PAUSED))
+        for (held in listOf(0, 1, ForReview.MOST - 1, ForReview.MOST, ForReview.MOST + 1, 300)) c.ask("review", { put("held", held); put("logs", element(spells)) }, list(ForReview.full(held), listOf(Campaign.RUNNING, Campaign.PAUSED, Campaign.STOPPED).map { ForReview.words(it, held) }, spells.map { ks -> ForReview.turn(ks.mapIndexed { i, k -> CampaignEntry(i + 1, 1, k) }, held) }, ForReview.WAITS))
+        val standing = drafts + listOf("held", "kept", "undone", "refused", "waiting", "open", "held").mapIndexed { i, s -> """{"id":"h-$i","resource":"playbook:d1","state":"$s"}""" }
+        for (k in 0..standing.size) c.ask("held", { put("drafts", strs(standing.take(k))) }, JsonPrimitive(ForReview.held(standing.take(k).map { DraftCodec.read(it)!! })))
 
         val drawn = listOf(StartOrders.Row("a"), StartOrders.Row("b", on = false, model = "m"), StartOrders.Row("c", model = "  x  "))
         for (p in listOf(null, "b", "none")) c.ask("orders", { put("connections", strs(connections)); put("panel", opt(p)) }, rows(StartOrders.default(conns, p)))

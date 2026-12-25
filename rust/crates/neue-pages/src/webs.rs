@@ -61,8 +61,8 @@ pub struct Asked {
     pub deck: Option<String>,
     /// The opponent's deck, when it was asked for from a matchup.
     pub against: Option<String>,
-    /// The deck on the builder as it was asked: another opened there since, and Siding sides that one.
-    builder: Option<String>,
+    /// How often another deck had come to the builder as this was asked: one more since, and Siding sides that one.
+    moved: u64,
 }
 
 /// What the siding editor is on.
@@ -72,11 +72,15 @@ pub struct Editor {
     pub selected: Option<String>,
     /// The turn being sided.
     pub turn: Turn,
+    /// The deck it sides, and the web that deck is of.
+    on: Option<(String, Option<String>)>,
+    /// How often it began on a deck: what was chosen before is chosen in one that is gone.
+    pub(crate) round: u64,
 }
 
 impl Default for Editor {
     fn default() -> Self {
-        Editor { selected: None, turn: Turn::First }
+        Editor { selected: None, turn: Turn::First, on: None, round: 0 }
     }
 }
 
@@ -225,13 +229,13 @@ impl Webs {
     }
 
     /// `adopt`: a web as another device last saved it, in place of this device's or beside the rest.
-    pub(crate) fn adopt(&mut self, app: &mut App, web: DeckWeb) {
+    pub fn adopt(&mut self, app: &mut App, web: DeckWeb) {
         let next = self.library.clone().with_web(web);
         self.commit(app, next);
     }
 
     /// `forget`: a web another device deleted, gone here too. Its decks stay in the library.
-    pub(crate) fn forget(&mut self, app: &mut App, id: &str) {
+    pub fn forget(&mut self, app: &mut App, id: &str) {
         if self.library.by_id(Some(id)).is_some() {
             let next = self.library.clone().remove(id);
             self.commit(app, next);
@@ -285,7 +289,7 @@ impl Webs {
     }
 
     /// The same with where the number came from, when that was said.
-    pub(crate) fn share_from(&mut self, app: &mut App, web: &str, deck: &str, share: Option<i32>, from: Option<&str>) {
+    pub fn share_from(&mut self, app: &mut App, web: &str, deck: &str, share: Option<i32>, from: Option<&str>) {
         self.edit(app, web, |w| w.shared(deck, share, from));
     }
 
@@ -316,6 +320,13 @@ impl Webs {
         let stored = self.deck(deck).ok_or("the deck is gone")?.clone();
         let document = YdkDocument { deck: stored.entry.deck, extended: stored.extended, ..YdkDocument::default() };
         let id = self.add(app, web, &stored.entry.name, &document)?;
+        // Ai's notes on it follow: in a web they are read from the web's own (`onJoined`).
+        if app.settings().ai.enabled
+            && let Some(of) = self.library.webs.iter().find(|w| w.id == web)
+            && let Err(why) = crate::tools::fold_into_web(app, deck, &stored.entry.name, of)
+        {
+            app.note(why);
+        }
         library::carry(app, deck, &id);
         Ok(id)
     }
@@ -379,21 +390,35 @@ impl Webs {
         if let Some(web) = self.library.web_of(Some(deck)).map(|w| w.id.clone()) {
             self.selected = Some(web);
         }
-        self.asked = Asked {
-            deck: Some(deck.to_string()),
-            against: against.map(String::from),
-            builder: app.builder.deck_id.clone(),
-        };
+        self.asked =
+            Asked { deck: Some(deck.to_string()), against: against.map(String::from), moved: app.builder.moved };
+        self.stand(app);
         app.go(PageId::Siding, None);
     }
 
-    /// The siding editor opened on what was asked for: the first matchup, going first, unless one was named.
+    /// The siding editor opened anew: on whoever was asked for, going first.
     pub fn begin(&mut self, app: &App) {
-        if self.asked.deck.is_some() && self.asked.builder != app.builder.deck_id {
-            self.asked = Asked::default();
+        self.editor.on = None;
+        self.stand(app);
+    }
+
+    /// The siding editor on the deck it sides now. Another deck came to the builder, and it sides that one. On another deck
+    /// than before it is on whoever was asked for, on the turn it was on where the two are of one web. Whether it moved.
+    pub fn stand(&mut self, app: &App) -> bool {
+        if self.asked.moved != app.builder.moved {
+            self.asked.moved = app.builder.moved;
+            self.asked.deck = self.asked.deck.take().filter(|deck| Some(deck) == app.builder.deck_id.as_ref());
         }
-        self.editor.selected = self.asked.against.clone();
-        self.editor.turn = Turn::First;
+        let deck = self.asked.deck.clone().or_else(|| app.builder.deck_id.clone());
+        let web = |deck: &String| self.library.web_of(Some(deck)).map(|w| w.id.clone());
+        let on = deck.map(|deck| (deck.clone(), web(&deck)));
+        if on == self.editor.on {
+            return false;
+        }
+        let one_web = |was: &(String, Option<String>)| was.1.is_some() && on.as_ref().is_some_and(|on| on.1 == was.1);
+        let turn = if self.editor.on.as_ref().is_some_and(one_web) { self.editor.turn } else { Turn::First };
+        self.editor = Editor { selected: self.asked.against.clone(), turn, on, round: self.editor.round + 1 };
+        true
     }
 
     /// `saveSiding`: a deck's plans written into its saved copy, its cards and every other key as they were saved, and into
@@ -466,7 +491,7 @@ impl Webs {
             }
         });
         let file = WebFile { name: web.name.clone(), notes: web.notes.clone(), decks: decks.collect() };
-        web_codec::write(&file).map_err(|why| format!("{why:?}"))
+        web_codec::write(&file).map_err(|why| format!("{why}"))
     }
 
     /// `open`: a `.ydkw`'s web made anew, each of its decks a new deck, so the same file opened twice is two webs, and a
@@ -478,6 +503,9 @@ impl Webs {
     /// The library cannot be written.
     pub fn open(&mut self, app: &mut App, text: &str) -> Kept<Option<(String, usize)>> {
         let Some(file) = web_codec::read(text) else { return Ok(None) };
+        if let Some(why) = file.too_many() {
+            return Err(why);
+        }
         let made: Vec<String> = file.decks.iter().map(|_| new_id()).collect();
         let ids: Vec<(&str, &str)> = file.decks.iter().zip(&made).map(|(d, to)| (d.id.as_str(), to.as_str())).collect();
         let library = app.library.as_ref().ok_or(NO_LIBRARY)?;
@@ -629,8 +657,12 @@ pub fn code(app: &mut App, into: &str, text: &str) {
     }
 }
 
-/// A deck read put in the web `into`, and said.
+/// A deck read put in the web `into`, and said; one that holds far more than a deck can is not, and that is said.
 pub fn add_deck(app: &mut App, into: &str, name: &str, document: &YdkDocument) {
+    if let Some(why) = document.deck.too_many() {
+        app.note(why);
+        return;
+    }
     let (web, added) = app.with(|webs: &mut Webs, app| {
         let web = webs.library.by_id(Some(into)).map(|w| w.name.clone()).unwrap_or_default();
         (web, webs.add(app, into, name, document))
@@ -644,6 +676,10 @@ pub fn add_deck(app: &mut App, into: &str, name: &str, document: &YdkDocument) {
 
 /// A `.ydkw`'s words opened, and the Format page turned to with it.
 pub fn open_text(app: &mut App, text: &str) {
+    if let Some(why) = web_codec::read(text).and_then(|file| file.too_many()) {
+        app.note(why);
+        return;
+    }
     let opened = app.with(|webs: &mut Webs, app| webs.open(app, text));
     match opened {
         Ok(Some((name, size))) => {

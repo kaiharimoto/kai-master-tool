@@ -21,6 +21,7 @@ use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::siding::deck_siding;
 use neue_core::sync::http::{Answer, Http, Request, Unreached};
 use neue_core::sync::sync::{SyncError, SyncStore};
+use neue_core::sync::web_dav_store::ROOT;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::effects::Effects;
@@ -35,6 +36,7 @@ use neue_pages::shell::{App, PageId};
 use neue_pages::shootout::Shootouts;
 use neue_pages::sync::{self, Drive, Ways};
 use neue_pages::world::Worlds;
+use neue_parity::hurt::{self, Dice};
 use neue_store::decks::StoredDeck;
 use neue_store::folder_place::FolderPlace;
 use neue_store::guide_art;
@@ -1103,7 +1105,7 @@ fn desk_reads(device: &mut Device, kept: &[String]) {
         |ask: &Ask| matches!(ask, Ask::Copy { text, .. } if [source(&kept[0]), source(&kept[1])].contains(text));
     assert!(asked.len() == 3 && asked[..2].iter().all(copied), "{}", asked.len());
     let name = format!("recovered-{}", kept[1].rsplit('/').next().expect("its name"));
-    let same = |ask: &Ask| matches!(ask, Ask::KeepDocument { name: n, bytes } if *n == name && *bytes == source(&kept[1]).into_bytes());
+    let same = |ask: &Ask| matches!(ask, Ask::KeepDocument { name: n, bytes, .. } if *n == name && *bytes == source(&kept[1]).into_bytes());
     assert!(same(&asked[2]));
     // A long one a page at a time.
     let long = "ab\u{1F0A1}".repeat(1_600);
@@ -1214,9 +1216,9 @@ fn the_mapper_and_the_goldfish_go_on_from_what_came() {
     let presets = MapperPresets::default().put(theirs).encode().expect("writes");
     for (file, text) in [
         ("effects/mapper/d1/presets.json", presets.as_str()),
-        ("duel/puzzles/p1.json", "not a puzzle"),
+        ("duel/puzzles/p1.json", r#"["not a puzzle"]"#),
         ("effects/goldfish/d1.json", r#"{"version":1,"deck":"d1"}"#),
-        ("effects/asked.json", "not what was asked"),
+        ("effects/asked.json", r#""not what was asked""#),
     ] {
         let at = desk.window.dir.path().join("data").join(file);
         std::fs::create_dir_all(at.parent().expect("its folder")).expect("made");
@@ -1448,6 +1450,18 @@ fn by_itself_turned_off_it_goes_only_when_asked() {
     sync::sync_now(phone.app());
     phone.rest();
     assert_eq!(phone.names(), ["Lantern Parade"]);
+    // Turned on again it goes at once, as it does as the app opens (B360).
+    desk.window.keep("d2", "Lantern Choir", &[0], None);
+    later(10_000);
+    sync::follow(desk.app());
+    assert!(!sync::running(desk.app()));
+    desk.app().update_settings(|settings| settings.sync.auto = true);
+    sync::follow(desk.app());
+    assert!(sync::running(desk.app()), "at once");
+    desk.rest();
+    sync::sync_now(phone.app());
+    phone.rest();
+    assert_eq!(phone.names().len(), 2);
     sync::turn_off(desk.app());
     assert_eq!((desk.status(), sync::wait(desk.app())), ("Off.".into(), None));
 }
@@ -1664,4 +1678,59 @@ fn a_finger_turns_it_on_and_off_by_its_whole_row() {
     assert!(!phone.app().settings().sync.auto);
     phone.window.tap("settings:sync:auto:");
     assert!(phone.app().settings().sync.auto);
+}
+
+/// A synced folder may hold anything: another device's list made bad, and thousands of files that are nobody's. The sync ends
+/// and says how it went, the decks here are here, and nothing is written outside the folder.
+#[test]
+fn a_folder_of_broken_and_strange_files_ends_no_sync_badly() {
+    let around = tempfile::tempdir().expect("a folder");
+    let folder = around.path().join("synced");
+    std::fs::create_dir(&folder).expect("the folder");
+    let mut desk = Device::new("Desk", &Made::default());
+    desk.window.keep("d1", "Lantern Parade", &[0, 0, 1], None);
+    desk.folder(&folder);
+    let place = folder.join(ROOT);
+    let devices = place.join("devices");
+    let written = std::fs::read_dir(&devices).expect("the devices").next().expect("one").expect("its file").path();
+    let good = std::fs::read_to_string(&written).expect("its words");
+    for n in 0..3_000 {
+        std::fs::write(place.join("blobs").join(format!("{n:064x}")), b"nobody's").expect("a strange one");
+    }
+    let mut dice = Dice(hurt::seed());
+    let mut read = 0;
+    for n in 0..hurt::cases(40) {
+        let bad = hurt::spoilt(&mut dice, std::slice::from_ref(&good));
+        // As it was when it is read again: one that was bad stops nothing after it.
+        std::fs::write(&written, if n % 8 == 0 { &good } else { &bad }).expect("another device's list");
+        let mut phone = Device::new("Phone", &Made::default());
+        phone.window.keep("d2", "Second", &[2], None);
+        let begun = Instant::now();
+        phone.folder(&folder);
+        let status = phone.status();
+        assert!(begun.elapsed() < Duration::from_secs(10), "{n} took {:?}: {status}", begun.elapsed());
+        assert!(!status.is_empty() && status.len() < 500, "{n}: {status}");
+        assert!(phone.names().contains(&"Second".to_string()), "{n}: {status} {:?}", phone.names());
+        read += usize::from(phone.names().contains(&"Lantern Parade".to_string()));
+    }
+    assert!(read > 3, "it was read {read} times");
+    let beside: Vec<_> = std::fs::read_dir(around.path()).expect("beside").flatten().map(|e| e.file_name()).collect();
+    assert_eq!(beside, ["synced"]);
+}
+
+/// What stops a sync is said in a system's plain words, never as the program writes an error down (B1010).
+#[test]
+fn a_full_disk_is_said_in_words() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let made = Made::default();
+    let mut phone = Device::new("Phone", &made);
+    phone.window.keep("d1", "Lantern Parade", &vec![0; 5_000], None);
+    phone.folder(folder.path());
+    let mut desk = Device::new("Desk", &made);
+    let library = desk.app().library.as_ref().expect("a library");
+    // The library may grow no more, as on a disk with no room.
+    let pages: i64 = library.query_row("PRAGMA page_count", [], |row| row.get(0)).expect("counted");
+    library.query_row(&format!("PRAGMA max_page_count = {pages}"), [], |_| Ok(())).expect("held");
+    desk.folder(folder.path());
+    assert_eq!(desk.status(), "What came could not be saved on this device: database or disk is full");
 }

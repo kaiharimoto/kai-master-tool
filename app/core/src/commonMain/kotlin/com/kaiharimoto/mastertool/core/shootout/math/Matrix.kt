@@ -71,6 +71,17 @@ class Matrix(val n: Int, val data: DoubleArray = DoubleArray(n * n)) {
         for (i in 0 until n) m = maxOf(m, kotlin.math.abs(this[i, i]))
         return m
     }
+
+    /** The largest sum of a row's sizes, read as [Cholesky.of] reads a symmetric matrix: from its lower triangle. */
+    fun largestRow(): Double {
+        var m = 0.0
+        for (i in 0 until n) {
+            var row = 0.0
+            for (j in 0 until n) row += kotlin.math.abs(if (j <= i) this[i, j] else this[j, i])
+            m = maxOf(m, row)
+        }
+        return m
+    }
 }
 
 /**
@@ -151,8 +162,8 @@ class Cholesky private constructor(val n: Int, private val l: DoubleArray, val j
 
         /**
          * The factor of [a], adding the smallest jitter (from a millionth of a millionth of its largest diagonal
-         * entry, tenfold each try) that makes it positive definite. Never fails for a symmetric matrix with a
-         * finite diagonal: the last try is a jitter larger than the matrix itself.
+         * entry, tenfold each try) that makes it positive definite. Never fails for a matrix whose lower triangle, the only
+         * part read, is finite: the last try is larger than every row of it put together (B36).
          */
         fun robust(a: Matrix): Cholesky {
             of(a)?.let { return it }
@@ -162,8 +173,14 @@ class Cholesky private constructor(val n: Int, private val l: DoubleArray, val j
                 of(a, jitter)?.let { return it }
                 jitter *= 10.0
             }
-            return of(a, scale * 1e4 + a.n * scale)
-                ?: error("the matrix is not symmetric or holds a NaN; no jitter makes it positive definite")
+            of(a, scale * 1e4 + a.n * scale)?.let { return it }
+            // The diagonal is small beside what is off it: twice the largest row outweighs that row and its diagonal both.
+            val enough = 2 * a.largestRow()
+            while (jitter < enough) {
+                of(a, jitter)?.let { return it }
+                jitter *= 10.0
+            }
+            return of(a, enough) ?: error("the matrix holds a NaN or an infinity; no jitter makes it positive definite")
         }
     }
 }

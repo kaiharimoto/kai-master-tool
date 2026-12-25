@@ -872,6 +872,16 @@ internal object ParityEffects {
             add(codecCase("an effect with no id", """{"card":7,"name":"N","effects":[{"kind":"IGNITION"}]}"""))
             add(codecCase("defaults written out", """{"card":7,"vocab":1,"name":"N","text":"","alsoNamed":[],"effects":[{"id":"e1","label":"","kind":"QUICK","from":[],"cost":[],"targets":[],"does":[{"op":{"t":"draw","n":1,"rel":"YOU"},"link":"AND"}],"leaves":[],"sameTurn":false}],"unsupported":[],"notes":"","source":""}"""))
             add(codecCase("explicit nulls", """{"card":7,"name":"N","summon":null,"effects":[{"id":"e1","kind":"TRIGGER","trigger":null,"respond":null,"opt":null,"condition":null}]}"""))
+            // A word kept as it came that no writer writes: such a script could be neither kept nor hashed.
+            listOf("1e400", "-1e400", "NaN").forEach { n -> add(codecCase("a number out of range, $n", """{"card":7,"name":"N","effects":[{"id":"e1","kind":"IGNITION","does":[{"op":{"t":"later","n":$n}}]}]}""")) }
+            // Words of a newer build that are no object, one in each family's place; and an object that looks like one kept.
+            for (odd in listOf("\"later\"", "7", "1.5", "true", "null", "[1,{\"a\":2}]", """{"raw":"later"}""", """{"raw":{"t":"later"}}""", """{"raw":1,"t":"later"}""", """{"raw":[]}""")) {
+                add(codecCase("a filter that is $odd", """{"card":7,"name":"N","effects":[{"id":"e1","kind":"IGNITION","does":[{"op":{"t":"send","pick":{"where":$odd}}}]}]}"""))
+                add(codecCase("a condition that is $odd", """{"card":7,"name":"N","effects":[{"id":"e1","kind":"IGNITION","condition":$odd}]}"""))
+                add(codecCase("a number that is $odd", """{"card":7,"name":"N","effects":[{"id":"e1","kind":"IGNITION","cost":[{"op":{"t":"pay","n":$odd}}]}]}"""))
+                add(codecCase("a step that is $odd", """{"card":7,"name":"N","effects":[{"id":"e1","kind":"IGNITION","does":[{"op":$odd}]}]}"""))
+                add(codecCase("a procedure and a limit that are $odd", """{"card":7,"name":"N","summon":{"procs":[$odd]},"effects":[{"id":"e1","kind":"IGNITION","opt":$odd}]}"""))
+            }
             add(codecCase("a null for a default", """{"card":7,"name":"N","text":null}"""))
             // Every word of the vocabulary's enums, as the codec writes them: one no script above happens to hold too.
             add(ParityCase("every word", buildJsonObject { put("op", "words") }, buildJsonObject {

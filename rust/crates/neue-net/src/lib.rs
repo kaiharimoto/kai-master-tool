@@ -15,6 +15,7 @@
 //! A course is read in the person's own browser ([`browser`]), which asks the course's site itself: this crate speaks to that
 //! browser alone, on this computer.
 
+mod alive;
 pub mod browser;
 pub mod door;
 pub mod door_relay;
@@ -198,7 +199,7 @@ fn asked_by(agent: &Agent, most: u64, url: &str, from: Option<u64>, on_piece: On
     }
     let response = request.call().map_err(|e| match e {
         ureq::Error::StatusCode(code) => NetError::Status(code),
-        other => NetError::Failed(other.to_string()),
+        other => NetError::Failed(live::words(&other, url)),
     })?;
     let status = response.status().as_u16();
     let header = |name: &str| response.headers().get(name).and_then(|value| value.to_str().ok()).map(str::to_string);
@@ -219,7 +220,7 @@ fn asked_by(agent: &Agent, most: u64, url: &str, from: Option<u64>, on_piece: On
     let mut reader = response.into_body().into_with_config().limit(most).reader();
     let mut chunk = vec![0; CHUNK];
     loop {
-        let n = reader.read(&mut chunk).map_err(|e| NetError::Failed(e.to_string()))?;
+        let n = reader.read(&mut chunk).map_err(|e| NetError::Failed(live::words(&ureq::Error::Io(e), url)))?;
         if n == 0 {
             return Ok(status);
         }

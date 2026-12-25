@@ -30,6 +30,8 @@ class BookHtmlTest {
         assertTrue(html.startsWith("<!doctype html>"))
         assertEquals(2, Regex("@font-face\\{font-family:BookSans").findAll(html).count(), "Instrument Sans Regular and Medium")
         assertTrue("font-weight:700" !in html, "nothing at 700")
+        // The drawn words keep the widths they were laid out with where a browser would round each letter (B894).
+        assertTrue("svg text{text-rendering:geometricPrecision}" in html)
         // Every kept chapter and section a place, every chapter linked from the contents.
         book.chapters.filter { GuideBook.kept(it) }.forEach { c ->
             assertTrue("id=\"${c.id}\"" in html && "href=\"#${c.id}\"" in html, c.title)
@@ -102,5 +104,22 @@ class BookHtmlTest {
         assertEquals("-3", SvgInk.n(-3.001f))
         assertEquals("0.05", SvgInk.n(0.05f))
         assertEquals("#000000", SvgInk.gray(0f))
+    }
+
+    /** "Sources" stood at the foot of a guide that has none, over the day it was updated (B167). */
+    @Test
+    fun aGuideWithNoSourcesSaysOnlyWhenItWasUpdated() {
+        val none = book.copy(sources = emptyList())
+        val html = BookHtml.render(none, raw, faces, { null }, "1 October 2026")
+        assertTrue(">Updated 1 October 2026</text>" in html && ">Sources</text>" !in html)
+        assertTrue("<footer>" !in BookHtml.render(none, raw, faces, { null }))
+        assertTrue(">Sources</text>" in BookHtml.render(none.copy(sources = listOf("The app's own")), raw, faces, { null }, "1 October 2026"))
+    }
+
+    /** A jump puts the next opener under the bar of the chapter before, which named that one over it (B166; `tools/guide/walk.js` sees it). */
+    @Test
+    fun aBarGoesWithItsChapter() {
+        val html = BookHtml.render(book, raw, faces, { null })
+        assertTrue("p[0].getBoundingClientRect().bottom<=0&&p[2].getBoundingClientRect().bottom>0" in html)
     }
 }

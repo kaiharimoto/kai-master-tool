@@ -150,7 +150,7 @@ impl Dialog for Recovered {
             }
             SAVE => {
                 let name = format!("recovered-{}", path.rsplit('/').next().unwrap_or_default());
-                app.asked.push(Ask::KeepDocument { name, bytes: text.into_bytes() });
+                app.asked.push(Ask::KeepDocument { name, bytes: text.into_bytes(), missing: 0 });
             }
             BACK => self.page = self.page.saturating_sub(1),
             NEXT => self.page = (self.page + 1).min(Self::pages(&text).len() - 1),

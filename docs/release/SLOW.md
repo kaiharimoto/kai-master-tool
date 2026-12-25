@@ -6,14 +6,14 @@ Kotlin's on a desk. No real old computer or phone has been tried yet.
 
 ## The whole app, beside Kotlin's
 
-24 December 2026, Rust at `a5fa1a057` built as the app itself, Kotlin's 1.3.5. One core of a cloud server, memory limited to 2 GB, a window
+24 December 2026, Rust at `a5fa1a057` built as the app itself, the starts, the pages and the pool again at `57e16dce7`, Kotlin's 1.3.5. One core of a cloud server, memory limited to 2 GB, a window
 of 1920 by 1080 drawn on the processor, no network. The library is made up: 200 decks, 40 guides with books of 420 kB, 300 replays, 14,000 cards without
 pictures, 500 conversations and a World. Seconds from the press until the screen had stopped changing, the least of three runs where it says so.
 
 | | Rust | Kotlin |
 | --- | --- | --- |
-| The first start of the switched app, everything copied first \* | 0.8 | |
-| An ordinary start | 0.4 | 8.0 \* |
+| The first start of the switched app, everything copied first \* | 1.0 | |
+| An ordinary start | 0.3 | 8.0 \* |
 | Decks, first opened \* | 0.20 | 0.83 |
 | Siding, Format, Prep, Present, Duel, World, Shootout, Mapper, Settings \* | 0.05 to 0.07 | 0.35 to 0.64 |
 | Back to the builder \* | 0.05 | 0.67 |
@@ -47,18 +47,20 @@ The folder and the program both on a disk held to 80 reads and 80 writes a secon
 
 | | Rust | Kotlin |
 | --- | --- | --- |
-| The first start of the switched app, 988 files | 17 | |
-| The same with 5,988 files | 80 | |
+| The first start of the switched app, 988 files | 31, 18 before the disk was waited for | |
+| The same with 5,988 files | 80 before the disk was waited for | |
 | An ordinary start | 5 to 6 | 37 |
 | Decks, first opened | 0.2 to 0.3 | 2.3 to 2.5 |
 
-**The copy takes one read a file**: 12 or 13 seconds for every thousand. The operator's update waits 120 seconds for the new app, so on
-such a disk it is put back when the folder holds more than about 9,000 files. Nothing is lost then: the copy is not whole, so it is thrown away, and
-the old app opens the data as it was. But each such update would end the same way. On a fast disk 10,100 files take 2.5 seconds, and a solid
-state drive is far nearer to that.
+**The copy takes one read a file**, 12 or 13 seconds for every thousand, and as long again until the disk has it, which is waited for 45 seconds
+at most. The operator's update waits 120 seconds for the new app, so on such a disk it is put back when the folder holds more than about 6,000
+files (worked out, not run). Nothing is lost then: the copy is not whole, so it is thrown away, and the old app opens the data as it was. But
+each such update would end the same way. On a fast disk 10,100 files take 2.7 seconds, and a solid state drive is far nearer to that.
 
-**The window shows nothing meanwhile**: there is none until the copy is made. A second start of the app in that time waits 20 seconds and
-says that Neue is already open.
+**What a person sees meanwhile**: a window that says a copy of their data is being made and counts the files, once it has taken a second (two here,
+the program itself loaded from that disk). Closed after 358 of 987 files, and again as the copy was being checked, it was gone at once, the program ended
+within a third of a second, and every file of the folder was as it had been. The next start made the whole copy and opened. Between that window and the app's first picture lie three
+seconds more here. The day the switch comes, the update is pressed by the person and not by the operator.
 
 The limit holds back what the program reads and what it waits for as it writes, not what the system writes later by itself.
 
@@ -74,11 +76,11 @@ Megabytes, from the switch's trial of 24 December (51663019711) and Kotlin's 1.3
 | Mac, Apple silicon | 73 | 211 |
 | Mac, Intel | 82 | 203 |
 | Linux, `.deb` | 61 | 196 |
-| Android, `.apk` | 173, about 76 with the next build | 35 |
+| Android, `.apk` | 84 | 35 |
 
-The APK carried its library twice, once for each kind of processor, and not packed. It is packed now, which no build has shown yet:
-76 is worked out from the files. One for phones' own processors alone would be about 39, but then it would not run on the emulator that tests it
-and might not on an Intel Chromebook.
+The APK carries its library twice, once for each kind of processor, and had neither packed: 173 MB. The one CI built at `bb350779e` with both
+packed is 84,245,747 bytes. It is the preview's; the app's own is built the same way. Both stay in it, so what the emulator tries is what is published.
+Whether a phone starts it as quickly has not been measured: Android unpacks the library as it installs, so it should.
 
 ## Each part by itself
 
@@ -104,8 +106,22 @@ by Skia (below).
 | The builder on a phone's screen, first | 307 ms | 233 ms | 800 |
 | The same laid out again | 2 ms | 2 ms | 8 |
 | The same drawn again | 2 ms | 2 ms | 25 |
+| A card carried over the deck, a move, 19 in 20 † | | 11 ms | 35 |
+| A card carried over the duel's table, a move, 19 in 20 † | | 7 ms | 20 |
+| The builder's window resized, a step, 19 in 20 † | | 60 ms | 180 |
+| The duel's window resized, a step, 19 in 20 † | | 11 ms | 35 |
+| A turn of the wheel over a script of 2,000 lines, three windows open in the World, 19 in 20 † | | 11 ms | 35 |
 | The Mapper, a hand | 1.9 s | 1.7 s | 4.5 s |
 | The most memory held | 192 MB | 201 MB | 300 MB |
+
+† Measured on 25 December, painting included. The builder resized is the dear one, about 17 steps a second on one slow core: every
+card has a new size, so each is drawn again. With the World's row the most memory held in the run is 258 MB, from 221 that day:
+the words set lately are kept, up to a number, and 2,400 more turns of the wheel took no more.
+
+**Compare by instructions, not by the clock**, when the question is whether a change made something slower: this machine's own
+speed moves by half within two hours, and one unchanged program read 7.7 and then 11.5 ms for the duel's row. `valgrind
+--tool=callgrind` counts the same each time (`--toggle-collect` for the part that is asked about; `neue-pages/tests/laid_once.rs`
+says how for a page).
 
 The real program, on the same one core with a virtual screen and the real list of 14,752 cards, had its window in 0.16
 seconds (0.29 the first time) and held 90 MB. The most was 242 MB, once, while it read that list for the first time.

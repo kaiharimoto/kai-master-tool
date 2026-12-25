@@ -4,7 +4,7 @@
 //!
 //! Shootout's rates stand beside Prep's once its page has read them.
 
-use neue_core::prep::event_odds::Reading;
+use neue_core::prep::event_odds::{Reading, games_words};
 use neue_core::prep::pct;
 use neue_core::shootout::model::trial::Stratum;
 use neue_core::siding::deck_siding::Turn;
@@ -19,7 +19,7 @@ use skia_safe::textlayout::TextAlign;
 use super::{Sheet, matchups};
 use crate::faces::Slot;
 use crate::field::{Field, Read};
-use crate::pages::prep::{call_words, cut_words, next_words};
+use crate::pages::prep::{self, call_words, cut_words, next_words};
 use crate::parts;
 use crate::prep::{ALL_VERSIONS, Line, Prep};
 use crate::shootout::Shootouts;
@@ -156,7 +156,7 @@ fn whole(sheet: &Sheet<'_>, r: &Reading, narrow: bool) -> Node {
                      range.";
         return kit.words(words, false, true);
     };
-    let range = format!("{}\u{2013}{} \u{b7} {} games", pct(i.low), pct(i.high), r.games);
+    let range = format!("{}\u{2013}{} \u{b7} {}", pct(i.low), pct(i.high), prep::games_words(r));
     let figure =
         vec![kit.label("Your match win", true), kit.title(&pct(i.point), false), kit.words(&range, false, false)];
     let figure = Node::column(0, Bias::START, figure).with(Modifier::Width(kit.px(if narrow { 140.0 } else { 220.0 })));
@@ -287,7 +287,7 @@ impl Against<'_> {
 
     fn win(&self, sheet: &Sheet<'_>) -> Node {
         let (kit, l) = (sheet.kit, self.line);
-        let words = format!("{} ({}\u{2013}{}) \u{b7} {} games", pct(l.win), pct(l.low), pct(l.high), l.games);
+        let words = format!("{} ({}\u{2013}{}) \u{b7} {}", pct(l.win), pct(l.low), pct(l.high), games_words(l.games));
         // A line and a square stood here once (`RangeLine`); the figures say it, and its room is kept.
         let room = Node::space().with(Modifier::FillMaxWidth).with(Modifier::Height(kit.px(10.0)));
         let mut said = vec![room, kit.words_line(&words, l.games < FEW, TextAlign::Left)];

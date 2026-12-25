@@ -14,6 +14,8 @@ import com.kaiharimoto.mastertool.core.duel.net.Windows
 import com.kaiharimoto.mastertool.core.duel.record.DuelResult
 import com.kaiharimoto.mastertool.core.duel.record.DuelResults
 import com.kaiharimoto.mastertool.core.duel.record.ResultSeat
+import com.kaiharimoto.mastertool.core.model.Card
+import com.kaiharimoto.mastertool.core.model.CardId
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.putJsonArray
@@ -140,6 +142,38 @@ class AiMatchTest {
         // Counted apart: never against a person; read as Ai vs Ai.
         assertTrue(DuelResults.aiAgainst(listOf(r)).isEmpty())
         assertEquals("Ai vs Ai: Opus 5.5 (Alpha) and GPT-x (Beta) won 0 each of 1, 1 drawn; going first won 0.", DuelResults.summary(listOf(r)))
+    }
+
+    @Test
+    fun aDeckWithAnAlternateArtworkHasThePrintItHasAnywhere() = runTest {
+        // 1008 is another printing of 8 (B106).
+        val alternate = monstersA.map { if (it == 8) 1008 else it }
+        suspend fun print(deck: List<Int>, cards: ((CardId) -> Card?)?): String? {
+            val idle = { Bot { } }
+            val match = AiMatch(table(MatchRules(turnCap = 1, stalls = 1, paceMs = 0), a = deck), listOf(idle(), idle()), engines(), cards = cards)
+            return match.run().result?.seats?.first()?.deckPrint
+        }
+        val cards = { id: CardId -> Card(id = CardId(id.value % 1000), name = "Alpha Knight", type = "Normal Monster", frameType = "normal") }
+        val whole = assertNotNull(print(monstersA, null))
+        assertEquals(whole, print(monstersA, cards))
+        assertEquals(whole, print(alternate, cards))
+        assertTrue(print(alternate, null) != whole, "with no cards to read, a printing is only its number")
+    }
+
+    /** B104: the seat was shown its moves still, and each it made was refused. */
+    @Test
+    fun aDuelThatIsOverHasNoMoves() = runTest {
+        val said = mutableListOf<String>()
+        val quits = Bot { text ->
+            if ("· choose]" in text) call("duel_act", "go first")
+            else { said += call("duel_moves"); call("duel_act", "concede"); said += call("duel_moves") }
+        }
+        val t = table(MatchRules(turnCap = 3, paceMs = 0))
+        AiMatch(t, listOf(quits, quits), engines()).run()
+        assertEquals(2, said.size)
+        assertTrue(said[0] != MatchTable.OVER, said[0])
+        assertEquals(MatchTable.OVER, said[1])
+        assertEquals(MatchTable.OVER to false, t.tool(1, "duel_moves", buildJsonObject { }))
     }
 
     @Test

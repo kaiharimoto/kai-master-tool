@@ -676,7 +676,7 @@ impl Duel {
 
     /// What is pressed in the replay's bar is done. Whether it was any of it.
     fn on_replay(&mut self, app: &mut App, duels: &mut Duels, name: &str) -> bool {
-        match replay_bar::chose(duels, name) {
+        match replay_bar::chose(app, duels, name) {
             None => return false,
             Some(replay_bar::Asked::Nothing) => {}
             Some(replay_bar::Asked::Solve) => solve::open(app, duels),
@@ -1100,6 +1100,13 @@ pub(crate) fn seen_by_both(app: &mut App) -> Option<SeenByBoth> {
         let known = state.cards.values().map(|c| (c.code, pool.info(c.code))).collect();
         Some((state, std::rc::Rc::new(Named(known)) as _))
     })
+}
+
+/// Words of Ai's from the duel's own conversation as the person may read them: its hidden cards "a card".
+pub(crate) fn as_the_log_says(app: &mut App, words: String) -> String {
+    let Some((state, catalog)) = seen_by_both(app) else { return words };
+    let seat = app.settings().duel.ai_seat;
+    neue_core::duel::ai::secrets::redact(&words, &state, 1 - seat, seat, catalog.as_ref()).text
 }
 
 /// A table, and what its cards are called.

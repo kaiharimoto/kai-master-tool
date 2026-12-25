@@ -142,7 +142,8 @@ impl Sheet<'_> {
     pub fn results(&self, room: Room) -> Node {
         let s = self.s;
         let Some(r) = &s.results else {
-            if s.thinking {
+            // The deck is being read again, and its results after it.
+            if s.thinking || s.stand.is_none() && s.problem.is_none() {
                 return self.working("Reading every trial");
             }
             let pad = self.px(32.0);
@@ -209,7 +210,7 @@ impl Sheet<'_> {
     /// `SoFar`: up to three cards the hands have called, each with what to do next, and the way into the guide.
     fn so_far(&self, r: &ShootoutResults, calls: &[Call]) -> Node {
         let s = self.s;
-        let why = s.write_up_problem(self.app);
+        let why = s.write_up_problem();
         let write = self.act_unless("Write into the guide", OPENS, WRITE_UP, why.is_some(), why);
         let mut page = vec![self.row(12.0, vec![self.kit.section("So far"), write])];
         if calls.is_empty() {

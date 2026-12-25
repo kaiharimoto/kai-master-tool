@@ -30,6 +30,7 @@ use super::state::{AiState, Writing};
 use super::talk::{self, Talk};
 use crate::ai_face::{BAR, COMPOSER, COMPOSER_PHONE};
 use crate::chessy;
+use crate::parts;
 use crate::shell::{App, keys};
 
 pub(super) const NAME: &str = "ai:name";
@@ -583,8 +584,9 @@ impl Panel<'_> {
         } else {
             Node::space()
         };
-        row.insert(at, hint.weighted(1.0, true));
-        parts.push(Node::row(between, Bias::CENTER, row));
+        // In a small panel the last of them had no width while Ai worked, and it is Stop.
+        let last = row.split_off(at);
+        parts.push(parts::ends(kit, self.width - 2 * self.gutter(), between, row, hint, last));
         let around = self.gutter();
         Node::column(self.unit(2), Bias::START, parts)
             .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(around, around, around, around)])
@@ -637,8 +639,8 @@ impl Panel<'_> {
 
     /// What Enter does, on what the words are written with: a soft keyboard's breaks the line.
     fn hint(&self) -> String {
-        let touch = self.app.builder.form.touch();
-        match (self.ai.running(), touch) {
+        let soft = self.app.builder.form.touch() && !self.app.keyboard;
+        match (self.ai.running(), soft) {
             (true, false) => "Enter queues it \u{b7} Esc stops".into(),
             (true, true) => format!("{} is answering \u{b7} Queue to add", self.name()),
             (false, true) if self.phone() => "Tap Send to send".into(),

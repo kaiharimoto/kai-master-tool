@@ -51,8 +51,10 @@ impl Covers {
         let order = library::covers(app, &self.id).iter().position(|c| *c == id.0);
         let press = Press::new(format!("{PICK}{}", id.0));
         let press = press.caption(if order.is_some() { "Take off" } else { "Cover" });
-        let shown = Shown { selected: order.is_some(), copies: order.map_or(0, |at| at + 1), ..Shown::default() };
         let face = app.builder.cards.by_id(id);
+        let corner = face.and_then(|card| app.builder.plainly(card));
+        let copies = order.map_or(0, |at| at + 1);
+        let shown = Shown { selected: order.is_some(), copies, corner, ..Shown::default() };
         let face = face.map(|card| faces::face(kit, &app.faces, Slot::Picker(id.0), card, wide, high, shown));
         Node::stack((Bias::START, Bias::START), face.into_iter().collect()).outside(vec![
             Modifier::Width(wide),

@@ -18,10 +18,9 @@ use neue_core::present::present_model::{DeckSnapshot, Presentation};
 use neue_core::present::profile_brief;
 use neue_core::present::profile_plan::{OFF, ProfileInputs, ProfilePlan, picture_cards};
 use neue_core::present::stage::webcam_layout::WebcamZone;
+use neue_core::search::card_index::CardIndex;
 use neue_profile::DataRoot;
 use neue_store::decks::StoredDeck;
-
-use skia_safe::{Data, Image};
 
 use super::archive::{self, Input, Talk};
 use super::files::{Files, media_name};
@@ -29,7 +28,7 @@ use super::holder::Presentations;
 use super::out::safe_name;
 use crate::library::now;
 use crate::shell::App;
-use crate::{markers, own_art};
+use crate::{faces, markers, own_art};
 
 /// The largest a print may be, in bytes.
 const LARGEST: usize = 16_777_216;
@@ -106,11 +105,13 @@ pub fn saved(app: &App, id: &str) -> Option<Source> {
     Some(Source::stored(&stored))
 }
 
-/// `book(id)`: a deck's guide, every part of it with an id.
+/// `book(id)`: a deck's guide, every part of it with an id. A profile is for other people, so what a campaign wrote for its
+/// owner alone is not in it.
 pub fn book(app: &App, id: Option<&str>) -> Option<GuideBook> {
     let id = id.filter(|id| !neue_core::kotlin::is_blank(id))?;
     let bytes = app.folder.as_ref()?.read(&format!("ai/{}", guide_book::path(id))).ok()?;
-    guide_book::read(Some(&String::from_utf8(bytes).ok()?)).map(|book| book.with_ids())
+    guide_book::read(Some(&String::from_utf8(bytes).ok()?))
+        .map(|book| neue_core::ai::swarm::swarm_book::shared(&book).with_ids())
 }
 
 /// Where each card's print may be found, the best first: files of the app's folder.
@@ -203,7 +204,7 @@ pub fn use_print(app: &App, present: &mut Presentations, id: i32) {
         let next = attach(next?, &files, &prints)?;
         let name = next.card_media.0.iter().find(|(of, _)| *of == id).map(|(_, name)| name);
         let bytes = name.filter(|name| files.intact(name)).and_then(|name| files.media(name));
-        let drawn = bytes.and_then(|bytes| Image::from_encoded(Data::new_copy(&bytes))?.make_raster_image(None, None));
+        let drawn = bytes.and_then(|bytes| faces::pixels(&bytes));
         if drawn.is_none() {
             return Err("The default card picture is unavailable. Your custom picture is still in place.".into());
         }
@@ -242,13 +243,14 @@ pub fn cues(present: &mut Presentations) {
     });
 }
 
-/// A deck as it is saved now, with its guide and the cards both speak of, for whoever reads them away from the window.
+/// A deck as it is saved now, with its guide and the cards there are, for whoever reads them away from the window.
 pub struct Live {
     /// The deck.
     pub deck: DeckSnapshot,
     /// Its guide, every part of it with an id.
     pub guide: Option<GuideBook>,
-    cards: HashMap<i32, Card>,
+    /// Every card there is: a slide may show one the list does not hold, an opponent's.
+    cards: Arc<CardIndex>,
 }
 
 impl Live {
@@ -258,7 +260,7 @@ impl Live {
     ///
     /// A chapter holds a number that is not finite.
     pub fn read<R>(&self, reads: impl FnOnce(&ProfileInputs<'_>) -> R) -> Result<R, String> {
-        let card = |id: i32| self.cards.get(&id);
+        let card = |id: i32| self.cards.by_id(CardId(id));
         let data = ProfileInputs::new(self.deck.clone(), self.guide.as_ref(), &card).map_err(|why| why.to_string())?;
         Ok(reads(&data))
     }
@@ -273,8 +275,7 @@ pub fn live(app: &App, p: &Presentation) -> Option<Live> {
 pub fn live_deck(app: &App, id: &str) -> Option<Live> {
     let deck = saved(app, id)?.snapshot(app);
     let guide = book(app, deck.deck_id.as_deref());
-    let cards = cards(app, deck.distinct());
-    Some(Live { deck, guide, cards })
+    Some(Live { deck, guide, cards: Arc::clone(&app.builder.cards) })
 }
 
 /// `outline(p, includeReference)`: the talk's deck and guide as an outline to begin from, or as what an assistant is given.
@@ -398,12 +399,12 @@ pub fn building(
     asked: Profile,
 ) -> impl FnOnce() -> Result<Presentation, String> + Send + use<> {
     let ids = deck.distinct();
-    let (cards, prints) = (cards(app, ids.iter().copied()), Prints::of(app, &ids, &deck.arts.0));
+    let (cards, prints) = (Arc::clone(&app.builder.cards), Prints::of(app, &ids, &deck.arts.0));
     // Ids of its own: drawn on from where the holder's stand, the next element made here would be called what one of these is.
     let mut random = Random::new(present.random().next_long());
     let (files, id) = (present.files().clone(), present.new_id());
     move || {
-        let card = |id: i32| cards.get(&id);
+        let card = |id: i32| cards.by_id(CardId(id));
         let data = ProfileInputs::new(deck, guide.as_ref(), &card).map_err(|why| why.to_string())?;
         let ask = guide_profile::Asked {
             name: &asked.name,
@@ -427,11 +428,11 @@ pub fn compiling(
 ) -> impl FnOnce() -> Result<Presentation, String> + Send + use<> {
     let guide = book(app, deck.deck_id.as_deref());
     let ids: Vec<i32> = deck.distinct().into_iter().chain(named(&plan)).collect();
-    let (cards, prints) = (cards(app, ids.iter().copied()), Prints::of(app, &ids, &deck.arts.0));
+    let (cards, prints) = (Arc::clone(&app.builder.cards), Prints::of(app, &ids, &deck.arts.0));
     let mut random = Random::new(present.random().next_long());
     let (files, id) = (present.files().clone(), present.new_id());
     move || {
-        let card = |id: i32| cards.get(&id);
+        let card = |id: i32| cards.by_id(CardId(id));
         let data = ProfileInputs::new(deck, guide.as_ref(), &card).map_err(|why| why.to_string())?;
         attach(data.compile(&plan, &id, now(), &Map::default(), &mut random)?, &files, &prints)
     }

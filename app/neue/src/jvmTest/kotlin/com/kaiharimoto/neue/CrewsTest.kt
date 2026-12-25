@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.ai.crew.CrewEngine
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import com.kaiharimoto.neue.ai.recheckMatchups
 import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
@@ -30,6 +31,7 @@ import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,6 +47,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.ConsultBrief
 import com.kaiharimoto.neue.ai.crew.CrewRun
 import com.kaiharimoto.neue.ai.course.StudyRun
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import com.kaiharimoto.neue.ai.crew.Crews
 import com.kaiharimoto.neue.ai.Confirm
 import com.kaiharimoto.neue.ai.forgetEverything
@@ -225,10 +228,10 @@ class CrewsTest {
     private fun TRANSCRIPT_TURNS(text: String): List<ChatTurn> = Json { ignoreUnknownKeys = true }.decodeFromString(ListSerializer(ChatTurn.serializer()), text)
 
     /** What a killed run leaves: its log, with the task begun and never ended, and its transcript up to [turns]. */
-    private fun killed(h: NeueHolders, conversation: String, turns: List<ChatTurn>, lane: String, raw: String? = null) {
+    private fun killed(h: NeueHolders, conversation: String, turns: List<ChatTurn>, lane: String, raw: String? = null, before: List<CrewEntry> = emptyList()) {
         val dir = File(File(h.ai.files.root, CrewLog.FOLDER), conversation)
         dir.mkdirs()
-        val log = listOf(
+        val log = before + listOf(
             CrewEntry(1, 1_000, "t1", to = CrewEntry.ROOT, kind = CrewEntry.SPAWNED, text = "read three", role = "scout", parent = CrewEntry.ROOT, steps = 12, lane = lane),
             CrewEntry(2, 1_001, "t1", kind = CrewEntry.STARTED),
             CrewEntry(3, 1_500, "t1", kind = CrewEntry.SPENT, input = 10, output = 10),
@@ -273,6 +276,29 @@ class CrewsTest {
         withTimeout(5_000) { while (!kept.readText().contains("r3")) delay(20) }
         val calls = TRANSCRIPT_TURNS(kept.readText()).flatMap { it.toolUses }.map { it.id }
         assertEquals(listOf("r1", "r2", "r3"), calls, "each call asked once: r2 never asked again")
+    }
+
+    /** The app ended between a scout's last words and its log's (B466): they are its report, and its model is not asked again. */
+    @Test
+    fun aScoutThatHadAnsweredIsNotAskedAgain() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-said", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        val asked = Collections.synchronizedList(mutableListOf<String>())
+        h.ai.agentBackends = {
+            object : ModelBackend {
+                override val runsOwnLoop = false
+                override fun turn(request: TurnRequest) = flow<BackendEvent> { asked += "asked"; error("a provider refuses a conversation that ends in the model's own words") }
+            }
+        }
+        val id = "s-said-" + UUID.randomUUID()
+        killed(h, id, listOf(ChatTurn.user("count them"), ChatTurn.assistant("Three lanterns.")), lane = "api:c-said")
+        h.ai.crews.restore(id)
+        assertEquals(null, h.ai.crews.resume(id, "t1"))
+        val v = h.ai.crews.of(id).wait(listOf("t1"), all = true, timeoutMs = 30_000).single()
+        assertEquals(TaskState.DONE, v.state, v.why)
+        assertEquals("Three lanterns.", v.report)
+        assertEquals(emptyList<String>(), asked)
     }
 
     /** O.2b: a stopped task resumes only on the connection it began on; that connection gone, it stays stopped and says why. */
@@ -517,6 +543,17 @@ class CrewsTest {
         assertTrue(session.turns.last().text.contains("report for"), session.turns.last().text)
         sched.tick(now = 11 * 60 * 60_000L + 1)
         assertTrue(sched.read().first { it.id == "mine" }.lastConversation != conv, "a new conversation for each run")
+        // The clock put back: its rhythm goes from there once it has stood so for an hour, and nobody else's schedule is touched (B418).
+        val before = sched.read().map { if (it.id == "theirs") it.copy(lastRun = 9_000_000L) else it }
+        h.ai.files.write(Schedules.PATH, Schedules.write(before))
+        repeat(Schedules.AHEAD_TICKS - 1) { sched.tick(now = 7_000) }
+        assertEquals(before, sched.read(), "a clock behind for less changes nothing")
+        // Right for a tick, and it is counted from the beginning.
+        sched.tick(now = 11 * 60 * 60_000L + 2)
+        repeat(Schedules.AHEAD_TICKS - 1) { sched.tick(now = 7_000) }
+        assertEquals(before, sched.read())
+        sched.tick(now = 7_000)
+        assertEquals(before.map { if (it.id == "mine") it.copy(lastRun = 7_000L) else it }, sched.read())
     }
 
     /**
@@ -542,8 +579,12 @@ class CrewsTest {
         val crews = File(h.ai.files.root, CrewLog.FOLDER)
         withTimeout(5_000) { while (crews.walkTopDown().none { it.name.startsWith("log-") }) delay(20) }
 
+        // What sync put aside of Ai's own files goes with them.
+        val aside = File(h.ai.files.root.absoluteFile.parentFile, "sync/kept/ai/SOUL (from Desk) 1a2b3c4d.md").apply { parentFile.mkdirs(); writeText("the other version") }
+
         h.ai.forgetEverything()
 
+        assertTrue(!aside.exists(), "the other version of its voice")
         assertEquals(listOf("f-theirs"), Schedules.read(h.ai.files.read(Schedules.PATH)).map { it.id }, "the other desk's kept")
         delay(300)
         assertTrue(!crews.exists() || crews.walkTopDown().none { it.isFile }, "no crew log or transcript left: ${crews.walkTopDown().toList()}")
@@ -1114,5 +1155,69 @@ class CrewsTest {
         assertTrue(lines.any { "≈ \$0.42 this week" in it }, "$lines")
         assertTrue(lines.any { "No reading from the plan yet" in it }, "$lines")
         assertTrue(lines.last().startsWith("Spend is never refunded"), "$lines")
+    }
+
+    /** A swarm that goes on by itself, as the app left it under: its root and an agent of it both at work. */
+    private suspend fun night(h: NeueHolders, id: String, last: ChatTurn, resume: Boolean = true): CrewEngine {
+        val conn = AiConnection("c-night", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        h.ai.agentBackends = { Three(Collections.synchronizedList(mutableListOf())) }
+        val profile = RunProfile.preset(RunProfile.OVERNIGHT).copy(resume = resume)
+        killed(h, id, listOf(ChatTurn.user("read three")), lane = "api:c-night", before = listOf(
+            CrewEntry(-1, 900, CrewEntry.SUPERVISOR, kind = CrewEntry.PROFILE, text = RunProfile.encode(profile)),
+            CrewEntry(0, 950, CrewEntry.ROOT, kind = CrewEntry.ROOT_BUSY),
+        ))
+        h.ai.files.saveSession(AiSession(id, connection = conn.id, turns = listOf(ChatTurn.user("Count them"), last)))
+        h.ai.crews.restore(id)
+        return h.ai.crews.of(id)
+    }
+
+    /** B457: the run ended with the agent that went on, and its root, cut off too, never had its turn. */
+    @Test
+    fun aRootCutOffIsOwedItsTurnPastItsAgentsEnd() = runBlocking {
+        val h = TestHolders.make(scope)
+        val call = Part.ToolUse("w1", "agent_wait", JsonObject(emptyMap()))
+        val crew = night(h, "s-owed-" + UUID.randomUUID(), ChatTurn(Role.ASSISTANT, listOf(call)))
+        withTimeout(30_000) { while (crew.snapshot().task("t1")?.state != TaskState.DONE) delay(20) }
+        delay(300)
+        assertEquals(false, crew.ended, "its root is to carry on")
+        crew.rootBusy()
+        crew.rootDone("answered")
+        withTimeout(5_000) { while (!crew.ended) delay(20) }
+    }
+
+    /** B459: a root that had said its last words is done, and the run ends with its agents, not when its clock runs out. */
+    @Test
+    fun aRootThatHadAnsweredIsDone() = runBlocking {
+        val h = TestHolders.make(scope)
+        val crew = night(h, "s-done-" + UUID.randomUUID(), ChatTurn.assistant("There are three."))
+        withTimeout(30_000) { while (!crew.ended) delay(20) }
+        assertEquals(TaskState.DONE, crew.snapshot().task("t1")?.state)
+    }
+
+    /** One that does not go on by itself waits for the person's Go on, though its root had answered, and is over once that is done. */
+    @Test
+    fun oneThatWaitsForGoOnIsNotOver() = runBlocking {
+        val h = TestHolders.make(scope)
+        val id = "s-waits-" + UUID.randomUUID()
+        val crew = night(h, id, ChatTurn.assistant("There are three."), resume = false)
+        delay(300)
+        assertEquals(false, crew.ended, "its Go on is still the person's")
+        assertEquals(null, h.ai.crews.resume(id, "t1"))
+        withTimeout(30_000) { while (!crew.ended) delay(20) }
+        assertEquals(TaskState.DONE, crew.snapshot().task("t1")?.state)
+    }
+
+    /** B458: nobody works on for a conversation the person deleted. */
+    @Test
+    fun aConversationDeletedStopsItsSwarm() = runBlocking {
+        val h = TestHolders.make(scope)
+        val id = "s-gone-" + UUID.randomUUID()
+        val crew = h.ai.crews.begin(id, RunProfile.preset(RunProfile.FREE_HAND))
+        val started = CompletableDeferred<Unit>()
+        crew.spawn(CrewEntry.ROOT, null, Roles.named("scout"), "Count them", null, "api:x") { started.complete(Unit); awaitCancellation() }
+        withTimeout(5_000) { started.await() }
+        h.ai.delete(id)
+        withTimeout(5_000) { while (crew.snapshot().active.isNotEmpty()) delay(20) }
     }
 }

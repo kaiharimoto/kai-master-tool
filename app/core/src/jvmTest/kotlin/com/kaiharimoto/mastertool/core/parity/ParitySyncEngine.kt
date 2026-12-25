@@ -1,6 +1,9 @@
 package com.kaiharimoto.mastertool.core.parity
 
+import com.kaiharimoto.mastertool.core.shootout.store.ShootoutCodec
+import com.kaiharimoto.mastertool.core.shootout.store.ShootoutLog
 import com.kaiharimoto.mastertool.core.sync.ConflictRule
+import com.kaiharimoto.mastertool.core.sync.GuideHistory
 import com.kaiharimoto.mastertool.core.sync.GuideMerge
 import com.kaiharimoto.mastertool.core.sync.LocalItem
 import com.kaiharimoto.mastertool.core.sync.Manifest
@@ -79,6 +82,12 @@ internal object ParitySyncEngine {
             var skew = 0L
             val items = LinkedHashMap<String, Pair<ByteArray, Long>>()
             var state = SyncState(id)
+
+            /** The lists it put into the store since its state was last saved. */
+            var lists = listOf<Long>()
+
+            /** The copy of itself it can be put back to. */
+            var kept: Triple<Map<String, Pair<ByteArray, Long>>, SyncState, List<Long>>? = null
             var cache: ManifestCache? = null
             fun now(): Long = ++tick + skew
         }
@@ -102,6 +111,8 @@ internal object ParitySyncEngine {
             "skew" -> { device(s.on).skew = s.with[0] as Long; null }
             "cache" -> { device(s.on).cache = ManifestCache(); null }
             "forget" -> { device(s.on).state = SyncState(s.on); null }
+            "keep" -> { val d = device(s.on); d.kept = Triple(LinkedHashMap(d.items), d.state, d.lists); null }
+            "back" -> { val d = device(s.on); val (items, state, lists) = d.kept!!; d.items.clear(); d.items.putAll(items); d.state = state; d.lists = lists; null }
             "plant" -> { store(s.on)[s.with[0] as String] = bytes(s.with[1] as String); null }
             "drop" -> { store(s.on).remove(s.with[0]); null }
             // One store's files copied to another, but for one: a folder kept by another app, that arrives when it does.
@@ -136,9 +147,12 @@ internal object ParitySyncEngine {
                 override suspend fun delete(name: String) = request("delete", name) { files.remove(name); Unit }
             }
             val own = object : SyncLocal {
+                override fun publishes(at: Long) { d.lists += at }
+                override fun published(at: Long) = at in d.lists
                 override suspend fun snapshot() = d.items.mapValues { (p, v) -> LocalItem(Sha256.hex(v.first), v.second) { (d.items[p] ?: v).first } }
                 override suspend fun apply(path: String, bytes: ByteArray?): Boolean { if (bytes == null) d.items.remove(path) else d.items[path] = bytes to d.now(); return true }
                 override suspend fun syncGuideArt(store: SyncStore, agreed: Map<String, Version>, knownBlobs: Set<String>?) { asked += "art ${agreed.size} ${knownBlobs?.size}" }
+                override suspend fun keepAside(path: String, bytes: ByteArray, from: String): Boolean { asked += "aside $path from $from: ${content(bytes)}"; return !path.startsWith("ai/mail/") }
                 override suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean {
                     if (!path.startsWith("decks/")) return false
                     asked += "copy $path from $from"
@@ -148,7 +162,7 @@ internal object ParitySyncEngine {
             }
             val end = ParitySync.outcome {
                 val (state, report) = runBlocking { SyncEngine(mem, own, d.id, NAMES.getValue(d.id), d::now, d.cache).run(d.state) }
-                if (!f.forgets) d.state = state
+                if (!f.forgets) { d.state = state; d.lists = emptyList() }
                 listOf(content(Sync.json.encodeToString(SyncState.serializer(), state).encodeToByteArray()), report(report))
             }
             return mapOf(
@@ -158,7 +172,7 @@ internal object ParitySyncEngine {
             )
         }
 
-        private fun report(r: SyncReport) = listOf(r.sent, r.received, r.merged, r.conflicts, r.copies, r.at, r.devices, r.recoveries, r.guidePeers.map { listOf(it.key, it.value) }, r.presentationPeers.map { listOf(it.key, it.value.toList()) }, r.peerNames.map { listOf(it.key, it.value) }, r.nothing)
+        private fun report(r: SyncReport) = listOf(r.sent, r.received, r.merged, r.conflicts, r.copies, r.at, r.devices, r.recoveries, r.guidePeers.map { listOf(it.key, it.value) }, r.presentationPeers.map { listOf(it.key, it.value.toList()) }, r.peerNames.map { listOf(it.key, it.value) }, r.nothing, r.aside, r.unread)
     }
 
     /** What the person calls each device; the last has no name. */
@@ -217,6 +231,11 @@ internal object ParitySyncEngine {
         // Bytes that are no text: half a surrogate (whole, cut short, broken off), a cut letter and emoji, an overlong one.
         val spoilt = "hex:" + listOf("2d20eda08078", "2d20eda02078", "2d20e28278", "2d20f09f9878", "2d20c08078", "2d20f580ff78", "2d20f0808080f490808078", "2d2078eda0").joinToString("0a")
         ask("memory that is not all text, learnt on both", shared("ai/MEMORY.md" to memory, "prefs/neue.json" to prefs), listOf(put("desk", "ai/MEMORY.md", spoilt), put("phone", "ai/MEMORY.md", "$memory- There\n"), put("desk", "prefs/neue.json", "hex:7b2261223a22eda08022" + "7d"), put("phone", "prefs/neue.json", prefs.replace("holo", "none")), sync("desk"), sync("phone")), rounds("desk", "phone"))
+        // An older app put up what is not all text, and two made something of it unseen of each other: what stood in it is known.
+        val torn = "hex:2d20eda080780a2d20eda02078"
+        val made = { by: String, at: Long, what: String -> plant("devices/$by.json", text(Manifest(by, by, at, mapOf("ai/MEMORY.md" to Version(sha(what), at, by, guide = GuideHistory(bases = listOf(sha(torn).take(12)))))))) }
+        val (first, second) = "- \uFFFDx\n- \uFFFD x\n- One\n" to "- Two\n"
+        ask("memory made of what was not all text, on two devices", listOf(plant("blobs/${sha(torn)}", torn), plant("blobs/${sha(first)}", first), made("tab", 900, first), sync("desk"), put("desk", "ai/MEMORY.md", "$first- Here\n"), plant("blobs/${sha(second)}", second), made("pad", 901, second), sync("desk")), rounds("desk", "phone"))
         ask("what each other rule makes of two edits", shared("ai/reports/d.json" to "[]", "ai/feedback.jsonl" to "", "ai/predictions.json" to "[]", "ai/playbooks/d.json" to "{\"deckId\":\"d\"}", "ai/evidence/d.json" to "[]", "ai/schedules.json" to "[]", "ai/brain/d/items.json" to "{}", "ai/brain/d/archive.json" to "[]", NOTED to "{\"passes\":[]}", "webs/w.json" to "{}", "ai/SOUL.md" to "calm"),
             listOf(
                 put("desk", "ai/reports/d.json", "[${report(1, 1)}]"), put("phone", "ai/reports/d.json", "[${report(2, 2)}]"), put("desk", "ai/playbooks/d.json", "{\"deckId\":\"d\",\"next\":4}"), put("phone", "ai/playbooks/d.json", "{\"deckId\":\"d\",\"next\":6}"),
@@ -239,6 +258,42 @@ internal object ParitySyncEngine {
         ask("a guide on three devices", shared(BOOK to book), listOf(sync("tab"), put("tab", BOOK, book.replace("Three", "On the tablet")), put("phone", BOOK, there), put("desk", BOOK, here), sync("tab"), sync("phone"), sync("desk")), rounds("tab", "phone", "desk"))
         val apart = listOf(Step("copy", "s", listOf("t", "")), put("phone", BOOK, here), put("desk", BOOK, there), sync("phone", store = "t"), sync("desk"), Step("copy", "t", listOf("s", "devices/desk.json")))
         ask("each publishes before it sees the other", shared(BOOK to book), apart, rounds("desk", "phone"))
+        // Everything else too, since B900.
+        fun unseen(path: String, was: String, one: String?, other: String?) = listOf(put("desk", path, was), sync("desk"), sync("phone"), Step("copy", "s", listOf("t", "")), if (one == null) del("phone", path) else put("phone", path, one), if (other == null) del("desk", path) else put("desk", path, other), sync("phone", store = "t"), sync("desk"), Step("copy", "t", listOf("s", "devices/desk.json"))) + rounds("desk", "phone")
+        val games = { ids: String -> "{\"games\":[" + ids.split(' ').joinToString(",") { "{\"id\":\"$it\"}" } + "],\"active\":\"e\"}" }
+        for ((path, texts) in listOf(
+            "decks/a.json" to listOf(deck, "{\"name\":\"Fox, there\"}", "{\"name\":\"Fox, here\"}"), "ai/MEMORY.md" to listOf("$memory- Goes\n", "$memory- There\n", "$memory- Goes\n- Here\n"),
+            "prefs/prep.json" to listOf(games("a b c"), games("a c there"), games("a b c here")), "ai/SOUL.md" to listOf("A voice", "A voice there", "A voice here"), "ai/mail/x.json" to listOf("{}", "{\"n\":1}", "{\"n\":2}"),
+            "ai/feedback.jsonl" to listOf("", "", "{\"id\":\"t\",\"at\":3,\"target\":\"swarm:a/b\",\"kind\":\"good\"}\n"),
+        )) {
+            ask("each publishes $path before it sees the other's", unseen(path, texts[0], texts[1], texts[2]))
+            ask("each publishes $path, one a deletion", unseen(path, texts[0], null, texts[2]), unseen(path, texts[0], texts[1], null))
+        }
+        // A device is put back to an older copy of itself, and writes one more thing before it syncs again: what the newer list of its
+        // own holds was never taken out. A sync that ended as its list was in the store is the other case, and is asked below.
+        fun entry(id: String) = "{\"entry\":\"$id\"}"
+        for ((path, texts) in listOf(
+            "ai/MEMORY.md" to listOf("- One\n", "- One\n- Since\n", "- One\n- Back\n"), "prefs/prep.json" to listOf(games("a"), games("a since"), games("a back")),
+            "prefs/neue.json" to listOf("{\"theme\":\"dark\",\"n\":1}", "{\"theme\":\"light\",\"n\":1}", "{\"theme\":\"dark\",\"n\":2}"), "decks/a.json" to listOf(deck, "{\"name\":\"Since\"}", "{\"name\":\"Back\"}"),
+            "ai/evidence/a.json" to listOf("[${entry("a")}]", "[${entry("a")},${entry("since")}]", "[${entry("a")},${entry("back")}]"),
+            "ai/playbooks/a.json" to listOf("a", "a since", "a back").map { "{\"deckId\":\"a\",\"entries\":[" + it.split(' ').joinToString(",") { w -> "{\"id\":\"line-$w-1\",\"kind\":\"LINE\",\"title\":\"$w\",\"updatedAt\":3}" } + "],\"next\":2}" },
+            "ai/reports/a.json" to listOf("[${report(1, 1)}]", "[${report(2, 2)},${report(1, 1)}]", "[${report(3, 3)},${report(1, 1)}]"), BOOK to listOf(book, there, here), "ai/SOUL.md" to listOf("A voice", "A voice since", "A voice back"),
+        )) for (edits in listOf(true, false)) ask("$path of a device put back, ${if (edits) "and edited" else "with nothing done"}", shared(path to texts[0]), listOf(Step("keep", "desk", emptyList()), put("desk", path, texts[1]), sync("desk"), sync("phone"), Step("back", "desk", emptyList())), if (edits) listOf(put("desk", path, texts[2])) else emptyList(), rounds("desk", "phone"))
+        // One side does not read: it waits, and what stands beside it goes on.
+        val waiting = listOf("ai/reports/a.json", "ai/predictions.json", "ai/playbooks/a.json", "ai/evidence/a.json", "ai/schedules.json", "ai/brain/a/items.json", "ai/brain/a/archive.json", "ai/guides/fox.suggestions.json", "ai/feedback.jsonl", "ai/MEMORY.md", "prefs/neue.json", BOOK, NOTES,
+            "shootout/a/alone.json", "present/p.json", "ai/proposals/a.json", "ai/exams/a.json", "world/a.json", "ai/skills/a/a.json", "ai/guide-recovery/fox.book.json/a.json", "present/p.txt")
+        val whole = { path: String -> when { path == BOOK -> book; path.startsWith("shootout/") -> ShootoutCodec.encode(ShootoutLog(deck = "a")); path.endsWith(".md") || path.endsWith(".jsonl") -> ""; path.contains("brain/a/items") || path.contains("prefs/") || path.contains("suggestions") || path.contains("predictions") || path == NOTES -> "{}"; path.contains("playbooks") -> "{\"deckId\":\"a\"}"; else -> "[]" } }
+        for (path in waiting) for ((what, bad) in listOf("cut off" to "[{\"a\"", "no text" to "hex:7bff7d")) {
+            ask("$path here $what, and changed there", shared(path to whole(path), "webs/w.json" to "{}"), listOf(put("desk", path, bad), put("desk", "webs/w.json", "{\"n\":1}"), sync("desk"), put("phone", path, whole(path) + " "), sync("phone")), rounds("desk", "phone"), listOf(put("desk", path, whole(path) + "  ")), rounds("desk", "phone"))
+            ask("$path $what in the store", shared(path to whole(path)), listOf(plant("blobs/${sha(bad)}", bad), plant("devices/tab.json", text(Manifest("tab", "Tab", 9, mapOf(path to Version(sha(bad), 900, "tab"), "webs/t.json" to Version(sha("{}"), 900, "tab"))))), plant("blobs/${sha("{}")}", "{}"), sync("desk"), put("phone", path, whole(path) + " "), sync("phone")), rounds("desk", "phone"))
+        }
+        ask("a tap this app does not know, beside one it does", unseen("ai/feedback.jsonl", "", "{\"id\":\"u\",\"at\":3,\"target\":\"swarm:a/b\",\"kind\":\"later\"}\n", "{\"id\":\"t\",\"at\":3,\"target\":\"swarm:a/1\",\"kind\":\"good\"}\n{\"id\":\"cut"))
+        // One goes back to exactly what stood before, and the other goes on from what came after; whichever settles first.
+        val dark = "{\"theme\":\"dark\",\"n\":1}"
+        for ((path, x, y, w) in listOf(listOf("prefs/neue.json", dark, dark.replace("dark", "light"), "{\"theme\":\"light\",\"n\":2}"), listOf("ai/MEMORY.md", memory, "$memory- Y\n", "$memory- Y\n- W\n"), listOf("decks/a.json", deck, "{\"name\":\"Y\"}", "{\"name\":\"W\"}")))
+            for (first in listOf("desk", "phone")) ask("$path, one gone back to what stood before, the $first first", listOf(put("desk", path, x), sync("desk"), sync("phone")), unseen(path, y, x, w).dropLast(6), listOf(sync(first)), rounds("desk", "phone"))
+        ask("reports deleted here, and cut off in the store since", shared("ai/reports/a.json" to "[]"), listOf(del("desk", "ai/reports/a.json"), plant("blobs/${sha("[{")}", "[{"), plant("devices/tab.json", text(Manifest("tab", "Tab", 9, mapOf("ai/reports/a.json" to Version(sha("[{"), 900, "tab")))))), rounds("desk", "phone"))
+        ask("three publish a deck before they see each other", shared("decks/a.json" to deck), listOf(sync("tab"), Step("copy", "s", listOf("t", "")), Step("copy", "s", listOf("u", "")), put("desk", "decks/a.json", "{\"name\":\"Desk\"}"), put("phone", "decks/a.json", "{\"name\":\"Phone\"}"), put("tab", "decks/a.json", "{\"name\":\"Tab\"}"), sync("desk"), sync("phone", store = "t"), sync("tab", store = "u"), Step("copy", "t", listOf("s", "")), Step("copy", "u", listOf("s", "")), sync("desk"), sync("tab"), sync("phone")), rounds("desk", "tab", "phone"))
         ask("each publishes one passage before it sees the other", shared(BOOK to book), listOf(Step("copy", "s", listOf("t", "")), put("phone", BOOK, here), put("desk", BOOK, book.replace("One", "Another")), sync("phone", store = "t"), sync("desk"), Step("copy", "t", listOf("s", "devices/desk.json"))), rounds("desk", "phone"))
         ask("each publishes, one a deletion", shared(BOOK to book), listOf(Step("copy", "s", listOf("t", "")), del("phone", BOOK), put("desk", BOOK, there), sync("phone", store = "t"), sync("desk"), Step("copy", "t", listOf("s", "devices/desk.json"))), rounds("desk", "phone"))
         ask("each publishes, the one looking having deleted it", shared(BOOK to book), listOf(Step("copy", "s", listOf("t", "")), put("phone", BOOK, here), del("desk", BOOK), sync("phone", store = "t"), sync("desk"), Step("copy", "t", listOf("s", "devices/desk.json"))), rounds("desk", "phone"))

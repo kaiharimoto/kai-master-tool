@@ -208,7 +208,9 @@ pub fn caption(
     if own.is_some() {
         return Ok(own);
     }
-    Ok(tip.filter(|_| mode != CursorMode::No && mode != CursorMode::Native).map(CursorCaption::of))
+    // A tip never stands over text being typed (B44).
+    let typing = mode == CursorMode::Text && target.is_some_and(|t| t.focused);
+    Ok(tip.filter(|_| !typing && mode != CursorMode::No && mode != CursorMode::Native).map(CursorCaption::of))
 }
 
 /// `byPointer`: whether a caption is placed by the pointer, in steps, rather than at the target's foot. With no

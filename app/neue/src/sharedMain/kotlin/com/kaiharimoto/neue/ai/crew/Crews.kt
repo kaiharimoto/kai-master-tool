@@ -26,6 +26,7 @@ import com.kaiharimoto.mastertool.core.ai.ToolRunner
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.ToolTier
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
+import com.kaiharimoto.mastertool.core.ai.cli.CliWeb
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.crew.AgentRole
@@ -57,6 +58,7 @@ import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.ai.AiDesk
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.resumeRoot
+import com.kaiharimoto.neue.ai.rootCutOff
 import com.kaiharimoto.neue.ai.listModelsOf
 import com.kaiharimoto.neue.ai.budgetFor
 import com.kaiharimoto.neue.ai.closeBackend
@@ -64,6 +66,7 @@ import com.kaiharimoto.neue.ai.newBackend
 import com.kaiharimoto.neue.ai.ownMcp
 import com.kaiharimoto.neue.ai.runsAsCli
 import com.kaiharimoto.neue.ai.tracedFor
+import com.kaiharimoto.neue.sync.SyncStores
 import java.io.File
 import java.util.UUID
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -247,8 +250,15 @@ class Crews(private val ai: AiState) {
     fun restore(conversation: String) {
         if (!here) return
         val engine = of(conversation)
-        if (profileOf(conversation)?.resume == true) work.launch {
-            engine.snapshot().tasks.filter { it.state == TaskState.STOPPED && it.resumable }.forEach { resume(conversation, it.id) }
+        val goesOn = profileOf(conversation)?.resume == true
+        val cutOff = ai.rootCutOff(conversation)
+        work.launch {
+            // Before its agents go on, which may be done in a moment: the root is owed its own turn (B457).
+            if (goesOn && cutOff == true) engine.takenUp(cutOff = true)
+            val stopped = engine.snapshot().tasks.filter { it.state == TaskState.STOPPED && it.resumable }
+            if (goesOn) stopped.forEach { resume(conversation, it.id) }
+            // One that waits for the person's Go on is not over, though its root had answered.
+            if (cutOff == false && (goesOn || stopped.isEmpty())) engine.takenUp(cutOff = false)
         }
         // Its root was cut off too (G1): cued to carry on when it is the panel's and idle, else Claude is told.
         if (!engine.ended) ai.resumeRoot(conversation)
@@ -649,7 +659,7 @@ class Crews(private val ai: AiState) {
         }
         synchronized(full) { full.clear() }
         schedules.forgetHere()
-        writer.launch { repeat(2) { runCatching { File(ai.files.root, CrewLog.FOLDER).deleteRecursively() } } }
+        writer.launch { repeat(2) { runCatching { SyncStores.empty(File(ai.files.root, CrewLog.FOLDER)) } } }
     }
 
     /**
@@ -779,9 +789,10 @@ class Crews(private val ai: AiState) {
         val system = PromptBuilder.helper(ai.name, ai.files.soul(ai.name)) + "\n\n" + w.role.instructions
         // The provider's own web only where the mode allows the web at all (first principles never), and under a profile only
         // where its outward tier allows it without asking (IMPROVEMENTS #74): a look-only or inside-only crew has none.
-        val serverWeb = (profile?.serverWeb(ai.prefs, judgedOn) ?: ToolTiers.serverWeb(ai.prefs, judgedOn)) && "web_search" !in barred && "web_fetch" !in barred
-        // The provider's own web never passes through the app (the red team of O.4d): a task offered it is tainted from its start.
-        if (serverWeb) reviews.taint(conversation, w.task, listOf(Taint.PROVIDER_WEB))
+        val webOpen = profile?.serverWeb(ai.prefs, judgedOn) ?: ToolTiers.serverWeb(ai.prefs, judgedOn)
+        val serverWeb = CliWeb.inHands(connection.provider, names, webOpen)
+        // The provider's own web never passes through the app (the red team of O.4d): a task that has it is tainted from its start.
+        if (serverWeb || CliWeb.byItself(connection.model)) reviews.taint(conversation, w.task, listOf(Taint.PROVIDER_WEB))
         // Going round in circles ends the run, said as a tool's answer: a throw is caught by the loop as a tool's failure,
         // and becomes an error over MCP (O.1's review: the old throw could never end anything).
         var circled = false
@@ -834,6 +845,11 @@ class Crews(private val ai: AiState) {
         heard.addAll(start)
         keep(w, transcript, turns, mine, durable = true)
         try {
+            // Its last words were written, and the app ended before its log said so (B466): they are its report. Sent back to the
+            // model they would be a conversation that ends in its own words, which a provider refuses.
+            start.last().takeIf { resumed && it.role == Role.ASSISTANT && it.toolUses.isEmpty() }?.let { last ->
+                return CrewEngine.Outcome(Assumptions.appended(last.text, turns).trim(), if (last.text.isBlank()) "It ended without a report." else null)
+            }
             var report = ""
             var failed: String? = null
             var cut = false
@@ -861,6 +877,7 @@ class Crews(private val ai: AiState) {
                         keep(w, transcript, turns, mine, durable = e.turn.role == Role.ASSISTANT && e.turn.toolUses.isNotEmpty())
                     }
                     when (e) {
+                        is AgentEvent.ToolSeen -> reviews.providerRan(conversation, w.task, e.name, e.summary)
                         is AgentEvent.Appended -> if (e.turn.role == Role.ASSISTANT && e.turn.text.isNotBlank()) {
                             report = e.turn.text
                             w.draft(report)

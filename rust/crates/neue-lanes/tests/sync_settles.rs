@@ -80,8 +80,8 @@ fn unsettled(input: &Value) -> Option<String> {
         }
     }
     let last: Vec<&Value> = answers.iter().filter(|a| a.get("end").is_some()).rev().take(round).collect();
-    // A guide whose file does not read stops its device until the person mends it: said, and nothing is written over.
-    let stopped = |a: &&Value| a["end"]["said"].as_str().is_some_and(|s| s.contains("Cannot read"));
+    // A file that does not read waits as it is until the person mends it: said, and nothing is written over.
+    let stopped = |a: &&Value| a["end"]["ok"][1][13].as_array().is_some_and(|waiting| !waiting.is_empty());
     if last.iter().any(stopped) {
         return None;
     }

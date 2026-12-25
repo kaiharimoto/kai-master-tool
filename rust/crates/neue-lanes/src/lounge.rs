@@ -1,6 +1,7 @@
 //! The Lounge (R7.3b): what its rules let people change, the messages at its door, who may try a passcode, and a room's
 //! table with the Ai that may sit at it and the one that is asked. The shapes are `ParityLounge.kt`'s.
 
+use crate::sums::hex_text;
 use neue_core::duel::Thrown;
 use neue_core::duel::lounge::ai_spend::AiSpend;
 use neue_core::duel::lounge::lounge_auth::{CAP, Lockouts, MAX_WAIT_MS};
@@ -22,7 +23,6 @@ use neue_core::duel::search::seat_door::CueKind;
 use neue_core::kotlinx::{self, Config};
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
-use neue_core::sync::sha256::hex_text;
 use neue_core::update::release_track::DesktopOs;
 use neue_parity::to_hex;
 use serde_json::{Value, json};
@@ -362,7 +362,7 @@ fn session(input: &Value) -> Result<Value, Thrown> {
                 let w = duel_wire::decode(step[2].as_str().expect("a message")).expect("an intent");
                 let Wire::Intent(w) = w else { panic!("no intent") };
                 let person = Provenance { eyes: Some("both".to_string()), ..Provenance::default() };
-                t.intent(seat, &w, 50 + k, &if k % 3 == 0 { ai(Some(seat)) } else { person })?
+                t.intent(seat, &w, 50 + k, &if k % 3 == 0 { ai(Some(seat)) } else { person }, None)?
             }
             "windows" => fine(t.set_windows(seat, step[2].as_str().expect("a setting"))),
             "ask" => fine(t.ask_take_back(seat)),

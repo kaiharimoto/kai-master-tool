@@ -14,6 +14,7 @@ import com.kaiharimoto.mastertool.core.ai.cli.CliCarry
 import com.kaiharimoto.mastertool.core.ai.cli.CliLaunch
 import com.kaiharimoto.mastertool.core.ai.cli.CliNames
 import com.kaiharimoto.mastertool.core.ai.cli.CliWeb
+import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.cli.CodexCli
 import com.kaiharimoto.mastertool.core.ai.cli.CodexStream
 import com.kaiharimoto.mastertool.core.ai.cli.summarise
@@ -139,7 +140,7 @@ internal object ParityAiServers {
         val typed = listOf("", "x", "ok", "  !! ", "pond newt", "pond newt ", "\"pond newt\"", "\"pond newt\" rite", "rite \"pond newt", "\"\"", "\"!\" a", "a b", "a a", "pond pond", "\"pond\" pond", "pond \"pond\" ", "Pond-Newt's", "\u0130stanbul", "caf\u00e9", "\uff21\uff22", "\u00bd cup", "\u2167 x", "\ud835\udd52b", "ab\ud835\udd52", "x\"y\"z", "\"a\"\"b\"", "\"\" pond \"reed otter\"", "\"\" pond \"reed", "a\u0301b", "\u01c5x", "12 34", "a\"", "\"a\" \u00a0", "\u216b", "\u00b2x", "a\u05b0bc", "x\u24d0y")
         val pieces = listOf("pond", "newt", "rite", "\"", " ", "-", "\u00e9", "\u0130", "\ud835\udd52", "\u00bd", "\uff21", "!", "1", "x")
         val queries = typed + ParityStir.texts("a search", typed, pieces)
-        for ((i, some) in queries.chunked(120).withIndex()) add(case("searches as typed $i", "query", "of" to words(some), expect = words(some.map { q -> LibraryQuery.parse(q)?.let { "${it.terms} ${it.longest}" } })))
+        for ((i, some) in queries.chunked(120).withIndex()) add(case("searches as typed $i", "query", "of" to words(some), expect = words(some.map { q -> LibraryQuery.parse(q)?.let { "${it.terms}" } })))
 
         // Searches made.
         fun search(name: String, texts: List<List<Any>>, qs: List<String>, cuts: List<Int> = listOf(LibrarySearch.WINDOW), limit: Int = LibrarySearch.MAX_HITS, stopAt: Int = -1) {
@@ -162,9 +163,11 @@ internal object ParityAiServers {
         search("a pair across a window's end", listOf(listOf("a", w - 1, "\ud835\udd52b here ", 1, "c ", 20, "\nnewt \ud835\udd52b\n", 1)), listOf("here", "b here", "newt"))
         search("a pair across a small cut", listOf(listOf("newt \ud835\udd52b\ud835\udd52 \u00e9\n", 9)), listOf("newt", "\"newt b\"", "b"), listOf(6, 1, 4))
         search("lines longer than a window", listOf(listOf("xnewt", 1, "y", w, " newt ", 1, "z ", w, "newt\nnewt", 1), listOf("newt ", w)), listOf("newt", "\"newt newt\"", "newt z", "z newt", "y"))
-        // The end that is kept may begin inside a word, which Kotlin then takes for the start of one.
-        for (more in 0..24) search("the kept end begins $more in", listOf(listOf("q", w - 30 + more, "newtx newts", 1, " ", 9, "p", 60)), listOf("newt", "newtx", "ewtx", "wtx "), listOf(w))
+        // The end of a word is none, wherever a window ends in it.
+        for (more in 0..24) search("a window ends about $more in", listOf(listOf("q", w - 30 + more, "newtx newts", 1, " ", 9, "p", 60)), listOf("newt", "newtx", "ewtx", "wtx "), listOf(w))
         for (after in 14..22) search("a match $after from a cut line's end", listOf(listOf("q", w, " newt ", 1, "r", after)), listOf("newt"), listOf(w, 900))
+        search("words far apart on a line", listOf(listOf("a line\nnewt ", 1, "y ", w, "pond ", 1, "z ", w, "rite\nnewt", 1), listOf("newt ", 1, "y ", w * 2, "\npond", 1), listOf("newt", 1, " - ", w, "pond ", 1, "y", w, " end", 1)), listOf("newt rite", "rite pond newt", "newt pond", "\"newt pond\"", "newt nobody"), listOf(w, 5000))
+        search("a long line stopped", listOf(listOf("newt ", 1, "y ", w * 3, "end", 1)), listOf("newt end"), listOf(w), stopAt = 4)
         search("a line of just a window", listOf(listOf("a ", w / 2, "\nnewt\n", 1, "b ", w / 2 - 3, "\n\nnewt", 1)), listOf("newt", "a", "b"))
         for (n in listOf(200, 239, 240, 241, 400)) search("a line of about $n shown", listOf(listOf("x ", n / 2 - 5, "needle", 1, " y", 9, "\n", 1, "needle ", 1, "x ", n, "newt\n", 1, "newt ", 1, "x", n, " needle\n", 1)), listOf("needle", "needle newt", "newt needle", "x needle"))
         search("a pair where the shown line is cut", listOf(listOf("\ud835\udd52", 150, " needle ", 1, "\ud835\udd52", 150, "\n", 1, "\ud835\udd52", 151, " needle", 1), listOf("a", 1, "\ud835\udd52", 150, " needle ", 1, "\ud835\udd52", 150, "\n", 1)), listOf("needle"))
@@ -384,6 +387,10 @@ internal object ParityAiServers {
         add(case("what went wrong", "failures", "of" to words(failures), expect = words(failures.map { "${ClaudeStream.looksLikeAuth(it)} ${CliCarry.lostSession(it)}" } + CliCarry.lostSession(null))))
         val offers = listOf("", "web_search", "web_fetch", "web_search web_fetch", "look Web_Search", "web_searches")
         add(case("its own web", "web", "of" to words(offers), expect = words(offers.flatMap { o -> val names = o.split(' '); listOf(false, true).map { on -> CliWeb.forTurn(TurnRequest("s", emptyList(), names.map(::spec), serverWeb = on)) } + CliWeb.offered(names) } + CliWeb.NONE)))
+        val makers = Providers.all.map { it.id } + listOf("", "nobody")
+        add(case("its provider's web", "web-held", "of" to words(offers), "makers" to words(makers), expect = words(makers.flatMap { m -> offers.flatMap { o -> listOf(false, true).map { on -> "$m $on $o: ${CliWeb.inHands(m, o.split(' '), on)}" } } })))
+        val models = listOf("", "made-up/lamp", "made-up/lamp:ONLINE", "Perplexity/lamp", "sonar-made", "lamp-search-made", "o0-deep-research", "searching", "online", "research", "groq/compound", "Groq/Compound-Mini", "compound-beta")
+        add(case("a model that searches by itself", "web-itself", "of" to words(models), expect = words(models.map { "$it: ${CliWeb.byItself(it)}" })))
         val configs = listOf(listOf("http://127.0.0.1:5/mcp", "tok"), listOf("", ""))
         add(case("its servers", "config", "of" to steps(configs), expect = words(configs.map { (u, t) -> ClaudeCli.mcpConfig(u, t) } + CliNames.MCP_NAME + CliNames.CLAUDE_PREFIX + CodexCli.TOKEN_ENV + ClaudeCli.TOOL_WAIT_MS + CliCarry.CAP + summarise(null))))
 

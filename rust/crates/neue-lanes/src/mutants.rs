@@ -1003,12 +1003,11 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "kotlinx-json",
         file: JSON,
-        from: "            Some(entry) => entry.1 = value,",
+        from: "            self.entries[at].1 = value;\n",
         to: concat!(
-            "            Some(_) => {\n",
-            "                self.entries.retain(|(k, _)| *k != key);\n",
-            "                self.entries.push((key, value));\n",
-            "            }",
+            "            self.entries.remove(at);\n",
+            "            self.places = None;\n",
+            "            self.entries.push((key, value));\n",
         ),
         what: "a key given twice moved to its last place",
     },
@@ -1276,8 +1275,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "banlists",
         file: WIKITEXT,
-        from: r#"lazily_until(s, close + 1, "</ref>", true)"#,
-        to: r#"lazily_until(s, close + 1, "</ref>", false)"#,
+        from: r#"lazily_until(s, close + 1, "</ref>", true, nowhere)"#,
+        to: r#"lazily_until(s, close + 1, "</ref>", false, nowhere)"#,
         what: "a closing reference tag in capitals missed",
     },
     Mutant {
@@ -1290,7 +1289,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "banlists",
         file: WIKITEXT,
-        from: r"let close = if s[stop..].starts_with('|') { stop + 1 + s[stop + 1..].find(']')? } else { stop };",
+        from: r"let close = if s[stop..].starts_with('|') { closes.of(s, stop + 1, &[']'])? } else { stop };",
         to: r"let close = stop;",
         what: "a link with shown words left as written",
     },
@@ -1715,8 +1714,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "kotlinx-typed",
         file: KOTLINX,
-        from: "                Some(entry) => entry.1 = value,\n                None => out.push((key, value)),",
-        to: "                _ => out.push((key, value)),",
+        from: "Occupied(at) => out[*at.get()].1 = value,",
+        to: "Occupied(_) => out.push((key, value)),",
         what: "a map keeping a key twice",
     },
     Mutant {
@@ -1986,9 +1985,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "app-version",
         file: VERSION,
-        from: "Some(kotlin::to_int(part)?)",
-        to: "kotlin::to_int(part).ok()",
-        what: "a number too large for an Int read as a word, where Kotlin throws",
+        from: "let Ok(number) = number.transpose() else { return Self::unknown() };",
+        to: "let number = number.and_then(Result::ok);",
+        what: "a number too long to read ending the numbers, where the whole is no version",
+    },
+    Mutant {
+        lane: "app-version",
+        file: VERSION,
+        from: "let Ok(number) = number.transpose() else { return Self::unknown() };",
+        to: "let number = number.map(|number| number.unwrap_or(i32::MAX));",
+        what: "a number too long to read taken for the largest there is, and so offered over every release",
     },
     Mutant {
         lane: "app-version",
@@ -2021,8 +2027,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "app-version",
         file: VERSION,
-        from: "Ok(candidate.compare(&current) == Ordering::Greater)",
-        to: "Ok(candidate.compare(&current) != Ordering::Less)",
+        from: "candidate.compare(&current) == Ordering::Greater\n",
+        to: "candidate.compare(&current) != Ordering::Less\n",
         what: "the same version offered as an update",
     },
     // SHA-256.
@@ -2212,48 +2218,6 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "app-version",
         file: VERSION,
-        from: concat!(
-            "        for part in kotlin::split(numeric, '.') {\n",
-            "            let digits = !part.is_empty() && part.encode_utf16().all(kotlin::is_digit);\n",
-            "            numbers.push(if digits { Some(kotlin::to_int(part)?) } else { None });\n",
-            "        }\n",
-        ),
-        to: concat!(
-            "        for part in kotlin::split(numeric, '.') {\n",
-            "            let digits = !part.is_empty() && part.encode_utf16().all(kotlin::is_digit);\n",
-            "            if !digits && numbers.is_empty() {\n",
-            "                return Ok(Self::unknown());\n",
-            "            }\n",
-            "            numbers.push(if digits { Some(kotlin::to_int(part)?) } else { None });\n",
-            "        }\n",
-        ),
-        what: "unknown as soon as the first segment is no number, before a later segment too large for an Int is read",
-    },
-    Mutant {
-        lane: "app-version",
-        file: VERSION,
-        from: concat!(
-            "        let current = Self::parse(current)?;\n",
-            "        let candidate = Self::parse(candidate)?;\n",
-            "        if current.is_unknown() || candidate.is_unknown() {\n",
-            "            return Ok(false);\n",
-            "        }\n",
-        ),
-        to: concat!(
-            "        let current = Self::parse(current)?;\n",
-            "        if current.is_unknown() {\n",
-            "            return Ok(false);\n",
-            "        }\n",
-            "        let candidate = Self::parse(candidate)?;\n",
-            "        if candidate.is_unknown() {\n",
-            "            return Ok(false);\n",
-            "        }\n",
-        ),
-        what: "isNewer answers false for an unknown current version before it reads the candidate",
-    },
-    Mutant {
-        lane: "app-version",
-        file: VERSION,
         from: "            (Some(mine), Some(theirs)) => kotlin::compare(mine, theirs),\n",
         to: concat!(
             "            (Some(mine), Some(theirs)) => {\n",
@@ -2297,18 +2261,6 @@ pub const MUTANTS: &[Mutant] = &[
         from: "if current.is_unknown() || candidate.is_unknown() {",
         to: "if current.is_unknown() {",
         what: "isNewer does not ask whether the candidate is unknown: the development build is offered an unreadable tag",
-    },
-    Mutant {
-        lane: "app-version",
-        file: VERSION,
-        from: "        let current = Self::parse(current)?;\n",
-        to: concat!(
-            "        if current == candidate {\n",
-            "            return Ok(false);\n",
-            "        }\n",
-            "        let current = Self::parse(current)?;\n",
-        ),
-        what: "isNewer answers false for the same text twice before it reads either",
     },
     Mutant {
         lane: "hand-odds",
@@ -2627,6 +2579,13 @@ pub const MUTANTS: &[Mutant] = &[
         from: r#""phoneOverview" => pub phone_overview: bool = phone_card_size == "STANDARD","#,
         to: r#""phoneOverview" => pub phone_overview: bool = true,"#,
         what: "the phone's overview on whatever the card size",
+    },
+    Mutant {
+        lane: "backup-paths",
+        file: "crates/neue-core/src/backup/mod.rs",
+        from: "let free = |name: &String| !taken.contains(name);",
+        to: "let free = |name: &String| taken.first() != Some(name);",
+        what: "a backup written over one of the same minute",
     },
     Mutant {
         lane: "backup-paths",

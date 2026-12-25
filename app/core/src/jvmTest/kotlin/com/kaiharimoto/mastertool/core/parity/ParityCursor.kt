@@ -740,13 +740,15 @@ internal object ParityCursor {
                     }))
                 }
                 add(ParityCase("echo constants", op("echoConstants"), buildJsonObject { put("echoMs", ActionEcho.ECHO_MS) }))
-                echoes.forEach { (name, script) ->
-                    val (window, presses) = script
+                // Heard by the window's keys and by the menu in turn, then all by the keys.
+                (echoes.map { Triple(it.first, it.second, true) } + echoes.take(2).map { Triple("${it.first}, by one way alone", it.second, false) }).forEach { (name, script, turns) ->
+                    val window = script.first
+                    val presses = script.second.mapIndexed { i, (a, at) -> Triple(a, at, turns && i % 2 == 1) }
                     val echo = if (window == null) ActionEcho() else ActionEcho(window)
                     add(ParityCase("echo: $name", op("echo") {
                         put("window", window?.let(::JsonPrimitive) ?: JsonNull)
-                        put("presses", buildJsonArray { presses.forEach { (a, at) -> add(buildJsonArray { add(a.name); add(at) }) } })
-                    }, buildJsonObject { put("admitted", buildJsonArray { presses.forEach { (a, at) -> add(echo.admit(a, at)) } }) }))
+                        put("presses", buildJsonArray { presses.forEach { (a, at, menu) -> add(buildJsonArray { add(a.name); add(at); add(menu) }) } })
+                    }, buildJsonObject { put("admitted", buildJsonArray { presses.forEach { (a, at, menu) -> add(echo.admit(a, at, menu)) } }) }))
                 }
             },
         )

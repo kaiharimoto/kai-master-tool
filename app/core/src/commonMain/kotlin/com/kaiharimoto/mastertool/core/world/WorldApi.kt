@@ -520,8 +520,9 @@ class WorldApi(private val host: WorldHost, private val limits: Limits = Limits(
 
     private fun deckJson(d: DeckEntry): JsonElement {
         val cards = (d.deck.main + d.deck.extra + d.deck.side).distinct().mapNotNull { host.cardById(it.value) }
-        val byId = cards.associateBy { it.id }
-        fun names(ids: List<CardId>) = JsonArray(ids.map { JsonPrimitive(byId[it]?.name ?: "#${it.value}") })
+        // A copy held by an alternate artwork's number is that card by name too (B139).
+        fun name(id: Int) = JsonPrimitive(host.cardById(id)?.name ?: "#$id")
+        fun names(ids: List<CardId>) = JsonArray(ids.map { name(it.value) })
         val groups = host.groups(d.id)
         return buildJsonObject {
             put("id", d.id)
@@ -535,7 +536,7 @@ class WorldApi(private val host: WorldHost, private val limits: Limits = Limits(
                 put("side", JsonArray(d.deck.side.map { JsonPrimitive(it.value) }))
             })
             put("groups", buildJsonObject {
-                groups.forEach { (g, ids) -> put(g, JsonArray(ids.map { JsonPrimitive(byId[CardId(it)]?.name ?: "#$it") })) }
+                groups.forEach { (g, ids) -> put(g, JsonArray(ids.map(::name))) }
             })
             put("cards", buildJsonObject { cards.forEach { put(it.name, cardJson(it)) } })
         }

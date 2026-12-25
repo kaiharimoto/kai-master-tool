@@ -44,7 +44,7 @@ jobs:
       - name: Install the pinned toolchain
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
-          rustup toolchain install "$channel" --profile minimal --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
 
       - name: Where Windows keeps libclang
         if: matrix.name == 'windows'
@@ -69,6 +69,19 @@ jobs:
           "$python" tools/rewrite/operator-walk.py --rust "$exe" --keep walked --show 2>&1 | tee walk.txt
           { echo "## ${{ matrix.name }}"; echo '```'; cat walk.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
 
+      # Twelve hours of its calls, one after another, and what it held as they went by.
+      - name: A night of it, unhurried
+        timeout-minutes: 30
+        env:
+          NEUE_THROWAWAY: '1'
+          PYTHONUTF8: '1'
+        run: |
+          python=python3; exe=rust/target/release/neue-preview
+          if [ "${{ matrix.name }}" = windows ]; then python=python; exe="$exe.exe"; fi
+          set -o pipefail
+          "$python" tools/rewrite/operator-night.py --rust "$exe" --faster 50 2>&1 | tee night.txt
+          { echo "## A night on ${{ matrix.name }}"; echo '```'; cat night.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
       # What it was asked and what it said, and its data folder without its keys: all of it made up.
       - uses: actions/upload-artifact@v4
         if: always()
@@ -76,6 +89,7 @@ jobs:
           name: walked-${{ matrix.name }}
           path: |
             walk.txt
+            night.txt
             walked/rust/said.txt
             walked/rust/answers.json
             walked/rust/data

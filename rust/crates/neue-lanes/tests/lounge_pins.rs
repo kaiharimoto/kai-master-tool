@@ -8,8 +8,19 @@
 use std::fs;
 use std::path::PathBuf;
 
+use neue_core::duel::lounge::lounge_auth::{ASKED_AGAIN, NOT_LET_IN, asks_again};
+
 /// What was ported from it, a Kotlin file, and the lines of it the port depends on.
 const PINS: &[(&str, &str, &[&str])] = &[
+    (
+        "neue_core::duel::lounge::lounge_auth (a passcode that was given before, asked for again)",
+        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/lounge/LoungeAuth.kt",
+        &[
+            "const val NOT_LET_IN = 1008",
+            "const val ASKED_AGAIN = \"kai's computer asks for the passcode again. If it does not fit, ask kai for the new one.\"",
+            "fun asksAgain(close: Int, status: Int): Boolean = close == NOT_LET_IN && status == 401",
+        ],
+    ),
     (
         "neue_core::duel::lounge::rooms (what the lobby says of a seat left empty in a duel)",
         "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/lounge/Lounge.kt",
@@ -33,6 +44,23 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "File(\"/opt/homebrew/bin/cloudflared\"), File(\"/usr/local/bin/cloudflared\"), File(\"/usr/bin/cloudflared\"),",
             "File(System.getenv(\"ProgramFiles(x86)\").orEmpty(), \"cloudflared/cloudflared.exe\"),",
             "File(System.getenv(\"ProgramFiles\").orEmpty(), \"cloudflared/cloudflared.exe\"),",
+        ],
+    ),
+    (
+        "neue_net::tunnel (one that was left)",
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LoungeDoor.jvm.kt",
+        &[
+            "private val left by lazy { LeftTunnel(File(Platform.dataDir, \"operator/tunnel.txt\")) }",
+            "left.end()",
+            "left.write(p.toHandle())",
+        ],
+    ),
+    (
+        "neue_app::left_tunnel",
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LeftTunnel.kt",
+        &[
+            "return said(p) == was && p.destroy()",
+            "return if (began == null || program == null) null else \"${p.pid()}\\n$began\\n$program\"",
         ],
     ),
     (
@@ -80,10 +108,11 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "\"wasm\" -> ContentType(\"application\", \"wasm\")",
             "\"ttf\" -> ContentType(\"font\", \"ttf\")",
             "packed[path]?.takeIf { it.of == of } ?: Packed(of, tagOf(bytes), gzipOf(bytes)).also { packed[path] = it }",
-            "if (call.request.header(HttpHeaders.IfNoneMatch) == p.tag) return call.respond(HttpStatusCode.NotModified)",
+            "if (has(call, p.tag)) return call.respond(HttpStatusCode.NotModified)",
+            ".flatMap { it.split(',') }.map { it.trim() }.any { it == \"*\" || it.removePrefix(\"W/\") == tag }",
             "\"\\\"\" + MessageDigest.getInstance(\"SHA-256\").digest(bytes).take(12).joinToString(\"\") { \"%02x\".format(it) } + \"\\\"\"",
             "val key = cards.size * 31 + (cards.firstOrNull()?.id?.value ?: 0)",
-            "poolBody?.takeIf { it.first == key }?.let { return it.second }",
+            "poolBody?.takeIf { it.of == key }?.let { return it }",
             "val shaped = cards.map { c -> c.copy(imageUrl = \"/art/f/${c.id.value}.jpg\", imageUrlSmall = \"/art/s/${c.id.value}.jpg\") }",
             "if (!signedIn(call)) return call.respond(HttpStatusCode.Unauthorized)",
             "val id = call.parameters[\"name\"]?.removeSuffix(\".jpg\")?.toIntOrNull()?.takeIf { it > 0 } ?: return call.respond(HttpStatusCode.NotFound)",
@@ -131,9 +160,9 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (!lounge.open || client == null) {",
             "description = \"Friends duel at your tables from a browser, with a passcode you give them: rooms to sit or watch in, \" +",
             "\"their decks kept on this computer. Open while Neue is.\",",
-            "Action(\"Open the Lounge\", lounge::openLounge, primary = true, enabled = lounge.hasPasscode, reason = \"Set a passcode first\")",
+            "Action(\"Open the Lounge\", lounge::openLounge, primary = true, enabled = lounge.hasPasscode && !lounge.closing,",
             "if (!lounge.hasPasscode) {",
-            "Words(\"A passcode, the address and Cloudflare's tunnel are set in Settings › The Lounge.\", quiet = true)",
+            "Words(\"A passcode, the address and Cloudflare's tunnel are set in Settings › Lounge hosting.\", quiet = true)",
             "if (client.seated?.room != null && client.room?.playing == true) close()",
             "Action(\"Close the Lounge\", { lounge.closeLounge(); close() })",
             "Labelled(\"The address\") {",
@@ -190,7 +219,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (lounge.room(room.id)?.match?.let(LoungeMatch::ready) == true) start(room.id)",
             "if (t.game.cursor <= t.game.floor) return",
             "runCatching { keep(\"Lounge · ${lounge.room(roomId)?.name ?: \"room\"} · $names\", t.game) }",
-            "val (room, seat) = lounge.seatOf(me) ?: run { s.send(LoungeWire.Table(Wire.Refused(0, \"Sit down to play\"))); return }",
+            "val (room, seat) = lounge.seatOf(me) ?: run { s.send(LoungeWire.Table(Wire.Refused(asked, \"Sit down to play\"))); return }",
             "is Wire.TakeBack -> if (w.ask) tables[room.id] = t.askTakeBack(seat) else {",
             "lounge.members.filter { it.room == room.id }.forEach { m -> sentTo[m.id]?.let { sentTo[m.id] = minOf(it, same) } }",
             "val kept = readDeck(me, id) ?: run { s.send(LoungeWire.Refused(\"That deck is gone\")); return }",
@@ -219,8 +248,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "\"Friends duel at your tables from a browser: rooms to sit or watch in, their decks kept here, the table drawn as Neue \" +",
             "\"draws it. Everything runs on this computer, so it is open only while Neue is.\",",
-            "Toggle(lounge.open, { toggle() }, name = \"The Lounge\")",
-            "lounge.problem ?: if (lounge.open) \"Open on this computer at http://localhost:${prefs.port}\" else \"Closed\",",
+            "Toggle(lounge.open && !lounge.closing, { toggle() }, name = \"The Lounge\", enabled = !lounge.closing, reason = \"The Lounge is closing\")",
+            "lounge.problem ?: if (lounge.closing) \"Closing…\" else if (lounge.open) \"Open on this computer at http://localhost:${prefs.port}\" else \"Closed\",",
             "\"What friends type to come in: at least ${LoungeAuth.MIN_LENGTH} characters, shared only with them. Only a hash of it \" +",
             "if (passcode.length >= LoungeAuth.MIN_LENGTH) passcode = \"\"",
             "placeholder = if (lounge.hasPasscode) \"Set · type to change\" else \"None yet\", secret = true, dense = true, onSubmit = set)",
@@ -330,6 +359,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeTableNet.kt",
         &[
             "if (v != field && seat != null) send(LoungeWire.Table(Wire.SetWindows(v)))",
+            "DuelMirror.refusal(w.view)?.let { d.problem = it; return }",
             "remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines",
             "takeBackAsked = w.takeBackFrom?.takeIf { seat != null && it != seat }",
             "if (seat == null) { d.problem = \"You are watching: sit down to play\"; return false }",
@@ -380,17 +410,20 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/guest/src/wasmJsMain/kotlin/com/kaiharimoto/guest/GuestApp.kt",
         &[
             "if (nick.isNotBlank()) tried = nick",
-            "is LoungeWire.Refused -> if (stage !is Stage.In) { stage = Stage.Name }",
-            "if (socket !== mine || turnedAway) return@close",
+            "is LoungeWire.Refused -> if (stage !is Stage.In || reconnecting) {",
+            "if (reconnecting) { reconnecting = false; waited = 0; tries = 0; client.lost() }",
+            "if (socket === mine && !turnedAway) {",
+            "LoungeAuth.asksAgain(code, status) -> {",
             "if (stage !is Stage.Away) stage = Stage.Away(why)",
             "val (status, _) = runCatching { ask(\"/api/me\") }.getOrDefault(0 to \"\")",
             "if (status != 204) { stage = Stage.Passcode; return@LaunchedEffect }",
             "stage = Stage.Loading(\"Fetching the cards…\")",
             "stage = if (Kept.get(TOKEN) != null) Stage.Loading(\"Joining the Lounge…\").also { connect(\"\") } else Stage.Name",
             "when (val s = stage) {",
-            "Stage.Passcode -> PasscodeScreen { scope.launch { stage = Stage.Loading(\"Fetching the cards…\"); loadCards(host); stage = Stage.Name } }",
+            "Stage.Passcode -> PasscodeScreen(askedAgain) {",
+            "if (back) connect(\"\") else stage = Stage.Name",
             "Words(\"Reconnecting to kai's computer… your seat is kept for you.\", medium = true)",
-            "LaunchedEffect(host.notice) { if (host.notice != null) { delay(6000); host.notice = null } }",
+            "LaunchedEffect(host.notice) { if (host.notice != null) { delay(if (host.notice == SeatAway.WORDS) 12_000L else 6_000L); host.notice = null } }",
             "if (!phone) Label(\"The Lounge\")",
             "if (screen == Screen.TABLE && !phone) {",
             "Choice.row(screen, listOfNotNull(Screen.LOBBY, Screen.DECKS, Screen.TABLE.takeIf { room?.playing == true }), {",
@@ -426,16 +459,17 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Words(\"Kept on kai's computer: they are here from any browser you join from.\" +",
             "(client.rules.takeIf { it.isNotEmpty() }?.let { \" Legal marks a deck legal in $it, kai's rules.\" } ?: \"\"), quiet = true)",
             "Action(\"Upload .ydk\", {",
-            "chooseText(\".ydk,.ydkx,.txt\") { name, text -> client.ask(LoungeWire.DeckSave(null, name.substringBeforeLast('.'), text)) }",
-            "Action(\"New deck\", { editing = Editing(null, \"New deck\", Deck(emptyList(), emptyList(), emptyList())) })",
+            "if (held.away) client.problem = \"$AWAY: bring $name again when it is back\"",
+            "else client.ask(LoungeWire.DeckSave(null, name.substringBeforeLast('.'), text))",
+            "Action(\"New deck\", { held.editing = Editing(null, \"New deck\", Deck(emptyList(), emptyList(), emptyList())) })",
             "Field(code, { code = it }, Modifier.widthIn(max = 420.dp).weight(1f, fill = false), placeholder = \"Paste a ydke:// code\", dense = true)",
-            "if (code.isNotBlank()) { client.ask(LoungeWire.DeckSave(null, \"Pasted deck\", code.trim())); code = \"\" }",
-            "}, enabled = code.startsWith(\"ydke://\"), reason = \"Paste a code that starts ydke://\")",
+            "if (code.isNotBlank()) { client.problem = null; client.ask(LoungeWire.DeckSave(null, \"Pasted deck\", code.trim())); code = \"\" }",
+            "}, enabled = code.startsWith(\"ydke://\") && !held.away, reason = if (held.away) AWAY else \"Paste a code that starts ydke://\")",
             "if (client.decks.isEmpty()) Words(\"No decks yet.\", quiet = true)",
             "horizontalArrangement = Arrangement.spacedBy(12.dp),",
             "Action(\"Save as file\", { exportNext = d.id; client.ask(LoungeWire.DeckGet(d.id)) })",
             "val browsing = query.length >= 2 || filter.activeFacetCount > 0",
-            "Field(name, { name = it.take(60) }, Modifier.widthIn(max = 360.dp).weight(1f, fill = false), dense = true)",
+            "Field(e.name, { e.name = it.take(60) }, Modifier.widthIn(max = 360.dp).weight(1f, fill = false), dense = true)",
             "client.checked?.takeIf { client.rules.isNotEmpty() }?.let { ch ->",
             "if (ch.issues.isEmpty()) Words(\"Legal in ${client.rules}\", quiet = true)",
             "Words(\"Not legal in ${client.rules}:\", medium = true)",
@@ -458,7 +492,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "val scheme = if (window.location.protocol == \"https:\") \"wss\" else \"ws\"",
             "ws = WebSocket(\"$scheme://${window.location.host}/ws\")",
-            "ws.onclose = { onClose(\"The connection to kai's computer closed\") }",
+            "ws.onclose = { event -> onClose((event as? CloseEvent)?.code?.toInt() ?: 0, \"The connection to kai's computer closed\") }",
             "if (ws.readyState == WebSocket.OPEN) ws.send(LoungeCodec.encode(w))",
             "js(\"fetch(path, body == null ? { method: method } : { method: method, headers: { 'Content-Type': 'application/json' }, body: body })\")",
             "runCatching { if (value == null) localStorage.removeItem(key) else localStorage.setItem(key, value) }",
@@ -491,5 +525,18 @@ fn the_kotlin_lines_the_lounge_is_read_from_are_still_there() {
             held += 1;
         }
     }
-    assert!(held >= 354, "pinned lines were lost: {held}");
+    assert!(held >= 361, "pinned lines were lost: {held}");
+}
+
+/// `LoungeAuthTest`'s own cases: a browser the door does not know is asked for the passcode, and a line that dropped is tried again.
+#[test]
+fn a_page_that_is_not_let_in_asks_for_the_passcode_again() {
+    assert_eq!(NOT_LET_IN, 1008);
+    let (_, kotlin, _) = PINS.iter().find(|(port, _, _)| port.contains("lounge_auth")).expect("pinned");
+    let kotlin = fs::read_to_string(repository().join(kotlin)).expect("Kotlin's file");
+    assert!(kotlin.contains(&format!("\"{ASKED_AGAIN}\"")), "{ASKED_AGAIN}");
+    assert!(asks_again(NOT_LET_IN, 401));
+    for (close, status) in [(NOT_LET_IN, 0), (NOT_LET_IN, 204), (1006, 401)] {
+        assert!(!asks_again(close, status), "{close} {status}");
+    }
 }

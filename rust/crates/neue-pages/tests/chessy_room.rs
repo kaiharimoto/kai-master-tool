@@ -95,6 +95,9 @@ fn drag(window: &mut Window, from: (f32, f32), to: (f32, f32), steps: i32) {
     window.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
 }
 
+/// How long until her whole pictures are let go of: one tick is asked for it, and nothing is drawn.
+const WHOLE_MS: i64 = 61_000;
+
 #[test]
 fn she_comes_out_over_everything_and_nothing_under_her_hears_a_hand() {
     let mut window = Window::desk(PageId::Builder);
@@ -131,7 +134,7 @@ fn esc_back_and_bye_each_let_her_go_and_leave_nothing() {
         assert!(!is_open(&window), "{name}");
         assert!(!window.has(BYE), "{name}: nothing of her room is drawn");
         assert_ne!(worn(&window.hands.app), Expression::Idle, "{name}: she waves from where she lives");
-        window.hands.wait(2_000);
+        window.hands.wait(WHOLE_MS);
         assert_eq!(window.hands.shell.wakes(&window.hands.app, window.hands.clock), None, "{name}");
     }
 }
@@ -255,7 +258,8 @@ fn with_nobody_there_her_room_holds_still_and_goes_on_from_where_it_was() {
         n
     };
     window.hands.app.ambient.rest();
-    ticks(&mut window, 6_000);
+    let settles = ticks(&mut window, 6_000);
+    assert!(ticks(&mut window, WHOLE_MS) <= 1, "after {settles}, one to let her whole pictures go");
     let (still, said) = (her(&window), line(&window));
     assert_eq!(ticks(&mut window, 600_000), 0, "ten minutes with nobody there");
     assert_eq!((her(&window), line(&window)), (still, said.clone()));
@@ -279,7 +283,7 @@ fn a_minute_with_no_hand_and_nothing_is_asked_for() {
     window.hands.app.ambient.input(window.hands.clock - 57_000);
     window.hands.wait(2_900);
     assert!(window.hands.shell.wakes(&window.hands.app, window.hands.clock).is_some(), "she moves until then");
-    window.hands.wait(6_000);
+    window.hands.wait(WHOLE_MS);
     assert_eq!(window.hands.shell.wakes(&window.hands.app, window.hands.clock), None);
 }
 
@@ -359,7 +363,9 @@ fn turned_off_or_another_the_assistant_her_room_gives_the_window_back_and_waits(
         assert!(window.hands.page.pressed(head.0, head.1).is_none_or(|(p, _)| !p.name.starts_with("chessy:")));
         assert_eq!(stage::paw(&window.hands.app, head), None);
         assert!(!stage::back(&mut window.hands.app), "Esc is the page's");
-        assert_eq!(stage::wakes(&window.hands.app, window.hands.clock), None, "and nothing of hers is asked for");
+        let asks = stage::wakes(&window.hands.app, window.hands.clock);
+        let lets_go = asks.is_none_or(|at| at > window.hands.clock + 5_000);
+        assert!(lets_go, "nothing of hers is asked for but to let her pictures go: {asks:?}");
         window.hands.app.run(DeskAction::Dismiss);
         window.settled();
         assert!(is_open(&window));
@@ -571,11 +577,41 @@ fn what_she_was_drawn_from_goes_a_while_after_she_has_left_and_nothing_is_painte
     while let Some(at) = window.hands.shell.wakes(&window.hands.app, window.hands.clock).filter(|_| copies(&window) > 0)
     {
         assert!(at <= last + 5_000, "a wake at {at} from {last}");
+        assert!(window.hands.clock < last + 5_000, "it is time, and they are here still");
         window.hands.clock = at.max(window.hands.clock + 1);
         window.hands.dispatch(Input::Tick);
     }
     assert_eq!(copies(&window), 0);
     assert!(window.hands.clock >= last + 5_000, "not before a while: {} from {last}", window.hands.clock);
+}
+
+/// Sampled as Kotlin asks, she is rough without a graphics card: that is for holding her to Kotlin's pictures, and no window's.
+#[test]
+fn nothing_that_ships_samples_her_as_kotlin_asks() {
+    fn sources(folder: &std::path::Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(folder).expect("a folder").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                sources(&path, out);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                out.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    for one in std::fs::read_dir(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")).expect("the crates").flatten() {
+        if one.path().join("src").is_dir() {
+            sources(&one.path().join("src"), &mut files);
+        }
+    }
+    let named = |file: &PathBuf| std::fs::read_to_string(file).expect("a source").contains("as_kotlin_asks");
+    let named: Vec<_> = files.iter().filter(|file| named(file)).collect();
+    assert!(
+        named.len() == 1 && named[0].ends_with("chessy/pictures.rs"),
+        "where it is made, and nowhere else: {named:?}"
+    );
+    let made = std::fs::read_to_string(named[0]).expect("a source");
+    assert_eq!(made.matches("as_kotlin_asks").count(), 1, "nor there");
 }
 
 /// `NEUE_SHOTS_OUT=<folder>`: her room as it is drawn, for somebody to look at beside Kotlin's studio's.

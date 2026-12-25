@@ -9,9 +9,10 @@ use neue_core::ai::seminar::seminar::{self, Seminar};
 use neue_core::ai::seminar::seminar_codec;
 use neue_core::ai::swarm::campaign_decisions;
 use neue_core::ai::swarm::campaign_log::{CampaignEntry, kinds};
+use neue_core::ai::swarm::failover::for_review;
 use neue_core::ai::swarm::keep::conflicts;
 use neue_core::ai::swarm::keep::draft::{
-    self, AWAITING_KEEPER, Draft, HELD, Held, READ, REFUSED, SETTLED, WAITING, Who, wait_ready,
+    self, AWAITING_KEEPER, Draft, HELD, Held, READ, REFUSED, REVIEW, SETTLED, WAITING, Who, wait_ready,
 };
 use neue_core::ai::swarm::keep::keep_apply;
 use neue_core::ai::swarm::keep::keep_gates::{self, Brain, Context, Refusal};
@@ -67,6 +68,22 @@ fn refused(gates: &[Refusal], base: JournalEntry) -> JournalEntry {
         reasons: gates.iter().take(6).map(|g| take(&g.to_string(), 300)).collect(),
         ..base
     }
+}
+
+/// Whether an id this Keep was to add was given to another draft's since: then it never landed, and what stands under the id is
+/// that one's. The playbook only counts past an id once it holds it (B462).
+fn given_away(journal: &[JournalEntry], intent: &JournalEntry) -> bool {
+    let adds = |e: &JournalEntry, id: &str| e.undo.iter().any(|c| c.before.is_none() && c.id == id);
+    let later = journal.iter().filter(|e| e.n > intent.n && e.draft != intent.draft);
+    later.into_iter().any(|e| intent.undo.iter().any(|c| c.before.is_none() && adds(e, &c.id)))
+}
+
+/// The decision `d` was settled by though its own file never came to say so: the app ended between the journal's line and the
+/// draft's. None for one that is to be judged: nothing decided yet, or the person's word on that line is still to land.
+fn settled_by<'a>(journal: &'a [JournalEntry], d: &Draft) -> Option<&'a JournalEntry> {
+    let last = journal.iter().rev().find(|e| e.draft == d.id && e.agrees.is_none())?;
+    let theirs = d.decided.as_ref().and_then(|mine| mine.reverses) == Some(last.n);
+    (last.outcome != JournalOutcome::Waiting && !theirs).then_some(last)
 }
 
 impl Swarms {
@@ -136,12 +153,25 @@ impl Swarms {
             .iter()
             .any(|(_, claims)| claims.iter().any(|c| c.write && c.resource == resource));
         let now = Held { engine: self.0.home.engine_busy(), claim, sitting: self.0.home.sitting(&d.deck) };
-        wait_ready(&d.wait_for, d.waited_at, self.now(), now)
+        wait_ready(&d.wait_for, d.waited_at, self.now(), now, self.reviewing(&d.campaign))
+    }
+
+    /// `reviewing(campaign)`: whether it waits for the person's review ([`for_review`]). A unit started by hand is of no campaign.
+    pub(super) fn reviewing(&self, campaign: &str) -> bool {
+        !campaign.starts_with(HAND) && for_review::full(for_review::held(&self.drafts_of(campaign)))
     }
 
     fn judge_now(&self, d: &Draft, stop: &Stop) -> Result<String, Cut> {
         if !self.on() {
             return Ok(OFF_WAITS.to_string());
+        }
+        // Decided, and the app ended before its draft said so: settled by that line, never judged or kept again.
+        let journal = self.journal_known(&d.campaign)?;
+        if let Some(by) = settled_by(&journal, d) {
+            let (state, entry) = (by.outcome.word().to_string(), by.n);
+            let said = format!("Draft {} is already {state}.", d.id);
+            self.save_draft(&Draft { state, entry, decided: None, wait_for: String::new(), ..d.clone() })?;
+            return Ok(said);
         }
         let decided = d.decided.clone();
         let waits = |why: &str| self.waits(d, WAITING, why, READ, decided.as_ref());
@@ -150,9 +180,9 @@ impl Swarms {
         };
         // A Keep the app was stopped in between its save and its journal: its entries are there, so it is checked as any Keep is
         // and settled, never applied twice and never journalled as kept without its check.
-        let journal = self.journal_known(&d.campaign)?;
         if let Some(intent) = keep_journal::keeping(&journal, &d.id)
             && keep_apply::landed(&stored, &intent.undo)
+            && !given_away(&journal, intent)
         {
             let reasons = intent.reasons.iter().skip(1).cloned().collect();
             let decided = JournalEntry { reasons, ..intent.clone() };
@@ -188,6 +218,9 @@ impl Swarms {
             let why = format!("{} is paused by your checks: held for you", cls.words());
             self.settle(d, HELD, JournalEntry { outcome: JournalOutcome::Held, reasons: vec![why], ..base })?;
             return Ok("Held for you: its class is paused.".to_string());
+        }
+        if self.reviewing(&d.campaign) {
+            return Ok(self.waits(d, AWAITING_KEEPER, for_review::WAITS, REVIEW, None)?);
         }
         let brief = self.brief_of(d, &stored, &journal);
         self.ask_the_advisor(d, &brief, base, stop)

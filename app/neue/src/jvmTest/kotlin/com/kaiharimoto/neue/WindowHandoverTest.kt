@@ -25,6 +25,13 @@ class WindowHandoverTest {
 
     private fun pixels(image: org.jetbrains.skia.Image): ByteArray = org.jetbrains.skia.Bitmap.makeFromImage(image).readPixels()!!
 
+    /** Eight frames drawn, and more until [there], for ten seconds at the most: another thread may be the one to tell of a change. */
+    private fun drawn(frame: () -> Unit, there: () -> Boolean) {
+        repeat(8) { frame() }
+        val ends = System.nanoTime() + 10_000_000_000
+        while (!there() && System.nanoTime() < ends) frame()
+    }
+
     @Test
     fun aWindowHandingOverKeepsItsLastFrameAndLetsItsTreeGo() {
         val me = Shown(0, null)
@@ -43,7 +50,7 @@ class WindowHandoverTest {
             fun frame() = scene.render(t).also { t += 16_000_000L }
             val live = frame()
             me.freeze = true
-            repeat(8) { frame() }
+            drawn({ frame() }) { me.released }
             assertTrue(me.frozen, "the picture is taken")
             assertTrue(me.released, "the tree is let go")
             assertTrue(disposed, "and everything in it disposed")
@@ -71,10 +78,10 @@ class WindowHandoverTest {
             fun frame() = scene.render(t).also { t += 16_000_000L }
             frame()
             me.freeze = true
-            repeat(8) { frame() }
+            drawn({ frame() }) { me.released }
             assertTrue(me.released)
             me.freeze = false
-            repeat(4) { frame() }
+            drawn({ frame() }) { !me.frozen && !me.released && composed == 2 }
             assertFalse(me.frozen)
             assertFalse(me.released)
             assertEquals(2, composed, "the tree is composed again")

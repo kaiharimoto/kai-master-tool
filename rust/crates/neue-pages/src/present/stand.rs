@@ -17,7 +17,7 @@ use skia_safe::{Canvas, Image, Picture, PictureRecorder};
 use super::holder::Presentations;
 use super::paint::{self, Moment, Shows, View};
 use super::show::Playing;
-use crate::faces::{self, Shown, Slot};
+use crate::faces::{self, Corner, Shown, Slot};
 use crate::shell::App;
 
 /// How many pictures and compiled shows are kept, the latest asked for.
@@ -83,14 +83,15 @@ pub(super) fn printed(arts: &[(i32, i32)], id: i32) -> i32 {
 pub(super) fn face(
     canvas: &Canvas,
     (kit, faces): (&Kit, &faces::Faces),
-    card: &Card,
+    (card, corner): (&Card, Option<Corner>),
     (arts, place): (&[(i32, i32)], Place),
     (width, height): (i32, i32),
 ) {
     let print = printed(arts, card.id.0);
     let chosen = (print != card.id.0).then(|| Card { id: CardId(print), ..card.clone() });
     let slot = Slot::Slide(place as u8, print);
-    let face = faces::face(kit, faces, slot, chosen.as_ref().unwrap_or(card), width, height, Shown::default());
+    let shown = Shown { corner, ..Shown::default() };
+    let face = faces::face(kit, faces, slot, chosen.as_ref().unwrap_or(card), width, height, shown);
     measure(&face, Constraints::fixed(width, height)).paint(canvas);
 }
 
@@ -113,7 +114,8 @@ impl Shows for Cards<'_> {
         if !self.app.faces.has(worn) && !self.app.faces.failed(worn) {
             self.waiting.set(true);
         }
-        face(canvas, (self.kit, &self.app.faces), card, (self.arts, self.place), (width, height));
+        let corner = self.app.builder.listed(card);
+        face(canvas, (self.kit, &self.app.faces), (card, corner), (self.arts, self.place), (width, height));
     }
 }
 

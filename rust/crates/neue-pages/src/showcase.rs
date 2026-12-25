@@ -122,7 +122,13 @@ impl Showcase {
         row.push(kit.glyph("\u{d7}", false, false).pressing(Press::labelled(CLOSE, "Close")));
         let inset = kit.px(12.0);
         let held = Modifier::Press(Press::hold());
-        Node::row(kit.px(8.0), Bias::CENTER, row).outside(vec![Modifier::Padding(inset, inset, inset, inset), held])
+        // On paper of their own, over the art (`hold()`).
+        let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
+        Node::row(kit.px(8.0), Bias::CENTER, row).outside(vec![
+            Modifier::Padding(inset, inset, inset, inset),
+            paper,
+            held,
+        ])
     }
 }
 

@@ -2,6 +2,7 @@
 //! stands and its latest line, the questions that wait, and what the agents wrote, each with Keep and Undo. Words, never colour.
 
 use neue_core::ai::crew::crew_budget::ASK_AT;
+use neue_core::ai::crew::crew_clearing;
 use neue_core::ai::crew::crew_fold::{TaskState, TaskView};
 use neue_core::ai::crew::crew_history::CrewHistory;
 use neue_core::ai::crew::crew_review::{self, BOOK, CrewWrite, MEMORY, PLAYBOOK};
@@ -19,6 +20,7 @@ use skia_safe::textlayout::TextAlign;
 
 use super::{Crews, does};
 use crate::ai::{AiState, feedback};
+use crate::library::medium_date;
 use crate::shell::App;
 
 /// What everything of the block's to press begins with.
@@ -32,9 +34,14 @@ const YES: &str = "ai:crew:yes:";
 const NO: &str = "ai:crew:no:";
 /// What an action on a write begins with, then its number.
 const KEEP: &str = "ai:crew:keep:";
+/// Between a write and the conversation it is of, where that is not the one on screen.
+const OF: &str = "@";
 const UNDO: &str = "ai:crew:undo:";
 const TAP: &str = "ai:crew:good:";
 const NOT: &str = "ai:crew:bad:";
+
+/// How many of the swarms that were cleared are told of, the last ones.
+const CLEARED: usize = 5;
 
 /// `"%,d".format(n)`.
 fn grouped(n: i64) -> String {
@@ -202,7 +209,15 @@ impl<'a> Block<'a> {
 
     /// `CrewReviewRows`: what waits for the person, by task, each write with its own Keep and Undo.
     fn review(&self) -> Option<Node> {
-        let all = &self.crews.read.writes;
+        self.review_of(&self.crews.read.writes, "")
+    }
+
+    /// The same of a deleted conversation's, which each press names.
+    pub(in crate::ai) fn left(&self, all: &[CrewWrite]) -> Node {
+        self.review_of(all, &format!("{OF}{}", self.conversation)).unwrap_or_else(Node::space)
+    }
+
+    fn review_of(&self, all: &[CrewWrite], of: &str) -> Option<Node> {
         let waiting: Vec<CrewWrite> = all.iter().filter(|w| w.pending()).cloned().collect();
         let rates = crew_review::keep_rate(all);
         if waiting.is_empty() && rates.is_empty() {
@@ -213,7 +228,7 @@ impl<'a> Block<'a> {
         for (task, writes) in crew_review::by_task(&waiting) {
             let role = writes.first().map_or("", |w| w.role.as_str());
             parts.push(kit.label(&format!("{task} \u{b7} {role}"), true));
-            parts.extend(writes.into_iter().map(|w| self.write(w)));
+            parts.extend(writes.into_iter().map(|w| self.write(w, of)));
         }
         if !rates.is_empty() {
             let of = |(role, (kept, all)): &(String, (usize, usize))| format!("{role}s {kept} of {all}");
@@ -223,7 +238,7 @@ impl<'a> Block<'a> {
         Some(self.apart(4.0, parts))
     }
 
-    fn write(&self, w: &CrewWrite) -> Node {
+    fn write(&self, w: &CrewWrite, whose: &str) -> Node {
         let mark = if w.tainted() {
             format!(" {} \u{2014} it waits for your Keep.", routes::capital(&taint::words(&w.outside)))
         } else {
@@ -233,18 +248,28 @@ impl<'a> Block<'a> {
         let words = format!("{} \u{2014} {}. {}{mark}", w.resource, changed(w), w.words);
         let words = self.kit.words(&words, false, false);
         let ways = [("Keep", KEEP), ("Undo", UNDO), ("Good", TAP), ("Not good", NOT)];
-        let ways = ways.map(|(says, of)| self.does(says, format!("{of}{}", w.n)));
+        let ways = ways.map(|(says, of)| self.does(says, format!("{of}{}{whose}", w.n)));
         let ways = Node::row(0, Bias::CENTER, ways.into()).outside(vec![self.kit.flush_start()]);
         Node::column(0, Bias::START, vec![words, ways]).with(Modifier::FillMaxWidth)
     }
 
-    /// `CrewElsewhere`: its finished crews from another device, as history: nothing of them is resumed, reviewed or read by Ai.
+    /// Its crews that were cleared, a line each, and `CrewElsewhere`: its finished crews from another device, as history: nothing of them is resumed, reviewed or read by Ai.
     pub(in crate::ai) fn elsewhere(&self) -> Node {
-        let all = &self.crews.read.elsewhere;
-        if all.is_empty() {
+        let (all, cleared) = (&self.crews.read.elsewhere, &self.crews.read.cleared);
+        let mut parts = Vec::new();
+        if !cleared.is_empty() {
+            parts.push(self.kit.label("Earlier swarms \u{b7} cleared after 30 days", false));
+        }
+        for crew in &cleared[cleared.len().saturating_sub(CLEARED)..] {
+            let words = crew_clearing::words(crew, &medium_date(self.app, crew.ended));
+            parts.push(self.kit.words(&words, false, false));
+        }
+        if !all.is_empty() {
+            parts.push(self.kit.label("Agents on another device \u{b7} history, read-only", false));
+        }
+        if parts.is_empty() {
             return Node::space();
         }
-        let mut parts = vec![self.kit.label("Agents on another device \u{b7} history, read-only", false)];
         for t in all.iter().flat_map(|history: &CrewHistory| &history.tasks) {
             let mut words = format!("{} \u{b7} {} \u{b7} {}", t.id, t.role, t.state);
             if !kotlin::is_blank(&t.why) {
@@ -264,9 +289,9 @@ pub(in crate::ai) fn chose(app: &mut App, name: &str) -> bool {
     if !name.starts_with(OWN) {
         return false;
     }
-    let Some(conversation) = app.held::<crate::ai::AiState>().and_then(|ai| Some(ai.session()?.id.clone())) else {
-        return true;
-    };
+    let (name, whose) = name.split_once(OF).map_or((name, None), |(name, whose)| (name, Some(whose.to_string())));
+    let on = || app.held::<crate::ai::AiState>().and_then(|ai| Some(ai.session()?.id.clone()));
+    let Some(conversation) = whose.or_else(on) else { return true };
     let Some(engine) = super::engine(app) else { return true };
     let number = |of: &str| name.strip_prefix(of).and_then(|n| n.parse::<i32>().ok());
     if name == STOP_ALL {

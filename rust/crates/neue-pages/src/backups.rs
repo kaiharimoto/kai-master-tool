@@ -21,7 +21,7 @@ use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
-use neue_profile::DataRoot;
+use neue_profile::{DataRoot, Refusal};
 use neue_store::adopt::Stops;
 use neue_store::backup::{self as store, Backup, Made, Restored};
 use neue_store::prefs;
@@ -40,6 +40,8 @@ use crate::{prep, present, world};
 /// The folder in the preview's own, and the file in it that says which version last opened it.
 const DIR: &str = "backups";
 const MARKER: &str = "backups/last-version.txt";
+/// The version a backup is owed from, for as long as one is: a first that could not be made, or was cut off (B116).
+const OWED: &str = "backups/owed.txt";
 /// How many are kept (`Backups.toDelete`'s `keep`).
 const KEPT: usize = 10;
 /// Its kind to the system (`deliverFile`).
@@ -245,9 +247,17 @@ impl Work {
         let connection = neue_store::open(&self.root).map_err(|why| why.to_string())?;
         let made = Made { version: &self.version, reason, device: &self.device, at };
         let bytes = store::write(&connection, &self.root, &made).map_err(|why| format!("{why:?}"))?;
-        let name = rules::file_name(&stamp(at, (self.zone)(at)), reason);
+        // Files alone: a folder in the way is no backup, and stops this one as it did.
+        let there = self.root.files(DIR).unwrap_or_default();
+        let taken: Vec<String> =
+            there.iter().filter_map(|path| path.strip_prefix(DIR)?.strip_prefix('/')).map(str::to_string).collect();
+        let name = rules::free_name(&rules::file_name(&stamp(at, (self.zone)(at)), reason), &taken);
         let wrote = self.root.create_dir(DIR).and_then(|()| self.root.write(&format!("{DIR}/{name}"), &bytes));
-        wrote.map_err(|why| why.to_string())?;
+        // Why, without the long name of the file it was being written to.
+        wrote.map_err(|why| match why {
+            Refusal::Io { error, .. } => neue_profile::system_words(&error).to_string(),
+            other => other.to_string(),
+        })?;
         let all: Vec<String> = files(&self.root);
         for old in rules::to_delete(&all, KEPT) {
             let _ = self.root.remove_file(&format!("{DIR}/{old}"));
@@ -255,19 +265,51 @@ impl Work {
         Ok(name)
     }
 
-    /// `onOpen()`: one first, when this is a new version over somebody's work or a week has passed; then which version it is.
+    /// `onOpen()`: which version is here, and then a backup, when this is a new version over somebody's work or a week has passed.
+    ///
+    /// The version is written first and whatever comes of the backup: [`start`] tells by it whose data the folder holds, so one left
+    /// at the version before had the next start take this app's own data for another's. What is owed is kept beside it.
     fn opened(&self) {
-        let last = self.root.read(MARKER).ok().and_then(|bytes| String::from_utf8(bytes).ok());
-        let last = last.as_deref().map(kotlin::trim).filter(|last| !kotlin::is_blank(last)).map(str::to_string);
-        let decks = neue_store::open(&self.root).ok().and_then(|library| neue_store::decks::has_any(&library).ok());
-        let has_data = decks == Some(true) || self.root.read("ai/MEMORY.md").is_ok();
+        let said = |name: &str| {
+            let text = self.root.read(name).ok().and_then(|bytes| String::from_utf8(bytes).ok())?;
+            Some(kotlin::trim(&text).to_string())
+        };
+        let from = said(OWED).or_else(|| said(MARKER)).filter(|from| !kotlin::is_blank(from));
+        let _ = self.root.create_dir(DIR);
+        let owes = || {
+            if from.as_deref() != Some(self.version.as_str()) {
+                let _ = self.root.write(OWED, from.as_deref().unwrap_or_default().as_bytes());
+            }
+        };
+        owes();
+        if self.root.write(MARKER, self.version.as_bytes()).is_err() {
+            // The last room there was went to what is owed, and who is here matters more: a start is refused without it.
+            let _ = self.root.remove_file(OWED);
+            let _ = self.root.write(MARKER, self.version.as_bytes());
+            owes();
+        }
+        match self.first(from.as_deref()) {
+            // None is owed where none was.
+            Ok(()) => drop(self.root.remove_file(OWED)),
+            Err(why) => {
+                let words = format!("A backup could not be made: {why}. Neue tries again when it next opens");
+                self.say(Told::Lasting(words));
+            }
+        }
+    }
+
+    /// The backup that is due where `from` was here last, if one is. A library that cannot be read is no library with nothing in it.
+    fn first(&self, from: Option<&str>) -> Result<(), String> {
+        let library = neue_store::open(&self.root).map_err(|why| why.to_string())?;
+        let decks = neue_store::decks::has_any(&library).map_err(|why| why.to_string())?;
+        drop(library);
+        let has_data = decks || self.root.read("ai/MEMORY.md").is_ok();
         let newest = files(&self.root).into_iter().next();
         let last_at = newest.map(|file| Backups::bare_entry(&self.root, file).manifest.at);
-        let due = rules::due(last.as_deref(), &self.version, last_at, (self.clock)(), has_data);
-        if let Some(reason) = due {
-            let _ = self.write(&reason);
+        match rules::due(from, &self.version, last_at, (self.clock)(), has_data) {
+            Some(reason) => self.write(&reason).map(drop),
+            None => Ok(()),
         }
-        let _ = self.root.create_dir(DIR).and_then(|()| self.root.write(MARKER, self.version.as_bytes()));
     }
 
     /// `restore(bytes)`: everything `bytes` hold put back, after a backup of how things are now. The settings documents are
@@ -555,7 +597,7 @@ pub fn follow(app: &mut App) -> bool {
             Told::Changed => reread(app),
             Told::Note(words) => app.note(words),
             Told::Lasting(words) => app.notes.beside(Note::new(words).lasting(READ_IN)),
-            Told::Exported(name, bytes) => app.asked.push(Ask::KeepDocument { name, bytes }),
+            Told::Exported(name, bytes) => app.asked.push(Ask::KeepDocument { name, bytes, missing: 0 }),
             Told::Restored(backup, said) => {
                 let settings = put_settings(app, &backup);
                 read_back(app, kept_pages::From::Backup);
@@ -705,12 +747,12 @@ impl Dialog for Restoring {
         "Restore a backup".into()
     }
 
-    fn describes(&self, _app: &App) -> Option<String> {
-        Some(
-            "Your decks, settings, webs, Prep, notes and pictures as they were. Nothing made since is deleted, and how \
-             things are now is backed up first."
-                .into(),
-        )
+    fn describes(&self, app: &App) -> Option<String> {
+        let does = "Your decks, settings, webs, Prep, notes and pictures as they were. Nothing made since is deleted, \
+                    and how things are now is backed up first.";
+        // What is put back counts as changed now, so it goes to the other devices over what they have.
+        let too = " Sync is on: your other devices get what is put back too, as your newest changes.";
+        Some(does.to_string() + if app.settings().sync.service == "off" { "" } else { too })
     }
 
     fn width(&self) -> f32 {

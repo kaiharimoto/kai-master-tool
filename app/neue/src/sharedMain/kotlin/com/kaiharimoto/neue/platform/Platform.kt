@@ -167,7 +167,7 @@ fun Platform.reportIssue(title: String = "", detail: String? = null) {
 }
 
 fun Platform.writeCrash(error: Throwable) {
-    DiagnosticLog.event("crashed, crash.txt written: ${error::class.simpleName}: ${error.message.orEmpty()}")
+    DiagnosticLog.event("crashed, crash.txt written: ${DiagnosticLog.fault(error)}")
     runCatching {
         crashFile.writeText(systemLine() + "\n\n" + KeyScrub.whole(error.stackTraceToString()))
     }

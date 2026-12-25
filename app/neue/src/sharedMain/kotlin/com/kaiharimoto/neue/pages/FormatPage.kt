@@ -118,9 +118,10 @@ fun FormatPage(
         scope.launch {
             val file = deps.fileAccess.importDeck() ?: return@launch
             if (WebCodec.isWeb(file.content)) {
-                webs.open(file.content) { made -> neue.note = Note(made?.let { "Opened “${it.name}”: ${it.entries.size} decks" } ?: "That file holds no web") }
+                webs.open(file.content, refused = { neue.note = Note(it) }) { made -> neue.note = Note(made?.let { "Opened “${it.name}”: ${it.entries.size} decks" } ?: "That file holds no web") }
             } else if (into != null) {
                 val parsed = YdkCodec.parse(file.content)
+                parsed.document.deck.tooMany()?.let { neue.note = Note(it); return@launch }
                 webs.add(into.id, file.name.substringBeforeLast('.'), parsed.document) { neue.note = Note("Added “${file.name.substringBeforeLast('.')}” to ${into.name}") }
             } else {
                 neue.note = Note("That is a deck, not a web: open a web first, then Import deck")
@@ -133,6 +134,7 @@ fun FormatPage(
         scope.launch {
             val text = CardActions.readCode(from, neue) ?: return@launch
             val read = DeckCodes.read(text, JvmZlib)
+            read?.parsed?.document?.deck?.tooMany()?.let { neue.note = Note(it); return@launch }
             if (read == null) {
                 neue.note = Note("That code holds no deck")
             } else {
@@ -166,7 +168,7 @@ fun FormatPage(
                     listOf(MenuEntry("Your library has no decks yet", enabled = false))
                 } else {
                     listOf(MenuEntry("A copy comes into the web; the library keeps its own", enabled = false)) +
-                        decks.take(30).mapIndexed { i, stored ->
+                        decks.mapIndexed { i, stored ->
                             MenuEntry(stored.entry.name, hint = "${stored.entry.deck.main.size}", separatorBefore = i == 0) {
                                 webs.addFromLibrary(into.id, stored) { neue.note = Note("Copied “${stored.entry.name}” into ${into.name}") }
                             }
@@ -182,8 +184,8 @@ fun FormatPage(
             val name = "${target.name.ifBlank { "web" }}.ydkw"
             if (share) {
                 deps.fileAccess.shareDeck(name, text)
-            } else if (deps.fileAccess.exportDeck(name, text)) {
-                neue.note = Note("Exported $name")
+            } else {
+                deps.fileAccess.exportDeck(name, text).words(name)?.let { neue.note = Note(it) }
             }
         }
     }
@@ -278,7 +280,8 @@ fun FormatPage(
 /** The webs down the left: the open one inverted, each with its count of decks. */
 @Composable
 private fun WebList(webs: Webs, open: DeckWeb?, modifier: Modifier) {
-    Column(modifier.padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    // It scrolls: a web past the window's foot could not be opened (B82).
+    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Label("Webs", Modifier.padding(start = 8.dp, bottom = 8.dp))
         webs.library.webs.forEach { w ->
             val on = w.id == open?.id

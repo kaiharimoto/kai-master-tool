@@ -135,6 +135,25 @@ class DuelRedTeamTest {
         assertTrue(s.arrows.isEmpty(), "an arrow kept would follow the card through its new veil")
     }
 
+    /** A card activated from the hand and pointed at goes back unseen as the chain ends, and its arrow with it. */
+    @Test
+    fun anArrowAtACardThatGoesBackToTheHandIsGoneWithTheChain() {
+        var s = ok(bare(), DuelAction.Draw(0, 3))
+        s = ok(s, DuelAction.ChainAdd(0, ash))
+        s = ok(s, DuelAction.Target(1, null, listOf(ash)), by = 1)
+        assertEquals(1, s.arrows.size)
+        for (end in listOf(DuelAction.ChainResolve, DuelAction.ChainClear)) assertTrue(ok(s, end).arrows.isEmpty(), "$end")
+        // Nor is it among the cards that waited for the chain any more; one on the field is.
+        val view = DuelView.of(ok(s, DuelAction.ChainResolve), 1, 5L)
+        assertTrue(view.seats[0].hand.none { it.ref in view.resolved }, "$view")
+        val played = ok(ok(bare(), DuelAction.Draw(0, 3)), DuelAction.Move(pot, Place.Zone(0, ZoneKind.SPELL, 0), CardPosition.FACE_UP_ATK))
+        val both = ok(ok(ok(ok(played, DuelAction.ChainAdd(0, pot)), DuelAction.ChainAdd(0, ash)), DuelAction.ChainResolve), DuelAction.ChainResolve)
+        assertEquals(listOf(pot), both.resolved)
+        // One at a card still in sight stays.
+        val seen = ok(s, DuelAction.Move(pot, Place.Zone(0, ZoneKind.SPELL, 0), CardPosition.FACE_UP_ATK)).let { ok(it, DuelAction.Target(1, null, listOf(pot)), by = 1) }
+        assertEquals(listOf(listOf(pot)), ok(seen, DuelAction.ChainResolve).arrows.map { it.to })
+    }
+
     @Test
     fun aGuestCannotTakeFlipOrTargetTheHostsHiddenCards() {
         var s = ok(bare(), DuelAction.Draw(0, 3))

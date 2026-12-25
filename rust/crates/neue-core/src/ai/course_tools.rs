@@ -184,7 +184,7 @@ fn elements() -> ToolSpec {
 fn click() -> ToolSpec {
     let mut spec = ToolSpec::new(
         "browser_click",
-        &["Presses a link or button on the page: by its ref from browser_elements, or at a point of the last screenshot (x, y ", "in its pixels). Never what would buy, post, message, follow, change a setting or sign out, and never a field: those ", "are refused. Returns where the page is after."].concat(),
+        &["Presses a link or button on the page: by its ref from browser_elements, or at a point of the last screenshot (x, y ", "in its pixels). Only a link into the guide or to a replay, a tab, a part of the page that opens, and what says it shows ", "more (show more, read on the next page, play): everything else is refused. Returns where the page is after."].concat(),
         schema(|b| {
             b.integer("ref", "The element's ref", false, None, None);
             b.integer("x", "Across the screenshot, in its pixels", false, Some(0), None);

@@ -47,7 +47,8 @@ pub(super) fn inspector(v: &View<'_>, width: i32, tall: Option<i32>) -> Node {
     let read = v.duels.reading(v.app).and_then(|u| v.state().card(u));
     let rows = if v.duels.spectating() { watcher_rows(v.duels.matches.running()) } else { key_rows() };
     let keys = key_cheat(kit, v.app.settings().duel.keys_shown, &rows);
-    let keys_high = measure(&keys, Constraints::up_to(width, INFINITY)).bounds.height;
+    let high = |keys| measure(keys, Constraints::up_to(width, INFINITY)).bounds.height;
+    let keys_high = keys.as_ref().map_or(0, high);
     let room = tall.map(|t| t - keys_high - 2 * pad);
     let inside = match read {
         Some(inst) => card(v, inst, width - 2 * pad, room),
@@ -73,7 +74,7 @@ pub(super) fn inspector(v: &View<'_>, width: i32, tall: Option<i32>) -> Node {
     } else {
         body
     };
-    Node::column(0, Bias::START, vec![body, keys]).outside(vec![Modifier::Width(width)])
+    Node::column(0, Bias::START, std::iter::once(body).chain(keys).collect()).outside(vec![Modifier::Width(width)])
 }
 
 /// `InspectedCard`: the art and the words under it. The words are measured first and the art takes what height they leave.
@@ -89,12 +90,14 @@ fn card(v: &View<'_>, inst: &CardInst, width: i32, room: Option<i32>) -> Vec<Nod
         ((spare / CARD_RATIO) as i32).clamp(least, width)
     });
     let art_h = kotlin_round(art_w as f32 * CARD_RATIO);
-    let sees = v.sees(inst.uid);
+    let sees = v.reads(inst.uid);
     let sized = vec![Modifier::Width(art_w), Modifier::Height(art_h)];
-    let shown = Shown { shines: true, ..Shown::default() };
     let art = match v.card(inst).filter(|_| sees) {
-        Some(card) => faces::face(kit, &v.app.faces, faces::Slot::Table(-1), card, art_w, art_h, shown),
-        None if sees => marks::token_face(kit, &v.name(inst), inst.token, art_w as f32 / kit.density).outside(sized),
+        Some(card) => {
+            let shown = Shown { shines: true, corner: v.app.builder.plainly(card), ..Shown::default() };
+            faces::face(kit, &v.app.faces, faces::Slot::Table(-1), card, art_w, art_h, shown)
+        }
+        None if sees => marks::token_face(kit, &v.name_of(inst), inst.token, art_w as f32 / kit.density).outside(sized),
         None => Node::space().with(Modifier::Draw(faces::back(&v.app.faces, -1))).outside(sized),
     };
     let art = Node::place(vec![((width - art_w) / 2, 0)], vec![art])
@@ -105,8 +108,8 @@ fn card(v: &View<'_>, inst: &CardInst, width: i32, room: Option<i32>) -> Vec<Nod
 /// `InspectedWords`: its name, its text, the rulings agreed about it and what is under it.
 fn words_of(v: &View<'_>, inst: &CardInst) -> Vec<Node> {
     let (kit, s) = (v.kit, v.state());
-    let sees = v.sees(inst.uid);
-    let title = if sees { v.name(inst) } else { "A face-down card".into() };
+    let sees = v.reads(inst.uid);
+    let title = if sees { v.name_of(inst) } else { "A face-down card".into() };
     let mut out =
         vec![kit.nu_text(&title, Role::Title, kit.colors.ink, Some(2), TextAlign::Left).is(Is::a(What::Heading))];
     if sees && inst.token && (inst.atk.is_some() || inst.def.is_some()) {
@@ -234,11 +237,15 @@ fn watcher_rows(running: bool) -> Vec<(String, &'static str)> {
 
 /// `Keys`: a key's name, where there are keys to press.
 pub(super) fn keys(kit: &Kit, words: &str) -> Option<Node> {
-    (!kit.touch).then(|| kit.keys(words))
+    kit.has_keys().then(|| kit.keys(words))
 }
 
-/// `KeyCheat`: the keys that matter most, two to a row, and the word that folds them away.
-fn key_cheat(kit: &Kit, shown: bool, rows: &[(String, &'static str)]) -> Node {
+/// `KeyCheat`: the keys that matter most, two to a row, and the word that folds them away; none where there are none to press
+/// (B123).
+fn key_cheat(kit: &Kit, shown: bool, rows: &[(String, &'static str)]) -> Option<Node> {
+    if !kit.has_keys() {
+        return None;
+    }
     let (word, caption) = if shown { ("Hide", "Hide the keys") } else { ("Show", "Show the keys") };
     let head = Node::row(
         0,
@@ -246,8 +253,6 @@ fn key_cheat(kit: &Kit, shown: bool, rows: &[(String, &'static str)]) -> Node {
         vec![kit.section("Keys").weighted(1.0, true), action(kit, KEYS, word, ActionStyle::default(), Some(caption))],
     )
     .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(kit.px(12.0), 0, kit.px(4.0), 0)]);
-    // Without a key to press, what keys do is nothing to hear.
-    let unheard = kit.touch.then(|| Modifier::Is(Box::new(Is::a(What::Words).called(""))));
     let mut inside = vec![Node::space().with(Modifier::Height(kit.px(12.0))), head];
     if shown {
         let gap = kit.px(8.0);
@@ -271,7 +276,7 @@ fn key_cheat(kit: &Kit, shown: bool, rows: &[(String, &'static str)]) -> Node {
             kit.px(10.0),
         )]));
     }
-    Node::column(0, Bias::START, inside).outside(unheard.into_iter().chain([Modifier::FillMaxWidth]).collect())
+    Some(Node::column(0, Bias::START, inside).with(Modifier::FillMaxWidth))
 }
 
 /// `ProposalBar`: the other seat asks to move on, for the turn player to answer.

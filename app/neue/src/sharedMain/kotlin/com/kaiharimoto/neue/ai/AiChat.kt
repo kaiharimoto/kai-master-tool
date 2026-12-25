@@ -116,6 +116,7 @@ import com.kaiharimoto.neue.kit.Working
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.reportsTextFocus
+import com.kaiharimoto.neue.pages.EndsOrLines
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.theme.GroundRest
 import com.kaiharimoto.neue.theme.HoldGroundWhile
@@ -812,7 +813,8 @@ fun Composer(ai: AiState, modifier: Modifier = Modifier, phone: Boolean = false,
                     },
             )
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3)) {
+        // In a small panel the last of these had no width while Ai worked, and it is Stop (B957).
+        EndsOrLines(NuGrid.unit * 3, start = {
             // A picture: chosen here, pasted, or dropped anywhere on the panel (1.0.55).
             Tip("Attach a picture — or paste one, or drop it on the panel", above = true) {
                 Action("Picture", { pasteScope.launch { choosePicture(ai) } }, caption = "Attach a picture")
@@ -840,30 +842,30 @@ fun Composer(ai: AiState, modifier: Modifier = Modifier, phone: Boolean = false,
                     Action("Photo", { pasteScope.launch { Platform.takePhoto()?.let(ai::attach) } }, opens = true)
                 }
             }
+        }, middle = {
             // A soft keyboard's Enter breaks the line, so on a finger with no keyboard the way to send is the button
             // (the red team, 2026-10): "Enter sends" was not true there.
             val enterSends = !LocalTouchFirst.current || LocalHardwareKeyboard.current
-            Box(Modifier.weight(1f)) {
-                when {
-                    ai.hearing -> VoiceMeter(ai)
-                    ai.voiceDownload != null -> Label("Downloading the speech model · ${((ai.voiceDownload ?: 0f) * 100).toInt()}%", quiet = true)
-                    ai.talkMode -> Label(if (ai.aloud) "Talk mode · speaking · End talk ends it" else "Talk mode · End talk ends it", quiet = true)
-                    // A hint is shown whole or not at all: at 344 dp "Enter sends" was cut to "Enter…" (slice 4c).
-                    else -> WholeOrNothing {
-                        Label(
-                            when {
-                                ai.running && enterSends -> "Enter queues it · Esc stops"
-                                ai.running -> "${ai.name} is answering · Queue to add"
-                                !enterSends && phone -> "Tap Send to send"
-                                !enterSends -> "Tap Send to send · Enter for a new line"
-                                phone -> "Enter sends"
-                                else -> "Enter sends"
-                            },
-                            quiet = true,
-                        )
-                    }
+            when {
+                ai.hearing -> VoiceMeter(ai)
+                ai.voiceDownload != null -> Label("Downloading the speech model · ${((ai.voiceDownload ?: 0f) * 100).toInt()}%", quiet = true)
+                ai.talkMode -> Label(if (ai.aloud) "Talk mode · speaking · End talk ends it" else "Talk mode · End talk ends it", quiet = true)
+                // A hint is shown whole or not at all: at 344 dp "Enter sends" was cut to "Enter…" (slice 4c).
+                else -> WholeOrNothing {
+                    Label(
+                        when {
+                            ai.running && enterSends -> "Enter queues it · Esc stops"
+                            ai.running -> "${ai.name} is answering · Queue to add"
+                            !enterSends && phone -> "Tap Send to send"
+                            !enterSends -> "Tap Send to send · Enter for a new line"
+                            phone -> "Enter sends"
+                            else -> "Enter sends"
+                        },
+                        quiet = true,
+                    )
                 }
             }
+        }) {
             if (ai.running) {
                 // Something typed while it works queues (2026-12); Stop gives the queue back to the box.
                 if (ai.draft.isNotBlank() || ai.attached.isNotEmpty()) Action("Queue", { ai.submit(ai.draft) }, primary = true)
@@ -1061,7 +1063,7 @@ private fun CrewBlock(ai: AiState, crew: CrewSnapshot) {
  * undo takes back only that write, and never what changed since. Left undecided, it is kept when the next crew begins.
  */
 @Composable
-private fun CrewReviewRows(ai: AiState, conversation: String) {
+internal fun CrewReviewRows(ai: AiState, conversation: String) {
     val rev = ai.crews.reviews.revision
     val all = remember(rev, conversation) { ai.crews.reviews.of(conversation) }
     val waiting = all.filter { it.pending }

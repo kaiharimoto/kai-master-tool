@@ -51,8 +51,11 @@ data class Opening(
             // Unstamped (a preview): the dice are not known yet.
             val values = a.values.takeIf { v -> v.size == 2 && v.all { it in 1..6 } } ?: if (a.values.isEmpty()) listOf(0, 0)
                 else return Outcome.Refused("Two dice, 1 to 6 each")
+            // Two places, whatever a damaged duel holds: a throw with none to go in would never settle (B59).
+            fun <T> two(all: List<T>, none: T) = List(2) { all.getOrElse(it) { none } }
             // A tie stands until either seat throws again: then a new round, both to throw.
-            val start = if (o.tied) o.copy(dice = listOf(emptyList(), emptyList()), throws = listOf(null, null), round = o.round + 1, tied = false) else o
+            val start = if (o.tied) o.copy(dice = listOf(emptyList(), emptyList()), throws = listOf(null, null), round = o.round + 1, tied = false)
+                else o.copy(dice = two(o.dice, emptyList()), throws = two(o.throws, null))
             if (start.thrown(a.seat)) return Outcome.Refused("${DuelWords.seatName(s, a.seat)} has thrown: the other seat throws now")
             val next = start.copy(
                 dice = start.dice.mapIndexed { i, d -> if (i == a.seat) values else d },

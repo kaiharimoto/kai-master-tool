@@ -847,9 +847,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "shootout-versus",
         file: VERSUS,
-        from: "let strata = pinned.map_or_else(|| bench.spec.strata.clone(), |s| vec![s]);\n        let (pinned, _) = shootout_pin::carry(pinned, &bench.spec.strata, &[]);",
-        to: "let (pinned, _) = shootout_pin::carry(pinned, &bench.spec.strata, &[]);\n        let strata = pinned.map_or_else(|| bench.spec.strata.clone(), |s| vec![s]);",
-        what: "a pin that cannot be dealt carried",
+        from: "let (pinned, _) = shootout_pin::carry(pinned, &bench.spec.strata, &[]);\n        let strata = pinned.map_or_else(|| bench.spec.strata.clone(), |s| vec![s]);",
+        to: "let strata = pinned.map_or_else(|| bench.spec.strata.clone(), |s| vec![s]);\n        let (pinned, _) = shootout_pin::carry(pinned, &bench.spec.strata, &[]);",
+        what: "a pin that cannot be dealt dealt in all the same",
     },
     Mutant {
         lane: "shootout-versus",

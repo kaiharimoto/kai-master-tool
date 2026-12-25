@@ -759,9 +759,11 @@ fn the_contents_are_recorded_once_and_from_the_courses_own_site() {
         "course_chapters",
         r#"{"chapters":[{"title":"Off","url":"https://elsewhere.example/c"}]}"#,
     );
-    assert_eq!(none.content, "No chapter had a title and an address on the course's site.");
+    let off = "Left out: \u{201c}Off\u{201d}: elsewhere.example is not one of this course's sites (guides.example). The study stays on the course.";
+    assert_eq!(none.content, format!("No chapter had a title and an address on the course's site. {off}"));
     let said = asked_by(&mut w, studying(None), "course_chapters", list);
-    assert_eq!((said.content.as_str(), said.is_error), ("Recorded 2 chapters.", false));
+    assert_eq!((said.content, said.is_error), (format!("Recorded 2 chapters. {off}"), false));
+    assert_eq!(said.summary, "Read the course's contents: 2 chapters, 1 left out");
     let kept =
         neue_core::ai::course::course::read(stood(&w, "courses/first/course.json").as_deref()).expect("a course");
     let list: Vec<_> = kept.chapters.iter().map(|c| (c.n, c.title.as_str())).collect();

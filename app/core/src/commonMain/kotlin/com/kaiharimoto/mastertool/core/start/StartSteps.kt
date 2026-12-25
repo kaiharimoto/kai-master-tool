@@ -122,6 +122,13 @@ object StartSteps {
         }
     }
 
+    /**
+     * What [StartPrefs.seen] becomes once [current] has opened here: it only rises. An older version opened over newer settings
+     * wrote its own number, and the newer one then offered its setup again (B110).
+     */
+    fun seen(kept: String, current: String): String =
+        if (kept.isNotBlank() && AppVersion.parse(kept) > AppVersion.parse(current)) kept else current
+
     fun isNew(prefs: StartPrefs, state: StartState): Boolean = prefs.seen.isBlank() && !state.hasDecks
 
     private fun settled(step: StartStep, s: StartState): Boolean = when (step) {

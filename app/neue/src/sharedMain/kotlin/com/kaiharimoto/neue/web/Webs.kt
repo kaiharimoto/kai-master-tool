@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.web
 
+import kotlinx.coroutines.Job
+import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.data.KeepTrying
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -133,9 +136,40 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
         revision++
     }
 
+    private var saveJob: Job? = null
+
+    /** The webs not written yet: refused by the disk, or on their way. */
+    @Volatile private var pending: WebLibrary? = null
+    private val flushScope = Background.scope("the webs")
+
     private fun commit(next: WebLibrary) {
         library = next
-        scope.launch { deps.preferencesRepository.saveWebs(next) }
+        pending = next
+        // One write, of the newest: an older one tried again never lands on it.
+        saveJob?.cancel()
+        saveJob = scope.launch { KeepTrying.written("webs") { if (pending === next) write(next) } }
+    }
+
+    private suspend fun write(next: WebLibrary) {
+        deps.preferencesRepository.saveWebs(next)
+        if (pending === next) pending = null
+    }
+
+    /** What waits to be written, or was refused by the disk, written now; it throws where it is refused still. */
+    suspend fun kept() {
+        if (pending == null) return
+        // Changed meanwhile, they are written again: these may have landed on the newer.
+        do {
+            val last = library
+            write(last)
+        } while (library !== last)
+    }
+
+    /** What is not written yet written now: the window closing. That write, for whoever waits on it. */
+    fun flush(): Job? {
+        // The job that tries again goes on: with this one written it finds nothing left to do.
+        val last = pending ?: return null
+        return flushScope.launch { write(last) }
     }
 
     private fun edit(webId: String, change: (DeckWeb) -> DeckWeb) {
@@ -200,9 +234,10 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
             then(id)
         }
 
-    /** A web's deck copied out to the library, as a deck of its own. */
-    fun copyToLibrary(stored: StoredDeck, then: (String) -> Unit = {}) {
+    /** A web's deck copied out to the library, as a deck of its own: as it is kept now, not as [shown] was read (B938). */
+    fun copyToLibrary(shown: StoredDeck, then: (String) -> Unit = {}) {
         scope.launch {
+            val stored = deps.deckRepository.byId(shown.entry.id) ?: shown
             val id = deps.newDeckId()
             deps.deckRepository.save(id, stored.entry.name, stored.entry.deck, stored.extended, stored.entry.notes)
             onCopied(stored.entry.id, id)
@@ -290,14 +325,16 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
     /**
      * A `.ydkw` opened: a new web, each of its decks saved as a new deck (new ids, so
      * opening the same file twice makes two webs, never one web fighting over decks).
-     * The web it made, or null when [text] is not a web.
+     * The web it made, or null when [text] is not a web; one that holds far more than a web could is not opened, and
+     * [refused] hears why.
      */
-    fun open(text: String, then: (DeckWeb?) -> Unit = {}) {
+    fun open(text: String, refused: (String) -> Unit = {}, then: (DeckWeb?) -> Unit = {}) {
         val file = WebCodec.read(text)
         if (file == null) {
             then(null)
             return
         }
+        file.tooMany()?.let { return refused(it) }
         scope.launch {
             // New ids first, so a siding plan against another deck of the file follows it to its new id.
             val ids = file.decks.associate { it.id to deps.newDeckId() }

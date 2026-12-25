@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use crate::board::board_card::CardPosition;
 use crate::duel::Thrown;
 use crate::duel::action::{self, DuelAction, Place};
 use crate::duel::effects::card_script::FxTag;
@@ -18,9 +19,9 @@ use crate::duel::provenance::Provenance;
 use crate::duel::reach::DuelReach;
 use crate::duel::rules::{self, Outcome};
 use crate::duel::shortcuts::NO_SHORTCUTS;
-use crate::duel::state::{DuelState, ResponseWindow};
+use crate::duel::state::{DuelState, PileKind, ResponseWindow, ZoneKind};
 use crate::duel::text::words::{self, seat_name};
-use crate::duel::verbs::DuelCatalog;
+use crate::duel::verbs::{self, Cancels, CardKind, DuelCatalog, DuelVerb, With};
 use crate::duel::view::{DuelSight, DuelView};
 use crate::duel::word::Word;
 use crate::kotlin;
@@ -87,6 +88,77 @@ pub fn act(game: &DuelGame, seat: i32, actions: &[DuelAction], how: &How<'_>) ->
     Ok(Acted { game: DuelGame { state, ..r.game }, problem: None })
 }
 
+/// `MOVED_ON`: what a move is refused with that was made for a table which has moved on since.
+pub const MOVED_ON: &str = "The table moved on while that was on its way. Look again, and answer what stands now.";
+
+/// `DuelHost.late(game, seat, actions, seen)`: why moves made by a seat at the table as it stood at entry `seen` are not made now,
+/// or none. Over a slow line the table a guest acts on is one that was: a Pass would answer a window they never saw, and a link
+/// resolved by both players at once would take the one under it too. Every other move names its cards, and is held to those.
+///
+/// # Errors
+///
+/// A seat or a card the table does not hold.
+pub fn late(
+    game: &DuelGame,
+    seat: i32,
+    actions: &[DuelAction],
+    seen: Option<i32>,
+) -> Result<Option<&'static str>, Thrown> {
+    let cursor = i32::try_from(game.cursor).expect("a log");
+    let Some(seen) = seen.filter(|seen| *seen != cursor) else { return Ok(None) };
+    let window = game.state.window.as_ref().filter(|w| w.responder == seat && w.entry >= seen);
+    if window.is_some() && actions.iter().any(|a| matches!(a, DuelAction::Answer(_))) {
+        return Ok(Some(MOVED_ON));
+    }
+    let chain = |a: &DuelAction| matches!(a, DuelAction::ChainResolve | DuelAction::ChainClear | DuelAction::Negate(_));
+    if !actions.iter().any(chain) {
+        return Ok(None);
+    }
+    let Some(at) = usize::try_from(seen).ok().filter(|at| *at <= game.cursor) else { return Ok(Some(MOVED_ON)) };
+    Ok((game.state_at(at)?.chain != game.state.chain).then_some(MOVED_ON))
+}
+
+/// `DuelHost.settle(s, seat, actions, catalog)`: a seat's moves, its own top card unseen among them, as they are made with the card
+/// known. A guest does not know a card of its own Deck, so it Sets one as if it were a monster, and activates one where it lies.
+/// The host puts it where such a card goes; with no room there it is as they asked, which says nothing of it. What the table
+/// would refuse as they asked it stays as they asked it.
+///
+/// # Errors
+///
+/// A seat or a card the table does not hold.
+pub fn settle(
+    s: &Rc<DuelState>,
+    seat: i32,
+    actions: Vec<DuelAction>,
+    catalog: &dyn DuelCatalog,
+) -> Result<Vec<DuelAction>, Thrown> {
+    let (uid, sets) = match &actions[..] {
+        [DuelAction::Move(m)]
+            if m.how.as_ref().is_some_and(|how| **how == *"set")
+                && matches!(m.to, Place::Zone(z) if z.kind == ZoneKind::Monster) =>
+        {
+            (m.uid, true)
+        }
+        [DuelAction::ChainAdd(link)] if let Some(uid) = link.uid => (uid, false),
+        _ => return Ok(actions),
+    };
+    let own = matches!(s.place_of(uid), Some(Place::Pile(at)) if at.kind == PileKind::Deck && at.seat == seat);
+    let Some(card) = s.card(uid).filter(|_| own && !DuelSight::sees(s, uid, Some(seat))) else { return Ok(actions) };
+    if matches!(rules::apply(s, &actions[0], Some(seat))?, Outcome::Refused(_)) {
+        return Ok(actions);
+    }
+    if !matches!(verbs::kind_of(card, catalog), CardKind::Spell | CardKind::Trap | CardKind::FieldSpell) {
+        return Ok(actions);
+    }
+    let placed = verbs::actions(s, seat, uid, DuelVerb::Set, catalog, &With::default(), &mut Cancels)?;
+    let [DuelAction::Move(put)] = &placed.actions[..] else { return Ok(actions) };
+    if sets {
+        return Ok(vec![DuelAction::Move(put.clone())]);
+    }
+    let faced = action::Move { pos: Some(CardPosition::FaceUpAtk), how: Some("activate".into()), ..put.clone() };
+    Ok(std::iter::once(DuelAction::Move(faced)).chain(actions).collect())
+}
+
 /// `DuelHost.lines(game, from, seat, catalog)`: the log from entry `from`, in words, as `seat` saw it.
 ///
 /// # Errors
@@ -120,7 +192,7 @@ pub fn lines(game: &DuelGame, from: usize, seat: Option<i32>, catalog: &dyn Duel
 /// `NOT_YOUR_LP`: another seat setting this seat's life points outright.
 const NOT_YOUR_LP: &str = "Only your own life points are set outright: change theirs by an amount";
 /// `MAX_ACTIONS`: the most moves one intent from another seat carries.
-const MAX_ACTIONS: usize = 400;
+pub const MAX_ACTIONS: usize = 400;
 /// `MAX_TEXT`: the longest words a move from another seat carries.
 pub const MAX_TEXT: usize = 500;
 /// `LOOKS`: what the log says when the host lays their own Deck open: only their screen shows it (a guest is sent its backs).
@@ -285,7 +357,8 @@ impl Resolver<'_> {
             }
             A::Keep(k) => A::Keep(action::Keep { uid: self.uid(k.uid) }),
             A::Negate(n) => A::Negate(action::Negate { seat, ..n }),
-            A::Token(t) => A::Token(action::Token { seat, name: cut(&t.name), ..t }),
+            // Its number is the host's to give, and a lock's.
+            A::Token(t) => A::Token(action::Token { seat, name: cut(&t.name), uid: None, ..t }),
             // Theirs is changed by an amount, as damage is dealt; set outright it would be a duel won by typing 0.
             A::Lp(lp) => {
                 if lp.set.is_some() && lp.seat != seat {
@@ -295,7 +368,7 @@ impl Resolver<'_> {
             }
             A::Propose(p) => A::Propose(action::Propose { seat, ..p }),
             A::Decline(_) => A::Decline(action::Decline { seat }),
-            A::Lock(l) => A::Lock(action::Lock { seat, text: cut(&l.text), until: cut(&l.until), ..l }),
+            A::Lock(l) => A::Lock(action::Lock { seat, text: cut(&l.text), until: cut(&l.until), id: None }),
             // The turn player moves the phase; the other player asks. Two End Turns must not end the host's turn too.
             turn @ (A::Phase(_) | A::EndTurn) => {
                 if *active != seat {
@@ -383,6 +456,7 @@ pub fn update(
         lines: lines(game, from, seat, catalog)?,
         waiting_for: game.state.window.as_ref().map(|w| w.responder),
         take_back_from,
+        heard: None,
     })
 }
 

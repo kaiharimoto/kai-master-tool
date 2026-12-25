@@ -296,6 +296,7 @@ internal object EveryStore {
         put("ai/cache/made-up.txt", "A made-up page.\n", hand)
         put("cli-run/made-up.txt", "made up", hand)
         put("browser/made-up.txt", "made up", hand)
+        put("duel/logged.txt", "duel-one", hand)
         put("duel/lines.txt", "0\tdraw\n0\ts h2 m3", hand)
         put("duel/net/seat-made-up.txt", "a-made-up-seat", hand)
         put("effects/$CARD.js", "// A made-up effect.\n", hand)
@@ -311,6 +312,7 @@ internal object EveryStore {
         put("backups/last-version.txt", "1.3.3", hand)
         put("backups/unread/neue.webs-1.json", "{\"webs\":", hand)
         put("sync/place.txt", "folder:/made/up", hand)
+        put("sync/kept/ai/MEMORY (from Made up) 1a2b3c4d.md", "- A made-up memory.\n", hand)
         put("recovered/Example Lanterns.ydkx", "#created by made-up\n#main\n$CARD\n#extra\n!side\n", hand)
         put("card-art/made-up.png", picture, hand)
         put("card-art-hd/made-up.png", picture, hand)
@@ -321,6 +323,7 @@ internal object EveryStore {
         put("updates/class-archive-off", "", hand)
         put("operator/update.log", "2026-12-01 a made-up update\n", hand)
         put("operator/keep-running.xml", "<made-up/>", hand)
+        put("operator/tunnel.txt", "999999999\n2026-12-01T10:00:00Z\n/made/up/cloudflared", hand)
         put("neue.lock", "", hand)
     }
 

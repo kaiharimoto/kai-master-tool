@@ -151,3 +151,62 @@ fn what_is_typed_in_the_message_is_none_of_the_page_s() {
     assert_eq!(draft(&w), words);
     assert!(w.hands.app.desk.viewing.is_none() && !w.hands.app.builder.search_focused);
 }
+
+/// The search asked for by its key while the panel had them, or while what is behind More stands with none: the keys are the search's
+/// alone, and nothing typed after it goes to the message.
+#[test]
+fn the_search_asked_for_by_its_key_takes_the_keys_from_the_panel() {
+    for more in [false, true] {
+        let (mut w, _) = open(WIDE);
+        w.click("ai:box");
+        if more {
+            w.click("ai:more");
+            w.key("escape");
+            w.key("slash");
+        } else {
+            w.hands.dispatch(Input::Key("f", true, false, false));
+        }
+        w.hands.lay_out();
+        assert!(w.hands.app.builder.search_focused, "behind More: {more}");
+        w.typed("lantern");
+        assert_eq!((w.hands.app.builder.query.as_str(), draft(&w).as_str()), ("lantern", ""), "behind More: {more}");
+        assert_eq!(w.has("ai:directory:back"), more, "nothing behind More is put away for it");
+        if more {
+            w.click("ai:directory:back");
+        }
+        // And back: a press in the box takes them from the search.
+        w.click("ai:box");
+        assert!(!w.hands.app.builder.search_focused);
+        w.typed("hello");
+        assert_eq!((w.hands.app.builder.query.as_str(), draft(&w).as_str()), ("lantern", "hello"));
+    }
+}
+
+/// The same where the panel opens over a search that has them, by its key or by a thread's word: its box takes them, and the
+/// search asked for again has them back.
+#[test]
+fn the_panel_opened_takes_the_keys_from_the_search_and_the_search_takes_them_back() {
+    for outside in [false, true] {
+        let (mut w, _) = open(WIDE);
+        neue_pages::ai::hands::set_open(&mut w.hands.app, false);
+        w.hands.lay_out();
+        let find = Input::Key("f", true, false, false);
+        w.hands.dispatch(find);
+        w.typed("one");
+        if outside {
+            neue_pages::ai::hands::set_open(&mut w.hands.app, true);
+            w.hands.dispatch(Input::Tick);
+        } else {
+            w.hands.dispatch(Input::Key("i", true, false, false));
+        }
+        w.hands.lay_out();
+        assert!(!w.hands.app.builder.search_focused, "opened from outside an input: {outside}");
+        w.typed("hello");
+        w.hands.dispatch(find);
+        w.hands.lay_out();
+        w.typed("two");
+        assert!(w.hands.app.builder.search_focused);
+        assert_eq!(draft(&w), "hello", "opened from outside an input: {outside}");
+        assert!(w.hands.app.builder.query.contains("two"), "{:?}", w.hands.app.builder.query);
+    }
+}

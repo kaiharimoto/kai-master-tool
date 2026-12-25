@@ -354,6 +354,7 @@ internal object ParityAiWire {
             401 to """{"error":{"message":"Made-up key refused."}}""", 400 to """{"error":"Made-up words."}""", 500 to """{"message":"Made-up top."}""",
             502 to "<html>${"x".repeat(250)}</html>", 503 to "", 429 to "   ", 404 to """{"error":null,"message":"m"}""", 418 to """{"error":{"message":{"x":1}}}""",
             500 to """{"error":{"code":1}}""", 500 to """{"error":[1],"message":"from the top"}""", 500 to "[1]", 500 to """{"message":["x"]}""",
+            400 to """[{"error":{"code":400,"message":"Made-up key refused.","status":"MADE_UP"}}]""", 500 to "[]", 500 to """[[{"error":"Made-up words."}]]""", 500 to """[{"message":"first"},{"message":"second"}]""",
         ).let { all -> all + ParityStir.documents("refusals", all.map { it.second }).mapIndexed { i, t -> all[i % all.size].first to t } }.forEachIndexed { i, (status, body) ->
             cases += ParityCase(
                 "error ${i + 1}",

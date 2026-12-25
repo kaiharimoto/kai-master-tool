@@ -293,7 +293,7 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   | The worst | 76 | 61 | 188 | 180 |
 
   Mended: B784, B785, B786. **Still slow**, by where the time goes:
-  - *Whatever makes the deck's cards another size* (K, Shift K, a pane hidden, F11, a card added, and the first look at the Builder after
+  - *Whatever makes the deck's cards another size* (K, Shift K, F11, a card added) or another ground (Ctrl Shift I, paper and ink), and the first look at the Builder after
     a long while elsewhere): 40 to 55 ms, 115 to 165 at 4K, nearly all of it the foil of every card shaded anew, on one core.
     Shared over the cores now (below); what is left is mostly Skia's, drawing each card on one core.
   - *Opening Decks*, 40 ms, before anything is drawn: the tags of three hundred decks the first time, and a guide's file looked for
@@ -313,3 +313,51 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
 - **Filters the first time**: the monster types of fourteen thousand cards were sorted to list some twenty-five; each is asked about
   once now, 22 ms before drawing where it was 27 to 38. **A letter in the search** has nothing to mend: 6 ms before drawing, 25 to
   draw, and only the cards that were not in the list before are shaded.
+- **Long use** (`tools/rewrite/long-use.py`, the real window on Linux, drawn on the processor, 14,000 cards with pictures): 36 things done two
+  hundred times each, a whole book fifty. Every page and most dialogs, the panes, the looks, zen, another deck of three hundred, searches never
+  made before, window sizes, a duel begun and given up; and with a year's made-up data (`--data`) the World's programs, a replay, a
+  presentation, Ai's conversations and Chessy's room. **Nothing goes on growing**: 85 to 115 MB at the start, at most 60 more after ten rounds,
+  and the second half of the rounds adds nothing to speak of. Threads and open files stay as they were (15 to 19, and 17).
+  - The most held is after searches: some 300 MB, reached after ninety of them, where the cache of pictures is full (`faces::KEPT`, 400,
+    as Kotlin's). It is bounded by a test already; the heights of Decks' rows are now too.
+  - *Not to be fooled by*: what Linux calls private counts the program's own file too when no other copy of it runs, 55 MB that
+    come and go. The script counts only what was asked for.
+  - Found by it: B788, the search's words that went to Ai's box.
+  - Not done: Windows and a Mac, where memory is given back otherwise; a graphics chip's own memory; hours of doing nothing and
+    crews (`r710a-sync`'s); webs, an event and slides with cards on them, which the made-up folder does not have.
+- **Five bugs mended in both apps** (B127, B128, B140, B142, B681; Kotlin's commits apart). What to know:
+  - `ShootoutLog::joined` makes two logs one, against what both started from. In a sync a hand missing on one side was erased there; when a
+    session writes, the file may only be an older one, so a hand missing from it is kept. The worst of it: a hand erased on another device
+    while a session goes on here comes back.
+  - The page, its threads and card against card go by `Shootouts::read_deck()`, never by `deck_id`, which is what the person chose.
+  - `duel/logged.txt` stays on its device, as `current.json` does.
+  - `Host::tick` turns `builder.today`; Prep reads its own clock with `App::zone`. The days the field's lists are kept under are
+    UTC's still: they are keys in files already written.
+  - Each new test was seen to fail with its mend taken out, in both.
+- **Seven more mended in Kotlin** (B625, B626, B630, B633, B634, B646, B647); Rust had six of them right, and B633 is mended in both.
+  - `DiagnosticLog.fault` is what goes in the log of an error, `Background.words` what goes on the person's screen.
+- **Seven more mended in both** (B129, B130, B131, B174, B181, B36, B924), B37 settled as no fault, B789 open. What to know:
+  - `TurnSearch.bare` / `Settings::bare` is a review's alone: with it on for a player, its ways change, and so does the player.
+  - `Cholesky::of` reads the lower triangle only, and so does the last jitter (`largest_row`).
+  - B924 was why `SeminarFixtureTest` in Kotlin could fail when other test classes ran before it. Its scene saves the new deck now.
+  - Shootout's own window tests take some seven minutes together; name the one you want.
+- **Nine more mended in both** (B121, B123, B124, B132, B137, B139, B148, B149, B150); B176 is a slice of its own. What to know:
+  - `GuideMerge` puts the newer side first, whichever device it runs on; what follows it may no longer ask which is `mine`.
+  - The log's list begins at its end by its own first state (`LazyListState`); in Rust `Kept::duel` says whose lines were laid out.
+  - Pages are held to the studio by `webs_shots` (four and a half minutes); a change to a page here wants `page_shots.py` first.
+- **Four more mended in both** (B166, B167, B718, B732); B171 was B535's already. What to know:
+  - A review that comes over another leaves it under itself (`AiState.reviewsUnder`, `AiState::under`); whoever answers one goes
+    through `nextReview`, and whoever deletes a deck through `dropReviewsOf` (`review::deck_gone`).
+  - In Rust the review waiting (`Talk::review`) and the one on screen are apart: what ends one looks at both.
+  - `tools/guide/walk.js` waits two frames after a jump: a page changes its bars on the frame after a scroll.
+- **The duel's 120 pictures and Shootout's 44 drawn again from Kotlin at 501890a52**: nothing a person sees has moved on either page.
+  Six of the duel's had old words recorded under a dialog or out of sight (host-phone, join-phone, asked-phone, guest-phone,
+  at-table-phone, lessons) and are committed again. What differs from one drawing to the next, and is no change: Ai's face, the "Wait" of
+  a ping, which goes by the clock, the caret, and cards still gliding by a pixel. `menu.png` is the studio's `menu-mouse0.png`, taken
+  while the menu is open; `--check` always finds it otherwise.
+- **The words of the first dialogs, on a full disk and with no network** (B1010 to B1013). What to know:
+  - A system's error is said through `neue_profile::system_words`, and `Refusal::is_full` tells a full disk; `{why:?}` is for a log alone.
+  - GitHub's silence is said through `neue_net::releases::said`.
+  - To see it again: a test's folders on a small `tmpfs` (`unshare -rm`, `TMPDIR`), filled by the test; `unshare -rn` for no network, with
+    the loopback brought up for Gradle and `--offline`.
+  - Not run so: a restore (reviewer A's), a phone, Windows and a Mac, whose systems say these things in words of their own.

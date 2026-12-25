@@ -32,6 +32,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "fx-codec",
         file: CODEC,
+        from: "Ok(script) if kotlinx::encode(&script, &Self::JSON).is_ok() => FxRead::Script(script),",
+        to: "Ok(script) if script.vocab > 0 => FxRead::Script(script),",
+        what: "a script read that cannot be written",
+    },
+    Mutant {
+        lane: "fx-codec",
+        file: CODEC,
         from: "Self::encode(&CardScript { source: String::new(), ..s.clone() })",
         to: "Self::encode(s)",
         what: "where a script came from counted in its hash",
@@ -280,5 +287,12 @@ pub const MUTANTS: &[Mutant] = &[
         from: ".map_or(2, |l| l.speed);",
         to: ".map_or(3, |l| l.speed);",
         what: "a hand-made chain link taken as spell speed 3",
+    },
+    Mutant {
+        lane: "fx-codec",
+        file: SCRIPT,
+        from: "bare.filter(|bare| !matches!(bare, Element::Object(_)))",
+        to: "bare.filter(|_| false)",
+        what: "a word this build cannot read stored in a shape of the app's own",
     },
 ];

@@ -9,7 +9,7 @@ use neue_core::deck::deck_groups::{DeckGroup, DeckGroups};
 use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::{Deck, DeckSection};
-use neue_pages::builder::{self, Arrangement, CARD_RATIO, Form, Places};
+use neue_pages::builder::{self, Arrangement, CARD_RATIO, Form, Places, Selection};
 use neue_pages::carry::{Carry, Grid, Preview, Targets};
 use neue_pages::desk::{Button, Input};
 
@@ -268,11 +268,9 @@ fn a_tablet_s_pool_says_its_count_beside_its_switches_and_how_a_finger_adds() {
 }
 
 #[test]
-fn a_click_on_the_search_gives_it_the_keys_and_the_other_button_does_not() {
+fn a_click_on_the_search_gives_it_the_keys_and_the_other_button_opens_its_menu() {
     let mut w = Window::bare(Form::Desk, (1920, 1080), 1.0);
     let at = w.hands.middle(builder::SEARCH);
-    w.click_at(at, Button::Secondary);
-    assert!(!w.hands.app.builder.search_focused);
     let field = w.hands.rect(builder::SEARCH);
     for beside in [(field[0] - 2.0, at.1), (field[2] + 2.0, at.1), (at.0, field[1] - 2.0), (at.0, field[3] + 2.0)] {
         w.click_at(beside, Button::Primary);
@@ -283,6 +281,11 @@ fn a_click_on_the_search_gives_it_the_keys_and_the_other_button_does_not() {
     w.typed("lantern");
     assert_eq!(w.hands.shell.field(&w.hands.app), Some("lantern"));
     assert_eq!(w.hands.app.builder.query, "lantern");
+    // The other button's menu writes in the field it is over, so that has the keys (B363).
+    let mut w = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    w.click_at(at, Button::Secondary);
+    assert!(w.menu().iter().any(|row| row.contains("Paste")), "{:?}", w.menu());
+    assert!(w.hands.app.builder.search_focused);
 }
 
 #[test]
@@ -348,4 +351,59 @@ fn a_card_the_pool_does_not_know_keeps_its_place_and_says_its_number() {
     // Between the two it knows, and no press of its own: there is nothing of it to read or to take out by hand.
     let placed = |at: usize| window.hands.page.whole(&format!("card:main:{at}")).is_some();
     assert_eq!([0, 1, 2, 3].map(placed), [true, false, false, true]);
+    // Each number is written where its card would lie, in a row of four.
+    let [first, last] = [0, 3].map(|at| window.hands.rect(&format!("card:main:{at}")));
+    let step = (last[0] - first[0]) / 3.0;
+    for at in [1.0, 2.0] {
+        let [left, top, right, bottom] = first.map(|edge| edge as i32);
+        let over = (step * at) as i32;
+        assert!(window.dark([left + over, top, right + over, bottom]) > 0, "nothing at {at}");
+    }
+}
+
+/// The line round the card a finger just left is round that one, and nothing else of the page moves for it.
+#[test]
+fn the_card_a_finger_left_has_the_line_and_no_other() {
+    let mut window = Window::bare(Form::Tablet, (1280, 800), 1.0);
+    let of = |window: &Window, at: usize| {
+        let [left, top, right, bottom] = window.hands.rect(&format!("card:main:{at}")).map(|edge| edge as i32);
+        window.cut([left + 6, top - 7, right - 6, bottom + 7])
+    };
+    let before = [2, 3, 4].map(|at| of(&window, at));
+    window.hands.app.builder.ringed = Some((DeckSection::Main, 3));
+    window.hands.lay_out();
+    let after = [2, 3, 4].map(|at| of(&window, at));
+    assert_eq!([0, 1, 2].map(|at| before[at] == after[at]), [true, false, true]);
+}
+
+/// A card taken hold of is picked out: dragged, it left the raised place to another card, and Delete took that one out (B15).
+#[test]
+fn delete_after_a_drag_takes_out_the_card_that_was_picked_out() {
+    let mut w = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    let main = w.hands.app.builder.deck.main.clone();
+    let mine = main[0];
+    let to = (3..8).find(|i| main[*i] != mine && main[i + 1] != mine).expect("a place among others");
+    let (from, to) = (w.hands.middle("card:main:0"), w.hands.middle(&format!("card:main:{to}")));
+    w.point(from);
+    w.hands.dispatch(Input::Pressed(from.0, from.1, Button::Primary, false));
+    w.point((from.0 + 20.0, from.1));
+    w.point(to);
+    w.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+    w.settled();
+    let now = w.hands.app.builder.deck.main.clone();
+    assert!(now != main && now[0] != mine, "the drag moved it, and another card stands where it did");
+    let Some(Selection::InDeck(id, DeckSection::Main, i)) = w.hands.app.builder.selection else { panic!("let go of") };
+    assert_eq!((id, now[i]), (mine, mine), "raised and read alike");
+    let count = |deck: &[CardId]| deck.iter().filter(|c| **c == mine).count();
+    w.key("delete");
+    assert_eq!(count(&w.hands.app.builder.deck.main), count(&main) - 1);
+    // Its last copy gone some other way, nothing is picked out.
+    let state = &mut w.hands.app.builder;
+    let card = state.cards.by_id(mine).expect("a card").clone();
+    state.selection = Some(Selection::InDeck(mine, DeckSection::Main, 0));
+    for section in [DeckSection::Main, DeckSection::Extra, DeckSection::Side] {
+        state.remove_all_copies(&card, section);
+    }
+    w.point((5.0, 500.0));
+    assert_eq!(w.hands.app.builder.selection, None);
 }

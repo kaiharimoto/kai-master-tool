@@ -1,8 +1,10 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.sync.KeptAside
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
 import com.kaiharimoto.mastertool.core.ai.DeckLearning
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
+import com.kaiharimoto.mastertool.core.ai.crew.CrewReview
 import com.kaiharimoto.mastertool.core.ai.exam.ExamLog
 
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalPaths
@@ -20,6 +22,7 @@ import com.kaiharimoto.mastertool.core.ai.report.ReportLog
 import com.kaiharimoto.mastertool.core.ai.report.SessionReport
 import com.kaiharimoto.mastertool.core.ai.skills.Skill
 import com.kaiharimoto.mastertool.core.ai.skills.Skills
+import com.kaiharimoto.neue.sync.SyncStores
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -43,7 +46,11 @@ import java.util.concurrent.ConcurrentHashMap
 class AiFiles(val root: File) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }
 
-    fun file(path: String): File = File(root, path)
+    /**
+     * [path] in Ai's folder. One that begins "../" is beside it, and is found though that folder is not there yet: a Shootout's
+     * rubric before Ai has kept anything (B688).
+     */
+    fun file(path: String): File = if (path.startsWith("../")) File(root.absoluteFile.parentFile, path.removePrefix("../")) else File(root, path)
 
     /** The files that were there and did not read the last time they were asked for ([write]). */
     private val unread = ConcurrentHashMap.newKeySet<String>()
@@ -77,6 +84,12 @@ class AiFiles(val root: File) {
         }
         throw UnreadableFile(path)
     }
+
+    /**
+     * [readToChange] as [decode] makes it, [UnreadableFile] too when that makes nothing of it: damaged, or a newer version's,
+     * it is not an empty one, and what is written from nothing would take its place (B660).
+     */
+    fun <T : Any> readToChange(path: String, decode: (String?) -> T?): T = decode(readToChange(path)) ?: throw UnreadableFile(path, again = false)
 
     /** Whether [path] is there and cannot be read, asked now: never to be taken for one that is not there. */
     fun unreadable(path: String): Boolean = try {
@@ -172,7 +185,7 @@ class AiFiles(val root: File) {
 
     fun addReport(report: SessionReport) = write(
         ReportLog.path(report.deckId),
-        ReportLog.write(ReportLog.add(ReportLog.read(readToChange(ReportLog.path(report.deckId))), report)),
+        ReportLog.write(ReportLog.add(readToChange(ReportLog.path(report.deckId), ReportLog::readOrNull), report)),
     )
 
     fun deleteReports(deckId: String) {
@@ -202,7 +215,9 @@ class AiFiles(val root: File) {
         listOf(Persona.FILE, MemoryKind.USER.file, MemoryKind.AGENT.file).forEach(::delete)
         // The playbooks and the guides' proofs are what Ai learned too (1.1.52: they stayed); exams and crews too (W.1a).
         // A folder another thread is emptying too (the crews' writer, O.3's forget) can trip one walk: a second goes on.
-        DeckLearning.FORGOTTEN.forEach { f -> repeat(2) { runCatching { file(f).deleteRecursively() } } }
+        DeckLearning.FORGOTTEN.forEach { f -> repeat(2) { runCatching { SyncStores.empty(file(f)) } } }
+        // The other versions sync put aside of Ai's own files (B900) hold what they held.
+        root.absoluteFile.parentFile?.let { data -> runCatching { File(data, "${KeptAside.FOLDER}/ai").deleteRecursively() } }
         listed.clear()
     }
 
@@ -242,8 +257,20 @@ class AiFiles(val root: File) {
         delete("sessions/${AiMemory.safeId(id)}.json")
         listed.remove("${AiMemory.safeId(id)}.json")
         file("images/${AiMemory.safeId(id)}").deleteRecursively()
-        // Its crew's logs go with it (O.1's review).
-        file("${CrewLog.FOLDER}/${AiMemory.safeId(id)}").deleteRecursively()
+        // Its crew's logs go with it (O.1's review), but for the writes that wait for the person's Keep: what they put in Ai's
+        // knowledge stands there still. They go as the last of them is decided ([CrewReviews]).
+        val crew = file("${CrewLog.FOLDER}/${AiMemory.safeId(id)}")
+        val path = CrewReview.path(id)
+        val was = runCatching { readToChange(path) }
+        val left = was.map(CrewReview::left)
+        if (left.isSuccess && left.getOrNull() == null) {
+            crew.deleteRecursively()
+        } else {
+            val mark = CrewReview.deleted(id)
+            write(mark, "{}")
+            crew.listFiles().orEmpty().filter { it != file(path) && it != file(mark) }.forEach { it.deleteRecursively() }
+            left.getOrNull()?.takeIf { it != was.getOrNull() }?.let { write(path, it) }
+        }
     }
 
     // ---- pictures (1.0.55) ----------------------------------------------------

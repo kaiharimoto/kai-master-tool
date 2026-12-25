@@ -352,9 +352,14 @@ object BookPdf {
             items.forEach { put(it, "Glossary") }
         }
 
-        /** The sources, on a page of their own: each at 16/24 from column 2, the day it was updated as a label. */
+        /** The sources, on a page of their own: each at 16/24 from column 2, the day it was updated as a label. With none, that day stands alone under the last page's words (B167). */
         private fun sources() {
             if (book.sources.isEmpty() && updated.isBlank()) return
+            if (book.sources.isEmpty()) {
+                if (book.chapters.isEmpty()) paper.page(null, "")
+                put(BookFlow.Item(listOf(flow.labelPiece("Updated $updated")), BookFlow.Gap.TWO), null)
+                return
+            }
             paper.page(null, "Sources")
             put(BookFlow.Item(listOf(flow.labelPiece("Sources")), BookFlow.Gap.NONE), null)
             book.sources.forEach { put(BookFlow.Item(listOf(flow.wordsPiece(it)), BookFlow.Gap.NONE), null) }

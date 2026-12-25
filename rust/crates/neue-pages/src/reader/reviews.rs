@@ -815,7 +815,7 @@ impl Dialog for Reviews {
             IMPORT => app.asked.push(Ask::ChooseFindings),
             EXPORT => {
                 let bytes = guide_review::csv(self.all(), &self.notes).into_bytes();
-                app.asked.push(Ask::KeepDocument { name: "Private guide review.csv".into(), bytes });
+                app.asked.push(Ask::KeepDocument { name: "Private guide review.csv".into(), bytes, missing: 0 });
             }
             EDIT => {
                 let View::Passage(on) = &self.view else { return After::Stays };
@@ -868,6 +868,10 @@ impl Dialog for Reviews {
         self.writing.as_ref().map(|w| w.field.text())
     }
 
+    fn prepare(&mut self, _app: &mut App, size: (i32, i32)) {
+        self.size.set(size);
+    }
+
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let mut changed = self.size.replace(drawn.size) != drawn.size;
         changed |= self.follow(app);
@@ -875,7 +879,8 @@ impl Dialog for Reviews {
             let report = String::from_utf8_lossy(&bytes).into_owned();
             if let Some(count) = self.save(app, &Change::Findings(&report)) {
                 self.show(app, String::new(), Filter::Findings);
-                self.message = format!("{count} findings added for review");
+                let many = if count == 1 { "" } else { "s" };
+                self.message = format!("{count} finding{many} added for review");
             }
             changed = true;
         }

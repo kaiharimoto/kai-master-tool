@@ -35,7 +35,7 @@ use crate::lists::{self, Lists};
 use crate::menus::Ask;
 use crate::phone_preview::Viewport;
 use crate::zen::Zen;
-use crate::{effects, field, imports, offline, own_art, present, remote, rules, shootout, shot};
+use crate::{cuts, effects, field, imports, offline, own_art, present, remote, rules, shootout, shot};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -125,6 +125,8 @@ pub struct App {
     pub guest: bool,
     /// Whether this is an Android device, whose decks are scanned and whose files are the system's.
     pub android: bool,
+    /// Whether a phone or a tablet has a keyboard on it now (`NeueState.hardwareKeyboard`): the window says so.
+    pub keyboard: bool,
     /// What this device is called, for its backups (`Platform.deviceName`).
     pub device: String,
     /// How far this device's clock is ahead of UTC at a moment, both in milliseconds.
@@ -210,6 +212,8 @@ pub struct App {
     going: Option<(PageId, Option<String>)>,
     /// The desk's actions asked for from a menu, a dialog or the palette, in order.
     doing: Vec<DeskAction>,
+    /// What a field's own menu asks of it: the letter that does it with Ctrl.
+    pub(super) editing: Option<&'static str>,
     /// The page on show, as the window last turned to it.
     pub(super) on: PageId,
 }
@@ -294,6 +298,7 @@ impl App {
             holding: Holding::default(),
             guest: false,
             android: false,
+            keyboard: false,
             device: "This computer".into(),
             zone: |_| 0,
             unmetered: || true,
@@ -333,6 +338,7 @@ impl App {
             out: HashSet::new(),
             going: None,
             doing: Vec::new(),
+            editing: None,
             on: PageId::Builder,
         }
     }
@@ -428,8 +434,7 @@ impl App {
         !self.builder.form.phone() && !self.immersive() && self.index_pinned()
     }
 
-    /// Whether the index is kept out (`NeueState.railPinned`), also while it is folded for immersive mode: its place in
-    /// the bar goes to the builder then, and does not open it.
+    /// Whether the index is kept out (`NeueState.railPinned`), also while it is folded for immersive mode.
     pub fn index_pinned(&self) -> bool {
         self.settings.rail_pinned || self.builder.form.touch()
     }
@@ -514,6 +519,7 @@ impl App {
             return false;
         }
         self.builder.still = self.look().0 == Look::Material && !self.settings.material_motion;
+        cuts::follow(self);
         let ruled = rules::follow(self);
         let read = field::follow(self);
         let judged = shootout::follow(self);
@@ -527,6 +533,17 @@ impl App {
         let listed = lists::follow(self);
         let found = self.builder.seek() || listed;
         field::beside(self) || ruled || read || judged || written || presented || taken || found
+    }
+
+    /// The day the deck is checked for made the day it is where the person is, which an app left open goes past (`today`, B142):
+    /// whether it is another.
+    pub fn turn_day(&mut self) -> bool {
+        let day = crate::library::day_of(crate::library::now(), self.zone);
+        let turned = self.builder.today != day;
+        if turned {
+            self.builder.today = day;
+        }
+        turned
     }
 
     /// Says `words` in a passing note (`neue.note`).
@@ -640,6 +657,11 @@ impl App {
         self.dialogs.iter().any(|dialog| (dialog.as_ref() as &dyn Any).is::<T>())
     }
 
+    /// The newest dialog of type `T`, while one is open.
+    pub(crate) fn dialog_of<T: Dialog>(&mut self) -> Option<&mut T> {
+        self.dialogs.iter_mut().rev().find_map(|dialog| (dialog.as_mut() as &mut dyn Any).downcast_mut())
+    }
+
     /// The dialog on top, where it is a `D`, with the app beside it.
     pub(crate) fn with_top<D: Dialog>(&mut self, does: impl FnOnce(&mut D, &mut App)) {
         let Some(mut top) = self.dialogs.pop_if(|top| (&**top as &dyn Any).is::<D>()) else { return };
@@ -685,11 +707,24 @@ impl App {
 
     /// Every dialog told the window was laid out again, the first opened first. Whether that changes what is drawn.
     pub(super) fn settle_dialogs(&mut self, drawn: &Drawn<'_>) -> bool {
+        self.each_dialog(|dialog, app| dialog.settle(app, drawn))
+    }
+
+    /// Before the window is laid out at `size`: what each dialog takes over from the app ([`Dialog::prepare`]).
+    pub(super) fn prepare_dialogs(&mut self, size: (i32, i32)) {
+        self.each_dialog(|dialog, app| {
+            dialog.prepare(app, size);
+            false
+        });
+    }
+
+    /// `change` made to every dialog, out of the app's hands meanwhile; one that shuts itself is gone. Whether any changed.
+    fn each_dialog(&mut self, change: impl Fn(&mut dyn Dialog, &mut App) -> bool) -> bool {
         let mut open = Vec::new();
         let mut changed = false;
         for mut dialog in std::mem::take(&mut self.dialogs) {
             self.shut = None;
-            changed |= dialog.settle(self, drawn);
+            changed |= change(dialog.as_mut(), self);
             if self.shut.take() == Some((dialog.as_ref() as &dyn Any).type_id()) {
                 self.scrolls.remove(&dialog::scroll(open.len()));
                 choosing::shut(self, open.len());

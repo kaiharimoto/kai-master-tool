@@ -250,6 +250,30 @@ class DeskTest {
         d = d.op(DeskOp.MoveIcon("files", 0, 1))
         assertEquals(IconCell("files", 0, 1), d.icons.first { it.app == "files" })
         assertEquals(IconCell("editor", 0, 0), d.icons.first { it.app == "editor" })
+        assertEquals(emptyList(), d.op(DeskOp.TidyIcons).icons)
+    }
+
+    /** Two icons in one cell, and one is behind the other (B959). */
+    @Test
+    fun noTwoIconsEverShareACell() {
+        val made = (1..6).map { "app:m$it" }
+        fun shared(d: Desk, w: Double = 1024.0, h: Double = 656.0) =
+            DeskGrid.cells(made, d.icons, w, h).groupBy { it.col to it.row }.filterValues { it.size > 1 }.values.toList()
+        val pushed = Desk().op(DeskOp.MoveIcon("files", 3, 1)).op(DeskOp.MoveIcon("editor", 3, 2)).op(DeskOp.MoveIcon("browser", 3, 1))
+        assertEquals(emptyList(), shared(pushed))
+        assertEquals(listOf("editor", "browser"), pushed.icons.map { it.app })
+        // A desk an older build kept so: the one put there last stands in the cell.
+        val old = Desk(icons = listOf(IconCell("files", 3, 2), IconCell("editor", 3, 2), IconCell("gone", 3, 2)))
+        assertEquals(emptyList(), shared(old))
+        assertEquals(IconCell("editor", 3, 2), DeskGrid.cells(made, old.icons, 1024.0, 656.0).first { it.app == "editor" })
+        val rnd = kotlin.random.Random(11)
+        val apps = BuiltInApp.entries.map { it.id } + made
+        var d = Desk()
+        repeat(2_000) {
+            d = d.op(DeskOp.MoveIcon(apps[rnd.nextInt(apps.size)], rnd.nextInt(6), rnd.nextInt(5)))
+            assertEquals(emptyList(), shared(d), "after ${d.icons}")
+            assertEquals(d.icons.size, d.icons.map { it.col to it.row }.toSet().size)
+        }
     }
 
     @Test

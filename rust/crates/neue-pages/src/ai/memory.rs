@@ -7,6 +7,7 @@
 mod brain;
 mod read;
 mod sleep;
+mod supported;
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -595,6 +596,10 @@ impl Dialog for Memory {
             }
             return After::Stays;
         }
+        if let Some((id, brain)) = name.strip_prefix(supported::ADD).zip(self.brain.as_mut()) {
+            brain.adds(app, id);
+            return After::Stays;
+        }
         if name.starts_with(sleep::OWN) {
             if let Some(sleep) = self.brain.as_mut().and_then(|brain| brain.sleep.as_mut()) {
                 if name == sleep::MINUTES {
@@ -763,6 +768,8 @@ fn forget_everything(app: &mut App) -> usize {
     for folder in deck_learning::FORGOTTEN {
         files.extend(root.files(&format!("{FOLDER}/{folder}")).unwrap_or_default());
     }
+    // The other versions sync put aside of Ai's own files hold what they held.
+    files.extend(root.files(&format!("{}/{FOLDER}", crate::sync::ASIDE)).unwrap_or_default());
     unkept + files.iter().filter(|file| root.remove_file(file).is_err()).count()
 }
 

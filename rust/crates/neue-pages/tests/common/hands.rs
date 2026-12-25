@@ -57,6 +57,7 @@ impl Hands {
 
     pub fn lay_out(&mut self) {
         let (width, height) = self.size;
+        self.shell.prepare(&mut self.app, self.size);
         self.page = self.shell.lay_out(&self.kit, &self.app, width, height);
         for _ in 0..SETTLES {
             let drawn = Drawn { placed: &self.page, size: self.size, density: self.kit.density };
@@ -194,6 +195,38 @@ impl Hands {
             }
         }
         assert_eq!(says(self), Some(was), "{name}");
+    }
+
+    /// The dialog that is open, on a phone lying down: `field` taken up, and 140 dp left over the soft keyboard that comes. The
+    /// line written is in sight, and `action` is reached by a finger in the dialog's margin.
+    pub fn low(&mut self, field: &str, action: Option<&str>) {
+        self.app.builder.form = Form::Phone { tall: false };
+        (self.size, self.app.ime) = ((780, 360), 0);
+        self.lay_out();
+        let at = self.page.press_at(field).filter(|r| r[3] - r[1] >= 8.0);
+        let at = at.unwrap_or_else(|| panic!("{field}: {:?}", self.page.whole(field)));
+        self.tap((f32::midpoint(at[0], at[2]), f32::midpoint(at[1], at[3])));
+        self.app.ime = 220;
+        self.lay_out();
+        for said in ["as the keyboard comes", "as it is written"] {
+            let caret = self.page.caret_place().expect("a caret");
+            let shown = self.page.press_at(field).expect("the field");
+            assert!(self.page.caret_inside(field) && caret[3] >= 12.0, "{field}: the keys are not its");
+            let whole = shown[1] - 1.0 <= caret[1] && caret[1] + caret[3] <= shown[3].min(140.0) + 1.0;
+            assert!(whole, "{field}, {said}: {caret:?} in {shown:?}");
+            self.dispatch(Input::Typed("a"));
+            self.lay_out();
+        }
+        let Some(action) = action else { return };
+        for _ in 0..8 {
+            let r = self.page.press_at(action).filter(|r| r[3] <= 140.0 && r[3] - r[1] >= 20.0);
+            if r.is_some() && r == self.page.whole(action) {
+                return;
+            }
+            self.drag((12.0, 110.0), (12.0, 30.0), 8);
+            self.wait(1_500);
+        }
+        panic!("{action}: {:?} of {:?}", self.page.press_at(action), self.page.whole(action));
     }
 
     /// A double-tap: two taps, the second 120 ms after the first lifts.

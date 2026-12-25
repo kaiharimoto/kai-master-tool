@@ -59,8 +59,8 @@ pub fn seat_label(s: &DuelState, seat: i32) -> String {
 #[must_use]
 pub fn zone_name(z: &Zone, s: Option<&DuelState>) -> String {
     match z.kind {
-        ZoneKind::Monster => format!("M{}", z.index + 1),
-        ZoneKind::Spell => format!("S/T {}", z.index + 1),
+        ZoneKind::Monster => format!("M{}", z.index.wrapping_add(1)),
+        ZoneKind::Spell => format!("S/T {}", z.index.wrapping_add(1)),
         ZoneKind::Field => "the Field Zone".to_string(),
         ZoneKind::Emz => {
             let (a, b) = if z.index == 0 { ("left", "right") } else { ("right", "left") };
@@ -257,7 +257,7 @@ impl Say<'_> {
                 let what = if a.end {
                     "end the turn".to_string()
                 } else {
-                    format!("go to the {} Phase", a.phase.map_or("null", |p| p.label()))
+                    a.phase.map_or_else(|| "go to another phase".into(), |p| format!("go to the {} Phase", p.label()))
                 };
                 format!("{} asks to {what}", self.seat(a.seat))
             }

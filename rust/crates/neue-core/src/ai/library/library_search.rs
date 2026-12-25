@@ -78,12 +78,6 @@ impl LibraryQuery {
         }
         Some(Self { terms })
     }
-
-    /// `longest`: the longest term, in characters.
-    #[must_use]
-    pub fn longest(&self) -> usize {
-        self.terms.iter().map(|t| t.seek.len()).max().unwrap_or(0)
-    }
 }
 
 /// `LibraryHit`: the document, where its line starts, the line as shown, and each term's match in it, from its first
@@ -141,24 +135,21 @@ fn offset(n: usize) -> i64 {
 }
 
 impl Walk<'_> {
-    /// Tests a line; whether to go on. A match that starts at `before` or past it waits for the piece it is whole in.
-    fn test(&mut self, line: &[u16], at: i64, before: Option<usize>) -> bool {
+    /// Tests a line; whether to go on.
+    fn test(&mut self, line: &[u16], at: i64) -> bool {
         // Asked every few thousand lines too, not only between windows: short lines that never hit would otherwise run on.
         self.lines += 1;
         if self.lines.is_multiple_of(0x1000) && (self.cancelled)() {
             return false;
         }
         let Some(ranges) = match_line(line, self.query) else { return true };
-        if before.is_some_and(|b| ranges[0].0 >= b) {
-            return true;
-        }
         (self.on_hit)(hit(self.doc, at, line, ranges));
         self.hits += 1;
         self.hits < self.limit && !(self.cancelled)()
     }
 
     fn read(&mut self, reader: &mut dyn LibraryReader, buf: &mut [u16]) {
-        let overlap = self.query.longest() * 2 + 16;
+        // A line that runs past its window, held whole until it ends: its words may stand anywhere on it.
         let mut carry: Vec<u16> = Vec::new();
         let mut carry_at = 0;
         let mut at = 0;
@@ -174,24 +165,15 @@ impl Walk<'_> {
                         carry_at = at + offset(s);
                     }
                     carry.extend_from_slice(&buf[s..n]);
-                    if carry.len() > WINDOW {
-                        // Longer than a window: search what is held, and keep its end for a match across the cut.
-                        let done = carry.len() - overlap.min(carry.len());
-                        if !self.test(&carry, carry_at, Some(done)) {
-                            return;
-                        }
-                        carry_at += offset(done);
-                        carry.drain(..done);
-                    }
                     break;
                 };
                 if carry.is_empty() {
-                    if !self.test(&buf[s..e], at + offset(s), None) {
+                    if !self.test(&buf[s..e], at + offset(s)) {
                         return;
                     }
                 } else {
                     carry.extend_from_slice(&buf[s..e]);
-                    if !self.test(&carry, carry_at, None) {
+                    if !self.test(&carry, carry_at) {
                         return;
                     }
                     carry.clear();
@@ -201,7 +183,7 @@ impl Walk<'_> {
             at += offset(n);
         }
         if !carry.is_empty() {
-            self.test(&carry, carry_at, None);
+            self.test(&carry, carry_at);
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.neue.start.followArt
+import com.kaiharimoto.mastertool.core.data.KeepTrying
 import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.neue.perf.LiveFaces
 import com.kaiharimoto.neue.perf.guardMemory
@@ -73,6 +75,15 @@ fun NeueEffects(h: NeueHolders) {
     LaunchedEffect(Unit) {
         databaseWaits.collect { waits ->
             if (waits) neue.note = Note("Another program is using your library. What you change is saved once it lets go", lastsMs = 20_000)
+        }
+    }
+    // What the disk refused, a full one say, is only in memory and is tried again (B501): said once, until all of it is written.
+    LaunchedEffect(Unit) {
+        var told = emptySet<String>()
+        KeepTrying.refused.collect { refused ->
+            val new = refused.keys - told
+            told = if (refused.isEmpty()) emptySet() else told + new
+            if (new.isNotEmpty()) neue.note = Note("Your ${new.joinToString(" and ")} could not be kept: ${refused[new.first()]}. They will be tried again.", lastsMs = 20_000)
         }
     }
     LaunchedEffect(Unit) {
@@ -177,7 +188,7 @@ fun NeueEffects(h: NeueHolders) {
             h.prep.load()
             // A .ydkw opened through a deck's Import (or handed over by another app) is a web: to Format with it.
             state.onWebFile = { text ->
-                h.webs.open(text) { made ->
+                h.webs.open(text, refused = { neue.note = Note(it) }) { made ->
                     if (made != null) {
                         neue.go(Page.FORMAT)
                         neue.note = Note("Opened “${made.name}”: ${made.entries.size} decks")
@@ -203,6 +214,7 @@ fun NeueEffects(h: NeueHolders) {
                 h.art.stop()
                 h.layout.flush()
                 neue.flush()
+                h.webs.flush()
                 h.prep.flush()
                 h.flushDuel()
                 h.flushWorld()
@@ -301,17 +313,7 @@ fun NeueEffects(h: NeueHolders) {
             if (!neue.ready) return@LaunchedEffect
             h.sync.followChanges()
         }
-        // The ~2 GB library waits for Wi-Fi on a tablet (touch swarm, rec 27); looked at again each half minute there. The desk's
-        // network is never metered (Platform.onUnmeteredNetwork), so it is looked at once: no wake-up every half minute for ever.
-        LaunchedEffect(neue.prefs.hdArt) {
-            // not ambient: a phone's network looked at again each half minute, while the library waits for Wi-Fi
-            while (true) {
-                val free = Platform.onUnmeteredNetwork()
-                neue.waitingForWifi = neue.prefs.hdArt && !free
-                h.art.enable(neue.prefs.hdArt && free)
-                if (!neue.prefs.hdArt || Platform.os != DesktopOs.ANDROID) break
-                kotlinx.coroutines.delay(30_000)
-            }
-        }
+        // The ~2 GB library: only once the person has agreed to it here, and on a phone or tablet over Wi-Fi.
+        LaunchedEffect(Unit) { h.followArt() }
     }
 }

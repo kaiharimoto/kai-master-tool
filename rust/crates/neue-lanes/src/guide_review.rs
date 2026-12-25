@@ -1,6 +1,7 @@
 //! R6.2's `guide-review` lane, in the shapes `ParityGuideReview.kt` wrote Kotlin's answers: the person's marks and private
 //! decisions beside a guide, the review those are of, and the queue a writer is shown.
 
+use crate::sums::hex_text;
 use neue_core::ai::report::book::book_notes::{self, BookNotes};
 use neue_core::ai::report::book::book_writer::Context;
 use neue_core::ai::report::book::guide_book::GuideBook;
@@ -12,7 +13,6 @@ use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config, Typed};
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
-use neue_core::sync::sha256::hex_text;
 use serde_json::{Map, Value, json};
 
 use crate::guide::{field, int, list, object_of, text, text_or_null, thrown};

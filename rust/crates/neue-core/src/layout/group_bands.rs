@@ -310,7 +310,9 @@ pub(crate) fn solve_layout(
             }
         }
     };
-    let range = input.widths.clone().unwrap_or(MIN_WIDTH.min(n)..=MAX_WIDTH.min(n.max(1)));
+    // No deck is laid out no cards wide: that never ended (B44).
+    let given = input.widths.clone().map(|widths| (*widths.start()).max(1)..=*widths.end());
+    let range = given.unwrap_or(MIN_WIDTH.min(n)..=MAX_WIDTH.min(n.max(1)));
     let (pane, gap_x, gap_y, aspect) = (input.pane, input.gap_x, input.gap_y, input.card_aspect);
     let other_rows = float(input.other_rows);
     // The card each shape leaves room for: across, the cards and the gaps between stacks; down, the rows, the gaps
@@ -590,10 +592,15 @@ impl Packer {
 /// `GroupBands.pack`: the best block `width` wide for `sets`, in order, or `None` when none is. Asked only with a
 /// width of one or more and a set or more, as `Solver` asks it: with no width Kotlin's search never ends.
 pub(crate) fn pack(sets: &[(i32, i32)], width: i32, fixed_order: bool) -> Option<Block> {
+    let total: i32 = sets.iter().map(|set| set.1).sum();
+    // More than the rows can hold fits in no order.
+    if total > width.saturating_mul(MAX_ROWS) {
+        return None;
+    }
     let mut packer = Packer {
         width,
         fixed_order,
-        total: sets.iter().map(|set| set.1).sum(),
+        total,
         sets: sets.to_vec(),
         placed: vec![false; sets.len()],
         left: sets.len(),
@@ -891,5 +898,17 @@ impl<'a> Solver<'a> {
         if !stacks.is_empty() {
             weigh(cost, stacks, pos, used);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_group_past_every_row_is_left_at_once() {
+        let twos = |n: i32| (0..n).map(|card| (card, 2)).collect::<Vec<_>>();
+        assert!(pack(&twos(60), 26, false).is_none());
+        assert!(pack(&twos(20), 10, false).is_some());
     }
 }

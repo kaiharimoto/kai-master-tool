@@ -122,8 +122,8 @@ internal fun AnthropicBackend.advisorParams(request: TurnRequest, model: String,
     tools.addObject().put("type", Advisor.TYPE).put("name", Advisor.NAME).put("model", advisor)
     val b = BetaParams.builder()
         .body(sdk(body.toString(), BetaParams.Body::class.java))
+        // The body holds the plain request's own additions already: given again they are written twice (B630).
         .addBeta(Advisor.BETA)
-        .additionalBodyProperties(plain._additionalBodyProperties())
     if (fallbackBeta(model, request.history)) b.addBeta(AnthropicModels.FALLBACK_BETA)
     return b.build()
 }

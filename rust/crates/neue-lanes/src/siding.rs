@@ -2,6 +2,7 @@
 //! answers: `deck-web`, `siding-edits`, `side-coverage`, `side-chooser`, `siding-board`, `opponent-guess`,
 //! `goal-count` and `days-typed`. A float or a double is its raw bits in hexadecimal.
 
+use crate::sums::hex_text;
 use neue_core::deck::deck_groups::{DeckGroup, DeckGroups};
 use neue_core::deck::play_choice::{self, PlayChoice};
 use neue_core::hand::goal_count::{self, Odds, Over};
@@ -21,9 +22,10 @@ use neue_core::siding::opponent_guess;
 use neue_core::siding::side_chooser::{self, SideWorth};
 use neue_core::siding::side_coverage::{self, Moved};
 use neue_core::stored::generated::{DeckWeb, WebEntry, WebLibrary};
-use neue_core::sync::sha256::hex_text;
 use neue_core::web::deck_web;
+use neue_core::web::web_codec::{WebFile, WebFileDeck};
 use neue_core::world::goals;
+use neue_core::ydk::ydk_codec::YdkDocument;
 use serde_json::{Value, json};
 
 use crate::input::{field, text};
@@ -94,7 +96,7 @@ fn library_text(l: &WebLibrary) -> String {
     kotlinx::encode(l, &WHOLE).expect("it writes")
 }
 
-/// `deck-web`: `DeckWeb`, `WebLibrary` and `PlayChoice`.
+/// `deck-web`: `DeckWeb`, `WebLibrary`, `PlayChoice`, and the most a deck and a web opened may hold.
 pub fn deck_web(input: &Value) -> Value {
     match text(input, "op") {
         "web" => one_web(&web(text(input, "web")), &texts(input, "asked")),
@@ -109,6 +111,21 @@ pub fn deck_web(input: &Value) -> Value {
                 "put": put.iter().map(|w| library_text(&l.clone().with_web(web(w)))).collect::<Vec<_>>(),
                 "removed": (["w1", "w3", "gone"].map(|id| library_text(&l.clone().remove(id)))),
             })
+        }
+        "limit" => {
+            let n = |key: &str| usize::try_from(field(input, key).as_u64().expect("a count")).expect("a count");
+            let deck = Deck { main: vec![CardId(1); n("cards")], side: vec![CardId(2)], ..Deck::default() };
+            let one = |i| WebFileDeck {
+                id: format!("d{i}"),
+                name: "One".to_string(),
+                document: YdkDocument { deck: deck.clone(), ..YdkDocument::default() },
+                mine: false,
+                share: None,
+            };
+            let web =
+                WebFile { name: "One".to_string(), decks: (0..n("decks")).map(one).collect(), ..WebFile::default() };
+            let most = [Deck::MOST.to_string(), WebFile::MOST.to_string()];
+            json!({ "deck": deck.too_many(), "web": web.too_many(), "most": most })
         }
         "play" => json!({
             "choices": PlayChoice::ENTRIES
@@ -170,8 +187,9 @@ fn siding_of(v: &str) -> DeckSiding {
     deck_siding::read(Some(&extended))
 }
 
+/// The first matchup of a siding, or one with nothing in it where a broken case has none.
 fn matchup(v: &str) -> Matchup {
-    siding_of(v).matchups.swap_remove(0)
+    siding_of(v).matchups.into_iter().next().unwrap_or_default()
 }
 
 fn payload(siding: &DeckSiding) -> String {
@@ -597,12 +615,21 @@ pub fn goal_count(input: &Value) -> Value {
         let hits = searches.iter().filter(|s| !targets.contains(&s[0]) && s[1..].iter().any(|t| targets.contains(t)));
         hits.map(|s| s[0]).collect::<Vec<_>>()
     };
-    let over = Over { main: &main, groups: &groups, name: &name, searchers: None };
+    let over = Over { main: &main, groups: &groups, name: &name, searchers: None, known: None };
     let stated: Vec<HandGoal> = list(input, "goals").iter().map(goal).collect();
     match text(input, "op") {
         "odds" => {
             let over = Over { searchers: Some(&find), ..over };
             stated.iter().map(|g| goal_count::odds(g, over).map_or_else(|e| refused(&e), odds)).collect()
+        }
+        "known" => {
+            let known = |said: &str| names.chunks(2).any(|pair| neue_core::kotlin::equals_ignore_case(pair[1], said));
+            let over = Over { searchers: Some(&find), known: Some(&known), ..over };
+            let both = |g: &HandGoal| {
+                let odds = goal_count::odds(g, over).map_or_else(|e| refused(&e), odds);
+                [odds, json!(goal_count::absent(g, over))]
+            };
+            stated.iter().flat_map(both).collect()
         }
         "problem" => stated.iter().map(|g| goal_count::problem(g, over).map_or(Value::Null, |e| refused(&e))).collect(),
         "steps" => {

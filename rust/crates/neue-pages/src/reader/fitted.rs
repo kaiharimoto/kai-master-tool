@@ -1,6 +1,7 @@
 //! `FittedGuideDeck.kt`: the live deck as the builder lays it out, its groups in pieces with their outlines and tabs. The
 //! guide owns neither the list nor its order, and nothing here is kept in it.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use neue_core::ai::report::book::ink::{Area, Drawing, Op};
@@ -31,6 +32,8 @@ pub struct FittedDeck {
     pub groups: DeckGroups,
     /// The Main Deck's bands as the builder shows them, when it shows these.
     pub shown: Option<BandLayout>,
+    /// Those worked out, by whether they are a phone's: a width changes how large the cards are and not where they stand.
+    pub solved: RefCell<Vec<(bool, Option<BandLayout>)>>,
 }
 
 /// A section laid out: its cards, and what its outlines are drawn from.
@@ -78,6 +81,16 @@ impl FittedDeck {
         if let Some(shown) = self.shown.as_ref().filter(|s| !phone || s.columns <= columns) {
             return Some(shown.clone());
         }
+        // The Main Deck's alone, which has one number of columns on a phone and one on a desk.
+        if let Some((_, solved)) = self.solved.borrow().iter().find(|(of, _)| *of == phone) {
+            return solved.clone();
+        }
+        let solved = self.solve(ids, keying, phone, columns);
+        self.solved.borrow_mut().push((phone, solved.clone()));
+        solved
+    }
+
+    fn solve(&self, ids: &[i32], keying: &Keying, phone: bool, columns: i32) -> Option<BandLayout> {
         let order = keying.order();
         let pane = if phone { (360.0, 640.0) } else { (1600.0, 900.0) };
         let others = [&self.deck.extra, &self.deck.side].iter().filter(|s| !s.is_empty()).count() as i32;
@@ -241,7 +254,12 @@ mod tests {
         }
         fill(loose, None, &mut main);
         let deck = Deck { main, ..Deck::default() };
-        FittedDeck { deck, groups: DeckGroups { groups, assignments, fitted: Vec::new() }, shown: None }
+        FittedDeck {
+            deck,
+            groups: DeckGroups { groups, assignments, fitted: Vec::new() },
+            shown: None,
+            solved: RefCell::default(),
+        }
     }
 
     fn laid(deck: &FittedDeck, width: f32) -> Grid {
@@ -254,6 +272,21 @@ mod tests {
         let deck = deck(&[("Openers", 43), ("Closers", 9)], 0);
         let pieces = laid(&deck, 400.0).pieces;
         assert_eq!((pieces.columns, pieces.col(42), pieces.col(43)), (6, 0, 0));
+    }
+
+    /// What is worked out for a phone's width is not taken for a desk's, nor a desk's for a phone's.
+    #[test]
+    fn a_deck_laid_at_one_width_after_another_stands_as_it_does_at_each_alone() {
+        let made = || deck(&[("Openers", 14), ("Closers", 9), ("Middles", 7)], 10);
+        let pieces = |deck: &FittedDeck, width: f32| format!("{:?}", laid(deck, width).pieces);
+        let alone = [400.0, 900.0].map(|width| pieces(&made(), width));
+        assert_ne!(alone[0], alone[1]);
+        for order in [[0, 1], [1, 0]] {
+            let one = made();
+            for at in order {
+                assert_eq!(pieces(&one, [400.0, 900.0][at]), alone[at]);
+            }
+        }
     }
 
     /// In an overview a group's name stands whole over two cards, and as its mark over one.

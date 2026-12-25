@@ -75,7 +75,7 @@ jobs:
           set -euo pipefail
           test -x tools/lounge/page.sh || exit 0
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
-          rustup toolchain install "$channel" --profile minimal --target wasm32-unknown-emscripten --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --target wasm32-unknown-emscripten --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
           # 4.0.23, by its commit: a tag can be moved.
           git init --quiet "$RUNNER_TEMP/emsdk"
           git -C "$RUNNER_TEMP/emsdk" fetch --quiet --depth 1 https://github.com/emscripten-core/emsdk c0bb220cb6e6f4e0fabb6f6db9efd53390ef5e56
@@ -133,7 +133,7 @@ jobs:
       - name: Install the pinned toolchain
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
-          rustup toolchain install "$channel" --profile minimal --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
 
       - name: What it is built with on Linux
         if: matrix.name == 'linux'
@@ -217,7 +217,7 @@ jobs:
           name: package-${{ matrix.name }}
           path: ${{ runner.temp }}/out/*
           if-no-files-found: error
-          retention-days: 7
+          retention-days: ${{ inputs.publish && 7 || 30 }}
 
       # The very FFmpeg that was packed, with this system's own encoders. No camera or microphone is asked for: a made-up take stands
       # in for one. Each says which encoder it used.
@@ -233,7 +233,8 @@ jobs:
           if [ "${{ matrix.name }}" = windows ]; then NEUE_FFMPEG=$(cygpath -w "$NEUE_FFMPEG"); fi
           ran() { # <how many there are to be> <what cargo is to test>...
             local wanted=$1; shift
-            cargo test --locked "$@" -- --ignored --nocapture 2>&1 | tee "$RUNNER_TEMP/said.txt"
+            # One after the other: a camera is held to its pace, which an hour's video beside it on three cores takes from it.
+            cargo test --locked "$@" -- --ignored --nocapture --test-threads=1 2>&1 | tee "$RUNNER_TEMP/said.txt"
             # A test that is not there on this system would pass by not being run.
             grep -q "^test result: ok. $wanted passed" "$RUNNER_TEMP/said.txt" || { echo "::error::not $wanted tests"; exit 1; }
           }
@@ -263,7 +264,7 @@ jobs:
       - name: Install the pinned toolchain and cargo-ndk
         run: |
           channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
-          rustup toolchain install "$channel" --profile minimal --target aarch64-linux-android,x86_64-linux-android --no-self-update
+          until rustup toolchain install "$channel" --profile minimal --target aarch64-linux-android,x86_64-linux-android --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
           cd rust && cargo install cargo-ndk --version 4.1.2 --locked
       # Gradle hands the version to the library as NEUE_VERSION, and works out the code by release.yml's rule.
       - name: Build it under the app's id
@@ -297,7 +298,7 @@ jobs:
           name: package-android
           path: ${{ runner.temp }}/out/*.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: ${{ inputs.publish && 7 || 30 }}
 
   # What is published, on a machine that did not build it.
   start-desk:
@@ -407,7 +408,7 @@ jobs:
           name: sums
           path: ${{ runner.temp }}/sums.txt
           if-no-files-found: error
-          retention-days: 7
+          retention-days: ${{ inputs.publish && 7 || 30 }}
 
   # The one job that may write.
   publish:

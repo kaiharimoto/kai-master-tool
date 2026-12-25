@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.platform
 
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.async.thread
+import com.kaiharimoto.mastertool.core.crash.CrashFingerprint
 import com.kaiharimoto.mastertool.core.crash.CrashJournal
 import com.kaiharimoto.mastertool.core.files.KeyScrub
 import java.io.File
@@ -30,6 +31,9 @@ object DiagnosticLog {
 
     /** How often the memory and what is going on are written down. */
     private const val EVERY_MS = 60_000L
+
+    /** How far an error's causes are followed: a chain can lead back to itself. */
+    private const val CAUSES = 12
 
     private val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
     private val doing = ConcurrentHashMap<String, String>()
@@ -97,8 +101,22 @@ object DiagnosticLog {
     fun watchBackground() {
         Background.clock = System::currentTimeMillis
         Background.report = { where, e ->
-            event("failed in the background · $where · ${Background.words(e)}" + (e.stackTrace.firstOrNull()?.let { " · at $it" } ?: ""))
+            event("failed in the background · $where · ${fault(e)}")
         }
+    }
+
+    /**
+     * [e] as it is written down here (B626): its kind, its root cause's, and where it was thrown in the app's own code, to find it
+     * by. Never its words: they can quote what the person typed or a file's, and this file goes into the diagnostics. Read off the
+     * trace's frames, not off its text, which holds the words too. Where [e] has no frame of ours, its root cause's are said.
+     */
+    fun fault(e: Throwable): String {
+        val chain = generateSequence(e) { it.cause }.take(CAUSES).toList()
+        val root = chain.last()
+        fun ours(t: Throwable) = t.stackTrace.filter { it.className.startsWith(CrashFingerprint.OURS) }.take(CrashFingerprint.FRAMES)
+        fun kind(t: Throwable) = t::class.java.name.substringAfterLast('.')
+        val at = ours(e).ifEmpty { ours(root) }.joinToString(" > ") { "${it.className.removePrefix(CrashFingerprint.OURS)}.${it.methodName}:${it.lineNumber}" }
+        return kind(e) + (if (root !== e) " (${kind(root)})" else "") + (if (at.isEmpty()) "" else " at $at")
     }
 
     /** What [what] is doing now, in the minute's line; null when it is done. */

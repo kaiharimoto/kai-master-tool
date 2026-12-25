@@ -202,7 +202,7 @@ internal object ParityRemote {
 
     private val schedule = Schedule(id = "s1", brief = "Study the made-up deck.", profile = RunProfile(name = "study"), everyMinutes = 60, desk = "desk-1")
     private val swarm = SwarmFeed(
-        5, listOf(SwarmFeed.CampaignCard("c1", "Study", "d1", "running", 1, 2, listOf(3), 4, 5, "Today: $1 of your $150 line", "m on a: answering", mapOf("kept" to 2), "p", listOf(SwarmFeed.Target("lines", "the deck's lines")))),
+        5, listOf(SwarmFeed.CampaignCard("c1", "Study", "d1", "running", 1, 2, listOf(3), 4, 5, "Today: $1 of your $150 line", "m on a: answering", mapOf("kept" to 2), "p", listOf(SwarmFeed.Target("lines", "the deck's lines")), "Waiting for you: 20 drafts to review")),
         listOf(SwarmFeed.Row("c1", 3, "Line: A", "kept", "the advisor (m)", "line", listOf("It runs."), 4, outside = true, sameModel = true, why = "w", at = 9, cls = "own-play", print = "p", standing = 4, standingOutcome = "undone")),
         listOf(SwarmFeed.DraftStatus("c1", "u1", "Line: A", "held", 3, "One")), listOf(SwarmFeed.ClassCard("own-play", "the deck's own play", true, "p", "c1")), listOf("nightly"),
     )
@@ -248,6 +248,9 @@ internal object ParityRemote {
             val f = SwarmFeed(1, List(11) { SwarmFeed.CampaignCard("c$it", "n", "d", "running") }, List(rows) { row.copy(n = (it * 7) % 71, why = "w".repeat(long)) }, List(drafts) { SwarmFeed.DraftStatus("c1", "u$it", "t", "held") })
             c.ask("swarm-large", { put("rows", rows); put("drafts", drafts); put("why", long); put("row", small.encodeToString(SwarmFeed.Row.serializer(), row)) }, JsonPrimitive(held(SwarmFeed.encode(f))))
         }
+        // What is held for the person first, however old, and each campaign's in turn (B819).
+        val told = listOf(3 to "held", 1 to "held", 2 to "held", 300 to "kept", 1 to "undone").flatMap { (k, o) -> (0 until 24).map { i -> SwarmFeed.Row("c$k", i * 3 + k, "t", o, "x", reversed = i % 7 == 5, standing = if (i % 5 == 4) 999 else if (i % 2 == 0) i * 3 + k else 0, why = "w".repeat(40)) } }
+        for (why in listOf(0, 1_500, 5_000, 90_000)) { val t = small.encodeToString(SwarmFeed.serializer(), SwarmFeed(journal = told.map { it.copy(title = "t".repeat(why)) })); c.ask("swarm", { put("text", t) }, SwarmFeed.decode(t).let { f -> list(f?.let(SwarmFeed::encode), f?.campaigns?.map(SwarmFeed::print), f?.classes?.map(SwarmFeed::print), f?.journal?.map(SwarmFeed::print), f?.journal?.let(SwarmFeed::batchPrint)) }) }
         for (n in listOf(0, 1, 50, 51, 401)) c.ask("pages", { put("rows", n); put("row", small.encodeToString(SwarmFeed.Row.serializer(), row)) }, SwarmFeed.pages(List(n) { row.copy(n = it) }).let { ps -> list(ps.size, ps.map { p -> listOf(p.size, p.first().n, held(SwarmFeed.encodePage(p))) }) })
         val pages = listOf("""[{"campaign":"c1","n":3,"title":"Line: A","outcome":"kept","by":"x"}]""", "{}", "", """[{"n":1}]""")
         for (t in listOf<String?>(null) + pages + ParityStir.documents("swarm pages", pages.take(1))) c.ask("page", { put("text", opt(t)) }, JsonPrimitive(SwarmFeed.encodePage(SwarmFeed.decodePage(t))))
@@ -342,9 +345,10 @@ internal object ParityRemote {
             stored, kept(3, parts[3].uppercase()), kept(3, parts[3].dropLast(2)), kept(3, parts[3].dropLast(1)), kept(3, ""), kept(2, ""), kept(2, "xx"), kept(2, "7361+c74"), kept(1, "0"), kept(1, "-3"), kept(1, "+3"), kept(1, "10000001"), kept(1, "x"), kept(0, "sha256"), "$stored$", parts.take(3).joinToString("$"), "", kept(2, "+1-1"), kept(2, "\uff17\uff13616c74"), kept(2, "\uff26\uff26"), kept(3, "00".repeat(32)),
         )
         for (t in texts) for (p in listOf("made-up-code", "Made-up-code", "")) c.ask("verify", { put("code", p); put("stored", t) }, JsonPrimitive(LoungeAuth.verify(p, t)))
-        // The salts above that are read an odd way, held by what they come to.
-        c.ask("verify", { put("code", "a"); put("stored", "pbkdf2-sha256$1$0g$" + ParityJson.hex(LoungeAuth.pbkdf2("a".encodeToByteArray(), byteArrayOf(16), 1, 20))) }, JsonPrimitive(false))
-        for (s in listOf("+1-1", "\uff26\uff26", "\uff41\uff46", "\u0661\u0662")) for (p in listOf("a", "b")) c.ask("verify", { put("code", "a"); put("stored", "pbkdf2-sha256$1$$s$" + ParityJson.hex(LoungeAuth.pbkdf2(p.encodeToByteArray(), oddBytes(s), 1, 20))) }, JsonPrimitive(p == "a"))
+        // Salts and hashes that could be read an odd way, with the hash that reading would come to: none is one the app writes.
+        fun odd(salt: String, bytes: ByteArray, hash: (String) -> String = { it }) = "pbkdf2-sha256$1$$salt$" + hash(ParityJson.hex(LoungeAuth.pbkdf2("a".encodeToByteArray(), bytes, 1, 32)))
+        val wide = { h: String -> h.map { if (it in '0'..'9') it + ('\uff10' - '0') else it }.joinToString("") }
+        for (t in listOf(odd("0g", byteArrayOf(16)), odd("01", byteArrayOf(1)), odd("01", byteArrayOf(1), wide), odd("01", byteArrayOf(1)) { it.take(40) }, odd("01", byteArrayOf(1)) { it + it }) + listOf("+1-1", "\uff26\uff26", "\uff41\uff46", "\u0661\u0662").map { odd(it, oddBytes(it)) }) c.ask("verify", { put("code", "a"); put("stored", t) }, JsonPrimitive(LoungeAuth.verify("a", t)))
         for ((k, m) in listOf("" to "", "0b".repeat(20) to "4869205468657265", "aa".repeat(131) to "00", "aa".repeat(64) to "ff".repeat(100))) c.ask("hmac", { put("key", k); put("message", m) }, JsonPrimitive(ParityJson.hex(LoungeAuth.hmacSha256(ParityJson.unhex(k), ParityJson.unhex(m)))))
         for (n in listOf(0, 1, 32, 33, 70)) c.ask("pbkdf2", { put("length", n) }, JsonPrimitive(ParityJson.hex(LoungeAuth.pbkdf2("password".encodeToByteArray(), "salt".encodeToByteArray(), 2, n))))
 

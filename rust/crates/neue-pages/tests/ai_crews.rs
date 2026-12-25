@@ -8,9 +8,10 @@ use std::sync::Arc;
 use std::sync::mpsc::channel;
 
 use common::ai::{DESK, ai, called, long, send, show};
-use common::crews::{TALL, desk, until};
+use common::crews::{Acts, TALL, desk, until};
 use common::window::Window;
 use neue_core::ai::chat::{AiSession, Role, ToolUse, Usage};
+use neue_core::ai::crew::crew_clearing;
 use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState, TaskView};
 use neue_core::ai::crew::crew_history::{CrewHistory, Task};
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, MEMORY, PENDING};
@@ -20,7 +21,8 @@ use neue_core::json::Object;
 use neue_core::kotlinx::{self, Config};
 use neue_pages::ai::AiState;
 use neue_pages::ai::crew::start::{self, Proposal};
-use neue_pages::ai::crews::{Crews, Row, Wish};
+use neue_pages::ai::crews::{self, Crews, Row, Wish};
+use neue_pages::ai::hands;
 use neue_pages::ai::run::Told;
 use neue_pages::desk::Input;
 use neue_pages::tools::{Caller, Host};
@@ -255,6 +257,26 @@ fn crews_of_another_device_are_history_and_nothing_to_press() {
     assert!(called(&w, "ai:crew:").is_empty());
 }
 
+/// B814: what was cleared is said in a line, the last five of them.
+#[test]
+fn crews_that_were_cleared_are_a_line_each() {
+    let (mut w, _, acts) = desk(TALL);
+    acts.at(|kept| {
+        let line = |n: i64| {
+            format!(
+                r#"{{"id":"long/log-{n}","conversation":"long","run":"log-{n}","began":{n},"ended":{n},"what":"Reeds {n}","tasks":[{{"id":"a1","role":"scout","state":"done","at":{n}}}]}}"#
+            )
+        };
+        kept.cleared = (1..=7).flat_map(|n| crew_clearing::read(&line(n))).collect();
+    });
+    show(&mut w, long(1));
+    until(&mut w, "the lines", |w| w.says("Earlier swarms \u{b7} cleared after 30 days"));
+    assert!(
+        w.mentions("finished \u{b7} tasks 1 done \u{b7} Reeds 7") && w.mentions("Reeds 3") && !w.mentions("Reeds 2")
+    );
+    assert!(!w.mentions("Agents on another device") && called(&w, "ai:crew:").is_empty());
+}
+
 #[test]
 fn a_conversation_left_stops_its_scouts_but_never_a_crew_the_person_started() {
     let (mut w, _, acts) = desk(DESK);
@@ -406,4 +428,28 @@ fn a_conversation_is_summed_up_and_begun_afresh() {
     );
     assert!(w.says("A fresh conversation, carrying a summary of the last one."), "{:?}", w.said());
     let _ = w.hands.app.held::<Crews>().is_some();
+}
+
+/// The app opened with Ai off, and Ai turned on an hour later: the schedules' clock begins then, and a crew the app closed under is
+/// taken up (B355). Turned off, Heavy Swarm ends with it.
+#[test]
+fn what_runs_goes_on_as_ai_is_turned_on_and_not_only_at_launch() {
+    for at_first in [true, false] {
+        let (mut w, _, acts) = desk(TALL);
+        w.hands.app.update_settings(|s| (s.ai.enabled, s.ai.heavy_swarm) = (at_first, true));
+        crews::goes_with_ai(&mut w.hands.app);
+        w.settled();
+        let told = |acts: &Acts| acts.done().into_iter().filter(|d| d.starts_with("with Ai")).collect::<Vec<_>>();
+        assert_eq!(told(&acts), if at_first { vec!["with Ai true true"] } else { Vec::new() });
+        if !at_first {
+            hands::enable(&mut w.hands.app, true);
+            w.settled();
+            assert_eq!(told(&acts), ["with Ai true true"]);
+        }
+        w.settled();
+        assert_eq!(told(&acts), Vec::<String>::new(), "once for each time");
+        hands::enable(&mut w.hands.app, false);
+        w.settled();
+        assert_eq!(told(&acts), ["with Ai false true"]);
+    }
 }

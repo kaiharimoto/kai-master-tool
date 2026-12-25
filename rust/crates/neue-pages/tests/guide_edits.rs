@@ -8,6 +8,7 @@ use neue_core::ai::report::book::book_grid;
 use neue_core::ai::report::book::book_marks::BookMarks;
 use neue_core::ai::report::book::book_notes::{self, BookNotes};
 use neue_core::ai::report::book::guide_book::{self, Block, GuideBook};
+use neue_core::ai::report::book::guide_card_links::GuideCardLinks;
 use neue_core::ai::report::book::guide_home::{self, GuideHome};
 use neue_core::ai::report::book::guide_reading_html::Reading;
 use neue_core::ai::report::book::ink::Op;
@@ -17,6 +18,7 @@ use neue_core::kotlinx::constant;
 use neue_pages::reader::editing::{self, Edit, Place};
 use neue_pages::reader::layout::cover_grid;
 use neue_pages::reader::{home, home_page, shelf, type_of_books};
+use neue_pages::scene;
 use neue_pages::shell::App;
 use neue_profile::DataRoot;
 use neue_store::guide_art::Files;
@@ -450,6 +452,43 @@ fn custom_contents_link_to_the_public_disclosure_outside_the_chapter_list() {
     for gone in ["Private instructions", "Private reviewer", "Private scope", "<script>alert(1)</script>"] {
         assert!(!page.contains(gone), "{gone} is there");
     }
+}
+
+/// B890 and B891: the cover's words are read as the guide's are, and its cards are the first of the index.
+#[test]
+fn a_cover_s_words_name_their_cards_and_come_first_in_the_index() {
+    let mut book = small(design(r#","artwork":"none""#));
+    book.title = "The Lamp".into();
+    book.big_idea = "One [[Lamp]] a **turn**, as [[#start]] says.".into();
+    let text = "Light [[lamp]] < two.".into();
+    book.key_tagline = KeyTagline { template: key_tagline::CUSTOM.into(), text, value: "1".into() };
+    let Block::Text(words) = &mut book.chapters[1].sections[0].blocks.0[0] else { panic!("no words") };
+    words.text = "Then [[Lamp]] again.".into();
+    let pool = r#"{"data":[{"id":7,"name":"Lamp","type":"Normal Monster","frameType":"normal","desc":"A lamp."}]}"#;
+    let card = scene::cards_of(pool).expect("a card").remove(0);
+    let known = |name: &str| (name.to_lowercase() == "lamp").then(|| card.clone());
+    let shared = guide_book::for_export(&book, guide_book::kept).with_ids();
+    let links = GuideCardLinks::new(&shared, &[], &known).expect("the links");
+    let (name, none) = (|name: &str| known(name).map(|c| c.name), book_notes::read(None));
+    let marks = BookMarks { card: Some(&name), ..BookMarks::NONE };
+    let reading = Reading { marks, links: Some(&links), ..Reading::plain(&none) };
+    let home = home_page::Home { reading, pack: &Files::new(), cover: None, preview: false };
+    let page = home_page::render(&book, &home).expect("a page");
+    let body = &page[page.find("<body").expect("a body")..page.find("<dialog").expect("the contents")];
+    assert!(!body.contains("[[") && !body.contains("**"), "{body}");
+    // Each mention by its number, and the words it stands for.
+    let said = |at: usize| {
+        let from = page.find(&format!("id=\"cg-ref-{at}\"")).unwrap_or_else(|| panic!("no mention {at}"));
+        let words = &page[from..];
+        words[words.find('>').expect("a tag") + 1..words.find("</span>").expect("its end")].to_string()
+    };
+    assert_eq!([1, 2, 3, 4].map(said), ["Lamp", "Lamp", "lamp", "Lamp"]);
+    let at = |words: &str| page.find(words).unwrap_or_else(|| panic!("{words} is missing"));
+    let numbers = [1, 2, 3, 4].map(|n| at(&format!("id=\"cg-ref-{n}\"")));
+    // The idea, the title over it, the tagline, and only then the guide.
+    assert!(numbers[1] < numbers[0] && numbers[0] < numbers[2] && numbers[2] < numbers[3], "{numbers:?}");
+    assert!(at("<strong>turn</strong>") < numbers[2] && at("&lt; two.") < numbers[3]);
+    assert!(page.contains(r##"as <a href="#d-start">"##));
 }
 
 #[test]

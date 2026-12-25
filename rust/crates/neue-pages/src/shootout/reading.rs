@@ -54,7 +54,7 @@ impl Shootouts {
     }
 
     fn edit(&mut self, app: &mut App, change: impl FnOnce(&mut ShootoutPriors)) {
-        let Some((deck, opponent)) = self.target(app) else { return };
+        let Some((deck, opponent)) = self.target() else { return };
         let mut next = self.priors.clone().unwrap_or_default();
         change(&mut next);
         next.by = BY_PERSON.to_string();
@@ -69,7 +69,7 @@ impl Shootouts {
 
     /// The reading put away: every role starts level again.
     pub fn clear_reading(&mut self, app: &mut App) {
-        let Some((deck, opponent)) = self.target(app) else { return };
+        let Some((deck, opponent)) = self.target() else { return };
         if let Some(root) = &app.folder {
             let _ = root.remove_file(&shootout_paths::priors(&deck, opponent.as_deref()));
         }
@@ -77,8 +77,8 @@ impl Shootouts {
     }
 
     /// Why the results cannot go into the guide now.
-    pub fn write_up_problem(&self, app: &App) -> Option<&'static str> {
-        if self.target(app).is_none() {
+    pub fn write_up_problem(&self) -> Option<&'static str> {
+        if self.target().is_none() {
             Some("Choose a saved deck: the guide is the deck's.")
         } else if self.results.is_none() {
             Some("Read the results first.")
@@ -90,7 +90,7 @@ impl Shootouts {
     /// The lines the results would write, to keep or leave; none, and why, where nothing is called.
     pub fn write_up(&self, app: &mut App) -> Option<Vec<WriteUpEntry>> {
         let (results, stand) = (self.results.as_ref()?, self.stand.as_ref()?);
-        let (deck, opponent) = self.target(app)?;
+        let (deck, opponent) = self.target()?;
         let cards = &app.builder.cards;
         let name = |id: i32| {
             let card = cards.by_id(neue_core::model::card::CardId(id));
@@ -115,14 +115,19 @@ impl Shootouts {
     /// `chosen` written into the deck's guide in the place of the lines this target wrote before, each with its proof in the
     /// ledger beside it; the note that says so puts both back as they were.
     pub fn keep_write_up(&self, app: &mut App, chosen: &[WriteUpEntry]) {
-        let (Some((deck, _)), Some(root)) = (self.target(app), app.folder.clone()) else { return };
+        let (Some((deck, _)), Some(root)) = (self.target(), app.folder.clone()) else { return };
         if chosen.is_empty() {
             return;
         }
         let guide_path = ai(&ai_memory::path(MemoryKind::Guide, Some(&deck)));
         let ledger_path = ai(&ledger::path(&deck));
+        let unread = "The guide could not be read, so nothing is written over it.";
         let (Ok(guide), Ok(proofs)) = (to_change(app, &guide_path), to_change(app, &ledger_path)) else {
-            return app.note("The guide could not be read, so nothing is written over it.");
+            return app.note(unread);
+        };
+        // Proofs that say nothing this version knows are as little an empty list.
+        let Some(was) = ledger::read_or_none(proofs.as_deref()) else {
+            return app.note(crate::tools::unknown(&ledger::path(&deck)));
         };
         let doc = guide
             .as_deref()
@@ -132,7 +137,7 @@ impl Shootouts {
         next.entries.retain(|entry| !shootout_write_up::is_ours(entry, self.opponent_name()));
         next.entries.extend(chosen.iter().map(|line| line.text.clone()));
         let now = (self.clock)();
-        let mut proven = ledger::prune(&ledger::read(proofs.as_deref()), &next.entries);
+        let mut proven = ledger::prune(&was, &next.entries);
         for line in chosen {
             proven = ledger::put(&proven, line.proven(now), None);
         }
@@ -140,7 +145,7 @@ impl Shootouts {
             Ok(text) => {
                 worker::write(&root, &guide_path, &next.render()).or_else(|| worker::write(&root, &ledger_path, &text))
             }
-            Err(why) => Some(format!("{why:?}")),
+            Err(why) => Some(format!("{why}")),
         };
         if let Some(why) = failed {
             put_back(&root, &guide_path, guide.as_deref());

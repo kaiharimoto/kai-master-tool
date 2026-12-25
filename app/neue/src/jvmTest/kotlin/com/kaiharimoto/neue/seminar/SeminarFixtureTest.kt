@@ -28,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -137,7 +138,8 @@ class SeminarFixtureTest {
     /** What is written of a seminar as the person teaches: its events, and the files it leaves. */
     private fun taught(steps: List<JsonObject>): List<String> = runBlocking {
         clean()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        // The window's own thread, as the app runs: on any other, a deck half opened can be seen.
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         val cards = DeckToolScenes.cards
         val h = TestHolders.make(scope, cards = cards, fill = { decks, _ ->
             decks.save(DECK, "Lanterns", Deck(main = listOf(cards[1].id, cards[2].id), extra = emptyList(), side = emptyList()))
@@ -173,6 +175,9 @@ class SeminarFixtureTest {
         repeat(6) { delay(5); Snapshot.sendApplyNotifications() }
     }
 
+    /** Told at every turn, as the window tells it, until [so]. */
+    private suspend fun until(so: () -> Boolean) = withTimeout(10_000) { while (!so()) { Snapshot.sendApplyNotifications(); yield() } }
+
     private suspend fun does(h: NeueHolders, step: JsonObject) {
         val b = h.builder
         fun of(n: JsonElement) = DeckToolScenes.cards[n.jsonPrimitive.int - 1]
@@ -197,8 +202,11 @@ class SeminarFixtureTest {
                 check(h.duel.act(listOf(action), step.getValue("by").jsonPrimitive.int)) { "$what: ${h.duel.problem}" }
             }
             "undo" -> h.duel.undo()
-            "new" -> b.newDeck()
-            "load" -> { b.load(DECK); withTimeout(10_000) { while (b.deckId != DECK) delay(5) } }
+            // The deck standing here is saved before a new one, or an id, is there.
+            "new" -> { b.newDeck(); until { b.deckId == null } }
+            "save" -> { b.save(quiet = true); until { b.deckId != null } }
+            "called" -> b.rename(what.jsonPrimitive.content)
+            "load" -> { b.load(DECK); until { b.deckId == DECK } }
             else -> error("no step $kind")
         }
     }

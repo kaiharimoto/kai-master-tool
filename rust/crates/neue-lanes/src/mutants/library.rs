@@ -265,6 +265,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "deck-versions",
         file: VERSIONS,
+        from: ".filter(|_| version.parent_deck.is_none())",
+        to: "",
+        what: "a duplicate changed from itself",
+    },
+    Mutant {
+        lane: "deck-versions",
+        file: VERSIONS,
         from: "is_lenient: true, ",
         to: "",
         what: "a file with bare words not read",

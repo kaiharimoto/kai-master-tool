@@ -118,6 +118,7 @@ internal object ParityAiProviders {
             own, own.reversed(), own.map { "$it-preview" } + own.map { "$it-exp" } + own, own.map { it.uppercase() },
             listOf("model-a", "text-embedding-a", "model-b-tts", "image-model", "MODEL-A", "model-a", "realtime-x", "a-search-preview-b", "whisper-z", "made-up-davinci", "made-up-babbage"),
             emptyList(),
+            own.map { "$it-live-preview" } + own.map { "$it-LIVE-001" } + "olive-7b" + own,
         )
         for ((i, l) in lists.withIndex()) {
             cases += ParityCase("models $i", buildJsonObject { put("op", "models"); put("list", strs(l)) }, buildJsonObject {

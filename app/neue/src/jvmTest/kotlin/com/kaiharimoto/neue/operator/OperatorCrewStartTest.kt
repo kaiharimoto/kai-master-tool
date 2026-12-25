@@ -33,6 +33,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import com.kaiharimoto.mastertool.core.ai.crew.Roles
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import java.io.File
 import java.util.UUID
 import kotlin.test.BeforeTest
@@ -113,6 +116,35 @@ class OperatorCrewStartTest {
         withTimeout(30_000) { while (h.ai.crews.budgeted(id) != null || h.ai.running) delay(50) }
         val guide = h.ai.files.read(AiMemory.path(MemoryKind.GUIDE, deck)).orEmpty()
         assertTrue("lead with the engine" in guide, guide)
+    }
+
+    /** A campaign has a unit at work nearly always, in no view: a crew starts beside it, and Claude speaks. Another crew is waited for (B812). */
+    @Test
+    fun aCrewStartsBesideACampaign() = runBlocking {
+        val h = ready()
+        val op = OperatorOperate(h)
+        suspend fun works(id: String) = h.ai.crews.begin(id, RunProfile.preset(RunProfile.FREE_HAND)).also { crew ->
+            val begun = CompletableDeferred<Unit>()
+            crew.spawn(CrewEntry.ROOT, null, Roles.SCOUT, "Look", null, "api:x") { begun.complete(Unit); awaitCancellation() }
+            withTimeout(5_000) { begun.await() }
+        }
+        val unit = "swarm-c1-u1-" + UUID.randomUUID()
+        works(unit)
+        val start = """{"op":"start","brief":"Look at the deck.","preset":"look-only","minutes":25}"""
+        val beside = op.run(OperatorTools.CREW, obj(start), "here 127.0.0.1")
+        assertFalse(beside.error, beside.text)
+        withTimeout(30_000) { while (h.ai.running) delay(50) }
+        val other = "s-" + UUID.randomUUID()
+        works(other)
+        val refused = op.run(OperatorTools.CREW, obj(start), "here 127.0.0.1")
+        assertTrue(refused.error && "a crew is working (s-" in refused.text, refused.text)
+        h.ai.crews.stop(other)
+        withTimeout(5_000) { while (other in h.ai.crews.working) delay(20) }
+        val said = op.run(OperatorTools.AI_SAY, obj("""{"words":"What is the deck?","new":true}"""), "here 127.0.0.1")
+        assertFalse("a crew is working" in said.text, said.text)
+        // Left at work, it wrote once a minute into the tests' folder, and what another test saw change was not its own.
+        h.ai.crews.stop(unit)
+        withTimeout(5_000) { while (unit in h.ai.crews.working) delay(20) }
     }
 
     @Test

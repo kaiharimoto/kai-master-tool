@@ -2,6 +2,7 @@
 //! `ProviderMixTest` by name; a unit to its Keep; whole campaigns, stopped and cut off. No request leaves this device.
 
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -23,6 +24,7 @@ use neue_ai::swarm::{Checked, Home, Local, Swarms, files};
 use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
 use neue_core::ai::chat::{Part, ToolResult};
 use neue_core::ai::crew::claim_board::Claim;
+use neue_core::ai::crew::crew_clearing::{DAY_MS, LOOKS, Looks, Stays};
 use neue_core::ai::crew::routes::{CUSTOM, Resolved};
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::evidence::evidence::Source as Evidence;
@@ -31,7 +33,9 @@ use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::report::book::guide_book;
 use neue_core::ai::swarm::campaign::{self, Campaign, PAUSED, QuietHours, RUNNING, RouteStep, STOPPED};
 use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, kinds};
-use neue_core::ai::swarm::keep::draft::{self, Draft, HELD, KEPT, OPEN, REFUSED, SITTING, UNDONE, WAITING, Who};
+use neue_core::ai::swarm::keep::draft::{
+    self, AWAITING_KEEPER, Draft, HELD, KEPT, OPEN, REFUSED, SITTING, UNDONE, WAITING, Who,
+};
 use neue_core::ai::swarm::keep::keep_apply;
 use neue_core::ai::swarm::keep::keep_journal::{
     self, DESK, DecidedBy, JournalEntry, JournalOutcome, KEEPING, Reversal,
@@ -65,6 +69,8 @@ struct Desk {
     web: Mutex<Vec<WebDeck>>,
     corrected: Mutex<Vec<playbook_edits::Draft>>,
     notes: Mutex<Vec<String>>,
+    /// The quiet notes the person was given.
+    told: Mutex<Vec<String>>,
     awake: Mutex<Vec<bool>>,
     login: Mutex<Vec<bool>>,
     hour: Mutex<Option<i32>>,
@@ -161,6 +167,10 @@ impl Home for Desk {
         held(&self.notes).push(words.to_string());
     }
 
+    fn tells(&self, words: &str) {
+        held(&self.told).push(words.to_string());
+    }
+
     fn changed(&self) {}
 }
 
@@ -243,6 +253,7 @@ fn bed() -> Bed {
         web: Mutex::default(),
         corrected: Mutex::default(),
         notes: Mutex::default(),
+        told: Mutex::default(),
         awake: Mutex::default(),
         login: Mutex::default(),
         hour: Mutex::default(),
@@ -532,16 +543,16 @@ fn a_unit_by_hand_writes_a_draft_the_advisor_keeps() {
         all_minds(request)
     });
     let said = bed.swarms.run_study_line(deck, "", &Stop::new()).expect("a unit");
-    assert_eq!(said, "Kept by the advisor: principle-40.");
+    assert_eq!(said, "Kept by the advisor: principle-45mau-40.");
     let hand = Swarms::hand_campaign(deck);
     let book = read(bed.files(), deck);
-    assert_eq!(book.entries.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["principle-40"]);
+    assert_eq!(book.entries.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["principle-45mau-40"]);
     let d = bed.swarms.drafts(&hand).remove(0);
     assert_eq!((d.state.as_str(), d.writer.connection.as_str(), d.evidence.len()), (KEPT, "c-made", 1));
     // The intent, then the Keep: its number is the draft's.
     assert_eq!(bed.outcomes(&hand), [JournalOutcome::Waiting, JournalOutcome::Kept]);
     let kept = &bed.swarms.journal(&hand)[1];
-    assert_eq!((d.entry, kept.items.clone(), kept.same_model), (2, vec!["p:principle-40".into()], true));
+    assert_eq!((d.entry, kept.items.clone(), kept.same_model), (2, vec!["p:principle-45mau-40".into()], true));
     // What each cost is in the hand's log: the unit's and the advisor's.
     let spent: Vec<String> =
         bed.swarms.log(&hand).into_iter().filter(|e| e.kind == kinds::SPENT).map(|e| e.why).collect();
@@ -591,7 +602,7 @@ fn taint_is_on_the_draft_as_the_crew_records_it_and_asks_two_advisors() {
     held(&bed.room.desk.made).clear();
     let said = bed.swarms.run_study_line(deck, "", &Stop::new()).expect("a unit");
     assert!(held(&there)[0].contains(&web), "on disk at once, before the unit ends");
-    assert_eq!(said, "Kept by the advisor: principle-40.");
+    assert_eq!(said, "Kept by the advisor: principle-45mau-40.");
     let kept = bed.swarms.journal(&Swarms::hand_campaign(deck)).pop().expect("a line");
     let keepers: Vec<&str> = kept.by.keepers.iter().map(|k| k.connection.as_str()).collect();
     assert_eq!(keepers, ["c-gpt", "c-made"]);
@@ -651,7 +662,7 @@ fn one_makers_advisor_never_keeps_what_was_read_outside() {
 #[test]
 fn only_one_well_formed_verdict_keeps_a_draft() {
     let cases: [(&str, i32, &str, &str); 4] = [
-        ("keep", 4, "Kept by the advisor: principle-40.", KEPT),
+        ("keep", 4, "Kept by the advisor: principle-45mau-40.", KEPT),
         ("keep", 2, "Held for you: a keep at sureness 2 is read as a hold.", HELD),
         ("undo", 4, "Undone by the advisor.", UNDONE),
         ("hold", 4, "Held for you: the advisor held it.", HELD),
@@ -739,7 +750,7 @@ fn a_lines_keep_is_proved_or_taken_back() {
 
     bed.put(&d);
     *held(&bed.desk.proves) = Some(Vec::new());
-    assert_eq!(bed.judge(&d), "Refused: the check at Keep did not prove line-40.");
+    assert_eq!(bed.judge(&d), "Refused: the check at Keep did not prove line-glfy6-40.");
     assert!(read(bed.files(), &c.deck).entries.is_empty(), "taken back out");
     let last = bed.swarms.journal(&c.id).pop().expect("a line");
     assert_eq!((last.outcome, last.by.gate.as_str()), (JournalOutcome::Refused, "G10 Checked"));
@@ -764,7 +775,7 @@ fn a_lines_keep_is_proved_or_taken_back() {
     *held(&bed.desk.refuses) = None;
     let asked = held(&bed.room.desk.made).len();
     let said = bed.judge(&next);
-    assert!(said.starts_with("Kept by the advisor: line-4"), "{said}");
+    assert!(said.starts_with("Kept by the advisor: line-"), "{said}");
     assert_eq!(held(&bed.room.desk.made).len(), asked, "the advisor is never asked twice");
     assert!(read(bed.files(), &c.deck).entries[0].checked());
 }
@@ -800,6 +811,66 @@ fn a_recovered_keep_lands_only_under_the_claim_and_once() {
     let kept = bed.swarms.journal(&c.id).pop().expect("a line");
     assert_eq!((kept.reasons, kept.items), (vec!["Made-up words.".to_string()], applied.items()));
     assert!(held(&bed.room.desk.made).is_empty(), "no advisor was asked again");
+}
+
+/// B462: the app stopped between a Keep's intent and its save, and the next Keep was given the same id: what stands under it is
+/// that one's, so the first lands afresh, under an id of its own.
+#[test]
+fn a_keep_that_never_landed_is_not_taken_for_the_next_one_s() {
+    let bed = bed();
+    let c = bed.campaign("deck-same-id");
+    let first = adding(&c, &principle("principle-1"));
+    let applied = keep_apply::apply(&Playbook::new(&c.deck), &first, 5).expect("applied");
+    let other = Play { title: "Another's".into(), ..principle("principle-1") };
+    let others = keep_apply::apply(&Playbook::new(&c.deck), &Draft { id: "d2".into(), ..adding(&c, &other) }, 6);
+    let others = others.expect("applied");
+    // Only the second's save came.
+    write(bed.files(), &others.book);
+    bed.put(&Draft { decided: Some(entry(&c, 0, JournalOutcome::Kept)), ..first.clone() });
+    let intent = |n: i32, draft: &str, applied: &keep_apply::Applied| JournalEntry {
+        draft: draft.into(),
+        reasons: vec![KEEPING.into(), "Made-up words.".into()],
+        undo: applied.undo.clone(),
+        items: applied.items(),
+        ..entry(&c, n, JournalOutcome::Waiting)
+    };
+    bed.line(&intent(1, "d1", &applied));
+    bed.line(&intent(2, "d2", &others));
+    bed.line(&JournalEntry { outcome: JournalOutcome::Kept, ..intent(3, "d2", &others) });
+    assert!(bed.judge(&first).starts_with("Kept by the advisor: "));
+    let kept = read(bed.files(), &c.deck);
+    let titles: Vec<&str> = kept.entries.iter().map(|p| p.title.as_str()).collect();
+    assert_eq!(titles, ["Another's", "Hold the lantern"], "both are there");
+}
+
+/// The app ended between the journal's line and the draft's: settled by that line, and never kept a second time. The person's
+/// word on that same line is still to land.
+#[test]
+fn a_draft_the_journal_has_settled_is_not_judged_again() {
+    for (outcome, state) in
+        [(JournalOutcome::Kept, KEPT), (JournalOutcome::Refused, REFUSED), (JournalOutcome::Held, HELD)]
+    {
+        let bed = bed();
+        let c = bed.campaign("deck-settled");
+        let d = adding(&c, &principle("principle-1"));
+        let applied = keep_apply::apply(&Playbook::new(&c.deck), &d, 5).expect("applied");
+        write(bed.files(), &applied.book);
+        bed.put(&Draft { decided: Some(entry(&c, 0, JournalOutcome::Kept)), ..d.clone() });
+        bed.line(&JournalEntry { draft: "d1".into(), undo: applied.undo.clone(), ..entry(&c, 1, outcome) });
+        assert_eq!(bed.judge(&d), format!("Draft d1 is already {state}."));
+        assert_eq!(read(bed.files(), &c.deck).entries.len(), 1);
+        assert_eq!(bed.judge(&d), format!("Draft d1 is already {state}."), "and its draft says so now");
+    }
+    let bed = bed();
+    let c = bed.campaign("deck-theirs");
+    let d = adding(&c, &principle("principle-1"));
+    bed.line(&entry(&c, 1, JournalOutcome::Held));
+    bed.put(&Draft {
+        decided: Some(JournalEntry { reverses: Some(1), ..entry(&c, 0, JournalOutcome::Kept) }),
+        ..d.clone()
+    });
+    assert_eq!(bed.judge(&d), "Kept.");
+    assert_eq!(read(bed.files(), &c.deck).entries.len(), 1);
 }
 
 /// `thePersonWithdrawsTheirKeepOnlyBeforeItLands`.
@@ -982,7 +1053,7 @@ fn the_journal_says_how_many_it_does_not_show_and_hides_no_held_one() {
 /// everything within a second with nothing written after.
 #[test]
 fn a_campaign_works_and_stop_ends_it_within_a_second() {
-    let bed = bed();
+    let mut bed = bed();
     bed.inside();
     let deck = "deck-whole";
     bed.brains.book(deck, Vec::new());
@@ -1038,6 +1109,52 @@ fn a_campaign_works_and_stop_ends_it_within_a_second() {
     // What was at work is queued again with its draft, for a later Go on.
     let view = bed.swarms.view(&other.id);
     assert!(view.queued().count() >= 1, "{:?}", view.units);
+
+    // Forty days on, the units that really ran are cleared, each with the line kept of it (B814).
+    bed.again();
+    let logs = || -> Vec<String> {
+        let folders = bed.files().list("crews").into_iter().filter(|name| name.starts_with("swarm-"));
+        let logs = folders.flat_map(|folder| {
+            let names = bed.files().list(&format!("crews/{folder}")).into_iter();
+            names
+                .filter(|name| name.starts_with("log-"))
+                .map(move |name| format!("{folder}/{name}"))
+                .collect::<Vec<_>>()
+        });
+        logs.collect()
+    };
+    let ran = logs();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("a day").as_millis();
+    let now = i64::try_from(now).expect("a day") + 40 * DAY_MS;
+    *held(&bed.room.time.0) = Some(now);
+    let looks = Looks { since: 1, looked: now - DAY_MS, whose: "abc".into(), told: true };
+    bed.files().write(LOOKS, Some(&looks.words())).expect("kept");
+    // The unit that was at work when its campaign was stopped left its draft open, as one that waits: its crew stays with it.
+    let waits = |of: &str| ![draft::KEPT, draft::UNDONE, draft::REFUSED].contains(&of);
+    let mut stays: Vec<String> = Vec::new();
+    for id in [&c.id, &other.id] {
+        let open: Vec<String> = bed.swarms.drafts(id).into_iter().filter(|d| waits(&d.state)).map(|d| d.unit).collect();
+        let crews = bed.swarms.log(id).into_iter().filter(|e| !e.crew.is_empty() && open.contains(&e.unit));
+        stays.extend(crews.map(|e| e.crew));
+    }
+    let done = bed.room.crews.clear_old(None, &Stop::new()).expect("a look");
+    let left = logs();
+    assert!(!stays.is_empty() && left.iter().all(|log| stays.iter().any(|crew| log.starts_with(crew))), "{left:?}");
+    assert_eq!(
+        (done.crews, done.stay.get(&Stays::Waiting).copied()),
+        (ran.len() - left.len(), Some(left.len())),
+        "{done:?}"
+    );
+    assert!(done.crews > 0, "{ran:?}");
+    // Refused by the person, it waits no more; and thirty days after that its crew goes too.
+    for id in [&c.id, &other.id] {
+        for d in bed.swarms.drafts(id).into_iter().filter(|d| waits(&d.state)) {
+            bed.put(&Draft { state: REFUSED.into(), ..d });
+        }
+    }
+    *held(&bed.room.time.0) = Some(now + DAY_MS);
+    bed.room.crews.clear_old(None, &Stop::new()).expect("a look");
+    assert!(logs().is_empty(), "{:?}", logs());
 }
 
 /// Cut off at every line of its log and opened again: what was at work is queued again once, what it spent is said as lost, and
@@ -1177,6 +1294,106 @@ fn quiet_hours_ask_nobody_and_the_switch_keeps_the_state() {
     assert_eq!(bed.swarms.view(&c.id).state, RUNNING, "taken up again once it is on and the app is opened");
     let events = held(&bed.room.desk.events).join("\n");
     assert!(events.contains("heavy-swarm switched off: 1 campaign loop(s) stopped, their state kept"), "{events}");
+}
+
+/// A campaign with `many` drafts held for the person, one that waits for the advisor and a unit queued before a restart, over
+/// models that are counted and answer nothing.
+fn for_review(many: i32) -> (Bed, Campaign, Arc<AtomicUsize>) {
+    let bed = bed();
+    let c = Campaign { name: "Lanterns".into(), ..bed.campaign("deck-review") };
+    bed.keep(&c);
+    bed.brains.book(&c.deck, Vec::new());
+    for n in 1..=many {
+        let p = Play { title: format!("Hold lantern {n}"), ..principle(&format!("principle-{n}")) };
+        let id = format!("d{n}");
+        bed.put(&Draft { id: id.clone(), state: HELD.into(), ..adding(&c, &p) });
+        bed.line(&JournalEntry { draft: id, ..entry(&c, n, JournalOutcome::Held) });
+    }
+    bed.put(&Draft { id: "waits".into(), ..adding(&c, &principle("principle-90")) });
+    let before = CampaignEntry {
+        unit: "u-before".into(),
+        unit_kind: STUDY_LINE.into(),
+        part: "lines".into(),
+        draft: "u-before".into(),
+        ..line(2, 2, kinds::UNIT_QUEUED)
+    };
+    bed.log(&c.id, &before);
+    let asked: Arc<AtomicUsize> = Arc::default();
+    let count = asked.clone();
+    bed.room.mind(move |_, _, _| {
+        count.fetch_add(1, Ordering::SeqCst);
+        vec![answers("Nothing.")]
+    });
+    (bed, c, asked)
+}
+
+impl Bed {
+    /// How many lines of `kind` its log has.
+    fn said(&self, c: &Campaign, kind: &str) -> usize {
+        self.swarms.log(&c.id).iter().filter(|e| e.kind == kind).count()
+    }
+
+    fn review(&self, c: &Campaign) -> String {
+        self.swarms.feed().campaigns.into_iter().find(|card| card.id == c.id).expect("its card").review
+    }
+}
+
+/// `SwarmReviewTest`: with twenty drafts held for the person nothing that asks a model starts, a unit queued before a restart
+/// among them; it is said, with one note a spell; and once one of them is undone, kept or refused it goes on by itself.
+#[test]
+fn a_campaign_waits_for_the_person_once_twenty_drafts_are_held_for_them() {
+    let words = "Waiting for you: 20 drafts to review";
+    for settled in [UNDONE, KEPT, REFUSED] {
+        let (mut bed, c, asked) = for_review(20);
+        // Opened again twice: the same spell, told once.
+        for _ in 0..3 {
+            bed.put(&Draft { id: "waits".into(), ..adding(&c, &principle("principle-90")) });
+            bed.again();
+            bed.swarms.restore();
+            until("the draft waits", || bed.swarms.draft(&c.id, "waits").is_some_and(|d| d.state == AWAITING_KEEPER));
+            thread::sleep(Duration::from_millis(100));
+        }
+        assert_eq!(asked.load(Ordering::SeqCst), 0, "no planner, advisor or unit");
+        let view = bed.swarms.view(&c.id);
+        assert_eq!(view.state, RUNNING, "no pause of the person's");
+        assert!(view.queued().any(|u| u.unit == "u-before"), "{:?}", view.units);
+        assert_eq!((bed.review(&c), bed.said(&c, kinds::REVIEW_WAITS)), (words.to_string(), 1));
+        let told = held(&bed.desk.told).clone();
+        assert_eq!(told, [format!("Lanterns. {words}. It starts nothing new until fewer than 20 wait.")]);
+
+        match settled {
+            UNDONE => assert_eq!(bed.reverse(&c.id, 1, JournalOutcome::Undone), "Undone."),
+            KEPT => {
+                bed.reverse(&c.id, 1, JournalOutcome::Kept);
+            }
+            state => bed.put(&Draft { id: "d1".into(), state: state.into(), ..adding(&c, &principle("principle-1")) }),
+        }
+        let settled = bed.swarms.draft(&c.id, "d1").expect("a draft").state == settled;
+        assert!(settled && asked.load(Ordering::SeqCst) == 0, "the person's own word lands, and asks nobody");
+        bed.again();
+        bed.swarms.restore();
+        until("it goes on", || asked.load(Ordering::SeqCst) > 0);
+        assert_eq!((bed.review(&c), bed.said(&c, kinds::REVIEW_OVER)), (String::new(), 1));
+        assert_eq!(held(&bed.desk.told).len(), 1);
+        bed.swarms.stop(&c.id).expect("written");
+    }
+}
+
+/// At nineteen it works on; and one the person paused or stopped, whatever is held, says nothing of it.
+#[test]
+fn a_campaign_with_nineteen_drafts_held_works_on() {
+    let (bed, c, asked) = for_review(19);
+    bed.swarms.restore();
+    until("a model asked", || asked.load(Ordering::SeqCst) > 0);
+    assert_eq!((bed.review(&c), bed.said(&c, kinds::REVIEW_WAITS)), (String::new(), 0));
+    bed.swarms.stop(&c.id).expect("written");
+
+    let (bed, c, asked) = for_review(21);
+    bed.log(&c.id, &line(3, 3, kinds::PAUSED));
+    bed.swarms.restore();
+    thread::sleep(Duration::from_millis(150));
+    assert_eq!((asked.load(Ordering::SeqCst), bed.review(&c), held(&bed.desk.told).len()), (0, String::new(), 0));
+    assert_eq!(bed.said(&c, kinds::REVIEW_WAITS), 0);
 }
 
 /// The gate ledger: declared before its series plays, on deals fixed there; its verdict from that run alone; and
@@ -1555,7 +1772,7 @@ fn an_advisor_that_fails_is_passed_over() {
             bed.judge(&d);
             assert_eq!(bed.outcomes(&c.id), [JournalOutcome::Waiting]);
         } else {
-            assert_eq!(said, "Kept by the advisor: principle-40.");
+            assert_eq!(said, "Kept by the advisor: principle-45mau-40.");
             assert_eq!(bed.swarms.journal(&c.id)[1].by.keepers[0].connection, "c-two");
         }
     }

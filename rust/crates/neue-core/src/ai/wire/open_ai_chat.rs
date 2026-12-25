@@ -316,11 +316,16 @@ pub fn model_ids(body: &str) -> Vec<String> {
     out
 }
 
-/// `OpenAiWire.errorMessage(status, body)`: the error a failed answer carries, in words.
+/// `OpenAiWire.errorMessage(status, body)`: the error a failed answer carries, in words. Google sends its own inside a
+/// list of one.
 #[must_use]
 pub fn error_message(status: i32, body: &str) -> String {
     let said: Option<String> = (|| {
-        let Element::Object(o) = json::parse_strict(body).ok()? else { return None };
+        let top = match json::parse_strict(body).ok()? {
+            Element::Array(all) => all.into_iter().next()?,
+            one => one,
+        };
+        let Element::Object(o) = top else { return None };
         match o.get("error") {
             Some(Element::Object(e)) => {
                 e.get("message").map(primitive).transpose().ok()?.and_then(content_or_null).map(str::to_string)
@@ -564,7 +569,8 @@ impl OpenAiStream {
             return Ok(Some(Vec::new()));
         }
         let Ok(Element::Object(chunk)) = json::parse_strict(&keep_halves(data)) else { return Ok(None) };
-        if let Some(e) = chunk.get("error") {
+        // `"error": null` beside a piece of the answer says that there is none (B407).
+        if let Some(e) = chunk.get("error").filter(|e| !matches!(e, Element::Null)) {
             let message = match e {
                 Element::Object(o) => o.get("message").map(primitive).transpose()?.and_then(content_or_null),
                 _ => None,

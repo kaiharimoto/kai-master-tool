@@ -53,6 +53,7 @@ pub fn hear(app: &mut App) -> bool {
         crews.wishes.sees(now);
         (crews.was != on).then(|| std::mem::replace(&mut crews.was, on.clone()))
     });
+    follows_ai(app, &*engine);
     if let Some(left) = &left {
         // The agents of the conversation left stop: they would read the new one's scope. A crew the person started works on:
         // its agents never look at the screen.
@@ -82,6 +83,18 @@ pub fn hear(app: &mut App) -> bool {
         crews.reads(app, &engine, on);
         changed
     })
+}
+
+/// What runs goes on as Ai is turned on, and Heavy Swarm ends as it is turned off.
+fn follows_ai(app: &mut App, engine: &dyn Engine) {
+    let (ai, heavy) = (app.settings().ai.enabled, app.settings().ai.heavy_swarm);
+    let turned = app.with(|crews: &mut Crews, _| crews.with_ai.replace(ai).map(|was| was != ai));
+    match turned {
+        // Nothing here goes with it.
+        None => app.with(|crews: &mut Crews, _| crews.with_ai = None),
+        Some(true) => engine.with_ai(ai, heavy),
+        Some(false) => {}
+    }
 }
 
 impl Crews {
@@ -163,6 +176,7 @@ impl Crews {
                 of: None,
                 writes: engine.writes(&conversation),
                 elsewhere: engine.elsewhere(&conversation),
+                cleared: engine.cleared(&conversation),
             });
         });
         match work {

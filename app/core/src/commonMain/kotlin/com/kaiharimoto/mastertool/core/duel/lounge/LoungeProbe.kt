@@ -3,9 +3,9 @@ package com.kaiharimoto.mastertool.core.duel.lounge
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Whether the address friends open reaches this computer's Lounge (`docs/LOUNGE.md`): kai's *Test the address* asks
@@ -88,7 +88,7 @@ object LoungeProbe {
 
     private fun fail(words: String) = Probe(Verdict.FAIL, words)
 
-    private fun JsonObject.str(key: String): String? = this[key]?.jsonPrimitive?.contentOrNull
+    private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 
     private fun quote(s: String): String = "\"" + s.filter { it.isLetterOrDigit() || it == '-' } + "\""
 }

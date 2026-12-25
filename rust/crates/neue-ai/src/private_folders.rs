@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use neue_core::ai::chat::UNSENT_PATH;
 use neue_core::ai::crew::routes::SEEN_PATH;
 use neue_core::ai::crew::schedules::CONFIRMED_PATH;
+use neue_core::ai::unsent::UNSENT_PATH;
 
 use crate::crews::schedules::DESK_FILE;
 use crate::remote::desk::LAST_MINUTES;
@@ -99,7 +99,6 @@ mod mode {
 
 /// `SecretFiles.file(data, name)`: the keys' file under `data`, moved there from its place before 1.0.99 the first time it
 /// is asked for.
-#[must_use]
 pub fn secrets_file(data: &Path, name: &str) -> PathBuf {
     let folder = data.join(SECRETS);
     let made = fs::create_dir_all(&folder).is_ok();

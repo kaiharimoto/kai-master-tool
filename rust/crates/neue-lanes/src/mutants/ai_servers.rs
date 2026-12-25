@@ -291,20 +291,6 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-library",
         file: SEARCH,
-        from: "ranges[0].0 >= b",
-        to: "ranges[0].0 > b",
-        what: "a match at the cut found twice",
-    },
-    Mutant {
-        lane: "ai-library",
-        file: SEARCH,
-        from: "if before.is_some_and(|b| ranges[0].0 >= b) {",
-        to: "if false {",
-        what: "a match in what is kept found twice",
-    },
-    Mutant {
-        lane: "ai-library",
-        file: SEARCH,
         from: "self.hits < self.limit && !(self.cancelled)()",
         to: "self.hits < self.limit",
         what: "not asked after a hit",
@@ -312,9 +298,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-library",
         file: SEARCH,
-        from: "self.query.longest() * 2 + 16",
-        to: "self.query.longest()",
-        what: "less of a long line kept",
+        from: "                    carry.extend_from_slice(&buf[s..n]);\n",
+        to: "                    carry.extend_from_slice(&buf[s..n]);\n                    if carry.len() > WINDOW {\n                        carry.clear();\n                    }\n",
+        what: "a line longer than a window not held whole",
     },
     Mutant {
         lane: "ai-library",
@@ -326,22 +312,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-library",
         file: SEARCH,
-        from: "if carry.len() > WINDOW {",
-        to: "if carry.len() >= WINDOW {",
-        what: "a line of just a window cut",
-    },
-    Mutant {
-        lane: "ai-library",
-        file: SEARCH,
-        from: "carry_at += offset(done);",
-        to: "",
-        what: "a cut line's place its start's",
-    },
-    Mutant {
-        lane: "ai-library",
-        file: SEARCH,
-        from: "at + offset(s), None",
-        to: "offset(s), None",
+        from: "at + offset(s))",
+        to: "offset(s))",
         what: "a line's place in its window",
     },
     Mutant {
@@ -870,6 +842,34 @@ pub const MUTANTS: &[Mutant] = &[
         from: "if !request.server_web {",
         to: "if false {",
         what: "the web past the person's word",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLI,
+        from: "open && !none && Self::offered(tools) != Self::default()",
+        to: "open && Self::offered(tools) != Self::default()",
+        what: "a web in the hands of a provider that has none",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLI,
+        from: "open && !none && Self::offered(tools) != Self::default()",
+        to: "open && !none",
+        what: "a web in the hands of a turn offered no web tool",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLI,
+        from: "let model = kotlin::lowercase(model);",
+        to: "let model = model.to_string();",
+        what: "a model that searches by itself in one spelling",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLI,
+        from: "\"deep-research\", \"compound\"]",
+        to: "\"deep-research\"]",
+        what: "a compound model that searches unmarked",
     },
     Mutant {
         lane: "ai-cli",

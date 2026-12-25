@@ -60,9 +60,13 @@ object Schedules {
     private val JSON = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     /** Forgiving: an entry that cannot be read is passed over, and a file that cannot be read is no schedules. */
-    fun read(text: String?): List<Schedule> = text?.let { t ->
-        runCatching { JSON.decodeFromString(ListSerializer(Schedule.serializer()), t) }.getOrNull()
-    }.orEmpty().filter { it.id.isNotBlank() && it.everyMinutes > 0 }
+    fun read(text: String?): List<Schedule> = readOrNull(text).orEmpty()
+
+    /** [read], telling a file that does not read (null) from an empty one: for whoever writes it back. */
+    fun readOrNull(text: String?): List<Schedule>? = if (text.isNullOrBlank()) emptyList() else
+        runCatching { JSON.decodeFromString(ListSerializer(Schedule.serializer()), text) }.getOrNull()?.let(::sane)
+
+    private fun sane(read: List<Schedule>): List<Schedule> = read.filter { it.id.isNotBlank() && it.everyMinutes > 0 }
         // At least an hour, at most four weeks, whatever a synced file says (the red team on 680dbe9c): a rhythm clamped is a
         // changed schedule, whose print no longer matches, so it asks for a yes again.
         .map { it.copy(profile = it.profile.sanitised(), everyMinutes = it.everyMinutes.coerceIn(HOUR, MOST)) }
@@ -143,6 +147,24 @@ object Schedules {
     /** Whether [s] is what this desk said yes to, as it stands now. */
     fun confirmedHere(s: Schedule, desk: String, confirmed: Map<String, String>): Boolean =
         desk.isNotBlank() && s.desk == desk && confirmed[s.id] == print(s)
+
+    /**
+     * [s] with no moment later than [now] (B418): one that ran, or was made, while the computer's clock stood ahead would not
+     * run until that time came. Its rhythm goes from now instead. Only once it has stood ahead for [AHEAD_TICKS] ([ahead]).
+     */
+    fun righted(s: Schedule, now: Long): Schedule =
+        if (s.lastRun <= now && s.createdAt <= now) s else s.copy(lastRun = minOf(s.lastRun, now), createdAt = minOf(s.createdAt, now))
+
+    /**
+     * How many ticks of the clock in a row a schedule stands ahead before it is [righted]: an hour of them. A computer whose clock
+     * stands far behind for a moment, until the network sets it, has every schedule ahead too: righted then, each would run again,
+     * and be paid for, as soon as the clock was right.
+     */
+    const val AHEAD_TICKS = 60
+
+    /** The schedules of [desk] that stand ahead of [now], each with how many ticks in a row it has: [was] is the last tick's. */
+    fun ahead(list: List<Schedule>, now: Long, desk: String, was: Map<String, Int>): Map<String, Int> =
+        list.filter { it.desk == desk && (it.lastRun > now || it.createdAt > now) }.associate { it.id to (was[it.id] ?: 0) + 1 }
 
     /**
      * What is due on [desk] at [now] — only what this desk confirmed as it stands ([confirmed]) — and what is skipped because

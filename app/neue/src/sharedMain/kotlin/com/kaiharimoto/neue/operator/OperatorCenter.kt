@@ -189,7 +189,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
             val changed = deliveries.read(messages.filter { it.isAi }, now) or deliveries.retain(kept)
             if (changed || deliveredOwed) {
                 deliveredOwed = runCatching { writeWhole(deliveredFile, OperatorDeliveries.encode(deliveries.all)) }
-                    .onFailure { DiagnosticLog.event("Claude at your desk: delivered.json could not be written (${it.message}); tried again at the next read") }
+                    .onFailure { DiagnosticLog.event("Claude at your desk: delivered.json could not be written (${DiagnosticLog.fault(it)}); tried again at the next read") }
                     .isFailure
             }
         }
@@ -406,7 +406,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
      * and after every change. Nobody needs to open Settings for it to come back after a restart or an update.
      */
     fun apply() {
-        if (!available) return
+        if (!available || applyingSoon) return
         // REDTEAM R10: this launch is alive before the keys file is read or the server opens, so an update that starts is
         // never rolled back for a server slow to open; when the server opens, its own stamp is added beside it.
         if (prefs.on && launchAt == 0L) {
@@ -428,11 +428,17 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
     }
 
     private var launchTold = false
+    private var applyingSoon = false
 
-    /** [apply] a second from now: for a change made from inside a call, whose answer must leave before the server stops. */
+    /**
+     * [apply] a second from now: for a change made from inside a call, whose answer must leave before the server stops. Until
+     * then nobody else's [apply] does it: the app's effects follow every change of the switches at once.
+     */
     fun applySoon() {
+        applyingSoon = true
         scope.launch {
             delay(1_000)
+            applyingSoon = false
             apply()
         }
     }
@@ -450,7 +456,7 @@ class OperatorCenter(private val h: NeueHolders) : OperatorDesk {
         keptRunning = want
         Background.thread("Keep Neue running") {
             val r = DeskLaunch.keepRunning(want)
-            DiagnosticLog.event("Keep Neue running ${if (want) "registered" else "removed"}${r.exceptionOrNull()?.let { ": failed, ${it.message}" } ?: ""}")
+            DiagnosticLog.event("Keep Neue running ${if (want) "registered" else "removed"}${r.exceptionOrNull()?.let { ": failed, ${DiagnosticLog.fault(it)}" } ?: ""}")
             scope.launch { keepProblem = r.exceptionOrNull()?.let { "Could not ${if (want) "register" else "remove"} it: ${it.message}" } }
         }
     }

@@ -167,6 +167,27 @@ class DuelLogTruthTest {
         assertEquals("a card, a card", redact("Ash Blossom & Joyous Spring, [[Droll & Lock Bird]]"))
     }
 
+    /** A copy only the person sees is theirs to know: left in plain words it would tell them of Ai's, and Ai of theirs. */
+    @Test
+    fun aCardOnlyThePersonSeesIsNoReasonToSayAisOwn() {
+        fun held(vararg to: DuelAction): DuelState {
+            val h = DuelHeader(seats = listOf(SeatSetup("Kai", main = listOf(1, 5) + List(10) { 99 }), SeatSetup("Ai", main = names.keys.toList() - 6)))
+            return to.fold(DuelSetup.initial(h)) { s, a -> DuelFixtures.ok(s, a) }
+        }
+        val said = "I keep Ash Blossom & Joyous Spring; Ash Blossom answers that."
+        val hidden = "I keep a card; a card answers that."
+        val own = Place.Zone(0, ZoneKind.MONSTER, 0)
+        // In their Deck, in their hand, Set by them: hidden the same, in the same words.
+        assertEquals(hidden, redact(said, held()))
+        assertEquals(hidden, redact(said, held(DuelAction.Draw(0, 2))))
+        assertEquals(hidden, redact(said, held(DuelAction.Move(1, own, CardPosition.FACE_DOWN_DEF))))
+        // Open to both, face-up or in a graveyard, it is no secret.
+        assertEquals(said, redact(said, held(DuelAction.Move(1, own, CardPosition.FACE_UP_ATK))))
+        assertEquals(said, redact(said, held(DuelAction.Move(1, Place.Pile(0, PileKind.GY)))))
+        // Nor does a name's short form tell of a card they hide: here one with the same head as Ai's.
+        assertEquals("my a card engine", redact("my Destiny HERO engine", held()))
+    }
+
     @Test
     fun shortNamesStayConservative() {
         // No head: the name only.
