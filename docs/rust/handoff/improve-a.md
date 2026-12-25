@@ -110,4 +110,6 @@ Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mi
   `keyboard` looked for "Ctrl K" where a Mac says ⌘. Both mended in the tests (`notes_read` in `common/ai.rs`), not yet seen on a Mac. `Webs.load` and `Prep.load` are row B995, left open.
 - `hunt/duel`'s `3818ea079` and `5005d6f58`: **yes** to B106 (a deck's print in the Lounge's and a match's record is of its cards). B437 there is **not needed**: `hunt/ai`'s `4269913f4` and `1b2d3006b` mend it, the mistake
   drills too, and ask the wider question of Ai's seat. Told: `hunt/ai`'s misses a review whose replay was deleted while the duel goes on; the review's own `duel` closes it.
+- `usability/practice`'s `6405ad4e8`, `6e640a2be` and `a42a44709` (B987, B988, B989): **yes** to each. Told, all older than these: a new kind of model in a family that is preferred would still be recommended (the list says what
+  is *not* for chat), and when no preferred name is there the first listed is taken, whatever it is.
 - **Owed:** joining the lead's branch again. `goal_count.rs` meets its "a card the deck has none of" with this branch's names with commas and looks; `prep/ledger.rs` and `siding/mod.rs` follow from it.
