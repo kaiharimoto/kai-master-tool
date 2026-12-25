@@ -1444,16 +1444,28 @@ impl DataRoot {
     /// Writes a file inside the folder whole: to a file of its own beside it first, then put in its place, so a file
     /// is never seen half written. The folder it is in must be there ([`DataRoot::create_dir`]).
     pub fn write(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
-        self.write_as(relative, bytes, false)
+        self.write_as(relative, bytes, false, || true).map(|_| ())
+    }
+
+    /// [`DataRoot::write`], if `stands` still says so when the new file is whole on the disk, just before it takes the other's
+    /// place; whether it did. For what was worked out from the file there, which somebody else may have written meanwhile.
+    pub fn write_if(&self, relative: &str, bytes: &[u8], stands: impl FnOnce() -> bool) -> Result<bool, Refusal> {
+        self.write_as(relative, bytes, false, stands)
     }
 
     /// The same for what only the person may read (`OwnerOnly`): the file is its owner's alone before the first byte goes in,
     /// where the system keeps such a thing by the file. On Windows it has the access of the person's own folder it is in.
     pub fn write_private(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
-        self.write_as(relative, bytes, true)
+        self.write_as(relative, bytes, true, || true).map(|_| ())
     }
 
-    fn write_as(&self, relative: &str, bytes: &[u8], private: bool) -> Result<(), Refusal> {
+    fn write_as(
+        &self,
+        relative: &str,
+        bytes: &[u8],
+        private: bool,
+        stands: impl FnOnce() -> bool,
+    ) -> Result<bool, Refusal> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let target = self.inside(relative)?;
         // A name no other write of this process has, so two threads never write into one. Its ending is the one the Kotlin app's sync
@@ -1486,12 +1498,16 @@ impl DataRoot {
             let _ = fs::remove_file(&temporary);
             return Err(Refusal::Outside { path: relative.to_string() });
         }
+        if !stands() {
+            let _ = fs::remove_file(&temporary);
+            return Ok(false);
+        }
         in_its_place(&temporary, &target).map_err(|error| {
             let _ = fs::remove_file(&temporary);
             Refusal::Held { path: target.display().to_string(), error: error.to_string() }
         })?;
         let _ = names_settled(&target);
-        Ok(())
+        Ok(true)
     }
 
     /// Adds `bytes` to the end of a file inside the folder, made when it is not there: for a log, which gains a line at a
