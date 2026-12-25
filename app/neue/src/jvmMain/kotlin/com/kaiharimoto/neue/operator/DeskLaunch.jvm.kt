@@ -54,6 +54,9 @@ actual object DeskLaunch {
     /** What waits to be saved, written and waited for a moment (`NeueHolders.closing`): set while there is a window to close. */
     @Volatile var beforeExit: (() -> Unit)? = null
 
+    /** What is kept as the app ends in a crash (`copyAtCrash`): set with [beforeExit]. It neither throws nor waits long. */
+    @Volatile var atCrash: (() -> Unit)? = null
+
     /** The process ended at once, with nothing of the app's own close: kai's Update, once its script is started. What waits is kept first (B702). */
     fun leave(): Nothing {
         SecondStart.stop()
