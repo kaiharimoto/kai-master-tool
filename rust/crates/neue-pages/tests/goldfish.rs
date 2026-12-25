@@ -460,6 +460,20 @@ fn a_board_and_a_result_stay_with_the_deck_they_were_made_for() {
     assert!(runs(&w).running().is_none());
 }
 
+/// B1098: a file that holds what cannot be written again stays as it was, and the change that asked for it is told so.
+#[test]
+fn what_cannot_be_written_leaves_the_file_as_it_was() {
+    let other = EndBoard { id: "t2".into(), name: "Theirs".into(), by: "ai".into(), ..scout() };
+    let text = GoldfishDoc::decode(Some(&with(&scout()))).put_target(&other).encode().expect("written");
+    let (first, rest) = text.split_once("\"t2\"").expect("the second board");
+    let odd = format!("{first}\"t2\"{}", rest.replacen("\"all\":[", "\"all\":[{\"t\":\"later\",\"n\":1e400},", 1));
+    assert_ne!(odd, text);
+    let mut w = tall(Some(&odd));
+    app(&mut w).with(|g: &mut GoldfishRuns, app| g.drop_target(app, "t1"));
+    until(&mut w, "the change's end", |w| w.said().iter().any(|words| words.contains("It could not be kept: 1e400")));
+    assert_eq!(fs::read_to_string(file(&w)).expect("the file"), odd);
+}
+
 /// What a press asks for twice is done once, and a board deleted is no longer the one a run uses.
 #[test]
 fn what_is_asked_twice_is_done_once() {

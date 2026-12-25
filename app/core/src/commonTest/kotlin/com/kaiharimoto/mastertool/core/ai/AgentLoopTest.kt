@@ -77,6 +77,17 @@ class AgentLoopTest {
         assertTrue(""""n":[1,"1e400"]""" in saved && """"m":"NaN"""" in saved, saved)
     }
 
+    /** A provider's own fields go back to it, and into the saved conversation: such a number in them is kept as text too (B1097). */
+    @Test
+    fun aProvidersOwnFieldWithSuchANumberIsKeptAsText() = runTest {
+        val json = kotlinx.serialization.json.Json { encodeDefaults = true }
+        val extra = json.parseToJsonElement("""{"mark":-1e400}""") as JsonObject
+        val turn = ChatTurn(Role.ASSISTANT, listOf(call("a", "app_state").copy(extra = extra, extraFrom = "made-up")), extra = extra)
+        val (kept, refused) = KeptNumbers.kept(turn)
+        assertTrue(refused.isEmpty(), "its call is run")
+        assertEquals(2, Regex(""""mark":"-1e400"""").findAll(json.encodeToString(ChatTurn.serializer(), kept)).count())
+    }
+
     @Test
     fun picturesAResultBringsFollowEveryResultInTheSameTurn() = runTest {
         // present_view's slide for a model that sees (1.1.x): an Image part after the results, never stored on one.

@@ -15,7 +15,7 @@ use neue_core::backup::paths;
 use neue_core::json::{self, Element, Object};
 use neue_core::sync::hash_order::HashOrdered;
 use neue_core::sync::sha256;
-use neue_core::sync::sync::{self, ConflictRule, LocalItem, SyncError, SyncLocal, SyncStore, Version};
+use neue_core::sync::sync::{self, Ancestors, ConflictRule, LocalItem, SyncError, SyncLocal, SyncStore, Version};
 use neue_core::sync::{json_merge, sync_engine, synced_deck, synced_prefs};
 use neue_profile::DataRoot;
 use neue_profile::names::Names;
@@ -162,7 +162,7 @@ impl<'a> Items<'a> {
             let said = |why: neue_profile::Refusal| SyncError::Said(why.to_string());
             // What lies behind a link, or where a file stands in a folder's place, is not looked at: it would be told as deleted.
             let there = std::fs::symlink_metadata(self.root.file_path(folder).map_err(said)?);
-            let (files, links) = self.root.files_and_links(folder).map_err(said)?;
+            let (files, links) = self.root.files_seen(folder).map_err(said)?;
             let odd = links.into_iter().find(|link| {
                 let rel = &link[folder.len() + 1..];
                 // A folder's link goes by what may be in it.
@@ -174,17 +174,20 @@ impl<'a> Items<'a> {
                      would be deleted on your other devices. Put the folder itself back there."
                 )));
             }
-            for at in files {
+            for (at, meta) in files {
                 let Some(rel) = at.strip_prefix(folder).and_then(|rel| rel.strip_prefix('/')) else { continue };
-                if !travels(folder, rel) || (folder == "ai" && self.seat(&at, rel)) {
+                if !travels(folder, rel) {
                     continue;
                 }
                 let path = format!("{name}{rel}");
-                let item = if paths::guide_deck(&path).is_some() {
+                let item = if folder == "ai" && rel.starts_with("sessions/") && rel.ends_with(".json") {
+                    let Some(item) = self.conversation(&mut seen, &path, &at, &meta)? else { continue };
+                    item
+                } else if paths::guide_deck(&path).is_some() {
                     // Neither its time nor its size says a guide was edited: these are the very bytes that go.
-                    LocalItem::of(seen::read(&self.root, &at)?, seen::stat(&self.root, &at)?.1)
+                    LocalItem::of(seen::read(&self.root, &at)?, seen::changed(&meta))
                 } else {
-                    seen.file(&path, &at)?
+                    seen.file(&path, &at, &meta)?
                 };
                 out.insert(path, item);
             }
@@ -195,11 +198,27 @@ impl<'a> Items<'a> {
         Ok(out)
     }
 
-    /// Whether a conversation is a seat's at an Ai duel, by its mode whatever its name: it never leaves the device that
-    /// played it.
-    fn seat(&self, at: &str, rel: &str) -> bool {
-        let conversation = rel.starts_with("sessions/") && rel.ends_with(".json");
-        conversation && self.root.read(at).is_ok_and(|bytes| is_seat_text(&String::from_utf8_lossy(&bytes)))
+    /// A conversation as an item; none for a seat's at an Ai duel, by its mode whatever its name: it never leaves the device that
+    /// played it. What is asked whose it is are the bytes that are hashed, read once, and one that cannot be read ends the sync:
+    /// it may be a seat's, and left out it would be told as deleted.
+    pub(super) fn conversation(
+        &self,
+        seen: &mut SeenTimes,
+        path: &str,
+        at: &str,
+        meta: &std::fs::Metadata,
+    ) -> Result<Option<LocalItem>, SyncError> {
+        if !seen.open(path, meta) {
+            let name = at.rsplit('/').next().unwrap_or(at);
+            let unread =
+                |_| SyncError::Said(format!("A conversation on this device could not be read: {name}. Sync again."));
+            let bytes = seen::read(&self.root, at).map_err(unread)?;
+            if is_seat_text(&String::from_utf8_lossy(&bytes)) {
+                return Ok(None);
+            }
+            seen.opened(path, &bytes, meta);
+        }
+        seen.file(path, at, meta).map(Some)
     }
 
     /// What this device holds as `mine` where another's, newer in kind, came and was not kept whole: with it goes all of `item`
@@ -276,9 +295,15 @@ impl<'a> Items<'a> {
 
     /// `bytes` put where `path` lives, or `path` taken away; and on the shelf what cannot be, or not whole.
     fn set(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
+        self.set_as(path, bytes, None)
+    }
+
+    /// [`Self::set`] of `bytes`, where what they were made from says more of the item than they do: `whole`.
+    fn set_as(&self, path: &str, bytes: Option<&[u8]>, whole: Option<&[u8]>) -> Result<(), SyncError> {
         let was = self.was(path);
-        let whole = bytes.map(|bytes| self.known(path, bytes)).transpose()?.flatten();
-        let (held, made) = match self.route(path, whole.as_deref().or(bytes), was.as_deref())? {
+        let whole = whole.or(bytes);
+        let ours = whole.map(|bytes| self.known(path, bytes)).transpose()?.flatten();
+        let (held, made) = match self.route(path, ours.as_deref().or(whole), was.as_deref())? {
             Routed::Put(put) => {
                 if put.beside {
                     return Ok(());
@@ -304,30 +329,20 @@ impl<'a> Items<'a> {
         Ok(())
     }
 
-    /// `came` with the fields its sender does not know as this device has them: a field this app writes for the document, whatever
-    /// it holds, and that is not in it. None where there is no such field. An empty field of the settings or
-    /// of a web is not written. The settings' three are told from one cleared by what is beside them (`synced_prefs::MAY_BE_EMPTY`); a
-    /// new field of either has a value always.
-    fn known(&self, path: &str, came: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
-        let read = |text: &str| json::parse_strict(text).ok().and_then(|e| e.as_object().cloned());
-        let (Some(whole), Some(sent)) =
-            (window::made_alone(path, came)?, read(&neue_core::kotlin::decode_to_string(came)))
-        else {
-            return Ok(None);
-        };
+    /// The document at `path` as this device writes it.
+    fn ours(&self, path: &str) -> Result<Option<String>, SyncError> {
         let here = self.window.here()?;
-        let ours = match path {
+        Ok(match path {
             SETTINGS => Some(here.settings),
             PREP => Some(here.prep),
             _ => here.webs.into_iter().find(|(id, ..)| path == format!("{WEBS}{id}.json")).map(|(_, text, _)| text),
-        };
-        let Some(ours) = ours.as_deref().and_then(read) else { return Ok(None) };
-        let next = known_of(path, &whole, &ours, sent.clone());
-        if next == sent {
-            return Ok(None);
-        }
-        let text = json::write(&Element::Object(next)).map_err(|why| SyncError::Fault(why.to_string()))?;
-        Ok(Some(text.into_bytes()))
+        })
+    }
+
+    /// `came` with the fields its sender does not know as this device has them.
+    fn known(&self, path: &str, came: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
+        let mut ours = self.ours(path)?;
+        completed(path, came, &mut || Ok(ours.take().map(String::into_bytes)))
     }
 
     fn keep(&self, path: &str, bytes: &[u8], made: Option<&str>, held: String, unread: bool) -> Result<(), SyncError> {
@@ -461,6 +476,31 @@ fn with_unknown(mut sent: Object, ours: &Object) -> Object {
     sent
 }
 
+/// `came` with the fields its sender does not know as the first of `from` that has them has each: a field this app writes for the
+/// document, whatever it holds, and that is not in it. None where there is no such field, or none has it. An empty
+/// field of the settings or a web is not written: the settings' three are told from one cleared by what is beside them
+/// (`synced_prefs::MAY_BE_EMPTY`), and a new field of either has a value always.
+fn completed(path: &str, came: &[u8], from: Ancestors<'_>) -> Result<Option<Vec<u8>>, SyncError> {
+    let read = |bytes: &[u8]| {
+        let read = json::parse_strict(&neue_core::kotlin::decode_to_string(bytes));
+        read.ok().and_then(|e| e.as_object().cloned())
+    };
+    let (Some(whole), Some(sent)) = (window::made_alone(path, came)?, read(came)) else { return Ok(None) };
+    let mut next = sent.clone();
+    while filled(&whole, &whole, next.clone()) != next
+        && let Some(was) = from()?
+    {
+        if let Some(was) = read(&was) {
+            next = known_of(path, &whole, &was, next);
+        }
+    }
+    if next == sent {
+        return Ok(None);
+    }
+    let text = json::write(&Element::Object(next)).map_err(|why| SyncError::Fault(why.to_string()))?;
+    Ok(Some(text.into_bytes()))
+}
+
 /// `sent` with what its sender does not know as `ours` has it. A setting that may be empty is looked at first, while it can still be
 /// told from one cleared.
 fn known_of(path: &str, whole: &Object, ours: &Object, sent: Object) -> Object {
@@ -558,6 +598,35 @@ impl SyncLocal for Items<'_> {
 
     fn apply(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
         self.set(path, bytes)
+    }
+
+    fn has_fields(&self, path: &str) -> bool {
+        [SETTINGS, PREP].contains(&path) || path.starts_with(WEBS)
+    }
+
+    fn sent(&self, path: &str, bytes: &[u8]) -> Result<(), SyncError> {
+        let on = self.shelf.borrow().items().iter().any(|(at, item)| at == path && !item.unread);
+        let Some(ours) = self.ours(path)?.filter(|_| on) else { return Ok(()) };
+        let held = sha256::hex(ours.as_bytes());
+        if held == sha256::hex(bytes) {
+            self.shelf.borrow_mut().take_off(path);
+            return Ok(());
+        }
+        self.keep(path, bytes, Some(&ours), held, false)
+    }
+
+    fn own(&self, path: &str, bytes: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
+        // What this app cannot read waits as it came: nothing is said over it.
+        let waits = self.shelf.borrow().items().iter().any(|(at, item)| at == path && item.unread);
+        if waits { Ok(None) } else { self.known(path, bytes) }
+    }
+
+    fn completed(&self, path: &str, bytes: &[u8], ancestors: Ancestors<'_>) -> Result<Option<Vec<u8>>, SyncError> {
+        completed(path, bytes, ancestors)
+    }
+
+    fn apply_whole(&self, path: &str, bytes: &[u8], whole: &[u8]) -> Result<(), SyncError> {
+        self.set_as(path, Some(bytes), Some(whole))
     }
 
     fn apply_guide(&self, path: &str, bytes: Option<&[u8]>, expected: Option<&str>) -> Result<(), SyncError> {

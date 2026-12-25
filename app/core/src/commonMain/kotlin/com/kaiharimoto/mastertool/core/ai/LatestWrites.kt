@@ -18,7 +18,7 @@ import kotlin.coroutines.CoroutineContext
 class LatestWrites<K, V>(
     private val scope: CoroutineScope,
     private val io: CoroutineContext,
-    private val wrote: (K, Throwable?) -> Unit = { _, _ -> },
+    private val wrote: (K, V, Throwable?) -> Unit = { _, _, _ -> },
     private val write: (K, V) -> Unit,
 ) {
     private val waiting = LinkedHashMap<K, V>()
@@ -60,7 +60,7 @@ class LatestWrites<K, V>(
                 val value = waiting.remove(key) as V
                 writing = key to value
                 try {
-                    wrote(key, withContext(io) { runCatching { write(key, value) } }.exceptionOrNull())
+                    wrote(key, value, withContext(io) { runCatching { write(key, value) } }.exceptionOrNull())
                 } finally {
                     writing = null
                 }

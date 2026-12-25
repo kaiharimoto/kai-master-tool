@@ -2,7 +2,7 @@
 """A year of use on several devices, over a synced folder as people's folders are (docs/rust/R8.md). What fortnight.py leaves out:
 
     two_years.py <folder> --home <a folder Kotlin wrote> --classpath <file> --rust <test program> --cut <librename-cut.so>
-                 [--devices rk,kk,rkr] [--minutes 60] [--seed 1] [--late] [--before] [--older <file>]
+                 [--devices rk,kk,rkr] [--minutes 60] [--seed 1] [--late] [--before] [--older <file>] [--one-name <n>]
 
 The devices are fortnight.py's own (FortnightDevice, and its twin in Rust), a letter each: k for Kotlin's app, r for one switched to
 Rust's after its first sync, and o for a Kotlin app of the release before (--older, its class path), which is brought up to the others'
@@ -14,6 +14,9 @@ brains and seminars, 12 webs and 400 games), and each of the others begins with 
   - some or all of them sync at the same moment, and something is written while a sync runs
   - with --late each has a copy of the synced folder of its own, as a cloud's program keeps one: what changed reaches the others in
     any order, some of it later, some of it cut short at first
+
+With --one-name the device of that number (from 1; not the first) keeps its data on a disk that has one file for `Notes` and `notes`
+(one_name.py), and files are given names that differ from their own, or from another's, in capitals alone.
 
 After each round everything arrives, all sync until there is no more to say, and it is asked that all hold the same, and of every
 thing touched: what the last to know of it wrote is there, nothing that was written over or deleted is back, no version of a deck
@@ -117,9 +120,25 @@ class Copy(Device):
         if args.late:
             self.place = f"{base}/{self.name}/place"
         self.had, self.book, self.began = {}, {}, 0.0
+        self.one_name = args.one_name == n + 1
+        if self.one_name:
+            os.makedirs(f"{base}/{self.name}/disk")
+            os.makedirs(self.data)
+            subprocess.Popen([sys.executable, f"{HERE}/one_name.py", f"{base}/{self.name}/disk", self.data], start_new_session=True)
+            while not os.path.ismount(self.data):
+                time.sleep(0.1)
         self.args = argparse.Namespace(**vars(args))
         # What it wrote last, which it may take back: the way to write it, what was there before, and what stands now.
         self.last = None
+
+    def read(self, path):
+        """By exactly its own name, which a disk with one for both does not ask for."""
+        at = self.file(path)
+        while self.one_name and len(at) > len(self.data):
+            at, name = os.path.split(at)
+            if not os.path.isdir(at) or name not in os.listdir(at):
+                return None
+        return super().read(path)
 
     def tells(self, now, what):
         self.began = time.monotonic()
@@ -131,7 +150,7 @@ class Copy(Device):
         if held is None:
             os.remove(self.file(path))
             return
-        beside = f"{self.base}/tmp/{self.name}"
+        beside = f"{self.data}/harness.tmp" if self.one_name else f"{self.base}/tmp/{self.name}"
         with open(beside, "wb") as file:
             file.write(held)
         self.stamp(beside, now)
@@ -235,11 +254,13 @@ class Years:
         self.wrote, self.over, self.files = {}, {}, set()
         self.gone, self.kept, self.by, self.crossed, self.unseen, self.back = set(), set(), {}, False, [], set()
         self.times = {"k": [], "r": []}
-        self.told = {"at once": 0, "during a sync": 0, "refused for a while": 0, "decks gone whole": 0, "taken back": 0, "edits": 0}
+        self.told = {"at once": 0, "during a sync": 0, "refused for a while": 0, "decks gone whole": 0, "taken back": 0, "edits": 0, "renamed in capitals": 0, "beside one in capitals": 0}
         os.makedirs(f"{self.base}/place")
         os.makedirs(f"{self.base}/tmp")
         self.cloud = Cloud(self.r) if args.late else None
         self.updated = 0
+        # Every name given that differs from another in capitals alone.
+        self.capitals = set()
         # Every card's script touched in any round.
         self.scripts = set()
         self.devices = [Copy(args, self.base, n) for n in range(len(letters))]
@@ -339,7 +360,10 @@ class Years:
     # ---- what people do
 
     def any(self):
-        kind = self.r.choices(["learned", "shared", "whole", "new", "gone", "deck", "web", "settings", "prep"], [9, 3, 4, 3, 2, 6, 2, 1, 2])[0]
+        kinds = {"learned": 9, "shared": 3, "whole": 4, "new": 3, "gone": 2, "deck": 6, "web": 2, "settings": 1, "prep": 2}
+        if self.args.one_name:
+            kinds["capitals"] = 5
+        kind = self.r.choices(list(kinds), list(kinds.values()))[0]
         return kind, self.r.randrange(10_000)
 
     def edit(self, d, about, files=False):
@@ -386,8 +410,10 @@ class Years:
             path = path.format(self.tokens + 900_100_000 if "effects" in path else token)
             self.file(d, path, rewritten(path, self.like[like], token))
             self.say(f"  {d.name} makes {path}")
+        elif kind == "capitals":
+            self.named(d, which, token)
         elif kind == "gone":
-            made = [p for p in sorted(d.book) if p in self.whole or "tok-" in p and not p.startswith(("decks/", "webs/"))]
+            made = [p for p in sorted(d.book) if p in self.whole or "tok-" in p.lower() and not p.startswith(("decks/", "webs/"))]
             path = made[which % len(made)]
             if d.read(path) is not None:
                 self.file(d, path, None)
@@ -432,6 +458,39 @@ class Years:
                 games.append(dict(games[0], id=token, note="Made up"))
             self.tell(d, "prefs/prep.json", "prep", json.dumps(doc), text=json.dumps(doc))
             self.say(f"  {d.name} prep {token}")
+
+    def named(self, d, which, token):
+        """A World's file given a name that differs from its own in capitals alone, or another written beside it by such a name."""
+        like, folder = "world/made-up/files/one.js", "world/made-up/files/"
+        there = [p for p in sorted(d.book) if p.startswith(folder + "t") or p.startswith(folder + "T")]
+        there = [p for p in there if d.read(p) is not None]
+        if len(there) < 3:
+            path = f"{folder}{token}.js"
+            self.file(d, path, rewritten(path, self.like[like], token))
+            return self.say(f"  {d.name} makes {path}")
+        path = there[which % len(there)]
+        word = path[len(folder):]
+        # Never a name that was one before: what another device has by it is another thing.
+        free = [f"{folder}{a}{b}{c}{word[3:]}" for a in "tT" for b in "oO" for c in "kK"]
+        free = [p for p in free if p not in self.capitals and p not in d.book]
+        if not free:
+            return
+        name = self.r.choice(free)
+        self.capitals |= {name, path}
+        if d.one_name or self.r.random() < 0.6:
+            held = d.read(path)
+            os.rename(d.file(path), d.file(name))
+            d.stamp(d.file(name), self.now)
+            d.book[path], d.book[name] = None, held
+            self.notes(d, path, held, None)
+            self.notes(d, name, None, held)
+            self.told["renamed in capitals"] += 1
+            self.say(f"  {d.name} renames {path} to {name}")
+        else:
+            self.file(d, name, rewritten(name, self.like[like], token))
+            self.told["beside one in capitals"] += 1
+            self.say(f"  {d.name} makes {name} beside {path} {token}")
+        d.last = None
 
     def goes(self, d, other):
         """A deck deleted with everything kept for it, while `other`, who does not know, may write in some of it."""
@@ -528,6 +587,11 @@ class Years:
         first = self.devices[0]
         for d in self.devices[1:]:
             differ = [p for p in sorted(set(first.book) | set(d.book)) if first.book.get(p) != d.book.get(p)]
+            if d.one_name:
+                # Of two whose names differ in capitals alone it has one, and the other waits.
+                names = [p.lower() for p, held in first.book.items() if held is not None]
+                has = {p.lower() for p, held in d.book.items() if held is not None}
+                differ = [p for p in differ if d.book.get(p) is not None or names.count(p.lower()) < 2 or p.lower() not in has]
             if differ:
                 self.fault(f"not the same on {first.name} and {d.name}: {len(differ)}, {differ[:4]}")
 
@@ -660,6 +724,7 @@ def main():
     p.add_argument("--late", action="store_true")
     p.add_argument("--before", action="store_true", help="the Kotlin app of --classpath is one of before B900 was mended")
     p.add_argument("--older", help="the class path of a Kotlin app of before B900 was mended, for a device that is an o")
+    p.add_argument("--one-name", type=int, default=0, help="the device, from 2, whose disk has one file for two names that differ in capitals")
     args = p.parse_args()
     if "o" in args.devices and not args.older:
         p.error("an o wants --older")
@@ -684,6 +749,9 @@ def main():
             for d in play.devices:
                 if d.proc and d.proc.poll() is None:
                     d.proc.kill()
+                    d.proc.wait()
+                if d.one_name:
+                    subprocess.run(["fusermount", "-u", d.data], check=False)
         # Two of Kotlin's are the measure: what goes wrong there too is Kotlin's.
         wrong += len(play.wrong) if "r" in letters or "o" in letters else 0
         told = ", ".join(f"{n} {what}" for what, n in play.told.items())

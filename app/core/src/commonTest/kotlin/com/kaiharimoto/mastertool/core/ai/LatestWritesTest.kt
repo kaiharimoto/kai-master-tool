@@ -49,7 +49,7 @@ class LatestWritesTest {
     fun howEachSaveWentIsToldAndTheNextIsStillWritten() = runTest {
         val told = mutableListOf<Pair<String, String?>>()
         val written = mutableListOf<Int?>()
-        val saves = LatestWrites<String, Int?>(this, EmptyCoroutineContext, wrote = { k, why -> told += k to why?.message }) { _, v ->
+        val saves = LatestWrites<String, Int?>(this, EmptyCoroutineContext, wrote = { k, _, why -> told += k to why?.message }) { _, v ->
             if (v == 1) error("full")
             written += v
         }

@@ -373,4 +373,7 @@ fn r62_the_later_of_two_stands_though_it_was_so_before() {
   largest number stops the app as the Spotlight names the place (`duel/text/notation.rs:101`, Kotlin's goes round to the least), and a
   duel's record that says nobody goes first stops the search of a turn (`fx_chain.rs:88`).
 - **B1097**: `KeptNumbers` at the agent loop and at the server the command-line apps ask. A document of our own is not changed.
-- **B1098**: ten kinds of document. Those whose text cannot fail (whole numbers, words, switches) still answer with a text alone.
+- **B1098**: ten kinds of document. Those whose text cannot fail (whole numbers, words, switches) still answer with a text alone, and stand in
+  `EMPTY_TEXTS` with why (`hurt/again.rs`): a new place that takes a failed text for an empty one fails there.
+- **A conversation that could not be saved** is said by its name, in both apps: `UnkeptConversationTest` (Kotlin), `ai_panel.rs` and
+  `talks.rs` (Rust: the note, the waking, once until one is kept again).

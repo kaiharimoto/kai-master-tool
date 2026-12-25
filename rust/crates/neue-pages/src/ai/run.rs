@@ -199,8 +199,8 @@ pub trait Run {
         None
     }
 
-    /// Why a conversation could not be saved, said once; none while they are.
-    fn unkept(&mut self) -> Option<String> {
+    /// The title of a conversation that could not be saved, and why, said once; none while they are.
+    fn unkept(&mut self) -> Option<(String, String)> {
         None
     }
 
