@@ -410,7 +410,7 @@ tasks.register<JavaExec>("proofStudio") {
 val switched = rootProject.layout.projectDirectory.file("../fixtures/SWITCHED").asFile
 val heldToKotlin = listOf(
     "ToolsFixtureTest",
-    "StudyFixtureTest",
+    "StudyFixtureTest.aCourseIsStudiedAsItWas",
     "LabFixtureTest",
     "ScoreFixtureTest",
     "SeminarFixtureTest",
@@ -419,7 +419,6 @@ val heldToKotlin = listOf(
     "BuilderFixtureTest",
     "WorldDeskFixtureTest",
     "SlideKindsPicturesTest",
-    "TakeFixtureTest",
     "UiTokensFixtureTest",
 )
 tasks.withType<Test>().configureEach {

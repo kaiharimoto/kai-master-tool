@@ -34,6 +34,9 @@ from pathlib import Path
 sys.path.insert(0, "tools/rewrite")
 from tree import *
 
+if not Path("fixtures/whole/ladder/games.jsonl.gz").is_file():
+    stop("fixtures/whole/ is not there: Kotlin's last run writes it (tools/rewrite/whole-games.sh). Commit it first")
+
 # ---- who writes the kept answers ----------------------------------------------------------------------------------------
 
 Path("fixtures/SWITCHED").write_text("""The Rust app writes what is kept in this folder (CLAUDE.md, "The kept answers"). While this file is here, the Kotlin app's own
@@ -90,9 +93,8 @@ for name in ("kotlin", "exchange", "mapper", "specimen"):
     job(name)
 for name in (
     "Download what Kotlin answered", "Parity with Kotlin on random inputs", "The stored documents' types are Kotlin's",
-    "The ladder's players against Kotlin's at Fast and Strong",
     "Read the database Kotlin wrote", "The copy check on a copy of Kotlin's files", "Write a database for Kotlin to read",
-    "Upload the database Rust wrote", "The duel's rules and effects engine against Kotlin's engine trace"):
+    "Upload the database Rust wrote"):
     step(name)
 edit(RUST,
      ("      # What a Kotlin release has already written on somebody's computer is read with the port's own names and defaults.\n"
@@ -101,6 +103,17 @@ edit(RUST,
       "      - name: The newest release of each track stores nothing this one lacks\n"),
      ('cargo xtask stored --against "$tag"', 'cargo xtask kept "$tag"'),
      ("    name: Rust (${{ matrix.name }})\n    needs: kotlin\n", "    name: Rust (${{ matrix.name }})\n"),
+     ("      # RUST-PLAN.md's proof for the search:", """      # The only whole games there are, as Kotlin last played them.
+      - name: The whole games that are kept
+        run: |
+          for file in trace/trace.jsonl trace/kotlin.txt ladder/games.jsonl ladder/cues.jsonl ladder/kotlin.txt; do
+            mkdir -p "$RUNNER_TEMP/whole/${file%/*}"
+            gzip -dc "../fixtures/whole/$file.gz" > "$RUNNER_TEMP/whole/$file"
+          done
+
+      # RUST-PLAN.md's proof for the search:"""),
+     ('ladder-gate --trace "$RUNNER_TEMP/reference/ladder"', 'ladder-gate --trace "$RUNNER_TEMP/whole/ladder"'),
+     ('trace-gate --trace "$RUNNER_TEMP/reference/trace"', 'trace-gate --trace "$RUNNER_TEMP/whole/trace"'),
      ("Parity with Kotlin at this commit", "Every lane, and the comparison itself"),
      ('cargo xtask parity --fresh "$RUNNER_TEMP/reference/parity"\n\n      # What a release', 'cargo xtask parity\n\n      # What a release'),
      ('-- parity --fresh "$RUNNER_TEMP/reference/parity"', "-- parity"))
