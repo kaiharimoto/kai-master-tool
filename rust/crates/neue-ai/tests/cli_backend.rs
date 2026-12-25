@@ -430,13 +430,19 @@ fn codex_is_handed_its_instructions_once_and_its_token_by_its_environment() {
     let _ = one.turn(&asks);
     assert_eq!(one.app.read("heard"), "Read the field");
     assert_eq!(after(&one.args(), "resume").as_deref(), Some("t1"));
-    // One it has lost is not carried over, as it is for Claude Code.
-    let mut one = One::codex(&["count runs", "err No conversation found with session ID: t1", "exit 1"]);
-    assert_eq!(failed(&one.turn(&asks)).0, "No conversation found with session ID: t1");
-    assert_eq!(one.app.read("runs"), "x");
+    // One it has lost, whatever its words for it, is begun again once, with its instructions.
+    let mut one = One::codex(&["count runs", "all heard", "err Made-up words", "exit 1"]);
+    assert_eq!(failed(&one.turn(&asks)).0, "Made-up words");
+    assert_eq!((one.app.read("runs").as_str(), one.app.read("heard").contains("system words")), ("xx", true));
 
-    let refused = r#"out {"type":"turn.failed","error":{"message":"unexpected status 401"}}"#;
-    assert_eq!(failed(&One::codex(&[refused, "exit 1"]).turn(&asks)), ("unexpected status 401", true));
+    // Not one that says why it did not answer.
+    for why in ["unexpected status 401", "You\u{2019}ve hit your usage limit."] {
+        let refused = format!(r#"out {{"type":"turn.failed","error":{{"message":"{why}"}}}}"#);
+        let mut one = One::codex(&["count runs", &refused, "exit 1"]);
+        let limit = why.contains("limit");
+        let said = BackendEvent::Failed { message: why.into(), auth: !limit, retryable: limit };
+        assert_eq!((one.turn(&asks).last(), one.app.read("runs").as_str()), (Some(&said), "x"));
+    }
 }
 
 /// Stopped in every state a run can be in: answered within the second, with no word after it, and nothing left.

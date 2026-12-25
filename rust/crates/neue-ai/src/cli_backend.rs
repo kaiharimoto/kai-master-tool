@@ -85,10 +85,16 @@ struct Run {
 
 impl Run {
     /// Whether it did not know the conversation it was to go on with. Claude Code says so; Codex's words for it are not
-    /// known, and one that ended before it named any had none.
+    /// known, and one that ended before it named any had none, but
+    /// where it says that nobody is signed in or that the plan's limit is met.
     fn lost_session(&self, app: CliApp) -> bool {
         if app == CliApp::Codex {
-            return !self.named && !matches!(self.finished, Some(BackendEvent::Finished { .. }));
+            let answered = match self.finished {
+                Some(BackendEvent::Finished { .. }) => true,
+                Some(BackendEvent::Failed { auth, retryable, .. }) => auth || retryable,
+                _ => false,
+            };
+            return !self.named && !answered;
         }
         let said = match &self.finished {
             Some(BackendEvent::Failed { message, .. }) => Some(message.as_str()),

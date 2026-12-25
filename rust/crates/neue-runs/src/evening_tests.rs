@@ -5,6 +5,7 @@
 
 #[cfg(target_os = "linux")]
 mod plans;
+mod talking;
 
 use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};

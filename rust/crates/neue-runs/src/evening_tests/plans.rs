@@ -16,12 +16,12 @@ const PLAN_MODELS: &str = "NEUE_PLAN_MODELS";
 const BOTH: [&str; 2] = ["claude-code", "codex"];
 
 /// Both apps, installed for a test.
-struct Plans {
+pub(super) struct Plans {
     base: tempfile::TempDir,
 }
 
 impl Plans {
-    fn installed(models: &Models) -> Self {
+    pub(super) fn installed(models: &Models) -> Self {
         let base = tempfile::tempdir().expect("a folder");
         fs::create_dir(base.path().join("home")).expect("made");
         let own = std::env::current_exe().expect("this program");
@@ -42,7 +42,7 @@ impl Plans {
     }
 
     /// The panel put on `which`, its agents beside it.
-    fn used_by(&self, app: &mut App, which: &str) {
+    pub(super) fn used_by(&self, app: &mut App, which: &str) {
         app.on_plan(self.base.path(), which);
     }
 
@@ -211,7 +211,8 @@ fn after<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
 
 fn noted(home: &Path, of: &str, line: &str) {
     let mut to = fs::OpenOptions::new().create(true).append(true).open(home.join(of)).expect("open");
-    writeln!(to, "{line}").expect("written");
+    // In one go: several of them write here at once.
+    to.write_all(format!("{line}\n").as_bytes()).expect("written");
 }
 
 /// The words of a line written to Claude Code, its pictures counted.
