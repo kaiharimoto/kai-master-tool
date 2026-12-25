@@ -196,7 +196,7 @@ fn prep_s_fields_are_called_by_what_stands_over_them() {
     let page = w.hands.page.said();
     let all = page.all();
     let groups: Vec<_> =
-        all.iter().filter(|s| s.what == What::List && s.inside.iter().any(|i| i.name == "On")).collect();
+        all.iter().filter(|s| s.what == What::List && s.inside.iter().any(|i| i.name == "Done")).collect();
     assert!(groups.len() > 3 && groups.iter().all(|s| !s.name.is_empty() && s.inside.len() == 2), "{groups:?}");
 }
 
