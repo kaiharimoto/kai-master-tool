@@ -123,7 +123,7 @@ pub fn art_unanswered(app: &App) -> bool {
         seminar_ready: true,
     };
     let due = steps::pending_in(&app.version, &settings.start, &state, |step| Some(arrived(step)));
-    due.unwrap_or_default().contains(&StartStep::Art)
+    due.contains(&StartStep::Art)
 }
 
 /// `artPutOff`: the step left with no yes to it. One already agreed to goes on.
