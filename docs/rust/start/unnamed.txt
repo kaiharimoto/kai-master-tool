@@ -1419,7 +1419,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorUnattended.kt
   POLL_MS: a number or a word that stands in Rust where it is used
   updateLog: folded into what calls it, or under a name that says what Rust's does
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/DecksPage.kt
-  DeckRow, TagWords, DeckHeads: drawn by Compose; the page lays the same part out where it stands
+  DeckRow, TagWords, DeckHeads, WholeOrElse: drawn by Compose; the page lays the same part out where it stands
   COVER_W, COVER_H: a step inside its own file, folded into what calls it there
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/EventView.kt
   EventTable: drawn by Compose; the page lays the same part out where it stands
@@ -1731,9 +1731,6 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/desk/IconPaint.kt
   drawIcon: a step of Compose's drawing; Rust paints it with Skia where it is used
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/desk/Launcher.kt
   MadeRow, WorldRow, FoundRow, DeskDialogs: drawn by Compose; the page lays the same part out where it stands
-neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/desk/WorldDeskPage.kt
-  GRID_GAP: a step inside its own file, folded into what calls it there
-  DesktopIcons: drawn by Compose; the page lays the same part out where it stands
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/desk/WorldDeskState.kt
   trayEdge, saveJob: a holder's own state, under another name or worked out when asked
   writeNow: a step inside its own file, folded into what calls it there

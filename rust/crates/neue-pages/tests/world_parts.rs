@@ -10,8 +10,8 @@ use neue_core::world::world::AI;
 use neue_pages::builder::Form;
 use neue_pages::pages::world::boards::{axis, numeric};
 use neue_pages::pages::world::{
-    Opens, cell_under, clock_words, default_cells, desk_key, editor_summary, files_rows, found, language_of, run_words,
-    taskbar_cells, terminal_summary, tree,
+    Opens, clock_words, desk_key, editor_summary, files_rows, found, language_of, run_words, taskbar_cells,
+    terminal_summary, tree,
 };
 use neue_pages::shell::App;
 use neue_pages::world::{LineKind, Worlds};
@@ -62,19 +62,6 @@ fn ai_s_apps_stand_under_the_world_s_files_with_their_code() {
     let last: Vec<(&str, Option<&str>)> =
         paths[paths.len() - 3..].iter().map(|(p, a)| (p.as_str(), a.as_deref())).collect();
     assert_eq!(last, [("apps/", None), ("apps/dice/", None), ("apps/dice/main.js", Some("dice"))]);
-}
-
-#[test]
-fn an_icon_s_cell_is_the_one_under_its_corner() {
-    let apps: Vec<AppManifest> = ["a", "b", "c"].iter().map(|slug| AppManifest::new(slug)).collect();
-    let cells = default_cells(&apps, 2);
-    assert_eq!((cells[0].0.as_str(), cells[0].1, cells[7].1), ("files", (0, 0), (0, 7)));
-    assert_eq!(cells[8..].iter().map(|c| c.1).collect::<Vec<_>>(), [(1, 0), (1, 1), (2, 0)]);
-    assert_eq!(cells[8].0, "app:a");
-    // The first column begins at 16; the others stand 28 lower, under their name.
-    assert_eq!((cell_under(16.0, 16.0), cell_under(-90.0, -300.0)), ((0, 0), (0, 0)));
-    assert_eq!((cell_under(63.0, 55.0), cell_under(65.0, 57.0)), ((0, 0), (1, 0)));
-    assert_eq!((cell_under(112.0, 16.0 + 28.0 + 240.0), cell_under(16.0, 16.0 + 239.0)), ((1, 3), (0, 3)));
 }
 
 #[test]

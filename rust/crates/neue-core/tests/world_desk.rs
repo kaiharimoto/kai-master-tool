@@ -640,6 +640,41 @@ fn the_icon_columns_grow_with_ais_apps() {
     assert_eq!(desk_grid::rows(10.0), 1, "never no rows");
 }
 
+fn cells(made: &[&str], own: &[(&str, i32, i32)], w: f64, h: f64) -> Vec<(String, (i32, i32))> {
+    let made: Vec<String> = made.iter().map(|app| (*app).to_string()).collect();
+    let own: Vec<IconCell> =
+        own.iter().map(|(app, col, row)| IconCell { app: (*app).to_string(), col: *col, row: *row }).collect();
+    desk_grid::cells(&made, &own, w, h).into_iter().map(|c| (c.app, (c.col, c.row))).collect()
+}
+
+#[test]
+fn on_a_short_desktop_the_built_ins_go_on_to_a_second_column() {
+    for h in [640.0, 588.0, 400.0] {
+        let cells = cells(&["app:a"], &[], 1024.0, h);
+        assert_eq!(desk_grid::built(h), 2);
+        for (at, (app, (col, row))) in cells.iter().enumerate() {
+            let foot = desk_grid::top(*col, h) + desk_grid::TILE_H * f64::from(row + 1);
+            assert!(foot <= h, "{app} ends at {foot} on {h}");
+            assert!(cells[..at].iter().all(|(_, there)| *there != (*col, *row)), "{app} is over another");
+        }
+        assert_eq!(cells[8], ("app:a".to_string(), (2, 0)), "Ai's begin after them");
+    }
+    let tall: Vec<(i32, i32)> = cells(&[], &[], 1024.0, 656.0).into_iter().map(|c| c.1).collect();
+    assert_eq!(tall, (0..8).map(|row| (0, row)).collect::<Vec<_>>());
+    assert_eq!(desk_grid::built(60.0), 2, "never more than two");
+}
+
+#[test]
+fn an_icon_put_far_away_is_in_sight_on_a_smaller_desktop() {
+    let own = [("files", 9, 1), ("editor", 3, 9)];
+    let places = |w, h| cells(&[], &own, w, h)[..2].iter().map(|c| c.1).collect::<Vec<_>>();
+    assert_eq!(places(1900.0, 940.0), [(9, 1), (3, 9)]);
+    assert_eq!(places(900.0, 588.0), [(0, 0), (0, 1)]);
+    // One put on another's place sends that one to the first free.
+    let swapped = cells(&[], &[("files", 0, 1)], 1024.0, 800.0);
+    assert_eq!((swapped[0].1, swapped[1].1), ((0, 1), (0, 0)));
+}
+
 #[test]
 fn a_window_opened_on_a_new_app_stands_clear_of_its_column() {
     // The page last measured one column; Ai has since made an app. The window opens right of the new column.

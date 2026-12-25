@@ -314,6 +314,23 @@ fn an_icon_is_dragged_to_a_cell_and_put_back_in_order() {
 }
 
 #[test]
+fn every_icon_stands_over_the_taskbar_in_a_short_window() {
+    // The least size a window has, and one a little larger; with an icon put far off on a larger screen (B325, B341).
+    for size in [(1024, 680), (1280, 720)] {
+        let mut w = over(Form::Desk, size, 1.0);
+        world(&mut w, |x, _| x.desk.apply(&DeskOp::MoveIcon { app: "files".into(), col: 14, row: 9 }));
+        let foot = world(&mut w, |x, _| x.desk.area.full.h) as f32 + 48.0;
+        for app in BuiltInApp::ENTRIES {
+            let (x, y) = w.at(&format!("world:icon:{}", app.id()));
+            assert!(x + 44.0 <= size.0 as f32 && y + 40.0 <= foot, "{} at {x}, {y} on {size:?}", app.id());
+        }
+        // The last of them is pressed where it stands, not the taskbar over it.
+        double(&mut w, "world:icon:effects");
+        assert_eq!(front(&mut w).as_deref(), Some("effects"));
+    }
+}
+
+#[test]
 fn the_taskbar_s_names_open_bring_forward_put_down_and_close() {
     let mut w = desk();
     assert!(!w.has("world:cell:library"), "only what is pinned, and what is open");
@@ -1530,7 +1547,7 @@ fn the_desktop_s_menus_say_what_can_be_done_with_each_thing_on_it() {
         all.sort();
         all
     };
-    assert_eq!(places(&mut w), [("files".to_string(), 0, 0), ("library".to_string(), 0, 6)]);
+    assert_eq!(places(&mut w), []);
     w.click_at((700.0, 640.0), Button::Secondary);
     w.click("menu:world:show");
     assert_eq!(mode(&mut w, "files"), WindowMode::Normal);

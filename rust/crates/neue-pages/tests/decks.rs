@@ -629,7 +629,7 @@ fn export_writes_the_files_the_code_and_the_list_and_a_row_that_cannot_says_why(
     let card = &shelf.hands.app.builder.cards.by_id(ids(&shelf.hands, &[3])[0]).expect("a card").name;
     assert!(text.contains(card.as_str()) && said == "Decklist copied as text", "{text}");
     // A deck of nothing has no code to scan.
-    let mut shelf = Shelf::with(Form::Desk, (1280, 800), 1.0, |_| vec![stored("e", " ", Deck::default(), NOW)]);
+    let mut shelf = Shelf::with(Form::Desk, (1920, 1080), 1.0, |_| vec![stored("e", " ", Deck::default(), NOW)]);
     shelf.act("export", "e");
     let rows = &shelf.hands.app.menu.as_ref().expect("the menu").rows;
     assert_eq!(rows[4].reason.as_deref(), Some("The deck is empty"));
@@ -1174,6 +1174,26 @@ fn a_rows_actions_say_what_opens_something_and_what_goes_somewhere() {
     let opens = tail("Export", "export");
     assert_eq!((tail("Versions", "versions"), tail("Delete", "delete")), (opens, opens));
     assert!(opens > 0 && tail("Open", "open") > opens, "an arrow is wider than three dots");
+}
+
+#[test]
+fn a_rows_actions_are_whole_in_a_window_of_any_width_or_behind_more() {
+    let names = ["open", "copy", "export", "default", "versions", "delete"];
+    for wide in (1_024..=1_920).step_by(32) {
+        let mut shelf = Shelf::new(Form::Desk, (wide, 800), 1.0);
+        shelf.point(shelf.at("decks:row:b"));
+        let at = |name: &str| shelf.hands.page.press_at(&format!("decks:{name}:b"));
+        assert_eq!(at("more").is_some(), wide < 1_440, "{wide}: where Kotlin's go behind More");
+        if let Some(more) = at("more") {
+            assert!(names.iter().all(|name| at(name).is_none()), "{wide}: both are there");
+            assert!(more[2] - more[0] > 30.0, "{wide}: {more:?}");
+        } else {
+            for name in names {
+                let r = at(name).unwrap_or_default();
+                assert!(r[2] - r[0] > 30.0 && r[2] < wide as f32, "{wide}: {name} at {r:?}");
+            }
+        }
+    }
 }
 
 #[test]
