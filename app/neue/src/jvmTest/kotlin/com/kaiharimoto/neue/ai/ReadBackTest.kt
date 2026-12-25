@@ -11,25 +11,38 @@ import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
+import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
+import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
+import com.kaiharimoto.mastertool.core.model.Card
+import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import com.kaiharimoto.mastertool.core.search.CardIndex
+import com.kaiharimoto.mastertool.core.web.DeckWeb
+import com.kaiharimoto.mastertool.core.web.WebEntry
+import com.kaiharimoto.mastertool.core.web.WebLibrary
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** Which conversations are read back once they are over, and whose notes that writes in (`AiState.reflect`). */
 class ReadBackTest {
@@ -37,8 +50,13 @@ class ReadBackTest {
     private class Remembers(private val calls: List<JsonObject>) : ModelBackend {
         val asked = CopyOnWriteArrayList<String>()
         val said = CopyOnWriteArrayList<Part.ToolResult>()
+        /** Which of its notes were told that there is nothing here to write them to. */
+        fun refused(): List<Boolean> = said.map { it.isError && it.content.startsWith("The deck or web that conversation was about") }
         override val runsOwnLoop = false
         override fun turn(request: TurnRequest) = flow {
+            if (!request.history.first().text.startsWith("Our conversation just ended")) {
+                return@flow emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Heard."), usage = Usage(input = 10, output = 1)))
+            }
             val results = request.history.flatMap { it.parts }.filterIsInstance<Part.ToolResult>()
             if (results.isEmpty()) asked += request.history.first().text else said += results.last()
             val next = calls.getOrNull(results.size)
@@ -52,13 +70,66 @@ class ReadBackTest {
         try {
             val h = TestHolders.make(scope)
             val conn = AiConnection("c-back-" + UUID.randomUUID().toString().take(6), "anthropic", model = "scripted")
-            withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) } }
+            withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id, factCheck = false)) } }
             val model = Remembers(calls)
             h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to model
             test(h, model, conn)
         } finally {
             scope.cancel()
         }
+    }
+
+    private fun note(scope: String, text: String) = buildJsonObject { put("action", "add"); put("scope", scope); put("text", text) }
+
+    private suspend fun NeueHolders.opens(name: String): String {
+        val made = ai.host.run(Part.ToolUse("d", "new_deck", buildJsonObject { put("name", name); putJsonArray("main") { add(JsonPrimitive("3 Lantern Keeper")) } }))
+        assertFalse(made.isError, made.content)
+        return builder.deckId!!
+    }
+
+    /** What is kept in a memory file of its [text], or whether it is there at all. */
+    private fun NeueHolders.holds(kind: MemoryKind, id: String?, text: String): Boolean = text in ai.files.read(AiMemory.path(kind, id)).orEmpty()
+
+    /** The person's last message sent with a deck open, and answered. */
+    private suspend fun NeueHolders.says(on: AiConnection): AiSession {
+        val s = talk(on).let { it.copy(turns = it.turns.dropLast(2)) }
+        withContext(Dispatchers.Main) { ai.session = s; ai.send("How does it open?") }
+        withTimeout(20_000) { while (ai.running || ai.session?.turns?.lastOrNull()?.role != Role.ASSISTANT) delay(10) }
+        return ai.session!!
+    }
+
+    @Test
+    fun whatAConversationTaughtIsKeptWithTheDeckItWasAbout() = app(listOf(note("deck", "Hang three first."), note("guide", "Lead with the lanterns."), note("web", "Tides are played here."), note("user", "Plays on Fridays."))) { h, model, on ->
+        h.builder.adoptIndex(CardIndex.build(listOf(Card(CardId(900_000_001), "Lantern Keeper", "Effect Monster", "effect"))))
+        val lamps = h.opens("Lamps")
+        val talk = h.says(on)
+        val ponds = h.opens("Ponds")
+        h.leaves(talk)
+        assertTrue(h.holds(MemoryKind.DECK, lamps, "Hang three first."), "its notes, in the deck's it was about")
+        assertTrue(h.holds(MemoryKind.GUIDE, lamps, "Lead with the lanterns."), "and its guide")
+        assertFalse(h.holds(MemoryKind.DECK, ponds, "Hang three") || h.holds(MemoryKind.GUIDE, ponds, "Lead with"), "never in the one open by then")
+        assertEquals(listOf(false, false, true, false), model.refused(), "it was in no web: ${model.said}")
+        // Put in a web since: its notes are kept there, under its own name.
+        val again = withContext(Dispatchers.Main) { h.ai.host.run(Part.ToolUse("o", "open_deck", buildJsonObject { put("deck_id", lamps) })); h.says(on) }
+        h.opens("Kites")
+        withContext(Dispatchers.Main) { h.webs.restore(WebLibrary(listOf(DeckWeb("tides-${talk.id}", "Tides Open", entries = listOf(WebEntry(lamps)))))) }
+        model.said.clear()
+        h.leaves(again)
+        assertTrue(h.holds(MemoryKind.WEB, "tides-${talk.id}", "[Lamps] Hang three first."), "the web's: ${model.said}")
+        // The deck is gone since: the person's notes alone.
+        withContext(Dispatchers.Main) { h.webs.restore(WebLibrary()) }
+        val last = h.opens("Moths")
+        val gone = h.says(on)
+        val open = h.opens("Reeds")
+        h.deps.deckRepository.delete(last)
+        model.said.clear()
+        h.leaves(gone)
+        assertEquals(listOf(true, true, true, false), model.refused(), "${model.said}")
+        assertFalse(h.holds(MemoryKind.DECK, open, "Hang three") || h.holds(MemoryKind.GUIDE, open, "Lead with"))
+        // Not known what it was about: said in an earlier run of the app.
+        model.said.clear()
+        h.leaves(talk(on))
+        assertEquals(listOf(true, true, true, false), model.refused(), "${model.said}")
     }
 
     private suspend fun NeueHolders.leaves(s: AiSession) {
