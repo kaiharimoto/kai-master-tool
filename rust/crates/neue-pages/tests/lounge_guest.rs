@@ -793,6 +793,18 @@ fn a_deck_is_built_checked_and_kept() {
     b.enters();
     b.runs(&mut t);
     assert_eq!(b.client().decks.len(), 1);
+    // Kept nowhere else: one press asks, and anything else pressed is a no (B961).
+    b.click("decks:delete:0");
+    b.runs(&mut t);
+    assert!(b.says("Delete it?") && b.client().decks.len() == 1, "{:?}", b.said());
+    b.click("decks:code");
+    assert!(!b.says("Delete it?"));
+    b.click("decks:delete:0");
+    b.click("guest:screen:0");
+    b.click("guest:screen:1");
+    b.click("decks:delete:0");
+    b.runs(&mut t);
+    assert_eq!(b.client().decks.len(), 1);
     b.click("decks:delete:0");
     b.runs(&mut t);
     assert!(b.says("No decks yet."), "{:?}", b.said());
@@ -1191,4 +1203,59 @@ fn a_line_is_heard_where_it_was_said_and_a_code_is_taken_when_it_is_one() {
     b.click("decks:add");
     b.runs(&mut t);
     assert_eq!((b.client().decks.len(), b.client().decks[0].main), (1, 1), "{:?}", b.said());
+}
+
+/// The search had no height where the deck stands under it, so no card could be added on a phone (B962).
+#[test]
+fn a_deck_is_built_on_a_phone() {
+    for shape in [(Form::Phone { tall: true }, (720, 1280), 2.0), (Form::Phone { tall: false }, (1280, 640), 2.0)] {
+        let (mut t, door) = opened();
+        let mut b = come_in(&mut t, &door, shape);
+        b.click("guest:screen:1");
+        b.click("decks:new");
+        let find = b.hands.page.press_at("decks:find").expect("the search");
+        assert!(find[2] - find[0] > 400.0 && find[3] - find[1] >= 40.0, "{shape:?}: {find:?}");
+        assert!(b.says("Tap a card here") && !b.says("right-click"), "{:?}", b.said());
+        let name =
+            b.hands.app.builder.cards.by_id(neue_core::model::card::CardId(monsters(&b)[0])).unwrap().name.clone();
+        b.click("decks:find");
+        b.types(&name);
+        b.click("decks:take:0");
+        assert!(b.has("decks:card:0:0"), "{shape:?}");
+    }
+}
+
+/// Cards that did not come are said to be missing, and asked for again where one goes next (B963).
+#[test]
+fn cards_that_did_not_come_are_asked_for_again() {
+    let (mut t, door) = opened();
+    let mut b = Browser::open(&door, DESK.0, DESK.1, DESK.2, HashMap::new());
+    b.told(Answer::Me(204));
+    b.hands.app.with(|guest: &mut Guest, _| assert_eq!(guest.screen, Screen::Lobby));
+    drop(guest::asks(&mut b.hands.app));
+    b.told(Answer::Cards(None));
+    assert!(b.says("The cards did not come") && b.says("Your name here"), "{:?}", b.said());
+    b.types("Mira");
+    b.enters();
+    b.runs(&mut t);
+    assert!(b.client().member().is_some() && b.hands.app.builder.cards.size() == 0);
+    b.click("guest:screen:1");
+    b.runs(&mut t);
+    assert!(b.hands.app.builder.cards.size() > 0 && b.screen() == Screen::Decks, "{:?}", b.said());
+}
+
+/// A passcode on its way is said to be, and is not given twice (B965).
+#[test]
+fn a_passcode_on_its_way_is_given_once() {
+    let (mut t, door) = opened();
+    let mut b = Browser::open(&door, DESK.0, DESK.1, DESK.2, HashMap::new());
+    b.runs(&mut t);
+    b.types("made-up");
+    b.enters();
+    b.enters();
+    assert!(b.says("Coming in") && b.off("guest:enter"), "{:?}", b.said());
+    let given = guest::asks(&mut b.hands.app);
+    assert_eq!(given.iter().filter(|ask| matches!(ask, Asks::Enter(_))).count(), 1, "{given:?}");
+    b.told(Answer::Entered(0, String::new()));
+    assert!(b.says("kai's computer did not answer") && !b.off("guest:enter"), "{:?}", b.said());
 }
