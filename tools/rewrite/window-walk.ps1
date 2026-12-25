@@ -30,6 +30,25 @@ public static class Hands {
         IntPtr said; return SendMessageTimeout(window, 0, IntPtr.Zero, IntPtr.Zero, 0, 1000, out said) != IntPtr.Zero;
     }
     [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+    delegate bool Each(IntPtr window, IntPtr of);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr of);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr window);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint what, IntPtr w, IntPtr l);
+    // The window a person sees: the one with words in its bar. winit has one more for messages of its own, which Windows counts as
+    // visible, and `Process.MainWindowHandle` is whichever of the two is on top: keys and WM_CLOSE went to nobody.
+    public static IntPtr Shown(uint process) {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((window, of) => {
+            uint whose; GetWindowThreadProcessId(window, out whose);
+            if (whose == process && IsWindowVisible(window) && GetWindowTextLength(window) > 0) found = window;
+            return found == IntPtr.Zero;
+        }, IntPtr.Zero);
+        return found;
+    }
+    // As the cross in its bar closes it.
+    public static bool Close(IntPtr window) { return PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero); }
     [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint how);
     static void Send(Input one) {
         if (SendInput(1, new[] { one }, Marshal.SizeOf(typeof(Input))) != 1) throw new Exception("SendInput was refused");
@@ -78,7 +97,8 @@ function Wait-For([string] $what, [scriptblock] $asks, [double] $seconds = 15) {
 function Get-Window {
     $script:app.Refresh()
     if ($script:app.HasExited) { throw "the program ended by itself: $($script:app.ExitCode)" }
-    if ($script:app.MainWindowHandle -ne [IntPtr]::Zero) { $script:app.MainWindowHandle }
+    $window = [Hands]::Shown($script:app.Id)
+    if ($window -ne [IntPtr]::Zero) { $window }
 }
 
 function Get-Things {
@@ -264,7 +284,7 @@ function Stop-Program {
         # Said, and the walk goes on: closed as the cross in its bar closes it, which tells a key that never came from an app that stays.
         $script:failed += 'alt+f4'
         Write-Host 'FAIL  alt+f4: it did not close by it'
-        [void]$script:app.CloseMainWindow()
+        [void][Hands]::Close((Get-Window))
         if (-not $script:app.WaitForExit(20000)) { throw 'nor by the cross in its bar' }
         Write-Host 'ok    closed by the cross in its bar'
     }
@@ -284,7 +304,7 @@ $steps = [ordered]@{
         Watch-Window 'unread-escape' 5
         Save-Picture 'unread-escape'
         $asked = Get-Date
-        [void]$script:app.CloseMainWindow()
+        [void][Hands]::Close((Get-Window))
         Watch-Window 'unread-close' 10
         if (-not $script:app.WaitForExit(180000)) { throw 'it did not close when it was asked to' }
         Write-Host ("      closed {0:n1} s after it was asked to" -f ((Get-Date) - $asked).TotalSeconds)
@@ -392,7 +412,7 @@ foreach ($name in $steps.Keys) {
     }
     try { Save-Picture "after-$name" } catch { Write-Host "no picture: $_" }
 }
-if ($script:app -and -not $script:app.HasExited) { [void]$script:app.CloseMainWindow(); [void]$script:app.WaitForExit(20000) }
+if ($script:app -and -not $script:app.HasExited) { [void][Hands]::Close((Get-Window)); [void]$script:app.WaitForExit(20000) }
 Remove-Item -Recurse -Force $folders -ErrorAction SilentlyContinue
 Remove-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue
 if ($script:failed) { Write-Host "failed: $($script:failed -join ', ')"; exit 1 }
