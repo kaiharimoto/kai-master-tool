@@ -320,7 +320,8 @@ class ClosingTest {
             h.recoveryRoot = Files.createTempDirectory("closing").toFile()
             h.neue.update { it.copy(autoSave = auto) }
             open(h)
-            val part = File(Platform.dataDir, "duel/${Duels.CURRENT}.tmp").also { it.parentFile.mkdirs(); it.deleteRecursively() }
+            // Where the duel's half-written file goes (`File.writeWhole`).
+            val part = File(Platform.dataDir, "duel/.${Duels.CURRENT}.tmp").also { it.parentFile.mkdirs(); it.deleteRecursively() }
             // A pipe nobody reads: whoever opens it to write waits for ever.
             if (hangs) assertEquals(0, ProcessBuilder("mkfifo", part.path).start().waitFor()) else assertTrue(part.mkdirs())
             try {
@@ -335,16 +336,13 @@ class ClosingTest {
                 assertEquals(auto, h.deps.preferencesRepository.loadNeue().autoSave, how)
                 assertTrue("not kept in time: the duel" in LastClose.app.words(0, null), how)
             } finally {
-                if (hangs) {
-                    // Whoever waits at the pipe is let go, and puts it in the duel's place: gone from there too, or the next to read
-                    // that waits for ever in its turn.
-                    val current = File(part.parentFile, Duels.CURRENT)
-                    java.io.RandomAccessFile(part, "rw").use { withTimeout(10_000) { while (part.exists()) delay(20) } }
-                    withTimeout(10_000) { while (!current.exists()) delay(20) }
-                    assertTrue(current.delete())
-                }
+                // Whoever waits at the pipe is let go, and fails: what goes into a pipe is on no disk.
+                if (hangs) java.io.RandomAccessFile(part, "rw").use { delay(100) }
                 part.deleteRecursively()
             }
+            // A pipe in the duel's own place would keep whoever reads it next for ever.
+            val current = File(part.parentFile, Duels.CURRENT)
+            assertTrue(!current.exists() || current.isFile, "hangs $hangs, Auto save $auto")
         }
     }
 
