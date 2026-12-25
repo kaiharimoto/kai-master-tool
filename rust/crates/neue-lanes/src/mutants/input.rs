@@ -758,8 +758,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "desk-menu-bar",
         file: MENU,
-        from: "menu != self.last_menu &&",
-        to: "true &&",
+        from: "menu != self.last_menu",
+        to: "true",
         what: "one key pressed twice taken for one press",
     },
 ];
