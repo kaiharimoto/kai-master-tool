@@ -1079,3 +1079,28 @@ fn a_file_of_half_written_words_that_cannot_be_read_is_never_written_over() {
     hands::keep_unsent(&mut w.hands.app);
     assert_eq!(root.read("ai/run/unsent.json").expect("there"), b"[1, 2");
 }
+
+/// Before the card pool is there Ai was told that a good deck has forty rule problems (B1014).
+#[test]
+fn ai_is_told_that_a_deck_waits_for_its_cards_in_the_bar_s_own_words() {
+    use neue_core::search::card_index::CardIndex;
+    let (mut w, made) = open(DESK);
+    let pool = w.hands.app.builder.cards.cards().to_vec();
+    let told = |w: &mut Window, pool: Vec<_>, words: &str| {
+        w.hands.app.builder.renew_pool(CardIndex::build(pool));
+        w.settled();
+        hands::new_chat(&mut w.hands.app);
+        w.settled();
+        send(w, words);
+        format!("{:?}", made.0.borrow().begun.last().expect("begun").session.turns.last())
+    };
+    let waits = told(&mut w, Vec::new(), "Is it any good?");
+    assert!(waits.contains("not checked yet: No card pool yet"), "{waits}");
+    assert!(!waits.contains("rule problems") && !waits.contains("legal in"), "{waits}");
+    for tool in ["get_deck", "validate_deck"] {
+        let (_, said) = common::mapper::asked(&mut w, tool, "{}");
+        assert!(said.contains("No card pool yet") && !said.contains("Passcode") && !said.contains("legal"), "{said}");
+    }
+    let here = told(&mut w, pool, "And now?");
+    assert!(here.contains("legal in TCG"), "{here}");
+}

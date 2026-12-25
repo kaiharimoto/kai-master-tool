@@ -847,7 +847,12 @@ impl BuilderState {
     /// Why the deck cannot be judged yet, in words; none once it can (`unjudged`). With no pool every card of a good deck
     /// fails as one nobody knows, which says nothing of the deck. A card a pool that is there does not have is an issue.
     pub fn unjudged(&self) -> Option<&'static str> {
-        let waits = self.cards.size() == 0 && self.deck.total_cards() > 0;
+        self.unjudged_of(&self.deck)
+    }
+
+    /// The same of any `deck`.
+    pub fn unjudged_of(&self, deck: &Deck) -> Option<&'static str> {
+        let waits = self.cards.size() == 0 && deck.total_cards() > 0;
         waits.then_some(if self.fetching { "Fetching the card pool" } else { "No card pool yet" })
     }
 
