@@ -236,6 +236,8 @@ class KeptBeforeAnotherTest {
 
         fun keepNext() = synchronized(late) { next = true }
 
+        fun kept() = synchronized(late) { late.isNotEmpty() }
+
         fun letGo() = synchronized(late) {
             assertEquals(1, late.size, "one errand was kept back")
             Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext, late.removeAt(0))
@@ -283,6 +285,95 @@ class KeptBeforeAnotherTest {
         runBlocking { delay(300) }
         assertEquals(null to 0, h.builder.deckId to size(h))
         assertFalse(read.isCompleted, "nobody is told that it is there")
+    }
+
+    private fun onWindow(does: () -> Unit) = runBlocking { withContext(window) { does() } }
+
+    /** The errand kept back is let go, and what comes of it has come. */
+    private fun SlowOnce.ends() {
+        letGo()
+        runBlocking { delay(300) }
+    }
+
+    /** The question's answer saves the deck late, and the deck opened since stays. */
+    @Test
+    fun anAnswerThatEndsLatePutsNothingOverTheDeckOpenedSince() {
+        val library = SlowOnce()
+        val h = asked(library)
+        onWindow {
+            library.keepNext()
+            h.builder.answer(save = true)
+        }
+        until { library.kept() }
+        h.openDeck(b)
+        until { h.builder.deckId == b }
+        library.ends()
+        assertEquals(b to 1, h.builder.deckId to size(h))
+        assertEquals(4, runBlocking { h.deps.deckRepository.all() }.single { it.entry.name == "Never saved" }.entry.deck.main.size)
+    }
+
+    /** The deck was read, what was edited meanwhile is being saved, and a third is asked for: the third stands. */
+    @Test
+    fun aDeckReadBeforeAThirdWasAskedForIsNotPutOverIt() {
+        val library = SlowOnce()
+        val h = changed(auto = false, library)
+        runBlocking { assertTrue(h.builder.keepStanding()) }
+        onWindow {
+            library.keepNext()
+            h.builder.load(b)
+        }
+        until { library.kept() }
+        onWindow {
+            h.builder.setCards(cards(LANTERN, MARSH, REED, REED))
+            library.keepNext()
+        }
+        library.letGo()
+        until { library.kept() }
+        h.builder.newDeck()
+        until { h.builder.deckId == null }
+        library.ends()
+        assertEquals(null to 0, h.builder.deckId to size(h))
+        assertEquals(4, main(h, a))
+    }
+
+    /** B1143: asked back to the deck that still stands, the one being read does not come, from the web's step or from Decks. */
+    @Test
+    fun askedBackToTheOpenDeckTheOneOnItsWayDoesNotCome() {
+        val library = Library()
+        val h = changed(auto = true, library)
+        val read = whileRead(h, library, b) { h.openDeck(a) }
+        runBlocking { delay(300) }
+        assertEquals(a to 1, h.builder.deckId to size(h))
+        assertFalse(read.isCompleted)
+    }
+
+    /** B1143: with Auto save off a save that ended late went on to write the deck that had come since. */
+    @Test
+    fun aLateSaveWritesNoDeckButTheOneItWasAskedFor() {
+        val library = SlowOnce()
+        val h = changed(auto = false, library)
+        onWindow {
+            library.keepNext()
+            h.builder.newDeck()
+            h.builder.adoptDeck(cards(REED, REED), "Imported")
+        }
+        until { h.builder.deckName == "Imported" }
+        library.ends()
+        assertEquals(setOf("First", "Second"), runBlocking { h.deps.deckRepository.all() }.map { it.entry.name }.toSet())
+        assertEquals(Triple(null, 2, true), Triple(h.builder.deckId, size(h), h.builder.dirty))
+
+        val other = SlowOnce()
+        val edited = changed(auto = false, other)
+        onWindow {
+            other.keepNext()
+            edited.builder.newDeck()
+            edited.builder.load(b)
+        }
+        until { edited.builder.deckId == b && size(edited) == 1 }
+        edited.builder.setCards(cards(REED, REED, REED))
+        other.ends()
+        assertEquals(1, main(edited, b), "the edit is the person's to save")
+        assertEquals(Triple(b, 3, true), Triple(edited.builder.deckId, size(edited), edited.builder.dirty))
     }
 
     /** [a] saved as it stands, and [id] asked of a library that is busy; what [meanwhile] does is done before it answers. What is given ends once [id] stands here whole. */
@@ -342,7 +433,7 @@ class KeptBeforeAnotherTest {
     }
 
     /** A deck never saved, with the question about it up: "Discard it" would let it go. */
-    private fun asked(library: Library = Library()): NeueHolders {
+    private fun asked(library: CoroutineDispatcher = Library()): NeueHolders {
         val h = changed(auto = false, library)
         h.builder.newDeck()
         until { h.builder.deckId == null }
@@ -533,6 +624,28 @@ class KeptBeforeAnotherTest {
         const val REED = 900000003
         const val CODE = "#main\n900000003\n900000003\n900000003\n#extra\n!side\n"
         const val BACK = "Put it back on the builder"
+    }
+
+    /** B1143, from Decks: the row of the open deck pressed while another is being read. */
+    @Test
+    fun theOpenDeckPressedOnDecksKeepsAnotherFromComing() = inWindow {
+        val library = Library()
+        val h = changed(auto = false, library)
+        assertTrue(runBlocking { h.builder.keepStanding() })
+        h.neue.go(Page.DECKS)
+        setContent {
+            NuTheme(NuLook.LIGHT) { DecksPage(h.deps, h.builder, h.neue, 0, h.ai) }
+        }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("First").fetchSemanticsNodes().isNotEmpty() }
+        waitForIdle()
+        library.hold()
+        h.builder.load(b)
+        waitUntil(timeoutMillis = 10_000) { library.asked() }
+        onAllNodesWithText("First").onFirst().performClick()
+        waitUntil(timeoutMillis = 10_000) { h.neue.page == Page.BUILDER }
+        library.release()
+        runBlocking { delay(300) }
+        assertEquals(a, h.builder.deckId)
     }
 
     /** B185: the deck already on the builder is not read again over its changes; its row only goes back to it. */
