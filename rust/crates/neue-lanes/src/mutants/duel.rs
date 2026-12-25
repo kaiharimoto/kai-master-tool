@@ -45,6 +45,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-rules",
         file: RULES,
+        from: "if empty && next.resolved.iter().any(|u| in_hand(s, *u)) {",
+        to: "if false {",
+        what: "a card back in the hand still among its chain's",
+    },
+    Mutant {
+        lane: "duel-rules",
+        file: RULES,
         from: "next.arrows.iter().filter(|ar| !ar.from.is_some_and(",
         to: "s.arrows.iter().filter(|ar| !ar.from.is_some_and(",
         what: "an arrow at a card back in the hand kept as its chain is cleared",
