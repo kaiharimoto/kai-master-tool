@@ -290,3 +290,17 @@ No emulator has run it yet.
 **The long day held whole.** Run 51814223203, ten rounds in 36 minutes on the lead's 330065ae5: nothing red. Put away and brought back 14 times, ended by
 Android twice, every turn made, Android's picture never seen to turn from white (the day says so only where it does; its pictures are white), 169 MB at rest once warm and 170 MB after, no frame drawn at rest, 5 wakes in a minute
 out of sight and nothing holding the phone awake. The three things that were red in 51793233106 were the script's, and are gone.
+
+**What Android keeps of the Kotlin app when the Rust one goes over it** (the lead's five questions, 25 December; numbers and the lines in `R8.md` to come).
+
+| | Read in the code | On the emulator |
+| --- | --- | --- |
+| The icon | The door `com.kaiharimoto.mastertool.MainActivity` was there already | `switch-android.sh`, passed |
+| The companion's shortcut | *Mended.* It asked by Kotlin's own word, which the app did not know, and the builder opened. New ones name the launcher's door, so a Kotlin app put back over this one opens them too | `switch-android-keeps.sh`, not run |
+| "Always" for a `.ydk` | *Mended.* The old door opened no file, so the choice had nothing to stand on. It opens now all that Kotlin's does, and there is one door | the same |
+| Camera, microphone, notifications, the folder lent to sync | Nothing to mend: the same id and rights. "Asked once" for notifications is in Kotlin's own file. *Mended:* Ai's work had a channel of another name, so one turned off came back on | the same, the channel by a test alone |
+| The recent apps, and an update under the open app | Nothing read that needs mending | the same |
+| Kotlin's 1.5.13 put back | Android refuses it | the same, with the words a person reads |
+
+*Not tried:* an update while Ai answers, or with a duel on the screen. Red on the lead's own 67f6facd0 and mended here: `how_an_export_ended_is_the_hosts_to_say`, two
+lines of which held words `asks.rs` no longer has.
