@@ -311,6 +311,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-items",
         file: PREFS,
+        from: "    let all = without(&all, cleared);\n",
+        to: "    let _ = cleared;\n",
+        what: "Material turned off on one device, and brought back by the other",
+    },
+    Mutant {
+        lane: "sync-items",
+        file: PREFS,
+        from: "incoming.get(k).is_none() && incoming.get(beside).is_some())",
+        to: "incoming.get(k).is_none() && !beside.is_empty())",
+        what: "a setting taken for cleared where an older app never knew it",
+    },
+    Mutant {
+        lane: "sync-items",
+        file: PREFS,
         from: "entries.sort_by(|a, b| kotlin::compare(a.0, b.0));",
         to: "",
         what: "settings written in another order, so that every device sees an edit",

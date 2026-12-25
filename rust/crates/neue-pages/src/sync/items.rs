@@ -16,7 +16,7 @@ use neue_core::json::{self, Element, Object};
 use neue_core::sync::hash_order::HashOrdered;
 use neue_core::sync::sha256;
 use neue_core::sync::sync::{self, Ancestors, ConflictRule, LocalItem, SyncError, SyncLocal, SyncStore, Version};
-use neue_core::sync::{json_merge, sync_engine, synced_deck};
+use neue_core::sync::{json_merge, sync_engine, synced_deck, synced_prefs};
 use neue_profile::DataRoot;
 use neue_profile::names::Names;
 
@@ -218,7 +218,8 @@ impl<'a> Items<'a> {
         let made = kept.made(item).as_deref().and_then(read);
         let (Some(made), Some(mine), Some(theirs)) = (made, read(mine), read(&came)) else { return Ok(None) };
         let sent = theirs.clone();
-        let theirs = window::made_alone(path, &came)?.map_or(theirs, |whole| filled(&whole, &mine, sent.clone()));
+        let theirs =
+            window::made_alone(path, &came)?.map_or(theirs, |whole| known_of(path, &whole, &mine, sent.clone()));
         let both = json_merge::three_way(Some(&made), &mine, &theirs, mine_newer, DEEP);
         if both == sent {
             return Ok(Some(came));
@@ -440,8 +441,9 @@ impl<'a> Items<'a> {
 }
 
 /// `came` with the fields its sender does not know as the first of `from` that has them has each: a field this app writes for the
-/// document, whatever it holds, and that is not in it. None where there is no such field, or none has it. In settings and a web an
-/// empty field is not written, so there one that may be empty cannot be told from one emptied: a new field has a value always.
+/// document, whatever it holds, and that is not in it. None where there is no such field, or none has it. An empty
+/// field of the settings or a web is not written: the settings' three are told from one cleared by what is beside them
+/// (`synced_prefs::MAY_BE_EMPTY`), and a new field of either has a value always.
 fn completed(path: &str, came: &[u8], from: Ancestors<'_>) -> Result<Option<Vec<u8>>, SyncError> {
     let read = |bytes: &[u8]| {
         let read = json::parse_strict(&neue_core::kotlin::decode_to_string(bytes));
@@ -453,7 +455,7 @@ fn completed(path: &str, came: &[u8], from: Ancestors<'_>) -> Result<Option<Vec<
         && let Some(was) = from()?
     {
         if let Some(was) = read(&was) {
-            next = filled(&whole, &was, next);
+            next = known_of(path, &whole, &was, next);
         }
     }
     if next == sent {
@@ -461,6 +463,13 @@ fn completed(path: &str, came: &[u8], from: Ancestors<'_>) -> Result<Option<Vec<
     }
     let text = json::write(&Element::Object(next)).map_err(|why| SyncError::Fault(why.to_string()))?;
     Ok(Some(text.into_bytes()))
+}
+
+/// `sent` with what its sender does not know as `ours` has it. A setting that may be empty is looked at first, while it can still be
+/// told from one cleared.
+fn known_of(path: &str, whole: &Object, ours: &Object, sent: Object) -> Object {
+    let sent = if path == SETTINGS { synced_prefs::with_unknown(sent, ours) } else { sent };
+    filled(whole, ours, sent)
 }
 
 /// `sent`, and in it from `ours` each field that is in `whole`, what this app writes of `sent` alone, and not in `sent`. One taken

@@ -39,7 +39,9 @@ pub(super) fn known(path: &str, text: &str) -> String {
     let mut o = read(text);
     match path {
         SETTINGS => {
-            o = less(&o, "genesysCap");
+            for key in ["genesysCap", "look", "logo", "material"] {
+                o = less(&o, key);
+            }
             let duel = less(o.get("duel").and_then(Element::as_object).expect("duel"), "speak");
             o.put("duel", Element::Object(duel));
         }

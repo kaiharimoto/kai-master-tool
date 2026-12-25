@@ -72,9 +72,12 @@ and a new one are the same. No earlier build opens the file again, so it is rare
 Beside what [the first page](../CLAUDE.md#stored-data-outlives-every-version) says of a field renamed, a file that does not read and a bare list:
 
 - **A field an older device drops.** It reads and saves the whole document. What must survive that goes in a file of its own.
-- **A field that may be empty, in the settings or a web.** An empty one is not written there, so beside an app that does not know it, one
-  somebody filled is lost. Give a new field a value that means "none" (`""`, `0`, a list of nothing) and write it always: no `Option`, no
-  `never`. `neue-core/tests/fields_left_out.rs` refuses the two that would bring back what somebody cleared.
+- **A new key inside a deck's `siding`.** An older app writes the whole of `siding` anew at any edit of a plan, and the key is gone on every
+  device. No test holds this. Give what is new a key of its own in the deck's payload, beside `siding`: every version hands that on untouched.
+- **A new setting that may be empty.** An empty one is not written, so it looks like one an older app never knew. Give it a value that means
+  nothing chosen (`""`, `0`, `"none"`); `neue-core/tests/older_apps.rs` fails otherwise, and `fields_left_out.rs` where one is
+  left out at its default (no `never`). The three there are (`MAY_BE_EMPTY` in
+  `synced_prefs.rs`) are told apart by a neighbour that came with them.
 - **A key in a synced place.** Keys go in `secrets/`, by `neue-store/src/secrets.rs`, which nothing else reads.
 
 Its tests: `neue-core --test sync`; `neue-store --test old_shapes --test homes --test kotlin_backups --test secrets`;

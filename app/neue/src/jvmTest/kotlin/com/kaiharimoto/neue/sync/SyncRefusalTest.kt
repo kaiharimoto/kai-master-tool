@@ -477,6 +477,26 @@ class SyncRefusalTest {
         assertEquals("theirs", here.h.prep.doc.active)
     }
 
+    /** B1088: turned off on the other device it is off here, and the next change made here does not bring it back there. */
+    @Test
+    fun aSettingClearedThereIsClearedHere() = runBlocking {
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        here.h.neue.update { it.copy(look = "material", defaultDeckId = "fox") }
+        here.sync()
+        newer.sync()
+        newer.put(SyncedPrefs.PATH, SyncedPrefs.extract(NeuePreferences()).decodeToString())
+        newer.sync()
+        here.sync()
+        assertEquals(listOf(null, null), here.h.neue.prefs.let { listOf(it.look, it.defaultDeckId) })
+        here.h.neue.update { it.copy(theme = NeueTheme.INK) }
+        here.sync()
+        newer.sync()
+        val there = SyncedPrefs.apply(NeuePreferences(), newer.text(SyncedPrefs.PATH)!!.encodeToByteArray())
+        assertEquals(listOf(NeueTheme.INK, null, null), listOf(there.theme, there.look, there.defaultDeckId))
+    }
+
     @Test
     fun theOpenDecksUnsavedEditsHoldTheOtherVersionUntilTheyAreSaved() = runBlocking {
         val store = Store()

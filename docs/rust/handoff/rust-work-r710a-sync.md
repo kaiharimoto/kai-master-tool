@@ -288,3 +288,6 @@ Release builds, 200 decks and 5,796 files (118 MB, made up), nothing changed, a 
 - The older app names what it had before ahead of what it joined to it, though that was made of it. Where an agreed version or a
   device's list tells the true order, that is taken (`ordered`), and what was read so is sent for those who cannot tell (`misread`, `say`).
 - `shaken_beside_an_older_app_nothing_goes_back`; for long, by hand: 700 plays with the desk alone setting it, 300 with both, none lost.
+
+Joined with r62-book's `7f3f2128c` (B1088): what may be empty is filled before its neighbour is (`known_of`), from each ancestor in turn as from
+this device. `stripped` with `PLAYS=300` and the long play above pass on the two together.
