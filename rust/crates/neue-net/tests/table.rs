@@ -8,6 +8,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use neue_net::table::{self, MAX, Open, Says, Socket};
+use socket2::SockRef;
 
 const SOON: Duration = Duration::from_secs(20);
 
@@ -170,5 +171,78 @@ fn a_table_that_is_not_there_is_not_found() {
 fn this_devices_address_is_one_somebody_else_could_write_to() {
     if let Some(at) = table::lan_address() {
         assert!(!at.is_loopback() && !at.is_unspecified(), "{at}");
+    }
+}
+
+#[test]
+fn both_ends_ask_the_system_whether_the_other_is_there() {
+    let (table, guests) = open();
+    let guest = table::dial(&table.0, table.1).expect("found");
+    let (host, _) = guests.recv_timeout(SOON).expect("a guest");
+    for end in [&host, &guest] {
+        let end = SockRef::from(end.downcast_ref::<TcpStream>().expect("the system's own"));
+        assert!(end.keepalive().expect("told"));
+        assert_eq!(end.tcp_keepalive_retries().expect("told"), 3);
+        // Windows does not say the other two.
+        #[cfg(unix)]
+        {
+            assert_eq!(end.tcp_keepalive_time().expect("told"), Duration::from_secs(10));
+            assert_eq!(end.tcp_keepalive_interval().expect("told"), Duration::from_secs(5));
+        }
+        #[cfg(target_os = "linux")]
+        assert_eq!(end.tcp_user_timeout().expect("told"), Some(Duration::from_secs(25)), "and an answer no longer");
+    }
+}
+
+/// A lid shut: from one moment on every packet of the link is dropped, and neither end hears of it. Run in a network of its
+/// own, which takes `unshare`, `python3` and `nft`:
+/// `unshare -rn cargo test -p neue-net --test table -- --ignored a_line_gone --exact --nocapture`.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "about two minutes, in a network namespace of its own"]
+fn a_line_gone_without_a_goodbye_is_told_of_within_half_a_minute() {
+    use std::process::Command;
+    use std::thread::sleep;
+
+    let run = |program: &str, args: &[&str]| {
+        let done = Command::new(program).args(args).status().expect("a program this test needs");
+        assert!(done.success(), "{program} {args:?}");
+    };
+    let nft = |rule: &str| run("nft", &[rule]);
+    let links = std::fs::read_to_string("/proc/net/dev").expect("the network").lines().skip(2).count();
+    assert_eq!(links, 1, "only in a network of its own, where nothing but this test loses its packets");
+    let up = "import socket, fcntl, struct\n\
+              fcntl.ioctl(socket.socket(), 0x8914, struct.pack('16sh14x', b'lo', 1))";
+    run("python3", &["-c", up]);
+    nft("add table inet lid");
+    nft("add chain inet lid shut { type filter hook input priority 0; }");
+
+    // Nothing said since; a move of the host's on its way as the lid shuts; and a move said long after.
+    for said_after in [None, Some(Duration::ZERO), Some(Duration::from_secs(8))] {
+        let ((host, host_hears), (guest, guest_hears), table) = two();
+        say(&guest, "here");
+        assert_eq!(next(&host_hears).as_deref(), Ok("here"));
+        // Quiet and well for longer than it takes to call a line dead: nobody is told anything.
+        let quiet = Duration::from_secs(if said_after.is_none() { 40 } else { 1 });
+        sleep(quiet);
+        assert!(host_hears.try_recv().is_err() && guest_hears.try_recv().is_err(), "a quiet line is no dead one");
+        say(&host, "still");
+        assert_eq!(next(&guest_hears).as_deref(), Ok("still"));
+
+        let shut = Instant::now();
+        nft(&format!("add rule inet lid shut tcp dport {} drop", table.1));
+        nft(&format!("add rule inet lid shut tcp sport {} drop", table.1));
+        if let Some(after) = said_after {
+            sleep(after);
+            say(&host, "a move");
+        }
+        let half = Duration::from_secs(30);
+        let host_end = host_hears.recv_timeout(half);
+        let told = shut.elapsed();
+        assert!(matches!(host_end, Ok(Err(_))), "the host is told: {host_end:?} after {told:?}");
+        let guest_end = guest_hears.recv_timeout(half.saturating_sub(shut.elapsed()));
+        assert!(matches!(guest_end, Ok(Err(_))), "and the guest: {guest_end:?}");
+        println!("said after {said_after:?}: the host was told after {told:?}, {host_end:?}");
+        nft("flush chain inet lid shut");
     }
 }

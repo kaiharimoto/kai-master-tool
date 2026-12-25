@@ -127,8 +127,14 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 
   `DuelHost.settle` is the new host's alone, whatever the guest: a card Set or activated from the guest's own Deck goes where such a
   card goes. With no room there it is done as it was asked, which says nothing of the card.
-- **Open: nobody is told that the other's line is dead while it says nothing.** A lid shut or a network gone without a goodbye leaves
-  the host reading *Online* for as long as the system keeps the connection. The guest gets back in by its token over the old link.
-  It would take a message of its own (a sign of life every few seconds), which an older app would skip.
+- **A line that goes without a goodbye is ended by the system** (B212, `neue-net/src/alive.rs`, Rust alone). Both ends of a table's
+  socket, and the Lounge's door, are asked after once they are quiet for 10 seconds, every 5, three times. The other system answers, not
+  its app, so an app of any version does. On Linux and Android a word that waits for its answer is held to the same 25 seconds
+  (`TCP_USER_TIMEOUT`), since the system asks nothing while it sends again; without it a move made as the lid shuts holds the link
+  for a quarter of an hour. Windows is said to give up by itself in that case, and macOS takes minutes; neither was tried here.
+  The price: a network gone for longer than 25 seconds now ends the link, and the guest joins again with the same code.
+  Behind the tunnel the door's socket is `cloudflared`'s, on this computer, and says nothing of a friend's line.
+  `unshare -rn cargo test -p neue-net --test table -- --ignored a_line_gone --nocapture` drops every packet of a link and times it.
+- **Open:**
   A take-back followed by another move can bring the cursor back to the number it was, and then a move on its way is not seen to be
   late. It needs the consent of both and a move in between: left.
