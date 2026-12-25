@@ -1056,6 +1056,35 @@ fn the_mistakes_a_review_found_are_drilled_too() {
     window.is_set(&[("T", "3:00"), ("tm", "Siding plans")]);
 }
 
+/// B984: the event was moved to the web's copy of a deck, called the same, and nothing said so.
+#[test]
+fn a_field_that_brings_its_own_deck_says_so_and_gives_the_other_back() {
+    let mut window = on(Tab::Plan);
+    let web = window.web().id;
+    let starred = event(&window).deck_id;
+    window.keep("own", "Lantern Parade", &[0, 1], None);
+    let as_if = |window: &mut Window, deck: Option<&str>| {
+        let mut doc = doc(window);
+        (doc.events[0].web_id, doc.events[0].deck_id) = (None, deck.map(str::to_string));
+        window.prepare(doc);
+        window.hands.app.notes = Notes::default();
+        window.settled();
+        window.click("prep:field");
+        window.click(&format!("menu:prepfield:{web}"));
+        window.settled();
+    };
+    as_if(&mut window, Some("own"));
+    assert_eq!(event(&window).deck_id, starred);
+    assert_eq!(note(&window), "The event now goes by Lantern Parade in Winter Regional, a deck of its own");
+    window.click("shell:note");
+    assert_eq!((event(&window).deck_id.as_deref(), event(&window).web_id.as_deref()), (Some("own"), Some(&*web)));
+    // The deck it had already, or none before it, is nothing to say.
+    for deck in [starred.as_deref(), None] {
+        as_if(&mut window, deck);
+        assert_eq!((event(&window).deck_id.as_deref(), note(&window)), (starred.as_deref(), String::new()));
+    }
+}
+
 /// A shorter tab forgets how far down a longer one stood (`ScrollState`): each game logged slid the page up a line, and the
 /// next press on *Won* fell beside it.
 #[test]
