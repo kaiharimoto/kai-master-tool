@@ -125,3 +125,29 @@ fn a_card_s_group_under_a_hand_is_as_tall_as_its_letters() {
         assert!(groups.iter().all(|(_, tall)| *tall >= 13.9 * letters), "letters {letters}: {groups:?}");
     }
 }
+
+/// What a networked table asks can be answered on a phone, and the table left (B960).
+#[test]
+fn whoever_plays_on_a_phone_can_answer_and_leave() {
+    let shots: [(&str, &[&str]); 2] = [
+        ("guest-phone", &["duel:net:respond", "duel:net:pass", "duel:net:leave"]),
+        ("asked-phone", &["duel:net:refuse", "duel:net:allow", "duel:net:leave"]),
+    ];
+    for (shot, names) in shots {
+        let mut scene = scene("duel", shot);
+        for letters in [1.0, 1.3] {
+            for wide in [320, 360, 412] {
+                let window = &mut scene.framed;
+                (window.size, window.density, window.app.font_scale) = ((wide, 780), 1.0, letters);
+                settle(window);
+                let placed = window.lay_out();
+                for name in names {
+                    let at = placed.press_at(name).unwrap_or_else(|| panic!("{shot}: no {name}"));
+                    let said = format!("{shot} at {wide} dp, letters {letters}: {name} is {at:?}");
+                    // As wide as a finger's own, and in the window.
+                    assert!(at[2] - at[0] >= 32.0 && at[2] <= wide as f32 && at[3] - at[1] >= 32.0, "{said}");
+                }
+            }
+        }
+    }
+}
