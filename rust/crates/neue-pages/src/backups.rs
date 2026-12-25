@@ -524,8 +524,9 @@ fn why_not(why: &Stops) -> String {
         Stops::Io(why) => format!("{why}."),
         // Its own words are of the first start's copy, and this start has opened as ever.
         Stops::NoRoom(bytes) => format!(
-            "it needs {} MB of free space on the disk your data is on. Make room, then ask for it again in Settings \u{203a} Backups.",
-            bytes.div_ceil(1_000_000)
+            "it needs {} MB of free space {}. Make room, then ask for it again in Settings \u{203a} Backups.",
+            bytes.div_ceil(1_000_000),
+            neue_store::ROOM_ON
         ),
         why => why.to_string(),
     }

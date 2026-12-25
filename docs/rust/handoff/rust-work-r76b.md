@@ -685,3 +685,11 @@ opened again. B619 (two of Kotlin's tests with random inputs), B703 and B704 (bo
 The row of the deck's name, for the table under *Small*:
 
 | B1093 | In the Rust app a deck that belongs to a web lost its name in the builder's bar: it was 6 pixels wide in every window up to 1,480. The bar did not count the room the web's switcher takes, so it folded nothing into *More*. Seen in the window. | `neue-pages/src/pages/builder.rs` (`bar`); Kotlin's `builder/BuilderPage.kt` (`BuilderBar`) is right | Rust only. Mended: the switcher's 208 dp are taken off first, with a test at every width from 1,240 to 1,920 |
+
+## A full disk, met before the first start's copy
+
+Found by r67b-apps, reading: the library is asked after (`start::opens`) before anything of a first start, and on a disk so full that SQLite
+cannot make its log's index that answered "disk I/O error" and stopped the app. The copy's own sentence, with the size, was never reached. `opens`
+leaves it to that now, and a later start with no copy to make says that there is too little free space. The desk and Android say why a library did
+not open in the same words (`start::not_opened`), and a phone is told to make room "on this device", having no disk to name. Not run on Android:
+r67b-apps' `switch-android-keeps.sh` fills a phone and looks for the sentence.

@@ -168,8 +168,9 @@ impl std::fmt::Display for Stops {
             Self::NoRoom(bytes) => write!(
                 f,
                 "Neue needs {} MB of free space to keep a copy of your decks before it updates them. Nothing was changed. Make room \
-                 on the disk your data is on, then open Neue again.",
-                bytes.div_ceil(1_000_000)
+                 {}, then open Neue again.",
+                bytes.div_ceil(1_000_000),
+                crate::ROOM_ON
             ),
             Self::Io(why) => write!(f, "Your data could not be opened, so nothing was changed: {why}"),
             Self::Asked => {
@@ -973,9 +974,7 @@ fn unread(error: &rusqlite::Error) -> Stops {
     // Where a page ends too early, the file does.
     let short = is(rusqlite::ffi::SQLITE_IOERR_SHORT_READ);
     match error.sqlite_error_code() {
-        Some(ErrorCode::DiskFull) => Stops::NoRoom(0),
-        // The log's index could not be made as long as it has to be.
-        _ if is(rusqlite::ffi::SQLITE_IOERR_SHMSIZE) => Stops::NoRoom(0),
+        _ if crate::no_room(error) => Stops::NoRoom(0),
         Some(
             ErrorCode::SystemIoFailure
             | ErrorCode::CannotOpen
