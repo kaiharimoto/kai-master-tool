@@ -90,12 +90,21 @@ object DuelHost {
     const val TAKE_IT_OUT = "Take that card out of your Deck first"
 
     /**
+     * Why a message that names a card in an open Deck does nothing else inside that Deck: the two together would tell where the
+     * card lay.
+     */
+    const val ONE_AT_A_TIME = "Take that card out of your Deck first, and do the rest after it"
+
+    /** Whether a Deck tells nothing now, and answers nothing. */
+    private fun silent(s: DuelState): Boolean = s.beforeTurnOne || DuelResults.ending(s) != null
+
+    /**
      * What is in [seat]'s own Deck, for them alone while it lies open on their screen ([Wire.Look]): its cards by name, and of
      * one name by passcode, so nothing of its order is in it. Empty before anybody has chosen who goes first, when what is
      * missing would tell their hand, and once the duel is over.
      */
     fun deck(s: DuelState, seat: Int, catalog: DuelCatalog): List<Int> {
-        if (s.beforeTurnOne || DuelResults.ending(s) != null) return emptyList()
+        if (silent(s)) return emptyList()
         val cards = s.seats.getOrNull(seat)?.deck.orEmpty().map(s.cards::getValue)
         return cards.map { catalog.nameOf(it) to it.code }.sortedWith(compareBy({ it.first }, { it.second })).map { it.second }
     }
@@ -122,12 +131,14 @@ object DuelHost {
         }
         var problem: String? = null
         val named = LinkedHashMap<Int, Int>()
+        val names = deck != null && actions.any { it is DuelAction.Move && DuelMirror.nameOf(it.uid) != null }
+        fun inOwn(uid: Int): Boolean = names && s.seats.getOrNull(seat)?.deck?.contains(uid) == true
         /** The copy a [DuelMirror.nameRef] stands for, taken out of the Deck by the first Move of it. */
         fun take(ref: Int) {
             val (of, i) = DuelMirror.nameOf(ref) ?: return
             if (deck == null || problem != null || ref in named) return
-            // Before the roll is decided a Deck answers nothing, as it tells nothing: what is missing would be the hand.
-            val code = deck.getOrNull(i)?.takeIf { of == seat && !s.beforeTurnOne }
+            // A Deck that tells nothing answers nothing: before the roll is decided, what is missing would be the hand.
+            val code = deck.getOrNull(i)?.takeIf { of == seat && !silent(s) }
             val held = s.seats.getOrNull(seat)?.deck.orEmpty().filter { it !in named.values && s.cards.getValue(it).code == code }
             val copy = held.minWithOrNull(compareBy({ !s.seen[it].isNullOrEmpty() }, { it }))
             if (copy == null) problem = NOT_THERE else named[ref] = copy
@@ -135,6 +146,7 @@ object DuelHost {
         fun uid(ref: Int): Int {
             if (problem != null) return ref
             if (deck != null && DuelMirror.nameOf(ref) != null) return named[ref] ?: ref.also { problem = TAKE_IT_OUT }
+            if ((names && DuelMirror.deckOf(ref)?.first == seat) || inOwn(ref)) { problem = ONE_AT_A_TIME; return ref }
             DuelMirror.deckOf(ref)?.let { (deckSeat, i) ->
                 return s.seats.getOrNull(deckSeat)?.deck?.getOrNull(i) ?: ref.also { problem = NOT_THERE }
             }
@@ -143,9 +155,17 @@ object DuelHost {
                 if (!DuelSight.sees(s, ref, seat)) { problem = "That card is not one you can see"; return ref }
                 return ref
             }
-            return byVeil[ref] ?: ref.also { problem = "That card has moved out of reach" }
+            val held = byVeil[ref] ?: return ref.also { problem = "That card has moved out of reach" }
+            if (inOwn(held)) problem = ONE_AT_A_TIME
+            return held
         }
-        fun place(p: Place): Place = if (p is Place.Under) p.copy(host = uid(p.host)) else p
+        fun place(p: Place): Place {
+            if (p is Place.Under) return p.copy(host = uid(p.host))
+            // On its top or at its bottom a card stays there whatever is taken from between.
+            val inside = p is Place.Pile && p.seat == seat && p.kind == PileKind.DECK && p.at != null && p.at != 0 && p.at != -1
+            if (names && inside && problem == null) problem = ONE_AT_A_TIME
+            return p
+        }
         // A list of cards names each card once at most: one longer than the table's cards only repeats itself into the log.
         fun refs(list: List<Int>): List<Int> {
             if (list.size > s.cards.size) {
