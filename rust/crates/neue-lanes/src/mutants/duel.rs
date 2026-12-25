@@ -828,4 +828,11 @@ pub const MUTANTS: &[Mutant] = &[
         to: "} else if matches!(kind,",
         what: "a face-down card counted only when it is a monster",
     },
+    Mutant {
+        lane: "duel-rules",
+        file: OPENING,
+        from: "dice: (0..2)",
+        to: "dice: (0..start.dice.len())",
+        what: "a seat an opening has no place for throwing for ever",
+    },
 ];

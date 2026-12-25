@@ -698,6 +698,10 @@ impl TrainLoop<'_> {
         let Some(made) = ladder.by_version(st.candidate) else {
             return self.failed(&st, format!("Network {} is not on the ladder: export it again.", st.candidate));
         };
+        // The app closed between the verdict and the end of its round: the verdict stands, and is never given again.
+        if let Some(record) = ladder.gates.iter().rfind(|g| g.candidate == made.version) {
+            return self.over(&st, record.clone());
+        }
         let run = self.run();
         if made.vocab_hash != run.vocab.hash() || made.heads != run.heads {
             // It reads another deck's cards, so it is never judged on this one's hands.
@@ -776,9 +780,14 @@ impl TrainLoop<'_> {
         };
         let next = ladder.judged(&measured, record.clone(), &verdict);
         self.store.write(LADDER, &next.encode().unwrap_or_default());
+        self.over(st, record)
+    }
+
+    /// The round over with this verdict, which the ladder holds.
+    fn over(&self, st: &TrainState, record: GateRecord) -> Outcome {
         let how =
-            if verdict.promote { "passed the gate and is in use." } else { "did not pass the gate: it stays a file." };
-        let words = format!("Network {} {how} {}", made.version, verdict.why);
+            if record.promote { "passed the gate and is in use." } else { "did not pass the gate: it stays a file." };
+        let words = format!("Network {} {how} {}", record.candidate, record.why);
         let end = TrainState { phase: IDLE.to_string(), said: words.clone(), ..st.clone() };
         self.save(&mut end.noted(LOOP, &words, (self.now)()));
         // Only the newest round's checkpoint is kept: a judged round is never gone on with.

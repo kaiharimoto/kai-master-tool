@@ -494,6 +494,9 @@ impl MatchTable {
     fn moves(&self, seat: i32, input: &Object) -> Result<(String, bool), Thrown> {
         let g = &self.game;
         let s = &g.state;
+        if duel_results::ending(s).is_some() {
+            return Ok(("No moves now: the duel is over.".to_string(), false));
+        }
         let asked = tool_spec::string(input, "card").map(kotlin::trim).filter(|q| !q.is_empty());
         let only = match asked {
             None => None,

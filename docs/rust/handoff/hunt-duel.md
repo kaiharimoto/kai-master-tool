@@ -174,6 +174,9 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   duel, and no move offered that no answer could make, but for one that nobody sees: before the opening roll's winner has chosen, the
   engine lists the turn's phases, and the table refuses them.
 - `room.rs` and `RoomEvening` play each again at the Lounge's room table: moves taken back and made again, a player or a watcher
-  joining again in the middle, four screens each sent only what is theirs. Nothing was found there.
+  joining again in the middle, four screens each sent only what is theirs. In the same thousand, some 31,000 moves were taken back and
+  49,000 screens sent everything again, and nothing was found. Two faults planted in it (a card named that its seat cannot see, a move
+  not really taken back) were caught.
+- `NEUE_EVENING` in Kotlin runs through Gradle's test task, so nothing else of Gradle's runs beside it.
 - Found: B230 to B233, all in how a seat the app plays is cued or plays. When they are mended the fixture is written again, and its
   "did not resolve" lines are the ones that should go.

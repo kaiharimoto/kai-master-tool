@@ -1025,4 +1025,11 @@ pub const MUTANTS: &[Mutant] = &[
         to: "self.battle()",
         what: "a monster banished by battle",
     },
+    Mutant {
+        lane: "match-table",
+        file: TABLE,
+        from: r#"Ok(("No moves now: the duel is over.".to_string(), false))"#,
+        to: "Ok((String::new(), false))",
+        what: "a duel that is over saying nothing of it",
+    },
 ];

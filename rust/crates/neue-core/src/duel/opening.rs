@@ -108,12 +108,12 @@ pub(crate) fn roll(s: &DuelState, a: &action::OpeningRoll) -> Result<Outcome, su
     }
     let seat = usize::try_from(a.seat).expect("0 or 1");
     let next = Opening {
-        dice: start.dice.iter().enumerate().map(|(i, d)| if i == seat { values.clone() } else { d.clone() }).collect(),
-        throws: start
-            .throws
-            .iter()
-            .enumerate()
-            .map(|(i, t)| if i == seat { a.toss.clone() } else { t.clone() })
+        // A place for each seat, whatever a file held: a seat with none would throw for ever.
+        dice: (0..2)
+            .map(|i| if i == seat { values.clone() } else { start.dice.get(i).cloned().unwrap_or_default() })
+            .collect(),
+        throws: (0..2)
+            .map(|i| if i == seat { a.toss.clone() } else { start.throws.get(i).cloned().flatten() })
             .collect(),
         ..start
     };
