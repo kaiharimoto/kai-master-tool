@@ -309,7 +309,8 @@ const REFUSED: &str =
 
 /// `Duels.SET_ASIDE`.
 const SET_ASIDE: &str = "The duel left in play could not be read, and the table goes on without it. Nothing was deleted: it is \
-                                    kept in backups/unread in the data folder.";
+                                    kept in backups/unread in the data folder. If a newer version wrote it, update Neue and put it back as \
+                                    duel/current.json.";
 
 impl Held for Duels {
     /// The duel left in play and the rulings, read from their files (`Duels.load`).
