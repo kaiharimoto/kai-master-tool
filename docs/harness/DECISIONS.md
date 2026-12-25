@@ -1217,3 +1217,7 @@ decisions are at the top of each section, each with its date (UTC).
   and for Android are clean on it. Its tests run on the lead's machine, and its GitHub runs begin once the sync release has its machines back.
 - **A key that asks for the pool answers in a small window too** (B575, both apps, hunt/platform): under 1,200 dp the pool had given way, Ctrl F did nothing one could see,
   and what was typed next was taken for the builder's keys. For the Kotlin release after tonight's.
+- **The corrected privacy page is up** (25 December, 20:11 UTC, `1450ff832`, on kai's word: "Replace the published privacy page with the corrected one … with the day it is
+  published as its effective date"). It is one commit on `main` that touches `site/privacy.html` alone and started the website's deploy and nothing else; the live page is that
+  file byte for byte. labrynth.info/privacy.html is a copy in another repository and still says what the old one did: kai's to decide. The sync release goes out from
+  `e358c9621` joined with that commit: the app's code is the one its runs tested, and only the website's file differs.
