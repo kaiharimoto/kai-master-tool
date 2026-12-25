@@ -554,3 +554,51 @@ fn whatever_the_order_nothing_that_was_written_is_gone() {
     // In 6,000 of these plays nothing was gone, and a line came back in 1.6 of a hundred: the safe way to be wrong.
     assert!(back <= 5, "a line taken out is back in {back} of 120");
 }
+
+/// Three devices, each of which sets one key of the settings and no other: whatever the order, what each said last stands. Answers
+/// how many plays lose the later of two values of one key.
+fn keys_lost(plays: u64) -> u64 {
+    let mut lost = 0;
+    for seed in 1..=plays {
+        let mut dice = Dice(u64::wrapping_mul(seed, 0x9E37_79B9_7F4A_7C15));
+        let devices = [Device::new("Desk"), Device::new("Tablet"), Device::new("Phone")];
+        let all: Vec<&Device> = devices.iter().collect();
+        devices[0].put(SETTINGS, Some(r#"{"k0":0,"k1":0,"k2":0}"#));
+        settled(&all);
+        let mut last = [0_u64; 3];
+        for n in 1..=dice.roll(40) + 2 {
+            let i = usize::try_from(dice.roll(3)).expect("one of three");
+            let d = &devices[i];
+            d.now.set(d.now.get() + i64::try_from(dice.roll(500)).expect("small"));
+            match dice.roll(4) {
+                0..=1 => {
+                    let key = format!("\"k{i}\":");
+                    let held = d.holds(SETTINGS).expect("there");
+                    d.put(SETTINGS, Some(&held.replace(&format!("{key}{}", last[i]), &format!("{key}{n}"))));
+                    last[i] = n;
+                }
+                2 => {
+                    d.sync().expect("a sync");
+                }
+                _ => {
+                    let j = usize::try_from(dice.roll(3)).expect("one of three");
+                    let part = dice.roll(3) == 0;
+                    carry(d, &devices[j], |name| !part || name.starts_with("blobs/") || dice.roll(2) == 0);
+                }
+            }
+        }
+        settled(&all);
+        let held = devices[0].holds(SETTINGS).expect("there");
+        lost += u64::from((0..3).any(|i| !held.contains(&format!("\"k{i}\":{}", last[i]))));
+    }
+    lost
+}
+
+#[test]
+fn what_each_of_three_set_last_stands() {
+    let plays = std::env::var("KEYS").ok().and_then(|n| n.parse().ok()).unwrap_or(300);
+    let lost = keys_lost(plays);
+    println!("{lost} of {plays}");
+    // Not none yet (`docs/rust/BUGS.md`, B901): 48 of 3,000.
+    assert!(lost * 100 <= plays * 3, "{lost} of {plays} plays lost what was set last");
+}
