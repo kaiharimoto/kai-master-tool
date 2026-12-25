@@ -77,7 +77,11 @@ What each guarded, and what does afterwards: [workflows](workflows.md).
 | `android-key-rehearsal.yml`, `android-release-rehearsal.yml` | Stay | Go: they build Kotlin's APK |
 | `release-rust-preview.yml`, `rust-android-trial.yml` | Go: there is no preview beside the app. (Keep `release-rust-preview.yml` if kai wants a way to try before a release) | |
 | `class-archive.yml`, `memory-soak.yml`, `shots.yml` | Stay | Go. The README's pictures are then drawn by the page tests |
+| `windows-letters.yml` | Stays | Stays: Kotlin's last installer comes from GitHub, and the scripts from the core |
 | `pages.yml` | Stays | Stays |
+
+The script ends with a look for what would break: a line that runs, in the workflows, the tools or the packaging, and names the Kotlin app or a
+file that went with it. It stops there and lists them, so a workflow added since says so on the day and not at the next release.
 
 ## What the script leaves to be done by hand
 
@@ -92,7 +96,7 @@ What each guarded, and what does afterwards: [workflows](workflows.md).
 
 | What | Proposed |
 | --- | --- |
-| `tools/rewrite/`, `tools/rust/`, `tools/shoot.sh`, `tools/budgets.*`, `tools/perf/`, `tools/configs/`, `tools/mistakes/` | Go with `app/`, but for `ffmpeg-linux.sh`, `slow.sh` and `switch-*`, which move to `tools/release/`, and `tools/mistakes`, which needs no Kotlin |
+| `tools/rewrite/`, `tools/rust/`, `tools/shoot.sh`, `tools/budgets.*`, `tools/perf/`, `tools/configs/`, `tools/mistakes/` | Go with `app/`, but for `ffmpeg-linux.sh`, `gradle-again.sh`, `slow.sh` and `switch-*`, which move to `tools/release/`, what walks the app, which moves to `tools/walk/`, and `tools/mistakes`, which needs no Kotlin |
 | `tools/guide/`, `tools/soak/` | Stay |
 | `tools/sync-clocks/` | Goes with `app/`: it plays the two apps' sync against each other |
 | `tools/lounge/` | Stays: `page.sh`, `walk-rust.*`, `link/`. `smoke.sh` and `walk.js` were Kotlin's |
@@ -100,7 +104,7 @@ What each guarded, and what does afterwards: [workflows](workflows.md).
 | `docs/rust/`, `docs/perf/`, `docs/harness/` | Stay as history. `BUGS.md` and `LATER.md` go on as the lists they are, under `docs/` |
 | `docs/NEUE.md` | History of each feature. True of behaviour, not of files |
 | `docs/formats/`, `SYNC.md`, `LOUNGE.md`, `neue-ui/`, `guide/`, `release/`, `SECURITY.md` | Stay. Each has a line or more that names a Kotlin file: worth one reading |
-| `README.md`, from "Building" on | Written again |
+| `README.md`, from "How it is built" to the licence, and its badge; `CONTRIBUTING.md` | Written again: `tools/rewrite/after/` has both, and the script puts them in place |
 | `legacy/`, `docs/classic/` | As they are |
 | The names `neue_core::kotlin`, `kotlinx`, `Lane::kotlin`, "Kotlin's" in a thousand comments | Leave them. Renaming touches every file and helps nobody |
 
