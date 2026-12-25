@@ -1,20 +1,19 @@
-//! `DuelEveningTest`: seeded duels to their end, over decks dealt from every reference card, by the app's search, by the
-//! ladder's greedy player and by a wanderer that makes any move it is offered, with any answer. A duel ends, a move
-//! offered is a move made, a link is settled, and no card is lost or doubled. Both apps write a line a duel, and the lines
-//! are the same.
+//! `Evening` (`DuelEveningTest.kt`): seeded duels to their end, over decks dealt from every reference card, by the app's
+//! search, by the ladder's greedy player and by a wanderer that makes any move it is offered, with any answer. A duel ends, a
+//! move offered is a move made, a link is settled, and no card is lost or doubled. Then each is played again at a room's
+//! table. Both apps write a line a duel, and the lines are the same.
 //!
-//! `NEUE_EVENING=1-1000 NEUE_EVENING_OUT=<file> cargo test --release -p neue-core --test duel_evening -- --ignored`.
+//! The lane `duel-evening` asks a few; `cargo run --release -p xtask -- duel-gate` plays a thousand.
 
 mod room;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::io::Write as _;
+use std::path::Path;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicI32, Ordering};
 
 use neue_core::board::board_card::DuelPhase;
-use neue_core::duel::action::DuelAction;
+use neue_core::duel::action::{DuelAction, Place};
 use neue_core::duel::effects::fx_engine::{self, Chooser, Decision, FxMove, FxPlay};
 use neue_core::duel::effects::fx_ref;
 use neue_core::duel::effects::fx_state::FxTable;
@@ -35,6 +34,7 @@ use neue_core::duel::search::seen::Seen;
 use neue_core::duel::search::worlds::{self, Prior, Strategy};
 use neue_core::duel::state::DuelState;
 use neue_core::duel::text::notation;
+use serde_json::{Value, json};
 
 /// `SplitMix64`: the same numbers in both apps.
 struct Dice(u64);
@@ -236,11 +236,15 @@ fn hear(heard: &Heard, words: String) {
 }
 
 /// A player watched at its door: what it is offered is tried, and what it is refused is written down.
-struct Watched(Box<dyn DoorPlayer>, Heard);
+struct Watched {
+    player: Box<dyn DoorPlayer>,
+    heard: Heard,
+    aloud: bool,
+}
 
 impl DoorPlayer for Watched {
     fn engine(&self) -> String {
-        self.0.engine()
+        self.player.engine()
     }
 
     fn cue(&mut self, door: &mut dyn SeatDoor) {
@@ -258,16 +262,16 @@ impl DoorPlayer for Watched {
                 {
                     continue;
                 }
-                hear(&self.1, format!("offered {}: {why}", words(&t, &m)));
+                hear(&self.heard, format!("offered {}: {why}", words(&t, &m)));
             }
         }
-        self.0.cue(&mut At { door, heard: self.1.clone() });
+        self.player.cue(&mut At { door, heard: self.heard.clone(), aloud: self.aloud });
     }
 }
 
 /// Each step as it is asked, for one duel looked at closely.
-fn trace(door: &mut dyn SeatDoor, words: &str) {
-    if std::env::var("NEUE_EVENING_LOGS").is_ok() {
+fn trace(aloud: bool, door: &mut dyn SeatDoor, words: &str) {
+    if aloud {
         let (seat, kind) = (door.seat(), door.kind());
         let v = door.seen();
         let s = v.view();
@@ -278,6 +282,7 @@ fn trace(door: &mut dyn SeatDoor, words: &str) {
 struct At<'a> {
     door: &'a mut dyn SeatDoor,
     heard: Heard,
+    aloud: bool,
 }
 
 impl SeatDoor for At<'_> {
@@ -302,17 +307,18 @@ impl SeatDoor for At<'_> {
     }
 
     fn engine(&mut self, m: &FxMove, choose: &mut dyn Choose) -> Option<String> {
-        let t = table(self.door);
         let why = self.door.engine(m, choose);
-        trace(self.door, &format!("{m:?}: {}", why.as_deref().unwrap_or("made")));
+        trace(self.aloud, self.door, &format!("{m:?}: {}", why.as_deref().unwrap_or("made")));
         let why = why?;
+        // Refused, so the table is as it was.
+        let t = table(self.door);
         hear(&self.heard, format!("made {}: {why}", t.map_or_else(|| "null".to_string(), |t| words(&t, m))));
         Some(why)
     }
 
     fn ops(&mut self, ops: &[&str]) -> (String, bool) {
         let r = self.door.ops(ops);
-        trace(self.door, &format!("{ops:?}: {}", if r.1 { "refused" } else { "made" }));
+        trace(self.aloud, self.door, &format!("{ops:?}: {}", if r.1 { "refused" } else { "made" }));
         if r.1 {
             let line = r.0.lines().find(|l| l.starts_with('✗')).unwrap_or("null");
             hear(&self.heard, format!("typed {}: {line}", ops.join(", ")));
@@ -378,6 +384,9 @@ fn lost(s: &DuelState) -> Vec<i32> {
     }
     s.emz.iter().flatten().for_each(|u| put(*u));
     s.cards.values().flat_map(|c| c.under.iter()).for_each(|u| put(*u));
+    // What lies under a card that has left the field has gone with nobody.
+    let gone = s.cards.values().filter(|c| !matches!(s.place_of(c.uid), Some(Place::Zone(_))));
+    gone.flat_map(|c| c.under.iter()).for_each(|u| put(*u));
     let mut out: Vec<i32> =
         s.cards.values().filter(|c| !c.token && at.get(&c.uid) != Some(&1)).map(|c| c.uid).collect();
     out.sort_unstable();
@@ -400,7 +409,14 @@ fn decks(dice: &mut Dice, extra: &dyn Fn(i32) -> bool) -> Vec<(Vec<i32>, Vec<i32
     vec![deal(), deal()]
 }
 
-fn line(n: i32) -> String {
+/// The duel of this number, in a line: its players, how it ended, its log's print, what each seat was refused, and what was
+/// found of it at a room's table. Its log is written to `logs`, and each step said, for one looked at closely.
+///
+/// # Panics
+///
+/// Where the log cannot be written, or a table does not stand.
+#[must_use]
+pub fn line(n: i32, logs: Option<&Path>) -> String {
     let kit = bench::kit();
     let mut dice = Dice(u64::try_from(i64::from(n) * 1_000_003).expect("a seed"));
     let facts = kit.facts.clone();
@@ -423,7 +439,7 @@ fn line(n: i32) -> String {
             'G' => Box::new(GreedyPlayer),
             _ => Box::new(Wanderer(Dice(u64::try_from(dice.below(1_000_000)).expect("a seed")))),
         };
-        players.push(Player::Door(Box::new(Watched(p, heard.clone()))));
+        players.push(Player::Door(Box::new(Watched { player: p, heard: heard.clone(), aloud: logs.is_some() })));
     }
     let seats: Vec<MatchSeat> = decks
         .iter()
@@ -483,8 +499,8 @@ fn line(n: i32) -> String {
     if again.is_none_or(|a| told(&a.state) != told(&g.state)) {
         hear(&heard, "the log tells another duel".to_string());
     }
-    if let (Ok(to), Ok(text)) = (std::env::var("NEUE_EVENING_LOGS"), DuelCodec::encode(&record)) {
-        std::fs::write(format!("{to}/{n}.json"), text).expect("written");
+    if let (Some(to), Ok(text)) = (logs, DuelCodec::encode(&record)) {
+        std::fs::write(to.join(format!("{n}.json")), text).expect("written");
     }
     let rooms = room::again(&record, &*run.table.catalog, u64::from(n.unsigned_abs()), &heard);
     let r = end.result;
@@ -495,44 +511,8 @@ fn line(n: i32) -> String {
     format!("{n}|{names}|{windows} {winner} {how} {turn} {cues} {} {print} {rooms}| {faults}", g.cursor)
 }
 
-/// The duels Kotlin played, played again: the same moves by the same seats to the same end.
-#[test]
-fn the_same_duels_come_to_the_same_end() {
-    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/duel-evening/lines.txt");
-    let kotlins = std::fs::read_to_string(file).expect("the fixture");
-    assert_eq!(kotlins.lines().count(), 12, "every duel is there");
-    std::thread::scope(|all| {
-        for kotlin in kotlins.lines() {
-            all.spawn(move || {
-                let n = kotlin.split('|').next().and_then(|n| n.parse().ok()).expect("its number");
-                assert_eq!(line(n), kotlin);
-            });
-        }
-    });
-}
-
-/// An evening of them; `NEUE_EVENING` says which.
-#[test]
-#[ignore = "as long as NEUE_EVENING says"]
-fn an_evening() {
-    let range = std::env::var("NEUE_EVENING").unwrap_or_else(|_| "1-40".to_string());
-    let (from, to) = range.split_once('-').expect("from-to");
-    let to: i32 = to.parse().expect("a number");
-    let next = AtomicI32::new(from.parse().expect("a number"));
-    let out = std::env::var("NEUE_EVENING_OUT").expect("a file");
-    std::thread::scope(|all| {
-        for _ in 0..3 {
-            all.spawn(|| {
-                loop {
-                    let n = next.fetch_add(1, Ordering::Relaxed);
-                    if n > to {
-                        return;
-                    }
-                    let said = line(n);
-                    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(&out).expect("a file");
-                    f.write_all(format!("{said}\n").as_bytes()).expect("written");
-                }
-            });
-        }
-    });
+/// `duel-evening`: a duel's line.
+pub fn duel_evening(input: &Value) -> Value {
+    let n = input.get("duel").and_then(Value::as_i64).expect("its number");
+    json!(line(i32::try_from(n.rem_euclid(100_000)).expect("a small number"), None))
 }
