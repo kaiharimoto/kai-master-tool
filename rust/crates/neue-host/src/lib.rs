@@ -297,10 +297,10 @@ enum Back {
     Other,
 }
 
-/// Whether the builder's deck has changes a library would take: one with nothing in it that was never saved has none.
+/// Whether the builder's deck has changes a library would take: one never saved, that nobody named and with nothing in it, has
+/// none.
 pub(crate) fn owes_deck(app: &App) -> bool {
-    let builder = &app.builder;
-    builder.dirty && (builder.deck_id.is_some() || builder.deck.total_cards() > 0)
+    app.builder.unkept()
 }
 
 impl Host {
@@ -1405,7 +1405,7 @@ impl Host {
     /// everything else is read from where it is kept.
     fn stands_beside(&mut self) {
         let state = &mut self.app.builder;
-        let own = state.dirty && (state.deck_id.is_some() || state.deck.total_cards() > 0);
+        let own = state.unkept();
         let mut words =
             "The drive with your decks is back, and was changed somewhere else meanwhile. What is on it stands"
                 .to_string();

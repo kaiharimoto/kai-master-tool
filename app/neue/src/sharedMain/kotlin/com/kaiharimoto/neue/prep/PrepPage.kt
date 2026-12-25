@@ -171,7 +171,7 @@ internal fun PrepPage(prep: Prep, webs: Webs, state: DeckBuilderState, neue: Neu
                     Choice.row(prep.tab, PrepTab.entries, { it.title }, { prep.tab = it }, role = Role.Tab)
                 }
                 when (prep.tab) {
-                    PrepTab.PLAN -> PlanTab(prep, event, webs, web, mine, library, state, rulesOn)
+                    PrepTab.PLAN -> PlanTab(prep, event, webs, web, mine, library, state, neue, rulesOn)
                     PrepTab.PRACTICE -> PracticeTab(prep, event, webs, web, mine, library, state, neue)
                     PrepTab.DRILLS -> DrillsTab(prep, webs, mine, state, neue, mistakes)
                     PrepTab.DECKLIST -> DecklistTab(prep, event, webs, mine, state, neue, rulesOn)
@@ -258,13 +258,13 @@ private fun methodName(m: String) = when (m) {
 }
 
 @Composable
-private fun PlanTab(prep: Prep, event: PrepEvent, webs: Webs, web: DeckWeb?, mine: StoredDeck?, library: List<StoredDeck>, state: DeckBuilderState, rulesOn: RulesOn?) {
+private fun PlanTab(prep: Prep, event: PrepEvent, webs: Webs, web: DeckWeb?, mine: StoredDeck?, library: List<StoredDeck>, state: DeckBuilderState, neue: NeueState, rulesOn: RulesOn?) {
     fun put(e: PrepEvent) = prep.putEvent(e, activate = false, typing = true)
     val ledger by rememberLedger(prep, web, mine)
     val odds by rememberEventOdds(ledger, event, web, mine)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wide = maxWidth >= 900.dp
-        val form: @Composable (Modifier) -> Unit = { m -> EventForm(prep, event, webs, library, ::put, m) }
+        val form: @Composable (Modifier) -> Unit = { m -> EventForm(prep, event, webs, library, ::put, neue, m) }
         val side: @Composable (Modifier) -> Unit = { m ->
             Column(m, verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 // Your odds beside the countdown (Phase G, G.5): what the days left are for.
@@ -290,8 +290,24 @@ private fun PlanTab(prep: Prep, event: PrepEvent, webs: Webs, web: DeckWeb?, min
     }
 }
 
+/**
+ * [web] made the event's field, and its starred deck the event's. That one is a copy of the person's own, called the same: the
+ * event moved to it unsaid, and a deck mended in the library was not the one on the judge's list (B984). So it is said, with
+ * a way back to the deck there was.
+ */
+internal fun Prep.chooseField(event: PrepEvent, web: DeckWeb?, library: List<StoredDeck>, neue: NeueState) {
+    fun named(id: String?) = library.firstOrNull { it.entry.id == id }?.entry?.name
+    val deck = web?.entries?.firstOrNull { it.mine }?.deckId ?: event.deckId
+    putEvent(event.copy(webId = web?.id, deckId = deck), activate = false, typing = true)
+    val now = named(deck)
+    if (web == null || now == null || deck == event.deckId || named(event.deckId) == null) return
+    neue.note = Note("The event now goes by $now in ${web.name}, a deck of its own", action = "Keep the one I had", lastsMs = 12_000) {
+        doc.events.firstOrNull { it.id == event.id }?.let { putEvent(it.copy(deckId = event.deckId), activate = false) }
+    }
+}
+
 @Composable
-private fun EventForm(prep: Prep, event: PrepEvent, webs: Webs, library: List<StoredDeck>, put: (PrepEvent) -> Unit, modifier: Modifier) {
+private fun EventForm(prep: Prep, event: PrepEvent, webs: Webs, library: List<StoredDeck>, put: (PrepEvent) -> Unit, neue: NeueState, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Head("Event")
         Field(event.name, { put(event.copy(name = it)) }, Modifier.fillMaxWidth(), placeholder = "Regional, YCS, locals…")
@@ -306,10 +322,7 @@ private fun EventForm(prep: Prep, event: PrepEvent, webs: Webs, library: List<St
         Field(event.attendance.takeIf { it > 0 }?.toString().orEmpty(), { v -> put(event.copy(attendance = v.filter(Char::isDigit).take(5).toIntOrNull() ?: 0)) }, Modifier.fillMaxWidth(), placeholder = "64")
         Head("The field", hint = "a web on Format")
         val webChoices = listOf<DeckWeb?>(null) + webs.library.webs
-        Choice.menu(webs.library.byId(event.webId), webChoices, { it?.name ?: "None" }, { w ->
-            val deck = w?.entries?.firstOrNull { it.mine }?.deckId ?: event.deckId
-            put(event.copy(webId = w?.id, deckId = deck))
-        }, Modifier.fillMaxWidth(), name = "field")
+        Choice.menu(webs.library.byId(event.webId), webChoices, { it?.name ?: "None" }, { w -> prep.chooseField(event, w, library, neue) }, Modifier.fillMaxWidth(), name = "field")
         // The rest of the room (Phase G, G.5): what the web's decks do not stand for, at the person's own guess.
         Head("The rest of the room", hint = "the share no deck of the web stands for, and your match win against it")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
