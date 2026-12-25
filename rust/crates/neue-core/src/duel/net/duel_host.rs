@@ -120,7 +120,8 @@ pub fn late(
 
 /// `DuelHost.settle(s, seat, actions, catalog)`: a seat's moves, its own top card unseen among them, as they are made with the card
 /// known. A guest does not know a card of its own Deck, so it Sets one as if it were a monster, and activates one where it lies.
-/// The host puts it where such a card goes; with no room there it is as they asked, which says nothing of it.
+/// The host puts it where such a card goes; with no room there it is as they asked, which says nothing of it. What the table
+/// would refuse as they asked it stays as they asked it.
 ///
 /// # Errors
 ///
@@ -143,6 +144,9 @@ pub fn settle(
     };
     let own = matches!(s.place_of(uid), Some(Place::Pile(at)) if at.kind == PileKind::Deck && at.seat == seat);
     let Some(card) = s.card(uid).filter(|_| own && !DuelSight::sees(s, uid, Some(seat))) else { return Ok(actions) };
+    if matches!(rules::apply(s, &actions[0], Some(seat))?, Outcome::Refused(_)) {
+        return Ok(actions);
+    }
     if !matches!(verbs::kind_of(card, catalog), CardKind::Spell | CardKind::Trap | CardKind::FieldSpell) {
         return Ok(actions);
     }

@@ -12,6 +12,7 @@ use std::collections::{HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 use common::table::Table;
+use neue_core::board::board_card::CardPosition;
 use neue_core::duel::action::{self, DuelAction, Place};
 use neue_core::duel::log::{DuelCodec, DuelGame};
 use neue_core::duel::net::duel_wire::{self, Update, Wire};
@@ -436,6 +437,46 @@ fn a_card_its_player_does_not_know_goes_where_it_belongs() {
         assert_eq!(s.chain.len(), usize::from(faced));
         one_table(&two);
     }
+}
+
+/// A card of one's own Deck asked into a zone that is taken: the table answers alike whatever the card is.
+#[test]
+fn a_zone_that_is_taken_answers_alike_whatever_the_card_is() {
+    let mut told = [Vec::new(), Vec::new()];
+    let mut two = seated((0, 0));
+    let hand = two[0].pile(1, PileKind::Hand)[0];
+    let taken = action::Zone { seat: 1, kind: ZoneKind::Monster, index: 2 };
+    let put = |uid: i32, to: action::Zone| {
+        DuelAction::Move(action::Move {
+            uid,
+            to: Place::Zone(to),
+            pos: Some(CardPosition::FaceDownDef),
+            how: Some("set".into()),
+            over: false,
+        })
+    };
+    let held = two[1].hand(1)[0];
+    assert!(act(&mut two[1], put(held, taken)));
+    stills(&mut two);
+    assert_eq!(two[0].zone(1, ZoneKind::Monster, 2), Some(hand));
+    for _ in 0..12 {
+        let monster = two[0].is_monster(two[0].pile(1, PileKind::Deck)[0]);
+        for index in [2, 9] {
+            let before = game(&two).cursor;
+            let theirs = two[1].pile(1, PileKind::Deck)[0];
+            act(&mut two[1], put(theirs, action::Zone { index, ..taken }));
+            stills(&mut two);
+            assert_eq!(game(&two).cursor, before, "nothing moved");
+            told[usize::from(monster)].push((index, two[1].duel().problem.clone()));
+        }
+        assert!(draws(&mut two[1]));
+        stills(&mut two);
+    }
+    for kind in &mut told {
+        kind.sort();
+        kind.dedup();
+    }
+    assert!(!told[0].is_empty() && told[0] == told[1], "{told:?}");
 }
 
 /// The line dies under both, with whatever was on it.

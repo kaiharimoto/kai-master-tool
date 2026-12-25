@@ -327,6 +327,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-host",
         file: HOST,
+        from: "    if matches!(rules::apply(s, &actions[0], Some(seat))?, Outcome::Refused(_)) {",
+        to: "    if false {",
+        what: "a card of one's Deck put elsewhere than a place the table would refuse",
+    },
+    Mutant {
+        lane: "duel-host",
+        file: HOST,
         from: "if actions.len() > MAX_ACTIONS",
         to: "if actions.len() >= MAX_ACTIONS",
         what: "four hundred moves at once refused",
