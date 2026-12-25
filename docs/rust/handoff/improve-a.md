@@ -116,4 +116,7 @@ Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mi
 - Kotlin's drawing tests that could fail by luck: 35 suites run again and again in one program with six to eight busy loops beside it, on the lead's `f1592b332` and then `233f49192`. Found, by how often: two of `PageWidthTest`'s (23 and
   4 of 61, the webs read twice; mended by the lead), `ArtAskedTest` (1 of 40), `TakeoverRestTest` (1 of 10), two of `KeptBeforeAnotherTest`'s (1 of 25 each). None failed since. The mends are `patches/*.patch` beside this note, for
   `git am` on the lead's branch, whose base this one has not joined. The art library let run before it has its cards sleeps until a card on screen wakes it (`ArtLibrary.catalogue` wakes nobody): told, not mended.
+- The first two of those patches are on the lead's branch. A third, in `patches/`, is for the tests that edit a deck a moment too early (`DeckGoneTest`, `TriedAgainTest`, `OperatorDecisionsTest`, `ProposalOnceTest`, `KeptBeforeAnotherTest`): a deck's
+  id stands on the builder before the rest of its opening is over. In the app the builder has one thread, so nobody can edit between. `opened(id)` in `TestHolders.kt` waits for the whole.
+- `usability/practice`'s `574c10dce`, and B1031 in `f8c6aee47` and `1557e5959`: **yes**.
 - **Owed:** joining the lead's branch again. `goal_count.rs` meets its "a card the deck has none of" with this branch's names with commas and looks; `prep/ledger.rs` and `siding/mod.rs` follow from it.
