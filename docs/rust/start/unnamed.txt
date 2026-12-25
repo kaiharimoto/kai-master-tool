@@ -897,8 +897,6 @@ neue/src/jvmMain/kotlin/com/kaiharimoto/neue/browser/WebSurfaces.jvm.kt
   WENT_ON: a number or a word that stands in Rust where it is used
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/companion/CompanionPlatform.jvm.kt
   companionElapsedMillis: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
-neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LeftTunnel.kt
-  LeftTunnel: a step inside its own file, folded into what calls it there
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LoungeDoor.jvm.kt
   cloudflaredFound, stopTunnel: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LoungeServer.kt
@@ -1019,7 +1017,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiEval.kt
   puzzleSearched: a holder's own state, under another name or worked out when asked
   puzzleSearchBound: folded into what calls it, or under a name that says what Rust's does
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiFiles.kt
-  writeOver, addReport, deleteReports, deleteLearning, saveSkill, skillPaths, deleteSkill, loadSession, deleteSession: folded into what calls it, or under a name that says what Rust's does
+  writeOver, addReport, deleteReports, deleteLearning, saveSkill, skillPaths, deleteSkill, loadSession: folded into what calls it, or under a name that says what Rust's does
   removeEldestEntry: what a Kotlin or platform interface asks of whoever implements it
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiHarness.kt
   ygoIndex: a holder's own state, under another name or worked out when asked
@@ -1226,6 +1224,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/SwarmScheduler.kt
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/SwarmStartDialog.kt
   ModelPick: drawn by Compose; the page lays the same part out where it stands
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/Swarms.kt
+  settledState: `settled_by` in neue-ai's swarm/judge.rs, and what is written of it there
   fileLock, draftRev, draftCache, keeperSpent, judgeThreeNow, feedNow: a step inside its own file, folded into what calls it there
   startDeck, journalOpen, handLoop: a holder's own state, under another name or worked out when asked
   journalToJudge, judgeThree, crewHere: folded into what calls it, or under a name that says what Rust's does
@@ -1256,6 +1255,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/Bands.kt
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/BuilderPage.kt
   ZenShield, HistoryAction, FileActions, AutoSaveAction, ResizeRule: drawn by Compose; the page lays the same part out where it stands
   HISTORY_SHOWN: a number or a word that stands in Rust where it is used
+  FollowTheDeck: folded into what calls it, or under a name that says what Rust's does
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/CardActions.kt
   showQr: folded into what calls it, or under a name that says what Rust's does
   artEntry, removeArtEntry: a step inside its own file, folded into what calls it there
@@ -1293,7 +1293,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/PoolPane.kt
   filterRoom: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
   calculateCrossAxisCellSizes: what a Kotlin or platform interface asks of whoever implements it
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/Questions.kt
-  pctFull: a step inside its own file, folded into what calls it there
+  couldStand, pctFull: a step inside its own file, folded into what calls it there
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/SearchStudio.kt
   StudioQuery: a step inside its own file, folded into what calls it there
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/TallBuilder.kt
@@ -1321,6 +1321,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelAiCues.kt
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelNet.kt
   outbox, onMessage, onClosed, onGuest, onProblem: a step inside its own file, folded into what calls it there
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelNetTable.kt
+  guestHeard: `Net.heard` in neue-pages' pages/duel/net.rs
   netStatus, netCode, remoteLines, takeBackAsked, myWindows: what a Kotlin or platform interface asks of whoever implements it
   joinedSecret, linkFrom, hostAskedTakeBack: a holder's own state, under another name or worked out when asked
   turnAway: a step inside its own file, folded into what calls it there
@@ -1398,6 +1399,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/mapper/RatioPanel.kt
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/mapper/TrainingTab.kt
   PlanChoice: drawn by Compose; the page lays the same part out where it stands
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/operator/OperatorCenter.kt
+  applyingSoon: `apply_soon` in neue-operator's center.rs
   writeLock, notKnown, settingsLock, marksFile, marksLock, keepMarks, bornAt: a step inside its own file, folded into what calls it there
   refusedCount, deliveredOwed, launchTold, launchAt, watchingCheckIns, tunnelKnock: a holder's own state, under another name or worked out when asked
   lockRefusal, pendingTurn: folded into what calls it, or under a name that says what Rust's does

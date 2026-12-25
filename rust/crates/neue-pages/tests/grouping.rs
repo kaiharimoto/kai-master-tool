@@ -5,6 +5,7 @@ mod common;
 
 use common::window::Window;
 use neue_core::deck::deck_groups::DeckGroup;
+use neue_core::hand::hand_goal::HandGoal;
 use neue_core::model::deck::DeckSection;
 use neue_kit::layout::Property;
 use neue_pages::builder::{Form, GROUPS, Selection};
@@ -384,4 +385,42 @@ fn the_palettes_unfold_and_the_one_pressed_is_in_use() {
     assert_eq!(said(&w, &name).as_deref(), Some("In use"));
     press(&mut w, PALETTES);
     assert_eq!(rows(&w), 0);
+}
+
+/// What stands on the line of the one question asked, from its name on.
+fn question(w: &Window) -> Vec<String> {
+    let page = &w.hands.page;
+    let (_, line) = page.presses().into_iter().find(|(p, _)| p.name.starts_with("question:")).expect("a question");
+    let on = |r: &[f32; 4]| r[1] >= line[1] - 1.0 && r[3] <= line[3] + 1.0 && r[0] >= line[0] - 1.0;
+    page.readings().into_iter().filter(|r| on(&r.exact) && r.exact[0] < line[2]).map(|r| r.value).collect()
+}
+
+/// A question is not lost with the last copy of a card it names (B601), and the first edit after it is asked says what it did,
+/// as every later one does (B602).
+#[test]
+fn a_question_outlives_the_card_it_names_and_says_what_the_first_edit_did() {
+    let mut w = desk();
+    w.hands.app.builder.groups.goals.clear();
+    w.settled();
+    let main = w.hands.app.builder.deck.main.clone();
+    let id = main[0];
+    let name = w.hands.app.builder.cards.by_id(id).expect("a card").name.clone();
+    let goal = HandGoal { name: "Opens".into(), condition: format!("\"{name}\">=1"), ..HandGoal::blank("q") };
+    w.hands.app.builder.ask(&goal);
+    w.settled();
+    let asked = question(&w);
+    assert_eq!((asked.len(), asked[0].as_str()), (3, "Opens"), "{asked:?}");
+    // Its copies out, one after another, until there is none.
+    let copies = main.iter().filter(|c| **c == id).count();
+    for left in (0..copies).rev() {
+        let state = &mut w.hands.app.builder;
+        let at = state.deck.main.iter().position(|c| *c == id).expect("a copy");
+        state.deck.main.remove(at);
+        w.settled();
+        let said = question(&w);
+        assert!(said.iter().any(|s| s.starts_with('\u{2212}')), "{left} left: {said:?}");
+        let none = format!("Opens \u{b7} {name}: no copy in this deck");
+        assert_eq!(said[0], if left == 0 { none.as_str() } else { "Opens" });
+    }
+    assert_eq!(question(&w).last().map(String::as_str), Some("0"));
 }

@@ -462,6 +462,12 @@ impl Shell {
             outcome.with(self.grip(app, drawn, |to| Grip::Down(0, to(at))));
         } else if button == Button::Primary && press.name == hands::EDGE {
             self.hands.edge = Some(at.0);
+        } else if button == Button::Primary && press.off && app.builder.form.touch() {
+            // A mouse on a touch screen has no caption to read it in, as a finger has none.
+            if let Some(why) = press.reason.clone() {
+                app.note(why);
+                outcome.redraw = true;
+            }
         } else if button == Button::Primary && !press.off && press.name.starts_with(HOLD) {
             outcome.with(self.take_hold(app, press.name.clone(), None));
         } else if button == Button::Primary && press.text && !press.off {

@@ -376,7 +376,17 @@ fn a_tap_on_what_cannot_be_pressed_says_why() {
     h.clock += 1_000;
     h.tap(at);
     assert_eq!(said(&h).as_deref(), Some("Choose a deck first"));
-    // A mouse reads it in the caption.
+    // A mouse on a tablet has no caption either, and its other button asks nothing.
+    let mut h = Hands::new(Form::Tablet, 1920, 1200, 1.5);
+    h.app.open_dialog(Two(Rc::default()));
+    h.lay_out();
+    let at = middle(h.page.press_at("two:off").expect("its button"));
+    for (button, says) in [(Button::Secondary, None), (Button::Primary, Some("Choose a deck first"))] {
+        h.dispatch(Input::Pressed(at.0, at.1, button, false));
+        h.dispatch(Input::Released(at.0, at.1, button));
+        assert_eq!(said(&h).as_deref(), says, "{button:?}");
+    }
+    // On a desk it reads it in the caption.
     let mut h = desk();
     h.app.open_dialog(Two(Rc::default()));
     h.lay_out();

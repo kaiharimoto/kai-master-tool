@@ -926,7 +926,7 @@ impl<'a> Sheet<'a> {
         let after = deck_siding::post_side(model.deck, plan, extra);
         let name = |id: CardId| state.cards.by_id(id).map(|c| c.name.clone());
         let chance = |goal: &HandGoal, main: &[CardId]| {
-            let over = Over { main, groups: &kept.groups, name: &name, searchers: None };
+            let over = Over { main, groups: &kept.groups, name: &name, searchers: None, known: None };
             let odds = goal_count::odds(goal, over).ok()?;
             Some(pct_bare(if turn == Turn::First { odds.first } else { odds.second }))
         };

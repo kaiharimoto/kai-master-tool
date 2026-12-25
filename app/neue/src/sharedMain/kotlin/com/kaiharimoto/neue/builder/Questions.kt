@@ -71,13 +71,35 @@ private fun moved(now: Double, before: Double?): String {
 
 /** Each stored goal's odds over the deck as it stands, null for one whose condition no longer reads. */
 internal fun goalOdds(state: DeckBuilderState): List<Pair<HandGoal, GoalCount.Odds?>> =
-    state.goals.goals.map { g -> g to runCatching { GoalCount.odds(g, state.deck.main, state.groups, state::nameOf) }.getOrNull() }
+    state.goals.goals.map { g -> g to runCatching { GoalCount.odds(g, state.deck.main, state.groups, state::nameOf, known = state::couldStand) }.getOrNull() }
+
+/** A Main Deck card of the pool: one the deck has lost is counted as nought copies, and named (B601). */
+private fun DeckBuilderState.couldStand(name: String): Boolean =
+    index.byName(name)?.let { it.name.equals(name, ignoreCase = true) && it.requiredSection() == DeckSection.MAIN } == true
+
+/** What [goal] says of the cards it names that the deck has none of; empty where it has them all. */
+internal fun gone(goal: HandGoal, state: DeckBuilderState): String =
+    GoalCount.absent(goal, state.deck.main, state.groups, state::nameOf, state::couldStand).joinToString("") { " · $it: no copy in this deck" }
 
 /** The odds before the latest edit, kept beside the ones now: what "the change since the last step" is measured from. */
-private class Since {
-    var deck: Any? = null
-    var now: Map<String, GoalCount.Odds?> = emptyMap()
-    var before: Map<String, GoalCount.Odds?> = emptyMap()
+internal class Since {
+    private var deck: Any? = null
+    private var now: Map<HandGoal, GoalCount.Odds?> = emptyMap()
+    private var before: Map<HandGoal, GoalCount.Odds?> = emptyMap()
+
+    fun follow(deck: Any, odds: List<Pair<HandGoal, GoalCount.Odds?>>) {
+        if (this.deck !== deck) {
+            before = now
+            now = odds.toMap()
+            this.deck = deck
+        } else if (now.keys != odds.mapTo(HashSet()) { it.first }) {
+            // Asked, or asked otherwise, since the last edit: what it comes to now is what the next one is measured from (B602).
+            now = odds.toMap()
+        }
+    }
+
+    /** What [goal] was before the last edit; null where that was not asked, or asked otherwise. */
+    fun before(goal: HandGoal): GoalCount.Odds? = before[goal]
 }
 
 /** The questions over the groups: each going first and second, what the last step did to it, and a new one. */
@@ -85,11 +107,7 @@ private class Since {
 internal fun QuestionsStrip(state: DeckBuilderState, neue: NeueState, trailing: (@Composable () -> Unit)? = null) {
     val odds = remember(state.deck, state.groups, state.goals, state.index) { goalOdds(state) }
     val since = remember { Since() }
-    if (since.deck !== state.deck) {
-        since.before = since.now
-        since.now = odds.associate { it.first.id to it.second }
-        since.deck = state.deck
-    }
+    since.follow(state.deck, odds)
     // Board `01-builder`: `Questions  1st 2nd`, each question a line of its name and its two figures (the step its last
     // edit moved it beside them, quiet), then `New question…`. No box round a question: a press on it opens it.
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
@@ -112,11 +130,13 @@ internal fun QuestionsStrip(state: DeckBuilderState, neue: NeueState, trailing: 
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(NuGrid.unit),
                 ) {
-                    Words(goal.name.ifBlank { "A question" }, Modifier.weight(1f), maxLines = 1)
+                    // A card the deck lost is said in the question's own row, in as many lines as it needs (B601).
+                    val gone = remember(goal, state.deck, state.groups, state.index) { gone(goal, state) }
+                    Words(goal.name.ifBlank { "A question" } + gone, Modifier.weight(1f), maxLines = if (gone.isEmpty()) 1 else Int.MAX_VALUE)
                     if (o == null) {
                         Words("–", Modifier.width(QUESTION_FIGURE * 2), quiet = true, align = TextAlign.End)
                     } else {
-                        val step = moved(o.first, since.before[goal.id]?.first)
+                        val step = moved(o.first, since.before(goal)?.first)
                         if (step.isNotEmpty()) Label(step, quiet = true)
                         Words(pctBare(o.first), Modifier.width(QUESTION_FIGURE), maxLines = 1, align = TextAlign.End)
                         Words(pctBare(o.second), Modifier.width(QUESTION_FIGURE), maxLines = 1, align = TextAlign.End)
@@ -137,8 +157,8 @@ private val QUESTION_FIGURE = 32.dp
 internal fun GoalDialog(state: DeckBuilderState) {
     val goal = state.editingGoal ?: return
     val stored = state.goals.byId(goal.id) != null
-    val problem = remember(goal, state.deck, state.groups) { GoalCount.problem(goal, state.deck.main, state.groups, state::nameOf) }
-    val odds = remember(goal, state.deck, state.groups) { if (problem == null) runCatching { GoalCount.odds(goal, state.deck.main, state.groups, state::nameOf) }.getOrNull() else null }
+    val problem = remember(goal, state.deck, state.groups) { GoalCount.problem(goal, state.deck.main, state.groups, state::nameOf, known = state::couldStand) }
+    val odds = remember(goal, state.deck, state.groups) { if (problem == null) runCatching { GoalCount.odds(goal, state.deck.main, state.groups, state::nameOf, known = state::couldStand) }.getOrNull() else null }
     NuDialog(
         if (stored) "Edit the question" else "A new question",
         { state.cancelGoal() },
@@ -185,7 +205,7 @@ internal fun GoalDialog(state: DeckBuilderState) {
             }
             when {
                 problem != null -> Words(problem)
-                odds != null && !goal.isEmpty -> Words("${pctFull(odds.first)} going first · ${pctFull(odds.second)} going second", medium = true)
+                odds != null && !goal.isEmpty -> Words("${pctFull(odds.first)} going first · ${pctFull(odds.second)} going second${gone(goal, state)}", medium = true)
                 else -> Words("Ask something to see what it comes out at.", quiet = true)
             }
         }
@@ -204,7 +224,7 @@ internal fun InThisDeck(card: Card, state: DeckBuilderState) {
     // The copy the deck holds, by whichever printing it holds it as.
     val id = state.deck.main.lastOrNull { it in card.passcodes } ?: card.id
     val rows = remember(card.id, state.deck, state.groups, state.goals, state.index) {
-        state.goals.goals.mapNotNull { g -> runCatching { g to GoalCount.steps(g, state.deck.main, id, state.groups, state::nameOf) }.getOrNull() }
+        state.goals.goals.mapNotNull { g -> runCatching { g to GoalCount.steps(g, state.deck.main, id, state.groups, state::nameOf, state::couldStand) }.getOrNull() }
     }
     if (rows.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
