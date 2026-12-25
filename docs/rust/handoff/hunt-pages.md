@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B956, B968, B969.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B956, B969.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -152,3 +152,5 @@
   `:neue`'s tests, with `chooseText` and `saveText` stubbed, compiles and draws it.
 - **Phones at 130 %** were scanned, every scene of the studio's: B960 is mended. Log in the table's bar and Solve in
   the replay's are told to hunt/duel. Training on the Mapper is cut only in the phone preview: a phone has no such tab.
+- **Tablets at 130 %**, 1280 by 800 and 800 by 1280, every scene of the studio's, dark and Material with them: B968. The table's bar and a
+  watched match's lose all their presses upright, told to hunt/duel. A scan for cut words does not see one thing on another: B968 was by eye.
