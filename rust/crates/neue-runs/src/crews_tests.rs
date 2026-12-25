@@ -442,7 +442,7 @@ fn a_scheduled_report_lands_in_the_conversation_that_is_open() {
 #[test]
 fn a_scheduled_report_lands_under_an_answer() {
     let (told, answers) = (Arc::new(Stop::new()), Arc::new(Stop::new()));
-    let (agent, root) = (told.clone(), answers.clone());
+    let (agent, panel) = (told.clone(), answers.clone());
     let (mut room, _) = Room::new(move |body| {
         let hold = |stop: &Stop| while !stop.wait(Duration::from_millis(5)) && !stop.stopped() {};
         if body.contains("You are a helper") {
@@ -453,7 +453,7 @@ fn a_scheduled_report_lands_under_an_answer() {
             return Says::Calls("schedule_run", r#"{"brief":"Count the lanterns","every":"daily"}"#);
         }
         if body.contains("Well?") {
-            hold(&root);
+            hold(&panel);
         }
         Says::Words("Not yet.")
     });
