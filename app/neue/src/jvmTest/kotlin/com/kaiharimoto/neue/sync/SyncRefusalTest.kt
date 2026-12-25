@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.sync
 
+import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.model.Format
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.mastertool.core.prefs.UiPreferences
@@ -16,6 +17,7 @@ import com.kaiharimoto.mastertool.core.siding.SidingCodec
 import com.kaiharimoto.mastertool.core.sync.LocalItem
 import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncEngine
+import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncLocal
 import com.kaiharimoto.mastertool.core.sync.SyncState
 import com.kaiharimoto.mastertool.core.sync.SyncStore
@@ -38,6 +40,7 @@ import java.nio.file.Files
 import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -660,5 +663,24 @@ class SyncRefusalTest {
         withTimeout(10_000) { while (h.builder.dirty) delay(10) }
         repeat(3) { here.sync(); newer.sync() }
         assertEquals(2, h.deps.deckRepository.all().size, "${h.deps.deckRepository.all().map { it.entry.name }}")
+    }
+
+    /** B1094: a seat's conversation that would not read just then was taken for a chat, and sent. */
+    @Test
+    fun aConversationThatDoesNotReadEndsTheSyncAndIsAskedAgain() = runBlocking<Unit> {
+        val h = holders()
+        val file = File(h.ai.files.root, "sessions/made-up-seat.json")
+        file.parentFile.mkdirs()
+        file.writeText("""{"id":"made-up-seat","mode":"${AiSession.MODE_MATCH}","turns":[]}""")
+        val seen = SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { now++ }
+        var fails = 1
+        val local = NeueSyncLocal(h, seen, words = { f ->
+            if (f.name == file.name && fails-- > 0) throw java.io.IOException("made up") else f.readText()
+        })
+        val said = assertFailsWith<SyncException> { local.snapshot() }
+        assertTrue("made-up-seat.json" in said.message.orEmpty(), said.message)
+        assertFalse(seen.knows("ai/sessions/made-up-seat.json"))
+        assertFalse("ai/sessions/made-up-seat.json" in local.snapshot(), "a seat's own stays here")
+        file.delete()
     }
 }
