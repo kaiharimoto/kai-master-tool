@@ -256,6 +256,14 @@ fn a_narrow_reader_can_find_a_passage_and_save_an_open_question() {
     }
 }
 
+/// B843, as every dialog that scrolls itself does.
+#[test]
+fn a_passage_is_looked_for_over_the_keyboard_of_a_phone_lying_down() {
+    let mut desk = Desk::wide().open();
+    desk.ask("reader:reviews");
+    desk.hands.low("reviews:find", None);
+}
+
 #[test]
 fn a_decision_half_written_is_asked_about_before_it_goes() {
     let mut desk = Desk::wide().open();

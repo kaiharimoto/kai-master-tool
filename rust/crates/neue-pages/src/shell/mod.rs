@@ -430,7 +430,11 @@ impl Shell {
         let own = standing(app, |stands| stands == Stands::Right).chain(standing(app, |stands| stands == Stands::Page));
         for (at, dialog) in own {
             let size = (room.width, room.height);
-            let own = dialog::draw(kit, app, dialog, at, size)
+            // One in the middle of its page stands clear of the soft keyboard too, as those over the window do: with so
+            // little left it scrolls whole, and a line is enough of it.
+            let keyboard = if dialog.stands() == Stands::Page { app.ime - below } else { 0 };
+            let clear = size.1 - keyboard.clamp(0, (size.1 - kit.px(grid.bar as f32)).max(0));
+            let own = dialog::draw(kit, app, dialog, at, (size.0, clear))
                 .outside(vec![Modifier::Width(size.0), Modifier::Height(size.1)]);
             layers.push(over_all((room.left, room.top), own));
         }
@@ -700,7 +704,7 @@ impl Shell {
         if boxes == self.caret {
             return false;
         }
-        self.caret.clone_from(&boxes);
+        let was = boxes.clone();
         // Each box outside brings into sight what the ones inside it have moved.
         let (mut moved, mut followed) = (0, false);
         for CaretIn { name, top, foot, room } in boxes {
@@ -711,6 +715,8 @@ impl Shell {
                 (moved, followed) = (moved + to - at, true);
             }
         }
+        // What moved is looked at once more where it stands: a box held to its end moves less than it was asked to.
+        self.caret = if followed { Vec::new() } else { was };
         followed
     }
 

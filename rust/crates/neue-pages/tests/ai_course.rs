@@ -311,6 +311,14 @@ fn a_study_is_watched_from_its_latest_and_left_where_the_hand_leaves_it() {
     assert!(w.says("Another") && w.says("Newest"), "it still tells the truth");
 }
 
+/// B843, as Present's card picker does.
+#[test]
+fn a_replay_is_looked_for_over_the_keyboard_of_a_phone_lying_down() {
+    let (mut w, _) = shown("replays", DESK);
+    until(&mut w, |w| w.has("ai:replays:row:100-0001"));
+    w.hands.low("ai:replays:find", Some("ai:replays:close"));
+}
+
 #[test]
 fn a_replay_is_found_and_read_a_turn_at_a_time() {
     let (mut w, _) = shown("replays", DESK);

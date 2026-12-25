@@ -222,3 +222,6 @@ The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on the
   129 times (B845, mended). WebKit gave 24 faults of one kind: it goes on listing the pulse of a cover's place-holder that is no
   longer drawn. The walk now asks whether it is drawn. Both wait for the next run on a `claude/**` branch.
 - **B165 and B168**, mended in both apps. Android's note of the pictures missing is compiled and not run.
+- **B844's *Keep* and B843's other dialogs**, after the readers' answers: `SuggestionKeptTest`, `LowDialogTest`; `tests/reader.rs`, and
+  `Hands::low` for a dialog over a phone's keyboard, asked of the card picker, the replays, Memory, the Review Center and Shootout's
+  substitute. The other dialogs with lists of their own were read, not asked. `:table` was not compiled for the browser here.

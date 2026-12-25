@@ -1185,6 +1185,28 @@ fn a_phone_says_the_whole_of_what_two_cards_do() {
     assert!(!wide.is_empty() && wide.iter().all(|w| *w > 250.0), "{wide:?} in 360");
 }
 
+/// B843, as every dialog that scrolls itself does; and its cards are scrolled, in a window that shows a few of them.
+#[test]
+fn a_substitute_is_looked_for_over_the_keyboard_of_a_phone_lying_down() {
+    let mut window = desk(None);
+    press(&mut window, "shootout:compare");
+    let card = called(&window, "versus:card:")[3].clone();
+    window.click(&card);
+    window.click("versus:substitute");
+    window.hands.low("chooser:find", None);
+    // The keyboard put away, some of the cards show, and a finger on them scrolls the rest into sight.
+    window.hands.dispatch(Input::Query(""));
+    window.hands.app.ime = 0;
+    window.hands.lay_out();
+    let grid = window.hands.page.targets("scroll:").into_iter().rfind(|(name, _)| name.ends_with("chooser"));
+    let (name, r) = grid.expect("its cards");
+    assert!(window.hands.page.scroll(&name).is_some_and(|(at, most)| at == 0 && most > 40));
+    let across = f32::midpoint(r[0], r[2]);
+    window.hands.drag((across, r[3] - 4.0), (across, r[3] - 64.0), 8);
+    window.hands.wait(1_500);
+    assert!(window.hands.page.scroll(&name).is_some_and(|(at, _)| at > 0), "its cards do not scroll");
+}
+
 #[test]
 fn two_cards_are_weighed_in_a_log_of_their_own() {
     let mut window = desk(None);
