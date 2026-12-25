@@ -174,7 +174,6 @@ duel/rulings.json | The table's house rulings | opened | neue-pages/src/pages/du
 duel/replays/*.json | Replays | opened | neue-pages/src/pages/duel/replays.rs :: DuelCodec::decode
   neue/ai/AiDuel.kt : replays/*.json
   neue/duel/DuelReplays.kt : */*.json
-  neue/ai/AiDuel.kt : replays/*.json
 duel/records/*.json | Duels finished, and who won | opened | neue-pages/src/pages/duel/records.rs :: duel_results::decode
   neue/prep/Ledgers.kt : @"duel/" + DuelResultCodec.FOLDER
 duel/combos/*.json | Combos recorded for a deck | opened | neue-pages/src/pages/duel/combos.rs :: ComboBook::read
@@ -269,7 +268,6 @@ lab/ | Trials of Ai's own workings | opened | neue-pages/src/lab/files.rs :: Lab
 backups/*.nmtbackup | Backups, the version last seen, and the one a backup is owed from | opened | neue-pages/src/backups.rs :: last-version.txt
   neue/Main.kt : @"backups"
   neue/backup/BackupCenter.kt : @"backups" last-version.txt owed.txt
-  neue/Main.kt : @"backups"
 backups/unread/ | Stored documents that did not read, kept whole | opened | neue-pages/src/library.rs :: backups/unread
   neue/platform/UnreadDocuments.kt : *-*.json duel-*.txt @"backups/unread" told.txt
 sync/state.json, seen.json, place.txt, copies.txt, folders.json | What this device last sent and took | opened | neue-pages/src/sync/memory.rs :: state.json
