@@ -7,6 +7,8 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.sync.InboundPath
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
 import com.kaiharimoto.neue.ai.swarm.SwarmFiles
+import com.kaiharimoto.neue.art.ArtLibrary
+import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
 import com.kaiharimoto.neue.ai.bookChanged
@@ -35,6 +37,7 @@ import com.kaiharimoto.mastertool.core.present.record.TakePaths
 import com.kaiharimoto.neue.platform.deliverFile
 import com.kaiharimoto.neue.sync.NeueSyncLocal
 import com.kaiharimoto.neue.sync.SyncPlatform
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -199,60 +202,75 @@ class BackupCenter(private val h: NeueHolders) {
     private suspend fun restore(named: String, bytes: ByteArray) = lock.withLock {
         if (atATable()) return@withLock
         working = "Restoring"
+        // Why, in words, if it goes no further than this.
+        var why = Restores.DAMAGED
         try {
             val entries = unzip(bytes)
             val manifest = entries[BackupManifest.NAME]?.let { readManifest(it) } ?: run {
                 h.neue.note = Note("That file is not a Neue Master Tool backup")
                 return@withLock
             }
+            why = Restores.NOT_KEPT
             cameFrom = named
             write("Before restoring", trims = false)
+            why = Restores.WENT_WRONG
             // The backup just made said it was done: the restore is not (I.4, the round trip found Settings saying nothing
             // was happening while the files went back).
             working = "Restoring"
             var decks = 0
             var unread = 0
-            val restoredCampaigns = LinkedHashSet<String>()
-            var unnamed = 0
+            val campaigns = LinkedHashSet<String>()
+            val unnamed = mutableListOf<String>()
+            val unwritten = mutableListOf<String>()
             val folded = mutableListOf<String>()
             val names = names()
-            entries.forEach { (name, data) ->
+            var full = false
+            // A campaign's log goes first, paused already: a restore that stops anywhere leaves none that would run by itself.
+            for ((name, data) in entries.entries.sortedByDescending { campaign(it.key) != null }) {
                 val file = '/' in name && !name.startsWith("decks/") && InboundPath.restorable(name) != null
                 val (root, rel) = if (name.startsWith("ai/")) h.ai.files.root to name.removePrefix("ai/") else Platform.dataDir to name
-                when {
-                    // A file this system has none of the name of is left out, and the rest comes back (B572).
-                    file && !InboundPath.named(name, windows) -> unnamed++
-                    // So is one whose name differs only in capitals from a file's, on a disk that has one file for both (B1064).
-                    file && names.other(root, rel, clear = true) -> folded += name
-                    // Before the decks' branch: a version is never restored as a deck (Phase G, G.8).
-                    name.startsWith("${DeckVersions.FOLDER}/") && safe(name) -> put(File(Platform.dataDir, name), data)
-                    name.startsWith("decks/") -> runCatching { Backups.json.decodeFromString(BackupDeck.serializer(), data.decodeToString()) }.onFailure { unread++ }.getOrNull()?.let { d ->
-                        val stored = h.deps.deckRepository.save(d.id, d.name, Deck(d.main.map(::CardId), d.extra.map(::CardId), d.side.map(::CardId)), d.extended, d.notes)
-                        withContext(Dispatchers.Main) { h.webs.came(stored) }
-                        decks++
+                try {
+                    when {
+                        // A file this system has none of the name of is left out, and the rest comes back (B572).
+                        file && !InboundPath.named(name, windows) -> unnamed += name
+                        // So is one whose name differs only in capitals from a file's, on a disk that has one file for both (B1064).
+                        file && names.other(root, rel, clear = true) -> folded += name
+                        // Before the decks' branch: a version is never restored as a deck (Phase G, G.8).
+                        name.startsWith("${DeckVersions.FOLDER}/") && safe(name) -> put(File(Platform.dataDir, name), data)
+                        name.startsWith("decks/") -> runCatching { Backups.json.decodeFromString(BackupDeck.serializer(), data.decodeToString()) }.onFailure { unread++ }.getOrNull()?.let { d ->
+                            val stored = h.deps.deckRepository.save(d.id, d.name, Deck(d.main.map(::CardId), d.extra.map(::CardId), d.side.map(::CardId)), d.extended, d.notes)
+                            withContext(Dispatchers.Main) { h.webs.came(stored) }
+                            decks++
+                        }
+                        name.startsWith("ai/") && safe(name) -> put(File(h.ai.files.root, name.removePrefix("ai/")), Restores.file(name, data))
+                        // Heavy Swarm's record (Phase X, X.md §5.7): a campaign, its log, its journal and its gates, by name.
+                        name.startsWith("ai/") && InboundPath.restorable(name) != null -> {
+                            val id = campaign(name)
+                            put(File(h.ai.files.root, name.removePrefix("ai/")), if (id == null) data else SwarmFiles.paused(data.decodeToString()).encodeToByteArray())
+                            id?.let { campaigns += it }
+                        }
+                        name.startsWith("custom-art/") && safe(name) -> put(File(Platform.dataDir, name), data)
+                        name.startsWith("present/") && safe(name) && TakePaths.syncs(name.removePrefix("present/")) -> put(File(Platform.dataDir, name), data)
+                        name.startsWith("duel/") && safe(name) -> put(File(Platform.dataDir, name), data)
+                        name.startsWith("world/") && safe(name) -> put(File(Platform.dataDir, name), data)
+                        name.startsWith("${ShootoutPaths.FOLDER}/") && safe(name) -> put(File(Platform.dataDir, name), data)
+                        name.startsWith("${FxPaths.FOLDER}/") && safe(name) && FxPaths.syncs(name.removePrefix("${FxPaths.FOLDER}/")) -> put(File(Platform.dataDir, name), data)
                     }
-                    name.startsWith("ai/") && safe(name) -> put(File(h.ai.files.root, name.removePrefix("ai/")), Restores.file(name, data))
-                    // Heavy Swarm's record (Phase X, X.md §5.7): a campaign, its log, its journal and its gates, by name.
-                    name.startsWith("ai/") && InboundPath.restorable(name) != null -> {
-                        put(File(h.ai.files.root, name.removePrefix("ai/")), data)
-                        SwarmPaths.campaignOfLog(name.removePrefix("ai/"))?.let { restoredCampaigns += it }
-                    }
-                    name.startsWith("custom-art/") && safe(name) -> put(File(Platform.dataDir, name), data)
-                    name.startsWith("present/") && safe(name) && TakePaths.syncs(name.removePrefix("present/")) -> put(File(Platform.dataDir, name), data)
-                    name.startsWith("duel/") && safe(name) -> put(File(Platform.dataDir, name), data)
-                    name.startsWith("world/") && safe(name) -> put(File(Platform.dataDir, name), data)
-                    name.startsWith("${ShootoutPaths.FOLDER}/") && safe(name) -> put(File(Platform.dataDir, name), data)
-                    name.startsWith("${FxPaths.FOLDER}/") && safe(name) && FxPaths.syncs(name.removePrefix("${FxPaths.FOLDER}/")) -> put(File(Platform.dataDir, name), data)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // One that cannot be written is left out and the rest comes back; with no room left none of the rest would (B1001).
+                    DiagnosticLog.event("a restore could not write a file: ${e::class.simpleName}")
+                    full = noRoom(e)
+                    if (full) break
+                    unwritten += name
+                    continue
                 }
                 if (file) names.made(root, rel)
             }
-            // A campaign restored from a backup never runs from a file: it waits, paused, for the person's Go on (the X.2 review).
-            // Through the campaigns' own lock when they are running here, so no two lines share a number.
-            restoredCampaigns.forEach { id ->
-                runCatching {
-                    if (h.swarmStarted) h.swarm.campaigns.append(id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.PAUSED, why = SwarmFiles.RESTORED) }
-                    else SwarmFiles.pauseRestored(h.ai.files.root, id)
-                }
+            // One that Heavy Swarm holds open here is paused through its own lock too, which tells its page.
+            if (h.swarmStarted) campaigns.forEach { id ->
+                runCatching { h.swarm.campaigns.append(id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.PAUSED, why = SwarmFiles.RESTORED) } }
             }
             val neue = entries[NEUE]?.let { runCatching { Backups.json.decodeFromString(NeuePreferences.serializer(), it.decodeToString()) }.getOrNull() }
             val ui = entries[LAYOUT]?.let { runCatching { Backups.json.decodeFromString(UiPreferences.serializer(), it.decodeToString()) }.getOrNull() }
@@ -262,16 +280,20 @@ class BackupCenter(private val h: NeueHolders) {
             val left = listOf(NEUE to neue to "settings", LAYOUT to ui to "settings", WEBS to webs to "webs", PREP to prep to "events and games")
                 .mapNotNull { (of, what) -> what.takeIf { of.first in entries && of.second == null } }.distinct()
             withContext(Dispatchers.Main) {
-                // This device's own sync and setup stay: a backup from another device must not move them.
-                // So does all that opens this computer, runs a program on it or says what Ai may do by itself (`Restores`).
-                neue?.let { restored -> h.neue.update { Restores.settings(restored, it) } }
-                ui?.let { restored ->
-                    h.layout.update { restored }
-                    h.setFormat(restored.format)
-                    h.setSearchEffects(restored.searchEffects)
+                // Not where the disk is full: they are written after, and would be lost.
+                if (!full) {
+                    // This device's own sync and setup stay: a backup from another device must not move them.
+                    // So does all that opens this computer, runs a program on it or says what Ai may do by itself (`Restores`).
+                    neue?.let { restored -> h.neue.update { Restores.settings(restored, it) } }
+                    ui?.let { restored ->
+                        h.layout.update { restored }
+                        h.setFormat(restored.format)
+                        h.setSearchEffects(restored.searchEffects)
+                    }
+                    webs?.let { h.webs.restore(it) }
+                    prep?.let { h.prep.commit(it) }
                 }
-                webs?.let { h.webs.restore(it) }
-                prep?.let { h.prep.commit(it) }
+                // However it ended, what is here now is read again.
                 h.decksReload++
                 h.builder.deckId?.let { id -> if (!h.builder.dirty) h.builder.load(id) }
                 h.ai.bookChanged()
@@ -287,20 +309,20 @@ class BackupCenter(private val h: NeueHolders) {
                 h.duel.reloadResults()
                 val stays = if (left.isEmpty()) "" else ". Its ${left.joinToString(" and ")} could not be read, so yours stay as they were"
                 val connect = if (Restores.toConnect(neue, h.neue.prefs)) ". Connect Ai again in Settings: a backup does not bring that" else ""
-                val out = when (unnamed) {
-                    0 -> ""
-                    1 -> ". One file was left out: Windows has no files of its name"
-                    else -> ". $unnamed files were left out: Windows has no files of their names"
-                }
+                val out = Restores.without(unread) + Restores.leftOut(unnamed, unwritten)
                 val same = when (folded.size) {
                     0 -> ""
                     1 -> ". “${folded[0]}” was left out: a file here differs from it only in capitals"
                     else -> ". ${folded.size} files were left out, each differing from one here only in capitals: ${folded.take(3).joinToString()}" + if (folded.size > 3) " and ${folded.size - 3} more" else ""
                 }
-                h.neue.note = Note("Restored $decks decks from ${date(manifest.at)}${Restores.without(unread)}$out$same$stays$connect")
+                h.neue.note = Note(if (full) Restores.full(decks) else "Restored $decks decks from ${date(manifest.at)}$out$same$stays$connect")
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            h.neue.note = Note("The backup could not be restored: ${e.message ?: e::class.simpleName}")
+            DiagnosticLog.event("a restore stopped: ${e::class.simpleName}")
+            val said = if (e.message == BackupRoom.TOO_MUCH) BackupRoom.TOO_MUCH else if (noRoom(e)) Restores.NO_ROOM else why
+            h.neue.note = Note("The backup could not be restored: $said")
         } finally {
             working = null
             revision++
@@ -446,10 +468,38 @@ class BackupCenter(private val h: NeueHolders) {
     private fun readManifest(bytes: ByteArray): BackupManifest? = runCatching { Backups.json.decodeFromString(BackupManifest.serializer(), bytes.decodeToString()) }.getOrNull()
 
     private suspend fun put(target: File, data: ByteArray) = withContext(Dispatchers.IO) {
-        if (!target.canonicalPath.startsWith(Platform.dataDir.canonicalPath + File.separator)) return@withContext
+        if (!target.canonicalPath.startsWith(Platform.dataDir.canonicalPath + File.separator)) throw IOException("outside the data folder")
         target.parentFile?.mkdirs()
-        target.writeBytes(data)
+        if (target.isDirectory) throw IOException("a folder of its name is here")
+        writes(target, data)
     }
+
+    /** How a restore writes one file: a test's disk is full when it says so. */
+    internal var writes: (File, ByteArray) -> Unit = ::replace
+
+    /** [data] written beside [target] and put in its place in one step: one that does not fit leaves what is there whole. */
+    private fun replace(target: File, data: ByteArray) {
+        val temp = File(target.parentFile, ".restoring.tmp")
+        try {
+            temp.writeBytes(data)
+            try {
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: IOException) {
+                // Windows moves nothing onto a file that is open, and may let it be written.
+                temp.delete()
+                target.writeBytes(data)
+            }
+        } finally {
+            temp.delete()
+        }
+    }
+
+    /** Whether [e] is a disk with no room left, which the library's own words say of its file. */
+    private fun noRoom(e: Exception): Boolean =
+        "disk is full" in e.message.orEmpty() || ArtLibrary.diskIsFull(e as? IOException ?: IOException(), Platform.dataDir)
+
+    /** The campaign whose log the entry [name] is. */
+    private fun campaign(name: String): String? = if (name.startsWith("ai/")) SwarmPaths.campaignOfLog(name.removePrefix("ai/")) else null
 
     /** A name inside its own folder: nothing in a backup may write outside the app's. */
     private fun safe(name: String) = InboundPath.safe(name) != null
