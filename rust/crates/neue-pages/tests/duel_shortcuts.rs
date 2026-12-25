@@ -999,11 +999,7 @@ fn the_line_opens_the_window_for_what_it_leaves_out() {
             panic!("the pick was given: the zone is asked, {}", t.note())
         };
         assert_eq!((card, t.entries() == was), (Some(uid::VELL_GY), true));
-        if t.duel_writing().is_some() {
-            // The log's box keeps the keys after a line, as it does after any: Esc hands them on.
-            t.key("escape");
-            assert!(t.duel_writing().is_none() && matches!(asked(&t), Decision::Zone { .. }));
-        }
+        assert!(t.duel_writing().is_none(), "the window that asks has the keys, not the box the line was typed in");
         // What the line said is no answer of the window's to take back: with none given in it, Esc lets the use go.
         t.key("escape");
         assert!(t.duel().choosing().is_none() && !stands(&t, "duel:shortcut") && t.entries() == was);

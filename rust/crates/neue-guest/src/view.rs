@@ -123,6 +123,8 @@ impl View {
             FormFactor::Tablet => Form::Tablet,
             FormFactor::Phone => Form::Phone { tall: h > w },
         };
+        // A page is one picture, which the size of words a friend chose for their browser or phone does not reach by itself.
+        self.app.font_scale = v.get("text").and_then(Value::as_f64).map_or(1.0, |t| t.clamp(0.8, 1.3) as f32);
         self.surface = None;
         self.changed();
     }
@@ -441,6 +443,18 @@ mod tests {
     fn what_moves_is_drawn_at_once_and_what_rests_never() {
         let told = [Some(i64::MIN), Some(70), None].map(|at| when(at).to_string());
         assert_eq!(told, ["0", "70", "-1"]);
+    }
+
+    /// B864: a friend's own size of text, within what the pages are laid out for; none said is the usual.
+    #[test]
+    fn words_are_as_large_as_the_friend_has_them() {
+        let phone = |text: Value| json!({ "is": "size", "width": 1080, "height": 2400, "density": 2.625, "touch": true, "text": text });
+        let mut view = opened(&phone(json!(null)));
+        let usual = view.app.text_scale();
+        for (text, scale) in [(json!(1.25), 1.25), (json!(3), 1.3), (json!(0.1), 0.8), (json!("large"), 1.0)] {
+            view.told(&phone(text.clone()));
+            assert!((view.app.text_scale() / usual - scale).abs() < 0.001, "{text}: {}", view.app.text_scale());
+        }
     }
 
     #[test]

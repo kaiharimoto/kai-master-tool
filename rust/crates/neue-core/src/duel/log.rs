@@ -93,10 +93,7 @@ pub struct LenientAction(pub DuelAction);
 impl Typed for LenientAction {
     fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
         // Read as a tree first, as Kotlin's `decodeJsonElement` does: a key given twice once, its last value.
-        let tree = match element {
-            Element::Object(_) => Object::read(element, config).map(Element::Object)?,
-            other => other.clone(),
-        };
+        let tree = kotlinx::as_tree(element)?;
         Ok(Self(kotlinx::from_tree::<DuelAction>(&tree, config).unwrap_or_else(|_| {
             DuelAction::Unknown(action::Unknown {
                 raw: match tree {

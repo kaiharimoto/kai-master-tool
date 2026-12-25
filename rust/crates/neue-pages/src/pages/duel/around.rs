@@ -3,7 +3,7 @@
 //! there is a duel.
 
 use neue_core::duel::record::duel_results;
-use neue_core::duel::text::words;
+use neue_core::duel::text::{hand_words, words};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::clear_of;
 use neue_core::layout::duel_layout::DuelSpot;
@@ -166,8 +166,7 @@ pub(super) fn opening(v: &View<'_>, out: &mut Layers<'_>) {
     let (kit, s, l) = (v.kit, v.state(), v.layout());
     let Some(o) = s.opening.as_ref().filter(|o| !o.decided() && v.duels.replay.is_none()) else { return };
     let Some(chain) = l.get(DuelSpot::Chain) else { return };
-    let wide = PANEL_W.min(l.width - 16.0);
-    let left = (chain.center_x() - wide / 2.0).clamp(8.0, (l.width - wide - 8.0).max(8.0));
+    let (left, wide) = l.over_table(PANEL_W, EDGE);
     let above = l.spots.iter().map(|(_, b)| b.top).fold(f32::INFINITY, f32::min);
     let top = if above.is_finite() && above >= PANEL_ROOM {
         (above - PANEL_ROOM) / 2.0 + EDGE
@@ -207,9 +206,9 @@ pub(super) fn opening(v: &View<'_>, out: &mut Layers<'_>) {
     } else if o.tied && both {
         let sum: i32 = of(0).iter().sum();
         rows.push(kit.words(&format!("A tie at {sum}: both throw again."), false, false));
-    } else if let Some(key) = key_of(DeskAction::DuelRoll).filter(|_| (0..2).any(|seat| o.waits_on(seat) && may(seat)))
-    {
-        rows.push(kit.words(&format!("Throw with a drag, a click, or {key}"), false, true));
+    } else if (0..2).any(|seat| o.waits_on(seat) && may(seat)) {
+        let key = key_of(DeskAction::DuelRoll).filter(|_| kit.has_keys());
+        rows.push(kit.words(&hand_words::roll(kit.touch, key.as_deref()), false, true));
     }
     let (x, y) = (kit.px(12.0), kit.px(8.0));
     let panel = Node::column(kit.px(6.0), Bias::START, rows).outside(vec![
@@ -221,12 +220,8 @@ pub(super) fn opening(v: &View<'_>, out: &mut Layers<'_>) {
     let high =
         neue_kit::layout::measure(&panel, neue_kit::layout::Constraints::up_to(INFINITY, INFINITY)).bounds.height;
     let want = Slot { left, top, width: wide, height: high as f32 / kit.density };
-    // Between the rails where there is room for it: over one, as Kotlin lets it lie on a phone on its side, neither is read.
-    let from = l.inspector.as_ref().map_or(0.0, Slot::right);
-    let to = l.log.as_ref().map_or(l.width, |log| log.left);
-    let (from, to) = if to - from >= wide + 2.0 * EDGE { (from, to) } else { (0.0, l.width) };
-    let within = Slot { left: from + EDGE, top: EDGE, width: to - from - 2.0 * EDGE, height: l.height - 2.0 * EDGE };
-    let want = Slot { left: left.max(within.left).min(within.right() - wide), ..want };
+    let (from, room) = l.over_table(f32::MAX, EDGE);
+    let within = Slot { left: from, top: EDGE, width: room, height: l.height - 2.0 * EDGE };
     let at = clear_of::place(want, &super::dice::come_to_rest(v), within);
     out.put(PANEL_Z, (at.left, at.top), panel);
 }

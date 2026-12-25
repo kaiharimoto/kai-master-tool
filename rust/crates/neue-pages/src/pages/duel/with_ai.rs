@@ -11,6 +11,7 @@ use neue_core::duel::ai::duel_triggers::{self, Watch};
 use neue_core::duel::net::duel_host;
 use neue_core::duel::search::search_version::SearchVersion;
 use neue_core::duel::search::worlds::Prior;
+use neue_core::duel::text::hand_words;
 
 use super::answering::Answering;
 use super::at_table::{Cue, Keys, Want};
@@ -223,15 +224,16 @@ impl Duels {
     pub(crate) fn line_on(&mut self, app: &App, line: &mut Line) -> Result<Option<Played>, Thrown> {
         let (of, done) = (line.steps.len(), line.done);
         let Some((text, actions)) = line.steps.get(done).cloned() else {
-            return Ok(Some(line.report(format!("Played all {of} steps:"))));
+            return Ok(Some(line.report(format!("Played all {}:", hand_words::steps(of)))));
         };
         if self.ai.stop {
-            return Ok(Some(line.report(format!("Stopped by the person after {done} of {of} steps:"))));
+            return Ok(Some(line.report(format!("Stopped by the person after {done} of {}:", hand_words::steps(of)))));
         }
         let same = self.game.as_ref().is_some_and(|g| g.header.id == line.on.0);
         if !same || self.replay.is_some() || self.net.role != line.on.1 {
             return Ok(Some(line.report(format!(
-                "Stopped after {done} of {of} steps: another table was opened meanwhile, and the rest was not played there. What was played:"
+                "Stopped after {done} of {}: another table was opened meanwhile, and the rest was not played there. What was played:",
+                hand_words::steps(of)
             ))));
         }
         let before = self.game.as_ref().map_or(0, |g| g.cursor);
@@ -249,7 +251,7 @@ impl Duels {
         let did = Some(did.join("; ")).filter(|d| !neue_core::kotlin::is_blank(d));
         let did = did.unwrap_or_else(|| "no change on the table".into());
         line.said.push(format!("{}. {text} \u{2192} {did}", line.done));
-        Ok((line.done == of).then(|| line.report(format!("Played all {of} steps:"))))
+        Ok((line.done == of).then(|| line.report(format!("Played all {}:", hand_words::steps(of)))))
     }
 
     /// The search in use (`Ladders.inUse`).

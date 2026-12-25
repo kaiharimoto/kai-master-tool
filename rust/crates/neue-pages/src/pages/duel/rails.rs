@@ -4,7 +4,7 @@
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::effects::fx_asks::DUEL;
 use neue_core::duel::state::{CardInst, DuelState};
-use neue_core::duel::text::words;
+use neue_core::duel::text::{hand_words, words};
 use neue_core::duel::verbs::DuelVerb;
 use neue_core::input::desk_shortcuts::{self, DeskAction, DeskScope};
 use neue_core::kotlin;
@@ -51,15 +51,7 @@ pub(super) fn inspector(v: &View<'_>, width: i32, tall: Option<i32>) -> Node {
     let room = tall.map(|t| t - keys_high - 2 * pad);
     let inside = match read {
         Some(inst) => card(v, inst, width - 2 * pad, room),
-        None => vec![
-            kit.section("The card"),
-            kit.words(
-                "Point at a card to read it here. Click it for what it can do; right-click does the default action; drag \
-                 puts it anywhere.",
-                false,
-                true,
-            ),
-        ],
+        None => vec![kit.section("The card"), kit.words(hand_words::read(kit.touch), false, true)],
     };
     let body = Node::column(gap, Bias::START, inside)
         .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(pad, pad, pad, pad)]);
@@ -239,6 +231,10 @@ pub(super) fn keys(kit: &Kit, words: &str) -> Option<Node> {
 
 /// `KeyCheat`: the keys that matter most, two to a row, and the word that folds them away.
 fn key_cheat(kit: &Kit, shown: bool, rows: &[(String, &'static str)]) -> Node {
+    // A list of keys is nothing to a hand that has none: its room is the card's words'.
+    if !kit.has_keys() {
+        return Node::space();
+    }
     let (word, caption) = if shown { ("Hide", "Hide the keys") } else { ("Show", "Show the keys") };
     let head = Node::row(
         0,

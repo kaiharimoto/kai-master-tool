@@ -3,6 +3,7 @@
 
 use neue_core::duel::coach::misplay_rate::{MarkCount, Month};
 use neue_core::duel::record::duel_scores::{self, MatchScore, Score};
+use neue_core::duel::text::hand_words;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -220,7 +221,7 @@ fn reviewed(duels: &Duels, r: &ReplayInfo) -> Option<String> {
 
 fn row(kit: &Kit, app: &App, duels: &Duels, r: &ReplayInfo) -> Node {
     let unit = tokens().grid.unit as f32;
-    let mut about = vec![replays::dated(app, r.saved), format!("{} steps", r.entries)];
+    let mut about = vec![replays::dated(app, r.saved), hand_words::steps(r.entries)];
     about.extend((!r.decks.is_empty()).then(|| r.decks.clone()));
     about.extend(r.parent.as_ref().map(|_| "a what-if".to_string()));
     let mut said = vec![kit.words(&r.name, false, false), kit.words(&about.join(" \u{b7} "), false, true)];

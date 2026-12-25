@@ -39,6 +39,7 @@ use neue_core::kotlinx;
 use neue_core::layout::duel_focus::{Eyes, FocusSlot};
 use neue_core::layout::duel_frames;
 use neue_core::layout::duel_layout::DuelLayout;
+use neue_core::layout::duel_layout::LogPlace;
 use neue_core::model::card::CardId;
 use neue_core::search::card_index::CardIndex;
 
@@ -223,6 +224,8 @@ pub struct Duels {
     pub chat: String,
     /// The rail shown as a drawer.
     pub drawer: Option<Drawer>,
+    /// Where the log is a tab of the card's rail, whether it is the one shown.
+    pub log_tab: bool,
     /// The verbs beside the card read are shown.
     verb_strip: bool,
     /// The verb the arrows have in them, once Enter gave them the keys.
@@ -340,6 +343,39 @@ impl Held for Duels {
     }
 }
 
+/// The log and the card's words, wherever the table has them.
+impl Duels {
+    /// `logPlace`: where the table as last drawn has its log; none before it was.
+    pub(super) fn log_place(&self) -> Option<LogPlace> {
+        self.layout.borrow().as_ref().map(|l| l.log_place())
+    }
+
+    /// `logOpen`: whether the log is on screen because it was asked for.
+    pub(super) fn log_open(&self) -> bool {
+        if self.log_place() == Some(LogPlace::Tab) { self.log_tab } else { self.drawer == Some(Drawer::Log) }
+    }
+
+    /// `read(log)`: the card's words or the log brought up; beside the table they are there already.
+    pub(super) fn read(&mut self, what: Drawer) {
+        match self.log_place() {
+            Some(LogPlace::Tab) => self.log_tab = what == Drawer::Log,
+            Some(LogPlace::Rail) => {}
+            Some(LogPlace::Drawer) | None => self.drawer = Some(what),
+        }
+    }
+
+    /// `toggleLog()`: the bar's Log on a phone: up, or away again.
+    pub(super) fn toggle_log(&mut self) {
+        if !self.log_open() {
+            self.read(Drawer::Log);
+        } else if self.log_place() == Some(LogPlace::Tab) {
+            self.log_tab = false;
+        } else {
+            self.drawer = None;
+        }
+    }
+}
+
 impl Duels {
     /// The library, the results, the reviews and the rulings read again: a sync may have put others in their place. The duel
     /// in play does not travel.
@@ -414,6 +450,7 @@ impl Duels {
             lp_typed: String::new(),
             chat: String::new(),
             drawer: None,
+            log_tab: false,
             verb_strip: false,
             verb_cursor: None,
             focus: None,

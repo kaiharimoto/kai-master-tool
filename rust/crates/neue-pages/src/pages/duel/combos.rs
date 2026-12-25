@@ -7,6 +7,7 @@ use crate::effects::Effects;
 use crate::effects::asks;
 use neue_core::duel::effects::fx_asks::{COMBO, FxOffer, cost_words};
 use neue_core::duel::effects::fx_suggest;
+use neue_core::duel::text::hand_words;
 use neue_core::model::card::Card;
 use std::fmt::Write;
 
@@ -141,7 +142,7 @@ impl Duels {
             }
             book.combos.push(combo(&called, deck, line, at));
         })?;
-        self.unsaid.push(format!("Kept \u{201c}{called}\u{201d}: {steps} steps"));
+        self.unsaid.push(format!("Kept \u{201c}{called}\u{201d}: {}", hand_words::steps(steps)));
         Some(book)
     }
 
@@ -176,7 +177,7 @@ impl Duels {
         if self.change_combos(&deck, |book| book.combos.push(combo(&name, &deck, line, at))).is_none() {
             return;
         }
-        self.unsaid.push(format!("Kept \u{201c}{name}\u{201d}: {steps} steps, in Combos"));
+        self.unsaid.push(format!("Kept \u{201c}{name}\u{201d}: {}, in Combos", hand_words::steps(steps)));
         self.log_pick = Vec::new();
     }
 
@@ -227,7 +228,7 @@ impl Duels {
         let Some(out) = self.playing.as_ref().filter(|p| p.due <= now).cloned() else { return false };
         let total = out.steps.len();
         let Some((text, actions)) = out.steps.get(out.done) else {
-            self.played_out(&out, &format!("Played all {total} steps:"));
+            self.played_out(&out, &format!("Played all {}:", hand_words::steps(total)));
             return true;
         };
         // The table it was planned on has gone from under it: another duel, or a replay opened over it.
@@ -243,7 +244,7 @@ impl Duels {
         }
         let out = PlayOut { done: out.done + 1, due: now + out.pace, ..out };
         if out.done == total {
-            self.played_out(&out, &format!("Played all {total} steps:"));
+            self.played_out(&out, &format!("Played all {}:", hand_words::steps(total)));
         } else {
             self.playing = Some(out);
         }
@@ -255,7 +256,7 @@ impl Duels {
         // Ai's own line says itself where it stopped.
         self.ai.stop = self.ai.playing();
         let Some(out) = self.playing.clone() else { return };
-        let head = format!("Stopped by the person after {} of {} steps:", out.done, out.steps.len());
+        let head = format!("Stopped by the person after {} of {}:", out.done, hand_words::steps(out.steps.len()));
         self.played_out(&out, &head);
     }
 
@@ -369,7 +370,7 @@ impl Combos {
             (!away.is_empty()).then(|| away.join(", "))
         });
         let needs = Some(combo.needs.join(", ")).filter(|n| !kotlin::is_blank(n)).unwrap_or_else(|| "nothing".into());
-        let mut about = format!("{} steps \u{b7} needs {needs}", combo.steps.len());
+        let mut about = format!("{} \u{b7} needs {needs}", hand_words::steps(combo.steps.len()));
         if let Some(away) = &away {
             about = format!("{about} \u{b7} not in hand: {away}");
         }

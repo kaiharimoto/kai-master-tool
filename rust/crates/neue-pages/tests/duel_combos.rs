@@ -186,10 +186,10 @@ fn a_line_with_no_name_is_called_by_its_number_and_nothing_played_is_nothing_kep
     t.played("main1; mill 1");
     open(&mut t);
     t.click(RECORD);
-    assert_eq!(t.note(), "Kept “Line 1”: 1 steps");
+    assert_eq!(t.note(), "Kept “Line 1”: 1 step");
     t.window.settled();
     t.click(RECORD);
-    assert_eq!(t.note(), "Kept “Line 2”: 1 steps");
+    assert_eq!(t.note(), "Kept “Line 2”: 1 step");
     let kept = kept(&t);
     let milled = t.name(t.pile(0, PileKind::Gy)[0]);
     assert_eq!(kept["combos"][0]["steps"], json!([format!("{milled} from deck to gy")]));
@@ -383,7 +383,7 @@ fn over_a_replay_with_no_duel_behind_it_the_builders_deck_shows_its_combos() {
         assert!(d.open_replay(&id, None));
     });
     open(&mut t);
-    assert_eq!(about(&t, "1 steps"), "1 steps · needs Something");
+    assert_eq!(about(&t, "1 step"), "1 step · needs Something");
     assert!(!t.window.has(RECORD));
     t.click(RUN);
     assert_eq!(
@@ -481,7 +481,7 @@ fn on_every_screen_the_dialog_stands_whole_in_the_window_and_records() {
             assert!(left >= 0.0 && right <= size.0 as f32, "{name} at {size:?}: {left} to {right}");
         }
         t.click(RECORD);
-        assert_eq!(t.note(), "Kept “Line 2”: 1 steps", "at {size:?}");
+        assert_eq!(t.note(), "Kept “Line 2”: 1 step", "at {size:?}");
         assert_eq!(kept(&t)["combos"].as_array().map(Vec::len), Some(2));
         assert!(!NAMES.iter().any(|name| kept(&t).to_string().contains(name)));
     }
