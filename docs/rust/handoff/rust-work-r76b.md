@@ -569,7 +569,39 @@ the disk through Rust's own library; what a flush costs there is not known. Nor 
 process (`neue-store/tests/first_start.rs`, two tests nobody runs unasked). *A night of the Rust app* runs it instead of a night when
 started by hand with `first_start` ticked. One file in nine is a picture; 6,000 come to 261 MB. How large a real folder is nobody has said.
 
-- Run here on Linux: 0.2, 1.4 and 4.7 seconds. **The Windows and Mac halves were never run**, `forget.ps1` among them. Where the system does not
-  forget, the script says so and goes on, and the column of a small file read shows it: near 0.1 ms is memory or a very fast disk.
+- Run on 25 December on GitHub's machines (51802106894, at aadb03d2e), in seconds, the wait being what follows the copy less the sums:
+
+  | | Files | Copied | Waited for | In all |
+  | --- | --- | --- | --- | --- |
+  | Windows, the system's disk | 1,000 | 4.7 | 2.0 | 7.0 |
+  | | 6,000 | 16.2 | 6.9 | 24.6 |
+  | | 20,000 | 38.4 | 14.4 | 57.8 |
+  | Windows, the other disk | 6,000 | 5.8 | 8.1 | 14.9 |
+  | A Mac, Apple silicon | 1,000 | 0.7 | 0.1 | 0.8 |
+  | | 6,000 | 2.5 | 0.1 | 3.0 |
+  | | 20,000 | 12.5 | 0.3 | 13.9 |
+
+  Neither script failed, and Windows raised no error at being told to forget. Those are fast disks of a data centre, and once each: a PC's own disk was
+  not measured. The Mac's waits are short enough to doubt that its disk, a made-up one, waits for anything.
+- Where the system does not forget, the script says so and goes on, and the column of a small file read shows it: near 0.1 ms is memory or a
+  very fast disk.
 - The two columns after the last file copied tell the wait: what is left of the first once the second, the sums, is taken from it.
 - A push to a `claude/**` branch that carries the changed workflow also starts its half hour of the soak, as any change to that file does.
+
+**B1062, Rust alone: a kept copy that was called whole before all of its files were waited for.** It took a first start that needed more than 45
+seconds for the wait by itself, and the power gone before the system had written the rest. The person's data was whole. The copy was not made
+again: `taken-by.txt` said this app had been here, and nothing looked at the copy until somebody asked for the way back, which then refused
+all of it for one empty file.
+
+- **Now** such a copy is named in `backups/unsettled.txt` before it has its own name. The next start holds each file to `sums.txt`, which
+  is always waited for, copies again what is not right, from the person's own file where that is still what the sum says, and waits for all
+  of it. The line goes once every file was waited for. A start that finds no such line reads nothing more than that.
+- **What it cannot do**: a file changed since the first start cannot be made again. The way back then refuses, as before. A power cut in the first
+  minute leaves little time for that.
+- Held by three tests in `neue-store/src/ends.rs`, one of them ended at every moment and started again. Without the mend each fails.
+  `power-cut.sh` passes unchanged on a plain home; its homes never need 45 seconds, so it does not reach this by itself.
+
+**After reviewer C's reading** three things were added. The look at such a copy takes 45 seconds at most, 30 of them for reading: `unsettled.txt`
+keeps how many files are done with, and the next start goes on there, so an update's 120 seconds are not spent on it. Where a way back is asked
+for it goes on to the end, as the way back does. The page says "Checking the copy of your data once more". A line of `sums.txt` that leads out of the
+copy is passed by, and a `sums.txt` that does not read keeps its place on the list. One file larger than the time lets through is still read whole.
