@@ -80,6 +80,8 @@ class RedTeamFixesTest {
             "https://metafy.gg/login", "https://metafy.gg/auth/callback", "https://metafy.gg/sign-in?x=1", "https://metafy.gg/Sessions/new",
             "https://accounts.example/sso/start", "https://metafy.gg/register",
             "https://metafy.gg/oauth/authorize?redirect_uri=https://metafy.gg/", "https://metafy.gg/u?next=%2Flogin",
+            "https://metafy.gg/%6cogin", "https://metafy.gg/login;j=1", "https://metafy.gg/login.php", "https://metafy.gg/log_in", "https://metafy.gg/oauth/x",
+            "https://metafy.gg/#/login", "https://metafy.gg/#!/users/sign-in?x=1", "https://login.metafy.gg/", "https://metafy.gg/Authenticate",
         ).forEach { assertTrue(BrowseGuard.loginPage(it, hasPassword = false), it) }
         listOf(
             "https://metafy.gg/@joe/guides/branded/chapter-3", "https://metafy.gg/@joe/guides/x?next=2", "https://metafy.gg/author/joe",

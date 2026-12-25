@@ -92,6 +92,29 @@ class CourseStudyTest {
             assertNotNull(BrowseGuard.clickRefusal(el("button", it), c), it)
         }
         assertNotNull(BrowseGuard.clickRefusal(el("a", "Checkout", "https://metafy.gg/checkout"), c))
+        // What is not known to show more of the course is left alone, in any language, and what says nothing too (B10).
+        listOf("Buying", "Add to bag", "Enroll", "Publish", "Confirm", "Upvote", "Comprar", "Kaufen", "\u8cfc\u5165", "Continue", "Go", "OK", "Accept", "5", "\ud83d\uded2", "", "Show the way to pay").forEach {
+            assertNotNull(BrowseGuard.clickRefusal(el("button", it), c), it)
+            assertNotNull(BrowseGuard.clickRefusal(el("a", it, "https://metafy.gg/elsewhere"), c), it)
+            assertNotNull(BrowseGuard.clickRefusal(el("div", it), c), it)
+        }
+        listOf("Read more", "SHOW 12 MORE \u25be", "Next \u2192", "Continue reading", "Go to the next chapter", "Play video", "Table of contents", "Close").forEach {
+            assertNull(BrowseGuard.clickRefusal(el("button", it), c), it)
+        }
+        assertNull(BrowseGuard.clickRefusal(el("button", "\u25b6", hints = "player-play"), c))
+        assertNotNull(BrowseGuard.clickRefusal(el("button", "", hints = "play share"), c))
+        // A tab, and a part of the page that opens, may be called anything but what buys.
+        for (one in listOf(el("summary", "Going second"), el("button", "Going second").copy(role = "tab"), el("button", "Going second").copy(opens = true))) {
+            assertNull(BrowseGuard.clickRefusal(one, c))
+            assertNotNull(BrowseGuard.clickRefusal(one.copy(text = "Buy now"), c))
+        }
+        assertNotNull(BrowseGuard.clickRefusal(el("input", "on", type = "checkbox").copy(opens = true), c))
+        // A box a button stands in hears the press as well: one that says nothing may, one that names a purchase may not.
+        assertNull(BrowseGuard.clickRefusal(el("div", ""), c, heard = true))
+        assertNotNull(BrowseGuard.clickRefusal(el("div", "", hints = "buy it all"), c, heard = true))
+        assertNotNull(BrowseGuard.clickRefusal(el("button", ""), c, heard = true))
+        // The guide's own pages are under it, and no step back up leaves it.
+        listOf("$start/../../../checkout", "$start/%2e%2e/x", "$start/..\\..\\x").forEach { assertNotNull(BrowseGuard.clickRefusal(el("a", "Comprar", it), c), it) }
         // Never a field, a form, a download, or a link off the course.
         assertNotNull(BrowseGuard.clickRefusal(el("input", "", type = "password", hints = "password"), c))
         assertNotNull(BrowseGuard.clickRefusal(el("input", "", type = "text"), c))

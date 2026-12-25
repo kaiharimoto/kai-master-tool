@@ -21,6 +21,8 @@ data class PageElement(
     val download: Boolean = false,
     /** autocomplete, name and aria words, lowercase: how a payment or a login field gives itself away. */
     val hints: String = "",
+    /** It says of itself that it opens and shuts a part of the page (`aria-expanded`). */
+    val opens: Boolean = false,
 )
 
 /**
@@ -28,8 +30,11 @@ data class PageElement(
  * person's logged-in Metafy session, so a page that tells Ai to buy, post or follow must find nothing that does it:
  * - it stays on the course's hosts, over https — and the DuelingBook replay pages its chapters link to;
  * - it reads and presses links and buttons, and never types — the login is the person's alone;
- * - it never presses what buys, pays, subscribes, tips, posts, messages, comments, reviews, rates, reports, follows,
- *   deletes, shares or signs out, never sends a form, never downloads.
+ * - it presses what is known to show more of the course and nothing else: a link into the guide or to a replay, a part of the
+ *   page that opens, a tab, and what says in words the study knows that it shows, opens, plays or turns to something to read.
+ *   Whatever says anything else, in any language, or nothing, is left alone;
+ * - of those it still never presses what could buy, pay, post, message, follow, change or end something, never sends a form,
+ *   never downloads.
  */
 object BrowseGuard {
     /** The hosts [course] may load from: its own list, and always the start's host. */
@@ -86,12 +91,19 @@ object BrowseGuard {
             (if (replay) ", or a DuelingBook replay" else "") + "). The study stays on the course."
     }
 
-    private val LOGIN_WORDS = setOf("login", "log-in", "signin", "sign-in", "sign_in", "signup", "sign-up", "register", "auth", "sso", "session", "sessions")
+    private val LOGIN_WORDS = setOf(
+        "login", "log-in", "log_in", "logon", "log-on", "signin", "sign-in", "sign_in", "signon", "sign-on", "signup", "sign-up", "sign_up", "register",
+        "auth", "oauth", "oauth2", "authorize", "authenticate", "authentication", "sso", "session", "sessions",
+    )
+
+    /** The endings of a page a server makes, which a segment is read without. */
+    private val PAGE_ENDS = listOf(".html", ".htm", ".php", ".aspx", ".asp", ".jsp", ".do")
     private val RETURN_KEYS = setOf("redirect", "redirect_to", "redirect_uri", "redirect_url", "return_to", "returnto", "return_url", "returnurl", "next")
 
     /**
      * Whether the page at [url] asks for a login: it has a password field ([hasPassword]), a path segment that is a login
-     * word ("/login", "/auth/…", "/sign-in"), or a query sending the person back somewhere afterwards ("?next=", "?redirect=")
+     * word ("/login", "/auth/…", "/sign-in", "/login.php", "#/login" of a page that turns by itself), a host that begins with
+     * one ("login.…"), or a query sending the person back somewhere afterwards ("?next=", "?redirect=")
      * beside a segment that begins with one ("/authorize?redirect_uri=…", "/login.php?next=/guide"). The study never logs
      * in: the person does, and the study waits.
      */
@@ -99,9 +111,11 @@ object BrowseGuard {
         if (hasPassword) return true
         val rest = url.trim().let { if ("://" in it) it.substringAfter("://") else it }
         val tail = rest.dropWhile { it != '/' && it != '\\' && it != '?' && it != '#' }
+        if (host(url).let { '.' in it && it.substringBefore('.') in LOGIN_WORDS }) return true
+        val turned = tail.substringAfter('#', "").removePrefix("!").let { if (it.startsWith("/")) it.substringBefore('?') else "" }
         val path = tail.substringBefore('?').substringBefore('#')
         val query = tail.substringAfter('?', "").substringBefore('#')
-        val segments = path.split('/', '\\').map { it.lowercase() }.filter { it.isNotEmpty() }
+        val segments = "$path/$turned".split('/', '\\').map(::segment).filter { it.isNotEmpty() }
         if (segments.any { it in LOGIN_WORDS }) return true
         val pairs = query.split('&').filter { it.isNotEmpty() }.map { it.substringBefore('=').lowercase() to it.substringAfter('=', "").lowercase() }
         if (pairs.none { it.first in RETURN_KEYS }) return false
@@ -110,12 +124,24 @@ object BrowseGuard {
         return segments.any(::begins) || inValues
     }
 
-    /** Whether [href] leads deeper into [course]'s own guide: under its start's path, on its host. */
+    /** A part of a path as the server reads it, lowercase: its letters written as numbers read, what follows a `;` and a page's ending left off. */
+    private fun segment(raw: String): String {
+        val plain = LETTER.replace(raw) { it.groupValues[1].toInt(16).toChar().toString() }.lowercase().substringBefore(';')
+        return PAGE_ENDS.firstOrNull { plain.endsWith(it) }?.let { plain.removeSuffix(it) } ?: plain
+    }
+
+    /** An ASCII letter, hyphen or dot written as its number. */
+    private val LETTER = Regex("%(2[dDeE]|[46][1-9a-fA-F]|[57][0-9aA])")
+
+    /** Whether [href] leads deeper into [course]'s own guide: under its start's path, on its host, with no step back up in it. */
     fun inGuide(href: String, course: Course): Boolean {
         val url = Chapters.absolute(href, course.start) ?: return false
         if (host(url).isBlank()) return false
-        return url.startsWith("https://", ignoreCase = true) && under(url, course.start)
+        return url.startsWith("https://", ignoreCase = true) && under(url, course.start) && !climbs(url)
     }
+
+    private fun climbs(url: String): Boolean =
+        url.substringBefore('?').substringBefore('#').split('/', '\\').any { LETTER.replace(it) { m -> m.groupValues[1].toInt(16).toChar().toString() } == ".." }
 
     private fun under(url: String, start: String): Boolean {
         fun place(u: String) = u.substringAfter("://").lowercase().removePrefix("www.").substringBefore('?').substringBefore('#').trimEnd('/')
@@ -132,8 +158,44 @@ object BrowseGuard {
 
     private val SECRET_FIELD = Regex("""\b(password|passwd|cc-|card|cvc|cvv|iban|otp|one-time|2fa|email|login|username)""", RegexOption.IGNORE_CASE)
 
-    /** Why [e] may not be pressed in [course], or null when it may. */
-    fun clickRefusal(e: PageElement, course: Course): String? {
+    /** What shows more of a course says one of these, */
+    private val READS = setOf(
+        "show", "read", "see", "view", "load", "expand", "collapse", "hide", "open", "close", "next", "previous", "prev", "back", "forward", "more", "less",
+        "play", "pause", "replay", "resume", "mute", "unmute", "chapter", "chapters", "lesson", "lessons", "section", "sections", "part", "parts", "page", "pages",
+        "module", "modules", "video", "videos", "transcript", "transcripts", "caption", "captions", "subtitles", "contents", "overview", "introduction", "summary",
+        "notes", "text", "picture", "pictures", "image", "images", "guide", "guides", "reading", "details", "answer", "answers", "solution", "solutions",
+        "decklist", "decklists", "sidebar",
+    )
+
+    /** and beside it numbers and these alone. */
+    private val BESIDE = setOf("the", "of", "to", "a", "an", "and", "in", "on", "at", "all", "full", "whole", "this", "table", "list", "deck", "continue", "go", "skip", "from", "here", "up", "down")
+
+    /** The marks that say nothing: those of a sentence, and the arrows of a page that opens or turns. */
+    private const val MARKS = ".,:;!?'\"()[]<>/|&+-\u2010\u2013\u2014\u2026\u00b7\u2022\u2018\u2019\u201c\u201d\u00ab\u00bb\u2039\u203a\u2190\u2191\u2192\u2193\u25b2\u25b4\u25b6\u25b8\u25ba\u25bc\u25be\u25c0\u25c2\u25c4\u00d7\u2715"
+
+    /** What a button with no words of its own names itself by, where it plays, turns or opens. */
+    private val SIGNS = setOf("play", "pause", "next", "previous", "prev", "expand", "collapse", "transcript", "captions")
+
+    /** Whether [e] says, in words known to the study, that it shows more of the course. */
+    private fun reads(e: PageElement): Boolean {
+        if (e.text.any { it !in 'a'..'z' && it !in 'A'..'Z' && it !in '0'..'9' && it !in MARKS && !it.isWhitespace() }) return false
+        fun words(of: String) = of.split(NO_LETTER).filter { it.isNotEmpty() }.map { it.lowercase() }
+        val said = words(e.text)
+        if (said.isEmpty()) return words(e.hints).any { it in SIGNS }
+        return said.any { it in READS } && said.all { it in READS || it in BESIDE || it.all { c -> c in '0'..'9' } }
+    }
+
+    private val NO_LETTER = Regex("[^A-Za-z0-9]+")
+
+    private val PRESSED_TAGS = setOf("a", "button", "summary", "input")
+    private val PRESSED_ROLES = setOf("button", "link", "tab")
+
+    /**
+     * Why [e] may not be pressed in [course], or null when it may. [heard]: it is not what is pressed but what that stands in,
+     * and hears the press too; a plain box that says nothing of itself is then judged by its names alone.
+     */
+    fun clickRefusal(e: PageElement, course: Course, heard: Boolean = false): String? {
+        val leads = e.href.isNotBlank() && !e.href.startsWith("#") && !e.href.startsWith("javascript:", ignoreCase = true)
         val words = (e.text + " " + e.hints).trim()
         val tag = e.tag.lowercase()
         val type = e.type.lowercase()
@@ -146,9 +208,12 @@ object BrowseGuard {
             tag == "a" && inGuide(e.href, course) -> null
             type == "submit" || (e.inForm && tag != "a") -> "Forms are never sent."
             FORBIDDEN.containsMatchIn(words) -> "“${words.take(60)}” could buy, post, change or end something: the study never presses it."
-            e.href.isNotBlank() && !e.href.startsWith("#") && !e.href.startsWith("javascript:", ignoreCase = true) ->
-                openRefusal(e.href, course)
-            else -> null
+            leads && openRefusal(e.href, course) != null -> openRefusal(e.href, course)
+            leads && DbReplays.isReplay(e.href) -> null
+            tag == "summary" || (tag != "input" && (e.role.lowercase() == "tab" || e.opens)) -> null
+            heard && e.text.isBlank() && tag !in PRESSED_TAGS && e.role.lowercase() !in PRESSED_ROLES -> null
+            reads(e) -> null
+            else -> "“${words.take(60)}” is not known to only show more of the course: the study leaves it alone."
         }
     }
 }

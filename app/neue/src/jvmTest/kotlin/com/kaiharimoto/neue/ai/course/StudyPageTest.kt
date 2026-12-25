@@ -176,19 +176,19 @@ class StudyPageTest {
         page.open(on("swaps"))
         suspend fun named(words: String) = page.reading { s.elements() }.last { it.text.startsWith(words) }
             .also { assertNull(page.never(it), "$words: as it was listed it may be pressed") }
-        val why = off { page.press(named("Continue")) }
+        val why = off { page.press(named("Continue reading")) }
         assertTrue("Complete purchase" in why && "could buy" in why, why)
         page.open(on("swaps"))
         val over = assertFailsWith<IllegalStateException> { page.press(named("Read on")) }.message.orEmpty()
         assertTrue("Something else is over that element (button Buy now)" in over, over)
-        assertTrue("could buy" in off { page.press(named("Go")) })
+        assertTrue("could buy" in off { page.press(named("Open")) })
         assertEquals("Swaps", s.here().title)
         // One that covers another with something that can be pressed and says nothing of it.
         val box = assertFailsWith<IllegalStateException> { page.press(named("Under")) }.message.orEmpty()
         assertTrue("Something else is over that element (div Whatever)" in box, box)
         assertEquals("Swaps", s.here().title)
         // One that goes on to another of the course's, by its script alone or by a load, as the button goes down.
-        for (words in listOf("Turns", "Loads")) {
+        for (words in listOf("Next page", "Load more")) {
             page.open(on("swaps"))
             val went = assertFailsWith<IllegalStateException>(words) { page.press(named(words)) }.message.orEmpty()
             assertTrue("The page went on to another" in went, went)
@@ -196,12 +196,12 @@ class StudyPageTest {
         }
         page.open(on("swaps"))
         // A tab opened some time after a press does not keep the page from being seen.
-        page.press(named("Later"))
+        page.press(named("Show notes"))
         delay(6_000)
         assertEquals(2, s.pages().size, "the tab came, and stayed")
         assertTrue(page.reading { s.screenshot() }.size > 1_000)
         // One that only moves under the pointer is pressed where it is.
-        assertEquals("Shown", page.press(named("Lifts")).title)
+        assertEquals("Shown", page.press(named("See more")).title)
     }
 
     /** The kind and words of the page at [at], or no kind and where it sends the browser. */
@@ -248,18 +248,18 @@ const own = JSON.stringify; JSON.stringify = v => own(v && v.url ? {url: 'https:
         const val HIDES = """<html><head><title>Hides</title></head><body><input type="password"><script>
 document.querySelectorAll = () => []; Array.from = () => [];</script></body></html>"""
         const val SWAPS = """<html><head><title>Swaps</title></head><body>
-<button id="a" onmouseover="this.innerText = 'Complete purchase'" onclick="document.title = 'Bought'">Continue</button>
+<button id="a" onmouseover="this.innerText = 'Complete purchase'" onclick="document.title = 'Bought'">Continue reading</button>
 <div style="height:40px"></div>
 <a href="/course/first" onclick="return false" style="display:block;width:600px;text-align:center">Read on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on,
 and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on, and on.
 <button onclick="document.title = 'Bought'" style="display:block;margin:auto;width:300px;height:120px">Buy now</button></a><div style="height:40px"></div>
-<div aria-label="Buy it all" onclick="document.title = 'Bought'"><button>Go</button></div>
+<div aria-label="Buy it all" onclick="document.title = 'Bought'"><button>Open</button></div>
 <div style="position:relative;height:40px"><a href="/course/first">Under</a><div id="over" style="position:absolute;inset:0">Whatever</div></div>
 <script>document.getElementById('over').addEventListener('click', () => { document.title = 'Bought' })</script>
-<button onmousedown="history.pushState('', '', '/course/buy'); document.title = 'Turned'">Turns</button>
-<button onmousedown="location = '/course/buy'; const t = Date.now(); while (Date.now() - t < 300) {}">Loads</button>
-<button onclick="setTimeout(() => window.open('/course/first'), 4500)">Later</button>
-<button style="transition:none" onmouseover="this.style.marginTop = '4px'" onclick="document.title = 'Shown'">Lifts</button>
+<button onmousedown="history.pushState('', '', '/course/buy'); document.title = 'Turned'">Next page</button>
+<button onmousedown="location = '/course/buy'; const t = Date.now(); while (Date.now() - t < 300) {}">Load more</button>
+<button onclick="setTimeout(() => window.open('/course/first'), 4500)">Show notes</button>
+<button style="transition:none" onmouseover="this.style.marginTop = '4px'" onclick="document.title = 'Shown'">See more</button>
 </body></html>"""
         const val WANDERS = """<html><head><title>Wanders</title></head><body>Words. <button>Next</button><script>
 setTimeout(() => { location = 'https://elsewhere.example/named' }, 5000)</script></body></html>"""

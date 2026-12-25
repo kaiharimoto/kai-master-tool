@@ -70,6 +70,8 @@ internal object ParityAiCourse {
     // ---- course-guard ---------------------------------------------------------------------------------------------
 
     private val addresses = listOf(
+        "https://evil.example%2f.courses.example/", "https://evil.example%23.courses.example/", "https://evil.example\uff0f.courses.example/", "https://courses\u3002example/", "https://c\u00f3urses.example/", "https://evil.example;.courses.example/",
+        "https://[::1].courses.example/", "https://courses.example:x/", "https://courses.example:443:1/", "https://courses.example:%34/", "https://courses.example:/x", "https://a_b-1.courses.example/", "https://courses.example./", "https://.courses.example/",
         "", " ", "://", "://courses.example/x", "https://", "https:///x", "http://courses.example/x", START, "$START/1", " $START/1 ", "HTTPS://Courses.Example/x",
         "https://www.courses.example", "https://www.www.courses.example/x", "https://a.b.courses.example/x", "https://notcourses.example/x", "https://courses.example.evil.example/x",
         "https://courses.example:443/x", "https://courses.example:pass_@evil.example/x", "https://evil.example\\@courses.example/x", "https://evil.example\\courses.example/x",
@@ -89,6 +91,8 @@ internal object ParityAiCourse {
     )
 
     private val logins = listOf(
+        "https://courses.example/%4Cogin", "https://courses.example/login;j=1/x", "https://courses.example/login.php", "https://courses.example/login.PHP?x", "https://courses.example/login.txt", "https://courses.example/log_in", "https://courses.example/oauth2/x",
+        "https://courses.example/#/login", "https://courses.example/#!/members/sign-in?x=1", "https://courses.example/#login", "https://courses.example/x#/author/ada", "https://login.courses.example/", "https://auth.example", "https://login/", "https://my.login.example/", "https://courses.example/%2Elogin", "https://courses.example/%zzlogin",
         START, "$START/chapter-3", "https://courses.example/login", "https://courses.example/LOGIN/", "https://courses.example/a/log-in/b", "https://courses.example/auth/callback", "https://courses.example/sign-in?x=1",
         "https://courses.example/Sessions/new", "https://accounts.example/sso/start", "https://courses.example/register#top", "https://courses.example/people/sign_in", "https://courses.example/log_in", "https://courses.example/sign_up",
         "https://courses.example/oauth/authorize?redirect_uri=https://courses.example/", "https://courses.example/oauth/authorize", "https://courses.example/authorize?redirect_uri=x", "https://courses.example/login.php?next=/guide", "https://courses.example/login.php",
@@ -131,10 +135,28 @@ internal object ParityAiCourse {
         listOf("https://evil.example/", "http://courses.example/x", replay("900000001"), "https://www.duelingbook.com/", "JavaScript:void(0)", " javascript:void(0)", "java\tscript:alert(1)", "#buy", "/relative", "tel:1").forEach { h ->
             add(e("a", "Go", h)); add(e("span", "Go", h, role = "link"))
         }
+        listOf("Going second", "Comprar", "Buy", "", "5").forEach { w ->
+            for (tag in listOf("summary", "SUMMARY", "button", "a", "div", "input")) for (role in listOf("", "tab", "TAB", "tablist")) for (opens in listOf(false, true)) {
+                add(e(tag, w, role = role, type = if (tag == "input") "button" else "").copy(opens = opens))
+            }
+            add(e("a", w, "https://courses.example/other").copy(opens = true)); add(e("a", w, "https://evil.example/", role = "tab")); add(e("a", w, replay("900000001")))
+        }
+        listOf("Read and accept", "Next: enrol", "Show me what it costs", "Show \u0432\u0441\u0451", "Show more \u8cfc\u5165", "More \u00e9", "Next \ud83d\uded2").forEach { w -> add(e("button", w)) }
+        val turns = listOf("Show", "more", "Read", "Next", "Continue", "reading", "Go", "to", "the", "chapter", "12", "Play", "video", "\u2192", "\u25b6", "\u25be", "...", "Buy", "now", "Comprar", "\u00e9", "\u0130", "\u212a", "\u00a0", "-", "'", "_", "*", "\ud83d\uded2", "Close", "all", "list")
+        ParityStir.texts("what a button says", turns + listOf("Show more", "Continue reading", "Go to the next chapter", "Table of contents", "SHOW 12 MORE \u25be"), turns).forEach { w -> add(e("button", w)) }
+        listOf("play", "PLAY", "player-play", "player", "next buy", "swiper button next", "x_next", "expand", "transcript captions", "previous", "prev", "pause", "\u25b6", "nextdoor").forEach { h ->
+            add(e("button", "", hints = h)); add(e("button", "\u25b6", hints = h)); add(e("button", "5", hints = h))
+        }
         add(e("a", "Get it", "$START/file.zip", download = true)); add(e("button", "Get it", download = true)); add(e("a", "Next", "$START/2", type = "submit")); add(e("a", "Next", "https://courses.example/y", type = "submit"))
         add(e("button", "A long name that goes on and on past sixty characters, with order in it near the front of the words"))
         add(e("button", "  spaces  ", hints = "  share this ")); add(e("button", "", hints = "")); add(e("a"))
     }
+
+    /** What a button stands in, and hears its press. */
+    private val boxes = listOf(
+        e("div"), e("DIV", "  "), e("section", hints = "buy it all"), e("div", hints = "share-panel share panel"), e("div", role = "button"), e("div", role = "Tab"), e("div", role = "link"), e("div", role = "tabpanel"),
+        e("div", "Buy"), e("div", "Comprar"), e("button"), e("summary"), e("input", type = "checkbox"), e("a"), e("a", href = "$START/2"), e("a", href = "https://courses.example/other"), e("li", "", inForm = true), e("label", hints = "email"),
+    )
 
     private val contents = listOf(
         listOf("Home" to "/", "The whole guide" to START, "Another guide" to "${START}2/x", "Continue" to "$START/2", "1. The plan" to "$START/1", "2. The lines" to "$START/2#top", "Reviews" to "$START/reviews", "Buy" to "$START/checkout", "3. Elsewhere" to "https://evil.example/@ada/guides/made-up-masterclass/3", "2. Again" to "$START/2/"),
@@ -174,6 +196,7 @@ internal object ParityAiCourse {
             c.ask("absolute", { put("href", h); put("page", x.start) }, opt(Chapters.absolute(h, x.start)))
         }
         for (x in elements) c.ask("click", { put("element", small.encodeToString(PageElement.serializer(), x)); put("course", text(course)) }, opt(BrowseGuard.clickRefusal(x, course)))
+        for (x in elements.filter { it.text.length < 9 } + boxes) c.ask("click", { put("element", small.encodeToString(PageElement.serializer(), x)); put("course", text(course)); put("heard", true) }, opt(BrowseGuard.clickRefusal(x, course, heard = true)))
         val menu = listOf("Next", "Previous", "Go to", "Continue", "Start", "Up next", "Back", "Read", "Resume", "\u2192", "\u2190", "1.", "lesson", "the plan", "Chapter 2", "View", "Home", "Reviews", "now", "here", "more")
         for (t in ParityStir.texts("link titles", menu, menu)) { val xs = listOf(t to "$START/1", "Two" to "$START/2"); c.ask("links", { put("links", links(xs)); put("start", START) }, buildJsonArray { Chapters.fromLinks(xs, START).forEach { ch -> add(buildJsonArray { add(JsonPrimitive(ch.n)); add(JsonPrimitive(ch.title)); add(JsonPrimitive(ch.url)) }) } }) }
         for (xs in contents) for (s in listOf(START, "$START/", "not an address")) c.ask("links", { put("links", links(xs)); put("start", s) }, buildJsonArray {
