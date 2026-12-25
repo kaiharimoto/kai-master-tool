@@ -9,7 +9,7 @@ go, two want one name, one has the Lounge open in two tabs; the tunnel ends, and
 in the middle of duels. With `--faster 1 --hours 1` it is one real hour.
 
 After every duel each page is asked what it was sent, which pictures it wanted and what lies in its memory: every card has one owner,
-and nobody may hold one of another's that was never shown. It needs Linux with xvfb, openbox, xdotool, a C compiler, openssl and
+and nobody may hold another's that were never shown. It needs Linux with xvfb, openbox, xdotool, a C compiler, openssl and
 Playwright, and opens no way out of this machine.
 """
 
@@ -39,6 +39,8 @@ FIRST, MANY, CONTROL = 910_000_000, 1000, 40
 BEGINS = 1_798_237_800  # 25 December 2026, 22:30: an evening of three hours has a midnight in it, and a new day's tokens for Ai.
 # What the app may hold, in MB, and how much a page's memory may grow after its first duel.
 HOLDS, GROWS = 250, 1.5
+# So many cards found where they should not be are a hand and no accident.
+HAND = 3
 SPENDS, LIMIT = 15, 900
 
 
@@ -103,6 +105,7 @@ class Evening:
         app.more = {"WALK_CLOCK_FASTER": str(self.faster), "WALK_CLOCK_WALL": str(self.wall), "WALK_CLOCK_STEADY": str(self.steady),
                     "WALK_CLOCK_BEGINS": str(BEGINS * 10**9), "TZ": "UTC", "MALLOC_ARENA_MAX": "1", "LD_PRELOAD": str(app.home / "clock.so")}
         self.failed, self.rows, self.next, self.owner, self.whole, self.pages = [], [], CONTROL, {}, {}, {}
+        self.strays, self.deals = [0, 0, 0], {}
         self.finished, self.played, self.stop, self.pause = 0, {}, False, threading.Event()
         self.lock, self.busy = threading.RLock(), 0
         self.flows, self.friends, self.saw, self.tables = threading.Event(), None, set(), []
@@ -211,14 +214,11 @@ class Evening:
     def deck(self, who):
         """A new deck of cards that nobody else has, or ever had."""
         with self.lock:
-            if self.next + 16 > MANY:
+            if self.next + 14 > MANY:
                 raise Trouble("there are no cards left for another deck")
-            mine = []
-            while len(mine) < 14:
-                # A round number is found in any memory: it is half a colour or a measure.
-                if (FIRST + self.next) % 64:
-                    mine.append(FIRST + self.next)
-                self.next += 1
+            mine = [FIRST + self.next + i for i in range(14)]
+            self.next += 14
+            self.deals[who] = set(mine)
             self.owner.update(dict.fromkeys(mine, who))
         return "#main\n" + "\n".join(str(c) for c in (mine * 3)[:40]) + "\n#extra\n!side\n"
 
@@ -350,28 +350,40 @@ class Evening:
             if held is None:
                 continue
             had = {int(n) for n in held["more"]}
-            control = sorted(n for n in had if n < FIRST + CONTROL and n % 64)
-            if control:
+            control = sorted(n for n in had if n < FIRST + CONTROL)
+            if len(control) >= HAND:
                 self.wrong(f"{who}'s memory has {len(control)} more of cards nobody has: it cannot be read this way")
-                if self.given.show:
-                    print("   ", *self.friends("stands", who, control[0]), sep="\n      ")
-            if tell and self.given.show:
-                counts = sorted(held["more"].values())
-                print("    counts", who, counts)
-            ways = {"was sent": set(mine["told"]), "asked for the picture of": set(mine["asked"]), "holds in memory": had}
             shown = {}
-            for way, cards in ways.items():
-                for card in cards:
-                    owner = self.owner.get(card)
-                    if owner in (None, who) or owner in whole:
-                        continue
-                    if owner not in shown:
-                        time.sleep(0.1)
-                        shown[owner] = set(self.tells(owner)["shown"])
-                    if card not in shown[owner]:
-                        self.wrong(f"{who} {way} {card}, which is {owner}'s and was never shown")
-                        if self.given.show:
-                            print("   ", *self.friends("stands", who, card), *self.friends("sent", who, card), "its owner:", *self.friends("sent", owner, card), sep="\n      ")
+
+            def hidden(card):
+                """Whose it is, where it is another's and was never shown."""
+                owner = self.owner.get(card)
+                if owner in (None, who) or owner in whole:
+                    return None
+                if owner not in shown:
+                    time.sleep(0.1)
+                    shown[owner] = set(self.tells(owner)["shown"])
+                return None if card in shown[owner] else owner
+
+            for way in ("told", "asked"):
+                for card in mine[way]:
+                    if owner := hidden(card):
+                        self.wrong(f"{who} was {'sent' if way == 'told' else 'after the picture of'} {card}, which is {owner}'s and was never shown")
+            # Every page has the whole pool, and a number of it is left lying wherever that memory is used again: of cards nobody has as
+            # often as of any. Whoever knew a hand would hold all of it.
+            strays = {}
+            for card in had:
+                if owner := hidden(card):
+                    strays.setdefault(owner, []).append(card)
+            for owner, cards in strays.items():
+                cards = [card for card in cards if card in self.deals[owner]]
+                if len(cards) >= HAND:
+                    self.wrong(f"{who} holds {len(cards)} cards in memory that are {owner}'s and were never shown")
+                    if self.given.show:
+                        print("   ", *self.friends("stands", who, cards[0]), *self.friends("sent", who, cards[0]), sep="\n      ")
+            self.strays[0] += sum(map(len, strays.values()))
+            self.strays[1] += len(control)
+            self.strays[2] += 1
             for why in mine["peeks"]:
                 if not whole:
                     self.wrong(f"{who}'s view of the table has {why}")
@@ -446,6 +458,7 @@ class Evening:
         for who, pages in self.pages.items():
             if len(pages) > 2 and max(p[0] for p in pages) > GROWS * pages[0][0]:
                 self.wrong(f"{who}'s page grew from {pages[0][0]:.0f} MB to {max(p[0] for p in pages):.0f}")
+        self.says("pages were looked into {2} times: {0} cards were found that were another's and never shown, and {1} that nobody has".format(*self.strays))
         for words in sorted(self.saw):
             self.says(words)
         self.says(f"played: {self.played}, {self.finished} ended, {len(records)} written down")
@@ -603,11 +616,13 @@ def quarry(of, n):
         return False
 
     of.until(rolled, "chose who goes first with Ai", 90)
-    turns = 0
+    turns, still = 0, 0
     while turns < 200:
         table = of.table("Tam")
         off = (of.tells("Tam")["lounge"] or {}).get("aiOff")
-        if off:
+        # What Ai is asked just now counts by its size until it is answered, so near the end it is off and on again.
+        still = still + 1 if off and table["active"] == 1 else 0
+        if still > 15:
             of.saw.add(f"Ai's day ended in the middle of a duel: “{off}”")
             break
         if table["active"] == 0:
@@ -616,6 +631,8 @@ def quarry(of, n):
         time.sleep(0.2)
     else:
         of.wrong("Ai played two hundred turns and its day's tokens were never spent")
+    # Written down every ten seconds.
+    of.waits(0.4)
     time.sleep(1)
     spent = of.spent()
     if not LIMIT <= spent <= LIMIT + 20 * SPENDS:

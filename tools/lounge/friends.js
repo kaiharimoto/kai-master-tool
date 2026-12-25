@@ -100,7 +100,7 @@ class Friend {
   async opens() {
     const page = this.page = await this.context.newPage();
     page.on('pageerror', e => this.wrong.push(e.message));
-    page.on('console', m => { if (m.type() === 'error' && !/40[13]|Viewport argument key|Failed to load|WebSocket|NetworkError|Could not connect|can.t establish/i.test(m.text())) this.wrong.push(m.text().slice(0, 300)); });
+    page.on('console', m => { if (m.type() === 'error' && !/40[13]|"interactive-widget" not recognized|Failed to load|WebSocket|NetworkError|Could not connect|can.t establish/i.test(m.text())) this.wrong.push(m.text().slice(0, 300)); });
     page.on('request', r => { const m = r.url().match(/\/art\/\w\/(\d+)\.jpg/); if (m) this.asked.add(+m[1]); });
     await page.addInitScript(hurries, faster);
     await page.routeWebSocket(/\/ws$/, ws => this.reaches(ws));
