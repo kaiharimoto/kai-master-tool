@@ -1153,6 +1153,10 @@ crashed() {
 crashed rust 'panic: a made-up panic the walk asked for' 'a panic kept: last-crash.txt and the journal' 'caught [0-9a-f]+ \(panic @ com\.kaiharimoto\.rs\.neue_android\.shell\(shell\.rs\) > com\.kaiharimoto\.rs\.neue_android\.shell\.'
 crashed java 'java.lang.IllegalStateException: A made-up exception the walk asked for' 'a Java exception kept in the journal' 'caught [0-9a-f]+ \(java\.lang\.IllegalStateException'
 crashed native 'The app ended in native code' 'the walk provoked Abort' 'native [0-9a-f]+ \(native SIGABRT @ com\.kaiharimoto\.rs\.neue_android\.shell\.'
+# Android's own report of the native end, read by the launch after it, and adopted into the journal by the builder. Asked before the next crash,
+# which begins the log afresh.
+if cafter 0 NeueCrash | grep -q 'a native crash kept to show'; then pass "the native end read from Android's exit reasons"; else fail "the native end was not read from Android's exit reasons"; fi
+if cafter 0 NeueCrash | grep -q 'a native end adopted into the journal'; then pass "the native end adopted into the journal"; else fail "the native end was not adopted into the journal"; fi
 # A deck nobody saved, Auto save off, and then a panic with the deck half changed: it is copied as it last stood whole, the next start
 # names the copy, and Open brings it back with all its cards (B996). The deck in the library is another, and stays.
 had=$(total)
@@ -1178,9 +1182,6 @@ if grep -q '^signal: SIGABRT' "$out/crash-native.txt" && grep -E -q '^ +#[0-9]+ 
 else
   fail "the native crash's report holds no signal or no frames (crash-native.txt)"
 fi
-# Android's own report of the native end, read by the launch after it, and adopted into the journal by the builder.
-if cafter 0 NeueCrash | grep -q 'a native crash kept to show'; then pass "the native end read from Android's exit reasons"; else fail "the native end was not read from Android's exit reasons"; fi
-if cafter 0 NeueCrash | grep -q 'a native end adopted into the journal'; then pass "the native end adopted into the journal"; else fail "the native end was not adopted into the journal"; fi
 lines > "$out/neue-crashes.txt"
 adb logcat -d > "$out/logcat-crashes.txt" 2>&1
 if alive; then pass "running after the crashes"; else fail "the app is gone after the crashes"; fi
