@@ -377,6 +377,59 @@ pictures, 26 ms, bent and lit by Skia a pixel at a time.
 Tried and left out: not drawing the pieces of her that others hide whole. It gives another tenth, and with Skia's fast instructions one byte in 54
 pictures of her came out one level off, so the pixels are not the same.
 
+## The slowest thing a hand does on each page
+
+`weak_machine.rs`' `what_is_slowest_on_each_page` (`PHONE=1` for a phone's size, `PLAIN=1` with no pictures of cards), two cores of a 2.1 GHz server, in
+milliseconds. 579 states at 3840 by 2160, 161 at 1080 by 2400. Before and now are the middle of a page's states: its first frame, a move of the
+pointer that draws something, and a notch of the wheel over the list that takes longest. Kotlin is its studio on the same two cores
+(`--perf=hand`, the same places and turns), in the states that were Rust's worst; it has no pictures there, so neither has Rust beside it. Both
+draw by the processor; Kotlin's own window on a desk draws by the graphics card. The machine moves a number by a fifth, and now and then by half.
+
+| Page | First frame | A move | A notch | Phone: a list, worst | Kotlin / Rust, a move | Phone, a list: Kotlin / Rust |
+| --- | --- | --- | --- | --- | --- | --- |
+| ai | 60 → 60 | 10 → 10 | 25 → 17 | 16 | 98 / 8 (boards-dark) | 55 / 8 |
+| building | 69 → 66 | 21 → 18 | 46 → 44 | 10 | 159 / 17 (view) | 52 / 9 |
+| decks | 59 → 58 | 13 → 9 | 44 → 44 | 0 | 119 / 7 (picture-dark) | - |
+| duel | 26 → 24 | 7 → 6 | 6 → 6 | 6 | 30 / 5 (chain) | 37 / 4 |
+| effects | 21 → 19 | 10 → 6 | 9 → 9 | 11 | 726 / 21 (result-line) | 28 / 6 |
+| foil | 113 → 70 | 29 → 16 | 79 → 46 | 61 | 801 / 143 (shown-art) | 286 / 53 |
+| format | 12 → 11 | 5 → 3 | 46 → 42 | 5 | not measured | 9 / 2 |
+| frame | 54 → 53 | 10 → 7 | 44 → 46 | 0 | 98 / 7 (pinned) | - |
+| mapper | 15 → 13 | 4 → 3 | 4 → 5 | 2 | 30 / 10 (shortest-material) | 10 / 2 |
+| prep | 14 → 13 | 3 → 2 | 3 → 3 | 6 | 18 / 3 (ledger) | 14 / 4 |
+| present | 27 → 28 | 14 → 14 | 14 → 14 | - | 97 / 13 (camera) | - |
+| reader | 70 → 66 | 15 → 12 | 16 → 13 | 8 | 86 / 15 (at-lesson) | 24 / 5 |
+| rules | 61 → 56 | 11 → 7 | 58 → 41 | 0 | 210 / 8 (genesys) | - |
+| settings | 16 → 13 | 6 → 4 | 4 → 4 | 1 | 172 / 7 (immersive-bar) | 9 / 1 |
+| setup | 65 → 55 | 12 → 10 | 37 → 33 | 0 | 124 / 8 (panel-key) | - |
+| shootout | 19 → 18 | 6 → 5 | 3 → 4 | 9 | 78 / 0 (hands) | 34 / 6 |
+| siding | 24 → 23 | 17 → 12 | 5 → 3 | 5 | not measured | 14 / 5 |
+| takes | 35 → 31 | 27 → 20 | - | - | 156 / 14 (takes-dark) | - |
+| ways | 84 → 58 | 11 → 6 | 50 → 46 | 8 | 125 / 6 (scaled) | 26 / 8 |
+| world | 17 → 14 | 6 → 4 | 6 → 6 | 7 | 69 / 7 (launcher) | 9 / 7 |
+| zen | 212 → 164 | 99 → 80 | 112 → 79 | 32 | 281 / 93 (coming) | 50 / 28 |
+
+Five of Kotlin's states ran out of memory at this size and one had no picture; their pages have another state here, or none.
+
+Mended, the same to the pixel:
+
+- **A move that changes the caption alone** laid the whole page out. It is painted over the page, and asks for that alone now (`tests/notch.rs`, 18
+  pages held to being laid out afresh). It is most moves over anything that can be pressed.
+- **A notch over the pool** laid it out twice.
+- **Material's window** was filled with paper, and then covered whole by its picture; and the app's own window was wiped before every frame that
+  paints all of it (33 MB at this size; that one is not in the table, which has no window).
+
+What is left over 16 ms, and why it stays:
+
+- **The wheel over the deck, 40 to 46**: sixty cards at a new size, each picture scaled and foiled once. Nothing is done twice; keeping them for the
+  next frame costs nothing that could be measured.
+- **Art full screen, a leaning deck, zen in foil**: the foil's shading, left as the lead said.
+- **Dialogs and menus in Material**: a layer of the whole box for an edge that fades over 24 dp. A layer for the edge alone was tried: at some
+  densities it came out one level off, so it is not in.
+- **Painting only what changed.** A move that changes the caption, or the light on one card, paints the whole window: 7 to 20 ms of which one or two
+  are needed. It is the next large thing to gain, and it reaches into how a kept face knows which part of it is seen (`faces.rs`, `Key::part`), so
+  it is not begun this near the switch. For the lead to decide.
+
 ## Left open by R6.7g's reading (critic A, `059f3ffc2`: yes)
 
 Both were read in the code and not run.

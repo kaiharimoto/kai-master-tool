@@ -243,6 +243,8 @@ impl View {
             self.changed();
             self.settles();
         }
+        // What is read as the page is painted, the caption among it.
+        self.stale |= outcome.repaint;
         outcome.handled
     }
 
