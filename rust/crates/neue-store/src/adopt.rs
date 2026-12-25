@@ -39,7 +39,8 @@ const FILES: &str = "files";
 /// What each file of the kept copy came to, a line each, inside it: written last, and held against them before any is put back.
 pub(crate) const SUMS: &str = "sums.txt";
 
-/// The kept copies whose files were not all waited for ([`WAITS`]), a line each: the next start looks at them ([`mend`]).
+/// The kept copies whose files were not all waited for ([`WAITS`]), a line each: the next start looks at them ([`mend`]). After a tab, how
+/// many of a copy's files the starts since are done with.
 pub(crate) const UNSETTLED: &str = "backups/unsettled.txt";
 
 /// Where [`mend`] makes a file again, outside the copy, which may hold nothing its [`SUMS`] do not name.
@@ -509,7 +510,8 @@ pub(crate) fn keep_held(home: Home<'_>, from: &str, watch: &Watch) -> Result<Cop
         if !settled {
             // Before the copy has its name: a list that names one that never came is passed over.
             let mut places = unsettled(folder);
-            places.push(place.clone());
+            places.retain(|(one, _)| *one != place);
+            places.push((place.clone(), 0));
             list_unsettled(folder, &places)?;
         }
         fs::rename(&part, folder.join(&place)).map_err(said)?;
@@ -553,14 +555,18 @@ fn sum_up(folder: &Path, kept: &Path, watch: &Watch) -> Result<bool, Stops> {
     written.map_err(|error| if full(&error) { Stops::NoRoom(0) } else { refused(kept, &file, &error) })
 }
 
-/// The copies [`UNSETTLED`] names.
-fn unsettled(folder: &Path) -> Vec<String> {
+/// The copies [`UNSETTLED`] names, and how many files of each are done with.
+fn unsettled(folder: &Path) -> Vec<(String, usize)> {
     let text = fs::read_to_string(folder.join(UNSETTLED)).unwrap_or_default();
-    text.lines().filter(|place| place.strip_prefix(KEPT).is_some_and(plain)).map(str::to_string).collect()
+    text.lines()
+        .map(|line| line.split_once('\t').unwrap_or((line, "")))
+        .filter(|(place, _)| place.strip_prefix(KEPT).is_some_and(plain))
+        .map(|(place, done)| (place.to_string(), done.parse().unwrap_or(0)))
+        .collect()
 }
 
 /// [`UNSETTLED`] naming `places`, on the disk; gone where there are none. It is written beside its place first, as anything is.
-fn list_unsettled(folder: &Path, places: &[String]) -> Result<(), Stops> {
+fn list_unsettled(folder: &Path, places: &[(String, usize)]) -> Result<(), Stops> {
     let list = folder.join(UNSETTLED);
     let said = |error: io::Error| refused(folder, &list, &error);
     if places.is_empty() {
@@ -570,7 +576,8 @@ fn list_unsettled(folder: &Path, places: &[String]) -> Result<(), Stops> {
         };
     }
     let new = folder.join(MENDING);
-    fs::write(&new, places.join("\n")).map_err(said)?;
+    let lines: Vec<String> = places.iter().map(|(place, done)| format!("{place}\t{done}")).collect();
+    fs::write(&new, lines.join("\n")).map_err(said)?;
     moment();
     settled(folder, &[&new]).and_then(|()| put_over(&new, &list)).map_err(said)
 }
@@ -579,47 +586,76 @@ fn list_unsettled(folder: &Path, places: &[String]) -> Result<(), Stops> {
 /// empty, and then nothing of the copy would go back. A file that is not what [`SUMS`] says is copied again, as long as the
 /// person's own is still what it was then, and every one is waited for. One changed since cannot be made again, and stays as it is.
 ///
-/// Nothing the disk refuses here stops the app from opening: the copy is no worse than it was, and the next start tries again.
+/// It takes no longer than [`WAITS`] by itself, and leaves the rest to the next start; but where a way back is `asked` for it goes on to
+/// the end, as that will. Nothing the disk refuses here stops the app from opening: the copy is no worse than it was, and the next
+/// start tries again.
 ///
 /// # Errors
 ///
 /// [`Stops::Asked`] alone.
-pub(crate) fn mend(folder: &Path, watch: &Watch) -> Result<(), Stops> {
+pub(crate) fn mend(folder: &Path, asked: bool, watch: &Watch) -> Result<(), Stops> {
     let places = unsettled(folder);
     if places.is_empty() {
         return Ok(());
     }
+    watch.looks_again(true);
+    // Looked at for two thirds of it, and waited for in the rest.
+    let begun = Instant::now();
+    let until = (!asked).then(|| (begun + watch.looks(WAITS * 2 / 3), begun + watch.waits(WAITS)));
     let mut left = Vec::new();
-    for place in places {
-        match mended(folder, &folder.join(&place), watch) {
-            Ok(true) => {}
-            Ok(false) => left.push(place),
+    for (place, done) in places {
+        match mended(folder, &folder.join(&place), done, until, watch) {
+            Ok(None) => {}
+            Ok(Some(done)) => left.push((place, done)),
             Err(Stops::Asked) => return Err(Stops::Asked),
             Err(why) => {
                 eprintln!("a kept copy was not looked at to its end: {why}");
-                left.push(place);
+                left.push((place, done));
             }
         }
     }
     if let Err(why) = list_unsettled(folder, &left) {
         eprintln!("the kept copies: {why}");
     }
+    watch.looks_again(false);
     Ok(())
 }
 
-/// [`mend`] of the copy at `kept`: whether it is done with.
-fn mended(folder: &Path, kept: &Path, watch: &Watch) -> Result<bool, Stops> {
-    // One that never came to its name, or that somebody deleted since.
-    let Ok(sums) = fs::read_to_string(kept.join(SUMS)) else { return Ok(true) };
+/// Whether `name`, a line of [`SUMS`], leads to a file inside the folder it is asked of and nowhere else.
+fn inside(name: &str) -> bool {
+    Path::new(name).components().all(|part| matches!(part, std::path::Component::Normal(_)))
+}
+
+/// [`mend`] of the copy at `kept`, of which `done` files are done with: how many are now, and none once all are. `until` when it
+/// looks at files, and until when it waits for them.
+fn mended(
+    folder: &Path,
+    kept: &Path,
+    done: usize,
+    until: Option<(Instant, Instant)>,
+    watch: &Watch,
+) -> Result<Option<usize>, Stops> {
+    let sums = match fs::read_to_string(kept.join(SUMS)) {
+        Ok(sums) => sums,
+        // One that never came to its name, or that somebody deleted since.
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(refused(folder, &kept.join(SUMS), &error)),
+    };
     let is = |path: &Path, sum: &str| fs::read(path).is_ok_and(|bytes| sha256::hex(&bytes) == sum);
     let files: Vec<(&str, &str)> = sums
         .lines()
         .filter_map(|line| line.split_once("  "))
         .filter_map(|(sum, name)| Some((sum, name.strip_prefix(FILES)?.strip_prefix('/')?)))
+        .filter(|(_, name)| inside(name))
         .collect();
-    watch.counted(files.len());
-    let mut there = Vec::new();
-    for (sum, name) in files {
+    let rest = files.get(done..).unwrap_or_default();
+    watch.counted(rest.len());
+    let (mut there, mut looked) = (Vec::new(), done);
+    for (sum, name) in rest {
+        // One at least, or a disk that is slow enough would never come to the end.
+        if looked > done && until.is_some_and(|(looks, _)| Instant::now() >= looks) {
+            break;
+        }
         watch.goes_on()?;
         let (from, to) = (folder.join(name), kept.join(FILES).join(name));
         if !is(&to, sum) && is(&from, sum) {
@@ -635,12 +671,21 @@ fn mended(folder: &Path, kept: &Path, watch: &Watch) -> Result<bool, Stops> {
         if to.is_file() {
             there.push(to);
         }
+        looked += 1;
         watch.copied();
     }
     let all: Vec<&Path> = there.iter().map(PathBuf::as_path).collect();
-    let whole = settled_by(folder, &all, Instant::now() + watch.waits(WAITS), watch);
+    let whole = match until {
+        Some((_, waits)) => settled_by(folder, &all, waits, watch),
+        None => settled(folder, &all).map(|()| true),
+    };
     watch.goes_on()?;
-    whole.map_err(|error| refused(folder, kept, &error))
+    let whole = whole.map_err(|error| refused(folder, kept, &error))?;
+    Ok(match (whole, looked < files.len()) {
+        (true, false) => None,
+        (true, true) => Some(looked),
+        (false, _) => Some(done),
+    })
 }
 
 /// Whether `name` is a version's: letters, digits, points and dashes, and no way out of the folder.

@@ -600,3 +600,8 @@ all of it for one empty file.
   minute leaves little time for that.
 - Held by three tests in `neue-store/src/ends.rs`, one of them ended at every moment and started again. Without the mend each fails.
   `power-cut.sh` passes unchanged on a plain home; its homes never need 45 seconds, so it does not reach this by itself.
+
+**After reviewer C's reading** three things were added. The look at such a copy takes 45 seconds at most, 30 of them for reading: `unsettled.txt`
+keeps how many files are done with, and the next start goes on there, so an update's 120 seconds are not spent on it. Where a way back is asked
+for it goes on to the end, as the way back does. The page says "Checking the copy of your data once more". A line of `sums.txt` that leads out of the
+copy is passed by, and a `sums.txt` that does not read keeps its place on the list. One file larger than the time lets through is still read whole.

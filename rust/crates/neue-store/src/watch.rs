@@ -12,6 +12,7 @@ struct Inner {
     done: AtomicUsize,
     of: AtomicUsize,
     back: AtomicBool,
+    again: AtomicBool,
     stop: AtomicBool,
     /// How many more times it is asked before a test's person closes the window; none for never.
     #[cfg(test)]
@@ -19,6 +20,9 @@ struct Inner {
     /// The disk is a slow one: no file is waited for.
     #[cfg(test)]
     slow: bool,
+    /// The disk is so slow that one file is looked at in a start and no more.
+    #[cfg(test)]
+    one: bool,
 }
 
 /// How far a copy has come, told from the thread that makes it to the one that waits.
@@ -34,14 +38,17 @@ pub struct Far {
     pub of: usize,
     /// What was kept is being put back, and not the first copy made.
     pub back: bool,
+    /// A copy that was made is being looked at again.
+    pub again: bool,
 }
 
 impl Watch {
     /// How far it is.
     #[must_use]
     pub fn far(&self) -> Far {
-        let Inner { done, of, back, .. } = &*self.0;
-        Far { done: done.load(Ordering::Relaxed), of: of.load(Ordering::Relaxed), back: back.load(Ordering::Relaxed) }
+        let Inner { done, of, back, again, .. } = &*self.0;
+        let is = |one: &AtomicBool| one.load(Ordering::Relaxed);
+        Far { done: done.load(Ordering::Relaxed), of: of.load(Ordering::Relaxed), back: is(back), again: is(again) }
     }
 
     /// It is to stop: at the next file, with nothing of the person's changed and nothing half made left ([`Stops::Asked`]). One that is
@@ -80,6 +87,22 @@ impl Watch {
         Watch(Arc::new(Inner { slow: true, ..Inner::default() }))
     }
 
+    /// A disk so slow that one file of a copy is looked at again in a start.
+    #[cfg(test)]
+    pub(crate) fn one_file_at_a_start() -> Self {
+        Watch(Arc::new(Inner { one: true, ..Inner::default() }))
+    }
+
+    /// How long a copy is looked at again, where `long` is what it is given.
+    #[cfg_attr(not(test), allow(clippy::unused_self))]
+    pub(crate) fn looks(&self, long: Duration) -> Duration {
+        #[cfg(test)]
+        if self.0.one {
+            return Duration::ZERO;
+        }
+        long
+    }
+
     /// How long the files of a copy are waited for, where `long` is what they are given.
     #[cfg_attr(not(test), allow(clippy::unused_self))]
     pub(crate) fn waits(&self, long: Duration) -> Duration {
@@ -92,6 +115,13 @@ impl Watch {
 
     pub(crate) fn puts_back(&self) {
         self.0.back.store(true, Ordering::Relaxed);
+    }
+
+    /// A copy is looked at again, or no longer: what follows is counted from the beginning.
+    pub(crate) fn looks_again(&self, on: bool) {
+        self.0.again.store(on, Ordering::Relaxed);
+        self.0.done.store(0, Ordering::Relaxed);
+        self.0.of.store(0, Ordering::Relaxed);
     }
 
     pub(crate) fn counted(&self, files: usize) {

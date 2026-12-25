@@ -369,7 +369,7 @@ fn unsettled(folder: &Path) {
     let root = taken(folder);
     let slow = Watch::on_a_slow_disk();
     assert!(matches!(start::begin_watched(&root, "2.0.0", &slow), Ok(Began::Kept(_))));
-    assert_eq!(root.read(super::UNSETTLED).expect("named"), b"backups/before-1.3.3");
+    assert_eq!(root.read(super::UNSETTLED).expect("named"), b"backups/before-1.3.3\t0");
     root.write("backups/last-version.txt", b"2.0.0").expect("used here");
     put(folder, "ai/decks/d2.md", b"- made since\n");
     cut_off(folder, &["ai/decks/d1.md", "present/p1/show.json", "guide-art/g1/1.png"]);
@@ -429,7 +429,7 @@ fn a_copy_is_looked_at_until_all_of_it_was_waited_for() {
     let root = taken(folder);
     for _ in 0..2 {
         assert!(matches!(start::begin_watched(&root, "2.0.0", &Watch::on_a_slow_disk()), Ok(Began::AsEver)));
-        assert_eq!(root.read(super::UNSETTLED).expect("named still"), b"backups/before-1.3.3");
+        assert_eq!(root.read(super::UNSETTLED).expect("named still"), b"backups/before-1.3.3\t0");
     }
     // Closed while it is looked at, it is looked at again.
     assert!(matches!(start::begin_watched(&root, "2.0.0", &Watch::closed_after(1)), Err(Stops::Asked)));
@@ -437,4 +437,63 @@ fn a_copy_is_looked_at_until_all_of_it_was_waited_for() {
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
     assert!(root.read(super::UNSETTLED).is_err());
     goes_back(folder, "after");
+}
+
+/// A start gives it so long and no longer: the next goes on where it stood, and one that puts the copy back looks at all of it.
+#[test]
+fn a_copy_is_looked_at_a_part_at_each_start() {
+    let made = || {
+        let dir = tempfile::tempdir().expect("a folder");
+        unsettled(&dir.path().join("data"));
+        dir
+    };
+    let dir = made();
+    let folder = &dir.path().join("data");
+    let root = taken(folder);
+    for done in ["1", "2"] {
+        let watch = Watch::one_file_at_a_start();
+        assert!(matches!(start::begin_watched(&root, "2.0.0", &watch), Ok(Began::AsEver)));
+        assert_eq!(root.read(super::UNSETTLED).expect("named"), format!("backups/before-1.3.3\t{done}").as_bytes());
+        assert_eq!(watch.far(), crate::watch::Far::default(), "nothing of it is left on the page");
+    }
+    assert!(matches!(start::begin_watched(&root, "2.0.0", &Watch::one_file_at_a_start()), Ok(Began::AsEver)));
+    assert!(root.read(super::UNSETTLED).is_err(), "the last of the three");
+    goes_back(folder, "in three starts");
+
+    let dir = made();
+    let folder = &dir.path().join("data");
+    let root = taken(folder);
+    start::ask_back(&root, "backups/before-1.3.3").expect("asked");
+    let began = start::begin_watched(&root, "2.0.0", &Watch::one_file_at_a_start());
+    assert!(matches!(began, Ok(Began::PutBack(_))), "{began:?}");
+}
+
+/// A list of sums somebody wrote in leads nowhere out of the copy, and one that does not read is asked again.
+#[test]
+fn a_list_of_sums_leads_nowhere_else() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let folder = &dir.path().join("data");
+    unsettled(folder);
+    let root = taken(folder);
+    let sums = folder.join("backups/before-1.3.3").join(super::SUMS);
+    let was = fs::read_to_string(&sums).expect("there");
+    // Its sum is right and its place is not: it would be written beside the copy's files, from beside the person's folder.
+    fs::write(dir.path().join("x"), b"made up").expect("written");
+    let sum = neue_core::sync::sha256::hex(b"made up");
+    let absolute = dir.path().join("x").display().to_string();
+    let out = ["../x", "ai/../../x", &absolute];
+    let lines = out.map(|name| format!("{sum}  files/{name}\n")).concat();
+    fs::write(&sums, format!("{was}{lines}")).expect("written");
+    let before = data(folder);
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
+    assert!(data(folder) == before && !sums.with_file_name("x").exists());
+    assert!(out.iter().all(|name| !super::inside(name)) && super::inside("ai/decks/d1.md"));
+
+    let other = tempfile::tempdir().expect("a folder");
+    let folder = &other.path().join("data");
+    unsettled(folder);
+    fs::write(folder.join("backups/before-1.3.3").join(super::SUMS), [0xFF, 0xFE]).expect("spoilt");
+    let root = taken(folder);
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
+    assert!(root.read(super::UNSETTLED).is_ok(), "it stays on the list");
 }
