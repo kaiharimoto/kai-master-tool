@@ -272,10 +272,18 @@ impl Work {
         };
         let from = said(OWED).or_else(|| said(MARKER)).filter(|from| !kotlin::is_blank(from));
         let _ = self.root.create_dir(DIR);
-        if from.as_deref() != Some(self.version.as_str()) {
-            let _ = self.root.write(OWED, from.as_deref().unwrap_or_default().as_bytes());
+        let owes = || {
+            if from.as_deref() != Some(self.version.as_str()) {
+                let _ = self.root.write(OWED, from.as_deref().unwrap_or_default().as_bytes());
+            }
+        };
+        owes();
+        if self.root.write(MARKER, self.version.as_bytes()).is_err() {
+            // The last room there was went to what is owed, and who is here matters more: a start is refused without it.
+            let _ = self.root.remove_file(OWED);
+            let _ = self.root.write(MARKER, self.version.as_bytes());
+            owes();
         }
-        let _ = self.root.write(MARKER, self.version.as_bytes());
         match self.first(from.as_deref()) {
             // None is owed where none was.
             Ok(()) => drop(self.root.remove_file(OWED)),
