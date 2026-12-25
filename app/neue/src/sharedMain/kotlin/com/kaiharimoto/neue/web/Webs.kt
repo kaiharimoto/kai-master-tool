@@ -157,7 +157,12 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
 
     /** What waits to be written, or was refused by the disk, written now; it throws where it is refused still. */
     suspend fun kept() {
-        pending?.let { write(it) }
+        if (pending == null) return
+        // Changed meanwhile, they are written again: these may have landed on the newer.
+        do {
+            val last = library
+            write(last)
+        } while (library !== last)
     }
 
     /** What is not written yet written now: the window closing. That write, for whoever waits on it. */
