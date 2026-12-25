@@ -86,5 +86,10 @@ Not here: Kotlin refuses a reader's edit while a Heavy Swarm campaign writes the
 
 **Built, for reviewer C:** what waits for the person's Keep stays when its conversation is deleted, and is found behind the panel's More under "From a deleted conversation", a commit in each language. In Rust a deleted
 conversation's crew files had stayed whole; they go now, but for those writes.
-**Next:** what reviewer C finds in it; then the four of Kotlin's crews' operator tests that are not in Rust by name.
+Reviewer C's two findings in it are mended (`17da28981`, `23fb8d5a6`): what a deleted conversation's tasks had read is remembered while the app runs, and one that comes back is like any other. The four commits go in together.
+**When `hunt/ai`'s B458 is on the lead's branch:** make one thing of the two, in both apps. Theirs stops the crew and lets nothing of it be written again; ours keeps the record of what waits for the person
+(`CrewReviews.delete` in Kotlin, `Reviews::gone` in Rust), so their removal of the whole folder gives way to it.
+- The tools' scenes (`ToolScenes.kt`) run on the app's own thread now (`4ba63fe88`): on a pool of threads a deck half opened was edited, and "unsaved changes" went missing now and then.
+- Kotlin's four files of swarm tests at the operator are all held in Rust now: most were there under other names, and three whole ones are new in `neue-runs/src/swarm_tests.rs`.
+- Usability's `aad5a262b`, `b0fe91b27` and `08c880ba7`, and `release-prep/security`'s `c531adcaf`: **yes** to each. The last goes in with its Rust half, `65e82cf1b`, not read here.
 Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mistake that got through there mends itself within the same input, so no test can see it; the line taken out whole is caught.
