@@ -66,7 +66,7 @@ fn typed(numbers: &[i32]) {
     let mut kinds: BTreeMap<&str, (usize, BTreeSet<i32>, String)> = BTreeMap::new();
     let mut moves = 0;
     for n in numbers {
-        let (made, broken) = duel_evening::typed::judged(*n);
+        let (made, broken, _) = duel_evening::typed::judged(*n);
         moves += made;
         for b in broken {
             let Some(kind) = RULES.into_iter().find(|kind| b.contains(kind)) else { continue };
