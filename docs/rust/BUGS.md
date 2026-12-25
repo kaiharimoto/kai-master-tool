@@ -579,7 +579,6 @@ These need odd input, or are only words.
 | B767 | The arrows and Delete chose a card by its picture's own passcode, so a group begun from it held that picture; a card the pool does not know could be chosen; and Down did nothing from a section put away. | Rust `neue-pages/src/desk.rs` | Rust only. Mended |
 | B768 | A card carried could be let go on another deck that came meanwhile, where its cards were the same, or while a group was begun. Unlikely. | Rust `neue-pages/src/carry.rs` | Rust only. Mended |
 | B769 | A deck with no name was said to be saved as "", and not as Untitled Deck. | Rust `neue-host/src/lib.rs` | Rust only. Mended |
-| B750 | *Download all* and the download of card art stop with "The disk is full" when any picture cannot be kept and the data folder's path has "space" in it, such as a person's name or a folder called Workspace. In a Windows of another language a disk that is full is not said to be. Found by reading. | `neue/art/ArtLibrary.kt` (`e.message`) | Open in Kotlin. Mended in Rust: the system's number for it is asked first, then its words without the path |
 
 ## In tests, CI and tools
 
