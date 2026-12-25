@@ -142,6 +142,6 @@
   **Not looked at**: Windows' own save dialog where Explorer hides endings (B88), and that dialog has no test in Rust.
 - **The lead's twelve of 25 December** are done (their rows); B369 and B950 came of them. B60 is left as taste.
 - **Read at 1,000 dp with text at 130 %**: every desk scene the studio's lists have (about 700), put in a window 1,000 by 720 with a throwaway
-  test that names each line or control narrower than its words, and then by eye. B951 to B955 and B957 are mended, B958 is open, and
+  test that names each line or control narrower than its words, and then by eye. B951 to B955, B957 and B958 are mended, and
   the duel table's (the replay's bar, a finished match's) are told to hunt/duel. Not looked at so: a tablet's scenes, Material, dark.
 - **A control that must never be cut** at the end of a row: `EndsOrLines` (Kotlin), `parts::ends` (Rust). A page's `barRoom` grows with the letters.

@@ -169,12 +169,12 @@ class BackupCenter(private val h: NeueHolders) {
         scope.launch {
             if (atATable()) return@launch
             val picked = withContext(Dispatchers.Main) { Platform.pick("Choose a backup to restore", setOf(Backups.EXTENSION, "zip")) } ?: return@launch
-            restore(picked.bytes)
+            restore(picked.name, picked.bytes)
         }
     }
 
     fun restore(entry: Entry) {
-        scope.launch { restore(entry.file.readBytes()) }
+        scope.launch { restore(entry.file.name, entry.file.readBytes()) }
     }
 
     /**
@@ -190,9 +190,10 @@ class BackupCenter(private val h: NeueHolders) {
     /**
      * Puts a backup's work back: every deck in it as it was there, its settings, webs, prep, Ai's notes
      * and pictures. Nothing made since is deleted — a deck made after the backup stays — and a backup of
-     * how things are now is made first, so a restore can itself be undone.
+     * how things are now is made first, so a restore can itself be undone; that one never lets go of the one
+     * called [named] in [dir], which is being put back (B1000).
      */
-    private suspend fun restore(bytes: ByteArray) = lock.withLock {
+    private suspend fun restore(named: String, bytes: ByteArray) = lock.withLock {
         if (atATable()) return@withLock
         working = "Restoring"
         try {
@@ -201,11 +202,12 @@ class BackupCenter(private val h: NeueHolders) {
                 h.neue.note = Note("That file is not a Neue Master Tool backup")
                 return@withLock
             }
-            write("Before restoring")
+            write("Before restoring", spare = named)
             // The backup just made said it was done: the restore is not (I.4, the round trip found Settings saying nothing
             // was happening while the files went back).
             working = "Restoring"
             var decks = 0
+            var unread = 0
             val restoredCampaigns = LinkedHashSet<String>()
             var unnamed = 0
             val folded = mutableListOf<String>()
@@ -220,7 +222,7 @@ class BackupCenter(private val h: NeueHolders) {
                     file && names.other(root, rel, clear = true) -> folded += name
                     // Before the decks' branch: a version is never restored as a deck (Phase G, G.8).
                     name.startsWith("${DeckVersions.FOLDER}/") && safe(name) -> put(File(Platform.dataDir, name), data)
-                    name.startsWith("decks/") -> runCatching { Backups.json.decodeFromString(BackupDeck.serializer(), data.decodeToString()) }.getOrNull()?.let { d ->
+                    name.startsWith("decks/") -> runCatching { Backups.json.decodeFromString(BackupDeck.serializer(), data.decodeToString()) }.onFailure { unread++ }.getOrNull()?.let { d ->
                         val stored = h.deps.deckRepository.save(d.id, d.name, Deck(d.main.map(::CardId), d.extra.map(::CardId), d.side.map(::CardId)), d.extended, d.notes)
                         withContext(Dispatchers.Main) { h.webs.came(stored) }
                         decks++
@@ -291,7 +293,7 @@ class BackupCenter(private val h: NeueHolders) {
                     1 -> ". “${folded[0]}” was left out: a file here differs from it only in capitals"
                     else -> ". ${folded.size} files were left out, each differing from one here only in capitals: ${folded.take(3).joinToString()}" + if (folded.size > 3) " and ${folded.size - 3} more" else ""
                 }
-                h.neue.note = Note("Restored $decks decks from ${date(manifest.at)}$out$same$stays$connect")
+                h.neue.note = Note("Restored $decks decks from ${date(manifest.at)}${Restores.without(unread)}$out$same$stays$connect")
             }
         } catch (e: Exception) {
             h.neue.note = Note("The backup could not be restored: ${e.message ?: e::class.simpleName}")
@@ -301,8 +303,8 @@ class BackupCenter(private val h: NeueHolders) {
         }
     }
 
-    /** One backup written into [dir], the oldest let go past ten; the file. */
-    private suspend fun write(reason: String): File {
+    /** One backup written into [dir], the oldest let go past ten but never the one called [spare]; the file. */
+    private suspend fun write(reason: String, spare: String? = null): File {
         working = "Backing up"
         try {
             val now = h.deps.now()
@@ -379,7 +381,7 @@ class BackupCenter(private val h: NeueHolders) {
                     temp.delete()
                     throw e
                 }
-                Backups.toDelete(dir.listFiles { f -> f.isFile && f.extension == Backups.EXTENSION }.orEmpty().map { it.name }).forEach { File(dir, it).delete() }
+                Backups.toDelete(dir.listFiles { f -> f.isFile && f.extension == Backups.EXTENSION }.orEmpty().map { it.name }).filter { it != spare }.forEach { File(dir, it).delete() }
                 revision++
                 target
             }

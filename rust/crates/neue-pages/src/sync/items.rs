@@ -100,9 +100,9 @@ pub(super) struct Items<'a> {
     pub art: Cell<Art>,
     /// The library's mark, where what comes may be written down as agreed before the sync ends.
     pub agrees: RefCell<Option<String>>,
-    names: Names,
     /// The folders as the sync began with them.
     pub stores: RefCell<Option<Stores>>,
+    names: Names,
     /// Each item's hash as the sync found it.
     found: RefCell<HashMap<String, String>>,
     clock: Clock,
@@ -121,8 +121,8 @@ impl<'a> Items<'a> {
             waiting: Cell::default(),
             art: Cell::default(),
             agrees: RefCell::default(),
-            names: window.names(),
             stores: RefCell::default(),
+            names: window.names(),
             found: RefCell::default(),
             clock,
         })

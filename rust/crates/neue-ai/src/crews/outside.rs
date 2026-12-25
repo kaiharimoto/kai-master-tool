@@ -85,14 +85,8 @@ impl Outside {
     fn read(&self, conversation: &str) -> Option<Record> {
         let Some(text) = kept(&*self.files, &path(conversation)).ok()? else { return Some(Vec::new()) };
         let config = Config { ignore_unknown_keys: true, ..Config::DEFAULT };
-        let read = json::parse_stream_quoted(&text).ok()?;
-        kotlinx::object(&read)
-            .ok()?
-            .entries()
-            .map(|(key, sources)| {
-                Some((key.to_string(), <Vec<String> as kotlinx::Typed>::read(sources, &config).ok()?))
-            })
-            .collect()
+        let read: kotlinx::Map<String, Vec<String>> = kotlinx::decode(&text, &config).ok()?;
+        Some(read.0)
     }
 
     fn write(&self, conversation: &str, record: &Record) -> Result<(), String> {

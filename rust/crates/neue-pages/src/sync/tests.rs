@@ -122,11 +122,11 @@ impl Device {
             app,
             version: "1".into(),
             switched: false,
-            windows: false,
             folds: false,
             meanwhile: RefCell::default(),
             unmarkable: std::cell::Cell::new(false),
             marked_alone: std::cell::Cell::new(false),
+            windows: false,
         }
     }
 

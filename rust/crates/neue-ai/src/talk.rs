@@ -21,7 +21,7 @@ use neue_core::ai::agent_loop::{
     self, AgentEvent, AgentLoop, BackendEvent, MAX_STEPS, ModelBackend, ToolRunner, TurnRequest,
 };
 use neue_core::ai::chat::{self, Activity, AiSession, ChatTurn, Part, Reasoning, Role, ToolResult, Usage};
-use neue_core::ai::cli::CliWeb;
+use neue_core::ai::cli::{self, CliWeb};
 use neue_core::ai::crew::crew_log::ROOT;
 use neue_core::ai::crew::{study_claims, taint};
 use neue_core::ai::providers::providers::{self, ConnectKind};
@@ -374,9 +374,10 @@ impl Shared {
         if !partial.is_empty() {
             let mut parts: Vec<Part> = heard.seen.drain(..).map(Part::Activity).collect();
             parts.push(Part::of_text(&format!("{partial} \u{2026}")));
-            turns.push(ChatTurn::new(Role::Assistant, parts, self.now()));
+            let said = ChatTurn::new(Role::Assistant, parts, self.now());
+            cli::answered(&mut heard.session.turns, said);
         }
-        let last = turns.last().or(heard.session.turns.last());
+        let last = heard.session.turns.last();
         let asked = last.filter(|t| t.role == Role::Assistant).map(|t| t.tool_uses()).unwrap_or_default();
         if !asked.is_empty() {
             let answered = asked.into_iter().map(|call| {
@@ -387,7 +388,7 @@ impl Shared {
             let answered = ChatTurn::new(Role::User, answered.collect(), 0);
             turns.push(answered);
         }
-        if !turns.is_empty() {
+        if !turns.is_empty() || !partial.is_empty() {
             heard.session.turns.extend(turns);
             self.commit(heard);
         }
@@ -413,6 +414,12 @@ impl Shared {
                     this.commit(heard);
                     return;
                 }
+                // Kept at once: a Stop, or the app's end, a moment later must find it so.
+                AgentEvent::Taken(left) => {
+                    cli::taken(&mut heard.session.turns, *left);
+                    this.commit(heard);
+                    return;
+                }
                 AgentEvent::ToolRunning(call) => heard.running = Some(call.id.clone()),
                 AgentEvent::ToolDone(result) => {
                     heard.ran.push(result.clone());
@@ -428,7 +435,11 @@ impl Shared {
                     }
                     let turn = heard.appended(turn.clone());
                     heard.told.push_back(Told::Event(AgentEvent::Appended(turn.clone())));
-                    heard.session.turns.push(turn);
+                    if turn.role == Role::Assistant {
+                        cli::answered(&mut heard.session.turns, turn);
+                    } else {
+                        heard.session.turns.push(turn);
+                    }
                     heard.session.updated_at = now;
                     this.commit(heard);
                     return;

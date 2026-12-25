@@ -509,4 +509,52 @@ class BackupRoundTripTest {
             made().forEach(File::delete)
         }
     }
+
+    /** A file in the backups' folder holding [entries], as a backup is one. */
+    private fun made(b: BackupCenter, name: String, vararg entries: Pair<String, String>): File = File(b.dir.apply { mkdirs() }, name).also { f ->
+        java.util.zip.ZipOutputStream(f.outputStream()).use { out -> entries.forEach { (n, text) -> out.putNextEntry(java.util.zip.ZipEntry(n)); out.write(text.encodeToByteArray()); out.closeEntry() } }
+    }
+
+    private val manifest = BackupManifest.NAME to """{"version":"1.0.69","at":1760000000000,"reason":"By hand"}"""
+
+    /** B1000: the backup of how things are makes eleven, and the oldest of them was let go of though it was the one going back. */
+    @Test
+    fun theOneBeingRestoredIsNeverLetGoOf() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        b.list().forEach { it.file.delete() }
+        val id = "oldest-" + UUID.randomUUID()
+        val ten = (0..9).map { made(b, "2026-01-0$it 1000 By hand.nmtbackup", "decks/$id.json" to """{"id":"$id","name":"State $it"}""", manifest) }
+        b.restore(b.list().last())
+        waitFor("restored") { h.neue.note?.message.orEmpty().startsWith("Restored ") && b.working == null }
+        assertEquals("State 0", runBlocking { h.deps.deckRepository.byId(id) }?.entry?.name)
+        assertEquals(ten.map { it.name }.reversed(), b.list().map { it.file.name }.filter { "Before" !in it }, "it is there still, and no other went in its place")
+        // The next one made lets the oldest go again, as ever.
+        b.backUpNow()
+        waitFor("backed up") { h.neue.note?.message == "Backed up" && b.working == null }
+        assertEquals(ten.drop(2).map { it.name }.reversed(), b.list().map { it.file.name }.drop(2))
+        b.list().forEach { it.file.delete() }
+    }
+
+    /** B1003: a deck of a shape this version does not read was left out, and the note told of the others alone. */
+    @Test
+    fun aDeckThatIsNotPutBackIsSaid() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        val good = "decks/g1.json" to """{"id":"g1","name":"Good","main":[900000001]}"""
+        val newer = "decks/n1.json" to """{"id":"n1","name":"Newer","main":[{"id":900000001,"art":2}]}"""
+        fun said(vararg entries: Pair<String, String>): String {
+            h.neue.note = null
+            val f = made(b, "2026-01-01 1000 By hand.nmtbackup", *entries, manifest)
+            b.restore(BackupCenter.Entry(f, BackupManifest()))
+            waitFor("restored") { h.neue.note != null && b.working == null }
+            return h.neue.note?.message.orEmpty()
+        }
+        assertTrue(said(newer, good).endsWith(". One of its decks could not be read, and was left out"), h.neue.note?.message)
+        assertEquals("Good", runBlocking { h.deps.deckRepository.byId("g1") }?.entry?.name)
+        assertTrue(said(newer, good, "decks/n2.json" to "{}").endsWith(". 2 of its decks could not be read, and were left out"), h.neue.note?.message)
+        b.list().forEach { it.file.delete() }
+    }
 }

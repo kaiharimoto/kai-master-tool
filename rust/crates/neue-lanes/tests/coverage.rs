@@ -1096,6 +1096,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("duel/text/shortcut_line.rs", "AnswerChooser"),
     ("duel/text/shortcut_line.rs", "ShortcutAnswers"),
     ("duel/text/shortcut_window.rs", "window"),
+    ("duel/text/hand_words.rs", "hand_words"),
     ("duel/text/spotlight.rs", "spotlight"),
     ("duel/text/spotlight.rs", "State"),
     ("duel/voice/duel_speech.rs", "duel_speech"),
@@ -2434,7 +2435,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("kotlinx.rs", "ENTRIES", "kotlinx_enum! declares it on each enum and reads every value through it"),
     ("kotlinx.rs", "NAMES", "kotlinx_enum! declares it on each enum and matches every name against it"),
     ("kotlinx.rs", "from_tree", "guide_book, present_codec and present_writer read what is already a tree through it"),
-    ("json.rs", "parse_stream_quoted", "kotlinx::decode reads every document that is not lenient through it"),
     ("json.rs", "write_pretty", "kotlinx::encode writes every pretty document through it"),
     ("model/card.rs", "value_of", "card_mapper::to_domain reads a row's attribute and both statuses through it"),
     ("data/card_mapper.rs", "to_row", "cards::replace_all writes every card's row of the pool through it"),
@@ -2600,6 +2600,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "store/backup.rs",
         "kept_on_this_device",
         "restore keeps this device's settings through it (BackupCenter's copy, pinned)",
+    ),
+    (
+        "store/backup.rs",
+        "decks_left",
+        "the note after a restore counts by it (Restores.without), in neue-pages' tests of a backup with such decks",
     ),
     (
         "store/backup.rs",
@@ -3152,6 +3157,13 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "by_code",
         "code_off makes an entry Ai's code vouched for stale through it, which ai-evidence asks",
     ),
+    (
+        "ai/brain/brain_items.rs",
+        "said_by_person",
+        "`source_of` and `keep_gates::person_ref` read a source by it, which ai-brain and swarm-keep ask",
+    ),
+    ("ai/context_windows.rs", "place_in", "`recall` and `memory_query::search` cut by it, which ai-memory asks"),
+    ("ai/evidence/evidence.rs", "worked_out", "`sources` reads prep_state through it, which ai-evidence asks"),
     ("ai/evidence/evidence.rs", "values_of", "judge reads each source's numbers through it, which ai-evidence asks"),
     (
         "ai/memory/ai_memory.rs",

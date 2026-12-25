@@ -12,7 +12,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
@@ -57,6 +56,7 @@ import com.kaiharimoto.neue.platform.ClassArchiveCare
 import com.kaiharimoto.neue.platform.CrashJournalWriter
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.InstanceLock
+import com.kaiharimoto.neue.platform.SecondStart
 import com.kaiharimoto.neue.platform.MinimisedStop
 import com.kaiharimoto.neue.platform.NeueFileAccess
 import com.kaiharimoto.neue.platform.Platform
@@ -99,13 +99,17 @@ fun main() {
     // One app on one data folder (REDTEAM R9): a second start — the keeper's, a script's, a double-click — leaves before it
     // touches a file, so the log, the crash journal and the operator stay the first one's. It waits for the app before it
     // first (InstanceLock.WAIT_MS): an update's new build starts while the one it replaced may still be letting go.
-    if (!InstanceLock.take(Platform.dataDir)) {
-        System.err.println("Neue Master Tool is still open on ${Platform.dataDir} after ${InstanceLock.WAIT_MS / 1000} s: this start leaves.")
+    // Beside an app that stays open it asks for that one's window, and says so itself where nobody answers (B24).
+    var shown = false
+    if (!InstanceLock.take(Platform.dataDir) { SecondStart.ask(Platform.dataDir, Platform.version).also { shown = it } }) {
+        System.err.println("Neue Master Tool is open on ${Platform.dataDir}: this start leaves.")
+        if (!shown) SecondStart.say()
         exitProcess(0)
     }
     if (Platform.os == DesktopOs.MAC) MacChrome.prepare()
     // What the app does, written down as it goes: the record of an end the app could not catch (1.1.60).
     DiagnosticLog.started()
+    SecondStart.listen(Platform.dataDir, Platform.version)
     // The crash journal (Phase K, `K.md` §3½): the last run's end if it never said "closed", and the runtime's own reports of
     // a native crash, adopted from where it puts them (the working folder, else the temporary one), off the start's path.
     Background.thread("the crash journal") {
@@ -154,12 +158,14 @@ fun main() {
     application {
         // A restart or an update closes through here, flushing what waits to be saved (REDTEAM R8), never a bare exit.
         DeskLaunch.closeApp = {
+            SecondStart.stop()
             DeskLaunch.beforeExit?.invoke()
             exitApplication()
         }
         var report by remember { mutableStateOf(loop?.let { previousCrash ?: it }) }
         // A person's quit (the window's close, the menu's Quit, ⌘Q): Keep Neue running leaves the app closed (K.2b).
         val quit = {
+            SecondStart.stop()
             DeskLaunch.quitting()
             exitApplication()
         }
@@ -218,18 +224,11 @@ private fun crashNote(trace: String): Note {
 
 /** The screens there are now, in the units a window is placed in; none where the system does not say. */
 private fun screensNow(): List<WindowPlace.Screen> = runCatching {
-    java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.map(::screen)
+    java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.map { device ->
+        val at = device.defaultConfiguration.bounds
+        WindowPlace.Screen(at.x.toFloat(), at.y.toFloat(), at.width.toFloat(), at.height.toFloat())
+    }
 }.getOrDefault(emptyList())
-
-/** The one a window opens on the first time: the system's own first. */
-private fun firstScreen(): WindowPlace.Screen? = runCatching {
-    screen(java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice)
-}.getOrNull()
-
-private fun screen(device: java.awt.GraphicsDevice): WindowPlace.Screen {
-    val at = device.defaultConfiguration.bounds
-    return WindowPlace.Screen(at.x.toFloat(), at.y.toFloat(), at.width.toFloat(), at.height.toFloat())
-}
 
 @Composable
 private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -> Unit) {
@@ -249,12 +248,9 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     }
     LaunchedEffect(Unit) { previousCrash?.let { h.neue.note = crashNote(it) } }
     val saved = h.neue.prefs.window
-    // In the middle of its screen: where Windows puts one, it can hang off the edge though it has the room.
-    val first = remember { WindowPlace.opening(firstScreen()) }
     val windowState = rememberWindowState(
-        placement = if (first.maximised) WindowPlacement.Maximized else WindowPlacement.Floating,
-        size = DpSize(first.width.dp, first.height.dp),
-        position = WindowPosition(Alignment.Center),
+        size = DpSize(1440.dp, 900.dp),
+        position = WindowPosition.PlatformDefault,
     )
     // The stored bounds arrive a moment after the window opens (the database is
     // read off the UI thread), so they are applied once when they do.
@@ -264,11 +260,13 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
             // On a screen that is gone it would open where nobody can reach it (B107): the system's own place then.
             if (WindowPlace.reachable(saved, screensNow())) windowState.position = WindowPosition(saved.x.dp, saved.y.dp)
             windowState.size = DpSize(saved.width.dp, saved.height.dp)
-            windowState.placement = if (saved.maximised) WindowPlacement.Maximized else WindowPlacement.Floating
+            if (saved.maximised) windowState.placement = WindowPlacement.Maximized
             placed = true
         }
     }
     LaunchedEffect(windowState) {
+        // Nothing of where it stands before the settings are read: the place it was left at would be the one it opens at (B573).
+        snapshotFlow { h.neue.ready }.first { it }
         snapshotFlow { Triple(windowState.position, windowState.size, windowState.placement) }
             .collectLatest { (position, size, placement) ->
                 delay(600)
@@ -499,8 +497,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
             LaunchedEffect(logo) { dockIcon(windowIcon(logo)) }
             LaunchedEffect(Unit) {
                 host = window
-                val (least, short) = WindowPlace.least(firstScreen())
-                window.minimumSize = Dimension(least.toInt(), short.toInt())
+                window.minimumSize = Dimension(1024, 680)
                 window.background = if (h.neue.prefs.theme == NeueTheme.INK) java.awt.Color.BLACK else java.awt.Color.WHITE
                 // On screen and painted: the window it takes over from may go.
                 // not ambient: the new window's handover, waiting for it to be shown, once a window; it draws nothing itself

@@ -1,4 +1,4 @@
-{"lane":"backup-paths","kotlin":"core.sync.InboundPath (safe, restorable), TakePaths.syncs, FxPaths.syncs, SwarmPaths.backedUp; BackupCenter.restore's routes; BackupManifest and BackupDeck through Backups.json; Backups.fileName, freeName, toDelete, due; WebLibrary.put as Webs.restore folds it","cases":[
+{"lane":"backup-paths","kotlin":"core.sync.InboundPath (safe, restorable), TakePaths.syncs, FxPaths.syncs, SwarmPaths.backedUp; BackupCenter.restore's routes; BackupManifest and BackupDeck through Backups.json; Backups.fileName, toDelete, due; WebLibrary.put as Webs.restore folds it","cases":[
 {"name":"entry 1","input":{"op":"entry","name":"decks/d1.json"},"expect":{"safe":"decks/d1.json","restorable":"decks/d1.json","named":true,"route":"deck"}},
 {"name":"entry 2","input":{"op":"entry","name":"decks/"},"expect":{"safe":null,"restorable":null,"named":true,"route":"deck"}},
 {"name":"entry 3","input":{"op":"entry","name":"decks/../x.json"},"expect":{"safe":null,"restorable":null,"named":false,"route":"deck"}},
@@ -131,14 +131,6 @@
 {"name":"kept 5","input":{"op":"toDelete","names":["2026-10-03 0900 Weekly.nmtbackup","2026-10-01 0900 Weekly.nmtbackup","2026-10-02 0900 By hand.nmtbackup","2026-10-02 0900 Before restoring.nmtbackup","Z","a"],"keep":5},"expect":{"delete":["2026-10-01 0900 Weekly.nmtbackup"]}},
 {"name":"kept 6","input":{"op":"toDelete","names":["2026-10-03 0900 Weekly.nmtbackup","2026-10-01 0900 Weekly.nmtbackup","2026-10-02 0900 By hand.nmtbackup","2026-10-02 0900 Before restoring.nmtbackup","Z","a"],"keep":6},"expect":{"delete":[]}},
 {"name":"kept 10","input":{"op":"toDelete","names":["2026-10-03 0900 Weekly.nmtbackup","2026-10-01 0900 Weekly.nmtbackup","2026-10-02 0900 By hand.nmtbackup","2026-10-02 0900 Before restoring.nmtbackup","Z","a"],"keep":10},"expect":{"delete":[]}},
-{"name":"a name not taken 1","input":{"op":"freeName","name":"2026-10-01 0900 Weekly.nmtbackup","taken":[]},"expect":{"name":"2026-10-01 0900 Weekly.nmtbackup"}},
-{"name":"a name not taken 2","input":{"op":"freeName","name":"2026-10-01 0900 Weekly.nmtbackup","taken":["2026-10-01 0900 Weekly_2.nmtbackup"]},"expect":{"name":"2026-10-01 0900 Weekly.nmtbackup"}},
-{"name":"a name not taken 3","input":{"op":"freeName","name":"2026-10-01 0900 Weekly.nmtbackup","taken":["2026-10-01 0900 Weekly.nmtbackup"]},"expect":{"name":"2026-10-01 0900 Weekly_2.nmtbackup"}},
-{"name":"a name not taken 4","input":{"op":"freeName","name":"2026-10-01 0900 Weekly.nmtbackup","taken":["2026-10-01 0900 Weekly_3.nmtbackup","2026-10-01 0900 Weekly.nmtbackup"]},"expect":{"name":"2026-10-01 0900 Weekly_2.nmtbackup"}},
-{"name":"a name not taken 5","input":{"op":"freeName","name":"2026-10-01 0900 Weekly.nmtbackup","taken":["2026-10-01 0900 Weekly_3.nmtbackup","2026-10-01 0900 Weekly_2.nmtbackup","2026-10-01 0900 Weekly.nmtbackup"]},"expect":{"name":"2026-10-01 0900 Weekly_4.nmtbackup"}},
-{"name":"a name not taken 6","input":{"op":"freeName","name":"2026-10-01 0900 Weekly_2.nmtbackup","taken":["2026-10-01 0900 Weekly_2.nmtbackup"]},"expect":{"name":"2026-10-01 0900 Weekly_2_2.nmtbackup"}},
-{"name":"a name not taken 7","input":{"op":"freeName","name":"Z","taken":["Z"]},"expect":{"name":"Z_2.nmtbackup"}},
-{"name":"a name not taken 8","input":{"op":"freeName","name":"2026-10-01 0900 Weekly.nmtbackup","taken":["2026-10-01 0900 WEEKLY.NMTBACKUP"]},"expect":{"name":"2026-10-01 0900 Weekly.nmtbackup"}},
 {"name":"due 1","input":{"op":"due","lastVersion":null,"current":"1.1.95","lastAt":null,"now":0,"hasData":false},"expect":{"reason":null}},
 {"name":"due 2","input":{"op":"due","lastVersion":null,"current":"1.1.95","lastAt":null,"now":0,"hasData":true},"expect":{"reason":"Before 1.1.95"}},
 {"name":"due 3","input":{"op":"due","lastVersion":"1.1.94","current":"1.1.95","lastAt":5,"now":6,"hasData":true},"expect":{"reason":"Before 1.1.95 (from 1.1.94)"}},

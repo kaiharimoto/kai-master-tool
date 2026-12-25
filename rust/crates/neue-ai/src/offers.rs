@@ -7,7 +7,9 @@ use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::chat::ChatTurn;
 use neue_core::ai::providers::providers::{Provider, Wire};
 use neue_core::ai::tool_spec::{ToolGroup, ToolSpec, schema};
-use neue_core::ai::wire::open_ai_chat::OpenAiEndpoint;
+use neue_core::ai::wire::anthropic_stream::{self, Wrong};
+use neue_core::ai::wire::open_ai_chat::{self, OpenAiEndpoint};
+use neue_core::ai::wire::unreachable::{Fault, NoList};
 use neue_core::kotlin;
 use neue_net::live::Stop;
 
@@ -26,17 +28,41 @@ pub fn endpoint(provider: &Provider, key: &str, base: &str) -> OpenAiEndpoint {
     }
 }
 
+/// `noList(t)` of what was thrown before an answer came: Anthropic's library says only "Request failed" of a network that is away,
+/// and why under it.
+pub(crate) fn thrown(why: &Fault) -> NoList {
+    match &why.cause {
+        Some(under) if why.kind.as_deref() == Some("AnthropicIoException") => thrown(under),
+        _ => {
+            let kind = why.kind.clone();
+            NoList { status: None, message: why.message.clone().or_else(|| kind.clone()).unwrap_or_default(), kind }
+        }
+    }
+}
+
+/// `noList(t)` of Anthropic's: in the words its answer holds, and never the answer itself.
+pub(crate) fn refused(why: &Wrong) -> NoList {
+    match why {
+        Wrong::Service(status, _) => {
+            let whole = anthropic_stream::said(why);
+            let body = whole.strip_prefix(&format!("{status}: ")).unwrap_or(&whole);
+            NoList { status: Some(*status), message: open_ai_chat::error_message(i32::from(*status), body), kind: None }
+        }
+        Wrong::Thrown(t) => thrown(t),
+    }
+}
+
 /// What `provider` offers `key`, by its own list, at `base` where it has no address of its own.
 ///
 /// # Errors
 ///
 /// Why it would not say, in its words or the network's, the key taken out.
-pub fn models(provider: &Provider, key: &str, base: Option<&str>) -> Result<Vec<String>, String> {
+pub fn models(provider: &Provider, key: &str, base: Option<&str>) -> Result<Vec<String>, NoList> {
     if provider.wire == Wire::Anthropic {
         return AnthropicBackend::new(key, None, Stop::new(), Box::new(|| 0)).models();
     }
     let backend = OpenAiBackend::new(endpoint(provider, key, base.unwrap_or_default()), Stop::new(), Box::new(|| 0));
-    backend.models().map_err(|why| why.message.or(why.kind).unwrap_or_default())
+    backend.models()
 }
 
 /// Whether `model` calls a tool when it is asked to: one small request with one tool.
@@ -63,7 +89,22 @@ pub fn calls_tools(provider: &Provider, key: &str, base: &str, model: &str) -> b
 #[cfg(test)]
 mod tests {
     use super::endpoint;
+    use super::{Fault, Wrong, refused};
     use neue_core::ai::providers::providers::{ALL, COMPATIBLE, by_id};
+
+    /// The network's word is under the library's own, which says nothing (B1013).
+    #[test]
+    fn a_network_that_is_away_is_read_under_what_the_library_says() {
+        let fault = |kind: &str, message: &str, cause| Fault {
+            kind: Some(kind.into()),
+            message: Some(message.into()),
+            illegal_state: false,
+            cause,
+        };
+        let far = fault("UnknownHostException", "api.anthropic.com", None);
+        let none = refused(&Wrong::Thrown(fault("AnthropicIoException", "Request failed", Some(Box::new(far)))));
+        assert_eq!((&*none.message, none.kind.as_deref()), ("api.anthropic.com", Some("UnknownHostException")));
+    }
 
     #[test]
     fn a_provider_is_asked_with_its_own_headers_and_no_blank_key() {

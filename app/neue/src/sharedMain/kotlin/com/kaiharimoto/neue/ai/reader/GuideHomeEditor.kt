@@ -98,6 +98,7 @@ internal fun GuideHomeEditor(
     var imported by remember { mutableStateOf("") }
     var feedback by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
+    var confirm by remember { mutableStateOf(false) }
     val customArt = design.enabled && design.artwork == "custom"
     val assetId = design.assetId
     var importVersion by remember { mutableStateOf(0) }
@@ -126,6 +127,10 @@ internal fun GuideHomeEditor(
         if (design.assetId != home.assetId || design.artwork != home.artwork) packMessage = null
         design = home
         feedback = null
+    }
+    fun cancel() {
+        if (busy != null) return
+        if (design != original || picks != original.finish?.toString().orEmpty() || imported.isNotBlank()) confirm = true else close()
     }
     fun preview(tuner: Boolean) {
         val home = candidate ?: return
@@ -168,35 +173,42 @@ internal fun GuideHomeEditor(
 
     NuDialog(
         title = "Guide design",
-        onDismiss = { if (busy == null) close() },
+        onDismiss = ::cancel,
         width = NuGrid.span(6),
         footer = {
-            Action("Cancel", close, enabled = busy == null)
-            if (design.enabled) {
-                Action("Preview", { preview(false) }, enabled = busy == null && previewProblem == null, reason = previewProblem)
-            }
-            Action("Save", {
-                if (candidate != null) {
-                    busy = "Saving…"
-                    scope.launch {
-                        val result = withContext(Dispatchers.IO) {
-                            runCatching {
-                                check(!swarmWritesOnDesk(h.ai, deckId)) { "Your desk is updating this guide. Pause the campaign or edit on the desk." }
-                                saveGuideHome(h.ai.files, deckId, original, candidate)
-                            }
-                        }
-                        busy = null
-                        result.fold(
-                            onSuccess = { h.ai.bookChanged(); saved(candidate); close() },
-                            onFailure = { feedback = it.message ?: "The design could not be saved." },
-                        )
-                    }
+            if (confirm) {
+                Action("Discard draft", close)
+                Action("Keep editing", { confirm = false }, primary = true)
+            } else {
+                Action("Cancel", ::cancel, enabled = busy == null)
+                if (design.enabled) {
+                    Action("Preview", { preview(false) }, enabled = busy == null && previewProblem == null, reason = previewProblem)
                 }
-            }, primary = true, enabled = busy == null && problem == null, reason = problem)
+                Action("Save", {
+                    if (candidate != null) {
+                        busy = "Saving…"
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    check(!swarmWritesOnDesk(h.ai, deckId)) { "Your desk is updating this guide. Pause the campaign or edit on the desk." }
+                                    saveGuideHome(h.ai.files, deckId, original, candidate)
+                                }
+                            }
+                            busy = null
+                            result.fold(
+                                onSuccess = { h.ai.bookChanged(); saved(candidate); close() },
+                                onFailure = { feedback = it.message ?: "The design could not be saved." },
+                            )
+                        }
+                    }
+                }, primary = true, enabled = busy == null && problem == null, reason = problem)
+            }
         },
     ) {
         if (busy != null) {
             Words(busy.orEmpty())
+        } else if (confirm) {
+            Words("Discard your unsaved changes?")
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(NuGrid.line)) {
                 Column {

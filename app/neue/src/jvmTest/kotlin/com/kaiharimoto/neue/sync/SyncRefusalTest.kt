@@ -140,121 +140,6 @@ class SyncRefusalTest {
         assertTrue(here.state.items.keys.none { it in unknown })
     }
 
-    /** B572: written on a Mac, such a file stopped every sync on the PC; left out, it is no deletion, and the rest goes on. */
-    @Test
-    fun aFileWindowsHasNoNameForStopsNothingThereAndIsNotDeletedOnTheMac() = runBlocking {
-        val odd = arrayOf("world/w/files/con.js", "ai/what?.md", "world/w/files/lpt1/x.js", "world/w/files/a.")
-        for (windows in listOf(true, false)) {
-            val store = Store()
-            val here = Here(holders(), store, windows)
-            val newer = Newer(store)
-            odd.forEach { newer.put(it, "made up") }
-            newer.put("decks/con.json", SyncedDeck("Moss", listOf(900000001), emptyList(), emptyList()).bytes().decodeToString())
-            newer.sync()
-            stay(here, newer, *odd)
-            assertEquals(if (windows) 0 else odd.size, here.state.items.keys.count { it in odd }, "$windows")
-            assertEquals("Moss", here.h.deps.deckRepository.byId("con")?.entry?.name, "a deck is no file")
-        }
-    }
-
-    /** The files of the world [id] here, by the names the disk has. */
-    private fun files(id: String): Map<String, String> = File(Platform.dataDir, "world/$id/files").let { at -> at.walkTopDown().filter { it.isFile }.associate { it.relativeTo(at).invariantSeparatorsPath to it.readText() } }
-
-    private fun Newer.files(id: String) = items.keys.filter { it.startsWith("world/$id/files/") }.associate { it.removePrefix("world/$id/files/") to text(it) }
-
-    /** As a disk that has one file for both, and as this one is where it tells capitals apart. */
-    private val disks = File(Platform.dataDir, "Capitals").let { at ->
-        at.writeText("")
-        val one = File(Platform.dataDir, "CAPITALS").exists()
-        at.delete()
-        if (one) listOf(true) else listOf(true, false)
-    }
-
-    private fun world() = "case-" + java.util.UUID.randomUUID()
-
-    /**
-     * B1064: a PC has one file for `Readme.md` and `README.md`. One renamed so elsewhere was written over by its new name, deleted by its
-     * old one, and then reported as deleted to every device. On a disk that has both, the rename goes through at once.
-     */
-    @Test
-    fun aFileRenamedInItsCapitalsAloneIsOnBothDevices() = runBlocking {
-        val ways = listOf("Readme.md" to "README.md", "README.md" to "readme.md", "Notes/a.md" to "notes/a.md", "notes/deep/a.md" to "Notes/deep/a.md")
-        for (folds in disks) for ((was, now) in ways) for (hereFirst in listOf(true, false)) for (renamedHere in listOf(true, false)) {
-            val id = world()
-            val what = "$was to $now, folds $folds, here first $hereFirst, renamed here $renamedHere"
-            val store = Store()
-            val here = Here(holders(), store, folds = folds)
-            val newer = Newer(store)
-            suspend fun both() = if (hereFirst) { here.sync(); newer.sync() } else { newer.sync(); here.sync() }
-            newer.put("world/$id/files/$was", "made up")
-            repeat(3) { both() }
-            assertEquals(mapOf(was to "made up"), files(id), what)
-            if (renamedHere) {
-                val at = File(Platform.dataDir, "world/$id/files")
-                val (from, to) = was.substringBefore('/') to now.substringBefore('/')
-                assertTrue(File(at, from).renameTo(File(at, to)))
-            } else {
-                newer.items.remove("world/$id/files/$was")
-                newer.put("world/$id/files/$now", "made up")
-            }
-            repeat(if (folds) 3 else 2) { both() }
-            repeat(2) {
-                assertEquals(mapOf(now to "made up"), files(id), what)
-                assertEquals<Map<String, String?>>(mapOf(now to "made up"), newer.files(id), what)
-                both()
-            }
-            File(Platform.dataDir, "world/$id").deleteRecursively()
-        }
-    }
-
-    /** B1064: of two such files a PC holds one; the other stays where it is, whichever came first, and the rest goes on. */
-    @Test
-    fun twoFilesThatDifferInCapitalsAloneStayWhereBothAre() = runBlocking {
-        for (folds in disks) for ((one, other) in listOf("Notes.md" to "notes.md", "Notes/a.md" to "notes/b.md")) for (together in listOf(true, false)) {
-            val id = world()
-            val what = "$one and $other, folds $folds, together $together"
-            val store = Store()
-            val here = Here(holders(), store, folds = folds)
-            val newer = Newer(store)
-            val (first, second) = "world/$id/files/$one" to "world/$id/files/$other"
-            newer.put(first, "one")
-            if (!together) { newer.sync(); here.sync() }
-            newer.put(second, "other")
-            newer.put("world/$id/files/z.md", "after them")
-            stay(here, newer, first, second, "world/$id/files/z.md")
-            val all = mapOf(one to "one", other to "other", "z.md" to "after them")
-            assertEquals(if (folds) all - other else all, files(id), what)
-            // The one it holds goes on being itself, and once that is gone the other comes.
-            newer.put(first, "one, edited")
-            repeat(2) { newer.sync(); here.sync() }
-            assertEquals("one, edited", files(id)[one], what)
-            newer.items.remove(first)
-            repeat(3) { newer.sync(); here.sync() }
-            assertEquals(mapOf(other to "other", "z.md" to "after them"), files(id), what)
-            File(Platform.dataDir, "world/$id").deleteRecursively()
-        }
-    }
-
-    /** B1064: an app of before took both, wrote one over the other, and would have said at its next sync that the first is deleted. */
-    @Test
-    fun whatAnAppOfBeforeWroteOverIsNotDeletedElsewhere() = runBlocking {
-        val id = world()
-        val store = Store()
-        val here = Here(holders(), store, folds = true)
-        val newer = Newer(store)
-        val both = listOf("world/$id/files/Notes.md", "world/$id/files/notes.md")
-        both.forEach { newer.put(it, it.substringAfterLast('/')) }
-        newer.sync()
-        here.sync()
-        here.state = here.state.copy(items = here.state.items + newer.state.items.filterKeys { it in both })
-        val at = File(Platform.dataDir, "world/$id/files")
-        File(at, "Notes.md").delete()
-        File(at, "notes.md").writeText("notes.md")
-        stay(here, newer, *both.toTypedArray())
-        File(Platform.dataDir, "world/$id").deleteRecursively()
-        Unit
-    }
-
     /** What came and is only in memory was not taken: after a restart the older one here would go out over it. */
     @Test
     fun whatTheDiskRefusesIsNotTaken() = runBlocking {
@@ -377,6 +262,121 @@ class SyncRefusalTest {
         newer.sync()
         stays("decks/fox.json", here, newer)
         assertEquals("Fox", here.h.deps.deckRepository.byId("fox")?.entry?.name)
+    }
+
+    /** B572: written on a Mac, such a file stopped every sync on the PC; left out, it is no deletion, and the rest goes on. */
+    @Test
+    fun aFileWindowsHasNoNameForStopsNothingThereAndIsNotDeletedOnTheMac() = runBlocking {
+        val odd = arrayOf("world/w/files/con.js", "ai/what?.md", "world/w/files/lpt1/x.js", "world/w/files/a.")
+        for (windows in listOf(true, false)) {
+            val store = Store()
+            val here = Here(holders(), store, windows)
+            val newer = Newer(store)
+            odd.forEach { newer.put(it, "made up") }
+            newer.put("decks/con.json", SyncedDeck("Moss", listOf(900000001), emptyList(), emptyList()).bytes().decodeToString())
+            newer.sync()
+            stay(here, newer, *odd)
+            assertEquals(if (windows) 0 else odd.size, here.state.items.keys.count { it in odd }, "$windows")
+            assertEquals("Moss", here.h.deps.deckRepository.byId("con")?.entry?.name, "a deck is no file")
+        }
+    }
+
+    /** The files of the world [id] here, by the names the disk has. */
+    private fun files(id: String): Map<String, String> = File(Platform.dataDir, "world/$id/files").let { at -> at.walkTopDown().filter { it.isFile }.associate { it.relativeTo(at).invariantSeparatorsPath to it.readText() } }
+
+    private fun Newer.files(id: String) = items.keys.filter { it.startsWith("world/$id/files/") }.associate { it.removePrefix("world/$id/files/") to text(it) }
+
+    /** As a disk that has one file for both, and as this one is where it tells capitals apart. */
+    private val disks = File(Platform.dataDir, "Capitals").let { at ->
+        at.writeText("")
+        val one = File(Platform.dataDir, "CAPITALS").exists()
+        at.delete()
+        if (one) listOf(true) else listOf(true, false)
+    }
+
+    private fun world() = "case-" + java.util.UUID.randomUUID()
+
+    /**
+     * B1064: a PC has one file for `Readme.md` and `README.md`. One renamed so elsewhere was written over by its new name, deleted by its
+     * old one, and then reported as deleted to every device. On a disk that has both, the rename goes through at once.
+     */
+    @Test
+    fun aFileRenamedInItsCapitalsAloneIsOnBothDevices() = runBlocking {
+        val ways = listOf("Readme.md" to "README.md", "README.md" to "readme.md", "Notes/a.md" to "notes/a.md", "notes/deep/a.md" to "Notes/deep/a.md")
+        for (folds in disks) for ((was, now) in ways) for (hereFirst in listOf(true, false)) for (renamedHere in listOf(true, false)) {
+            val id = world()
+            val what = "$was to $now, folds $folds, here first $hereFirst, renamed here $renamedHere"
+            val store = Store()
+            val here = Here(holders(), store, folds = folds)
+            val newer = Newer(store)
+            suspend fun both() = if (hereFirst) { here.sync(); newer.sync() } else { newer.sync(); here.sync() }
+            newer.put("world/$id/files/$was", "made up")
+            repeat(3) { both() }
+            assertEquals(mapOf(was to "made up"), files(id), what)
+            if (renamedHere) {
+                val at = File(Platform.dataDir, "world/$id/files")
+                val (from, to) = was.substringBefore('/') to now.substringBefore('/')
+                assertTrue(File(at, from).renameTo(File(at, to)))
+            } else {
+                newer.items.remove("world/$id/files/$was")
+                newer.put("world/$id/files/$now", "made up")
+            }
+            repeat(if (folds) 3 else 2) { both() }
+            repeat(2) {
+                assertEquals(mapOf(now to "made up"), files(id), what)
+                assertEquals<Map<String, String?>>(mapOf(now to "made up"), newer.files(id), what)
+                both()
+            }
+            File(Platform.dataDir, "world/$id").deleteRecursively()
+        }
+    }
+
+    /** B1064: of two such files a PC holds one; the other stays where it is, whichever came first, and the rest goes on. */
+    @Test
+    fun twoFilesThatDifferInCapitalsAloneStayWhereBothAre() = runBlocking {
+        for (folds in disks) for ((one, other) in listOf("Notes.md" to "notes.md", "Notes/a.md" to "notes/b.md")) for (together in listOf(true, false)) {
+            val id = world()
+            val what = "$one and $other, folds $folds, together $together"
+            val store = Store()
+            val here = Here(holders(), store, folds = folds)
+            val newer = Newer(store)
+            val (first, second) = "world/$id/files/$one" to "world/$id/files/$other"
+            newer.put(first, "one")
+            if (!together) { newer.sync(); here.sync() }
+            newer.put(second, "other")
+            newer.put("world/$id/files/z.md", "after them")
+            stay(here, newer, first, second, "world/$id/files/z.md")
+            val all = mapOf(one to "one", other to "other", "z.md" to "after them")
+            assertEquals(if (folds) all - other else all, files(id), what)
+            // The one it holds goes on being itself, and once that is gone the other comes.
+            newer.put(first, "one, edited")
+            repeat(2) { newer.sync(); here.sync() }
+            assertEquals("one, edited", files(id)[one], what)
+            newer.items.remove(first)
+            repeat(3) { newer.sync(); here.sync() }
+            assertEquals(mapOf(other to "other", "z.md" to "after them"), files(id), what)
+            File(Platform.dataDir, "world/$id").deleteRecursively()
+        }
+    }
+
+    /** B1064: an app of before took both, wrote one over the other, and would have said at its next sync that the first is deleted. */
+    @Test
+    fun whatAnAppOfBeforeWroteOverIsNotDeletedElsewhere() = runBlocking {
+        val id = world()
+        val store = Store()
+        val here = Here(holders(), store, folds = true)
+        val newer = Newer(store)
+        val both = listOf("world/$id/files/Notes.md", "world/$id/files/notes.md")
+        both.forEach { newer.put(it, it.substringAfterLast('/')) }
+        newer.sync()
+        here.sync()
+        here.state = here.state.copy(items = here.state.items + newer.state.items.filterKeys { it in both })
+        val at = File(Platform.dataDir, "world/$id/files")
+        File(at, "Notes.md").delete()
+        File(at, "notes.md").writeText("notes.md")
+        stay(here, newer, *both.toTypedArray())
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        Unit
     }
 
     @Test

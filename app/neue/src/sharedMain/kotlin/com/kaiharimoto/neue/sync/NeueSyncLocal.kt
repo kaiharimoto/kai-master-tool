@@ -317,9 +317,9 @@ class NeueSyncLocal internal constructor(
                 }
             }
         }
-        if (isFile(path)) place(path).let { (root, rel) -> if (bytes == null) names.gone(root, rel) else names.made(root, rel) }
         // Taken once it is on the disk, as a file is.
         if (path.startsWith("prefs/") || path.startsWith(WEBS)) h.kept()
+        if (isFile(path)) place(path).let { (root, rel) -> if (bytes == null) names.gone(root, rel) else names.made(root, rel) }
         return true
     }
 

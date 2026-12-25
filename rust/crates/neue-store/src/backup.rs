@@ -168,6 +168,14 @@ pub struct Restored {
     pub left: Vec<(String, String)>,
 }
 
+impl Restored {
+    /// How many decks of the backup were left.
+    #[must_use]
+    pub fn decks_left(&self) -> usize {
+        self.left.iter().filter(|(name, _)| paths::route(name) == paths::Route::Deck).count()
+    }
+}
+
 /// Why a restore stopped.
 #[derive(Debug)]
 pub enum RestoreError {
@@ -364,7 +372,8 @@ fn work_on(
             paths::Route::Deck => match text(data).and_then(backup::deck) {
                 Some(deck) if save_deck(connection, &deck, now)? => done.decks += 1,
                 Some(_) => {
-                    done.left.push((name.to_string(), "not saved over groups that do not read here".to_string()));
+                    done.left
+                        .push((name.to_string(), "its groups, or those of the deck here, do not read".to_string()));
                 }
                 None => done.left.push((name.to_string(), "not a deck".to_string())),
             },
@@ -430,13 +439,13 @@ fn put_logs(
     Ok(())
 }
 
-/// Whether it was saved: not over a deck here whose groups do not read, which would be lost.
+/// Whether it was saved: not over a deck here whose groups do not read, which would be lost, nor where its own cannot be kept.
 fn save_deck(connection: &Connection, deck: &BackupDeck, now: i64) -> Result<bool, RestoreError> {
     let ids = |v: &[i32]| v.iter().copied().map(CardId).collect::<Vec<_>>();
     let cards = Deck { main: ids(&deck.main), extra: ids(&deck.extra), side: ids(&deck.side) };
     match decks::save(connection, &deck.id, &deck.name, &cards, deck.extended.as_ref(), &deck.notes, now) {
-        Ok(_) | Err(decks::SaveError::Payload(_)) => Ok(true),
-        Err(decks::SaveError::Unreadable) => Ok(false),
+        Ok(_) => Ok(true),
+        Err(decks::SaveError::Payload(_) | decks::SaveError::Unreadable) => Ok(false),
         Err(decks::SaveError::Sqlite(e)) => Err(RestoreError::Sqlite(e)),
     }
 }

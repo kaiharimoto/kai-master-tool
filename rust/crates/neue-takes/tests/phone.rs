@@ -86,7 +86,8 @@ fn what_java_tells_is_read_by_its_kind() {
     assert_eq!(told(5, 0, "1280 720".into()), Some(Told::Size(1280, 720)));
     assert_eq!((told(5, 0, "1280".into()), told(5, 0, "a b".into())), (None, None));
     assert_eq!((told(6, 0, words()), told(7, 0, words())), (Some(Told::Done), Some(Told::Released)));
-    assert_eq!((told(8, 0, words()), told(-1, 0, words())), (None, None));
+    assert_eq!((told(8, 1, words()), told(8, 0, words())), (Some(Told::Silenced(true)), Some(Told::Silenced(false))));
+    assert_eq!((told(9, 0, words()), told(-1, 0, words())), (None, None));
     let pieces = [Piece::Nothing, Piece::Picture, Piece::End, Piece::LetGo, Piece::Sound(3_200)];
     assert_eq!(pieces.map(|piece| piece.number()), [0, -1, -2, -3, 3_200]);
 }

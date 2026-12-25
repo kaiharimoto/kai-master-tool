@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """A made-up model for the walk (walk.sh): it answers on this computer alone, as an OpenAI-compatible server does, and knows
-one answer. The first word is said at once and the rest after <seconds>, so the walk can put another app in front meanwhile.
+one answer. The first word is said at once and the rest after <seconds>, so the walk can put another app in front meanwhile; after
+five minutes where the last thing asked is to take its time.
 
     walk-model.py <port> <seconds> <log>
 """
@@ -21,6 +22,7 @@ def note(words):
 class Model(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         asked = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+        seconds = 300 if "take your time" in json.dumps(asked.get("messages", [])[-1:]) else SECONDS
         note(f"asked with {len(asked.get('tools', []))} tools")
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
@@ -28,7 +30,7 @@ class Model(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         try:
             self.say({"choices": [{"delta": {"content": "Three "}}]})
-            for _ in range(int(SECONDS * 2)):
+            for _ in range(int(seconds * 2)):
                 time.sleep(0.5)
                 self.wfile.write(b": still here\n\n")
                 self.wfile.flush()

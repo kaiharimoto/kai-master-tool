@@ -374,6 +374,37 @@ pub fn library_of(content: &str) -> String {
     LIBRARY.find(content).map(|m| m.group(1).to_string()).unwrap_or_default()
 }
 
+/// The rate an entry claims, said back by the check that judges it: the entry's own word, and no proof of it.
+static CLAIMS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"claims \d{1,3} %", false));
+
+/// `Evidence.unproved(text, names)`: `text` with the numbers taken out of those of `names` that state a rate. A cup called "about
+/// 62% ours" would else prove one, wherever the answer of a check names it. A name with no rate in it stands as it is.
+#[must_use]
+pub fn unproved(text: &str, names: &[String]) -> String {
+    let mut rated: Vec<&String> = Vec::new();
+    for name in names {
+        if !rated.contains(&name) && !numbers::values(name, false).is_empty() {
+            rated.push(name);
+        }
+    }
+    rated.sort_by_key(|name| std::cmp::Reverse(kotlin::length(name)));
+    rated.into_iter().fold(text.to_string(), |said, name| {
+        let bare: String = name
+            .chars()
+            .map(|c| if u16::try_from(u32::from(c)).is_ok_and(kotlin::is_digit) { '#' } else { c })
+            .collect();
+        said.replace(name.as_str(), &bare)
+    })
+}
+
+/// `Evidence.workedOut(content)`: what `prep_state` worked out. What stands above its countdown (the event's name and notes,
+/// the field's name) and the opponents' names of the rounds were written by somebody, Ai too, and prove nothing.
+#[must_use]
+pub fn worked_out(content: &str) -> String {
+    let below = content.rsplit_once("\nCountdown:\n").map_or("", |(_, below)| below);
+    kotlin::lines(below).into_iter().filter(|l| !l.starts_with("At the event: ")).collect::<Vec<_>>().join("\n")
+}
+
 /// `Evidence.sources(turns)`: every tool answer and every word of the person's in `turns`, newest first.
 #[must_use]
 pub fn sources(turns: &[ChatTurn]) -> Vec<Source> {
@@ -409,6 +440,10 @@ pub fn sources(turns: &[ChatTurn]) -> Vec<Source> {
                     // A passage under review proves nothing, nor the private style: neither is a source.
                 } else if name == "reader_guide" {
                     out.push(Source::new(name, &input, &book_style::without_preference(content)));
+                } else if name == "brain_check" {
+                    out.push(Source::new(name, &input, &CLAIMS.replace(content, "claims a rate")));
+                } else if name == "prep_state" {
+                    out.push(Source::new(name, &input, &worked_out(content)));
                 } else {
                     out.push(Source::new(name, &input, content));
                 }

@@ -271,7 +271,8 @@ pub fn index_line(left: &[String], total: usize, kind: MemoryKind, scope: &str) 
 /// `MemoryBudget.INDEX_MARK`: what every index line begins with.
 pub const INDEX_MARK: &str = "Memory index:";
 
-/// `MemoryBudget.grouped(n)`: in threes, parted by commas, the sign before them.
+/// `MemoryBudget.grouped(n)` and `GuideBudget.grouped(n)`: 20000 as "20,000", the digits in threes from the end, a
+/// minus sign counted among them as Kotlin's reversal counts it.
 #[must_use]
 pub fn grouped(n: i32) -> String {
     grouped_long(i64::from(n))

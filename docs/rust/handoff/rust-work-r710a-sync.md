@@ -222,8 +222,9 @@ A cloud worker ported how Ai is connected, what it is allowed, and the dialogs o
 - **Joined** at `9e48e2717`, with the yes of reviewer B, critic A and r62-book, and with rel-installs' `98c45d895` on this branch. The year on
   it (rr, kk, rk, rkr): 178 rounds, nothing lost. 191 of 191 wrong ports caught in four lanes.
 - **B902**: a list is noted in `sync/lists.txt` before it goes up, and let go once the state is saved; only such a list is gone on from.
-- **B901**, after the join: `GuideHistory.of` tells each ancestor before what it was made of, and `beginning` joins two shared ancestors by
-  the next older one. 48 of 3,000 plays before, 4 after. To be read by reviewer B and critic A; the year is not played on it.
+- **B901** is for after the switch (its row says what was tried, twice, and why both were taken out). The engine here is that of
+  `bef986f82`. `one_put_back_on_purpose_stands` guards what goes right today; the ignored tests are what has to go right with it.
+- **B904**: a guide's mark taken out can come back, seen once.
 - **Not mended**: beside an app of before, the newer of two such changes still stands alone. After long tangles a line taken out can
   come back.
 

@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use neue_core::data::pool_sync::PoolCheck;
 use neue_core::input::desk_shortcuts::{self, DeskAction};
+use neue_core::search::card_index::CardIndex;
 use neue_core::stored::generated::{PrepDoc, PrepProfile, WindowBounds};
 use neue_host::pool::Ended;
 use neue_host::{Host, builder, crash, crash_report, seed};
@@ -125,6 +126,23 @@ fn the_pool_is_asked_after_and_fetched_from_settings_and_how_it_went_is_told_the
     assert_eq!(asked.lock().expect("heard").len(), 4, "a check with no answer is over too");
 }
 
+/// The regions come on a thread of their own, and were lost until the next start when they came while the pool was read.
+#[test]
+fn regions_fetched_while_the_new_pool_was_read_are_laid_over_it() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    let fresh = builder::pool_in(&root).expect("the pool");
+    let mut cards = fresh.cards().to_vec();
+    cards[0].formats = vec!["TCG".into()];
+    let (id, name) = (cards[0].id, cards[0].name.clone());
+    root.create_dir("banlists").expect("a folder");
+    let kept = format!("{{\"checked\":1,\"tcg\":[\"{name}\"],\"ocg\":[\"Another\"]}}");
+    root.write("banlists/regions.json", kept.as_bytes()).expect("written");
+    host.pool_ended(&Ended::failed("made up".into()), Some(Arc::new(CardIndex::build(cards))));
+    let card = host.app.builder.cards.cards().iter().find(|card| card.id == id).expect("there").clone();
+    assert!(card.absent_from.contains("OCG"), "{card:?}");
+}
+
 #[test]
 fn a_crash_last_time_is_said_in_a_note_with_a_report_to_copy() {
     let (_dir, root) = root();
@@ -207,7 +225,7 @@ fn what_a_restore_puts_back_stands_over_what_was_still_to_be_kept() {
     made(&mut host.app, 6);
     host.dispatch(Input::Tick);
     assert!(host.tick().is_some(), "it is owed");
-    backups::restore(&mut host.app, bytes);
+    backups::restore(&mut host.app, "one.nmtbackup".into(), bytes);
     over.recv_timeout(Duration::from_mins(1)).expect("its thread ended");
     made(&mut host.app, 8);
     let bounds = WindowBounds { x: 40.0, y: 60.0, width: 1300.0, height: 800.0, maximised: false };
