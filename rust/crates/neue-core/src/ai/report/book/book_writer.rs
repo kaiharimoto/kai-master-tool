@@ -206,7 +206,7 @@ pub(crate) fn set_outline(book: &GuideBook, chapters: &[&Object]) -> Answer {
         return Ok(refused(book, "set_outline needs chapters: each a title, and a summary of what it will hold."));
     }
     if chapters.len() > MOST_CHAPTERS {
-        return Ok(refused(book, &format!("That is too many chapters for a guide: at most {MOST_CHAPTERS}.")));
+        return Ok(refused(book, format!("That is too many chapters for a guide: at most {MOST_CHAPTERS}.")));
     }
     let mut placed: Vec<Chapter> = Vec::new();
     for o in chapters {

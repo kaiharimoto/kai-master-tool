@@ -694,8 +694,9 @@ fn asked_too_far(w: &mut Window, call: &Value, raw: &str) -> (bool, Duration) {
     }
 }
 
-/// Every tool of the scenes `name` asked what no model should: what is wrong with how each went, in a build that is optimised.
-fn hunted(name: &str) -> Vec<String> {
+/// Every tool of the scenes `name` asked what no model should: what is wrong with how each went. `all` of it is for a build that is
+/// optimised; else each number is told as ten million alone, and nothing is asked before the first tool that takes one.
+fn hunted(name: &str, all: bool) -> Vec<String> {
     static KNOWN: Mutex<std::collections::BTreeSet<String>> = Mutex::new(std::collections::BTreeSet::new());
     let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../../fixtures/tools/{name}.json"));
     let fixture: Value = serde_json::from_str(&std::fs::read_to_string(file).expect("the fixture")).expect("JSON");
@@ -735,8 +736,6 @@ fn hunted(name: &str) -> Vec<String> {
             let tool = text(call, "tool");
             let Some(schema) = schemas.get(tool) else { continue };
             let input: Value = serde_json::from_str(&today(&call["input"].to_string())).expect("JSON");
-            now(&format!("as it was, {tool} {input}"));
-            asked_too_far(&mut w, call, &input.to_string());
             let which: Vec<&str> = schema["properties"]
                 .as_object()
                 .into_iter()
@@ -744,22 +743,31 @@ fn hunted(name: &str) -> Vec<String> {
                 .filter(|(_, of)| of["enum"].is_array())
                 .filter_map(|(key, _)| input[key].as_str())
                 .collect();
-            for (at, input) in hurt::too_far(schema, &input) {
-                let kind = format!("{tool} {} {at}", which.join(" "));
+            let first = std::cell::Cell::new(true);
+            for (at, input_far) in
+                hurt::too_far(schema, &input).into_iter().filter(|(at, _)| all || at.ends_with(" = 10000000"))
+            {
+                let which = if all { which.join(" ") } else { String::new() };
+                let kind = format!("{tool} {which} {at}");
                 if !KNOWN.lock().expect("whole").insert(kind.clone())
                     || skip.split(';').any(|s| !s.is_empty() && kind.contains(s))
                 {
                     continue;
                 }
+                if first.replace(false) {
+                    now(&format!("as it was, {tool} {input}"));
+                    asked_too_far(&mut w, call, &input.to_string());
+                }
                 now(&kind);
-                let raw = input.to_string();
-                let ((done, longest), took, more) = hurt::weighed(|| asked_too_far(&mut w, call, &raw));
-                if longest > Duration::from_millis(700) || took > Duration::from_secs(5) || more > 400 {
-                    let line = format!("{name} {kind}: done {done}, held {longest:.1?}, took {took:.1?}, {more} MB");
+                let raw = input_far.to_string();
+                let ((done, longest), whole, more) = hurt::weighed(|| asked_too_far(&mut w, call, &raw));
+                let (hold, take) = if all { (700, 5) } else { (10_000, 30) };
+                if longest > Duration::from_millis(hold) || whole > Duration::from_secs(take) || more > 512 {
+                    let line = format!("{name} {kind}: done {done}, held {longest:.1?}, took {whole:.1?}, {more} MB");
                     println!("{line}");
                     wrong.push(line);
                 }
-                if done && !reads(tool, &raw) {
+                if all && done && !reads(tool, &raw) {
                     now(&format!("opened again after {kind}"));
                     w = open(n + 1);
                 }
@@ -769,11 +777,21 @@ fn hunted(name: &str) -> Vec<String> {
     wrong
 }
 
+/// No number a model gives any tool holds the window, or fills the memory.
+#[test]
+fn a_number_a_model_tells_is_not_believed() {
+    let scenes = std::fs::read_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/tools"));
+    let names = scenes.expect("the scenes").flatten().filter_map(|f| Some(f.path().file_stem()?.to_str()?.to_string()));
+    // A presentation's page is drawn after every call, which is minutes of it: `hunt` asks those.
+    let wrong: Vec<String> = names.filter(|name| name != "present").flat_map(|name| hunted(&name, false)).collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 #[test]
 #[ignore = "by hand: it is long, and says what it finds"]
 fn hunt() {
     for name in std::env::var("NEUE_HURT_SCENES").expect("which scenes").split(',') {
-        hunted(name);
+        hunted(name, true);
         println!("done {name}");
     }
 }

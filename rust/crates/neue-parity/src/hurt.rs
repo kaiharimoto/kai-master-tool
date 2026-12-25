@@ -446,9 +446,9 @@ pub fn too_far(schema: &serde_json::Value, input: &serde_json::Value) -> Vec<(St
             for (at, one) in too_far(&schema["items"], &first) {
                 let mut all = input.as_array().cloned().unwrap_or_default();
                 if all.is_empty() {
-                    all.push(one)
+                    all.push(one);
                 } else {
-                    all[0] = one
+                    all[0] = one;
                 }
                 out.push((format!("/{at}"), all.into()));
             }
