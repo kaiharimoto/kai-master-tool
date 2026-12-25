@@ -594,6 +594,11 @@ class NeueState(
         }
     }
 
+    /** What waits to be written, or was refused by the disk, written now; it throws where it is refused still. */
+    suspend fun kept() {
+        if (saveJob?.isActive == true) repository.saveNeue(prefs)
+    }
+
     /** The last write before the window closes is the one the user quit to keep; that write, for whoever waits on it. */
     fun flush(): Job {
         val last = prefs

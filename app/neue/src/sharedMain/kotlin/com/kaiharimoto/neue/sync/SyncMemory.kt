@@ -106,7 +106,14 @@ internal class SyncMemory(
         val next = newMark()
         val held = holds(where) && library.mark() == was
         val finished = finished()
-        if (held) files.write(markFile.name, "$was\n$next") else files.write(placeFile.name, "")
+        if (held) {
+            files.write(markFile.name, "$was\n$next")
+            carryOver(next)
+        } else {
+            // First of all: none of an agreement that is over is laid over this one.
+            takenFile.delete()
+            files.write(placeFile.name, "")
+        }
         // Another library than the sync was made with keeps its own mark, and so what was agreed is not its.
         if (library.mark() == was) library.mark(next)
         files.write(stateFile.name, Sync.json.encodeToString(SyncState.serializer(), state))
@@ -126,11 +133,22 @@ internal class SyncMemory(
      * and so are those of an agreement since replaced: each says which library's it is by the mark it had.
      */
     private fun resumed(stored: SyncState): SyncState {
-        val taken = takenFile.readTextOrNull()?.lineSequence().orEmpty()
-            .mapNotNull { line -> line.ifBlank { null }?.let { runCatching { Sync.json.decodeFromString(SyncState.serializer(), it) }.getOrNull() } }
-            .filter { it.device == was }
-            .fold(emptyMap<String, Version>()) { all, one -> all + one.items }
+        val taken = takenBefore()
         return if (taken.isEmpty()) stored else stored.copy(items = stored.items + taken)
+    }
+
+    private fun takenBefore(): Map<String, Version> = takenFile.readTextOrNull()?.lineSequence().orEmpty()
+        .mapNotNull { line -> line.ifBlank { null }?.let { runCatching { Sync.json.decodeFromString(SyncState.serializer(), it) }.getOrNull() } }
+        .filter { it.device == was }
+        .fold(emptyMap()) { all, one -> all + one.items }
+
+    /**
+     * What came for the library's mark written down for the one it is to have too, [next], before it has it: ended with the one and
+     * without the state, it is still known for what came.
+     */
+    private fun carryOver(next: String) {
+        val taken = takenBefore()
+        if (taken.isNotEmpty()) takenFile.appendText("\n" + Sync.json.encodeToString(SyncState.serializer(), SyncState(next, taken)) + "\n")
     }
 
     /** [path] came as [version] in the sync that [read] began. Not before something was agreed with its place: until then it is met afresh. */

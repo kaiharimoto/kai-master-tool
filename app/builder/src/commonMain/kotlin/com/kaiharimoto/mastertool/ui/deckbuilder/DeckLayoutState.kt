@@ -215,6 +215,11 @@ class DeckLayoutState(
         return flushScope.launch { repository.save(snapshot) }
     }
 
+    /** What waits to be written, or was refused by the disk, written now; it throws where it is refused still. */
+    suspend fun kept() {
+        if (saveJob?.isActive == true) repository.save(preferences)
+    }
+
     private fun scheduleSave(afterMs: Long) {
         saveJob?.cancel()
         saveJob = scope.launch {

@@ -293,6 +293,8 @@ class NeueSyncLocal internal constructor(
             }
             else -> return false
         }
+        // Taken once it is on the disk, as a file is.
+        if (path.startsWith("prefs/") || path.startsWith(WEBS)) h.kept()
         return true
     }
 
