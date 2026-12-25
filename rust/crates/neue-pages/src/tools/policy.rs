@@ -30,7 +30,7 @@ use neue_core::world::apps::app_manifest::AppManifest;
 use neue_store::decks;
 
 use super::crews::{Agent, Before, BookWrite, Read, Waits, Wrote};
-use super::{Answer, Caller, Host, Step, Within, Worked, banlist, world};
+use super::{Answer, Caller, Host, Step, Within, Worked, banlist, learn, world};
 use crate::pages::duel::duels::Duels;
 use crate::prep::Prep;
 use crate::present::holder::Presentations;
@@ -591,7 +591,7 @@ impl Host {
     pub(super) fn finish(&mut self, app: &mut App, j: &Judged, answer: Answer) -> Answer {
         match self.written_down(app, j, &answer) {
             Ok(waits) if waits.is_empty() => answer,
-            Ok(waits) => Answer { content: answer.content.clone() + &waits, ..answer },
+            Ok(waits) => Answer { content: waits + &answer.content, ..answer },
             Err(why) => Answer::fail(why),
         }
     }
@@ -661,10 +661,14 @@ impl Host {
         }
     }
 
-    /// What of Ai's knowledge a tool gave, or none: a deck not named may be the conversation's or the builder's, a swarm unit's any.
+    /// What of Ai's knowledge a tool gave, or none: a deck not named may be the conversation's, the builder's or the
+    /// one Ai plays, a swarm unit's any.
     fn reach(&self, app: &mut App, name: &str, input: &Object, conversation: &str) -> Option<KnowledgeReach> {
         let pinned = self.talk.session.as_ref().filter(|s| s.pins_guide()).and_then(|s| s.deck_id.clone());
-        let mut decks: BTreeSet<String> = pinned.into_iter().chain(app.builder.deck_id.clone()).collect();
+        let mode = self.talk.session.as_ref().map(|s| s.mode.as_str());
+        let at_table = learn::deck_in_view(app, mode == Some(MODE_DUEL));
+        let mut decks: BTreeSet<String> =
+            pinned.into_iter().chain(app.builder.deck_id.clone()).chain(at_table).collect();
         if conversation.starts_with(SWARM) {
             decks.clear();
         }

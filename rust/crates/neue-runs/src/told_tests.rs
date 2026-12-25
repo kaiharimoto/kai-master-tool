@@ -8,7 +8,7 @@ use neue_core::ai::chat::{AiSession, MODE_TUNE, MODE_WRITE};
 use neue_core::ai::evidence::ledger::{self, Proof, Proven, Status};
 use neue_core::kotlinx;
 use neue_core::stored::generated::AiConnection;
-use neue_pages::ai::AiState;
+use neue_pages::ai::{AiState, hands};
 use neue_pages::desk::Input;
 use neue_pages::tools::Host as Tools;
 
@@ -232,4 +232,27 @@ fn what_it_is_told_may_rest_on_a_write_that_waits() {
         assert!(!standing(&mut room, AiSession { id: id.into(), ..run.clone() }).is_empty());
         assert!(rests(&room, id), "{resource}, after a summary");
     }
+}
+
+/// Where what it was told could not be weighed nothing is asked, and the next message weighs it again.
+#[test]
+fn what_could_not_be_weighed_is_weighed_with_the_next_message() {
+    let (mut room, asked) = learned();
+    open(&mut room, "lamps");
+    let write = r#"[{"n":1,"task":"root","role":"root","tool":"memory","resource":"guide:lamps","words":"","at":1,"path":"x.md","kind":"memory","added":["Kept."],"outside":["a made-up page"]}]"#;
+    put(&room, "ai/crews/first/wrote.json", write);
+    let held =
+        AiSession { id: "held".into(), connection: Some("c".into()), system: "So.".into(), ..AiSession::new("made") };
+    room.host.app.with(|ai: &mut AiState, _| ai.show(Some(held)));
+    // Its own review is there and does not read.
+    room.root.create_dir("ai/crews/held/wrote.json").expect("a folder");
+    room.says("One");
+    room.host.dispatch(Input::Tick);
+    let running = |room: &Room| room.host.app.held::<AiState>().is_some_and(AiState::running);
+    assert!(!running(&room) && asked.lock().expect("held").is_empty(), "nothing is asked");
+    std::fs::remove_dir(room.root.file_path("ai/crews/held/wrote.json").expect("a path")).expect("out of the way");
+    // As it is sent, before the summary that this small a model needs is made: that weighs what it says again.
+    hands::say(&mut room.host.app, "Two");
+    let kept = room.root.read("ai/crews/held/outside.json").expect("written");
+    assert!(String::from_utf8(kept).expect("words").contains("a made-up page"));
 }

@@ -271,7 +271,7 @@ pub struct AiState {
     /// again, so the next message says so, once.
     pub(super) renamed: Option<String>,
     /// What of Ai's knowledge was put in front of a conversation and is not yet weighed for writes that wait there.
-    given: Vec<KnowledgeReach>,
+    given: Vec<(String, KnowledgeReach)>,
     /// The conversation being answered, while one is.
     answering: Option<String>,
     /// The conversation whose answer was stopped, until the library of effects has heard of it.
@@ -604,7 +604,9 @@ impl AiState {
         }
         self.passed.push(Passed::Asked { thanks: own_words && is_thanks(&words) });
         let renamed = self.renamed.take();
-        let context = told::message(app, &mut session, &connection, &words, renamed.as_deref(), &mut self.given);
+        let mut given = Vec::new();
+        let context = told::message(app, &mut session, &connection, &words, renamed.as_deref(), &mut given);
+        self.given.extend(given.into_iter().map(|reach| (session.id.clone(), reach)));
         // Claude's are led by Claude's lead, so that the model sees who spoke; any other's come led by whoever says them.
         let words = if by == operator_words::BY { operator_words::led(&words) } else { words };
         let mut turn = ChatTurn::user(&words, Some(&context), at, images);
@@ -821,9 +823,12 @@ impl AiState {
         let device = app.builder.form.word();
         let (strength, names) = (app.settings().duel.ai_strength.clone(), told::names(app));
         // What it was told of Ai's knowledge, weighed before it can write: a write of another conversation's may wait there.
-        let mut given = std::mem::take(&mut self.given);
-        given.extend(session.system.is_empty().then(KnowledgeReach::beginning));
+        let of = self.given.iter().filter(|(of, _)| *of == id).map(|(_, reach)| reach.clone());
+        let given = of.chain(session.system.is_empty().then(KnowledgeReach::beginning)).collect();
         let weighed = app.with(|host: &mut Host, _| host.weigh(&id, given));
+        if weighed.is_ok() {
+            self.given.retain(|(of, _)| *of != id);
+        }
         let its_calls = calls.clone();
         let with = Begin { session, connection, prefs, device, strength, names, work, tools, calls, inbox, waker };
         self.waker = Some(app.waker.clone());
