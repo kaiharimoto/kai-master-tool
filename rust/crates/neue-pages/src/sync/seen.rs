@@ -96,12 +96,12 @@ impl SeenTimes {
         self.map.get(path).is_some_and(|seen| seen.open && (seen.size, seen.modified) == (size, changed(meta)))
     }
 
-    /// It was found to be.
-    pub fn opened(&mut self, path: &str) {
-        if let Some(seen) = self.map.get_mut(path).filter(|seen| !seen.open) {
-            seen.open = true;
-            self.dirty = true;
-        }
+    /// It was found to be, by these `bytes` of it.
+    pub fn opened(&mut self, path: &str, bytes: &[u8], meta: &Metadata) {
+        let (size, modified) = (i64::try_from(meta.len()).unwrap_or(i64::MAX), changed(meta));
+        let seen = Seen { hash: sha256::hex(bytes), at: modified, size, modified, open: true };
+        self.map.insert(path.to_string(), seen);
+        self.dirty = true;
     }
 
     /// `save()`: kept, when it moved. A file that cannot be is made again by the next sync.

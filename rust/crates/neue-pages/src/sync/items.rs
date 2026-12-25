@@ -176,20 +176,19 @@ impl<'a> Items<'a> {
             }
             for (at, meta) in files {
                 let Some(rel) = at.strip_prefix(folder).and_then(|rel| rel.strip_prefix('/')) else { continue };
-                let path = format!("{name}{rel}");
-                let conversation = folder == "ai" && rel.starts_with("sessions/") && rel.ends_with(".json");
-                if !travels(folder, rel) || conversation && !seen.open(&path, &meta) && self.seat(&at) {
+                if !travels(folder, rel) {
                     continue;
                 }
-                let item = if paths::guide_deck(&path).is_some() {
+                let path = format!("{name}{rel}");
+                let item = if folder == "ai" && rel.starts_with("sessions/") && rel.ends_with(".json") {
+                    let Some(item) = self.conversation(&mut seen, &path, &at, &meta)? else { continue };
+                    item
+                } else if paths::guide_deck(&path).is_some() {
                     // Neither its time nor its size says a guide was edited: these are the very bytes that go.
                     LocalItem::of(seen::read(&self.root, &at)?, seen::changed(&meta))
                 } else {
                     seen.file(&path, &at, &meta)?
                 };
-                if conversation {
-                    seen.opened(&path);
-                }
                 out.insert(path, item);
             }
         }
@@ -199,10 +198,24 @@ impl<'a> Items<'a> {
         Ok(out)
     }
 
-    /// Whether a conversation is a seat's at an Ai duel, by its mode whatever its name: it never leaves the device that
-    /// played it.
-    fn seat(&self, at: &str) -> bool {
-        self.root.read(at).is_ok_and(|bytes| is_seat_text(&String::from_utf8_lossy(&bytes)))
+    /// A conversation as an item; none for a seat's at an Ai duel, by its mode whatever its name: it never leaves the device that
+    /// played it. What is asked whose it is are the bytes that are hashed, read once, and one that cannot be read ends the sync:
+    /// it may be a seat's, and left out it would be told as deleted.
+    pub(super) fn conversation(
+        &self,
+        seen: &mut SeenTimes,
+        path: &str,
+        at: &str,
+        meta: &std::fs::Metadata,
+    ) -> Result<Option<LocalItem>, SyncError> {
+        if !seen.open(path, meta) {
+            let bytes = seen::read(&self.root, at)?;
+            if is_seat_text(&String::from_utf8_lossy(&bytes)) {
+                return Ok(None);
+            }
+            seen.opened(path, &bytes, meta);
+        }
+        seen.file(path, at, meta).map(Some)
     }
 
     /// What this device holds as `mine` where another's, newer in kind, came and was not kept whole: with it goes all of `item`

@@ -1631,6 +1631,26 @@ fn a_conversation_is_asked_whose_it_is_once_while_it_stands() {
     assert!(!pair.desk.holds().contains_key(AT), "a seat's own stays here");
 }
 
+/// One that cannot be read is not taken for nobody's seat, nor for gone, and is asked again.
+#[test]
+fn a_conversation_that_does_not_read_ends_the_sync_and_is_asked_again() {
+    const AT: &str = "ai/sessions/one.json";
+    let pair = Pair::new();
+    let root = &pair.desk.root;
+    let seat = r#"{"mode":"ai-vs-ai","x":1}"#;
+    pair.desk.write(AT, seat);
+    let meta = listed(root, AT);
+    let items = Items::new(&pair.desk, root, "1", Rc::new(now)).expect("read");
+    let mut seen = seen::SeenTimes::read(root, Rc::new(now));
+    root.remove_file(AT).expect("away for a moment");
+    assert!(items.conversation(&mut seen, AT, AT, &meta).is_err());
+    assert!(!seen.open(AT, &meta), "nothing is remembered of it");
+    pair.desk.write(AT, seat);
+    let meta = listed(root, AT);
+    assert!(items.conversation(&mut seen, AT, AT, &meta).expect("read").is_none(), "a seat's");
+    assert!(!seen.open(AT, &meta));
+}
+
 #[test]
 fn a_time_seen_is_kept_and_a_file_that_did_not_change_is_not_read_again() {
     let pair = Pair::new();
