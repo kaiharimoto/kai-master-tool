@@ -5,7 +5,7 @@ A page, a dialog or a pane is opened and shut again and again in the real window
 `ten-minutes.py`'s account), a new start of the program for each, and every ten rounds the memory the program asked for, its threads and its open files are read. What a cache holds comes in the first rounds and stays; what goes on growing
 after a hundred is a leak, or a cache without a bound.
 
-    cargo build --release -p neue-app -p neue-host --bin neue-preview --example seeded        (in rust/)
+    cargo build --release -p neue-host --example seeded && cargo build --release -p neue-app --bin neue-preview    (in rust/, apart)
     PROFILE=release /usr/bin/python3 tools/rewrite/long-use.py --out <folder> [--rounds 200] [--only decks,zen]
 
 `said.txt` has a line for each: the memory at the start, after ten rounds, half way and at the end, and what each round of the second

@@ -46,7 +46,7 @@ it as a screen reader does: first start, a deck by mouse and by keys, dragged, u
 other sizes, closed and opened again, and Korean by an input method. A failing step leaves a picture and what the window showed.
 
 ```
-cd rust && cargo build -p neue-app -p neue-host --bin neue-preview --example seeded && cd ..
+cd rust && cargo build -p neue-host --example seeded && cargo build -p neue-app --bin neue-preview && cd ..
 /usr/bin/python3 tools/rewrite/window-walk.py --out /tmp/walk [--only by-keys,zen]
 ```
 
@@ -61,7 +61,7 @@ the time went (*done* the press, *laid* the page, *painted* it). `NEUE_PREVIEW_T
 long a press waited for the window before it is not in them. Both programs are started with no network at all.
 
 ```
-cd rust && cargo build --release -p neue-app -p neue-host --bin neue-preview --example seeded && cd ..
+cd rust && cargo build --release -p neue-host --example seeded && cargo build --release -p neue-app --bin neue-preview && cd ..
 PROFILE=release /usr/bin/python3 tools/rewrite/ten-minutes.py --out /tmp/ten [--screen 3840x2160] [--rounds 3]
 ```
 

@@ -8,8 +8,8 @@ reader reads it (AT-SPI). Nothing in the program knows that it is walked.
 
     tools/rewrite/window-walk.py --out <folder> [--only step,step] [--keep]
 
-It needs: the program and the seeder built (`cargo build -p neue-app -p neue-host --bin neue-preview --example seeded` in
-rust/), and Xvfb, openbox, xdotool, xclip, setxkbmap, ImageMagick's import, dbus-run-session, at-spi2-core with its GObject
+It needs: the seeder and the program built (in rust/, `cargo build -p neue-host --example seeded`, and then alone, or it opens no folder
+but a temporary one, `cargo build -p neue-app --bin neue-preview`), and Xvfb, openbox, xdotool, xclip, setxkbmap, ImageMagick's import, dbus-run-session, at-spi2-core with its GObject
 bindings, GTK 3's, and the desktop portal with its GTK half. Its data folder is new and holds made-up cards alone.
 """
 
@@ -118,6 +118,13 @@ class Walk:
         wait("the window", self.window, 60)
         if self.listened:
             wait("the page", lambda: len(self.things()) > 3, 30)
+            # Nothing after it would mean anything.
+            for thing in self.things():
+                if thing.name.startswith("Nothing you do here will be kept"):
+                    self.picture("not-kept")
+                    self.app.kill()
+                    print(f"the program opened no folder of its own: {thing.name}", flush=True)
+                    sys.exit(1)
         self.front()
 
     def window(self):
