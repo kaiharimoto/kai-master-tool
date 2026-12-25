@@ -1166,7 +1166,8 @@ copy=$(adb shell run-as "$pkg" ls files/neue-rs-preview/recovered 2>/dev/null | 
 if echo "$copy" | grep -E -q '^Lantern Parade [0-9]{8}-[0-9]{6}\.ydkx$'; then pass "one copy of the deck nobody saved: $copy"; else fail "the recovered folder holds: ${copy:-nothing}"; fi
 shot "43-the-copy-offered"
 if tap_name shell:note; then
-  if [ -n "$had" ] && [ "$had" -gt 0 ] && wait_total "$had" 15 && [ -n "$(centre shell:toast)" ]; then
+  # Its word is waited for first: the deck in the library has as many cards, so the count alone says nothing of the press.
+  if [ -n "$had" ] && [ "$had" -gt 0 ] && wait_named shell:toast 15 && wait_total "$had" 15; then
     pass "Open brings the copy in whole: $had cards"
   else
     fail "Open did not bring the copy in: $(total) cards, and $had before the crash"
