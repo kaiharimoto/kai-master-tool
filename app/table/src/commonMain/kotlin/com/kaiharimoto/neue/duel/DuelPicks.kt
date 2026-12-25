@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.kaiharimoto.mastertool.core.duel.DuelAction
+import com.kaiharimoto.mastertool.core.duel.DuelSeats
 import com.kaiharimoto.mastertool.core.duel.DuelSelection
 import com.kaiharimoto.mastertool.core.duel.DuelSight
 import com.kaiharimoto.mastertool.core.duel.DuelState
@@ -66,6 +67,13 @@ import com.kaiharimoto.neue.theme.NuGrid
 
 /** Whether the table's eyes see [uid]: a card they do not is named by where it is, and offered only what needs no name. */
 fun seenBy(s: DuelState, uid: Int, viewers: Set<Int>): Boolean = viewers.isEmpty() || viewers.any { DuelSight.sees(s, uid, it) }
+
+/**
+ * Whether [uid] is read by name to the person: the table's eyes see it, or it lies in the open pile ([strip]) and is their own,
+ * whose face is drawn there though nobody "sees" a Deck ([DuelSeats.shown], B920). A card this table was never told is not.
+ */
+fun readBy(s: DuelState, uid: Int, viewers: Set<Int>, strip: Pair<Int, PileKind>?): Boolean = viewers.any { DuelSight.sees(s, uid, it) } ||
+    (viewers.isNotEmpty() && s.cards[uid]?.code != 0 && DuelSeats.shown(s, uid, viewers, strip))
 
 /** What every selected card can do together ([DuelSelection.verbs]), for the selection's bar and its keys. */
 fun selectionVerbs(duels: Duels, s: DuelState, viewers: Set<Int>): List<DuelVerb> =
