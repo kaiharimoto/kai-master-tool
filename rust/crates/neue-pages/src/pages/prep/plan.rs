@@ -23,7 +23,7 @@ use super::{PLAIN, Sheet, number};
 use crate::parts;
 use crate::prep::{self, ALL_VERSIONS, Prep as Kept};
 use crate::rules;
-use crate::shell::{App, Drawn, Menu, Row};
+use crate::shell::{App, Drawn, Menu, Note, Row};
 use crate::webs::{self, Webs};
 
 const NAME: &str = "prep:in:name";
@@ -111,6 +111,29 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
     true
 }
 
+/// The web made the event's field, and its starred deck the event's (`chooseField`). That one is a copy of the person's own,
+/// called the same: the event moved to it unsaid, and a deck mended in the library was not the one on the judge's list
+/// (B984). So it is said, with a way back to the deck there was.
+fn choose_field(app: &mut App, web: Option<&str>, mine: Option<&str>) {
+    let Some(was) = app.held::<Kept>().and_then(|prep| prep.active()).cloned() else { return };
+    let deck = mine.map(str::to_string).or(was.deck_id.clone());
+    put(app, |e| PrepEvent { web_id: web.map(str::to_string), deck_id: deck.clone(), ..e });
+    let Some(webs) = app.held::<Webs>() else { return };
+    let named = |id: &Option<String>| webs.deck(id.as_deref()?).map(|d| d.entry.name.clone());
+    let there = webs.library().by_id(web).filter(|_| deck != was.deck_id && named(&was.deck_id).is_some());
+    let Some((web, now)) = there.zip(named(&deck)) else { return };
+    let words = format!("The event now goes by {now} in {}, a deck of its own", web.name);
+    let back = move |app: &mut App| {
+        app.with(|prep: &mut Kept, app| {
+            let event = prep.doc().events.iter().find(|e| e.id == was.id).cloned();
+            if let Some(event) = event {
+                prep.put_event(app, PrepEvent { deck_id: was.deck_id.clone(), ..event }, false, false);
+            }
+        });
+    };
+    app.notes.say(Note::new(words).with("Keep the one I had", back).lasting(12_000));
+}
+
 /// The webs an event's field can be; the web's own starred deck comes with it.
 fn web_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
     let (prep, webs) = (app.held::<Kept>()?, app.held::<Webs>()?);
@@ -119,8 +142,7 @@ fn web_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
     let row = |key: &str, words: &str, web: Option<String>, mine: Option<String>| {
         let chosen = now == web.as_deref();
         Row::new(key, words, move |app: &mut App| {
-            let (web, mine) = (web.clone(), mine.clone());
-            put(app, |e| PrepEvent { web_id: web, deck_id: mine.or(e.deck_id.clone()), ..e });
+            choose_field(app, web.as_deref(), mine.as_deref());
         })
         .chosen(chosen)
     };
