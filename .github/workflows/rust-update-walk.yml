@@ -3,10 +3,17 @@
 # third whose program ends at once, which has to be put back. A download is cut off, half a package is handed over, and on Windows a file
 # is held open. The app updates itself by its own road; the GitHub it asks is the walk's own, on the same machine.
 #
-# Nothing starts it but a dispatch. It releases nothing: the installers are made, tried and thrown away with the machine.
+# A push to a `claude/**` branch that touches the walk starts it; any other time it is started by hand. It releases nothing: the installers are made, tried and thrown away with the machine.
 name: Walk an update of the Rust preview
 
 on:
+  push:
+    branches: ['claude/**']
+    paths:
+      - '.github/workflows/rust-update-walk.yml'
+      - 'tools/rewrite/update-walk*'
+      - 'rust/crates/neue-app/src/launch.rs'
+      - 'rust/crates/neue-core/src/operator/unattended.rs'
   workflow_dispatch:
 
 permissions:
@@ -127,10 +134,10 @@ jobs:
           distribution: temurin
           java-version: '21'
       # The versions rust-android.yml builds the preview with.
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
         with:
           packages: 'platforms;android-36 build-tools;36.0.0 ndk;27.3.13750724'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
         with:
           gradle-version: '8.14.3'
       - name: Install the pinned toolchain and cargo-ndk
@@ -161,7 +168,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       # Each line of `script` is run by a shell of its own.
       - name: The newer over the older
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
           target: google_apis

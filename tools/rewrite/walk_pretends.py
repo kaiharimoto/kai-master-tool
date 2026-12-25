@@ -52,6 +52,8 @@ class GitHub:
                          "[ca]\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,keyCertSign\nsubjectKeyIdentifier=hash\n")
         run("openssl", "req", "-config", str(about), "-x509", "-newkey", "rsa:2048", "-sha256", "-nodes", "-days", "2",
             "-keyout", str(sign), "-out", str(self.trust))
+        # By a name of its own: Windows takes one whose name is its maker's for one signed by itself, and refuses it.
+        about.write_text(about.read_text().replace("A made-up authority", "A made-up GitHub"))
         run("openssl", "req", "-config", str(about), "-newkey", "rsa:2048", "-nodes", "-keyout", str(key), "-out", str(folder / "asks.pem"))
         names = ",".join(f"DNS:{host}" for host in HOSTS)
         (folder / "names").write_text(f"subjectAltName={names}\nextendedKeyUsage=serverAuth\nbasicConstraints=CA:FALSE\n")

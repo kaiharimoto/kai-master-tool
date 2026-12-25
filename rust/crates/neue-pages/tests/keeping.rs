@@ -692,6 +692,11 @@ fn github_is_asked_once_at_a_time_and_its_answer_said_only_to_who_asked() {
     waited(&mut window, |window| !updates::checking(&window.hands.app));
     assert_eq!((note(&window).as_str(), window.hands.app.dialog_open()), ("", false));
     assert!(window.has("shell:update") && window.mentions("Could not check \u{b7} "));
+    // What the releases said is kept, for whoever asks which of them mended a crash (B359).
+    let kept = window.hands.app.folder.as_ref().expect("a folder").read("updates/notes.json").expect("kept");
+    let kept: serde_json::Value = serde_json::from_slice(&kept).expect("notes");
+    let versions: Vec<&String> = kept.as_object().expect("by version").keys().collect();
+    assert_eq!(versions, ["0.3.9", "0.4.0", "0.4.1"]);
 }
 
 /// The phone's menu opened, and run up by a finger until its last row is in sight.

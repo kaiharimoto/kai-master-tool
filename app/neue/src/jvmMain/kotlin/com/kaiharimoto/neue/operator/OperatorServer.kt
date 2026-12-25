@@ -143,8 +143,14 @@ class OperatorServer(private val desk: OperatorDesk, private val host: OperatorH
         val bytes = ex.requestBody.readNBytes(MAX_BODY + 1)
         if (bytes.size > MAX_BODY) return answer(ex, McpReply(413, null))
         val body = bytes.decodeToString()
+        val methods = methods(body)
+        // One knock may not stand for thousands: each call is written down, and may ask the window for its picture (B826).
+        if (methods.size > MOST_CALLS) {
+            refuse(started, v.way, v.address, "too many calls in one message")
+            return answer(ex, McpReply(413, "At most $MOST_CALLS calls in one message."))
+        }
         // The methods that are not a tool's call are written down here; a tool's, with its time, where it runs.
-        methods(body).filter { it != "tools/call" && !it.startsWith("notifications/") }.forEach { m ->
+        methods.filter { it != "tools/call" && !it.startsWith("notifications/") }.forEach { m ->
             desk.called(OperatorCall(started, v.way.word, v.address, m, ok = true, client = client))
         }
         val reply = runBlocking(Dispatchers.IO + Knock(v.way, v.address, client)) { core.handle(body, session) }
@@ -227,6 +233,9 @@ class OperatorServer(private val desk: OperatorDesk, private val host: OperatorH
 
     companion object {
         const val MAX_BODY = 1024 * 1024
+
+        /** The most calls in one message: a batch of them is one knock at the door. */
+        const val MOST_CALLS = 50
 
         /** The longest session id kept: the core makes ones of at most 33 characters; a longer header is cut, never trusted. */
         const val MAX_SESSION = 128

@@ -502,3 +502,33 @@ fn whatever_has_a_field_hands_it_to_the_window() {
     }
     assert!(met > 20, "{met} looked at");
 }
+
+/// A right-click in a field: Cut, Copy, Paste and Select all, on what is chosen or on the word under the pointer (B363).
+#[test]
+fn a_right_click_in_a_field_offers_what_its_keys_do() {
+    let mut window = format();
+    let second = |window: &mut Window, at: (f32, f32)| {
+        window.point(at);
+        window.hands.dispatch(Input::Pressed(at.0, at.1, Button::Secondary, false));
+        window.hands.dispatch(Input::Released(at.0, at.1, Button::Secondary));
+        window.settled();
+        window.menu()
+    };
+    let on_choir = place(&window, NAME, 8);
+    assert_eq!(second(&mut window, on_choir), ["Cut", "Copy", "Paste", "Select all"]);
+    window.click("menu:field:c");
+    assert_eq!((copied(&mut window).as_deref(), window.menu().len()), (Some("choir"), 0), "the word there");
+    // What is chosen stays chosen under the press.
+    chord(&mut window, "a", true, false);
+    assert_eq!(second(&mut window, on_choir), ["Cut", "Copy", "Paste"], "all of it is chosen");
+    window.click("menu:field:x");
+    assert_eq!((copied(&mut window).as_deref(), said(&window).as_str()), (Some("Marsh choir twice"), ""));
+    assert_eq!(second(&mut window, on_choir), ["Paste"], "nothing to cut");
+    window.click("menu:field:v");
+    assert!(window.asked().contains(&Ask::PasteWords));
+    window.typed("Marsh choir");
+    second(&mut window, on_choir);
+    window.click("menu:field:a");
+    window.typed("Reed");
+    assert_eq!(said(&window), "Reed");
+}

@@ -106,6 +106,7 @@ pub fn open_at(at: Ipv4Addr, mut guests: Guests) -> Result<Open, String> {
             match came {
                 Ok((socket, from)) => {
                     let _ = socket.set_nodelay(true);
+                    crate::alive::asked_after(&socket);
                     guests(Ok((Box::new(socket), from.ip().to_string())));
                 }
                 // A guest gone before it was let in is no end of the table.
@@ -123,6 +124,7 @@ pub fn dial(host: &str, port: u16) -> Result<Socket, String> {
     let socket =
         TcpStream::connect_timeout(&SocketAddrV4::new(host, port).into(), DIAL).map_err(|why| why.to_string())?;
     let _ = socket.set_nodelay(true);
+    crate::alive::asked_after(&socket);
     Ok(Box::new(socket))
 }
 

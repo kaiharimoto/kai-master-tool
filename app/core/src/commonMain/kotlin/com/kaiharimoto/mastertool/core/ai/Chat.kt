@@ -317,8 +317,13 @@ data class AiSession(
      * What the model is sent: the summary in front of the turns after it, or every turn; the
      * results of tools before [clearedBefore] cut short. A conversation started fresh from
      * another carries that one's summary in front of its first turn.
+     *
+     * Every call in it is answered (B456): one the app closed under has no result, and a provider refuses the whole
+     * conversation for it, now and at every later message.
      */
-    val sent: List<ChatTurn>
+    val sent: List<ChatTurn> get() = answered(shortened)
+
+    private val shortened: List<ChatTurn>
         get() {
             val cleared = if (clearedBefore > 0) Compaction.prune(turns, keep = (turns.size - clearedBefore).coerceAtLeast(0), max = CLEARED) else turns
             if (summary.isBlank()) return cleared
@@ -331,6 +336,23 @@ data class AiSession(
             )
             return listOf(first.copy(parts = listOf(note) + first.parts)) + tail.drop(1)
         }
+
+    /**
+     * [turns] with a result for each call that never got one, as interrupted, right after the turn that made it. A call's
+     * answer is looked for in the next turn alone: a provider may give a later call an id it used before.
+     */
+    private fun answered(turns: List<ChatTurn>): List<ChatTurn> = buildList {
+        var i = 0
+        while (i < turns.size) {
+            val turn = turns[i++]
+            add(turn)
+            if (turn.role != Role.ASSISTANT) continue
+            val next = turns.getOrNull(i)?.toolResults.orEmpty()
+            val missing = turn.toolUses.filter { call -> next.none { it.id == call.id } }.map { AgentLoop.unanswered(it, null, running = true, stopped = false) }
+            if (missing.isEmpty()) continue
+            add(if (next.isEmpty()) ChatTurn(Role.USER, missing) else turns[i++].let { it.copy(parts = missing + it.parts) })
+        }
+    }
 
     /** The person's messages the reflection has not read yet. */
     val unreflected: Int get() = turns.drop(reflected).count { it.role == Role.USER && !it.isToolResults }

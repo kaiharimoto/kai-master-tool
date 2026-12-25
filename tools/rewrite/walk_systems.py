@@ -75,7 +75,16 @@ class Linux:
         """A second start says that the app is open and leaves."""
         return process.wait(60)
 
-    def clears(self):
+    # What it may hold a moment longer than before: threads, and files or handles.
+    slack = (4, 4)
+
+    def holds(self, pid):
+        """What a process holds now: its own memory in MB, its threads, and its open files or handles."""
+        status = Path(f"/proc/{pid}/status").read_text()
+        of = {name: int(re.search(rf"^{name}:\s+(\d+)", status, re.M)[1]) for name in ("RssAnon", "Threads")}
+        return of["RssAnon"] / 1024, of["Threads"], len(os.listdir(f"/proc/{pid}/fd"))
+
+    def clears(self, app):
         pass
 
 
@@ -220,9 +229,18 @@ class Windows(Desk):
         """What looks every ten minutes, now."""
         run("schtasks", "/Run", "/TN", TASK)
 
-    def clears(self):
+    slack = (8, 60)
+
+    def holds(self, pid):
+        asked = f"$p = Get-Process -Id {pid}; \"$($p.PrivateMemorySize64) $($p.Threads.Count) $($p.HandleCount)\""
+        own, threads, handles = map(int, run("powershell", "-NoProfile", "-Command", asked).stdout.split())
+        return own / 1048576, threads, handles
+
+    def clears(self, app):
         run("schtasks", "/Delete", "/TN", TASK, "/F", fails=True)
         self.at_sign_in().unlink(missing_ok=True)
+        # It was not there before (`fresh`), and another walk may come.
+        shutil.rmtree(app.data, ignore_errors=True)
 
 
 class Mac(Desk):
@@ -274,9 +292,20 @@ class Mac(Desk):
     def looks(self):
         run("launchctl", "kickstart", self.agent())
 
-    def clears(self):
+    slack = (8, 20)
+
+    def holds(self, pid):
+        # All that is in memory: a Mac tells what is a process's alone only to a tool of its own.
+        resident = int(run("ps", "-o", "rss=", "-p", str(pid)).stdout)
+        threads = len(run("ps", "-M", "-p", str(pid)).stdout.splitlines()) - 1
+        return resident / 1024, threads, len(run("lsof", "-p", str(pid), fails=True).stdout.splitlines()) - 1
+
+    def clears(self, app):
         run("launchctl", "bootout", self.agent(), fails=True)
         self.plist().unlink(missing_ok=True)
+        # Neither was there before (`fresh`), and another walk may come.
+        shutil.rmtree(app.data, ignore_errors=True)
+        shutil.rmtree(Path.home() / "Applications/Neue Rust Preview.app", ignore_errors=True)
 
 
 THIS = {"linux": Linux, "win32": Windows, "darwin": Mac}[sys.platform]()

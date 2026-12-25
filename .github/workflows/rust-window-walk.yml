@@ -41,7 +41,10 @@ jobs:
             libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
       - name: Build
         working-directory: rust
-        run: cargo build --locked -p neue-app -p neue-host --bin neue-preview --example seeded
+        # Apart, the program last: built in one, it has what the seeder's tests ask for, and opens no folder but a temporary one.
+        run: |
+          cargo build --locked -p neue-host --example seeded
+          cargo build --locked -p neue-app --bin neue-preview
       - name: Let the walk shut the program off from the network
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Walk
@@ -74,7 +77,10 @@ jobs:
       - name: Build
         working-directory: rust
         shell: bash
-        run: cargo build --locked -p neue-app -p neue-host --bin neue-preview --example seeded
+        # Apart, the program last: built in one, it has what the seeder's tests ask for, and opens no folder but a temporary one.
+        run: |
+          cargo build --locked -p neue-host --example seeded
+          cargo build --locked -p neue-app --bin neue-preview
       - name: Walk
         shell: powershell
         run: >

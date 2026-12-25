@@ -14,6 +14,7 @@ mod crashes;
 mod icon;
 mod keys;
 mod launch;
+mod left_tunnel;
 mod lounge;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
@@ -32,6 +33,7 @@ mod study;
 mod system;
 mod times;
 mod versions;
+mod waiting;
 mod ways;
 mod zone;
 
@@ -71,6 +73,7 @@ use winit::application::ApplicationHandler;
 use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::ModifiersState;
+use winit::platform::run_on_demand::EventLoopExtRunOnDemand;
 use winit::window::{CursorIcon, Fullscreen, Window, WindowId};
 
 use crate::beside::Slides;
@@ -147,6 +150,8 @@ struct App {
     /// The pointer over the window, and the look and the scale the triangle was last drawn in, and whether it was Chessy's paw,
     /// pressed or not.
     worn: Option<(Pointer, Look, bool, f32, Option<bool>)>,
+    /// Whether the window wears Ai's mark; none until it is open.
+    marked: Option<bool>,
     /// How long each press takes to be answered, where that is measured.
     times: Option<times::Times>,
     /// Which field the system's input method was last let into, and where the caret stood; none while it is kept out.
@@ -359,6 +364,15 @@ impl App {
         }
     }
 
+    /// The window's picture, and with it the taskbar's: Ai's mark, or the plain one while Ai is off.
+    fn wear_mark(&mut self) {
+        let Some(shown) = &self.shown else { return };
+        let ai = self.host.app.settings().ai.enabled;
+        if self.marked.replace(ai) != Some(ai) {
+            shown.window.set_window_icon(icon::icon(ai));
+        }
+    }
+
     /// The slides' window opened, changed or closed as the page on show asks, and drawn when something on it changed.
     fn follow_slides(&mut self, event_loop: &ActiveEventLoop) {
         let Some(shown) = &self.shown else { return };
@@ -485,7 +499,7 @@ impl App {
         if self.shown.is_some() {
             return;
         }
-        let window = Window::default_attributes().with_title(TITLE).with_window_icon(icon::icon());
+        let window = Window::default_attributes().with_title(TITLE);
         let window = place::placed(window, self.host.app.settings().window.as_ref(), &place::screens(event_loop));
         // Out of sight until the system's accessibility is told of it, which has to come before it is first seen.
         self.shown = Shown::open(event_loop, window.with_visible(false));
@@ -495,6 +509,8 @@ impl App {
         };
         let proxy = self.proxy.clone();
         self.reader = Some(accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &shown.window, proxy));
+        self.wear_mark();
+        let Some(shown) = &self.shown else { return };
         shown.window.set_visible(true);
         if let Some(rate) = shown.window.current_monitor().and_then(|screen| screen.refresh_rate_millihertz()) {
             self.host.set_frames(f64::from(rate) / 1_000.0);
@@ -710,6 +726,7 @@ impl App {
         }
         // The look or the size may be another since the last event.
         self.wear_triangle(event_loop);
+        self.wear_mark();
         if !waits {
             self.follow_writing();
         }
@@ -858,7 +875,8 @@ fn hosted(
         crashes::event("the saved keys cannot be read: nothing is written over them");
     }
     // One tunnel for both doors that friends and Claude may come in by: neither stops it while the other wants it.
-    let tunnel = secrets.clone().filter(|_| own).map(lounge::tunnel);
+    let kept = host.app.folder.clone().filter(|_| own).zip(secrets.clone());
+    let tunnel = kept.map(|(root, secrets)| lounge::tunnel(root, secrets));
     neue_runs::logs_to(crashes::event);
     let reached = if own {
         keep_match(&mut host, proxy);
@@ -878,9 +896,7 @@ fn hosted(
             let center = operator.center();
             runs.tells_by(move |kind, words, about| center.tell(kind, words, about));
         }
-        if host.app.settings().ai.enabled {
-            runs.launch(host.app.settings().ai.heavy_swarm);
-        }
+        neue_pages::ai::crews::goes_with_ai(&mut host.app);
     }
     let guard = own.then(crashes::guard).flatten();
     if let Some(folder) = host.app.folder.clone().filter(|_| guard.is_some()) {
@@ -894,6 +910,7 @@ fn hosted(
         reader: None,
         proxy: proxy.clone(),
         worn: None,
+        marked: None,
         times: times::Times::asked(),
         writes: None,
         source,
@@ -1238,13 +1255,16 @@ fn main() -> std::process::ExitCode {
     }
     // The Kotlin app's data kept before a byte of it is written, or put back where that was asked for. What cannot be kept is not
     // opened: the program ends, so an update that waits to hear from it puts the old one back.
+    let mut early = None;
     let began = match before.as_ref().map_or(Ok(Began::AsEver), |root| {
         if root.taken() && !matches!(held, Some(Ok(Some(_)))) {
             return Err(Stops::Io("the folder could not be held for this app alone".to_string()));
         }
-        neue_store::start::begin(root, VERSION)
+        waiting::begin(root, VERSION, &mut early)
     }) {
         Ok(began) => began,
+        // The person closed its window: they know.
+        Err(Stops::Asked) => return std::process::ExitCode::SUCCESS,
         Err(why) => return stopped(&why.to_string()),
     };
     let own = before.clone();
@@ -1254,14 +1274,7 @@ fn main() -> std::process::ExitCode {
         crashes::closed();
         return std::process::ExitCode::SUCCESS;
     }
-    let mut building = EventLoop::<AppEvent>::with_user_event();
-    #[cfg(target_os = "macos")]
-    {
-        // The bar at the top of the screen is the app's own (`menu`).
-        use winit::platform::macos::EventLoopBuilderExtMacOS;
-        building.with_default_menu(false);
-    }
-    let Ok(event_loop) = building.build() else {
+    let Some(mut event_loop) = early.or_else(event_loop) else {
         eprintln!("{TITLE}: this system has no window to open");
         return std::process::ExitCode::FAILURE;
     };
@@ -1286,7 +1299,8 @@ fn main() -> std::process::ExitCode {
         failed: false,
         stopped: false,
     };
-    match event_loop.run_app(&mut preview) {
+    // Run as one that may have run before, for the window over a first start's copy: `run_app` would find that one's end and end too.
+    match event_loop.run_app_on_demand(&mut preview) {
         Ok(()) if preview.failed => std::process::ExitCode::FAILURE,
         Ok(()) => {
             if preview.app.is_some_and(|app| app.again) {
@@ -1299,6 +1313,18 @@ fn main() -> std::process::ExitCode {
             std::process::ExitCode::FAILURE
         }
     }
+}
+
+/// The windows' own loop, which a process makes once; none where the system has no windows.
+fn event_loop() -> Option<EventLoop<AppEvent>> {
+    let mut building = EventLoop::<AppEvent>::with_user_event();
+    #[cfg(target_os = "macos")]
+    {
+        // The bar at the top of the screen is the app's own (`menu`).
+        use winit::platform::macos::EventLoopBuilderExtMacOS;
+        building.with_default_menu(false);
+    }
+    building.build().ok()
 }
 
 /// The app started once more, as this one was, now that this one has kept everything and said it closed (`DeskLaunch.restart`).
@@ -1461,9 +1487,12 @@ mod tests {
         let main = own().split("\nfn main() ").nth(1).expect("it starts");
         let at = |line: &str| main.find(line).unwrap_or_else(|| panic!("{line}"));
         let asked = at("refused(neue_core::edition::SWITCHED, root)");
-        for later in
-            ["root.hold(OTHER_WAIT)", "neue_store::start::begin(root, VERSION)", "crashes::begun(root", "run_app("]
-        {
+        for later in [
+            "root.hold(OTHER_WAIT)",
+            "waiting::begin(root, VERSION, &mut early)",
+            "crashes::begun(root",
+            "run_app_on_demand(",
+        ] {
             assert!(asked < at(later), "{later}");
         }
         let hosted = own().split("\nfn hosted(").nth(1).expect("it is hosted");

@@ -118,8 +118,10 @@ fn fingers_are_heard_before_the_clock() {
     let shell = shell();
     let turn = shell.split("while !shell.gone {").nth(1).expect("its loop");
     let at = |line: &str| turn.find(line).unwrap_or_else(|| panic!("{line}"));
-    let heard = at("app.poll_events(Some(Duration::ZERO), |event| shell.event(event)); shell.after_events();");
-    assert!(heard < at("shell.next_look()"));
+    let (heard, clock) = (at("app.poll_events(Some(Duration::ZERO), |event| {"), at("shell.next_look()"));
+    // A frame is drawn in `after_events`: one between the two is time the fingers are not heard in, 440 ms on the emulator.
+    assert!(heard < clock && !turn[heard..clock].contains("after_events"));
+    assert!(clock < at("if heard { Duration::ZERO } else { next }"));
 }
 
 /// A document the person picked is opened to be cut first: some places keep the end of a longer old file after the new one's, and an

@@ -1003,12 +1003,11 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "kotlinx-json",
         file: JSON,
-        from: "            Some(entry) => entry.1 = value,",
+        from: "            self.entries[at].1 = value;\n",
         to: concat!(
-            "            Some(_) => {\n",
-            "                self.entries.retain(|(k, _)| *k != key);\n",
-            "                self.entries.push((key, value));\n",
-            "            }",
+            "            self.entries.remove(at);\n",
+            "            self.places = None;\n",
+            "            self.entries.push((key, value));\n",
         ),
         what: "a key given twice moved to its last place",
     },
@@ -1276,8 +1275,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "banlists",
         file: WIKITEXT,
-        from: r#"lazily_until(s, close + 1, "</ref>", true)"#,
-        to: r#"lazily_until(s, close + 1, "</ref>", false)"#,
+        from: r#"lazily_until(s, close + 1, "</ref>", true, nowhere)"#,
+        to: r#"lazily_until(s, close + 1, "</ref>", false, nowhere)"#,
         what: "a closing reference tag in capitals missed",
     },
     Mutant {
@@ -1290,7 +1289,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "banlists",
         file: WIKITEXT,
-        from: r"let close = if s[stop..].starts_with('|') { stop + 1 + s[stop + 1..].find(']')? } else { stop };",
+        from: r"let close = if s[stop..].starts_with('|') { closes.of(s, stop + 1, &[']'])? } else { stop };",
         to: r"let close = stop;",
         what: "a link with shown words left as written",
     },
@@ -1715,8 +1714,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "kotlinx-typed",
         file: KOTLINX,
-        from: "                Some(entry) => entry.1 = value,\n                None => out.push((key, value)),",
-        to: "                _ => out.push((key, value)),",
+        from: "Occupied(at) => out[*at.get()].1 = value,",
+        to: "Occupied(_) => out.push((key, value)),",
         what: "a map keeping a key twice",
     },
     Mutant {

@@ -33,9 +33,17 @@ sealed class Wire {
         val windows: String = Windows.ACTIVATIONS,
     ) : Wire()
 
-    /** Moves the guest wants made, as one group, cards named by the refs in its view. */
+    /**
+     * Moves the guest wants made, as one group, cards named by the refs in its view. [seen] is the [Update.cursor] of the table
+     * they were made at ([DuelHost.late]); null from an app that does not say.
+     */
     @Serializable @SerialName("intent")
-    data class Intent(val seq: Int, val actions: List<@Serializable(with = LenientAction::class) DuelAction>, val force: Boolean = false) : Wire()
+    data class Intent(
+        val seq: Int,
+        val actions: List<@Serializable(with = LenientAction::class) DuelAction>,
+        val force: Boolean = false,
+        val seen: Int? = null,
+    ) : Wire()
 
     /** Asks to take back the last move (the other player decides), or answers such a request. */
     @Serializable @SerialName("takeback")
@@ -61,6 +69,8 @@ sealed class Wire {
         val lines: List<Line> = emptyList(),
         val waitingFor: Int? = null,
         val takeBackFrom: Int? = null,
+        /** The last [Intent.seq] of this guest's that the host has answered, made or refused; null from an app that does not say. */
+        val heard: Int? = null,
     ) : Wire()
 
     /** The guest's intent [seq] was not made, and why. */
