@@ -1081,6 +1081,35 @@ fn a_name_is_declared_over_the_soft_keyboard() {
     }
 }
 
+/// The soft keyboard put away while a card's name is typed lets go of the field, so a press on it brings the keyboard again.
+/// What was typed stays, and the question with it. (Seen on the emulator: the field kept the keys, and the press asked for nothing.)
+#[test]
+fn a_name_pressed_again_brings_the_keyboard_that_was_put_away() {
+    for (tall, size) in [(false, (2400, 985)), (true, (1080, 2400))] {
+        let mut t = Table::bare(Form::Phone { tall }, size, 2.625);
+        t.duels(|d, app| shortcut::stand_at(app, d, "declare"));
+        t.window.hands.lay_out();
+        t.still();
+        t.tap("duel:shortcut:name");
+        t.window.typed(" and");
+        t.still();
+        let hands = &mut t.window.hands;
+        assert_eq!(hands.shell.field(&hands.app), Some("Gate and"), "{size:?}");
+        assert!(hands.shell.let_go_of_field(&mut hands.app), "{size:?}: the field is let go of");
+        hands.lay_out();
+        t.still();
+        let hands = &t.window.hands;
+        assert_eq!(hands.shell.field(&hands.app), None, "{size:?}: and does not take the keys back by itself");
+        t.tap("duel:shortcut:name");
+        let hands = &t.window.hands;
+        assert_eq!(
+            hands.shell.field(&hands.app),
+            Some("Gate and"),
+            "{size:?}: a press gives it the keys, and what was typed is there"
+        );
+    }
+}
+
 /// The log put away is not drawn beside a question that has made the columns stand, on a phone wide enough for both.
 #[test]
 fn a_log_put_away_stays_away_while_a_question_stands_beside_the_table() {
