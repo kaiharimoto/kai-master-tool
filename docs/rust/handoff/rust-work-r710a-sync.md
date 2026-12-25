@@ -347,3 +347,13 @@ and B117's mend, which stops that, would be some 300 lines in an engine that shi
 - The four mistakes planted again (the third in both its places), and each is caught, the empty goldfish file by two tests.
 - The note's title: the app takes the first line of the first message, 60 letters at most, or makes one of names, so nothing there breaks the
   sentence; blank, it says "A conversation". Only a title written elsewhere could be long enough to push the reason off (ten lines are shown).
+
+## The services' bad days (`handoff/tests/bad_days`)
+
+- 52 faults over Drive and WebDAV, at each request, once and for good: about 2,500 plays in each app. Nothing was lost for good, deleted that
+  nobody deleted, or copied, and nothing asks in a tight loop. The two apps end alike; Kotlin's client asks once more by itself where a
+  connection drops, Rust's does not.
+- B1161 (sync stops for good) went to the lead. B1162 to B1169 are rows. `tried.diff` holds what was tried in Rust; none of it is in the code.
+- Not played: a service's clock a day off. By reading, only Drive's own times are compared, with each other, between two files of one name.
+
+8e158adc3 (B576, the deck saved first as the app closes): yes, by reading and its own 8 tests.
