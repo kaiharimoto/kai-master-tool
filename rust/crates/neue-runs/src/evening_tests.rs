@@ -1014,21 +1014,19 @@ fn a_provider_in_trouble_never_spoils_a_conversation() {
         let folder = DataRoot::scratch().expect("a folder");
         let mut app = App::opens(folder.root(), &models.at);
         hands::use_connection(&mut app.host.app, on);
-        let mut said = 0;
         for round in 0..14i64 {
             // From one trouble to more than it tries again for, begun at each kind of it.
             models.seed.store(round, Ordering::SeqCst);
             models.trouble.store(1 + round % 9, Ordering::SeqCst);
             let begun = Instant::now();
             app.says(&format!("How many lanterns, time {round}?"));
-            said += 1;
             app.until("it is over", |app| app.ai(|ai| (!ai.running() && ai.waiting().is_empty()).then_some(())));
             println!("{on} {round}: {:?}, {:?}", begun.elapsed(), app.ai(|ai| ai.wrong().map(String::from)));
             models.trouble.store(0, Ordering::SeqCst);
             app.says("Go on");
             let talk = app.answered();
             models.refused_nothing();
-            for n in 0..said {
+            for n in 0..=round {
                 let words = format!("How many lanterns, time {n}?");
                 let holds = |t: &&ChatTurn| t.person_words().iter().any(|w| w.contains(&words));
                 assert_eq!(talk.turns.iter().filter(holds).count(), 1, "{on}, round {round}: {words}");

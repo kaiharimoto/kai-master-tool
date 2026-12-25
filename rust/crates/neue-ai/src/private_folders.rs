@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use neue_core::ai::chat::UNSENT_PATH;
 use neue_core::ai::crew::routes::SEEN_PATH;
 use neue_core::ai::crew::schedules::CONFIRMED_PATH;
+use neue_core::ai::unsent::UNSENT_PATH;
 
 use crate::crews::schedules::DESK_FILE;
 use crate::remote::desk::LAST_MINUTES;
