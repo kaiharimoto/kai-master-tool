@@ -1132,3 +1132,6 @@ decisions are at the top of each section, each with its date (UTC).
 - **What is written down for a bug report holds no name a person gave** (B1040), a deck's among them, in both apps and before the public release.
 - **The phone's scripts press as a screen reader does**, on both sides. That proves what a page says and does, and not that a finger reaches it; the second is
   asked in Rust alone, at a phone's real height.
+- **The sync release goes as soon as its last commits are read and green** (25 December, 15:10 UTC). The last of its own conditions is met: a year of two devices
+  with one a release behind lost 27 changes before that device was updated, and none in the 146 rounds after it (`docs/release/DATA.md`). So its notes ask first
+  that every device is updated before two are used at once. Nothing new is begun for it after 17:00 UTC.
