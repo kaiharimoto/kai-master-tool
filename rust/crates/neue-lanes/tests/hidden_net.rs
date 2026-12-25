@@ -19,6 +19,7 @@ use neue_core::duel::lounge::lounge_wire::{self, LoungeWire, Table};
 use neue_core::duel::lounge::room_table::{RoomTable, Viewer};
 use neue_core::duel::net::duel_wire::{ALWAYS, Intent, Update, Wire};
 use neue_core::duel::net::{duel_host, duel_mirror};
+use neue_core::duel::opening::Opening;
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
 use neue_core::duel::view::{DuelView, ViewCard};
@@ -266,6 +267,28 @@ fn an_open_deck_says_nothing_of_its_order() {
         });
     }
     assert!(asked > 4_000, "{asked} cards named");
+}
+
+/// Before the opening roll is decided nobody looks at their hand, so a Deck does not say what is missing from it, told or asked.
+#[test]
+fn a_deck_answers_nothing_before_the_roll() {
+    for r in seeded() {
+        let mut s = (*DuelGame::of(&r).expect("a duel").state).clone();
+        let told = duel_host::deck(&s, 0, &Named);
+        if told.is_empty() {
+            continue;
+        }
+        s.opening = Some(Opening::default());
+        assert!(duel_host::deck(&s, 0, &Named).is_empty());
+        let to = Place::Pile(Pile { seat: 0, kind: PileKind::Hand, at: None });
+        let uid = duel_mirror::name_ref(0, 0);
+        let one = |code: i32| {
+            let a = [DuelAction::Move(action::Move { uid, to, pos: None, how: None, over: false })];
+            duel_host::resolve(&s, 0, r.header.seed, &a, Some(&[code]))
+        };
+        assert!(one(told[0]).is_err());
+        assert_eq!(one(told[0]), one(1), "a card that is there is refused as one that is not");
+    }
 }
 
 /// The table with a Deck's cards, but for those somebody knows the place of, in another order.
