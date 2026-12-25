@@ -545,4 +545,6 @@ B1086, usability's `cfa224f02` and `a01e1efb1`: yes. The notes of 500 real relea
 
 B34 and the rest of B401 in Kotlin, r68a's `0aec623bf` and `c0c18aaf5`, and `b076dbe36` for B1066: yes. `*+` finds the same matches as `*` in every string of up to eight made of digits, points, commas, `%` and spaces. A should: the percentages of `ChapterPass` take seconds where thousands of numbers are joined and no `%` follows.
 
-Expected: improve-a's B888 and B1014.
+B888 and B1014, improve-a's `c2c5e10f2` and `4ee7d3525`: yes. Shoulds: Prep's "is it ready" still calls a deck not legal while there is no card pool, in both apps (by reading), and no test holds the menu's words or the tip on Rust's bar.
+
+Expected: nothing.
