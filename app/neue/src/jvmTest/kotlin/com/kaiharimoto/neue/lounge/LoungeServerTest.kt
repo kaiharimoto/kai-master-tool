@@ -49,7 +49,7 @@ class LoungeServerTest {
     private val dir = Files.createTempDirectory("lounge").toFile()
     private val kept = mutableListOf<Pair<String, DuelGame>>()
     private val recorded = java.util.concurrent.CopyOnWriteArrayList<DuelResult>()
-    private val host = LoungeHost(dir, catalog = { DuelCatalog.NONE }, keep = { name, g -> kept += name to g }, record = { recorded += it })
+    private val host = LoungeHost(dir, catalog = { DuelCatalog.NONE }, keep = { name, g -> kept += name to g }, record = { recorded += it }, endStands = 200)
     private val port = ServerSocket(0).use { it.localPort }
     @Volatile private var passcode: String? = "labrynth-night"
     @Volatile private var unreadable = false
