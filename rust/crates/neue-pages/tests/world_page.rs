@@ -21,7 +21,7 @@ use neue_core::world::world::{AI, YOU};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Holding, Input, Wheel, WheelSystem};
 use neue_pages::fingers::FingerPhase;
-use neue_pages::shell::{App, PageId};
+use neue_pages::shell::{App, Drawn, PageId};
 use neue_pages::world::{LineKind, Worlds};
 
 const SIZE: (i32, i32) = (1366, 768);
@@ -2021,6 +2021,17 @@ fn on_a_phone_ai_goes_to_the_bar_s_face_and_the_dock_s_switch() {
     open(&mut w, &[BuiltInApp::Editor]);
     w.settled();
     assert!(w.has("ai:badge"), "in another app than the one on screen");
+    open(&mut w, &[BuiltInApp::Files]);
+    w.settled();
+    assert!(!w.has("ai:badge"));
+    w.hands.app.update_settings(|s| s.world.avatar = false);
+    w.settled();
+    assert!(w.has("ai:badge") && !w.has("world:avatar"), "kept at home");
+    w.hands.app.update_settings(|s| s.world.avatar = true);
+    w.settled();
+    assert!(!w.has("ai:badge"));
+    w.go(PageId::Decks);
+    assert!(w.has("ai:badge"), "any other page has it, wherever Ai is in the World");
 }
 
 #[test]
@@ -2713,6 +2724,87 @@ fn ai_has_its_face_at_home_on_its_way_and_kept_at_home_and_a_hand_over_it_pets_i
     w.hands.app.update_settings(|s| s.world.avatar = false);
     w.settled();
     assert!(at_home(&w)[0].starts_with("Ai, "), "{:?}", at_home(&w));
+}
+
+/// Ai out on the desktop at work, let alone: where its face is.
+fn out() -> (Window, (f32, f32)) {
+    let mut w = desk();
+    w.hands.app.update_settings(|s| s.ai.enabled = true);
+    open(&mut w, &[]);
+    stood(&mut w, DeskPoint::new(700.0, 400.0));
+    w.settled();
+    let at = w.at("world:avatar");
+    (w, at)
+}
+
+/// Whether the mouse going back and forth between two places forty times has the face answer; `between` done after each.
+fn pets(w: &mut Window, [a, b]: [(f32, f32); 2], between: Option<Input<'_>>) -> bool {
+    let was = neue_pages::ai::face::worn(&w.hands.app);
+    for i in 0..40 {
+        w.hands.clock += 30;
+        w.point(if i % 2 == 0 { a } else { b });
+        if let Some(input) = between {
+            w.hands.dispatch(input);
+        }
+    }
+    neue_pages::ai::face::worn(&w.hands.app) != was
+}
+
+#[test]
+fn only_a_mouse_over_ai_with_no_button_down_pets_it_on_the_desktop() {
+    let across = |(x, y): (f32, f32)| [(x - 8.0, y), (x + 8.0, y)];
+    let (mut w, at) = out();
+    assert!(pets(&mut w, across(at), None));
+    let (mut w, at) = out();
+    w.point(at);
+    w.hands.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+    assert!(!pets(&mut w, across(at), None), "it is carried");
+    let (mut w, at) = out();
+    assert!(!pets(&mut w, across((at.0 + 200.0, at.1 + 150.0)), None), "elsewhere on the desktop");
+    let (mut w, at) = out();
+    assert!(!pets(&mut w, across(at), Some(Input::Left)), "it came back from outside the window each time");
+    // What stands over the whole window, her room or the takeover, is what the hand is on.
+    let (mut w, _) = out();
+    w.hands.app.update_settings(|s| s.ai.persona = "chessy".into());
+    w.settled();
+    let hands = &mut w.hands;
+    let drawn = Drawn { placed: &hands.page, size: hands.size, density: hands.kit.density };
+    neue_pages::chessy::stage::open_petting(&mut hands.app, &drawn, hands.clock);
+    w.settled();
+    let at = w.at("world:avatar");
+    assert!(!pets(&mut w, across(at), None), "her room is open");
+    let (mut w, at) = out();
+    let clock = w.hands.clock;
+    neue_pages::chessy::stage::take_over(&mut w.hands.app, clock);
+    w.settled();
+    assert!(neue_pages::chessy::stage::covers(&w.hands.app) && !pets(&mut w, across(at), None), "the takeover plays");
+}
+
+#[test]
+fn what_the_world_has_ai_wear_is_worn_there_alone() {
+    // A phone's bar has its face beside the one in the World, while that is in another app than the one on screen.
+    let mut w = phone();
+    w.hands.app.update_settings(|s| s.ai.enabled = true);
+    open(&mut w, &[BuiltInApp::Editor]);
+    stood(&mut w, DeskPoint::new(200.0, 300.0));
+    w.settled();
+    w.hands.dispatch(Input::Tick);
+    w.settled();
+    let wears = |w: &Window, spot: &str| {
+        let r = w.hands.page.whole(spot).unwrap_or_else(|| panic!("no {spot}"));
+        let said = w
+            .hands
+            .page
+            .readings()
+            .into_iter()
+            .find(|said| said.value.starts_with("Ai, ") && said.exact.map(f32::to_bits) == r.map(f32::to_bits));
+        said.unwrap_or_else(|| panic!("nothing at {r:?}")).value
+    };
+    let runs = avatar_status::of(&AiDoes::Run("a.js".into())).expect("said").kind.expression().title().to_lowercase();
+    assert_eq!(wears(&w, "spot:face.world"), format!("Ai, {runs}"));
+    let own = neue_pages::ai::face::worn(&w.hands.app).title().to_lowercase();
+    assert_ne!(own, runs);
+    assert_eq!(wears(&w, "spot:face.bar"), format!("Ai, {own}"));
 }
 
 #[test]

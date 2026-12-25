@@ -260,14 +260,15 @@ pub fn mark(kit: &Kit, app: &App, size: f32, name: &str) -> Node {
 pub(crate) fn hand(app: &mut App, drawn: &Drawn<'_>, input: &Input<'_>, time: i64) {
     let shown = |at: At| app.held::<Faces>().is_some_and(|faces| faces.shown[at as usize]);
     let (strip, world) = (shown(At::Strip), shown(At::World));
-    let covered = stage::covers(app);
     if world {
-        let over = |x, y| !covered && drawn.placed.pressed(x, y).is_some_and(|(press, _)| press.name == IN_THE_WORLD);
+        // What stands over the window is what is pressed there, and not this.
+        let over = |x, y| drawn.placed.pressed(x, y).is_some_and(|(press, _)| press.name == IN_THE_WORLD);
         app.with(|faces: &mut Faces, _| faces.passed(input, over, drawn.density, time));
     }
     if !strip {
         return;
     }
+    let covered = stage::covers(app);
     let on = |x: f32, y: f32| !covered && drawn.placed.pressed(x, y).is_some_and(|(press, _)| press.name == FACE);
     let (density, touch) = (drawn.density, app.builder.form.touch());
     let opens = app.with(|faces: &mut Faces, app| {

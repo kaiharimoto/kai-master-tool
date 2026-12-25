@@ -51,7 +51,8 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
   and X11; it is said where a drop is read (`neue-app/src/main.rs`).
 - **Ai's mark and its face in the World** (on 275df182c): the mark in the lines to ask on, by a reply, on a window's bar and asleep
   at home; the living face (`ai::face`'s `At::World`) out on the desktop, or at home while it is kept there, wearing its work's
-  expression (`world::wears`). A mouse over it pets it. On a phone the bar's face is away while Ai is down in the app on screen
+  expression (`world::wears`). A mouse over it pets it, with no
+  button down. On a phone the bar's face is away while Ai is down in the app on screen
   (`phone::face_home`). For Chessy her emoticon, cut to a spot of 28 dp as Kotlin's is. Shootout's question has the mark too, and its
   picture `exam` is judged whole.
 - **Decided:** a match begun in the millisecond of the last takes the next id, so no record is written over (Kotlin's would be).
