@@ -8,6 +8,7 @@ use std::rc::Rc;
 use crate::kotlinx::{self, Config};
 use crate::kotlinx_class;
 
+use super::super::super::matches::match_table;
 use super::super::search_player::{Decided, SearchPlayer, Strength, name};
 use super::super::search_version::{self, SearchVersion};
 use super::super::seat_door::DoorPlayer;
@@ -264,8 +265,8 @@ impl LadderRoster {
     }
 }
 
-/// `MatchTable.PAIRING`: the pairing seats are named under, by their place.
-pub const PAIRING: i32 = 2;
+/// `MatchTable.PAIRING`: how a game now is played. One played another way is kept and never counted.
+pub const PAIRING: i32 = match_table::PAIRING;
 
 kotlinx_class! {
     /// `LadderGame`: one game on the ladder.

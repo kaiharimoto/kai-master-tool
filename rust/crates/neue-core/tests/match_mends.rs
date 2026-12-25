@@ -16,6 +16,7 @@ use neue_core::duel::matches::match_table::{MatchTable, Reaches};
 use neue_core::duel::search::deciders;
 use neue_core::duel::search::ladder::bench;
 use neue_core::duel::search::ladder::greedy_player::GreedyPlayer;
+use neue_core::duel::search::ladder::ladder::{self, LadderBook, LadderGame, LadderRoster};
 use neue_core::duel::search::search_player::{SearchPlayer, Strength};
 use neue_core::duel::search::search_version;
 use neue_core::duel::search::seat_door::{CueKind, DoorPlayer, FirstChoice, SeatDoor};
@@ -318,4 +319,26 @@ fn a_search_attacks_a_monster_it_cannot_see_and_the_battle_is_fought() {
     search(false).cue(&mut MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()));
     assert!(in_gy(&t, target) && !in_gy(&t, attacker));
     assert_eq!(t.state().seats[0].lp, 8000);
+}
+
+/// A game the players and the referee played as they did before is kept, and never counted with one played since.
+#[test]
+fn the_ladder_counts_no_game_of_before_the_mends() {
+    let roster = LadderRoster::built_in();
+    let owed = ladder::owed(&LadderBook::default(), &roster, "b");
+    let played = |pairing| LadderGame {
+        seed: owed[0].seed.n,
+        players: owed[0].players.clone(),
+        winner: Some(0),
+        how: "lp".to_string(),
+        turns: 3,
+        bench: "b".to_string(),
+        at: 0,
+        pairing,
+    };
+    let book = LadderBook::default().with(played(2));
+    assert_eq!((book.on("b").len(), ladder::owed(&book, &roster, "b").len()), (0, owed.len()));
+    let book = book.with(played(ladder::PAIRING));
+    assert_eq!((book.games.len(), book.on("b").len()), (2, 1));
+    assert_eq!(ladder::owed(&book, &roster, "b").len(), owed.len() - 1);
 }
