@@ -230,6 +230,24 @@ fn a_duel_it_cannot_read_is_left_alone_and_said() {
     assert_eq!(std::fs::read_to_string(&path).expect("there"), odd);
 }
 
+/// What a power cut can leave: there is nothing in it to lose, and it keeps no duel from being kept.
+#[test]
+fn a_duel_s_file_of_nothing_is_none() {
+    for nothing in ["", " \n", "\0\0\0"] {
+        let mut t = Table::desk();
+        let path = file(&t, "current.json");
+        std::fs::write(&path, nothing).expect("written");
+        t.opened_again();
+        assert!(t.duel().game.is_none());
+        assert!(!t.note().contains("cannot be read"), "{}", t.note());
+        let dealt = header(&t.window);
+        t.duels(|d, app| d.start(app, &dealt));
+        t.key("d");
+        t.still();
+        assert!(std::fs::read_to_string(&path).expect("there").contains("entries"), "{nothing:?}");
+    }
+}
+
 #[test]
 fn a_ruling_agreed_is_kept_read_beside_its_card_and_forgotten() {
     let mut t = Table::desk();
