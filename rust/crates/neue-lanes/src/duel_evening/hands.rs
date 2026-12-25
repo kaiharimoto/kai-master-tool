@@ -254,8 +254,9 @@ impl Hands<'_> {
         }
     }
 
-    /// The replay opened, stepped both ways by each unit, a gesture cut from it, and a branch taken and played on.
-    fn replayed(&mut self, game: &DuelGame) {
+    /// The replay opened, stepped both ways by each unit, a gesture cut from it, and a branch taken and played on: what the
+    /// cut left.
+    fn replayed(&mut self, game: &DuelGame) -> String {
         let text = DuelCodec::encode(&game.record("Example", None, None, 0)).expect("a record");
         let r: DuelRecord = DuelCodec::decode(&text).expect("the record");
         let line = replays::timeline(&r);
@@ -313,6 +314,7 @@ impl Hands<'_> {
         if on.expect("a table that stands").problem.is_some() {
             hear(&self.heard, "a branch that cannot be played on".to_string());
         }
+        format!("{i} cut, {} left, {refused} refused", cut.entries.len())
     }
 
     /// A game given up or drawn, and its record read back: who won.
@@ -427,10 +429,10 @@ pub fn line(n: i32) -> String {
     let mut hands = Hands { kit: &kit, dice, heard: heard.clone() };
     let one = header(&format!("hands-{n}"), i64::from(n) * 101, &registered, n.rem_euclid(2), n % 5 == 0);
     let game = hands.played(&one, 160);
-    hands.replayed(&game);
+    let replay = hands.replayed(&game);
     hands.recorded(&game);
     let print = DuelCodec::print(&game.record("", None, None, 0));
     let said = hands.series(n, &registered);
     let faults = heard.borrow().join(";; ");
-    format!("{n}|{} {} {print}|{said}| {faults}", game.cursor, game.state.turn)
+    format!("{n}|{} {} {print}|{replay}|{said}| {faults}", game.cursor, game.state.turn)
 }

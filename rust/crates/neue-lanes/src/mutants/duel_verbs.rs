@@ -249,7 +249,7 @@ pub const MUTANTS: &[Mutant] = &[
         what: "an Extra Deck monster sent from the Extra Deck to a hand, and to the Extra Deck again",
     },
     Mutant {
-        lane: "duel-hands",
+        lane: "duel-verbs",
         file: VERBS,
         from: "matches!(named.index, 0 | 4),",
         to: "matches!(named.index, 0 | 1),",

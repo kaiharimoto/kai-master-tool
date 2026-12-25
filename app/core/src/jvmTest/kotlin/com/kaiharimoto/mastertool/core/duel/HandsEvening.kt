@@ -131,8 +131,8 @@ internal class HandsEvening private constructor(private val dice: Dice, private 
         }
     }
 
-    /** The replay opened, stepped both ways by each unit, a gesture cut from it, and a branch taken and played on. */
-    private fun replayed(game: DuelGame) {
+    /** The replay opened, stepped both ways by each unit, a gesture cut from it, and a branch taken and played on: what the cut left. */
+    private fun replayed(game: DuelGame): String {
         val r = DuelCodec.decode(DuelCodec.encode(game.record("Example")))!!
         val line = Replays.timeline(r)
         fun at(k: Int) = told(line.at(k).first)
@@ -168,6 +168,7 @@ internal class HandsEvening private constructor(private val dice: Dice, private 
         if (told(branch.state) != at(i)) heard("a branch from another table")
         val seat = branch.state.active
         if (branch.act(DuelAction.Lp(seat, delta = -100), seat).problem != null) heard("a branch that cannot be played on")
+        return "$i cut, ${cut.entries.size} left, $refused refused"
     }
 
     /** A game given up or drawn, and its record read back: who won, and who went first. */
@@ -235,11 +236,11 @@ internal class HandsEvening private constructor(private val dice: Dice, private 
             val heard = LinkedHashSet<String>()
             val hands = HandsEvening(dice) { heard += it }
             val game = hands.played(header("hands-$n", n * 101L, registered, n % 2, solo = n % 5 == 0), 160)
-            hands.replayed(game)
+            val replay = hands.replayed(game)
             hands.recorded(game)
             val print = DuelCodec.print(game.record())
             val said = hands.series(n, registered)
-            return "$n|${game.cursor} ${game.state.turn} $print|$said| ${heard.joinToString(";; ")}"
+            return "$n|${game.cursor} ${game.state.turn} $print|$replay|$said| ${heard.joinToString(";; ")}"
         }
     }
 }
