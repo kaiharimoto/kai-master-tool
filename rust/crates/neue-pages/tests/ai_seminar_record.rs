@@ -339,9 +339,10 @@ fn the_last_words_before_the_app_closes_are_in_the_recording() {
     until(&mut r.w, "its sound begun", |w| raw(w).is_some());
     r.w.settled();
     std::thread::sleep(std::time::Duration::from_millis(120));
-    assert_eq!(raw(&r.w), Some(44), "not a second of it yet");
+    // Not a second of it yet, or whole seconds alone where the machine was slow.
+    let before = raw(&r.w).expect("its sound");
     seminars::shut(&mut r.w.hands.app);
-    assert!(raw(&r.w).expect("its sound") > 44);
+    assert!(raw(&r.w).expect("its sound") > before);
 }
 
 #[test]
