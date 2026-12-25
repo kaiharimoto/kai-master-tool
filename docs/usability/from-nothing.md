@@ -6,7 +6,18 @@ one on a phone's window (360 × 800, the mouse as its one finger). Each was an a
 a deck builder. They are evidence of where words mislead, and no count of people; no real phone was used. Kotlin was not walked: where this says "both apps", its code was read. Both searched by names of famous cards
 they knew, which somebody newer than they are would not have.
 
-**Both got there without help.** Nothing was a wall, so nothing is mended here. What follows waits for after the rewrite.
+**Both got there without help.** Nothing was a wall. Three small faults are mended; the rest waits for after the rewrite.
+
+## The design
+
+**Somebody with nothing has no place to begin, and somebody with a deck is not told what it is for.** Two small things, in Neue UI's own means:
+
+1. **Over an empty deck, two words to press: "Start from a deck…" and "Import…".** The first lists a few recent decks by name, whole and legal in what is played
+   today, from the tournament lists the app already reads for Ai (`YgoProDeckDecks`). One press puts a copy on the builder, named "Copy of …", to change card by card. With no
+   connection it says so. They go with the first card, so for someone who knows the app nothing changes but an empty page.
+2. **At the fortieth card, "Legal in TCG" is followed once by "Test hand".** The same word stays in the builder's More… and in the deck's row on Decks.
+
+To be tried with the same goal and two new strangers. What to look for: the number of actions to a legal deck (57 and 50 now), and whether anybody goes to Shootout first.
 
 ## The steps
 
@@ -31,7 +42,7 @@ page that has it already; the others are new.
 
 | # | Where | What happened | How bad | The least that mends it |
 | --- | --- | --- | --- | --- |
-| 1 | The empty builder | 14,752 cards by the alphabet, "1 issue" before anything was done, and nothing that says where to begin. **The phone's stranger names this as where a beginner quits; the desk's puts it second** | Puzzles | "Needs 40 more" ([first deck](first-deck.md), built there), and a way to start from a deck: see below |
+| 1 | The empty builder | 14,752 cards by the alphabet, "1 issue" before anything was done, and nothing that says where to begin. **The phone's stranger names this as where a beginner quits; the desk's puts it second** | Puzzles | "Needs 40 more" ([first deck](first-deck.md), built there), and a way to start from a deck: the design above |
 | 2 | A finished deck, and no word for playing it | Nothing on the builder or in the deck's own More… says play or try. The phone's stranger went to Shootout, "which sounded like a match": 3 of 4 actions wasted. The desk's guessed that "01 Builder" opens a list | Slows | "Test hand" in the builder's More… and in the deck's row, on the deck in question |
 | 3 | The table, the first time | A line of commands, sixteen keys, boxes with no names. A Spell was activated and resolved and nothing happened: only then did they understand that every card is moved by hand. **The desk's stranger names this as where a beginner quits**: "it's broken" | Puzzles | On the first table: "You move the cards yourself. Neue keeps the zones and the count, not the effects" |
 | 4 | The table's Draw phase | The desk's clicked the Deck to draw, as at a table; it lies open instead. They no longer knew whether to draw on turn 1; the phone's passed over the phase. "Next turn" draws by itself, unsaid | Slows, 3 | Say it at the roll: "Going first: no draw" |
@@ -54,11 +65,8 @@ stranger met "about 30,000 tokens … see your provider's pricing" beside a card
 
 ## Faults, not designs
 
-- **Your own open Deck cannot be read** (both apps; Kotlin by its code). With the Deck lying open, the panel says "A face-down card" for the card pointed at, though its face is
-  drawn. The panel asks `DuelSight.sees`, by which nobody sees a Deck; `DuelSeats.shown` is the question that knows an open pile, and says so in its own words. Kotlin
-  `DuelRails.kt` 95, Rust `pages/duel/rails.rs` `card` and `words_of`.
-- **The coin and the die lie over the line that says how to attack**, at a desk ("…king wi…"). Rust; not looked at in Kotlin.
-- **"Opening hand in 1 cards"** on a deck of one card, in both.
+Three, in [the list](../rust/BUGS.md): your own open Deck could not be read (B920), the coin and the die lay over the line that says how to attack (B921), and "Opening hand in 1
+cards" (B922). B920 and B922 are mended in both apps, B921 in Rust.
 
 ## What held
 
@@ -67,14 +75,3 @@ stranger met "about 30,000 tokens … see your provider's pricing" beside a card
 - "Main Deck has 13 cards, minimum is 40", and the change to "Legal in TCG" at the fortieth, were understood by both.
 - The card for the Extra Deck went there by itself. Taking a card out offers Undo.
 - "Test hand" dealt the deck on the builder with no question asked.
-
-## The one design to come out of it
-
-**Somebody with nothing has no place to begin, and somebody with a deck is not told what it is for.** Two small things, in Neue UI's own means:
-
-1. **Over an empty deck, two words to press: "Start from a deck…" and "Import…".** The first lists a few recent decks by name, whole and legal in what is played
-   today, from the tournament lists the app already reads for Ai (`YgoProDeckDecks`). One press puts a copy on the builder, named "Copy of …", to change card by card. With no
-   connection it says so. They go with the first card, so for someone who knows the app nothing changes but an empty page.
-2. **At the fortieth card, "Legal in TCG" is followed once by "Test hand".** The same word stays in the builder's More… and in the deck's row on Decks.
-
-To be tried with the same goal and two new strangers. What to look for: the number of actions to a legal deck (57 and 50 now), and whether anybody goes to Shootout first.
