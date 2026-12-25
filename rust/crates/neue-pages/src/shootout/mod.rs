@@ -47,7 +47,7 @@ use neue_store::decks::StoredDeck;
 
 use crate::ai::review;
 use crate::library::{self, now};
-use crate::pages::duel::store::holds_nothing;
+use crate::pages::duel::store::is_file_of_nothing;
 use crate::shell::{App, Held, Note};
 use crate::tools::code::{Classes, Sorts};
 use crate::webs::{self, Webs};
@@ -535,7 +535,7 @@ fn kept(app: &App, path: &str) -> Result<Option<ShootoutLog>, String> {
         return Ok(None);
     }
     let text = root.read(path).ok().and_then(|bytes| String::from_utf8(bytes).ok());
-    if text.as_deref().is_some_and(holds_nothing) {
+    if text.as_deref().is_some_and(is_file_of_nothing) {
         return Ok(None);
     }
     let log = text.and_then(|text| shootout_log::decode(Some(&text)));

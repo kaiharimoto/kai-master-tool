@@ -644,6 +644,19 @@ fn a_file_of_hands_this_version_cannot_read_is_left_as_it_is_and_said() {
 }
 
 #[test]
+fn a_file_of_nothing_is_a_deck_with_no_hands_judged() {
+    for nothing in ["", " \n", "\0\0\0"] {
+        let window = Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder);
+        let path = file(&window, Some(1));
+        fs::create_dir_all(path.parent().expect("a folder")).expect("made");
+        fs::write(&path, nothing).expect("written");
+        let window = on(window, Some(1));
+        never(&window, "The hands kept for this deck are in a file this version cannot read. It is left as it is.");
+        assert_eq!(s(&window).judged(), 0);
+    }
+}
+
+#[test]
 fn an_answer_that_cannot_be_written_is_said() {
     let mut window = desk(Some(1));
     press(&mut window, "shootout:begin");

@@ -18,11 +18,6 @@ const FOLDER: &str = "duel";
 /// Where a file that does not read is moved to (`UnreadDocuments`).
 const ASIDE: &str = "backups/unread";
 
-/// `holdsNothing`: an empty file, or one of zero bytes, as a power cut leaves. It is as none.
-pub(crate) fn holds_nothing(text: &str) -> bool {
-    text.chars().all(|c| c == '\0' || kotlin::is_whitespace_char(c))
-}
-
 /// What a file held.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kept<T> {
@@ -72,6 +67,13 @@ impl Default for Store {
     }
 }
 
+/// `isFileOfNothing(text)`: what a power cut leaves of a file, nothing at all, blanks, or the zeros a disk gives for what was
+/// never written. There is nothing in it to lose, so it is as good as no file, where one that does not read is never written
+/// over.
+pub(crate) fn is_file_of_nothing(text: &str) -> bool {
+    text.split('\0').all(neue_core::kotlin::is_blank)
+}
+
 impl Store {
     /// The files in the app's folder.
     pub fn new(root: Option<DataRoot>) -> Self {
@@ -96,7 +98,7 @@ impl Store {
             return Kept::None;
         }
         let read = root.read(&file).ok().and_then(|bytes| String::from_utf8(bytes).ok());
-        if read.as_deref().is_some_and(holds_nothing) {
+        if read.as_deref().is_some_and(is_file_of_nothing) {
             return Kept::None;
         }
         read.and_then(|text| parse(&text)).map_or(Kept::Unread, Kept::Read)
@@ -131,7 +133,7 @@ impl Store {
                 return Ok(None);
             }
             match root.read(&file).ok().map(String::from_utf8) {
-                Some(Ok(text)) if holds_nothing(&text) => return Ok(None),
+                Some(Ok(text)) if is_file_of_nothing(&text) => return Ok(None),
                 Some(Ok(text)) if let Some(held) = parse(&text) => return Ok(Some(held)),
                 Some(_) => {
                     return Err(format!(

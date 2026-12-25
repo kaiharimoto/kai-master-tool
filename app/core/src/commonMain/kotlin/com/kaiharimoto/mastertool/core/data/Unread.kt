@@ -13,6 +13,3 @@ fun interface Unread {
         val NOWHERE = Unread { _, _ -> true }
     }
 }
-
-/** Whether a file that says this holds nothing: an empty one, or one of zero bytes, as a power cut leaves. It is as none. */
-fun holdsNothing(text: String): Boolean = text.all { it == '\u0000' || it.isWhitespace() }

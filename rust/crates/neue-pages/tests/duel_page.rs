@@ -239,23 +239,6 @@ fn a_duel_it_cannot_read_is_set_aside_whole_and_the_next_is_kept() {
 }
 
 #[test]
-fn an_empty_file_is_no_duel() {
-    let mut t = Table::desk();
-    let path = file(&t, "current.json");
-    for nothing in ["", "\0\0\0", "\n"] {
-        std::fs::write(&path, nothing).expect("written");
-        t.opened_again();
-        assert!(t.duel().game.is_none() && !t.note().contains("left in play"), "{}", t.note());
-        let dealt = header(&t.window);
-        t.duels(|d, app| d.start(app, &dealt));
-        t.key("d");
-        t.opened_again();
-        assert_eq!(t.hand(0).len(), 6);
-    }
-    assert!(!path.parent().and_then(std::path::Path::parent).expect("the folder").join("backups/unread").exists());
-}
-
-#[test]
 fn a_duel_that_cannot_be_set_aside_is_left_alone_and_said() {
     let mut t = Table::desk();
     let path = file(&t, "current.json");
@@ -274,6 +257,24 @@ fn a_duel_that_cannot_be_set_aside_is_left_alone_and_said() {
     t.key("d");
     assert_eq!(t.hand(0).len(), 6);
     assert_eq!(std::fs::read_to_string(&path).expect("there"), odd);
+}
+
+/// What a power cut can leave: there is nothing in it to lose, and it keeps no duel from being kept.
+#[test]
+fn a_duel_s_file_of_nothing_is_none() {
+    for nothing in ["", " \n", "\0\0\0"] {
+        let mut t = Table::desk();
+        let path = file(&t, "current.json");
+        std::fs::write(&path, nothing).expect("written");
+        t.opened_again();
+        assert!(t.duel().game.is_none());
+        assert!(!t.note().contains("cannot be read"), "{}", t.note());
+        let dealt = header(&t.window);
+        t.duels(|d, app| d.start(app, &dealt));
+        t.key("d");
+        t.still();
+        assert!(std::fs::read_to_string(&path).expect("there").contains("entries"), "{nothing:?}");
+    }
 }
 
 #[test]

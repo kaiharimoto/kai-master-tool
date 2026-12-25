@@ -1,6 +1,6 @@
 package com.kaiharimoto.neue.duel
 
-import com.kaiharimoto.mastertool.core.data.holdsNothing
+import com.kaiharimoto.mastertool.core.files.isFileOfNothing
 import kotlinx.coroutines.delay
 
 /**
@@ -38,11 +38,11 @@ interface DuelStore {
 suspend fun <T : Any> DuelStore.change(path: String, decode: (String) -> T?, none: T, encode: (T) -> String, change: (T) -> T): T? {
     val text = read(path)
     if (text == null && exists(path)) return null
-    val held = if (text == null) none else decode(text) ?: return null
+    val held = if (text == null || isFileOfNothing(text)) none else decode(text) ?: return null
     return change(held).also { write(path, encode(it)) }
 }
 
-/** What a file of the duel's holds: [OnDisk.Is] what it was read as, [OnDisk.None] where there is none, else why it does not read. */
+/** What a file of the duel's holds: [OnDisk.Is] what it was read as, [OnDisk.None] where there is none, or one of nothing, else why it does not read. */
 sealed interface OnDisk<out T> {
     data class Is<T>(val it: T) : OnDisk<T>
     data object None : OnDisk<Nothing>
@@ -59,7 +59,8 @@ suspend fun <T : Any> DuelStore.held(path: String, decode: (String) -> T?): OnDi
     // not ambient: three tries of a file another program holds, and it is over; it draws nothing
     repeat(HELD_TRIES) { again ->
         val text = read(path)
-        if (text != null) return if (holdsNothing(text)) OnDisk.None else decode(text)?.let { OnDisk.Is(it) } ?: OnDisk.Unread
+        if (text != null && isFileOfNothing(text)) return OnDisk.None
+        if (text != null) return decode(text)?.let { OnDisk.Is(it) } ?: OnDisk.Unread
         if (!exists(path)) return OnDisk.None
         if (again < HELD_TRIES - 1) delay(HELD_MS)
     }
