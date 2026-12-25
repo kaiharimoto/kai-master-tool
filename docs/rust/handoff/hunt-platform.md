@@ -88,7 +88,10 @@
 - **Runs read on 25 December**: the window walk 51785875330 and the update walk 51769543988 are whole on every system. What was red on
   an Intel Mac in 51769543936 was the tests' own. **Still to be read**: the 300-minute soak on Windows, 51769619448.
 - **One heavy check at a time**: Kotlin's `:neue` suite falls in its waits of 10 to 30 seconds when a Rust build runs beside it (6 of 1,196 did).
-- **The next free number** is B574; B570 was given back.
+- **An account in other letters**: `windows-letters.yml` makes a Windows account called Zoë Müller and one called 日本 太郎, signs in to each
+  (`as-somebody.ps1`), and has it use both apps by their real installers (`letters-walk.ps1`). **Yet to be run.** Until B730 is joined its part
+  *app* is likely red on the Kotlin app's own scripts, which is that bug seen.
+- **The next free number** is B575; B570 was given back.
 - **After a killed run of Kotlin's `:neue` tests** delete `app/neue/build/test-home`: what it left makes `ToolsFixtureTest` fail.
 - **B107, B108, B116 and B509** are mended in both apps, in commits of their own, for the Kotlin release after the coming one. B108 took the error out
   of every signature that carried it, since reading a version cannot fail now. Kotlin's `:core` and `:neue` suites pass with them.
