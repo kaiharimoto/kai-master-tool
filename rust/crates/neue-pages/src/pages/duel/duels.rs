@@ -1174,6 +1174,7 @@ impl Duels {
         went |= self.pass_by_itself(app);
         went |= self.play_on(app);
         went |= self.hear_the_voice(app);
+        self.read_their_moves(app);
         went |= self.hear_the_search(app) | self.roll_for_the_search(app);
         went | self.replay_tick(now) | self.hear_the_solver() | self.hear_the_review() | self.hear_the_library()
     }
@@ -1186,6 +1187,7 @@ impl Duels {
             self.replay_due(),
             self.step_due(),
             self.voice_due(),
+            self.aloud_due(app),
         ];
         next.into_iter()
             .flatten()
