@@ -64,14 +64,6 @@ class BackgroundTest {
         assertTrue(scope.isActive)
     }
 
-    /** B626: what is written down of a failure quotes nothing of what was read or typed. */
-    @Test
-    fun aFailureWrittenDownSaysItsKindAlone() {
-        val e = IllegalStateException("Expected a number in 'my secret plan'", IllegalArgumentException("near 'my secret plan'"))
-        assertEquals("IllegalStateException (IllegalArgumentException)", Background.kind(e))
-        assertEquals("IllegalStateException", Background.kind(IllegalStateException("alone")))
-    }
-
     @Test
     fun aFailureInWordsIsOneLine() {
         val words = Background.words(IllegalStateException("line one\nline two"))

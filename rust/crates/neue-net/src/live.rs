@@ -496,12 +496,22 @@ fn said(why: &ureq::Error, url: &str) -> Fault {
             fault("SocketTimeoutException", &format!("{host} timed out"))
         }
         E::Io(io) if io.kind() == io::ErrorKind::ConnectionRefused => fault("ConnectException", "Connection refused"),
-        E::Io(io) => fault("IOException", &io.to_string()),
+        E::Io(io) => fault("IOException", system_words(&io.to_string())),
         E::Tls(_) | E::Rustls(_) => fault("SSLHandshakeException", &format!("{host} could not be trusted: {why}")),
         E::Other(other) if other.is::<Elsewhere>() => fault("IllegalStateException", &other.to_string()),
         E::BadUri(_) | E::Http(_) => fault("IllegalArgumentException", "the address or a header does not read"),
         _ => fault("IOException", "the connection ended before the answer did"),
     }
+}
+
+/// What went wrong with a request to `url`, in the words the same request of Kotlin's says it with.
+pub(crate) fn words(why: &ureq::Error, url: &str) -> String {
+    said(why, url).message.unwrap_or_default()
+}
+
+/// A system's words without the number Rust puts after them, as Java has them.
+fn system_words(error: &str) -> &str {
+    error.rsplit_once(" (os error ").filter(|(_, n)| n.ends_with(')')).map_or(error, |(words, _)| words)
 }
 
 /// The one agent of a request: its connections are its own, so that ending it ends them.

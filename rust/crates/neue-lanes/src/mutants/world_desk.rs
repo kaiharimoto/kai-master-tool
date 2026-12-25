@@ -112,9 +112,23 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "world-geometry",
         file: GRID,
-        from: "own.iter().rev().filter(whole).find",
-        to: "own.iter().rev().find",
+        from: "own.iter().rev().filter(whole).filter",
+        to: "own.iter().rev().filter",
         what: "an icon left out of sight",
+    },
+    Mutant {
+        lane: "world-geometry",
+        file: GRID,
+        from: "s.app != c.app && at(s) != at(c)",
+        to: "s.app != c.app",
+        what: "two icons in one cell",
+    },
+    Mutant {
+        lane: "world-geometry",
+        file: GRID,
+        from: "own.iter().rev().filter(whole)",
+        to: "own.iter().filter(whole)",
+        what: "the first put in a cell before the last",
     },
     Mutant {
         lane: "world-geometry",
@@ -203,8 +217,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "world-desk",
         file: REDUCER,
-        from: "let (col, row) = mine.map_or((there.col, there.row.wrapping_add(1)), |m| (m.col, m.row));",
-        to: "let (col, row) = (there.col, there.row.wrapping_add(1));",
+        from: "col: mine.col, row: mine.row }",
+        to: "col: there.col, row: there.row + 1 }",
         what: "two icons that do not change places",
     },
     Mutant {
@@ -394,9 +408,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "world-address",
         file: ADDRESS,
-        from: "char::from_u32(u32::from(c)).unwrap_or('?')",
-        to: "char::from_u32(u32::from(c)).unwrap_or('\\u{fffd}')",
-        what: "half a pair the other mark",
+        from: "            i += one.len_utf16() - 1;\n",
+        to: "",
+        what: "a character of two halves followed by its second",
     },
     Mutant {
         lane: "world-address",

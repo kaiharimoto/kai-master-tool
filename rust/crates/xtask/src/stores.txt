@@ -21,6 +21,7 @@ ai/MEMORY.md, USER.md, SOUL.md | What Ai remembers, and who it is | opened | neu
   core/ai/memory/Persona.kt : SOUL.md
   core/ai/library/LibraryCatalog.kt : SOUL.md
   core/sync/Sync.kt : ai/SOUL.md
+  neue/sync/SyncCenter.kt : ai/SOUL.md
   neue/NeuePalette.kt : USER.md
   neue/ai/AiDirectory.kt : USER.md
   neue/ai/QuickSettings.kt : USER.md
@@ -155,7 +156,7 @@ browser/ | The course study's browser, with its logins | none
   neue/ai/course/CourseStudies.kt : @PROFILE
   neue/browser/WebSurfaces.jvm.kt : browser.log
 
-duel/current.json | The duel in play | opened | neue-pages/src/pages/duel/duels.rs :: store.read(CURRENT
+duel/current.json | The duel in play | opened | neue-pages/src/pages/duel/duels.rs :: read_or_aside(CURRENT
   neue/duel/Duels.kt : current.json
   neue/NeueHolders.kt : @"duel"
   neue/world/WorldSnapshot.kt : @"duel"
@@ -263,10 +264,14 @@ lab/ | Trials of Ai's own workings | opened | neue-pages/src/lab/files.rs :: Lab
 backups/*.nmtbackup | Backups, the version last seen, and the one a backup is owed from | opened | neue-pages/src/backups.rs :: last-version.txt
   neue/backup/BackupCenter.kt : @"backups" last-version.txt owed.txt
 backups/unread/ | Stored documents that did not read, kept whole | opened | neue-pages/src/library.rs :: backups/unread
-  neue/platform/UnreadDocuments.kt : *-*.json @"backups/unread" told.txt
-sync/state.json, seen.json, place.txt, copies.txt | What this device last sent and took | opened | neue-pages/src/sync/memory.rs :: state.json
+  neue/platform/UnreadDocuments.kt : *-*.json duel-*.txt @"backups/unread" told.txt
+sync/state.json, seen.json, place.txt, copies.txt, folders.json | What this device last sent and took | opened | neue-pages/src/sync/memory.rs :: state.json
   neue/sync/SyncCenter.kt : *.json @"sync" seen.json
-  neue/sync/SyncMemory.kt : aside.txt copies.txt library.txt place.txt state.json
+  neue/sync/SyncMemory.kt : aside.txt copies.txt library.txt lists.txt place.txt state.json taken.jsonl
+  neue/sync/SyncStores.kt : **/x.json @folder @root folders.json
+sync/kept/ | The older of two versions of a file that two devices changed | opened | neue-pages/src/sync/items.rs :: sync/kept
+  neue/ai/AiFiles.kt : @"${KeptAside.FOLDER}/ai"
+  neue/sync/KeptAside.kt : @FOLDER
 site/site.json | Where the guide is published | opened | neue-pages/src/site.rs :: site_publish::STATE
   core/site/SitePublish.kt : site/site.json
   neue/site/SitePublisher.kt : @SitePublish.STATE

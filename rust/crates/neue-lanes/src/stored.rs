@@ -85,6 +85,11 @@ fn leaves(element: &Element, prefix: &str, out: &mut BTreeMap<String, String>) {
     }
 }
 
+fn names(input: &Value, of: &str) -> Vec<String> {
+    let all = input[of].as_array().expect("names").iter();
+    all.map(|n| n.as_str().expect("a name").to_string()).collect()
+}
+
 fn leaves_of(text: &str) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
     leaves(&json::parse_strict(text).expect("a written document is JSON"), "", &mut out);
@@ -130,13 +135,9 @@ pub fn backup_paths(input: &Value) -> Value {
             json!({ "written": written })
         }
         "fileName" => json!({ "name": backup::file_name(text(input, "stamp"), text(input, "reason")) }),
+        "freeName" => json!({ "name": backup::free_name(text(input, "name"), &names(input, "taken")) }),
         "toDelete" => {
-            let names: Vec<String> = input["names"]
-                .as_array()
-                .expect("names")
-                .iter()
-                .map(|n| n.as_str().expect("a name").to_string())
-                .collect();
+            let names = names(input, "names");
             let keep = usize::try_from(input["keep"].as_u64().expect("keep")).expect("small");
             json!({ "delete": backup::to_delete(&names, keep) })
         }

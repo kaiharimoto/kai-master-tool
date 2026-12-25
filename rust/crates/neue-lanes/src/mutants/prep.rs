@@ -764,6 +764,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "prep-odds",
         file: ODDS,
+        from: "if n == 1 { \"1 game\"",
+        to: "if n == 0 { \"1 game\"",
+        what: "one game said as many",
+    },
+    Mutant {
+        lane: "prep-odds",
+        file: ODDS,
         from: "pct(1.0 - call.second_better)",
         to: "pct(call.second_better)",
         what: "going first as sure as going second",
@@ -778,16 +785,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "prep-odds",
         file: PRACTICE,
-        from: "double(c.n + PRIOR + extra + 1)",
-        to: "double(c.n + PRIOR + extra)",
+        from: "/ (n + 1.0) + moves",
+        to: "/ n + moves",
         what: "a Beta's variance over one too few",
     },
     Mutant {
         lane: "prep-odds",
         file: PRACTICE,
-        from: "if r.games == 0 && other.games == 0 { pooled.games }",
-        to: "if r.games == 0 { pooled.games }",
-        what: "a kind with no games counting its turn's",
+        from: "leaning(sided, g1.mean(0.5), g1_alone) } else { g1_alone }",
+        to: "leaning(sided, g1.mean(0.5), g1_alone) } else { sided_alone }",
+        what: "sided games nobody played read as knowing nothing, when they are drawn from Game 1",
     },
     Mutant {
         lane: "prep-odds",

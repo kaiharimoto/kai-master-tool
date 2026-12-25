@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.sync
 
+import kotlinx.serialization.json.JsonObject
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions
 import com.kaiharimoto.mastertool.core.ai.feedback.Feedback
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.Archived
@@ -134,18 +135,49 @@ object SyncMerges {
         return ShootoutCodec.encode(m.joined(base?.let { ShootoutCodec.decode(it.decodeToString()) }, t)).encodeToByteArray()
     }
 
-    /**
-     * Ai's predictions (Phase I, I.6): every one either side said, once each by its id — a copy one side settled over the
-     * other's still open — in the order they were said. Never lost to the newer file, as two devices both add.
-     */
-    /** The person's feedback (AUTONOMY §3): every tap either side was given, once each by id, oldest first. */
     /** A guide's Editor Suggestions three ways, by suggestion; null when a side will not read ([BookSuggestions.merge]). */
     fun suggestions(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray? =
         BookSuggestions.merge(base?.decodeToString(), mine.decodeToString(), theirs.decodeToString())?.encodeToByteArray()
 
-    fun feedback(mine: ByteArray, theirs: ByteArray): ByteArray =
-        Feedback.write(Feedback.merge(Feedback.read(mine.decodeToString()), Feedback.read(theirs.decodeToString()))).encodeToByteArray()
+    /** The person's feedback (AUTONOMY §3): every tap either side was given, once each by id, oldest first. */
+    fun feedback(mine: ByteArray, theirs: ByteArray): ByteArray {
+        val (m, t) = mine.decodeToString() to theirs.decodeToString()
+        // What this app does not read of it stays as it is, after what it does.
+        val passed = (Feedback.passedBy(m) + Feedback.passedBy(t)).distinct().sorted().joinToString("") { it + "\n" }
+        return (Feedback.write(Feedback.merge(Feedback.read(m), Feedback.read(t))) + passed).encodeToByteArray()
+    }
 
+    /**
+     * Whether [bytes] read as what [rule] merges. One that does not, on either side, is never merged, written over or sent: it
+     * waits as it is, and everything else syncs (B145, B146). Nor does a document of the app's own that is not merged and is not
+     * whole, a presentation cut off in the middle: the newer would stand over the good one. What a person or a script wrote under
+     * that ending (a world's files, a skill's) is theirs, and a guide's original is kept because it does not read.
+     */
+    fun reads(path: String, rule: ConflictRule, bytes: ByteArray): Boolean {
+        val own = path.endsWith(".json") && !path.startsWith("world/") && !path.startsWith("ai/skills/") && !path.startsWith("${Sync.GUIDE_RECOVERY}/")
+        if (rule == ConflictRule.KEEP_BOTH || rule == ConflictRule.NEWER && !own) return true
+        val text = runCatching { bytes.decodeToString(throwOnInvalidSequence = true) }.getOrNull() ?: return false
+        return when (rule) {
+            ConflictRule.REPORTS -> ReportLog.readOrNull(text) != null
+            ConflictRule.PREDICTIONS -> Predictions.readOrNull(text) != null
+            ConflictRule.PLAYBOOK -> PlaybookCodec.read(text, "") != null
+            ConflictRule.LEDGER -> ledger(null, bytes, bytes) != null
+            ConflictRule.SCHEDULES -> schedules(null, bytes, bytes) != null
+            ConflictRule.BRAIN_MARKS -> brainMarks(null, bytes, bytes) != null
+            ConflictRule.BRAIN_ARCHIVE -> brainArchive(null, bytes, bytes) != null
+            ConflictRule.SUGGESTIONS -> suggestions(null, bytes, bytes) != null
+            ConflictRule.GUIDE_BOOK, ConflictRule.GUIDE_NOTES -> GuideMerge.read(rule, bytes) != null
+            ConflictRule.MERGE -> runCatching { Sync.json.parseToJsonElement(text) as? JsonObject }.getOrNull() != null
+            ConflictRule.SHOOTOUT -> ShootoutCodec.decode(text) != null
+            ConflictRule.NEWER -> runCatching { Sync.json.parseToJsonElement(text) }.isSuccess
+            else -> true
+        }
+    }
+
+    /**
+     * Ai's predictions (Phase I, I.6): every one either side said, once each by its id — a copy one side settled over the
+     * other's still open — in the order they were said. Never lost to the newer file, as two devices both add.
+     */
     fun predictions(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray {
         val b = base?.let { Predictions.read(it.decodeToString()) }.orEmpty().associateBy { it.id }
         val m = Predictions.read(mine.decodeToString())
@@ -200,8 +232,7 @@ object SyncMerges {
             out += if (other == null || other == e) e else {
                 val was = baseById[e.id]
                 val stands = takesTheirs(was, e, other)?.let { if (it) other else e }
-                // No time moved is no edit: an older app that writes the file drops every field it does not know from every
-                // entry, and one of 1.2.5–1.2.7 swept checks away. Then the fuller copy is [pick]'s.
+                // No time moved is no edit: which copy stands is [pick]'s.
                 val swept = stands != null && was != null && stands.updatedAt == was.updatedAt
                 if (stands == null || swept) pick(e, other, was) else stands
             }
@@ -274,10 +305,11 @@ object SyncMerges {
     private val scheduleJson = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     private fun pick(a: Play, b: Play, was: Play?): Play {
-        // Only one of them changed its words since: that is the change, whatever the stamps say (an undo puts the old one back).
-        // One whose time did not move was swept by an older app, and is no change.
-        val worded = if (was != null && PlaybookIds.same(a, was) != PlaybookIds.same(b, was)) (if (PlaybookIds.same(a, was)) b else a) else null
-        val one = worded?.takeIf { it.updatedAt != was?.updatedAt } ?: newer(a, b)
+        // Only one of them changed its words since: that is the change, whatever the stamps say (an undo puts the old one back). But no
+        // time moved is no edit: an older app that writes the file drops every field it does not know from every entry, and one of
+        // 1.2.5–1.2.7 swept checks away. Then the fuller copy stands.
+        val changed = if (was == null || PlaybookIds.same(a, was) == PlaybookIds.same(b, was)) null else if (PlaybookIds.same(a, was)) b else a
+        val one = changed?.takeIf { it.updatedAt != was?.updatedAt } ?: newer(a, b)
         if (was == null && !PlaybookIds.same(a, b)) return one
         // Both sides' sources, but for one a side took away: a source added here outlives new words there.
         fun ref(s: Source) = s.ref.trim().lowercase()

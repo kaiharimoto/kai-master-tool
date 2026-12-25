@@ -248,7 +248,8 @@ internal class LineFollow(
         for (s in line) {
             val tape = Tape(cur, s.answers)
             val p = FxEngine.play(cur, s.seat, s.move, tape) as? FxPlay.Done ?: return null
-            if (tape.leaned) return null
+            // Only the very same play tells: one that refused an answer, or asked more or less than was answered, is another.
+            if (tape.leaned || tape.violated || tape.taken.size != s.answers.size) return null
             p.actions.mapNotNullTo(out) { a -> (a as? DuelAction.Move)?.uid?.takeIf { it in fodder } }
             cur = FxTable(p.state, p.fx, cur.book, cur.facts, cur.seed)
         }

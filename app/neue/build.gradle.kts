@@ -343,6 +343,9 @@ if (classArchive && windowsBuild) {
 // The app's tests keep their data in a folder of their own (Phase I, I.4): the desk's data folder is the person's real one
 // (`Platform.dataDir`), and a test that backs up and restores, or writes Ai's notes, must never touch a real backup or note.
 tasks.withType<Test>().configureEach {
+    // As `:core`'s. Gradle gives 512 MB where nothing is said: twelve hundred tests in one program came to the end of it
+    // (2026-12-25), and before that what a slow test was given ran out while the memory was swept.
+    maxHeapSize = "2048m"
     val home = layout.buildDirectory.dir("test-home").get().asFile
     // Each run begins with an empty home, as CI's does (IMPROVEMENTS #77): a folder kept from earlier local runs carried
     // their traces and the operator channel's counts, and the channel's governor read a day of scripted runs as a spike.

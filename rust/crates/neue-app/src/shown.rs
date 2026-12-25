@@ -25,22 +25,34 @@ impl Shown {
 
     /// One frame of `size` pixels, painted by `paint`.
     pub fn present(&mut self, size: (u32, u32), paint: impl FnOnce(&Canvas)) {
+        self.presents(size, false, paint);
+    }
+
+    /// The same by one that paints every pixel of it: what was there is not wiped away first, which for a large window costs as
+    /// much as painting some pages does.
+    pub fn present_whole(&mut self, size: (u32, u32), paint: impl FnOnce(&Canvas)) {
+        self.presents(size, true, paint);
+    }
+
+    fn presents(&mut self, size: (u32, u32), whole: bool, paint: impl FnOnce(&Canvas)) {
         let (width, height) = size;
         let (Some(w), Some(h)) = (NonZeroU32::new(width), NonZeroU32::new(height)) else { return };
         if self.surface.resize(w, h).is_err() {
             return;
         }
         let Ok(mut buffer) = self.surface.buffer_mut() else { return };
+        if !whole {
+            buffer.fill(0);
+        }
         if painted(&mut buffer, size, paint) {
             let _ = buffer.present();
         }
     }
 }
 
-/// A frame of `size` pixels painted where the window takes it from, over nothing of what was there. Painted anywhere else first,
+/// A frame of `size` pixels painted where the window takes it from, over what is there. Painted anywhere else first,
 /// it is as much memory again, asked for and copied out of for every frame.
 fn painted(pixels: &mut [u32], (width, height): (u32, u32), paint: impl FnOnce(&Canvas)) -> bool {
-    pixels.fill(0);
     let info = ImageInfo::new((width as i32, height as i32), ColorType::BGRA8888, AlphaType::Premul, None);
     let Some(mut surface) = surfaces::wrap_pixels(&info, bytemuck::cast_slice_mut(pixels), None, None) else {
         return false;
@@ -60,8 +72,8 @@ mod tests {
     use skia_safe::{Color, Paint, Rect};
 
     #[test]
-    fn a_frame_is_painted_whole_and_shows_nothing_of_the_one_before() {
-        let mut pixels = vec![0xffab_cdef; 12];
+    fn a_frame_is_painted_in_the_windows_own_order_and_its_highest_bits_are_clear() {
+        let mut pixels = vec![0; 12];
         let done = painted(&mut pixels, (4, 3), |canvas| {
             canvas.draw_rect(Rect::from_xywh(0.0, 0.0, 2.0, 1.0), Paint::default().set_color(Color::from_rgb(1, 2, 3)));
             canvas.draw_rect(

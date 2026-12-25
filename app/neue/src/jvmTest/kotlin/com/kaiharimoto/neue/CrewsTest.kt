@@ -579,8 +579,12 @@ class CrewsTest {
         val crews = File(h.ai.files.root, CrewLog.FOLDER)
         withTimeout(5_000) { while (crews.walkTopDown().none { it.name.startsWith("log-") }) delay(20) }
 
+        // What sync put aside of Ai's own files goes with them.
+        val aside = File(h.ai.files.root.absoluteFile.parentFile, "sync/kept/ai/SOUL (from Desk) 1a2b3c4d.md").apply { parentFile.mkdirs(); writeText("the other version") }
+
         h.ai.forgetEverything()
 
+        assertTrue(!aside.exists(), "the other version of its voice")
         assertEquals(listOf("f-theirs"), Schedules.read(h.ai.files.read(Schedules.PATH)).map { it.id }, "the other desk's kept")
         delay(300)
         assertTrue(!crews.exists() || crews.walkTopDown().none { it.isFile }, "no crew log or transcript left: ${crews.walkTopDown().toList()}")

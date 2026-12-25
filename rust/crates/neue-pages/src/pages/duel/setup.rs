@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use neue_core::duel::log::{DuelHeader, SeatSetup};
+use neue_core::duel::text::words::seat_name;
 use neue_core::kotlin;
 use neue_core::model::deck::Deck;
 use neue_kit::kit::{ActionStyle, Kit};
@@ -16,11 +17,12 @@ use neue_kit::tokens::tokens;
 use super::duels::Duels;
 use super::net::Role;
 use super::online;
+use super::search_seat::SEARCH;
 use crate::desk::Input;
 use crate::library::now;
 use crate::lounge;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row};
+use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Note, Row};
 use neue_store::decks;
 
 /// What no one across the table is kept as.
@@ -49,7 +51,7 @@ pub(super) struct DeckChoice {
 /// The builder's own first, then the library's others.
 pub(super) fn choices(app: &App) -> Vec<DeckChoice> {
     let b = &app.builder;
-    let first = DeckChoice { id: b.deck_id.clone(), name: format!("{} (the builder)", b.name), deck: b.deck.clone() };
+    let first = DeckChoice { id: b.deck_id.clone(), name: b.name.clone() + BUILDERS, deck: b.deck.clone() };
     let saved = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
     let rest = saved.into_iter().filter(|d| Some(&d.entry.id) != b.deck_id.as_ref()).map(|d| DeckChoice {
         id: Some(d.entry.id),
@@ -59,6 +61,9 @@ pub(super) fn choices(app: &App) -> Vec<DeckChoice> {
     std::iter::once(first).chain(rest).collect()
 }
 
+/// Said after the builder's deck where one is chosen.
+pub(super) const BUILDERS: &str = " (the builder)";
+
 /// `seatNames`: the names last typed, never the old "You" and "Opponent", which read as "You's turn".
 pub(crate) fn seat_names(app: &App) -> [String; 2] {
     let typed = app.settings().duel.names.clone();
@@ -66,6 +71,7 @@ pub(crate) fn seat_names(app: &App) -> [String; 2] {
     [0, 1].map(|i| typed.get(i).filter(|n| !legacy(n)).cloned().unwrap_or_else(|| format!("Player {}", i + 1)))
 }
 
+/// A seat with its deck under the deck's own name, as the duel is logged (B180).
 pub(crate) fn seat(name: &str, deck: &Deck, id: Option<String>, called: &str) -> SeatSetup {
     let codes = |cards: &[neue_core::model::card::CardId]| cards.iter().map(|c| c.0).collect();
     SeatSetup {
@@ -73,7 +79,7 @@ pub(crate) fn seat(name: &str, deck: &Deck, id: Option<String>, called: &str) ->
         main: codes(&deck.main),
         extra: codes(&deck.extra),
         deck_id: id,
-        deck_name: called.to_string(),
+        deck_name: called.strip_suffix(BUILDERS).unwrap_or(called).to_string(),
     }
 }
 
@@ -102,6 +108,20 @@ pub(super) fn test_hand(app: &mut App, duels: &mut Duels) {
     let mine = seat(&me, &b.deck, b.deck_id.clone(), &b.name);
     let across = SeatSetup { name: them, ..SeatSetup::default() };
     duels.start(app, &header(vec![mine, across], true, false));
+}
+
+/// `saySeated`: a duel for two dealt while Ai still takes its seat's turns, as it was once set to, is said to be one, with a
+/// way to sit at both seats. That it plays is kept from duel to duel, so nothing else here says it (B181).
+fn say_seated(app: &mut App) {
+    let search = app.settings().duel.ai_player == SEARCH;
+    let said = app.held::<Duels>().and_then(|duels| {
+        let (seat, game) = (duels.ais_turns(app)?, duels.game.as_ref()?);
+        Some(seat_name(&game.state, seat))
+    });
+    let Some(whose) = said else { return };
+    let who = if search { "Search" } else { app.assistant() };
+    let note = Note::new(format!("{who} plays {whose} in this duel.")).lasting(12_000);
+    app.notes.say(note.with("Play both seats", |app| app.update_settings(|s| s.duel.ai_plays = false)));
 }
 
 /// Something done to the table from the dialog, and what it has to say said over it.
@@ -242,6 +262,7 @@ impl Setup {
         );
         let near = seat(&me, &mine.deck, mine.id.clone(), &mine.name);
         app.with(|duels: &mut Duels, app| duels.start(app, &header(vec![near, across], solo, opening_roll)));
+        say_seated(app);
         After::Closes
     }
 

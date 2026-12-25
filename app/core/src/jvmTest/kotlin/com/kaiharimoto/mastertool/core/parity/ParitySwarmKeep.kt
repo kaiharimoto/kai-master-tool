@@ -436,8 +436,9 @@ internal object ParitySwarmKeep {
         """{"title":"Made up"}""", """{"title":"Made up","chapters":[{"id":"one","title":"One","sections":[{"title":"S","blocks":[{"type":"text","text":"Words"}]}]},{"id":"swarm-of-foxes","title":"Swarm of foxes"}],"writingStyle":"private"}""",
         """{"title":"Made up","chapters":[{"id":"swarm-regional","title":"Old"},{"id":"one","title":"One"},{"id":"swarm-progress","title":"Old"}]}""", """{"title":"Made up","laterField":1}""", """{"title":"Made up","chapters":[{"id":"one","title":"One","laterField":1}]}""",
         """{"title":"Made up","chapters":[{"id":"swarm-regional","title":"Old"},{"id":"one","title":"One"}]}""",
-        // What a newer build keeps inside a block is not seen, and goes when the book is written.
+        // What a newer build keeps inside a block, and a block of a kind it alone knows.
         """{"title":"Made up","chapters":[{"id":"one","title":"One","sections":[{"title":"S","blocks":[{"type":"text","text":"Words","laterField":"kept by nobody"},{"type":"later-kind","x":1.50}]}]}]}""",
+        """{"title":"Made up","chapters":[{"id":"one","title":"One","sections":[{"title":"S","blocks":[{"type":"text","text":"Words"},{"type":"later-kind","x":1.50}]}]}]}""",
         """{"title":7}""", """{"chapters":[]}""", "{torn", "[]", "", " \n",
     )
 

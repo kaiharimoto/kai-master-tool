@@ -217,6 +217,7 @@ fun describe(r: SyncReport): String {
         if (r.merged > 0) add("${r.merged} merged")
         if (r.copies > 0) add("${r.copies} kept as copies")
         if (r.recoveries.isNotEmpty()) add("guide originals kept in ai/guide-recovery")
+        if (r.unread.isNotEmpty()) add("${r.unread.size} waiting, as they cannot be read (${r.unread[0]})")
     }
     val with = if (r.devices.isEmpty()) " No other device has synced here yet." else " With ${r.devices.joinToString(", ")}."
     return "Synced " + clock(r.at) + (if (parts.isEmpty()) ", nothing changed." else ": " + parts.joinToString(", ") + ".") + with

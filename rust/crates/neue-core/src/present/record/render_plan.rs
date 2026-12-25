@@ -3,7 +3,6 @@
 //!
 //! Parity lane: `take-log`.
 
-use crate::present::Thrown;
 use crate::present::play::present_show::Cursor;
 use crate::present::record::take::{self, Take, TakeEvent, TakeState};
 
@@ -56,14 +55,10 @@ pub struct Walk {
 }
 
 /// `walk(take, fps, start)`.
-///
-/// # Errors
-///
-/// No frames a second.
-pub fn walk(take: &Take, fps: i32, start: Cursor) -> Result<Walk, Thrown> {
-    take::ms_of(0, fps)?;
+#[must_use]
+pub fn walk(take: &Take, fps: i32, start: Cursor) -> Walk {
     let state = TakeState::at_start(start);
-    Ok(Walk { events: in_order(take), next: 0, n: 0, total: frames(take, fps), fps, state })
+    Walk { events: in_order(take), next: 0, n: 0, total: frames(take, fps), fps, state }
 }
 
 impl Iterator for Walk {
@@ -73,7 +68,7 @@ impl Iterator for Walk {
         if self.n >= self.total {
             return None;
         }
-        let (n, at_ms) = (self.n, take::ms_of(self.n, self.fps).ok()?);
+        let (n, at_ms) = (self.n, take::ms_of(self.n, self.fps));
         while let Some(e) = self.events.get(self.next).filter(|e| e.at <= at_ms) {
             self.state.apply(e);
             self.next += 1;
@@ -84,13 +79,10 @@ impl Iterator for Walk {
 }
 
 /// `frame(take, n, fps)`: one frame alone, replayed from the start.
-///
-/// # Errors
-///
-/// No frames a second.
-pub fn frame(take: &Take, n: i32, fps: i32) -> Result<Frame, Thrown> {
-    let at_ms = take::ms_of(n, fps)?;
-    Ok(Frame { n, at_ms, state: take::state_at(&in_order(take), at_ms, Cursor::new(0, 0)) })
+#[must_use]
+pub fn frame(take: &Take, n: i32, fps: i32) -> Frame {
+    let at_ms = take::ms_of(n, fps);
+    Frame { n, at_ms, state: take::state_at(&in_order(take), at_ms, Cursor::new(0, 0)) }
 }
 
 /// `cameraFrame(stamps, atMs)`: the newest of the camera's frames at or before a moment; their moments rise.
@@ -107,19 +99,13 @@ pub fn advance_camera(next_ms: Option<i64>, at_ms: i64) -> bool {
 
 /// `samplesThrough(n, fps, rate)`: the sound's samples up to and including a frame's, a running total, so sound and
 /// picture never drift apart.
-///
-/// # Errors
-///
-/// No frames a second.
-pub fn samples_through(n: i32, fps: i32, rate: i32) -> Result<i64, Thrown> {
-    (i64::from(n.wrapping_add(1)) * i64::from(rate)).checked_div(i64::from(fps)).ok_or(Thrown::Arithmetic)
+#[must_use]
+pub fn samples_through(n: i32, fps: i32, rate: i32) -> i64 {
+    i64::from(n.wrapping_add(1)) * i64::from(rate) / i64::from(take::rate(fps))
 }
 
 /// `lengthMs(frames, fps)`: the video's length.
-///
-/// # Errors
-///
-/// No frames a second.
-pub fn length_ms(frames: i32, fps: i32) -> Result<i64, Thrown> {
+#[must_use]
+pub fn length_ms(frames: i32, fps: i32) -> i64 {
     take::ms_of(frames, fps)
 }

@@ -40,26 +40,28 @@ object Wav {
         fun short(at: Int): Int = (head[at].toInt() and 0xFF) or ((head[at + 1].toInt() and 0xFF) shl 8)
         if (ascii(0, 4) != "RIFF" || ascii(8, 4) != "WAVE") return null
         // Walk the chunks: "fmt " then "data", with anything between skipped.
-        var at = 12
+        var at = 12L
         var rate = 0
         var channels = 0
         var bits = 0
         while (at + 8 <= head.size) {
-            val id = ascii(at, 4)
-            val size = int(at + 4)
-            if (id == "fmt " && at + 24 <= head.size) {
-                if (short(at + 8) != 1) return null
-                channels = short(at + 10)
-                rate = int(at + 12).toInt()
-                bits = short(at + 22)
+            // Within the head, so an Int; a chunk may say it is longer than one holds (B55).
+            val here = at.toInt()
+            val id = ascii(here, 4)
+            val size = int(here + 4)
+            if (id == "fmt " && here + 24 <= head.size) {
+                if (short(here + 8) != 1) return null
+                channels = short(here + 10)
+                rate = int(here + 12).toInt()
+                bits = short(here + 22)
             } else if (id == "data") {
                 if (bits != 16 || channels <= 0 || rate <= 0) return null
-                val start = at + 8
+                val start = here + 8
                 val left = (fileLength - start).coerceAtLeast(0L)
                 val bytes = if (size <= 0L || size > left) left else size
                 return Info(rate, channels, start, bytes - bytes % (2L * channels))
             }
-            at += 8 + size.toInt().coerceAtLeast(0) + (size.toInt() and 1)
+            at += 8 + size + (size and 1)
         }
         return null
     }

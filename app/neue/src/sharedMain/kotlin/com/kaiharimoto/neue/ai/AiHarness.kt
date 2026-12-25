@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.avatar.Expression
 import com.kaiharimoto.mastertool.core.ai.avatar.MoodTracker
 import com.kaiharimoto.mastertool.core.ai.calc.Calc
+import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.rules.Wikitext
 import com.kaiharimoto.mastertool.core.ai.rules.YgoOrg
 import com.kaiharimoto.mastertool.core.ai.rules.Yugipedia
@@ -219,8 +220,11 @@ internal class AiHarness(private val h: NeueHolders, private val ai: AiState) {
 
     // ---- a plan the person can watch ----------------------------------------------------
 
+    /** The most items a plan keeps: every part a crew may be given, and room for its own. */
+    private val PLAN_MAX = RunProfile.PARTS_MAX + 20
+
     private fun todo(items: List<String>): MetaAnswer {
-        ai.todos = items.map { it.trim() }.filter { it.isNotEmpty() }.take(20)
+        ai.todos = items.map { it.trim() }.filter { it.isNotEmpty() }.take(PLAN_MAX)
         val done = ai.todos.count { it.startsWith("[x]", ignoreCase = true) }
         return MetaAnswer("Plan shown: $done of ${ai.todos.size} done.", "Plan: $done of ${ai.todos.size} done")
     }

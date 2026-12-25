@@ -7,6 +7,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -24,9 +26,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerInputEventHandler
 import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.unit.IntSize
 import com.kaiharimoto.mastertool.core.input.DeskTouch
 
 /**
@@ -121,6 +128,43 @@ fun Modifier.keepsPresses(): Modifier = pointerInput(Unit) {
 }
 
 /**
+ * Paper that stands over a scroll (a running head): a tap on it presses nothing of what has gone under it, and a finger or a
+ * wheel begun on it still scrolls what is there. So it hears the pointer beside what it covers, first, and spends only a lift
+ * that has gone nowhere.
+ */
+fun Modifier.keepsTaps(): Modifier = this then KeepsTapsElement
+
+private object KeepsTapsElement : ModifierNodeElement<KeepsTapsNode>() {
+    override fun create() = KeepsTapsNode()
+    override fun update(node: KeepsTapsNode) {}
+    override fun InspectorInfo.inspectableProperties() { name = "keepsTaps" }
+    override fun hashCode() = 7
+    override fun equals(other: Any?) = other === this
+}
+
+private class KeepsTapsNode : Modifier.Node(), PointerInputModifierNode, CompositionLocalConsumerModifierNode {
+    private var from: Offset? = null
+
+    override fun sharePointerInputWithSiblings() = true
+
+    override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
+        if (pass != PointerEventPass.Initial) return
+        for (change in pointerEvent.changes) when {
+            change.changedToDown() -> from = change.position
+            change.changedToUp() -> {
+                val slop = currentValueOf(LocalViewConfiguration).touchSlop
+                if (from?.let { (change.position - it).getDistance() <= slop } == true) change.consume()
+                from = null
+            }
+        }
+    }
+
+    override fun onCancelPointerInput() {
+        from = null
+    }
+}
+
+/**
  * A context menu's gesture, both idioms (1.3.0): a right-click, or a finger held
  * still for the system's hold (`DeskTouch.holdMs`). [onOpen]
  * hears where, in the element's own pixels. The rest of a held finger is spent,
@@ -198,8 +242,24 @@ class TextFocus {
     /** The typing session in force: the number of the latest focus taken, or null while no field has focus. */
     val session: Long? get() = if (any) taken else null
 
-    internal fun changed(focused: Boolean, why: String) {
+    /** The field with the focus, to be given it back after whatever takes the keyboard for a while (B164). */
+    var field: FocusRequester? = null
+        private set
+
+    /** The field with the focus was given it back, and keeps the caret it had. */
+    internal var returned = false
+        private set
+
+    /** [to] has the keyboard again, as it left it; nothing where it is no longer on screen. */
+    fun giveBack(to: FocusRequester) {
+        returned = true
+        if (runCatching { to.requestFocus() }.isFailure) returned = false
+    }
+
+    internal fun changed(focused: Boolean, why: String, by: FocusRequester? = null) {
         if (focused) taken++
+        if (focused) field = by else if (field === by) field = null
+        if (!focused) returned = false
         count = (count + if (focused) 1 else -1).coerceAtLeast(0)
         trace?.let { it("text focus ${if (focused) "taken" else "let go"} ($why), now $count: ${callers()}") }
     }
@@ -220,13 +280,14 @@ val LocalTextFocus = androidx.compose.runtime.staticCompositionLocalOf<TextFocus
 fun Modifier.reportsTextFocus(): Modifier = composed {
     val sink = LocalTextFocus.current
     val was = androidx.compose.runtime.remember { booleanArrayOf(false) }
+    val own = androidx.compose.runtime.remember { FocusRequester() }
     androidx.compose.runtime.DisposableEffect(sink) {
-        onDispose { if (was[0]) sink?.changed(false, "its field left"); was[0] = false }
+        onDispose { if (was[0]) sink?.changed(false, "its field left", own); was[0] = false }
     }
-    onFocusChanged { state ->
+    focusRequester(own).onFocusChanged { state ->
         if (state.isFocused != was[0]) {
             was[0] = state.isFocused
-            sink?.changed(state.isFocused, "focus moved")
+            sink?.changed(state.isFocused, "focus moved", own)
         }
     }
 }

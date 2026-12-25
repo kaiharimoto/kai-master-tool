@@ -353,12 +353,14 @@ pub fn grid_side(count: i32, cols: i32, size: (f32, f32), gap: f32, label: f32) 
     across.min(down).max(0.0)
 }
 
-/// `DeckQrGrid.columns`: the columns that make each code largest, the fewest of the largest.
+/// `DeckQrGrid.columns`: the columns that make each code largest, the fewest of the largest, and no more than leave
+/// each code `least` across, which a camera needs, unless one does not (B73).
 #[must_use]
-pub fn grid_columns(count: i32, size: (f32, f32), gap: f32, label: f32) -> i32 {
+pub fn grid_columns(count: i32, size: (f32, f32), gap: f32, label: f32, least: f32) -> i32 {
     let mut best = 1;
     let mut largest = f32::NEG_INFINITY;
-    for cols in 1..=count.max(1) {
+    let across = |cols: i32| (size.0 - gap * whole(cols - 1)) / whole(cols);
+    for cols in (1..=count.max(1)).filter(|cols| *cols == 1 || across(*cols) >= least) {
         let s = grid_side(count, cols, size, gap, label);
         if s > largest {
             (best, largest) = (cols, s);

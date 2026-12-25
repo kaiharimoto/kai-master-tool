@@ -34,6 +34,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-merges",
         file: MERGES,
+        from: "if theirs == base {\n        Some(false)",
+        to: "if theirs == base {\n        None",
+        what: "what this device alone changed left to the clocks",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
         from: "    playbook_twins::apart(&mut b, &mut m, &mut t);\n",
         to: "",
         what: "two entries learned at once under one id, and one of them dropped",
@@ -160,27 +167,6 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-merges",
         file: MERGES,
-        from: "if was.is_none() || same(a) == same(b) { None }",
-        to: "if was.is_none() || same(a) != same(b) { None }",
-        what: "an undo on one device lost to what it undid",
-    },
-    Mutant {
-        lane: "sync-merges",
-        file: MERGES,
-        from: "worded.filter(moved)",
-        to: "worded",
-        what: "a field an older app dropped taken for a change",
-    },
-    Mutant {
-        lane: "sync-merges",
-        file: MERGES,
-        from: "if theirs == base {\n        Some(false)",
-        to: "if theirs == base {\n        None",
-        what: "what this device alone changed left to the clocks",
-    },
-    Mutant {
-        lane: "sync-merges",
-        file: MERGES,
         from: "} else if mine == base {\n        Some(true)",
         to: "} else if mine == base {\n        None",
         what: "what the other device alone changed left to the clocks",
@@ -198,6 +184,13 @@ pub const MUTANTS: &[Mutant] = &[
         from: "if one == Some(true) =>",
         to: "if one.is_some() && o.entry.is_empty() =>",
         what: "a proof checked on the other device alone passed over",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
+        from: "Some(was) if playbook_ids::same(a, was) != playbook_ids::same(b, was) => {",
+        to: "Some(was) if playbook_ids::same(a, was) && playbook_ids::same(b, was) => {",
+        what: "an undo on one device lost to what it undid",
     },
     Mutant {
         lane: "sync-merges",
@@ -548,5 +541,12 @@ pub const MUTANTS: &[Mutant] = &[
         from: "filter(|e| !mine_by.contains_key(e.entry.as_str()) && !gone(&e.entry))",
         to: "filter(|e| !mine_by.contains_key(e.entry.as_str()))",
         what: "a guide entry dropped here brought back with its proofs",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
+        from: "if changed.updated_at == was.updated_at { newer(a, b) } else { changed.clone() }",
+        to: "changed.clone()",
+        what: "a field an old build dropped taken for an edit of the words",
     },
 ];
