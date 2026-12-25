@@ -49,6 +49,8 @@ fn a_duel_is_set_up_with_two_decks_and_two_names() {
     assert!(t.window.says("New duel") && t.window.says("Shuffle and draw"));
     // Each seat's deck is chosen from the library's; the second dialog is the first.
     t.key("ctrl shift n");
+    assert!(!t.window.says("Across the table"), "a test hand first, and no one across from it");
+    t.click("duel:setup:who:1");
     t.click("duel:setup:mine");
     assert!(t.window.menu().iter().any(|row| row == "Made-up One"), "{:?}", t.window.menu());
     t.choose("Made-up One");
@@ -73,6 +75,7 @@ fn the_old_you_and_opponent_are_never_a_seat_s_names() {
         t.window.keep("a", "Made-up One", &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], None);
         t.window.hands.app.update_settings(|s| s.duel.names = kept.map(String::from).into());
         t.click("duel:bar:new");
+        t.click("duel:setup:who:1");
         for seat in ["duel:setup:mine", "duel:setup:theirs"] {
             t.click(seat);
             t.choose("Made-up One");
@@ -92,6 +95,7 @@ fn a_duel_dealt_over_another_is_drawn_where_it_lies() {
     let mut hands = Vec::new();
     for deal in 0..4 {
         t.click("duel:bar:new");
+        t.click("duel:setup:who:1");
         for seat in ["duel:setup:mine", "duel:setup:theirs"] {
             t.click(seat);
             t.choose("Made-up One");
@@ -110,6 +114,73 @@ fn a_duel_dealt_over_another_is_drawn_where_it_lies() {
         t.window.hands.lay_out();
         assert_eq!(drawn, places(&t), "deal {deal}: it was not where it lies");
     }
+}
+
+#[test]
+fn a_new_duel_is_a_test_hand_of_the_builders_deck_until_something_else_is_asked() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    t.window.keep("a", "Made-up One", &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], None);
+    // The deck last played is not the one being worked on.
+    t.window.hands.app.update_settings(|s| s.duel.deck_id = Some("a".into()));
+    t.click("duel:bar:new");
+    assert!(t.window.says("Your deck, shuffled, and five cards drawn. No one is across the table."));
+    t.click("duel:setup:deal");
+    assert!(t.state().solo);
+    let main = t.window.hands.app.builder.deck.main.len();
+    assert_eq!((t.hand(0).len(), t.pile(0, PileKind::Deck).len()), (5, main - 5));
+}
+
+#[test]
+fn both_sides_are_remembered_and_a_friend_is_on_another_device() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    t.window.keep("b", "Made-up Two", &[10, 11, 12, 13, 14, 15, 16, 17, 18, 19], None);
+    t.click("duel:bar:new");
+    t.click("duel:setup:who:1");
+    t.click("duel:setup:theirs");
+    t.choose("Made-up Two");
+    // Looked at a test hand and came back: the deck across the table is the one chosen.
+    t.click("duel:setup:who:0");
+    t.click("duel:setup:who:1");
+    assert!(t.window.says("Made-up Two\u{2026}"));
+    t.click("duel:setup:deal");
+    t.click("duel:bar:new");
+    assert!(t.window.says("Across the table") && t.window.says("Made-up Two\u{2026}"));
+    t.click("duel:setup:who:3");
+    assert!(t.window.says("Open a table here") && t.window.says("Join their table"));
+    assert!(!t.window.says("Shuffle and draw"));
+}
+
+#[test]
+fn a_new_hand_is_one_press_and_the_last_one_comes_back() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    t.click("duel:test");
+    t.played("draw");
+    let (first, log) = (t.hand(0), t.log());
+    let id = t.duel().game.as_ref().expect("a hand").header.id.clone();
+    t.pass(5);
+    t.click("duel:bar:hand");
+    assert_eq!((t.hand(0).len(), t.state().solo), (5, true));
+    assert_ne!(t.log(), log);
+    assert_eq!(t.note(), "A new hand.");
+    t.click("shell:note");
+    assert_eq!((t.hand(0), t.log()), (first, log));
+    assert_eq!(t.duel().game.as_ref().expect("a hand").header.id, id);
+}
+
+#[test]
+fn a_new_hand_is_dealt_from_the_deck_as_the_builder_has_it_now() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    t.click("duel:test");
+    t.window.hands.app.builder.deck.main.truncate(12);
+    t.click("duel:bar:hand");
+    assert_eq!(t.pile(0, PileKind::Deck).len(), 7);
+}
+
+#[test]
+fn two_at_the_table_have_no_new_hand() {
+    let mut t = Table::desk();
+    assert!(!t.window.says("New hand"));
+    t.duels(|d, _| assert!(!d.state().expect("a duel").solo));
 }
 
 #[test]

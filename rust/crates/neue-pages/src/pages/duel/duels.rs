@@ -642,6 +642,16 @@ impl Duels {
         self.begin_turn(app);
     }
 
+    /// A duel that was on the table a moment ago, back as it was.
+    pub(super) fn put_back(&mut self, game: DuelGame) {
+        self.changed(game);
+        self.clear_selection();
+        self.chain_menu = None;
+        self.strip = None;
+        self.placed = None;
+        self.save();
+    }
+
     /// The duel put on the table is not kept, where the file holds one that cannot be read: that is said.
     pub(super) fn warn_unkept(&mut self) {
         if self.unread.contains(&CURRENT) {

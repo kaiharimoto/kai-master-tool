@@ -20,6 +20,7 @@ use crate::lounge::client::Client;
 use crate::shell::{App, Menu, Row};
 
 pub(super) const NEW: &str = "duel:bar:new";
+pub(super) const HAND: &str = "duel:bar:hand";
 pub(super) const REPLAYS: &str = "duel:bar:replays";
 pub(super) const TABLE: &str = "duel:bar:table";
 pub(super) const SEAT: &str = "duel:bar:seat";
@@ -53,7 +54,17 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, (narrow, phone)
     let key = |a: DeskAction| key_of(a);
     let tip =
         Press::new(NEW).caption("New duel").tip("Start again with new decks", key(DeskAction::DuelNew).as_deref());
-    let mut row = vec![action(kit, new, opens(), tip)];
+    // A table for one is a test hand: the next one is a press away. A phone has room for one of the two, and keeps New duel
+    // under Table.
+    let alone = game.and_then(Duels::state).is_some_and(|s| s.solo);
+    let mut row = Vec::new();
+    if alone {
+        let tip = Press::new(HAND).tip("Shuffle the deck again and draw five", None);
+        row.push(action(kit, "New hand", ActionStyle::default(), tip));
+    }
+    if !(alone && phone) {
+        row.push(action(kit, new, opens(), tip));
+    }
     if !phone || game.is_none() {
         let tip = Press::new(REPLAYS).tip("Keep this duel, or watch one again", None);
         row.push(action(kit, "Replays", opens(), tip));
@@ -285,6 +296,9 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
     };
     let online = duels.networked();
     let mut rows = Vec::new();
+    if phone && s.solo {
+        rows.push(Row::new("new", "New duel\u{2026}", super::setup::open));
+    }
     if !s.solo && !online {
         let label = if prefs.two_sided { "One side of the table" } else { "Both sides of the table" };
         rows.push(hinted(set("sides", label, |d| d.two_sided = !d.two_sided), DeskAction::DuelSides));
@@ -361,5 +375,5 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
 }
 
 /// `DuelPrefs.KNOW_ALL`, `KNOW_SEAT`.
-const KNOW_ALL: &str = "all";
-const KNOW_SEAT: &str = neue_core::duel::seats::KNOW_SEAT;
+pub(super) const KNOW_ALL: &str = "all";
+pub(super) const KNOW_SEAT: &str = neue_core::duel::seats::KNOW_SEAT;

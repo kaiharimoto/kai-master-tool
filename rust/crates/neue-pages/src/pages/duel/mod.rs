@@ -700,6 +700,7 @@ impl Duel {
     fn on_bar(app: &mut App, duels: &mut Duels, drawn: &Drawn<'_>, name: &str) -> bool {
         match name {
             bar::NEW => setup::open(app),
+            bar::HAND => setup::new_hand(app, duels),
             bar::REPLAYS => library::open(app, duels),
             bar::TABLE => {
                 if let Some(s) = duels.state().cloned() {

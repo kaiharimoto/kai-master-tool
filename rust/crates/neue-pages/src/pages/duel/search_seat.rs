@@ -36,6 +36,7 @@ use neue_core::duel::search::seen::Seen;
 use neue_core::duel::search::table_cue;
 use neue_core::duel::search::worlds::Prior;
 use neue_core::duel::state::DuelState;
+use neue_core::duel::text::words::seat_name;
 use neue_core::duel::text::{Eyes, spotlight};
 use neue_core::duel::view::DuelSight;
 use neue_core::search::card_index::CardIndex;
@@ -718,16 +719,33 @@ impl Duels {
         let seat = moves.entries.first().and_then(|e| e.seat);
         let (actions, tags): (Vec<DuelAction>, Vec<Option<FxTag>>) =
             moves.entries.into_iter().map(|e| (e.action, e.fx)).unzip();
+        // A turn it could do nothing in is said: passed without a word, it looks like a fault.
+        let idle = actions.contains(&DuelAction::EndTurn) && self.nothing_done();
         // Insert here is the person's next move, never one of the search's.
         let past = self.insert_after.take();
         self.acting = Some(Acting::Engine(engine));
         let made = self.act_tagged(app, &actions, seat, &tags);
         self.acting = None;
         self.insert_after = past;
+        if made
+            && idle
+            && let Some(game) = &self.game
+        {
+            let who = seat_name(&game.state, seat.unwrap_or(1));
+            self.unsaid.push(format!("{who} has nothing it can play, and ends its turn."));
+        }
         match &self.game {
             Some(g) if made => Answer::Made(written(g)),
             _ => Answer::Refused(self.problem.clone().unwrap_or_else(|| "The table refused it.".into())),
         }
+    }
+
+    /// Whether nobody has done anything this turn but draw and go from phase to phase.
+    fn nothing_done(&self) -> bool {
+        let Some(g) = &self.game else { return false };
+        let made = g.entries.get(..g.cursor).unwrap_or_default().iter().rev().map(|e| &e.action);
+        made.take_while(|a| !matches!(a, DuelAction::EndTurn | DuelAction::GoFirst(_)))
+            .all(|a| matches!(a, DuelAction::Draw(_) | DuelAction::Phase(_) | DuelAction::Chat(_)))
     }
 
     /// `aiOpening`: the dice of its seat thrown a moment after the duel is dealt, and who goes first chosen once both have
