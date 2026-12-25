@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 43.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 44.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -50,6 +50,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 *Small*
 
 - **B1065** On a phone a monster's ATK and DEF do not both fit the plate under its card, and the second is cut
+- **B1068** A match of Ai against Ai is played by typing, and its table holds what is typed to no rule that is counted
 - **B950** Some fifty sentences send to places Settings does not have
 - **B477** What the person says in a scheduled run's conversation begins another one, which knows nothing of the report
 - **B57** The engine: an effect's "who chooses" is never read. A note about trigger order is written before the next trigger is judged. The Fusion search spends its budget after…
@@ -156,6 +157,7 @@ These can lose work, show what should stay hidden, send a key in the clear, or s
 | B739 | When the folder of a seminar's text could not be read for a moment as the app opened, the seminar was taken as deleted, and its sound and its duels on this computer were deleted for good. The text itself stayed. Nobody is known to have met it. Beside it, a half-made sound left by an app that closed in the middle was never cleared away, not even with its seminar. Since seminars came. | `neue/seminar/Seminars.kt` (`sweep`, `delete`) | Mended in 1.3.5: a sound goes only when the text is known to be gone, and a half-made one goes with it. Rust does the same |
 | B1082 | On Windows the Kotlin app writes most of its files by deleting the old one and giving the new one its name, since Java's rename never goes over a file there. If the app or the PC ends between the two, the old file is gone and the new one lies beside it under a name nothing reads. Where another program (the search index, a virus scanner, a backup) has the file open just then, the delete is taken, the rename refused, and the file is gone once it is let go. Ai's own files (its memory, guides and playbooks) went the same way at their second try. Seen in a Windows Java under Wine; nobody has told of it. What cannot be had again: Ai's files, the duel in play and its replays, records, combos and puzzles, judged hands and rubrics, the Mapper's boards, cards' effects, takes, seminars' duels, the lab, the Lounge's guests, and what a sync brings or sends to a folder. What can be fetched or made again: banlists, the field, a card's picture in the Lounge, the voice model, an update, the ladder. | `core/world/apps/AppStore.kt`, `neue/ai/AiFiles.kt`, `neue/duel/FileDuelStore.kt`, `neue/shootout/Shootouts.kt` and some twenty more; now `core/files/WholeFiles.kt` alone | Mended in Kotlin: one way for all of them, in one step, tried again for some 120 ms and then refused with the old file as it was. A test refuses it to some thirty stores, and another reads the source for any other way. Rust had it for one file alone, the speech model, mended with B1084; it replaces every other in one step. In the Kotlin app with the release after the coming one |
 | B1100 | Sync's marks of the folders (`sync/folders.json`, B834) that did not read counted as none. A folder that was gone at that same start, and that the app had made anew and empty, then passed for one the person had emptied, and its files were deleted on every other device. Two rare things at once. Seen in a test of two devices, in Rust; Kotlin's rule is the same. | `neue/sync/SyncStores.kt` (`begin`); `neue-pages/src/sync/stores.rs` | Mended in both, for the release after 25 December's: where the marks are damaged, only a folder that has no mark of its own is met afresh, so what was changed in the others since goes on (read by r710a-sync), and they are written anew. Marks another program holds stop the sync, which says so. Left: damaged marks and a folder put back from an older copy, both at once. A file of marks that is gone altogether still counts as none, as at the first sync that marks |
+| B1158 | (Rust alone) On Android 16, Back always left the app, whatever was open: a card, a dialog, Ai's panel. Android 16 sends no key for Back to an app built for it. It asks beforehand who takes it, and nobody had asked. | `neue-android/apk/…/NeueActivity.java` (`dispatchKeyEvent`); `neue-android/src/shell.rs` | Mended before any release: the activity asks for Back while the app has something to close, as Kotlin's `MainActivity` does (`neue-android/tests/wiring.rs`). Found by reading, by r67b-apps. The walk over Android's versions is to show it on a device |
 
 ## Middling
 

@@ -171,6 +171,8 @@ struct Shell {
     held: (String, (usize, usize)),
     /// What the screen was last asked for, and whether the sensors were.
     screen: Option<Screen>,
+    /// Whether Back is the app's to take, as Java was last told.
+    takes_back: bool,
     turns: Turns,
     tilting: &'static str,
     /// `TalkBack`, while it is on.
@@ -248,7 +250,6 @@ pub fn run(app: &AndroidApp) {
     host.app.builder.away = Some(host.app.waker.clone());
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
-    host.app.memory = Some(Arc::new(crashes::health));
     backups::began(&mut host.app, &began);
     given(&mut host, root.as_ref());
     // Every card's original, in the app's own folder, over a network that costs nothing.
@@ -271,6 +272,7 @@ pub fn run(app: &AndroidApp) {
         typing: None,
         held: (String::new(), (0, 0)),
         screen: None,
+        takes_back: false,
         turns: Turns::default(),
         tilting: "off",
         reader: Reader::default(),
@@ -516,6 +518,7 @@ const TELLS: System = System {
 
 /// What the app is given to work with, and what it does as it opens (`NeueEffects`).
 fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
+    host.app.memory = Some(Arc::new(crashes::health));
     host.app.unmetered = platform::unmetered;
     neue_pages::feel::played_by(crate::asks::feel);
     neue_runs::logs_to(|words| say(AI, words));
@@ -1269,6 +1272,9 @@ impl Shell {
             }
             self.keyboard = keyboard;
         }
+        if platform::BACK_PRESSED.swap(false, Ordering::SeqCst) {
+            self.back();
+        }
         self.short_of_memory();
         self.follow_companion();
         self.work.follow(&mut self.host.app);
@@ -1279,7 +1285,7 @@ impl Shell {
             self.owed = true;
         }
         self.found();
-        platform::WANTS_BACK.store(self.host.may_go_back(), Ordering::SeqCst);
+        self.follow_back();
         self.saved("auto save");
         if self.host.take_redraw() {
             self.owed = true;
@@ -1293,6 +1299,16 @@ impl Shell {
             && let Some(page) = self.host.telling()
         {
             self.reader.tell(neue_host::reader::standing(page, (left, top)));
+        }
+    }
+
+    /// Whether Back has something to close, told to Java as it changes, which asks Android for it only while it has.
+    fn follow_back(&mut self) {
+        let takes = self.host.may_go_back();
+        platform::WANTS_BACK.store(takes, Ordering::SeqCst);
+        if takes != self.takes_back {
+            self.takes_back = takes;
+            asks::ask(&self.app, what::BACK, if takes { "on" } else { "off" }, "");
         }
     }
 
