@@ -304,8 +304,8 @@ impl<'a> Items<'a> {
     }
 
     /// `came` with the fields its sender does not know as this device has them: a field this app writes for the document, whatever
-    /// it holds, and that is not in it. None where there is no such field. In a web an empty field is not written, so there one that
-    /// may be empty cannot be told from one emptied: a new field of a web has a value always.
+    /// it holds, and that is not in it. None where there is no such field. In the settings and in a web an empty field is not
+    /// written, so there one that may be empty cannot be told from one emptied: a new field of theirs has a value always.
     fn known(&self, path: &str, came: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
         let read = |text: &str| json::parse_strict(text).ok().and_then(|e| e.as_object().cloned());
         let (Some(whole), Some(sent)) =
