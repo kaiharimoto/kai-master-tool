@@ -7,14 +7,12 @@ mod common;
 use common::ai::{Made, ai, draft, tell};
 use common::window::Window;
 use neue_core::ai::agent_loop::AgentEvent;
-use neue_core::ai::avatar::expression::Expression;
 use neue_core::ai::chat::{AiSession, ChatTurn, MODE_CHAT, MODE_WORLD, SESSION_JSON};
 use neue_core::kotlinx;
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_core::world::desk::avatar_status::AiNow;
 use neue_core::world::desk::desk_model::DeskOp;
 use neue_core::world::world::YOU;
-use neue_pages::ai::face::worn;
 use neue_pages::ai::hands;
 use neue_pages::ai::run::{Asked, Told};
 use neue_pages::builder::Form;
@@ -147,29 +145,4 @@ fn with_no_connection_the_panel_opens_on_its_setup_with_the_question_in_its_box(
     w.settled();
     assert!(ai(&w).session().is_none());
     assert_eq!(draft(&w), ASKED);
-}
-
-/// Back and forth over its face on the desktop is petting, as in the panel; under a window it is that window's.
-#[test]
-fn a_hand_on_its_face_on_the_desktop_is_answered_and_one_on_a_window_over_it_is_not() {
-    let pets = |window_over: bool| {
-        let (mut w, _) = world();
-        w.hands.app.with(|x: &mut Worlds, _| x.desk.avatar.shown = true);
-        if !window_over {
-            w.hands.app.with(|x: &mut Worlds, _| {
-                x.desk.apply(&DeskOp::Minimise(BuiltInApp::Thoughts.id().into()));
-            });
-        }
-        w.hands.wait(3_000);
-        w.settled();
-        let on = w.hands.rect("world:avatar");
-        let (x, y) = (f32::midpoint(on[0], on[2]), f32::midpoint(on[1], on[3]));
-        for step in 0..14 {
-            w.hands.clock += 60;
-            w.point((x + if step % 2 == 0 { 14.0 } else { -14.0 }, y));
-        }
-        worn(&w.hands.app)
-    };
-    assert_eq!(pets(false), Expression::Shy);
-    assert_ne!(pets(true), Expression::Shy);
 }

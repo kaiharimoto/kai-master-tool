@@ -2329,8 +2329,7 @@ fn under_the_cards(
 
 /// `face` with the selected card's line round it, for a moment, where a finger left it.
 fn ringed(kit: &Kit, face: Node) -> Node {
-    let line = Node::space().with(Modifier::FillMaxSize).with(faces::lined(kit));
-    Node::stack((Bias::START, Bias::START), vec![face, line])
+    face.outside(vec![faces::lined(kit)])
 }
 
 /// How many of `id` were `seen` before it, which it is counted among from now on.

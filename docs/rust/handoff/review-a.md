@@ -1,6 +1,6 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last on 25 December at 04:10 UTC. The brief is `docs/harness/briefs/review-a.md`.
+Written 2026-12-23, last on 25 December at 07:15 UTC. The brief is `docs/harness/briefs/review-a.md`.
 
 **Nothing is waiting here.** What was read last, each with the lead's answer sent:
 
@@ -15,14 +15,16 @@ Written 2026-12-23, last on 25 December at 04:10 UTC. The brief is `docs/harness
   are still to be built and read. To mind in reading: whoever enters a room that shows both hands sees them at once, so there nobody new
   can take a seat until the duel is over; a room that shows only what is face-up is as before.
 
-- **r64b-studying** `5d65b08bf`: not yet. Ctrl F, Ctrl I, Ctrl F, then typing: the words go to Ai's message (`set_open` lets no field go).
-- **r72a-decks** `c7227a3e2`: not yet (Siding's Back leaves Format on another web). `3313f3ba1`, Prep in Kotlin: yes.
-- **release-prep/installs** `901cd7614` and `5c0a32309`: yes for the desk; Android by reading.
-- **bb350779e fails a test alone**: `lounge_guest` `a_friend_comes_in_…`: M on a friend's page speaks of a microphone since the duel's came in.
-- **A player cut off for over three minutes** may sit down again (`4fd81f53a`): the lead's decision of 25 December, against the pick told at 18:11;
-  kai is to be told of it.
-- **Next**: r72a's Siding when it comes back; `usability/practice` B921 and B922; `r67b-apps` B10, B11 and B5.
-- Two tests here hold what no test saw: a closed window keeps what was half written, and who is told that their Lounge seat went.
+- **r64b-studying** to `38fece448`: yes. **release-prep/installs** to `081c20d7c`, with B183 in both apps: yes (Android by reading).
+- **r67b-apps** to `f05246975`, B10, B11, B135 and B136 in both apps: yes, by reading.
+- **r72a-decks** `16f691d32`: yes. Its builder still mends three small card pictures without a mark, and the ring below.
+- **bb350779e fails a test alone**: `lounge_guest` `a_friend_comes_in_...`: M on a friend's page speaks of a microphone since the duel's came in.
+- **The ring round the card a finger left** was a square of 11 pixels at its corner (`builder.rs` `ringed`). Mended here in one line, with a test that sees it;
+  r72a's builder mends it too, so one of the two is to be left out.
+- **A player cut off for over three minutes** may sit down again (`4fd81f53a`): the lead's decision, against the pick told at 18:11, to be put before kai.
+- **Tests added here**: a closed window keeps what was half written; who is told that their Lounge seat went; an unknown card's number in its place;
+  the ring; what guides are known is said while others are counted; a hand on Ai's face on its desktop.
+- **Two worktrees must not share a build folder**: cargo takes the one's library for the other's, and a planted mistake reads as past.
 
 The lead runs the whole suite over each batch: here it is reading, planted mistakes and the slice's own tests.
 

@@ -364,7 +364,7 @@ fn the_card_a_finger_left_has_the_line_and_no_other() {
     let mut window = Window::bare(Form::Tablet, (1280, 800), 1.0);
     let of = |window: &Window, at: usize| {
         let [left, top, right, bottom] = window.hands.rect(&format!("card:main:{at}")).map(|edge| edge as i32);
-        window.cut([left + 6, top, right - 6, bottom])
+        window.cut([left + 6, top - 7, right - 6, bottom + 7])
     };
     let before = [2, 3, 4].map(|at| of(&window, at));
     window.hands.app.builder.ringed = Some((DeckSection::Main, 3));
