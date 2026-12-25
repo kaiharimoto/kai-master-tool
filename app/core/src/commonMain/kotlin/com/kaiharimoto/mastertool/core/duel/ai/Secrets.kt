@@ -24,13 +24,13 @@ object Secrets {
 
     fun redact(text: String, s: DuelState, opponent: Int, aiSeat: Int, catalog: DuelCatalog): Redacted {
         if (s.solo || opponent == aiSeat) return Redacted(text, emptyList())
-        return redact(text, names(s, opponent, aiSeat, catalog))
+        return redactor(s, opponent, aiSeat, catalog).once(text)
     }
 
     /** The names to keep out: Ai's hidden cards' full names, then the short names players say for them. */
     fun names(s: DuelState, opponent: Int, aiSeat: Int, catalog: DuelCatalog): List<String> {
         if (s.solo || opponent == aiSeat) return emptyList()
-        val seen = s.cards.values.filter { DuelSight.sees(s, it.uid, opponent) }.map { catalog.nameOf(it).lowercase() }.toSet()
+        val seen = seen(s, opponent, catalog).map { it.lowercase() }.toSet()
         val secret = s.cards.values
             .filter { it.owner == aiSeat || it.controller == aiSeat }
             .filter { !it.token && !DuelSight.sees(s, it.uid, opponent) }
@@ -44,22 +44,46 @@ object Secrets {
         return secret + short.sortedByDescending { it.length }
     }
 
-    private fun redact(text: String, names: List<String>): Redacted = Redactor(names).redact(text)
+    /** The names of the cards [opponent] sees. */
+    fun seen(s: DuelState, opponent: Int, catalog: DuelCatalog): List<String> =
+        s.cards.values.filter { DuelSight.sees(s, it.uid, opponent) }.map { catalog.nameOf(it) }.distinct()
 
-    /** The pattern that finds [name] in Ai's words: a whole name, any case, with the `[[…]]` round it if it has one. */
+    /**
+     * Those of [seen] that hold one of the hidden [names]: they are passed over whole, for with a hidden name cut out of it a card
+     * everyone reads would say which card that is.
+     */
+    fun over(names: List<String>, seen: List<String>): List<String> =
+        seen.filter { v -> names.any { v.contains(it, ignoreCase = true) && pattern(it).containsMatchIn(v) } }
+
+    /** The pattern that finds [name] in Ai's words: a whole name, one or more of it, any case, with the `[[…]]` round it if it has one. */
     private fun pattern(name: String): Regex =
-        Regex("(\\[\\[)?(?<![\\p{L}\\p{N}])" + Regex.escape(name) + "(?![\\p{L}\\p{N}])(\\]\\])?", RegexOption.IGNORE_CASE)
+        Regex("(\\[\\[)?(?<![\\p{L}\\p{N}])" + Regex.escape(name) + "(?:e?s)?(?![\\p{L}\\p{N}])(\\]\\])?", RegexOption.IGNORE_CASE)
+
+    /** The pattern that finds [name] and nothing round it. */
+    private fun whole(name: String): Regex = Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(name) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE)
 
     /** A [Redactor] for the table as it stands: what [redact] does, with the names read once. */
-    fun redactor(s: DuelState, opponent: Int, aiSeat: Int, catalog: DuelCatalog): Redactor = Redactor(names(s, opponent, aiSeat, catalog))
+    fun redactor(s: DuelState, opponent: Int, aiSeat: Int, catalog: DuelCatalog): Redactor {
+        val names = names(s, opponent, aiSeat, catalog)
+        return Redactor(names, if (names.isEmpty()) names else over(names, seen(s, opponent, catalog)))
+    }
 
     /**
      * [redact] for one list of [names] (1.0.92): each name's pattern compiled once, and each text redacted once and kept,
      * so the log's every line of Ai's is not read again on every move. The same words out as [redact], name for name.
-     * One thread's (the page's), as the log is.
+     * One thread's (the page's), as the log is. The names of [over] stand as they are written ([Secrets.over]).
      */
-    class Redactor(val names: List<String>) {
-        private val patterns: List<Pair<String, Regex>> by lazy { names.map { it to pattern(it) } }
+    class Redactor(val names: List<String>, val over: List<String> = emptyList()) {
+        /** What is looked for, in its turn: a hidden name, or, with none, one to pass over, just before the first hidden one it holds. */
+        private val steps: List<Pair<String?, Regex>> by lazy {
+            var left = over.sortedByDescending { it.length }
+            names.flatMap { name ->
+                val hidden = pattern(name)
+                val (here, later) = left.partition { hidden.containsMatchIn(it) }
+                left = later
+                here.map { null to whole(it) } + (name to hidden)
+            }
+        }
         private val kept = HashMap<String, Redacted>()
 
         /** [text] with the names put as "a card": kept, for text that will be asked after again (a turn of the log). */
@@ -75,18 +99,58 @@ object Secrets {
         /** [text] redacted and not kept: text that will never be asked after again (an answer still streaming in). */
         fun once(text: String): Redacted {
             if (names.isEmpty()) return Redacted(text, emptyList())
-            var out = text
+            var parts = listOf(Part(text, passed = false))
             val hidden = mutableListOf<String>()
-            patterns.forEach { (name, pattern) ->
-                if (pattern.containsMatchIn(out)) {
-                    hidden += name
-                    out = pattern.replace(out, "a card")
-                }
+            steps.forEach { (name, pattern) ->
+                if (parts.none { !it.passed && pattern.containsMatchIn(it.text) }) return@forEach
+                name?.let(hidden::add)
+                parts = parts.flatMap { if (it.passed) listOf(it) else if (name == null) it.around(pattern) else listOf(Part(pattern.replace(it.text, "a card"), false)) }
             }
-            return Redacted(out, hidden)
+            return Redacted(parts.joinToString("") { it.text }, hidden)
+        }
+
+        /** Words still to be read, or a name [passed] over, which stands as it is. */
+        private class Part(val text: String, val passed: Boolean) {
+            fun around(pattern: Regex): List<Part> = buildList {
+                var from = 0
+                pattern.findAll(text).forEach { m ->
+                    add(Part(text.substring(from, m.range.first), false))
+                    add(Part(m.value, true))
+                    from = m.range.last + 1
+                }
+                add(Part(text.substring(from), false))
+            }
+        }
+
+        /**
+         * [text] as it stands while more of it comes, redacted: a name begun at its end waits until it is told whether it is one, so
+         * the first words of a card's name are not read before the last ones make it a secret.
+         */
+        fun arriving(text: String): String {
+            val begun = names + over
+            val longest = begun.maxOfOrNull { it.length } ?: return text
+            val from = (maxOf(0, text.length - longest)..<text.length).firstOrNull { at ->
+                val left = text.length - at
+                !wordy(text, at) && begun.any { it.length > left && it.regionMatches(0, text, at, left, ignoreCase = true) }
+            }
+            // "Foxe" is "Foxes" but for a letter: more than one of a card, one of them whole.
+            val several = text.endsWith('e', ignoreCase = true) && names.any {
+                val at = text.length - 1 - it.length
+                at >= 0 && !wordy(text, at) && it.regionMatches(0, text, at, it.length, ignoreCase = true)
+            }
+            return once(if (from != null) text.substring(0, from).removeSuffix("[[") else if (several) text.dropLast(1) else text).text
+        }
+
+        /** A letter or a number stands before [at]. */
+        private fun wordy(text: String, at: Int): Boolean {
+            if (at == 0) return false
+            val pair = at > 1 && text[at - 1].isLowSurrogate() && text[at - 2].isHighSurrogate()
+            return WORDY.matches(text.substring(if (pair) at - 2 else at - 1, at))
         }
 
         private companion object {
+            val WORDY = Regex("[\\p{L}\\p{N}]")
+
             /** Texts kept at most: a long conversation's turns, never an unbounded store. */
             const val KEEP = 512
         }
@@ -133,12 +197,11 @@ object Secrets {
      * it ([answer]) — Ai knows its own cards.
      */
     fun options(options: List<String>, s: DuelState, opponent: Int, aiSeat: Int, catalog: DuelCatalog): Options {
-        val names = names(s, opponent, aiSeat, catalog)
-        val redactor = Redactor(names)
+        val redactor = redactor(s, opponent, aiSeat, catalog)
         val shown = ArrayList<String>()
         val stoodFor = LinkedHashMap<String, String>()
         options.forEach { o ->
-            val r = if (names.isEmpty()) o else redactor.once(o).text
+            val r = if (redactor.names.isEmpty()) o else redactor.once(o).text
             var label = r
             var n = 2
             while (label in stoodFor) label = "$r (${n++})"

@@ -113,6 +113,7 @@ another thing's own id.
 | `crash.txt, last-crash.txt` | The last crash | `neue-host/src/crash.rs` |
 | `crashes/` | Every crash kept | `neue-host/src/crash.rs` |
 | `operator/log.jsonl, inbox.jsonl, channel.json, ...` | What Claude did at this desk, and what was said | `neue-operator/src/inbox.rs` |
+| `operator/tunnel.txt` | Which tunnel program the app began, so that the next start can end one left running | `neue-app/src/left_tunnel.rs` |
 
 ## Made again when missing
 

@@ -26,7 +26,7 @@ use neue_kit::press::Press;
 use neue_kit::text::{Words, asked};
 use neue_kit::tokens::{Look, TypeRole, tokens};
 use skia_safe::textlayout::{Paragraph, TextAlign};
-use skia_safe::{Canvas, Color, Data, Image, Paint, PaintStyle, PathBuilder, Point as At};
+use skia_safe::{Canvas, Color, Image, Paint, PaintStyle, PathBuilder, Point as At};
 
 use super::words;
 use crate::ai::cards::Names;
@@ -118,7 +118,7 @@ impl Pictures {
             return image.clone();
         }
         let bytes = worlds.bytes(path);
-        let image = bytes.and_then(|bytes| Image::from_encoded(Data::new_copy(&bytes))?.make_raster_image(None, None));
+        let image = bytes.and_then(|bytes| faces::pixels(&bytes));
         kept.insert(path.to_string(), (size, image.clone()));
         image
     }

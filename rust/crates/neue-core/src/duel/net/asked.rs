@@ -1,0 +1,64 @@
+//! `core/duel/net/Asked.kt`: what a guest has asked of the host and not been answered. Over a slow line nothing happens for a
+//! moment, and a key pressed again because of it would do the thing twice: the same moves are not asked again until the first are
+//! answered. Words are. A host whose app does not say what it has heard is asked as ever.
+//!
+//! Parity lane: `duel-table`.
+
+use crate::duel::action::DuelAction;
+
+use super::duel_wire::{Intent, Wire};
+
+/// `Asked.ON_ITS_WAY`.
+pub const ON_ITS_WAY: &str = "That is on its way: the table has not answered yet.";
+
+/// `Asked.MAY_BE_LOST`: said after a link's end that left something unanswered.
+pub const MAY_BE_LOST: &str = " Your last move may not have reached it.";
+
+/// `Asked`.
+#[derive(Debug, Clone, Default)]
+pub struct Asked {
+    seq: i32,
+    /// The last answered; none while the host has not said.
+    heard: Option<i32>,
+    waits: Option<(i32, Vec<DuelAction>)>,
+    seen: Option<i32>,
+}
+
+impl Asked {
+    /// `intent(actions, force)`: the message that asks for them, or none when they are on their way already.
+    pub fn intent(&mut self, actions: &[DuelAction], force: bool) -> Option<Intent> {
+        let done = self.heard.unwrap_or(i32::MAX);
+        let same = self.waits.as_ref().is_some_and(|(last, was)| *last > done && was == actions);
+        if same && actions.iter().any(|a| !a.social()) {
+            return None;
+        }
+        self.seq = self.seq.wrapping_add(1);
+        self.waits = Some((self.seq, actions.to_vec()));
+        let mut intent = Intent::new(self.seq, actions.to_vec(), force);
+        intent.seen = self.seen;
+        Some(intent)
+    }
+
+    /// `hears(w)`: what the host sent.
+    pub fn hears(&mut self, w: &Wire) {
+        match w {
+            // Never back below what a refusal has answered since: the table may have been sent as it stood before.
+            Wire::Update(u) => {
+                (self.seen, self.heard) = (Some(u.cursor), u.heard.map(|h| h.max(self.heard.unwrap_or(0))));
+            }
+            Wire::Refused(r) => self.heard = self.heard.map(|h| h.max(r.seq)),
+            _ => {}
+        }
+    }
+
+    /// `waiting`: something was asked and not answered, as far as a host that says so has said.
+    #[must_use]
+    pub fn waiting(&self) -> bool {
+        self.waits.as_ref().zip(self.heard).is_some_and(|((last, _), heard)| *last > heard)
+    }
+
+    /// `again()`: another link, on which nothing is on its way.
+    pub fn again(&mut self) {
+        *self = Self { seq: self.seq, ..Self::default() };
+    }
+}

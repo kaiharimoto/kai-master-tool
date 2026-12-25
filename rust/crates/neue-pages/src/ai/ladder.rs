@@ -220,7 +220,9 @@ pub(crate) fn puzzles_searched(stopped: impl Fn() -> bool) -> Option<usize> {
 
 /// `reload()`: read again, where it was read, once a sync may have brought another device's games.
 pub(crate) fn read_again(app: &mut App) {
-    if app.held::<Ladders>().is_some_and(|ladders| ladders.look.is_some() && !ladders.running()) {
+    // Being read for the first time, it is read anew: that reading may have begun before they came.
+    let wanted = |ladders: &Ladders| (ladders.look.is_some() || ladders.reads.is_some()) && !ladders.running();
+    if app.held::<Ladders>().is_some_and(wanted) {
         app.with(|ladders: &mut Ladders, app| ladders.read(app));
     }
 }
@@ -504,4 +506,41 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
         _ => return false,
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+    use neue_core::model::deck::Deck;
+    use neue_profile::DataRoot;
+    use std::time::{Duration, Instant};
+
+    /// A version another device made, put here by a sync while the ladder is first read, is on it.
+    #[test]
+    fn what_a_sync_brings_while_the_ladder_is_first_read_is_on_it() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let mut app = App::new(
+            BuilderState::new(Vec::new(), Deck::default(), "", StoredGroups::default(), "2026-12-15"),
+            Faces::new(),
+        );
+        app.folder = Some(DataRoot::open_at(&dir.path().join("data")).expect("a data folder"));
+        app.with(|ladders: &mut Ladders, app| ladders.read(app));
+        let begun = Instant::now();
+        while !app.waker.take() {
+            assert!(begun.elapsed() < Duration::from_mins(1), "it is read");
+            std::thread::yield_now();
+        }
+        let store = Store::new(app.folder.clone());
+        let theirs = SearchVersion { n: 7, ..versions(&store).remove(0) };
+        store.write(&file(7), &search_version::encode(&theirs)).expect("written");
+        read_again(&mut app);
+        while app.held::<Ladders>().is_some_and(|ladders| ladders.reads.is_some()) {
+            hear(&mut app);
+        }
+        let on = |ladders: &Ladders| ladders.look.as_ref().expect("read").roster.versions.iter().any(|v| v.n == 7);
+        assert!(app.held::<Ladders>().is_some_and(on), "the version that came");
+    }
 }

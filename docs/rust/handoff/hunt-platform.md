@@ -61,10 +61,19 @@
 - **The tests on a Mac** (B552 to B555; run 51563847025 failed 22 there): four were the app's own faults, the others asked for Linux's keys,
   its letters or a disk that copies by writing. With `cfg!(target_os = "macos")` in `neue-pages` made `true` for a run here, nothing of the
   keys is left. A Mac has yet to answer.
+- **One release over another** (`.github/workflows/rust-update-walk.yml`, `tools/rewrite/update-walk.py`): two builds of the preview that differ in
+  their version alone, put over each other by the app's own update, against a made-up GitHub on the same machine (`walk_pretends.py`, r68a's). Linux
+  has been walked here. The road of Windows and the Macs was rehearsed here too, with the app made to install itself through `dpkg`, so the walk's own
+  steps are tried; their installers and Android's are not, until the lead turns it on. Windows Installer's 3010
+  ("installed, a restart is owed") is decided by the lead: in the Rust app's script it counts as installed and the log says that a restart is
+  owed (`unattended::windows_owing`); Kotlin's stays as it was, and a pin says that the difference is meant. It proves the preview's installers, not the app's (`rust/packaging/app/`).
 - **What a thread waits on** (B560, B561): Windows wakes no read when another thread shuts its socket, and a socket read with a time to be
   back by may not be used again there. So a line of ours is asked whether it has something to read (`neue-net/src/ends.rs`, `waits`) and
   read only then. `neue-pages/tests/duel_net.rs` takes that file and `table.rs` in by path: what they need, its crate needs too.
 - **Windows signing out** (B562): asked of Windows' own log at the next start. Not tried on Windows.
+- **The window's walk** (`window-walk.py`, `.ps1`): whole here on Linux as an ordinary user (19 of 19). On Windows its first run typed into the
+  console that a debug build opens, not into the app, so it said nothing of the app, its "ok" for the whole screen included. It now gives the
+  program no console and presses no key unless the program is in front. **Not yet run so.**
 - **A study's lost picture** (B563): the browser was receiving it once more. Kotlin is mended the same way, in a commit of its own.
 - **A data folder that is away**: the start is `release-prep/installs`' (`Began::Gone`); its return while the app is open is here (`Host::library_again`,
   which calls `start::came_back` before it opens a library no start has kept; a way back asked for waits for the next start).

@@ -39,6 +39,22 @@ pub struct WebFile {
     pub decks: Vec<WebFileDeck>,
 }
 
+impl WebFile {
+    /// `WebFile.MOST`: the most decks of anything opened as a web, many times those of any field.
+    pub const MOST: usize = 500;
+
+    /// `tooMany()`: why this is not opened as a web, when it holds more decks than [`Self::MOST`], or one of them too many
+    /// cards; none for one that is.
+    #[must_use]
+    pub fn too_many(&self) -> Option<String> {
+        let held = self.decks.len();
+        if held > Self::MOST {
+            return Some(format!("That holds {held} decks, far more than a web can. It was not opened."));
+        }
+        self.decks.iter().find_map(|deck| deck.document.deck.too_many())
+    }
+}
+
 struct HeaderDeck {
     id: String,
     mine: bool,

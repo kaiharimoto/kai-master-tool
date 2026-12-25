@@ -268,4 +268,88 @@ class SeminarFilesTest {
         until("the word") { h.neue.note?.message.orEmpty().startsWith("Seminar kept: ") }
         assertEquals(1, names("ai/${SeminarPaths.FOLDER}/back-deck").size)
     }
+
+    /** What a deck's deletion silenced stays so when the deck is back before the sound is small (B344, B345). */
+    @Test
+    fun aSoundLeftByADeletedDeckIsNotPutBackOnceTheDeckIs() {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val deck = "returned-deck"
+        val kept = File(Platform.dataDir, SeminarPaths.audio(deck, "s46"))
+        rawWav(File(kept.parentFile, "s46.raw.wav"))
+        h.seminars.forgetDeck(deck)
+        h.seminars.comesBack(deck)
+        h.seminars.convert(deck, "s46")
+        assertEquals(emptyList(), kept.parentFile.list().orEmpty().toList())
+    }
+
+    /** A seminar back from a backup or another device is written out as any other; one still being deleted is not (B344). */
+    @Test
+    fun writingOutBringsBackOnlyWhatIsKeptAgain() = runBlocking {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val ai = AiFiles(File(Platform.dataDir, "ai"))
+        val s = Seminar(id = "s47", deck = "again-deck", durationMs = 1_000)
+        val path = SeminarPaths.path(s.deck, s.id)
+        ai.write(path, SeminarCodec.write(s))
+        withContext(Dispatchers.Main) {
+            h.seminars.delete(s, soundOnly = false)
+            h.seminars.transcribe(s.deck, s.id)
+        }
+        withTimeoutOrNull(20_000) { while (withContext(Dispatchers.Main) { h.neue.note?.message } != "Seminar deleted") delay(5); true } ?: error("never deleted")
+        assertFalse(ai.file(path).exists())
+        ai.write(path, SeminarCodec.write(s))
+        assertFalse(h.seminars.saveIfKept(s), "a write under way when it was deleted")
+        withContext(Dispatchers.Main) { h.seminars.transcribe(s.deck, s.id) }
+        assertTrue(h.seminars.saveIfKept(s))
+    }
+
+    /** Deleted in the moment after Stop, a seminar is not said to be kept; and a new one never takes a deleted one's id (B344). */
+    @Test
+    fun aSeminarDeletedAsItEndsIsNotSaidToBeKept() = runBlocking {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default), fill = { decks, _ ->
+            decks.save("ended-deck", "Lanterns", Deck(main = listOf(CardId(1)), extra = emptyList(), side = emptyList()), null)
+        })
+        suspend fun until(what: String, so: () -> Boolean) = withTimeoutOrNull(20_000) { while (!withContext(Dispatchers.Main) { so() }) delay(5); true } ?: error("never: $what")
+        withContext(Dispatchers.Main) { h.builder.load("ended-deck") }
+        until("the deck") { h.builder.deckId == "ended-deck" }
+        val now = System.currentTimeMillis()
+        // Every id of the next half minute was a deleted seminar's.
+        for (at in now..now + 30_000) h.seminars.deleteFiles(Seminar(id = SeminarPaths.id(at), deck = "ended-deck"), soundOnly = true)
+        val sounds = File(Platform.dataDir, SeminarPaths.audioDir("ended-deck"))
+        withContext(Dispatchers.Main) { h.seminars.start() }
+        val id = sounds.list().orEmpty().single { it.endsWith(SeminarPaths.WORKING) }.removeSuffix(SeminarPaths.WORKING)
+        assertTrue(id.endsWith("-1"), id)
+        rawWav(File(sounds, "$id.raw.wav"), seconds = 60)
+        withContext(Dispatchers.Main) {
+            h.neue.note = null
+            h.seminars.stop()
+            val s = Seminar(id = id, deck = "ended-deck")
+            h.seminars.forget(s.deck, s.id)
+            h.seminars.deleteFiles(s, soundOnly = false)
+        }
+        until("the sound let go of") { h.seminars.converting.isEmpty() && sounds.list().orEmpty().isEmpty() }
+        delay(300)
+        assertFalse(withContext(Dispatchers.Main) { h.neue.note?.message }.orEmpty().startsWith("Seminar kept"))
+    }
+
+    /** A deck deleted as it is taught: the seminar recording goes, and nothing else that stands beside it. */
+    @Test
+    fun aDiscardedSeminarTakesNothingBesideIt() = runBlocking {
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default), fill = { decks, _ ->
+            decks.save("beside-deck", "Lanterns", Deck(main = listOf(CardId(1)), extra = emptyList(), side = emptyList()), null)
+        })
+        suspend fun until(what: String, so: () -> Boolean) = withTimeoutOrNull(20_000) { while (!withContext(Dispatchers.Main) { so() }) delay(5); true } ?: error("never: $what")
+        withContext(Dispatchers.Main) { h.builder.load("beside-deck") }
+        until("the deck") { h.builder.deckId == "beside-deck" }
+        val sounds = File(Platform.dataDir, SeminarPaths.audioDir("beside-deck"))
+        val other = File(sounds, "s48.wav").apply { parentFile.mkdirs(); writeText("x") }
+        fun working() = sounds.list().orEmpty().any { it.endsWith(SeminarPaths.WORKING) }
+        withContext(Dispatchers.Main) {
+            h.seminars.start()
+            assertTrue(working())
+            h.seminars.forgetDeck("beside-deck")
+        }
+        until("discarded") { !working() }
+        delay(200)
+        assertTrue(other.isFile)
+    }
 }

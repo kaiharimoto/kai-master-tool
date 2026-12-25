@@ -79,8 +79,8 @@ fun DuelLogRail(h: TableHost, duels: Duels, game: DuelGame, viewer: Int?, modifi
     // Of the duel in play, which is what it speaks of, and never of a replay opened over it, where they may be seen (B728).
     val spokenOf = (duels.game ?: game).state
     val aiSeat = if (spokenOf.solo) 0 else h.duelPrefs.aiSeat
-    val secret = remember(spokenOf, aiSeat, duels.catalog) { Secrets.names(spokenOf, 1 - aiSeat, aiSeat, duels.catalog) }
-    val redactor = remember(secret) { Secrets.Redactor(secret) }
+    val secret = remember(spokenOf, aiSeat, duels.catalog) { Secrets.redactor(spokenOf, 1 - aiSeat, aiSeat, duels.catalog).let { it.names to it.over } }
+    val redactor = remember(secret) { Secrets.Redactor(secret.first, secret.second) }
     val own = ai?.ownWords == true
     val said = remember(talk?.turns, talk?.checks, thinking, redactor, own) { talk?.let { aiLines(it, thinking, redactor::redact, own) }.orEmpty() }
     // Ai's words among the table's lines, by when each was said.
@@ -128,7 +128,7 @@ fun DuelLogRail(h: TableHost, duels: Duels, game: DuelGame, viewer: Int?, modifi
             itemsIndexed(lines, key = { i, _ -> keys[i] }) { i, line -> LogRow(h, duels, line, opened, strong = i == result) }
             if (ai != null && live && thinking && ai.reasoning.isNotBlank()) item { Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { ai.Reasoning(ai.reasoning, live = true, opened) } }
             if (ai != null && live && thinking) items(ai.activity) { (text, isError) -> Box(Modifier.padding(horizontal = 12.dp)) { ai.Activity(text, isError) } }
-            if (ai != null && live && ai.streaming.isNotEmpty()) item { Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { ai.Reply(redactor.once(ai.streaming).text, live = true) } }
+            if (ai != null && live && ai.streaming.isNotEmpty()) item { Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { ai.Reply(redactor.arriving(ai.streaming), live = true) } }
         }
         // Space where a rule stood (NEUE-UI §6.13).
         Space(height = 8.dp)

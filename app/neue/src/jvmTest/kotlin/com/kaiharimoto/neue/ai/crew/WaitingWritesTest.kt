@@ -1,5 +1,15 @@
 package com.kaiharimoto.neue.ai.crew
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
@@ -36,6 +46,9 @@ import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.ai.AiDirectory
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -180,6 +193,98 @@ class WaitingWritesTest {
         assertTrue(!facts.isError && "37.4%" in facts.content, facts.content)
         val said = Evidence.sources(listOf(ChatTurn(Role.ASSISTANT, listOf(call)), ChatTurn(Role.USER, listOf(facts)))).single()
         assertTrue(Evidence.computed(said) && "37.4%" !in said.content && said.content.isNotBlank(), said.content)
+    }
+
+    /** Deleting the conversation takes all of its crew's away but the writes that wait, and those with the last of them decided. */
+    @Test
+    fun aDeletedConversationsWritesWaitStill() = app { h, deck ->
+        val reviews = h.ai.crews.reviews
+        val folder = h.ai.files.file("${CrewLog.FOLDER}/s-first")
+        h.play(deck, "pr-1")
+        h.writes("memory", "guide:$deck", AiMemory.path(MemoryKind.GUIDE, deck), "# Guide\n\n- Lanterns go last.\n")
+        assertNull(reviews.keep("s-first", 1))
+        File(folder, "log-1.jsonl").writeText("{}")
+        h.ai.files.saveSession(AiSession("s-first", connection = "c"))
+        assertEquals(emptyList(), reviews.leftBehind(), "it is there to be opened")
+        withContext(Dispatchers.Main) { h.ai.delete("s-first") }
+        assertEquals(listOf("deleted.json", "wrote.json"), folder.list().orEmpty().sorted())
+        assertEquals(listOf(2), reviews.of("s-first").map { it.n }, "what was decided goes")
+        assertEquals(listOf("s-first"), reviews.leftBehind())
+        h.waits("s-late", h.reads("s-late", "memory_read", "scope" to s("guide")), "Lanterns go last")
+        assertNull(reviews.undo("s-first", 2))
+        assertFalse(folder.exists())
+        assertEquals(emptyList(), reviews.leftBehind())
+        assertFalse("Lanterns" in h.ai.files.read(AiMemory.path(MemoryKind.GUIDE, deck)).orEmpty(), "and it is undone as any other")
+        // One that has nothing waiting goes whole, and one that does not read is left as it is.
+        h.ai.files.write(CrewReview.path("s-none"), "[]")
+        h.ai.files.write(CrewReview.path("s-torn"), "[{")
+        withContext(Dispatchers.Main) { listOf("s-none", "s-torn").forEach(h.ai::delete) }
+        assertFalse(h.ai.files.file("${CrewLog.FOLDER}/s-none").exists())
+        assertEquals("[{", h.ai.files.read(CrewReview.path("s-torn")))
+    }
+
+    /** An agent in the middle of a step when its conversation is deleted writes as the reader it is, and begins no record again. */
+    @Test
+    fun anAgentOfADeletedConversationIsTheReaderItWas() = app { h, deck ->
+        val reviews = h.ai.crews.reviews
+        val folder = h.ai.files.file("${CrewLog.FOLDER}/s-first")
+        h.ai.files.write("${CrewLog.FOLDER}/s-torn/outside.json", "{")
+        withContext(Dispatchers.Main) { listOf("s-first", "s-torn").forEach(h.ai::delete) }
+        assertFalse(folder.exists() || h.ai.files.file("${CrewLog.FOLDER}/s-torn").exists())
+        assertEquals(listOf(page), h.outside("s-first"))
+        assertEquals(listOf(Taint.UNREADABLE), h.outside("s-torn", "t9"), "nobody knows what it read")
+        // One that had read nothing leaves nothing behind.
+        val notes = AiMemory.path(MemoryKind.DECK, deck)
+        val before = reviews.snapshot("memory", listOf("notes:$deck"))
+        h.ai.files.write(notes, "# Notes\n\n- Plain.\n")
+        reviews.wrote(CrewRun("s-first", "t2", Roles.WORKER, AiSession.MODE_CHAT), "memory", "Noted.", before)
+        assertFalse(folder.exists())
+        h.play(deck, "pr-1")
+        assertEquals(listOf("s-first"), reviews.leftBehind())
+        h.waits("s-late", h.reads("s-late", "playbook_read", "ids" to ids("pr-1")), "pr-1")
+        // The last of it decided while it works still.
+        assertNull(reviews.undo("s-first", 1))
+        assertFalse(folder.exists())
+        reviews.taint("s-first", CrewEntry.ROOT, listOf("web_search tides"))
+        assertFalse(folder.exists())
+        h.play(deck, "pr-2")
+        assertEquals(listOf(page, "web_search tides"), reviews.of("s-first").single().outside)
+        assertTrue(File(folder, "deleted.json").isFile, "the next run of the app knows it as deleted")
+    }
+
+    /** A conversation that comes back, from another device or a backup, is one like any other. */
+    @Test
+    fun aConversationThatComesBackKeepsItsCrewsFiles() = app { h, deck ->
+        val reviews = h.ai.crews.reviews
+        val log = h.ai.files.file("${CrewLog.FOLDER}/s-first/log-2.jsonl")
+        h.play(deck, "pr-1")
+        withContext(Dispatchers.Main) { h.ai.delete("s-first") }
+        assertEquals(listOf("s-first"), reviews.leftBehind())
+        h.ai.files.saveSession(AiSession("s-first", connection = "c"))
+        reviews.arrived("s-first")
+        assertEquals(emptyList(), reviews.leftBehind(), "it is there to be opened")
+        log.writeText("{}")
+        assertNull(reviews.keep("s-first", 1))
+        assertTrue(log.exists())
+        // And what was read is in its record again, for the next run of the app.
+        assertEquals(listOf(page), CrewReviews(h.ai).outsideOf("s-first", CrewEntry.ROOT))
+    }
+
+    /** The person finds it behind the panel's More, and decides it there. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun whatWaitsOfADeletedConversationIsFoundBehindMore() = app { h, deck ->
+        h.play(deck, "pr-1")
+        withContext(Dispatchers.Main) { h.ai.delete("s-first"); h.neue.update { it.copy(ai = it.ai.copy(enabled = true)) } }
+        runComposeUiTest {
+            setContent { NuTheme(NuLook.LIGHT) { Box(Modifier.width(420.dp).height(900.dp)) { AiDirectory(h.ai) } } }
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("From a deleted conversation").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithText("Keep").performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("From a deleted conversation").fetchSemanticsNodes().isEmpty() }
+        }
+        assertFalse(h.ai.files.file("${CrewLog.FOLDER}/s-first").exists())
+        h.reads("s-kept", "playbook_read", "ids" to ids("pr-1"))
+        assertEquals(emptyList(), h.outside("s-kept"))
     }
 
     /** The note stands first and is short, so an answer cut in its middle keeps it whole, and it is taken off whole. */

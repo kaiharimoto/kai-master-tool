@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use super::book_grid::{self, BookGrid, Type};
 use super::book_marks::{self, BookMarks, MarkedLine, MarkedRun};
-use super::ink::{Area, Drawing, Face, Ink, Op, Weight, drop_last};
+use super::ink::{Area, Drawing, Face, Ink, Op, Weight, drop_last, room_for};
 use crate::ai::{text_of, units};
 use crate::kotlin;
 use crate::layout::art_frame::{self, ArtFrame};
@@ -260,11 +260,10 @@ impl<'a> Pen<'a> {
     #[must_use]
     pub fn fit(&self, text: &str, weight: Weight, size: f32, width: f32) -> String {
         let face = self.faces.by_weight(weight);
-        if face.width(text, size, 0.0) <= width {
-            return text.to_string();
-        }
         let mut held = units(text);
-        let mut t = text.to_string();
+        let Some(room) = room_for(&held, &|t| face.width(t, size, 0.0), width) else { return text.to_string() };
+        held.truncate(room);
+        let mut t = text_of(&held);
         while !held.is_empty() && face.width(&format!("{t}\u{2026}"), size, 0.0) > width {
             t = drop_last(&mut held);
         }
@@ -386,8 +385,8 @@ pub fn wrap_with(text: &str, measure: &dyn Fn(&str) -> f32, width: f32) -> Vec<S
                 out.push(std::mem::take(&mut line));
             }
             let mut rest = units(word);
-            while measure(&text_of(&rest)) > width && rest.len() > 1 {
-                let mut cut = rest.len() - 1;
+            while let Some(room) = room_for(&rest, measure, width).filter(|_| rest.len() > 1) {
+                let mut cut = room.min(rest.len() - 1);
                 while cut > 1 && measure(&text_of(&rest[..cut])) > width {
                     cut -= 1;
                 }

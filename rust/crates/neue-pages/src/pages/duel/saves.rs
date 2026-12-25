@@ -66,23 +66,28 @@ fn wrote(desk: &mut Desk, done: Result<(), String>) {
     desk.told &= desk.failed.is_some();
 }
 
-/// A thread that ends in the middle of one is at it no more, or the next would wait for it.
-struct AtIt<'a>(&'a (Mutex<Desk>, Condvar), &'a Waker);
+/// A thread that ends in the middle of one is at it no more, or the next would wait for it. One that found nothing more to write is
+/// `over`, and whoever is at it by the time it is gone is another.
+struct AtIt<'a> {
+    shared: &'a (Mutex<Desk>, Condvar),
+    waker: &'a Waker,
+    over: bool,
+}
 
 impl Drop for AtIt<'_> {
     fn drop(&mut self) {
-        let mut desk = held(&self.0.0);
-        if desk.busy {
+        if !self.over {
+            let mut desk = held(&self.shared.0);
             desk.busy = false;
             desk.failed = Some("the writing of it stopped".into());
-            self.1.wake();
+            self.waker.wake();
         }
-        self.0.1.notify_all();
+        self.shared.1.notify_all();
     }
 }
 
 fn runs(shared: &(Mutex<Desk>, Condvar), store: &Store, waker: &Waker) {
-    let at_it = AtIt(shared, waker);
+    let mut at_it = AtIt { shared, waker, over: false };
     loop {
         let next = {
             let mut desk = held(&shared.0);
@@ -90,7 +95,10 @@ fn runs(shared: &(Mutex<Desk>, Condvar), store: &Store, waker: &Waker) {
             desk.busy = next.is_some();
             next
         };
-        let Some(copied) = next else { break };
+        let Some(copied) = next else {
+            at_it.over = true;
+            break;
+        };
         let done = copied.text().and_then(|text| store.write(CURRENT, &text));
         let refused = done.is_err();
         wrote(&mut held(&shared.0), done);
@@ -176,5 +184,27 @@ impl Saves {
 impl Drop for Saves {
     fn drop(&mut self) {
         self.settle(LONGEST);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use neue_profile::DataRoot;
+
+    /// A move made just as the one before it is written: its own thread is at it then, and the one that has ended says nothing of it.
+    #[test]
+    fn a_move_kept_as_the_last_one_ends_is_not_taken_for_one_that_stopped() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let (store, saves) = (Store::new(Some(root)), Saves::new(Some(Waker::default())));
+        let game = DuelGame::start(&DuelHeader::default(), 0).expect("a duel");
+        for n in 0..3_000 {
+            saves.keep(&store, &game, None);
+            while held(&saves.shared.0).busy {
+                std::hint::spin_loop();
+            }
+            assert_eq!(saves.refused(), None, "after {n}");
+        }
     }
 }

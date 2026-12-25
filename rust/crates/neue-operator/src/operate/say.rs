@@ -11,6 +11,7 @@ use neue_core::operator::operator_codes;
 use neue_core::stored::generated::AiPrefs;
 use neue_pages::ai::claude;
 
+use super::crew::SWARM;
 use super::{Operated, late, shell_refusal, trimmed};
 use crate::center::Center;
 use crate::window::Late;
@@ -51,7 +52,9 @@ impl Center {
         });
         let open = may.map_err(late)??;
         let there = if fresh {
-            let working = self.runs().map(|runs| runs.working()).unwrap_or_default();
+            // A campaign's units are in no view, and go on.
+            let mut working = self.runs().map(|runs| runs.working()).unwrap_or_default();
+            working.retain(|conversation| !conversation.starts_with(SWARM));
             if !working.is_empty() {
                 let working = working.join(", ");
                 return Err(format!("Not said: a crew is working ({working}), and a new conversation would stop it."));

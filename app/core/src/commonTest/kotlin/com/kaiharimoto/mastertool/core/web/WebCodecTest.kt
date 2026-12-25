@@ -93,4 +93,12 @@ class WebCodecTest {
         // A broken header still reads the decks.
         assertEquals(1, WebCodec.read("#ydkw 1\n#web {not json\n#deck x One\n#main\n1\n")?.decks?.size)
     }
+
+    @Test
+    fun whatHoldsFarMoreThanAWebIsNoWebToOpen() {
+        fun of(decks: Int, cards: Int) = "#ydkw 1\n" + (1..decks).joinToString("") { "#deck d$it One\n#main\n" + "1\n".repeat(cards) }
+        assertNull(assertNotNull(WebCodec.read(of(3, 60))).tooMany())
+        assertEquals("That holds 501 decks, far more than a web can. It was not opened.", WebCodec.read(of(501, 1))?.tooMany())
+        assertEquals("That holds 1001 cards, far more than a deck can. It was not opened.", WebCodec.read(of(2, 1001))?.tooMany())
+    }
 }
