@@ -302,7 +302,7 @@ private fun TrialView(h: NeueHolders, phone: Boolean) {
         TeachBanner(h)
         if (s.sessionMs >= ShootoutRun.SESSION_MS) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Words("Ten minutes in: a good place to stop. Every answer is kept.")
+                Words("Ten minutes in: a good place to stop. Every answer is kept.", Modifier.weight(1f, fill = false))
                 Action("Stop and see the results", s::stop)
             }
         }

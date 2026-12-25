@@ -6,7 +6,7 @@
 
 mod common;
 
-use common::steps::{Asked, Plays, Steps, difference, number, place};
+use common::steps::{Asked, Plays, Steps, by_fingers, difference, number, place};
 use neue_core::model::deck::DeckSection;
 use neue_pages::desk::Input;
 use neue_pages::imports;
@@ -155,9 +155,7 @@ impl Plays for Played<'_> {
             }
             "menu" => {
                 let name = self.row(&step[1]);
-                self.on.window.right_click(&name);
-                self.on.window.hands.dispatch(Input::Left);
-                self.on.window.settled();
+                self.on.context(&name);
                 let mut told = vec![self.on.menu(place(&step[2]))];
                 told.extend(self.more(&step[3]));
                 return [told, self.went()].concat().into();
@@ -208,4 +206,10 @@ fn a_library_is_kept_as_on_kotlin_s_page() {
     let told: Vec<String> =
         asked.scripts.iter().filter_map(|script| difference(&mut Played::of(&asked, script), script)).collect();
     assert!(told.is_empty(), "{} of {} scripts differ\n{}", told.len(), asked.scripts.len(), told.join("\n"));
+}
+
+#[test]
+fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
+    let asked = Asked::read("decks");
+    by_fingers(&asked, &[], |script| Played::of(&asked, script));
 }
