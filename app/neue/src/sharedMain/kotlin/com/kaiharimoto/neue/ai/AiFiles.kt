@@ -44,7 +44,11 @@ import java.util.concurrent.ConcurrentHashMap
 class AiFiles(val root: File) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }
 
-    fun file(path: String): File = File(root, path)
+    /**
+     * [path] in Ai's folder. One that begins "../" is beside it, and is found though that folder is not there yet: a Shootout's
+     * rubric before Ai has kept anything (B688).
+     */
+    fun file(path: String): File = if (path.startsWith("../")) File(root.absoluteFile.parentFile, path.removePrefix("../")) else File(root, path)
 
     /** The files that were there and did not read the last time they were asked for ([write]). */
     private val unread = ConcurrentHashMap.newKeySet<String>()
