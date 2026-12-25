@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Free: B1105 to B1113.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Free: B1107 to B1113.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -158,3 +158,5 @@
 - **By eye, upright**: every scene again on sheets, and then every press measured at 600, 800 and 1,280 dp by a throwaway test (what has no
   width, what is off the edge): B956 and B969. B1104 is what was left of it at 600 dp.
   Training on the Mapper is a desk's, and is not counted.
+- **The Lounge's page on a phone on its side**, 840 by 340 dp, with the keyboard up and without, from the passcode to the table: B1105 and
+  B1106. While a card is looked for there, what is found is under the keyboard until it is put away; that is left. Not tried in a browser.
