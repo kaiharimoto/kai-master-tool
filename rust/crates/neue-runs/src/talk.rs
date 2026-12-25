@@ -396,10 +396,10 @@ impl Run for Desktop {
         self.talker.talks().stored(id)
     }
 
-    fn unkept(&mut self) -> Option<String> {
-        let why = self.talker.talks().unkept()?;
+    fn unkept(&mut self) -> Option<(String, String)> {
+        let (title, why) = self.talker.talks().unkept()?;
         event(&format!("a conversation could not be saved: {why}"));
-        Some(why)
+        Some((title, why))
     }
 
     fn keeps(&self, session: &AiSession) -> bool {

@@ -545,3 +545,30 @@ pub fn unanswered(call: &ToolUse, ran: Option<&ToolResult>, running: bool, stopp
     r.is_error = true;
     r
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ai::chat::SESSION_JSON;
+    use crate::json;
+    use crate::kotlinx;
+
+    /// A provider's own fields go back to it, and into the saved conversation: such a number in them is kept as text too.
+    #[test]
+    fn a_provider_s_own_field_with_a_number_no_document_holds_is_kept_as_text() {
+        let extra = json::parse(r#"{"mark":-1e400}"#).expect("JSON").as_object().cloned();
+        let call = ToolUse {
+            id: "a".into(),
+            name: "app_state".into(),
+            input: json::Object::default(),
+            extra: extra.clone(),
+            extra_from: "made-up".into(),
+        };
+        let turn = ChatTurn { extra, ..ChatTurn::new(Role::Assistant, vec![Part::ToolUse(call)], 1) };
+        assert!(kotlinx::encode(&turn, &SESSION_JSON).is_err());
+        let (kept, refused) = writable(turn);
+        assert!(refused.is_empty(), "its call is run");
+        let text = kotlinx::encode(&kept.expect("a turn"), &SESSION_JSON).expect("written");
+        assert_eq!(text.matches(r#""mark":"-1e400""#).count(), 2);
+    }
+}

@@ -71,7 +71,8 @@ struct Kept {
 #[derive(Default)]
 struct Unkept {
     of: Option<String>,
-    why: Option<String>,
+    /// Its title, and why.
+    why: Option<(String, String)>,
     wake: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
@@ -111,9 +112,9 @@ impl Talks {
         held(&self.0.unkept).wake = Some(wake);
     }
 
-    /// Why a conversation could not be saved, said once: what is on the disk is as it was.
+    /// The title of a conversation that could not be saved, and why, said once: what is on the disk is as it was.
     #[must_use]
-    pub fn unkept(&self) -> Option<String> {
+    pub fn unkept(&self) -> Option<(String, String)> {
         held(&self.0.unkept).why.take()
     }
 
@@ -253,7 +254,7 @@ impl Kept {
 
     fn write(&self, session: &AiSession) {
         let Ok(text) = kotlinx::encode(session, &SESSION_JSON) else {
-            return self.failed(&session.id, "it holds a number that no file can hold".to_string());
+            return self.failed(session, "it holds a number that no file can hold".to_string());
         };
         let name = name(&session.id);
         let written =
@@ -265,19 +266,20 @@ impl Kept {
                     (unkept.of, unkept.why) = (None, None);
                 }
             }
-            Err(why) => self.failed(&session.id, why.to_string()),
+            Err(why) => self.failed(session, why.to_string()),
         }
         if let Ok(stamp) = written.and_then(|()| self.root.stamp(&format!("{FOLDER}/{name}"))) {
             self.list(&name, stamp, Some(Summary::of(session)));
         }
     }
 
-    fn failed(&self, id: &str, why: String) {
+    fn failed(&self, session: &AiSession, why: String) {
         let mut unkept = held(&self.unkept);
-        if unkept.of.as_deref() == Some(id) {
+        if unkept.of.as_ref() == Some(&session.id) {
             return;
         }
-        (unkept.of, unkept.why) = (Some(id.to_string()), Some(why));
+        unkept.of = Some(session.id.clone());
+        unkept.why = Some((session.title.clone(), why));
         let wake = unkept.wake.clone();
         drop(unkept);
         if let Some(wake) = wake {
@@ -358,6 +360,9 @@ fn base64(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use super::{AiSession, DataRoot, READY, SESSION_JSON, Talks, base64, held, kotlinx};
 
     #[test]
@@ -394,10 +399,15 @@ mod tests {
             talks.settle();
             folder.root().read("ai/sessions/t.json").expect("a file")
         };
+        // Who is to look is woken: the save is made on a thread of its own, after the last word of the answer.
+        let woken = Arc::new(AtomicUsize::new(0));
+        let of = woken.clone();
+        talks.wakes(Arc::new(move || _ = of.fetch_add(1, Ordering::SeqCst)));
         let kept = said("7");
-        assert_eq!(talks.unkept(), None);
+        assert_eq!((talks.unkept(), woken.load(Ordering::SeqCst)), (None, 0));
         assert_eq!(said("1e400"), kept);
-        assert!(talks.unkept().is_some());
+        assert_eq!(woken.load(Ordering::SeqCst), 1);
+        assert_eq!(talks.unkept().map(|(title, _)| title).as_deref(), Some("A talk"));
         assert_eq!((said("1e400"), talks.unkept()), (kept.clone(), None), "said once");
         assert_ne!(said("8"), kept);
         said("1e400");

@@ -1532,6 +1532,68 @@ fn every_reader_that_writes_is_here() {
     assert!(gone.is_empty(), "no such file: {gone:?}");
 }
 
+/// Where a document's text that failed may be nothing: each file, and why nothing is lost by it.
+const EMPTY_TEXTS: &[(&str, &str)] = &[
+    ("neue-ai/src/remote/remote_door.rs", "what a phone is shown, made anew at each look"),
+    ("neue-core/src/ai/brain/brain_checks.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/ai/brain/sleep/sleep.rs", "two entries compared, and nothing written"),
+    ("neue-core/src/ai/code/code_package.rs", "the manifest alone: words and whole numbers"),
+    ("neue-core/src/ai/code/code_reading.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/ai/crew/crew_clearing.rs", "when old crews were last looked for: two whole numbers"),
+    ("neue-core/src/ai/feedback/mod.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/ai/report/book/guide_card_links.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/crash/crash_entry.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/crash/crash_status.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/duel/record/duel_results.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/duel/search/ladder/ladder.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/operator/operator_digest.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/operator/operator_inbox.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/operator/operator_lock.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/operator/operator_log.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/operator/operator_requests.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/operator/run_hours.rs", "whole numbers, words and switches: it cannot fail"),
+    ("neue-core/src/shootout/store/shootout_log.rs", "two answers compared, and nothing written"),
+    ("neue-operator/src/window.rs", "what is read to Claude, and nothing written"),
+    ("neue-pages/src/mapper/puzzles.rs", "a solved line to play, in memory"),
+    ("neue-pages/src/pages/duel/reviews.rs", "a record handed to the review, in memory"),
+    ("neue-pages/src/pages/duel/search_seat.rs", "the table handed to a search, in memory"),
+    ("neue-pages/src/pages/duel/solve.rs", "the table handed to a search, in memory"),
+    ("neue-pages/src/present/module_data.rs", "a code of a deck, of whole numbers"),
+    ("neue-pages/src/reader/exports.rs", "the names its pictures are looked up by, and nothing written"),
+    ("neue-pages/src/sync/centre.rs", "compared with what stood before, and nothing written"),
+    ("neue-pages/src/tools/duel.rs", "the table handed to a search, in memory"),
+];
+
+/// A text that could not be written is never written as nothing in its place (B1098): whoever makes a document's text says that it
+/// failed. The files that do not say are named, each with why they need not.
+#[test]
+fn no_text_that_failed_is_taken_for_an_empty_one() {
+    fn empties(text: &str) -> bool {
+        text.match_indices(".unwrap_or_default()").any(|(at, _)| {
+            let before = &text[..at];
+            let from = before.rfind([';', '{', '}']).map_or(0, |from| from + 1);
+            ["encode(", "::write(", "encode_pretty("].iter().any(|made| before[from..].contains(made))
+        })
+    }
+    assert!(empties("fn a() { x::encode(\n  self).unwrap_or_default() }"));
+    assert!(!empties("fn a() { x::encode(self)?; b.unwrap_or_default() }"));
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let mut found = BTreeSet::new();
+    for of in
+        ["neue-core", "neue-pages", "neue-ai", "neue-runs", "neue-operator", "neue-host", "neue-store", "neue-app"]
+    {
+        let mut all = Vec::new();
+        files(&root.join(of).join("src"), &mut all);
+        for path in all {
+            if empties(&std::fs::read_to_string(&path).expect("a source")) {
+                found.insert(path.strip_prefix(&root).expect("within").to_string_lossy().replace('\\', "/"));
+            }
+        }
+    }
+    let named: BTreeSet<String> = EMPTY_TEXTS.iter().map(|(file, _)| (*file).to_string()).collect();
+    assert_eq!(found, named, "say that it failed, or name the file with why nothing is lost");
+}
+
 /// The long one, as many shakes of every reader as `NEUE_HURT_CASES` says (`main.rs` has the command).
 #[test]
 #[ignore = "it is long: CI runs it, and whoever has the time"]
