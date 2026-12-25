@@ -97,7 +97,7 @@ const USAGE: &str = "cargo xtask parity [--fresh <folder> | --lane <name>[,<name
 cargo xtask trace-gate --trace <folder> [--min-moves <n>] [--min-actions <n>]
 cargo run --release -p xtask -- ladder-gate --trace <folder> [--min-games <n>] [--min-cues <n>] [--min-decisions <n>] [--jobs <n>]
 cargo run --release -p xtask -- mapper-gate --trace <folder> [--min-hands <n>] [--min-moves <n>] [--jobs <n>] [--show <n>]
-cargo run --release -p xtask -- duel-gate [--from <n>] [--to <n>] [--jobs <n>] [--out <file>] [--logs <folder>] [--hands] [--write]
+cargo run --release -p xtask -- duel-gate [--from <n>] [--to <n>] [--jobs <n>] [--out <file>] [--logs <folder>] [--hands] [--rules] [--write]
 cargo xtask deps
 cargo xtask notices [--check]
 cargo xtask mutants [--lane <name>[,<name>...]] [--shard <i>/<n>]

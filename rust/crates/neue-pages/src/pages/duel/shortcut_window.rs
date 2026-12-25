@@ -323,7 +323,7 @@ fn window(v: &View<'_>, out: &mut Layers<'_>, c: &Choosing, lit: &Lit, placed: &
     let high = aside.map_or(l.height, |room| room.height).min(clear - aside.map_or(0.0, |room| room.top)).max(0.0);
     let high = ((if raised { clear } else { high }) * kit.density).round() as i32;
     let gap = kit.px(if small { 4.0 } else { 8.0 });
-    let foot = foot(v, c, body, phone, typed_here);
+    let foot = foot(v, c, body, (phone, across), typed_here);
     rows.insert(0, head(v, c, small));
     let tall = |node: &Node| measure(node, Constraints::up_to(across, INFINITY)).bounds.height + gap;
     let scrolls = |name: String, (gap, rows): (i32, Vec<Node>), most: i32| {
@@ -454,7 +454,7 @@ fn head(v: &View<'_>, c: &Choosing, small: bool) -> Node {
 
 /// `Foot`: why Enter waits or what did not match, the field an answer is typed in, and the row of Back, the keys and Enter's
 /// words, which say the answer exactly.
-fn foot(v: &View<'_>, c: &Choosing, body: Body, phone: bool, typed_here: bool) -> Vec<Node> {
+fn foot(v: &View<'_>, c: &Choosing, body: Body, (phone, across): (bool, i32), typed_here: bool) -> Vec<Node> {
     let (kit, seat) = (v.kit, c.asking.seat);
     let mut rows: Vec<Node> = c.hint.iter().map(|hint| kit.words(hint, false, false)).collect();
     let mut field = c.typed.as_ref().filter(|_| body != Body::Declare).map(|typed| {
@@ -472,12 +472,8 @@ fn foot(v: &View<'_>, c: &Choosing, body: Body, phone: bool, typed_here: bool) -
     let back = shortcut_window::back(&c.asking, last.as_deref());
     // A phone keeps Back short; its words are the pointer's.
     let short = if phone { back.split(':').next().unwrap_or(&back) } else { &back };
-    let mut row = vec![action(kit, &name(BACK, ""), short, ActionStyle::default(), Some(&back))];
-    let apart = if here.is_some() { kit.px(8.0) } else { 0 };
-    row.push(here.unwrap_or_else(Node::space).weighted(1.0, true));
-    if !phone {
-        row.extend(keys(kit, &shortcut_window::keys(body, cfg!(target_os = "macos"))));
-    }
+    let back = action(kit, &name(BACK, ""), short, ActionStyle::default(), Some(&back));
+    let mut answer = Vec::new();
     if !matches!(body, Body::Declare | Body::YesNo) {
         let say = |uid: Option<i32>| v.duels.choice_name(v.app, uid, seat);
         let (picked, zone, waits) = match &c.question {
@@ -496,11 +492,28 @@ fn foot(v: &View<'_>, c: &Choosing, body: Body, phone: bool, typed_here: bool) -
         let words = shortcut_window::enter(&c.question, &picked, zone.as_deref(), c.position);
         let style = ActionStyle { primary: true, disabled: waits.is_some(), ..ActionStyle::default() };
         let press = Press::new(name(ENTER, "")).unless(waits.is_some(), waits.as_deref());
-        let enter = kit.action(&words, style).pressing(press);
-        row.push(if typed_here { enter.weighted(1.0, false) } else { enter });
-        row.extend(keys(kit, "Enter"));
+        answer.push(kit.action(&words, style).pressing(press));
+        answer.extend(keys(kit, "Enter"));
     }
-    rows.push(Node::row(apart, Bias::CENTER, row).outside(vec![Modifier::FillMaxWidth, kit.flush_start()]));
+    // Where one line does not hold Back and the answer, the answer goes on the next (B238); the keys give way before that.
+    // In the card's column of a phone lying down the height is the question's, so there it keeps to one.
+    if let Some(field) = here {
+        let mut row = vec![back, field.weighted(1.0, true)];
+        row.extend(answer.into_iter().map(|said| said.weighted(1.0, false)));
+        rows.push(Node::row(kit.px(8.0), Bias::CENTER, row).outside(vec![Modifier::FillMaxWidth, kit.flush_start()]));
+        return rows;
+    }
+    let asks = |node: &Node| measure(node, Constraints::up_to(INFINITY, INFINITY)).bounds.width;
+    if aside(v).is_some() || asks(&back) + answer.iter().map(asks).sum::<i32>() <= across + kit.px(8.0) {
+        let known = keys(kit, &shortcut_window::keys(body, cfg!(target_os = "macos"))).filter(|_| !phone);
+        let between = Node::stack((Bias::END, Bias::CENTER), known.into_iter().collect());
+        let mut row = vec![back, between.weighted(1.0, true)];
+        row.extend(answer);
+        rows.push(Node::row(0, Bias::CENTER, row).outside(vec![Modifier::FillMaxWidth, kit.flush_start()]));
+    } else {
+        let lines = vec![back, Node::row(0, Bias::CENTER, answer)];
+        rows.push(Node::column(0, Bias::START, lines).outside(vec![kit.flush_start()]));
+    }
     rows
 }
 

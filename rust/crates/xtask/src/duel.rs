@@ -2,6 +2,9 @@
 //! (`neue_lanes::duel_evening`), held to the prints of Kotlin's (`fixtures/duel-evening/prints.txt`), a line a duel. A print
 //! is of everything the line says: who won and how, the log, each refusal.
 //!
+//! Each log is then held to the game's rules by itself (`duel_evening::judge`), which no engine is asked for: a build whose rules
+//! went wrong is told so though its prints were written again. `--rules` asks for that alone.
+//!
 //! `--out <file>` keeps the lines, to be read beside Kotlin's (`NEUE_EVENING`, `DuelEveningTest.kt`), and `--logs <folder>`
 //! the duels' logs, with each step said. `--write` keeps this build's prints as the ones to be held to, once a change that was
 //! meant has been read in the lines.
@@ -18,7 +21,8 @@ use std::time::Instant;
 use std::{fs, thread};
 
 use neue_core::sync::sha256;
-use neue_lanes::duel_evening;
+use neue_lanes::duel_evening::judge::BY_HAND;
+use neue_lanes::duel_evening::{self, Played};
 
 use crate::args::{Args, Takes};
 use crate::repository;
@@ -30,8 +34,8 @@ fn print(line: &str) -> String {
     sha256::hex_text(line)[..16].to_string()
 }
 
-/// The duels of these numbers, each a line.
-fn played(numbers: &[i32], jobs: usize, line: &(dyn Fn(i32) -> String + Sync)) -> BTreeMap<i32, String> {
+/// The duels of these numbers.
+fn played(numbers: &[i32], jobs: usize, one: &(dyn Fn(i32) -> Played + Sync)) -> BTreeMap<i32, Played> {
     let (next, lines) = (AtomicI32::new(0), Mutex::new(BTreeMap::new()));
     thread::scope(|all| {
         for _ in 0..jobs {
@@ -39,13 +43,20 @@ fn played(numbers: &[i32], jobs: usize, line: &(dyn Fn(i32) -> String + Sync)) -
                 while let Some(n) =
                     usize::try_from(next.fetch_add(1, Ordering::Relaxed)).ok().and_then(|i| numbers.get(i))
                 {
-                    let said = line(*n);
+                    let said = one(*n);
                     lines.lock().unwrap_or_else(PoisonError::into_inner).insert(*n, said);
                 }
             });
         }
     });
     lines.into_inner().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// What breaks a rule and is known: the app's Search names a card it Sets by where it was in the hand (B232), and may Set a second
+/// monster in a turn, one that asks for Tributes with none, or one that cannot be Set. Its move is typed; one the engine makes is never let by. This goes when B232 is mended.
+fn known(broken: &str) -> bool {
+    let of_a_set = ["is Normal Summon", "Tributes and not", "cannot be Normal Summoned"];
+    broken.contains(BY_HAND) && of_a_set.iter().any(|said| broken.contains(said))
 }
 
 /// `n print`, a line each.
@@ -75,6 +86,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             ("--logs", Takes::One),
             ("--write", Takes::Nothing),
             ("--hands", Takes::Nothing),
+            ("--rules", Takes::Nothing),
         ],
     )?;
     let number = |name: &str, default: i32| -> Result<i32, String> {
@@ -93,13 +105,31 @@ pub fn run(args: &[String]) -> Result<(), String> {
     let started = Instant::now();
     let by_hand = args.has("--hands");
     let lines = played(&numbers, jobs, &|n| {
-        if by_hand { duel_evening::hands::line(n) } else { duel_evening::line(n, logs.as_deref()) }
+        if by_hand {
+            Played { line: duel_evening::hands::line(n), broken: Vec::new() }
+        } else {
+            duel_evening::played(n, logs.as_deref())
+        }
     });
     let seconds = started.elapsed().as_secs_f64();
+    let broken: Vec<String> =
+        lines.iter().flat_map(|(n, p)| p.broken.iter().map(move |b| format!("  duel {n}, {b}"))).collect();
+    let (known, broken): (Vec<String>, Vec<String>) = broken.into_iter().partition(|b| known(b));
+    let lines: BTreeMap<i32, String> = lines.into_iter().map(|(n, p)| (n, p.line)).collect();
     let whole = lines.values().fold(String::new(), |all, line| all + line + "\n");
     println!("neue-core: {} duels, print {} ({seconds:.1} s on {jobs} threads)", lines.len(), print(&whole));
     if let Some(out) = args.one("--out") {
         fs::write(out, &whole).map_err(|e| format!("{out}: {e}"))?;
+    }
+    if !by_hand {
+        println!("the game's rules: {} broken, and {} more that are known (B232)", broken.len(), known.len());
+    }
+    if !broken.is_empty() {
+        let shown = broken.iter().take(20).cloned().collect::<Vec<_>>().join("\n");
+        return Err(format!("the duel gate failed: {} rules of the game broken\n{shown}", broken.len()));
+    }
+    if args.has("--rules") {
+        return Ok(());
     }
     let file = repository().join("fixtures/duel-evening").join(if by_hand { "hands.txt" } else { "prints.txt" });
     if args.has("--write") {

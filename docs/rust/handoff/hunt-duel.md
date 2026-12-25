@@ -171,22 +171,32 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   Two are the lane `duel-evening`; a thousand are `cargo run --release -p xtask -- duel-gate`, held to the prints of Kotlin's lines
   (`fixtures/duel-evening/prints.txt`), so it needs no Kotlin. `--from 7 --to 7 --logs <folder>` plays one and says each step.
   Kotlin's: `NEUE_EVENING=1-1000 NEUE_EVENING_OUT=<file>`.
-- A thousand: every one ended, the longest in turn 64. No card lost or doubled, no chain left standing, every kept log tells the same
+- A thousand: every one ended, the longest in turn 70. No card lost or doubled, no chain left standing (but under a cost that took the last life points: duel 517), every kept log tells the same
   duel, and no move offered that no answer could make, but for one that nobody sees: before the opening roll's winner has chosen, the
   engine lists the turn's phases, and the table refuses them.
 - `room.rs` and `RoomEvening` play each again at the Lounge's room table: moves taken back and made again, a player or a watcher
-  joining again in the middle, four screens each sent only what is theirs. In the same thousand, some 31,000 moves were taken back and
+  joining again in the middle, four screens each sent only what is theirs. In the same thousand, some 32,000 moves were taken back and
   49,000 screens sent everything again, and nothing was found. Two faults planted in it (a card named that its seat cannot see, a move
   not really taken back) were caught.
 - Two more that improve-a planted went by it, so it asks more now: a line sent to a seat names no card of which it sees no copy,
   before the move or after (but a card shown to it, for that moment), and no material stays under a card that has left the field. All
   four stand as wrong ports of the lane.
+- `duel_evening/judge.rs` (Rust alone) holds each duel's log to the game's rules without asking the engine: it reads the moves, the table
+  they fold to and the cards' scripts. One Normal Summon or Set a turn and one more a grant; Tributes by Level; once a turn used once;
+  no Spell Speed 1 on the other's turn or on a chain, and none under the link it answers; no Trap or Quick-Play on the turn it was
+  Set; an effect used where its card is; one attack a monster, and what it comes to by the ATK and DEF printed; the turn's card, and
+  what an effect draws by its text; the phases in order. Reviewer A planted six mistakes in the engine that went by the recorded lines'
+  own checks; each shows by these rules alone. `duel-gate --rules` asks for them alone, and `--write` is refused while one is broken. It
+  does not read targets, materials, costs, or what a search finds: those are the lanes' and the prints'.
+- What it found: the app's Search can Set a second monster in a turn (B232). The gate lets that one by, says how often, and must stop
+  doing so when B232 is mended (`known` in `xtask/src/duel.rs`).
 - `HandsEvening` and `duel_evening/hands.rs` do what the app's players do not: some 160 presses a table, any row or key of the verbs on
   any card in reach by either seat, with phases, chain, dice, coins, tokens, locks, proposals and battle between; each taken back and
   made again, and the whole back to the start and forward. Then the replay (stepped both ways, cut, branched), the record, and a match of
   three with siding. Eight are the lane `duel-hands`; a thousand are `duel-gate --hands`, held to `hands.txt`, in under a minute.
   Kotlin's: `NEUE_HANDS=1-1000 NEUE_HANDS_OUT=<file>`. No card was lost and nothing was taken back wrongly; reading what each verb came
-  to found B234 to B236. It presses no key itself: which key is which verb is `DuelLettersTest`'s and the page tests'.
+  to found B234 to B236. It presses no key itself: `neue-pages/tests/duel_pressed.rs` does, rows and keys, in a small window and on a
+  phone lying down, and Kotlin's page is not walked.
 - `NEUE_EVENING` in Kotlin runs through Gradle's test task, so nothing else of Gradle's runs beside it.
 - Found: B230 to B233, all in how a seat the app plays is cued or plays. When they are mended the prints are written again
   (`duel-gate --write`), and the "did not resolve" lines are the ones that should go.

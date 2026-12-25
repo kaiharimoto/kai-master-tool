@@ -6,6 +6,7 @@
 //! The lane `duel-evening` asks a few; `cargo run --release -p xtask -- duel-gate` plays a thousand.
 
 pub mod hands;
+pub mod judge;
 mod room;
 
 use std::cell::RefCell;
@@ -16,6 +17,8 @@ use std::rc::Rc;
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{DuelAction, Place};
 use neue_core::duel::effects::fx_engine::{self, Chooser, Decision, FxMove, FxPlay};
+use neue_core::duel::effects::fx_facts::FxFacts;
+use neue_core::duel::effects::fx_fold;
 use neue_core::duel::effects::fx_ref;
 use neue_core::duel::effects::fx_state::FxTable;
 use neue_core::duel::log::{DuelCodec, DuelGame};
@@ -33,7 +36,7 @@ use neue_core::duel::search::search_version;
 use neue_core::duel::search::seat_door::{Choose, CueKind, DoorPlayer, SeatDoor};
 use neue_core::duel::search::seen::Seen;
 use neue_core::duel::search::worlds::{self, Prior, Strategy};
-use neue_core::duel::state::DuelState;
+use neue_core::duel::state::{DuelState, ZoneKind};
 use neue_core::duel::text::notation;
 use serde_json::{Value, json};
 
@@ -179,6 +182,9 @@ impl Wanderer {
                     matches!(m, FxMove::Activate { .. } | FxMove::NormalSummon { .. } | FxMove::Procedure { .. })
                 })
                 .collect();
+            if matches!(s.phase, DuelPhase::Main1 | DuelPhase::Main2) && self.sets(door, s, &t.facts) {
+                continue;
+            }
             if s.phase == DuelPhase::Draw || s.phase == DuelPhase::Standby {
                 door.ops(&["m1"]);
             } else if s.phase == DuelPhase::Battle && self.0.below(6) > 0 {
@@ -194,6 +200,20 @@ impl Wanderer {
                 return;
             }
         }
+    }
+
+    /// A Spell or Trap of its hand Set, now and then: without one no Trap is ever used.
+    fn sets(&mut self, door: &mut dyn SeatDoor, s: &DuelState, facts: &FxFacts) -> bool {
+        let hand = &s.seat(door.seat()).expect("a seat").hand;
+        let code = |u: i32| s.card(u).map_or(0, |c| c.code);
+        let to_set = |u: i32| facts.get(code(u)).is_some_and(|f| !f.monster());
+        let some: Vec<usize> = hand.iter().enumerate().filter(|(_, u)| to_set(**u)).map(|(i, _)| i).collect();
+        let full = s.free_zones(door.seat(), ZoneKind::Spell).expect("a table that stands").is_empty();
+        if some.is_empty() || full || self.0.below(3) > 0 {
+            return false;
+        }
+        door.ops(&[&format!("e h{}", some[self.0.below(some.len())] + 1)]);
+        true
     }
 
     fn attack(&mut self, door: &mut dyn SeatDoor, s: &DuelState) {
@@ -410,6 +430,14 @@ fn decks(dice: &mut Dice, extra: &dyn Fn(i32) -> bool) -> Vec<(Vec<i32>, Vec<i32
     vec![deal(), deal()]
 }
 
+/// A duel played: its line, as Kotlin writes it, and what of its log breaks a rule of the game, which no Kotlin is asked for.
+#[derive(Debug)]
+#[allow(missing_docs)]
+pub struct Played {
+    pub line: String,
+    pub broken: Vec<String>,
+}
+
 /// The duel of this number, in a line: its players, how it ended, its log's print, what each seat was refused, and what was
 /// found of it at a room's table. Its log is written to `logs`, and each step said, for one looked at closely.
 ///
@@ -417,7 +445,7 @@ fn decks(dice: &mut Dice, extra: &dyn Fn(i32) -> bool) -> Vec<(Vec<i32>, Vec<i32
 ///
 /// Where the log cannot be written, or a table does not stand.
 #[must_use]
-pub fn line(n: i32, logs: Option<&Path>) -> String {
+pub fn played(n: i32, logs: Option<&Path>) -> Played {
     let kit = bench::kit();
     let mut dice = Dice(u64::try_from(i64::from(n) * 1_000_003).expect("a seed"));
     let facts = kit.facts.clone();
@@ -481,7 +509,7 @@ pub fn line(n: i32, logs: Option<&Path>) -> String {
     );
     let end = match run.run() {
         Ok(end) => end.expect("nobody stops it"),
-        Err(why) => return format!("{n}|{names}|threw {}| ", why.what),
+        Err(why) => return Played { line: format!("{n}|{names}|threw {}| ", why.what), broken: Vec::new() },
     };
     let g = &run.table.game;
     for e in g.played() {
@@ -492,14 +520,21 @@ pub fn line(n: i32, logs: Option<&Path>) -> String {
             hear(&heard, format!("table: {t}"));
         }
     }
-    if !g.state.chain.is_empty() {
+    // A cost can take a player's last life points, and the duel is over with the chain as it stands.
+    if !g.state.chain.is_empty() && g.state.seats.iter().all(|s| s.lp > 0) {
         hear(&heard, format!("a chain of {} left standing", g.state.chain.len()));
     }
     let record = g.record("", None, None, 0);
     let again = DuelCodec::encode(&record).ok().and_then(|t| DuelCodec::decode(&t)).and_then(|r| DuelGame::of(&r).ok());
-    if again.is_none_or(|a| told(&a.state) != told(&g.state)) {
+    if again.as_ref().is_none_or(|a| told(&a.state) != told(&g.state)) {
         hear(&heard, "the log tells another duel".to_string());
     }
+    let kit = bench::kit();
+    let engine = |of: &DuelGame| fx_fold::fold(&of.header, of.played(), &kit.book, &kit.facts, &of.state);
+    if again.is_none_or(|a| engine(&a) != engine(g)) {
+        hear(&heard, "the log tells another engine".to_string());
+    }
+    let broken = judge::judged(&record, g.floor, &kit);
     if let (Some(to), Ok(text)) = (logs, DuelCodec::encode(&record)) {
         std::fs::write(to.join(format!("{n}.json")), text).expect("written");
     }
@@ -509,7 +544,8 @@ pub fn line(n: i32, logs: Option<&Path>) -> String {
     let how = r.as_ref().map_or("null", |r| r.how.as_str());
     let faults = heard.borrow().join(";; ");
     let (turn, cues, print) = (g.state.turn, run.memo.cues, DuelCodec::print(&record));
-    format!("{n}|{names}|{windows} {winner} {how} {turn} {cues} {} {print} {rooms}| {faults}", g.cursor)
+    let line = format!("{n}|{names}|{windows} {winner} {how} {turn} {cues} {} {print} {rooms}| {faults}", g.cursor);
+    Played { line, broken }
 }
 
 fn number(input: &Value) -> i32 {
@@ -519,7 +555,7 @@ fn number(input: &Value) -> i32 {
 
 /// `duel-evening`: a duel's line.
 pub fn duel_evening(input: &Value) -> Value {
-    json!(line(number(input), None))
+    json!(played(number(input), None).line)
 }
 
 /// `duel-hands`: a table played by hand, and a match of three.
