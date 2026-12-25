@@ -181,8 +181,8 @@ object Unattended {
         ":wait",
         // The old process by its id and its program's name together (the review of G2, G12): an id the system gave again to
         // another program is never waited on, or ended.
-        image?.let { "tasklist /FI \"PID eq $pid\" /FI \"IMAGENAME eq ${cmdValue(it)}\" /NH | find /I \"${cmdValue(it)}\" >nul || goto gone" }
-            ?: "tasklist /FI \"PID eq $pid\" /NH | findstr /R /C:\" $pid \" >nul || goto gone",
+        // Found by its id in what is left of the list: `tasklist` cuts a name at 25 letters, and a longer one was never waited on.
+        "tasklist /FI \"PID eq $pid\"${image?.let { " /FI \"IMAGENAME eq ${cmdValue(it)}\"" }.orEmpty()} /NH | findstr /R /C:\" $pid \" >nul || goto gone",
         "if %WAITED% GEQ $WAIT_CEILING goto force",
         pause(1),
         "set /a WAITED+=1",

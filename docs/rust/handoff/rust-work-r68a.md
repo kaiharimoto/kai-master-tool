@@ -424,8 +424,9 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   the restart, a person's Update and the keeper did what they do elsewhere. `chcp` did not waver. *unmended*, a person's Update without `chcp`, never
   ended in either folder.
 - **The job was red all the same**, for the harness: three scenes had a program name of 26 letters or more, which `tasklist` cuts at 25, so the scripts' wait
-  did not find the old build and went on. The names are short now. The app's own have 20 at most, so it is no fault of theirs today; a program
-  with a longer name would not be waited for.
+  did not find the old build and went on. The app's own have 18 and 16 (`NeueMasterTool.exe`, `neue-preview.exe`), so nothing that ships
+  was hit; one that somebody renamed could have been. The scripts now find the process by its number in the list that number and name left, and the harness
+  has long names in both folders.
 - **What the job runs**, by `build-app.yml`'s job *Windows scripts* on a `claude/**` branch. Six scenes run again in each of the two folders: the
   update that goes in, the one put back after a build that never answers, a rollback, a restart, a person's Update and the keeper.
   *unmended* runs the old way beside them and says what it did; it cannot fail the job.

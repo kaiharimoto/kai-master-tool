@@ -211,12 +211,9 @@ impl Cmd {
         let image = image.map(cmd_value);
         self.line("set /a WAITED=0");
         self.line(":wait");
-        self.line(&match &image {
-            Some(i) => format!(
-                "tasklist /FI \"PID eq {pid}\" /FI \"IMAGENAME eq {i}\" /NH | find /I \"{i}\" >nul || goto gone"
-            ),
-            None => format!("tasklist /FI \"PID eq {pid}\" /NH | findstr /R /C:\" {pid} \" >nul || goto gone"),
-        });
+        // Found by its number in what is left of the list: `tasklist` cuts a name at 25 letters.
+        let named = image.as_ref().map(|i| format!(" /FI \"IMAGENAME eq {i}\"")).unwrap_or_default();
+        self.line(&format!("tasklist /FI \"PID eq {pid}\"{named} /NH | findstr /R /C:\" {pid} \" >nul || goto gone"));
         self.line(&format!("if %WAITED% GEQ {WAIT_CEILING} goto force"));
         self.line(&pause(1));
         self.line("set /a WAITED+=1");
