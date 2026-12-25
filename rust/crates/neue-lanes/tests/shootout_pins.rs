@@ -192,6 +192,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "internal fun ReadingStrip(card: Card?, lying: Dp? = null) {",
             "Box(Modifier.fillMaxWidth().height(lying ?: 56.dp)) {",
             "Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {",
+            "val beginsHere = lyingDown(h) && !teaching",
+            "if (beginsHere) SetupActions(h, false)",
             "TrialLying(h, p, bench.alone, bench.opponentName, hint) { hint = it }",
             "var rows = handRows(rated, extra, phone && !oneRow)",
             "val (one, other) = if (theirs != null) \"← This one\" to \"This one →\" else \"The upper one\" to \"The lower one\"",

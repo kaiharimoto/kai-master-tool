@@ -3078,6 +3078,9 @@ fn a_phone_lying_down_shows_the_hands_it_asks_about() {
             let of = format!("{size:?} against {against:?}");
             let lying = || Window::over(Form::Phone { tall: false }, size, density, PageId::Builder);
             let mut window = on(lying(), against);
+            // How to begin is there without drawing the page up (B1057).
+            let begin = window.hands.page.press_at("shootout:begin").expect("how to begin is in sight");
+            assert_eq!(Some(begin), window.hands.page.whole("shootout:begin"), "{of}");
             run(&mut window, DeskAction::ShootoutStart);
             wait(&mut window);
             assert!(s(&window).dealt.as_ref().expect("a hand").rates());
