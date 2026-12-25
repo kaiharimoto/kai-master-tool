@@ -13,8 +13,8 @@ use neue_core::ai::ai_tools;
 use neue_core::ai::chat::{AiSession, ChatTurn, StopReason, ToolResult, ToolUse, Usage};
 use neue_core::ai::queued::Queued;
 use neue_core::board::board_card::{CardPosition, DuelPhase};
-use neue_core::duel::action::{DuelAction, Lp, Move, Negate, Phase, Place, Zone};
-use neue_core::duel::log::DuelGame;
+use neue_core::duel::action::{Attack, DuelAction, Lp, Move, Negate, Phase, Pile, Place, Zone};
+use neue_core::duel::log::{DuelGame, DuelHeader};
 use neue_core::duel::matches::ai_match::{self, AgentPlayer, AiMatch, Asking, CueResult, Cut, MatchPlayer, Player};
 use neue_core::duel::matches::match_law;
 use neue_core::duel::matches::match_prompt;
@@ -22,10 +22,12 @@ use neue_core::duel::matches::match_referee::{self, MatchMemo, MatchRules, Next}
 use neue_core::duel::matches::match_table::{self, MatchSeat, MatchTable, Reaches};
 use neue_core::duel::net::duel_wire;
 use neue_core::duel::reach::DuelReach;
-use neue_core::duel::record::duel_results::{Engine, LIMIT};
+use neue_core::duel::record::duel_results::{self, Engine, LIMIT};
+use neue_core::duel::record::duel_scores;
+use neue_core::duel::record::hand_count::{self, HandCount};
 use neue_core::duel::search::ladder::bench;
 use neue_core::duel::search::seat_door::{CueKind, DoorPlayer, SeatDoor};
-use neue_core::duel::state::{ChainLink, DuelState, ZoneKind};
+use neue_core::duel::state::{ChainLink, DuelState, PileKind, ZoneKind};
 use neue_core::duel::verbs::{CardKind, DuelCardInfo, DuelCatalog};
 use neue_core::json::{Element, Object, to_text};
 use neue_core::model::card::{Card, CardId};
@@ -207,6 +209,63 @@ fn life(seat: i32, delta: i32, exactly: Option<i32>) -> DuelAction {
 
 fn refusal(s: &DuelState, seat: i32, kind: CueKind, a: DuelAction) -> Option<String> {
     match_law::refusal(&Rc::new(s.clone()), seat, Some(kind), &[a], None).expect("a table that holds")
+}
+
+/// B1068: what a seat types past the rules' own is let by, since a card may allow it, and said beside the result.
+#[test]
+fn a_match_says_what_was_typed_past_the_rules_own() {
+    let mut deck = five_each(1..=8);
+    deck[..5].fill(1);
+    let seats = [trier(&["s h1", "s h1", "e h1"]), quiet()].map(|b| Player::Told(Box::new(b)));
+    let status = Rc::new(RefCell::new(|_: &str| {}));
+    let mut m = AiMatch::new(table_of(rules(), deck), seats.into(), engines(), status, None);
+    let end = m.run().expect("a table that holds").expect("nobody stopped it");
+    let r = end.result.expect("a record");
+    let by_hand = HandCount { normals: 2, ..HandCount::default() };
+    assert_eq!(r.seats[0].by_hand, Some(by_hand));
+    assert_eq!(r.seats[1].by_hand, None);
+    let said = "Opal made 2 Normal Summons or Sets past the one of its own turn.";
+    assert!(end.words.ends_with(said), "{}", end.words);
+    // The record says it when it is read again, and an older build's says nothing.
+    let text = duel_results::encode(&r);
+    assert_eq!(duel_results::decode(&text), Some(r.clone()));
+    assert!(duel_scores::match_words(&duel_scores::ai_vs_ai(&[r])[0]).contains("made 2 Normal Summons"));
+}
+
+/// A Level 7 monster asks for two Tributes, and a monster attacks once.
+#[test]
+fn tributes_and_attacks_are_counted_by_the_log_alone() {
+    let mut t = table_of(rules(), five_each(1..=8));
+    let header = DuelHeader { opening_roll: false, ..t.game.header.clone() };
+    t.game = DuelGame::start(&header, 0).expect("a duel");
+    let hand = t.state().seats[0].hand.clone();
+    let zone = |index| Place::Zone(Zone { seat: 0, kind: ZoneKind::Monster, index });
+    let to = |uid: i32, to: Place, how: &'static str| {
+        DuelAction::Move(Move { uid, to, pos: Some(CardPosition::FaceUpAtk), how: Some(how.into()), over: false })
+    };
+    let gy = || Place::Pile(Pile { seat: 0, kind: PileKind::Gy, at: None });
+    let attack = DuelAction::Attack(Attack { seat: 0, attacker: hand[2], target: None });
+    let mut does = |actions: &[DuelAction]| {
+        let r = t.game.act(actions, Some(0), 0, false, None, &[]).expect("a table that holds");
+        assert_eq!(r.problem, None);
+        t.game = r.game;
+    };
+    does(&[to(hand[0], zone(0), "special"), to(hand[1], zone(1), "special")]);
+    does(&[to(hand[0], gy(), "tribute"), to(hand[2], zone(2), "normal")]);
+    does(&[phase(DuelPhase::Main1), phase(DuelPhase::Battle), attack.clone(), attack]);
+    let seven = Levels(7);
+    let count = |level: &Levels| hand_count::of(&t.game, level).expect("a log that holds")[0].clone();
+    assert_eq!(count(&seven), HandCount { normals: 0, tributes: 1, attacks: 1 });
+    assert_eq!(count(&Levels(6)), HandCount { normals: 0, tributes: 0, attacks: 1 });
+}
+
+/// Every card a monster of one Level.
+struct Levels(i32);
+
+impl DuelCatalog for Levels {
+    fn info(&self, code: i32) -> Option<DuelCardInfo> {
+        Some(DuelCardInfo { level: Some(self.0), ..Printed.info(code)? })
+    }
 }
 
 // ---- MatchFairnessTest ----------------------------------------------------------------------------------------------

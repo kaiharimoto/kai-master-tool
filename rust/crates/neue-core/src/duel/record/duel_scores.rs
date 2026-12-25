@@ -15,6 +15,7 @@ use crate::prep::prep_model;
 use crate::stored::generated::TestGame;
 
 use super::duel_results::{AI_VS_AI, DuelResult, LOUNGE, ROLL, ResultSeat, ending, first_seat};
+use super::hand_count::HandCount;
 
 fn count(n: usize) -> i32 {
     i32::try_from(n).expect("as many records as a device keeps")
@@ -44,6 +45,8 @@ pub struct MatchScore {
     pub going_first_won: i32,
     pub a_deck: String,
     pub b_deck: String,
+    /// What each made by hand past the rules' own, over the matches (B1068).
+    pub by_hand: [HandCount; 2],
 }
 
 impl MatchScore {
@@ -123,6 +126,10 @@ pub fn ai_vs_ai(results: &[DuelResult]) -> Vec<MatchScore> {
             };
             let drawn = count(rs.iter().filter(|r| r.winner.is_none()).count());
             let first = |r: &&&DuelResult| r.winner == Some(r.first) && (0..2).contains(&r.first);
+            let by_hand = |who: &(String, String)| {
+                let seats = rs.iter().flat_map(|r| &r.seats).filter(|s| side(s) == *who);
+                seats.filter_map(|s| s.by_hand.as_ref()).fold(HandCount::default(), |all, c| all.and(c))
+            };
             MatchScore {
                 a: pair[0].0.clone(),
                 b: pair[1].0.clone(),
@@ -132,6 +139,7 @@ pub fn ai_vs_ai(results: &[DuelResult]) -> Vec<MatchScore> {
                 going_first_won: count(rs.iter().filter(first).count()),
                 a_deck: pair[0].1.clone(),
                 b_deck: pair[1].1.clone(),
+                by_hand: [by_hand(&pair[0]), if mirror { HandCount::default() } else { by_hand(&pair[1]) }],
             }
         })
         .collect();
@@ -159,7 +167,7 @@ pub fn match_words(m: &MatchScore) -> String {
     let drawn = drawn_words(m.drawn);
     let first = format!("going first won {}", m.going_first_won);
     let of = format!("{}{drawn}; {first}.", m.played());
-    if m.a == m.b && m.a_deck == m.b_deck {
+    let said = if m.a == m.b && m.a_deck == m.b_deck {
         format!("{a} against itself, two sessions: {} played{drawn}; {first}.", m.played())
     } else if m.a_won == m.b_won {
         format!("{a} and {b} won {} each of {of}", m.a_won)
@@ -167,7 +175,8 @@ pub fn match_words(m: &MatchScore) -> String {
         format!("{a} beat {b} {} of {of}", m.a_won)
     } else {
         format!("{b} beat {a} {} of {of}", m.b_won)
-    }
+    };
+    said + &HandCount::beside(&[(&a, &m.by_hand[0]), (&b, &m.by_hand[1])])
 }
 
 /// `practice(…)`'s own words about a duel handed over.
