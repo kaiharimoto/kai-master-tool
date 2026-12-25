@@ -130,7 +130,9 @@ class Run:
         self.env = {**os.environ, "NEUE_RS_DATA_DIR": str(self.data)}
         self.answers, self.over = self.home / "answers", self.home / "over"
         self.model = subprocess.Popen([sys.executable, str(HERE / "model.py"), str(model), "0.15", str(self.answers), str(self.over)])
-        subprocess.run([night, str(SCENE), f"http://127.0.0.1:{model}/v1", str(door), token], env=self.env, check=True)
+        # What fills the folder is built for tests, and those open none outside the temporary folder: that is this night's own.
+        scratch = {name: str(self.home) for name in ("TEMP", "TMP", "TMPDIR")}
+        subprocess.run([night, str(SCENE), f"http://127.0.0.1:{model}/v1", str(door), token], env={**self.env, **scratch}, check=True)
         self.desk = Desk(door, token)
         self.app = subprocess.Popen([app], env=self.env, stdout=open(self.out / "stdout.txt", "wb"), stderr=subprocess.STDOUT)
         self.hands = system.hands()(self.app.pid)
