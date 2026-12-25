@@ -454,6 +454,22 @@ is dealt. On the phone five pages rose by 1 to 3 MB as they were used, and the p
 Not measured: the window itself and the system's part of it, the graphics card's memory on Android, a library of 14,000 cards with its originals (the
 night of `tools/soak` has the library), Windows and the Mac.
 
+**What Chessy keeps** (r68a's night on a Mac: 130 MB to 316 once she came). Her 78 pictures, whole and with the smaller copies Skia samples, are 60 MB
+at any size and any density, and were kept until the app closed; and they were all read into memory a second time on their way, 45 MB more for a
+moment. Now one is read at a time, and all of them go a minute after a copy was last made: 65 MB with her here, 0.3 a minute later (Linux). One
+wanted again is read there and then: 2 ms for most and 24 for the largest on this server; opening her room more than a minute after she was last
+drawn at a new size reads some thirty, 150 ms once, beside the 200 its first frame took already. The copies she is drawn from are kept:
+
+| | Bytes |
+| --- | --- |
+| Her place in the chat, 132 dp | 0.34 MB at one pixel a dp, 1.7 at two. Up to 4 MB stay for good, so opening the chat reads nothing |
+| Her room | what a frame needs twice over: 58 MB at the most, from 800 pixels of her up. Gone 5 s after |
+| Her sheet with her aura, her room alone | 4 bytes a pixel of the window at the most: 8 MB at 1920 by 1080, 31 at 3840 by 2160. Gone with the room |
+| The takeover | its noise, less than a megabyte; the window is recorded as it is drawn and let go of with each frame |
+
+So a bound told by the window's pixels wants 125 MB and 4 bytes a pixel for her room and the minute after it, and 4 MB for her in the chat after
+that. What the Mac's own count does with memory given back was not seen here: r68a's night says.
+
 ## Left open by R6.7g's reading (critic A, `059f3ffc2`: yes)
 
 Both were read in the code and not run.

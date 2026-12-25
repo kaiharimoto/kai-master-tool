@@ -280,7 +280,7 @@ fn a_press_a_notch_and_a_letter_lay_a_page_out_once() {
                 // A long note given the keys is scrolled to its caret, which nobody knows the place of before it is laid out.
                 let brought = page == "Siding" && matches!(input, Input::Released(..) | Input::Pressed(..));
                 // Another deck's row comes under the still pointer, and shows its actions there (B939), as another card does its hover.
-                let under = matches!(page, "Decks" | "Builder") && matches!(input, Input::Wheel(_));
+                let under = page == "Decks" && matches!(input, Input::Wheel(_));
                 if times > 1 + usize::from(brought || under) {
                     wrong.push(format!("{page}, a {what}: {input:?} laid it out {times} times"));
                 }
