@@ -52,6 +52,7 @@ sealed interface OnDisk<out T> {
 
 /** What [path] holds as [decode] makes it, asked for a few times where another program holds it for a moment. */
 suspend fun <T : Any> DuelStore.held(path: String, decode: (String) -> T?): OnDisk<T> {
+    // not ambient: three tries of a file another program holds, and it is over; it draws nothing
     repeat(HELD_TRIES) { again ->
         val text = read(path)
         if (text != null) return decode(text)?.let { OnDisk.Is(it) } ?: OnDisk.Unread
