@@ -196,6 +196,8 @@ ports of `store-rows`. What came after is being checked whole.
 - **Day 1's steps walked on Windows**, switch trial 51829048264 (f1cfa0e10), green: both checks from the program taken out of the installer, the
   installer alone, Neue opened from its icon with every deck and closed by its window, by `taskkill`, and by an installer run over it. Nobody waits
   for winit's second window ([the table](../../release/INSTALLERS.md#who-asks-the-app-to-close-on-windows)), so that fear was none, and B996 is another.
+- **Done: a change nobody saved is kept at a close (B996)**, in both apps: 85d3780da, and Kotlin's 59581905d for the release after 1.3.7, its pin cf02b46e7.
+  A copy in `recovered`, named and offered by the next start; none of a deck the library has as it stands. hunt/platform is asked to read it.
 - **Left before the Rust release**: a release trial green on all five, the first with B1071's mend (the Macs' camera test) and the first whose
   packages start on a desk; and the switch trial on an arm64 Mac and on Android, on one commit with the rest (that run lost Android to a 503 of
   GitHub's and arm64 to a cancel).
