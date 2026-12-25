@@ -257,7 +257,11 @@ impl Steps {
 
     /// The words of what is called `name`, one after another, as they stand in it.
     pub fn words_of(&self, name: &str) -> Vec<String> {
-        let at = self.window.hands.page.press_at(name).expect("a press");
+        self.words_at(self.window.hands.page.press_at(name).expect("a press"))
+    }
+
+    /// The words that stand in `at`.
+    pub fn words_at(&self, at: [f32; 4]) -> Vec<String> {
         // By where the middle of each is: a mark on a card may stand out of it a little.
         let within = |r: &neue_kit::layout::Reading| {
             let (x, y) = (f32::midpoint(r.exact[0], r.exact[2]), f32::midpoint(r.exact[1], r.exact[3]));
@@ -336,12 +340,25 @@ pub fn spliced(was: &Value, change: &Value) -> Value {
 
 /// Where `ours` and `theirs` differ, with what stands round it.
 pub fn apart(ours: &Value, theirs: &Value) -> String {
+    // Down to where two trees part.
+    if let (Some(a), Some(b)) = (ours.as_object(), theirs.as_object()) {
+        let key = a.keys().chain(b.keys()).find(|key| a.get(*key) != b.get(*key)).expect("a difference");
+        return format!(".{key} {}", apart(&ours[key.as_str()], &theirs[key.as_str()]));
+    }
+    if let (Some(a), Some(b)) = (ours.as_array(), theirs.as_array())
+        && a.len() == b.len()
+        && let Some(at) = a.iter().zip(b).position(|(a, b)| a != b)
+        && a[at].is_object()
+    {
+        return format!("[{at}]{}", apart(&a[at], &b[at]));
+    }
     let (Some(a), Some(b)) = (ours.as_array(), theirs.as_array()) else {
         return format!("here {ours}\n   there {theirs}");
     };
     let front = a.iter().zip(b).take_while(|(a, b)| a == b).count();
     let back = a[front..].iter().rev().zip(b[front..].iter().rev()).take_while(|(a, b)| a == b).count();
-    let cut = |all: &[Value]| Value::from(all[front.saturating_sub(2)..(all.len() - back + 1).min(all.len())].to_vec());
+    let from = front.saturating_sub(2);
+    let cut = |all: &[Value]| Value::from(all[from..(all.len() - back + 1).min(all.len()).min(from + 24)].to_vec());
     format!("here {}\n   there {}", cut(a), cut(b))
 }
 
@@ -349,6 +366,10 @@ pub fn apart(ours: &Value, theirs: &Value) -> String {
 pub trait Plays {
     /// A step done, and what it answers.
     fn play(&mut self, step: &Value) -> Value;
+    /// The same where what is done is in Kotlin's answer to it.
+    fn played(&mut self, step: &Value, _answer: &Value) -> Value {
+        self.play(step)
+    }
     /// Everything the step left, by name.
     fn left(&mut self) -> Map<String, Value>;
     fn steps(&mut self) -> &mut Steps;
@@ -363,7 +384,7 @@ pub fn difference(played: &mut impl Plays, script: &Value) -> Option<String> {
     for (n, line) in script["steps"].as_array().expect("steps").iter().enumerate() {
         let step = if n == 0 { &Value::Null } else { &line[0] };
         if n > 0 {
-            let answer = played.play(step);
+            let answer = played.played(step, &line[1]);
             if answer != line[1] {
                 return tell(n, step, "answers", apart(&answer, &line[1]));
             }
@@ -379,7 +400,9 @@ pub fn difference(played: &mut impl Plays, script: &Value) -> Option<String> {
             played.steps().window.hands.lay_out();
         }
         let ours = played.left();
-        for (key, value) in &theirs {
+        // What it says tells the most of what went another way.
+        let words = theirs.get_key_value("words").into_iter();
+        for (key, value) in words.chain(&theirs) {
             let own = ours.get(key).unwrap_or(&Value::Null);
             if own != value {
                 return tell(n, step, key, apart(own, value));

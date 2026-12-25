@@ -353,6 +353,38 @@ fn a_posted_decklist_is_read() {
     assert_eq!(problems.len(), 1);
 }
 
+/// B410: a card whose name begins as a section's heading does was dropped, and what stood under it went to that section.
+#[test]
+fn a_card_named_like_a_section_is_a_card_and_a_heading_is_a_heading() {
+    let names = ["Quiet Reed", "Extra Pond", "Sideways Heron", "Side Gate", "Mainsail Kite", "Main Street Lamp"];
+    let plain = index().cards()[0].clone();
+    let card = |(id, name): (i32, &&str)| Card { id: CardId(id), name: (*name).into(), ..plain.clone() };
+    let pool = CardIndex::build((900_000_101..).zip(&names).map(card).collect());
+    let read = |text: &str| {
+        let (deck, problems) = card_words::deck_list(text, &pool);
+        let said = |ids: &[CardId]| -> Vec<String> {
+            ids.iter().map(|id| pool.by_id(*id).expect("a card").name.clone()).collect()
+        };
+        (said(&deck.main), said(&deck.extra), said(&deck.side), problems.len())
+    };
+    let words = |names: &[&str]| -> Vec<String> { names.iter().map(ToString::to_string).collect() };
+    let quiet = "Quiet Reed";
+    let main = words(&[quiet, quiet, quiet, "Extra Pond", "Extra Pond", quiet]);
+    assert_eq!(read("Quiet Reed x3\nExtra Pond x2\nQuiet Reed"), (main, words(&[]), words(&[]), 0));
+    let (main, side) = (words(&["Mainsail Kite", "Main Street Lamp"]), words(&["Sideways Heron", "Side Gate"]));
+    let said = "Mainsail Kite\nMain Street Lamp\nSide Deck\nSideways Heron\nSide Gate";
+    assert_eq!(read(said), (main, words(&[]), side, 0));
+    let heads =
+        ["Side", "side:", "Side Deck (15)", "Side (15 cards):", "SIDE DECK - 15", "Sideboard", "Sidedeck x15", "!side"];
+    for head in heads {
+        let said = format!("Quiet Reed\n{head}\nQuiet Reed");
+        assert_eq!(read(&said), (words(&[quiet]), words(&[]), words(&[quiet]), 0), "{head}");
+    }
+    // A card on the heading's own line is read too, and what is neither is said.
+    assert_eq!(read("Side: 2 Quiet Reed\nSide Gate").2, [quiet, quiet, "Side Gate"]);
+    assert_eq!(read("Extra Nothing Such\nQuiet Reed").3, 1);
+}
+
 #[test]
 fn markdown_is_read_into_blocks_and_cards_become_chips() {
     let said = "## Plan\n\nAdd **three** [[Ember Bloom]].\n\n- one\n- two\n\n1. first\n2. second\n\n```\ncode\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |";

@@ -57,4 +57,19 @@ class GroupRowsTest {
         assertEquals(0, pieces.spanX)
         assertEquals(4, pieces.spanY)
     }
+
+    /** B44: a deck is never laid out no cards wide: that divided by nought in rows, and never ended in bands. */
+    @Test
+    fun aWidthOfNoughtIsNotTried() {
+        val (ids, keys) = listOf(1, 1, 2) to listOf("a", "a", null)
+        assertEquals(null, GroupRows.layout(ids, keys, listOf("a"), 900f to 600f, widths = 0..0))
+        assertEquals(null, GroupRows.layout(ids, keys, listOf("a"), 900f to 600f, widths = -3..-1))
+        assertEquals(null, GroupBands.layout(ids, keys, listOf("a"), 900f to 600f, widths = 0..0))
+        val wide = GroupRows.layout(ids, keys, listOf("a"), 900f to 600f, widths = 1..3)
+        assertEquals(wide, GroupRows.layout(ids, keys, listOf("a"), 900f to 600f, widths = 0..3))
+        assertEquals(
+            GroupBands.layout(ids, keys, listOf("a"), 900f to 600f, widths = 1..3),
+            GroupBands.layout(ids, keys, listOf("a"), 900f to 600f, widths = -1..3),
+        )
+    }
 }

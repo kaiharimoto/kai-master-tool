@@ -73,7 +73,15 @@ import com.kaiharimoto.neue.kit.Space
 import androidx.compose.foundation.layout.heightIn
 
 /** A deck a seat can sit down with: the builder's own, or one from the library. */
-private data class DeckChoice(val id: String?, val name: String, val deck: Deck)
+internal data class DeckChoice(val id: String?, val name: String, val deck: Deck) {
+    /** The seat [who] takes with it, under the deck's own name, as the duel is logged (B180). */
+    fun seat(who: String) = SeatSetup(who, deck.main.map { it.value }, deck.extra.map { it.value }, id, name.removeSuffix(BUILDERS))
+
+    companion object {
+        /** Said after the builder's deck where one is chosen. */
+        const val BUILDERS = " (the builder)"
+    }
+}
 
 /**
  * The Duel page (1.0.74): the duel simulator. A row of what the duel is (one table or two, whose seat
@@ -515,6 +523,21 @@ internal fun testHand(h: NeueHolders, solo: Boolean = true) {
             openingRoll = !solo && h.neue.prefs.duel.openingRoll,
         ),
     )
+    saySeated(h)
+}
+
+/**
+ * A duel for two dealt while Ai still takes its seat's turns, as it was once set to: said as it is dealt, with a way to sit
+ * at both seats. That it plays is kept from duel to duel, so nothing else here says it (B181).
+ */
+internal fun saySeated(h: NeueHolders) {
+    val d = h.neue.prefs.duel
+    val s = h.duel.game?.state ?: return
+    if (s.solo || !d.aiPlays || !aiAtTable(h)) return
+    val who = if (d.aiPlayer == DuelPrefs.SEARCH) "Search" else h.ai.name
+    h.neue.note = Note("$who plays ${DuelWords.seatName(s, d.aiSeat)} in this duel.", action = "Play both seats", lastsMs = 12_000) {
+        h.neue.update { it.copy(duel = it.duel.copy(aiPlays = false)) }
+    }
 }
 
 /** Who sits where, with which deck: the builder's, any in the library, or — for the second seat — no one. */
@@ -525,7 +548,7 @@ private fun SetupDialog(h: NeueHolders, duels: Duels) {
     var library by remember { mutableStateOf<List<StoredDeck>>(emptyList()) }
     LaunchedEffect(Unit) { library = h.deps.deckRepository.all() }
     val b = h.builder
-    val builderChoice = DeckChoice(b.deckId, "${b.deckName} (the builder)", b.deck)
+    val builderChoice = DeckChoice(b.deckId, b.deckName + DeckChoice.BUILDERS, b.deck)
     val choices = listOf(builderChoice) + library.filter { it.entry.id != b.deckId }.map { DeckChoice(it.entry.id, it.entry.name, it.entry.deck) }
     val nobody = DeckChoice("-", "No one: one player's table", Deck())
     var mine by remember(library) { mutableStateOf(choices.firstOrNull { it.id == prefs.deckId } ?: builderChoice) }
@@ -534,11 +557,11 @@ private fun SetupDialog(h: NeueHolders, duels: Duels) {
     var them by remember { mutableStateOf(seatNames(h)[1]) }
     val solo = theirs === nobody || theirs.id == "-"
     var where by remember { mutableStateOf(if (duels.network.left) "here" else if (duels.role == Duels.NetRole.HOST) "host" else if (duels.role == Duels.NetRole.GUEST) "join" else "here") }
-    val seat = { SeatSetup(me, mine.deck.main.map { it.value }, mine.deck.extra.map { it.value }, mine.id, mine.name) }
+    val seat = { mine.seat(me) }
     NuDialog(
         "New duel",
         { duels.setupOpen = false },
-        description = "Both decks are shuffled and five cards drawn each. The duel is kept as you play, so closing the window loses nothing.",
+        description = "Both decks are shuffled and five cards drawn each. The duel is kept as you play, so closing the window loses nothing. The one on the table now goes to Replays.",
         footer = {
             if (where != "here") {
                 Action("Close", { duels.setupOpen = false })
@@ -552,8 +575,8 @@ private fun SetupDialog(h: NeueHolders, duels: Duels) {
                         id = "d${System.currentTimeMillis()}",
                         seed = System.nanoTime(),
                         seats = listOf(
-                            SeatSetup(me, mine.deck.main.map { it.value }, mine.deck.extra.map { it.value }, mine.id, mine.name),
-                            if (solo) SeatSetup(them) else SeatSetup(them, theirs.deck.main.map { it.value }, theirs.deck.extra.map { it.value }, theirs.id, theirs.name),
+                            mine.seat(me),
+                            if (solo) SeatSetup(them) else theirs.seat(them),
                         ),
                         solo = solo,
                         created = System.currentTimeMillis(),
@@ -561,6 +584,7 @@ private fun SetupDialog(h: NeueHolders, duels: Duels) {
                         openingRoll = !solo && prefs.openingRoll,
                     ),
                 )
+                saySeated(h)
                 duels.setupOpen = false
             }, primary = true)
             }

@@ -67,6 +67,8 @@ object Regret {
         order: MovePrior = MovePrior.NONE,
         /** W.5c ([SearchVersion.ties]): ties between ways of equal regret broken by [key], not by the order they were met. */
         canonical: Boolean = false,
+        /** B174: ending the turn with nothing Set is weighed too, for a review of somebody who did ([TurnSearch.bare]). */
+        bare: Boolean = false,
     ): Decision {
         val worlds = Worlds.deal(seen, prior, k, kit, hold)
         val turn = seen.view.active
@@ -83,7 +85,7 @@ object Regret {
             }
             val t = FxTable(w.game.state, seen.fx, kit.book, kit.facts, seen.seed).current()
             val answering = if (chance && decider == turn) hold else null
-            val search = TurnSearch(kit, value, budget = share, cancelled = cancelled, answers = true, soft = true, hold = answering, prior = tried)
+            val search = TurnSearch(kit, value, budget = share, cancelled = cancelled, answers = true, soft = true, hold = answering, prior = tried, bare = bare)
             per += w to search.options(t, turn, decider)
             moves += search.spentMoves
             if (!search.complete) complete = false

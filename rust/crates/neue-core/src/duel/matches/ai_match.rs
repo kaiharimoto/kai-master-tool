@@ -305,7 +305,8 @@ pub struct AiMatch {
     /// `used(usage)`: each seat's, after each cue.
     pub used: Uses,
     kit: Option<GoldfishKit>,
-    /// `cards`: the app's, so a deck's print in the record is of cards, whatever artwork they are played in.
+    /// `cards`: a printing as its card, for each deck's print: a deck with an alternate artwork is the deck it is at any other table
+    /// (B106).
     pub cards: Option<Arc<CardIndex>>,
     /// Kotlin's cancellation and its limit on a cue, for the seats the app plays: asked before every cue and after a cue
     /// through a door. The clock is the caller's, who began it at the last `status`; the same answer is what ends the
@@ -483,10 +484,14 @@ impl AiMatch {
         let forfeit =
             noted.filter(|n| g.state.conceded.is_some() && (n.contains("forfeits") || n.contains("decked out")));
         let said = limit.map(|why| match_referee::limit_words(&g.state, why)).or(forfeit);
-        // A card nobody knows is itself, as with no pool at all.
-        let card = |id: CardId| self.cards.as_deref()?.by_id(id);
-        let (now, id) = ((self.now)(), &g.header.id);
-        let result = duel_results::ai_vs_ai(g, now, id, &self.engines, Some(ending), said.as_deref(), Some(&card));
+        let end = (Some(ending), said.as_deref());
+        let result = match &self.cards {
+            Some(cards) => {
+                let find = |id: CardId| cards.by_id(id);
+                duel_results::ai_vs_ai(g, (self.now)(), &g.header.id, &self.engines, end, Some(&find))
+            }
+            None => duel_results::ai_vs_ai(g, (self.now)(), &g.header.id, &self.engines, end, None),
+        };
         self.told("Over");
         let words = result.as_ref().map_or_else(|| "The match ended.".to_string(), |r| end_words(r, g));
         if limit.is_none() {

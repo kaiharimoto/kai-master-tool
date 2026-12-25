@@ -9,6 +9,8 @@ use std::collections::BTreeSet;
 
 use common::decks::{Shot, folder_of, shots_of};
 use common::{Read, compare, worlds};
+use neue_core::model::card::{BanStatus, Card};
+use neue_core::search::card_index::CardIndex;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Constraints, Placed, measure};
@@ -117,6 +119,23 @@ fn a_board_that_is_not_drawn_says_why() {
     };
     assert_eq!(says("table", table, named(" "))[..2], ["Ai WINS", "LAMP"]);
     assert_eq!(says("table", table, named("Lamp"))[..2], ["Ai WINS", "Lamp"]);
+}
+
+/// A forbidden card of a board has its mark, by the list of the format played (B773).
+#[test]
+fn a_forbidden_card_of_a_board_says_so_in_its_corner() {
+    let name = common::scene().builder.cards.cards()[0].name.clone();
+    let chart =
+        serde_json::json!({"labels": [name], "series": [{"name": "", "values": [3]}], "cards": true}).to_string();
+    let noughts = |status: BanStatus| {
+        let said = says("chart", &chart, |app| {
+            let cards = app.builder.cards.cards().iter().map(|card| Card { tcg_ban_status: status, ..card.clone() });
+            let cards = CardIndex::build(cards.collect());
+            app.builder.renew_pool(cards);
+        });
+        said.iter().filter(|words| *words == "0").count()
+    };
+    assert_eq!(noughts(BanStatus::Forbidden), noughts(BanStatus::Unlimited) + 1);
 }
 
 /// Where the studio's Browser has the board of its page `name` of `size`, `density` pixels a dp: as wide as the page, under

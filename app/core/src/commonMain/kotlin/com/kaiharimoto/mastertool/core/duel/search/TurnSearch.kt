@@ -108,6 +108,11 @@ class TurnSearch(
     private val hold: Double? = null,
     /** The order the turn player's moves are tried in (wave 1, 2026-11): the engine's ([MovePrior.NONE]) unless one is given. */
     private val prior: MovePrior = MovePrior.NONE,
+    /**
+     * [options] weighs ending the turn with nothing Set as a way of its own (B174), where the search itself always Sets what it
+     * can: for a review of somebody who did. Off for every player, whose ways it would add to.
+     */
+    private val bare: Boolean = false,
 ) {
     private class Stop : RuntimeException()
 
@@ -177,7 +182,9 @@ class TurnSearch(
                 else -> theirChain(t, decider).map { m -> Root.Move(m) to { move(t, decider, m, 0) } }
             }
             val share = if (soft) ((budget - spent) / ways.size.coerceAtLeast(1)).coerceAtLeast(1) else 0
-            for ((root, way) in ways) {
+            val unset = Root.End(emptyList())
+            val also = if (bare && decider == seat && ways.any { it.first is Root.End } && ways.none { it.first == unset }) listOf(unset to { move(t, seat, END, 0) }) else emptyList()
+            for ((root, way) in ways + also) {
                 if (soft) limit = spent + share
                 way()?.let { out += TurnOption(root, it.value, it.steps) }
             }

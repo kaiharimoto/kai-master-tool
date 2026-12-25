@@ -83,8 +83,10 @@ class LoungeHost(
     private val ai: () -> LoungeAiPlayers? = { null },
     /** kai's rules for a legal deck (the builder's), or null when nothing is checked. */
     private val legality: () -> LoungeLegality? = { null },
-    /** The app's cards, so a deck's print in a record is of cards, whatever artwork they are played in. */
+    /** A printing as its card, for the print of the deck a duel was played with: the same deck as at kai's own table (B106). */
     private val cards: () -> ((CardId) -> Card?)? = { null },
+    /** How long a game's end stands, in ms, before it counts: a slip of the life points can be taken back until then (B211). */
+    private val endStands: Long = ENDS_MS,
 ) {
     private val scope = Background.scope("the Lounge's door", Dispatchers.Main)
     private val random = SecureRandom()
@@ -151,8 +153,10 @@ class LoungeHost(
     fun shutdown() {
         tables.keys.toList().forEach(::stopAi)
         (talks.keys + talkers.keys.map { it.first }).toSet().forEach(::stopTalk)
+        tables.keys.toList().forEach { noteEnded(it, moveOn = false, atOnce = true) }
         tables.forEach { (room, t) -> keepGame(room, t) }
         tables.clear()
+        ended.clear()
         chats.clear()
         sessions.values.toList().forEach { it.send(LoungeWire.Rejected("kai closed the Lounge")); it.shut() }
         sessions.clear()
@@ -180,7 +184,7 @@ class LoungeHost(
             is LoungeWire.AiSeat -> seatAi(s, me, w)
             is LoungeWire.RoomSet -> act(s, LoungeAsk.SetRoom(me, w.room, w.ai, w.publicOnly, w.bestOf, w.legalOnly, w.aiStrength))
             is LoungeWire.Side -> side(s, me, w)
-            is LoungeWire.Close -> if (act(s, LoungeAsk.Close(me, w.room))) { stopAi(w.room); forgetMatch(w.room); stopTalk(w.room); chats.remove(w.room); tables.remove(w.room)?.let { keepGame(w.room, it) } }
+            is LoungeWire.Close -> if (act(s, LoungeAsk.Close(me, w.room))) { stopAi(w.room); noteEnded(w.room, moveOn = false, atOnce = true); forgetMatch(w.room); stopTalk(w.room); chats.remove(w.room); tables.remove(w.room)?.let { keepGame(w.room, it) } }
             is LoungeWire.Kick -> kick(s, me, w.who)
             is LoungeWire.Say -> say(me, w.text)
             LoungeWire.Decks -> s.send(LoungeWire.DeckList(deckList(me), rulesWords()))
@@ -213,6 +217,8 @@ class LoungeHost(
             is LoungeResult.No -> { s.send(LoungeWire.Refused(r.why)); return }
             is LoungeResult.Ok -> lounge = r.lounge
         }
+        // The same connection as someone else: whoever it was is away now (B214), unless they are here on another.
+        s.member?.takeIf { it != id && sessions[it] === s }?.let { leaves(it) }
         // One connection a member: an older one (another tab) is let go.
         sessions.remove(id)?.takeIf { it !== s }?.let { it.send(LoungeWire.Rejected("You joined again elsewhere")); it.shut() }
         s.member = id
@@ -242,11 +248,16 @@ class LoungeHost(
     private fun dropped(s: Session) {
         val id = s.member ?: return
         if (sessions[id] !== s) return
+        leaves(id)
+        push()
+    }
+
+    /** [id] has no connection from now on: away, their seat and their name held a while. */
+    private fun leaves(id: String) {
         sessions.remove(id)
         seen.remove(id)
         away[id] = now()
         change(LoungeAsk.Drop(id, now()))
-        push()
     }
 
     /** [ask] made if the rules allow it; else the asker is told why. */
@@ -328,6 +339,7 @@ class LoungeHost(
         val header = if (match != null) DuelHeader(id = "lounge-$at", seed = random.nextLong(), seats = seats, created = at, first = LoungeMatch.firstNext(match))
         else DuelHeader(id = "lounge-$at", seed = random.nextLong(), seats = seats, created = at, openingRoll = true)
         tables[roomId] = RoomTable.start(header, at)
+        ended.remove(roomId)?.second?.cancel()
         if (match != null) {
             change(LoungeAsk.Match(roomId, match.copy(siding = false, sided = listOf(false, false))))
             roomSay(roomId, "Game ${match.games + 1}: ${seats[header.first].name} goes first")
@@ -348,7 +360,7 @@ class LoungeHost(
         val people = room.seats.any { it.member != null }
         if (room.seated(me) == null && !m.host && people) { s.send(LoungeWire.Refused("Only a player at the table, or kai, ends the duel")); return }
         stopAi(room.id)
-        noteEnded(room.id, moveOn = false)
+        noteEnded(room.id, moveOn = false, atOnce = true)
         tables.remove(room.id)?.let { keepGame(room.id, it) }
         // Ending is ending the match too, mid-game or between games.
         val inMatch = room.siding || room.match?.let { it.bestOf > 1 && !it.over } == true
@@ -446,13 +458,38 @@ class LoungeHost(
     /** Duels already recorded, by id. */
     private val recorded = HashSet<String>()
 
-    /** [roomId]'s duel recorded as a Lounge result once it has ended. */
-    private fun noteEnded(roomId: String, moveOn: Boolean = true) {
-        val g = tables[roomId]?.game ?: return
-        if (g.header.id in recorded) return
-        val r = DuelResults.of(g, now(), cards = cards())?.copy(kind = DuelResult.LOUNGE) ?: return
-        recorded += g.header.id
-        runCatching { record(r) }
+    /** The duel at each room whose end stands to be taken back, and what counts it when its time is up. */
+    private val ended = HashMap<String, Pair<String, Job>>()
+
+    /**
+     * [roomId]'s duel recorded as a Lounge result once it has ended: once its end has stood [endStands], since a slip of the life
+     * points is an end too and can be taken back (B211), or [atOnce] when somebody puts the table away.
+     */
+    private fun noteEnded(roomId: String, moveOn: Boolean = true, atOnce: Boolean = false) {
+        val g = tables[roomId]?.game
+        val id = g?.header?.id
+        val standing = ended[roomId]
+        val r = g?.takeIf { it.header.id !in recorded }?.let { DuelResults.of(it, now(), cards = cards()) }
+        if (g == null || id == null || r == null) {
+            // Taken back, put away, or not over yet.
+            ended.remove(roomId)?.second?.cancel()
+            return
+        }
+        if (!atOnce) {
+            if (standing?.first == id) return
+            standing?.second?.cancel()
+            ended[roomId] = id to scope.launch {
+                delay(endStands)
+                ended.remove(roomId)
+                noteEnded(roomId, atOnce = true)
+                push()
+            }
+            roomSay(roomId, "The game is over. If that was a slip, take it back within ${endStands / 1000} seconds.")
+            return
+        }
+        ended.remove(roomId)?.second?.cancel()
+        recorded += id
+        runCatching { record(r.copy(kind = DuelResult.LOUNGE)) }
         if (moveOn) gameOver(roomId, g, r.winner)
     }
 
@@ -897,6 +934,8 @@ class LoungeHost(
         const val HOST = "host"
         /** How long someone with no connection keeps their place and their name: as long as a seat is held. */
         const val AWAY_MS = 3 * 60_000L
+        /** How long a game's end stands before it counts. */
+        const val ENDS_MS = 10_000L
         /** The longest line said, and how many lines a room keeps for whoever arrives. */
         const val MAX_SAY = 500
         const val CHAT_KEEP = 60

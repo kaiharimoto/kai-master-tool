@@ -1308,7 +1308,9 @@ impl CrewEngine {
     pub fn answer(&mut self, yes: bool, now: i64) {
         let Some(Asking { reader, used }) = self.asking.take() else { return };
         self.unpark();
-        if yes {
+        if self.over {
+            // The run ended, or was let go of, while it was asked: there is nothing left to go on with or to stop (B93).
+        } else if yes {
             self.append(CrewEntry {
                 text: "Go on.".to_string(),
                 state: Some(crew_log::GOING_ON.to_string()),

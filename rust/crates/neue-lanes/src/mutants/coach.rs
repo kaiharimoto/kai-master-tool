@@ -24,6 +24,20 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "misplay-review",
+        file: JUDGE,
+        from: "bare: decisions::matches(d, &Root::End(Vec::new()), &s),",
+        to: "bare: false,",
+        what: "a turn ended with a card still to Set not judged",
+    },
+    Mutant {
+        lane: "misplay-review",
+        file: JUDGE,
+        from: "bare: decisions::matches(d, &Root::End(Vec::new()), &s),",
+        to: "bare: true,",
+        what: "ending with nothing Set weighed for everybody",
+    },
+    Mutant {
+        lane: "misplay-review",
         file: DEC,
         from: "e.group == first.group && e.seat == first.seat",
         to: "e.group == first.group",
@@ -411,9 +425,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "misplay-review",
         file: CHECK,
-        from: "if !found.is_empty() && outcomes.iter().all(|o| o.why == NOT_A_MOVE) {",
-        to: "if !outcomes.is_empty() && outcomes.iter().all(|o| o.why == NOT_A_MOVE) {",
-        what: "a run stopped at once told apart, which Kotlin does not",
+        from: "if !found.is_empty() && outcomes.len() == found.len() && ",
+        to: "if !found.is_empty() && ",
+        what: "a run stopped at once told that its choice is no move",
     },
     Mutant {
         lane: "misplay-review",

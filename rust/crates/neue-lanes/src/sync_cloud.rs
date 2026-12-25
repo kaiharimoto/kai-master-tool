@@ -123,7 +123,7 @@ fn answered(input: &Value) -> Value {
         "explain" => {
             let body = text(input, "body");
             let of = |c: &Value| cloud_stores::explain(DRIVE.label, int_of(c), body, "list its files");
-            json!(list(input, "codes").iter().map(|c| outcome(of(c).map(|w| json!(w)))).collect::<Vec<_>>())
+            json!(list(input, "codes").iter().map(|c| outcome(Ok(json!(of(c))))).collect::<Vec<_>>())
         }
         "drive" => http(input, |h| {
             let token = || maybe(input, "token").map(str::to_string).ok_or_else(|| SyncError::said("Sign in again."));

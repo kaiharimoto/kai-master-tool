@@ -330,8 +330,9 @@ class TrainLoop(
         if (st.phase != TrainState.GATING) return Outcome(Outcome.Kind.NOTHING, "No network waits for the gate: a round ends there by itself.")
         val ladder = ladder() ?: return unreadable(LADDER)
         val made = ladder.byVersion(st.candidate) ?: return failed(st, "Network ${st.candidate} is not on the ladder: export it again.")
-        // The app closed between the verdict and the end of its round: the verdict stands, and is never given again.
-        ladder.gates.lastOrNull { it.candidate == made.version }?.let { return over(st, it) }
+        // Judged already, and the app closed before the round was put away: its verdict stands, and is not asked for again against
+        // itself (B149).
+        ladder.gates.lastOrNull { it.candidate == made.version }?.let { return putAway(st, it) }
         val vocab = vocab()
         val heads = heads()
         // The deck changed since the round was mapped: the candidate reads another deck's cards, so it is never judged on
@@ -387,14 +388,14 @@ class TrainLoop(
             val record = GateRecord.of(made.version, against, verdict, measured, againstRecall, againstError, set.budget, attempts, now())
             val next = ladder.judged(made.copy(gateSet = set.print, recall = measured.recall, valueError = measured.valueError), record, verdict)
             store.write(LADDER, next.encode())
-            return over(st, record)
+            return putAway(st, record)
         } finally {
             candidate.close()
         }
     }
 
-    /** The round over with [record]'s verdict, which the ladder holds. */
-    private fun over(st: TrainState, record: GateRecord): Outcome {
+    /** The round of a network that has been judged ([record]) is over. */
+    private fun putAway(st: TrainState, record: GateRecord): Outcome {
         val words = (if (record.promote) "Network ${record.candidate} passed the gate and is in use. " else "Network ${record.candidate} did not pass the gate: it stays a file. ") + record.why
         save(st.copy(phase = TrainState.IDLE, said = words).noted(TrainState.LOOP, words, now()))
         // Only the newest round's checkpoint is kept: a judged round is never carried on.

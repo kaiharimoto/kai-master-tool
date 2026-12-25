@@ -133,7 +133,7 @@ class MatchFairnessTest {
         t.table(0, listOf(DuelAction.Concede(0)))
         for (seat in 0..1) {
             t.beginCue(seat, CueKind.PLAY)
-            assertEquals("No moves now: the duel is over." to false, t.tool(seat, "duel_moves", buildJsonObject {}))
+            assertEquals(MatchTable.OVER to false, t.tool(seat, "duel_moves", buildJsonObject {}))
         }
     }
 

@@ -195,7 +195,7 @@ class AiMatch(
     private val used: (List<Usage>) -> Unit = {},
     /** The written effects, for a seat the app plays itself ([DoorPlayer]); null when no seat is one. */
     private val kit: GoldfishKit? = null,
-    /** The app's cards, so a deck's print in the record is of cards, whatever artwork they are played in. */
+    /** A printing as its card, for each deck's print: a deck with an alternate artwork is the deck it is at any other table (B106). */
     private val cards: ((CardId) -> Card?)? = null,
 ) {
     init {

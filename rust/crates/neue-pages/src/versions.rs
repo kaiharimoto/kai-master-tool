@@ -105,8 +105,7 @@ impl Versions {
             Some(g) => kit.words(&format!("Games: {}", matchup_ledger::rate_words(g.all)), false, false),
             None => kit.words("No games at this version.", false, true),
         });
-        let numbered = deck_versions::numbered(&self.kept);
-        let before = numbered.into_iter().find(|(_, v)| Some(&v.print) == version.parent.as_ref());
+        let before = deck_versions::changed_from(version, &self.kept);
         let before = before.and_then(|(n, v)| Some((n, played(Some(&v.print))?)));
         let apart = before.zip(games).and_then(|((n, a), b)| Some((n, matchup_ledger::difference(a.all, b.all)?)));
         if let Some((n, d)) = apart {
@@ -123,9 +122,7 @@ impl Versions {
 
     /// What a version changed of the one it came from.
     fn changed(&self, state: &BuilderState, version: &DeckVersion) -> String {
-        let numbered = deck_versions::numbered(&self.kept);
-        let parent = numbered.into_iter().find(|(_, v)| Some(&v.print) == version.parent.as_ref());
-        let Some((n, parent)) = parent else {
+        let Some((n, parent)) = deck_versions::changed_from(version, &self.kept) else {
             let first = version.parent_deck.is_none();
             return if first { "The first version kept." } else { "The list it was duplicated as." }.to_string();
         };

@@ -146,12 +146,14 @@ object DeckEditor {
             return DeckEdit.Rejected(RejectionReason.SECTION_FULL, card)
         }
 
-        val removed = remove(deck, card.id, from)
+        // The very printing named, else any of the card's: it keeps the artwork it has (B21).
+        val held = if (card.id in deck[from]) card.id else deck[from].lastOrNull { it in card.passcodes } ?: card.id
+        val removed = remove(deck, held, from)
         if (removed !is DeckEdit.Applied) return removed
 
         // The copy count is unchanged by a move, so the banlist cannot reject it.
         val target = removed.deck[to]
-        return DeckEdit.Applied(removed.deck.with(to, target + card.id))
+        return DeckEdit.Applied(removed.deck.with(to, target + held))
     }
 
     /** Reorders within a section, for drag-to-arrange. */
@@ -215,7 +217,7 @@ object DeckEditor {
         if (from == to) return reorderTo(deck, from, fromIndex, insertBefore)
 
         val source = deck[from]
-        if (fromIndex !in source.indices || source[fromIndex] != card.id) {
+        if (fromIndex !in source.indices || source[fromIndex] !in card.passcodes) {
             return DeckEdit.Rejected(RejectionReason.NOT_PRESENT)
         }
         if (!sectionAccepts(card, to)) {
@@ -232,7 +234,7 @@ object DeckEditor {
         val target = removed.deck[to]
         val at = insertBefore.coerceIn(0, target.size)
         return DeckEdit.Applied(
-            removed.deck.with(to, target.toMutableList().also { it.add(at, card.id) })
+            removed.deck.with(to, target.toMutableList().also { it.add(at, source[fromIndex]) })
         )
     }
 

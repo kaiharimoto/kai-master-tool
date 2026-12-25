@@ -259,7 +259,7 @@ class MatchTable(
     private fun moves(seat: Int, input: JsonObject): Pair<String, Boolean> {
         val g = game
         val s = g.state
-        if (DuelResults.ending(s) != null) return "No moves now: the duel is over." to false
+        if (DuelResults.ending(s) != null) return OVER to false
         val only = ToolArgs.string(input, "card")?.trim()?.takeIf { it.isNotEmpty() }?.let { q ->
             when (val l = DuelCommand.lookup(q, s, seat, catalog, DuelCommand.Want.TARGET, secret = g.header.seed)) {
                 is DuelCommand.Lookup.One -> l.uid
@@ -449,6 +449,9 @@ class MatchTable(
         val PASS = setOf("pass", "no response", "no", "i pass", "pass priority")
 
         const val WAIT = "a response window is open for your opponent: wait for their answer. Stop here; you will be cued again."
+
+        /** What `duel_moves` says once the duel is over, when every move would be refused (B104). */
+        const val OVER = "The duel is over: there is nothing left to play."
 
         /** The header a match's table is dealt from: both seats' decks, the opening roll, [seed]. */
         /**

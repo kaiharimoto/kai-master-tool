@@ -206,6 +206,7 @@ class JsApp : AppRunner {
         private fun readResolve(): Any = Door
 
         override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<out Any?>): Any? {
+            JsRuntime.look(cx)
             val api = CURRENT.get()?.api ?: throw ScriptRuntime.constructError("Error", "ygo is only open inside a call")
             val name = args.getOrNull(0)?.let(Context::toString).orEmpty()
             val raw = args.getOrNull(1)?.let(Context::toString) ?: "{}"

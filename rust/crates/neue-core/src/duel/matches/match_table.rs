@@ -133,6 +133,8 @@ const PASS: &[&str] = &["pass", "no response", "no", "i pass", "pass priority"];
 /// `WAIT`.
 pub const WAIT: &str =
     "a response window is open for your opponent: wait for their answer. Stop here; you will be cued again.";
+/// `OVER`: what `duel_moves` says once the duel is over, when every move would be refused (B104).
+pub const OVER: &str = "The duel is over: there is nothing left to play.";
 /// `PAIRING`: how the seats of a series are named, so its versions are dealt the same games.
 pub const PAIRING: i32 = 2;
 
@@ -495,7 +497,7 @@ impl MatchTable {
         let g = &self.game;
         let s = &g.state;
         if duel_results::ending(s).is_some() {
-            return Ok(("No moves now: the duel is over.".to_string(), false));
+            return Ok((OVER.to_string(), false));
         }
         let asked = tool_spec::string(input, "card").map(kotlin::trim).filter(|q| !q.is_empty());
         let only = match asked {

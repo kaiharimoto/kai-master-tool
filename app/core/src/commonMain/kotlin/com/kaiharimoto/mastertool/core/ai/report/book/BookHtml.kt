@@ -114,7 +114,8 @@ object BookHtml {
                 if (book.sources.isNotEmpty() || updated.isNotBlank()) {
                     body.append("<footer>")
                     line = 1
-                    item(BookFlow.Item(listOf(flow.labelPiece("Sources")), BookFlow.Gap.NONE))
+                    // A guide with none has the day it was updated here alone (B167).
+                    if (book.sources.isNotEmpty()) item(BookFlow.Item(listOf(flow.labelPiece("Sources")), BookFlow.Gap.NONE))
                     book.sources.forEach { item(BookFlow.Item(listOf(flow.wordsPiece(it)), BookFlow.Gap.NONE)) }
                     if (updated.isNotBlank()) item(BookFlow.Item(listOf(flow.labelPiece("Updated $updated")), BookFlow.Gap.LINE))
                     body.append("</footer>")
@@ -324,9 +325,11 @@ object BookHtml {
      */
     private val SCRIPT = "(function(){var D=document,R=D.documentElement;R.classList.add('js');" +
         // A head is on while its opener is above the window's top: read on every scroll, since a jump from the contents
-        // past an opener never crosses it (an IntersectionObserver left the head hidden after a jump, 4 Dec).
-        "var chs=[].slice.call(D.querySelectorAll('.chapter')).map(function(c){return[c.querySelector('.opener'),c.querySelector('.head')]}).filter(function(p){return p[0]&&p[1]});" +
-        "function heads(){chs.forEach(function(p){p[1].classList.toggle('on',p[0].getBoundingClientRect().bottom<=0)})}" +
+        // past an opener never crosses it (an IntersectionObserver left the head hidden after a jump, 4 Dec). It goes as its
+        // chapter's last line leaves the window: a jump puts the next opener under where it stands, and it would name the
+        // chapter before over it (B166).
+        "var chs=[].slice.call(D.querySelectorAll('.chapter')).map(function(c){return[c.querySelector('.opener'),c.querySelector('.head'),c]}).filter(function(p){return p[0]&&p[1]});" +
+        "function heads(){chs.forEach(function(p){p[1].classList.toggle('on',p[0].getBoundingClientRect().bottom<=0&&p[2].getBoundingClientRect().bottom>0)})}" +
         "var open=null,from=null;function shut(back){if(!open)return;open.hidden=true;D.body.style.overflow='';" +
         "D.querySelectorAll('.tocb').forEach(function(b){b.setAttribute('aria-expanded','false')});if(back&&from)from.focus({preventScroll:true});open=null}" +
         "D.querySelectorAll('.tocb').forEach(function(b){b.addEventListener('click',function(){if(open){shut(true);return}" +

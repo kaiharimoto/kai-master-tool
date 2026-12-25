@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.ToolArgs
 import com.kaiharimoto.mastertool.core.ai.avatar.Expression
 import com.kaiharimoto.mastertool.core.ai.avatar.MoodTracker
 import com.kaiharimoto.mastertool.core.ai.calc.Calc
+import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.rules.Wikitext
 import com.kaiharimoto.mastertool.core.ai.rules.YgoOrg
 import com.kaiharimoto.mastertool.core.ai.rules.Yugipedia
@@ -53,6 +54,9 @@ import java.io.File
  * Every request to the web goes one at a time, names the app in its User-Agent, and keeps
  * what it read for a week in `<data>/ai/cache`, as Yugipedia's API etiquette asks.
  */
+/** The most cards `hand_odds` counts a deck of. */
+private const val DECK_MOST = 1_000
+
 internal class AiHarness(private val h: NeueHolders, private val ai: AiState) {
     // The app's dependencies' client (a test's is offline): never one made here, or a test's scripted search reaches the web.
     private val http by lazy { h.deps.webClient?.invoke() ?: HttpClientFactory.create() }
@@ -136,6 +140,8 @@ internal class AiHarness(private val h: NeueHolders, private val ai: AiState) {
         }
         ToolArgs.int(i, "deck_size")?.let { size ->
             if (size < main.size) return fail("deck_size $size is below the deck's ${main.size}: cut cards with without instead.")
+            // A huge one took all the memory there is (B663).
+            if (size > DECK_MOST) return fail("deck_size goes to 1,000 cards.")
             if (size > main.size) {
                 changed += "${size - main.size} blank${if (size - main.size == 1) "" else "s"} to $size cards"
                 main = main + List(size - main.size) { CardId(GoldfishKit.BLANK) }
@@ -214,8 +220,11 @@ internal class AiHarness(private val h: NeueHolders, private val ai: AiState) {
 
     // ---- a plan the person can watch ----------------------------------------------------
 
+    /** The most items a plan keeps: every part a crew may be given, and room for its own. */
+    private val PLAN_MAX = RunProfile.PARTS_MAX + 20
+
     private fun todo(items: List<String>): MetaAnswer {
-        ai.todos = items.map { it.trim() }.filter { it.isNotEmpty() }.take(20)
+        ai.todos = items.map { it.trim() }.filter { it.isNotEmpty() }.take(PLAN_MAX)
         val done = ai.todos.count { it.startsWith("[x]", ignoreCase = true) }
         return MetaAnswer("Plan shown: $done of ${ai.todos.size} done.", "Plan: $done of ${ai.todos.size} done")
     }

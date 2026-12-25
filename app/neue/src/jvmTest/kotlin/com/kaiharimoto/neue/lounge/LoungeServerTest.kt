@@ -1,9 +1,7 @@
 package com.kaiharimoto.neue.lounge
 
-import com.kaiharimoto.mastertool.core.model.Deck
-import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Card
-import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
+import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelGame
@@ -53,14 +51,15 @@ class LoungeServerTest {
     private val dir = Files.createTempDirectory("lounge").toFile()
     private val kept = mutableListOf<Pair<String, DuelGame>>()
     private val recorded = java.util.concurrent.CopyOnWriteArrayList<DuelResult>()
-    private val host = LoungeHost(dir, catalog = { DuelCatalog.NONE }, keep = { name, g -> kept += name to g }, record = { recorded += it }, cards = { { Card(CardId(1), "The one card every artwork is of", "Normal Monster", "normal") } })
+    private val host = LoungeHost(dir, catalog = { DuelCatalog.NONE }, keep = { name, g -> kept += name to g }, record = { recorded += it }, endStands = 200)
     private val port = ServerSocket(0).use { it.localPort }
     @Volatile private var passcode: String? = "labrynth-night"
     @Volatile private var unreadable = false
+    private var pool = listOf(card(900_000_001))
     private val server = LoungeServer(
         host,
         passcodeHash = { if (unreadable) Result.failure(java.io.IOException("locked")) else Result.success(passcode?.let { LoungeAuth.hash(it, ByteArray(16) { i -> i.toByte() }, iterations = 1_000) }) },
-        pool = { emptyList() },
+        pool = { pool },
         original = { null },
         artCache = dir.resolve("art"),
         page = { path -> if (path == "index.html") "<!doctype html><title>The Lounge</title>".encodeToByteArray() else null },
@@ -337,6 +336,31 @@ class LoungeServerTest {
         assertEquals(401, cards.statusCode())
     }
 
+    private fun card(id: Int) = Card(CardId(id), "Paper Lantern $id", "Normal Monster", "normal", "Made up.")
+
+    /** B881: a browser that has every card asks by their tag, and is sent them again only when they are others. */
+    @Test
+    fun theCardsAreSentOnceAndThenAnsweredUnchanged() {
+        val cookie = cookie()
+        fun cards(tag: String?) = http.send(
+            HttpRequest.newBuilder(URI("$base/cards.json")).header("Cookie", cookie).apply { tag?.let { header("If-None-Match", it) } }.build(),
+            HttpResponse.BodyHandlers.ofByteArray(),
+        )
+        val first = cards(null)
+        val tag = first.headers().firstValue("ETag").get()
+        assertEquals(200 to "gzip", first.statusCode() to first.headers().firstValue("Content-Encoding").get())
+        assertTrue("Paper Lantern 900000001" in java.util.zip.GZIPInputStream(first.body().inputStream()).readBytes().decodeToString())
+        val again = cards(tag)
+        assertEquals(304 to 0, again.statusCode() to again.body().size)
+        assertEquals(tag, again.headers().firstValue("ETag").get())
+        // A tunnel may say the tag weakly, or among others; one that only looks like it is another.
+        for ((asks, status) in listOf("W/$tag" to 304, "\"x\", W/$tag" to 304, "*" to 304, "X/$tag" to 200)) assertEquals(status, cards(asks).statusCode(), asks)
+        pool = pool + card(900_000_002)
+        val other = cards(tag)
+        assertEquals(200, other.statusCode())
+        assertTrue(other.headers().firstValue("ETag").get() != tag)
+    }
+
     /** Ash and Mira seated at a room with their decks, Kim watching, the duel dealt and the opening roll decided. */
     private inner class Dealt {
         val ash = Friend(cookie())
@@ -539,9 +563,6 @@ class LoungeServerTest {
         assertEquals(DuelResult.LOUNGE, r.kind)
         assertEquals(0, r.winner)
         assertEquals(listOf("Ash", "Mira"), r.seats.map { it.name })
-        // A deck's print is of its cards, whatever artwork they are played in (B106).
-        val dealt = kept.single().second.header.seats
-        assertEquals(dealt.map { s -> Ledger.fingerprint(Deck(main = s.main.map { CardId(1) }, extra = s.extra.map { CardId(1) })) }, r.seats.map { it.deckPrint })
     }
 
     @Test

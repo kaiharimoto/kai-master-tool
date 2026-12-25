@@ -114,7 +114,7 @@ pub fn hero(book: &GuideBook) -> Option<String> {
         Block::Engine(e) => Some(e),
         _ => None,
     });
-    let hub = hub.and_then(|e| EngineLayout::of(&e.edges).ok()).and_then(|l| {
+    let hub = hub.map(|e| EngineLayout::of(&e.edges)).and_then(|l| {
         let mut cards = l.rows.into_iter().flatten();
         cards.find(|c| l.hubs.contains(c))
     });
@@ -404,13 +404,21 @@ impl<'p, 'a> Paper<'p, 'a> {
             return;
         }
         let flow = self.flow;
+        let updated = flow.label_piece(&format!("Updated {}", self.updated), flow.body());
+        // With none, the day it was updated stands alone under the last page's words (B167).
+        if self.book.sources.is_empty() {
+            if self.book.chapters.is_empty() {
+                self.page(None, "");
+            }
+            self.put(&Item::one(updated).gap(Gap::Two), None, None);
+            return;
+        }
         self.page(None, "Sources");
         self.put(&Item::one(flow.label_piece("Sources", flow.body())).gap(Gap::None), None, None);
         for source in &self.book.sources {
             self.put(&Item::one(flow.words_piece(source, flow.body(), false)).gap(Gap::None), None, None);
         }
         if !kotlin::is_blank(self.updated) {
-            let updated = flow.label_piece(&format!("Updated {}", self.updated), flow.body());
             self.put(&Item::one(updated), None, None);
         }
     }

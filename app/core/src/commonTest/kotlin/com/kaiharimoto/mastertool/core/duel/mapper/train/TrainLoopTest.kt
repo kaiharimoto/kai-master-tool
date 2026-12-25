@@ -316,4 +316,24 @@ class TrainLoopTest {
         assertEquals(rated.elo + fail.elo, after.rated(2)!!.elo, 1e-9)
         assertEquals(after, TrainLadder.decode(after.encode()))
     }
+
+    /** B149: closed between the verdict and the round's end, the loop ends the round by that verdict and never judges it again. */
+    @Test
+    fun aVerdictGivenBeforeTheAppClosedStands() = runTest {
+        val store = MemoryStore()
+        val loop = loop(store)
+        var waiting = ""
+        assertEquals(TrainLoop.Outcome.Kind.JUDGED, loop(store, told = { if (it.phase == TrainState.GATING) waiting = store.read(TrainLoop.STATE)!! }).round().kind)
+        // The network had passed, as twelve hands cannot show here, and the note of the round's end was never written.
+        val judged = assertNotNull(loop.ladder())
+        val passed = judged.copy(inUse = 1, attempts = 0, gates = listOf(judged.lastGate!!.copy(promote = true, why = "It did better.")))
+        store.write(TrainLoop.LADDER, passed.encode())
+        store.write(TrainLoop.STATE, waiting)
+        assertEquals(TrainState.GATING, loop.state()!!.phase)
+        val end = loop.gate()
+        assertEquals(TrainLoop.Outcome.Kind.JUDGED, end.kind)
+        assertEquals("Network 1 passed the gate and is in use. It did better.", end.words)
+        assertEquals(passed, loop.ladder(), "one verdict, and the network in use")
+        assertEquals(TrainState.IDLE, loop.state()!!.phase)
+    }
 }

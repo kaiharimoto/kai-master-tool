@@ -366,6 +366,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "match-table",
         file: TABLE,
+        from: "            return Ok((OVER.to_string(), false));",
+        to: "            let _ = OVER;",
+        what: "moves shown once the duel is over",
+    },
+    Mutant {
+        lane: "match-table",
+        file: TABLE,
         from: "let told = Told { seat: Some(seat), tally: Some(&tally), rulings: None, history: &history };\n        let body = brief::describe(s, Some(seat),",
         to: "let told = Told { seat: Some(seat), tally: Some(&tally), rulings: None, history: &history };\n        let body = brief::describe(s, None,",
         what: "a seat told the whole table",
@@ -1024,13 +1031,6 @@ pub const MUTANTS: &[Mutant] = &[
             && to.is_pile(PileKind::Gy)",
         to: "self.battle()",
         what: "a monster banished by battle",
-    },
-    Mutant {
-        lane: "match-table",
-        file: TABLE,
-        from: r#"Ok(("No moves now: the duel is over.".to_string(), false))"#,
-        to: "Ok((String::new(), false))",
-        what: "a duel that is over saying nothing of it",
     },
     Mutant {
         lane: "duel-records",

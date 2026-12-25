@@ -364,7 +364,7 @@ fn replayed(form: Form, size: (i32, i32), density: f32) {
     t.duels(|d, _| d.delete_step());
     t.duels(|d, _| d.annotate("a word here"));
     silent(&t, &theirs, "a step cut and a note written");
-    t.duels(|d, _| d.branch());
+    t.duels(|d, app| d.branch(app));
     silent(&t, &theirs, "played on from");
 }
 

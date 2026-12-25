@@ -204,7 +204,8 @@ fn a_try_never_writes_in_the_repository() {
     assert!(file(&home), "itself");
     assert!(file(&home.join("no such folder")), "one that would be made in it");
     assert!(file(&home.join("rust/../docs/..")), "by a way round");
-    assert!(file(&away.path().join("no such folder/..")), "one that cannot be told");
+    // Windows takes a way round by its letters alone, so it can be told there.
+    assert!(cfg!(windows) || file(&away.path().join("no such folder/..")), "one that cannot be told");
     assert!(!file(away.path()));
     #[cfg(unix)]
     {

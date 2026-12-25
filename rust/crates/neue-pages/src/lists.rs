@@ -228,9 +228,9 @@ pub(crate) fn row(kit: &Kit, state: &BuilderState, width: i32) -> Node {
     let mut tags = vec![tag("All cards", every, None, Press::new(ALL).caption("Every card"))];
     tags.extend(like.map(|like| tag(&like.label, true, Some(like.ids.len()), Press::new(LIKE).caption("Every card"))));
     let tip = if touch {
-        "Hold to edit, rename or delete"
+        "Hold to add cards to it or delete it"
     } else {
-        "Right-click to edit, rename or delete. L puts the card you are reading on it"
+        "Right-click to add cards to it or delete it. L puts the card you are reading on it"
     };
     tags.extend(state.lists.all.iter().map(|list| {
         let on = shown.as_deref() == Some(list.id.as_str());

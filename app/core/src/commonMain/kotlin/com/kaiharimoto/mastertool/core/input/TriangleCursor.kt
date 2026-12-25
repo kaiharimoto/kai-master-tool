@@ -157,7 +157,8 @@ object TriangleCursor {
         if (own != null) return own
         // A tip names what is under the pointer when the target says nothing of its own; never over a disabled one, whose
         // reason is what matters, nor over text being typed.
-        return if (tip != null && mode != CursorMode.NO && mode != CursorMode.NATIVE) CursorCaption(tip) else null
+        val typing = mode == CursorMode.TEXT && target?.focused == true
+        return if (tip != null && !typing && mode != CursorMode.NO && mode != CursorMode.NATIVE) CursorCaption(tip) else null
     }
 
     /** Whether a caption is placed by the pointer, in steps, rather than at the target's foot. */

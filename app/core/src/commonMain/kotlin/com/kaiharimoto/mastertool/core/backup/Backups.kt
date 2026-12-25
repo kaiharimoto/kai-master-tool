@@ -67,6 +67,16 @@ object Backups {
         return "$stamp $why.$EXTENSION"
     }
 
+    /**
+     * [name] where none of [taken] has it, else with the next number after it: two backups for one reason in one minute are
+     * both kept, never the first written over (B109). The number sorts after the name alone, so the older still goes first.
+     */
+    fun freeName(name: String, taken: Collection<String>): String {
+        if (name !in taken) return name
+        val stem = name.removeSuffix(".$EXTENSION")
+        return generateSequence(2) { it + 1 }.map { "${stem}_$it.$EXTENSION" }.first { it !in taken }
+    }
+
     /** Which of [names] (sorted oldest first by their stamp) to delete so [KEEP] remain. */
     fun toDelete(names: List<String>, keep: Int = KEEP): List<String> = names.sorted().dropLast(keep)
 

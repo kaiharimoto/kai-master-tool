@@ -615,7 +615,7 @@ impl Sheet<'_> {
                     self.action(PYTHON, "Allow Python", false),
                     self.action(NEXT_TOO, "JavaScript is enough", false),
                 ]),
-                self.quiet("Change it any time in Settings \u{203a} Ai World."),
+                self.quiet("Change it any time in Settings \u{203a} Runs & usage."),
             ],
         )
     }
@@ -655,7 +655,7 @@ impl Sheet<'_> {
             self.action(NEXT_TOO, "Later", false),
         ]));
         parts.push(self.quiet(
-            "The address friends open and Cloudflare's tunnel are in Settings \u{203a} The Lounge; docs/LOUNGE.md walks \
+            "The address friends open and Cloudflare's tunnel are in Settings \u{203a} Lounge hosting; docs/LOUNGE.md walks \
              through them. Open it from Duel \u{203a} New duel \u{203a} The Lounge.",
         ));
         self.column(16.0, parts)

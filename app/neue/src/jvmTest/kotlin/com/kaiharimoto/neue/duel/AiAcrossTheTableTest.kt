@@ -85,6 +85,30 @@ class AiAcrossTheTableTest {
         return turns
     }
 
+    /** B181: Ai was once set to take its seat's turns; a later duel for two says that it still does, and gives a way out. */
+    @Test
+    fun aDuelForTwoDealtWhileAiStillPlaysSaysSo() = runBlocking {
+        val h = table(DuelBrief.SELF)
+        withContext(Dispatchers.Main) {
+            testHand(h, solo = false)
+            assertEquals(null, h.neue.note, "both seats are the person's")
+            for ((player, who) in listOf("model" to h.ai.name, "search" to "Search")) {
+                h.neue.update { it.copy(duel = it.duel.copy(aiPlays = true, aiPlayer = player)) }
+                testHand(h)
+                assertEquals(null, h.neue.note, "one player's table has no seat for it")
+                testHand(h, solo = false)
+                val said = h.neue.note!!
+                assertEquals("$who plays Player 2 in this duel." to "Play both seats", said.message to said.action)
+                said.onAction()
+                assertFalse(h.neue.prefs.duel.aiPlays)
+                h.neue.note = null
+            }
+            h.neue.update { it.copy(ai = it.ai.copy(enabled = false), duel = it.duel.copy(aiPlays = true)) }
+            testHand(h, solo = false)
+            assertEquals(null, h.neue.note, "Ai is off")
+        }
+    }
+
     /** What the builder shows is the person's, most often the very deck they play. */
     @Test
     fun aCueNamesNothingOfTheBuilders() = runBlocking {

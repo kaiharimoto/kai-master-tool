@@ -261,7 +261,7 @@ object DuelResults {
     /**
      * An Ai vs Ai match's game as a result (`docs/phases/C.md` §6): two Ai sessions, one a seat, each named by its
      * connection and model, its own [DuelResult.kind] so it is never counted as a game against a person. [end] and [said]
-     * when the table ended it (a draw by limit, a forfeit); null while it goes on and nothing ended it.
+     * when the table ended it (a draw by limit, a forfeit); null while it goes on and nothing ended it. [cards] is [of]'s.
      */
     fun aiVsAi(
         game: DuelGame,

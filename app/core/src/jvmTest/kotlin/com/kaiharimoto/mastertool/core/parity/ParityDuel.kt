@@ -743,6 +743,10 @@ internal object ParityDuel {
         // An opening from a file with fewer places than seats, or more.
         for (d in listOf(emptyList(), listOf(listOf(3, 4)), List(3) { emptyList<Int>() })) add(one("the opening roll with ${d.size} places for its dice", Start.of(DuelState(opening = Opening(dice = d, throws = List(d.size) { null }))), DuelAction.OpeningRoll(1, listOf(2, 2)), DuelAction.OpeningRoll(0, listOf(6, 5)), DuelAction.OpeningRoll(1, listOf(1, 1)), DuelAction.GoFirst(0), DuelAction.GoFirst(1)))
         add(one("the opening roll's refusals", o, DuelAction.OpeningRoll(2, listOf(1, 1)), DuelAction.OpeningRoll(0, listOf(7, 1)), DuelAction.OpeningRoll(0, listOf(1)), DuelAction.OpeningRoll(0), DuelAction.OpeningRoll(1, listOf(0, 9)), DuelAction.OpeningRoll(1, listOf(6, 6)), DuelAction.GoFirst(1, first = true)))
+        // A damaged duel's: fewer places for the dice than seats.
+        for ((places, dice) in listOf("none" to emptyList(), "one" to listOf(emptyList<Int>()), "one thrown" to listOf(listOf(3, 3)))) {
+            add(one("an opening roll with places for $places", Start.of(DuelState(opening = com.kaiharimoto.mastertool.core.duel.Opening(dice = dice, throws = emptyList()))), DuelAction.OpeningRoll(0, listOf(3, 3)), DuelAction.OpeningRoll(1, listOf(2, 5)), DuelAction.GoFirst(1)))
+        }
         add(one("no opening roll", d, DuelAction.OpeningRoll(0, listOf(1, 1)), DuelAction.GoFirst(0)))
         add(one("the opening roll named", dealt(opening = true, names = "You" to " Made-up "), DuelAction.OpeningRoll(0, listOf(2, 2)), DuelAction.OpeningRoll(0, listOf(2, 2)), DuelAction.OpeningRoll(1, listOf(6, 6)), DuelAction.Phase(DuelPhase.MAIN1), DuelAction.GoFirst(0)))
         add(one("the opening roll blank named", dealt(opening = true, names = "" to "opponent"), DuelAction.OpeningRoll(1, listOf(2, 2)), DuelAction.OpeningRoll(1, listOf(2, 2)), DuelAction.OpeningRoll(0, listOf(6, 6)), DuelAction.EndTurn, DuelAction.GoFirst(1)))

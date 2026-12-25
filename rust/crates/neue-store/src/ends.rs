@@ -139,9 +139,10 @@ fn tidy(all: &BTreeMap<PathBuf, Vec<u8>>, at: &str) {
 
 /// What Kotlin agreed with its place before the switch, and what was agreed after it, with a library set aside in between.
 const KEPT_AGREED: [(&str, &[u8]); 2] = [("sync/place.txt", b"folder:kept"), ("sync/state.json", b"{\"kept\":1}")];
-const SINCE: [(&str, &[u8]); 5] = [
+const SINCE: [(&str, &[u8]); 6] = [
     ("sync/aside.txt", b"made-up"),
     ("sync/library.txt", b"mark"),
+    ("sync/lists.txt", b"5\n"),
     ("sync/place.txt", b"folder:since"),
     ("sync/state.json", b"{\"since\":1}"),
     ("sync/taken.jsonl", b"{\"device\":\"mark\"}\n"),

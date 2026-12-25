@@ -35,21 +35,33 @@ object DeckHistory {
                 repeat(maxOf(-d, 0)) { lost += id to s }
             }
         }
+        // An alternate artwork has a passcode of its own and is the same card, by the one name of both (B21).
+        fun same(a: CardId, b: CardId) = name(a).let { it != null && it == name(b) }
         // A card out of one section and into another is a move.
         val moves = mutableListOf<Triple<CardId, DeckSection, DeckSection>>()
-        lost.toList().forEach { out ->
-            val into = gained.firstOrNull { it.first == out.first && it.second != out.second } ?: return@forEach
-            moves += Triple(out.first, out.second, into.second)
+        val artworks = mutableListOf<Pair<CardId, DeckSection>>()
+        fun moved(alike: (CardId, CardId) -> Boolean) = lost.toList().forEach { out ->
+            val into = gained.firstOrNull { alike(it.first, out.first) && it.second != out.second } ?: return@forEach
+            moves += Triple(into.first, out.second, into.second)
             lost.remove(out)
             gained.remove(into)
         }
+        moved { a, b -> a == b }
+        lost.toList().forEach { out ->
+            val into = gained.firstOrNull { it.second == out.second && same(it.first, out.first) } ?: return@forEach
+            artworks += into
+            lost.remove(out)
+            gained.remove(into)
+        }
+        moved(::same)
         val parts = buildList {
             moves.groupBy { it }.forEach { (m, all) -> add("${count(all.size)}${n(m.first)} to ${m.third.displayName.lowercase()}") }
             gained.groupBy { it }.forEach { (g, all) -> add("+ ${count(all.size)}${n(g.first)}${where(g.second)}") }
             lost.groupBy { it }.forEach { (l, all) -> add("− ${count(all.size)}${n(l.first)}${where(l.second)}") }
+            artworks.groupBy { it }.forEach { (a, all) -> add("Another artwork of ${count(all.size)}${n(a.first)}${where(a.second)}") }
         }
         return when {
-            parts.isNotEmpty() && moves.isNotEmpty() && gained.isEmpty() && lost.isEmpty() && parts.size == 1 -> "Moved ${parts[0]}"
+            parts.isNotEmpty() && moves.isNotEmpty() && gained.isEmpty() && lost.isEmpty() && artworks.isEmpty() && parts.size == 1 -> "Moved ${parts[0]}"
             parts.size == 1 -> parts[0]
             parts.size > 1 -> "${parts[0]}, and ${parts.size - 1} more"
             DeckSection.entries.any { before[it] != after[it] } -> "Reordered the ${DeckSection.entries.first { before[it] != after[it] }.displayName.lowercase()} deck"

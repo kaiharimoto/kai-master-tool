@@ -363,6 +363,27 @@ pub const MUTANTS: &[Mutant] = &[
     // ---- duel-log: the fold, chance and what is read off the log -------------------------------------------
     Mutant {
         lane: "duel-log",
+        file: LOG,
+        from: "DuelAction::OpeningRoll(_) | DuelAction::GoFirst(_) | DuelAction::Draw(_) => false",
+        to: "DuelAction::OpeningRoll(_) | DuelAction::GoFirst(_) => false",
+        what: "a duel begun by its draws",
+    },
+    Mutant {
+        lane: "duel-log",
+        file: LOG,
+        from: "!matches!(p.phase, DuelPhase::Standby | DuelPhase::Main1)",
+        to: "p.phase != DuelPhase::Standby",
+        what: "a duel begun as its first turn opens",
+    },
+    Mutant {
+        lane: "duel-log",
+        file: LOG,
+        from: "(self.floor.max(from)..self.cursor)",
+        to: "(self.floor..self.cursor)",
+        what: "a what-if begun by the moves it was branched from",
+    },
+    Mutant {
+        lane: "duel-log",
         file: RANDOM,
         from: "high.wrapping_add(i64::from(self.next_int()))",
         to: "high | i64::from(self.next_int().cast_unsigned())",
@@ -831,8 +852,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-rules",
         file: OPENING,
-        from: "dice: (0..2)",
-        to: "dice: (0..start.dice.len())",
+        from: "        o.dice.resize(2, Vec::new());",
+        to: "",
         what: "a seat an opening has no place for throwing for ever",
     },
     Mutant {
