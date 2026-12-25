@@ -393,7 +393,7 @@ internal fun DeckBuilderState.standingOf(card: Card): DeckRules.Standing = rules
 internal fun CardTags(card: Card, state: DeckBuilderState) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            card.race?.let { race -> Tag(race, false, { state.onFilterChange(CardFilter(races = setOf(race), format = state.format)) }, caption = "Search") }
+            card.race?.let { race -> Tag(race, false, { state.onFilterChange(CardFilter.ofType(card, state.format)) }, caption = "Search") }
             if (card.category == CardCategory.MONSTER) {
                 val attribute = card.attribute
                 Tag(attributeWords(attribute), false, {
