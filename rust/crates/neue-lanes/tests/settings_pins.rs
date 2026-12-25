@@ -319,6 +319,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "val first = remember { WindowPlace.opening(firstScreen()) }",
             "val inTime = withTimeoutOrNull(3_000) { snapshotFlow { h.neue.ready }.first { it } } != null",
+            "val saved = h.neue.prefs.window?.let { WindowPlace.whole(it, screens) }",
             "val (width, height) = WindowPlace.again(saved, screens, firstScreen())",
             "if (saved?.maximised ?: first.maximised) windowState.placement = WindowPlacement.Maximized",
             "delay(600)",
