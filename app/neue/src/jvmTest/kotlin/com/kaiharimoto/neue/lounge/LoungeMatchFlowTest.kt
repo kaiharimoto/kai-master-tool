@@ -139,6 +139,19 @@ class LoungeMatchFlowTest {
         }
         (if (winner == 0) ash else mira).say(LoungeWire.Table(Wire.Intent(++seq, listOf(DuelAction.GoFirst(winner, first = true)))))
         ash.table { it.opening?.first != null }
+        // Mira lays her own Deck open (B1095): what is in it is told to her alone, while it lies open and at this duel.
+        fun told(m: Member, words: String) = m.next<LoungeWire.Table> { w -> (w.wire as? Wire.Update)?.lines?.any { words in it.text } == true }.wire as Wire.Update
+        kai.say(LoungeWire.Enter(room))
+        mira.say(LoungeWire.Table(Wire.Look(true)))
+        kai.say(LoungeWire.Table(Wire.Look(true)))
+        assertTrue("Sit down" in (kai.next<LoungeWire.Table> { it.wire is Wire.Refused }.wire as Wire.Refused).reason)
+        ash.say(LoungeWire.Table(Wire.Intent(++seq, listOf(DuelAction.Chat(0, "well met")))))
+        assertEquals(List(35) { 2002 }, told(mira, "well met").deck)
+        assertEquals(listOf(null, null), listOf(told(ash, "well met").deck, told(kai, "well met").deck))
+        mira.say(LoungeWire.Table(Wire.Look(false)))
+        ash.say(LoungeWire.Table(Wire.Intent(++seq, listOf(DuelAction.Chat(0, "good luck")))))
+        assertEquals(null, told(mira, "good luck").deck)
+        mira.say(LoungeWire.Table(Wire.Look(true)))
         ash.say(LoungeWire.Table(Wire.Intent(++seq, listOf(DuelAction.Concede(0)))))
 
         // Both side; Ash lost, so Ash chooses.
@@ -161,6 +174,8 @@ class LoungeMatchFlowTest {
         // Game two deals at once: no dice, Mira first.
         val two = ash.table { it.opening == null && it.turn >= 1 }
         assertEquals(1, two.active)
+        ash.say(LoungeWire.Table(Wire.Intent(++seq, listOf(DuelAction.Chat(0, "again")))))
+        assertEquals(null, told(mira, "again").deck, "the Deck left open was another duel's")
         assertEquals(1, recorded.size)
         assertEquals(DuelResult.LOUNGE, recorded.single().kind)
         // A slip of Ash's own life points to 0 is no game lost while it can be taken back (B211).

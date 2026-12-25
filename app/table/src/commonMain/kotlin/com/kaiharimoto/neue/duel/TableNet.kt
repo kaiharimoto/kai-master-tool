@@ -80,6 +80,15 @@ interface TableNet {
     /** The answer to [leaving]: left, or stayed at. */
     fun answerLeaving(yes: Boolean) = Unit
 
+    /** The guest's table with its own Deck shut, its cards backs whatever lies open on this screen; null where this is no guest. */
+    val closed: DuelGame? get() = null
+
+    /** What is in the guest's own Deck was told, and is on [remote]. */
+    val deckTold: Boolean get() = false
+
+    /** This player's own Deck lies open on their screen, or does no more. Whether the table tells what is in it. */
+    fun looks(open: Boolean): Boolean = true
+
     /** A guest's moves, sent to the host; false when they could not be. */
     fun ask(actions: List<DuelAction>): Boolean
 
