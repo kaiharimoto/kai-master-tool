@@ -60,11 +60,12 @@ fn a_take_is_the_show_as_it_was_given() {
     assert_eq!(take.events.iter().map(|event| event.slide).collect::<Vec<_>>(), [0, 1, 0, 2]);
     assert_eq!(take.events[2].text, "Slide two (0:03)");
     assert!(t.says("Take 1 kept: 0:04. Render it from Takes"), "{:?}", t.window.said());
-    // Its camera has pictures at the take's own moments and none past its end, and its sound is a WAV.
+    // Its camera has pictures at the take's own moments, and its sound is a WAV. The second of two that come together is put a
+    // thirtieth of a second on (B1071), so the last may lie that much past the end, where no render looks.
     let mut frames = Reader::open(&t.place(take, take.camera.as_deref().expect("a camera"))).expect("whole");
     let moments: Vec<i64> = frames.entries().iter().map(|entry| entry.at).collect();
     assert!(
-        moments.len() > 10 && moments.is_sorted() && moments.iter().all(|at| (0..=4_500).contains(at)),
+        moments.len() > 10 && moments.is_sorted() && moments.iter().all(|at| (0..=4_533).contains(at)),
         "{moments:?}"
     );
     assert!(frames.read(0).expect("one").starts_with(&[0xFF, 0xD8]));

@@ -143,6 +143,8 @@ impl Steps {
     /// The app on the made-up decks and their web, `script`'s own deck on the builder, on a phone where it is one's; `sets` before
     /// anything is read.
     pub fn of(asked: &Asked, script: &Value, tall: i32, bar: [&'static str; 2], sets: impl FnOnce(&mut App)) -> Self {
+        // What Kotlin's page answered, it answered in Kotlin's words for a place in Settings (B950).
+        neue_pages::places::as_the_studio(true);
         let on = &script["on"];
         let phone = script["phone"] == true;
         // A phone lies down for Present, its index beside the page.

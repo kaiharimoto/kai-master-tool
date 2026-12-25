@@ -13,6 +13,7 @@ use std::rc::Rc;
 use neue_core::ai::chessy::chessy::{CHESSY_NAME, takeover_due};
 use neue_core::ai::chessy::chessy_amie::HEAD_BELOW_DP;
 use neue_core::ai::chessy::takeover::{self as film, Head, Place, rnd};
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{
@@ -402,12 +403,13 @@ impl Takeovers {
         let gap = kit.px(8.0);
         let answers =
             if stage.tall { Node::column(gap, Bias::START, answers) } else { Node::row(gap, Bias::START, answers) };
-        let settings = "You can change this any time in Settings \u{203a} Assistant \u{203a} Voice & teaching.";
+        let place = crate::places::to(SettingsTopic::Teaching, None, "Assistant");
+        let settings = format!("You can change this any time in {place}.");
         let words = vec![
             kit.nu_text(name, Role::Label, kit.colors.ink, Some(1), TextAlign::Left),
             typed(kit, t),
             answers.outside(vec![shown.clone()]),
-            kit.words(settings, false, false).outside(vec![shown]),
+            kit.words(&settings, false, false).outside(vec![shown]),
         ];
         let mut inside: Vec<Node> = self.face.iter().map(|face| face.node(kit, name)).collect();
         inside.push(Node::column(gap, Bias::START, words).weighted(1.0, true));
