@@ -11,10 +11,8 @@
 //! original.
 
 use std::fs;
-use std::io::{self, BufRead};
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use neue_core::ai::swarm::campaign_log;
@@ -299,35 +297,9 @@ fn settled(within: &Path, files: &[&Path]) -> io::Result<()> {
 /// [`settled`], which waits for no more files once it is `until`, nor for anything more once `watch` is told to stop: what it was asked
 /// of is then thrown away.
 fn settled_by(within: &Path, files: &[&Path], until: Instant, watch: &Watch) -> io::Result<()> {
-    written_together(within, until, watch);
     files_settled(files, || watch.stopping() || Instant::now() >= until)?;
     if watch.stopping() { Ok(()) } else { names_on_the_way(within, files) }
 }
-
-/// The system told to write everything it holds for the disk `within` lies on, which it does in a tenth of the writes that asking file by
-/// file takes. It promises nothing by itself, so each file is waited for after it all the same. Other programs' writes are among
-/// them: it is waited for no longer than the files are. Linux alone has it (`syncfs`): Windows and the Mac have no such call for a
-/// program, and an older Android ends an app that makes one it does not know.
-#[cfg(target_os = "linux")]
-fn written_together(within: &Path, until: Instant, watch: &Watch) {
-    let Ok(folder) = fs::File::open(within) else { return };
-    let (tell, done) = std::sync::mpsc::channel();
-    let run = move || {
-        let _ = rustix::fs::syncfs(&folder);
-        let _ = tell.send(());
-    };
-    if std::thread::Builder::new().name("written together".into()).spawn(run).is_err() {
-        return;
-    }
-    while !watch.stopping() && Instant::now() < until {
-        if !matches!(done.recv_timeout(Duration::from_millis(50)), Err(std::sync::mpsc::RecvTimeoutError::Timeout)) {
-            return;
-        }
-    }
-}
-
-#[cfg(not(target_os = "linux"))]
-fn written_together(_: &Path, _: Instant, _: &Watch) {}
 
 /// Each of `files` waited for, but those it is too `late` for.
 fn files_settled(files: &[&Path], late: impl Fn() -> bool + Sync) -> io::Result<()> {
@@ -367,26 +339,9 @@ fn names_on_the_way(within: &Path, files: &[&Path]) -> io::Result<()> {
     Ok(())
 }
 
-/// Whether two files hold the same, read a piece at a time: many are looked at at once, and the largest may be the size of the memory.
+/// Whether two files hold the same.
 fn same(one: &Path, other: &Path) -> io::Result<bool> {
-    const PIECE: usize = 1 << 16;
-    if fs::metadata(one)?.len() != fs::metadata(other)?.len() {
-        return Ok(false);
-    }
-    let mut both = [one, other].map(|path| fs::File::open(path).map(|file| io::BufReader::with_capacity(PIECE, file)));
-    let [Ok(one), Ok(other)] = &mut both else { return both.into_iter().find_map(Result::err).map_or(Ok(false), Err) };
-    loop {
-        let (a, b) = (one.fill_buf()?, other.fill_buf()?);
-        let read = a.len().min(b.len());
-        if read == 0 {
-            return Ok(a.len() == b.len());
-        }
-        if a[..read] != b[..read] {
-            return Ok(false);
-        }
-        one.consume(read);
-        other.consume(read);
-    }
+    Ok(fs::metadata(one)?.len() == fs::metadata(other)?.len() && fs::read(one)? == fs::read(other)?)
 }
 
 /// Whether `path`, inside the data folder, is one of [`LEFT`].
@@ -611,16 +566,11 @@ pub(crate) fn make(home: Home<'_>, into: &Path, watch: &Watch) -> Result<(usize,
     Ok((files.len(), links))
 }
 
-/// How many files are copied at once. A disk that answers many together is asked for them so, and one that answers one after another
-/// takes no longer than it did.
-const COPIED_AT_ONCE: usize = 8;
-
-/// Each of `sources`, of the data folder `within`, copied to its place and read back. At the first that cannot be, or once `watch` is
-/// told to stop, no other is begun, and all that were are done with before this returns.
+/// Each of `sources`, of the data folder `within`, copied to its place and read back.
 fn all(within: &Path, sources: &[(PathBuf, PathBuf)], watch: &Watch) -> Result<(), Stops> {
     let needs = sources.iter().filter_map(|(source, _)| fs::metadata(source).ok()).map(|meta| meta.len()).sum();
     watch.counted(sources.len());
-    let one = |(source, to): &(PathBuf, PathBuf)| {
+    for (source, to) in sources {
         watch.goes_on()?;
         let said = |error: io::Error| if full(&error) { Stops::NoRoom(needs) } else { refused(within, source, &error) };
         copy(source, to).map_err(said)?;
@@ -628,26 +578,8 @@ fn all(within: &Path, sources: &[(PathBuf, PathBuf)], watch: &Watch) -> Result<(
             return Err(refused(within, source, &io::Error::other("its copy did not read back as it was written")));
         }
         watch.copied();
-        Ok(())
-    };
-    let (next, stopped) = (AtomicUsize::new(0), Mutex::new(None));
-    let some = || {
-        while let Some(pair) = sources.get(next.fetch_add(1, Ordering::Relaxed)) {
-            if let Err(why) = one(pair) {
-                next.store(sources.len(), Ordering::Relaxed);
-                stopped.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(why);
-            }
-        }
-    };
-    let ended: Vec<bool> = std::thread::scope(|scope| {
-        let all: Vec<_> = (0..COPIED_AT_ONCE.min(sources.len())).map(|_| scope.spawn(some)).collect();
-        all.into_iter().map(|one| one.join().is_ok()).collect()
-    });
-    match stopped.into_inner().unwrap_or_else(PoisonError::into_inner) {
-        Some(why) => Err(why),
-        None if !ended.contains(&false) => Ok(()),
-        None => Err(refused(within, within, &io::Error::other("a file was not copied"))),
     }
+    Ok(())
 }
 
 /// What [`put_back`] did.
