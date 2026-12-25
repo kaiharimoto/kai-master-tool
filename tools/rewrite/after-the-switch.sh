@@ -185,7 +185,7 @@ edit(f"{APK}/build.gradle.kts",
 
 gone(*[f"{flows}/{name}.yml" for name in (
     "release-neue", "release", "build-app", "android-smoke", "class-archive", "memory-soak", "shots",
-    "android-release-rehearsal", "android-key-rehearsal")])
+    "android-release-rehearsal", "android-key-rehearsal", "switch-scripts")])
 gone("tools/rust", "tools/shoot.sh", "tools/budgets.json", "tools/budgets.py", "tools/configs", "tools/lounge/smoke.sh", "tools/lounge/walk.js",
      "tools/perf/class_archive_proof.ps1", "tools/perf/memory-linux.sh", "tools/perf/soak-linux.sh", "tools/perf/soak_summary.py",
      "tools/perf/starts-linux.sh", "tools/perf/proposals", "tools/neue-ui", "tools/sync-clocks", "tools/android/walk.sh")
