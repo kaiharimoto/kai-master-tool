@@ -982,10 +982,19 @@ fn a_campaign_the_app_was_ended_under_goes_on_to_a_keep() {
     ended_campaigns(&models, 8, &Home::new);
 }
 
+/// Another made-up evening's number, where one is asked for: the same test at other moments.
+fn dice() -> Option<u64> {
+    std::env::var("NEUE_EVENING_DICE").ok()?.parse().ok()
+}
+
 fn ended_campaigns(models: &Models, rounds: u64, homes: &dyn Fn() -> Home) {
     for round in 0..rounds {
         let home = homes();
-        home.ended(models, "campaign", Duration::from_millis(150 + round * 260));
+        home.ended(
+            models,
+            "campaign",
+            Duration::from_millis(150 + round * 260 + dice().unwrap_or(0) * (round + 7) % 260),
+        );
         let mut app = App::opens(&home.root(), &models.at);
         if let Some((at, on)) = &home.plan {
             app.on_plan(at, on);
