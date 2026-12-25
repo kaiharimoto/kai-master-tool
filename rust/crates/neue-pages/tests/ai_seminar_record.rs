@@ -239,6 +239,19 @@ fn another_deck_s_edits_are_not_its_own() {
 }
 
 #[test]
+fn a_deck_saved_for_the_first_time_is_not_one_opened() {
+    let mut r = Room::new();
+    r.begins();
+    r.w.hands.app.builder.deck_id = None;
+    r.w.hands.app.builder.name = "Another".into();
+    r.w.settled();
+    r.w.hands.app.builder.deck_id = Some("another".into());
+    r.w.settled();
+    let s = r.stops();
+    assert_eq!(words(&s, "deck-opened"), ["Opened the deck Another"], "{:?}", s.events);
+}
+
+#[test]
 fn a_duel_is_told_through_the_person_s_seat_and_kept_beside_the_sound() {
     let mut r = Room::new();
     r.begins();

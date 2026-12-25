@@ -627,7 +627,10 @@ impl Live {
             self.recorder.page(page.title());
         }
         let b = &app.builder;
-        if b.deck_id != self.seen.deck.0 {
+        if self.seen.deck.0.is_none() && b.deck == self.seen.deck.1 {
+            // The same cards with an id at last: saved for the first time, never opened.
+            self.seen.deck.0.clone_from(&b.deck_id);
+        } else if b.deck_id != self.seen.deck.0 {
             self.seen.deck = (b.deck_id.clone(), b.deck.clone());
             let at = b.deck_id.as_deref().unwrap_or_default();
             self.recorder.add(DECK_OPENED, &format!("Opened the deck {}", b.name), &[(WHERE, at)]);

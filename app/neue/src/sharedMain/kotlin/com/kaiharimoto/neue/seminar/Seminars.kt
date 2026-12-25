@@ -737,6 +737,8 @@ class Seminars(private val h: NeueHolders) {
                 val before = last
                 last = now
                 when {
+                    // The same cards with an id at last: saved for the first time, never opened.
+                    before.first == null && now.second == before.second -> Unit
                     now.first != before.first -> r.add(SeminarEvent.DECK_OPENED, "Opened the deck ${b.deckName}", mapOf(SeminarEvent.WHERE to (now.first ?: "")))
                     // Edits to another deck opened meanwhile are that deck's, not this seminar's (the review).
                     now.second != before.second && now.first == deck -> r.deck(before.second, now.second, ::name)

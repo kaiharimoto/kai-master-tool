@@ -28,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -137,7 +138,8 @@ class SeminarFixtureTest {
     /** What is written of a seminar as the person teaches: its events, and the files it leaves. */
     private fun taught(steps: List<JsonObject>): List<String> = runBlocking {
         clean()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        // The window's own thread, as the app runs: on any other, a deck half opened can be seen.
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         val cards = DeckToolScenes.cards
         val h = TestHolders.make(scope, cards = cards, fill = { decks, _ ->
             decks.save(DECK, "Lanterns", Deck(main = listOf(cards[1].id, cards[2].id), extra = emptyList(), side = emptyList()))
@@ -198,7 +200,8 @@ class SeminarFixtureTest {
             }
             "undo" -> h.duel.undo()
             "new" -> b.newDeck()
-            "load" -> { b.load(DECK); withTimeout(10_000) { while (b.deckId != DECK) delay(5) } }
+            // Told at every turn, as the window tells it: the deck standing here is saved first, and takes an id by it.
+            "load" -> { b.load(DECK); withTimeout(10_000) { while (b.deckId != DECK) { Snapshot.sendApplyNotifications(); yield() } } }
             else -> error("no step $kind")
         }
     }
