@@ -198,6 +198,7 @@ class SeminarFixtureTest {
             }
             "undo" -> h.duel.undo()
             "new" -> b.newDeck()
+            "save" -> b.save(quiet = true)
             "load" -> { b.load(DECK); withTimeout(10_000) { while (b.deckId != DECK) delay(5) } }
             else -> error("no step $kind")
         }
