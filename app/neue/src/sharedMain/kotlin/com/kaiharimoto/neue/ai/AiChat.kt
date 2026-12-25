@@ -1058,7 +1058,7 @@ private fun CrewBlock(ai: AiState, crew: CrewSnapshot) {
  * undo takes back only that write, and never what changed since. Left undecided, it is kept when the next crew begins.
  */
 @Composable
-private fun CrewReviewRows(ai: AiState, conversation: String) {
+internal fun CrewReviewRows(ai: AiState, conversation: String) {
     val rev = ai.crews.reviews.revision
     val all = remember(rev, conversation) { ai.crews.reviews.of(conversation) }
     val waiting = all.filter { it.pending }

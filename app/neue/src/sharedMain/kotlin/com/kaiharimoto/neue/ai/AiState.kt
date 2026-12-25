@@ -991,6 +991,7 @@ class AiState(internal val h: NeueHolders) {
         // A save already on its way would bring the file back: the deletion goes in after it.
         if (saves.has(id)) saves.put(id, null)
         if (session?.id == id) session = null
+        crews.reviews.gone(id)
         sessionsRevision++
     }
 
