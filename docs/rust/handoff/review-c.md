@@ -152,6 +152,10 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   given to a token (523) and four typed moves refused late (481, 485, 757, 846), so `duel-gate --to 400` is enough for `rust.yml`.
 - **The base's `coverage`** failed for `not_opened` (B1087): it has its line on the lead's next base (`bdc804506`).
 - **`hunt/duel`'s `f181eb1f3`** (a battle half done, B1069 let by in its own shape alone): read; its tests in both apps and 200 duels run, yes.
+- **`hunt/duel`'s `fa70d9cc4`**: yes. 400 duels green at that hash; equal ATK destroying the target alone, planted, fails the gate (30 in 40 duels),
+  and a Normal Trap at Spell Speed 3 fails the lane `fx-rules` (12 of 21 cases).
+- **`rust-work/r712`'s `0fce237c3` to `41c17feed`** (a friend looking into their own Deck; the passcode's field): read for its play, its tests in
+  both apps run, yes. The Kotlin page cannot be built here; CI's browser job passed at `f6cf361de`, which has the same `GuestApp.kt`.
 - **Next**: what the lead gives.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
