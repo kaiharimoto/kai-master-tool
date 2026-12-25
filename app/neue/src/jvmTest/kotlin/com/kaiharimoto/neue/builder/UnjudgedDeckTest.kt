@@ -8,6 +8,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -20,11 +21,15 @@ import com.kaiharimoto.neue.theme.NuTheme
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
 
 /** Before the card pool is there, a good deck said "40 issues" to somebody new who had just brought it in (B1014). */
 @OptIn(ExperimentalTestApi::class)
@@ -69,5 +74,15 @@ class UnjudgedDeckTest {
         assertNull(h.builder.unjudged)
         assertEquals(1, mentions("1 issue"))
         assertEquals(1, mentions("Passcode 900000099 is not in the card database."))
+    }
+
+    /** Ai was told of forty rule problems then, and is told what the bar says. */
+    @Test
+    fun aiIsToldThatItWaits() = says(emptyList(), good) { h ->
+        fun asked(tool: String) = runBlocking { h.ai.host.run(Part.ToolUse("t", tool, JsonObject(emptyMap()))) }.content
+        for (told in listOf(h.ai.host.situation().joinToString("\n"), asked("get_deck"), asked("validate_deck"))) {
+            assertTrue("No card pool yet" in told, told)
+            assertFalse("rule problems" in told || "Passcode" in told || "legal" in told, told)
+        }
     }
 }

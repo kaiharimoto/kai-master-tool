@@ -415,8 +415,11 @@ class DeckBuilderState(
      * one nobody knows, which says nothing of the deck: the bar, the menu and Legality say this in place of [validation]'s
      * issues. A card a pool that is there does not have is an issue as before.
      */
-    val unjudged: String?
-        get() = if (index.size > 0 || deck.totalCards == 0) null else if (isSyncing) "Fetching the card pool" else "No card pool yet"
+    val unjudged: String? get() = unjudged(deck)
+
+    /** Why [of] cannot be judged yet, as [unjudged] says it of the deck here. */
+    fun unjudged(of: Deck): String? =
+        if (index.size > 0 || of.totalCards == 0) null else if (isSyncing) "Fetching the card pool" else "No card pool yet"
 
     /** Today, `yyyy-MM-dd`, by the app's clock where the person is: the day a check with no day chosen is made on. */
     val today: String get() = deps.day()
