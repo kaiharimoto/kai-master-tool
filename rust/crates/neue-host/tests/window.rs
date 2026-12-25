@@ -553,11 +553,29 @@ fn a_crash_copies_the_deck_as_it_last_stood_whole() {
         // Saved, there is nothing to copy any more.
         host.app.builder.deck = whole;
         host.save();
-        host.tick();
         root.remove_file(&copies[0]).expect("gone");
         standing.copy();
         assert_eq!(root.files("recovered").expect("listed"), [""; 0]);
     }
+}
+
+/// A copy that cannot be read is said to be so, once: the press was the answer, and it is not offered again.
+#[test]
+fn a_copy_that_does_not_open_is_offered_once() {
+    let (_dir, root) = root();
+    root.create_dir("operator").expect("a folder");
+    let words = "Your unsaved deck was kept as Lantern 20261225-101010.ydkx in the recovered folder.";
+    root.write("operator/guard-restart.txt", words.as_bytes()).expect("written");
+    let mut host = open(&root);
+    host.restarted(&root);
+    click(&mut host, "shell:note");
+    host.tick();
+    let said = host.app.notes.said().expect("why").words().to_string();
+    assert!(said.contains("could not be read"), "{said}");
+    assert!(root.read("operator/guard-restart.txt").is_err());
+    host.app.notes.over(&said);
+    host.tick();
+    assert!(host.app.notes.said().is_none());
 }
 
 /// Another program holds the library as the app closes: the change is kept all the same, and soon.

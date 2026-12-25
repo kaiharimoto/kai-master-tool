@@ -41,6 +41,8 @@ use neue_pages::study;
 use neue_pages::world::Worlds;
 use neue_pages::{backups, deck_files, imports, library, present, site, sync, updates};
 use neue_profile::DataRoot;
+use std::cell::Cell;
+use std::rc::Rc;
 
 use crate::crash;
 use crate::crash_copy::{Standing, Whole};
@@ -360,8 +362,8 @@ impl Host {
     /// What the last run left for this one (`sayWhatWasLeft`), with the deck it kept a copy of offered beside it.
     pub fn restarted(&mut self, root: &DataRoot) {
         let Ok(bytes) = root.read(MARKER) else { return };
-        self.left =
-            Some(Left { words: String::from_utf8_lossy(&bytes).into_owned(), root: root.clone(), stands: false });
+        let words = String::from_utf8_lossy(&bytes).into_owned();
+        self.left = Some(Left { words, root: root.clone(), stands: false, answered: Rc::default() });
         self.say_what_was_left();
     }
 
@@ -369,7 +371,9 @@ impl Host {
     /// crash's, say) takes it. Then it waits for that one to go and is said again; an app closed meanwhile says it at the next start.
     pub(crate) fn say_what_was_left(&mut self) {
         let Some(left) = &mut self.left else { return };
-        match self.app.notes.said() {
+        // Answered, whatever its action has to say in its place.
+        let said = self.app.notes.said().filter(|_| !left.answered.get());
+        match said {
             Some(note) => left.stands = note.words() == left.words,
             None if left.stands => {
                 // Unless this run has left a word of its own since.
@@ -381,7 +385,14 @@ impl Host {
             None => {
                 let note = Note::new(left.words.clone());
                 let note = match copy_named(&left.words).map(str::to_string) {
-                    Some(file) => note.with("Open", move |app| open_copy(app, &file)).lasting(60_000),
+                    Some(file) => {
+                        let answered = Rc::clone(&left.answered);
+                        let opens = move |app: &mut App| {
+                            answered.set(true);
+                            open_copy(app, &file);
+                        };
+                        note.with("Open", opens).lasting(60_000)
+                    }
                     None => note.lasting(20_000),
                 };
                 left.stands = true;
@@ -397,6 +408,8 @@ pub(crate) struct Left {
     words: String,
     root: DataRoot,
     stands: bool,
+    /// Its action was pressed.
+    answered: Rc<Cell<bool>>,
 }
 
 /// The deck copied last: what it held, what it was called, and its file.
