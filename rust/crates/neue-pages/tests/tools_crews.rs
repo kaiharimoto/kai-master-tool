@@ -255,6 +255,7 @@ impl Under {
                     h.say(app, id, Said::Confirmed(said));
                 }
             });
+            std::thread::sleep(std::time::Duration::from_millis(1));
         }
         panic!("{name} never came back")
     }

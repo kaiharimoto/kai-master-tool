@@ -682,6 +682,9 @@ fn a_swarm_is_started_from_the_phone() {
     window.click("desk:start");
     settled(&mut window);
     assert!(held(&pocket.sent).is_empty());
+    // A note says why the press did nothing, and goes by itself.
+    window.hands.clock += 60_000;
+    window.hands.dispatch(Input::Tick);
     window.click("desk:brief");
     window.hands.typed(" Read the field ");
     assert!(!says(&window, "Say what to do."));

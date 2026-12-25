@@ -144,7 +144,7 @@ fn opened_too(page: &str, what: &str) -> (Window, [&'static str; 3]) {
             let pool = b.cards.cards().iter().cloned().chain((0..14_000).map(card)).collect();
             b.renew_pool(CardIndex::build(pool));
             b.away = Some(w.hands.app.waker.clone());
-            w.settled();
+            mapper::until(&mut w, "the whole pool", |w| w.hands.app.builder.results().1 > 14_000);
             (w, ["deck:groups", "field:search", "field:search"])
         }
         "Decks" => {
@@ -279,7 +279,9 @@ fn a_press_a_notch_and_a_letter_lay_a_page_out_once() {
                 most = most.max(times);
                 // A long note given the keys is scrolled to its caret, which nobody knows the place of before it is laid out.
                 let brought = page == "Siding" && matches!(input, Input::Released(..) | Input::Pressed(..));
-                if times > 1 + usize::from(brought) {
+                // Another deck's row comes under the still pointer, and shows its actions there (B939).
+                let under = page == "Decks" && matches!(input, Input::Wheel(_));
+                if times > 1 + usize::from(brought || under) {
                     wrong.push(format!("{page}, a {what}: {input:?} laid it out {times} times"));
                 }
             }
