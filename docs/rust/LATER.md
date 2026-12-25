@@ -46,7 +46,7 @@ In Settings, a row of its own above *Version*:
 > The card list and the pictures of cards you look at, from YGOPRODeck. Card dates and banlists, from Yugipedia. Whether there is a newer version, from GitHub,
 > each time it opens. They see your internet address, as any website does, and nothing else about you. **Privacy →**
 
-*Privacy* opens the public page in the browser. It must be up first ([the proposal](../release/privacy-page.html)). `tools/release/network-watch.py`
+*Privacy* opens the public page in the browser. It is up ([its text](../../site/privacy.html)). `tools/release/network-watch.py`
 holds what is asked before a yes to its list at every release; what is added there is added to these lines.
 
 **For kai: should the update check have a switch?** With one, "Look for updates by itself", on, in the same row; off, only *Check now* asks. For it: some people want no
