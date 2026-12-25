@@ -240,4 +240,32 @@ class SyncApartTest {
             for (d in listOf(desk, tablet)) for (word in listOf("Since", "Back")) assertTrue(word in d[path].orEmpty(), "$word of $path on ${d.name}: ${d[path]}")
         }
     }
+
+    /** A guide's original is kept because it does not read, and every device has it. */
+    @Test
+    fun aGuidesDamagedOriginalReachesEveryDevice() = runTest {
+        val desk = Device("Desk")
+        val tablet = Device("Tablet")
+        val (original, talk) = "ai/guide-recovery/fox.book.json/one.json" to "present/p.json"
+        for (path in listOf(original, talk)) desk.put(path, "{\"title\"")
+        repeat(3) { for (d in listOf(desk, tablet)) { carry(desk, tablet); carry(tablet, desk); d.sync() } }
+        assertEquals("{\"title\"", tablet[original])
+        assertEquals(null, tablet[talk], "a presentation that is not whole waits")
+        assertEquals(listOf(talk) to emptyList<String>(), desk.sync().unread to tablet.sync().unread)
+    }
+
+    /** A list is written down before it goes up: a place that goes away as it is put there never holds one that is not known. */
+    @Test
+    fun aListIsWrittenDownBeforeItGoesUp() = runTest {
+        for (left in 0..20) {
+            val desk = Device("Desk")
+            desk.put("ai/MEMORY.md", "- One\n")
+            desk.left = left
+            val ended = runCatching { desk.sync() }.isFailure
+            val up = "devices/desk.json" in desk.store
+            assertTrue(ended && !up, "the list went up, and had not been written down")
+            if (desk.sent.isNotEmpty()) return@runTest
+        }
+        error("the place never went away")
+    }
 }

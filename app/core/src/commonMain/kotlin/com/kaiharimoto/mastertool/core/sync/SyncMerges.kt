@@ -155,10 +155,10 @@ object SyncMerges {
      * Whether [bytes] read as what [rule] merges. One that does not, on either side, is never merged, written over or sent: it
      * waits as it is, and everything else syncs (B145, B146). Nor does a document of the app's own that is not merged and is not
      * whole, a presentation cut off in the middle: the newer would stand over the good one. What a person or a script wrote under
-     * that ending (a world's files, a skill's) is theirs.
+     * that ending (a world's files, a skill's) is theirs, and a guide's original is kept because it does not read.
      */
     fun reads(path: String, rule: ConflictRule, bytes: ByteArray): Boolean {
-        val own = path.endsWith(".json") && !path.startsWith("world/") && !path.startsWith("ai/skills/")
+        val own = path.endsWith(".json") && !path.startsWith("world/") && !path.startsWith("ai/skills/") && !path.startsWith("${Sync.GUIDE_RECOVERY}/")
         if (rule == ConflictRule.KEEP_BOTH || rule == ConflictRule.NEWER && !own) return true
         val text = runCatching { bytes.decodeToString(throwOnInvalidSequence = true) }.getOrNull() ?: return false
         return when (rule) {
