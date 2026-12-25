@@ -161,7 +161,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (r.changed && thinking) add(LogLine.AiThought(\"Private — as written: $text\", at))",
             "if (thinking) turn.toolResults.forEach { add(LogLine.AiDid(it.summary.ifBlank { it.name }, it.isError, at)) }",
             "turn.personWords.forEach { add(LogLine.Said(it, at)) }",
-            "if (ai != null && live && ai.streaming.isNotEmpty()) item { Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { ai.Reply(redactor.once(ai.streaming).text, live = true) } }",
+            "if (ai != null && live && ai.streaming.isNotEmpty()) item { Box(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) { ai.Reply(redactor.arriving(ai.streaming), live = true) } }",
         ],
     ),
     (

@@ -945,6 +945,7 @@ const NAMED_AS: &[(&str, &str)] = &[
     ("ai/memory/persona.rs", "persona"),
     ("ai/memory/profile_coverage.rs", "profile_coverage"),
     ("ai/memory/guide_work.rs", "guide_work"),
+    ("ai/memory/reflection.rs", "reflection"),
     ("ai/tune_intensity.rs", "TuneIntensity"),
     ("ai/brain_tools.rs", "brain_tools"),
     ("ai/claude_tools.rs", "claude_tools"),
@@ -3140,6 +3141,41 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "ai/memory/ai_memory.rs",
         "ENTRY_CEILING",
         "MemoryKind::entry_limit gives it for every file with no cap, which ai-memory asks",
+    ),
+    (
+        "ai/memory/reflection.rs",
+        "AFTER",
+        "`AiState.reflect` is in :neue, where no lane can call it: neue-pages/tests/ai_reflect.rs reads a conversation back through it",
+    ),
+    (
+        "ai/memory/reflection.rs",
+        "STEPS",
+        "`AiState.reflect` is in :neue, where no lane can call it: neue-pages/tests/ai_reflect.rs reads a conversation back through it",
+    ),
+    (
+        "ai/memory/reflection.rs",
+        "TOOLS",
+        "`AiState.reflect` is in :neue, where no lane can call it: neue-pages/tests/ai_reflect.rs reads a conversation back through it",
+    ),
+    (
+        "ai/memory/reflection.rs",
+        "unread",
+        "`AiState.reflect` is in :neue, where no lane can call it: neue-pages/tests/ai_reflect.rs reads a conversation back through it",
+    ),
+    (
+        "ai/memory/reflection.rs",
+        "due",
+        "`AiState.reflect` is in :neue, where no lane can call it: neue-pages/tests/ai_reflect.rs reads a conversation back through it",
+    ),
+    (
+        "ai/memory/reflection.rs",
+        "ask",
+        "`AiState.reflect` is in :neue, where no lane can call it: neue-pages/tests/ai_reflect.rs reads a conversation back through it",
+    ),
+    (
+        "ai/memory/reflection.rs",
+        "refusal",
+        "`AiState.reflect` is in :neue, where no lane can call it: neue-pages/tests/ai_reflect.rs reads a conversation back through it",
     ),
     ("ai/memory/guide_work.rs", "summary", "rewrite says what it did through it, which ai-memory asks"),
     (
