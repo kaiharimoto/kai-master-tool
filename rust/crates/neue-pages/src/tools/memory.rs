@@ -26,7 +26,7 @@ use neue_core::kotlinx;
 use neue_core::stored::generated::AiConnection;
 
 use super::decks::{print, stored};
-use super::{Answer, Desk, Group, PHASE, Reply, files, policy, units, wrote};
+use super::{Answer, Desk, Group, PHASE, ReadBack, Reply, files, policy, units, wrote};
 use crate::library::{day, fixed, now};
 use crate::prep;
 use crate::shell::App;
@@ -135,6 +135,46 @@ fn target(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Target> 
     }
 }
 
+/// `targetNow`: [`target`] of a conversation read back once it is over ([`ReadBack`]): the deck and web it was about at its last
+/// message, never what is open by now, and none where that is not known or gone since. A deck put in a web since has its notes
+/// there.
+fn target_now(desk: &mut Desk<'_>, scope: &str, id: Option<&str>) -> Option<Target> {
+    let Some(ReadBack(stood)) = desk.caller.read_back.clone() else { return target(desk, scope, id) };
+    if id.is_some() || matches!(scope, "user" | "agent") {
+        return target(desk, scope, id);
+    }
+    let stood = stood?;
+    let is_kept = |app: &App, deck: &str| stored(app, deck).is_ok_and(|deck| deck.is_some());
+    if scope == "guide" {
+        let id = stood.deck.filter(|id| is_kept(desk.app, id))?;
+        return Some((MemoryKind::Guide, Some(id), stood.deck_name));
+    }
+    let at = stood.scope?;
+    let web = desk.app.with(|webs: &mut Webs, _| {
+        let (webs, id) = (webs.library(), Some(at.id.as_str()));
+        let web = if at.kind == MemoryKind::Web { webs.by_id(id) } else { webs.web_of(id) };
+        web.map(|web| (web.id.clone(), web.name.clone()))
+    });
+    match web {
+        Some((id, name)) => Some((MemoryKind::Web, Some(id), name)),
+        None if at.kind == MemoryKind::Deck && scope == "deck" && is_kept(desk.app, &at.id) => {
+            Some((MemoryKind::Deck, Some(at.id), at.name))
+        }
+        None => None,
+    }
+}
+
+/// Why there is no file for `scope`.
+fn nowhere(desk: &Desk<'_>, scope: &str) -> &'static str {
+    if desk.caller.read_back.is_some() {
+        "The deck or web that conversation was about is not known, or gone: only the scopes user and agent are written to now."
+    } else if scope == "web" {
+        "No web is in scope: the open deck is in no web, and none is on screen."
+    } else {
+        "Save the deck first; a deck never saved has no notes or guide yet."
+    }
+}
+
 /// The file an agent's claim was judged on, "guide:<deck>"; none where it names nothing that is written to.
 fn pinned_target(app: &mut App, on: &str) -> Option<Target> {
     let (kind, id) = on.split_once(':').unwrap_or((on, ""));
@@ -230,12 +270,9 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
             None => return no("Nothing to write to."),
         }
     } else {
-        match target(desk, scope, None) {
+        match target_now(desk, scope, None) {
             Some(on) => on,
-            None if scope == "web" => {
-                return no("No web is in scope: the open deck is in no web, and none is on screen.");
-            }
-            None => return no("Save the deck first; a deck never saved has no notes or guide yet."),
+            None => return no(nowhere(desk, scope)),
         }
     };
     let kind = on.0;
@@ -246,7 +283,9 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
     };
     let in_web = scope == "deck" && kind == MemoryKind::Web;
     let entry = text.map(|t| {
-        if in_web && !t.starts_with('[') { format!("[{}] {t}", desk.app.builder.name) } else { t.to_string() }
+        let stood = desk.caller.read_back.as_ref().and_then(|back| back.0.as_ref());
+        let name = stood.map_or(&desk.app.builder.name, |stood| &stood.deck_name);
+        if in_web && !t.starts_with('[') { format!("[{name}] {t}") } else { t.to_string() }
     });
     let write = match (action, &entry, old) {
         ("add", Some(entry), _) => ai_memory::add(&doc, entry, kind.limit(), kind.entry_limit()),
@@ -323,7 +362,7 @@ fn memory(desk: &mut Desk<'_>, action: &str, scope: &str, i: &Object) -> Told {
 
 fn memory_read(desk: &mut Desk<'_>, scope: &str, i: &Object) -> Answer {
     let string = |key: &str| tool_spec::string(i, key);
-    let Some(on) = target(desk, scope, string("id")) else {
+    let Some(on) = target_now(desk, scope, string("id")) else {
         return Answer::fail(format!("Nothing in scope for {scope}."));
     };
     let doc = match kept(desk.app, &on) {

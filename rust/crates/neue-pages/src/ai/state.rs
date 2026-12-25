@@ -53,7 +53,7 @@ use super::unsent::Unsent;
 use super::video_key::Card;
 use crate::library::now;
 use crate::shell::{App, Field, Held, UNREACHED, Waker};
-use crate::tools::{Calls, Host, helpers, told};
+use crate::tools::{Calls, Host, Stood, helpers, told};
 
 /// The cards whose effects the person has asked for (`Effects.asked`).
 const ASKED: &str = "effects/asked.json";
@@ -266,6 +266,8 @@ pub struct AiState {
     pub(super) in_world: InWorld,
     /// The conversations left that are read back for what to remember.
     pub(super) reflections: Reflections,
+    /// The conversation last written in, and what it was about then: of this run of the app, as a conversation keeps none of it.
+    stood: Option<(String, Stood)>,
     /// The lesson under way, when the conversation on screen is one.
     pub(super) lesson: Option<Lesson>,
     /// The reviews a later one came before the person over, the newest last (`reviewsUnder`).
@@ -462,7 +464,8 @@ impl AiState {
     /// begun leaves it too, and never comes here: what a chat taught is no part of what the lesson learned.
     pub(super) fn leaves_for(&mut self, next: Option<&str>) {
         if let Some(left) = self.session.as_ref().filter(|s| Some(s.id.as_str()) != next) {
-            self.reflections.left(left);
+            let about = self.stood.as_ref().filter(|(id, _)| *id == left.id).map(|(_, stood)| stood.clone());
+            self.reflections.left(left, about);
         }
     }
 
@@ -683,6 +686,7 @@ impl AiState {
         self.passed.push(Passed::Asked { thanks: own_words && is_thanks(&words) });
         let renamed = self.renamed.take();
         let mut given = Vec::new();
+        self.stood = Some((session.id.clone(), told::stood(app, &session)));
         let context = told::message(app, &mut session, &connection, &words, renamed.as_deref(), &mut given);
         self.given.extend(given.into_iter().map(|reach| (session.id.clone(), reach)));
         // Claude's are led by Claude's lead, so that the model sees who spoke; any other's come led by whoever says them.
