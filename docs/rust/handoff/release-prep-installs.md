@@ -200,6 +200,8 @@ ports of `store-rows`. What came after is being checked whole.
   there, being the launcher's own: "Always" for a deck's file, the companion's shortcut, and the folder lent to sync.
 - **Done: a change nobody saved is kept at a close (B996)**, in both apps: 85d3780da, and Kotlin's 59581905d for the release after 1.3.7, its pin cf02b46e7.
   A copy in `recovered`, named and offered by the next start; none of a deck the library has as it stands. hunt/platform is asked to read it.
+- **Done: a signal closes the Kotlin app as its window does (B1127)**, for the release after 1.3.7, with B996. `LastCloseTest` ends a program of its own by
+  the signal. Windows' own shutdown is not tried: by reading Java runs the same hooks there, but gives them less time.
 - **Left before the Rust release**: a release trial green on all five, the first with B1071's mend (the Macs' camera test) and the first whose
   packages start on a desk; and the switch trial on an arm64 Mac and on Android, on one commit with the rest (that run lost Android to a 503 of
   GitHub's and arm64 to a cancel).
