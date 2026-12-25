@@ -364,8 +364,9 @@ picker, Ai out of sight with its notification, the app ended and opened, the sca
 app's pictures beside. Not looked at: a take's recording, sync's folder, the update through Android's installer. Tried on the stand-in, as far as that
 goes; no emulator has run it.
 
-*Found by reading, before it ran, and mended: Back on Android 16.* The app is built for API 36, where Android sends an app no key for Back and calls no
+*Found by reading, before it ran, and mended: Back on Android 16 (B1158).* The app is built for API 36, where Android sends an app no key for Back and calls no
 `onBackPressed`: it asks beforehand who takes it. Nobody had asked, so Back would have left the app with a card, a dialog or a panel open. The activity
 asks now while there is something to close (`takesBack`), as Kotlin's always did. The scanner's Back closed it, and only did not say so. Android's
 own lint finds this and what a call needs of a version: `gradle -p apk lintDebug` has no error left but twelve in `PhoneKeys.java`, which stand
 behind a look at the version two methods up.
+The key and that asking have one road since (`backPressed`), so that no press closes two things, and the walk counts what the app heard of each.

@@ -57,8 +57,9 @@ unsafe extern "C" {
 /// the system's own back (home, with its preview) otherwise, as Kotlin's `MainActivity` enables its callback.
 pub static WANTS_BACK: AtomicBool = AtomicBool::new(false);
 
-/// Back was pressed where no key says so (Android 16's own gesture and button), and the app has not closed anything for it yet.
-pub static BACK_PRESSED: AtomicBool = AtomicBool::new(false);
+/// How often Back was pressed while it was the app's, and the app has not closed anything for it yet: by its key, or by Android 16's
+/// own asking, which sends none. One road for both, so that no press closes two things.
+pub static BACK_PRESSED: AtomicI32 = AtomicI32::new(0);
 
 /// The system bars' and the cutout's insets, left, top, right and bottom, then the soft keyboard's height, in pixels.
 pub static INSETS: [AtomicI32; 5] =
@@ -91,7 +92,7 @@ pub extern "system" fn Java_rs_neue_preview_NeueActivity_wantsBack(_env: *mut c_
 /// `NeueActivity.backPressed()`.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_NeueActivity_backPressed(_env: *mut c_void, _class: *mut c_void) {
-    BACK_PRESSED.store(true, Ordering::SeqCst);
+    BACK_PRESSED.fetch_add(1, Ordering::SeqCst);
     wake();
 }
 

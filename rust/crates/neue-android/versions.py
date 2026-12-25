@@ -191,6 +191,26 @@ class Versions(day.Day):
         self.held(phone.stands("card:main:0", 20) and phone.page()["total"] == self.cards,
                   f"opened again it holds {phone.page()['total']} cards")
 
+    def one_at_a_time(self, how, does):
+        """Two things open, and each Back closes one of them: Ai's panel over Settings, then Settings."""
+        phone = self.phone
+        self.comes_home()
+        phone.tap("shell:go:settings", 3)
+        phone.tap("ai:badge", 2)
+        phone.named("ai:name")
+        for closed, left in (("Ai's panel", "scroll:settings:detail"), ("Settings", "card:main:0")):
+            since = phone.mark()
+            does()
+            phone.wait(3)
+            names = phone.page()["boxes"]
+            right = left in names and "ai:name" not in names and phone.in_front()
+            if not self.here:
+                with phone.lock:
+                    told = [words for tag, words in phone.said[since:] if tag == "NeueBack"]
+                right = right and len(told) == 1
+            self.held(right, f"one Back by {how} closes {closed} alone" + ("" if self.here else f" (the app heard {len(told)}: {'; '.join(told)[:120]})"))
+        self.comes_home()
+
     def swiped(self):
         """Back as a finger does it, from the edge of the screen."""
         phone = self.phone
@@ -208,7 +228,9 @@ class Versions(day.Day):
         phone.picture("3-gestures")
         self.between("with gestures")
         tall = phone.screen()[1]
-        self.backs("a swipe", lambda: phone.swipe(1, tall // 2, 500, tall // 2, 180))
+        swipe = lambda: phone.swipe(1, tall // 2, 500, tall // 2, 180)
+        self.backs("a swipe", swipe)
+        self.one_at_a_time("a swipe", swipe)
         phone.shell("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton")
         phone.wait(5)
 
@@ -450,6 +472,7 @@ class Versions(day.Day):
         self.step("opened", self.opens)
         self.cards = phone.page()["total"]
         self.step("Back", lambda: self.backs("the key", phone.back))
+        self.step("Back, twice", lambda: self.one_at_a_time("the key", phone.back))
         self.step("Back by a swipe", self.swiped)
         self.step("the keyboard", self.writes)
         self.step("Settings and the duel", self.looks)

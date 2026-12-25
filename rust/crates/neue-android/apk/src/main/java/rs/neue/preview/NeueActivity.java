@@ -227,7 +227,7 @@ public final class NeueActivity extends GameActivity {
 
     /**
      * Back while the app has something to close, and no longer, as {@code MainActivity}'s own. Android 16 sends an app no key for Back
-     * and asks this alone; before it the key comes, and goes to Rust by {@link #dispatchKeyEvent}.
+     * and asks this alone; before it the key comes ({@link #dispatchKeyEvent}), and never this for the same press.
      */
     private final OnBackPressedCallback takesBack = new OnBackPressedCallback(false) {
         @Override
@@ -1274,12 +1274,16 @@ public final class NeueActivity extends GameActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        // Back, while Rust has nothing to close, is the system's own: home, with its predictive preview.
-        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && !wantsBack()) {
+        // Back is never a key of the game's: while Rust has something to close it is told, once a press, and else it is the
+        // system's own, home with its predictive preview. Rust's word is newer than the callback's, which may not have come yet.
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
-                // Rust's word is the newer one: what it asked of this thread may not have come yet.
-                takesBack.setEnabled(false);
-                getOnBackPressedDispatcher().onBackPressed();
+                if (wantsBack()) {
+                    backPressed();
+                } else {
+                    takesBack.setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                }
             }
             return true;
         }

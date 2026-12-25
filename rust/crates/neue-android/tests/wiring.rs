@@ -308,14 +308,18 @@ fn back_is_asked_for_where_no_key_says_it() {
         "getOnBackPressedDispatcher().addCallback(this, takesBack);",
         "new OnBackPressedCallback(false) { @Override public void handleOnBackPressed() { backPressed(); } };",
         "case BACK: takesBack.setEnabled(\"on\".equals(first)); break;",
-        "takesBack.setEnabled(false); getOnBackPressedDispatcher().onBackPressed();",
+        "if (wantsBack()) { backPressed(); } else { takesBack.setEnabled(false); getOnBackPressedDispatcher().onBackPressed(); }",
     ] {
         assert_eq!(java.matches(line).count(), 1, "{line}");
     }
     let shell = shell();
     let at = |line: &str| shell.find(line).expect(line);
+    // The key is Java's alone, or one press would close two things.
+    assert!(!shell.contains("keys::BACK") && shell.matches("self.back();").count() == 1);
     // What was pressed closes something first, and only then is Java told whether there is more to close.
-    assert!(at("if platform::BACK_PRESSED.swap(false, Ordering::SeqCst) { self.back(); }") < at("self.follow_back();"));
+    assert!(
+        at("for _ in 0..platform::BACK_PRESSED.swap(0, Ordering::SeqCst) { self.back(); }") < at("self.follow_back();")
+    );
     assert_eq!(
         shell.matches("asks::ask(&self.app, what::BACK, if takes { \"on\" } else { \"off\" }, \"\");").count(),
         1
