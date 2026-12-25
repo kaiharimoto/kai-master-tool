@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, ThreadId};
 
 use neue_core::operator::{operator_log, unattended};
+use neue_host::background;
 use neue_host::crash::{self, Caught, CrashScene, SCENE_THREAD};
 use neue_host::guard::Guard;
 use neue_host::health::{HERE, Health, Memory};
@@ -173,13 +174,12 @@ fn panicked(info: &PanicHookInfo<'_>) {
     if thread == SCENE_THREAD {
         return;
     }
-    let message = &panics::said(info);
-    let place = info.location().map(|l| (l.file(), l.line()));
     if current.id() != keeper.main {
-        let place = place.map_or_else(String::new, |(file, line)| format!(" \u{b7} at {}", panics::frame(file, line)));
-        keeper.log.event(&format!("failed in the background \u{b7} {thread} \u{b7} {message}{place}"));
+        keeper.log.event(&background::HERE.failed(info));
         return;
     }
+    let message = &panics::said(info);
+    let place = info.location().map(|l| (l.file(), l.line()));
     if neue_pages::tools::held::is_held() {
         // A tool of Ai's broke down: it is caught, and its last words are the tool's answer.
         let place = place.map_or_else(String::new, |(file, line)| format!(" \u{b7} at {}", panics::frame(file, line)));
