@@ -231,3 +231,19 @@ Two reds, neither the app's fault to a person:
   layout's lines while the page says it, with none of the name.
 - *More's Rotate asks for portrait*, on the phone: the walk read where More stood while the phone still lay down, and drew its finger there once
   it stood up, off the screen. It waits for the turn, reads the place as it draws, waits for the row to rest and asks which row it met.
+
+**What only a phone does, asked for the first time**: a call, *Don't keep activities*, and the largest letters.
+
+- *Letters.* Android's font at 2.0, its display at its largest (a phone 320 dp wide, and lying 308 high; a tablet too) and the app's own Text
+  size at 1.3 over both, 2.6 in all. Every page opens. Two faults, in Kotlin as here, mended in both: a passing note's words were cut beside
+  its action, on a small phone at ordinary letters too; and two of the help's headings were cut. The help's own test had been blind above
+  ordinary size: it measured with the window's kit, whose letters stay ordinary. It measures at the drawn size now and fails on the old heading.
+- *Left, at the very largest alone*: a page's title is cut or gone beside More (its number and the tabs still say it), the deck's name and
+  whether it is legal leave an upright phone's bar, "Fitted" is cut on its button, and the Mapper's bar on a tablet pushes off Ai's badge.
+  Android 14 makes large letters grow less than small ones: Kotlin follows it, Rust multiplies, so Rust's are the larger.
+- *A call*, read and not tried: neither app knows of calls. One that covers the app is going out of sight: a take ends and is kept here, and
+  Kotlin's goes on. One answered with the app still in front: Android silences the app's microphone, and a take goes on without sound, with
+  nobody told, in both apps. Android says when it does so (`AudioRecordingConfiguration.isClientSilenced`, Android 10 on).
+- *Don't keep activities*, read and not tried: what a process keeps holds no activity, and what waits for a picker is saved as for an app
+  Android ended, which the walks do. Ai's answer ends with the activity here; Kotlin's outlives it. The setting is read by Android as it
+  starts, so a walk cannot turn it on by itself.
