@@ -727,17 +727,17 @@ app opened on it, every page visited and every store changed. 146 places in 17 f
 | Store | What the Rust app does | What is written back |
 | --- | --- | --- |
 | A deck's playbook with a kind nobody knows | Ai's tool says that the file cannot be read | Untouched |
-| A conversation (a part, a role, a verdict) | It is not in the list, and nothing says so | Untouched |
+| A conversation (a part, a role, a verdict) | It is not in the list, and one quiet line there says that it is kept | Untouched |
 | Sleep's records and archive, a draft of Heavy Swarm, a banlist, a card's effects, a puzzle's goal | It is left out, or the work says it cannot be read | Untouched |
 | A playbook's *going* and *confidence*, a proof's status, a course's state, chapters and replays, a window's place in a World | Read as the word that stands where none does: *either*, *stated*, *checked*, … | The rest of it as it was, that word in place of the new one, as Kotlin does |
 | The duel, replays, a puzzle's log, a guide's blocks, the goldfish's boards, a World's and the journal's lines | Kept as it lies | The word too |
 
 Nothing was lost but such a word. By reading: a proof's status is the one that matters, and `CLAUDE.md` forbids a new one already. The settings, the webs
-and Prep: a row with a word or a field nobody knows is **not saved over**, so what is changed on the Rust app lasts until it closes, and it says so.
-So the two Kotlin releases to come must pass `cargo xtask stored --against <tag>`, or their new fields must be in Rust first.
+and Prep: a row with a word or a field nobody knows is **not saved over**, so what is changed on the Rust app lasts until it closes. It says so as it opens (`backups::began`).
+So the two Kotlin releases to come must pass `tools/release/kotlin-stores.sh <tag> <an empty folder>` (1.3.7, `fcaddb26b`, does), or their new fields must be in Rust first.
 
 - **Found by it: B1141**, in both apps. A Sleep that does not read lost its number and its file to the next one.
 - **The round itself had fallen behind**: it runs only when asked for, and stopped at three places where the app had moved on and the test had not (the
-  studies' engine, the backup that is owed, the duel written down as logged). It passes again. Worth running before each release.
+  studies' engine, the backup that is owed, the duel written down as logged). It passes again.
 
 The bound on what a crew leaves (`ef188f4de`) holds: 1.3 to 1.8 MB with nothing beside it, 0.5 to 3.3 MB under eight programs on four cores, against 6.0.

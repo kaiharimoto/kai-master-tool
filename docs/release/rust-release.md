@@ -13,6 +13,7 @@ sync should not get theirs days apart.
 | --- | --- | --- |
 | 1 | **The version** is three numbers, the last two under 100, above the newest tag on both tracks | The APK's code is worked out from it, and Windows takes nothing that is not higher. A number once published is spent |
 | 2 | **To publish: from `main`, with `docs/releases/<version>.md`, and as the app** | It refuses while the program still calls itself the preview or looks for the preview's updates |
+| 2a | **Before the run, by hand: the newest Kotlin release's stores**, `tools/release/kotlin-stores.sh <its tag> <an empty folder>`, on the commit that is to ship | That release writes one of every store, this app changes each, and it reads them back. It stops where something is lost, or where a key is stored that this app does not know and would not save over |
 | 3 | **The Lounge's page** is built once, in WebAssembly, and handed to the four desktop builds | `NEUE_LOUNGE_PAGE` names its folder, and the page goes inside the program |
 | 4 | **The program**, on each of four systems, with `NEUE_VERSION` and Google's registration | Without `NEUE_VERSION` it calls itself 0.0.0, and the old app's updater puts it back. The build stops if there is no registration |
 | 5 | **FFmpeg** for that system (`rust/packaging/ffmpeg.sh`): its jar from Maven Central, held to its SHA-256, the programs and libraries taken out without the bridges to Java, and both programs run | Another sum, another version, or one built with GPL parts |

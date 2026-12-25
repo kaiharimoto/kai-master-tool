@@ -132,7 +132,10 @@ def one(program, home, path, way):
                 gone = lost(doc, documents(path, now))
             except ValueError:
                 gone = ["it does not read"]
-            stands = not added or gone == [way.split("/")[-1]] or "-later\"" in now
+            # Of the list it was added to, nothing is missing but the word itself.
+            names = [key for key in way.split("/") if key and not key.isdigit()]
+            top = "" if way.split("/")[1].isdigit() else names[0]
+            stands = not added or "-later\"" in now or [at for at in gone if at.startswith(top)] == [".".join(names)]
             word = "the word kept" if WORD in now else "the word read as another" if stands else "THE NEW ONE LOST"
             became = f"written, {word}" + (f"; not there any more: {len(gone)}: {' '.join(sorted(set(gone))[:12])}" if gone else "")
         return path, way, became, " | ".join(refused)

@@ -114,10 +114,12 @@ were changed and the 2 of a replay taken out were gone. No file was renamed, and
 "As in Kotlin" is read from the Kotlin source: its serializers pass over a key they do not know, and the next save is without it.
 It matters only to somebody who goes back from a newer version to an older one.
 
-**Settings, webs and Prep that hold a key this version does not know are never saved over.** The app opens on them, says that
-they are left as they are, and every change lasts only while it is open. Kotlin saves over
+**Settings, webs and Prep that hold a key this version does not know are never saved over.** The app opens on them, says as it
+opens that they are left as they are, and every change lasts only while it is open. Kotlin saves over
 them instead. It cannot happen on the day of the switch if the Rust app knows every setting of the last Kotlin release, so the
-last Kotlin release before it must not add one.
+last Kotlin release before it must not add one (`tools/release/kotlin-stores.sh`).
+
+**A conversation of Ai's that this version cannot read** is left as it is and is not in the list; the list says that it is kept.
 
 ### A sync that goes on over the switch
 
