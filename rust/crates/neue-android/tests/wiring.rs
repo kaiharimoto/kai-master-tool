@@ -121,3 +121,16 @@ fn fingers_are_heard_before_the_clock() {
     let heard = at("app.poll_events(Some(Duration::ZERO), |event| shell.event(event)); shell.after_events();");
     assert!(heard < at("shell.next_look()"));
 }
+
+/// A document the person picked is opened to be cut first: some places keep the end of a longer old file after the new one's, and an
+/// exported deck then holds the old one's last cards (B509). Kotlin's `DocumentsWrittenWholeTest`.
+#[test]
+fn every_document_is_cut_before_it_is_written() {
+    let java = concat!(
+        include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java"),
+        include_str!("../apk/src/main/java/rs/neue/preview/Places.java")
+    );
+    let opened: Vec<&str> = java.lines().filter(|line| line.contains(".openOutputStream(")).collect();
+    assert_eq!(opened.len(), 2, "the export and the sync folder: {opened:?}");
+    assert!(opened.iter().all(|line| line.contains(", \"wt\")")), "{opened:?}");
+}

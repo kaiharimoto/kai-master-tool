@@ -1046,7 +1046,8 @@ public final class NeueActivity extends GameActivity {
             Rust.answered(CREATE_DOCUMENT, FAILED, "", "the deck was lost while the file was chosen: export it again");
             return;
         }
-        try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+        // "wt": some places keep the end of a longer old file unless they are asked to cut it (B509).
+        try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
             if (out == null) {
                 throw new IOException("no stream");
             }
