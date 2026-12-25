@@ -153,3 +153,18 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
   **The lanes are answered four at once** (`neue_lanes::shared`), and the two tests that ask for all of them read one answer. `parity.rs`:
   868 s before and 380 s after, on four cores, the processor's work 1,329 and 1,467 s, the most memory held 259 and 457 MB. The same
   404 lanes, 68,229 cases, 1,210 folders and 2,294,914 changed answers. A lane made to panic on 8 of its cases failed alone, by name.
+
+- **Tests that failed now and then**, 25 December, each made to fail on purpose first:
+
+  | Test | Why | Mended in |
+  | --- | --- | --- |
+  | Kotlin's `WindowHandoverTest` | The app: the last frame's picture was taken of a layer nothing had been drawn into. 29 of 22,000 under load; 0 of 24,000 after | `WindowHandover.kt` |
+  | Kotlin's `LabFixtureTest` | A run stopped is still being written when the trial says it is over. 3 of 116 under load, always with 0.3 s put into the writing | the test |
+  | `two_lines_opened_at_once_leave_one_that_works` | The desk answers no more than two of one address that it has not read yet, and lines let go of were among them. 8 of 1,500; 0 of 3,000 | the test |
+  | `a_stop_ends_every_task_within_a_second_…`, and three beside it | The wall's clock went on while the machine ran nothing. The program stopped for 1.2 s: 7 of 60; 0 of 60 | the test |
+  | `cards::wikitext`'s, and four like it in neue-core | The same, for work. 8 s of the wall for 0.45 s of work | the tests, `own_time.rs`; on Windows still the wall's |
+  | `panics`' frame | Asked for a name that a stripped program has not | the test |
+
+  Mended before, and steady now: `the_ring_is_a_square_…` (`7b794fca9`; 0 of 890 beside 48 others) and the sync's "what a thread says
+  wakes the window" (`502ac3c65`, by reading alone). **Left**: `PageWidthTest`. Nothing in it can come in another order: about 150
+  runs beside seven others passed, and it failed only when so starved that a test of two seconds took its whole minute.
