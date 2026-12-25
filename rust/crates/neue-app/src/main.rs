@@ -1355,20 +1355,13 @@ fn stops_when_asked(proxy: EventLoopProxy<AppEvent>) {
 
 /// What a check on a folder said, its lines printed, passing or not.
 fn said(verdict: Result<Vec<String>, Vec<String>>) -> std::process::ExitCode {
-    match verdict {
-        Ok(said) => {
-            for line in said {
-                println!("{line}");
-            }
-            std::process::ExitCode::SUCCESS
-        }
-        Err(said) => {
-            for line in said {
-                eprintln!("{line}");
-            }
-            std::process::ExitCode::FAILURE
-        }
+    let ended = if verdict.is_ok() { std::process::ExitCode::SUCCESS } else { std::process::ExitCode::FAILURE };
+    // All of it where a pipe reads it, a loss too: on Windows a released app has no window of words of its own, and what it said of
+    // a loss went nowhere (`docs/rust/R8.md`, "Trying it on kai's own computer").
+    for line in verdict.unwrap_or_else(|said| said) {
+        println!("{line}");
     }
+    ended
 }
 
 /// Something done for the pool on a thread of its own, each step told to the window.
