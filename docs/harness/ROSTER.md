@@ -28,7 +28,7 @@
 | improve-a | What failed in Kotlin's own tests is found and joined. Reads hunt/duel's B437 and B106, a lesson's test on the Mac, then r78a's programs | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
 | critic-a | Yes to all of r68a's. Reads hunt/ai's last three | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
 | Usability | "Practise next" named the wrong games to nearly everybody (B985): mended, its pictures being drawn. Then strangers who write a guide, and who use Ai with a key and without | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
-| Release | Two planted mistakes of the guide's drawing, then a file whose name Windows cannot have (B997), then the sample guide's names | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
+| Release | Two planted mistakes of the guide's drawing, then reads B572 and mends the sample guide's names | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
 | Release | Who asks the app to close on Windows is joined. Reads the walk in Windows' window and the next trials | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
 
 R7.3d, the duel's Spotlight, dice, Shortcut window and combos, was built on the lead's own machine and is merged. Pair B
