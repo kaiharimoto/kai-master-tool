@@ -79,9 +79,11 @@
   `ea0caff21` and `ed9406b62` (B328; its B213 and B214 give way to `r62-book`'s); `rust-work/r713` `40ea582fa` (B1040, Kotlin) and
   `014f140c3` (Rust, but the Rust app on Android still writes a deck's file name into the device's log, and neither law sees
   `entry.name` or `builder.name`).
-- **Prep and Shootout read as one** at `233f49192`: yes. B1080 found, and mended in both apps over that base: `e19125d8e` (Kotlin, not
-  compiled here: CI's) and `aca8ec0a2` (Rust, its test fails without the mend). `fixtures/pages/shootout.json` has the fault in script 2
-  from step 28 on: Kotlin has to write it again (`PageFixtureTest`), and until then `shootout_asked` fails.
+- **Prep and Shootout read as one** at `233f49192`: yes. B1080 found, and mended in both apps over that base: `e19125d8e` (Kotlin),
+  `aca8ec0a2` (Rust) and the commit after them, which writes `fixtures/pages/shootout.json` again: one step of script 2. Kotlin's 14
+  Shootout tests and Rust's pass; Rust's new test fails without the mend, and Kotlin's was not tried without it. r72a reads it.
+- **Kotlin's `:neue` can be tested here**: `tools/rewrite/neue-tests.sh`, with `ANDROID_HOME` unset; about seven minutes the first time.
+- **The release's notes** passed at `rust-work/r713` `c573310d1`, if `usability/practice`'s `f70259776` and `574c10dce` join.
 - **Passed on `rust-work/r68a`**: `0f7879487` and `af6cdea04` (B1066), `e803e26ec` (B1063, Kotlin).
 - **Next**: two more on `release-prep/security` (ReaderGuideSample's made-up words, `known_as`), when they are on the base.
 - **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
