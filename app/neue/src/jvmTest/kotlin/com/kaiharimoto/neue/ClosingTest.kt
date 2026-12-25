@@ -198,7 +198,9 @@ class ClosingTest {
 
     /** Both ends of a crash go through it, once the crash is written down. */
     @Test
-    fun everyCrashOnTheDeskCopiesTheDeck() {
+    fun everyCrashCopiesTheDeck() {
+        val app = File("../androidApp/src/main/kotlin/com/kaiharimoto/mastertool/MasterToolApplication.kt").readText()
+        assertTrue(Regex("holders\\?\\.copyAtCrash\\(\\)\\s+previousHandler\\?\\.uncaughtException").containsMatchIn(app))
         val main = File("src/jvmMain/kotlin/com/kaiharimoto/neue/Main.kt").readText()
         assertEquals(2, Regex("Platform\\.writeCrash\\(error\\)\\s+DeskLaunch\\.atCrash\\?\\.invoke\\(\\)").findAll(main).count())
         assertEquals(2, Regex("Platform\\.writeCrash\\(").findAll(main).count())
