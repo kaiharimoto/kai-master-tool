@@ -247,21 +247,24 @@ function Show-Threads([string] $name) {
     $lines | Select-Object -Skip $at -First 45 | ForEach-Object { Write-Host "      $_" }
 }
 
-# The window watched: when it stops hearing, when it hears again, and where its threads stand while it does not.
+# The window watched: when it stops hearing, when it hears again, where its threads stand while it does not, and its longest wait.
 function Watch-Window([string] $name, [double] $seconds) {
     $window = Get-Window
     $end = (Get-Date).AddSeconds($seconds)
-    $heard = $true; $since = Get-Date; $looked = 0
+    $heard = $true; $since = Get-Date; $looked = 0; $longest = 0
     while ((Get-Date) -lt $end -and -not $script:app.HasExited) {
+        $asked = [Diagnostics.Stopwatch]::StartNew()
         $hears = [Hands]::Answers($window)
+        $longest = [Math]::Max($longest, $asked.ElapsedMilliseconds)
         if ($hears -ne $heard) {
             Write-Host ("      {0:n1} s after it opened, its window {1}" -f ((Get-Date) - $script:began).TotalSeconds, $(if ($hears) { 'answers again' } else { 'does not answer' }))
             $heard = $hears; $since = Get-Date
         }
         if (-not $hears -and $looked -lt 2 -and ((Get-Date) - $since).TotalSeconds -gt 3 + 25 * $looked) { $looked++; Show-Threads "$name-$looked" }
-        Start-Sleep -Milliseconds 200
+        Start-Sleep -Milliseconds 50
     }
-    Write-Host ("      {0:n1} s after it opened, its window {1}" -f ((Get-Date) - $script:began).TotalSeconds, $(if ($heard) { 'answers' } else { 'still does not answer' }))
+    if ($heard) { Write-Host "      watched for $seconds s: it answered throughout or again, after $longest ms at the most" }
+    else { Write-Host "      watched for $seconds s: it still does not answer" }
 }
 
 # What the program is at when a step fails. A window that does not answer looks as if no key had come.
