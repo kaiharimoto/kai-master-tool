@@ -34,7 +34,7 @@ fn frames(host: &mut Host) -> usize {
     while waited < whole {
         let next = host.tick();
         count += usize::from(host.take_redraw());
-        let (began, left) = (Instant::now(), whole - waited);
+        let (began, left) = (Instant::now(), whole.saturating_sub(waited));
         let wait = next.map_or(left, |at| at.saturating_duration_since(began).min(left));
         std::thread::sleep(wait.max(Duration::from_millis(1)));
         waited += began.elapsed().min(wait.max(step));
