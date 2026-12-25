@@ -34,11 +34,11 @@ class InboundPathTest {
     /** B572: one such file from a Mac stopped every sync on the PC, and a restore at that file. */
     @Test
     fun aNameWindowsHasNoFilesOfIsKnown() {
-        for (path in listOf("ai/con.md", "world/w1/files/CON.js", "world/w1/files/lpt1/x.js", "ai/nul", "world/w1/files/a.", "ai/a /b.md", "ai/what?.md", "ai/a|b", "ai/a*.md", "ai/con .md")) {
+        for (path in listOf("ai/con.md", "world/w1/files/CON.js", "world/w1/files/lpt1/x.js", "ai/nul", "world/w1/files/a.", "ai/a /b.md", "ai/what?.md", "ai/a|b", "ai/a*.md", "ai/con .md", "ai/COM¹.md", "ai/lpt³", "ai/conin$", "ai/CONOUT$.md")) {
             assertFalse(InboundPath.named(path, windows = true), path)
             assertTrue(InboundPath.named(path, windows = false), path)
         }
-        for (path in listOf("ai/MEMORY.md", "world/w1/files/console.js", "world/w1/files/com10.js", "ai/a.con", "ai/a b.md")) assertTrue(InboundPath.named(path, windows = true), path)
+        for (path in listOf("ai/MEMORY.md", "world/w1/files/console.js", "world/w1/files/com10.js", "ai/a.con", "ai/a b.md", "ai/com⁴.md", "ai/conin.md")) assertTrue(InboundPath.named(path, windows = true), path)
     }
 
     @Test

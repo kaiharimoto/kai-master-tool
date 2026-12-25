@@ -22,6 +22,7 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.ai.GuideArtwork
 import com.kaiharimoto.neue.duel.Duels
+import com.kaiharimoto.neue.platform.FolderNames
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.mastertool.core.present.record.TakePaths
@@ -43,7 +44,12 @@ import java.io.File
  * Card art downloaded from YGOPRODeck and the card pool are not items: every device fetches its own.
  * What comes in is applied where it lives and the screens that show it are told ([changed]).
  */
-class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes, private val windows: Boolean = Platform.os == DesktopOs.WINDOWS) : SyncLocal {
+class NeueSyncLocal(
+    private val h: NeueHolders,
+    private val seen: SeenTimes,
+    private val windows: Boolean = Platform.os == DesktopOs.WINDOWS,
+    private val names: FolderNames = FolderNames(),
+) : SyncLocal {
     private val ai get() = h.ai.files.root
     private val guides = GuideSyncFiles(h.ai.files, GuideArtwork.store)
     private val art = File(Platform.dataDir, "custom-art")
@@ -193,6 +199,11 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes, pri
         requireNotNull(InboundPath.safe(path)) { "A path this device does not take: $path" }
         require(InboundPath.guideDeck(path) == null) { "Use the checked guide writer for $path" }
         if (!takes(path, bytes)) return false
+        // What is not here by this very name is not deleted, nor written over (B1064).
+        if (isFile(path) && other(path, clear = bytes != null)) {
+            if (bytes == null) seen.forget(path)
+            return bytes == null
+        }
         when {
             // Before the decks' branch, so no version is ever read as a deck.
             path.startsWith("${DeckVersions.FOLDER}/") -> {
@@ -274,8 +285,23 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes, pri
             }
             else -> return false
         }
+        if (isFile(path)) place(path).let { (root, rel) -> if (bytes == null) names.gone(root, rel) else names.made(root, rel) }
         return true
     }
+
+    private fun isFile(path: String) = !path.startsWith(SyncedDeck.FOLDER) && !path.startsWith(WEBS) && !path.startsWith("prefs/")
+
+    /** The folder the item [path] is kept in here, and its name from there. */
+    private fun place(path: String): Pair<File, String> {
+        val rel = path.substringAfter('/')
+        return when (path.substringBefore('/') + "/") {
+            "ai/" -> ai to rel
+            "art/" -> art to rel
+            else -> Platform.dataDir to path
+        }
+    }
+
+    private fun other(path: String, clear: Boolean = false): Boolean = place(path).let { (root, rel) -> names.other(root, rel, clear) }
 
     /** Whether deck [id] is open with edits not yet saved. */
     private fun editing(id: String) = id == h.builder.deckId && h.builder.dirty
@@ -283,7 +309,10 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes, pri
     override fun takes(path: String, bytes: ByteArray?): Boolean {
         if (!known(path)) return false
         // One of a name this system has no files of stays where it is, and is no deletion here (B572). Decks and webs are no files.
-        if (!path.startsWith(SyncedDeck.FOLDER) && !path.startsWith(WEBS) && !InboundPath.named(path, windows)) return false
+        if (isFile(path) && !InboundPath.named(path, windows)) return false
+        // Nor one whose name differs only in capitals from a file here, on a disk that has one file for both (B1064). One that was
+        // here itself was given its new name here, and is gone by the old one.
+        if (isFile(path) && !seen.knows(path) && other(path)) return false
         if (bytes == null) return true
         return when {
             // Offered again once the edits are saved, when both versions are kept, or let go.
@@ -442,6 +471,10 @@ class SeenTimes(private val file: File, private val clock: () -> Long) {
         map[path] = Seen(Sha256.hex(bytes), clock())
         dirty = true
     }
+
+    /** Whether [path] was here when this device last looked, by that very name. */
+    @Synchronized
+    fun knows(path: String): Boolean = path in map
 
     @Synchronized
     fun forget(path: String) {

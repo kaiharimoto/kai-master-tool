@@ -85,7 +85,7 @@ object InboundPath {
     }
 
     /** Names Windows gives to its devices in every folder, with or without an ending. */
-    private val DEVICES = setOf("con", "prn", "aux", "nul") + (1..9).flatMap { listOf("com$it", "lpt$it") }
+    private val DEVICES = setOf("con", "prn", "aux", "nul", "conin$", "conout$") + "123456789¹²³".flatMap { listOf("com$it", "lpt$it") }
 
     /**
      * Whether a system has files of the name [path] (B572). Windows has none called `con.js`, `what?.md` or `a.`, which a Mac, Linux
