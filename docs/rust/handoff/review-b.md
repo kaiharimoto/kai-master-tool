@@ -97,7 +97,10 @@
   scripts of the switch up to `9ba11326d`. Both ran to their end in a throwaway tree; the tree they leave was not built, but for `wiring.rs`.
 - **Passed on `rust-work/r67b-apps`**: `da1dca6e8` (B1089 to B1091). What Android keeps by a name was looked through and nothing more is forgotten.
   No APK was built, and `switch-android-keeps.sh` has never run.
+- **Passed there too** (B1092): `b9baa6a2c` (Rust), `35525088d` with `f47196341` (Kotlin), run; `f1cfa0e10` by reading. No APK was built by me.
+- **Passed on `hunt/platform`**: the Rust half of `b45bde842` (B574), run on Linux. A Mac's way of handing a file over is not covered by it.
 - **Passed on `hunt/pages`**: `f887e6ff4` (B961 to B965, Rust, run) and `2ca0e6536` (Kotlin's guest page, by reading: CI's web job says).
+  Told: the passcode's fetch wants a time limit, and a test that the second press of *Delete* is on the same deck (reviewer A's finds).
 - **Told, still open** (B950): three sentences send to Settings to download the voice model, in both apps, and the row there only chooses it.
 - **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
 - **Two small mends of mine** are on the lead's base at `758caf0c2`: an em space after a name typed at the duel table, and where
