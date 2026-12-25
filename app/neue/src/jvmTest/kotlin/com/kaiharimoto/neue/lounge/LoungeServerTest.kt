@@ -22,8 +22,11 @@ import java.net.http.HttpResponse
 import java.net.http.WebSocket
 import java.nio.file.Files
 import java.util.concurrent.CompletionStage
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -407,6 +410,72 @@ class LoungeServerTest {
         rin.say(LoungeWire.Enter(d.room))
         val chat = rin.next<LoungeWire.Chat> { it.room == d.room }
         assertTrue(chat.lines.any { it.nick == "Kim" && it.text == "Nice opener" })
+    }
+
+    /** A page on a slow line: it reads one message, and then nothing until it [reads] on. */
+    private inner class Slow(at: Int, cookie: String = cookie()) : WebSocket.Listener {
+        val lines = LinkedBlockingQueue<Int>()
+        val ended = CountDownLatch(1)
+        private val buffer = StringBuilder()
+        @Volatile private var reads = false
+        val ws: WebSocket = http.newWebSocketBuilder().header("Cookie", cookie).header("Origin", "http://127.0.0.1:$at")
+            .buildAsync(URI("ws://127.0.0.1:$at/ws"), this).get(5, TimeUnit.SECONDS)
+
+        override fun onText(webSocket: WebSocket, data: CharSequence, last: Boolean): CompletionStage<*>? {
+            buffer.append(data)
+            if (last) {
+                (LoungeCodec.decode(buffer.toString()) as? LoungeWire.Said)?.let { lines.add(it.text.substringBefore(' ').toInt()) }
+                buffer.setLength(0)
+            }
+            if (reads) webSocket.request(1)
+            return null
+        }
+        override fun onClose(webSocket: WebSocket, statusCode: Int, reason: String): CompletionStage<*>? { ended.countDown(); return null }
+        override fun onError(webSocket: WebSocket, error: Throwable) = ended.countDown()
+
+        fun reads() { reads = true; ws.request(1) }
+    }
+
+    /** Lines of kai's in the lobby, each with its number, as fast as they can be said. */
+    private fun saysMany(lines: Int) = runBlocking(Dispatchers.Main) {
+        val kai = host.open(out = {}, close = {})
+        host.hostJoin(kai, "kai")
+        repeat(lines) { kai.hear(LoungeWire.Say("$it " + "a long line ".repeat(30))) }
+    }
+
+    @Test
+    fun aFriendOnASlowLineMissesNothing() {
+        val ash = Slow(port)
+        ash.ws.sendText(LoungeCodec.encode(LoungeWire.Hi(nick = "Ash")), true).get(5, TimeUnit.SECONDS)
+        Thread.sleep(500)
+        saysMany(20_000)
+        ash.reads()
+        repeat(20_000) { assertEquals(it, ash.lines.poll(10, TimeUnit.SECONDS), "every line, in its order") }
+    }
+
+    @Test
+    fun aPageTooFarBehindIsLetGoOfAndKnownToBe() {
+        val at = ServerSocket(0).use { it.localPort }
+        val small = LoungeServer(
+            host, { Result.success(LoungeAuth.hash(passcode!!, ByteArray(16) { i -> i.toByte() }, iterations = 1_000)) }, { emptyList() }, { null },
+            dir.resolve("art"), { null }, behind = 100_000,
+        )
+        small.start(at, lan = false)
+        try {
+            val r = http.send(
+                HttpRequest.newBuilder(URI("http://127.0.0.1:$at/api/enter")).POST(HttpRequest.BodyPublishers.ofString("""{"passcode":"$passcode"}""")).build(),
+                HttpResponse.BodyHandlers.ofString(),
+            )
+            val ash = Slow(at, r.headers().firstValue("Set-Cookie").get().substringBefore(';'))
+            ash.ws.sendText(LoungeCodec.encode(LoungeWire.Hi(nick = "Ash")), true).get(5, TimeUnit.SECONDS)
+            Thread.sleep(500)
+            saysMany(20_000)
+            val until = System.currentTimeMillis() + 10_000
+            while (host.lounge.members.any { it.nick == "Ash" && it.online } && System.currentTimeMillis() < until) Thread.sleep(50)
+            assertEquals(listOf(false), host.lounge.members.filter { it.nick == "Ash" }.map { it.online }, "gone, and known to be")
+        } finally {
+            small.stop()
+        }
     }
 
     @Test

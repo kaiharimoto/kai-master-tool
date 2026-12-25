@@ -43,8 +43,11 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.GZIPOutputStream
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -86,6 +89,8 @@ class LoungeServer(
      * the port [DoorThrottle.PATH]'s sockets are relayed to, or null.
      */
     private val remote: () -> Int? = { null },
+    /** The most that waits to be sent to one page, in characters. */
+    private val behind: Long = BEHIND,
 ) {
     private var server: EmbeddedServer<*, *>? = null
     private val random = SecureRandom()
@@ -133,15 +138,23 @@ class LoungeServer(
                 get("/art/{size}/{name}") { art(call) }
                 webSocket("/ws") {
                     if (!signedIn(call) || !sameOrigin(call)) { close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Enter the passcode first")); return@webSocket }
-                    val out = Channel<String>(Channel.BUFFERED)
+                    // Nothing that waits is dropped, or their table would miss a move without a word. A page too far behind is let
+                    // go of instead, and comes back by itself with the whole table.
+                    val out = Channel<String>(Channel.UNLIMITED)
+                    val owed = AtomicLong()
+                    val line = this
                     val session = withContext(Dispatchers.Main) {
-                        host.open(out = { w -> out.trySend(LoungeCodec.encode(w)) }, close = { out.close() })
+                        host.open(out = { w ->
+                            val text = LoungeCodec.encode(w)
+                            if (owed.addAndGet(text.length.toLong()) > behind) line.cancel() else out.trySend(text)
+                        }, close = { out.close() })
                     }
                     val writer = launch {
                         for (text in out) {
                             // The passcode was changed meanwhile: the browser is let go of, and asks for the new one.
                             if (!signedIn(call)) break
                             send(Frame.Text(text))
+                            owed.addAndGet(-text.length.toLong())
                         }
                         close()
                     }
@@ -160,7 +173,7 @@ class LoungeServer(
                             withContext(Dispatchers.Main) { session.hear(w) }
                         }
                     } finally {
-                        withContext(Dispatchers.Main) { session.gone() }
+                        withContext(NonCancellable + Dispatchers.Main) { session.gone() }
                         out.close()
                         writer.cancel()
                     }
@@ -401,6 +414,8 @@ class LoungeServer(
         private const val ENTER_MOST = 1024
         /** Messages a socket may send at once, and a second after that. */
         private const val BURST = 40
+        /** What a page may be behind: a long duel's whole table many times over. */
+        private const val BEHIND = 24L * 1024 * 1024
         private const val RATE = 15
         /** Address checks one address may ask a minute. */
         private const val PINGS = 20
