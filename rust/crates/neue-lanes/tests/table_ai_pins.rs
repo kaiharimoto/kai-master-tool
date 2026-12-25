@@ -153,7 +153,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelLog.kt",
         &[
             "val spokenOf = (duels.game ?: game).state",
-            "val secret = remember(spokenOf, aiSeat, duels.catalog) { Secrets.names(spokenOf, 1 - aiSeat, aiSeat, duels.catalog) }",
+            "val secret = remember(spokenOf, aiSeat, duels.catalog) { Secrets.redactor(spokenOf, 1 - aiSeat, aiSeat, duels.catalog).let { it.names to it.over } }",
             "if (talk.isEmpty()) table else (table + talk).sortedBy { it.at }",
             "Action(\"Thinking\", { h.updateDuelPrefs { it.copy(aiThinking = !thinking) } }, toggled = thinking, caption = if (thinking) \"Hide its thinking\" else \"Show its thinking\")",
             "Action(\"New topic\", { duels.newTopic() }, caption = \"Start a new conversation with ${ai?.name}\")",

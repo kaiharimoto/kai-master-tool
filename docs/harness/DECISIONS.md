@@ -936,7 +936,9 @@ decisions are at the top of each section, each with its date (UTC).
 - **A deck that is deleted stops the study of a course for it**, in both apps, before its files go (B342): the study had gone on, spent on the person's
   connection, and written the deleted deck's guide again. The course can then be pointed at another deck.
 - **The rule about a watcher's sight has one ground: having been shown both hands of the duel under way.** Somebody cut off for longer than three
-  minutes who never watched may take the empty seat again from the lobby. This takes the place of the entry above that counted them as having left.
+  minutes who never watched may take the empty seat again from the lobby. This takes the place of the entry above that counted them as having left,
+  which another session had picked when kai left it the choice; the lead departs from that pick, since such a friend has seen no hand but their own, and
+  puts it before kai to say which holds.
 - **A card whose kind is not known may go in the Field Zone.** Only a card known to be a monster is refused there, on kai's word.
 - **Both apps count and say the same in the Lounge** (what a request under way or without told usage costs, and the words for a key refused). The next
   Kotlin release waits for it and for the duel's hash that holds kai's four answers.
