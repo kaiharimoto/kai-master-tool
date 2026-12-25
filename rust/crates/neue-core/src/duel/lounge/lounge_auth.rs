@@ -43,7 +43,8 @@ pub fn verify(passcode: &str, stored: &str) -> bool {
     let plain = iterations.bytes().all(|b| b.is_ascii_digit());
     let iterations = iterations.parse::<u32>().ok().filter(|_| plain);
     let Some(iterations) = iterations.filter(|n| (1..=MOST_ITERATIONS).contains(n)) else { return false };
-    let (Some(salt), Some(want)) = (unhex(salt), unhex(want).filter(|w| w.len() == HASH_BYTES)) else { return false };
+    let (Some(salt), Some(want)) = (unhex(salt), unhex(want)) else { return false };
+    // Against a whole hash whatever is kept: one of another length, none among them, is never the same.
     same(&want, &pbkdf2(passcode.as_bytes(), &salt, iterations, HASH_BYTES))
 }
 

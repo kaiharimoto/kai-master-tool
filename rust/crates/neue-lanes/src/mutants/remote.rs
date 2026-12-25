@@ -559,8 +559,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "lounge-auth",
         file: AUTH,
-        from: ".filter(|w| w.len() == HASH_BYTES)",
-        to: "",
+        from: "&salt, iterations, HASH_BYTES)",
+        to: "&salt, iterations, want.len())",
         what: "a hash of any length taken, none among them",
     },
     Mutant {
