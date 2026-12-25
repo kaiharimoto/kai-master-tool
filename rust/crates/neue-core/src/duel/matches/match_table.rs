@@ -16,6 +16,7 @@ use crate::duel::ai::brief::{self, Told};
 use crate::duel::ai::combos::{self, Playing};
 use crate::duel::ai::duel_moves::{self, Asked};
 use crate::duel::ai::{duel_guide, duel_position};
+use crate::duel::battle::DuelBattle;
 use crate::duel::effects::fx_engine::{self, Chooser, Decision, FxMove, FxPlay};
 use crate::duel::effects::fx_fold;
 use crate::duel::effects::fx_state::FxTable;
@@ -408,7 +409,8 @@ impl MatchTable {
     }
 
     fn lawful(&self, s: &Rc<DuelState>, seat: i32, actions: &[DuelAction]) -> Result<Option<String>, Thrown> {
-        if self.rules.strict { match_law::refusal(s, seat, self.cue.kind, actions) } else { Ok(None) }
+        let fought = DuelBattle::fought(&self.game);
+        if self.rules.strict { match_law::refusal(s, seat, self.cue.kind, actions, fought.as_ref()) } else { Ok(None) }
     }
 
     /// `movesSince(from, seat)`: the moves a seat's session has made since entry `from`, words apart.

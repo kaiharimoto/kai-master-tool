@@ -798,7 +798,7 @@ fn both_gone(t: &Table, (mine, theirs): (i32, i32), who: &str) {
 }
 
 /// At the person's table both are destroyed, whoever attacked and whoever settles it: the search, the person's press and the
-/// person's line. A match between two seats of Ai's destroys the attacker alone (B1069).
+/// person's line.
 #[test]
 fn two_monsters_of_equal_atk_both_go_at_the_persons_table() {
     let mut t = bench::desk(5);

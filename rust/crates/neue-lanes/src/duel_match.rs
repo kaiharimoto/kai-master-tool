@@ -90,7 +90,7 @@ pub fn match_law(input: &Value) -> Value {
                 let kind = l.as_str().map(|k| CueKind::of(k).expect("a cue's kind"));
                 return Ok(json!(match_law::resolving(s, eyes.seat, kind)));
             }
-            Ok(json!(match_law::refusal(s, eyes.seat, kind_of(ask), &actions_in(l))?))
+            Ok(json!(match_law::refusal(s, eyes.seat, kind_of(ask), &actions_in(l), None)?))
         });
     }
     let all = actions_in(field(input, "actions"));
