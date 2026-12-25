@@ -323,7 +323,11 @@ The lead's second list of 25 December; the rows of `BUGS.md` say what each was. 
 
 ## The operator's walk of 25 December (run 51769543945)
 
-- **Windows walks whole** with B818's mend. Its night failed in the walk's own script: a `desk_wait` whose client is gone keeps
+- **Windows and the Mac with Apple's chip walk whole** with B818's mend. Their nights failed in the walk's own script: a `desk_wait` whose client is gone keeps
   its place, of three, for the four minutes it asked for, and only the client is hurried there, so those minutes were hours of the
   night. `operator-night.py` asks for five seconds where the app's clock is this computer's.
 - **The Intel Mac was not walked**: GitHub gave it no machine.
+- **The Mac's memory** is 130 MB of its own at first and 313 to 316 once Chessy has come, and level from then to the app's close,
+  at six hours; the same again after each start. The script allows 170 more than the first half hour, measured on Linux, and the Mac came
+  to 186. The bound is as it was: whether the Mac has one of its own is the lead's to say. Windows came to 145 from 26.
+- **The script's mend is tried on Linux** alone, unhurried, for six hours of the night: nothing failed.
