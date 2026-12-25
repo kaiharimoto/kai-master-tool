@@ -65,23 +65,26 @@ pub enum Step {
         base: Option<Version>,
         /// Whether what is here is the newer.
         local_wins: bool,
+        /// Whether each had published its own before either saw the other's, so that both devices settle it.
+        apart: bool,
     },
 }
 
-/// `SyncPlan.plan(base, local, remote)`: a step for each item that needs one, by path.
+/// `SyncPlan.plan(base, local, remote)`: a step for each item that needs one, by path. `me` is this device.
 #[must_use]
 pub fn plan(
     base: &HashMap<String, Version>,
     local: &HashMap<String, LocalMeta>,
     remote: &HashMap<String, Version>,
+    me: &str,
 ) -> Vec<Step> {
     let paths: HashSet<&String> = base.keys().chain(local.keys()).chain(remote.keys()).collect();
     let mut paths: Vec<&String> = paths.into_iter().collect();
     paths.sort_by(|a, b| kotlin::compare(a, b));
-    paths.into_iter().filter_map(|path| step(path, base.get(path), local.get(path), remote.get(path))).collect()
+    paths.into_iter().filter_map(|path| step(path, base.get(path), local.get(path), remote.get(path), me)).collect()
 }
 
-fn step(path: &str, b: Option<&Version>, l: Option<&LocalMeta>, r: Option<&Version>) -> Option<Step> {
+fn step(path: &str, b: Option<&Version>, l: Option<&LocalMeta>, r: Option<&Version>, me: &str) -> Option<Step> {
     let base_hash = b.and_then(Version::content);
     let local_hash = l.map(|l| l.hash.as_str());
     let remote_hash = r.and_then(Version::content);
@@ -97,19 +100,33 @@ fn step(path: &str, b: Option<&Version>, l: Option<&LocalMeta>, r: Option<&Versi
     // An item no device has published, or a store emptied since: what this device holds goes out.
     let Some(r) = r else { return l.map(send) };
     let take = |republish: bool| Some(Step::Take { path: path.to_string(), version: r.clone(), republish });
-    let conflict = |l: &LocalMeta, base: Option<Version>, local_wins: bool| {
-        Some(Step::Conflict { path: path.to_string(), local: l.clone(), remote: r.clone(), base, local_wins })
+    let conflict = |l: &LocalMeta, base: Option<Version>, local_wins: bool, apart: bool| {
+        Some(Step::Conflict { path: path.to_string(), local: l.clone(), remote: r.clone(), base, local_wins, apart })
     };
-    if let Some(b) = b.filter(|b| guide_deck(path).is_some() && guide_history::diverge(b, r)) {
-        // Each device already published its own edit, and neither is what both began from.
-        let Some(l) = l else { return take(true) };
+    if let Some(b) = b.filter(|b| guide_history::apart(path, b, r)) {
+        // Each device already published its own edit, and neither is what both began from. One taken from another device is that
+        // one's to answer for, unless something was made of it here.
+        let answers = guide_deck(path).is_some() || b.device == me;
+        if !answers && !local_changed {
+            return take(false);
+        }
+        // Sent out again as made here, it would say that the one taken is in it.
+        let Some(l) = l else { return take(answers) };
         if remote_hash.is_none() {
             return Some(send(l));
         }
-        let theirs = r.guide.as_ref().map_or(&[][..], |g| &g.bases);
-        let common = b.guide.iter().flat_map(|g| &g.bases).find(|h| theirs.contains(h));
-        let common = common.map(|hash| Version { hash: hash.clone(), ..Version::default() });
-        return conflict(l, common, if local_changed { l.at > r.at } else { b.newer_than(r) });
+        let common = guide_history::common(path, b, r).into_iter().next();
+        if guide_deck(path).is_none() && common.is_some() {
+            // Two devices that settled the same two hold the same under two versions: what was made of either is made of both.
+            if common == guide_history::name(path, r) {
+                return Some(send(l));
+            }
+            if !local_changed && common == guide_history::name(path, b) {
+                return take(false);
+            }
+        }
+        let common = common.map(|hash| Version { hash, ..Version::default() });
+        return conflict(l, common, if local_changed { l.at > r.at } else { b.newer_than(r) }, true);
     }
     let remote_changed = remote_hash != base_hash || b.is_none();
     match l {
@@ -121,6 +138,6 @@ fn step(path: &str, b: Option<&Version>, l: Option<&LocalMeta>, r: Option<&Versi
         _ if !local_changed => take(false),
         Some(l) if remote_hash.is_none() => Some(send(l)),
         // A device meeting the store for the first time takes what is there.
-        Some(l) => conflict(l, b.cloned(), b.is_some() && l.at > r.at),
+        Some(l) => conflict(l, b.cloned(), b.is_some() && l.at > r.at, false),
     }
 }

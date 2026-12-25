@@ -1,0 +1,387 @@
+//! B900 (`docs/rust/BUGS.md`): two devices that each send a change to the same thing before either sees the other's. Each has a
+//! copy of the store of its own here, as a synced folder's program keeps one, and what one wrote reaches the others when it is
+//! carried.
+
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+use neue_core::sync::sha256;
+use neue_core::sync::sync::{
+    LocalItem, Manifest, SyncError, SyncLocal, SyncReport, SyncState, SyncStore, decode, encode,
+};
+use neue_core::sync::sync_engine::SyncEngine;
+
+type Files = BTreeMap<String, Vec<u8>>;
+
+const MEMORY: &str = "ai/MEMORY.md";
+const DECK: &str = "decks/lanterns.json";
+const PREP: &str = "prefs/prep.json";
+const VOICE: &str = "ai/SOUL.md";
+
+struct Device {
+    name: &'static str,
+    items: RefCell<BTreeMap<String, (Vec<u8>, i64)>>,
+    store: RefCell<Files>,
+    state: RefCell<SyncState>,
+    aside: RefCell<Vec<String>>,
+    now: Cell<i64>,
+}
+
+impl SyncStore for Device {
+    fn label(&self) -> String {
+        "a folder".into()
+    }
+    fn list(&self, folder: &str) -> Result<Vec<String>, SyncError> {
+        let store = self.store.borrow();
+        let within = |k: &String| Some(k.strip_prefix(folder)?.strip_prefix('/')?.to_string());
+        Ok(store.keys().filter_map(within).collect())
+    }
+    fn read(&self, name: &str) -> Result<Option<Vec<u8>>, SyncError> {
+        Ok(self.store.borrow().get(name).cloned())
+    }
+    fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError> {
+        self.store.borrow_mut().insert(name.into(), bytes.to_vec());
+        Ok(())
+    }
+    fn delete(&self, name: &str) -> Result<(), SyncError> {
+        self.store.borrow_mut().remove(name);
+        Ok(())
+    }
+}
+
+impl SyncLocal for Device {
+    fn snapshot(&self) -> Result<HashMap<String, LocalItem>, SyncError> {
+        Ok(self.items.borrow().iter().map(|(k, (b, at))| (k.clone(), LocalItem::of(b.clone(), *at))).collect())
+    }
+    fn apply(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
+        self.put(path, bytes.map(|b| std::str::from_utf8(b).expect("words")));
+        Ok(())
+    }
+    fn keep_copy(&self, path: &str, bytes: &[u8], _: &str) -> Result<bool, SyncError> {
+        let copy = format!("{path}.{}", &sha256::hex(bytes)[..8]);
+        self.put(&copy, Some(std::str::from_utf8(bytes).expect("words")));
+        Ok(true)
+    }
+    fn keep_aside(&self, _: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {
+        self.aside.borrow_mut().push(format!("{from}: {}", String::from_utf8_lossy(bytes)));
+        Ok(true)
+    }
+}
+
+impl Device {
+    fn new(name: &'static str) -> Self {
+        let (items, store) = Default::default();
+        let state = RefCell::new(SyncState::new(&name.to_lowercase()));
+        Self { name, items, store, state, aside: RefCell::default(), now: Cell::new(1_000) }
+    }
+
+    fn put(&self, path: &str, text: Option<&str>) {
+        let mut items = self.items.borrow_mut();
+        match text {
+            Some(text) => _ = items.insert(path.into(), (text.into(), self.now.get())),
+            None => _ = items.remove(path),
+        }
+    }
+
+    fn holds(&self, path: &str) -> Option<String> {
+        self.items.borrow().get(path).map(|(b, _)| String::from_utf8(b.clone()).expect("words"))
+    }
+
+    fn sync(&self) -> Result<SyncReport, SyncError> {
+        self.now.set(self.now.get() + 10);
+        let clock = || self.now.get();
+        let device = self.name.to_lowercase();
+        let engine = SyncEngine { store: self, local: self, device: &device, device_name: self.name, clock: &clock };
+        let (next, report) = engine.run(&self.state.borrow(), None)?;
+        self.state.replace(next);
+        Ok(report)
+    }
+
+    fn list(&self, of: &str) -> Manifest {
+        let bytes = self.store.borrow()[&format!("devices/{}.json", of.to_lowercase())].clone();
+        decode(&String::from_utf8(bytes).expect("words")).expect("a list")
+    }
+
+    /// What an app of before B900 made of this: its own versions of what is no guide say nothing of what they came from.
+    fn as_before(&self) {
+        let device = self.name.to_lowercase();
+        let (mut list, mut state) = (self.list(self.name), self.state.borrow().clone());
+        for (_, v) in list.items.0.iter_mut().chain(&mut state.items.0).filter(|(_, v)| v.device == device) {
+            v.guide = None;
+        }
+        self.state.replace(state);
+        let text = encode(&list).expect("written");
+        self.store.borrow_mut().insert(format!("devices/{device}.json"), text.into_bytes());
+    }
+}
+
+/// Every device's store with everything in it.
+fn carried(devices: &[&Device]) {
+    for from in devices {
+        for to in devices {
+            carry(from, to, |_| true);
+        }
+    }
+}
+
+/// What `from` wrote, or was brought, in `to`'s store: a device's list the newer of the two.
+fn carry(from: &Device, to: &Device, mut whether: impl FnMut(&str) -> bool) {
+    if std::ptr::eq(from, to) {
+        return;
+    }
+    let at = |bytes: &[u8]| decode::<Manifest>(std::str::from_utf8(bytes).expect("words")).expect("a list").at;
+    let sent: Vec<(String, Vec<u8>)> = from.store.borrow().iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    for (name, bytes) in sent {
+        let held = to.store.borrow().get(&name).cloned();
+        let newer = held.is_none_or(|held| name.starts_with("devices/") && at(&held) < at(&bytes));
+        if newer && whether(&name) {
+            to.store.borrow_mut().insert(name, bytes);
+        }
+    }
+}
+
+/// Everything carried and synced until nobody has more to say.
+fn settled(devices: &[&Device]) {
+    for _ in 0..12 {
+        carried(devices);
+        let mut said = 0;
+        for d in devices {
+            let r = d.sync().expect("a sync");
+            said += r.sent + r.received + r.merged + r.conflicts;
+            carried(devices);
+        }
+        if said == 0 {
+            let held =
+                |d: &Device| d.items.borrow().iter().map(|(k, (b, _))| (k.clone(), b.clone())).collect::<Vec<_>>();
+            assert!(devices.iter().all(|d| held(d) == held(devices[0])), "they hold the same");
+            return;
+        }
+    }
+    panic!("there is always more to say");
+}
+
+/// Two devices that hold `path` as `was`, agreed.
+fn two(path: &str, was: &str) -> (Device, Device) {
+    let (desk, tablet) = (Device::new("Desk"), Device::new("Tablet"));
+    desk.put(path, Some(was));
+    settled(&[&desk, &tablet]);
+    (desk, tablet)
+}
+
+/// Each changes `path` and sends it, neither having seen the other's.
+fn both(desk: &Device, tablet: &Device, path: &str, one: Option<&str>, other: Option<&str>) {
+    desk.now.set(5_000);
+    tablet.now.set(6_000);
+    desk.put(path, one);
+    tablet.put(path, other);
+    desk.sync().expect("a sync");
+    tablet.sync().expect("a sync");
+}
+
+#[test]
+fn what_two_devices_each_sent_unseen_is_all_there() {
+    let (desk, tablet) = two(MEMORY, "- one\n- two\n- three\n");
+    both(&desk, &tablet, MEMORY, Some("- one\n- two\n- three\n- desk\n"), Some("- two\n- three\n- tablet\n"));
+    settled(&[&desk, &tablet]);
+    let held = desk.holds(MEMORY).expect("the file");
+    let held: BTreeSet<&str> = held.lines().filter(|l| !l.is_empty()).collect();
+    assert_eq!(held, BTreeSet::from(["- two", "- three", "- desk", "- tablet"]), "what one took out stays out");
+}
+
+#[test]
+fn two_versions_of_a_deck_are_both_kept_and_once() {
+    let (desk, tablet) = two(DECK, "a");
+    both(&desk, &tablet, DECK, Some("b"), Some("c"));
+    settled(&[&desk, &tablet]);
+    let held: Vec<String> = desk.items.borrow().keys().map(|k| desk.holds(k).expect("there")).collect();
+    assert_eq!(held, ["c", "b"], "the newer in its place, and one copy of the other");
+}
+
+#[test]
+fn prep_games_logged_on_both_are_all_there() {
+    let game = |ids: &str| {
+        format!(
+            r#"{{"games":[{}],"active":"e"}}"#,
+            ids.split(' ').map(|id| format!(r#"{{"id":"{id}"}}"#)).collect::<Vec<_>>().join(",")
+        )
+    };
+    let (desk, tablet) = two(PREP, &game("a b c"));
+    // Once unseen, and once seen before it was sent.
+    both(&desk, &tablet, PREP, Some(&game("a b c desk")), Some(&game("a c tablet")));
+    settled(&[&desk, &tablet]);
+    assert_eq!(desk.holds(PREP).as_deref(), Some(game("a c desk tablet").as_str()));
+    desk.put(PREP, Some(&game("a c desk tablet one")));
+    tablet.put(PREP, Some(&game("two a c desk tablet")));
+    settled(&[&desk, &tablet]);
+    assert_eq!(desk.holds(PREP).as_deref(), Some(game("two a c desk tablet one").as_str()));
+}
+
+#[test]
+fn of_a_file_that_is_one_thing_the_other_version_is_put_aside() {
+    let (desk, tablet) = two(VOICE, "a");
+    both(&desk, &tablet, VOICE, Some("b"), Some("c"));
+    settled(&[&desk, &tablet]);
+    assert_eq!(desk.holds(VOICE).as_deref(), Some("c"));
+    for d in [&desk, &tablet] {
+        let aside = d.aside.borrow();
+        assert!(aside.iter().all(|a| a == "Desk: b") && aside.len() <= 1, "{}: {aside:?}", d.name);
+    }
+    assert_eq!(desk.aside.borrow().len(), 1, "whose version it was has it");
+    // A device that meets the store for the first time has nothing to put aside.
+    let phone = Device::new("Phone");
+    phone.put(VOICE, Some("as it comes"));
+    settled(&[&desk, &tablet, &phone]);
+    assert!(phone.aside.borrow().is_empty() && phone.holds(VOICE).as_deref() == Some("c"));
+}
+
+#[test]
+fn an_edit_beats_a_deletion_that_did_not_know_of_it() {
+    for (one, other) in [(None, Some("c")), (Some("c"), None)] {
+        let (desk, tablet) = two(DECK, "a");
+        both(&desk, &tablet, DECK, one, other);
+        settled(&[&desk, &tablet]);
+        assert_eq!(tablet.holds(DECK).as_deref(), Some("c"));
+        assert_eq!(tablet.items.borrow().len(), 1);
+    }
+}
+
+#[test]
+fn one_that_was_away_for_long_gets_the_newest_and_no_copy() {
+    let (desk, tablet) = two(DECK, "a");
+    let phone = Device::new("Phone");
+    settled(&[&desk, &tablet, &phone]);
+    // The phone made the version that the others went on from, and then nothing for a long time.
+    phone.put(DECK, Some("the phone's"));
+    settled(&[&desk, &tablet, &phone]);
+    for n in 0..40 {
+        let d = [&desk, &tablet][n % 2];
+        d.now.set(10_000 + 1_000 * i64::try_from(n).expect("few"));
+        d.put(DECK, Some(&format!("version {n}")));
+        settled(&[&desk, &tablet]);
+    }
+    let history =
+        desk.list("desk").items.0.iter().find(|(p, _)| p == DECK).and_then(|(_, v)| v.guide.clone()).expect("one");
+    assert!(history.bases.len() == 16 && history.seen.0.len() == 3, "{history:?}");
+    settled(&[&desk, &tablet, &phone]);
+    assert_eq!((phone.items.borrow().len(), phone.holds(DECK).as_deref()), (1, Some("version 39")));
+}
+
+#[test]
+fn beside_an_app_of_before_nothing_is_taken_for_a_conflict_that_may_be_none() {
+    let (desk, tablet) = two(DECK, "a");
+    tablet.as_before();
+    // The desk's own version, which the tablet's app goes on from without a word of it, and the desk's next after that.
+    desk.put(DECK, Some("b"));
+    settled(&[&desk, &tablet]);
+    tablet.now.set(20_000);
+    tablet.put(DECK, Some("c"));
+    tablet.sync().expect("a sync");
+    tablet.as_before();
+    carried(&[&desk, &tablet]);
+    desk.sync().expect("a sync");
+    assert_eq!((desk.items.borrow().len(), desk.holds(DECK).as_deref()), (1, Some("c")));
+    // The same where a third, of now, went on from the old app's: what was before that is not known, and is not guessed.
+    let phone = Device::new("Phone");
+    let was = Device::new("Was");
+    desk.put(DECK, Some("d"));
+    settled(&[&desk, &tablet, &phone, &was]);
+    was.now.set(30_000);
+    was.put(DECK, Some("e"));
+    was.sync().expect("a sync");
+    was.as_before();
+    carry(&was, &phone, |_| true);
+    phone.now.set(40_000);
+    phone.sync().expect("a sync");
+    phone.put(DECK, Some("f"));
+    phone.sync().expect("a sync");
+    carry(&phone, &desk, |_| true);
+    desk.store.borrow_mut().remove("devices/was.json");
+    desk.sync().expect("a sync");
+    assert_eq!((desk.items.borrow().len(), desk.holds(DECK).as_deref()), (1, Some("f")));
+}
+
+/// Numbers from a seed.
+struct Dice(u64);
+
+impl Dice {
+    fn roll(&mut self, sides: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % sides
+    }
+}
+
+/// What is known of a thing by everyone together: each version made, and those another was made over.
+#[derive(Default)]
+struct Made {
+    all: BTreeSet<String>,
+    over: BTreeSet<String>,
+}
+
+#[test]
+fn whatever_the_order_nothing_that_was_written_is_gone() {
+    let mut back = 0;
+    for seed in 1..=240 {
+        // In every other play the contents arrive before the lists that name them, as the apps send them. Where they do not, what
+        // two edits both began from may not be there, and a line taken out is then rather kept.
+        let whole = seed % 2 == 0;
+        let mut dice = Dice(u64::wrapping_mul(seed, 0x9E37_79B9_7F4A_7C15));
+        let devices = [Device::new("Desk"), Device::new("Tablet"), Device::new("Phone")];
+        let all: Vec<&Device> = devices.iter().collect();
+        devices[0].put(MEMORY, Some("- first\n"));
+        devices[0].put(DECK, Some("first"));
+        settled(&all);
+        let (mut decks, mut lines, mut out) =
+            (Made::default(), BTreeSet::from(["- first".to_string()]), BTreeSet::new());
+        for n in 0..dice.roll(60) {
+            let i = usize::try_from(dice.roll(3)).expect("one of three");
+            let d = &devices[i];
+            d.now.set(d.now.get() + i64::try_from(dice.roll(500)).expect("small"));
+            match dice.roll(10) {
+                0..=1 => {
+                    let line = format!("- line {n}");
+                    d.put(MEMORY, Some(&format!("{}{line}\n", d.holds(MEMORY).expect("there"))));
+                    lines.insert(line);
+                }
+                2 => {
+                    let held = d.holds(MEMORY).expect("there");
+                    let gone = held.lines().find(|_| dice.roll(3) == 0).unwrap_or("- first").to_string();
+                    d.put(
+                        MEMORY,
+                        Some(&held.lines().filter(|l| *l != gone).map(|l| format!("{l}\n")).collect::<String>()),
+                    );
+                    out.insert(gone);
+                }
+                3..=4 => {
+                    let made = format!("deck {n}");
+                    decks.over.insert(d.holds(DECK).expect("there"));
+                    d.put(DECK, Some(&made));
+                    decks.all.insert(made);
+                }
+                5..=7 => _ = d.sync(),
+                _ => {
+                    let to = &devices[(i + 1 + usize::try_from(dice.roll(2)).expect("small")) % 3];
+                    carry(d, to, |name| whole && name.starts_with("blobs/") || dice.roll(4) > 0);
+                }
+            }
+        }
+        settled(&all);
+        let held = devices[0].holds(MEMORY).expect("there");
+        let held: BTreeSet<String> = held.lines().filter(|l| !l.is_empty()).map(str::to_string).collect();
+        assert!((&lines - &out).is_subset(&held), "seed {seed}: gone");
+        back += usize::from(whole && !held.is_disjoint(&out));
+        let there: BTreeSet<String> = devices[0]
+            .items
+            .borrow()
+            .iter()
+            .filter(|(k, _)| k.starts_with(DECK))
+            .map(|(_, (b, _))| String::from_utf8(b.clone()).expect("words"))
+            .collect();
+        let last = &decks.all - &decks.over;
+        assert!(last.is_subset(&there), "seed {seed}: {last:?} in {there:?}");
+        assert!(!decks.over.contains(&devices[0].holds(DECK).expect("there")), "seed {seed}: an older one is back");
+    }
+    // With what each version came from cut to its newest sixteen, the rarest tangle still brings one back.
+    assert!(back <= 1, "a line taken out is back in {back} of 120");
+}

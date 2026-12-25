@@ -553,6 +553,9 @@ impl SyncCenter {
                 if report.copies > 0 {
                     self.queue.offer(Request::Save);
                 }
+                if let Some(first) = report.aside.first() {
+                    app.note(aside(first, report.aside.len()));
+                }
                 (self.last, self.waits, self.problem) = (Some(report), ended.waiting, None);
                 remote::synced(app);
             }
@@ -1084,6 +1087,17 @@ fn art(art: Art) -> String {
             format!(" Guide artwork this session \u{b7} {sent} sent \u{b7} {received} received.")
         }
     }
+}
+
+/// What is said of the files changed on two devices, whose older version was put aside.
+fn aside(first: &str, count: usize) -> String {
+    let what = match count {
+        1 => format!("\u{201c}{first}\u{201d} was"),
+        2 => format!("\u{201c}{first}\u{201d} and one other file were"),
+        n => format!("\u{201c}{first}\u{201d} and {} other files were", n - 1),
+    };
+    let rest = if count == 1 { "The other is" } else { "The others are" };
+    format!("{what} changed on two devices. The newer is in use. {rest} in {} in the data folder.", super::items::ASIDE)
 }
 
 /// `describe(r)`.

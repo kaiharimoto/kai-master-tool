@@ -1,5 +1,9 @@
-//! `core/sync/GuideHistory.kt`: what a guide's edit already holds of every other writer's, so that two devices that each
+//! `core/sync/GuideHistory.kt`: what an edit already holds of every other writer's, so that two devices that each
 //! published from one base before either saw the other are merged, and neither edit is taken for the other's successor.
+//!
+//! A guide always had one. Everything else that travels has one since B900 (`docs/rust/BUGS.md`): until then the
+//! newer of two such edits was taken whole and the other was gone. An app of before writes none for it, and what it made is
+//! read as it always was. It hands on the ones it is sent.
 //!
 //! Parity lanes: `sync-plan`, `sync-engine`.
 #![allow(clippy::implicit_hasher)]
@@ -25,8 +29,16 @@ kotlinx_class! {
     }
 }
 
-/// The most ancestors kept.
+/// The most ancestors kept. With four, one tangled play in twenty of `tests/sync_apart.rs` brings back a line that was taken out;
+/// with sixteen, one in three hundred.
 const BASES: usize = 16;
+
+/// How much of a hash stands for it in what is no guide, of which there are thousands in a device's list.
+const SHORT: usize = 12;
+
+/// Where [`GuideHistory::seen`] says when the last edit without a history was made that this one was made over. What was made
+/// before that is not known: it may be in this one or not.
+const UNTOLD: &str = "";
 
 impl GuideHistory {
     fn seen_of(&self, device: &str) -> i64 {
@@ -37,6 +49,10 @@ impl GuideHistory {
     #[must_use]
     pub fn includes(&self, version: &Version) -> bool {
         self.seen_of(&version.device) >= version.at
+    }
+
+    fn untold(&self) -> i64 {
+        self.seen_of(UNTOLD)
     }
 
     fn record(&mut self, device: &str, at: i64) {
@@ -67,6 +83,48 @@ pub fn after(parents: &[Option<&Version>]) -> GuideHistory {
     out
 }
 
+/// The history of an edit of `path` made over them.
+#[must_use]
+pub fn of(path: &str, parents: &[Option<&Version>]) -> GuideHistory {
+    let mut out = after(parents);
+    if guide_deck(path).is_some() {
+        return out;
+    }
+    for v in parents.iter().flatten().filter(|v| v.guide.is_none()) {
+        out.record(UNTOLD, v.at);
+    }
+    // A hash is hex digits, so none is cut in the middle of one.
+    out.bases = distinct(out.bases.iter().map(|hash| hash.get(..SHORT).unwrap_or(hash).to_string()));
+    out
+}
+
+/// Whether `ours`, which this device agreed, and `theirs` were made without each other. Of what is no guide it is said only
+/// where it is sure: neither was made over something without a history that may have held the other.
+#[must_use]
+pub fn apart(path: &str, ours: &Version, theirs: &Version) -> bool {
+    let sure = |a: &Version, b: &Version| a.guide.as_ref().is_some_and(|g| b.at > g.untold());
+    diverge(ours, theirs) && (guide_deck(path).is_some() || sure(ours, theirs) && sure(theirs, ours))
+}
+
+/// What a version's content is called among the ancestors of `path`.
+#[must_use]
+pub fn name(path: &str, v: &Version) -> Option<String> {
+    let whole = guide_deck(path).is_some();
+    v.content().map(|hash| if whole { hash } else { hash.get(..SHORT).unwrap_or(hash) }.to_string())
+}
+
+/// The contents both were made of, the newest first, where the short lists still say. What is no guide may be the other's
+/// ancestor itself, by its content.
+#[must_use]
+pub fn common(path: &str, ours: &Version, theirs: &Version) -> Vec<String> {
+    let line = |v: &Version| -> Vec<String> {
+        let own = name(path, v).filter(|_| guide_deck(path).is_none());
+        own.into_iter().chain(v.guide.iter().flat_map(|g| g.bases.iter().cloned())).collect()
+    };
+    let theirs = line(theirs);
+    line(ours).into_iter().filter(|hash| theirs.contains(hash)).collect()
+}
+
 /// `GuideHistory.diverge(a, b)`: two edits, neither made with the other in it.
 #[must_use]
 pub fn diverge(a: &Version, b: &Version) -> bool {
@@ -76,7 +134,7 @@ pub fn diverge(a: &Version, b: &Version) -> bool {
     }
 }
 
-/// `GuideHistory.resume(state, published, snapshot)`: what this device agreed, with each guide's edit it had published
+/// `GuideHistory.resume(state, published, snapshot)`: what this device agreed, with each edit it had published
 /// before its state could be saved, so that edit is never merged into a later one as another device's.
 #[must_use]
 pub fn resume(
@@ -91,9 +149,6 @@ pub fn resume(
         let (Some(i), Some(here)) = (at.get(path.as_str()), snapshot.get(path)) else { continue };
         let before = &state.0[*i].1;
         let Some(guide) = version.guide.as_ref().filter(|_| version.device == published.device) else { continue };
-        if guide_deck(path).is_none() {
-            continue;
-        }
         if version.newer_than(before) && guide.includes(before) && Some(here.hash.as_str()) != before.content() {
             out.0[*i].1 = version.clone();
         }
@@ -101,25 +156,31 @@ pub fn resume(
     out
 }
 
-/// `GuideHistory.peers(manifests, state)`: the newest of every item, but that another device's edit of a guide is not
-/// hidden behind this device's own newer one, nor this device's own put back by a stale listing.
+/// `GuideHistory.peers(manifests, state)`: the newest of every item, but that another device's edit is not hidden behind this
+/// device's own newer one, nor this device's own put back by a stale listing. `me` is this device: it answers for what it made
+/// itself, and what it took from another is that one's to answer for. A guide's edits it answers for whoever made them.
 #[must_use]
-pub fn peers(manifests: &[Manifest], state: &Map<String, Version>) -> HashMap<String, Version> {
+pub fn peers(manifests: &[Manifest], state: &Map<String, Version>, me: &str) -> HashMap<String, Version> {
     let mut latest = sync::latest(manifests);
+    let lists: Vec<HashMap<&str, &Version>> =
+        manifests.iter().map(|m| m.items.0.iter().rev().map(|(path, v)| (path.as_str(), v)).collect()).collect();
     for (path, ours) in &state.0 {
-        let Some(guide) = ours.guide.as_ref().filter(|_| guide_deck(path).is_some()) else { continue };
+        let Some(history) = &ours.guide else { continue };
         let Some(winner) = latest.get(path) else { continue };
         if winner != ours {
-            // A stale listing after the last good write must not roll the book back.
-            if guide.includes(winner) {
+            // A stale listing after the last good write must not roll it back.
+            if history.includes(winner) {
                 latest.insert(path.clone(), ours.clone());
             }
             continue;
         }
+        if guide_deck(path).is_none() && ours.device != me {
+            continue;
+        }
         let mut other: Option<&Version> = None;
-        for v in manifests.iter().filter_map(|m| m.items.0.iter().find(|(p, _)| p == path)).map(|(_, v)| v) {
+        for v in lists.iter().filter_map(|list| list.get(path.as_str())) {
             let later = |o: &Version| (v.at.cmp(&o.at)).then_with(|| kotlin::compare(&v.device, &o.device)).is_gt();
-            if diverge(ours, v) && other.is_none_or(later) {
+            if apart(path, ours, v) && other.is_none_or(later) {
                 other = Some(v);
             }
         }

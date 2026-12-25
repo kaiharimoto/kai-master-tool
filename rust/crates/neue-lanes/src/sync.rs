@@ -72,7 +72,7 @@ fn step(s: &Step) -> Value {
         Step::Tombstone { path } => json!(["tombstone", path]),
         Step::Take { path, version, republish } => json!(["take", path, said(version), republish]),
         Step::Agree { path, version } => json!(["agree", path, said(version)]),
-        Step::Conflict { path, local, remote, base, local_wins } => {
+        Step::Conflict { path, local, remote, base, local_wins, apart: _ } => {
             json!(["conflict", path, [local.hash, local.at], said(remote), base.as_ref().map(said), local_wins])
         }
     }
@@ -117,7 +117,17 @@ pub fn sync_plan(input: &Value) -> Value {
             .into_iter()
             .collect();
             let of = |key: &str| versions(field(input, key)).into_iter().collect();
-            json!(sync_plan::plan(&of("base"), &local, &of("remote")).iter().map(step).collect::<Vec<_>>())
+            json!(
+                sync_plan::plan(
+                    &of("base"),
+                    &local,
+                    &of("remote"),
+                    input.get("me").and_then(Value::as_str).unwrap_or_default()
+                )
+                .iter()
+                .map(step)
+                .collect::<Vec<_>>()
+            )
         }
         "after" => {
             let of: Vec<Option<Version>> = field(input, "of").as_array().expect("a list").iter().map(version).collect();
@@ -139,7 +149,11 @@ pub fn sync_plan(input: &Value) -> Value {
         }
         "peers" => {
             let state = Map(versions(field(input, "state")));
-            let out = guide_history::peers(&manifests(field(input, "of")), &state);
+            let out = guide_history::peers(
+                &manifests(field(input, "of")),
+                &state,
+                input.get("me").and_then(Value::as_str).unwrap_or_default(),
+            );
             json!(out.iter().map(|(k, v)| (k, said(v))).collect::<BTreeMap<_, _>>())
         }
         "version" => again::<Version>(input),

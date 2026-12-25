@@ -285,6 +285,16 @@ pub trait SyncLocal {
         Ok(false)
     }
 
+    /// The losing side of a file that is one thing whole, put where the person can find it; false where it is nothing a person
+    /// reads. Not Kotlin's, where it is gone (`docs/rust/BUGS.md`, B900).
+    ///
+    /// # Errors
+    ///
+    /// It could not be written.
+    fn keep_aside(&self, _path: &str, _bytes: &[u8], _from: &str) -> Result<bool, SyncError> {
+        Ok(false)
+    }
+
     /// `path` is here as `version`, which another device published: agreed, whatever becomes of the rest of this sync. Not
     /// Kotlin's, which agrees nothing of a sync that ends early (`docs/rust/BUGS.md`, B551). A guide is not told of.
     fn took(&self, _path: &str, _version: &Version) {}
@@ -405,6 +415,8 @@ pub struct SyncReport {
     pub conflicts: i32,
     /// Of those, how many were kept beside the winner.
     pub copies: i32,
+    /// The files whose other version was put aside.
+    pub aside: Vec<String>,
     /// When.
     pub at: i64,
     /// The other devices that have synced, by name.

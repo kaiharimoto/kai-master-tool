@@ -80,9 +80,9 @@ impl SyncEngine<'_> {
         let metas: HashMap<String, LocalMeta> =
             snapshot.iter().map(|(p, i)| (p.clone(), LocalMeta { hash: i.hash.clone(), at: i.at })).collect();
         let base = guide_history::resume(&state.items, mine, &metas);
-        let remote = guide_history::peers(&manifests, &base);
+        let remote = guide_history::peers(&manifests, &base, self.device);
         let base_by: HashMap<String, Version> = base.0.iter().cloned().collect();
-        let steps = sync_plan::plan(&base_by, &metas, &remote);
+        let steps = sync_plan::plan(&base_by, &metas, &remote, self.device);
         let mut pass = Pass {
             engine: self,
             names: manifests.iter().map(|m| (m.device.as_str(), m.called())).collect(),
@@ -255,7 +255,7 @@ impl Pass<'_> {
         if parent >= i64::MAX - 1 || at == i64::MAX {
             return Err(SyncError::said("A sync timestamp is invalid. Check the device clocks."));
         }
-        let guide = guide_deck(path).map(|_| guide_history::after(&[previous, peer]));
+        let guide = Some(guide_history::of(path, &[previous, peer]));
         Ok(Version {
             hash: hash.to_string(),
             at: at.max(parent + 1),
@@ -400,8 +400,8 @@ impl Pass<'_> {
                 Ok(())
             }
             Step::Take { path, version, republish } => self.take(&path, &version, republish),
-            Step::Conflict { path, local, remote, base, local_wins } => {
-                self.conflict(&path, &local, &remote, base.as_ref(), local_wins)
+            Step::Conflict { path, local, remote, base, local_wins, apart } => {
+                self.conflict(&path, &local, &remote, base.as_ref(), local_wins, apart)
             }
         }
     }
@@ -413,6 +413,7 @@ impl Pass<'_> {
         remote: &Version,
         base: Option<&Version>,
         local_wins: bool,
+        apart: bool,
     ) -> Result<(), SyncError> {
         self.report.conflicts += 1;
         let mine = self.current(path)?;
@@ -447,15 +448,17 @@ impl Pass<'_> {
                     self.take(path, remote, false)
                 }
             }
-            ConflictRule::Newer => self.newer(path, &mine, local, remote, local_wins),
+            ConflictRule::Newer => {
+                self.newer(path, (&mine, &theirs), local, remote, local_wins, base.is_some() || apart)
+            }
             _ => {
-                let began = match base.filter(|b| b.content().is_some()) {
-                    Some(b) if self.holds(&b.hash)? => self.fetch(b).ok(),
-                    _ => None,
-                };
-                match joined(rule, began.as_deref(), &mine, &theirs, local_wins)? {
+                let began = if apart { self.beginning(path, rule, remote)? } else { self.began(base)? };
+                // Where both devices settle the same two, each makes the same of them, whichever side it stands on.
+                let turned = apart && !local_wins;
+                let (one, other) = if turned { (&theirs, &mine) } else { (&mine, &theirs) };
+                match joined(rule, began.as_deref(), one, other, local_wins || turned)? {
                     // One side does not read: the newer stands whole.
-                    None => self.newer(path, &mine, local, remote, local_wins),
+                    None => self.newer(path, (&mine, &theirs), local, remote, local_wins, true),
                     Some(result) if result == theirs => {
                         let republish = base != self.base.get(path);
                         self.take(path, remote, republish)
@@ -479,15 +482,53 @@ impl Pass<'_> {
         Ok(())
     }
 
+    /// The newer stands whole, and the other is put aside where both were `made` of the same thing: a device that meets the
+    /// store for the first time has nothing to keep.
     fn newer(
         &mut self,
         path: &str,
-        mine: &[u8],
+        (mine, theirs): (&[u8], &[u8]),
         local: &LocalMeta,
         remote: &Version,
         local_wins: bool,
+        made: bool,
     ) -> Result<(), SyncError> {
+        let (other, from) = if local_wins {
+            (theirs, self.names.get(remote.device.as_str()).copied().unwrap_or("another device"))
+        } else {
+            (mine, self.engine.device_name)
+        };
+        if made && self.engine.local.keep_aside(path, other, from)? {
+            self.report.aside.push(path.to_string());
+        }
         if local_wins { self.send(path, mine, local.at) } else { self.take(path, remote, false) }
+    }
+
+    /// What two edits that each device published unseen both began from. They may have several ancestors in common, neither of
+    /// which holds the other's: what any of them held was in both, so all of them made one is what tells what was taken out.
+    fn beginning(&mut self, path: &str, rule: ConflictRule, remote: &Version) -> Result<Option<Vec<u8>>, SyncError> {
+        let Some(ours) = self.base.get(path) else { return Ok(None) };
+        let mut out: Option<Vec<u8>> = None;
+        for hash in guide_history::common(path, ours, remote) {
+            let Some(older) = self.began(Some(&Version { hash, ..Version::default() }))? else { continue };
+            out = Some(match out {
+                None => older,
+                Some(newer) => joined(rule, None, &newer, &older, true)?.unwrap_or(newer),
+            });
+        }
+        Ok(out)
+    }
+
+    /// What two edits both began from, where the store still has it. An ancestor of what is no guide is told by the first part
+    /// of its hash alone.
+    fn began(&mut self, base: Option<&Version>) -> Result<Option<Vec<u8>>, SyncError> {
+        let Some(hash) = base.and_then(Version::content) else { return Ok(None) };
+        if self.holds(hash)? {
+            return Ok(self.fetch(&Version { hash: hash.to_string(), ..Version::default() }).ok());
+        }
+        let whole =
+            self.listed.iter().flatten().find(|held| held.starts_with(hash) && hash.len() < held.len()).cloned();
+        Ok(whole.and_then(|hash| self.fetch(&Version { hash, ..Version::default() }).ok()))
     }
 
     /// A store put back in part can hold a right manifest that names a content it has lost: this device's guides go up again.
