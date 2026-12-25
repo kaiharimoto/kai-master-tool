@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -285,7 +287,7 @@ private fun ShortcutPrompt(
     val px = LocalDensity.current.density
     val onTable = ShortcutWindow.onTable(q)
     // A phone lying down has no edge a sheet could stand on and leave the table seen: it stands in the card's column (B998),
-    // and the body scrolls there between the head and the buttons.
+    // and one is made where there is none.
     val aside = if (phone) l.inspector else null
     val width = when {
         aside != null -> aside.width
@@ -302,32 +304,36 @@ private fun ShortcutPrompt(
                 Modifier.width(width.dp).holdOver().padding(horizontal = 12.dp, vertical = if (aside != null) 4.dp else 10.dp),
                 verticalArrangement = Arrangement.spacedBy(if (aside != null) 4.dp else 8.dp),
             ) {
-                Head(h, duels, s, step, a, source, small = aside != null)
                 val asks: @Composable () -> Unit = {
+                    Head(h, duels, s, step, a, source, small = aside != null)
                     when (body) {
                         ShortcutWindow.Body.WHICH -> WhichBody(duels, a)
                         ShortcutWindow.Body.OPTION -> OptionBody(duels, q as Decision.Option)
                         ShortcutWindow.Body.YES_NO -> YesNoBody(duels, q as Decision.YesNo)
                         ShortcutWindow.Body.PICK -> PickBody(h, duels, s, q as Decision.Cards, a, phone)
                         ShortcutWindow.Body.PLACE -> PlaceBody(h, duels, s, q as Decision.Zone, step, a, phone, small = aside != null)
-                        ShortcutWindow.Body.POSITION -> PositionBody(duels, q as Decision.Position, phone)
+                        ShortcutWindow.Body.POSITION -> PositionBody(duels, q as Decision.Position, small = aside != null)
                         ShortcutWindow.Body.ORDER -> OrderBody(duels, q as Decision.Order)
                         ShortcutWindow.Body.DECLARE -> DeclareBody(h, duels, s, q as Decision.Declare)
                     }
                 }
-                if (aside == null) asks()
+                // On a phone the buttons are always in sight: whatever the letters are, the question scrolls with what it asks.
+                if (!phone) asks()
                 else key(step.asked.size, body) {
-                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) { asks() }
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(if (aside != null) 4.dp else 8.dp)) { asks() }
                 }
                 Foot(duels, s, step, a, body, phone)
             }
         },
-        modifier = Modifier.zIndex(WINDOW_Z),
+        // Over the soft keyboard, which stands on the window's edge as the table does (B1060).
+        modifier = Modifier.zIndex(WINDOW_Z).imePadding(),
     ) { measurables, constraints ->
-        val p = measurables.first().measure(androidx.compose.ui.unit.Constraints(maxHeight = ((aside?.height ?: l.height) * px).roundToInt()))
+        val room = constraints.maxHeight / px
+        val most = minOf(aside?.height ?: l.height, room - (aside?.top ?: 0f)).coerceAtLeast(0f)
+        val p = measurables.first().measure(androidx.compose.ui.unit.Constraints(maxHeight = (most * px).roundToInt()))
         val hDp = p.height / px
         val slot = if (aside != null) aside else if (body == ShortcutWindow.Body.WHICH && sourceSlot != null && !phone) ShortcutWindow.beside(l, sourceSlot, width, hDp, inHand)
-        else ShortcutWindow.place(l, lit.all, hDp, onTable, phone).slot
+        else ShortcutWindow.place(l, lit.all, hDp, onTable, phone).slot.let { it.copy(top = minOf(it.top, room - hDp).coerceAtLeast(0f)) }
         // The window's own presses are its own: the table's arbiter leaves a press here to the chips.
         part.windowAt = Slot(slot.left, slot.top, p.width / px, hDp)
         layout(constraints.maxWidth, constraints.maxHeight) { p.place((slot.left * px).roundToInt(), (slot.top * px).roundToInt()) }
@@ -335,6 +341,7 @@ private fun ShortcutPrompt(
 }
 
 /** The frame's head (§5¾.2): the card, who and which, the sentence; the step, its crumbs and the count. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Head(h: TableHost, duels: Duels, s: DuelState, step: ShortcutStep.Asking, a: ShortcutAsking, source: Int?, small: Boolean = false) {
     val q = step.decision
@@ -354,9 +361,23 @@ private fun Head(h: TableHost, duels: Duels, s: DuelState, step: ShortcutStep.As
     val verified = inst != null && label != null && duels.shortcuts()?.let { sc ->
         (effect ?: sc.book.script(inst.code)?.effects?.firstOrNull { it.label == label }?.id)?.let { sc.isVerified(inst.code, it) }
     } == true
+    if (small) {
+        // In the card's column the question comes first, has the whole width and is never cut, whatever the letters are, and the
+        // small words wrap under it. The card is ringed on the table, and that is enough.
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Words(ShortcutWindow.sentence(q, s, a.seat, duels.catalog), medium = true)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Label(ShortcutWindow.who(name, if (step.which) null else label))
+                if (!verified) Label("Unverified", quiet = true)
+                ShortcutWindow.step(q)?.let { Label(it, quiet = true) }
+                ShortcutWindow.crumbs(step).forEach { cr -> Label(cr.word, quiet = cr.state != ShortcutWindow.Crumb.State.NOW) }
+                if (q is Decision.Cards) Label(ShortcutWindow.count(q, part.picks.size))
+            }
+        }
+        return
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-        // Where there is little height the card is ringed on the table, and that is enough.
-        if (source != null && !small) Thumb(h, duels, s, source, 30.dp)
+        if (source != null) Thumb(h, duels, s, source, 30.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Label(ShortcutWindow.who(name, if (step.which) null else label), Modifier.weight(1f, fill = false))
@@ -624,20 +645,23 @@ private fun PickBody(h: TableHost, duels: Duels, s: DuelState, q: Decision.Cards
  * The positions (§5¾.5, §5¾.9): a glyph and its word each, the chosen in Medium, one the rules forbid quiet with why — a
  * choice's options in words (NEUE-UI §6.5), no boxes.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PositionChips(duels: Duels, allowed: List<CardPosition>, link: Boolean, big: Boolean) {
+private fun PositionChips(duels: Duels, allowed: List<CardPosition>, link: Boolean, big: Boolean, small: Boolean = false) {
     val part = duels.shortcutPart
     val chips = ShortcutWindow.chips(allowed, link)
     val c = Nu.colors
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // In the card's column a third of the width is too little for a word: each is as wide as it is, and wraps.
+    val share: RowScope.() -> Modifier = { if (big && !small) Modifier.weight(1f) else Modifier }
+    val all: @Composable RowScope.() -> Unit = {
         chips.forEach { chip ->
             val on = chip.allowed && chip.position == part.position
             Row(
-                Modifier.then(if (big) Modifier.weight(1f).heightIn(min = 44.dp) else Modifier.heightIn(min = NuGrid.line))
+                share().heightIn(min = if (big) 44.dp else NuGrid.line)
                     .cursorPointer(caption = chip.word, showsWords = true, enabled = chip.allowed, reason = chip.why)
                     .muClickable(enabled = chip.allowed) { part.choosePosition(chip.position) }
                     .padding(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, if (big) Alignment.CenterHorizontally else Alignment.Start),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, if (big && !small) Alignment.CenterHorizontally else Alignment.Start),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PositionGlyph(chip.position, if (big) 24.dp else 20.dp, if (chip.allowed) c.ink else c.quiet)
@@ -651,6 +675,8 @@ private fun PositionChips(duels: Duels, allowed: List<CardPosition>, link: Boole
             }
         }
     }
+    if (small) FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { all() }
+    else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { all() }
 }
 
 /**
@@ -691,16 +717,16 @@ private fun PlaceBody(h: TableHost, duels: Duels, s: DuelState, q: Decision.Zone
         }
     }
     val link = q.card?.let { s.cards[it] }?.let { duels.catalog.info(it.code)?.link } == true
-    PositionChips(duels, q.positions, link, big = phone)
+    PositionChips(duels, q.positions, link, big = phone, small = small)
     Words(if (phone) "Tap a lit zone" else "Click a lit zone, or press its number: ${q.among.joinToString(" · ") { ShortcutWindow.zoneKey(it) }}", quiet = true, maxLines = 2)
 }
 
 /** A position asked alone (§5¾.3): the three chips, large. */
 @Composable
-private fun PositionBody(duels: Duels, q: Decision.Position, phone: Boolean) {
+private fun PositionBody(duels: Duels, q: Decision.Position, small: Boolean) {
     val s = duels.shown?.state
     val link = s?.cards?.get(q.card)?.let { duels.catalog.info(it.code)?.link } == true
-    PositionChips(duels, q.among, link, big = true)
+    PositionChips(duels, q.among, link, big = true, small = small)
 }
 
 /** Several Shortcuts waiting (§5¾.7): their order on the chain, L1 first; ↑↓ choose, Alt ↑↓ or the arrows move. */

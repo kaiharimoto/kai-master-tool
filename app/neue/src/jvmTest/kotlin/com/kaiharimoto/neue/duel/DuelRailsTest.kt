@@ -17,15 +17,19 @@ import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
+import com.kaiharimoto.mastertool.core.duel.effects.FxSamples
+import com.kaiharimoto.mastertool.core.layout.DuelLayouter
 import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
+import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -100,5 +104,38 @@ class DuelRailsTest {
         val word = onAllNodesWithText("Look", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
         val whole = onAllNodesWithText("Look", useUnmergedTree = true).fetchSemanticsNodes().first().size.height
         assertTrue(word.bottom <= 900f && word.height >= whole - 1f && whole > 10, "$word of $whole")
+    }
+
+    /**
+     * B998: on the smallest phone lying down, with one player's table and its largest letters, a Shortcut's question stands
+     * beside the table and its buttons are whole in sight.
+     */
+    @Test
+    fun aQuestionsButtonsAreInSightAtAnySizeOfLetters() {
+        for (letters in listOf(1f, 1.3f, 2f, 2.6f)) for (solo in listOf(true, false)) runDesktopComposeUiTest(584, 220) {
+            val h = TestHolders.make(scope)
+            val d = h.duel
+            d.catalog = FxSamples.catalog
+            d.writtenEffects = { FxSamples.written() }
+            d.game = FxSamples.game(solo = solo)
+            check(d.useShortcut(FxSamples.U.HERALD)) { "${d.problem}" }
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, letters), LocalPhone provides true) {
+                    NuTheme(NuLook.LIGHT) {
+                        Box(Modifier.requiredSize(584.dp, 220.dp)) {
+                            d.game?.let { DuelPlayArea(NeueTableHost(h), d, it, FormFactor.PHONE, phone = true) }
+                        }
+                    }
+                }
+            }
+            waitForIdle()
+            val said = "letters $letters, solo $solo"
+            val window = assertNotNull(d.shortcutPart.windowAt, said)
+            val field = DuelLayouter.solve(584f, 220f, !solo, FormFactor.PHONE, column = true).field
+            assertTrue(window.right <= field.left && window.bottom <= 220f, "$said: $window over $field")
+            val button = onAllNodesWithText("Cancel").fetchSemanticsNodes().single()
+            val back = button.boundsInRoot
+            assertTrue(back.height >= 23f && back.height >= button.size.height && back.bottom <= window.bottom && back.right <= window.right, "$said: $back in $window")
+        }
     }
 }
