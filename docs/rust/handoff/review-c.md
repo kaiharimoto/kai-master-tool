@@ -117,6 +117,10 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`rust-work/r76b`'s `f5475afa4`** (B1062): read, `neue-store`'s tests run, yes. Asked for: words of its own in the waiting window, a bound
   on the reading so that an update's start stays under 120 seconds, and plain names alone out of `sums.txt`.
 - Both tests in `docs/rust/handoff/tests/` pass on the branches they were written for, and go in once those are joined. Here they would fail.
-- **Next**: what the lead gives, perhaps the security branch's B1064.
+- **`rust-work/r76b`'s `f744d0df8`**, what was asked for of B1062: read, `neue-store`'s tests run, yes. The lead puts the two waiting tests in.
+- **`docs/rust/start/` at `fd1f80543`**, tried against `233f49192`: paths, links, tests and names checked by script, `after-the-switch.sh` run
+  whole and its tree compiled. Six things sent to `rust-work/r713`: the days between the switch and the end of the way back, the workflows
+  that run what the script takes out, eight workflows the pages do not name, and three smaller.
+- **Next**: the security branch's B1064, its Rust half.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
