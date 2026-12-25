@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.seminar
 import androidx.compose.runtime.snapshots.Snapshot
 import com.kaiharimoto.mastertool.core.ai.seminar.Seminar
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarCodec
+import com.kaiharimoto.mastertool.core.ai.seminar.SeminarEvent
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
 import com.kaiharimoto.mastertool.core.deck.DeckGroup
 import com.kaiharimoto.mastertool.core.deck.DeckGroups
@@ -157,7 +158,9 @@ class SeminarFixtureTest {
         scope.cancel()
         val files = kept(::plainly)
         val seminar = SeminarCodec.read(File(Platform.dataDir, "ai/seminars/$DECK").listFiles()!!.single().readText())!!
-        val events = seminar.events.map { e ->
+        // A deck never saved is saved before another takes its place, and has an id of its own from then on: a slow machine's
+        // seminar says it was opened, a quick one's has moved on by then.
+        val events = seminar.events.filterNot { it.kind == SeminarEvent.DECK_OPENED && it.refs[SeminarEvent.WHERE].orEmpty() !in setOf("", DECK) }.map { e ->
             JsonObject(mapOf("kind" to JsonPrimitive(e.kind), "words" to JsonPrimitive(e.words), "refs" to JsonObject(e.refs.mapValues { JsonPrimitive(it.value) }))).toString()
         }
         // The timeline itself is its events above, with when they were.
