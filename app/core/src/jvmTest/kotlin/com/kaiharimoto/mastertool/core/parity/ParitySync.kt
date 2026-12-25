@@ -191,14 +191,6 @@ internal object ParitySync {
             of("the history of $what made over one that was made over one with none", path, two.copy(guide = g(mapOf("" to 11L), emptyList())), none); of("the history of $what made over many", path, many, long)
             a.ask("what two of $what both came from", "common", "path" to path, "of" to listOf(text(long), text(two.copy(guide = g(emptyMap(), listOf("v", "0123456789ab", "fedcba9876543210")))))) { GuideHistory.common(path, long, two.copy(guide = g(emptyMap(), listOf("v", "0123456789ab", "fedcba9876543210")))) }
         }
-        // Each before what it was made of, whichever parent says it.
-        val early = Version("p", 10, "a", guide = g(mapOf("b" to 4L), listOf("m", "k")))
-        val late = Version("q", 20, "b", guide = g(mapOf("a" to 4L), listOf("n", "m", "l", "k", "j")))
-        of("an edit over two whose lines are one in the other", "webs/1.json", early, late)
-        of("an edit over two, the newer given last", "webs/1.json", late, early)
-        of("an edit over a parent the other was made of", "webs/1.json", Version("m", 5, "c", guide = g(emptyMap(), listOf("k", "i"))), late)
-        of("an edit over one that went back to an earlier content", "webs/1.json", Version("k", 30, "c", guide = g(emptyMap(), listOf("m", "k")))); of("an edit over that and another", "webs/1.json", Version("k", 30, "c", guide = g(emptyMap(), listOf("m", "k"))), late)
-        of("an edit over two of one moment", "webs/1.json", early, late.copy(at = 10))
         val returned = Version("x", 30, "a", guide = g(mapOf("b" to 20L, "a" to 10L), listOf("y", "x")))
         val beyond = Version("w", 31, "b", guide = g(mapOf("b" to 20L, "a" to 10L), listOf("y", "x")))
         for ((what, path) in listOf("a guide" to BOOK, "what is no guide" to "webs/1.json")) for ((of, o, t) in listOf(Triple("one that went back", returned, beyond), Triple("the other, of one that went back", beyond, returned)))

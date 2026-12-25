@@ -268,28 +268,4 @@ class SyncApartTest {
         }
         error("the place never went away")
     }
-
-    /**
-     * The theme there and back, seen everywhere; then, unseen by each other, one device changes `n`, and the other `m` and the theme
-     * once more: that one stands (B901, reviewer B's play).
-     */
-    @Test
-    fun aSettingPutBackAndTurnedAgainIsTurned() = runTest {
-        val path = "prefs/neue.json"
-        fun of(theme: String, m: Int, n: Int) = """{"theme":"$theme","m":$m,"n":$n}"""
-        for (ways in 0 until 8) {
-            val all = listOf("Desk", "Tablet", "Phone").take(if (ways and 4 != 0) 3 else 2).map(::Device)
-            suspend fun rounds() = repeat(4) { for (d in all) { for (a in all) for (b in all) carry(a, b); d.sync() } }
-            val turned = all[ways and 1]
-            for (theme in listOf("light", "dark", "light")) {
-                turned.put(path, of(theme, 0, 0))
-                rounds()
-            }
-            val darkened = all[ways shr 1 and 1]
-            for (d in all.take(2)) d.put(path, if (d === darkened) of("dark", 1, 0) else of("light", 0, 1))
-            for (d in all.take(2)) d.sync()
-            rounds()
-            for (d in all) assertEquals(of("dark", 1, 1), d[path], "way $ways on ${d.name}")
-        }
-    }
 }

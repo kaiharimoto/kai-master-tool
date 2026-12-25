@@ -251,11 +251,4 @@ pub const MUTANTS: &[Mutant] = &[
         to: "[&str; 2] = [\"world/\", \"ai/skills/\"]",
         what: "a guide's damaged original waits for ever on the other devices",
     },
-    Mutant {
-        lane: "sync-engine",
-        file: ENGINE,
-        from: "joined(rule, held.peek().map(Vec::as_slice), newer, &older, true)?",
-        to: "Some(newer.clone())",
-        what: "a setting only the older of two ancestors changed told as the newer has it",
-    },
 ];

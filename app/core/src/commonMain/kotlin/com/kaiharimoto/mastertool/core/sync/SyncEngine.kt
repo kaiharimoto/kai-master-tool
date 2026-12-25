@@ -171,12 +171,10 @@ class SyncEngine(
          */
         suspend fun beginning(path: String, rule: ConflictRule, remote: Version): ByteArray? {
             val ours = baseItems[path] ?: return null
-            val held = GuideHistory.common(path, ours, remote).mapNotNull { began(it) }
-            var out = held.firstOrNull() ?: return null
-            for (n in 1 until held.size) {
-                // Which of the two changed a thing, the one before them says; and what either held was in both, whoever took it out since.
-                val told = joined(rule, held.getOrNull(n + 1), out, held[n], true) ?: out
-                out = joined(rule, null, told, held[n], true) ?: told
+            var out: ByteArray? = null
+            for (hash in GuideHistory.common(path, ours, remote)) {
+                val older = began(hash) ?: continue
+                out = out?.let { joined(rule, null, it, older, true) ?: it } ?: older
             }
             return out
         }

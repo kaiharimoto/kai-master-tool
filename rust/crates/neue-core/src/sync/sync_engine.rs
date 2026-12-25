@@ -529,17 +529,13 @@ impl Pass<'_> {
     /// which holds the other's: what any of them held was in both, so all of them made one is what tells what was taken out.
     fn beginning(&mut self, path: &str, rule: ConflictRule, remote: &Version) -> Result<Option<Vec<u8>>, SyncError> {
         let Some(ours) = self.base.get(path) else { return Ok(None) };
-        let mut held = Vec::new();
+        let mut out: Option<Vec<u8>> = None;
         for hash in guide_history::common(path, ours, remote) {
-            held.extend(self.began(Some(&Version { hash, ..Version::default() }))?);
-        }
-        let mut held = held.into_iter().peekable();
-        let mut out = held.next();
-        while let (Some(newer), Some(older)) = (&out, held.next()) {
-            // Which of the two changed a thing, the one before them says; and what either held was in both, whoever took it out since.
-            let told = joined(rule, held.peek().map(Vec::as_slice), newer, &older, true)?;
-            let told = told.as_deref().unwrap_or(newer);
-            out = Some(joined(rule, None, told, &older, true)?.unwrap_or_else(|| told.to_vec()));
+            let Some(older) = self.began(Some(&Version { hash, ..Version::default() }))? else { continue };
+            out = Some(match out {
+                None => older,
+                Some(newer) => joined(rule, None, &newer, &older, true)?.unwrap_or(newer),
+            });
         }
         Ok(out)
     }
