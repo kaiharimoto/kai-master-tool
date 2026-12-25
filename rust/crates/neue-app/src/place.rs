@@ -70,6 +70,8 @@ fn reachable<'a>(kept: &WindowBounds, screens: &'a [Screen]) -> Option<&'a Scree
             across >= HOLD.0 * scale && shared(y, HOLD.1 * scale, screen.at.1, screen.size.1) >= HOLD.1 * scale / 2.0;
         held.then(|| across * shared(y, height, screen.at.1, screen.size.1) / (width * height))
     };
+    // No place at all is on no screen: what is no number is passed over by `min` and `max`.
+    let screens = if kept.x.is_finite() && kept.y.is_finite() { screens } else { &[] };
     let held = screens.iter().filter_map(|screen| Some((screen, shown(screen)?)));
     held.reduce(|best, next| if next.1 > best.1 { next } else { best }).map(|(screen, _)| screen)
 }
@@ -250,6 +252,7 @@ mod tests {
         };
         assert!(opens(&at(-1200.0, 40.0), &[main, left]) && !opens(&at(-1200.0, 40.0), &[main]));
         assert!(opens(&at(-1200.0, 40.0), &[]), "a system that names none");
+        assert!(!opens(&at(f32::NAN, 40.0), &[main]) && !opens(&at(100.0, f32::NAN), &[main]), "no place at all");
         // Hanging off an edge is where some people keep it, while its bar can be taken hold of.
         assert!(opens(&at(1824.0, 40.0), &[main]) && !opens(&at(1825.0, 40.0), &[main]));
         assert!(opens(&at(-1004.0, 40.0), &[main]) && !opens(&at(-1005.0, 40.0), &[main]));
