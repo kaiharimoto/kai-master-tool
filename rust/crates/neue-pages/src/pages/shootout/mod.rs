@@ -449,7 +449,7 @@ impl Shootout {
         }
         // Nothing is read under a session's feet, nor under the results it left: a deck opened in the builder meanwhile is asked
         // for on the way back to a setup, once nothing is under way there (`followAgain`).
-        if self.asks && app.held::<Shootouts>().is_some_and(|s| s.on_setup() && !s.busy()) {
+        if app.held::<Shootouts>().is_some_and(|s| (self.asks || s.owes_look) && s.on_setup() && !s.busy()) {
             self.asks = false;
             app.with(|s: &mut Shootouts, app| s.look(app));
             changed = true;
