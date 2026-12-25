@@ -130,7 +130,7 @@ impl Tall {
 
 /// The words laid out in a row.
 fn words_of(placed: &Placed) -> Option<&Paragraph> {
-    placed.paragraph.as_ref().map(|(words, ..)| words).or_else(|| placed.children.iter().find_map(words_of))
+    placed.paragraph.as_ref().map(|(words, ..)| &**words).or_else(|| placed.children.iter().find_map(words_of))
 }
 
 /// How many whole pixels the longest line of `words` takes.
