@@ -12,6 +12,7 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import walk_pretends as pretends
 from walk_systems import HERE, THIS
@@ -98,11 +99,15 @@ class App:
         if self.pid == self.process.pid:
             self.process.wait(30)
         time.sleep(0.5)
-        left = [pid for pid in began if THIS.alive(pid)]
+        left = [pid for pid in began if self.tunnel_lives(pid)]
         for pid in left:
             THIS.kills(pid)
         if left:
-            fail(f"{self.name}: it closed and left its tunnel running: {left}")
+            fail(f"{self.name}: it closed and left its tunnel running: {left} of {began}; it wrote down {self.reads('operator/tunnel.txt').split()}")
+
+    def tunnel_lives(self, pid):
+        """Whether a tunnel of its is running: that program, and not another the system has since given its number to, as Windows soon does."""
+        return THIS.alive(pid) and Path(THIS.program(pid)).stem == "cloudflared"
 
     def ran(self):
         """The tunnels it began, the last one last."""
