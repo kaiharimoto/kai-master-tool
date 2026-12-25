@@ -9,7 +9,7 @@
 - A device that lost its library, or was put back to an older copy, no longer deletes your work on the others.
 - When the disk refuses your settings, webs, Prep or a deck that Auto save keeps, Neue says so and tries again until it is written.
 - A file this version can't read is left as it is, and the app says so.
-- A backup Neue makes by itself that fails is tried again when Neue next opens. Restoring a backup lets go of none, the one you restore included, to make room.
+- A backup Neue makes by itself that fails is tried again when Neue next opens. Restoring a backup removes none to make room, not even the one you restore.
 - A duel you have played goes to Replays when another takes its place.
 - A deck you named is kept before it has a card, a presentation when a save fails, and a note half written in a guide when you leave it, as long as Neue stays open.
 
