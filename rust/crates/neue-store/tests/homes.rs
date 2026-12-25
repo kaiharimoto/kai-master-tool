@@ -685,7 +685,9 @@ fn what_was_cut_off_in_its_saving_is_copied_to_where_the_person_can_look() {
     assert_eq!((kept.recovered, kept.unrecovered), (3, 0));
     let mut there = root.files("recovered").expect("listed");
     there.sort();
-    let at = |name: &str| format!("recovered/cut-off/{name}");
+    // The note says this place, so a person finds it there by hand.
+    assert_eq!(adopt::RECOVERED, "recovered/cut-off");
+    let at = |name: &str| format!("{}/{name}", adopt::RECOVERED);
     let expected =
         [at("ai/decks/gone.md"), at("duel/current (2).json"), at("duel/current.json"), at("lab/trials/t/trial.json")];
     assert_eq!(there, [&expected[..], &["recovered/deck.ydkx".to_string()]].concat());
