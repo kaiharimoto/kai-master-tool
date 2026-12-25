@@ -539,4 +539,6 @@ Yes to `1d53fd971` (B1009's row, its numbers replayed in Rust with and without i
 
 Round two: yes to `d1e1ff362` with `e59e26f3c`, which mends both writers and a crew's list of writes, and to `410176071`.
 
-Expected: nothing.
+B1066, r68a's `0f7879487` and `af6cdea04`: yes. A should: Kotlin's bound on what was written meanwhile (`it.first >= number`) is held by no test, and the row still reads open.
+
+Expected: usability's B1086, r68a's B34 and B401, improve-a's B888 and B1014.
