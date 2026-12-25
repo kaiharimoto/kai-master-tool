@@ -18,12 +18,14 @@ Nothing here is released, and no workflow was started.
 
 **Found while measuring, 24 December** (rows for `BUGS.md`, which the lead keeps):
 
-- **B830.** Rust's builder opened the deck saved last, where Kotlin's opens the library's default. Mended in `neue-host`'s `builder.rs`.
+- **B830.** Rust's builder opened the deck saved last, where Kotlin's opens the library's default. The same as B349, whose mend (`hunt/pages`, `b6945645e`) stands; this
+  branch's own is taken out.
 - **B831.** The list of replays, the results and the reviews were read on the window's thread: 0.4 seconds for 300, and seconds from a slow
   disk. More than 24 are read away from it, "Reading the replays kept…" meanwhile.
 - **B832.** Decks and the reader of a deck with no guide read every guide's book whole to count its chapters, at each opening. Counted
   once until its file changes, and more than four away from the window.
-- **B833.** The APK was 173 MB, its two libraries laid in whole. Packed, it should be about 76.
+- **B833.** The APK was 173 MB, its two libraries laid in whole. Packed (`90ff63793`), it should be about 76. Android unpacks them as it installs, so a start should cost
+  the same. No build has shown either.
 - **Open, for the lead:** the first start on a slow disk makes a person wait with no window (17 seconds for 1,000 files, 80 for 6,000), and past about
   9,000 files the operator's update, which waits 120, puts the old app back. Proposed: day 1's update is pressed by the person, never the
   operator's, and a few words by the system's own box where the copy has more than 2,000 files. Not built.
