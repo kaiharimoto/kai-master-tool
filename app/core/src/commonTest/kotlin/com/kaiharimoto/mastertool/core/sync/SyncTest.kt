@@ -4,8 +4,10 @@ import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutCodec
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -296,6 +298,22 @@ class SyncTest {
         assertEquals("portrait", after.orientation)
         // The same settings are always the same bytes: no change to send when nothing changed.
         assertTrue(SyncedPrefs.extract(after).contentEquals(SyncedPrefs.extract(SyncedPrefs.apply(after, SyncedPrefs.extract(after)))))
+    }
+
+    /** B1088: what was cleared on one device is cleared on the other; what an older app never knew stays. */
+    @Test
+    fun aSettingClearedIsClearedThere() {
+        val here = NeuePreferences(look = "material", defaultDeckId = "d", activeList = "l", poolList = "p")
+        val after = SyncedPrefs.apply(here, SyncedPrefs.extract(NeuePreferences()))
+        assertEquals(listOf(null, null, null, "p"), listOf(after.look, after.defaultDeckId, after.activeList, after.poolList))
+        fun without(vararg keys: String) = Sync.json.parseToJsonElement(SyncedPrefs.extract(NeuePreferences()).decodeToString()).jsonObject
+            .filterKeys { it !in keys }.let { JsonObject(it).toString().encodeToByteArray() }
+        assertEquals("material", SyncedPrefs.apply(here, without("logo", "material")).look, "an app of before the looks")
+        assertEquals("material", SyncedPrefs.apply(here, "{\"theme\":\"INK\"}".encodeToByteArray()).look)
+        // Each that may be empty is held to one that never is, so an empty one is always told.
+        val written = Sync.json.parseToJsonElement(SyncedPrefs.extract(NeuePreferences()).decodeToString()).jsonObject.keys
+        assertEquals(SyncedPrefs.SYNCED - written, SyncedPrefs.MAY_BE_EMPTY.keys)
+        assertTrue(written.containsAll(SyncedPrefs.MAY_BE_EMPTY.values))
     }
 
     /** A store that stamps each file with its content's hash, as Drive's MD5 does, and counts what is asked of it. */

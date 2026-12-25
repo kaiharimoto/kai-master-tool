@@ -80,6 +80,13 @@ object SyncedPrefs {
     /** From the builder's shared document, only what is about the deck. */
     val FORMAT_SYNCED = setOf("format", "searchEffects")
 
+    /**
+     * The settings that may be empty, each with one that every app that knows it writes always. An empty one is not written: where
+     * the other is there it was cleared, and where neither is, the document is an older app's, which never knew it (B1088). A new
+     * setting has a value that means nothing chosen, and needs no place here.
+     */
+    val MAY_BE_EMPTY = mapOf("look" to "logo", "defaultDeckId" to "cardLists", "activeList" to "cardLists")
+
     fun extract(prefs: NeuePreferences): ByteArray {
         val all = encode(NeuePreferences.serializer(), prefs)
         val out = all.filterKeys { it in SYNCED }.toMutableMap()
@@ -103,6 +110,7 @@ object SyncedPrefs {
                 k in SYNCED -> all[k] = v
             }
         }
+        MAY_BE_EMPTY.forEach { (k, beside) -> if (k !in incoming && beside in incoming) all.remove(k) }
         return runCatching { Sync.json.decodeFromJsonElement(NeuePreferences.serializer(), JsonObject(all)).sanitised() }.getOrNull()
     }
 

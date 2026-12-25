@@ -16,7 +16,7 @@ use neue_core::json::{self, Element, Object};
 use neue_core::sync::hash_order::HashOrdered;
 use neue_core::sync::sha256;
 use neue_core::sync::sync::{self, ConflictRule, LocalItem, SyncError, SyncLocal, SyncStore, Version};
-use neue_core::sync::{json_merge, sync_engine, synced_deck};
+use neue_core::sync::{json_merge, sync_engine, synced_deck, synced_prefs};
 use neue_profile::DataRoot;
 use neue_profile::names::Names;
 
@@ -215,7 +215,8 @@ impl<'a> Items<'a> {
         let made = kept.made(item).as_deref().and_then(read);
         let (Some(made), Some(mine), Some(theirs)) = (made, read(mine), read(&came)) else { return Ok(None) };
         let sent = theirs.clone();
-        let theirs = window::made_alone(path, &came)?.map_or(theirs, |whole| filled(&whole, &mine, sent.clone()));
+        let theirs =
+            window::made_alone(path, &came)?.map_or(theirs, |whole| known_of(path, &whole, &mine, sent.clone()));
         let both = json_merge::three_way(Some(&made), &mine, &theirs, mine_newer, DEEP);
         if both == sent {
             return Ok(Some(came));
@@ -304,8 +305,9 @@ impl<'a> Items<'a> {
     }
 
     /// `came` with the fields its sender does not know as this device has them: a field this app writes for the document, whatever
-    /// it holds, and that is not in it. None where there is no such field. In the settings and in a web an empty field is not
-    /// written, so there one that may be empty cannot be told from one emptied: a new field of theirs has a value always.
+    /// it holds, and that is not in it. None where there is no such field. An empty field of the settings or
+    /// of a web is not written. The settings' three are told from one cleared by what is beside them (`synced_prefs::MAY_BE_EMPTY`); a
+    /// new field of either has a value always.
     fn known(&self, path: &str, came: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
         let read = |text: &str| json::parse_strict(text).ok().and_then(|e| e.as_object().cloned());
         let (Some(whole), Some(sent)) =
@@ -320,7 +322,7 @@ impl<'a> Items<'a> {
             _ => here.webs.into_iter().find(|(id, ..)| path == format!("{WEBS}{id}.json")).map(|(_, text, _)| text),
         };
         let Some(ours) = ours.as_deref().and_then(read) else { return Ok(None) };
-        let next = filled(&whole, &ours, sent.clone());
+        let next = known_of(path, &whole, &ours, sent.clone());
         if next == sent {
             return Ok(None);
         }
@@ -442,6 +444,13 @@ impl<'a> Items<'a> {
         self.change(path.split('/').next().unwrap_or(path));
         Ok(Put { held: bytes.map(sha256::hex), ..Put::default() })
     }
+}
+
+/// `sent` with what its sender does not know as `ours` has it. A setting that may be empty is looked at first, while it can still be
+/// told from one cleared.
+fn known_of(path: &str, whole: &Object, ours: &Object, sent: Object) -> Object {
+    let sent = if path == SETTINGS { synced_prefs::with_unknown(sent, ours) } else { sent };
+    filled(whole, ours, sent)
 }
 
 /// `sent`, and in it from `ours` each field that is in `whole`, what this app writes of `sent` alone, and not in `sent`. One taken

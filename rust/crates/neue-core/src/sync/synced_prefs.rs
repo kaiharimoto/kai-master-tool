@@ -152,6 +152,25 @@ pub const AI_DEVICE: &[&str] = &[
 /// `SyncedPrefs.FORMAT_SYNCED`: of the builder's shared document, what is about the deck.
 pub const FORMAT_SYNCED: &[&str] = &["format", "searchEffects"];
 
+/// The settings that may be empty, each with one that every app that knows it writes always. An empty one is not written: where the
+/// other is there it was cleared, and where neither is, the document is an older app's, which never knew it (B1088).
+pub const MAY_BE_EMPTY: &[(&str, &str)] =
+    &[("look", "logo"), ("defaultDeckId", "cardLists"), ("activeList", "cardLists")];
+
+/// `synced` with those of `ours` that may be empty and that its sender never knew.
+#[must_use]
+pub fn with_unknown(mut synced: Object, ours: &Object) -> Object {
+    for (key, beside) in MAY_BE_EMPTY {
+        if synced.get(key).is_none()
+            && synced.get(beside).is_none()
+            && let Some(mine) = ours.get(key)
+        {
+            synced.put(*key, mine.clone());
+        }
+    }
+    synced
+}
+
 /// `SyncedPrefs.extract(prefs)`: what travels of the settings.
 ///
 /// # Errors
@@ -195,6 +214,12 @@ pub fn applied(prefs: &NeuePreferences, synced: &[u8]) -> Result<Option<NeuePref
             all.put(k, v.clone());
         }
     }
+    let cleared = |k: &str| {
+        MAY_BE_EMPTY
+            .iter()
+            .any(|(key, beside)| *key == k && incoming.get(k).is_none() && incoming.get(beside).is_some())
+    };
+    let all = without(&all, cleared);
     let read = kotlinx::from_tree::<NeuePreferences>(&Element::Object(all), &JSON);
     Ok(read.ok().map(NeuePreferences::sanitised))
 }
@@ -239,8 +264,12 @@ fn tree<T: Typed>(of: &T) -> Result<Object, Failure> {
 }
 
 fn kept(of: &Object, keys: &[&str]) -> Object {
+    without(of, |k| !keys.contains(&k))
+}
+
+fn without(of: &Object, not: impl Fn(&str) -> bool) -> Object {
     let mut out = Object::default();
-    for (k, v) in of.entries().filter(|(k, _)| keys.contains(k)) {
+    for (k, v) in of.entries().filter(|(k, _)| !not(k)) {
         out.put(k, v.clone());
     }
     out
