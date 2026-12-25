@@ -163,8 +163,13 @@ pub fn run(
     cancelled: &dyn Fn() -> bool,
 ) -> Reading {
     let no = |why: String| Reading::Uncheckable { why, cards: Vec::new() };
-    if play.kind != Kind::Line {
-        return no(format!("{} is a {}: only a line is run on the engine", play.id, play.kind.word()));
+    // A ruling's position is played as a line is (`ruling_check`).
+    if play.kind != Kind::Line && play.kind != Kind::Ruling {
+        return no(format!(
+            "{} is a {}: only a line, or a ruling's position, is run on the engine",
+            play.id,
+            play.kind.word()
+        ));
     }
     let line = line_check::Reading::of("line-reach", play, deck, kit, by_name);
     if let Some(why) = line.outside() {

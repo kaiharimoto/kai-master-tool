@@ -27,10 +27,23 @@ import com.kaiharimoto.mastertool.core.duel.effects.goldfish.HandPick
 import com.kaiharimoto.mastertool.core.duel.replay.ReplayUnit
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.effects.Effects
+import com.kaiharimoto.neue.effects.GoldfishPane
 import com.kaiharimoto.neue.effects.GoldfishRuns
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.runComposeUiTest
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -137,6 +150,69 @@ class GoldfishPaneTest {
             assertNull(runs.shown?.setup)
             assertTrue(runs.shown?.why.orEmpty().contains("deck changed"))
         }
+    }
+
+    /** B683: Keep on a result still on show made a deleted deck's file again. */
+    @Test
+    fun aDeletedDecksResultCannotBeKept() = runBlocking<Unit> {
+        val data = Files.createTempDirectory("goldfish").toFile()
+        val fx = Effects.under(data).also { it.pool = { index } }
+        val runs = fx.goldfishRuns
+        val setup = GoldfishSetup(deck, two, hands = 20, seed = 7)
+        suspend fun ran() = assertNotNull(withContext(Dispatchers.Main) { runs.start(setup, kit, workers = 1) })
+        fun written() = data.walkTopDown().filter { it.isFile && "pond" in it.name }.map { it.name }.toList()
+        ran().join()
+        assertTrue(withContext(Dispatchers.Main) { runs.keep() })
+        assertEquals(1, written().size)
+        ran().join()
+        val before = fx.goldfishRevision
+        withContext(Dispatchers.Main) { fx.forgetDeck("pond") }
+        var waited = 0
+        while (fx.goldfishRevision == before && waited++ < 500) Thread.sleep(10)
+        assertFalse(withContext(Dispatchers.Main) { runs.keep() })
+        assertEquals(emptyList(), written())
+        // Nor one of a run that was under way.
+        val under = withContext(Dispatchers.Main) { assertNotNull(runs.start(setup.copy(hands = 2_000, reduce = false), kit, workers = 1)).also { fx.forgetDeck("pond") } }
+        under.join()
+        withContext(Dispatchers.Main) {
+            assertFalse(runs.busy)
+            assertNull(runs.shown)
+        }
+        // Another deck's stays.
+        assertNotNull(withContext(Dispatchers.Main) { runs.start(setup.copy(deck = deck.copy(id = "mill")), kit, workers = 1) }).join()
+        withContext(Dispatchers.Main) {
+            fx.forgetDeck("pond")
+            assertNotNull(runs.shown)
+        }
+    }
+
+    /** B684: an end board begun on one deck stood open on the next, and Save put it there. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun anEndBoardBeingMadeIsTheDecksItWasBegunOn() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val h = TestHolders.make(scope)
+        val (a, b) = listOf("a", "b").map { "$it-" + UUID.randomUUID() }
+        runBlocking { listOf(a, b).forEach { h.deps.deckRepository.save(it, it, Deck(main = List(40) { CardId(STONE) }), null) } }
+        fun load(id: String) {
+            h.builder.load(id)
+            var waited = 0
+            while (h.builder.deckId != id && waited++ < 500) Thread.sleep(10)
+            assertEquals(id, h.builder.deckId)
+        }
+        load(a)
+        val runs = h.effects.goldfishRuns
+        runComposeUiTest {
+            setContent { NuTheme(NuLook.LIGHT) { Column { GoldfishPane(h) } } }
+            onNodeWithText("New end board", substring = true).performClick()
+            waitForIdle()
+            assertNotNull(runs.editing)
+            onNodeWithText("Cancel").assertExists()
+            load(b)
+            waitUntil(timeoutMillis = 5_000) { runs.editing == null }
+            onNodeWithText("Cancel").assertDoesNotExist()
+        }
+        scope.cancel()
     }
 
     @Test

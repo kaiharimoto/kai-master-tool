@@ -107,7 +107,7 @@ pub fn next(parts: &[String], plan: &[String], ended: Ended, changes: i64, memo:
         format!("You ran out of rounds mid-work and the swarm's budget is not spent: carry on where you were.{open}")
     } else {
         format!(
-            "Not done yet \u{2014} still open: {todo}. Carry on, and mark each part [x] in your plan (todo_write) once it is done."
+            "Not done yet \u{2014} still open: {todo}. Carry on, and mark each part [x] in your plan (todo_write), in its own words, once it is done."
         )
     };
     Next::Cue {
@@ -119,11 +119,15 @@ pub fn next(parts: &[String], plan: &[String], ended: Ended, changes: i64, memo:
 /// `CrewCarryOn.open(parts, plan)`: the parts not marked done in the plan, then the plan's own open items, each once.
 #[must_use]
 pub fn open(parts: &[String], plan: &[String]) -> Vec<String> {
-    let marked: Vec<String> = plan.iter().filter(|i| done(i)).map(|i| kotlin::lowercase(body(i))).collect();
-    let parts = parts.iter().map(|p| kotlin::trim(p)).filter(|p| {
-        let part = kotlin::lowercase(p);
-        !p.is_empty() && !marked.iter().any(|d| d.contains(&part))
-    });
+    let own = || parts.iter().map(|p| kotlin::trim(p)).filter(|p| !p.is_empty());
+    let keys: Vec<String> = own().map(key).collect();
+    // An item is one part's: the one it says the most of, so "Siding - going second" is not "Siding" where both are parts.
+    let of = |item: String| {
+        let fits = |part: &&String| item.strip_prefix(part.as_str()).is_some_and(|came| came.is_empty() || opens(came));
+        keys.iter().filter(fits).max_by_key(|part| part.len())
+    };
+    let marked: Vec<&String> = plan.iter().filter(|i| done(i)).filter_map(|i| of(key(body(i)))).collect();
+    let parts = own().filter(|p| !marked.contains(&&key(p)));
     let plan = plan.iter().filter(|i| !done(i)).map(|i| body(i)).filter(|i| !i.is_empty());
     distinct_by(parts.chain(plan).map(str::to_string), |i| kotlin::lowercase(i))
 }
@@ -132,6 +136,23 @@ pub fn open(parts: &[String], plan: &[String]) -> Vec<String> {
 #[must_use]
 pub fn seed(parts: &[String]) -> Vec<String> {
     parts.iter().map(|p| kotlin::trim(p)).filter(|p| !p.is_empty()).map(|p| format!("[ ] {p}")).collect()
+}
+
+/// What an item or a part says, however it is written: its case, its number ("2. ") and its closing stop aside. An item is a
+/// part's own when it says the same, alone or with what came of it after a dash or in brackets, and never when it only holds
+/// the part's words: "[x] Read the siding notes" ended a crew whose part "Siding" was never begun (B417).
+fn key(words: &str) -> String {
+    let said = kotlin::lowercase(kotlin::trim(&words.replace('*', "")));
+    let rest = said.trim_start_matches(|c: char| c.is_ascii_digit());
+    let after = rest.strip_prefix(". ").or_else(|| rest.strip_prefix(") ")).filter(|_| rest.len() < said.len());
+    let bare = after.map_or(said.as_str(), kotlin::trim);
+    let bare = kotlin::trim(bare.trim_end_matches(['.', ':', ';', ',']));
+    if bare.is_empty() { said } else { bare.to_string() }
+}
+
+/// Whether `came` is what came of a part, said after it.
+fn opens(came: &str) -> bool {
+    [" \u{2014} ", " \u{2013} ", " - ", " ("].iter().any(|tail| came.starts_with(tail))
 }
 
 fn done(item: &str) -> bool {

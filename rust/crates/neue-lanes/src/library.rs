@@ -199,9 +199,11 @@ pub fn deck_versions(input: &Value) -> Value {
             let all = versions(field(input, "versions"));
             let order = deck_versions::numbered(&all).into_iter().map(|(n, v)| format!("{n} {}", v.print));
             let named = |p: &Value| deck_versions::name_of(p.as_str(), &all);
+            let from = |v| deck_versions::changed_from(v, &all).map(|(n, v)| format!("{n} {}", v.print));
             json!({
                 "order": order.collect::<Vec<_>>(),
                 "names": list(input, "prints").iter().map(named).collect::<Vec<_>>(),
+                "from": all.iter().map(from).collect::<Vec<_>>(),
             })
         }
         "next" => next(input),

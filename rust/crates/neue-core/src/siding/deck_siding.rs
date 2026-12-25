@@ -193,6 +193,12 @@ impl Matchup {
         if turn == Turn::First { &self.first } else { &self.second }
     }
 
+    /// `started`: whether anything is written here: cards moved for a turn, its reason, or a note on the matchup.
+    #[must_use]
+    pub fn started(&self) -> bool {
+        !self.first.is_empty() || !self.second.is_empty() || !kotlin::is_blank(&self.note)
+    }
+
     /// `withPlan`.
     #[must_use]
     pub fn with_plan(mut self, turn: Turn, plan: SidePlan) -> Self {

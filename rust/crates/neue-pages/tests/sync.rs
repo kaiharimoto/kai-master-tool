@@ -1105,7 +1105,7 @@ fn desk_reads(device: &mut Device, kept: &[String]) {
         |ask: &Ask| matches!(ask, Ask::Copy { text, .. } if [source(&kept[0]), source(&kept[1])].contains(text));
     assert!(asked.len() == 3 && asked[..2].iter().all(copied), "{}", asked.len());
     let name = format!("recovered-{}", kept[1].rsplit('/').next().expect("its name"));
-    let same = |ask: &Ask| matches!(ask, Ask::KeepDocument { name: n, bytes } if *n == name && *bytes == source(&kept[1]).into_bytes());
+    let same = |ask: &Ask| matches!(ask, Ask::KeepDocument { name: n, bytes, .. } if *n == name && *bytes == source(&kept[1]).into_bytes());
     assert!(same(&asked[2]));
     // A long one a page at a time.
     let long = "ab\u{1F0A1}".repeat(1_600);
@@ -1216,9 +1216,9 @@ fn the_mapper_and_the_goldfish_go_on_from_what_came() {
     let presets = MapperPresets::default().put(theirs).encode().expect("writes");
     for (file, text) in [
         ("effects/mapper/d1/presets.json", presets.as_str()),
-        ("duel/puzzles/p1.json", "not a puzzle"),
+        ("duel/puzzles/p1.json", r#"["not a puzzle"]"#),
         ("effects/goldfish/d1.json", r#"{"version":1,"deck":"d1"}"#),
-        ("effects/asked.json", "not what was asked"),
+        ("effects/asked.json", r#""not what was asked""#),
     ] {
         let at = desk.window.dir.path().join("data").join(file);
         std::fs::create_dir_all(at.parent().expect("its folder")).expect("made");

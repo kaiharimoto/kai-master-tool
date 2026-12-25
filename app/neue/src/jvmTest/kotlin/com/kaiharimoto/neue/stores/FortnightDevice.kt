@@ -20,6 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -95,6 +96,8 @@ class FortnightDevice {
             "sync" -> {
                 val before = h.sync.last
                 withContext(Dispatchers.Main) { h.sync.syncNow() }
+                // What went wrong the last time stands until a sync ends well: this one has begun before its end is waited for.
+                withTimeoutOrNull(3_000) { while (!h.sync.running && h.sync.last === before) delay(1) }
                 until("synced") { !h.sync.running && (h.sync.last !== before || h.sync.problem != null) }
                 val r = h.sync.last
                 kept()

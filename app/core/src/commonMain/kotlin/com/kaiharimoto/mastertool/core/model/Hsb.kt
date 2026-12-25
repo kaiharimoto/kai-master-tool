@@ -35,6 +35,13 @@ object Hsb {
         return floatArrayOf(hue, saturation, brightness)
     }
 
+    /** An opaque or see-through ARGB as [fromRgb] reads it, a grey keeping [hue]: it has none of its own (B651). */
+    fun of(argb: Long, hue: Float): FloatArray {
+        val at = fromRgb(((argb shr 16) and 0xFF).toInt(), ((argb shr 8) and 0xFF).toInt(), (argb and 0xFF).toInt())
+        if (at[1] == 0f) at[0] = hue
+        return at
+    }
+
     /** Hue (a turn; any real number), saturation, brightness → opaque ARGB. */
     fun toRgb(hue: Float, saturation: Float, brightness: Float): Int {
         var r = 0

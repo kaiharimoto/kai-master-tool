@@ -147,6 +147,8 @@ class AiEndToEndTest {
         assertTrue("95.2381%" in odds.content, "3 of 9 in five cards is 1 − C(6,5)/C(9,5): ${odds.content}")
         val both = h.tool("hand_odds", "cards" to listOf("Ash Blossom & Joyous Spring"), "and_cards" to listOf("Infinite Impermanence"))
         assertTrue("going second" in both.content, both.content)
+        val huge = h.tool("hand_odds", "cards" to listOf("Ash Blossom & Joyous Spring"), "deck_size" to 1_001)
+        assertTrue(huge.isError && "1,000" in huge.content, huge.content)
         val bad = h.tool("calculate", "expression" to "2 +")
         assertTrue(bad.isError)
         h.tool("todo_write", "items" to listOf("[x] Read the deck", "[>] Work out the odds", "[ ] Suggest cuts"))

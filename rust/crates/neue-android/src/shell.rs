@@ -1266,11 +1266,11 @@ impl Shell {
         self.work.follow(&mut self.host.app);
         self.follow_keys();
         self.follow_reader();
+        self.provoked();
         if self.asks.after_events(&self.app, &mut self.host) {
             self.owed = true;
         }
         self.found();
-        self.provoked();
         platform::WANTS_BACK.store(self.host.may_go_back(), Ordering::SeqCst);
         self.saved("auto save");
         if self.host.take_redraw() {
@@ -1358,7 +1358,7 @@ impl Shell {
         match provoked {
             Provoked::Panic => panic!("a made-up panic the walk asked for (neue.crash=rust)"),
             Provoked::Abort => std::process::abort(),
-            Provoked::Export => asks::export(&self.app, &self.host),
+            Provoked::Export => asks::export(&mut self.host),
             Provoked::ShareText => asks::share(&self.app, &self.host, false),
             Provoked::ShareFile => asks::share(&self.app, &self.host, true),
             Provoked::NetCheck => fetch::check(),

@@ -126,7 +126,7 @@ class KeyTriedTest {
                 // One kept is there still when it cannot be taken away.
                 unkeepable()
                 assertFalse(h.site.setToken(""))
-                assertTrue(h.site.hasToken && h.lounge.setTunnelToken("") != null && h.lounge.hasTunnelToken)
+                assertTrue(h.site.hasToken && h.lounge.setTunnelToken("eyJhIjoiYW5vdGhlciJ9") != null && h.lounge.hasTunnelToken)
                 back()
                 assertTrue(h.site.setToken("") && !h.site.hasToken)
             }

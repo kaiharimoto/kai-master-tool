@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.duel
 
+import com.kaiharimoto.mastertool.core.board.DuelPhase
 import kotlinx.serialization.builtins.ListSerializer
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.board.CardPosition
@@ -227,6 +228,18 @@ data class DuelGame(
 
     /** Some table move is in play to take back: talk alone is not one (1.0.86). */
     val canUndoMove: Boolean get() = (floor until cursor).any { !isTalk(entries[it].action) }
+
+    /**
+     * Whether a player has played it, from entry [from] on (a what-if's first of its own): more than its deal, the roll for who
+     * goes first, a turn's opening and talk. One that has not is nothing lost when another takes the table (B172).
+     */
+    fun begun(from: Int = 0): Boolean = (maxOf(floor, from) until cursor).any { k ->
+        when (val a = entries[k].action) {
+            is DuelAction.OpeningRoll, is DuelAction.GoFirst, is DuelAction.Draw -> false
+            is DuelAction.Phase -> a.phase != DuelPhase.STANDBY && a.phase != DuelPhase.MAIN1
+            else -> !isTalk(a)
+        }
+    }
 
     /** The newest entry in play that is a move and not talk, or null: whose move a take-back would take. */
     val lastMove: DuelEntry? get() = (cursor - 1 downTo floor).firstOrNull { !isTalk(entries[it].action) }?.let(entries::get)

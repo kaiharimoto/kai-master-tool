@@ -770,10 +770,10 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     /** The person's note on a trial, kept beside the trials. */
     internal fun addNote(note: TrialNote) = amend { it.copy(notes = it.notes + note) }
 
-    /** The gate's settings for this matchup. */
-    internal fun setTrust(settings: TrustSettings) = amend { it.copy(trust = settings) }
+    /** The gate's settings for this matchup; [then] once they stand in the log, which is not yet as this returns. */
+    internal fun setTrust(settings: TrustSettings, then: () -> Unit) = amend(then) { it.copy(trust = settings) }
 
-    private fun amend(change: (ShootoutLog) -> ShootoutLog) {
+    private fun amend(then: () -> Unit = {}, change: (ShootoutLog) -> ShootoutLog) {
         val r = run
         scope.launch {
             val next = if (r != null) {
@@ -783,6 +783,7 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
                 log?.let(change) ?: return@launch
             }
             log = next
+            then()
             try {
                 save(next, r)
             } catch (e: Exception) {

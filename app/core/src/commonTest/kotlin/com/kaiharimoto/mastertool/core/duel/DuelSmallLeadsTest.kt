@@ -24,6 +24,9 @@ import com.kaiharimoto.mastertool.core.duel.effects.ScriptBook
 import com.kaiharimoto.mastertool.core.duel.effects.FxRef.Side
 import com.kaiharimoto.mastertool.core.duel.effects.FxRef.Slot
 import com.kaiharimoto.mastertool.core.duel.effects.Where
+import com.kaiharimoto.mastertool.core.duel.mapper.BoardTraits
+import com.kaiharimoto.mastertool.core.duel.mapper.MapperRun
+import com.kaiharimoto.mastertool.core.duel.mapper.RunPart
 import com.kaiharimoto.mastertool.core.duel.text.DuelCommand
 import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import kotlin.test.Test
@@ -111,5 +114,22 @@ class DuelSmallLeadsTest {
         assertNull(refusal(Respond()))
         assertNull(refusal(Respond(about = Filter.Any)))
         assertEquals("The engine cannot tell what that link includes.", refusal(Respond(includes = listOf(com.kaiharimoto.mastertool.core.duel.effects.Includes.SEARCH))))
+    }
+
+    /** An opening kept with fewer places than seats, which only a damaged file holds, is thrown for and settled. */
+    @Test
+    fun anOpeningWithNoPlaceForItsDiceSettles() {
+        for (dice in listOf(emptyList(), listOf(emptyList<Int>()))) {
+            var s = DuelSetup.initial(header()).copy(opening = Opening(dice = dice, throws = emptyList()))
+            for ((seat, v) in listOf(0 to listOf(6, 5), 1 to listOf(1, 2))) s = assertIs<Outcome.Ok>(DuelRules.apply(s, DuelAction.OpeningRoll(seat, v), seat)).state
+            assertEquals(0, s.opening?.winner, "$dice")
+        }
+    }
+
+    /** A run's file whose hands name a board it does not hold is counted without it. */
+    @Test
+    fun aMappersRunThatNamesABoardItLacksIsCounted() {
+        val run = MapperRun(hands = 3, traits = listOf(BoardTraits(interruptions = 1)), parts = listOf(RunPart(listOf(1), hands = 2, ends = listOf(7, 0)), RunPart(listOf(2), ends = listOf(-1))))
+        assertEquals(2, run.reaching { it.interruptions > 0 })
     }
 }

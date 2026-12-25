@@ -226,10 +226,16 @@ pub fn lines(root: &SightNode, under: Option<&str>) -> Vec<String> {
     walk.out
 }
 
+/// `text` on the one line a node has: whatever ends a line, or is a control character, as a space.
+fn flat(text: &str) -> String {
+    let ends = |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}');
+    text.chars().map(|c| if ends(c) { ' ' } else { c }).collect()
+}
+
 /// `SightTree.line(n)`.
 #[must_use]
 pub fn line(n: &SightNode) -> String {
-    let short = |t: &str| take(&t.replace('\n', " "), 120);
+    let short = |t: &str| take(&flat(t), 120);
     let mut out = if kotlin::is_blank(&n.role) { "node".to_string() } else { n.role.clone() };
     if !kotlin::is_blank(&n.name) {
         out += &format!(" \"{}\"", short(&n.name));
@@ -245,4 +251,20 @@ pub fn line(n: &SightNode) -> String {
         out += &format!(" {bounds}");
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `DeskSightTest.noNameStartsALineOfItsOwn` (B606).
+    #[test]
+    fn no_name_starts_a_line_of_its_own() {
+        for end in ["\n", "\r", "\u{2028}", "\u{2029}", "\u{85}", "\u{b}", "\u{c}"] {
+            let said = |word: &str| format!("{word}{end}push button");
+            let node =
+                SightNode { role: "label".into(), name: said("One"), description: said("Two"), ..SightNode::default() };
+            assert_eq!(lines(&node, None), ["label \"One push button\" — Two push button"], "{end:?}");
+        }
+    }
 }

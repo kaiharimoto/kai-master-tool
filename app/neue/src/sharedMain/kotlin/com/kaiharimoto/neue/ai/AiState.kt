@@ -787,7 +787,7 @@ class AiState(internal val h: NeueHolders) {
         val parts = profile.sanitised().parts
         if (parts.isNotEmpty()) todos = CrewCarryOn.seed(parts)
         val plan = if (parts.isEmpty()) "" else " Its parts: " + parts.mapIndexed { i, p -> "${i + 1}. $p" }.joinToString(" ") +
-            " Keep your plan with todo_write and mark each part [x] once it is done: the run goes on while one is open."
+            " Keep your plan with todo_write and mark each part [x], in its own words, once it is done: the run goes on while one is open."
         // What it may change, and that its writes are reviewed (the study crew that wrote nothing, 2026-12-08): words only, the
         // host holds both whatever the brief says.
         val may = profile.mayChange { d -> h.builder.deckName.takeIf { d == h.builder.deckId } }

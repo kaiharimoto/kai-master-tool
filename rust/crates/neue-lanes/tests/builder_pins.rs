@@ -502,7 +502,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "builder, lists, pages/builder",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/PoolPane.kt",
         &[
-            "val gutter = if (neue.phone || (neue.railPinned && !neue.immersive)) 0.dp else RAIL_GUTTER",
+            "val gutter = if (neue.phone || neue.indexStands) 0.dp else RAIL_GUTTER",
             ".padding(start = if (neue.phone) 12.dp else 16.dp, end = if (neue.phone) 12.dp else if (tablet) 0.dp else 16.dp, top = if (neue.phone) 4.dp else 12.dp, bottom = NuGrid.unit * 3),",
             "append(if (shown < state.matchCount) \"$shown${if (tablet) \" / \" else \" of \"}${\"%,d\".format(state.matchCount)}\" else \"%,d\".format(state.matchCount))",
             "if (touch && neue.prefs.poolToSide) append(\" · double-tap adds to side\")",
@@ -527,7 +527,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val gap = if (touch) TouchMetrics.CHIP_GAP.dp else 4.dp",
             "val tag = if (touch) Modifier else Modifier.height(24.dp)",
             "Tag(\"All cards\", showing == null && neue.likeness == null, { neue.showList(null) }, tag, caption = \"Every card\")",
-            "Tip(if (touch) \"Hold to edit, rename or delete\" else \"Right-click to edit, rename or delete. L puts the card you are reading on it\") {",
+            "Tip(if (touch) \"Hold to add cards to it or delete it\" else \"Right-click to add cards to it or delete it. L puts the card you are reading on it\") {",
             "MenuEntry(\"Add cards…\") { neue.studio = Studio(list.id, focus = !neue.touchFirst) },",
             "MenuEntry(if (showing?.id == list.id) \"Show every card\" else \"Show in the pool\", hint = \"Shift L\") { neue.showList(if (showing?.id == list.id) null else list.id) },",
             "MenuEntry(\"Delete “${list.name}”\", danger = true, separatorBefore = true) { neue.deleteList(list.id) },",

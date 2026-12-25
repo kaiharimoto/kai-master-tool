@@ -353,3 +353,21 @@ fn a_write_whose_reading_is_not_known_waits_for_the_person() {
     reviews.settle("s").expect("settled");
     assert!(!reviews.of("s")[1].pending());
 }
+
+/// Emptied, the crews' folder keeps sync's mark: one without it would be taken for lost, and what was forgotten brought back.
+#[test]
+fn a_folder_that_is_emptied_keeps_the_mark_of_sync() {
+    let root = neue_profile::DataRoot::scratch().expect("a folder");
+    let files = AiFiles::new(root.root().clone());
+    for (folder, marked) in [("crews", true), ("other", false)] {
+        files.write(&format!("{folder}/log.jsonl"), Some("{}")).expect("written");
+        files.write(&format!("{folder}/one/log.jsonl"), Some("{}")).expect("written");
+        if marked {
+            files.write(&format!("{folder}/.agreed"), Some("a mark")).expect("written");
+        }
+        files.remove_folder(folder);
+        let left = std::fs::read_dir(root.root().file_path(&format!("ai/{folder}")).expect("its place"));
+        let left = left.map(|all| all.flatten().map(|at| at.file_name()).collect::<Vec<_>>()).ok();
+        assert_eq!(left, marked.then(|| vec![".agreed".into()]), "{folder}");
+    }
+}

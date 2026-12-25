@@ -473,6 +473,7 @@ const NOT_CHAT: &[&str] = &[
     "audio",
     "transcribe",
     "realtime",
+    "-live",
     "search-preview",
     "davinci",
     "babbage",

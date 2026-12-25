@@ -228,6 +228,8 @@ class ShootoutVersus(private val s: Shootouts, private val h: NeueHolders) {
                     return@launch
                 }
                 run = r
+                // Carried where its deck cannot deal it any more: the picker says what is dealt.
+                pinned = r.pinned
                 sessionId = "v" + now.toString(36)
                 sessionStart = now
                 sessionAnswers = 0

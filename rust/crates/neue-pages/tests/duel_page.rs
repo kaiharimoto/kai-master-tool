@@ -215,11 +215,40 @@ fn a_ruling_that_cannot_be_written_is_not_shown_as_kept() {
 }
 
 #[test]
-fn a_duel_it_cannot_read_is_left_alone_and_said() {
+fn a_duel_it_cannot_read_is_set_aside_whole_and_the_next_is_kept() {
+    let mut t = Table::desk();
+    let path = file(&t, "current.json");
+    let aside = path.parent().and_then(std::path::Path::parent).expect("the folder").join("backups/unread");
+    for odd in [&b"{\"not\": \"a duel this version knows\""[..], b"[]", b"{\xff\xfe"] {
+        std::fs::write(&path, odd).expect("written");
+        t.opened_again();
+        assert!(t.duel().game.is_none());
+        assert!(t.note().contains("it is kept in backups/unread"), "{}", t.note());
+        let kept = |file: std::io::Result<std::fs::DirEntry>| {
+            let file = file.expect("a file").path();
+            // Sync goes by the documents there, whose names end so.
+            assert!(file.extension().is_some_and(|ends| ends == "txt"), "{file:?}");
+            std::fs::read(file).expect("read")
+        };
+        assert!(std::fs::read_dir(&aside).expect("there").map(kept).any(|bytes| bytes == odd), "byte for byte");
+        let dealt = header(&t.window);
+        t.duels(|d, app| d.start(app, &dealt));
+        t.key("d");
+        t.opened_again();
+        assert_eq!(t.hand(0).len(), 6, "the next duel is kept");
+    }
+}
+
+#[test]
+fn a_duel_that_cannot_be_set_aside_is_left_alone_and_said() {
     let mut t = Table::desk();
     let path = file(&t, "current.json");
     let odd = "{\"not\": \"a duel this version knows\"";
     std::fs::write(&path, odd).expect("written");
+    // As with no room for it.
+    let backups = path.parent().and_then(std::path::Path::parent).expect("the folder").join("backups");
+    let _ = std::fs::remove_dir_all(&backups);
+    std::fs::write(&backups, "in the way").expect("written");
     t.opened_again();
     assert!(t.duel().game.is_none());
     assert!(t.note().contains("The duel left in play cannot be read by this version."), "{}", t.note());

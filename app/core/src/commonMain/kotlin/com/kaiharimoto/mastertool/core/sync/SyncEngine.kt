@@ -33,11 +33,12 @@ class SyncEngine(
             }
         }
         val names = manifests.associate { it.device to it.name.ifBlank { "another device" } }
-        val mine = manifests.firstOrNull { it.device == device }
+        // A folder's own program may leave an older copy of a list beside it.
+        val mine = manifests.filter { it.device == device }.maxByOrNull { it.at }
         val snapshot = local.snapshot()
-        val baseItems = GuideHistory.resume(state.items, mine, snapshot)
-        val remote = GuideHistory.peers(manifests, baseItems)
-        val steps = SyncPlan.plan(baseItems, snapshot.mapValues { (_, v) -> SyncPlan.LocalMeta(v.hash, v.at) }, remote)
+        val baseItems = GuideHistory.resume(state.items, mine?.takeIf { local.published(it.at) }, snapshot)
+        val remote = GuideHistory.peers(manifests, baseItems, device)
+        val steps = SyncPlan.plan(baseItems, snapshot.mapValues { (_, v) -> SyncPlan.LocalMeta(v.hash, v.at) }, remote, device)
 
         // One inventory per pass, shared by sends, merges, active guide repairs and artwork.
         var listed: HashSet<String>? = null
@@ -53,6 +54,8 @@ class SyncEngine(
         var conflicts = 0
         var copies = 0
         val recoveries = mutableListOf<String>()
+        val aside = mutableListOf<String>()
+        val unread = mutableListOf<String>()
 
         // A clock behind another writer must not undo an edit, or revive a deletion, on the next sync.
         fun version(path: String, hash: String, at: Long, deleted: Boolean = false): Version {
@@ -60,8 +63,7 @@ class SyncEngine(
             val peer = remote[path]
             val parent = maxOf(previous?.at ?: 0L, peer?.at ?: 0L)
             if (parent >= Long.MAX_VALUE - 1 || at == Long.MAX_VALUE) throw SyncException("A sync timestamp is invalid. Check the device clocks.")
-            val history = if (InboundPath.guideDeck(path) != null) GuideHistory.after(previous, peer) else null
-            return Version(hash, maxOf(at, parent + 1), device, deleted, history)
+            return Version(hash, maxOf(at, parent + 1), device, deleted, GuideHistory.of(path, previous, peer))
         }
 
         suspend fun current(path: String): ByteArray {
@@ -83,6 +85,12 @@ class SyncEngine(
          */
         fun refuse(path: String) {
             if (path !in snapshot) agreed.remove(path)
+        }
+
+        /** One of its sides does not read here: nothing is made of it, and it is looked at again at every sync. */
+        fun waits(path: String) {
+            unread += path
+            refuse(path)
         }
 
         suspend fun send(path: String, bytes: ByteArray, at: Long): Version {
@@ -122,18 +130,53 @@ class SyncEngine(
             val rule = local.rule(path)
             if (bytes != null && rule.isGuide && GuideMerge.read(rule, bytes) == null) {
                 val keep = if (path in snapshot) current(path) else null
-                if (keep == null || GuideMerge.read(rule, keep) == null) {
-                    throw SyncException("Cannot read $path. The original is still in the store. Check the guide on the other device.")
-                }
+                if (keep == null || GuideMerge.read(rule, keep) == null) return waits(path)
                 recover(path, bytes)
                 conflicts++
                 agreed[path] = send(path, keep, clock())
                 return
             }
+            // Settings and Prep are looked at by who holds them (`takes`).
+            if (bytes != null && rule != ConflictRule.MERGE && !SyncMerges.reads(path, rule, bytes)) return waits(path)
             if (!install(path, bytes)) return refuse(path)
             if (bytes != null && path.startsWith("${Sync.GUIDE_RECOVERY}/") && path.endsWith("/${v.hash}.json")) recoveries += path
             received++
             agreed[path] = if (republish && bytes != null) send(path, bytes, clock()) else v
+            if (agreed[path] === v && v.content != null && InboundPath.guideDeck(path) == null) local.took(path, v)
+        }
+
+        /**
+         * The newer stands whole, and the other is put aside where both were [made] of the same thing: a device that meets the
+         * store for the first time has nothing to keep.
+         */
+        suspend fun newer(step: SyncPlan.Step.Conflict, mine: ByteArray, theirs: ByteArray, made: Boolean) {
+            val (other, from) = if (step.localWins) theirs to (names[step.remote.device] ?: "another device") else mine to deviceName
+            if (made && local.keepAside(step.path, other, from)) aside += step.path
+            if (step.localWins) agreed[step.path] = send(step.path, mine, step.local!!.at) else take(step.path, step.remote)
+        }
+
+        /**
+         * What two edits both began from, where the store still has it. An ancestor of what is no guide is told by the first part
+         * of its hash alone.
+         */
+        suspend fun began(hash: String?): ByteArray? {
+            if (hash == null) return null
+            val whole = if (hash in blobs()) hash else blobs().firstOrNull { it.length > hash.length && it.startsWith(hash) } ?: return null
+            return runCatching { fetch(Version(whole)) }.getOrNull()
+        }
+
+        /**
+         * What two edits that each device published unseen both began from. They may have several ancestors in common, neither of
+         * which holds the other's: what any of them held was in both, so all of them made one is what tells what was taken out.
+         */
+        suspend fun beginning(path: String, rule: ConflictRule, remote: Version): ByteArray? {
+            val ours = baseItems[path] ?: return null
+            var out: ByteArray? = null
+            for (hash in GuideHistory.common(path, ours, remote)) {
+                val older = began(hash) ?: continue
+                out = out?.let { joined(rule, null, it, older, true) ?: it } ?: older
+            }
+            return out
         }
 
         for (step in steps) {
@@ -142,8 +185,9 @@ class SyncEngine(
                 is SyncPlan.Step.Send -> {
                     val bytes = current(step.path)
                     val rule = local.rule(step.path)
-                    if (rule.isGuide && GuideMerge.read(rule, bytes) == null) {
-                        throw SyncException("Cannot read ${step.path} on this device. Check the local file before syncing it.")
+                    if (!SyncMerges.reads(step.path, rule, bytes)) {
+                        waits(step.path)
+                        continue
                     }
                     agreed[step.path] = send(step.path, bytes, step.at)
                 }
@@ -161,8 +205,16 @@ class SyncEngine(
                         refuse(step.path)
                         continue
                     }
+                    val rule = local.rule(step.path)
+                    val here = SyncMerges.reads(step.path, rule, mine)
+                    val there = SyncMerges.reads(step.path, rule, theirs)
+                    // A guide's other copy is kept beside the one that reads. Of anything else nothing is made.
+                    if (if (rule.isGuide) !here && !there else !here || !there) {
+                        waits(step.path)
+                        continue
+                    }
                     conflicts++
-                    when (val rule = local.rule(step.path)) {
+                    when (rule) {
                         ConflictRule.GUIDE_BOOK, ConflictRule.GUIDE_NOTES -> {
                             val base = step.base?.takeIf { it.content != null && it.hash in blobs() }?.let { fetch(it) }
                             val result = SyncMerges.guide(rule, base, mine, theirs, step.localWins)
@@ -178,24 +230,13 @@ class SyncEngine(
                             merged++
                         }
                         ConflictRule.MERGE, ConflictRule.ENTRIES, ConflictRule.REPORTS, ConflictRule.PREDICTIONS, ConflictRule.PLAYBOOK, ConflictRule.LEDGER, ConflictRule.SCHEDULES, ConflictRule.BRAIN_MARKS, ConflictRule.BRAIN_ARCHIVE, ConflictRule.FEEDBACK, ConflictRule.SUGGESTIONS, ConflictRule.SHOOTOUT -> {
-                            val base = step.base?.takeIf { it.content != null && it.hash in blobs() }?.let { runCatching { fetch(it) }.getOrNull() }
-                            val result = when (local.rule(step.path)) {
-                                ConflictRule.ENTRIES -> SyncMerges.entries(base, mine, theirs, step.localWins)
-                                ConflictRule.REPORTS -> SyncMerges.reports(mine, theirs)
-                                ConflictRule.PREDICTIONS -> SyncMerges.predictions(base, mine, theirs)
-                                ConflictRule.PLAYBOOK -> SyncMerges.playbook(base, mine, theirs)
-                                ConflictRule.LEDGER -> SyncMerges.ledger(base, mine, theirs)
-                                ConflictRule.SCHEDULES -> SyncMerges.schedules(base, mine, theirs)
-                                ConflictRule.BRAIN_MARKS -> SyncMerges.brainMarks(base, mine, theirs)
-                                ConflictRule.BRAIN_ARCHIVE -> SyncMerges.brainArchive(base, mine, theirs)
-                                ConflictRule.FEEDBACK -> SyncMerges.feedback(mine, theirs)
-                                ConflictRule.SUGGESTIONS -> SyncMerges.suggestions(base, mine, theirs)
-                                ConflictRule.SHOOTOUT -> SyncMerges.shootout(base, mine, theirs)
-                                else -> merge(base, mine, theirs, step.localWins)
-                            }
+                            val base = if (step.apart) beginning(step.path, rule, step.remote) else began(step.base?.content)
+                            // Where both devices settle the same two, each makes the same of them, whichever side it stands on.
+                            val turned = step.apart && !step.localWins
+                            val result = if (turned) joined(rule, base, theirs, mine, true) else joined(rule, base, mine, theirs, step.localWins)
                             if (result == null) {
                                 // Not JSON on one side: the newer wins whole.
-                                if (step.localWins) agreed[step.path] = send(step.path, mine, step.local!!.at) else take(step.path, step.remote)
+                                newer(step, mine, theirs, made = true)
                             } else if (result.contentEquals(theirs)) {
                                 take(step.path, step.remote, republish = step.base != baseItems[step.path])
                             } else {
@@ -216,7 +257,7 @@ class SyncEngine(
                                 take(step.path, step.remote)
                             }
                         }
-                        ConflictRule.NEWER -> if (step.localWins) agreed[step.path] = send(step.path, mine, step.local!!.at) else take(step.path, step.remote)
+                        ConflictRule.NEWER -> newer(step, mine, theirs, made = step.base != null || step.apart)
                     }
                 }
             }
@@ -233,6 +274,7 @@ class SyncEngine(
         val now = clock()
         val manifest = Manifest(device, deviceName, now, agreed)
         if (mine == null || mine.items != agreed || mine.name != deviceName) {
+            local.publishes(now)
             store.write("${Sync.DEVICES}/$device.json", Sync.json.encodeToString(Manifest.serializer(), manifest).encodeToByteArray())
         }
         val others = manifests.filter { it.device != device }
@@ -247,11 +289,27 @@ class SyncEngine(
                 others.filter { it.items[path]?.content == v.content }.mapTo(mutableSetOf()) { it.device }
             }
         val report = SyncReport(sent, received, merged, conflicts, copies, now,
-            others.map { it.name.ifBlank { "another device" } }, recoveries, peers, presentations, names - device)
+            others.map { it.name.ifBlank { "another device" } }, recoveries, peers, presentations, names - device, aside, unread)
         return SyncState(device, agreed, now) to report
     }
 
     private val ConflictRule.isGuide get() = this == ConflictRule.GUIDE_BOOK || this == ConflictRule.GUIDE_NOTES
+
+    /** Two copies made one by the item's rule; null when one side does not read, which is never merged into. */
+    private fun joined(rule: ConflictRule, base: ByteArray?, mine: ByteArray, theirs: ByteArray, mineNewer: Boolean): ByteArray? = when (rule) {
+        ConflictRule.ENTRIES -> SyncMerges.entries(base, mine, theirs, mineNewer)
+        ConflictRule.REPORTS -> SyncMerges.reports(mine, theirs)
+        ConflictRule.PREDICTIONS -> SyncMerges.predictions(base, mine, theirs)
+        ConflictRule.PLAYBOOK -> SyncMerges.playbook(base, mine, theirs)
+        ConflictRule.LEDGER -> SyncMerges.ledger(base, mine, theirs)
+        ConflictRule.SCHEDULES -> SyncMerges.schedules(base, mine, theirs)
+        ConflictRule.BRAIN_MARKS -> SyncMerges.brainMarks(base, mine, theirs)
+        ConflictRule.BRAIN_ARCHIVE -> SyncMerges.brainArchive(base, mine, theirs)
+        ConflictRule.FEEDBACK -> SyncMerges.feedback(mine, theirs)
+        ConflictRule.SUGGESTIONS -> SyncMerges.suggestions(base, mine, theirs)
+        ConflictRule.SHOOTOUT -> SyncMerges.shootout(base, mine, theirs)
+        else -> merge(base, mine, theirs, mineNewer)
+    }
 
     private fun merge(base: ByteArray?, mine: ByteArray, theirs: ByteArray, localNewer: Boolean): ByteArray? {
         fun obj(b: ByteArray?) = b?.let { runCatching { Sync.json.parseToJsonElement(it.decodeToString()) as? JsonObject }.getOrNull() }

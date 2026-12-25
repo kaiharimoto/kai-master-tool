@@ -276,3 +276,22 @@ fn a_call_with_no_id_is_given_one_of_its_own() {
     assert!(ids.len() == 2 && ids[0] != ids[1], "{ids:?}");
     assert!(ids.iter().all(|id| id.starts_with("call_") && id.len() > 12), "when the app was opened is in it: {ids:?}");
 }
+
+/// B407: a server that says `"error": null` beside each piece had its whole answer thrown away.
+#[test]
+fn an_error_that_is_null_is_none() {
+    let (at, _asked) = server(vec![answer("200 OK", &HELLO.replace("{\"choices\"", "{\"error\":null,\"choices\""))]);
+    let (all, _) = events(&mut backend(&at, &Stop::new()));
+    let Some(BackendEvent::Finished { turn: Some(turn), stop, .. }) = all.last() else { panic!("{all:?}") };
+    assert_eq!((turn.text().as_str(), *stop), ("Hello", StopReason::End));
+}
+
+/// B406: a server that hangs up just after a tool's name has asked for nothing yet.
+#[test]
+fn a_call_cut_off_after_its_name_is_not_run_with_nothing() {
+    let half = "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"a\",\"function\":{\"name\":\"undo\",\"arguments\":\"\"}}]}}]}\n\n";
+    let (at, _asked) = server(vec![answer("200 OK", half)]);
+    let (all, _) = events(&mut backend(&at, &Stop::new()));
+    let Some(BackendEvent::Finished { turn: Some(turn), .. }) = all.last() else { panic!("{all:?}") };
+    assert!(turn.tool_uses().iter().all(|call| !call.input.is_empty()), "{turn:?}");
+}

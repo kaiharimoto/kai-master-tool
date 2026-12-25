@@ -327,7 +327,8 @@ impl Marks<'_> {
             column.push(kit.label("Choose the words it is about (or none, for the whole block)", true));
             let name = format!("{CHOOSE}{}", named(target));
             let field = Press { text: true, ..Press::new(&name) };
-            let typed = kit.typed(&words, None, asking.quote);
+            let run = asking.run(&words);
+            let typed = kit.typed(&words, None, run);
             column.push(
                 typed
                     .outside(vec![
@@ -338,7 +339,7 @@ impl Marks<'_> {
                     ])
                     .named(name),
             );
-            let quote = asking.quote.and_then(|(from, to)| words.get(from..to)).unwrap_or_default();
+            let quote = if run.is_some() { asking.quoted.as_str() } else { "" };
             if !kotlin::is_blank(quote) {
                 let short = super::cut(quote, 140);
                 let more = if short.len() < quote.len() { "\u{2026}" } else { "" };

@@ -27,6 +27,14 @@ pub fn from_rgb(r: i32, g: i32, b: i32) -> [f32; 3] {
     [if hue < 0.0 { hue + 1.0 } else { hue }, saturation, brightness]
 }
 
+/// `of(argb, hue)`: an ARGB as [`from_rgb`] reads it, a grey keeping `hue`: it has none of its own (B651).
+#[must_use]
+pub fn of(argb: u32, hue: f32) -> [f32; 3] {
+    let [_, r, g, b] = argb.to_be_bytes().map(i32::from);
+    let [own, saturation, brightness] = from_rgb(r, g, b);
+    [if saturation == 0.0 { hue } else { own }, saturation, brightness]
+}
+
 /// `toRgb(hue, saturation, brightness)`: the three channels, any number a hue.
 #[must_use]
 #[allow(clippy::many_single_char_names)] // `java.awt.Color.HSBtoRGB`'s own names.

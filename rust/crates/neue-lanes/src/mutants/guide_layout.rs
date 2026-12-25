@@ -568,8 +568,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-flow",
         file: FLOW,
-        from: "Rc::new(BookRefs::new(book, named)?)",
-        to: "Rc::new(BookRefs::new(book, false)?)",
+        from: "&known.refs[usize::from(named)]",
+        to: "&known.refs[0]",
+        what: "one flow's references handed to another that names its chapters otherwise",
+    },
+    Mutant {
+        lane: "guide-flow",
+        file: FLOW,
+        from: "let named = reading.is_some();",
+        to: "let named = false;",
         what: "the reader's references to a chapter by its number",
     },
     Mutant {
@@ -1026,8 +1033,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "session-report",
         file: SREPORT,
-        from: "    out.sort_by_key(|r| r.at);\n    out\n",
-        to: "    out\n",
+        from: "    out.sort_by_key(|r| r.at);\n    Some(out)\n",
+        to: "    Some(out)\n",
         what: "a deck's reports in the order of the file",
     },
     Mutant {

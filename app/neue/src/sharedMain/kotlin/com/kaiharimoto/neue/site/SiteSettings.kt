@@ -2,6 +2,8 @@ package com.kaiharimoto.neue.site
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
@@ -79,7 +81,8 @@ fun SiteSection(site: SitePublisher, row: @Composable (label: String, help: Stri
             "with the app's secrets on this device: never synced, never in a backup.",
         null,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Beside the row's words there is not always room for all three: Make one had no width (B955).
+        FlowRow(itemVerticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val save = { if (site.setToken(token)) token = "" }
             Field(token, { token = it.trim().take(400) }, Modifier.widthIn(min = 160.dp, max = 240.dp),
                 placeholder = if (site.hasToken) "Saved · type to change" else "None yet", secret = true, dense = true, onSubmit = save)

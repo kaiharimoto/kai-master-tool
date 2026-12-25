@@ -4,7 +4,7 @@
 
 mod common;
 
-use common::ai::{Made, ai, called, open};
+use common::ai::{Made, ai, called, notes_read, open};
 use common::window::Window;
 use neue_core::ai::chat::{
     AiSession, ChatTurn, MODE_CHAT, MODE_PRINCIPLES, MODE_REFACTOR, MODE_STUDY, MODE_TUNE, MODE_WRITE, Part, Role, Text,
@@ -204,6 +204,7 @@ fn finish_asks_for_the_report_and_shows_it_with_what_was_learned() {
     assert_eq!(get(&w, "guides/d.md").as_deref(), Some(GUIDE));
     assert!(w.says("Done") && !w.has("ai:review:undo-all") && w.says("70"));
     press(&mut w, "ai:review:notes");
+    notes_read(&mut w);
     assert!(w.mentions("Teaching notes") && w.mentions("Light the red lamp first"), "{:?}", w.said());
     w.key("escape");
     w.settled();
@@ -392,9 +393,10 @@ fn a_lesson_begun_from_the_notes_over_the_reader_leaves_the_reader() {
     press(&mut w, reader::page::TOOLS);
     let notes = row(&w, "", "teaching");
     press(&mut w, &notes);
+    notes_read(&mut w);
     let more = row(&w, "ai:living", "teach");
     press(&mut w, &more);
-    assert!(w.says("Start teaching"));
+    assert!(w.says("Start teaching"), "{:?}", w.said());
     press(&mut w, "ai:tune:start");
     assert_eq!(told(&made).0.mode, MODE_TUNE);
     assert!(!w.has(reader::page::CLOSE) && !w.hands.app.dialog_open(), "{:?}", w.said());

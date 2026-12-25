@@ -209,12 +209,14 @@ class CourseStudies(private val ai: AiState) {
      * library in the same browser.
      */
     fun refusal(): String? = when {
-        ai.prefs.connection?.provider == "codex" -> "A course is not studied over Codex: its sandbox can read files on this computer beyond the study's tools (the exam's held-out replays among them). Use another connection."
+        overCodex -> CODEX
         receiving -> "A replay is being added to the library in the study's browser: wait for it."
         // The study side of claims (O.4, slice h): never beside an exam, which asks one state of knowledge.
         ai.exams.running -> "An exam is being sat: the study waits until it is done, so the exam asks one state of knowledge."
         else -> null
     }
+
+    private val overCodex: Boolean get() = ai.prefs.connection?.provider == "codex"
 
     /** A replay is being added to the library in the study's browser. */
     @Volatile private var receiving = false
@@ -490,6 +492,8 @@ class CourseStudies(private val ai: AiState) {
             // A course begun before 1.1.43 draws its exam once, from the replays it has not studied.
             val course = load(id)?.let { c -> if (c.examDrawn) c else c.drawExam(studiedIds(c)).also(::save) } ?: return
             current = course
+            // Whatever was chosen since the study was begun, and however it came to go on (B225).
+            if (overCodex) return block(course, CODEX)
             // Stopped by the model or the network: it waits, then goes on from the same part (after a restart too).
             val wait = course.retryAt - System.currentTimeMillis()
             if (wait > 0 && course.state == Course.State.STUDYING) {
@@ -527,6 +531,10 @@ class CourseStudies(private val ai: AiState) {
      */
     private fun stumbled(id: String, step: StudyQueue.Step, t: Throwable): Boolean {
         val c = load(id) ?: return false
+        if (overCodex) {
+            block(c, CODEX)
+            return false
+        }
         val why = t.message ?: t::class.simpleName.orEmpty()
         DiagnosticLog.event("study stumbled (${t::class.simpleName}): ${PathScrub.addresses(why)}")
         val kind = StudyRetry.kind(why, (t as? StepFailed)?.auth == true, (t as? StepFailed)?.retryable == true)
@@ -1152,6 +1160,8 @@ class CourseStudies(private val ai: AiState) {
     private suspend fun step(course: Course, kind: String, brief: String, room: Triple<Int, Int, String>? = null, steps: Int = steps(kind), unit: String? = null): Boolean {
         val names = CourseTools.forStep(kind)
         loggedOut = false
+        // Chosen between two parts of a step: nothing more is asked of it, and the study waits for the person ([stumbled]).
+        if (overCodex) error(CODEX)
         val out = ai.studyStep(
             course.id, course.deckId, course.deckName, CourseBrief.withSkill(CourseBrief.system(ai.name, files.soul(ai.name), course), kind), brief,
             ai.tools.filter { it.name in names }, EFFORT, steps, room, monitor, unit,
@@ -1687,6 +1697,9 @@ class CourseStudies(private val ai: AiState) {
     companion object {
         /** The study's browser profile under the data folder: never synced, never backed up. */
         const val PROFILE = "browser"
+
+        /** Why no course is studied there, at its beginning and at every step after. */
+        const val CODEX = "A course is not studied over Codex: its sandbox can read files on this computer beyond the study's tools (the exam's held-out replays among them). Use another connection."
 
         /** What a course waits for whose deck was deleted (B342): the person points it at another. */
         const val DECK_GONE = "Its deck was deleted."

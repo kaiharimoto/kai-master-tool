@@ -140,7 +140,7 @@ impl Sheet<'_> {
         if !site.has_token {
             token.push(self.action(MAKE, "Make one", goes, None));
         }
-        let token = Node::row(self.px(8.0), Bias::CENTER, token);
+        let token = Node::flow_across(self.px(8.0), Bias::CENTER, self.px(4.0), token);
         self.row(
             "Token",
             "A fine-grained GitHub token for that one repository, with Contents: read and write and nothing else. It is \

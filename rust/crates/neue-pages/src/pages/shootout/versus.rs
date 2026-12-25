@@ -495,7 +495,7 @@ fn face(kit: &Kit, app: &App, card: &Card, size: (i32, i32)) -> Node {
 
 const FIND: &str = "chooser:find";
 const TAKE: &str = "chooser:take:";
-const GRID: &str = "scroll:chooser";
+const GRID: &str = "scroll:dialog:chooser";
 /// The fewest letters searched for, and the most cards shown.
 const FEWEST: usize = 2;
 const MOST: usize = 90;

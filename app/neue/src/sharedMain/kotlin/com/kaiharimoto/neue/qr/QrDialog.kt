@@ -57,7 +57,7 @@ fun QrDialog(shown: QrShown, onCopy: () -> Unit, onDismiss: () -> Unit) {
         val roomDown = (maxHeight - 290.dp).coerceAtLeast(240.dp)
         val gap = 16.dp
         val label = if (count > 1) 24.dp else 0.dp
-        val cols = DeckQrGrid.columns(count, roomAcross.value, roomDown.value, gap.value, label.value)
+        val cols = DeckQrGrid.columns(count, roomAcross.value, roomDown.value, gap.value, label.value, least = 200f)
         val side = DeckQrGrid.side(count, cols, roomAcross.value, roomDown.value, gap.value, label.value).dp.coerceIn(200.dp, 880.dp)
         val gridWidth = side * cols + gap * (cols - 1).coerceAtLeast(0)
         NuDialog(

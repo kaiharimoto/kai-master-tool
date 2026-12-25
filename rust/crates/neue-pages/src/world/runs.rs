@@ -266,7 +266,7 @@ impl Worlds {
             return Err("Python does not run on this device; write JavaScript (.js).".to_string());
         }
         if !prefs.python {
-            return Err("Python is off on this computer: the person allows it in Settings \u{203a} Ai World. Write JavaScript (.js) meanwhile.".to_string());
+            return Err("Python is off on this computer: the person allows it in Settings \u{203a} Runs & usage. Write JavaScript (.js) meanwhile.".to_string());
         }
         if self.disk.root().is_none() {
             return Err("There is no folder to run it in.".to_string());

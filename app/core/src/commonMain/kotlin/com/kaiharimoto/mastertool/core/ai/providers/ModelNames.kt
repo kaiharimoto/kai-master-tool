@@ -41,7 +41,7 @@ object ModelNames {
         val parts = id.removePrefix("claude").trim('-', '_').split('-', '_').filter { it.isNotEmpty() }
         val family = parts.firstOrNull { p -> p.any(Char::isLetter) }
         val numbers = parts.filter { p -> p.all { it.isDigit() || it == '.' } && p.length <= 3 }
-        val name = family?.replaceFirstChar { it.uppercase() } ?: "Claude"
+        val name = family?.replaceFirstChar { it.uppercaseChar() } ?: "Claude"
         return if (numbers.isEmpty()) name else "$name ${numbers.joinToString(".")}"
     }
 
@@ -54,7 +54,7 @@ object ModelNames {
 
     /** Any other id: its words split on dashes and colons, each capitalised — `gemini-2.5-pro` → "Gemini 2.5 Pro". */
     private fun words(id: String): String =
-        id.split('-', '_', ':', ' ').filter { it.isNotEmpty() }.joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+        id.split('-', '_', ':', ' ').filter { it.isNotEmpty() }.joinToString(" ") { w -> w.replaceFirstChar { it.uppercaseChar() } }
 
     /** Claude Code's aliases and what each means (code.claude.com/docs/en/model-config). */
     private val ALIASES = mapOf(

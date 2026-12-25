@@ -26,17 +26,23 @@ object LoungeAuth {
      */
     fun asksAgain(close: Int, status: Int): Boolean = close == NOT_LET_IN && status == 401
 
+    /** The bytes of a hash as [hash] keeps it: a shorter one is damaged, and one of none would let every passcode in (B100). */
+    private const val HASH_BYTES = 32
+
     /** [passcode] kept as `pbkdf2-sha256$<iterations>$<salt hex>$<hash hex>`. */
     fun hash(passcode: String, salt: ByteArray, iterations: Int = ITERATIONS): String =
-        "$PREFIX\$$iterations\$${hex(salt)}\$${hex(pbkdf2(passcode.encodeToByteArray(), salt, iterations, 32))}"
+        "$PREFIX\$$iterations\$${hex(salt)}\$${hex(pbkdf2(passcode.encodeToByteArray(), salt, iterations, HASH_BYTES))}"
 
-    /** Whether [passcode] is the one [stored] was made from; every byte compared, whatever the first wrong one. */
+    /**
+     * Whether [passcode] is the one [stored] was made from; every byte compared, whatever the first wrong one. Nothing is the one
+     * for a [stored] that is not as [hash] writes it, whole and in plain digits.
+     */
     fun verify(passcode: String, stored: String): Boolean {
         val parts = stored.split('$')
         if (parts.size != 4 || parts[0] != PREFIX) return false
-        val iterations = parts[1].toIntOrNull()?.takeIf { it in 1..10_000_000 } ?: return false
+        val iterations = parts[1].takeIf { n -> n.all { it in '0'..'9' } }?.toIntOrNull()?.takeIf { it in 1..10_000_000 } ?: return false
         val salt = unhex(parts[2]) ?: return false
-        val want = unhex(parts[3]) ?: return false
+        val want = unhex(parts[3])?.takeIf { it.size == HASH_BYTES } ?: return false
         val got = pbkdf2(passcode.encodeToByteArray(), salt, iterations, want.size)
         var diff = 0
         for (i in want.indices) diff = diff or (want[i].toInt() xor got[i].toInt())
@@ -75,7 +81,7 @@ object LoungeAuth {
     private fun hex(b: ByteArray): String = b.joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 
     private fun unhex(s: String): ByteArray? {
-        if (s.length % 2 != 0) return null
+        if (s.length % 2 != 0 || !s.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
         val out = ByteArray(s.length / 2)
         for (i in out.indices) out[i] = s.substring(i * 2, i * 2 + 2).toIntOrNull(16)?.toByte() ?: return null
         return out
