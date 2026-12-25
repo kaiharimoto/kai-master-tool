@@ -17,7 +17,9 @@ The app calls it a **web**.
 
    No list for a deck? A name is enough. Go to **Decks**, press **New deck**, and the Builder opens. Click **Untitled Deck** and type the name.
    Leave the deck empty; it says "1 issue", and that is fine here. Then go back to Format, press **Add from library…** and choose it. The library is the list on the page Decks.
-3. **Add your own deck** with **Add from library…**. Then press **Mine**, beside its cards. It turns black.
+3. **Add your own deck** with **Add from library…**. Then press **Mine**, beside its cards. It turns black. It needs no share.
+
+   This is a **copy**, and the event uses the copy. To change it later, click it here, on Format: it opens in the Builder. The deck of the same name on the page Decks stays as it was.
 4. **Say how much of the room plays each deck.** Right-click a deck (on a phone, press and hold it), choose **Share of the field…**, and then a number. A guess is fine, and so is the nearest
    number in the list.
 
@@ -25,9 +27,9 @@ The app calls it a **web**.
 
 ## 2. The event
 
-1. Go to **Prep** and press **New event**.
+1. Go to **Prep** and press **New event**. The first time it stands at the left.
 2. Type over its **name** and its **date**. The date has dashes, like 2027-01-23.
-3. Choose the **tier**, which is how big an event it is, and type how many **players** you expect. The rounds and the record you need appear under **What the policy means for it**.
+3. Choose the **tier**, which is how big an event it is: a tournament at your shop is **1 · Locals**. Type how many **players** you expect; the grey number is only an example. The rounds and the record you need appear under **What the policy means for it**.
 4. Look at **The field** and **Your deck**. They are filled in from Format. If not, press them and choose.
 5. **The rest of the room** is for the decks you did not add. Take your shares away from 100. If they add up to 55%, type **45**.
 
@@ -39,7 +41,8 @@ Further down on the right, **Ready to register** tells you whether your deck is 
 
 - **The large number, 50% here, is your chance to win one match**, not the event. With no games logged it is a guess.
 - **The two numbers beside it**, 35% to 66%, say how sure that is. The more games you log, the closer they come together.
-- **Top 8: 6%** is your chance to be among the best eight, who play on after the last round.
+  That takes many games: after two or three you see almost no change.
+- **Top 8: 6%** is your chance to be among the best eight, who play on after the last round. At a small event it is the best four.
 - **6-1 or better makes Top 8**: win six matches and lose one, and you are in. With 5-2 it depends on whom you played.
 - **Practise next** names the games that would make the guess better the fastest. "Points of width" is how much closer the two numbers would come.
 
@@ -50,6 +53,7 @@ Further down on the right, **Ready to register** tells you whether your deck is 
 3. Press **Won**, **Lost** or **Draw**. That keeps the game. **Undo** stands at the bottom for a few moments.
 
 You can leave the row with **Bricked** and **Interrupted**, and **Minutes**, alone. They are for why a game went as it did, and how long it took.
+You can leave alone what stands further down on this page, too.
 
 ![Practice, after one game](pictures/today-practice.png)
 

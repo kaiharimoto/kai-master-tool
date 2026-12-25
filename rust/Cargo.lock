@@ -2220,6 +2220,7 @@ dependencies = [
 name = "neue-store"
 version = "0.0.0"
 dependencies = [
+ "flate2",
  "neue-core",
  "neue-profile",
  "rusqlite",

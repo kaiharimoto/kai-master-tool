@@ -1,0 +1,368 @@
+No.	State	Section	Seen by	Note
+B1	Mended in both	Serious	core/data/PreferencesRepository.kt:32; neue-pages/src/prep.rs:7	
+B2	Mended in both	Serious	neue/NeueHolders.kt:372; neue-host/src/lib.rs:1318	The same as B702
+B3	Not confirmed fixed	Serious	docs/PERFORMANCE.md:10	Only a long run on kai's PC can say it
+B4	Mended in both	Serious	core/present/edit/EditorEdits.kt:64	The row's own word
+B5	Mended in both	Serious	commit 7cc26a9d2	The row's own word, not opened
+B6	Mended in both	Serious	core/ai/playbook/PlaybookEdits.kt:134	The row's own word
+B7	Mended in both	Serious	core/present/ai/PresentWriter.kt:403; neue-pages/src/updates.rs:457	The row's own word
+B8	Mended in both	Serious	core/deck/GroupMarks.kt:53	The row's own word
+B9	Mended in Kotlin; right in Rust	Serious	app/androidApp/src/main/kotlin/com/kaiharimoto/mastertool/MainActivity.kt:339; neue-android/src/handed.rs:15	The place is there; its mend was not followed line by line in Rust
+B10	Mended in both	Serious	neue/present/play/PresentStage.kt:417	The row's own word
+B11	Mended in both	Serious	core/layout/ToolFold.kt:5	The row's own word
+B12	Mended in both	Middling	app/androidApp/src/main/kotlin/com/kaiharimoto/mastertool/MainActivity.kt:564	The row's own word
+B13	Open in both	Middling	core/duel/search/Seen.kt:103; neue-core/src/duel/search/seen.rs:137	After the switch
+B14	Mended in both	Middling	commit 8e9f376a6	The row's own word, not opened
+B15	Mended in both	Middling	neue/NeueState.kt:115; neue-pages/src/builder.rs:686	
+B16	Mended in both	Middling	commit 99da80f90	The row's own word, not opened
+B17	Not a fault	Middling	core/search/CardFilter.kt:127; neue-core/src/search/card_filter.rs:428	Every search says the day
+B18	Mended in both	Middling	app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/search/AdvancedFilterTest.kt:117	The row's own word
+B19	Mended in both	Middling	app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/search/CardLikenessTest.kt:60	The row's own word
+B20	Mended in both	Middling	core/deck/DeckDependents.kt:41; neue-core/src/deck/deck_dependents.rs:90	The row says open in both: old (`a40a30f9a`, `ddd41f5a1`)
+B21	Mended in both	Middling	core/deck/DeckEditor.kt:149; neue-core/src/deck/deck_editor.rs:154	The row says open in both: old (`a40a30f9a`, `ddd41f5a1`)
+B22	Mended in both	Middling	core/ai/report/book/BookProse.kt:85	The row's own word
+B23	Open in both	Middling	core/siding/DeckSiding.kt:146; neue-core/src/siding/deck_siding.rs:240	A plan by name stays when one by deck is made: `against` finds the linked one first
+B25	Mended in Kotlin (`e2b844df7`); right in Rust	Middling	neue/remote/RemoteServer.kt:296; neue-net/src/remote_server.rs:363	The row says open in Kotlin: old. Every line is cut as the remote closes
+B26	Open in Kotlin alone	Middling	app/androidApp/src/main/kotlin/com/kaiharimoto/mastertool/MainActivity.kt:36	Nothing hides a keyboard that ends its show over no field. Not run
+B27	Open in Kotlin alone	Middling	neue/builder/TallBuilder.kt:17	Never measured on a real tablet
+B28	Open in Kotlin alone	Middling	app/core/src/jvmMain/kotlin/com/kaiharimoto/mastertool/core/world/JsRuntime.kt:82	The cause was never found: no code of the app's asks for a collection while it draws
+B29	Not a fault	Middling	app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/duel/DuelSmallLeadsTest.kt:101	
+B30	Mended in both	Middling	commit 425ccfd52	The row's own word, not opened
+B31	Mended in both	Middling	core/ai/playbook/PlaybookSearch.kt:76; neue-core/src/ai/playbook/playbook_search.rs:62	The place is there; its mend was not followed line by line in Rust
+B32	Mended in both	Middling	core/ai/code/Mutants.kt:13; neue-core/src/ai/code/mutants.rs:226	The place is there; its mend was not followed line by line in Rust
+B33	Mended in both	Middling	core/ai/brain/BrainItems.kt:132; neue-core/src/ai/brain/brain_items.rs:223	The place is there; its mend was not followed line by line in Rust
+B34	Open in Kotlin alone	Middling	core/ai/report/book/BookMath.kt:46; neue-core/src/ai/report/book/book_math.rs:43	
+B35	Mended in both	Middling	core/present/record/TakeLog.kt:82; neue-core/src/present/record/take_log.rs:152	
+B36	Mended in both	Middling	core/shootout/math/Matrix.kt:166; neue-core/src/shootout/math/matrix.rs:215	The row's own word
+B37	Not a fault	Middling	core/duel/search/TurnSearch.kt:98; neue-core/src/duel/search/turn_search.rs:5	
+B38	Mended	Middling	neue-host/src/reader.rs:1	The row says open: old. The page is told to the system's reader on the desktop and on Android. Not heard here
+B39	Mended	Middling	neue-pages/src/faces.rs:58	400 pictures at most. The person's own are B516
+B40	Rust alone. Open on Windows	Middling	neue-profile/src/lib.rs:896	
+B41	Mended. Rust alone had it	Middling	neue/platform/DiagnosticLog.kt:104; neue-host/tests/background.rs:2	The place is there; its mend was not followed line by line in Kotlin
+B42	Mended in both	Middling	commit 425ccfd52	The row's own word, not opened
+B43	Mended. Rust alone had it	Middling	neue-core/src/cards/banlists.rs:230	The place is there; its mend was not followed line by line in Rust
+B44	Mended in both	Small	core/layout/GroupBands.kt:210; neue-core/src/input/triangle_cursor.rs:211	The row's own word
+B45	Mended in both	Small	core/deck/GroupMarks.kt:88; neue-core/src/deck/group_marks.rs:4	The row says open in both: old (`a40a30f9a`, `ddd41f5a1`)
+B46	Mended in both	Small	neue-pages/tests/window_ways.rs:172	The row's own word
+B47	Mended in both	Small		The row's own word, not opened
+B48	Mended in both	Small	app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/ai/SmallFaultsTest.kt:80; neue-core/src/ai/brain_tools.rs:58	The place is there; its mend was not followed line by line in Rust
+B49	Mended in both	Small	core/ai/CardWords.kt:44; neue-core/src/ai/card_words.rs:104	The row's own word
+B50	Mended in both	Small	core/ai/AiSettings.kt:231; neue-core/src/ai/ai_settings.rs:370	The row's own word
+B51	Mended in both	Small	core/ai/ContextWindows.kt:152; neue-core/src/ai/context_windows.rs:215	The place is there; its mend was not followed line by line in Rust
+B52	Mended in both	Small	core/ai/report/book/BookWriter.kt:22; neue-core/src/ai/report/book/book_writer.rs:76	The place is there; its mend was not followed line by line in Rust
+B53	Mended in both	Small	app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/ai/SmallFaultsTest.kt:111; neue-core/src/ai/brain/sleep/sleep_answers.rs:299	The place is there; its mend was not followed line by line in Rust
+B54	Mended in both	Small	app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/ai/SkillsAndModelsTest.kt:69	The row's own word
+B55	Mended in both	Small	core/present/record/Take.kt:156; neue-core/src/present/record/take.rs:269	The row's own word
+B56	Open in Kotlin alone	Small	core/sync/Sha256.kt:29; neue-core/src/sync/sha256.rs:37	
+B57	Open in both	Small	core/duel/effects/CardScript.kt:544; neue-core/src/duel/effects/card_script.rs:612	Only "who chooses" is left, for after the switch: Rust says it to the person and lets the same seat choose
+B58	Open in both	Small	core/duel/search/Carry.kt:36; neue-core/src/duel/search/carry.rs:81	Only two unknown places counted as one is left, for after the switch
+B59	Mended in both	Small	core/duel/Opening.kt:54; neue-core/src/duel/opening.rs:104	The row's own word
+B60	Not a fault	Small	core/duel/mapper/MapperView.kt:69; neue-core/src/duel/mapper/mapper_view.rs:93	
+B61	Mended in both	Small	core/duel/search/ladder/GreedyPlayer.kt:53	The place is there; its mend was not followed line by line in Kotlin
+B62	Open in both	Small	neue/ai/AiState.kt:743; neue-pages/src/ai/state.rs:741	The row says Kotlin: Rust's cues carry no `by` either
+B63	Open	In tests, CI and tools	tools/compare.py:53	It prints "not comparable" and "nothing to compare against", and ends with 0
+B64	Open	In tests, CI and tools	tools/configs/kai.json:5	
+B65	Open in part	In tests, CI and tools	app/studio/src/jvmMain/kotlin/com/kaiharimoto/mastertool/studio/NeueStudio.kt:252	Pages can be drawn at High contrast and in Material (`--contrast=high`, `--look=material`); the kit's own page in Material cannot
+B66	Open in part	In tests, CI and tools	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/remote/RemoteServerTest.kt:40	The remote's teardown is mended with B25. The others were not run
+B67	Open	In tests, CI and tools	xtask/src/mutants.rs:35	Nothing found since says why
+B68	Mended in both	Small	app/core/src/jvmTest/kotlin/com/kaiharimoto/mastertool/core/parity/ParityAiExam.kt:89	The row's own word
+B69	Mended in both	Serious		The row's own word, not opened
+B70	Mended in both	Middling	commit f04126371	The row's own word, not opened
+B71	Mended in both	Middling	commit 8e9f376a6	The row's own word, not opened
+B72	Mended in both	Small	core/duel/text/DuelPreview.kt:27; neue-core/src/duel/text/preview.rs:61	What is left does no harm, as the row says
+B73	Mended in both	Small	core/ydk/DeckQr.kt:221; neue-core/src/ydk/deck_qr.rs:357	The row's own word
+B74	Mended in both	Small	core/deck/DeckVersions.kt:119; neue-core/src/deck/deck_versions.rs:152	
+B75	Mended in both	Small	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/shell/BarPlaceTest.kt:61; neue-pages/src/shell/bar.rs:61	
+B76	Mended in both	Serious	core/ai/report/book/EngineLayout.kt:48; neue-core/src/ai/report/book/engine_layout.rs:189	The row's own word
+B77	Open in Kotlin alone	Small	core/ai/report/book/BookRefs.kt:114; neue-core/src/ai/report/book/book_refs.rs:195	
+B78	Mended in both	Small	core/shootout/versus/VersusRun.kt:57; neue-core/src/shootout/versus/versus_run.rs:39	The row's own word
+B79	Open in Kotlin alone	Small	core/siding/SideCoverage.kt:109; neue-pages/tests/common/decks.rs:312	
+B80	Open in Kotlin alone	Small	core/prep/OpponentMatch.kt:40; neue-core/src/prep/opponent_match.rs:32	
+B81	Mended in both	Middling	neue/pages/FormatPage.kt:207; neue-pages/src/pages/format/mod.rs:541	The row's own word
+B82	Mended in both	Middling	neue/pages/FormatPage.kt:283; neue-pages/src/pages/format/mod.rs:593	The row's own word
+B83	Mended in both for the board and the plan	Middling	neue/pages/OpponentDialog.kt:142; neue-pages/src/pages/siding/opponent.rs:1	Left in Kotlin: the opponent's cards wear the TCG's marks (a card is drawn there with no format). The coverage reads no list at all: it is copies and sizes (`legalAfter`)
+B84	Mended in both	Small	neue/DeckGone.kt:17; neue-pages/src/library.rs:482	The row says open in Rust: old. The same as B426
+B85	Mended in both	Small	app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/siding/DeckSidingTest.kt:122; neue-pages/tests/webs.rs:768	
+B86	Open in Kotlin alone	Small	neue/pages/SidingEditor.kt:278; neue-pages/src/pages/siding/opponent.rs:200	Both windows are still laid in the page
+B88	Mended in both	Small	app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/SystemDialogs.kt:62; neue-host/src/system.rs:105	The row's own word
+B89	Mended in both	Middling	core/prep/PracticePlan.kt:30; neue-core/src/prep/event_odds.rs:76	The row's own word
+B90	Open	In tests, CI and tools	neue/NeueHolders.kt:462	
+B91	Mended in both	Middling	commit 8e9f376a6	The row's own word, not opened
+B92	Mended in both	Small	commit f04126371	The row's own word, not opened
+B93	Mended in both	Small	core/ai/crew/CrewEngine.kt:645; neue-core/src/ai/crew/crew_engine.rs:1312	The row's own word
+B94	Mended in both	Middling	commit 8e9f376a6	The row's own word, not opened
+B95	Mended in both	Middling	commit e649dd97e	The row's own word, not opened
+B96	Mended in both	Small	commit f04126371	The row's own word, not opened
+B97	Open in both	Small	core/duel/search/Seen.kt:110; neue-core/src/duel/search/seen.rs:144	After the switch
+B98	Open in Kotlin alone	Small	core/ai/report/book/GuideFacts.kt:101; neue-core/src/ai/report/book/guide_facts.rs:72	Nobody writes such a number
+B99	Mended in both	Middling	core/ai/swarm/SwarmBook.kt:35; neue-core/src/ai/swarm/swarm_book.rs:37	
+B100	Mended in both	Small	core/duel/lounge/LoungeAuth.kt:29; neue-core/src/duel/lounge/lounge_auth.rs:26	The row's own word
+B101	Open in Kotlin alone	Small	core/ai/swarm/StartOrders.kt:27; neue-core/src/ai/swarm/start_orders.rs:46	No button asks for it
+B102	Mended in both	Serious	neue/shootout/Shootouts.kt:1125	The row's own word
+B103	Mended in both	Small	core/ai/brain/DecisionCheck.kt:126; neue-core/src/ai/brain/decision_check.rs:220	The row's own word
+B104	Mended in both	Small	core/duel/match/MatchTable.kt:453; neue-core/src/duel/matches/match_table.rs:136	The row's own word
+B105	Open in both	Serious	neue/shootout/ShootoutPage.kt:491; neue-pages/src/pages/shootout/trial.rs:143	The row reads as if Rust had it: `9f70dee6` is on usability/first-deck and not in this tree. fixtures/ui/shootout/trial-lying.png shows no card
+B106	Mended in both	Small	core/duel/match/AiMatch.kt:198; neue-core/src/duel/matches/ai_match.rs:309	The row's own word
+B107	Mended in both	Middling	core/layout/WindowPlace.kt:8	The row's own word
+B108	Mended in both	Middling	core/update/AppVersion.kt:71; neue-core/src/update/app_version.rs:48	The row's own word
+B109	Mended in both	Middling	core/backup/Backups.kt:72; neue-pages/tests/keeping.rs:215	The row's own word
+B110	Mended in both	Small	core/start/StartSteps.kt:127; neue-core/src/start/start_steps.rs:193	The row's own word
+B111	Mended in both	Small	app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/input/DeskMenuBarTest.kt:61; neue-pages/tests/immersive.rs:403	
+B112	Mended in both	Small	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/shell/BarPlaceTest.kt:91; neue-pages/src/start.rs:658	The place is there; its mend was not followed line by line in Rust
+B113	Mended in both	Small	neue/pages/SettingsPage.kt:408	The place is there; its mend was not followed line by line in Kotlin
+B114	Mended in both	Small	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/shell/BarPlaceTest.kt:43; neue-pages/tests/immersive.rs:189	
+B115	Mended in both	Small	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/shell/BarPlaceTest.kt:82; neue-pages/src/shell/pointer.rs:510	
+B116	Mended in both	Middling	neue/backup/BackupCenter.kt:113; neue-pages/src/backups.rs:43	The row's own word
+B117	Open in both	Middling	core/sync/SyncedPrefs.kt:93; neue-core/src/sync/synced_prefs.rs:184	Rust's mend, `5356bede5` on rust-work/r62-book, is not in this tree
+B118	Mended in both	Serious	app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/Duels.kt:941	The row's own word
+B119	Mended in both	Middling	commit 4e11f465f	The row's own word, not opened
+B120	Mended in both	Middling	commit 4e11f465f	The row's own word, not opened
+B121	Mended in both	Small	app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelLog.kt:99; neue-pages/src/pages/duel/log.rs:93	The row's own word
+B122	Mended in both	Middling	commit 8e9f376a6	The row's own word, not opened
+B123	Mended in both	Small	neue/shootout/ShootoutPage.kt:365; neue-pages/src/pages/duel/rails.rs:236	The row's own word
+B124	Mended in both	Small	app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelTable.kt:1139; neue-pages/src/pages/duel/table.rs:602	The row's own word
+B125	Mended in both	Small	app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/Duels.kt:190	The row's own word
+B126	Mended. Rust alone had it	Small	neue-core/src/kotlinx.rs:134	The place is there; its mend was not followed line by line in Rust
+B127	Mended in both	Middling	neue/shootout/Shootouts.kt:145; neue-pages/src/shootout/mod.rs:645	The row's own word
+B128	Mended in both	Middling	neue/shootout/Shootouts.kt:349; neue-pages/src/shootout/mod.rs:682	The row's own word
+B129	Mended in both	Small	neue/shootout/Shootouts.kt:350; neue-pages/src/shootout/mod.rs:683	The row's own word
+B130	Mended in both	Small	neue/shootout/ShootoutPage.kt:537; neue-pages/src/pages/shootout/hands.rs:36	The row's own word
+B131	Mended in both	Small	neue/shootout/ShootoutPage.kt:850; neue-pages/src/pages/shootout/trial.rs:239	The row's own word
+B132	Mended in both	Small	neue-pages/tests/shootout.rs:804	The row's own word
+B133	Mended in both	Small	app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/duel/lounge/LoungeProbeTest.kt:75	The row's own word
+B134	Mended in both	Small		The row's own word, not opened
+B135	Mended in both	Middling	app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/world/InstrumentsRedTeamTest.kt:129; neue-core/tests/world_studies.rs:552	The row's own word
+B136	Mended in both	Middling	app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/world/InstrumentsRedTeamTest.kt:145; neue-core/tests/world_studies.rs:571	The row's own word
+B137	Mended in both	Small	core/world/HandInstruments.kt:259; neue-core/src/world/hand_instruments.rs:598	The row's own word
+B138	Mended in both	Small	core/world/CardText.kt:189	The row's own word
+B139	Mended in both	Small	core/world/WorldApi.kt:523; neue-core/src/world/desk/world_address.rs:159	The row's own word
+B140	Mended in both	Serious	app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/Duels.kt:349; neue-pages/src/pages/duel/records.rs:26	The row's own word
+B141	Mended in both	Small	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/MendedAlikeTest.kt:129	The row's own word
+B142	Mended in both	Middling	app/builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/AppDependencies.kt:93; neue-pages/src/library.rs:703	The row's own word
+B143	Mended in both	Serious	core/sync/JsonMerge.kt:12; neue-core/src/sync/json_merge.rs:4	The row's own word
+B144	Mended in both	Serious	neue/sync/NeueSyncLocal.kt:191; neue-pages/src/sync/window.rs:28	The row's own word
+B145	Mended in both	Middling	core/ai/report/SessionReport.kt:96; neue-core/src/sync/sync_merges.rs:132	The row's own word
+B146	Mended in both	Middling	core/sync/SyncMerges.kt:152; neue-core/src/sync/sync_merges.rs:132	The row's own word
+B147	Mended in both	Middling	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/sync/SyncRefusalTest.kt:253; neue-pages/src/sync/shelf.rs:7	The row's own word
+B148	Mended in both	Small	core/sync/GuideMerge.kt:44; neue-core/src/sync/guide_merge.rs:101	The row's own word
+B149	Mended in both	Small	core/duel/mapper/train/TrainLoop.kt:334; neue-core/src/duel/mapper/train/train_loop.rs:702	The row's own word
+B150	Mended in both	Small	core/sync/CloudStores.kt:164; neue-core/src/sync/cloud_stores.rs:217	The row's own word
+B151	Mended in both	Serious	commit d8513f046	The row's own word, not opened
+B152	Mended in both	Small	commit 462d72082	The row's own word, not opened
+B153	The first is open in Kotlin alone; the others are mended in both	Small	neue/duel/DuelNetTable.kt:321; neue-pages/src/pages/duel/net.rs:328	A guest keeps a token for each table's secret, and a connection that says nothing for ten seconds loses the seat
+B154	Open in Kotlin alone	Middling	app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelShortcuts.kt:474; neue-pages/src/pages/duel/shortcuts.rs:756	A name typed finds any card among the choices, seen or not
+B155	Open in Kotlin alone	Small	core/ai/eval/Eval.kt:134; neue-core/src/ai/eval/mod.rs:204	B193 is the same
+B156	Mended in both	Serious	core/data/Patience.kt:20; neue-store/src/lib.rs:199	The place is there; its mend was not followed line by line in Rust
+B157	Mended in both	Serious	app/builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/deckbuilder/DeckBuilderState.kt:1183; neue-pages/src/pages/builder.rs:242	The row says Rust cannot rename a deck: old
+B158	Mended in both	Middling	core/present/GuideProfile.kt:97	The row's own word
+B159	Mended in both	Middling	core/present/GuideProfile.kt:64	The row's own word
+B160	Mended in both	Small	app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/ai/SmallFaultsTest.kt:131; neue-core/src/present/ai/present_writer.rs:442	The place is there; its mend was not followed line by line in Rust
+B161	Mended in both	Small	core/present/GuideProfile.kt:35; neue-core/src/present/guide_profile.rs:60	The place is there; its mend was not followed line by line in Rust
+B162	Mended in both	Serious	app/builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/deckbuilder/DeckBuilderState.kt:1226; neue-pages/src/library.rs:378	The row's own word
+B163	Mended. Rust alone had it	Middling		By the row and `cfca023c6`, not opened
+B164	Mended in both	Middling	neue/NeueKeys.kt:55; neue-pages/tests/chessy_takeover.rs:360	The row's own word
+B165	Mended in both	Middling	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ai/reader/GuideFileLeavesTest.kt:22	The row's own word
+B166	Mended in both	Small	core/ai/report/book/BookHtml.kt:330	The row's own word
+B167	Mended in both	Small	core/ai/report/book/BookHtml.kt:117; neue-core/src/ai/report/book/book_html.rs:274	The row's own word
+B168	Mended in both	Middling	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ai/reader/GuideFileLeavesTest.kt:22	The row's own word
+B169	Mended in both	Middling	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ai/reader/GuideFileMarksTest.kt:39; neue-core/tests/guide_marks.rs:1	
+B170	Mended. Rust alone had it	Middling	neue-host/src/system.rs:131	The same as B710
+B171	Mended in both	Small	commit e9064fd9b	The row's own word, not opened
+B172	Mended in both	Middling	core/duel/DuelLog.kt:234; neue-host/tests/drive.rs:283	The row's own word
+B173	Mended in both	Middling	neue/duel/DuelNetTable.kt:375; neue-pages/src/pages/duel/net.rs:851	The row's own word
+B174	Mended in both	Middling	core/duel/search/Regret.kt:70; neue-core/src/duel/search/regret.rs:74	The row's own word
+B175	Open in Kotlin; a solve cut short is open in both	Small	neue/duel/SolveTurn.kt:167; neue-pages/src/pages/duel/solve.rs:228	Of the five, I looked at two: "Nothing is worth doing" is said in both when the search was cut short and found no line, with the cut said under it; the choices of a replay read the seed of the duel on the table in Kotlin (DuelPicks.kt:135, :262). The other three were not opened again
+B176	Open in both	Middling	core/duel/net/DuelWire.kt:19; neue-core/src/duel/net/duel_wire.rs:12	A slice of its own
+B177	Mended in Kotlin; right in Rust	Middling	core/crash/CrashReport.kt:23	The place is there; its mend was not followed line by line in Kotlin
+B178	Mended in both	Small	neue-pages/tests/reader.rs:1965	The row's own word
+B179	Mended	Small	.github/workflows/release-neue.yml:4	Read in the row; the workflow's notes were not read again
+B180	Mended in both	Middling	neue/duel/DuelPage.kt:78; neue-pages/src/pages/duel/setup.rs:74	The row's own word
+B181	Mended in both	Middling	neue/duel/DuelPage.kt:535; neue-pages/src/pages/duel/setup.rs:114	The row's own word
+B182	Open in both	Small	neue/shell/PhoneShell.kt:135; neue-pages/src/shell/rail.rs:24	The tabs are kai's to choose
+B183	Mended in both	Serious	core/data/PreferencesRepository.kt:128; neue-pages/src/sync/memory.rs:29	The row's own word
+B184	Mended in both	Middling	neue/backup/BackupCenter.kt:165; neue-pages/tests/settings.rs:648	The row's own word
+B185	Mended in both	Serious	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/KeptBeforeAnotherTest.kt:472	The row's own word
+B186	Mended. Rust alone had it	Small	neue-host/tests/window.rs:345	
+B187	Mended in both	Small	neue/duel/DuelNetTable.kt:363	The row's own word
+B188	Open in Kotlin alone	Small	app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelTable.kt:807; neue-pages/src/pages/duel/hands.rs:316	Rust as the row says, not run
+B189	Open in both	Small	neue/duel/DuelPage.kt:504; neue-pages/src/pages/duel/setup.rs:71	Both still say "Player 1" of a hand dealt alone: Rust's mend is on usability/practice and not in this tree
+B190	Mended in both	Small	commit c4967a8a0	The row's own word, not opened
+B191	Open in Kotlin alone	Small	core/ai/meta/FieldArchive.kt:38; neue-core/src/ai/meta/field_store.rs:196	
+B192	Open in Kotlin alone	Small	core/ai/cli/Cli.kt:386; neue-core/src/ai/cli/claude.rs:332	By reading
+B194	Mended in both	Small	commit 327f0c164	The row's own word, not opened
+B195	Mended in both	Serious	app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/Voice.jvm.kt:161; neue-devices/src/whisper.rs:117	The row's own word
+B196	Mended in both	Small	commit 327f0c164	The row's own word, not opened
+B197	Mended in both	Small	commit 327f0c164	The row's own word, not opened
+B198	Mended in both	Serious	core/sync/Sync.kt:167	The row's own word
+B199	Mended in both	Serious	core/sync/Sync.kt:167	The row's own word
+B200	Mended in both	Middling	commit 3fa635532	The row's own word, not opened
+B202	Mended. Rust alone had it	Middling	neue-pages/src/shell/pointer.rs:524	The place is there; its mend was not followed line by line in Rust
+B203	Mended. Rust alone had it	Small	neue-pages/src/pages/duel/saves.rs:1	The row says each move still writes the whole duel first: old. It is written on a thread of its own
+B204	Mended in Rust; open in Kotlin by reading	Middling	neue/builder/CardPointer.kt:393; neue-app/src/main.rs:598	Kotlin: only keys are let go of when the window loses the focus (`keysLost`); nothing cancels a drag. Not run
+B205	Mended in both	Middling	commit 2da28383f	The row's own word, not opened
+B206	Mended in both	Middling	commit 77d1e8e11	The row's own word, not opened
+B207	Mended in both	Middling	commit 32fd5d15e	The row's own word, not opened
+B208	Mended in both	Middling	commit 3fa635532	The row's own word, not opened
+B209	Mended in both	Middling	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/lounge/LoungeMembersTest.kt:21; neue-pages/src/lounge/host.rs:10	
+B210	Mended in both	Middling	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/lounge/LoungeMembersTest.kt:21; neue-pages/src/lounge/host.rs:11	
+B211	Mended in both	Middling	neue/lounge/LoungeHost.kt:466; neue-pages/src/lounge/host.rs:12	The row's own word
+B212	Mended in Rust; Kotlin left as it is	Middling	neue/duel/DuelNet.kt:26; neue-net/src/alive.rs:17	As the row says
+B213	Mended in both	Middling	neue/lounge/LoungeCenter.kt:232	The row's own word
+B214	Mended in both	Middling	neue/lounge/LoungeHost.kt:220	The row's own word
+B216	Mended in both	Middling	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/lounge/RoomTableAsksTest.kt:41; neue-pages/src/pages/duel/net.rs:770	The place is there; its mend was not followed line by line in Rust
+B217	Mended in both	Small	core/ai/Chat.kt:172	The row's own word
+B218	Mended in both	Small	commit a1b47e4c2	The row's own word, not opened
+B219	Mended in both	Small	app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/duel/match/series/PlayerSeriesTest.kt:80	The row's own word
+B221	Mended in both	Middling	neue/lounge/LoungeCenter.kt:120	The row's own word
+B224	Mended in both	Middling	commit 1bc42be9b	The row's own word, not opened
+B225	Mended in both	Middling	neue/ai/course/CourseStudies.kt:495	The row's own word
+B226	Mended. Rust alone had it	Middling	neue-pages/src/pages/duel/mod.rs:274	The place is there; its mend was not followed line by line in Rust
+B227	Mended. Rust alone had it	Middling	neue-pages/src/pages/duel/duels.rs:1124	The place is there; its mend was not followed line by line in Rust
+B228	Mended in both	Middling		The row's own word, not opened
+B229	Mended in both	Middling	commit bec204774	The row's own word, not opened
+B230	Open in both	Middling	core/duel/match/MatchReferee.kt:204; neue-core/src/duel/matches/match_referee.rs:244	After the switch
+B231	Open in both	Middling	core/duel/search/SearchPlayer.kt:156; neue-core/src/duel/search/search_player.rs:325	After the switch
+B232	Open in both	Middling	core/duel/search/SearchPlayer.kt:134; neue-core/src/duel/search/search_player.rs:293	After the switch
+B233	Open in both	Middling	core/duel/search/ladder/GreedyPlayer.kt:33; neue-core/src/duel/search/ladder/greedy_player.rs:41	After the switch
+B300	Mended. Rust alone had it	Serious		The same as B500
+B301	Mended in both	Middling	neue/prep/PrepPage.kt:173; neue-pages/src/shell/bar.rs:146	The row's own word
+B302	Mended in both	Middling	neue/prep/EventOddsView.kt:124; neue-pages/src/pages/prep/practice.rs:449	The row's own word
+B303	Mended. Rust alone had it	Small	neue-kit/src/text.rs:323	The place is there; its mend was not followed line by line in Rust
+B304	Mended. Rust alone had it	Small	neue-pages/src/shell/app.rs:189	The place is there; its mend was not followed line by line in Rust
+B305	Mended. Rust alone had it	Middling	neue-pages/tests/every_press.rs:1	
+B306	Mended. Rust alone had it	Middling	neue-pages/src/inspector.rs:229	The place is there; its mend was not followed line by line in Rust
+B307	Mended. Rust alone had it	Middling	neue-kit/src/fonts.rs:222	
+B308	Mended. Rust alone had it	Middling	neue-pages/src/shell/mod.rs:689	The place is there; its mend was not followed line by line in Rust
+B309	Mended. Rust alone had it	Middling	neue-host/tests/system.rs:419	
+B310	Mended in both	Middling	commit 729220596	The row's own word, not opened
+B311	Mended in both	Small	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/PageWidthTest.kt:207; neue-pages/src/pages/board.rs:2	The place is there; its mend was not followed line by line in Rust
+B312	Mended in both	Small	neue/pages/DecksPage.kt:505; neue-pages/src/pages/decks.rs:672	
+B313	Mended in both	Small	neue/pages/DecksPage.kt:297; neue-pages/src/pages/decks.rs:471	The row's own word
+B314	Mended in both	Serious		The same as B162
+B315	Mended. Rust alone had it	Middling	neue-pages/tests/text_size.rs:1	
+B316	Mended. Rust alone had it	Middling	neue-pages/src/desk.rs:337	The place is there; its mend was not followed line by line in Rust
+B317	Mended in both	Middling	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/PageWidthTest.kt:70; neue-pages/tests/webs.rs:898	The row's own word
+B318	Mended in both	Middling	neue/backup/BackupCenter.kt:185; neue-pages/src/backups.rs:608	The row's own word
+B319	Mended. Rust alone had it	Middling	neue-android/src/shell.rs:98	The place is there; its mend was not followed line by line in Rust
+B320	Mended. Rust alone had it	Middling	neue-pages/src/library.rs:378	
+B321	Mended. Rust alone had it	Middling	neue-pages/src/shell/pointer.rs:856	The place is there; its mend was not followed line by line in Rust
+B322	Mended. Rust alone had it	Middling	neue-android/src/shell.rs:1132	
+B323	Mended. Rust alone had it	Serious	neue-pages/tests/world_page.rs:2518	
+B324	Mended in both	Serious	neue/NeueHolders.kt:391; neue-pages/src/tools/world.rs:257	
+B325	Mended in both	Small	core/world/desk/DeskGrid.kt:61; neue-pages/tests/world_page.rs:318	
+B326	Mended in both	Serious	neue/world/Worlds.kt:404; neue-pages/src/world/mod.rs:705	
+B327	Mended. Rust alone had it	Middling	neue-pages/tests/common/hands.rs:279	
+B328	Mended in both	Middling	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ai/reader/GuideDraftsAskedTest.kt:33; neue-pages/src/reader/editors.rs:374	The row says open in both: old (`ea0caff21`, `ed9406b62`)
+B329	Mended. Rust alone had it	Middling	neue-pages/tests/sync.rs:1506	
+B330	Mended in both	Serious	app/builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/deckbuilder/DeckBuilderState.kt:1399; neue-pages/src/sync/window.rs:216	
+B331	Mended. Rust alone had it	Middling	neue-pages/src/pages/duel/search_seat.rs:1020	
+B332	Mended. Rust alone had it	Serious	neue-pages/tests/ai_beside.rs:142	
+B333	Mended in both	Serious	neue/pages/SidingEditor.kt:138; neue-pages/src/pages/siding/mod.rs:518	
+B334	Mended in both	Middling	app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/Concede.kt:72; neue-pages/src/pages/duel/rails.rs:303	The place is there; its mend was not followed line by line in Rust
+B335	Mended in both	Small	neue/duel/AiVsAi.kt:323; neue-pages/tests/duel_match.rs:711	The row's own word
+B336	Mended in both	Small	neue/ai/ContextPanel.kt:173; neue-pages/tests/ai_more.rs:785	The row's own word
+B337	Mended in both	Small	app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelWiring.kt:119; neue-pages/tests/duel_match.rs:576	The row's own word
+B338	Mended in both	Small	app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/layout/DuelLayoutTest.kt:230; neue-core/src/layout/duel_layout.rs:573	The row's own word
+B339	Mended in both	Middling	neue/world/apps/AppWindow.kt:368; neue-pages/src/pages/world/app_hands.rs:621	The place is there; its mend was not followed line by line in Rust
+B340	Mended. Rust alone had it	Middling	neue-pages/src/sound.rs:36	The place is there; its mend was not followed line by line in Rust
+B341	Mended in both	Middling	core/world/desk/DeskGrid.kt:29; neue-pages/tests/world_page.rs:318	
+B342	Mended in both	Middling	neue/DeckGone.kt:18; neue-pages/src/sync/window.rs:207	
+B343	Mended. Rust alone had it	Middling	neue-pages/tests/study.rs:1082	
+B344	Mended in both	Middling	neue/seminar/Seminars.kt:539; neue-pages/tests/seminars.rs:994	
+B345	Mended in both	Middling	neue/seminar/Seminars.kt:393; neue-pages/src/seminars/files.rs:202	
+B346	Mended in both	Middling	neue/ai/AiVoice.kt:217; neue-pages/src/ai/hearing.rs:529	
+B347	Mended in both	Middling	neue/ai/HeardWords.kt:7; neue-pages/tests/hearing.rs:595	
+B348	Mended in both	Middling	neue/ai/AiState.kt:539; neue-pages/src/ai/hearing.rs:277	
+B349	Mended. Rust alone had it	Middling	neue-host/tests/settings.rs:297	
+B350	Mended. Rust alone had it	Middling	neue-pages/src/sync/window.rs:207	
+B351	Mended. Rust alone had it	Middling	neue-pages/tests/sync.rs:957	
+B352	Open in Kotlin; in Rust the Mapper's half is mended	Middling	neue/sync/NeueSyncLocal.kt:221; neue-pages/src/mapper/runs.rs:904	Shootout's hands stay in both
+B353	Mended. Rust alone had it	Middling	neue-pages/tests/webs.rs:875	
+B354	Mended. Rust alone had it	Middling	neue-pages/tests/cuts.rs:2	
+B355	Mended. Rust alone had it	Middling	neue-pages/tests/ai_crews.rs:434	
+B356	Mended. Rust alone had it	Middling	neue-ai/tests/helper.rs:169	
+B357	Mended. Rust alone had it	Middling	neue-pages/tests/ai_sleep.rs:259	
+B358	Mended. Rust alone had it	Middling	neue-host/src/lib.rs:1260	
+B359	Mended. Rust alone had it	Middling	neue-pages/src/updates.rs:433	
+B360	Mended. Rust alone had it	Middling	neue-pages/src/sync/centre.rs:733	
+B361	Mended. Rust alone had it	Middling	neue-pages/tests/keyboard.rs:2	
+B362	Mended. Rust alone had it	Middling	neue-app/src/icon.rs:14	The place is there; its mend was not followed line by line in Rust
+B363	Mended. Rust alone had it	Middling	neue-pages/tests/deck_ways.rs:284	
+B364	Mended. Rust alone had it	Middling	neue-pages/tests/ai_more.rs:989	
+B365	Mended. Rust alone had it	Middling	neue-pages/tests/window_ways.rs:376	
+B366	Mended. Rust alone had it	Middling	neue-pages/tests/window_ways.rs:417	
+B367	Mended. Rust alone had it	Middling	neue-pages/tests/lounge_desk.rs:735	
+B368	Mended. Kotlin alone had it	Middling	neue/world/desk/WorldDeskPage.kt:230; neue-pages/src/pages/world/desktop.rs:31	The place is there; its mend was not followed line by line in Rust
+B369	Mended in both	Middling	neue/builder/CardPointer.kt:619; neue-pages/src/fingers.rs:590	
+B400	Mended in both	Serious	core/ai/playbook/PlaybookIds.kt:4; neue-core/src/ai/playbook/playbook_ids.rs:2	The row's own word
+B401	Open in Kotlin alone	Serious	core/ai/report/book/BookProse.kt:176; neue-core/src/ai/report/book/book_prose.rs:35	Run: 20,000 numbers joined by commas overflow Java's stack in `NUMBER`. The reply's table is mended there. Rust's patterns take no stack
+B403	Mended in both	Middling	commit 05087b535	The row's own word, not opened
+B404	Mended in both	Middling	commit 05087b535	The row's own word, not opened
+B405	Mended in both	Small	core/ai/crew/ClaimBoard.kt:26; neue-core/src/ai/crew/claim_board.rs:45	The row's own word
+B406	Mended in both	Middling	neue-ai/tests/open_ai.rs:294	The row's own word
+B407	Mended in both	Middling	core/ai/wire/OpenAiChat.kt:284; neue-core/src/ai/wire/open_ai_chat.rs:572	The row's own word
+B408	Mended. Rust alone had it	Small	neue-core/src/ai/wire/open_ai_chat.rs:357	The place is there; its mend was not followed line by line in Rust
+B409	Mended in both	Middling		The row's own word, not opened
+B410	Mended in both	Middling	core/ai/CardWords.kt:76; neue-core/src/ai/card_words.rs:157	The row's own word
+B411	Mended. Rust alone had it	Middling	neue-core/src/ai/rules/wikitext.rs:93	The place is there; its mend was not followed line by line in Rust
+B412	Mended. Rust alone had it	Middling	neue-core/src/kotlin/regex.rs:957	The place is there; its mend was not followed line by line in Rust
+B416	Open in Rust alone	Serious	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/ai/UnreadableFilesTest.kt:225; neue-pages/src/tools/predict.rs:129	The proposals, the reports, the brain checks and the hypotheses: a file that is read and says nothing this version knows is taken as empty and written over (tools/edits.rs, memory.rs, brains.rs ask `files::known`, which refuses only what cannot be read). The proofs and predictions are refused (`known_as`)
+B417	Mended in both	Middling	core/ai/crew/CrewCarryOn.kt:100; neue-core/src/ai/crew/crew_carry_on.rs:143	The row's own word
+B418	Mended in both	Small	core/ai/crew/Schedules.kt:152; neue-ai/src/crews/schedules.rs:18	The row's own word
+B419	Mended in both	Middling	core/ai/report/book/GuideBook.kt:166; neue-core/src/ai/report/book/guide_book.rs:30	The row's own word
+B420	Mended in both	Middling	commit 2d266d7fe	The row's own word, not opened
+B421	Mended in both	Middling	commit 2d266d7fe	The row's own word, not opened
+B422	Mended in both	Middling	neue/ai/CliBackend.kt:134; neue-ai/src/cli_backend.rs:270	The row says open in Rust: old. A message told and never read is kept in `told` and handed on
+B423	Mended in both	Middling	core/ai/wire/OpenAiChat.kt:243; neue-ai/tests/open_ai.rs:260	The row says Rust has it to come: it asks now
+B424	Mended in both	Middling	commit 789d03a7f	The row's own word, not opened
+B425	Mended in both	Middling	core/ai/wire/OpenAiChat.kt:227; neue-ai/tests/open_ai.rs:273	The row says Rust's is to come: it is there
+B426	Mended in both	Small	neue/DeckGone.kt:13; neue-pages/src/library.rs:480	The row says Rust is to come: it is there
+B427	Mended in both	Small	neue/ai/AiDeckTools.kt:969; neue-pages/src/tools/settings.rs:200	The row says Rust is to come: it is there
+B428	Mended in both	Serious	neue/ai/AiFiles.kt:104; neue-pages/src/tools/files.rs:37	Its stores outside Ai's folder are B430, mended in both
+B429	Mended in both	Small	neue/ai/AiMemoryTools.kt:160; neue-pages/src/tools/memory.rs:159	Rust writes one at a time
+B430	Mended in both	Small	core/data/Changes.kt:4; neue-pages/src/pages/duel/duels.rs:1298	With B840 for the last two in Rust
+B431	Mended in both	Small	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/UnreadStoresTest.kt:49	The row's own word
+B432	Mended in both	Small	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/AiMapperRunTest.kt:41; neue-pages/src/tools/mapper.rs:142	The place is there; its mend was not followed line by line in Rust
+B433	Mended in both	Small	neue/mapper/Mappers.kt:317; neue-pages/src/mapper/runs.rs:654	The same as B682. The row says open in Kotlin: old
+B434	Mended in both	Small	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/duel/LineOnItsOwnDuelTest.kt:17; neue-pages/src/pages/duel/with_ai.rs:86	The row says Ai's line is to come in Rust: it is there
+B435	Mended in both	Small	app/core/src/commonTest/kotlin/com/kaiharimoto/mastertool/core/ai/SmallFaultsTest.kt:180; neue-pages/src/tools/measure.rs:344	The place is there; its mend was not followed line by line in Rust
+B436	Mended in both	Small	core/ai/evidence/Evidence.kt:263; neue-core/src/ai/evidence/evidence.rs:160	The place is there; its mend was not followed line by line in Rust
+B437	Mended in both	Small	neue/ai/AiDuel.kt:569; neue-pages/src/tools/duel.rs:1028	The place is there; its mend was not followed line by line in Rust
+B438	Mended in both	Small	neue-pages/src/mapper/mod.rs:542	As the row says, a rename that fails twice is still not said
+B439	Mended in both	Small	neue/mapper/Mappers.kt:811; neue-pages/src/mapper/runs.rs:304	The row speaks of Kotlin alone: Rust joins the two as well
+B440	Mended in both	Small	neue/ai/AiTrain.kt:139; neue-pages/src/tools/training.rs:275	
+B441	Mended in both	Small	neue/ai/AiTrain.kt:147; neue-pages/src/tools/training.rs:290	
+B442	Mended in both	Small	neue/ai/crew/AiCrewTools.kt:67; neue-ai/src/crews/tools.rs:242	The row's own word
+B443	Mended in both	Small	neue/ai/AiContext.kt:80; neue-ai/src/talk.rs:866	The row's own word
+B444	Mended in both	Small	neue/ai/crew/CrewSchedules.kt:165; neue-ai/src/crews/schedules.rs:141	The row says open in Rust: wrong, the list is written before anything runs
+B445	Mended in both	Small	neue/ai/swarm/SwarmScheduler.kt:275; neue-ai/src/swarm/scheduler.rs:489	The row's own word
+B446	Mended in both	Small	neue/ai/swarm/SwarmScheduler.kt:287; neue-ai/src/swarm/scheduler.rs:507	The row's own word
+B447	Mended in both	Small	app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelAiWatch.kt:75; neue-pages/src/pages/duel/answering.rs:100	The row says open in Rust: old
+B448	Mended in both	Small	app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/DuelAiWatch.kt:76; neue-pages/src/pages/duel/answering.rs:105	The row says open in Rust: old
+B449	Mended in both	Small	neue/ai/AiDuel.kt:444; neue-pages/src/tools/told.rs:124	The row says open in Rust: old
+B450	Mended in both	Small	neue/ai/AiDuel.kt:330; neue-pages/src/tools/duel.rs:776	The row says open in Rust: old
+B451	Mended in both	Small		The row's own word, not opened
+B452	Mended in both	Small	neue/ai/crew/Crews.kt:284; neue-ai/src/crews/asked.rs:302	Rust has it too
+B453	Mended in both	Small	neue/ai/AiHost.kt:238; neue-runs/src/table_tests.rs:603	The row says open in Rust: old
+B454	Mended in both	Small	neue/ai/AiHost.kt:230; neue-runs/src/table_tests.rs:728	
+B455	Mended. Rust alone had it	Small	neue-store/src/trial.rs:101	The place is there; its mend was not followed line by line in Rust
+B456	Mended in both	Small	core/ai/Chat.kt:326; neue-core/src/ai/chat.rs:123	The place is there; its mend was not followed line by line in Rust
+B457	Mended in both	Small	core/ai/crew/CrewEngine.kt:198; neue-core/src/ai/crew/crew_engine.rs:604	The place is there; its mend was not followed line by line in Rust
+B458	Mended in both, but Kotlin leaves the crew's history	Small	neue/ai/AiState.kt:1013; neue-ai/src/crews/asked.rs:388	Rust takes it too
+B459	Mended in both	Small	core/ai/crew/CrewEngine.kt:199; neue-core/src/ai/crew/crew_engine.rs:612	The place is there; its mend was not followed line by line in Rust
+B460	Mended in both	Small	neue/ai/AiRun.kt:209; neue-ai/src/talk.rs:448	
+B461	Mended in both	Small	neue/ai/AiLearn.kt:79; neue-ai/src/swarm/unit.rs:2	The same as B810
+B462	Mended in both	Small	core/ai/swarm/keep/KeepJournal.kt:118; neue-ai/src/swarm/judge.rs:74	
+B463	Mended. Rust alone had it	Small	neue-ai/src/private_folders.rs:102	The place is there; its mend was not followed line by line in Rust
+B464	Mended in Rust; Kotlin leaves the whole folder	Small	neue/ai/AiState.kt:1008; neue-ai/src/crews/asked.rs:673	As the row says
+B465	Mended in both	Small	core/ai/swarm/keep/KeepJournal.kt:127; neue-ai/src/swarm/judge.rs:81	The place is there; its mend was not followed line by line in Rust
+B466	Mended in both	Small	neue/ai/crew/Crews.kt:853; neue-ai/src/crews/agent.rs:416	The place is there; its mend was not followed line by line in Rust
+B467	Mended in both	Small	core/ai/AgentLoop.kt:312; neue-core/src/ai/cli/claude.rs:33	The place is there; its mend was not followed line by line in Rust
+B468	Mended in both	Small	core/ai/AgentLoop.kt:95; neue-ai/src/cli_backend.rs:82	The place is there; its mend was not followed line by line in Rust
+B469	Mended in both	Small	app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/CliQueueTest.kt:93; neue-core/src/ai/cli/claude.rs:223	The place is there; its mend was not followed line by line in Rust
+B470	Mended in both	Small	core/ai/AgentLoop.kt:91; neue-core/src/ai/chat.rs:374	The place is there; its mend was not followed line by line in Rust
+B471	Mended in both	Small	neue/ai/CliBackend.kt:129; neue-ai/src/cli_backend.rs:1	The place is there; its mend was not followed line by line in Rust
+B472	Mended in both	Small	neue/remote/PhoneRemote.kt:154; neue-ai/src/remote/phone_remote.rs:268	The place is there; its mend was not followed line by line in Rust
+B473	Mended in both	Small	neue/ai/AiRun.kt:253; neue-pages/src/ai/notice.rs:14	The place is there; its mend was not followed line by line in Rust
+B474	Mended in both	Small	neue/ai/crew/Crews.kt:324; neue-ai/src/crews/asked.rs:172	The place is there; its mend was not followed line by line in Rust
+B475	Open in both	Small	neue/ai/AiPrep.kt:133; neue-pages/src/tools/prep.rs:149	The matchups' names are not among those whose numbers prove nothing
