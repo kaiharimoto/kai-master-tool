@@ -82,8 +82,10 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **The lead's push `56fc9b34a` as one difference from `bb350779e`**: the hand-made part of each of its 22 joins read. Nothing was lost.
   One join left a function that Windows' lint refuses (`names_on_the_way` in `neue-store/src/adopt.rs`); told.
 - **`rust-work/r712` at `6292bb730`** (B912 in both apps, Kotlin's B215, B220, B222, B914): read, yes, with one small mend asked. A page let go of
-  for being too far behind is told as it reads on. Its change to `neue-net/src/ws.rs` was not read. Seen beside it: closing the Lounge with a
-  friend connected holds the window for 2 seconds in Kotlin, as it did before.
+  for being too far behind is told as it reads on. Its change to `neue-net/src/ws.rs`: read, yes. Nine of Kotlin's lines it
+  changed are still pinned as they were in `lounge_pins.rs`, which is red until its builder pins them anew; Rust does the same already.
+- **Built here, for critic A to read: B986**, Kotlin alone: the Lounge closes without holding the window. Its test failed first. Android's half
+  is one word and was not compiled.
 - **Built here, read by critic A, yes: B16, B18 and B19**, in both apps, on `56fc9b34a`. B17 is met by nobody and is left. The Kotlin tests
   failed first. Run: Kotlin's search tests and the parity fixtures (three lanes move), 17 of the app's own tests; in Rust the lanes, coverage,
   stale, drift, the tools' and builder's pins, `viewer`, `lists`, `rules`, Clippy of three crates, and the three lanes' 18 wrong ports. Not

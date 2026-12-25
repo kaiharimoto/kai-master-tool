@@ -115,9 +115,13 @@ class LoungeServer(
 
     val running: Boolean get() = server != null
 
+    /** Nobody comes in any more and nothing more is heard, though who is here may still be told goodbye. */
+    @Volatile private var shut = false
+
     /** Opens the door on [port]; on every address of this computer too when [lan], else only to the tunnel. */
     fun start(port: Int, lan: Boolean) {
         stop()
+        shut = false
         server = embeddedServer(CIO, port = port, host = if (lan) "0.0.0.0" else "127.0.0.1") {
             install(WebSockets) {
                 maxFrameSize = LoungeCodec.MAX_IN.toLong()
@@ -137,6 +141,7 @@ class LoungeServer(
                 }
                 get("/art/{size}/{name}") { art(call) }
                 webSocket("/ws") {
+                    if (shut) { close(CloseReason(CloseReason.Codes.GOING_AWAY, "The Lounge is closed")); return@webSocket }
                     if (!signedIn(call) || !sameOrigin(call)) { close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Enter the passcode first")); return@webSocket }
                     // Nothing that waits is dropped, or their table would miss a move without a word. A page too far behind is let
                     // go of instead, and comes back by itself with the whole table.
@@ -144,11 +149,11 @@ class LoungeServer(
                     val owed = AtomicLong()
                     val line = this
                     val session = withContext(Dispatchers.Main) {
-                        host.open(out = { w ->
+                        if (shut) null else host.open(out = { w ->
                             val text = LoungeCodec.encode(w)
                             if (owed.addAndGet(text.length.toLong()) > behind) line.cancel() else out.trySend(text)
                         }, close = { out.close() })
-                    }
+                    } ?: return@webSocket
                     val writer = launch {
                         for (text in out) {
                             // The passcode was changed meanwhile: the browser is let go of, and asks for the new one.
@@ -170,7 +175,7 @@ class LoungeServer(
                             budget--
                             if (!signedIn(call)) break
                             val w = LoungeCodec.decode(frame.readText()) ?: continue
-                            withContext(Dispatchers.Main) { session.hear(w) }
+                            withContext(Dispatchers.Main) { if (!shut) session.hear(w) }
                         }
                     } finally {
                         withContext(NonCancellable + Dispatchers.Main) { session.gone() }
@@ -223,7 +228,12 @@ class LoungeServer(
         }.start(wait = false)
     }
 
+    /** The door shut: at once, and waiting for nothing. [stop] ends what is left. */
+    fun shut() { shut = true }
+
+    /** Shut, and ended: who was told goodbye has two seconds at most to go, and this waits for them. Never on the window's thread. */
     fun stop() {
+        shut()
         server?.stop(500, 2000)
         server = null
         synchronized(sessions) { sessions.clear() }
