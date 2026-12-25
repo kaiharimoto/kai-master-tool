@@ -216,7 +216,8 @@ fun play(cards: List<Card>, scenes: List<Scene>, whole: File?): String = buildSt
 }
 
 private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // The app's own is its window's thread: on any other a deck half opened is seen, and edited, before it has all come.
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val data = Platform.dataDir
     (WATCHED + listOf("banlists", DeckVersions.FOLDER)).forEach { File(data, it).deleteRecursively() }
     scene.files.forEach { (path, text) -> File(data, path).apply { parentFile.mkdirs() }.writeText(filled(text)) }
