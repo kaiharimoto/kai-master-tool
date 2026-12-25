@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"6d1bf767060f58f89dda4525cdd352abe2a01ae9","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"6d31d33fafeede7dc6803fb28af66a595e3deda3","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -326,7 +326,7 @@
 "showcase":{"file":"showcase.json","kotlin":"com.kaiharimoto.mastertool.core.layout.Showcase (card, art)","cases":34,"sha256":"11ef1085334fbedd19bf1a2fc591893f22e3c026a89ec61ddcacf6f456cf608e"},
 "side-chooser":{"file":"side-chooser.json","kotlin":"com.kaiharimoto.mastertool.core.siding: SideChooser, SideWorth.fromGames","cases":60,"sha256":"6bfda010f7fb097dd8f9a7f7ab2fadc7e440ed33d5d9b36d57caa083defccb31"},
 "side-coverage":{"file":"side-coverage.json","kotlin":"com.kaiharimoto.mastertool.core.siding.SideCoverage","cases":41,"sha256":"b77c212e2f6e1d9da80179003bb71947d9258e80d50b8a3e0ca77ebf99268d1e"},
-"siding":{"file":"siding.json","kotlin":"com.kaiharimoto.mastertool.core.siding: SidingCodec, SidingMath, SidingMarks","cases":23,"sha256":"afae419bd10bd40998c3c4b5866802f3e3a5c78c8e8a08d069f586ec545e970c"},
+"siding":{"file":"siding.json","kotlin":"com.kaiharimoto.mastertool.core.siding: SidingCodec, SidingMath, SidingMarks","cases":24,"sha256":"27ad5041980048cd61f52b5d3d79564fc9f5b7ad40c6b5551a80b009c2dddc9b"},
 "siding-board":{"file":"siding-board.json","kotlin":"com.kaiharimoto.mastertool.core: siding.BoardFit, siding.SidingLayout, deck.DeckGroups (groupOf, projectedOnto)","cases":27,"sha256":"73f517ed61a41987636860bb01ca493f29ce1305a98dc0a3cb203e4aca54bca7"},
 "siding-edits":{"file":"siding-edits.json","kotlin":"com.kaiharimoto.mastertool.core: siding.SidePlan, Matchup, DeckSiding, Turn, SidingMath.legalAfter, duel.lounge.LoungeMatch.check","cases":16,"sha256":"e022863914f6982e25318536414b540b89532a97a884b43ce21cb8bb04397259"},
 "siding-guide":{"file":"siding-guide.json","kotlin":"com.kaiharimoto.mastertool.core.siding.SidingGuide","cases":10,"sha256":"eb64b37302df40d8db1fa8745ade3caa549b6ef83a8eaf5c652797cd07fe249c"},
