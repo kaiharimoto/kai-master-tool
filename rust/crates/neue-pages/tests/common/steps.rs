@@ -1,0 +1,353 @@
+//! A page's steps as Kotlin's own page did them (`fixtures/pages/`): what they are played with, everything a page says, a press by
+//! its name, and where two answers part.
+
+use std::collections::HashMap;
+
+use neue_core::json::{self, Element, Object};
+use neue_core::model::card::{Card, CardId};
+use neue_core::model::deck::Deck;
+use neue_core::search::card_index::CardIndex;
+use neue_core::siding::deck_siding::{self, DeckSiding};
+use neue_core::stored::generated::{DeckWeb, WebEntry, WebLibrary};
+use neue_kit::layout::Property;
+use neue_kit::reader::Does;
+use neue_pages::builder::Form;
+use neue_pages::desk::{Ask, Input};
+use neue_pages::library;
+use neue_pages::shell::{App, MENU, Note, Notes};
+use neue_pages::webs;
+use neue_profile::DataRoot;
+use neue_store::{decks, prefs};
+use serde_json::{Map, Value, json};
+
+use super::hands::Hands;
+use super::said;
+use super::window::Window;
+
+pub fn number(of: &Value) -> i32 {
+    i32::try_from(of.as_i64().expect("a number")).expect("a small one")
+}
+
+pub fn place(of: &Value) -> usize {
+    usize::try_from(number(of)).expect("a place")
+}
+
+pub fn codes(of: &Value) -> Vec<CardId> {
+    of.as_array().expect("codes").iter().map(|n| CardId(number(n))).collect()
+}
+
+pub fn parsed(of: &Element) -> Value {
+    serde_json::from_str(&json::write(of).expect("JSON")).expect("JSON")
+}
+
+/// The scripts, and what they are played with.
+pub struct Asked {
+    pub cards: Vec<Card>,
+    pub decks: Vec<(String, Deck, Option<Object>)>,
+    pub web: Vec<Value>,
+    pub sidings: Vec<DeckSiding>,
+    pub scripts: Vec<Value>,
+    /// The whole of it.
+    pub all: Value,
+}
+
+impl Asked {
+    pub fn read(part: &str) -> Self {
+        let own = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/pages");
+        let folder = std::env::var("NEUE_BUILDER_ASKED").unwrap_or_else(|_| own.to_string());
+        let file = format!("{folder}/{part}.json");
+        let whole = std::fs::read_to_string(&file).unwrap_or_else(|why| panic!("{file}: {why}"));
+        let all: Value = serde_json::from_str(&whole).expect("JSON");
+        assert_eq!(all["format"], 1);
+        let rows = |key: &str| all[key].as_array().expect("a list").clone();
+        let payload = |of: &Value| (!of.is_null()).then(|| said::object(&of.to_string()));
+        let deck = |of: &Value| {
+            let deck = Deck { main: codes(&of[1]), extra: codes(&of[2]), side: codes(&of[3]) };
+            (of[0].as_str().expect("a name").to_string(), deck, payload(&of[4]))
+        };
+        let siding = |of: &Value| deck_siding::read(Some(&said::object(&json!({ "siding": of }).to_string())));
+        Asked {
+            cards: rows("cards").iter().map(said::card).collect(),
+            decks: rows("decks").iter().map(deck).collect(),
+            web: rows("web"),
+            sidings: rows("sidings").iter().map(siding).collect(),
+            scripts: rows("scripts"),
+            all,
+        }
+    }
+}
+
+/// Whether the app made `id` itself.
+pub fn minted(id: &str) -> bool {
+    match id.split_once('-') {
+        Some(("m", rest)) => rest.len() >= 6 && rest.bytes().all(|b| b.is_ascii_digit() || b.is_ascii_lowercase()),
+        // An event's, a game's or a round's: when it was made, and four figures more.
+        Some(("ev" | "g" | "r", rest)) => rest.split_once('-').is_some_and(|(at, _)| at.len() >= 6),
+        _ => id.len() == 36 && id.split('-').map(str::len).eq([8, 4, 4, 4, 12]),
+    }
+}
+
+/// The app a script is played on, and what is kept between its steps.
+pub struct Steps {
+    pub window: Window,
+    /// The notes with an Undo said so far.
+    pub notes: Vec<Note>,
+    /// Ids made as it is played, by the order they were first met in.
+    pub made: Vec<String>,
+    /// A card's place in the pool by its name.
+    places: HashMap<String, usize>,
+    /// What the window's own bar begins with on the page: its number and its name.
+    bar: [&'static str; 2],
+}
+
+impl Steps {
+    /// The app on the made-up decks and their web, the deck `on` on the builder; `sets` before anything is read.
+    pub fn of(asked: &Asked, on: &Value, tall: i32, bar: [&'static str; 2], sets: impl FnOnce(&mut App)) -> Self {
+        let dir = tempfile::tempdir().expect("a folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let mut window = Window { hands: Hands::new(Form::Desk, 1920, tall, 1.0), dir };
+        let app = &mut window.hands.app;
+        app.library = Some(neue_store::open(&root).expect("the database"));
+        app.folder = Some(root);
+        let library = app.library.as_ref().expect("a library");
+        for (n, (name, deck, extended)) in asked.decks.iter().enumerate() {
+            decks::save(library, &format!("deck-{n}"), name, deck, extended.as_ref(), "", 1).expect("saved");
+        }
+        let entry = |of: &Value| WebEntry {
+            deck_id: of[0].as_str().expect("a deck").to_string(),
+            mine: of[1] == true,
+            share: of[2].as_i64().map(|_| number(&of[2])),
+            share_source: None,
+        };
+        let web = DeckWeb {
+            id: "web-1".into(),
+            name: "The regional".into(),
+            notes: String::new(),
+            entries: asked.web.iter().map(entry).collect(),
+            updated_at_epoch_ms: 0,
+        };
+        prefs::save_webs(library, &WebLibrary { webs: vec![web] }).expect("kept");
+        sets(app);
+        webs::start(app);
+        app.builder.renew_pool(CardIndex::build(asked.cards.clone()));
+        app.builder.new_deck();
+        app.builder.dirty = false;
+        app.update_settings(|s| s.auto_save_on = false);
+        if let Some(on) = on.as_i64() {
+            assert!(library::load(app, &format!("deck-{on}")));
+        }
+        app.builder.toast = None;
+        let places = asked.cards.iter().enumerate().map(|(n, c)| (c.name.clone(), n)).collect();
+        Steps { window, notes: Vec::new(), made: Vec::new(), places, bar }
+    }
+
+    pub fn met(&mut self, id: &str) -> String {
+        if !minted(id) {
+            return id.to_string();
+        }
+        let at = self.made.iter().position(|own| own == id).unwrap_or_else(|| {
+            self.made.push(id.to_string());
+            self.made.len() - 1
+        });
+        let of = if id.len() == 36 { "deck" } else { id.split('-').next().unwrap_or_default() };
+        format!("{of}-<{}>", at + 1)
+    }
+
+    pub fn renamed(&mut self, of: Value) -> Value {
+        match of {
+            Value::String(s) => Value::String(self.met(&s)),
+            Value::Array(all) => all.into_iter().map(|v| self.renamed(v)).collect(),
+            Value::Object(all) => all.into_iter().map(|(k, v)| (k, self.renamed(v))).collect::<Map<_, _>>().into(),
+            other => other,
+        }
+    }
+
+    /// Everything the page says, in the order it is read: a card as `[its place in the pool]`, a field after `=`.
+    pub fn words(&self) -> Vec<String> {
+        let said = self.said_in(self.window.hands.page.readings());
+        // The window's own bar is round it: the page's number and name, a subject the page gave it, and the way to another.
+        assert_eq!(said[..2], self.bar);
+        let bar = said.iter().position(|words| words == "\u{2197}").expect("the bar");
+        let mut said = [&said[2..bar], &said[bar + 1..]].concat();
+        // Those moved against one share stand in no order in Kotlin (`side_coverage.rs`).
+        for run in said
+            .chunk_by_mut(|a, b| a.contains(" \u{2014} a candidate for ") && b.contains(" \u{2014} a candidate for "))
+        {
+            run.sort();
+        }
+        said
+    }
+
+    fn said_in(&self, mut all: Vec<neue_kit::layout::Reading>) -> Vec<String> {
+        // A card picked out is described where it is and again where it is drawn, a little larger.
+        all.dedup_by(|b, a| {
+            let near = (0..4).all(|i| (a.exact[i] - b.exact[i]).abs() < 9.0);
+            (a.property, &a.value) == (b.property, &b.value) && near
+        });
+        let said = all.into_iter().filter_map(|r| match r.property {
+            Property::EditableText => Some(format!("={}", r.value)),
+            Property::ContentDescription => self.places.get(&r.value).map(|at| format!("[{at}]")),
+            // Kotlin's names three decks that are played; there it is `a name` as well.
+            Property::Text if r.value == "The deck\u{2019}s name" => Some("a name".into()),
+            Property::Text => Some(r.value),
+        });
+        let said: Vec<String> = said.filter(|words| !words.is_empty()).collect();
+        said
+    }
+
+    /// What the step said, and whether it can be taken back.
+    pub fn said(&mut self) -> Value {
+        let app = &mut self.window.hands.app;
+        if let Some(toast) = app.builder.toast.take() {
+            return json!([toast.words, false]);
+        }
+        let Some(note) = app.notes.said().cloned() else { return Value::Null };
+        app.notes = Notes::default();
+        let said = json!([note.words(), note.acts()]);
+        if note.acts() {
+            self.notes.push(note);
+        }
+        said
+    }
+
+    /// Everything to press whose name begins with `of`, in the page's order.
+    pub fn presses(&self, of: &str) -> Vec<String> {
+        let all = self.window.hands.page.presses();
+        all.into_iter().filter(|(press, _)| press.name.starts_with(of)).map(|(press, _)| press.name.clone()).collect()
+    }
+
+    /// The words of what is called `name`, one after another, as they stand in it.
+    pub fn words_of(&self, name: &str) -> Vec<String> {
+        let at = self.window.hands.page.press_at(name).expect("a press");
+        let within = |r: &neue_kit::layout::Reading| {
+            r.exact[0] >= at[0] - 0.5
+                && r.exact[1] >= at[1] - 0.5
+                && r.exact[2] <= at[2] + 0.5
+                && r.exact[3] <= at[3] + 0.5
+        };
+        self.said_in(self.window.hands.page.readings().into_iter().filter(within).collect())
+    }
+
+    /// The Undo of the note `at`, pressed now.
+    pub fn undo(&mut self, at: usize) {
+        let note = self.notes[at].clone();
+        self.window.hands.app.notes.say(note);
+        self.window.settled();
+        self.press("shell:note");
+    }
+
+    pub fn ask(&mut self, name: &str, ask: Ask) {
+        assert!(self.window.has(name), "nothing called {name}: {:?}", self.presses(""));
+        let does = Does::Press(name.to_string());
+        self.window.hands.dispatch(Input::Asked(&does, ask));
+        self.window.settled();
+    }
+
+    pub fn press(&mut self, name: &str) {
+        self.ask(name, Ask::Press);
+    }
+
+    pub fn nth(&mut self, of: &str, at: usize) {
+        let all = self.presses(of);
+        let name = all.get(at).unwrap_or_else(|| panic!("no {of} at {at} of {all:?}")).clone();
+        self.press(&name);
+    }
+
+    /// The field called `name` written over.
+    pub fn write(&mut self, name: &str, words: &str) {
+        self.ask(name, Ask::Focus);
+        self.window.hands.dispatch(Input::Key("a", true, false, false));
+        if words.is_empty() {
+            self.window.key("delete");
+        }
+        for (at, line) in words.split('\n').enumerate() {
+            if at > 0 {
+                self.window.key("enter");
+            }
+            self.window.typed(line);
+        }
+        self.window.settled();
+    }
+
+    /// The menu a press opened: its rows, the chosen one starred, and the `at`th chosen.
+    pub fn menu(&mut self, at: usize) -> Value {
+        let menu = self.window.hands.app.menu.as_ref().expect("a menu");
+        let rows = menu.rows.iter().map(|row| {
+            let e = &row.entry;
+            format!("{}{}{}", if e.chosen { "* " } else { "" }, if e.disabled { "- " } else { "" }, e.label)
+        });
+        let rows: Vec<String> = rows.collect();
+        let here =
+            menu.rows.get(at).filter(|row| !row.entry.disabled).map(|row| format!("{MENU}{}:{}", menu.name, row.key));
+        match here {
+            Some(name) => self.press(&name),
+            None => self.window.hands.app.menu = None,
+        }
+        self.window.settled();
+        rows.into()
+    }
+}
+
+/// A list as Kotlin has it after a step, from the one before and where the two differ.
+pub fn spliced(was: &Value, change: &Value) -> Value {
+    let was = was.as_array().expect("words");
+    let (at, gone) = (place(&change[0]), place(&change[1]));
+    let new = change[2].as_array().expect("words");
+    was[..at].iter().chain(new).chain(&was[at + gone..]).cloned().collect()
+}
+
+/// Where `ours` and `theirs` differ, with what stands round it.
+pub fn apart(ours: &Value, theirs: &Value) -> String {
+    let (Some(a), Some(b)) = (ours.as_array(), theirs.as_array()) else {
+        return format!("here {ours}\n   there {theirs}");
+    };
+    let front = a.iter().zip(b).take_while(|(a, b)| a == b).count();
+    let back = a[front..].iter().rev().zip(b[front..].iter().rev()).take_while(|(a, b)| a == b).count();
+    let cut = |all: &[Value]| Value::from(all[front.saturating_sub(2)..(all.len() - back + 1).min(all.len())].to_vec());
+    format!("here {}\n   there {}", cut(a), cut(b))
+}
+
+/// What a page is, after a step and before it.
+pub trait Plays {
+    /// A step done, and what it answers.
+    fn play(&mut self, step: &Value) -> Value;
+    /// Everything the step left, by name.
+    fn left(&mut self) -> Map<String, Value>;
+    fn steps(&mut self) -> &mut Steps;
+}
+
+/// The first difference of a script; none where the page did as Kotlin's.
+pub fn difference(played: &mut impl Plays, script: &Value) -> Option<String> {
+    let mut theirs = script["steps"][0].as_object().expect("a state").clone();
+    let tell = |n: usize, step: &Value, what: &str, how: String| {
+        Some(format!("script {}, step {n}, {step}: {what}\n   {how}", script["script"]))
+    };
+    for (n, line) in script["steps"].as_array().expect("steps").iter().enumerate() {
+        let step = if n == 0 { &Value::Null } else { &line[0] };
+        if n > 0 {
+            let answer = played.play(step);
+            if answer != line[1] {
+                return tell(n, step, "answers", apart(&answer, &line[1]));
+            }
+            let said = played.steps().said();
+            if said != line[2] {
+                return tell(n, step, "says", apart(&said, &line[2]));
+            }
+            for (key, value) in line[3].as_object().expect("a change") {
+                let list = ["words", "events", "games"].contains(&key.as_str());
+                let now = if list { spliced(&theirs[key], value) } else { value.clone() };
+                theirs.insert(key.clone(), now);
+            }
+            played.steps().window.hands.lay_out();
+        }
+        let ours = played.left();
+        for (key, value) in &theirs {
+            let own = ours.get(key).unwrap_or(&Value::Null);
+            if own != value {
+                return tell(n, step, key, apart(own, value));
+            }
+        }
+        assert_eq!(ours.len(), theirs.len(), "script {}, step {n}", script["script"]);
+    }
+    None
+}

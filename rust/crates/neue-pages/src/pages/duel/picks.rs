@@ -192,8 +192,8 @@ pub(super) fn ordering(v: &View<'_>, out: &mut Layers<'_>) {
         let face = match v.card(inst).filter(|_| sees) {
             Some(card) => {
                 let slot = faces::Slot::Table(-100 - i32::try_from(i).unwrap_or(0));
-                faces::face(kit, &v.app.faces, slot, card, w - 2 * inward, h - 2 * inward, Shown::default())
-                    .outside(vec![padded])
+                let shown = Shown { corner: v.app.builder.plainly(card), ..Shown::default() };
+                faces::face(kit, &v.app.faces, slot, card, w - 2 * inward, h - 2 * inward, shown).outside(vec![padded])
             }
             None if sees => marks::token_face(kit, &v.name(inst), true, card_w),
             None => Node::space().outside(vec![

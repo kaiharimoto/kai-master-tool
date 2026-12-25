@@ -19,7 +19,6 @@ use super::{SIDE_AS, Sheet};
 use crate::builder::CARD_RATIO;
 use crate::faces::{self, Shown, Slot};
 use crate::field::Field;
-use crate::pages::board;
 use crate::parts;
 use crate::webs;
 
@@ -162,7 +161,8 @@ fn cards_in(
             let width = *width;
             let height = kotlin_round(width as f32 / CARD_RATIO);
             let known = app.builder.cards.by_id(*id);
-            let dimmed = Shown { dimmed: out, corner: board::corner(sheet.app, *id), ..Shown::default() };
+            let corner = known.and_then(|card| app.builder.plainly(card));
+            let dimmed = Shown { dimmed: out, corner, ..Shown::default() };
             let mut cell = vec![match known {
                 Some(card) => faces::face(kit, &app.faces, Slot::Side(card.id.0), card, width, height, dimmed),
                 None => Node::space().with(Modifier::Width(width)).with(Modifier::Height(height)),

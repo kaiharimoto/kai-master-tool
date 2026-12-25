@@ -15,7 +15,7 @@ use neue_core::stored::generated::{PrepDoc, TestGame};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::menus::Ask;
-use neue_pages::shell::PageId;
+use neue_pages::shell::{App, PageId};
 use neue_pages::siding_guide;
 use neue_pages::webs::Webs;
 
@@ -389,6 +389,113 @@ fn the_deck_sided_is_chosen_from_the_web_and_the_way_back_goes_to_it() {
     window.click("siding:back");
     window.settled();
     assert_eq!(window.hands.shell.page(), PageId::Format);
+}
+
+fn webs<R>(window: &mut Window, does: impl FnOnce(&mut Webs, &mut App) -> R) -> R {
+    let done = window.hands.app.with(does);
+    window.settled();
+    done
+}
+
+/// The page is against the web's deck at `at`.
+fn against(window: &Window, at: usize) {
+    let name = window.deck(&window.ids()[at]).entry.name;
+    says(window, &format!("vs {name}"));
+}
+
+/// The web's deck at `from` put first in it.
+fn first(window: &mut Window, from: usize) {
+    let id = window.ids()[from].clone();
+    webs(window, |webs, app| {
+        let web = webs.selected().expect("the web").id.clone();
+        webs.move_to(app, &web, &id, 0);
+    });
+}
+
+#[test]
+fn the_way_back_goes_to_the_web_of_the_deck_sided_whichever_was_open() {
+    let mut window = siding(1);
+    let of = |window: &Window| window.hands.app.held::<Webs>().and_then(Webs::selected).expect("a web").id.clone();
+    let its = of(&window);
+    webs(&mut window, |webs, app| webs.create(app, "Another"));
+    assert_ne!(of(&window), its);
+    window.click("siding:back");
+    window.settled();
+    assert_eq!((window.hands.shell.page(), of(&window)), (PageId::Format, its));
+}
+
+#[test]
+fn it_stays_against_whoever_it_is_on_though_another_comes_before_them() {
+    let mut window = siding(1);
+    let ids = window.ids();
+    webs(&mut window, |webs, app| webs.side(app, &ids[2], None));
+    against(&window, 0);
+    first(&mut window, 4);
+    let name = window.deck(&ids[0]).entry.name;
+    says(&window, &format!("vs {name}"));
+    // As it does once a matchup was removed, on the first of those left.
+    let mut window = siding(1);
+    window.click("siding:to:m:m-river");
+    window.click("siding:remove");
+    window.settled();
+    against(&window, 1);
+    let name = window.deck(&window.ids()[1]).entry.name;
+    first(&mut window, 4);
+    says(&window, &format!("vs {name}"));
+}
+
+#[test]
+fn a_matchup_brought_back_leaves_the_page_on_the_deck_it_went_to() {
+    let mut window = siding(1);
+    window.click("siding:to:m:m-river");
+    window.click("siding:remove");
+    window.settled();
+    let ids = window.ids();
+    webs(&mut window, |webs, app| webs.side(app, &ids[2], Some(&ids[3])));
+    against(&window, 3);
+    window.click("shell:note");
+    window.settled();
+    assert!(kept(&window).by_id(Some("m-river")).is_some());
+    against(&window, 3);
+}
+
+#[test]
+fn escape_lets_go_of_the_deck_asked_for_and_of_whom_it_was_against() {
+    let mut window = siding(2);
+    window.key("escape");
+    window.settled();
+    let asked = &window.hands.app.held::<Webs>().expect("webs").asked;
+    assert_eq!((&asked.deck, &asked.against), (&None, &None));
+}
+
+#[test]
+fn the_deck_asked_for_outlives_the_builder_s_own_read_again_and_not_another() {
+    let mut window = siding(1);
+    let ids = window.ids();
+    let load = |window: &mut Window, at: usize| {
+        let deck = window.deck(&ids[at]);
+        window.hands.app.builder.load(deck);
+        window.settled();
+        let asked = window.hands.app.held::<Webs>().and_then(|webs| webs.asked.deck.clone());
+        ids.iter().position(|id| Some(id) == asked.as_ref())
+    };
+    load(&mut window, 0);
+    webs(&mut window, |webs, app| webs.side(app, &ids[2], Some(&ids[3])));
+    assert_eq!(load(&mut window, 0), Some(2), "its own, as a sync brings it");
+    assert_eq!(load(&mut window, 1), None);
+}
+
+#[test]
+fn the_builder_s_way_to_the_web_lets_go_of_the_deck_and_not_of_whom_it_was_against() {
+    let mut window = siding(1);
+    let ids = window.ids();
+    window.hands.app.builder.load(window.deck(&ids[0]));
+    webs(&mut window, |webs, app| webs.side(app, &ids[2], Some(&ids[3])));
+    window.go(PageId::Builder);
+    window.click("action:web");
+    choose(&mut window, "web", "format");
+    let asked = &window.hands.app.held::<Webs>().expect("webs").asked;
+    assert_eq!((&asked.deck, asked.against.as_ref()), (&None, Some(&ids[3])));
 }
 
 #[test]

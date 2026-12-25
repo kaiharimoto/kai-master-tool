@@ -503,6 +503,20 @@ fn a_deck_never_saved_is_asked_about_before_another_takes_its_place() {
     assert_eq!(shelf.hands.app.builder.deck_id.as_deref(), Some("b"));
 }
 
+/// As Ai may save it while the question stands: from there on it is a deck to keep, "Discard it" or not.
+#[test]
+fn a_deck_saved_while_it_was_asked_about_is_not_let_go() {
+    let mut shelf = unsaved();
+    library::save_builder(&mut shelf.hands.app).expect("saved");
+    let kept = shelf.hands.app.builder.deck_id.clone().expect("an id");
+    let more = ids(&shelf.hands, &[7])[0];
+    shelf.hands.app.builder.deck.main.push(more);
+    shelf.hands.app.builder.dirty = true;
+    shelf.click("unsaved:discard");
+    assert_eq!(shelf.hands.app.builder.deck_id.as_deref(), Some("b"));
+    assert_eq!(shelf.deck(&kept).entry.deck.main.last(), Some(&more));
+}
+
 // ---- its actions -----------------------------------------------------------------------------------------------------
 
 #[test]

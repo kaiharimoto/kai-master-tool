@@ -170,7 +170,7 @@ impl Opponent {
             let press = Press::new(format!("{prefix}{}", card.id.0))
                 .caption(if chosen { "Remove" } else { "Add" })
                 .unless(off, Some("Three cards already: take one out first"));
-            let shown = Shown { selected: chosen, dimmed: off, ..Shown::default() };
+            let shown = Shown { selected: chosen, dimmed: off, corner: app.builder.plainly(card), ..Shown::default() };
             faces::face(kit, &app.faces, Slot::Foe(card.id.0), card, width, height, shown).pressing(press)
         });
         let gap = kit.px(4.0);
@@ -229,7 +229,8 @@ impl Dialog for Opponent {
             .map(|(id, card)| {
                 let press = Press::new(format!("{TAKE}{}", id.0)).caption("Remove");
                 let slot = Slot::Foe(card.id.0);
-                faces::face(kit, &app.faces, slot, card, width, height, Shown::default()).pressing(press)
+                let shown = Shown { corner: app.builder.plainly(card), ..Shown::default() };
+                faces::face(kit, &app.faces, slot, card, width, height, shown).pressing(press)
             })
             .collect();
         if !self.covers.is_empty() {

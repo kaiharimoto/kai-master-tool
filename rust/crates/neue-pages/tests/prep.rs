@@ -222,11 +222,12 @@ fn every_field_of_the_event_is_kept_as_it_is_typed_and_written_a_moment_later() 
     assert_eq!((event(&window).other_share, event(&window).other_win), (0, 50), "even, said or not");
     assert_eq!((field(&window, "prep:in:rest"), field(&window, "prep:in:rest-win")), (String::new(), "50".into()));
     never(&window, "of the room is decks");
-    write(&mut window, "prep:in:due", " 2027-01-01 ");
+    write(&mut window, "prep:in:due", " 2027-01-01 at noon");
     write(&mut window, "prep:in:check-in", " noon ");
     assert_eq!(
         (event(&window).deadline.as_deref(), event(&window).check_in.as_deref()),
-        (Some("2027-01-01"), Some(" noon "))
+        (Some("2027-01-01 at noon"), Some(" noon ")),
+        "a space stays for the word after it (B775)"
     );
     write(&mut window, "prep:in:due", " ");
     write(&mut window, "prep:in:check-in", " ");

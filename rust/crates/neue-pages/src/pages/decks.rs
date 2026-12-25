@@ -650,7 +650,8 @@ impl Sheet<'_> {
         let (wide, high) = (self.kit.px(COVER.0), self.kit.px(COVER.1));
         let most = if self.phone { 1 } else { deck_covers::MAX };
         let face = |card: &&Card| {
-            faces::face(self.kit, &self.app.faces, Slot::Cover(card.id.0), card, wide, high, Shown::default())
+            let shown = Shown { corner: self.app.builder.plainly(card), ..Shown::default() };
+            faces::face(self.kit, &self.app.faces, Slot::Cover(card.id.0), card, wide, high, shown)
         };
         let faces: Vec<Node> = self.faces(stored).iter().take(most).map(face).collect();
         let row = Node::row(self.px(tokens().grid.unit * 2), Bias::START, faces);

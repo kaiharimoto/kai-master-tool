@@ -8,6 +8,8 @@ use neue_core::ai::report::book::book_notes;
 use neue_core::ai::report::book::book_suggestions::{self, BookSuggestions, writer};
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
 use neue_core::kotlinx;
+use neue_core::model::card::{BanStatus, Card};
+use neue_core::search::card_index::CardIndex;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::faces::Faces;
@@ -378,6 +380,19 @@ fn a_line_s_board_goes_a_step_at_a_time_and_its_cards_slide_and_rest() {
     assert!(wakes(&reading).is_some(), "the cards are on their way");
     reading.hands.wait(600);
     assert_eq!(wakes(&reading), None, "they have come");
+}
+
+#[test]
+fn a_forbidden_card_of_a_board_says_so_in_its_corner() {
+    let noughts = |status: BanStatus| {
+        let mut reading = Reading::desk();
+        let state = &mut reading.hands.app.builder;
+        let cards = state.cards.cards().iter().map(|card| Card { tcg_ban_status: status, ..card.clone() });
+        state.renew_pool(CardIndex::build(cards.collect()));
+        reading.go("lines/first");
+        reading.said().iter().filter(|said| *said == "0").count()
+    };
+    assert!(noughts(BanStatus::Forbidden) > noughts(BanStatus::Unlimited));
 }
 
 #[test]
