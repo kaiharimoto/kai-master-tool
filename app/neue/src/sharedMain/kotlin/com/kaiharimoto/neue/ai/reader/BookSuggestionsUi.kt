@@ -19,11 +19,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -96,13 +98,30 @@ internal class SuggestionsState(
     private val refused: () -> Unit = {},
     /** Told when the file could not be read just now: the change is not made. */
     private val busy: () -> Unit = {},
+    /** The words half written for suggestions, which are the app's: the reader and its rows come and go. */
+    internal val drafts: SuggestionDrafts = SuggestionDrafts(),
 ) {
     var doc by mutableStateOf(initial)
         private set
 
     /** The pass the person works in: the latest, until they open another or start a new one. */
-    var pass by mutableStateOf(initial.latest?.id.orEmpty())
-        private set
+    private val opened = mutableStateOf(
+        // Words half written go on in the pass they were begun in.
+        drafts.pass.takeIf { drafts.written.isNotEmpty() && initial.pass(it) != null } ?: initial.latest?.id.orEmpty(),
+    )
+    var pass: String
+        get() = opened.value
+        private set(id) {
+            opened.value = id
+            drafts.pass = id
+        }
+
+    init {
+        drafts.pass = pass
+    }
+
+    /** Whether the name of the pass is being written, which is done in the strip. */
+    val namesPass: Boolean get() = drafts.asked("pass|$pass").on
 
     /** When the person last pressed Save, said in words beside it. */
     var saved by mutableLongStateOf(0L)
@@ -228,6 +247,50 @@ internal class SuggestionsState(
     fun withdraw(id: String, why: String) = keep(Editor.withdraw(doc, id, why, now()))
 }
 
+/** Words begun for a suggestion and neither kept nor cancelled: what they began as, and the run of [words] they are about. */
+internal data class SuggestionDraft(val text: String, val base: String, val words: String = "", val from: Int = 0, val to: Int = 0)
+
+/** The words half written for one guide's suggestions, by what they are for: they outlive the rows and the reader (B895's way). */
+internal class SuggestionDrafts {
+    val written = mutableStateMapOf<String, SuggestionDraft>()
+    private val fields = mutableMapOf<String, Asked>()
+    var pass = ""
+
+    fun asked(key: String): Asked = fields.getOrPut(key) { Asked(key) }
+
+    /** One field: whether it is open, and what is written in it. Opened and with nothing written, it goes with its row. */
+    inner class Asked(private val key: String) {
+        private var opened by mutableStateOf(false)
+        val draft: SuggestionDraft? get() = written[key]
+        var on: Boolean
+            get() = opened || key in written
+            set(open) {
+                opened = open
+                if (!open) written.remove(key)
+            }
+
+        fun write(to: SuggestionDraft) {
+            opened = true
+            if (to.text == to.base && to.from == to.to) written.remove(key) else written[key] = to
+        }
+
+        /** Its row has gone. */
+        fun left() {
+            opened = false
+        }
+    }
+}
+
+/** The field for [key], let go of with its row unless something is written in it. */
+@Composable
+private fun SuggestionsState.asked(key: String): SuggestionDrafts.Asked {
+    val asked = remember(drafts, key) { drafts.asked(key) }
+    DisposableEffect(asked) { onDispose { asked.left() } }
+    return asked
+}
+
+private fun Target.key(what: String) = "$what|$chapter|$section|$block"
+
 /** The deck's suggestions, read again whenever the writer's answers change the file (the book's version moves with them). */
 @Composable
 internal fun rememberSuggestions(h: NeueHolders, deckId: String, book: GuideBook?): SuggestionsState {
@@ -247,6 +310,7 @@ internal fun rememberSuggestions(h: NeueHolders, deckId: String, book: GuideBook
             locked = { block -> BookLocks.with(deckId, block) },
             refused = { h.neue.note = Note("This guide's suggestions cannot be read by this version of Neue, so nothing is written over them. Update Neue on this device.") },
             busy = { h.neue.note = Note("This guide's suggestions could not be read just now, so nothing is written over them. Try again.") },
+            drafts = h.neue.suggestionDrafts.getOrPut(deckId) { SuggestionDrafts() },
         )
     }
     LaunchedEffect(state, version) { state.refresh() }
@@ -278,28 +342,29 @@ private fun Title(text: String, struck: Boolean, modifier: Modifier = Modifier) 
 internal fun SuggestionsStrip(s: SuggestionsState, writer: String, close: () -> Unit) {
     val doc = s.doc
     val pass = doc.pass(s.pass)
-    var renaming by remember(s.pass) { mutableStateOf(false) }
-    var name by remember(s.pass, pass?.name) { mutableStateOf(pass?.name.orEmpty()) }
+    val renaming = s.asked("pass|${s.pass}")
+    val was = pass?.name.orEmpty()
+    val name = renaming.draft?.text ?: was
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Label("Editor Suggestions")
-            if (pass != null && !renaming) {
+            if (pass != null && !renaming.on) {
                 Label(pass.name + if (pass.done) " · done" else "")
                 Label("${doc.open(pass.id).size} of ${doc.inPass(pass.id).size} open", quiet = true)
             }
             if (pass != null) Word("Save") { s.saveNow() }
             Word("Close") { close() }
         }
-        if (renaming) {
+        if (renaming.on) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Field(name, { name = it.take(BookSuggestions.TITLE_MAX) }, Modifier.weight(1f), placeholder = "The pass's name", onSubmit = { s.rename(name); renaming = false })
-                Word("Keep") { s.rename(name); renaming = false }
-                Word("Cancel") { renaming = false }
+                Field(name, { renaming.write(SuggestionDraft(it.take(BookSuggestions.TITLE_MAX), was)) }, Modifier.weight(1f), placeholder = "The pass's name", onSubmit = { s.rename(name); renaming.on = false })
+                Word("Keep") { s.rename(name); renaming.on = false }
+                Word("Cancel") { renaming.on = false }
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (pass != null) {
-                Word("Rename") { renaming = true }
+                Word("Rename") { renaming.on = true }
                 Word(if (pass.done) "Not done" else "Mark done") { s.markDone(!pass.done) }
             }
             Word("New pass") { s.newPass() }
@@ -428,46 +493,48 @@ private fun OutlinePart(s: SuggestionsState, target: Target, number: String, tit
     val source = remember { MutableInteractionSource() }
     val hot by source.collectIsHotAsState()
     val touch = LocalTouchFirst.current
-    var renaming by remember(target) { mutableStateOf(false) }
-    var asking by remember(target) { mutableStateOf<String?>(null) }
+    val renaming = s.asked(target.key("rename"))
+    val comment = s.asked(target.key(BookSuggestions.COMMENT))
+    val strike = s.asked(target.key(BookSuggestions.DELETE))
+    val asking = comment.on || strike.on
     val retitle = s.doc.items.lastOrNull { it.kind == BookSuggestions.RETITLE && it.target == target && it.state == BookSuggestions.OPEN }
     val struck = s.doc.items.any { it.kind == BookSuggestions.DELETE && it.target == target && it.state == BookSuggestions.OPEN }
-    var draft by remember(target, retitle?.title) { mutableStateOf(retitle?.title ?: title) }
+    val was = retitle?.title ?: title
+    val draft = renaming.draft?.text ?: was
     Column(
         Modifier.fillMaxWidth().hoverable(source).focusable(interactionSource = source)
             .onPreviewKeyEvent { e ->
-                if (e.type != KeyEventType.KeyDown || renaming || asking != null) false
+                if (e.type != KeyEventType.KeyDown || renaming.on || asking) false
                 else when (e.key) {
-                    Key.Enter -> { renaming = true; true }
-                    Key.Delete, Key.Backspace -> { asking = BookSuggestions.DELETE; true }
-                    Key.C -> { asking = BookSuggestions.COMMENT; true }
+                    Key.Enter -> { renaming.on = true; true }
+                    Key.Delete, Key.Backspace -> { strike.on = true; true }
+                    Key.C -> { comment.on = true; true }
                     else -> false
                 }
             },
     ) {
         Row(Modifier.heightIn(min = 32.dp).padding(vertical = 4.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Label(number + if (moved) " ·" else "", handle.padding(top = 4.dp, bottom = 8.dp))
-            if (renaming) {
-                Field(draft, { draft = it.take(BookSuggestions.TITLE_MAX) }, Modifier.weight(1f), placeholder = title, onSubmit = { s.retitle(target, title, draft); renaming = false })
+            if (renaming.on) {
+                Field(draft, { renaming.write(SuggestionDraft(it.take(BookSuggestions.TITLE_MAX), was)) }, Modifier.weight(1f), placeholder = title, onSubmit = { s.retitle(target, title, draft); renaming.on = false })
             } else {
                 Title(title, struck = retitle != null || struck, Modifier.weight(1f, fill = false))
                 if (retitle != null) Words("→ ${retitle.title}")
             }
         }
-        if (renaming) {
+        if (renaming.on) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Word("Keep") { s.retitle(target, title, draft); renaming = false }
-                Word("Cancel") { draft = retitle?.title ?: title; renaming = false }
+                Word("Keep") { s.retitle(target, title, draft); renaming.on = false }
+                Word("Cancel") { renaming.on = false }
             }
         } else {
-            asking?.let { kind ->
-                Ask(if (kind == BookSuggestions.DELETE) "Why strike it out" else "Your comment", onKeep = { text -> s.add(kind, target, text); asking = null }, onCancel = { asking = null })
-            }
+            if (comment.on) Ask(comment, "Your comment") { s.add(BookSuggestions.COMMENT, target, it) }
+            else if (strike.on) Ask(strike, "Why strike it out") { s.add(BookSuggestions.DELETE, target, it) }
             Box(Modifier.height(24.dp)) {
-                if ((hot || touch) && asking == null) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Word("Rename") { renaming = true }
-                    Word("Comment") { asking = BookSuggestions.COMMENT }
-                    if (!struck) Word("Strike out") { asking = BookSuggestions.DELETE }
+                if ((hot || touch) && !asking) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Word("Rename") { renaming.on = true }
+                    Word("Comment") { comment.on = true }
+                    if (!struck) Word("Strike out") { strike.on = true }
                 }
             }
         }
@@ -477,23 +544,28 @@ private fun OutlinePart(s: SuggestionsState, target: Target, number: String, tit
     }
 }
 
-/** A field for the person's words, with Keep and Cancel. */
+/** A field for the person's words, with Keep and Cancel, either of which ends it. */
 @Composable
-private fun Ask(placeholder: String, initial: String = "", empty: Boolean = false, onKeep: (String) -> Unit, onCancel: () -> Unit) {
-    var text by remember { mutableStateOf(initial) }
-    var base by remember { mutableStateOf(initial) }
+private fun Ask(asked: SuggestionDrafts.Asked, placeholder: String, initial: String = "", empty: Boolean = false, onKeep: (String) -> Unit) {
+    var began by remember(asked) { mutableStateOf(initial) }
+    val base = asked.draft?.base ?: began
+    val text = asked.draft?.text ?: base
+    val write = { words: String, from: String ->
+        began = from
+        asked.write(SuggestionDraft(words, from))
+    }
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Field(text, { text = it.take(BookSuggestions.TEXT_MAX) }, Modifier.fillMaxWidth(), placeholder = placeholder, imeAction = ImeAction.Default)
+        Field(text, { write(it.take(BookSuggestions.TEXT_MAX), base) }, Modifier.fillMaxWidth(), placeholder = placeholder, imeAction = ImeAction.Default)
         if (base != initial) {
             Label("Saved elsewhere")
             Words(initial)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             if (base != initial) {
-                Word("Use saved") { text = initial; base = initial }
-                Word("Keep draft") { base = initial }
-            } else Word("Keep", enabled = empty || text.isNotBlank()) { onKeep(text) }
-            Word("Cancel") { onCancel() }
+                Word("Use saved") { write(initial, initial) }
+                Word("Keep draft") { write(text, initial) }
+            } else Word("Keep", enabled = empty || text.isNotBlank()) { onKeep(text); asked.on = false }
+            Word("Cancel") { asked.on = false }
         }
     }
 }
@@ -507,45 +579,53 @@ internal fun BlockSuggestions(s: SuggestionsState, target: Target, block: Block,
     val source = remember { MutableInteractionSource() }
     val hot by source.collectIsHotAsState()
     val touch = LocalTouchFirst.current
-    var asking by remember(target) { mutableStateOf<String?>(null) }
+    val change = s.asked(target.key(BookSuggestions.CHANGE))
+    val comment = s.asked(target.key(BookSuggestions.COMMENT))
+    val strike = s.asked(target.key(BookSuggestions.DELETE))
     val mine = s.on(target.id)
     Column(Modifier.fillMaxWidth().hoverable(source).padding(start = indent.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         mine.forEach { Entry(it, s) }
-        when (val kind = asking) {
-            BookSuggestions.CHANGE -> Change(wordsOf(block), onKeep = { quote, text -> s.add(BookSuggestions.CHANGE, target, text, quote); asking = null }, onCancel = { asking = null })
-            null -> Box(Modifier.height(24.dp)) {
+        when {
+            change.on -> Change(change, wordsOf(block)) { quote, text -> s.add(BookSuggestions.CHANGE, target, text, quote) }
+            comment.on -> Ask(comment, "Your comment") { s.add(BookSuggestions.COMMENT, target, it) }
+            strike.on -> Ask(strike, "Why strike it out", empty = true) { s.add(BookSuggestions.DELETE, target, it) }
+            else -> Box(Modifier.height(24.dp)) {
                 if (hot || touch || mine.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Word("Suggest a change") { asking = BookSuggestions.CHANGE }
-                    Word("Comment") { asking = BookSuggestions.COMMENT }
-                    Word("Strike out") { asking = BookSuggestions.DELETE }
+                    Word("Suggest a change") { change.on = true }
+                    Word("Comment") { comment.on = true }
+                    Word("Strike out") { strike.on = true }
                 }
             }
-            else -> Ask(if (kind == BookSuggestions.DELETE) "Why strike it out" else "Your comment", empty = kind == BookSuggestions.DELETE, onKeep = { text -> s.add(kind, target, text); asking = null }, onCancel = { asking = null })
         }
     }
 }
 
 /** Suggest a change: the block's words to choose a run of (the quote, kept with the block's id), and what should change. */
 @Composable
-private fun Change(words: String, onKeep: (String, String) -> Unit, onCancel: () -> Unit) {
+private fun Change(asked: SuggestionDrafts.Asked, words: String, onKeep: (String, String) -> Unit) {
     val c = Nu.colors
-    var picked by remember(words) { mutableStateOf(TextFieldValue(words, TextRange.Zero)) }
-    var text by remember { mutableStateOf("") }
+    var picked by remember(asked, words) {
+        // The run chosen before, while the block still says what it did.
+        val run = asked.draft?.takeIf { it.words == words }?.let { TextRange(it.from, it.to) }
+        mutableStateOf(TextFieldValue(words, run ?: TextRange.Zero))
+    }
+    val text = asked.draft?.text.orEmpty()
+    fun write(said: String, run: TextRange) = asked.write(SuggestionDraft(said, "", words, run.min, run.max))
     val quote = picked.selection.let { r -> if (r.collapsed) "" else words.substring(r.min.coerceAtMost(words.length), r.max.coerceAtMost(words.length)) }
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (words.isNotBlank()) {
             Label("Choose the words it is about (or none, for the whole block)", quiet = true)
             BasicTextField(
-                picked, { v -> picked = v.copy(text = words) }, Modifier.fillMaxWidth(), readOnly = true,
+                picked, { v -> picked = v.copy(text = words); write(text, v.selection) }, Modifier.fillMaxWidth(), readOnly = true,
                 textStyle = NuType.text(LocalNuFonts.current).copy(color = c.ink),
                 cursorBrush = SolidColor(c.ink),
             )
             if (quote.isNotBlank()) Label("“${quote.take(140)}${if (quote.length > 140) "…" else ""}”")
         }
-        Field(text, { text = it.take(BookSuggestions.TEXT_MAX) }, Modifier.fillMaxWidth(), placeholder = "What should change", imeAction = ImeAction.Default)
+        Field(text, { write(it.take(BookSuggestions.TEXT_MAX), picked.selection) }, Modifier.fillMaxWidth(), placeholder = "What should change", imeAction = ImeAction.Default)
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Word("Keep", enabled = text.isNotBlank()) { onKeep(quote, text) }
-            Word("Cancel") { onCancel() }
+            Word("Keep", enabled = text.isNotBlank()) { onKeep(quote, text); asked.on = false }
+            Word("Cancel") { asked.on = false }
         }
     }
 }
@@ -558,9 +638,9 @@ private fun Change(words: String, onKeep: (String, String) -> Unit, onCancel: ()
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Entry(sg: BookSuggestions.Suggestion, s: SuggestionsState, where: Boolean = false, detail: String = "") {
-    var replying by remember(sg.id) { mutableStateOf(false) }
-    var reopening by remember(sg.id) { mutableStateOf(false) }
-    var editing by remember(sg.id) { mutableStateOf(false) }
+    val replying = s.asked("reply|${sg.id}")
+    val reopening = s.asked("reopen|${sg.id}")
+    val editing = s.asked("edit|${sg.id}")
     val seen = remember(sg.id) { BringIntoViewRequester() }
     LaunchedEffect(s.reveal, sg.id) {
         if (s.reveal == sg.id) {
@@ -592,18 +672,18 @@ private fun Entry(sg: BookSuggestions.Suggestion, s: SuggestionsState, where: Bo
         Label("$kind$passName · $state$talk", quiet = true)
         if (detail.isNotBlank()) Words(detail)
         if (sg.was.isNotBlank() && sg.kind == BookSuggestions.CHANGE) Words("“${sg.was}”")
-        if (editing) {
-            Ask("Your words", sg.text, onKeep = { t -> s.edit(sg.id, t); editing = false }, onCancel = { editing = false })
+        if (editing.on) {
+            Ask(editing, "Your words", sg.text) { s.edit(sg.id, it) }
         } else if (sg.text.isNotBlank()) Words(sg.text)
         sg.thread.forEach { e -> ThreadLine(e) }
         when {
-            replying -> Ask("Your reply", onKeep = { t -> s.comment(sg.id, t); replying = false }, onCancel = { replying = false })
-            reopening -> Ask("What still needs doing (or nothing)", empty = true, onKeep = { t -> s.reopen(sg.id, t); reopening = false }, onCancel = { reopening = false })
+            replying.on -> Ask(replying, "Your reply") { s.comment(sg.id, it) }
+            reopening.on -> Ask(reopening, "What still needs doing (or nothing)", empty = true) { s.reopen(sg.id, it) }
             else -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Word("Reply") { replying = true }
-                if (sg.state != BookSuggestions.OPEN || sg.declined) Word("Reopen") { reopening = true }
+                Word("Reply") { replying.on = true }
+                if (sg.state != BookSuggestions.OPEN || sg.declined) Word("Reopen") { reopening.on = true }
                 if (sg.state == BookSuggestions.OPEN) {
-                    if (sg.kind != BookSuggestions.MOVE && sg.kind != BookSuggestions.RETITLE && !sg.declined) Word("Edit") { editing = true }
+                    if (sg.kind != BookSuggestions.MOVE && sg.kind != BookSuggestions.RETITLE && !sg.declined) Word("Edit") { editing.on = true }
                     if (sg.thread.none { it.writer }) Word("Take back") { s.remove(sg.id) } else Word("Withdraw") { s.withdraw(sg.id, "") }
                 }
             }

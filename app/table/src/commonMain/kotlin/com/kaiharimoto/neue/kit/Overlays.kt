@@ -293,6 +293,10 @@ fun NuDialog(
         // The dialog stands on paper (kai, 2026-12-08): an opaque field of the paper colour a margin wider than its words,
         // no edge, no shadow, no radius, so a busy page behind (the duel's zones, a full deck) never runs through them.
         val field = margin
+        // Where a soft keyboard leaves too little of the window, the title and the actions go with what they stand round:
+        // between them its words had no room at all on a phone lying down.
+        val low = scrolls && maxHeight < 260.dp
+        val rows = rememberScrollState()
         Column(
             modifier
                 .width(fitted + field * 2)
@@ -300,11 +304,12 @@ fun NuDialog(
                 // A press on the dialog's own words is the dialog's, never the veil's.
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .hold()
-                .padding(field),
+                .padding(field)
+                .then(if (low) Modifier.verticalScroll(rows) else Modifier),
         ) {
             Title(title, maxLines = 2)
             Column(
-                Modifier.weight(1f, fill = false).let { if (scrolls) it.verticalScroll(rememberScrollState()) else it },
+                if (low) Modifier else Modifier.weight(1f, fill = false).let { if (scrolls) it.verticalScroll(rows) else it },
             ) {
                 if (description != null) Words(description, Modifier.padding(top = NuGrid.unit * 2), maxLines = 6)
                 Column(Modifier.padding(top = NuGrid.line), content = content)
