@@ -33,6 +33,7 @@ use neue_kit::fonts::Fonts;
 use neue_net::live::Stop;
 use neue_operator::desk::CrewRuns;
 use neue_pages::ai::crews::{self, Engine};
+use neue_pages::ai::exams::Exams;
 use neue_pages::ai::setup::{Ran, Ways, secret_name};
 use neue_pages::ai::{AiState, hands};
 use neue_pages::builder::Form;
@@ -272,7 +273,7 @@ fn a_package_taken_back_leaves_its_numbers_stale() {
     });
 }
 
-fn form(brief: &str) -> Fields {
+pub fn form(brief: &str) -> Fields {
     Fields {
         brief: brief.into(),
         preset: FREE_HAND.into(),
@@ -463,6 +464,49 @@ fn a_campaign_lives_as_the_person_says() {
     room.until("nothing of it is at work", |_| (swarm.at_work() == 0).then_some(()));
 }
 
+/// A campaign's unit writes and searches through the app's own tools: into its draft, which it then reads back, and never into the
+/// playbook. It names no deck, and the one it studies is meant: none is open here.
+#[test]
+fn a_campaigns_unit_drafts_through_the_tools() {
+    const LINE: &str = r#"{"op":"add","entries":[{"kind":"principle","title":"Keep the lantern lit",
+        "body":"Hold the lantern back until the other player has nothing left to answer it with.","sources":[{"ref":"get_deck"}]}]}"#;
+    let (mut room, asked) = Room::new(|body| {
+        if !body.contains("Study one deck's lines") {
+            return Says::Words("Nothing more.");
+        }
+        match body.matches("\"role\":\"tool\"").count() {
+            0 => Says::Calls("playbook_write", LINE),
+            1 => Says::Calls("playbook_search", r#"{"query":"lantern"}"#),
+            2 => Says::Calls("playbook_write", r#"{"op":"remove","id":"principle-1"}"#),
+            3 => Says::Calls("playbook_search", r#"{"deck_id":"deck-2"}"#),
+            _ => Says::Words("Written."),
+        }
+    });
+    room.host.app.update_settings(|s| s.ai.heavy_swarm = true);
+    room.host.dispatch(Input::Tick);
+    let swarm = crews::swarm(&room.host.app).expect("it runs here");
+    swarm.study_line("deck-1");
+    room.until("the unit reported", |_| {
+        asked.lock().expect("held").iter().any(|b| b.matches("\"role\":\"tool\"").count() == 4).then_some(())
+    });
+    let said = asked.lock().expect("held").iter().max_by_key(|body| body.len()).cloned().expect("asked");
+    for words in [
+        "A draft for the advisor's Keep",
+        "Matches 1\u{2013}1 of 1",
+        "merging and removing are left to the person and Sleep",
+        "alone.",
+    ] {
+        assert!(said.contains(words), "{words}: {said}");
+    }
+    assert!(!said.contains("is not running here"), "{said}");
+    let drafts = "ai/swarm/desk-deck-1/drafts";
+    room.until("its draft is kept", |room| {
+        let kept = room.root.list(drafts).unwrap_or_default();
+        let text = kept.first().and_then(|name| room.root.read(&format!("{drafts}/{name}")).ok())?;
+        String::from_utf8(text).ok()?.contains("Keep the lantern lit").then_some(())
+    });
+}
+
 /// The key is where keys are, and nowhere else: not in a request's words, an agent's log, a review, a trace or the settings.
 #[test]
 fn a_key_is_in_nothing_a_crew_leaves() {
@@ -580,6 +624,7 @@ fn an_agents_question_is_no_until_the_person_says_yes() {
             mode: "chat".into(),
             connection: None,
             turns: Vec::new(),
+            unit: None,
         };
         let mut asked = policy.ask(&agent, "delete_deck", "Delete \u{201c}Tide\u{201d}?", "For good.");
         if asks == run_profile::WAIT {
@@ -785,4 +830,38 @@ fn nobody_waits_for_a_window_that_has_closed() {
     assert_eq!(told.recv_timeout(Duration::from_secs(5)), Ok(None), "asked before it closed");
     asks();
     assert_eq!(told.recv_timeout(Duration::from_secs(5)), Ok(None), "and after");
+}
+
+/// What a page asks a model by is all handed over with the panel's run, on a desk and on a phone alike: Shootout, a writing pass
+/// and the tools ask by one way, Test scores and Sleep by their own.
+#[test]
+fn a_window_that_answers_hands_over_every_way_to_a_model() {
+    for phone in [None, Some((|_, _| ()) as crate::HoldsAwake)] {
+        let on = if phone.is_some() { "a phone" } else { "a desk" };
+        let (room, _) = Room::on(phone, |_| Says::Words("So."));
+        let app = &room.host.app;
+        assert!(app.models.is_some(), "{on}");
+        assert!(app.held::<Exams>().is_some_and(Exams::asks), "{on}");
+        assert!(crews::sleeps(app).is_some(), "{on}");
+        assert!(app.held::<AiState>().is_some_and(AiState::answers), "{on}");
+    }
+}
+
+/// Both windows have it answer as they open their data folder: what says that nothing here reaches a model is said only where
+/// that folder could not be used.
+#[test]
+fn both_windows_have_ai_answer_wherever_there_is_a_folder() {
+    let desk = include_str!("../../neue-app/src/main.rs");
+    let begun = desk.split("let runs = app.folder.clone().zip(secrets).map(|(root, secrets)| {").nth(1);
+    let begun = begun.and_then(|rest| rest.split("\n    });").next()).expect("the desk's");
+    assert!(begun.contains("neue_runs::talk::answers(app, root.clone(), secrets.clone(), &here)"), "{begun}");
+    let sits = "if let Some((root, secrets)) = app.folder.clone().zip(secrets) {\n        neue_runs::seats::sit(";
+    assert!(desk.contains(sits));
+    assert!(desk.contains("let secrets = host.app.folder.clone().map("), "a folder has its keys");
+    let phone = include_str!("../../neue-android/src/shell.rs");
+    let begun = phone.split("\n    if let Some(root) = root {").nth(1).and_then(|rest| rest.split("\n    }\n").next());
+    let begun = begun.expect("the phone's");
+    for hands in ["neue_runs::talk::answers(&mut host.app,", "neue_runs::seats::sit(&mut host.app,"] {
+        assert!(begun.contains(hands), "{hands}");
+    }
 }

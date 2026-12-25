@@ -6,10 +6,14 @@ mod common;
 use common::window::Window;
 use neue_core::hand::hand_goal::{Ask as Asks, HandGoal};
 use neue_core::model::deck::DeckSection;
+use neue_core::update::release_track::{Release, Update};
+use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::{Form, Selection};
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
+use neue_pages::fingers::FingerPhase;
 use neue_pages::menus::Ask;
-use neue_pages::{questions, viewer};
+use neue_pages::shell::PageId;
+use neue_pages::{questions, showcase, updates, viewer};
 
 type Over = (Form, (i32, i32), f32);
 const DESK: Over = (Form::Desk, (1920, 1080), 1.0);
@@ -382,4 +386,108 @@ fn a_question_open_is_counted_again_when_the_deck_is_edited_under_it() {
     w.hands.lay_out();
     assert_ne!(odds(&w), before);
     assert!(odds(&w).starts_with('0'), "{}", odds(&w));
+}
+
+/// A card's words are picked out by dragging, beside the deck and opened large; what was picked out on the page waits while
+/// something is over it, and another card's words were never picked out.
+#[test]
+fn a_cards_words_are_picked_out_by_dragging() {
+    let mut w = over(DESK);
+    let ids = w.hands.app.builder.deck.main.clone();
+    let words = |w: &Window, at: usize| w.hands.app.builder.cards.by_id(ids[at]).expect("one").description.clone();
+    let (first, last) = (words(&w, 0), words(&w, ids.len() - 1));
+    assert!(first != last && !first.is_empty() && !last.is_empty());
+    let read = |w: &mut Window, at: usize| {
+        w.hands.dispatch(Input::Left);
+        w.hands.app.builder.selection = Some(Selection::InDeck(ids[at], DeckSection::Main, at));
+        w.settled();
+    };
+    read(&mut w, 0);
+    assert_eq!(w.drags(&first).as_deref(), Some(&*first));
+    // A dialog over it has the keys: its own words are what is copied there.
+    updates::offer(&mut w.hands.app, newer("One line."));
+    w.settled();
+    assert_eq!(w.copies(), None, "what is under it is not copied");
+    assert_eq!(w.drags("One line.").as_deref(), Some("One line."));
+    w.click("update:later");
+    // Opened large, its words are its own there too.
+    for at in [DESK, PHONE] {
+        let mut w = opened(at, DeckSection::Main);
+        assert_eq!(w.drags(&first).as_deref(), Some(&*first));
+        w.key("escape");
+        w.settled();
+        assert_eq!(w.copies(), None, "closed, they are gone with it");
+    }
+    // Something written in over them leaves them as they are, and they go with their page.
+    let mut w = over(DESK);
+    read(&mut w, 0);
+    w.drags(&first);
+    w.hands.dispatch(Input::Key("k", true, false, false));
+    w.typed("lantern");
+    assert!(w.hands.app.palette.is_some());
+    assert_eq!(w.copies(), None, "nothing is chosen in the palette");
+    w.hands.dispatch(Input::Key("k", true, false, false));
+    w.settled();
+    assert!(w.hands.app.palette.is_none());
+    assert_eq!(w.copies().as_deref(), Some(&*first));
+    w.go(PageId::Decks);
+    assert_eq!(w.copies(), None, "out of sight, they are not copied");
+    let mut w = over(DESK);
+    read(&mut w, 0);
+    w.drags(&first);
+    let plain = w.hands.app.builder.selection;
+    read(&mut w, ids.len() - 1);
+    assert!(w.hands.app.builder.selection != plain && w.says(&last));
+    assert_eq!(w.drags(&last).as_deref(), Some(&*last));
+}
+
+/// A finger held still on them opens what a right-click does.
+#[test]
+fn a_finger_held_still_on_a_cards_words_offers_to_copy_them() {
+    let mut w = opened(PHONE, DeckSection::Main);
+    let id = w.hands.app.desk.viewing.expect("one");
+    let words = w.hands.app.builder.cards.by_id(id).expect("one").description.clone();
+    let at = w.hands.page.readings().into_iter().rev().find(|r| r.value == words).expect("its words").exact;
+    w.hands.finger(0, FingerPhase::Down, (at[0] + 6.0, at[1] + 8.0));
+    w.hands.wait(1_000);
+    assert_eq!(w.menu(), ["Copy", "Select all"]);
+}
+
+fn newer(notes: &str) -> Update {
+    let release = Release {
+        version_name: "neue-rs-v9.0.0".into(),
+        tag_name: "neue-rs-v9.0.0".into(),
+        notes: notes.into(),
+        html_url: "https://example.invalid/releases/9.0.0".into(),
+        pre_release: true,
+        assets: Vec::new(),
+    };
+    Update { version_name: "9.0.0".into(), release, installer: None }
+}
+
+/// Its art alone, a card is drawn several times the window's size, for the art to cover it. Held to the window's size it stood
+/// above it, and on a desk the page was empty (B880, `ShowcaseTest.kt`).
+#[test]
+fn a_cards_art_alone_covers_the_window_whatever_its_shape() {
+    let upright = (Form::Phone { tall: true }, (1080, 2400), 2.625);
+    let lying = (Form::Phone { tall: false }, (2400, 1080), 2.625);
+    for at in [(Form::Desk, (1920, 1080), 1.0), upright, lying] {
+        let mut w = over(at);
+        let id = w.hands.app.builder.deck.main[0];
+        let card = w.hands.app.builder.cards.by_id(id).expect("in the pool").clone();
+        showcase::open(&mut w.hands.app, &card);
+        w.hands.wait(400);
+        w.settled();
+        w.click("showcase:art");
+        let (wide, high) = w.hands.size;
+        let mut surface = skia_safe::surfaces::raster_n32_premul((wide, high)).expect("a surface");
+        w.hands.page.paint(surface.canvas());
+        // It stands in the other look, on that look's paper.
+        let paper = tokens().colors(Look::Dark, false).paper;
+        let pixels = surface.peek_pixels().expect("its pixels");
+        // Under the controls in the corner, which stand on paper.
+        let points = (1..10).flat_map(|i| (2..10).map(move |j| (wide * i / 10, high * j / 10)));
+        let bare: Vec<_> = points.filter(|at| pixels.get_color(*at) == paper).collect();
+        assert_eq!(bare, Vec::new(), "nothing of the card there, of {wide} by {high}");
+    }
 }

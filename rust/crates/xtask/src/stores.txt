@@ -60,6 +60,7 @@ ai/guides/*.suggestions.json | The person's suggestions to a guide's writer | op
 ai/sessions/*.json | Conversations with Ai | opened | neue-ai/src/talks.rs :: sessions
   neue/ai/AiFiles.kt : *.json sessions/*.json
   neue/ai/AiClaudeTurns.kt : ai/sessions/*.json
+  neue/ai/crew/CrewReviews.kt : sessions/*.json
 ai/images/ | Pictures shown to Ai in a conversation | opened | neue-ai/src/talks.rs :: images/
 ai/skills/*/SKILL.md | Skills written for Ai | opened | neue-pages/src/tools/memory.rs :: fn skill_manage
   core/ai/skills/Skills.kt : /SKILL.md skills/*/SKILL.md
@@ -115,7 +116,7 @@ ai/seminars/*/*.json | A deck taught aloud, on one clock | opened | neue-pages/s
   neue/seminar/Seminars.kt : *.json
 ai/crews/*/ | A crew's log, its agents' conversations and what they wrote | opened | neue-ai/src/crews/reviews.rs :: core::path
   core/ai/crew/CrewLog.kt : log-*.jsonl
-  core/ai/crew/CrewReview.kt : */*/wrote.json
+  core/ai/crew/CrewReview.kt : */*/wrote.json */*/deleted.json
   neue/ai/crew/CrewReviews.kt : */*/outside.json
   neue/ai/crew/Crews.kt : session.json
   neue/operator/OperatorDecisions.kt : ai/crews/*/wrote.json wrote.json
@@ -131,7 +132,7 @@ ai/swarm/*/ | Heavy Swarm's campaigns: drafts, gates and the journal | opened | 
   neue/ai/swarm/SwarmScheduler.kt : /ratings.json
 ai/swarm/desk.lock | Held by the one app that runs campaigns | opened | neue-ai/src/swarm/files.rs :: desk.lock
   neue/ai/swarm/SwarmCampaigns.kt : */desk.lock
-ai/run/ | This device's own answers: schedules confirmed, routes seen, minutes a phone may use | opened | neue-ai/src/crews/start.rs :: routes::SEEN_PATH
+ai/run/ | This device's own: schedules confirmed, routes seen, minutes a phone may use, and (Rust alone) what is half written to Ai | opened | neue-ai/src/crews/start.rs :: routes::SEEN_PATH
   core/ai/crew/Schedules.kt : run/confirmed.json
   core/ai/crew/Routes.kt : run/routes-seen.json
   neue/remote/RemoteDesk.kt : run/start-minutes.json
@@ -252,7 +253,7 @@ companion/match.json | The Duel Companion's match | opened | neue-host/src/compa
 seminar-audio/*/ | The sound of a seminar, and one not finished | opened | neue-pages/src/seminars/files.rs :: seminar::AUDIO
   core/ai/seminar/Seminar.kt : */*.wav .timeline.json
   core/ai/seminar/SeminarAudio.kt : .raw.wav
-  neue/seminar/Seminars.kt : *.raw.wav *.wav .raw.wav @SeminarPaths.AUDIO @SeminarPaths.audio(deck, id @SeminarPaths.audio(s.deck, s.id @SeminarPaths.duel(r.deckId, r.id, g.header.id.ifBlank @SeminarPaths.duel(s.deck, s.id, duelId @SeminarPaths.duelsDir(s.deck, s.id @SeminarPaths.working(deckNow, seminar.id @SeminarPaths.working(s.deck, s.id @SeminarPaths.audioDir(r.deckId
+  neue/seminar/Seminars.kt : *.raw.wav *.wav .raw.wav @SeminarPaths.AUDIO @SeminarPaths.audio(deck, id @SeminarPaths.audio(s.deck, s.id @SeminarPaths.duel(r.deckId, r.id, g.header.id.ifBlank @SeminarPaths.duel(s.deck, s.id, duelId @SeminarPaths.duelsDir(s.deck, s.id @SeminarPaths.working(deckNow, seminar.id @SeminarPaths.working(s.deck, s.id @SeminarPaths.audioDir(deck
   neue/ai/AiFiles.kt : @SeminarPaths.audioDir(deckId
 lab/ | Trials of Ai's own workings | opened | neue-pages/src/lab/files.rs :: LabPaths::LOG
   core/ai/lab/LabTrial.kt : decisions.jsonl kept.jsonl log.jsonl spend.json trials/*/judge.json trials/*/picks.json trials/*/reading.json trials/*/trial.json variants/*.json
@@ -270,7 +271,7 @@ site/site.json | Where the guide is published | opened | neue-pages/src/site.rs 
 lounge/members.json, decks/ | Who has played at the Lounge, and the decks they left | opened | neue-pages/src/lounge/host.rs :: members.json
   neue/lounge/LoungeCenter.kt : @"lounge"
   neue/lounge/LoungeHost.kt : *.json members.json
-  neue/lounge/NeueLoungeAi.kt : ai-spend.json
+  neue/lounge/LoungeSpending.kt : ai-spend.json
   core/operator/OperatorFiles.kt : members.json
 recovered/*.ydkx | A deck saved in a hurry when memory ran out | none
   neue/perf/MemoryGuardRunner.kt : @"recovered"
@@ -331,6 +332,8 @@ operator/log.jsonl, inbox.jsonl, channel.json, ... | What Claude did at this des
   neue/operator/OperatorHost.kt : log.1.jsonl log.jsonl refused.jsonl
   neue/platform/RunHoursKeeper.kt : @OperatorLog.FOLDER
   neue/perf/MemoryGuardRunner.kt : operator/guard-restart.txt @MARKER
+operator/tunnel.txt | Which tunnel program the app began, so that the next start can end one left running | opened | neue-app/src/left_tunnel.rs :: operator/tunnel.txt
+  neue/lounge/LoungeDoor.jvm.kt : @"operator/tunnel.txt" operator/tunnel.txt
 operator/alive.json, update.log, quit | What the old app's update script waits for ([R8](../rust/R8.md)) | none
   neue/operator/OperatorCenter.kt : alive.json
   neue/operator/OperatorHost.kt : alive.json

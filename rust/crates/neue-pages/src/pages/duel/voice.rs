@@ -1,6 +1,6 @@
 //! Commands spoken (`DuelVoice.kt`, and `spotHeard` of `Spotlight.kt`): M held, or the word beside the command line, and what
 //! was said is read as a line, shown before it is made, and read back. What hears and what speaks is the platform's, behind
-//! [`Speech`]: [`super::ear`] where the device has a voice, and none in a scene, which says so where one is asked for.
+//! [`Speech`]: [`super::ear`] where the device has a voice, and none in a scene, which has no microphone.
 
 use neue_core::ai::voice::hints;
 use neue_core::ai::voice::voice_model::VoiceModel;
@@ -15,10 +15,6 @@ use neue_core::kotlin;
 use super::duels::Duels;
 use crate::ai::hearing;
 use crate::shell::App;
-
-/// What is asked for where there is no voice, as the note says it.
-pub(super) const SPEAKING: &str = "Speaking a command";
-pub(super) const ALOUD: &str = "Moves said aloud";
 
 /// `Hints.prompt`'s and `DuelSpeech.hints`' room, in UTF-16 units.
 const HINTS: usize = 700;
@@ -182,14 +178,25 @@ impl Voice {
 }
 
 impl Duels {
+    /// The device's own voice, once the app has handed one over. It may come after the table was made: the shells give a table
+    /// its network first, and the table is made by that.
+    pub(super) fn finds_the_voice(&mut self, app: &App) {
+        if !crate::GUESTS_ALONE
+            && !self.voice.is_here()
+            && let Some(ear) = super::ear::of(app)
+        {
+            self.voice.given(ear);
+        }
+    }
+
     /// `press()`: the key went down, or a finger on the word: it listens until it is let go of.
     pub fn voice_press(&mut self, app: &mut App) {
         if self.voice.held {
             return;
         }
-        if !self.voice.is_here() {
-            self.later = Some(SPEAKING);
-            return;
+        // The Lounge's page is a friend's, and hears nobody.
+        if app.guest {
+            return app.missing("Speaking a command");
         }
         if let Some(speech) = &mut self.voice.speech {
             speech.looks_again();
@@ -296,6 +303,7 @@ impl Duels {
         if !settings.duel.speak || kotlin::is_blank(words) {
             return;
         }
+        self.finds_the_voice(app);
         if let Some(speech) = self.voice.speech.as_mut().filter(|s| s.speaks()) {
             speech.say(words, settings.ai.speech_rate);
         }

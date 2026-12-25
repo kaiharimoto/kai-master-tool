@@ -8,7 +8,7 @@ use neue_core::ai::chat::{AiSession, MODE_TUNE, MODE_WRITE};
 use neue_core::ai::evidence::ledger::{self, Proof, Proven, Status};
 use neue_core::kotlinx;
 use neue_core::stored::generated::AiConnection;
-use neue_pages::ai::AiState;
+use neue_pages::ai::{AiState, hands};
 use neue_pages::desk::Input;
 use neue_pages::tools::Host as Tools;
 
@@ -28,12 +28,12 @@ fn learned() -> (Room, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
     (room, asked)
 }
 
-fn put(room: &Room, path: &str, text: &str) {
+pub fn put(room: &Room, path: &str, text: &str) {
     room.root.create_dir(path.rsplit_once('/').expect("a folder").0).expect("a folder");
     room.root.write(path, text.as_bytes()).expect("kept");
 }
 
-fn open(room: &mut Room, id: &str) {
+pub fn open(room: &mut Room, id: &str) {
     room.host.app.builder.deck_id = Some(id.into());
     room.host.app.builder.name = format!("Paper {id}");
 }
@@ -194,4 +194,87 @@ fn a_stale_proof_is_marked_and_the_mark_kept() {
     let kept = ledger::read(Some(&String::from_utf8_lossy(&kept)));
     assert_eq!(kept[0].status, Status::Stale);
     assert!(told.contains(&format!("{LAMPS} [")), "{told}");
+}
+
+/// What a conversation is told and never asks for is weighed as what it reads is: a write of another conversation's that waits
+/// for the person, in Ai's own notes, in the deck's guide and in its notes, given with a message or after a summary.
+#[test]
+fn what_it_is_told_may_rest_on_a_write_that_waits() {
+    const PAGE: &str = "a made-up page";
+    let (mut room, asked) = learned();
+    open(&mut room, "lamps");
+    let mut nth = 0;
+    let mut waits = |room: &Room, resource: &str| {
+        // Each as long as no other: a record is read again where its length is another.
+        nth += 1;
+        let words = "x".repeat(nth * 20);
+        let write = format!(
+            r#"[{{"n":1,"task":"root","role":"root","tool":"memory","resource":"{resource}","words":"{words}","at":1,"path":"x.md","kind":"memory","added":["Kept."],"outside":["{PAGE}"]}}]"#
+        );
+        put(room, "ai/crews/first/wrote.json", &write);
+    };
+    let rests = |room: &Room, conversation: &str| {
+        let kept = room.root.read(&format!("ai/crews/{conversation}/outside.json"));
+        String::from_utf8(kept.unwrap_or_default()).expect("words").contains(PAGE)
+    };
+    for (resource, told_of) in
+        [("agent", true), ("skill:tides", true), ("guide:lamps", true), ("notes:lamps", true), ("guide:kites", false)]
+    {
+        waits(&room, resource);
+        room.host.app.with(|ai: &mut AiState, _| ai.show(None));
+        says(&mut room, &asked, "One");
+        let id = room.host.app.held::<AiState>().and_then(|ai| Some(ai.session()?.id.clone())).expect("begun");
+        assert_eq!(rests(&room, &id), told_of, "{resource}");
+    }
+    let run = AiSession { deck_id: Some("kites".into()), mode: MODE_TUNE.into(), ..AiSession::new("made") };
+    for (id, resource) in [("still-guide", "guide:kites"), ("still-notes", "notes:lamps")] {
+        waits(&room, resource);
+        assert!(!standing(&mut room, AiSession { id: id.into(), ..run.clone() }).is_empty());
+        assert!(rests(&room, id), "{resource}, after a summary");
+    }
+}
+
+/// Where what it was told could not be weighed nothing is asked, and the next message weighs it again.
+#[test]
+fn what_could_not_be_weighed_is_weighed_with_the_next_message() {
+    let (mut room, asked) = learned();
+    open(&mut room, "lamps");
+    let write = r#"[{"n":1,"task":"root","role":"root","tool":"memory","resource":"guide:lamps","words":"","at":1,"path":"x.md","kind":"memory","added":["Kept."],"outside":["a made-up page"]}]"#;
+    put(&room, "ai/crews/first/wrote.json", write);
+    let held =
+        AiSession { id: "held".into(), connection: Some("c".into()), system: "So.".into(), ..AiSession::new("made") };
+    room.host.app.with(|ai: &mut AiState, _| ai.show(Some(held)));
+    // Its own review is there and does not read.
+    room.root.create_dir("ai/crews/held/wrote.json").expect("a folder");
+    room.says("One");
+    room.host.dispatch(Input::Tick);
+    let running = |room: &Room| room.host.app.held::<AiState>().is_some_and(AiState::running);
+    assert!(!running(&room) && asked.lock().expect("held").is_empty(), "nothing is asked");
+    std::fs::remove_dir(room.root.file_path("ai/crews/held/wrote.json").expect("a path")).expect("out of the way");
+    // As it is sent, before the summary that this small a model needs is made: that weighs what it says again.
+    hands::say(&mut room.host.app, "Two");
+    let kept = room.root.read("ai/crews/held/outside.json").expect("written");
+    assert!(String::from_utf8(kept).expect("words").contains("a made-up page"));
+}
+
+/// What waits of a deleted conversation is found behind the panel's More, and decided there.
+#[test]
+fn what_waits_of_a_deleted_conversation_is_found_behind_more() {
+    let (mut room, _) = learned();
+    let write = r#"[{"n":1,"task":"root","role":"root","tool":"memory","resource":"guide:lamps","words":"","at":1,"path":"guides/lamps.md","kind":"memory","added":["Kept."],"outside":["a made-up page"]}]"#;
+    put(&room, "ai/crews/first/wrote.json", write);
+    put(&room, "ai/crews/first/log-1.jsonl", "{}");
+    put(&room, "ai/sessions/first.json", r#"{"id":"first","title":"An old one","turns":[]}"#);
+    room.host.app.update_settings(|s| s.ai.panel_open = true);
+    hands::open_more(&mut room.host.app);
+    for name in ["scope:2", "row:0", "delete", "really"] {
+        crate::tools_tests::press(&mut room, &format!("ai:directory:{name}"));
+    }
+    crate::tools_tests::press(&mut room, "ai:crew:keep:1@first");
+    room.until("it to be gone", |room| {
+        let there = room.root.file_path("ai/crews/first").expect("a path").exists();
+        let shown = room.host.lay_out()?.placed.press_at("ai:crew:keep:1@first").is_some();
+        (!there && !shown).then_some(())
+    });
+    assert!(room.root.read("ai/crews/first/log-1.jsonl").is_err());
 }

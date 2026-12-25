@@ -386,8 +386,8 @@ pub const MUTANTS: &[Mutant] = &[
     wrong(
         "duel-drop",
         DROP,
-        "if target == PileKind::Extra && !self.card.token && !self.card.extra_deck && !self.pendulum() {",
-        "if target == PileKind::Extra && !self.card.extra_deck && !self.pendulum() {",
+        "if target == PileKind::Extra && !self.card.token && !extra && !self.pendulum() {",
+        "if target == PileKind::Extra && !extra && !self.pendulum() {",
         "a token refused over the Extra Deck",
     ),
     wrong(
@@ -424,6 +424,62 @@ pub const MUTANTS: &[Mutant] = &[
         "to != self.seat && verbs::can_attack(self.s, self.seat, self.uid)",
         "verbs::can_attack(self.s, self.seat, self.uid)",
         "a monster attacking its own player",
+    ),
+    wrong(
+        "duel-drop",
+        DROP,
+        "self.kind == CardKind::Trap && z.kind == ZoneKind::Spell",
+        "matches!(self.kind, CardKind::Spell | CardKind::Trap) && z.kind == ZoneKind::Spell",
+        "a Spell Set by carrying it to its row",
+    ),
+    wrong(
+        "duel-drop",
+        DROP,
+        "z.kind == ZoneKind::Spell && self.in_pile(PileKind::Hand);",
+        "z.kind == ZoneKind::Spell && !on_field;",
+        "a Trap from the GY Set by carrying it to its row",
+    ),
+    wrong(
+        "duel-drop",
+        DROP,
+        "if held.unseen { CardKind::Monster } else { verbs::kind_of(card, catalog) }",
+        "verbs::kind_of(card, catalog)",
+        "a card its carrier cannot see told by the words under it",
+    ),
+    wrong(
+        "duel-drop",
+        DROP,
+        "!self.held.unseen && self.catalog",
+        "self.catalog",
+        "a Pendulum Monster its carrier cannot see told by the words under it",
+    ),
+    wrong(
+        "duel-drop",
+        DROP,
+        "self.card.extra_deck && !self.held.unseen",
+        "self.card.extra_deck",
+        "a hidden card told to be the Extra Deck's by the pile lighting up",
+    ),
+    wrong(
+        "duel-drop",
+        DROP,
+        "verbs::field_zone((!self.held.unseen).then_some(self.card), self.catalog).is_some()",
+        "false",
+        "a monster carried into the Field Zone",
+    ),
+    wrong(
+        "duel-drop",
+        DROP,
+        "self.held.unseen || verbs::known(self.card, self.catalog)",
+        "true",
+        "a card the library does not know placed as a monster is",
+    ),
+    wrong(
+        "duel-drop",
+        DROP,
+        "matches!(self.kind, CardKind::Monster | CardKind::ExtraMonster) && !self.pendulum()",
+        "false",
+        "a monster activated by carrying it to the Spell & Trap row",
     ),
     // ---- duel-past
     wrong(

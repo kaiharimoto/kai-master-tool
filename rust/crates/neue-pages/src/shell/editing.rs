@@ -5,8 +5,10 @@
 
 use super::Shell;
 use super::app::App;
+use super::choosing;
 use super::dialog::After;
 use super::field::Field;
+use super::menu::{Menu, Row};
 use super::page::Drawn;
 use crate::desk::{Input, Outcome};
 use crate::menus::Ask;
@@ -53,6 +55,15 @@ impl Shell {
         caret
     }
 
+    /// The same with its words, for a screen reader. None of one that hides them.
+    pub fn written(&mut self, app: &mut App) -> Option<(String, Caret)> {
+        let mut written = None;
+        self.edits(app, &mut |field| {
+            written = (!field.hides()).then(|| (field.text().to_string(), field.caret()));
+        });
+        written
+    }
+
     /// Whether the field that has the keys holds a key or a password, whoever's it is: a soft keyboard learns nothing of it, and
     /// no log says what is typed.
     pub fn hides(&mut self, app: &mut App) -> bool {
@@ -70,6 +81,9 @@ impl Shell {
             field.put(to.at, true);
             moved = field.caret() != was;
         });
+        if moved {
+            super::choosing::written(app);
+        }
         moved
     }
 
@@ -97,6 +111,40 @@ impl Shell {
             (None, _) => field.mark(),
         });
         self.pressing = Some(Pressing { name: name.to_string(), times, at, time, held: true });
+    }
+
+    /// The menu of the field called `name`, which is given the keys (`NuContextMenuRepresentation`, over Compose's own rows): what is
+    /// chosen stays chosen under the press, else the word there is. A password is neither cut nor copied.
+    pub(super) fn menu_of_field(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str, at: (f32, f32)) -> Outcome {
+        let mut was = None;
+        if drawn.placed.caret_inside(name) {
+            self.edits(app, &mut |field| was = field.marking());
+        }
+        let mut outcome = self.give_keys(app, drawn, name);
+        choosing::let_go(app);
+        let byte = drawn.placed.caret_at(name, at.0, at.1);
+        let (mut taken, mut whole) = (false, true);
+        let had = self.edits(app, &mut |field| {
+            match (was, byte) {
+                (Some((from, to)), Some(byte)) if (from..=to).contains(&byte) => {
+                    field.put(from, false);
+                    field.put(to, true);
+                }
+                (_, Some(byte)) => field.mark_drawn(byte),
+                (_, None) => {}
+            }
+            taken = field.marked().is_some();
+            whole = field.text().is_empty() || field.marking() == Some((0, field.text().len()));
+        });
+        if had {
+            let row =
+                |key: &'static str, words: &str| Row::new(key, words, move |app: &mut App| app.editing = Some(key));
+            let of = [(taken, "x", "Cut"), (taken, "c", "Copy"), (true, "v", "Paste"), (!whole, "a", "Select all")];
+            let rows = of.into_iter().filter(|(on, ..)| *on).map(|(_, key, words)| row(key, words)).collect();
+            app.menu = Some(Menu::new("field", at, rows));
+            outcome.with(Outcome::done());
+        }
+        outcome
     }
 
     /// Where the caret of the field called `name` stands, if it has the keys: what a press with Shift chooses from.

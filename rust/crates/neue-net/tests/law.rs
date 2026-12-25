@@ -27,12 +27,15 @@ const DOOR: &str = "door.rs";
 /// The phone remote: the desk's server, the phone's link, and what both speak over.
 const REMOTE: [&str; 3] = ["remote_server.rs", "phone_link.rs", "line.rs"];
 
+/// What ends the reading of a socket that one of those opened: it opens none.
+const ENDS: &str = "ends.rs";
+
 /// The remote's way through the Lounge's door, the phone's end and the desk's.
 const RELAY: &str = "door_relay.rs";
 
 fn source() -> String {
     let own = |name: &str| LOUNGE.contains(&name) || REMOTE.contains(&name);
-    read(|name| ![TABLE, PLACES, SIGN_IN, LIVE, KNOCK, DOOR, RELAY].contains(&name) && !own(name))
+    read(|name| ![TABLE, PLACES, SIGN_IN, LIVE, KNOCK, DOOR, RELAY, ENDS].contains(&name) && !own(name))
 }
 
 fn read(which: impl Fn(&str) -> bool) -> String {
@@ -119,6 +122,10 @@ fn nothing_else_opens_a_connection() {
     let src = source();
     for word in ["TcpStream", "UdpSocket", "TcpListener", "ureq::get", "ureq::post", "ureq::run", "Agent::new"] {
         assert!(!src.contains(word), "{word}: the one agent is the only way out");
+    }
+    let ends = read(|name| name == ENDS);
+    for word in ["::connect", "::bind", "UdpSocket", "TcpListener", "ureq"] {
+        assert!(!ends.contains(word), "{word}: it is given its socket");
     }
 }
 

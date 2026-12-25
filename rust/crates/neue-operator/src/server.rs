@@ -56,9 +56,7 @@ const MOMENT: Duration = Duration::from_millis(20);
 
 /// What the preview says of itself before Kotlin's own instructions, which are written for a server that does all of it.
 pub const PREVIEW: &str = "This is the Rust preview of Neue Master Tool, a separate app with a data folder of its own, not the \
-                           one kai uses every day. Of the tools that operate it has desk_action, desk_ai_tool, desk_set_prefs, \
-                           desk_note and desk_crew's keep and undo; crews, Heavy Swarm, the lab, updating and restarting are \
-                           not in it yet, so what is said of those below is not true of this server.\n\n";
+                           one kai uses every day.\n\n";
 
 struct Counts {
     here: DoorThrottle,
@@ -295,6 +293,9 @@ fn methods(body: &str) -> Vec<String> {
     }
 }
 
+/// The most calls in one message: a batch of them is one knock at the door.
+pub const MOST_CALLS: usize = 50;
+
 /// A call being answered, counted while this is held.
 struct Open<'a>(&'a Inner, (Way, String));
 
@@ -376,7 +377,16 @@ impl Serves for Serving {
         let (body, session) = (kotlin::decode_to_string(&body), session(head));
         let client = take(&inner.tools.scrub(head.header("User-Agent").unwrap_or_default()), 80);
         let who = Who { way, address: counted };
-        for method in methods(&body).iter().filter(|m| *m != "tools/call" && !m.starts_with("notifications/")) {
+        let methods = methods(&body);
+        // One knock may not stand for thousands: each call is written down, and may ask the window for its picture.
+        if methods.len() > MOST_CALLS {
+            inner.refuse(now, way, &who.address, "too many calls in one message");
+            return Answer {
+                body: format!("At most {MOST_CALLS} calls in one message.").into_bytes(),
+                ..Answer::only(413)
+            };
+        }
+        for method in methods.iter().filter(|m| *m != "tools/call" && !m.starts_with("notifications/")) {
             let mut line = OperatorCall::new(now, way.word(), &who.address, &inner.tools.scrub(method));
             line.client.clone_from(&client);
             inner.desk.called(line);

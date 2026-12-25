@@ -48,7 +48,7 @@ use neue_pages::tools::helpers::Helpers;
 use neue_pages::tools::{Caller, Calls, Host};
 use neue_profile::DataRoot;
 
-use super::brains::{Asleep, Brains, Standing};
+use super::brains::{Asleep, AtWork, Brains, Standing};
 use super::crew_tools::{Policy, Tools};
 use super::learning::Learning;
 use super::model::Models;
@@ -74,6 +74,8 @@ pub struct Window {
     tells: OnceLock<Tells>,
     /// The crews themselves, once they are made with this.
     crews: OnceLock<Crews>,
+    /// Heavy Swarm, once anything of it was wanted.
+    swarms: Arc<OnceLock<Swarms>>,
 }
 
 impl Window {
@@ -171,6 +173,7 @@ impl App for Window {
             mode: by.mode.clone(),
             connection: by.connection.clone(),
             turns: by.evidence(),
+            unit: self.swarms.get().and_then(|swarms| swarms.unit_of(&by.crew)).map(|unit| Arc::new(AtWork(unit)) as _),
         };
         let waiting = self.calls.ask(call.clone(), move || Caller { agent: Some(agent), ..Caller::default() });
         let ends = by.stop.also(waiting.ends());
@@ -297,6 +300,7 @@ pub fn runs(
     let mut made = None;
     page::runs(app, |wishes, beat| {
         let files = Arc::new(AiFiles::new(root.clone()));
+        let swarms = Arc::<OnceLock<Swarms>>::default();
         let window = Arc::new(Window {
             wishes,
             beat,
@@ -308,6 +312,7 @@ pub fn runs(
             books,
             tells: OnceLock::new(),
             crews: OnceLock::new(),
+            swarms: swarms.clone(),
         });
         let crews = Crews::new(window.clone(), files, kept.1.clone(), &version);
         let _ = window.crews.set(crews.clone());
@@ -319,7 +324,6 @@ pub fn runs(
         let sleep = Sleep::new(crews.clone(), brains.clone(), desk);
         let (of, on, root) = (crews.clone(), sleep.clone(), root.clone());
         let makes = Box::new(move || Swarms::new(of.clone(), on.clone(), brains.clone(), root.clone(), desk));
-        let swarms = Arc::<OnceLock<Swarms>>::default();
         let standing = Arc::new(Standing { made: swarms.clone(), makes });
         let asleep = Asleep { sleep, wishes: window.wishes.clone(), going: Mutex::default() };
         let runs = Arc::new(Runs { crews, window, swarms, standing: standing.clone() });
@@ -366,6 +370,11 @@ impl Runs {
     /// A draft of Heavy Swarm's decided by Claude at the desk, for the person.
     pub fn decides(&self, row: (&str, i32), to: JournalOutcome, why: &str) -> String {
         self.standing.decides(row, to, why)
+    }
+
+    /// Whether Heavy Swarm runs.
+    pub fn swarms(&self) -> bool {
+        self.swarms.get().is_some()
     }
 
     /// What a paired phone reaches of what runs.
@@ -423,6 +432,14 @@ pub fn away(name: &str, does: impl FnOnce() + Send + 'static) {
 }
 
 impl page::Engine for Runs {
+    fn with_ai(&self, on: bool, heavy: bool) {
+        if on {
+            return self.launch(heavy);
+        }
+        let standing = self.standing.clone();
+        away("ai-swarm-off", move || Campaigns::switched(&*standing, false));
+    }
+
     fn shown(&self, conversation: &str) -> Option<CrewSnapshot> {
         self.crews.shown(conversation)
     }
@@ -472,6 +489,18 @@ impl page::Engine for Runs {
 
     fn writes(&self, conversation: &str) -> Vec<CrewWrite> {
         self.crews.reviews().of(conversation)
+    }
+
+    fn left_behind(&self) -> Vec<(String, Vec<CrewWrite>)> {
+        self.crews.reviews().left_behind()
+    }
+
+    fn gone(&self, conversation: &str) -> Result<(), String> {
+        // A save already on its way would bring the file back: the deletion goes in after it.
+        self.window.talks.delete(conversation);
+        self.crews.delete(conversation)?;
+        self.window.beat.changed();
+        Ok(())
     }
 
     fn keep(&self, conversation: &str, n: i32) -> Result<(), String> {

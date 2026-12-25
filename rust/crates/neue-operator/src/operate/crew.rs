@@ -36,6 +36,9 @@ fn runs(center: &Center) -> Result<Arc<dyn CrewRuns>, String> {
     center.runs().ok_or_else(|| NO_CREWS.to_string())
 }
 
+/// `Swarms.PREFIX`: a Heavy Swarm unit's conversation.
+pub(super) const SWARM: &str = "swarm-";
+
 impl Center {
     pub(super) fn crew(&self, input: &Object) -> Operated {
         let op = needs(input, "op", "op is required.")?;
@@ -140,8 +143,10 @@ impl Center {
             Ok((profile, may))
         });
         let (profile, may) = read.map_err(super::late)??;
-        // A new crew's start opens a new conversation, which stops the one in view: never while a crew works.
-        let working = crews.working();
+        // A new crew's start opens a new conversation, which stops the one in view: never while a crew works. A campaign's units
+        // are in no view, and go on; were they counted, no crew could be started for as long as a campaign runs.
+        let mut working = crews.working();
+        working.retain(|conversation| !conversation.starts_with(SWARM));
         if !working.is_empty() {
             return Err(format!(
                 "Not started: a crew is working ({}), and starting another would stop it. Wait for its end (desk_wait), or \

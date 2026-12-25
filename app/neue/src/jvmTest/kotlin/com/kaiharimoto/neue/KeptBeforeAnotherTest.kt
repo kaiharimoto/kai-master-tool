@@ -103,6 +103,22 @@ class KeptBeforeAnotherTest {
         assertNull(import.builder.deckId)
     }
 
+    /** B870: a web page saved as a deck, or an empty file, was an empty deck in the place of the one that stood there. */
+    @Test
+    fun aFileWithNoDeckInItTakesNobodysPlaceAndSaysWhy() {
+        val page = ImportedFile("page.ydk", "<!DOCTYPE html>\n<html>Not found</html>\n")
+        val h = TestHolders.make(scope, picked = page)
+        h.neue.update(persist = false) { it.copy(autoSave = false) }
+        h.builder.adoptDeck(cards(LANTERN, MARSH), "Never saved")
+        until { h.builder.deckName == "Never saved" }
+        h.builder.importFromFile()
+        until { h.builder.toast?.message?.startsWith("\u201cpage.ydk\u201d") == true }
+        assertEquals("\u201cpage.ydk\u201d holds no cards: 2 lines in it could not be read. Your deck is as it was.", h.builder.toast?.message)
+        assertEquals("Never saved", h.builder.deckName)
+        assertEquals(2, h.builder.deck.main.size)
+        assertNull(h.builder.asking)
+    }
+
     /** Every way another deck comes, but a deck of a web, which saves whatever it leaves without a question. */
     private val ways: Map<String, (NeueHolders) -> Unit> = mapOf(
         "a new deck" to { h -> h.builder.newDeck() },

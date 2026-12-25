@@ -11,6 +11,13 @@ use std::path::PathBuf;
 /// What was ported from it, a Kotlin file, and the lines of it the port depends on.
 const PINS: &[(&str, &str, &[&str])] = &[
     (
+        "neue_core::duel::lounge::rooms (what the lobby says of a seat left empty in a duel)",
+        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/lounge/Lounge.kt",
+        &[
+            "const val EMPTY = \"A seat is empty: take it from here, since whoever goes in to watch sees both hands and may not sit down\"",
+        ],
+    ),
+    (
         "neue_net::tunnel",
         "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LoungeDoor.jvm.kt",
         &[
@@ -26,6 +33,23 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "File(\"/opt/homebrew/bin/cloudflared\"), File(\"/usr/local/bin/cloudflared\"), File(\"/usr/bin/cloudflared\"),",
             "File(System.getenv(\"ProgramFiles(x86)\").orEmpty(), \"cloudflared/cloudflared.exe\"),",
             "File(System.getenv(\"ProgramFiles\").orEmpty(), \"cloudflared/cloudflared.exe\"),",
+        ],
+    ),
+    (
+        "neue_net::tunnel (one that was left)",
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LoungeDoor.jvm.kt",
+        &[
+            "private val left by lazy { LeftTunnel(File(Platform.dataDir, \"operator/tunnel.txt\")) }",
+            "left.end()",
+            "left.write(p.toHandle())",
+        ],
+    ),
+    (
+        "neue_app::left_tunnel",
+        "app/neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LeftTunnel.kt",
+        &[
+            "return said(p) == was && p.destroy()",
+            "return if (began == null || program == null) null else \"${p.pid()}\\n$began\\n$program\"",
         ],
     ),
     (
@@ -183,7 +207,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (lounge.room(room.id)?.match?.let(LoungeMatch::ready) == true) start(room.id)",
             "if (t.game.cursor <= t.game.floor) return",
             "runCatching { keep(\"Lounge · ${lounge.room(roomId)?.name ?: \"room\"} · $names\", t.game) }",
-            "val (room, seat) = lounge.seatOf(me) ?: run { s.send(LoungeWire.Table(Wire.Refused(0, \"Sit down to play\"))); return }",
+            "val (room, seat) = lounge.seatOf(me) ?: run { s.send(LoungeWire.Table(Wire.Refused(asked, \"Sit down to play\"))); return }",
             "is Wire.TakeBack -> if (w.ask) tables[room.id] = t.askTakeBack(seat) else {",
             "lounge.members.filter { it.room == room.id }.forEach { m -> sentTo[m.id]?.let { sentTo[m.id] = minOf(it, same) } }",
             "val kept = readDeck(me, id) ?: run { s.send(LoungeWire.Refused(\"That deck is gone\")); return }",
@@ -262,16 +286,22 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeLobby.kt",
         &[
             "Label(\"The Lounge\")",
+            "if (me != null && r.open(me.id) != null) Words(Room.EMPTY, quiet = true)",
+            "me?.let { r.open(it.id) }?.let { seat -> Action(\"Take the seat\", { client.ask(LoungeWire.Sit(seat, r.id)) }) }",
+            "Action(if (r.seats.any { it.empty } && !r.playing) \"Go in\" else \"Watch\", { client.ask(LoungeWire.Enter(r.id)) }, goes = true)",
+            "if (seat.empty && mine == null && room.barred(me.id)) Words(Room.SEEN, quiet = true)",
             "Label(\"${lounge.members.count { it.online }} here\", quiet = true)",
             "if (onDecks != null) Action(\"Your decks\", onDecks, goes = true)",
             "if (room != null && me != null) RoomPanel(client, lounge, room, me, onTable, cardOf)",
             "if (lounge.rooms.isEmpty()) Words(\"No rooms yet. Make one, and the others can sit down or watch.\", quiet = true)",
             "if (r.bestOf > 1) Label(\"Best of ${r.bestOf}\", quiet = true)",
             "if (r.legalOnly) Label(\"Legal decks\", quiet = true)",
-            "Action(if (r.seats.any { it.empty }) \"Go in\" else \"Watch\", { client.ask(LoungeWire.Enter(r.id)) }, goes = true)",
             "Field(name, { name = it.take(30) }, Modifier.widthIn(max = 280.dp).weight(1f, fill = false), placeholder = \"A room's name\", dense = true, onSubmit = {",
             "if (name.isNotBlank()) { client.ask(LoungeWire.Create(name)); name = \"\" }",
-            "Glyph(\"←\", { client.ask(LoungeWire.Enter(null)) }, label = \"Back to the lobby\")",
+            "Glyph(\"←\", { if (leaving != null) client.leaving = true else client.ask(LoungeWire.Enter(null)) }, label = \"Back to the lobby\")",
+            "if (client.leaving && leaving != null) Column {",
+            "Action(\"Leave the duel\", { client.leaving = false; client.ask(LoungeWire.Enter(null)) })",
+            "Action(\"Stay\", { client.leaving = false }, primary = true)",
             "if (room.playing && onTable != null) Action(if (mine != null) \"To the table\" else \"Watch the duel\", onTable, primary = true, goes = true)",
             "else if (mine != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {",
             "Words(\"${lounge.member(asker)?.nick ?: \"They\"} ask to swap seats\", Modifier.weight(1f), medium = true)",
@@ -285,7 +315,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "room.siding -> if (room.match?.sided?.getOrNull(i) == true) \"Ready for game ${room.match?.game}\" else \"Siding for game ${room.match?.game}\"",
             "seat.ready -> \"Ready with ${seat.deckName}\"",
             "seat.member != null && !room.playing -> \"Choosing a deck\"",
-            "seat.empty && mine == null -> Action(if (room.playing) \"Take the seat\" else \"Sit\", { client.ask(LoungeWire.Sit(i)) }, primary = true)",
+            "seat.empty && mine == null -> Action(if (room.playing) \"Take the seat\" else \"Sit\", { client.ask(LoungeWire.Sit(i)) }, primary = true,",
+            "enabled = !room.barred(me.id), reason = if (room.barred(me.id)) Room.SEEN else null)",
             "if (chooses) Choice.row(room.bestOf, LoungeMatch.BEST_OF, { if (it == 1) \"One game\" else \"Best of $it\" },",
             "else Label(if (room.bestOf == 1) \"One game\" else \"Best of ${room.bestOf}\", quiet = true)",
             "room.match?.takeIf { it.games > 0 || it.bestOf > 1 }?.let { Words(LoungeMatch.words(it, names)) }",
@@ -316,6 +347,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeTableNet.kt",
         &[
             "if (v != field && seat != null) send(LoungeWire.Table(Wire.SetWindows(v)))",
+            "DuelMirror.refusal(w.view)?.let { d.problem = it; return }",
             "remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines",
             "takeBackAsked = w.takeBackFrom?.takeIf { seat != null && it != seat }",
             "if (seat == null) { d.problem = \"You are watching: sit down to play\"; return false }",
@@ -324,6 +356,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (takeBackAsked == null) return",
             "override fun host(mine: SeatSetup) { d.problem = \"This table is a Lounge room's: tables are opened in the lobby\" }",
             "override fun join(code: String, mine: SeatSetup) { d.problem = \"This table is a Lounge room's: rooms are joined in the lobby\" }",
+            "if (asks() != null) askedToLeave = true else send(LoungeWire.Enter(null))",
+            "override val leaving: String? get() = if (askedToLeave) asks() else null",
         ],
     ),
     (

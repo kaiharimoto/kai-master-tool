@@ -1,0 +1,74 @@
+# Settings, files, backups and sync
+
+Paths are under `rust/crates/`. The formats people exchange are specified in `docs/formats/`; every store there is, in
+`docs/release/STORES.md`; how two devices meet, in `docs/SYNC.md`.
+
+**What it does.** Decks, the card pool and four settings documents live in one SQLite file. Everything else is a file in the data folder:
+guides, duels, presentations, what Ai knows. A backup is all of it in one zip. Sync carries it between a person's devices through a place they
+choose, each device writing only its own list.
+
+## The files that matter
+
+| File | What |
+| --- | --- |
+| `neue-core/src/stored/generated.rs` | The settings documents, field by field, with their defaults. (Its name is history: it is written by hand now) |
+| `neue-core/src/stored/sanitise.rs` | What a value is brought back to when it is out of range |
+| `neue-core/src/kotlinx.rs` | How a stored class is read and written: `kotlinx_class!`, `kotlinx_enum!` |
+| `neue-core/src/sync/synced_prefs.rs` | Which settings travel |
+| `neue-core/src/sync/sync.rs` (`rule`), `sync_merges.rs` | What becomes of a file two devices changed |
+| `neue-core/src/backup/paths.rs` | What of the folder is this device's alone, and what may be put back |
+| `neue-profile` | `DataRoot`: the only way to a file |
+| `neue-store/src/schema.rs`, `decks.rs`, `prefs.rs`, `backup.rs`, `secrets.rs` | The database, its rows, the zip, the keys |
+| `neue-pages/src/sync/` | A sync running: this device's side, the window's half, when it is due |
+
+## Add a setting
+
+1. `neue-core/src/stored/generated.rs`, in `NeuePreferences` (or `AiPrefs` for Ai's own, and so on). The word in quotes is the stored name
+   and is for good; the default is what everybody has who never chose:
+
+   ```rust
+   /// Whether Decks says how long ago each deck was saved.
+   "deckAges" => pub deck_ages: bool = false,
+   ```
+
+2. `neue-core/src/sync/synced_prefs.rs`: the stored name in `SYNCED` when it is about the person, in `DEVICE` when it is about this machine
+   (a size, a folder, a switch that opens a door). Ai's go in `AI_SYNCED` or `AI_DEVICE`.
+3. `neue-core/src/ai/ai_settings.rs`: a line in `DESCRIBED`, in words Ai can act on; or the name in `INTERNAL`, when Ai must not set it.
+   Whatever protects the person from Ai is internal.
+4. A value with a range: `sanitise.rs`.
+5. Its row on the page: [builder](builder.md#add-a-setting). It is read by `app.settings().deck_ages` and changed by
+   `app.update_settings(|s| s.deck_ages = on)`, which saves it.
+6. `cargo test -p neue-core --test sync --test ai_tools`, then the
+   [kept answers](../CLAUDE.md#the-kept-answers): `stored-docs` (some nine hundred, each a sum), `stored-schema`, `sync-items`, and for one
+   that Ai is told of, `ai-settings` and `settings-catalogue`. `--test tools` of `neue-pages` moves by `get_settings`, which says them all.
+
+## Add a file
+
+1. Its reader and writer in `neue-core`, a class of `kotlinx_class!`. The reader tells "does not read" apart from "is empty".
+2. Reached through `DataRoot` (`app.folder`), written whole. **Before writing, read what is there: when it does not read, say so and leave
+   it.** `neue-pages/src/ai/stored.rs` has that step for Ai's files, `pages/duel/store.rs` for the duel's.
+3. Where it lives decides where it goes. Inside `ai`, `custom-art`, `present`, `duel`, `world`, `shootout`, `deckversions` or `effects` it is
+   synced and backed up. If it is this device's alone, say so in `backup/paths.rs`. A new folder joins `FOLDERS` in
+   `neue-pages/src/sync/items.rs` and in `neue-store/src/backup.rs`, or `DEVICE_FOLDERS`.
+4. Two devices may change it at once. The newer file wins, unless `rule` in `sync/sync.rs` names a merge. A file that collects things over
+   several days needs one, entry by entry, in `sync_merges.rs`.
+5. If it is kept for a deck, it goes when the deck does: `neue-core/src/ai/deck_learning.rs` for what Ai learned, `delete` in
+   `neue-pages/src/library.rs` for the rest.
+6. If a page holds it in memory, the page joins `neue-pages/src/kept_pages.rs`, or it writes the old one over what a sync brought.
+7. A shape you change later leaves its old one with the documents `neue-store/tests/old_shapes.rs` reads.
+
+## Add a column or a table
+
+A new entry in `MIGRATIONS` and the same in `CREATE`, `VERSION` one higher (`neue-store/src/schema.rs`). Its tests prove that an upgraded file
+and a new one are the same. No earlier build opens the file again, so it is rarely worth it. A document with a default is.
+
+## What breaks when done wrong
+
+- **A renamed or retyped field**: every person's setting is lost at the update, and their second device writes the loss back.
+- **A field an older device drops.** It reads and saves the whole document. What must survive that goes in a file of its own.
+- **A key in a synced place.** Keys go in `secrets/`, by `neue-store/src/secrets.rs`, which nothing else reads.
+- **"Cannot read" taken for "nothing there"**: the next save wipes what was only locked for a moment.
+- **A bare list turned into an object**: an older device reads nothing and writes its own over it.
+
+Its tests: `neue-core --test sync`; `neue-store --test old_shapes --test homes --test kotlin_backups --test secrets`;
+`neue-host --test faults`; `neue-pages --test sync --test keeping`; the lanes that start `sync-`, `stored-`, `backup-`.

@@ -35,20 +35,14 @@ Once it is in `.github/workflows/` on `main`, which GitHub asks of a workflow st
 five files are the run's artifacts for seven days, the APK among them signed as the app is: it goes over an installed Neue, so nobody should install it from
 there.
 
-## What has to be joined first
+## What stands before it
 
-Each of these is on another branch or not written. A trial runs without the first three. With `publish`, the first job refuses while any of them is missing.
+Joined by 24 December: the Lounge's page, Google's registration read by the build, R8's own changes behind the feature `switched`, and the
+licences, which `rust.yml` holds. With `publish` the first job refuses where one of them is missing. What is left is kai's:
 
-- [ ] **The Lounge** (`tools/lounge/page.sh`, `neue-guest`; on `hunt/duel` today).
-- [ ] **Google's registration read by the build**: `neue_net::sign_in::registration`, on `rust-work/r67b-apps`. A trial needs the two secrets all the same.
-- [ ] **R8's own changes**: the name in the window's title and the log, the update track (`Track::NEUE`), the data folder, the signed-in address
-      (`neuemastertool`), and the APK's updater ([updates](UPDATES.md)).
 - [ ] **The new Android key**, if kai takes it. The `sign` job of [release-yml.patch](release-yml.patch) then stands between building the APK and starting it,
       as it is there, with kai's Approve. The check in step 7 changes to that job's own.
 - [ ] **Signing on the Mac**, if kai pays for it ([signing](SIGNING.md)): `release-neue.yml`'s three steps, before the package is made.
-- [ ] **The licences** of what is inside. `THIRD-PARTY.txt` is in the packages now. `cargo xtask notices --check` has to pass on the joined tree.
-
-For the licences, `rust.yml` wants one line in its Linux job, after the tests: `cargo xtask notices --check` (in `rust/`).
 
 ## What was tried, and what was not
 
@@ -56,9 +50,8 @@ For the licences, `rust.yml` wants one line in its Linux job, after the tests: `
   were taken from Maven Central on 24 December and agree with the ones R7.7d wrote down. **The Intel Mac's is not checked**: Maven Central gives out only a few
   such files in a quarter of an hour, and the workflow's own check will say. That limit may also meet a run whose four systems ask at once from one
   address; the script waits and asks again five times.
-- FFmpeg inside the Windows and Mac packages has not been tried. **The switch trial's next run tries both.**
 - `start.sh linux`, here, with a real package: it passes, and refuses the same package under another version. Its Windows, Mac and Android halves have not run.
-- Steps 4, 6 and 7 are the switch trial's own, which passed on all five systems on 24 December.
+- Steps 4 to 7 are the switch trial's own, FFmpeg in every desktop package with them. Run 51663019711 passed on all five systems on 24 December, at `b44d8b3ed`.
 - Nothing else of the draft has run. **Try it first**, as above.
 
 ## Going back

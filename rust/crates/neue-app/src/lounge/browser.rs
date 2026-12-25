@@ -65,7 +65,11 @@ fn serve_for_a_browser() {
         settings.lounge.lan = false;
     });
     let phones = Arc::new(crate::remote::Door::alone(root.clone(), secrets.clone(), Vec::new));
-    center::opened_by(&mut host.app, Box::new(Desk::new(root, super::tunnel(secrets.clone()), phones)), secrets);
+    center::opened_by(
+        &mut host.app,
+        Box::new(Desk::new(root.clone(), super::tunnel(root, secrets.clone()), phones)),
+        secrets,
+    );
     host.app.with(|center: &mut Center, app| center.open(app));
     assert!(center::is_open(&host.app), "{:?}", host.app.held::<Center>().and_then(|c| c.problem.clone()));
     println!("[lounge] open at http://127.0.0.1:{port}");
@@ -92,7 +96,7 @@ fn serve_for_a_browser() {
         let Some(locals) = sits else { continue };
         if !sat {
             sat = true;
-            asks(&mut host, LoungeWire::Sit(Sit { seat: 0 }));
+            asks(&mut host, LoungeWire::Sit(Sit { seat: 0, room: None }));
             let name = "The host's deck".to_string();
             asks(&mut host, LoungeWire::DeckSave(DeckSave { id: None, name, text: text.clone(), library: None }));
             continue;

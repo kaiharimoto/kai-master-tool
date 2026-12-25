@@ -41,6 +41,7 @@ use neue_core::ai::swarm::measure::{sealed_exam, three_way};
 use neue_core::ai::swarm::plan_admit;
 use neue_core::ai::swarm::rate::parts::WebDeck;
 use neue_core::ai::swarm::{progress_chapter, regional_view, swarm_paths};
+use neue_core::ai::tool_tiers;
 use neue_core::ai::tool_tiers::OFF;
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlinx::Map;
@@ -264,6 +265,11 @@ impl Bed {
 
     fn prefs(&self, change: impl FnOnce(&mut AiPrefs)) {
         change(&mut held(&self.room.desk.prefs));
+    }
+
+    /// Nothing outside the app is reached, so that one advisor may keep what a unit writes.
+    fn inside(&self) {
+        self.prefs(|p| p.tiers.outward = tool_tiers::OFF.into());
     }
 
     /// Closed, and nothing of it at work any more.
@@ -511,6 +517,7 @@ fn undoing_a_hold_whose_entries_stayed_takes_them_out_or_says_it_could_not() {
 #[test]
 fn a_unit_by_hand_writes_a_draft_the_advisor_keeps() {
     let bed = bed();
+    bed.inside();
     let deck = "deck-hand";
     let stored = bed.brains.book(deck, Vec::new());
     writes(&bed, || principle("principle-40"));
@@ -614,6 +621,29 @@ fn an_outside_draft_needs_both_its_advisors() {
         assert!(line.reasons.iter().any(|r| r.starts_with(says)), "{:?}", line.reasons);
         assert_eq!((bed.state(&d).as_str(), line.by.keepers.len()), (HELD, 2));
         assert!(read(bed.files(), &c.deck).entries.is_empty());
+    }
+}
+
+/// With advisors of one maker alone, what read from outside waits for the person, why it does told first; one of them undoes it, and
+/// what read nothing outside is kept as ever.
+#[test]
+fn one_makers_advisor_never_keeps_what_was_read_outside() {
+    for (outside, says, state) in [(true, "keep", HELD), (true, "undo", UNDONE), (false, "keep", KEPT)] {
+        let bed = bed();
+        let c = bed.campaign("deck-alone");
+        bed.brains.book(&c.deck, Vec::new());
+        bed.room.mind(move |_, request, _| verdict(request, says, 5));
+        let read_there = if outside { vec!["the provider's own web search".to_string()] } else { Vec::new() };
+        let d = Draft { outside: read_there, ..adding(&c, &principle("principle-1")) };
+        bed.put(&d);
+        let said = bed.judge(&d);
+        assert_eq!(bed.state(&d), state, "{said}");
+        assert_eq!(read(bed.files(), &c.deck).entries.len(), usize::from(state == KEPT));
+        if state == HELD {
+            assert!(said.starts_with("Held for you: It read from outside the app"), "{said}");
+            let reasons = bed.swarms.journal(&c.id).remove(0).reasons;
+            assert_eq!(reasons, [keeper_verdict::ONE_MAKER, "Made-up words."]);
+        }
     }
 }
 
@@ -770,6 +800,66 @@ fn a_recovered_keep_lands_only_under_the_claim_and_once() {
     let kept = bed.swarms.journal(&c.id).pop().expect("a line");
     assert_eq!((kept.reasons, kept.items), (vec!["Made-up words.".to_string()], applied.items()));
     assert!(held(&bed.room.desk.made).is_empty(), "no advisor was asked again");
+}
+
+/// B462: the app stopped between a Keep's intent and its save, and the next Keep was given the same id: what stands under it is
+/// that one's, so the first lands afresh, under an id of its own.
+#[test]
+fn a_keep_that_never_landed_is_not_taken_for_the_next_one_s() {
+    let bed = bed();
+    let c = bed.campaign("deck-same-id");
+    let first = adding(&c, &principle("principle-1"));
+    let applied = keep_apply::apply(&Playbook::new(&c.deck), &first, 5).expect("applied");
+    let other = Play { title: "Another's".into(), ..principle("principle-1") };
+    let others = keep_apply::apply(&Playbook::new(&c.deck), &Draft { id: "d2".into(), ..adding(&c, &other) }, 6);
+    let others = others.expect("applied");
+    // Only the second's save came.
+    write(bed.files(), &others.book);
+    bed.put(&Draft { decided: Some(entry(&c, 0, JournalOutcome::Kept)), ..first.clone() });
+    let intent = |n: i32, draft: &str, applied: &keep_apply::Applied| JournalEntry {
+        draft: draft.into(),
+        reasons: vec![KEEPING.into(), "Made-up words.".into()],
+        undo: applied.undo.clone(),
+        items: applied.items(),
+        ..entry(&c, n, JournalOutcome::Waiting)
+    };
+    bed.line(&intent(1, "d1", &applied));
+    bed.line(&intent(2, "d2", &others));
+    bed.line(&JournalEntry { outcome: JournalOutcome::Kept, ..intent(3, "d2", &others) });
+    assert!(bed.judge(&first).starts_with("Kept by the advisor: "));
+    let kept = read(bed.files(), &c.deck);
+    let titles: Vec<&str> = kept.entries.iter().map(|p| p.title.as_str()).collect();
+    assert_eq!(titles, ["Another's", "Hold the lantern"], "both are there");
+}
+
+/// The app ended between the journal's line and the draft's: settled by that line, and never kept a second time. The person's
+/// word on that same line is still to land.
+#[test]
+fn a_draft_the_journal_has_settled_is_not_judged_again() {
+    for (outcome, state) in
+        [(JournalOutcome::Kept, KEPT), (JournalOutcome::Refused, REFUSED), (JournalOutcome::Held, HELD)]
+    {
+        let bed = bed();
+        let c = bed.campaign("deck-settled");
+        let d = adding(&c, &principle("principle-1"));
+        let applied = keep_apply::apply(&Playbook::new(&c.deck), &d, 5).expect("applied");
+        write(bed.files(), &applied.book);
+        bed.put(&Draft { decided: Some(entry(&c, 0, JournalOutcome::Kept)), ..d.clone() });
+        bed.line(&JournalEntry { draft: "d1".into(), undo: applied.undo.clone(), ..entry(&c, 1, outcome) });
+        assert_eq!(bed.judge(&d), format!("Draft d1 is already {state}."));
+        assert_eq!(read(bed.files(), &c.deck).entries.len(), 1);
+        assert_eq!(bed.judge(&d), format!("Draft d1 is already {state}."), "and its draft says so now");
+    }
+    let bed = bed();
+    let c = bed.campaign("deck-theirs");
+    let d = adding(&c, &principle("principle-1"));
+    bed.line(&entry(&c, 1, JournalOutcome::Held));
+    bed.put(&Draft {
+        decided: Some(JournalEntry { reverses: Some(1), ..entry(&c, 0, JournalOutcome::Kept) }),
+        ..d.clone()
+    });
+    assert_eq!(bed.judge(&d), "Kept.");
+    assert_eq!(read(bed.files(), &c.deck).entries.len(), 1);
 }
 
 /// `thePersonWithdrawsTheirKeepOnlyBeforeItLands`.
@@ -953,6 +1043,7 @@ fn the_journal_says_how_many_it_does_not_show_and_hides_no_held_one() {
 #[test]
 fn a_campaign_works_and_stop_ends_it_within_a_second() {
     let bed = bed();
+    bed.inside();
     let deck = "deck-whole";
     bed.brains.book(deck, Vec::new());
     let next = Mutex::new(40);
@@ -1445,6 +1536,7 @@ fn a_phone_reaches_the_crews_and_heavy_swarm() {
 #[test]
 fn a_unit_that_ended_takes_nothing_more() {
     let bed = bed();
+    bed.inside();
     let deck = "deck-late";
     bed.brains.book(deck, Vec::new());
     let units: Arc<Mutex<Vec<Arc<Unit>>>> = Arc::default();

@@ -97,7 +97,7 @@ fn dealt() -> (Table, Door, Friend, Friend) {
     for friend in [&mira, &kim] {
         friend.says(&LoungeWire::Enter(Enter { room: Some(room.clone()) }));
     }
-    mira.says(&LoungeWire::Sit(Sit { seat: 1 }));
+    mira.says(&LoungeWire::Sit(Sit { seat: 1, room: None }));
     mira.deck(&monsters(&t));
     tick(&mut t);
     let deck = |w| if let LoungeWire::Deck(d) = w { Some(d.id) } else { None };
@@ -168,8 +168,17 @@ fn a_room_is_made_sat_at_and_dueled_in_from_the_window() {
     kim.says(&LoungeWire::Say(Say { text: "nice opening".into() }));
     tick(&mut t);
     assert!(t.window.says("Kim: nice opening"), "{:?}", t.window.said());
-    // Leaving is going back to the lobby; the seat is given up, and what was on the page before is back.
+    // Leaving is going back to the lobby; the seat is given up, and what was on the page before is back. It is asked first.
+    let asks = "Leave? Once you have seen both hands it cannot be undone: you may not sit down in this duel again.";
     t.duels(|d, _| d.leave_table());
+    tick(&mut t);
+    assert!(t.duel().in_room() && t.window.says(asks), "{:?}", t.window.said());
+    t.click("duel:net:stay");
+    tick(&mut t);
+    assert!(t.duel().in_room() && !t.window.says(asks), "{:?}", t.window.said());
+    t.duels(|d, _| d.leave_table());
+    t.still();
+    t.click("duel:net:go");
     tick(&mut t);
     assert!(!t.duel().in_room() && t.duel().shown().is_none());
 }
@@ -184,7 +193,7 @@ fn a_room_is_watched_with_the_eyes_that_are_chosen() {
     let room = client(&t).lounge.rooms[0].id.clone();
     mira.says(&LoungeWire::Enter(Enter { room: Some(room) }));
     for (seat, friend) in [(0, &ash), (1, &mira)] {
-        friend.says(&LoungeWire::Sit(Sit { seat }));
+        friend.says(&LoungeWire::Sit(Sit { seat, room: None }));
         friend.deck(&monsters(&t));
     }
     tick(&mut t);
@@ -465,7 +474,7 @@ fn a_flood_from_the_door_holds_no_frame_and_is_answered_in_its_turn() {
     // A friend's words come faster than the window looks: the door waits, and nothing is lost or piles up.
     let says = std::thread::spawn(move || {
         for n in 0..600 {
-            house.heard(1, lounge_wire::encode(&LoungeWire::Say(Say { text: format!("line {n}") })).unwrap());
+            house.heard(1, &lounge_wire::encode(&LoungeWire::Say(Say { text: format!("line {n}") })).unwrap());
         }
     });
     let mut worst = Duration::ZERO;
@@ -494,7 +503,7 @@ fn a_frame_hears_for_a_moment_and_no_longer() {
     t.window.hands.app.with(|center: &mut Center, _| center.clock = clock);
     let check = lounge_wire::encode(&LoungeWire::Check(lounge_wire::Check { text: "#main".into() })).unwrap();
     for _ in 0..32 {
-        door.house().heard(1, check.clone());
+        door.house().heard(1, &check);
     }
     let mut frames = Vec::new();
     while frames.iter().sum::<usize>() < 32 {

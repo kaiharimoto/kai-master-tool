@@ -513,6 +513,7 @@ fn what_holds_still_of_her_room_and_its_drawer_is_kotlins() {
     let given = ["heart", "photo", "cupcake"].map(|id| (id.to_string(), 1));
     window.hands.app.update_settings(|s| s.ai.chessy_gifts.0 = given.to_vec());
     let mut window = out(window);
+    window.hands.app.held::<Pictures>().and_then(Pictures::here).expect("her pictures").as_kotlin_asks();
     holds(&mut window, "chessy-room-parts.png", &ROOM);
     // The rug under her is shaded, all the way to its end.
     let mut surface = surfaces::raster_n32_premul(window.hands.size).expect("a surface");
@@ -544,6 +545,67 @@ fn while_all_is_still_her_aura_moves_about_thirty_times_a_second() {
         was = now;
     }
     assert!((45..=75).contains(&steps), "{steps} in two seconds");
+}
+
+#[test]
+fn what_she_was_drawn_from_goes_a_while_after_she_has_left_and_nothing_is_painted_for_it() {
+    let mut window = desk();
+    let copies =
+        |window: &Window| window.hands.app.held::<Pictures>().and_then(Pictures::here).expect("hers").copies().0;
+    let paint = |window: &mut Window| {
+        let mut surface = surfaces::raster_n32_premul(window.hands.size).expect("a surface");
+        window.hands.page.paint(surface.canvas());
+        stage::painted(&window.hands.app, window.hands.clock);
+    };
+    paint(&mut window);
+    let last = window.hands.clock;
+    assert!(copies(&window) > 10);
+    window.click(BYE);
+    window.settled();
+    assert!(!is_open(&window));
+    // She is Ai's stand-in no longer either, and the window is painted once without her.
+    window.hands.app.update_settings(|s| s.ai.persona = "ai".into());
+    window.hands.lay_out();
+    paint(&mut window);
+    assert!(copies(&window) > 10, "she may be back in a moment");
+    while let Some(at) = window.hands.shell.wakes(&window.hands.app, window.hands.clock).filter(|_| copies(&window) > 0)
+    {
+        assert!(at <= last + 5_000, "a wake at {at} from {last}");
+        assert!(window.hands.clock < last + 5_000, "it is time, and they are here still");
+        window.hands.clock = at.max(window.hands.clock + 1);
+        window.hands.dispatch(Input::Tick);
+    }
+    assert_eq!(copies(&window), 0);
+    assert!(window.hands.clock >= last + 5_000, "not before a while: {} from {last}", window.hands.clock);
+}
+
+/// Sampled as Kotlin asks, she is rough without a graphics card: that is for holding her to Kotlin's pictures, and no window's.
+#[test]
+fn nothing_that_ships_samples_her_as_kotlin_asks() {
+    fn sources(folder: &std::path::Path, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(folder).expect("a folder").flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                sources(&path, out);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                out.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    for one in std::fs::read_dir(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..")).expect("the crates").flatten() {
+        if one.path().join("src").is_dir() {
+            sources(&one.path().join("src"), &mut files);
+        }
+    }
+    let named = |file: &PathBuf| std::fs::read_to_string(file).expect("a source").contains("as_kotlin_asks");
+    let named: Vec<_> = files.iter().filter(|file| named(file)).collect();
+    assert!(
+        named.len() == 1 && named[0].ends_with("chessy/pictures.rs"),
+        "where it is made, and nowhere else: {named:?}"
+    );
+    let made = std::fs::read_to_string(named[0]).expect("a source");
+    assert_eq!(made.matches("as_kotlin_asks").count(), 1, "nor there");
 }
 
 /// `NEUE_SHOTS_OUT=<folder>`: her room as it is drawn, for somebody to look at beside Kotlin's studio's.

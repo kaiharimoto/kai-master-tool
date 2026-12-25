@@ -71,6 +71,12 @@ interface TableNet {
     fun answerTakeBack(yes: Boolean)
     fun leave()
 
+    /** What this player is asked before the table is left, once [leave] was pressed and until it is answered; null when nothing is. */
+    val leaving: String? get() = null
+
+    /** The answer to [leaving]: left, or stayed at. */
+    fun answerLeaving(yes: Boolean) = Unit
+
     /** A guest's moves, sent to the host; false when they could not be. */
     fun ask(actions: List<DuelAction>): Boolean
 

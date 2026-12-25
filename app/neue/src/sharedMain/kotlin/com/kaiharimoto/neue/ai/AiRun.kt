@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.ai
 
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
+import com.kaiharimoto.mastertool.core.ai.cli.CliWeb
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import kotlinx.coroutines.NonCancellable
@@ -27,7 +28,6 @@ import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.launch
 import com.kaiharimoto.mastertool.core.ai.ClaudeTools
-import com.kaiharimoto.mastertool.core.ai.web.OneLine
 import kotlin.coroutines.EmptyCoroutineContext
 
 // Ai's run, from a message sent to the answer's end (H.3, moved out of `AiState.kt` unchanged): the loop started on the
@@ -123,6 +123,8 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
             crews.rootBusy(start.id)
             // Past most of the model's window, the oldest turns become a summary first (1.0.47).
             val ready = if (budget > 0) summarizedIfLong(start, model, connection, budget) else start
+            // What it was told of Ai's knowledge, weighed before it can write: a write of another conversation's may wait there.
+            weighGiven(start.id)
             // What the mode closes is never offered (`AiTools.barredIn`): the decks while Ai learns one or the person,
             // and from first principles (1.0.54) the web and the community's lists too.
             // A tier the person turned off is never offered either (H.4, `ToolTiers`).
@@ -149,6 +151,10 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                 serverWeb = profile?.serverWeb(prefs, connection) ?: ToolTiers.serverWeb(prefs, connection),
                 advisor = advisor,
             )
+            // A model that searches by itself says nothing of it: its crew's root is marked from its start, as an agent is.
+            if (crews.here && CliWeb.byItself(connection.model)) {
+                withContext(Dispatchers.IO) { crews.reviews.taint(start.id, CrewEntry.ROOT, listOf(Taint.PROVIDER_WEB)) }
+            }
             AgentLoop(model, runner, maxSteps = steps + matchupRounds, now = System::currentTimeMillis, budget = budget, inbox = { takeQueued(runSession) }).run(request).tracedFor(this@respond, start.mode.ifEmpty { "chat" }, start.id, connection).collect { event ->
                 when (event) {
                     is AgentEvent.Text -> appendWritten(event.delta)
@@ -167,10 +173,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                         activity = activity + Part.Activity(event.name, event.summary)
                         // The provider's own web or a command-line app's own reach never passes through the app: the root that
                         // ran it is tainted by it (REDTEAM X2, S5), as an agent offered the provider's web is from its start.
-                        if (crews.here && Taint.providerReads(event.name)) {
-                            val source = OneLine.of("${Taint.PROVIDER_WEB}: ${event.name} ${event.summary}")
-                            withContext(Dispatchers.IO) { crews.reviews.taint(start.id, CrewEntry.ROOT, listOf(source)) }
-                        }
+                        if (crews.here) withContext(Dispatchers.IO) { crews.reviews.providerRan(start.id, CrewEntry.ROOT, event.name, event.summary) }
                     }
                     is AgentEvent.Appended -> {
                         // What it thought, kept in front of what it said, for the chat alone (1.0.47).
@@ -200,11 +203,11 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                         spent += event.usage
                         // A crew's root spends from the crew's budget (O.2), read before its next tool (inline, never launched).
                         crews.rootSpent(start.id, event.usage, connection)
-                        if (event.measured) session?.let { commit(it.copy(context = event.usage.window)) }
+                        // Counted as it is spent: a run stopped or failed used what it used (B460).
+                        session?.let { commit(it.copy(usage = it.usage + event.usage, context = if (event.measured) event.usage.window else it.context)) }
                     }
                     is AgentEvent.Done -> {
                         if (event.served.isNotBlank()) served = Triple(connection.id, connection.model, event.served)
-                        session?.let { commit(it.copy(usage = it.usage + event.usage)) }
                         cutShort = event.outOfSteps
                     }
                     is AgentEvent.Failed -> problem = (
@@ -325,7 +328,7 @@ internal fun AiState.finish(token: Int, runSession: String) {
     job = null
     // Talk mode (1.0.57): the answer said aloud, then the microphone again; a Stop or a problem ends it.
     if (talkMode) {
-        if (problem == null && !wasStopped) answerAloud() else endTalk()
+        if (problem == null && !wasStopped) answerAloud() else cutTalk()
     } else if (problem == null && !wasStopped && pendingCompact == null) {
         // The fact-check pass (1.0.58): the answer's claims checked against the card text.
         checkLastAnswer()

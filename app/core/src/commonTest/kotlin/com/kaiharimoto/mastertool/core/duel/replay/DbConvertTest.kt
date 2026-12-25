@@ -92,6 +92,17 @@ class DbConvertTest {
     }
 
     @Test
+    fun aDeckOfAnImpossibleNumberOfCardsIsReadAsOneWithNoNumbers() {
+        for (n in listOf("-1", "2147483647", "100000000")) {
+            val told = replay.replace("\"extra_total\":15", "\"extra_total\":$n")
+            assertTrue(told != replay)
+            val games = DbConvert.convert(told, codeOf = codeOf)!!.games
+            assertTrue(games.none { it.numbered } && games[0].moves > 0, n)
+            assertTrue(games[0].record.header.seats.all { it.main.size + it.extra.size < 60 }, n)
+        }
+    }
+
+    @Test
     fun theOpeningHandsAreWhatWasPlayedFromThem() {
         val g = DbConvert.convert(replay, codeOf = codeOf)!!.games[0]
         val dealt = g.record.entries.takeWhile { it.seat == null }.map { it.action as DuelAction.Move }

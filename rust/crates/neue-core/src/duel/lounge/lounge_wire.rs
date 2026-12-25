@@ -46,10 +46,12 @@ kotlinx_class! {
 
 kotlinx_class! {
     /// `LoungeWire.Sit`: down at a seat.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[derive(Debug, Clone, PartialEq, Eq)]
     pub struct Sit {
         /// `seat`.
         "seat" => pub seat: i32,
+        /// `room`: a room to go into with it, from the lobby.
+        "room" => pub room: Option<String> = None,
     }
 }
 

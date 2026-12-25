@@ -7,7 +7,10 @@ import com.kaiharimoto.mastertool.core.ai.voice.VoiceModel
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.neue.platform.Mic
 import com.kaiharimoto.neue.platform.Voice
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 // Voice (1.0.57), on [AiState]: the microphone into the composer, talk mode, replies said aloud, and the speech
 // model's download (the duel's push-to-talk asks for it too). The state it moves is kept on [AiState].
@@ -40,7 +43,7 @@ fun AiState.listen(send: Boolean) {
         talkMode = false
         return
     }
-    if (!voice.canListen) {
+    if (ear == null && !voice.canListen) {
         h.neue.note = com.kaiharimoto.neue.Note("No microphone could be found")
         if (talkMode) talkMode = false
         return
@@ -51,22 +54,22 @@ fun AiState.listen(send: Boolean) {
         if (talkMode) talkMode = false
         return
     }
-    if (voice.needsModel(voiceModel)) {
-        voiceAsk = true
+    if (ear == null && voice.needsModel(voiceModel)) {
+        askForListening()
         return
     }
     stopSpeaking()
-    val before = draft.trimEnd()
-    fun joined(words: String) = if (before.isEmpty()) words.trim() else "$before ${words.trim()}"
+    val inBox = HeardWords(draft)
     hearing = true
     // One microphone (1.0.87): the duel's push-to-talk, if it listens, is stopped first; holding M later takes it back.
     voiceJob = Mic.listen(scope, "ai", onLost = { micTaken() }) {
+        val own = currentCoroutineContext()[Job]
         try {
-            voice.listen(voiceModel, hints()).collect { heard ->
+            (ear?.invoke(voiceModel, hints()) ?: voice.listen(voiceModel, hints())).collect { heard ->
                 when (heard) {
                     is com.kaiharimoto.neue.platform.Heard.Level -> voiceLevel = heard.rms
                     is com.kaiharimoto.neue.platform.Heard.Partial -> {
-                        draft = joined(heard.text)
+                        composerField = inBox.heard(composerField, heard.text)
                         // Speech is input: talk mode goes minutes with no key or pointer (docs/PERFORMANCE.md §1).
                         Ambient.input()
                     }
@@ -75,9 +78,9 @@ fun AiState.listen(send: Boolean) {
                         transcribing = true
                     }
                     is com.kaiharimoto.neue.platform.Heard.Final -> {
-                        draft = joined(heard.text)
+                        composerField = inBox.heard(composerField, heard.text)
                         Ambient.input()
-                        if (send) send(draft) else focusTick++
+                        if (send && heard.text.isNotBlank()) send(draft) else focusTick++
                     }
                     is com.kaiharimoto.neue.platform.Heard.Failed -> {
                         if (talkMode) {
@@ -90,16 +93,30 @@ fun AiState.listen(send: Boolean) {
                 }
             }
         } finally {
-            hearing = false
-            transcribing = false
-            voiceLevel = 0f
+            // One let go of may still be writing out what it heard when the next has begun: the microphone is that one's now.
+            if (voiceJob === own) {
+                hearing = false
+                transcribing = false
+                voiceLevel = 0f
+            }
         }
     }
+}
+
+/** The model asked for so that Ai may listen. Talk mode waits for the yes: with a no, nothing would listen for it (B348). */
+internal fun AiState.askForListening() {
+    // On its way already: talk mode begins with it.
+    if (voiceDownload != null) return
+    voiceForTalk = talkMode
+    talkMode = false
+    voiceForDuel = false
+    voiceAsk = true
 }
 
 /** The download dialog, for Ai's voice or ([forDuel]) the duel's commands. */
 fun AiState.askVoiceModel(forDuel: Boolean) {
     if (voiceDownload != null) return
+    voiceForTalk = false
     voiceForDuel = forDuel
     voiceAsk = true
 }
@@ -126,18 +143,22 @@ fun AiState.micTaken() {
 /** The speech model, downloaded once with the person's yes; then the microphone opens (not for the duel: see [voiceForDuel]). */
 fun AiState.downloadVoiceModel() {
     voiceAsk = false
+    if (voiceForTalk) talkMode = true
+    voiceForTalk = false
     val model = voiceModel
     val forDuel = voiceForDuel
     voiceForDuel = false
     voiceDownload = 0f
     scope.launch {
-        val done = Voice.download(model) { bytes -> voiceDownload = (bytes.toFloat() / model.bytes).coerceIn(0f, 1f) }
+        val done = fetches(model) { bytes -> voiceDownload = (bytes.toFloat() / model.bytes).coerceIn(0f, 1f) }
         voiceDownload = null
         done.fold(
             {
                 if (forDuel) {
                     h.neue.note = com.kaiharimoto.neue.Note("Voice is ready. Hold M, or the microphone, to speak a command")
                     h.duelVoice.prewarm()
+                    // Talk mode, begun while it was on its way for the table, waited for it too (B348).
+                    if (talkMode) listen(send = true)
                 } else {
                     listen(send = talkMode)
                 }
@@ -178,13 +199,26 @@ fun AiState.endTalk() {
  */
 internal fun AiState.shutVoice() {
     talkMode = false
-    voiceJob?.cancel()
+    letGoOfMicrophone()
+    if (!voiceForDuel) voiceAsk = false
+    stopSpeaking()
+}
+
+/** The microphone let go of: nothing heard since it opened is written or sent. Its job, to be waited for until it is shut. */
+private fun AiState.letGoOfMicrophone(): Job? {
+    val open = voiceJob?.takeIf { it.isActive }
+    open?.cancel()
     voiceJob = null
     hearing = false
     transcribing = false
     voiceLevel = 0f
-    if (!voiceForDuel) voiceAsk = false
-    stopSpeaking()
+    return open
+}
+
+/** Talk mode over as an answer was stopped or went wrong: what was half heard goes with it, unsent (B346). */
+internal fun AiState.cutTalk() {
+    letGoOfMicrophone()
+    endTalk()
 }
 
 fun AiState.stopSpeaking() {
@@ -194,15 +228,23 @@ fun AiState.stopSpeaking() {
     aloud = false
 }
 
-/** In talk mode, after an answer: say it, then listen again. */
+/**
+ * In talk mode, after an answer: say it, then listen again. Where a message was typed the microphone is open yet: it is let go
+ * of first, or Ai would hear itself, and what it said would be sent as the person's own words (B346).
+ */
 internal fun AiState.answerAloud() {
     val reply = session?.turns?.lastOrNull { it.role == Role.ASSISTANT && it.text.isNotBlank() }?.text
+    val reads = reply != null && speaks() && prefs.speakReplies != AiPrefs.SPEAK_NEVER
+    val open = if (reads) letGoOfMicrophone() else null
     speakJob = scope.launch {
-        val voice = Voice
-        if (reply != null && voice.canSpeak && prefs.speakReplies != AiPrefs.SPEAK_NEVER) {
+        if (reads && reply != null) {
             aloud = true
             try {
-                voice.speak(com.kaiharimoto.mastertool.core.ai.voice.Spoken.of(reply), prefs.speechRate)
+                if (open != null) {
+                    Voice.stopListening()
+                    withTimeoutOrNull(SHUTS_MS) { open.join() }
+                }
+                says(com.kaiharimoto.mastertool.core.ai.voice.Spoken.of(host.asTheLogSays(reply)), prefs.speechRate)
             } finally {
                 aloud = false
             }
@@ -210,6 +252,9 @@ internal fun AiState.answerAloud() {
         if (talkMode) listen(send = true)
     }
 }
+
+/** How long a microphone let go of is waited for to shut, before an answer is read. */
+private const val SHUTS_MS = 400L
 
 /** The studio's pictures of voice (1.0.57): listening at a level, talk mode, speaking aloud. */
 fun AiState.previewVoice(listening: Boolean, level: Float, talk: Boolean, speaking: Boolean) {

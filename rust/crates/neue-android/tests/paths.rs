@@ -4,6 +4,7 @@
 #![cfg(all(target_os = "linux", target_arch = "x86_64"))]
 #![allow(unsafe_code)] // EGL's doors, as in `platform.rs`: opened once, below, for as long as the test runs.
 
+use std::cell::RefCell;
 use std::ffi::CString;
 use std::num::NonZeroU32;
 use std::path::Path;
@@ -26,11 +27,16 @@ use neue_host::{Host, builder};
 use neue_kit::fonts::Fonts;
 use neue_pages::ai::{AiState, hands};
 use neue_pages::ai_face;
-use neue_pages::chessy::pictures::Pictures;
+use neue_pages::chessy::figure;
+use neue_pages::chessy::pictures::{Assets, Pictures};
 use neue_pages::desk::Input;
+use skia_safe::canvas::SrcRectConstraint;
 use skia_safe::gpu::gl::{Format, FramebufferInfo, Interface};
 use skia_safe::gpu::{ContextOptions, DirectContext, SurfaceOrigin, backend_render_targets, direct_contexts, surfaces};
-use skia_safe::{AlphaType, Canvas, Color, ColorType, ImageInfo, Surface};
+use skia_safe::{
+    AlphaType, Canvas, Color, ColorType, CubicResampler, Data, FilterMode, Image, ImageInfo, MipmapMode, Paint, Rect,
+    SamplingOptions, Surface,
+};
 
 const SIZE: (i32, i32) = (1600, 1000);
 
@@ -90,15 +96,19 @@ fn read(surface: &mut Surface) -> Pixels {
 }
 
 /// The same drawn by GL and without it.
-fn both(gl: &mut Gl, mut draws: impl FnMut(&Canvas)) -> (Pixels, Pixels) {
-    let mut by = |surface: &mut Surface| {
-        surface.canvas().clear(Color::WHITE);
-        draws(surface.canvas());
-    };
-    by(&mut gl.surface);
+fn both(gl: &mut Gl, draws: impl FnMut(&Canvas)) -> (Pixels, Pixels) {
+    let draws = RefCell::new(draws);
+    each(gl, |canvas| draws.borrow_mut()(canvas), |canvas| draws.borrow_mut()(canvas))
+}
+
+/// What `by_gl` draws by GL, and what `plainly` draws without it.
+fn each(gl: &mut Gl, by_gl: impl Fn(&Canvas), plainly: impl Fn(&Canvas)) -> (Pixels, Pixels) {
+    gl.surface.canvas().clear(Color::WHITE);
+    by_gl(gl.surface.canvas());
     gl.skia.flush_and_submit();
     let mut plain = skia_safe::surfaces::raster_n32_premul(SIZE).expect("a surface");
-    by(&mut plain);
+    plain.canvas().clear(Color::WHITE);
+    plainly(plain.canvas());
     (read(&mut gl.surface), read(&mut plain))
 }
 
@@ -228,5 +238,57 @@ fn the_window_is_drawn_with_gl_as_it_is_without() {
         let of =
             format!("chessy {chessy}, foil {foil}: {many} pixels differ, by {most} at the most; squares by {apart}");
         assert!(apart < 32 && drawn(&made.0) > 200_000, "{of}");
+    }
+}
+
+/// Kotlin's window samples her pictures by the graphics card, which sees how small a bent picture is drawn. Without one Skia does
+/// not: her lines broke up, and her mouth was lost.
+#[test]
+fn chessy_is_drawn_small_without_gl_as_kotlins_window_draws_her() {
+    let Some(mut gl) = gl(TESSELLATES) else { return };
+    let (ours, kotlins) = (Assets::read().expect("her pictures"), Assets::read().expect("her pictures"));
+    kotlins.as_kotlin_asks();
+    let draws = |all: &Assets, size: f32, canvas: &Canvas| {
+        for (at, worn) in Expression::ENTRIES.into_iter().take(8).enumerate() {
+            canvas.save();
+            canvas.translate(((at % 4) as f32 * 350.0, (at / 4) as f32 * 480.0));
+            figure::still(canvas, size, all, worn, false);
+            canvas.restore();
+        }
+    };
+    // From the least she is ever drawn at.
+    for size in [104.0, 132.0, 165.0, 198.0, 264.0, 330.0] {
+        let made = each(&mut gl, |canvas| draws(&kotlins, size, canvas), |canvas| draws(&ours, size, canvas));
+        let (most, many) = apart(&made, ALL);
+        let of = format!("{size}: {many} pixels differ, by {most} at the most; squares by {}", squares(&made));
+        assert!(squares(&made) < 6 && many < 30 && drawn(&made.0) > 8_000, "{of}");
+    }
+}
+
+/// A picture put down flat, as every card is: Kotlin names the part it draws, and Skia then uses no mipmap either way.
+#[test]
+fn a_card_is_drawn_small_without_gl_as_it_is_with_it() {
+    const BACK: &[u8] = include_bytes!("../../../../app/table/src/commonMain/composeResources/drawable/card_back.png");
+    let Some(mut gl) = gl(TESSELLATES) else { return };
+    let back = Image::from_encoded(Data::new_copy(BACK)).and_then(|b| b.make_raster_image(None, None)).expect("a card");
+    let whole = Rect::from_iwh(back.width(), back.height());
+    // `FilterQuality.Low`, `Medium` and `High`.
+    let ways = [
+        SamplingOptions::new(FilterMode::Linear, MipmapMode::None),
+        SamplingOptions::new(FilterMode::Linear, MipmapMode::Nearest),
+        SamplingOptions::from(CubicResampler::mitchell()),
+    ];
+    for how in ways {
+        let made = both(&mut gl, |canvas| {
+            let mut left = 10.0;
+            for wide in [40.0, 74.0, 102.0, 150.0, 210.0, 420.0] {
+                let to = Rect::from_xywh(left, 20.0, wide, wide * 86.0 / 59.0);
+                let part = Some((&whole, SrcRectConstraint::Strict));
+                canvas.draw_image_rect_with_sampling_options(&back, part, to, how, &Paint::default());
+                left += wide + 12.0;
+            }
+        });
+        let (most, many) = apart(&made, ALL);
+        assert!(many == 0 && squares(&made) < 4 && drawn(&made.0) > 100_000, "{how:?}: {most}, {}", squares(&made));
     }
 }

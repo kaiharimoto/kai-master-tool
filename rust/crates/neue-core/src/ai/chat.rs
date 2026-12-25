@@ -19,7 +19,7 @@ use crate::kotlinx::{self, Config, Failure, Typed};
 use crate::{kotlinx_class, kotlinx_enum};
 
 use super::check::fact_check::Check;
-use super::{compaction, operator_words, queued};
+use super::{agent_loop, compaction, operator_words, queued};
 
 /// `AiFiles.json` in `:neue`: `Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = false }`, what a
 /// conversation is read and written with.
@@ -709,8 +709,14 @@ impl AiSession {
 
     /// `sent`: what the model is sent, the summary in front of the turns after it, or every turn; the results of
     /// tools before [`Self::cleared_before`] cut short.
+    ///
+    /// Every call in it is answered: one the app closed under has no result, and a provider refuses the whole conversation for it.
     #[must_use]
     pub fn sent(&self) -> Vec<ChatTurn> {
+        answered(self.shortened())
+    }
+
+    fn shortened(&self) -> Vec<ChatTurn> {
         let cleared = if self.cleared_before > 0 {
             let keep = i64::try_from(self.turns.len()).unwrap_or(i64::MAX) - i64::from(self.cleared_before);
             compaction::prune(&self.turns, usize::try_from(keep.max(0)).unwrap_or(0), CLEARED)
@@ -799,6 +805,31 @@ pub fn is_seat_text(text: &str) -> bool {
 
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
+}
+
+/// `answered(turns)`: `turns` with a result for each call that never got one, as interrupted, right after the turn that made it.
+/// A call's answer is looked for in the next turn alone: a provider may give a later call an id it used before.
+fn answered(turns: Vec<ChatTurn>) -> Vec<ChatTurn> {
+    let mut out: Vec<ChatTurn> = Vec::with_capacity(turns.len());
+    let mut turns = turns.into_iter().peekable();
+    while let Some(turn) = turns.next() {
+        let calls = if turn.role == Role::Assistant { turn.tool_uses() } else { Vec::new() };
+        let next = turns.peek().map(ChatTurn::tool_results).unwrap_or_default();
+        let open = calls.into_iter().filter(|call| !next.iter().any(|r| r.id == call.id));
+        let mut missing: Vec<Part> =
+            open.map(|call| Part::ToolResult(agent_loop::unanswered(call, None, true, false))).collect();
+        let joins = !next.is_empty();
+        out.push(turn);
+        if missing.is_empty() {
+            continue;
+        }
+        let mut results =
+            if joins { turns.next() } else { None }.unwrap_or_else(|| ChatTurn::new(Role::User, Vec::new(), 0));
+        missing.append(&mut results.parts);
+        results.parts = missing;
+        out.push(results);
+    }
+    out
 }
 
 /// `AiSession.readableByAi(s)`: whether Ai may read `s` back, never a seat's by its mode or its id.

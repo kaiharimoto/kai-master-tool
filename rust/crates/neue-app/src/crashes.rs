@@ -15,6 +15,7 @@ use neue_host::guard::Guard;
 use neue_host::health::{HERE, Health, Memory};
 use neue_host::log::Log;
 use neue_host::panics;
+use neue_host::session_end;
 use neue_profile::DataRoot;
 
 use crate::{memory, versions};
@@ -57,11 +58,18 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
     let closes = crash::loop_trace(&root, log.previous.as_ref());
     let trace = crash::previous(&root);
     {
-        let (root, last) = (Arc::clone(&root), log.previous.clone());
+        let (root, last, log) = (Arc::clone(&root), log.previous.clone(), log.clone());
         let (version, system) = (version.to_string(), system.to_string());
         let (keeps, own) = (Arc::clone(&root), version.clone());
         // A Rust program leaves no report of a native crash of its own to adopt.
-        let journal = move || crash::at_launch(&root, last.as_ref(), &version, &system, &[]);
+        let journal = move || {
+            // A computer turned off is no crash, though Windows never said so to the app.
+            let ended = last.as_ref().is_some_and(session_end::ended);
+            if ended {
+                log.event("the last run never closed, and a Windows session ended then: not counted as a crash");
+            }
+            crash::at_launch(&root, last.as_ref().filter(|_| !ended), &version, &system, &[]);
+        };
         // Where it cannot be started, the journal waits for the next launch.
         if versions::new_here(&keeps, &own) {
             // What puts this version out again counts its crashes, the last one's among them.
@@ -100,7 +108,8 @@ pub fn quitting() {
     }
 }
 
-fn quit(root: &DataRoot) {
+/// The same of a run that ended before it had a log, on the folder `root`.
+pub fn quit(root: &DataRoot) {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_millis());
     // As Kotlin's: a quit that cannot be written down is a quit all the same.
     let _ = root.create_dir(operator_log::FOLDER).and_then(|()| root.write(&quit_file(), now.to_string().as_bytes()));

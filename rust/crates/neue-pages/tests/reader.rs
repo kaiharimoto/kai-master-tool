@@ -18,6 +18,7 @@ use neue_pages::reader::page::{self, CONTENTS, LIST, SHEET};
 use neue_pages::reader::shelf::{self, Books};
 use neue_pages::reader::suggestions;
 use neue_pages::shell::PageId;
+use neue_parity::hurt::{self, Dice};
 use neue_profile::DataRoot;
 use tempfile::TempDir;
 
@@ -1224,6 +1225,23 @@ fn a_link_to_a_video_has_its_mark_and_one_arrow() {
 
 // ---- Editor Suggestions ----------------------------------------------------------------------------------------------
 
+/// The mode has its key wherever the reader is open, and does nothing under another dialog or away from it (`GUIDE_EDITOR`).
+#[test]
+fn the_desk_s_key_turns_the_suggesting_on_and_off() {
+    let mut reading = Reading::desk();
+    let keyed = |r: &mut Reading| {
+        r.hands.dispatch(Input::Key("e", true, true, false));
+        r.settle();
+    };
+    keyed(&mut reading);
+    if !reading.has("suggest:new") {
+        reading.click(page::INDEX);
+    }
+    assert!(reading.says("Editor Suggestions"), "{:?}", reading.said());
+    keyed(&mut reading);
+    assert!(!reading.says("Editor Suggestions"));
+}
+
 /// The reader with the guide being marked up.
 fn marking(mut reading: Reading) -> Reading {
     if reading.has("reader:suggest") {
@@ -1831,5 +1849,33 @@ fn an_edit_waits_while_the_desk_s_campaign_writes_the_guide() {
         shelf::write(&reading.hands.app, &path, &before).expect("put back");
         shelf::changed(&mut reading.hands.app);
         reading.settle();
+    }
+}
+
+/// A guide somebody else wrote, made bad: it is drawn from its first page to its last, or said not to read, within a moment.
+#[test]
+fn a_broken_guide_is_drawn_or_said_not_to_read() {
+    let mut dice = Dice(hurt::seed());
+    let mut good = hurt::documents("guide-book");
+    good.retain(|text| text.contains("chapters"));
+    good.push(GUIDE.to_string());
+    let (mut desk, mut phone) = (Reading::desk(), Reading::phone());
+    for n in 0..hurt::cases(12) {
+        let one = if n % 2 == 0 { GUIDE.to_string() } else { dice.pick(&good).clone() };
+        let bad = hurt::spoilt(&mut dice, &[one]);
+        for of in [&mut desk, &mut phone] {
+            let begun = std::time::Instant::now();
+            shelf::write(&of.hands.app, &guide_book::path(&of.deck), &bad).expect("the guide is written");
+            of.open();
+            for _ in 0..6 {
+                of.wheel(-40.0);
+            }
+            assert!(
+                begun.elapsed().as_secs() < 20,
+                "{n} took {:?}: {}",
+                begun.elapsed(),
+                bad.chars().take(300).collect::<String>()
+            );
+        }
     }
 }

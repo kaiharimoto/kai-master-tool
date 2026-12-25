@@ -81,18 +81,18 @@ impl Crews for Reviewed {
     fn snapshot(&self, app: &App, tool: &str, needs: &[String]) -> Result<Before, String> {
         NoCrews.snapshot(app, tool, needs)
     }
-    fn read(&mut self, crew: &str, task: &str, read: &Read) -> Result<(), String> {
-        let Read::Outside(what) = read else { return Ok(()) };
+    fn read(&mut self, crew: &str, task: &str, read: &Read) -> Result<String, String> {
+        let Read::Outside(what) = read else { return Ok(String::new()) };
         let kept = self.outside.entry(task.to_string()).or_default();
         if kept.contains(what) {
-            return Ok(());
+            return Ok(String::new());
         }
         kept.push(what.clone());
         let dir = format!("ai/crews/{crew}");
         self.folder.create_dir(&dir).expect("made");
         let said = serde_json::to_string(&self.outside).expect("JSON");
         self.folder.write(&format!("{dir}/outside.json"), said.as_bytes()).expect("written");
-        Ok(())
+        Ok(String::new())
     }
     fn outside_of(&self, _: &App, _: &str, task: &str) -> Vec<String> {
         self.outside.get(task).cloned().unwrap_or_default()
@@ -397,6 +397,7 @@ fn agent(of: &Value) -> Agent {
         mode: text(of, "mode").into(),
         connection: of["connection"].as_str().map(stored::<AiConnection>),
         turns: Vec::new(),
+        unit: None,
     }
 }
 
@@ -644,7 +645,7 @@ fn held(name: &str) {
                 ours["web"] = asked_for.into();
             }
             let tool = text(call, "tool");
-            let waits = text(&ours, "content") == format!("{tool} is not in this version of the app yet.");
+            let waits = text(&ours, "content") == format!("Nothing here answers {tool}.");
             if waits && NOT_YET.contains(&tool) {
                 waiting.insert(tool.to_string());
                 continue;

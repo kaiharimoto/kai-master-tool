@@ -147,13 +147,33 @@ fn a_profile_made_with_ai_is_asked_about_once_it_is_open() {
     assert!(w.hands.app.settings().ai.panel_open);
 }
 
+/// A profile to be built with Ai, given up while it is made; the form it was asked in stays. It may be made before the press comes,
+/// and is then let go of and asked for again.
+fn given_up(w: &mut Window) {
+    for _ in 0..50 {
+        w.click("present:new");
+        w.click("presentnew:ai");
+        let pressed = w.has("present:working:cancel");
+        if pressed {
+            w.click("present:working:cancel");
+        }
+        if pressed && present(w).open().is_none() {
+            return;
+        }
+        w.settled();
+        if w.has("presentai:cancel") {
+            w.click("presentai:cancel");
+        }
+        w.hands.app.with(|present: &mut Presentations, _| present.close());
+        w.settled();
+    }
+    panic!("made before it could be given up, fifty times");
+}
+
 #[test]
 fn a_profile_made_without_ai_or_given_up_asks_nothing() {
     let (mut w, _) = on(true);
-    w.click("present:new");
-    w.click("presentnew:ai");
-    // Given up while it is made.
-    w.click("present:working:cancel");
+    given_up(&mut w);
     waited(&mut w);
     assert!(present(&w).open().is_none() && !w.has(GO));
     w.click("presentnew:make");
@@ -163,9 +183,7 @@ fn a_profile_made_without_ai_or_given_up_asks_nothing() {
     let other = Presentation { id: "other".into(), ..(*opened(&w)).clone() };
     w.hands.app.with(|present: &mut Presentations, _| present.close());
     w.settled();
-    w.click("present:new");
-    w.click("presentnew:ai");
-    w.click("present:working:cancel");
+    given_up(&mut w);
     w.hands.app.with(|present: &mut Presentations, _| present.made = Some(Ok(Came::New(Box::new(other)))));
     waited(&mut w);
     assert_eq!(opened(&w).id, "other");

@@ -43,6 +43,8 @@ winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "
 # Mac's accessibility and AT-SPI on Linux, over the bus rfd's portal is on already.
 accesskit_winit = { version = "0.34.3", default-features = false, features = ["rwh_06", "accesskit_unix", "async-io"] }
 softbuffer = { version = "0.4.8", default-features = false, features = ["x11", "x11-dlopen"] }
+# softbuffer's pixels are words and Skia's are bytes: the same memory seen as either, by the crate softbuffer and winit use.
+bytemuck = "1"
 
 # The desk's own dialogs and clipboard, which `neue-host` asks for through its `System` and never names (Android has its
 # own). rfd opens the system's file dialogs: on Linux the desktop portal's, never GTK's; pollster waits for one on a thread.
@@ -57,9 +59,9 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # What this computer is called, for the copies it keeps: the library winit's own X11 side asks already.
 gethostname = "1"
 
-# The process's own memory and the computer's, for the minute line and the memory guard (`src/memory.rs`). Linux says them in
-# files of its own. Its default parts (disks, networks, sensors, users) are left out. MIT.
-[target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
+# The process's own memory and the computer's, for the minute line and the memory guard (`src/memory.rs`); Linux says them in
+# files of its own. And the tunnel an app left running, known again and ended (`src/left_tunnel.rs`). Its
+# default parts (disks, networks, sensors, users) are left out. MIT.
 sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 
 # The system asking the app to stop (a logout, a shutdown), so it closes as a program should and says so in its log: hearing a

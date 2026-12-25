@@ -294,11 +294,10 @@ fn game(
                 .find(|o| string(o, "username") == players[s])
                 .or_else(|| named(deal, if s == 0 { "player1" } else { "player2" }));
             let number = |key: &str| obj.and_then(|o| int(o, key));
-            Range {
-                start: number("start"),
-                main: number("main_total").unwrap_or(0),
-                extra: number("extra_total").unwrap_or(0),
-            }
+            let (main, extra) = (number("main_total").unwrap_or(0), number("extra_total").unwrap_or(0));
+            // More cards than a seat has numbers for, or fewer than none, is no deck: each card is numbered as it first appears.
+            let whole = main >= 0 && extra >= 0 && i64::from(main) + i64::from(extra) < i64::from(SEAT_UIDS);
+            Range { start: number("start").filter(|_| whole), main, extra }
         })
         .collect();
     let mut ids = Ids { ranges, seen: Vec::new(), next: [0, 0], tokens: Vec::new() };
@@ -315,9 +314,6 @@ fn game(
     let seats = (0..2)
         .map(|s| {
             let r = &ids.ranges[s];
-            if numbered && r.main < 0 {
-                return Err(Thrown::COUNT);
-            }
             let total = if numbered { r.main.wrapping_add(r.extra) } else { ids.next[s] };
             let main = usize::try_from(if numbered { r.main } else { total }).unwrap_or(0);
             let codes: Vec<i32> = (0..total).map(|k| code(1 + index_of(s) * SEAT_UIDS + k)).collect();
@@ -685,7 +681,7 @@ impl Drawing<'_> {
             }
             "add counter" | "remove counter" => id.map(|u| {
                 let now = s.card(u).map_or(0, |c| c.counters.0.iter().find(|(k, _)| k.is_empty()).map_or(0, |c| c.1));
-                let total = int(p, "total").unwrap_or(now + if key == "add counter" { 1 } else { -1 });
+                let total = int(p, "total").unwrap_or(now.wrapping_add(if key == "add counter" { 1 } else { -1 }));
                 if total == now {
                     Vec::new()
                 } else {

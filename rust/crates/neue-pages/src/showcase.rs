@@ -74,8 +74,8 @@ impl Showcase {
             Some(frame) => showcase::art(frame, window, CARD_RATIO, (0.0, 0.0)),
             None => showcase::card(window.0, window.1, CARD_RATIO),
         };
-        // No larger than the window, as `size` in a `BoxWithConstraints` is.
-        let size = (kotlin_round(place.width).min(width), kotlin_round(place.height).min(height));
+        // Its art alone, the card is several times the window (B880).
+        let size = (kotlin_round(place.width), kotlin_round(place.height));
         let corner = |p: &Placement| (p.left as i32, p.top as i32);
         let (left, top) = corner(&place);
         let lights = app.faces.shared_lights();
@@ -122,7 +122,13 @@ impl Showcase {
         row.push(kit.glyph("\u{d7}", false, false).pressing(Press::labelled(CLOSE, "Close")));
         let inset = kit.px(12.0);
         let held = Modifier::Press(Press::hold());
-        Node::row(kit.px(8.0), Bias::CENTER, row).outside(vec![Modifier::Padding(inset, inset, inset, inset), held])
+        // On paper of their own, over the art (`hold()`).
+        let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
+        Node::row(kit.px(8.0), Bias::CENTER, row).outside(vec![
+            Modifier::Padding(inset, inset, inset, inset),
+            paper,
+            held,
+        ])
     }
 }
 

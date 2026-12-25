@@ -940,6 +940,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "guide-reading",
         file: READING,
+        from: "links: with.links, ..Reading::plain(with.notes)",
+        to: "..Reading::plain(with.notes)",
+        what: "a cover's cards that open nothing",
+    },
+    Mutant {
+        lane: "guide-reading",
+        file: READING,
         from: "unmarked.set(false);",
         to: "",
         what: "every Set given a card back",
@@ -1103,8 +1110,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sheet-pages",
         file: TYPESET,
-        from: "if self.width(face, text, size) <= width {",
-        to: "if self.width(face, text, size) < width - 40.0 {",
+        from: "room_for(&held, &|t| self.width(face, t, size), width)",
+        to: "room_for(&held, &|t| self.width(face, t, size), width - 40.0)",
         what: "a name cut that fits",
     },
     // ---- siding-guide --------------------------------------------------------------------------------------------------

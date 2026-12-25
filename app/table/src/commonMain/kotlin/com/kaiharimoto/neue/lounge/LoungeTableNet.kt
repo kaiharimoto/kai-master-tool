@@ -8,6 +8,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
+import com.kaiharimoto.mastertool.core.duel.net.Asked
 import com.kaiharimoto.mastertool.core.duel.net.DuelMirror
 import com.kaiharimoto.mastertool.core.duel.net.Line
 import com.kaiharimoto.mastertool.core.duel.net.Wire
@@ -27,6 +28,8 @@ class LoungeTableNet(
     /** The seat, or null watching. */
     val seat: Int?,
     private val send: (LoungeWire) -> Unit,
+    /** What this player is asked before they leave a duel ([com.kaiharimoto.mastertool.core.duel.lounge.Room.leaving]). */
+    private val asks: () -> String? = { null },
 ) : TableNet {
     override var role by mutableStateOf<NetRole?>(NetRole.GUEST)
     override var netStatus by mutableStateOf<String?>(null)
@@ -42,7 +45,7 @@ class LoungeTableNet(
             if (v != field && seat != null) send(LoungeWire.Table(Wire.SetWindows(v)))
             field = v
         }
-    private var seq = 0
+    private val asked = Asked()
 
     override val mySeat: Int get() = seat ?: 0
     override val watching: Boolean get() = seat == null
@@ -55,8 +58,10 @@ class LoungeTableNet(
 
     /** What the room's table sent: the view, new lines, a refusal. */
     fun hear(w: Wire) {
+        asked.hears(w)
         when (w) {
             is Wire.Update -> {
+                DuelMirror.refusal(w.view)?.let { d.problem = it; return }
                 remote = DuelMirror.game(w.view, DuelHeader(id = "lounge"))
                 val first = w.lines.firstOrNull()?.i ?: w.cursor
                 remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines
@@ -71,7 +76,8 @@ class LoungeTableNet(
 
     override fun ask(actions: List<DuelAction>): Boolean {
         if (seat == null) { d.problem = "You are watching: sit down to play"; return false }
-        send(LoungeWire.Table(Wire.Intent(++seq, actions, forceNext)))
+        val intent = asked.intent(actions, forceNext) ?: run { d.problem = Asked.ON_ITS_WAY; return false }
+        send(LoungeWire.Table(intent))
         forceNext = false
         return true
     }
@@ -92,6 +98,21 @@ class LoungeTableNet(
 
     override fun host(mine: SeatSetup) { d.problem = "This table is a Lounge room's: tables are opened in the lobby" }
     override fun join(code: String, mine: SeatSetup) { d.problem = "This table is a Lounge room's: rooms are joined in the lobby" }
-    /** Leaving the table is leaving the room, for the lobby; a seat in a duel waits a while for its player. */
-    override fun leave() = send(LoungeWire.Enter(null))
+    /** Leaving the table is leaving the room, for the lobby, and with it the seat: a player in a duel is asked first. */
+    override fun leave() {
+        if (asks() != null) askedToLeave = true else send(LoungeWire.Enter(null))
+    }
+
+    private var askedToLeave by mutableStateOf(false)
+    override val leaving: String? get() = if (askedToLeave) asks() else null
+
+    /** The room changed: a question about a duel that is over is not asked of the next one. */
+    fun roomChanged() {
+        if (asks() == null) askedToLeave = false
+    }
+
+    override fun answerLeaving(yes: Boolean) {
+        askedToLeave = false
+        if (yes) send(LoungeWire.Enter(null))
+    }
 }

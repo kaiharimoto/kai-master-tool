@@ -213,8 +213,9 @@ class CrewFixtureTest {
                     settle(h) { starts(h, scope); still(h) && !h.ai.running && h.ai.crews.budgeted(id) == null && h.ai.crews.of(id).snapshot().active.isEmpty() }
                     delay(400)
                     val log = logged(id)
-                    val others = File(data, "ai/crews").listFiles().orEmpty().filter { it.isDirectory && it.name != id }.sortedBy { it.name }
+                    val others = File(data, "ai/crews").listFiles().orEmpty().filter { it.isDirectory && it.name != id }
                         .map { d -> Said(whole, false).text(named(d.name)) to logged(d.name).groupByTo(TreeMap(), ::whose) }.filter { it.second.isNotEmpty() }
+                        .sortedBy { it.first }
                     out.append("{\"name\":${scene["name"]},\n\"asked\":{\n")
                     out.append(asked.toSortedMap().entries.joinToString(",\n") { (who, all) -> "\"$who\":[\n${all.joinToString(",\n")}\n]" })
                     out.append("\n},\n\"log\":{\n")

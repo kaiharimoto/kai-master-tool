@@ -1948,6 +1948,7 @@ version = "0.0.0"
 dependencies = [
  "accesskit_winit",
  "arboard",
+ "bytemuck",
  "chrono",
  "gethostname",
  "log",
@@ -2069,6 +2070,7 @@ dependencies = [
  "rustls",
  "rustls-platform-verifier",
  "serde_json",
+ "socket2",
  "tempfile",
  "ureq",
 ]
@@ -2084,6 +2086,7 @@ dependencies = [
  "neue-kit",
  "neue-net",
  "neue-pages",
+ "neue-parity",
  "neue-profile",
  "neue-store",
  "sha2",
@@ -2099,12 +2102,14 @@ dependencies = [
  "neue-core",
  "neue-foil",
  "neue-kit",
+ "neue-parity",
  "neue-profile",
  "neue-script",
  "neue-sound",
  "neue-specimen",
  "neue-store",
  "neue-takes",
+ "rustix 1.1.6",
  "serde_json",
  "sha2",
  "skia-safe",
@@ -2990,7 +2995,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ad9c5423459fa2f729b8d9235fab810aa29628b171467744fc86d21460ad70d"
 dependencies = [
  "anyhow",
- "itertools 0.13.0",
+ "itertools 0.15.0",
  "proc-macro2",
  "quote",
  "syn 2.0.119",
@@ -3633,6 +3638,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dd538fb6910ac1099850255cf94a94df6551fbdd602454387d0adb2d1ca6dead"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "socket2"
+version = "0.6.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -251,7 +251,8 @@ fn a_path_and_a_moment_are_written_as_the_system_reads_them() {
 fn a_bundle(place: &Place) -> String {
     let bundle = place.dir.path().join("Applications/Neue 'Rust'.app");
     fs::create_dir_all(bundle.join("Contents/MacOS")).expect("a bundle");
-    format!("{}/Contents/MacOS/neue-preview", bundle.display())
+    // As a Mac writes it, on Windows too.
+    format!("{}/Contents/MacOS/neue-preview", bundle.display()).replace('\\', "/")
 }
 
 const UPDATE: Install<'static> =
@@ -284,6 +285,7 @@ fn an_update_is_a_script_begun_beside_the_installers() {
         assert!(script.contains(&format!("set \"{name}={value}\"\r\n")), "{name}: {script}");
     }
     assert!(script.contains("installing 1.2.4 over 1.2.3") && script.contains("serverAt"), "{script}");
+    assert!(script.contains("\"%ENDED%\"==\"3010\""), "installed, and owed a restart: {script}");
     assert!(script.contains(&format!("PID eq {}", std::process::id())), "{script}");
     of.put_back(&UPDATE, "it crashed").expect("begun");
     let script = read(Path::new(&of.kept("neue-rollback.cmd").expect("its place")));
@@ -384,4 +386,28 @@ fn three_crashes_with_nothing_kept_are_said_not_rolled_back() {
     assert!(!versions::puts_back(&of.root, "1.2.18", &of));
     assert_eq!(of.root.read(log).expect("the log"), began.as_bytes());
     assert!(place.asked.ran().is_empty());
+}
+
+/// Another version put in its place as it runs, as a package manager does it: it starts again by the path it was started at.
+#[cfg(unix)]
+#[test]
+fn a_program_that_was_replaced_is_known_by_the_path_it_was_started_at() {
+    const CHILD: &str = "NEUE_REPLACED_CHILD";
+    const NAME: &str = "launch::tests::a_program_that_was_replaced_is_known_by_the_path_it_was_started_at";
+    if std::env::var_os(CHILD).is_some() {
+        let began = program().expect("its path");
+        fs::remove_file(began).expect("gone");
+        fs::write(began, b"another").expect("replaced");
+        assert_eq!(fs::read(program().expect("its path")).expect("what stands there"), b"another");
+        return;
+    }
+    let dir = TempDir::new().expect("a folder");
+    let copy = dir.path().join("neue-preview");
+    // By a program of its own: a copy this process writes may still be open in another test's child as it is started.
+    let copied = Command::new("cp").arg(std::env::current_exe().expect("this test")).arg(&copy).status();
+    assert!(copied.expect("cp").success());
+    let ended = Command::new(&copy).args(["--exact", NAME]).env(CHILD, "1").output().expect("a child");
+    let said = String::from_utf8_lossy(&ended.stdout);
+    assert!(ended.status.success() && said.contains("1 passed"), "{said}");
+    assert_eq!(fs::read(&copy).expect("read"), b"another");
 }

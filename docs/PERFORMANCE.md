@@ -1052,3 +1052,47 @@ runtime causes:**
 2. **The window.** With F1, F2 and Settings fixed, *Show frame times* puts Compose's own work above **one frame of kai's
    display** (4.2 ms at 240 Hz) at the 95th percentile while hovering or carrying.
 3. **Memory.** With the rest proposal shipped, private bytes **still rise for days** at rest.
+
+## 4. A night of the Rust app
+
+What the rewrite is for is a night like the one of §1 that ends as it began. `tools/soak/night.py` gives the Rust app one: the program
+as it ships, opened on a folder of its own with a made-up pool of 14,000 cards, every card's picture kept there, a deck, and no network.
+
+- **In every quarter of an hour** the pages are turned for five minutes with the system's own keys, pointer and wheel, each moved over,
+  scrolled and searched, and then nobody is there. Chessy is in Ai's panel in one round, Ai in the next, and the panel is shut in the third.
+  Every key is sent only once the app's window is seen in front, and the night ends where it will not come.
+- **For the third hour** a crew works against a made-up model on the same computer (`tools/soak/model.py`), begun through Claude's door,
+  and another where one ends. The panel is shut then: with the keys in Ai's box an Escape is a person's own Stop, which ended the crews
+  of the first nights within seconds.
+- **For the last hour** the app stands behind another window and nothing is done at all. Then it is closed.
+
+A night is 300 minutes, and a shorter one is the same made smaller. Everything is read from the app's own minute lines, and it **fails**:
+
+| When | Why so |
+| --- | --- |
+| Private memory rises more than 30 MB over the second half, by a line through the minutes at rest | On Linux it rose by 4 there. Kotlin's leak at rest was 6 MB a second: 54,000 MB. One of 12 MB an hour is found |
+| It rises more than 10 MB in the last part | Nothing is done then, so nothing should be kept. On Linux it rose by nothing |
+| It climbs more than 12 MB an hour while the app is used: a line through the last minute of each round's rest, before the crew and again after it, that comes to more than 10 MB | A leak only of what is used is flattened by the still last hour. On Linux the last six rounds before the crew all ended on 173 MB |
+| The crews leave more than 36 MB behind | Five on Linux left 21: 16 came with the first, and about 1 with each after it, so ten in an hour should come to some 26. 40 MB never let go in the crews' hour is told |
+| A frame is drawn at rest | From 130 seconds after the last touch: the app is awake for a minute, and a line counts the minute before it. While a crew works its words are drawn, so those minutes are not counted. World is never left on show, for its clock is drawn as each minute begins |
+| The log does not end in "closed", or the app ended by itself | |
+| The log misses a single minute, or a minute does not say its frames | It writes one each 60 seconds, to the second, in all of the nights here. A hang writes nothing, and what is not said is not nought |
+| A round showed another page than was turned to or drew nothing, the crews asked the model less than once in ten seconds, a task of theirs failed or was cut off, fewer than one a minute was done, something was refused, or nothing stood in front of it | A night in which nothing happened proves nothing |
+
+`tools/soak/night-linux.sh` runs it here, and `rust-soak.yml` on Windows or Linux, started by hand. `tools/soak/test_night.py` has what the
+reading passes and refuses.
+
+**Linux, 24 December 2026** (four processors, 1600 by 900, drawn by the processor):
+
+| Minutes | Private MB: first, most, last | Rise in the second half, and in the last part | Crews, and what they left | Frames at rest | Frames in the busiest minute |
+| --- | --- | --- | --- | --- | --- |
+| 30 | 165, 179, 179 | 10 and 0 MB | 2, 12 MB | 0 in 3 minutes | 3,822 |
+| 120 | 168, 192, 192 | 3 and 0 MB | 5, 21 MB | 0 in 30 minutes | 4,122 |
+
+The longer one gained 1 MB in use before the crews and nothing after them. It failed all the same: four of 46 tasks were cut off by the
+night's own Escape, in the two rounds in which it opened Ai's panel over a crew at work. It leaves it shut now.
+With no leak and 15 MB of chance in each round, the line through its use fails about one night in eight (the review's count). If Windows
+shows such a spread, compare like rounds with like.
+
+Windows has not run it yet, and a runner has no graphics card. The Rust app draws by the processor on every desk, so that is how it draws
+on kai's too.

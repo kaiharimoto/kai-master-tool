@@ -109,7 +109,25 @@ pub fn path(conversation: &str) -> String {
 /// `CrewReview.read(text)`: one that cannot be read is nothing.
 #[must_use]
 pub fn read(text: Option<&str>) -> Vec<CrewWrite> {
-    text.filter(|t| !kotlin::is_blank(t)).and_then(|t| kotlinx::decode(t, &JSON).ok()).unwrap_or_default()
+    readable(text).unwrap_or_default()
+}
+
+/// `CrewReview.readable(text)`: [`read`], telling one that does not read (none) from an empty one.
+#[must_use]
+pub fn readable(text: Option<&str>) -> Option<Vec<CrewWrite>> {
+    text.filter(|t| !kotlin::is_blank(t)).map_or_else(|| Some(Vec::new()), |t| kotlinx::decode(t, &JSON).ok())
+}
+
+/// `CrewReview.left(text)`: what stays of the record once its conversation is deleted: the writes that read outside and wait for
+/// the person's Keep, which stand in Ai's knowledge still; none when there is none. One that does not read stays as it is.
+///
+/// # Errors
+///
+/// Never, for what this class holds.
+pub fn left(text: Option<&str>) -> Result<Option<String>, Failure> {
+    let Some(all) = readable(text) else { return Ok(text.map(str::to_string)) };
+    let waiting: Vec<CrewWrite> = all.into_iter().filter(|w| w.pending() && w.tainted()).collect();
+    if waiting.is_empty() { Ok(None) } else { write(&waiting).map(Some) }
 }
 
 /// `CrewReview.write(all)`.

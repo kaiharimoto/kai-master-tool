@@ -11,6 +11,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::window::Window;
+use neue_core::ai::brain::brain_checks;
+use neue_core::ai::playbook::playbook;
 use neue_core::duel::mapper::board_query::BoardPreset;
 use neue_core::duel::mapper::mapper_files::MapperPresets;
 use neue_core::model::card::CardId;
@@ -19,6 +21,7 @@ use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::siding::deck_siding;
 use neue_core::sync::http::{Answer, Http, Request, Unreached};
 use neue_core::sync::sync::{SyncError, SyncStore};
+use neue_core::sync::web_dav_store::ROOT;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::effects::Effects;
@@ -27,11 +30,13 @@ use neue_pages::mapper::Mappers;
 use neue_pages::mapper::puzzles::Puzzles;
 use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
+use neue_pages::prep::Prep;
 use neue_pages::present::holder::Presentations;
 use neue_pages::shell::{App, PageId};
 use neue_pages::shootout::Shootouts;
 use neue_pages::sync::{self, Drive, Ways};
 use neue_pages::world::Worlds;
+use neue_parity::hurt::{self, Dice};
 use neue_store::decks::StoredDeck;
 use neue_store::folder_place::FolderPlace;
 use neue_store::guide_art;
@@ -336,6 +341,59 @@ impl Device {
     fn asked(&self) -> usize {
         self.made.0.lock().expect("kept").asked.len()
     }
+}
+
+/// `NeueEffects`' `active`: a phone nobody looks at asks nothing of the place, and asks at once when somebody is back; what was
+/// saved a moment before it was put away still goes. A desk hears of the phone whatever window is before it.
+#[test]
+fn a_phone_nobody_looks_at_asks_nothing_and_a_desk_goes_on() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let (mut desk, mut phone) = (Device::new("Desk", &Made::default()), Device::new("Phone", &Made::default()));
+    phone.app().android = true;
+    for device in [&mut desk, &mut phone] {
+        device.folder(folder.path());
+        later(2_000);
+        sync::follow(device.app());
+        device.rest();
+        sync::looked_at(device.app(), false);
+    }
+    assert!(sync::wait(phone.app()).is_none(), "nothing to wake for");
+    assert!(sync::wait(desk.app()).is_some());
+    phone.window.keep("d1", "Lantern Parade", &[1], None);
+    sync::follow(phone.app());
+    later(2_000);
+    sync::follow(phone.app());
+    phone.rest();
+    later(200_000);
+    sync::follow(desk.app());
+    desk.rest();
+    assert_eq!(desk.names(), ["Lantern Parade"], "saved, sent, and heard of");
+    desk.window.keep("d2", "Second", &[2], None);
+    sync::follow(desk.app());
+    later(2_000);
+    sync::follow(desk.app());
+    desk.rest();
+    later(900_000);
+    sync::follow(phone.app());
+    assert!(!sync::running(phone.app()), "a quarter of an hour in a pocket");
+    sync::looked_at(phone.app(), true);
+    phone.rest();
+    assert_eq!(phone.names(), ["Lantern Parade", "Second"], "looked at again");
+    // What came in owes a send of its own. That gone, only the next look is left to wake for.
+    later(2_000);
+    sync::follow(phone.app());
+    phone.rest();
+    let next = sync::wait(phone.app()).expect("it looks again by itself");
+    assert!(next > Duration::from_secs(100) && next <= Duration::from_mins(3), "{next:?}");
+    desk.window.keep("d3", "Third", &[2], None);
+    sync::follow(desk.app());
+    later(2_000);
+    sync::follow(desk.app());
+    desk.rest();
+    later(180_000);
+    sync::follow(phone.app());
+    phone.rest();
+    assert_eq!(phone.names(), ["Lantern Parade", "Second", "Third"], "with nobody asking");
 }
 
 #[test]
@@ -895,6 +953,45 @@ fn made_up_show(name: &str, at: i64) -> Presentation {
     neue_core::present::present_codec::decode(Some(&text)).expect("one")
 }
 
+/// Games played on another device move what the open deck's playbook says of a matchup, so it is measured again as they come
+/// (`recheckMatchups`, B351), while Ai is on.
+#[test]
+fn a_matchup_is_measured_again_once_games_come_from_another_device() {
+    for on in [true, false] {
+        let made = Made::default();
+        let place = tempfile::tempdir().expect("a folder");
+        let (mut here, mut phone) = (Device::new("Desk", &made), Device::new("Phone", &made));
+        let app = here.app();
+        app.update_settings(|s| s.ai.enabled = on);
+        library::save_builder(app).expect("kept");
+        let deck = app.builder.deck_id.clone().expect("a deck");
+        let entry = r#"{"id":"m1","kind":"MATCHUP","title":"Against Kite Ladder: 90 %","against":"Kite Ladder"}"#;
+        let book = format!(r#"{{"deckId":"{deck}","entries":[{entry}]}}"#);
+        let root = app.folder.clone().expect("a folder");
+        root.create_dir("ai/playbooks").expect("made");
+        root.write(&format!("ai/{}", playbook::path(&deck)), book.as_bytes()).expect("written");
+        here.folder(place.path());
+        phone.folder(place.path());
+        phone.app().with(|prep: &mut Prep, app| {
+            for i in 0..10 {
+                let result = if i < 2 { "win" } else { "loss" };
+                let game = format!(
+                    r#"{{"id":"g{i}","at":{i},"deckId":"{deck}","opponent":"Kite Ladder","opponentName":"Kite Ladder","turn":"first","result":"{result}"}}"#
+                );
+                prep.log(app, neue_core::kotlinx::constant(&game));
+            }
+        });
+        for device in [&mut phone, &mut here] {
+            sync::sync_now(device.app());
+            device.rest();
+        }
+        let checks = root.read(&format!("ai/{}", brain_checks::path(&deck))).ok();
+        let checks = brain_checks::read(checks.map(|c| String::from_utf8(c).expect("text")).as_deref());
+        let said: Vec<(&str, &str)> = checks.iter().map(|c| (c.item.as_str(), c.state.as_str())).collect();
+        assert_eq!(said, if on { vec![("p:m1", "contradicted")] } else { Vec::new() });
+    }
+}
+
 #[test]
 fn a_presentation_goes_out_as_it_stands_when_a_sync_begins_and_one_not_saved_stops_it() {
     let folder = tempfile::tempdir().expect("a folder");
@@ -1017,7 +1114,11 @@ fn desk_reads(device: &mut Device, kept: &[String]) {
     device.window.settled();
     assert!(device.window.says("1 / 3") && !device.window.says("Source copied."));
     assert!(device.window.why_not("recovered:back").is_some() && device.window.why_not("recovered:next").is_none());
+    let first = "ab\u{1F0A1}".repeat(750);
+    let picked = device.window.drags(&first).expect("or picked out by dragging");
+    assert!(first.starts_with(&picked) && picked.len() > 200, "as much as was in reach: {}", picked.len());
     device.window.click("recovered:next");
+    assert_eq!(device.window.copies(), None, "another page's words were never picked out");
     device.window.click("recovered:copy-page");
     device.window.settled();
     assert!(device.window.says("2 / 3") && device.window.says("Page copied."));
@@ -1349,6 +1450,18 @@ fn by_itself_turned_off_it_goes_only_when_asked() {
     sync::sync_now(phone.app());
     phone.rest();
     assert_eq!(phone.names(), ["Lantern Parade"]);
+    // Turned on again it goes at once, as it does as the app opens (B360).
+    desk.window.keep("d2", "Lantern Choir", &[0], None);
+    later(10_000);
+    sync::follow(desk.app());
+    assert!(!sync::running(desk.app()));
+    desk.app().update_settings(|settings| settings.sync.auto = true);
+    sync::follow(desk.app());
+    assert!(sync::running(desk.app()), "at once");
+    desk.rest();
+    sync::sync_now(phone.app());
+    phone.rest();
+    assert_eq!(phone.names().len(), 2);
     sync::turn_off(desk.app());
     assert_eq!((desk.status(), sync::wait(desk.app())), ("Off.".into(), None));
 }
@@ -1510,14 +1623,17 @@ fn a_server_is_signed_in_to_from_its_settings_and_its_password_is_never_shown() 
 }
 
 #[test]
-fn google_drive_says_that_it_comes_and_is_signed_in_to_where_it_is_here() {
+fn google_drive_says_that_this_build_has_none_and_is_signed_in_to_where_it_is_here() {
     let made = Made::default();
     let mut desk = Device::new("Desk", &made);
     desk.settings();
-    assert_eq!(desk.window.why_not("settings:sync:place:3").as_deref(), Some("Not in this version yet"));
+    assert_eq!(
+        desk.window.why_not("settings:sync:place:3").as_deref(),
+        Some("This build cannot sign in to Google Drive. A folder or WebDAV syncs.")
+    );
     desk.app().update_settings(|settings| settings.sync.service = "gdrive".into());
     desk.window.settled();
-    assert!(desk.window.says("It comes with the finished app. A folder or WebDAV syncs now."));
+    assert!(desk.window.says("This build cannot sign in to Google Drive. A folder or WebDAV syncs."));
     assert!(!desk.window.has("settings:sync:in"));
     desk.app().update_settings(|settings| settings.sync.service = "off".into());
 
@@ -1562,4 +1678,42 @@ fn a_finger_turns_it_on_and_off_by_its_whole_row() {
     assert!(!phone.app().settings().sync.auto);
     phone.window.tap("settings:sync:auto:");
     assert!(phone.app().settings().sync.auto);
+}
+
+/// A synced folder may hold anything: another device's list made bad, and thousands of files that are nobody's. The sync ends
+/// and says how it went, the decks here are here, and nothing is written outside the folder.
+#[test]
+fn a_folder_of_broken_and_strange_files_ends_no_sync_badly() {
+    let around = tempfile::tempdir().expect("a folder");
+    let folder = around.path().join("synced");
+    std::fs::create_dir(&folder).expect("the folder");
+    let mut desk = Device::new("Desk", &Made::default());
+    desk.window.keep("d1", "Lantern Parade", &[0, 0, 1], None);
+    desk.folder(&folder);
+    let place = folder.join(ROOT);
+    let devices = place.join("devices");
+    let written = std::fs::read_dir(&devices).expect("the devices").next().expect("one").expect("its file").path();
+    let good = std::fs::read_to_string(&written).expect("its words");
+    for n in 0..3_000 {
+        std::fs::write(place.join("blobs").join(format!("{n:064x}")), b"nobody's").expect("a strange one");
+    }
+    let mut dice = Dice(hurt::seed());
+    let mut read = 0;
+    for n in 0..hurt::cases(40) {
+        let bad = hurt::spoilt(&mut dice, std::slice::from_ref(&good));
+        // As it was when it is read again: one that was bad stops nothing after it.
+        std::fs::write(&written, if n % 8 == 0 { &good } else { &bad }).expect("another device's list");
+        let mut phone = Device::new("Phone", &Made::default());
+        phone.window.keep("d2", "Second", &[2], None);
+        let begun = Instant::now();
+        phone.folder(&folder);
+        let status = phone.status();
+        assert!(begun.elapsed() < Duration::from_secs(10), "{n} took {:?}: {status}", begun.elapsed());
+        assert!(!status.is_empty() && status.len() < 500, "{n}: {status}");
+        assert!(phone.names().contains(&"Second".to_string()), "{n}: {status} {:?}", phone.names());
+        read += usize::from(phone.names().contains(&"Lantern Parade".to_string()));
+    }
+    assert!(read > 3, "it was read {read} times");
+    let beside: Vec<_> = std::fs::read_dir(around.path()).expect("beside").flatten().map(|e| e.file_name()).collect();
+    assert_eq!(beside, ["synced"]);
 }

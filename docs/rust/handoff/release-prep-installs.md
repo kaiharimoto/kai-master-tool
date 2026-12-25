@@ -7,14 +7,30 @@ Nothing here is released, and no workflow was started.
 | --- | --- | --- |
 | The switch (R8) | `docs/rust/R8.md` | Written. Six decisions in it are kai's |
 | Moving data | `docs/release/DATA.md`, `STORES.md`, `cargo xtask stores`, `neue-store`'s `adopt` and `files`, `neue-profile`'s `lock` | Done and tested with made-up homes |
-| The first start, and the way back | `neue-store`'s `adopt`, `start` and `trial`; `neue-app`'s `main`; Settings › Backups; `neue-preview --move-check <copy>` | Built and tried on made-up folders, at a desk's size and a phone's. The switch's own build is one feature, `switched` (`neue_core::edition`): its name, log, update track and sign-in, Android's first start and its own updates, and, as a commit of its own to be read first, the door to Kotlin's folder (`R8.md`, "The door"). Android has not run on an emulator since |
-| Installers | `docs/release/INSTALLERS.md`, `SIGNING.md`, `rust/packaging/app/`, `.github/workflows/rust-switch-trial.yml` | Run 51529833857 passed on all five systems at `64c7eeb4`, both ways, the unattended update kept and put back. Run 51573951938, at `fe032db4`, tries it again with FFmpeg in every package |
+| The first start, and the way back | `neue-store`'s `adopt`, `start` and `trial`; `neue-app`'s `main`; Settings › Backups; `neue-preview --move-check <copy>` | Built and tried on made-up folders, at a desk's size and a phone's. The switch's own build is one feature, `switched` (`neue_core::edition`): its name, log, update track and sign-in, Android's first start and its own updates, and, as a commit of its own to be read first, the door to Kotlin's folder (`R8.md`, "The door"). It passed on the emulator in the switch's trial |
+| Installers | `docs/release/INSTALLERS.md`, `SIGNING.md`, `rust/packaging/app/`, `.github/workflows/rust-switch-trial.yml` | Run 51663019711 passed on all five systems at `b44d8b3ed`, both ways, FFmpeg in every package, the unattended update kept and put back |
 | Updates | `docs/release/UPDATES.md` | Done and tested, once against GitHub itself |
-| Slower devices | `docs/release/SLOW.md`, `rust/budgets.json`, `tools/rewrite/slow.sh` | See the page |
+| Slower devices | `docs/release/SLOW.md`, `rust/budgets.json`, `tools/rewrite/{slow.sh, year.py, hands.py}` | The whole app measured beside Kotlin's on one core, 2 and 4 GB, and on a slow disk. The APK packed small (`apk/build.gradle.kts`) waits for CI |
 | The release | `docs/release/rust-release.md`, its draft `rust-release.yml`, `tools/release/start.sh` | A plan and a draft. Never run; its first trial (1.90.0, nothing published) is the lead's to start |
 | Crash reports | `docs/release/CRASHES.md`, `neue-host`'s `crash_report` | Done. Where a report goes is kai's to choose |
 
 **To run:** `gh workflow run rust-switch-trial.yml --ref <branch> -f version=1.90.0`.
+
+**Found while measuring, 24 December** (rows for `BUGS.md`, which the lead keeps):
+
+- **B830.** Rust's builder opened the deck saved last, where Kotlin's opens the library's default. The same as B349, whose mend (`hunt/pages`, `b6945645e`) stands; this
+  branch's own is taken out.
+- **B831.** The list of replays, the results and the reviews were read on the window's thread: 0.4 seconds for 300, and seconds from a slow
+  disk. More than 24 are read away from it, "Reading the replays kept…" meanwhile.
+- **B832.** Decks and the reader of a deck with no guide read every guide's book whole to count its chapters, at each opening. Counted
+  once until its file changes, and more than four away from the window.
+- **B833.** The APK was 173 MB, its two libraries laid in whole. Packed (`90ff63793`), it is 84 (CI, `bb350779e`). Android unpacks them as it installs, so a start should cost
+  the same. That is not measured.
+- **The first start's window** (the lead's order): `neue_store::watch`, `neue_host::waiting`, `neue-app`'s `waiting.rs`, and `Copying` in
+  `neue-android`'s `shell.rs`. winit's loop runs twice, the copy's window first. `ends.rs` closes it at every file of the copy and of a way back
+  and finds the folder as it was. A screen reader is told its three lines at a desk; on Android it is not, yet. **Android's page is compiled by CI alone and nobody has seen it.** Decided there: no way to stop it, since a
+  phone's activity may go and come by itself while the copy runs.
+- Past about 6,000 files on a slow disk the operator's update, which waits 120 seconds, puts the old app back: day 1's is kai's own press.
 
 **CI should also** hold the newest Kotlin release of each track to the port, in `rust.yml`'s Linux job and in `rust-release.yml`'s
 `version` job. It passes for `neue-v1.3.3` and `v1.5.9`:

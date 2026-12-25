@@ -22,6 +22,7 @@ use neue_core::model::card::CardId;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::text::{Caret, byte_of_unit};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
@@ -528,6 +529,7 @@ fn header(v: &View<'_>, st: &State, view: &spotlight::View) -> Node {
     }
     inside.push(typed(kit, st, v.duels.spot.field(st).caret()));
     let field = Node::stack((Bias::START, Bias::CENTER), inside)
+        .is(Is::a(What::Field).called("Type a move, or ask"))
         .outside(vec![Modifier::Named(FIELD.into()), Modifier::Press(Press::field(FIELD))]);
     let out = if kit.touch {
         glyph(kit, SHUT, "\u{d7}", "Close", None)
@@ -535,7 +537,9 @@ fn header(v: &View<'_>, st: &State, view: &spotlight::View) -> Node {
         action(kit, SHUT, "Esc", ActionStyle::default(), Some("Close"))
     };
     let (start, end, y) = (kit.px(MARGIN), kit.px(12.0), kit.px(14.0));
-    let row = vec![label, field.weighted(1.0, true), super::bar::speak(kit, v.app, &v.duels.voice, 28.0), out];
+    // `h.voice?.Mic`: the Lounge's page has none.
+    let mic = (!v.app.guest).then(|| super::bar::speak(kit, v.app, &v.duels.voice, 28.0));
+    let row = [label, field.weighted(1.0, true)].into_iter().chain(mic).chain([out]).collect();
     Node::row(kit.px(14.0), Bias::CENTER, row)
         .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(start, y, end, y)])
 }

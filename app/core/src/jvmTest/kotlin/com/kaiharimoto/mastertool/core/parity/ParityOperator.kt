@@ -272,6 +272,8 @@ internal object ParityOperator {
         // A long message said again is known by the words it was sent with, and an id is never given twice.
         c.run(listOf(Move("app", t, "question", "w".repeat(700), listOf("crew:c1"), "app"), Move("app", t + 1, "question", "w".repeat(700), listOf("crew:c1"), "app"), Move("app", t + 2, "question", "w".repeat(600), listOf("crew:c1"), "app"), Move("app", t + 3, "question", "w".repeat(700), listOf("crew:c1"), "app")))
         c.run(listOf(Move("ai", t, ai("ai_done"), asks()), Move("restart", t + 1, "inbox"), Move("app", t + 2, "crash", "x", emptyList<String>(), "app"), Move("kept", t + 3)))
+        // Nothing is let go because Ai spoke first; what is let go of Ai's is said as what is let go of the app's.
+        c.run(listOf(Move("ai", t, ai("ai_done"), asks()), Move("after", t, 0L, 9), Move("app", t + 1, "crash", "x", emptyList<String>(), "app"), Move("after", t + 1, 0L, 9), Move("ai", t + 2, ai("ai_stuck"), asks()), Move("after", t + 2, 1L, 9), Move("kept", t + 31 * DAY), Move("after", t + 31 * DAY, 0L, 9), Move("after", t + 31 * DAY, 1L, 9), Move("after", t + 31 * DAY, 2L, 9), Move("after", t + 31 * DAY, 3L, 9)))
         // Said, something else said, and said again: only the last of a kind is compared.
         c.run(listOf("one", "two", "one", "one").mapIndexed { i, w -> Move("app", t + i, "notice", w, listOf("crew:c1"), "app") })
         // The same words about something else, or from someone else, are another message.

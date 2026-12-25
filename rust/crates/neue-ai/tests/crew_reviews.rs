@@ -7,6 +7,7 @@ use crew_room::Room;
 use neue_ai::crews::reviews::{BookWrite, Follows, Writer};
 use neue_core::ai::crew::crew_log::ROOT;
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, UNDONE};
+use neue_core::ai::crew::knowledge_reach::{KnowledgeReach, unreadable_waiting};
 use neue_core::ai::playbook::playbook::{self, Playbook};
 
 const BOOK: &str = "../guides/d-1.book.json";
@@ -90,11 +91,12 @@ fn what_rests_on_the_outside_waits_when_the_next_crew_begins() {
     assert_eq!(states[0].0, KEPT);
     assert!(states[1].1, "never kept by a next run: {states:?}");
     assert_eq!(reviews.of("s")[1].outside, ["a made-up page"]);
+    let nothing = KnowledgeReach::default();
     // Whoever reads the deck's knowledge while it waits has read it too; the one that wrote it already had.
-    reviews.launder("s", "t3").expect("written");
+    reviews.launder("s", "t3", &nothing).expect("written");
     assert_eq!(reviews.outside().of("s", "t3"), ["a made-up page"]);
     assert_eq!(reviews.keep("s", 2, ""), Ok(()));
-    reviews.launder("s", "t4").expect("written");
+    reviews.launder("s", "t4", &nothing).expect("written");
     assert!(reviews.outside().of("s", "t4").is_empty(), "kept, it is the person's");
 }
 
@@ -127,4 +129,146 @@ fn a_books_write_is_undone_over_the_book_as_it_is_once_held() {
     assert_eq!(reviews.undo("s", 1, &Saves(&room), 9), Ok(()));
     let left = room.read(BOOK).expect("there");
     assert!(left.contains("Person's") && left.contains("Openings") && !left.contains("Agent's"), "{left}");
+}
+
+/// It waits for whoever reads it in whichever conversation, and what that one writes waits as it does.
+#[test]
+fn what_waits_is_read_as_its_writer_read_it_in_any_conversation() {
+    let room = Room::new();
+    let reviews = room.crews.reviews();
+    let page = ["a made-up page".to_string()];
+    reviews.outside().taint("s", "t1", &page).expect("written");
+    writes(&room, WORKER, "guide:d-1", "- The lanterns go last.\n");
+    let guide = |deck: &str| KnowledgeReach::named([format!("guide:{deck}")]);
+    let of = |conversation: &str| reviews.outside().of(conversation, ROOT);
+    let told = reviews.launder("next", ROOT, &guide("d-1")).expect("written");
+    assert!(told.contains("waits for the person's Keep") && told.contains(&page[0]), "{told}");
+    assert!(told.contains("guide \u{201c}The lanterns go last.\u{201d}"), "{told}");
+    assert_eq!(of("next"), page);
+    // Another deck's guide, or this deck's notes, is not it.
+    assert_eq!(reviews.launder("other", ROOT, &guide("d-2")), Ok(String::new()));
+    assert_eq!(reviews.launder("other", ROOT, &KnowledgeReach::named(["notes:d-1".into()])), Ok(String::new()));
+    assert!(of("other").is_empty());
+    // What the reader writes waits too, and is read so in its turn.
+    let next = Writer { crew: "next", task: ROOT, role: ROOT };
+    writes(&room, next, "web:w-1", "- Lanterns last.\n");
+    reviews.settle("next").expect("written");
+    assert!(reviews.of("next")[0].pending());
+    assert_eq!(reviews.keep("s", 1, ""), Ok(()));
+    reviews.launder("third", ROOT, &KnowledgeReach::named(["web:w-1".into()])).expect("written");
+    assert_eq!(of("third"), page);
+    // Decided, each is read as any other.
+    assert_eq!(reviews.launder("late", ROOT, &guide("d-1")), Ok(String::new()));
+    assert_eq!(reviews.undo("next", 1, &Saves(&room), 9), Ok(()));
+    assert_eq!(reviews.launder("late", ROOT, &KnowledgeReach::named(["web:w-1".into()])), Ok(String::new()));
+    assert!(of("late").is_empty());
+}
+
+/// A record that says nothing that can be read is not one of nothing waiting.
+#[test]
+fn a_torn_record_is_a_source_of_its_own() {
+    let room = Room::new();
+    let reviews = room.crews.reviews();
+    writes(&room, WORKER, "guide:d-1", "- Mine.\n");
+    room.put("s/wrote.json", "[{\"n\":1,");
+    let told = reviews.launder("next", ROOT, &KnowledgeReach::named(["guide:d-1".into()])).expect("written");
+    assert!(told.contains(&unreadable_waiting("s")), "{told}");
+    assert_eq!(reviews.outside().of("next", ROOT), [unreadable_waiting("s")]);
+}
+
+/// Deleting the conversation takes all of its crew's away but the writes that wait, and those with the last of them decided.
+#[test]
+fn a_deleted_conversations_writes_wait_still() {
+    let room = Room::new();
+    let reviews = room.crews.reviews();
+    let names = |of: &str| {
+        let mut names: Vec<String> = std::fs::read_dir(room.path(of))
+            .map(|all| all.map(|one| one.expect("one").file_name().to_string_lossy().into_owned()).collect())
+            .unwrap_or_default();
+        names.sort();
+        names
+    };
+    writes(&room, WORKER, "guide:d-1", "- Mine.\n");
+    reviews.outside().taint("s", "t1", &["a made-up page".into()]).expect("written");
+    writes(&room, WORKER, "web:w-1", "- Theirs.\n");
+    for of in ["s/log-1.jsonl", "s/t1/transcript.json", "../sessions/s.json"] {
+        room.put(of, "{}");
+    }
+    assert!(reviews.left_behind().is_empty(), "it is there to be opened");
+    std::fs::remove_file(room.path("../sessions/s.json")).expect("deleted");
+    reviews.gone("s").expect("written");
+    assert_eq!(names("s"), ["deleted.json", "wrote.json"]);
+    let left = reviews.left_behind();
+    assert_eq!((left.len(), left[0].0.as_str(), left[0].1.len(), left[0].1[0].n), (1, "s", 1, 2));
+    let told = reviews.launder("late", ROOT, &KnowledgeReach::named(["web:w-1".into()])).expect("written");
+    assert!(told.contains("a made-up page"), "{told}");
+    assert_eq!(reviews.undo("s", 2, &Saves(&room), 9), Ok(()));
+    assert!(!room.path("s").exists() && reviews.left_behind().is_empty());
+    assert!(!reads(&room, "web:w-1").unwrap_or_default().contains("Theirs"), "undone as any other");
+    // One with nothing waiting goes whole, and one that does not read is left as it is.
+    room.put("none/wrote.json", "[]");
+    room.put("torn/wrote.json", "[{");
+    for of in ["none", "torn"] {
+        reviews.gone(of).expect("written");
+    }
+    assert!(!room.path("none").exists());
+    assert_eq!(room.read("torn/wrote.json").as_deref(), Some("[{"));
+}
+
+/// An agent in the middle of a step when its conversation is deleted writes as the reader it is, and begins no record again.
+#[test]
+fn an_agent_of_a_deleted_conversation_is_the_reader_it_was() {
+    let room = Room::new();
+    let reviews = room.crews.reviews();
+    let page = ["a made-up page".to_string()];
+    reviews.outside().taint("s", "t1", &page).expect("written");
+    room.put("torn/outside.json", "{");
+    for of in ["s", "torn"] {
+        reviews.gone(of).expect("written");
+        assert!(!room.path(of).exists());
+    }
+    assert_eq!(reviews.outside().of("s", "t1"), page);
+    assert!(!reviews.outside().of("torn", "t9").is_empty(), "nobody knows what it read");
+    // One that had read nothing leaves nothing behind.
+    writes(&room, Writer { task: "t2", ..WORKER }, "notes:d-1", "- Plain.\n");
+    assert!(!room.path("s").exists());
+    writes(&room, WORKER, "guide:d-1", "- Mine.\n");
+    assert_eq!(reviews.left_behind()[0].1[0].outside, page);
+    let told = reviews.launder("late", ROOT, &KnowledgeReach::named(["guide:d-1".into()])).expect("written");
+    assert!(told.contains("a made-up page"), "{told}");
+    // The last of it decided while it works still.
+    assert_eq!(reviews.undo("s", 1, &Saves(&room), 9), Ok(()));
+    assert!(!room.path("s").exists());
+    reviews.outside().taint("s", "t1", &["another page".into()]).expect("held");
+    assert!(!room.path("s").exists());
+    writes(&room, WORKER, "guide:d-1", "- Again.\n");
+    assert_eq!(reviews.of("s")[0].outside, ["a made-up page", "another page"]);
+    assert!(room.path("s/deleted.json").exists(), "the next run of the app knows it as deleted");
+}
+
+/// A conversation that comes back, from another device or a backup, is one like any other.
+#[test]
+fn a_conversation_that_comes_back_keeps_its_crews_files() {
+    let room = Room::new();
+    let reviews = room.crews.reviews();
+    let page = ["a made-up page".to_string()];
+    reviews.outside().taint("s", "t1", &page).expect("written");
+    writes(&room, WORKER, "guide:d-1", "- Mine.\n");
+    reviews.gone("s").expect("written");
+    assert_eq!(reviews.left_behind().len(), 1);
+    room.put("../sessions/s.json", "{}");
+    reviews.outside().arrived("s").expect("written");
+    assert!(reviews.left_behind().is_empty(), "it is there to be opened");
+    room.put("s/log-2.jsonl", "{}");
+    writes(&room, Writer { task: "t2", ..WORKER }, "notes:d-1", "- Plain.\n");
+    assert_eq!(reviews.of("s").len(), 2, "what waits of no page is kept again");
+    assert_eq!(reviews.keep("s", 1, ""), Ok(()));
+    assert!(room.path("s/log-2.jsonl").exists());
+    // And what was read is in its record again, for the next run of the app.
+    let next = neue_ai::crews::reviews::Reviews::new(std::sync::Arc::new(neue_ai::remote::ai_files::AiFiles::new(
+        room.root.clone(),
+    )));
+    assert_eq!(next.outside().of("s", "t1"), page);
+    assert_eq!(next.keep("s", 2, ""), Ok(()));
+    assert!(room.path("s/log-2.jsonl").exists(), "its mark says nothing any more");
 }

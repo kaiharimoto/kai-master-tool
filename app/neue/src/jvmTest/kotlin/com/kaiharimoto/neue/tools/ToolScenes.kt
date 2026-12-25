@@ -180,7 +180,7 @@ internal class Said(private val whole: File?, private val near: Boolean, private
     fun text(raw: String): String {
         val named = MADE.replace(raw) { m -> if (OWN.matches(m.value) && m.value !in own && !m.value.startsWith("wm")) m.value else ids.getOrPut(m.value) { "<id ${ids.size + 1}>" } }
         val hashless = HASHED.replace(named, "\"<hash>\"")
-        return MOMENT.replace(MAPPED.replace(if (timed) TOOK.replace(hashless, "$1<n>") else hashless, "$1<n>"), "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").let { if (near) near(it) else it }
+        return MOMENT.replace(MAPPED.replace(if (timed) TOOK.replace(hashless, "$1<n>") else hashless, "$1<n>"), "<ms>").replace(today, "<today>").replace(Legality.readable(today), "<the day>").replace(WEEKDAY, "<today> (<weekday>)").let { if (near) near(it) else it }
     }
 
     /** [raw] as it is written: whole, or by its sum when it is long. */
@@ -202,6 +202,8 @@ internal class Said(private val whole: File?, private val near: Boolean, private
         val MAPPED = Regex("""(engine moves in )[\d.]+(?= s\b)""")
         /** The hash a package of Ai's is let in by: of its file, which says when it was written. */
         val HASHED = Regex(""""[0-9a-f]{64}"(?=:\s*\{\s*"gates")""")
+        /** The day of the week beside today's date, as a conversation's context has it. */
+        val WEEKDAY = Regex("""<today> \([A-Z][a-z]+day\)""")
         val MOMENT = Regex("""\b1[7-9]\d{11}\b""")
     }
 }
@@ -216,7 +218,8 @@ fun play(cards: List<Card>, scenes: List<Scene>, whole: File?): String = buildSt
 }
 
 private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // The app's own is its window's thread: on any other a deck half opened is seen, and edited, before it has all come.
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     val data = Platform.dataDir
     (WATCHED + listOf("banlists", DeckVersions.FOLDER)).forEach { File(data, it).deleteRecursively() }
     scene.files.forEach { (path, text) -> File(data, path).apply { parentFile.mkdirs() }.writeText(filled(text)) }
@@ -453,10 +456,14 @@ private suspend fun state(h: NeueHolders): Map<String, String> {
     WATCHED.map { File(Platform.dataDir, it) }.flatMap { it.walkTopDown().filter(File::isFile).toList() }.forEach { f ->
         val name = f.relativeTo(Platform.dataDir).invariantSeparatorsPath
         // Where a World's windows stand is held by its own fixture, and is written a while after they move.
-        if (!f.name.endsWith(".tmp") && f.name != "desk.json" && f.name != "state.json") out["file $name"] = runCatching { f.readText() }.getOrDefault("")
+        if (!f.name.endsWith(".tmp") && f.name != "desk.json" && f.name != "state.json") out["file $name"] = said(name, runCatching { f.readText() }.getOrDefault(""))
     }
     return out
 }
+
+/** What a file says. A crew that works writes once a minute that it does, whatever is asked meanwhile, so that line is no call's. */
+private fun said(name: String, text: String) =
+    if (name.startsWith("ai/crews/") && name.endsWith(".jsonl")) text.lineSequence().filterNot { "\"kind\":\"alive\"" in it }.joinToString("\n") else text
 
 private val com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState.groupsOut: Boolean
     get() = lens == com.kaiharimoto.mastertool.core.deck.Lens.ROLES

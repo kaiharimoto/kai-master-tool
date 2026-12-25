@@ -33,8 +33,6 @@ use crate::{art_library, backups, diagnostics, offline, start, updates};
 
 /// Said in the place of a control whose part is not here yet.
 const ABSENT: &str = "Not in this version yet. The app you have now has it.";
-/// Why one of several choices cannot be chosen, for the same reason.
-pub(super) const ABSENT_CHOICE: &str = "Not in this version yet";
 
 /// The choices of a setting, each called by this and its place, and the settings with one thing to press.
 const LOOK: &str = "settings:look:";
@@ -187,7 +185,8 @@ const WHEN: &[When] = &[
     (SettingsTopic::Sync, &["WebDAV"], |app| app.settings().sync.service == "webdav"),
     (SettingsTopic::Sync, &["This device", "Status"], |app| app.settings().sync.service != "off"),
     (SettingsTopic::Diagnostics, &["Phone preview"], |app| desk(app) && !app.previewing()),
-    (SettingsTopic::Diagnostics, &["Drawing", "Memory at rest"], desk),
+    // Kotlin's own machinery: what draws its window, and the memory of the Java it runs on. Nothing here to choose.
+    (SettingsTopic::Diagnostics, &["Drawing", "Memory at rest"], |_| false),
     (SettingsTopic::Operator, &["Keep Neue running"], |app| {
         crate::operator::desk(app).is_some_and(|d| d.keeps_running())
     }),
@@ -239,7 +238,7 @@ pub(super) struct Sheet<'a> {
     width: i32,
     /// Whether they stand in the setup, one under another whatever the room (`start/StartScreen.kt`'s own row).
     setup: bool,
-    rows: Vec<Node>,
+    pub(super) rows: Vec<Node>,
     /// What each is called, for the one asked for.
     labels: Vec<String>,
 }
@@ -273,8 +272,7 @@ pub(super) fn listed(
         SettingsTopic::Updates => sheet.updates(),
         SettingsTopic::Diagnostics => sheet.diagnostics(),
         SettingsTopic::Licences => sheet.licences(),
-        SettingsTopic::Operator if sheet.operator() => {}
-        SettingsTopic::Operator => sheet.absent(topic),
+        SettingsTopic::Operator => sheet.operator(),
     }
     let missing = asked.is_some_and(|asked| !sheet.labels.iter().any(|shown| catalog::matches_row(asked, shown)));
     Listed { rows: sheet.rows, missing }
@@ -652,31 +650,19 @@ impl Sheet<'_> {
             None,
             save,
         );
-        if desk(self.app) {
-            if !self.app.previewing() {
-                let open = self.app.preview.is_some();
-                let words = if open { "Close phone" } else { "Open phone" };
-                let mut does = Vec::new();
-                if open {
-                    does.push(self.action(PHONE_TURNED, "Rotate", ActionStyle::default(), None));
-                }
-                does.push(self.action(PHONE, words, ActionStyle::default(), None));
-                self.row(
-                    "Phone preview",
-                    "Open the touch layout beside this window. Both windows edit the same deck and guides.",
-                    None,
-                    Node::row(0, Bias::START, does),
-                );
+        if desk(self.app) && !self.app.previewing() {
+            let open = self.app.preview.is_some();
+            let words = if open { "Close phone" } else { "Open phone" };
+            let mut does = Vec::new();
+            if open {
+                does.push(self.action(PHONE_TURNED, "Rotate", ActionStyle::default(), None));
             }
-            self.not_here(
-                "Drawing",
-                "What draws the window. Automatic is the system's best; change it only to compare. Takes effect the next \
-                 time the app starts.",
-            );
-            self.not_here(
-                "Memory at rest",
-                "Two minutes into a rest the app hands memory it is not using back to the system, and takes it again at \
-                 the next key or click. Off keeps it all. This device only.",
+            does.push(self.action(PHONE, words, ActionStyle::default(), None));
+            self.row(
+                "Phone preview",
+                "Open the touch layout beside this window. Both windows edit the same deck and guides.",
+                None,
+                Node::row(0, Bias::START, does),
             );
         }
         // On a tablet or phone the folder is lent to the Files app, read only, without its keys.
@@ -694,15 +680,6 @@ impl Sheet<'_> {
                      YGOPRODeck. Neue Master Tool is not affiliated with Konami.";
         self.labels.push("Licences".to_string());
         self.rows.push(self.kit.words(words, false, true).named(format!("{ROW}Licences")));
-    }
-
-    /// A topic whose part is not here: its settings by their names, but for those that are.
-    fn absent(&mut self, topic: SettingsTopic) {
-        for label in catalog::rows(topic) {
-            if shows(self.app, topic, label) {
-                self.not_here(label, "");
-            }
-        }
     }
 }
 

@@ -772,7 +772,8 @@ impl Desk {
                     // Stay on the same slot, so Delete held down clears a row.
                     let ids = state.deck.section(section);
                     let next = at.min(ids.len().saturating_sub(1));
-                    state.selection = ids.get(next).map(|id| Selection::InDeck(*id, section, next));
+                    let there = ids.get(next).and_then(|id| state.cards.by_id(*id));
+                    state.selection = there.map(|card| Selection::InDeck(card.id, section, next));
                 }
             }
             DeskAction::ViewSelected => {
@@ -957,6 +958,15 @@ fn on_deck(
     None
 }
 
+/// The card at `at` of `section` chosen, by the card it is whatever picture it is in; one the pool does not know is not, and what
+/// was chosen stays.
+fn choose(state: &mut BuilderState, section: DeckSection, at: usize) {
+    let id = state.deck.section(section).get(at).and_then(|id| state.cards.by_id(*id)).map(|card| card.id);
+    if let Some(id) = id {
+        state.selection = Some(Selection::InDeck(id, section, at));
+    }
+}
+
 /// `moveSelection`: the arrows walk the selected deck card's section (by a decklist's rows), on into the next section
 /// up or down, or the pool's selected card through its grid; with nothing selected, or the search's keys, the results.
 fn move_selection(state: &mut BuilderState, view: &View<'_>, direction: StepDirection) {
@@ -966,8 +976,7 @@ fn move_selection(state: &mut BuilderState, view: &View<'_>, direction: StepDire
             let columns = view.frame.pieces.enlarged.unwrap_or_else(|| columns_of(section));
             let size = state.deck.section(section).len() as i32;
             if let Some(next) = grid_step::step(at as i32, size, columns, direction) {
-                let id = state.deck.section(section)[next as usize];
-                state.selection = Some(Selection::InDeck(id, section, next as usize));
+                choose(state, section, next as usize);
             } else if matches!(direction, StepDirection::Up | StepDirection::Down) {
                 let mut shown = vec![DeckSection::Main];
                 if state.prefs.extra_visible {
@@ -978,8 +987,11 @@ fn move_selection(state: &mut BuilderState, view: &View<'_>, direction: StepDire
                 }
                 shown.retain(|s| !state.deck.section(*s).is_empty());
                 let here = shown.iter().position(|s| *s == section);
-                let there = here
-                    .and_then(|h| if direction == StepDirection::Down { h.checked_add(1) } else { h.checked_sub(1) });
+                // From a section put away, down is the first on show.
+                let there = match direction {
+                    StepDirection::Down => Some(here.map_or(0, |h| h + 1)),
+                    _ => here.and_then(|h| h.checked_sub(1)),
+                };
                 if let Some(target) = there.and_then(|t| shown.get(t)).copied() {
                     let size = state.deck.section(target).len() as i32;
                     let cols = view.frame.pieces.enlarged.unwrap_or_else(|| columns_of(target));
@@ -989,8 +1001,7 @@ fn move_selection(state: &mut BuilderState, view: &View<'_>, direction: StepDire
                     } else {
                         (((size - 1) / cols) * cols + column).min(size - 1)
                     };
-                    let id = state.deck.section(target)[index as usize];
-                    state.selection = Some(Selection::InDeck(id, target, index as usize));
+                    choose(state, target, index as usize);
                 }
             }
         }

@@ -70,6 +70,9 @@ fun StartScreen(h: NeueHolders, modifier: Modifier = Modifier) {
     val step = steps[at.coerceIn(0, steps.lastIndex)]
     val fresh = remember(steps) { StartSteps.isNew(neue.prefs.start, startState(h)) }
 
+    // What is typed in the Lounge's step, held here because Next keeps it too (B756); another step begins with nothing.
+    val passcode = remember(steps, at) { PasscodeStep() }
+
     fun next(done: Boolean = true) {
         if (done) neue.update { it.copy(start = it.start.copy(done = (it.start.done + step.id).distinct())) }
         if (at < steps.lastIndex) at++ else {
@@ -127,18 +130,44 @@ fun StartScreen(h: NeueHolders, modifier: Modifier = Modifier) {
                             Words("A few choices before you start. Each one can be changed later in Settings.")
                         }
                         Title(title(step, h), maxLines = 3)
-                        Body(h, step) { next() }
+                        Body(h, step, passcode) { next() }
                         Row(Modifier.padding(top = NuGrid.line / 2), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (at > 0) Action("Back", { at-- }, Modifier.flushStart())
                             Box(Modifier.weight(1f))
                             if (step != StartStep.LOOK) Action("Skip", { next() })
-                            Action(if (at == steps.lastIndex) "Done" else "Next", { next() }, primary = true, goes = at < steps.lastIndex)
+                            Action(if (at == steps.lastIndex) "Done" else "Next", { if (passcode.passes(h.lounge::setPasscode)) next() }, primary = true, goes = at < steps.lastIndex)
                         }
                     }
                 }
             }
         }
     }
+}
+
+/**
+ * The Lounge's passcode while its step is in hand. Next, the one bold word on the page, used to let go of a passcode that was
+ * typed and not kept, without a word, and mark the step done (B756): it keeps it now, as "Keep this passcode" does, and stays
+ * with the reason where it cannot be kept. Skip, Later and Back put it off, as they say.
+ */
+internal class PasscodeStep {
+    var typed by mutableStateOf("")
+        private set
+    var said by mutableStateOf<String?>(null)
+        private set
+
+    fun type(text: String) {
+        typed = text.take(128)
+        said = null
+    }
+
+    /** What is typed handed to [keep], which says why it could not be kept: whether it was. */
+    fun keeps(keep: (String) -> String?): Boolean {
+        said = keep(typed)
+        return said == null
+    }
+
+    /** Whether the step may be left by Next: with nothing typed, or once that is kept. */
+    fun passes(keep: (String) -> String?): Boolean = typed.isEmpty() || keeps(keep)
 }
 
 /** The step the studio opens the setup on (`--start=new:2`); zero in the app. */
@@ -190,7 +219,7 @@ private fun title(step: StartStep, h: NeueHolders) = when (step) {
 }
 
 @Composable
-private fun Body(h: NeueHolders, step: StartStep, next: () -> Unit) {
+private fun Body(h: NeueHolders, step: StartStep, passcode: PasscodeStep, next: () -> Unit) {
     val neue = h.neue
     val prefs = neue.prefs
     val android = Platform.os == DesktopOs.ANDROID
@@ -324,17 +353,14 @@ private fun Body(h: NeueHolders, step: StartStep, next: () -> Unit) {
                 "Friends open an address in their browser, type a passcode you give them, and sit down at your tables: rooms to " +
                     "play or watch in, their decks kept here, Neue's own duel table. Everything runs on this computer.",
             )
-            var passcode by remember { mutableStateOf("") }
-            var said by remember { mutableStateOf<String?>(null) }
             Labelled("Passcode") {
-                Field(passcode, { passcode = it.take(128); said = null }, Modifier.widthIn(max = 280.dp), placeholder = "At least eight characters", secret = true)
+                Field(passcode.typed, passcode::type, Modifier.widthIn(max = 280.dp), placeholder = "At least eight characters", secret = true)
             }
-            said?.let { Words(it, medium = true) }
+            passcode.said?.let { Words(it, medium = true) }
             Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Action("Keep this passcode", {
-                    said = h.lounge.setPasscode(passcode)
-                    if (said == null) next()
-                }, enabled = passcode.isNotEmpty(), reason = "Type a passcode first")
+                    if (passcode.keeps(h.lounge::setPasscode)) next()
+                }, enabled = passcode.typed.isNotEmpty(), reason = "Type a passcode first")
                 Action("Later", { next() })
             }
             Words("The address friends open and Cloudflare's tunnel are in Settings › The Lounge; docs/LOUNGE.md walks through them. Open it from Duel › New duel › The Lounge.", quiet = true)

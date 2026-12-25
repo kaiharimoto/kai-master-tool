@@ -2,6 +2,8 @@ package com.kaiharimoto.mastertool.core.layout
 
 import kotlin.random.Random
 import kotlin.test.Test
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -243,5 +245,11 @@ class GroupBandsTest {
             assertEquals(block.band + block.above, pieces.shiftY[p])
         }
         assertEquals(l.rows, pieces.rowCount)
+    }
+
+    @Test
+    fun aGroupPastEveryRowIsLeftAtOnce() {
+        assertNull(GroupBands.pack(List(60) { it to 2 }, 26))
+        assertNotNull(GroupBands.pack(List(20) { it to 2 }, 10))
     }
 }

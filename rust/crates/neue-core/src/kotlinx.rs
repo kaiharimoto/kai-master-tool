@@ -447,6 +447,33 @@ impl<T: Typed> Typed for std::rc::Rc<T> {
     }
 }
 
+impl<T: Typed> Typed for std::sync::Arc<T> {
+    fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
+        T::read(element, config).map(std::sync::Arc::new)
+    }
+
+    fn write(&self, config: &Config) -> Result<Element, Failure> {
+        (**self).write(config)
+    }
+
+    fn coercible(element: &Element, config: &Config) -> bool {
+        T::coercible(element, config)
+    }
+
+    fn absent() -> Option<Self> {
+        T::absent().map(std::sync::Arc::new)
+    }
+
+    fn is_null(&self) -> bool {
+        (**self).is_null()
+    }
+
+    /// The very same object is equal to itself, as Kotlin's `equals` begins (`this === other`).
+    fn same(&self, other: &Self) -> bool {
+        Self::ptr_eq(self, other) || (**self).same(other)
+    }
+}
+
 /// A `Set`: a list kept in the order first read, each value once. Equal to another as Kotlin's sets are, in any
 /// order (`AbstractSet.equals`): the order is only what it is written in.
 #[derive(Debug, Clone, Default)]
@@ -551,12 +578,17 @@ impl<K, V> Default for Map<K, V> {
 impl<K: Key, V: Typed> Typed for Map<K, V> {
     fn read(element: &Element, config: &Config) -> Result<Self, Failure> {
         let mut out: Vec<(K, V)> = Vec::new();
+        // Where each key stands, as it is written: looked for one by one, a map of a hundred thousand would take minutes.
+        let mut places = std::collections::HashMap::<String, usize>::new();
         for (key, value) in commas(object(element)?)?.entries() {
             let key = if config.tree { K::read_tree_key(key)? } else { K::read_key(key)? };
             let value = V::read(value, config)?;
-            match out.iter_mut().find(|(k, _)| *k == key) {
-                Some(entry) => entry.1 = value,
-                None => out.push((key, value)),
+            match places.entry(key.write_key()) {
+                std::collections::hash_map::Entry::Occupied(at) => out[*at.get()].1 = value,
+                std::collections::hash_map::Entry::Vacant(at) => {
+                    at.insert(out.len());
+                    out.push((key, value));
+                }
             }
         }
         Ok(Self(out))
