@@ -13,7 +13,7 @@ use std::sync::mpsc::{Receiver, channel};
 use common::hands::Hands;
 use common::lounge::{Door, Friend};
 use common::table::Table;
-use neue_core::duel::action::{DuelAction, GoFirst, OpeningRoll};
+use neue_core::duel::action::{Concede, DuelAction, GoFirst, OpeningRoll};
 use neue_core::duel::lounge::lounge_match::MatchScore;
 use neue_core::duel::lounge::lounge_wire::{
     self, Create, Enter, Hi, LoungeWire, Ready, RoomSet, Said, Seated, Side, Sit, State, Welcome,
@@ -230,9 +230,7 @@ fn come_in(t: &mut Table, door: &Door, (form, size, density): (Form, (i32, i32),
     b.enters();
     b.runs(t);
     assert!(b.says("That is not the passcode"));
-    for _ in 0..6 {
-        b.hands.dispatch(Input::Key("backspace", false, false, false));
-    }
+    // Its dots cannot be read, so the next one is typed into an empty field.
     b.types("made-up");
     b.click("guest:enter");
     b.runs(t);
@@ -1014,10 +1012,10 @@ fn what_stands_in_a_room_is_what_its_reader_may_do() {
     for (answer, seat) in [("lounge:swap:no", 1), ("lounge:swap:yes", 0)] {
         ash.says(&LoungeWire::Swap(lounge_wire::Swap { yes: None }));
         b.runs(&mut t);
-        assert!(b.says("Ash ask to swap seats"), "{:?}", b.said());
+        assert!(b.says("Ash asks to swap seats"), "{:?}", b.said());
         b.click(answer);
         b.runs(&mut t);
-        assert!(!b.says("Ash ask to swap") && b.duels().my_seat() == seat, "{answer}: {:?}", b.said());
+        assert!(!b.says("Ash asks to swap") && b.duels().my_seat() == seat, "{answer}: {:?}", b.said());
     }
     // Ash's connection goes: their seat is said to wait for them.
     ash.house.gone(ash.id);
@@ -1179,14 +1177,16 @@ fn a_line_is_heard_where_it_was_said_and_a_code_is_taken_when_it_is_one() {
     b.enters();
     b.runs(&mut t);
     assert!(b.sent("not a code") == 0 && b.client().decks.is_empty(), "{:?}", b.said());
-    b.click("decks:code");
+    assert!(b.says("Paste a code that starts ydke://"), "Enter says what is wanted: {:?}", b.said());
+    assert!(b.hands.shell.field(&b.hands.app).is_some(), "and the field keeps the keys");
     for _ in 0..10 {
         b.hands.dispatch(Input::Key("backspace", false, false, false));
     }
     let id = neue_core::model::card::CardId(monsters(&b)[0]);
     let deck = neue_core::model::deck::Deck { main: vec![id], extra: vec![], side: vec![] };
     let code = neue_core::ydk::deck_exports::ydke_encode(&deck);
-    b.types(&code);
+    // As it is often copied, with a space before it.
+    b.types(&format!(" {code}"));
     assert!(!b.off("decks:add"));
     // Away, it waits in its field.
     b.reaches = false;
@@ -1258,4 +1258,61 @@ fn a_passcode_on_its_way_is_given_once() {
     assert_eq!(given.iter().filter(|ask| matches!(ask, Asks::Enter(_))).count(), 1, "{given:?}");
     b.told(Answer::Entered(0, String::new()));
     assert!(b.says("kai's computer did not answer") && !b.off("guest:enter"), "{:?}", b.said());
+}
+
+/// A deck is kept under what this browser keeps, so another browser has none of them; the page said that it had.
+#[test]
+fn a_deck_is_said_to_be_kept_for_this_browser() {
+    let (mut t, door) = opened();
+    let mut b = come_in(&mut t, &door, DESK);
+    b.click("guest:screen:1");
+    assert!(b.says("for this browser") && !b.says("any browser"), "{:?}", b.said());
+}
+
+/// After a duel nobody is ready, and no deck says that it is.
+#[test]
+fn a_deck_is_ready_only_while_its_player_is() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    ash.says(&LoungeWire::End);
+    b.runs(&mut t);
+    assert_eq!(b.screen(), Screen::Lobby);
+    assert!(b.says("Choosing a deck") && b.says("Mine"), "{:?}", b.said());
+    assert!(b.says("Use") && !b.said().iter().any(|said| said == "Ready"), "{:?}", b.said());
+    b.click("lounge:ready:0");
+    b.runs(&mut t);
+    assert!(b.said().iter().any(|said| said == "Ready"), "{:?}", b.said());
+}
+
+/// The other player's line dropped, or their seat empty, is said at the table and not only on the room's page.
+#[test]
+fn the_table_says_that_the_other_player_is_away() {
+    for shape in [DESK, (Form::Phone { tall: true }, (720, 1280), 2.0)] {
+        let (mut t, _door, mut b, ash) = dealt(shape);
+        roll(&mut t, &mut b, &ash);
+        assert!(!b.says("away") && !b.says("nobody sits"), "{:?}", b.said());
+        ash.house.gone(ash.id);
+        b.runs(&mut t);
+        assert_eq!(b.screen(), Screen::Table);
+        assert!(b.says("Ash is away: the seat waits for them"), "{shape:?}: {:?}", b.said());
+        let (mut t, _door, mut b, ash) = dealt(shape);
+        roll(&mut t, &mut b, &ash);
+        ash.says(&LoungeWire::Enter(Enter { room: None }));
+        b.runs(&mut t);
+        assert!(b.says("Ash has left: the seat is free"), "{shape:?}: {:?}", b.said());
+    }
+}
+
+/// Nothing is lost by leaving a duel that is over, so nothing is asked; it is again once the end is taken back.
+#[test]
+fn a_duel_that_is_over_is_left_without_a_question() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    assert!(b.client().asks_first().is_some());
+    mine(&mut b, DuelAction::Concede(Concede { seat: 1 }));
+    b.runs(&mut t);
+    assert!(b.client().room().unwrap().playing && b.client().asks_first().is_none());
+    b.click("guest:screen:0");
+    b.click("lounge:back");
+    b.runs(&mut t);
+    assert!(!b.says("Leave?") && b.client().room().is_none(), "{:?}", b.said());
 }
