@@ -275,6 +275,60 @@ fn a_chosen_deck_is_read_again_when_it_has_changed() {
     assert_eq!((s(&window).deck_id.as_ref(), s(&window).problem.as_ref()), (Some(&ids[0]), None));
 }
 
+/// B1080: a deck opened in the builder while hands are dealt. What was dealt, and its results, keep the deck they are of, on the
+/// page's own button too; back on the setup the page is the other deck's, as its button says.
+#[test]
+fn a_deck_opened_while_hands_are_dealt_is_the_page_s_once_it_is_on_its_setup() {
+    for compares in [false, true] {
+        let mut window = desk(None);
+        let ids = window.ids();
+        window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[1]));
+        window.settled();
+        window.click("shootout:deck");
+        press(&mut window, &format!("menu:shootoutdeck:{}", ids[1]));
+        if compares {
+            press(&mut window, "shootout:compare");
+            let card = called(&window, "versus:card:")[3].clone();
+            window.click(&card);
+            window.click("versus:substitute");
+            let side = called(&window, "chooser:take:")[0].clone();
+            window.click(&side);
+            key(&mut window, "enter");
+        } else {
+            press(&mut window, "shootout:begin");
+        }
+        key(&mut window, "4");
+        window.go(PageId::Builder);
+        window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[2]));
+        window.settled();
+        window.go(PageId::Shootout);
+        wait(&mut window);
+        assert!(if compares { s(&window).compares() } else { s(&window).running() }, "nothing under its feet");
+        // Stopped: the results, of the deck they were judged with.
+        key(&mut window, "escape");
+        assert!(!s(&window).running() && !s(&window).compares() && !s(&window).on_setup());
+        assert_eq!(s(&window).read_deck(), Some(&*ids[1]));
+        assert_eq!(s(&window).deck_named(&window.hands.app), Some(&*ids[1]));
+        window.click("shootout:deck");
+        let decks = &window.hands.app.menu.as_ref().expect("the decks").rows;
+        let marked: Vec<_> = decks.iter().filter(|row| row.entry.chosen).map(|row| &*row.key).collect();
+        assert_eq!(marked, [&*ids[1]], "compares {compares}");
+        window.key("escape");
+        // Back: the builder's.
+        key(&mut window, "escape");
+        wait(&mut window);
+        assert!(s(&window).on_setup(), "compares {compares}");
+        assert_eq!(s(&window).read_deck(), Some(&*ids[2]), "compares {compares}");
+        assert_eq!(s(&window).deck_named(&window.hands.app), Some(&*ids[2]));
+        assert!(s(&window).results.is_none() && s(&window).problem.is_none());
+        // The hands judged are in the first deck's file and not in the other's.
+        if !compares {
+            let path = |id: &str| data(&window, &shootout_paths::file(id, None));
+            assert!(path(&ids[1]).exists() && !path(&ids[2]).exists());
+        }
+    }
+}
+
 /// Opened before the pool was read, as on a first run: an artwork is its own card then, and one with the others after, on the page
 /// as it stands and when it is come back to.
 #[test]
