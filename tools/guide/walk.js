@@ -40,6 +40,9 @@ async function step(where, work) {
   }
 }
 
+/** Chromium rounding each letter's width to a whole pixel, as it does on many a screen: a drawn line has to hold there too (B894). */
+const start = kind => playwright[kind].launch(kind === 'chromium' ? { args: ['--font-render-hinting=full'] } : {})
+
 /** Run in the page before its own scripts: what its policy refuses, in it and in the frame its artwork runs in. */
 function listen() {
   addEventListener('securitypolicyviolation', e => console.error(`policy: ${e.violatedDirective} refused ${e.blockedURI}`))
@@ -60,7 +63,9 @@ async function open(browser, kind, file, frame, mood) {
   const outside = []
   const said = []
   page.on('request', r => { if (!/^(file|data|blob|about):/.test(r.url())) outside.push(r.url()) })
-  page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') said.push(m.text()) })
+  // Firefox remarks on how a cover's artwork is put in its frame, whole at once (component.js, `mount`). Nothing is lost by it.
+  const meant = /An unbalanced tree was written using document\.write/
+  page.on('console', m => { if (/error|warning/.test(m.type()) && !meant.test(m.text())) said.push(m.text()) })
   page.on('pageerror', e => said.push(String(e)))
   await context.route(/^https?:/, r => r.abort())
   await page.addInitScript(listen)
@@ -426,7 +431,7 @@ async function print(at, file) {
 async function walk(kind) {
   let browser
   try {
-    browser = await playwright[kind].launch()
+    browser = await start(kind)
   } catch (e) {
     if (browsers.length) check(kind, false, `does not start: ${String(e.message).split('\n')[0]}`)
     else console.log(`${kind} is not here, and was not walked`)
@@ -495,10 +500,12 @@ const SPOILT = [
 
 /** Each fault put into a copy of the app's own page with a home, and the step that ought to notice it. */
 async function prove() {
-  const browser = await playwright[browsers[0] || 'chromium'].launch()
+  const browser = await start(browsers[0] || 'chromium')
   const whole = fs.readFileSync(path.join(folder, 'app-home.html'), 'utf8')
   let missed = 0
-  for (const [name, act, says, spoil] of SPOILT) {
+  // Chromium alone makes a print.
+  const asks = SPOILT.filter(([, act]) => act !== print || !browsers[0] || browsers[0] === 'chromium')
+  for (const [name, act, says, spoil] of asks) {
     const html = spoil(whole)
     const file = path.join(shots, 'spoilt.html')
     fs.writeFileSync(file, html)
@@ -512,7 +519,7 @@ async function prove() {
     console.log(`${noticed ? 'noticed' : 'FAILED to notice'} ${name}${noticed ? '' : `: ${html === whole ? 'the page is as it was' : heard.slice(0, 2).join(' | ')}`}`)
   }
   await browser.close()
-  console.log(`${SPOILT.length - missed} of ${SPOILT.length} faults noticed`)
+  console.log(`${asks.length - missed} of ${asks.length} faults noticed`)
   process.exitCode = missed ? 1 : 0
 }
 
