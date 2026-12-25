@@ -9,6 +9,7 @@ import com.kaiharimoto.mastertool.core.duel.mapper.train.MapperTrainPrefs
 import com.kaiharimoto.mastertool.core.backup.BackupManifest
 import com.kaiharimoto.mastertool.core.backup.BackupRoom
 import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.sync.SyncPrefs
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.start.StartPrefs
@@ -158,6 +159,23 @@ class BackupRoundTripTest {
     }
 
     /** B318: put back in the middle of a duel, a backup would take the table away while the other device plays on. */
+    /** B184: what is put back counts as changed now, so it goes to the other devices: said before it is, and only where they are. */
+    @Test
+    fun whoSyncsIsToldThatTheOtherDevicesGetItToo() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        fun sync(service: String) = h.neue.update { it.copy(sync = it.sync.copy(service = service)) }
+        val before = h.neue.prefs.sync.service
+        try {
+            sync(SyncPrefs.OFF)
+            assertTrue(h.backups.restores.endsWith("backed up first."), h.backups.restores)
+            sync(SyncPrefs.FOLDER)
+            assertTrue("your other devices get what is put back too" in h.backups.restores, h.backups.restores)
+        } finally {
+            sync(before)
+        }
+    }
+
     @Test
     fun aBackupIsNotPutBackWhileADuelIsOpenToAnotherDevice() {
         if (!inTestsFolder()) return
