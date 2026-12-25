@@ -170,14 +170,17 @@ jobs:
         # The Rust APK has no 32-bit Intel library, so Android 8's emulator is the 64-bit one.
         include:
           - { api: 26, target: default }
+          - { api: 27, target: default }
           - { api: 28, target: google_apis }
           - { api: 29, target: google_apis }
           - { api: 30, target: google_apis }
           - { api: 31, target: google_apis }
+          - { api: 32, target: google_apis }
           - { api: 33, target: google_apis }
           - { api: 34, target: google_apis }
           - { api: 35, target: google_apis }
           - { api: 36, target: google_apis }
+          - { api: '37.0', target: google_apis }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -198,7 +201,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
-            tools/android/rehearse-rotation.sh walk || touch walk/failed
+            tools/android/rehearse-rotation.sh walk rust || touch walk/failed
             adb exec-out screencap -p > walk/screen-${{ matrix.api }}.png || true
             cat walk/said-*.txt
             test ! -f walk/failed
