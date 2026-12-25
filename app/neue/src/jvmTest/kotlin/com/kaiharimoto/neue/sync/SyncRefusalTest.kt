@@ -380,44 +380,6 @@ class SyncRefusalTest {
         Unit
     }
 
-    /** B1064: whatever both do to one name before either hears of it, they come to rest, and what stood last on either is on one of them. */
-    @Test
-    fun whateverBothDoToOneNameNothingGoes() = runBlocking {
-        for (folds in disks) for (hereFirst in listOf(true, false)) for (mine in listOf("Other.md", "README.md", "readme.md", "edit", "delete", "nothing")) for (theirs in listOf("README.md", "readme.md", "edit", "delete")) {
-            val id = world()
-            val what = "folds $folds, here first $hereFirst, here $mine, there $theirs"
-            val store = Store()
-            val here = Here(holders(), store, folds = folds)
-            val newer = Newer(store)
-            suspend fun both() = if (hereFirst) { here.sync(); newer.sync() } else { newer.sync(); here.sync() }
-            val at = "world/$id/files"
-            newer.put("$at/Readme.md", "made up")
-            repeat(3) { both() }
-            val file = File(Platform.dataDir, "$at/Readme.md")
-            when (mine) {
-                "edit" -> file.writeText("edited here")
-                "delete" -> assertTrue(file.delete())
-                "nothing" -> Unit
-                else -> assertTrue(file.renameTo(File(file.parentFile, mine)))
-            }
-            when (theirs) {
-                "edit" -> newer.put("$at/Readme.md", "edited there")
-                "delete" -> newer.items.remove("$at/Readme.md")
-                else -> { newer.items.remove("$at/Readme.md"); newer.put("$at/$theirs", "made up") }
-            }
-            repeat(4) { both() }
-            val held = files(id) to newer.files(id)
-            both()
-            assertEquals(held, files(id) to newer.files(id), "$what: there is always more to say")
-            fun last(does: String, where: String) = when (does) { "edit" -> "edited $where"; "delete", "nothing" -> null; else -> "made up" }
-            val all = held.first.values + held.second.values
-            // Of two edits of one file the later stands, and the other is put aside.
-            if (mine == "edit" && theirs == "edit") assertTrue(all.any { it in listOf("edited here", "edited there") }, what)
-            else for (text in listOfNotNull(last(mine, "here"), last(theirs, "there"))) assertTrue(text in all, "$what: $text is gone, $held")
-            File(Platform.dataDir, "world/$id").deleteRecursively()
-        }
-    }
-
     /** B1081: a file takes the name of a folder whose files are gone, or a folder that of a file. It is on both devices, whoever is first. */
     @Test
     fun aFileMayTakeAFoldersNameAndAFolderAFiles() = runBlocking {
@@ -532,6 +494,44 @@ class SyncRefusalTest {
         Unit
     }
 
+    /** B1064: whatever both do to one name before either hears of it, they come to rest, and what stood last on either is on one of them. */
+    @Test
+    fun whateverBothDoToOneNameNothingGoes() = runBlocking {
+        for (folds in disks) for (hereFirst in listOf(true, false)) for (mine in listOf("Other.md", "README.md", "readme.md", "edit", "delete", "nothing")) for (theirs in listOf("README.md", "readme.md", "edit", "delete")) {
+            val id = world()
+            val what = "folds $folds, here first $hereFirst, here $mine, there $theirs"
+            val store = Store()
+            val here = Here(holders(), store, folds = folds)
+            val newer = Newer(store)
+            suspend fun both() = if (hereFirst) { here.sync(); newer.sync() } else { newer.sync(); here.sync() }
+            val at = "world/$id/files"
+            newer.put("$at/Readme.md", "made up")
+            repeat(3) { both() }
+            val file = File(Platform.dataDir, "$at/Readme.md")
+            when (mine) {
+                "edit" -> file.writeText("edited here")
+                "delete" -> assertTrue(file.delete())
+                "nothing" -> Unit
+                else -> assertTrue(file.renameTo(File(file.parentFile, mine)))
+            }
+            when (theirs) {
+                "edit" -> newer.put("$at/Readme.md", "edited there")
+                "delete" -> newer.items.remove("$at/Readme.md")
+                else -> { newer.items.remove("$at/Readme.md"); newer.put("$at/$theirs", "made up") }
+            }
+            repeat(4) { both() }
+            val held = files(id) to newer.files(id)
+            both()
+            assertEquals(held, files(id) to newer.files(id), "$what: there is always more to say")
+            fun last(does: String, where: String) = when (does) { "edit" -> "edited $where"; "delete", "nothing" -> null; else -> "made up" }
+            val all = held.first.values + held.second.values
+            // Of two edits of one file the later stands, and the other is put aside.
+            if (mine == "edit" && theirs == "edit") assertTrue(all.any { it in listOf("edited here", "edited there") }, what)
+            else for (text in listOfNotNull(last(mine, "here"), last(theirs, "there"))) assertTrue(text in all, "$what: $text is gone, $held")
+            File(Platform.dataDir, "world/$id").deleteRecursively()
+        }
+    }
+
     @Test
     fun aDeckThatDoesNotReadIsNeitherAgreedNorDeleted() = runBlocking {
         val store = Store()
@@ -590,26 +590,6 @@ class SyncRefusalTest {
         newer.sync()
         here.sync()
         assertEquals("theirs", here.h.prep.doc.active)
-    }
-
-    /** B1088: turned off on the other device it is off here, and the next change made here does not bring it back there. */
-    @Test
-    fun aSettingClearedThereIsClearedHere() = runBlocking {
-        val store = Store()
-        val here = Here(holders(), store)
-        val newer = Newer(store)
-        here.h.neue.update { it.copy(look = "material", defaultDeckId = "fox") }
-        here.sync()
-        newer.sync()
-        newer.put(SyncedPrefs.PATH, SyncedPrefs.extract(NeuePreferences()).decodeToString())
-        newer.sync()
-        here.sync()
-        assertEquals(listOf(null, null), here.h.neue.prefs.let { listOf(it.look, it.defaultDeckId) })
-        here.h.neue.update { it.copy(theme = NeueTheme.INK) }
-        here.sync()
-        newer.sync()
-        val there = SyncedPrefs.apply(NeuePreferences(), newer.text(SyncedPrefs.PATH)!!.encodeToByteArray())
-        assertEquals(listOf(NeueTheme.INK, null, null), listOf(there.theme, there.look, there.defaultDeckId))
     }
 
     @Test

@@ -9,13 +9,14 @@ use neue_ai::sleep::batches::{self, Batches};
 use neue_ai::sleep::{Learning, Sleep};
 use neue_core::ai::agent_loop::BackendEvent;
 use neue_core::ai::blind_work;
-use neue_core::ai::brain::brain_items;
 use neue_core::ai::brain::sleep::sleep::{self, AI, COOL, DEEP, DISTIL, KEPT, MERGE, PROPOSED, REFUSED};
 use neue_core::ai::brain::sleep::sleep::{STANDARD, SleepOp};
 use neue_core::ai::brain::sleep::{sleep_answers, sleep_brief, sleep_words};
+use neue_core::ai::brain::{brain_checks, brain_items};
 use neue_core::ai::chat::Part;
 use neue_core::ai::crew::claim_board::Claim;
 use neue_core::ai::crew::crew_fold::TaskState;
+use neue_core::ai::evidence::ledger;
 use neue_core::ai::memory::ai_memory::{self, MemoryDoc, MemoryKind};
 use neue_core::ai::playbook::playbook::{self, Confidence, Kind, Play, Playbook, Source};
 use neue_core::json::{self, Element};
@@ -617,6 +618,20 @@ fn a_brain_that_cannot_be_read_whole_is_not_slept_on() {
         assert!(at.is_dir());
         std::fs::remove_dir(&at).expect("mended");
     }
+    // The proofs and the checks are written whole too: one cut off, or a newer version's, is said and left as it is.
+    let book = bed.read(deck);
+    for path in [ledger::path(deck), brain_checks::path(deck)] {
+        let at = bed.room.root.file_path(&format!("ai/{path}")).expect("a path");
+        std::fs::create_dir_all(at.parent().expect("a folder")).expect("made");
+        for says in [r#"[{"item":"older"#, r#"{"version":9}"#] {
+            std::fs::write(&at, says).expect("spoilt");
+            let why = bed.sleep.decide(deck, r.n, op, true).expect_err("not kept");
+            assert!(why.starts_with(&path) && why.contains("cannot read what it says"), "{why}");
+            assert_eq!(std::fs::read_to_string(&at).expect("there"), says);
+        }
+        std::fs::remove_file(&at).expect("mended");
+    }
+    assert_eq!(bed.read(deck), book, "nothing was written");
     assert_eq!(bed.sleep.sleeps(deck), std::slice::from_ref(&r), "nothing was decided");
     bed.sleep.decide(deck, r.n, op, true).expect("kept");
 }

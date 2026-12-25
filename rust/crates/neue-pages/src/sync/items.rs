@@ -389,8 +389,8 @@ impl<'a> Items<'a> {
             return Ok(out);
         }
         match place(path, self.window.windows()) {
-            // One whose name differs only in capitals from a file here, on a disk that has one file for both, is kept aside: that file
-            // is neither written over nor taken away.
+            // One whose name differs only in capitals from a file here, on a disk that has one file for both, or is a folder's with
+            // files in it, is kept aside: what is here is neither written over nor taken away.
             Some(at) if self.other(&at, bytes.is_some())? => Ok(Routed::unless(bytes)),
             Some(at) => self.file(path, &at, bytes, was, window::MOVED).map(Routed::Put),
             None => Ok(Routed::unless(bytes)),
@@ -398,11 +398,13 @@ impl<'a> Items<'a> {
     }
 
     fn other(&self, at: &str, clear: bool) -> Result<bool, SyncError> {
-        self.names.other(&self.root, at, clear).map_err(|why| SyncError::Fault(why.to_string()))
+        let no_place = self.root.no_place(at, clear);
+        let other = no_place.and_then(|no_place| Ok(no_place || self.names.other(&self.root, at, clear)?));
+        other.map_err(|why| SyncError::Fault(why.to_string()))
     }
 
     /// Whether `item`, which could not be put at `path`, may be now: another version of the app may read it, and what had its name
-    /// but for capitals may be gone.
+    /// or its place may be gone.
     fn may_now(&self, path: &str, item: &Shelved) -> Result<bool, SyncError> {
         if !item.unread || item.by != self.version {
             return Ok(item.unread);
@@ -514,6 +516,10 @@ impl Routed {
 const GUIDE_MOVED: &str = "A guide changed while syncing. Your edits are safe. Sync again to include them.";
 
 impl SyncLocal for Items<'_> {
+    fn app(&self) -> Option<&str> {
+        Some(&self.version)
+    }
+
     fn snapshot(&self) -> Result<HashMap<String, LocalItem>, SyncError> {
         let hashes = |all: &HashMap<String, LocalItem>| all.iter().map(|(p, i)| (p.clone(), i.hash.clone())).collect();
         let mut all = self.everything()?;

@@ -463,6 +463,10 @@ private fun checkedOn(event: PrepEvent, deck: Deck, state: DeckBuilderState, rul
         ?: DeckValidator.validate(deck, state.index::byId, state.format, onTheDay)
 }
 
+/** The deck's own line said to wait while there is no card pool to check it by ([why], `DeckBuilderState.unjudged`; B1014). */
+internal fun List<EventCheck.Item>.waiting(why: String?): List<EventCheck.Item> =
+    if (why == null) this else listOf(EventCheck.Item(true, "The deck is not checked yet", "$why.", warning = true)) + drop(1)
+
 @Composable
 private fun ReadyItems(event: PrepEvent, webs: Webs, mine: StoredDeck, state: DeckBuilderState, rulesOn: RulesOn?) {
     val rules = dayRules(event, state, rulesOn)
@@ -477,7 +481,7 @@ private fun ReadyItems(event: PrepEvent, webs: Webs, mine: StoredDeck, state: De
     val coverage by produceState<EventCheck.Item?>(null, mine.entry.id, webs.revision, deck, siding, field) {
         value = EventCheck.coverage(webs.coverage(mine, state)) { state.index.byId(it)?.name ?: "#${it.value}" }
     }
-    (items + listOfNotNull(coverage)).forEach { item ->
+    (items.waiting(state.unjudged(deck)) + listOfNotNull(coverage)).forEach { item ->
         Row(horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3)) {
             Label(if (!item.ok) "Not yet" else if (item.warning) "To do" else "Done", Modifier.width(NuGrid.unit * 16).padding(top = NuGrid.unit / 2))
             Column(Modifier.weight(1f)) {
@@ -929,7 +933,7 @@ private fun NotLegal(event: PrepEvent, deck: Deck, siding: DeckSiding, state: De
     val legal = remember(deck, siding, state.index, state.format, event.tier, event.date, rules) {
         EventCheck.check(deck, checkedOn(event, deck, state, rules), siding, event.tier).first()
     }
-    if (legal.ok) return
+    if (legal.ok || state.unjudged(deck) != null) return
     Column {
         Words(legal.title, medium = true)
         Words(legal.detail)

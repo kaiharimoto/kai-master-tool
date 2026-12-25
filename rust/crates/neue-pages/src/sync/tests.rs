@@ -547,8 +547,14 @@ fn a_broken_copy_of_a_kotlin_devices_list_is_passed_by_too() {
         let mut pair = Pair::new();
         // As the app itself after the switch: a preview touches no place of Kotlin's.
         pair.desk.switched = true;
-        let list =
-            Manifest { device: id.into(), name: "Tablet".into(), at: now(), items: Map::default(), format: FORMAT };
+        let list = Manifest {
+            device: id.into(),
+            name: "Tablet".into(),
+            at: now(),
+            items: Map::default(),
+            format: FORMAT,
+            app: None,
+        };
         let place = pair.place();
         let whole = encode(&list).expect("words");
         place.write(&format!("devices/{id}.json"), whole.as_bytes()).expect("sent");
@@ -921,7 +927,8 @@ fn newer(pair: &Pair, items: &[(&str, &str)]) {
         Version { hash, at: now(), device: "rs-newer".into(), deleted: false, guide: None }
     };
     let held = items.iter().map(|(path, text)| ((*path).to_string(), version(text))).collect();
-    let manifest = Manifest { device: "rs-newer".into(), name: "Newer".into(), at: now(), items: Map(held), format: 1 };
+    let manifest =
+        Manifest { device: "rs-newer".into(), name: "Newer".into(), at: now(), items: Map(held), format: 1, app: None };
     place.write("devices/rs-newer.json", encode(&manifest).expect("words").as_bytes()).expect("sent");
 }
 
@@ -937,6 +944,68 @@ fn said(pair: &Pair, path: &str) -> HashMap<String, Option<String>> {
         held.map(|held| (m.device, held))
     };
     names.iter().filter_map(of).collect()
+}
+
+/// Kotlin's list says no version and this app's does, so the line under Sync now tells which device still runs the older app.
+#[test]
+fn the_page_says_what_every_other_device_runs() {
+    use neue_core::kotlinx::Map;
+    use neue_core::sync::sync::{FORMAT, Manifest, encode};
+    let mut pair = Pair::new();
+    // As the apps themselves after the switch: a preview touches no place of Kotlin's.
+    (pair.desk.switched, pair.phone.switched) = (true, true);
+    let place = pair.place();
+    let list = |id: &str, name: &str, at: i64, app: Option<&str>| {
+        let app = app.map(str::to_string);
+        let list = Manifest { device: id.into(), name: name.into(), at, items: Map::default(), format: FORMAT, app };
+        encode(&list).expect("words")
+    };
+    // 3 December 2026, 12:00 UTC; and a day of the year before.
+    let (then, long_ago) = (1_796_299_200_000, 1_764_763_200_000);
+    let kotlin = list("dkotlin0001", "Old phone", then, None);
+    assert!(!kotlin.contains("app"), "as the Kotlin app writes it: {kotlin}");
+    place.write("devices/dkotlin0001.json", kotlin.as_bytes()).expect("sent");
+    // An older list of the same device a folder's program left, and one that names no version but something else.
+    place
+        .write("devices/dkotlin0001 (1).json", list("dkotlin0001", "Its old name", long_ago, None).as_bytes())
+        .expect("left");
+    let strange = list("dstrange001", "Shelf", long_ago, Some("press here\nto win"));
+    place.write("devices/dstrange001.json", strange.as_bytes()).expect("sent");
+    pair.settle();
+    let line = |device: &Device| {
+        let done = pair_sync(device, &place);
+        super::centre::describe(&device.app.borrow(), &done)
+    };
+    let said = line(&pair.desk);
+    let end = format!(
+        "With Old phone (the older app, last changed 3 Dec), Shelf (the older app, last changed 3 Dec 2025), {} ({}).",
+        pair.phone.name, pair.phone.version
+    );
+    let others = |line: &str| {
+        let list = line.split_once(" With ").expect("others").1.trim_end_matches('.').to_string();
+        let mut all: Vec<String> = list.split("), ").map(|one| one.trim_end_matches(')').to_string()).collect();
+        all.sort();
+        all
+    };
+    assert_eq!(others(&said), others(&format!(" {end}")), "{said}");
+    // Brought up to date, it says so though nothing else changed, once.
+    pair.phone.version = "9.9.9".into();
+    pair_sync(&pair.phone, &place);
+    let was = place.read("devices/dkotlin0001.json").expect("read");
+    let said = line(&pair.desk);
+    assert!(said.contains(&format!("{} (9.9.9)", pair.phone.name)), "{said}");
+    assert_eq!(was.as_deref(), Some(kotlin.as_bytes()), "another device's list is its own");
+    let stamp = |place: &FolderPlace| {
+        let of = |name: &String| place.read(&format!("devices/{name}")).expect("read");
+        place.list("devices").expect("listed").iter().map(of).collect::<Vec<_>>()
+    };
+    let before = stamp(&place);
+    pair_sync(&pair.phone, &place);
+    assert_eq!(stamp(&place), before, "the list is written once and not at every sync");
+}
+
+fn pair_sync(device: &Device, place: &FolderPlace) -> SyncReport {
+    device.sync(place).expect("synced")
 }
 
 #[test]
@@ -1145,6 +1214,63 @@ fn two_files_that_differ_in_capitals_alone_stay_where_both_are() {
             }
         }
     }
+}
+
+/// A file takes the name of a folder whose files are gone, or a folder that of a file: it is on both devices, whoever is first (B1081).
+#[test]
+fn a_file_may_take_a_folders_name_and_a_folder_a_files() {
+    let ways = [
+        ("notes/a.md", "notes"),
+        ("notes/deep/a.md", "notes"),
+        ("notes/deep/a.md", "notes/deep"),
+        ("notes", "notes/a.md"),
+        ("notes", "notes/deep/a.md"),
+    ];
+    for desk_first in [true, false] {
+        for (was, now) in ways {
+            let what = format!("{was} to {now}, desk first {desk_first}");
+            let pair = Pair::new();
+            let both = |pair: &Pair| {
+                let order = if desk_first { [&pair.desk, &pair.phone] } else { [&pair.phone, &pair.desk] };
+                order.map(|device| pair.sync(device).nothing()) == [true, true]
+            };
+            let at = |name: &str| format!("world/w/files/{name}");
+            pair.phone.write(&at(was), "made up");
+            (0..3).for_each(|_| _ = both(&pair));
+            assert_eq!(world(&pair.desk), as_told(&[(was, "made up")]), "{what}");
+            pair.phone.root.remove_file(&at(was)).expect("gone");
+            let empty = pair.phone.root.file_path(&at("notes")).expect("inside");
+            _ = std::fs::remove_dir(empty.join("deep"));
+            _ = std::fs::remove_dir(&empty);
+            pair.phone.write(&at(now), "of another kind");
+            // One more than any other change: a file waits where the folder's own files go in the same sync.
+            (0..3).for_each(|_| _ = both(&pair));
+            for device in [&pair.desk, &pair.phone] {
+                assert_eq!(world(device), as_told(&[(now, "of another kind")]), "{} {what}", device.name);
+            }
+            assert!(both(&pair), "{what}");
+        }
+    }
+}
+
+/// Where the folder holds a file made here since, neither is lost: the other waits, and the rest goes on (B1081).
+#[test]
+fn a_file_whose_name_is_a_folders_with_files_waits() {
+    let pair = Pair::new();
+    pair.desk.write("world/w/files/notes/mine.md", "made here");
+    pair.phone.write("world/w/files/notes", "a file");
+    pair.phone.write("world/w/files/z.md", "after it");
+    let both = |pair: &Pair| [&pair.phone, &pair.desk].map(|device| pair.sync(device).nothing());
+    // The phone, which has a file of that name, waits for the desk's in the same way.
+    (0..4).for_each(|_| _ = both(&pair));
+    assert_eq!(world(&pair.desk), as_told(&[("notes/mine.md", "made here"), ("z.md", "after it")]));
+    assert_eq!(world(&pair.phone), as_told(&[("notes", "a file"), ("z.md", "after it")]));
+    pair.desk.root.remove_file("world/w/files/notes/mine.md").expect("gone");
+    (0..3).for_each(|_| _ = both(&pair));
+    for device in [&pair.desk, &pair.phone] {
+        assert_eq!(world(device), as_told(&[("notes", "a file"), ("z.md", "after it")]), "{}", device.name);
+    }
+    assert_eq!(both(&pair), [true, true]);
 }
 
 #[test]

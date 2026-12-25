@@ -856,4 +856,32 @@ pub const MUTANTS: &[Mutant] = &[
         to: "",
         what: "a seat an opening has no place for throwing for ever",
     },
+    Mutant {
+        lane: "duel-evening",
+        file: VIEW,
+        from: "                code: None,\n",
+        to: "                code: Some(c.code),\n",
+        what: "a hidden card sent to a seat",
+    },
+    Mutant {
+        lane: "duel-evening",
+        file: WORDS,
+        from: "        DuelSight::sees(self.before, uid, self.viewer)\n",
+        to: "        true || DuelSight::sees(self.before, uid, self.viewer)\n",
+        what: "a line sent to a seat naming a card hidden from it",
+    },
+    Mutant {
+        lane: "duel-evening",
+        file: RULES,
+        from: "        with_card(&mut next, a.uid, |it| it.under = Vec::new())?;\n        if let Place::Under(u) = &to {",
+        to: "        if let Place::Under(u) = &to {",
+        what: "a material left under its old card when its monster goes",
+    },
+    Mutant {
+        lane: "duel-hands",
+        file: LOG,
+        from: "while to < self.entries.len() && self.entries[to].group == group {",
+        to: "while to < self.entries.len() && to < self.cursor + 2 && self.entries[to].group == group {",
+        what: "a move of many parts made again in part",
+    },
 ];

@@ -26,7 +26,7 @@ use neue_net::live::Stop;
 
 use self::batches::Batches;
 use crate::crews::running::{App, Crews};
-use crate::remote::{Files, kept};
+use crate::remote::{Files, kept, unknown};
 
 /// Every item of a brain, as the stores say its state is for a view of it (`BrainRead.items`).
 pub type Items = Box<dyn Fn(&BrainView) -> Vec<BrainItem> + Send + Sync>;
@@ -237,6 +237,7 @@ impl Sleep {
             return Err("Only the latest sleep's changes can be kept or undone: the ones before are folded in.".into());
         }
         let o = record.ops.iter().find(|o| o.n == op).ok_or("That change is not in the sleep.")?;
+        self.written_whole(deck)?;
         let sight = self.sight(deck).ok_or(UNREAD)?;
         let (view, items) = sight.read(&sight.view);
         let after = if keep {
@@ -253,6 +254,16 @@ impl Sleep {
         }
         files.write(&sleep::record_path(deck, n), Some(&sleep::write_record(&record)?))?;
         Ok(record)
+    }
+
+    /// `brainFiles(deck)`: the proofs and the checks, which a decision writes whole from what the brain says of them: one that
+    /// says nothing this version knows is never taken for none.
+    fn written_whole(&self, deck: &str) -> Result<(), String> {
+        let files = &*self.0.files;
+        let (proofs, checks) = (ledger::path(deck), brain_checks::path(deck));
+        ledger::read_or_none(kept(files, &proofs)?.as_deref()).ok_or_else(|| unknown(&proofs))?;
+        brain_checks::read_or_none(kept(files, &checks)?.as_deref()).ok_or_else(|| unknown(&checks))?;
+        Ok(())
     }
 
     /// What a decision changed of the brain, each store that did.
