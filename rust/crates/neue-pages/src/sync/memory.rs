@@ -139,18 +139,15 @@ pub(crate) fn resume(root: &DataRoot, state: &mut SyncState, place: &str, mark: 
         return false;
     }
     let lines = text(root, TAKEN).unwrap_or_default();
-    // A line cut off in the middle is passed over, and so are those of an agreement since replaced. A sync that ended as it wrote down
-    // what it agreed may have marked the library anew before the state was: what its lines say that is newer than the state holds too.
-    let marks = text(root, MARKED).unwrap_or_default();
-    let ours = |taken: &SyncState| taken.device == mark || marks.lines().any(|known| known == taken.device);
-    for taken in lines.lines().filter_map(|line| sync::decode::<SyncState>(line).ok()).filter(ours) {
-        let sure = taken.device == mark;
-        for (path, version) in taken.items.0 {
-            match state.items.0.iter_mut().find(|(known, _)| *known == path) {
-                Some(known) if sure || version.newer_than(&known.1) => known.1 = version,
-                Some(_) => {}
-                None => state.items.0.push((path, version)),
-            }
+    // A line cut off in the middle is passed over, and so are those of another agreement. One left behind once the state was written
+    // says nothing newer than it does.
+    let ours =
+        lines.lines().filter_map(|line| sync::decode::<SyncState>(line).ok()).filter(|taken| taken.device == mark);
+    for (path, version) in ours.flat_map(|taken| taken.items.0) {
+        match state.items.0.iter_mut().find(|(known, _)| *known == path) {
+            Some(known) if version.newer_than(&known.1) => known.1 = version,
+            Some(_) => {}
+            None => state.items.0.push((path, version)),
         }
     }
     true
@@ -162,6 +159,17 @@ pub(crate) fn took(root: &DataRoot, mark: &str, path: &str, version: &Version) {
     if let Ok(line) = sync::encode(&SyncState { items, ..SyncState::new(mark) }) {
         let _ = root.append(TAKEN, format!("\n{line}\n").as_bytes());
     }
+}
+
+/// This device's list that says `at` is about to be put into the store. Where that cannot be written down, it is not put there.
+pub(crate) fn publishes(root: &DataRoot, at: i64) -> Result<(), SyncError> {
+    let lists = text(root, LISTS).unwrap_or_default();
+    root.create_dir("sync").and_then(|()| root.write(LISTS, format!("{lists}{at}\n").as_bytes())).map_err(unwritten)
+}
+
+/// Whether the list that says `at` was put there by a sync that ended before [`settled`].
+pub(crate) fn published(root: &DataRoot, at: i64) -> bool {
+    text(root, LISTS).is_some_and(|lists| lists.lines().any(|line| line == at.to_string()))
 }
 
 /// What came for the library marked `was` written down for the mark it is to have too, before it has it: ended with the one and without the
@@ -178,17 +186,6 @@ fn carry_over(root: &DataRoot, was: &str, next: &str) -> Result<(), neue_profile
         }
     }
     if again.is_empty() { Ok(()) } else { root.append(TAKEN, format!("{again}\n").as_bytes()) }
-}
-
-/// This device's list that says `at` is about to be put into the store. Where that cannot be written down, it is not put there.
-pub(crate) fn publishes(root: &DataRoot, at: i64) -> Result<(), SyncError> {
-    let lists = text(root, LISTS).unwrap_or_default();
-    root.create_dir("sync").and_then(|()| root.write(LISTS, format!("{lists}{at}\n").as_bytes())).map_err(unwritten)
-}
-
-/// Whether the list that says `at` was put there by a sync that ended before [`settled`].
-pub(crate) fn published(root: &DataRoot, at: i64) -> bool {
-    text(root, LISTS).is_some_and(|lists| lists.lines().any(|line| line == at.to_string()))
 }
 
 /// The sync ended, and what it agreed is written down whole.

@@ -24,7 +24,7 @@ class SyncTakenTest {
     private fun memory() = SyncMemory(dir, library) { aside }
 
     @Test
-    fun whatCameBeforeASyncWasCutOffIsAgreedByTheNext() = runBlocking {
+    fun whatCameBeforeASyncWasCutOffIsAgreedByTheNext() = runBlocking<Unit> {
         val first = memory()
         // Nothing was ever agreed with this place: it is met afresh, whatever came.
         first.read("here") { "desk" }
@@ -70,7 +70,7 @@ class SyncTakenTest {
 
     /** Every device's first sync after the update: what was agreed before there were marks holds, wherever its writing down is cut. */
     @Test
-    fun whatWasAgreedBeforeThereWereMarksHoldsWhileItIsWrittenAnew() = runBlocking {
+    fun whatWasAgreedBeforeThereWereMarksHoldsWhileItIsWrittenAnew() = runBlocking<Unit> {
         val agreed = SyncState("desk", mapOf("decks/a.json" to came))
         File(dir, "state.json").writeText(Sync.json.encodeToString(SyncState.serializer(), agreed))
         File(dir, "place.txt").writeText("here")
@@ -85,25 +85,29 @@ class SyncTakenTest {
         assertEquals(agreed.items, memory().read("here") { "new" }.items, "not met afresh")
     }
 
-    /** The library is marked before the state is written: what came is known by the mark of before, in between. */
+    /** The library is marked before the state is written: what came is known by the mark it is given too, however often it ends there. */
     @Test
-    fun whatCameIsKnownWhereTheLibraryIsMarkedAndTheStateIsNotYetWritten() = runBlocking {
+    fun whatCameIsKnownWhereTheLibraryIsMarkedAndTheStateIsNotYetWritten() = runBlocking<Unit> {
         val first = memory()
         first.read("here") { "desk" }
         first.write(SyncState("desk", mapOf("decks/a.json" to came.copy(at = 5), "decks/b.json" to came.copy(at = 90))), "here")
-        val cut = memory()
-        cut.read("here") { "desk" }
-        cut.took("decks/a.json", came)
-        cut.took("decks/b.json", came)
-        File(dir, "library.txt").writeText("$mark\nnext")
-        mark = "next"
-        // The state may be the older of the two, or the newer.
-        assertEquals(mapOf("decks/a.json" to 20L, "decks/b.json" to 90L), memory().read("here") { "desk" }.items.mapValues { it.value.at })
+        val inTheWay = File(dir, ".state.json.tmp").also { it.mkdir() }
+        repeat(3) { round ->
+            val cut = memory()
+            val state = cut.read("here") { "desk" }
+            if (round == 0) listOf("decks/a.json", "decks/b.json").forEach { cut.took(it, came) }
+            val was = mark
+            assertTrue(runCatching { cut.write(state, "here") }.isFailure)
+            assertFalse(mark == was, "the library is marked")
+            // What a line says that is older than the state is no word on it.
+            assertEquals(mapOf("decks/a.json" to 20L, "decks/b.json" to 90L), memory().read("here") { "desk" }.items.mapValues { it.value.at })
+        }
+        inTheWay.delete()
     }
 
     /** A list put into the store is known until what was agreed is written down, and no longer. */
     @Test
-    fun aListIsKnownForThatOfASyncThatEndedUntilOneEnds() = runBlocking {
+    fun aListIsKnownForThatOfASyncThatEndedUntilOneEnds() = runBlocking<Unit> {
         val memory = memory()
         val state = memory.read("here") { "desk" }
         assertFalse(memory.published(7))

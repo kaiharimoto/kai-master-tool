@@ -110,14 +110,8 @@ internal class SyncMemory(
         // One agreed before there were marks is held too, by the mark [read] gave the library: its place stays where it is.
         val held = holds(where) && library.mark() == was
         val finished = finished()
-        if (held) {
-            files.write(markFile.name, "$was\n$next")
-            carryOver(next)
-        } else {
-            // First of all: none of an agreement that is over is laid over this one.
-            takenFile.delete()
-            files.write(placeFile.name, "")
-        }
+        if (held) files.write(markFile.name, "$was\n$next") else files.write(placeFile.name, "")
+        if (held) carryOver(next)
         // Another library than the sync was made with keeps its own mark, and so what was agreed is not its.
         if (library.mark() == was) library.mark(next)
         files.write(stateFile.name, Sync.json.encodeToString(SyncState.serializer(), state))
@@ -146,38 +140,36 @@ internal class SyncMemory(
 
     /**
      * What came whole in syncs that ended early, laid over [stored]: agreed all the same. A line cut off in the middle is passed over,
-     * and so are those of an agreement since replaced: each says which library's it is by the mark it had. A sync that ended as it wrote
-     * down what it agreed may have marked the library anew before the state was: what its lines say that is newer than the state holds too.
+     * and so are those of another agreement: each says which library's it is by the mark it had. One left behind once the state was
+     * written says nothing newer than it does.
      */
     private fun resumed(stored: SyncState): SyncState {
-        val marks = markFile.readTextOrNull().orEmpty().lines()
         val items = stored.items.toMutableMap()
-        takenFile.readTextOrNull()?.lineSequence().orEmpty()
-            .mapNotNull { line -> line.ifBlank { null }?.let { runCatching { Sync.json.decodeFromString(SyncState.serializer(), it) }.getOrNull() } }
-            .filter { it.device == was || it.device in marks }
-            .forEach { line -> line.items.forEach { (path, v) -> if (line.device == was || items[path]?.let(v::newerThan) != false) items[path] = v } }
+        lines(was).forEach { it.items.forEach { (path, v) -> if (items[path]?.let(v::newerThan) != false) items[path] = v } }
         return if (items == stored.items) stored else stored.copy(items = items)
     }
 
-    private fun takenBefore(): Map<String, Version> = takenFile.readTextOrNull()?.lineSequence().orEmpty()
+    /** What came for the library marked [mark]. */
+    private fun lines(mark: String): List<SyncState> = takenFile.readTextOrNull().orEmpty().lines()
         .mapNotNull { line -> line.ifBlank { null }?.let { runCatching { Sync.json.decodeFromString(SyncState.serializer(), it) }.getOrNull() } }
-        .filter { it.device == was }
-        .fold(emptyMap()) { all, one -> all + one.items }
+        .filter { it.device == mark }
+
+    private fun line(mark: String, items: Map<String, Version>) = "\n" + Sync.json.encodeToString(SyncState.serializer(), SyncState(mark, items)) + "\n"
 
     /**
-     * What came for the library's mark written down for the one it is to have too, [next], before it has it: ended with the one and
+     * What came for the library marked [was] written down for the mark it is to have too, before it has it: ended with the one and
      * without the state, it is still known for what came.
      */
     private fun carryOver(next: String) {
-        val taken = takenBefore()
-        if (taken.isNotEmpty()) takenFile.appendText("\n" + Sync.json.encodeToString(SyncState.serializer(), SyncState(next, taken)) + "\n")
+        val again = lines(was)
+        if (again.isNotEmpty()) takenFile.appendText(again.joinToString("") { line(next, it.items) })
     }
 
     /** [path] came as [version] in the sync that [read] began. Not before something was agreed with its place: until then it is met afresh. */
     fun took(path: String, version: Version) {
         if (!goesOn) return
         // One that cannot be written down is only as it was before.
-        runCatching { takenFile.appendText("\n" + Sync.json.encodeToString(SyncState.serializer(), SyncState(was, mapOf(path to version))) + "\n") }
+        runCatching { takenFile.appendText(line(was, mapOf(path to version))) }
     }
 
     /** Whether what was agreed is written down to its end: the library has one mark. */

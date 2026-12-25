@@ -15,7 +15,7 @@ use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::model::card::{CardId, Format};
 use neue_core::model::deck::Deck;
 use neue_core::sync::http::Http;
-use neue_core::sync::sync::{self, BLOBS, SyncError, SyncReport, SyncState, SyncStore};
+use neue_core::sync::sync::{self, BLOBS, SyncError, SyncReport, SyncState, SyncStore, Version};
 use neue_core::sync::synced_deck::SyncedDeck;
 use neue_profile::DataRoot;
 use neue_store::folder_place::FolderPlace;
@@ -645,32 +645,6 @@ fn what_came_before_a_cut_is_known_though_the_library_was_marked_anew() {
     assert_eq!(pair.phone.decks().len(), 2);
 }
 
-/// The library is marked before the state is written: ended in between, what came is still known by the mark of before.
-#[test]
-fn what_came_is_known_where_the_library_is_marked_and_the_state_is_not_yet_written() {
-    let pair = Pair::new();
-    pair.desk.deck("a", "one", &[1]);
-    pair.desk.deck("b", "one", &[1]);
-    pair.settle();
-    pair.desk.deck("a", "two", &[2]);
-    pair.desk.deck("b", "two", &[2]);
-    pair.sync(&pair.desk);
-    let place = pair.place();
-    let cut = (0..60).find(|at| {
-        let fails = Fails { place: &place, left: Cell::new(*at), after: false };
-        pair.phone.sync(&fails).is_err() && pair.phone.decks().contains(&"two".to_string())
-    });
-    assert!(cut.is_some(), "a deck came before a cut");
-    let mark = pair.phone.read("sync/library.txt").expect("a mark");
-    pair.phone.write("sync/library.txt", &format!("{mark}\nnext"));
-    let marked = memory::mark_again(pair.phone.app.borrow().library.as_ref().expect("a library"), &mark, "next");
-    assert_eq!(marked, Ok(true));
-    pair.desk.deck("a", "three", &[3]);
-    pair.desk.deck("b", "three", &[3]);
-    pair.settle();
-    assert_eq!(pair.phone.decks(), ["three", "three"], "no copy of a deck nobody edited here");
-}
-
 /// A device put back to a copy of its folder (Before this Neue) that writes one more thing before it syncs again: what stands in the
 /// newer list of its own was never taken out (`docs/rust/BUGS.md`, B902).
 #[test]
@@ -699,6 +673,28 @@ fn a_device_put_back_to_an_older_copy_takes_nothing_out() {
         assert_eq!(device.decks(), ["one", "since"], "{}", device.name);
         assert!(device.read("sync/lists.txt").is_none(), "a sync that ends leaves no list to be known by");
     }
+}
+
+/// A line is a word on the library whose mark it says, and on no other; and one older than the state is no word on it.
+#[test]
+fn a_line_under_another_librarys_mark_is_passed_over() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "one", &[1]);
+    pair.settle();
+    let (root, mark) = (&pair.phone.root, pair.phone.read("sync/library.txt").expect("a mark"));
+    let kept = memory::on_disk(root).expect("a state");
+    let was = kept.items.0.iter().find(|(path, _)| path == "decks/a.json").expect("agreed").1.clone();
+    let version = |at: i64| Version { hash: "f".repeat(64), at, ..was.clone() };
+    memory::took(root, "another", "decks/a.json", &version(was.at + 9));
+    memory::took(root, &mark, "decks/a.json", &version(was.at - 1));
+    let resumed = |state: &SyncState| {
+        let mut state = state.clone();
+        assert!(memory::resume(root, &mut state, "here", &mark));
+        state.items.0
+    };
+    assert_eq!(resumed(&kept), kept.items.0);
+    memory::took(root, &mark, "decks/a.json", &version(was.at + 1));
+    assert!(resumed(&kept).contains(&("decks/a.json".to_string(), version(was.at + 1))));
 }
 
 /// A journal says nothing to a library it was not written for, nor to one that meets its place afresh.
