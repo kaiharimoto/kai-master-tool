@@ -436,4 +436,36 @@ class LabTrialTest {
         assertEquals(30, tries, "it is tried again, and then the trial ends")
         assertTrue(labs.day().tokens > 0, "${labs.day()}")
     }
+
+    /** A book saved while its run goes on was written once: held for a moment, its last chapter was in no file, and paid for. */
+    @Test
+    fun aBookHeldForAMomentIsWrittenAllTheSame() = runBlocking {
+        val h = TestHolders.make(scope)
+        val deckId = "deck-" + UUID.randomUUID().toString().take(8)
+        withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id), lab = it.lab.copy(allowed = true)) } }
+        seeded(h, deckId)
+        val labs = labs(h, Writer())
+        labs.saveVariant("""{"id":"same","note":"The baseline again."}""")
+        val plan = withContext(Dispatchers.Main) {
+            labs.make(TrialPlan("held-1", deckId = deckId, connection = conn.id, arms = listOf("baseline", "same"), repeats = 1, why = "A/A"))
+        }.getOrThrow()
+        val (place, pause) = WholeFiles.place to WholeFiles.pause
+        val held = HashMap<String, Int>()
+        WholeFiles.pause = {}
+        // The book with its chapter in it is refused twice: at the chapter, and at the note after it.
+        WholeFiles.place = { from, to ->
+            if (to.name == "book.json" && "Pot first" in from.readText() && held.merge(to.path, 1, Int::plus)!! <= 2) throw java.io.IOException("held")
+            place(from, to)
+        }
+        try {
+            assertNull(withContext(Dispatchers.Main) { labs.start(plan.id) })
+            withTimeout(60_000) { while (!labs.atRest) delay(50) }
+        } finally {
+            WholeFiles.place = place
+            WholeFiles.pause = pause
+        }
+        val books = labs.root.walkTopDown().filter { it.name == "book.json" && plan.id in it.path }.toList()
+        assertEquals(2, books.size)
+        books.forEach { assertTrue("Pot first" in it.readText(), "the chapter is in it: ${it.path}") }
+    }
 }
