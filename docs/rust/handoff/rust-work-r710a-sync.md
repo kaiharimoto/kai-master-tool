@@ -260,3 +260,6 @@ A cloud worker ported how Ai is connected, what it is allowed, and the dialogs o
   wrong, nothing lost, before the update or after it. 37 renames and 13 second files among them.
 - **Not told by it**: decks' folders and the store itself on such a disk, a real Windows or Mac disk, a restore. A Rust sync took 4.6 s in
   the middle (a debug build, on FUSE, beside a compiler): not looked into.
+
+`neue-core/tests/fields_left_out.rs` holds what B117's mend rests on: no field of the settings, a web or Prep is left out at its default, and
+none that is not written when empty reads as something else. `start/areas/storage.md` says it where a field is added.

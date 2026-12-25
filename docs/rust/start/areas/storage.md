@@ -69,6 +69,9 @@ and a new one are the same. No earlier build opens the file again, so it is rare
 
 - **A renamed or retyped field**: every person's setting is lost at the update, and their second device writes the loss back.
 - **A field an older device drops.** It reads and saves the whole document. What must survive that goes in a file of its own.
+- **A field that may be empty, in the settings or a web.** An empty one is not written there, so beside an app that does not know it, one
+  somebody filled is lost. Give a new field a value that means "none" (`""`, `0`, a list of nothing) and write it always: no `Option`, no
+  `never`. `neue-core/tests/fields_left_out.rs` refuses the two that would bring back what somebody cleared.
 - **A key in a synced place.** Keys go in `secrets/`, by `neue-store/src/secrets.rs`, which nothing else reads.
 - **"Cannot read" taken for "nothing there"**: the next save wipes what was only locked for a moment.
 - **A bare list turned into an object**: an older device reads nothing and writes its own over it.
