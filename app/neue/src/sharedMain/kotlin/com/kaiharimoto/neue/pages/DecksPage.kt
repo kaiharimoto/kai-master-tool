@@ -131,7 +131,7 @@ fun DecksPage(
     }
     // The deck whose covers are being picked (kai, 1.0.15: click the thumbnails).
 
-    /** A deck as it is kept now: Ai may have written its plans since the page read it (B921). */
+    /** A deck as it is kept now: Ai may have written its plans since the page read it (B938). */
     suspend fun now(shown: StoredDeck): StoredDeck = deps.deckRepository.byId(shown.entry.id) ?: shown
 
     fun duplicate(shown: StoredDeck) {
