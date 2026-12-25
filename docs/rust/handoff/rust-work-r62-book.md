@@ -3,14 +3,15 @@
 - **What it is.** `tools/rewrite/fortnight.sh` (`fortnight.py`, `rename_cut.c`), Kotlin's `FortnightDevice` and `neue-pages/src/sync/tests/fortnight.rs`.
   What is asked of every round is at the top of `fortnight.py`.
 - **The counts** are in `docs/rust/R8.md`, "One device switched, the other not".
-- **Asked of the lead**: whether B807 and B808 are mended in Kotlin, and B808 in Rust with it, before the last Kotlin release.
+- **Not touched by B808's mend**: the person's taps, reports and sleep's archive, whose entries never change once written; and an edit to a playbook
+  entry the other device merged away, which still lands on its successor only when it is the later (`SyncMergesTest`).
 
 For `BUGS.md`:
 
 | | What | Where | State |
 | --- | --- | --- | --- |
-| B807 | Two Kotlin apps that hold the same settings in another order (the same art choices made in another order on each) send them back and forth at every sync, without end. Nothing is lost. With a Rust app on either side it ends after one pass | `SyncedPrefs.kt`: `bytes` puts only the top keys in order, and what arrives equal is not taken in place of what is there | Open, Kotlin's: the lead is to be asked |
-| B808 | An entry of a playbook that one device alone changed loses to the other's untouched copy where that has the later `updatedAt`, as one written by a device whose clock was ahead has. The edit is gone. Seed 518 | `SyncMerges.kt:166` (`pick` with no look at the base), and `sync_merges.rs` as ported | Open in both: the lead is to be asked |
+| B807 | Two Kotlin apps that hold the same settings in another order (the same art choices made in another order on each) send them back and forth at every sync, without end. Nothing is lost. With a Rust app on either side it ends after one pass, so the switch ends it | `SyncedPrefs.kt`: `bytes` puts only the top keys in order, and what arrives equal is not taken in place of what is there | Left as it is, by the lead's word |
+| B808 | What one device alone changed of an entry lost to the other's untouched copy where that had the later time, as one written by a clock that ran ahead has: a playbook's entry, a proof's standing, a suggestion's words, state and pass. A schedule's brief went to the longer writing of the two, and a prediction settled again to whoever merged. Seed 518 | `SyncMerges.kt`, `BookSuggestions.kt`; `sync_merges.rs`, `book_suggestions.rs` | Mended in both, `takesTheirs`: held by `SyncMergesTest` and three lanes. Kotlin's to go out before the last release |
 
 # rust-work/r62-book: the data's move in a power cut (R8)
 

@@ -11,6 +11,34 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-merges",
         file: MERGES,
+        from: "if theirs == base {\n        Some(false)",
+        to: "if theirs == base {\n        None",
+        what: "what this device alone changed left to the clocks",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
+        from: "} else if mine == base {\n        Some(true)",
+        to: "} else if mine == base {\n        None",
+        what: "what the other device alone changed left to the clocks",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
+        from: "Some(one) if !swept(one) =>",
+        to: "Some(one) =>",
+        what: "a check swept away by an old build taken for an edit",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
+        from: "if one == Some(true) =>",
+        to: "if one.is_some() && o.entry.is_empty() =>",
+        what: "a proof checked on the other device alone passed over",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: MERGES,
         from: "let to = agreed(bv.as_ref(), mv, tv);",
         to: "let to = agreed(None, mv, tv);",
         what: "a merge undone on one device made again by the other",
@@ -186,8 +214,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-merges",
         file: MERGES,
-        from: "Some(other) if *other != e => pick(e, other),",
-        to: "Some(other) if *other != e => (*other).clone(),",
+        from: "        _ => pick(e, other),",
+        to: "        _ => other.clone(),",
         what: "their copy of an entry always over ours",
     },
     Mutant {
