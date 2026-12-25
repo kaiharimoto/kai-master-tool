@@ -750,7 +750,7 @@ impl Kit {
             let whole = Constraints::up_to(room.max_width, INFINITY);
             let taken = measure(&action, whole).bounds.width + gutter;
             let left = Constraints::up_to((room.max_width - taken).max(0), INFINITY);
-            let line = tokens().types.text.line_height * kit.text_scale * kit.density;
+            let line = tokens().types.text.line_height * kit.sp(Role::Text);
             if measure(&words, left).bounds.height as f32 > line * BESIDE {
                 return Node::column(0, Bias::END, vec![words, action]);
             }
