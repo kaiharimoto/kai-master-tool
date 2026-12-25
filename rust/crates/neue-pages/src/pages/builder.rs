@@ -54,8 +54,6 @@ const WEB_AFTER: &str = "action:web-next";
 /// The builder's part of the bar has every action from this many dp up, and the fewest below this many.
 const FULL: f32 = 900.0;
 const LEAST: f32 = 540.0;
-/// What the web's switcher takes of the bar (`BuilderBar`).
-const SWITCH: f32 = 208.0;
 /// A phone's bar has Undo and Redo of its own from this many dp up.
 const PHONE_UNDO: f32 = 316.0;
 
@@ -621,15 +619,12 @@ fn renames() -> Press {
     Press { label: Some("Deck name".to_string()), ..Press::field(NAME).caption("Rename") }
 }
 
-/// The builder's part of the bar (`BuilderBar`), `room` dp wide: everything at 900 and up, the least below 540, counted
-/// without the web's switcher.
+/// The builder's part of the bar (`BuilderBar`), `room` dp wide: everything at 900 and up, the least below 540.
 fn bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node {
     let state = &app.builder;
     let grid = tokens().grid;
     let px = |dp: i32| kit.px(dp as f32);
-    // A deck in a web has the web's name and its steps in the bar too: what they take is not the tools'.
-    let switch = if webs::on_builder(app).is_some() { SWITCH } else { 0.0 };
-    let tools = room / kit.text_scale.max(1.0) - switch;
+    let tools = room / kit.text_scale.max(1.0);
     let (full, least) = (tools >= FULL, tools < LEAST);
     // The deck's name: the page's title, editable where it stands, as wide as the name and room for the caret.
     let hugged = (kit.width_of(if state.name.is_empty() { " " } else { &state.name }, Role::Title) + px(4))

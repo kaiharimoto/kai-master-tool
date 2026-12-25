@@ -4,7 +4,7 @@
 //!
 //! `NEUE_BUILDER_ASKED=<folder>` asks the scripts of that folder in place of the committed ones.
 
-use neue_pages_common as common;
+mod common;
 
 use std::cell::Cell;
 use std::fs;
@@ -12,7 +12,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-use common::steps::{Asked, Plays, Steps, by_fingers, difference, named_keys, number, place};
+use common::steps::{Asked, Plays, Steps, difference, named_keys, number, place};
 use neue_core::input::desk_shortcuts::{self, DeskAction};
 use neue_core::model::deck::DeckSection;
 use neue_pages::library;
@@ -354,11 +354,4 @@ fn hands_are_judged_as_on_kotlin_s_page() {
         hands.into_iter().flat_map(|hand| hand.join().expect("a hand")).collect()
     });
     assert!(told.is_empty(), "{} of {} scripts differ\n{}", told.len(), asked.scripts.len(), told.join("\n"));
-}
-
-#[test]
-fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
-    let asked = Asked::read("shootout");
-    // A hand's cards are small under what else is said over them, in both apps (B1053).
-    by_fingers(&asked, &["shootout:card:"], |script| Played::of(&asked, script));
 }

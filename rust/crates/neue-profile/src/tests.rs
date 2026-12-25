@@ -934,48 +934,6 @@ mod links {
     }
 }
 
-// ---- A file another program holds ----
-
-#[test]
-fn a_private_file_is_put_in_place_as_soon_as_it_is_let_go() {
-    let (_keep, base) = scratch();
-    let (from, to) = (base.join("new"), base.join("kept"));
-    fs::write(&from, b"new").expect("written");
-    // What no system puts a file over, until it is gone at the second wait.
-    fs::create_dir_all(to.join("in it")).expect("made");
-    let mut waits = 0;
-    let done = in_its_place(&from, &to, || {
-        waits += 1;
-        if waits == 2 {
-            fs::remove_dir_all(&to).expect("let go");
-        }
-    });
-    done.expect("placed");
-    assert_eq!((waits, fs::read(&to).expect("read")), (2, b"new".to_vec()));
-    assert!(!from.exists());
-}
-
-/// Windows refuses to replace a file another program has open and shares for reading alone, as a virus scanner or a backup does.
-#[cfg(windows)]
-#[test]
-fn a_file_held_on_windows_is_whole_and_is_replaced_once_it_is_let_go() {
-    use std::os::windows::fs::OpenOptionsExt;
-    const FILE_SHARE_READ: u32 = 1;
-    let (_keep, base) = scratch();
-    let (from, to) = (base.join("new"), base.join("kept"));
-    fs::write(&from, b"new").expect("written");
-    fs::write(&to, b"old").expect("written");
-    let open = || fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(&to).expect("held");
-    let held = open();
-    in_its_place(&from, &to, || {}).expect_err("held all the while");
-    assert_eq!((fs::read(&from).expect("read"), fs::read(&to).expect("read")), (b"new".to_vec(), b"old".to_vec()));
-    drop(held);
-    let mut held = Some(open());
-    in_its_place(&from, &to, || drop(held.take())).expect("placed");
-    assert!(held.is_none(), "the first try was refused");
-    assert_eq!((fs::read(&to).expect("read"), from.exists()), (b"new".to_vec(), false));
-}
-
 // ---- This machine, read and never written ----
 
 #[test]

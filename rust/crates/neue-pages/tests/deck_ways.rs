@@ -1,7 +1,7 @@
 //! What Kotlin's own window tests hold of the builder, by their names: `BuilderDragTest`, `CarryCancelTest`,
 //! `DeckAspectTest`, `HoverFrameTest` and `PoolSearchTargetTest`.
 
-use neue_pages_common as common;
+mod common;
 
 use common::hands::Hands;
 use common::window::Window;

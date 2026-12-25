@@ -70,20 +70,11 @@ const JSON: Config = Config { ignore_unknown_keys: true, encode_defaults: true, 
 /// a rhythm is held to an hour and four weeks.
 #[must_use]
 pub fn read(text: Option<&str>) -> Vec<Schedule> {
-    read_or_none(text).unwrap_or_default()
-}
-
-/// `Schedules.readOrNull(text)`: the same, none for a file that does not read: for whoever writes it back.
-#[must_use]
-pub fn read_or_none(text: Option<&str>) -> Option<Vec<Schedule>> {
-    let Some(text) = text.filter(|t| !kotlin::is_blank(t)) else { return Some(Vec::new()) };
-    let all: Vec<Schedule> = kotlinx::decode(text, &JSON).ok()?;
-    let all = all
-        .into_iter()
+    let all: Vec<Schedule> = text.and_then(|t| kotlinx::decode(t, &JSON).ok()).unwrap_or_default();
+    all.into_iter()
         .filter(|s| !kotlin::is_blank(&s.id) && s.every_minutes > 0)
         .map(|s| Schedule { profile: s.profile.sanitised(), every_minutes: s.every_minutes.clamp(HOUR, MOST), ..s })
-        .collect();
-    Some(all)
+        .collect()
 }
 
 /// `Schedules.write(list)`.

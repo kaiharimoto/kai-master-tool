@@ -361,10 +361,3 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   - To see it again: a test's folders on a small `tmpfs` (`unshare -rm`, `TMPDIR`), filled by the test; `unshare -rn` for no network, with
     the loopback brought up for Gradle and `--offline`.
   - Not run so: a restore (reviewer A's), a phone, Windows and a Mac, whose systems say these things in words of their own.
-- **The keys file held by another program on Windows** (B1012). The old keys stay whole, both apps say "The keys file could not be
-  written.", and the step is tried again for some 120 ms first, in Rust too (`write_private`). What to know:
-  - Windows's rules can be run here under Wine: `cargo test --no-run --target x86_64-pc-windows-gnu`, then the test program itself with
-    `env -i` and a `WINEPREFIX` of its own (under cargo's variables Wine aborts).
-  - A Windows Java runs a test of `:neue` the same way through JUnit's `JUnitCore`, with `security.provider.1=SunMSCAPI`: Java's own
-    seed asks Wine for something it has not. No workflow runs `:neue`'s tests on Windows, so `SecretFileHeldTest`'s part of it is
-    passed over elsewhere.

@@ -1,7 +1,7 @@
 //! A guide's reviews, by Kotlin's tests' own names (`ReviewCenterTest`, `GuideTextEditTest`), and the Review Center and
 //! Update guide pressed as a window presses them. Every guide here is made up.
 
-use neue_pages_common as common;
+mod common;
 
 use common::far_desk::{FarDesk, says};
 use common::hands::Hands;

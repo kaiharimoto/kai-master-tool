@@ -262,19 +262,6 @@ class Walk:
         run("xdotool", "type", "--delay", "40", words)
         time.sleep(0.3)
 
-    def minute(self, after):
-        """The frames the program's own log counts in the first minute that began `after` or later."""
-        line = re.compile(r"^(\S+ \S+)  memory .*?(\d+) frames in the last minute", re.M)
-
-        def asks():
-            for at, frames in line.findall((self.data / "logs/neue.log").read_text(errors="replace")):
-                # The log's clock is in whole seconds.
-                if time.mktime(time.strptime(at, "%Y-%m-%d %H:%M:%S")) >= after + 61:
-                    return [int(frames)]
-            return None
-
-        return wait("a minute's line in the log", asks, after + 61 - time.time() + 70)[0]
-
     def layout(self, *words):
         run("setxkbmap", *words)
         time.sleep(0.5)
@@ -559,35 +546,6 @@ def resized(w):
     w.shown("Builder", "frame")
 
 
-def left_alone(w):
-    """Left with nobody there and the pointer still on a card, and then minimised with something that asks for every frame: nothing drawn."""
-    w.key("ctrl+1")
-    w.move(*w.find("Made-up [A-Za-z]+(,.*)?", "list item")[0].middle())
-    # Awake for a minute after the last hand on it (docs/PERFORMANCE.md §1).
-    drew = w.minute(after=time.time() + 62)
-    assert drew == 0, f"{drew} frames in a minute with nobody there"
-    meter(w)
-    drew = w.minute(after=time.time() - 45)
-    assert drew > 100, f"the frame meter asks for every frame, and {drew} came in a minute"
-    window = w.window()
-    run("xdotool", "windowminimize", window)
-    drew = w.minute(after=time.time() + 1)
-    assert drew == 0, f"{drew} frames in a minute, minimised"
-    run("xdotool", "windowmap", "--sync", window)
-    run("xdotool", "windowactivate", "--sync", window)
-    drew = w.minute(after=time.time() - 50)
-    assert drew > 0, "it never drew again"
-    meter(w)
-
-
-def meter(w):
-    """The frame meter shown, or put away again."""
-    w.key("ctrl+k")
-    w.type("frame times")
-    w.key("Return")
-    time.sleep(1)
-
-
 def closed_and_opened(w):
     """Closed by the window manager and started again: the deck, and the window where it stood."""
     run("xdotool", "windowmove", "--sync", w.window(), 111, 88)
@@ -659,7 +617,6 @@ STEPS = [
     a_duel,
     settings,
     resized,
-    left_alone,
     closed_and_opened,
     input_method,
 ]

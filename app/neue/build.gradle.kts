@@ -403,28 +403,3 @@ tasks.register<JavaExec>("proofStudio") {
     environment("APPDATA", File(home, "appdata").path)
     environment("XDG_DATA_HOME", File(home, "data").path)
 }
-
-// Once the Rust app is the app (`fixtures/SWITCHED`, docs/rust/start/switch.md), it writes the kept answers, and a feature of its own
-// moves them. A release of this app made in need is not red for that: the tests that hold those files to what Kotlin answers stand
-// aside, each said, and every other test runs as before.
-val switched = rootProject.layout.projectDirectory.file("../fixtures/SWITCHED").asFile
-val heldToKotlin = listOf(
-    "ToolsFixtureTest",
-    "StudyFixtureTest.aCourseIsStudiedAsItWas",
-    "LabFixtureTest",
-    "ScoreFixtureTest",
-    "SeminarFixtureTest",
-    "CrewFixtureTest",
-    "PageFixtureTest",
-    "BuilderFixtureTest",
-    "WorldDeskFixtureTest",
-    "SlideKindsPicturesTest",
-    "UiTokensFixtureTest",
-)
-tasks.withType<Test>().configureEach {
-    inputs.property("switched", switched.isFile)
-    if (switched.isFile) {
-        heldToKotlin.forEach { filter.excludeTestsMatching("*.$it") }
-        doFirst { heldToKotlin.forEach { println("$it stands aside: fixtures/SWITCHED is there, so the files it holds are the Rust app's to write") } }
-    }
-}

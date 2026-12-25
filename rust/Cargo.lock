@@ -2102,7 +2102,6 @@ dependencies = [
  "neue-core",
  "neue-foil",
  "neue-kit",
- "neue-pages-common",
  "neue-parity",
  "neue-profile",
  "neue-script",
@@ -2116,24 +2115,6 @@ dependencies = [
  "skia-safe",
  "tempfile",
  "zip",
-]
-
-[[package]]
-name = "neue-pages-common"
-version = "0.0.0"
-dependencies = [
- "neue-core",
- "neue-kit",
- "neue-pages",
- "neue-profile",
- "neue-script",
- "neue-sound",
- "neue-specimen",
- "neue-store",
- "neue-takes",
- "serde_json",
- "skia-safe",
- "tempfile",
 ]
 
 [[package]]
@@ -2220,7 +2201,6 @@ dependencies = [
 name = "neue-store"
 version = "0.0.0"
 dependencies = [
- "flate2",
  "neue-core",
  "neue-profile",
  "rusqlite",

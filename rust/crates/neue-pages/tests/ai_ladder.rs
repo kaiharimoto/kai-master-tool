@@ -2,7 +2,7 @@
 //! candidates judged once their deals are played.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-use neue_pages_common as common;
+mod common;
 
 use std::time::{Duration, Instant};
 

@@ -113,16 +113,12 @@ internal class ChapterPass(private val deckId: String, book: GuideBook, val chap
     }
 }
 
-// `*+`: `BookProse.NUMBER` says why.
-private val number = Regex("""\d+(?:[.,]\d+)*+""")
-
-/** Every number with a % right after it, in order. The % is looked for after: in the pattern, a number without one is tried again from each of its parts. */
-internal fun percentages(text: String): List<String> =
-    number.findAll(text).filter { text.getOrNull(it.range.last + 1) == '%' }.map { it.value + "%" }.sorted().toList()
+private val percentage = Regex("""\d+(?:[.,]\d+)*%""")
 
 private fun checkReplacement(line: PassLine, after: String) {
     val problem = BookProse.prose("Passage ${line.number}", line.field.value, after)
     require(problem == null) { problem.orEmpty() }
+    fun percentages(text: String) = percentage.findAll(text).map { it.value }.sorted().toList()
     require(percentages(line.field.value) == percentages(after)) { "A percentage changed in passage ${line.number}." }
 }
 

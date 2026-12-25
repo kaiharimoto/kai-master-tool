@@ -609,19 +609,6 @@ fn with_opponent_cards(app: &App, game: TestGame) -> TestGame {
     TestGame { opponent_cards: Some(cards).filter(|cards| !cards.is_empty()), ..game }
 }
 
-/// The deck's own line of `items` said to wait while there is no card pool to check it by (`waiting`; B1014).
-pub(crate) fn waiting(mut items: Vec<prep_plan::Item>, why: Option<&str>) -> Vec<prep_plan::Item> {
-    if let (Some(why), Some(own)) = (why, items.first_mut()) {
-        *own = prep_plan::Item {
-            ok: true,
-            title: "The deck is not checked yet".to_string(),
-            detail: format!("{why}."),
-            warning: true,
-        };
-    }
-    items
-}
-
 /// A deck's print as a game keeps it; none for one with no Main Deck.
 pub fn print_of(app: &App, deck: &Deck) -> Option<String> {
     let cards = &app.builder.cards;
