@@ -422,7 +422,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Stage.Passcode -> PasscodeScreen(askedAgain) {",
             "if (back) connect(\"\") else stage = Stage.Name",
             "Words(\"Reconnecting to kai's computer… your seat is kept for you.\", medium = true)",
-            "LaunchedEffect(host.notice) { if (host.notice != null) { delay(if (host.notice == SeatAway.WORDS) 12_000 else 6_000); host.notice = null } }",
+            "LaunchedEffect(host.notice) { if (host.notice != null) { delay(if (host.notice == SeatAway.WORDS) 12_000L else 6_000L); host.notice = null } }",
             "if (!phone) Label(\"The Lounge\")",
             "if (screen == Screen.TABLE && !phone) {",
             "Choice.row(screen, listOfNotNull(Screen.LOBBY, Screen.DECKS, Screen.TABLE.takeIf { room?.playing == true }), {",

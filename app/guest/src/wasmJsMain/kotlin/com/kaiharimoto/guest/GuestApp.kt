@@ -239,7 +239,7 @@ private fun Lounge(host: GuestHost, client: LoungeClient, deck: HeldDeck) {
             pageHasKeys()
         }
     }
-    LaunchedEffect(host.notice) { if (host.notice != null) { delay(if (host.notice == SeatAway.WORDS) 12_000 else 6_000); host.notice = null } }
+    LaunchedEffect(host.notice) { if (host.notice != null) { delay(if (host.notice == SeatAway.WORDS) 12_000L else 6_000L); host.notice = null } }
     LaunchedEffect(host.duel.problem) { host.duel.problem?.let { host.notice = it; host.duel.problem = null } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {

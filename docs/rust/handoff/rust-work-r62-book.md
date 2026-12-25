@@ -247,3 +247,12 @@ misplay finder and its lessons, a duel on two devices, and the app's own search 
 - Read so far, in Kotlin as it stands here. Mended without the row saying so: B1 (settings, webs and Prep: `data/Unread.kt`, `PreferencesRepository`'s
   `held`; B102's kind of file is apart) and B659, which is B627 written twice (`cb12d7ae9`). B655 and B628 are one fault too.
   Still open as told: B9, B109, B112, B113, B141, B214, B221, B682, B683.
+
+# rust-work/r62-book: the rows Kotlin had alone (nine mended; B117 is left)
+
+- Mended with a test each: B141, B133, B138, B125, B76 (`5acae481f`); B164, B180, B860, B881 (`c181a05dc`). Rust changed for B76 (it draws the
+  diagram too) and B180. No page is drawn anew by any of them.
+- **Not seen here**: the browser page's half of B860 (`GuestApp.kt`) is not compiled on this machine, whose packages have none for the browser. CI's
+  `web` job compiles it. What decides is `SeatAway`, tested in `:core`.
+- **B117** is left: it changes the sync files of the release under way, and wants a fortnight run after.
+- Two wrong ports of `guide-ink` (what a clip holds when it moves) have been caught by nothing since `5565cba90`: the lane reads another way now.
