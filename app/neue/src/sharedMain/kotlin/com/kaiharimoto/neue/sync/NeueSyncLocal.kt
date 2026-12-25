@@ -42,7 +42,7 @@ import java.io.File
  * Card art downloaded from YGOPRODeck and the card pool are not items: every device fetches its own.
  * What comes in is applied where it lives and the screens that show it are told ([changed]).
  */
-class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : SyncLocal {
+class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes, private val taken: (String, Version) -> Unit = { _, _ -> }) : SyncLocal {
     private val ai get() = h.ai.files.root
     private val guides = GuideSyncFiles(h.ai.files, GuideArtwork.store)
     private val art = File(Platform.dataDir, "custom-art")
@@ -317,15 +317,13 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
         return true
     }
 
+    override fun took(path: String, version: Version) = taken(path, version)
+
     override suspend fun keepAside(path: String, bytes: ByteArray, from: String): Boolean {
         // A letter to one device, a picture or a sound is nothing to read beside another.
         val text = runCatching { bytes.decodeToString(throwOnInvalidSequence = true) }.getOrNull()
         if (text == null || '\u0000' in text || path.startsWith("ai/mail/") || InboundPath.safe(path) == null) return false
-        val name = path.substringAfterLast('/')
-        val stem = if ('.' in name) name.substringBeforeLast('.') else name
-        val by = from.map { if (it.isLetterOrDigit() || it in " -_") it else '_' }.joinToString("")
-        val folder = "$ASIDE/${path.substringBeforeLast('/', "")}"
-        write(File(Platform.dataDir, "$folder/$stem (from $by) ${Sha256.hex(bytes).take(8)}.${name.substringAfterLast('.', "txt")}"), bytes)
+        withContext(Dispatchers.IO) { KeptAside.keep(path, bytes, from, Sha256.hex(bytes).take(8)) }
         return true
     }
 
@@ -375,9 +373,6 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
     companion object {
         const val WEBS = "webs/"
         const val PREP = "prefs/prep.json"
-
-        /** Where the older of two versions of a file is put when both were changed and it can be only one: on this device alone. */
-        const val ASIDE = "sync/kept"
 
         fun webPath(id: String) = "$WEBS$id.json"
 

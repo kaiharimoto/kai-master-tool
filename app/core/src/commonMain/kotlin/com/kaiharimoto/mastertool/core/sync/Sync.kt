@@ -180,6 +180,13 @@ interface SyncLocal {
     suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean = false
 
     /**
+     * [path] is here as [version], which another device published: agreed, whatever becomes of the rest of this sync (B551).
+     * Taken for a change made here after a sync that ended early, it would be settled with what the other device made of it since.
+     * A guide is not told of.
+     */
+    fun took(path: String, version: Version) {}
+
+    /**
      * The losing side of a file that is one thing whole, put where the person can find it; false where it is nothing a person
      * reads (B900).
      */
@@ -248,6 +255,8 @@ data class SyncReport(
     val peerNames: Map<String, String> = emptyMap(),
     /** The files whose other version was put aside. */
     val aside: List<String> = emptyList(),
+    /** What waits, for one of its sides does not read here. */
+    val unread: List<String> = emptyList(),
 ) {
     val nothing: Boolean get() = sent + received + merged + conflicts == 0
 }

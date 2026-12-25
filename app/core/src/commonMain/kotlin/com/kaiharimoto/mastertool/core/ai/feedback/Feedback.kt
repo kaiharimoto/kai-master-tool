@@ -54,6 +54,9 @@ object Feedback {
         .mapNotNull { runCatching { json.decodeFromString(Tap.serializer(), it) }.getOrNull() }
         .filter { it.kind in KINDS && known(it.target) }.toList()
 
+    /** The lines [read] passes by, as they stand: a newer app's, or one cut off. Whoever writes the file again keeps them. */
+    fun passedBy(text: String?): List<String> = text.orEmpty().lineSequence().filter { it.isNotBlank() && read(it).isEmpty() }.toList()
+
     /** Both sides' taps, each once by id, oldest first: nothing either device was told is lost. */
     fun merge(mine: List<Tap>, theirs: List<Tap>): List<Tap> = (mine + theirs).distinctBy { it.id }.sortedWith(compareBy({ it.at }, { it.id }))
 

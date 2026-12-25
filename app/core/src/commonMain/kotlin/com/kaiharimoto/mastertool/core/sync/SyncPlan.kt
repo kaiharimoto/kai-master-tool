@@ -70,8 +70,8 @@ object SyncPlan {
             val common = GuideHistory.common(path, b, r).firstOrNull()
             if (!guide && common != null) {
                 // Two devices that settled the same two hold the same under two versions: what was made of either is made of both.
-                if (common == GuideHistory.name(path, r)) return Step.Send(path, localHash, l.at)
-                if (!localChanged && common == GuideHistory.name(path, b)) return Step.Take(path, r)
+                if (common == GuideHistory.name(path, r) && !GuideHistory.goneBack(path, r, b)) return Step.Send(path, localHash, l.at)
+                if (!localChanged && common == GuideHistory.name(path, b) && !GuideHistory.goneBack(path, b, r)) return Step.Take(path, r)
             }
             return Step.Conflict(path, l, r, common?.let { Version(it) }, localWins = if (localChanged) l.at > r.at else b.newerThan(r), apart = true)
         }

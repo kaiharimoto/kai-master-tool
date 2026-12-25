@@ -50,6 +50,16 @@ data class GuideHistory(
         fun name(path: String, v: Version): String? = if (InboundPath.guideDeck(path) != null) v.content else v.content?.take(SHORT)
 
         /**
+         * Whether [one], whose content [other] was made of, is that content made again: the other was made of something newer that
+         * both came from too, so whoever made this went back to what stood before, and it is an edit like any.
+         */
+        fun goneBack(path: String, one: Version, other: Version): Boolean {
+            val own = name(path, one)
+            val ones = one.guide?.bases ?: return false
+            return other.guide?.bases.orEmpty().takeWhile { it != own }.any { it in ones }
+        }
+
+        /**
          * The contents both were made of, the newest first, where the short lists still say. What is no guide may be the other's
          * ancestor itself, by its content.
          */

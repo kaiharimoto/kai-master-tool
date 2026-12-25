@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.sync
 
 import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncState
+import com.kaiharimoto.mastertool.core.sync.Version
 import com.kaiharimoto.neue.ai.AiFiles
 import java.io.File
 
@@ -19,6 +20,9 @@ internal class SyncMemory(private val dir: File, private val aside: () -> List<S
     private val placeFile = File(dir, "place.txt")
     private val asideFile = File(dir, "aside.txt")
 
+    /** What came in a sync that has not ended, a line each: what [write] has not written yet (B551). */
+    private val takenFile = File(dir, "taken.jsonl")
+
     /** The state as `state.json` holds it, read or written last. */
     var onDisk: SyncState? = null
         private set
@@ -35,7 +39,7 @@ internal class SyncMemory(private val dir: File, private val aside: () -> List<S
         known = aside()
         val stored = runCatching { Sync.json.decodeFromString(SyncState.serializer(), stateFile.readText()) }.getOrNull()
         onDisk = stored
-        return if (stored != null && stored.device.isNotBlank() && holds(where)) stored
+        return if (stored != null && stored.device.isNotBlank() && holds(where)) resumed(stored)
         else SyncState(stored?.device?.takeIf { it.isNotBlank() } ?: newDevice(), lastSync = 0)
     }
 
@@ -50,6 +54,24 @@ internal class SyncMemory(private val dir: File, private val aside: () -> List<S
             files.write(placeFile.name, where)
         }
         onDisk = state
+        takenFile.delete()
+    }
+
+    /** What came whole in syncs that ended early, laid over [stored]: agreed all the same. A line cut off in the middle is passed over. */
+    private fun resumed(stored: SyncState): SyncState {
+        val taken = takenFile.readTextOrNull()?.lineSequence().orEmpty()
+            .mapNotNull { line -> line.ifBlank { null }?.let { runCatching { Sync.json.decodeFromString(SyncState.serializer(), it) }.getOrNull() } }
+            .filter { it.device == stored.device }
+            .fold(emptyMap<String, Version>()) { all, one -> all + one.items }
+        return if (taken.isEmpty()) stored else stored.copy(items = stored.items + taken)
+    }
+
+    /** [path] came as [version] from [where]. Not before something was agreed with it: until then it is met afresh. */
+    fun took(where: String, path: String, version: Version) {
+        val device = onDisk?.device ?: return
+        if (!holds(where)) return
+        // One that cannot be written down is only as it was before.
+        runCatching { takenFile.appendText("\n" + Sync.json.encodeToString(SyncState.serializer(), SyncState(device, mapOf(path to version))) + "\n") }
     }
 
     private fun File.readTextOrNull() = runCatching { readText() }.getOrNull()

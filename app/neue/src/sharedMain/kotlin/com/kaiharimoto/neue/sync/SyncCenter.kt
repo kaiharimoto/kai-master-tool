@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.sync
 
 import com.kaiharimoto.neue.remote.remoteMailDesk
+import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.mastertool.core.update.DesktopOs
@@ -34,6 +35,7 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.ai.SecretStore
 import com.kaiharimoto.neue.platform.DamagedDatabase
+import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CompletableDeferred
@@ -256,7 +258,7 @@ class SyncCenter(private val h: NeueHolders) {
                 if (h.presentStarted) h.present.saveProblem?.let { throw SyncException(it) }
                 h.presentChanges.value
             }
-            val files = NeueSyncLocal(h, seen)
+            val files = NeueSyncLocal(h, seen) { path, version -> memory.took(where, path, version) }
             local = files
             files.ready()
             val state = memory.read(where, ::newDevice)
@@ -279,6 +281,8 @@ class SyncCenter(private val h: NeueHolders) {
                 checkedPlace = where
                 recoveryFiles = originals
                 guideArt = GuideArtTransfers(guideArt.sent + files.guideArt.sent, guideArt.received + files.guideArt.received, files.guideArt.failed)
+                // Said in the log as one begins to wait, not at every look.
+                (report.unread - last?.unread.orEmpty().toSet()).forEach { DiagnosticLog.note("sync", "$it cannot be read on one of its sides: it waits as it is") }
                 last = report
                 problem = null
                 if (report.aside.isNotEmpty()) h.neue.note = Note(aside(report.aside))
@@ -300,15 +304,29 @@ class SyncCenter(private val h: NeueHolders) {
         }
     }
 
+    /** What a file that travels is to the person, by its path. */
+    private fun called(path: String): String = when {
+        path == "ai/SOUL.md" -> "Ai's voice"
+        path.startsWith("ai/skills/") -> "Ai's skill “${path.removePrefix("ai/skills/").substringBefore('/')}”"
+        path.startsWith("ai/sessions/") -> "A conversation with Ai"
+        path.startsWith("present/") -> "A presentation"
+        path.startsWith("duel/replays/") -> "A replay"
+        path.startsWith("world/") -> "A file of Ai's World"
+        path.startsWith("effects/") -> "A card's effect"
+        else -> "“$path”"
+    }
+
     /** What is said of the files changed on two devices, whose older version was put aside. */
     private fun aside(paths: List<String>): String {
-        val what = when (paths.size) {
-            1 -> "“${paths[0]}” was"
-            2 -> "“${paths[0]}” and one other file were"
-            else -> "“${paths[0]}” and ${paths.size - 1} other files were"
+        val what = called(paths[0]) + when (paths.size) {
+            1 -> " was"
+            2 -> " and one other file were"
+            else -> " and ${paths.size - 1} other files were"
         }
         val rest = if (paths.size == 1) "The other is" else "The others are"
-        return "$what changed on two devices. The newer is in use. $rest in ${NeueSyncLocal.ASIDE} in the data folder."
+        // A phone has no folder to open.
+        val place = if (h.neue.form == FormFactor.DESK) "in ${KeptAside.FOLDER} in the data folder" else "kept on this device"
+        return "$what changed on two devices. The newer is in use. $rest $place."
     }
 
     /** The open deck's edits saved first, when the person saves automatically, so they travel too. */

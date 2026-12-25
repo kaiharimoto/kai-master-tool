@@ -159,7 +159,7 @@ internal object ParitySyncEngine {
             )
         }
 
-        private fun report(r: SyncReport) = listOf(r.sent, r.received, r.merged, r.conflicts, r.copies, r.at, r.devices, r.recoveries, r.guidePeers.map { listOf(it.key, it.value) }, r.presentationPeers.map { listOf(it.key, it.value.toList()) }, r.peerNames.map { listOf(it.key, it.value) }, r.nothing, r.aside)
+        private fun report(r: SyncReport) = listOf(r.sent, r.received, r.merged, r.conflicts, r.copies, r.at, r.devices, r.recoveries, r.guidePeers.map { listOf(it.key, it.value) }, r.presentationPeers.map { listOf(it.key, it.value.toList()) }, r.peerNames.map { listOf(it.key, it.value) }, r.nothing, r.aside, r.unread)
     }
 
     /** What the person calls each device; the last has no name. */
@@ -251,6 +251,14 @@ internal object ParitySyncEngine {
             ask("each publishes $path before it sees the other's", unseen(path, texts[0], texts[1], texts[2]))
             ask("each publishes $path, one a deletion", unseen(path, texts[0], null, texts[2]), unseen(path, texts[0], texts[1], null))
         }
+        // One side does not read: it waits, and what stands beside it goes on.
+        val waiting = listOf("ai/reports/a.json", "ai/predictions.json", "ai/playbooks/a.json", "ai/evidence/a.json", "ai/schedules.json", "ai/brain/a/items.json", "ai/brain/a/archive.json", "ai/guides/fox.suggestions.json", "ai/feedback.jsonl", "ai/MEMORY.md", "prefs/neue.json", BOOK, NOTES)
+        val whole = { path: String -> when { path == BOOK -> book; path.endsWith(".md") || path.endsWith(".jsonl") -> ""; path.contains("brain/a/items") || path.contains("prefs/") || path.contains("suggestions") || path.contains("predictions") || path == NOTES -> "{}"; path.contains("playbooks") -> "{\"deckId\":\"a\"}"; else -> "[]" } }
+        for (path in waiting) for ((what, bad) in listOf("cut off" to "[{\"a\"", "no text" to "hex:7bff7d")) {
+            ask("$path here $what, and changed there", shared(path to whole(path), "webs/w.json" to "{}"), listOf(put("desk", path, bad), put("desk", "webs/w.json", "{\"n\":1}"), sync("desk"), put("phone", path, whole(path) + " "), sync("phone")), rounds("desk", "phone"), listOf(put("desk", path, whole(path) + "  ")), rounds("desk", "phone"))
+            ask("$path $what in the store", shared(path to whole(path)), listOf(plant("blobs/${sha(bad)}", bad), plant("devices/tab.json", text(Manifest("tab", "Tab", 9, mapOf(path to Version(sha(bad), 900, "tab"), "webs/t.json" to Version(sha("{}"), 900, "tab"))))), plant("blobs/${sha("{}")}", "{}"), sync("desk"), put("phone", path, whole(path) + " "), sync("phone")), rounds("desk", "phone"))
+        }
+        ask("a tap this app does not know, beside one it does", unseen("ai/feedback.jsonl", "", "{\"id\":\"u\",\"at\":3,\"target\":\"swarm:a/b\",\"kind\":\"later\"}\n", "{\"id\":\"t\",\"at\":3,\"target\":\"swarm:a/1\",\"kind\":\"good\"}\n{\"id\":\"cut"))
         ask("three publish a deck before they see each other", shared("decks/a.json" to deck), listOf(sync("tab"), Step("copy", "s", listOf("t", "")), Step("copy", "s", listOf("u", "")), put("desk", "decks/a.json", "{\"name\":\"Desk\"}"), put("phone", "decks/a.json", "{\"name\":\"Phone\"}"), put("tab", "decks/a.json", "{\"name\":\"Tab\"}"), sync("desk"), sync("phone", store = "t"), sync("tab", store = "u"), Step("copy", "t", listOf("s", "")), Step("copy", "u", listOf("s", "")), sync("desk"), sync("tab"), sync("phone")), rounds("desk", "tab", "phone"))
         ask("each publishes one passage before it sees the other", shared(BOOK to book), listOf(Step("copy", "s", listOf("t", "")), put("phone", BOOK, here), put("desk", BOOK, book.replace("One", "Another")), sync("phone", store = "t"), sync("desk"), Step("copy", "t", listOf("s", "devices/desk.json"))), rounds("desk", "phone"))
         ask("each publishes, one a deletion", shared(BOOK to book), listOf(Step("copy", "s", listOf("t", "")), del("phone", BOOK), put("desk", BOOK, there), sync("phone", store = "t"), sync("desk"), Step("copy", "t", listOf("s", "devices/desk.json"))), rounds("desk", "phone"))

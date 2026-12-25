@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.sync
 
+import kotlinx.serialization.json.JsonObject
 import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions
 import com.kaiharimoto.mastertool.core.ai.feedback.Feedback
 import com.kaiharimoto.mastertool.core.ai.brain.sleep.Archived
@@ -130,8 +131,34 @@ object SyncMerges {
     fun suggestions(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray? =
         BookSuggestions.merge(base?.decodeToString(), mine.decodeToString(), theirs.decodeToString())?.encodeToByteArray()
 
-    fun feedback(mine: ByteArray, theirs: ByteArray): ByteArray =
-        Feedback.write(Feedback.merge(Feedback.read(mine.decodeToString()), Feedback.read(theirs.decodeToString()))).encodeToByteArray()
+    fun feedback(mine: ByteArray, theirs: ByteArray): ByteArray {
+        val (m, t) = mine.decodeToString() to theirs.decodeToString()
+        // What this app does not read of it stays as it is, after what it does.
+        val passed = (Feedback.passedBy(m) + Feedback.passedBy(t)).distinct().sorted().joinToString("") { it + "\n" }
+        return (Feedback.write(Feedback.merge(Feedback.read(m), Feedback.read(t))) + passed).encodeToByteArray()
+    }
+
+    /**
+     * Whether [bytes] read as what [rule] merges. One that does not, on either side, is never merged, written over or sent: it
+     * waits as it is, and everything else syncs (B145, B146).
+     */
+    fun reads(rule: ConflictRule, bytes: ByteArray): Boolean {
+        if (rule == ConflictRule.NEWER || rule == ConflictRule.KEEP_BOTH) return true
+        val text = runCatching { bytes.decodeToString(throwOnInvalidSequence = true) }.getOrNull() ?: return false
+        return when (rule) {
+            ConflictRule.REPORTS -> ReportLog.readOrNull(text) != null
+            ConflictRule.PREDICTIONS -> Predictions.readOrNull(text) != null
+            ConflictRule.PLAYBOOK -> PlaybookCodec.read(text, "") != null
+            ConflictRule.LEDGER -> ledger(null, bytes, bytes) != null
+            ConflictRule.SCHEDULES -> schedules(null, bytes, bytes) != null
+            ConflictRule.BRAIN_MARKS -> brainMarks(null, bytes, bytes) != null
+            ConflictRule.BRAIN_ARCHIVE -> brainArchive(null, bytes, bytes) != null
+            ConflictRule.SUGGESTIONS -> suggestions(null, bytes, bytes) != null
+            ConflictRule.GUIDE_BOOK, ConflictRule.GUIDE_NOTES -> GuideMerge.read(rule, bytes) != null
+            ConflictRule.MERGE -> runCatching { Sync.json.parseToJsonElement(text) as? JsonObject }.getOrNull() != null
+            else -> true
+        }
+    }
 
     fun predictions(base: ByteArray?, mine: ByteArray, theirs: ByteArray): ByteArray {
         val b = base?.let { Predictions.read(it.decodeToString()) }.orEmpty().associateBy { it.id }

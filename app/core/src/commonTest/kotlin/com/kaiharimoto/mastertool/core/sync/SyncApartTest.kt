@@ -18,10 +18,17 @@ class SyncApartTest {
         val aside = ArrayList<String>()
         var now = 1_000L
 
+        /** What came in a sync that ended early, which the app writes down as it comes (B551). */
+        val taken = LinkedHashMap<String, Version>()
+
+        /** How many of the store's requests are answered before it goes away. */
+        var left = Int.MAX_VALUE
+        private fun asked() { if (left-- <= 0) throw SyncException("The store went away.") }
+
         override val label = "a folder"
-        override suspend fun list(folder: String) = store.keys.filter { it.startsWith("$folder/") }.map { it.removePrefix("$folder/") }
-        override suspend fun read(name: String) = store[name]
-        override suspend fun write(name: String, bytes: ByteArray) { store[name] = bytes }
+        override suspend fun list(folder: String): List<String> { asked(); return store.keys.filter { it.startsWith("$folder/") }.map { it.removePrefix("$folder/") } }
+        override suspend fun read(name: String): ByteArray? { asked(); return store[name] }
+        override suspend fun write(name: String, bytes: ByteArray) { asked(); store[name] = bytes }
         override suspend fun delete(name: String) { store.remove(name) }
 
         override suspend fun snapshot() = items.mapValues { (_, v) -> v.first.encodeToByteArray().let { b -> LocalItem(Sha256.hex(b), v.second) { b } } }
@@ -29,13 +36,16 @@ class SyncApartTest {
         override suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean { put("$path.${Sha256.hex(bytes).take(8)}", bytes.decodeToString()); return true }
         override suspend fun keepAside(path: String, bytes: ByteArray, from: String): Boolean { aside += "$from: ${bytes.decodeToString()}"; return true }
 
+        override fun took(path: String, version: Version) { taken[path] = version }
+
         fun put(path: String, text: String?) { if (text == null) items.remove(path) else items[path] = text to now }
         operator fun get(path: String) = items[path]?.first
 
         suspend fun sync(): SyncReport {
             now += 10
-            val (next, report) = SyncEngine(this, this, name.lowercase(), name, { now }).run(state)
+            val (next, report) = SyncEngine(this, this, name.lowercase(), name, { now }).run(state.copy(items = state.items + taken))
             state = next
+            taken.clear()
             return report
         }
     }
@@ -103,6 +113,34 @@ class SyncApartTest {
     }
 
     @Test
+    fun oneThatWentBackToWhatStoodBeforeIsHeard() = runTest {
+        for (tabletFirst in listOf(true, false)) for ((path, x, y, w) in listOf(
+            listOf(MEMORY, "- x\n", "- x\n- y\n", "- x\n- y\n- w\n"), listOf(DECK, "x", "y", "w"), listOf("ai/SOUL.md", "x", "y", "w"),
+        )) {
+            val desk = Device("Desk")
+            val tablet = Device("Tablet")
+            desk.put(path, x)
+            settled(desk, tablet)
+            desk.put(path, y)
+            settled(desk, tablet)
+            desk.now = 5_000
+            tablet.now = 6_000
+            desk.put(path, w)
+            tablet.put(path, x)
+            desk.sync()
+            tablet.sync()
+            carried(listOf(desk, tablet))
+            if (tabletFirst) tablet.sync()
+            settled(desk, tablet)
+            when (path) {
+                MEMORY -> assertEquals(setOf("- x", "- w"), desk[path]!!.lines().filter { it.isNotEmpty() }.toSet())
+                DECK -> assertEquals(setOf("x", "w"), desk.items.values.map { it.first }.toSet())
+                else -> assertEquals(1, desk.aside.size + tablet.aside.size, "the other is aside")
+            }
+        }
+    }
+
+    @Test
     fun ofAFileThatIsOneThingTheOtherVersionIsPutAside() = runTest {
         val (desk, tablet) = unseen("ai/SOUL.md", "a", "b", "c")
         assertEquals("c", tablet["ai/SOUL.md"])
@@ -144,7 +182,12 @@ class SyncApartTest {
                     0, 1 -> { d.put(MEMORY, d[MEMORY] + "- line $n\n"); lines += "- line $n" }
                     2 -> d[MEMORY]!!.lines().filter { it.isNotEmpty() }.randomOrNull(r)?.let { gone -> d.put(MEMORY, d[MEMORY]!!.replace("$gone\n", "")); out += gone }
                     3, 4 -> { over += d[DECK]!!; d.put(DECK, "deck $n"); decks += "deck $n" }
-                    5, 6, 7 -> try { d.sync() } catch (e: SyncException) { /* Something it names has not come yet. */ }
+                    5, 6, 7 -> {
+                        // Now and then the store goes away in the middle.
+                        if (r.nextInt(3) == 0) d.left = r.nextInt(12)
+                        try { d.sync() } catch (e: SyncException) { /* Something it names has not come yet, or it went away. */ }
+                        d.left = Int.MAX_VALUE
+                    }
                     else -> carry(d, devices[r.nextInt(3)]) { r.nextInt(4) > 0 }
                 }
             }

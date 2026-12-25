@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.neue.sync.KeptAside
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
 import com.kaiharimoto.mastertool.core.ai.DeckLearning
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
@@ -209,6 +210,8 @@ class AiFiles(val root: File) {
         // The playbooks and the guides' proofs are what Ai learned too (1.1.52: they stayed); exams and crews too (W.1a).
         // A folder another thread is emptying too (the crews' writer, O.3's forget) can trip one walk: a second goes on.
         DeckLearning.FORGOTTEN.forEach { f -> repeat(2) { runCatching { file(f).deleteRecursively() } } }
+        // The other versions sync put aside of Ai's own files (B900) hold what they held.
+        root.absoluteFile.parentFile?.let { data -> runCatching { File(data, "${KeptAside.FOLDER}/ai").deleteRecursively() } }
         listed.clear()
     }
 
