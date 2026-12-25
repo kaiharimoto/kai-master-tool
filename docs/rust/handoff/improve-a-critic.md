@@ -559,4 +559,7 @@ Round two of r64b's writing of files: yes to Kotlin's `c93016c7f` with `d6844ff9
 
 B1080, reviewer B's `8432f05d4` and `761286b3d`: yes to both, and the row stays open. Coming back to Shootout with another deck open while Ai sits its exam still reads that deck under it, in both apps (`follow`, `look`).
 
-Expected: reviewer B's mend of that road.
+25 December, evening. Yes: improve/a's B1014 (`e3213db25`, `5913b5e6e`); r64b's `2dbc2387b`, `e2820211c`, `4e72ac436`, `b97eafb5a`. Not yet: r712's Lounge
+(`120b19c32`, `5fa95bfa1`), right in what it does, but `neue-lanes --test coverage` is red with it. r64b's `79b14bed7` turns the same test red.
+
+Expected: r712's mend; reviewer B's of the road back to Shootout; usability's B1036 to B1039, with their hashes.
