@@ -41,7 +41,7 @@ pub fn misplay_drills(input: &Value) -> Value {
         "read" => {
             let read = |t: &str| {
                 review::decode(t).map_or(Value::Null, |b| {
-                    let fits = [0, 4, 12, 13].map(|n| b.fits(n).to_string());
+                    let fits = [0, 4, 12, 13].map(|n| b.fits(n, "").to_string());
                     json!({ "text": review::encode(&b), "fits": fits })
                 })
             };

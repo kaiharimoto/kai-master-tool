@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.duel.coach
 
 import com.kaiharimoto.mastertool.core.board.DuelPhase
 import com.kaiharimoto.mastertool.core.duel.DuelAction
+import com.kaiharimoto.mastertool.core.duel.DuelEntry
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.Provenance
 import com.kaiharimoto.mastertool.core.duel.effects.FxMove
@@ -15,6 +16,7 @@ import com.kaiharimoto.mastertool.core.duel.search.SearchPlayer
 import com.kaiharimoto.mastertool.core.duel.search.SearchVersions
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -63,6 +65,18 @@ class ReviewTest {
         assertEquals(Provenance.PERSON, ds[0].by?.by)
         assertEquals(1, ds[1].seat)
         assertTrue(ds.all { it.end > it.at })
+    }
+
+    @Test
+    fun aReplayWithAsManyStepsPutInAsTakenOutIsNotTheOneReviewed() {
+        // B206: only the number of steps was compared, and the marks stood on the wrong ones.
+        val e = listOf(0 to 10L, 1 to 20L, 0 to 30L).mapIndexed { i, (seat, at) -> DuelEntry(i, at, seat, i, DuelAction.EndTurn) }
+        val b = ReviewBook("r1", steps = e.size, log = ReviewBook.logOf(e))
+        assertTrue(b.fits(e.size, ReviewBook.logOf(e)))
+        val changed = listOf(e[0], e[2], DuelEntry(2, 40L, 0, 3, DuelAction.Note("wait", 0)))
+        assertFalse(b.fits(changed.size, ReviewBook.logOf(changed)))
+        // One reviewed before its print was kept is asked by its length alone.
+        assertTrue(b.copy(log = "").fits(changed.size, ReviewBook.logOf(changed)))
     }
 
     @Test

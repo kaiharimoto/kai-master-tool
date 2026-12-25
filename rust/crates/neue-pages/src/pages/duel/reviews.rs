@@ -208,6 +208,7 @@ fn review(input: Input, asked: &Asked, tell: &Tell<Told>) {
         prior: String::new(),
         prior_print: String::new(),
         prior_day: None,
+        log: review::log_of(&record.entries),
     };
     let book = prior_print::under(&book, &prior, day.as_deref());
     let written = Store::new(input.root).write(&file(&book.replay), &review::encode(&book));
@@ -375,7 +376,7 @@ impl Duels {
     pub(super) fn lessons(&self, app: &App) -> Vec<Lesson> {
         let replay = self.replay.as_ref().filter(|r| r.kept && app.settings().ai.enabled);
         let found = replay.and_then(|r| {
-            let book = self.review_of(&r.id).filter(|b| b.fits(steps(r)))?;
+            let book = self.review_of(&r.id).filter(|b| b.fits(steps(r), &log(r)))?;
             Some((r, book, Self::ais_deck(r, book)?))
         });
         let Some((replay, book, (seat, deck, against))) = found else { return Vec::new() };
@@ -414,7 +415,7 @@ impl Duels {
     pub(super) fn review_view(&self, app: &App) -> Option<ReviewView> {
         let replay = self.replay.as_ref().filter(|r| r.kept)?;
         let all = self.review_of(&replay.id);
-        let book = all.filter(|b| b.fits(steps(replay)));
+        let book = all.filter(|b| b.fits(steps(replay), &log(replay)));
         let judged = book.map(|b| b.decisions.as_slice()).unwrap_or_default();
         let at = i32::try_from(replay.at).unwrap_or(i32::MAX);
         let here = judged.iter().rev().find(|j| j.at < at).cloned();
@@ -433,6 +434,10 @@ impl Duels {
 
 fn steps(replay: &Replay) -> i32 {
     i32::try_from(replay.record.entries.len()).unwrap_or(i32::MAX)
+}
+
+fn log(replay: &Replay) -> String {
+    review::log_of(&replay.record.entries)
 }
 
 /// The mark of a decision, by its kept word.

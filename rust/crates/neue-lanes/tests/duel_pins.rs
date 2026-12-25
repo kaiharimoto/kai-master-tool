@@ -1272,7 +1272,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (r.parent != null) \"a what-if\" else null,",
             ").joinToString(\" · \"), quiet = true)",
             "Words(\"Reviewed: \" + MarkCount.of(b).words + when {",
-            "!b.fits(r.steps) -> \" (edited since: review it again)\"",
+            "!b.fits(r.steps, r.log) -> \" (edited since: review it again)\"",
             "!b.complete -> \" (stopped part way)\"",
             "Action(\"Delete\", { duels.deleteReplay(r.id) })",
             "Action(\"Watch\", { duels.openReplay(r.id) }, goes = true)",

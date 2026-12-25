@@ -1516,6 +1516,9 @@ class OldDataTest {
         assertEquals(false, b.complete)
         assertEquals(true, b.fits(40))
         assertEquals(false, b.fits(41))
+        // One kept before B206 has no print of the steps it read: only their number is asked of it.
+        assertEquals("", b.log)
+        assertEquals(true, b.fits(40, "0123456789ab"))
         // A review written with only its replay reads as one with nothing judged, and fits any length.
         val bare = com.kaiharimoto.mastertool.core.duel.coach.ReviewCodec.decode("""{"replay":"r1"}""")!!
         assertEquals(emptyList(), bare.decisions)

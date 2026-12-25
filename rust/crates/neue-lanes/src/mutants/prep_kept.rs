@@ -115,6 +115,20 @@ pub const MUTANTS: &[Mutant] = &[
         what: "a review before its length was kept fits nothing",
     },
     Mutant {
+        lane: "misplay-words",
+        file: REVIEW,
+        from: "self.log.is_empty() || log.is_empty() || self.log == log",
+        to: "true",
+        what: "a review kept over steps that were changed since",
+    },
+    Mutant {
+        lane: "misplay-review",
+        file: REVIEW,
+        from: "\"{}:{seat};\", e.at",
+        to: "\"{}:{seat}\", e.at",
+        what: "a replay's print without the mark between its steps",
+    },
+    Mutant {
         lane: "misplay-drills",
         file: REVIEW,
         from: "\"INACCURACY\" => Some(Self::Inaccuracy),",

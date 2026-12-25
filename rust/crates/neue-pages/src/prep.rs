@@ -471,7 +471,7 @@ impl Prep {
     /// The drills a review of the person's own duels found (`rememberMistakes`).
     pub fn mistakes(&self, app: &App) -> Rc<Mistakes> {
         self.mistakes.of(self.files, || {
-            let kept: Vec<(String, String, i32)> = files(app, "duel/replays")
+            let kept: Vec<(String, String, (i32, String))> = files(app, "duel/replays")
                 .into_iter()
                 .filter_map(|(id, text)| {
                     let replay = DuelCodec::decode(&text)?;
@@ -479,13 +479,13 @@ impl Prep {
                     // Every step, the deal's own included, as a review counts them.
                     let steps = replay.entries.len();
                     let name = if blank { "Untitled duel".to_string() } else { replay.name };
-                    Some((id, name, i32::try_from(steps).unwrap_or(i32::MAX)))
+                    Some((id, name, (i32::try_from(steps).unwrap_or(i32::MAX), review::log_of(&replay.entries))))
                 })
                 .collect();
             let books: Vec<review::ReviewBook> = files(app, &format!("duel/{}", review::FOLDER))
                 .into_iter()
                 .filter_map(|(_, text)| review::decode(&text))
-                .filter(|b| kept.iter().any(|(id, _, steps)| *id == b.replay && b.fits(*steps)))
+                .filter(|b| kept.iter().any(|(id, _, (steps, log))| *id == b.replay && b.fits(*steps, log)))
                 .collect();
             Mistakes {
                 items: misplay_drills::items(&books, "person"),

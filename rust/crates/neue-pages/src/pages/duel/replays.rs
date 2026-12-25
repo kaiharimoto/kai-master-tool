@@ -11,6 +11,7 @@ use std::rc::Rc;
 use neue_core::companion::cards::saved_at;
 use neue_core::duel::Thrown;
 use neue_core::duel::action::DuelAction;
+use neue_core::duel::coach::review;
 use neue_core::duel::folds::DuelFolds;
 use neue_core::duel::log::{DuelCodec, DuelEntry, DuelGame, DuelRecord};
 use neue_core::duel::replay::replays::{self, Mark, ReplayUnit};
@@ -48,7 +49,8 @@ pub struct ReplayInfo {
     pub entries: usize,
     /// Every step of its log, the deal's own included: what a review counts.
     pub steps: usize,
-
+    /// Their print, which a review keeps.
+    pub log: String,
     /// The decks that met, or who sat.
     pub decks: String,
     /// It was played on from another replay.
@@ -256,6 +258,7 @@ fn info(id: String, r: &DuelRecord, modified: i64) -> ReplayInfo {
         saved: if r.saved > 0 { r.saved } else { modified },
         entries: r.entries.iter().filter(|e| e.seat.is_some()).count(),
         steps: r.entries.len(),
+        log: review::log_of(&r.entries),
         decks: if kotlin::is_blank(&named) { joined(seats.iter().map(|s| s.name.as_str()).collect()) } else { named },
         parent: r.parent.clone(),
     }

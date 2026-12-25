@@ -2,8 +2,12 @@
 //!
 //! Parity lane: `misplay-drills`.
 
+use std::fmt::Write as _;
+
+use crate::duel::log::DuelEntry;
 use crate::kotlinx::{self, Config};
 use crate::kotlinx_class;
+use crate::sync::sha256;
 
 /// `Review.FOLDER`: under `<data>/duel/`, beside the replays.
 pub const FOLDER: &str = "coach";
@@ -138,15 +142,29 @@ kotlinx_class! {
         "priorPrint" => pub prior_print: String = String::new(),
         /// `priorDay`.
         "priorDay" => pub prior_day: Option<String> = None,
+        /// `log`: the replay's steps as they were then ([`log_of`]): as many put in as taken out have moved them too (B206).
+        "log" => pub log: String = String::new(),
     }
 }
 
 impl ReviewBook {
-    /// `fits(entries)`: whether it still lines up with a replay of so many steps.
+    /// `fits(entries, log)`: whether it still lines up with a replay of so many steps, whose own are `log`; empty when only their
+    /// number is known.
     #[must_use]
-    pub fn fits(&self, entries: i32) -> bool {
-        self.steps == 0 || self.steps == entries
+    pub fn fits(&self, entries: i32, log: &str) -> bool {
+        (self.steps == 0 || self.steps == entries) && (self.log.is_empty() || log.is_empty() || self.log == log)
     }
+}
+
+/// `ReviewBook.logOf(entries)`: a short print of a replay's steps, by when each was made and whose it was.
+#[must_use]
+pub fn log_of(entries: &[DuelEntry]) -> String {
+    let mut text = String::new();
+    for e in entries {
+        let seat = e.seat.map_or_else(|| "null".to_string(), |seat| seat.to_string());
+        let _ = write!(text, "{}:{seat};", e.at);
+    }
+    sha256::hex_text(&text).chars().take(12).collect()
 }
 
 /// `ReviewCodec.encode(b)`.

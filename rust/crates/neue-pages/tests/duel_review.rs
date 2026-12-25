@@ -576,6 +576,14 @@ fn each_replay_has_a_review_of_its_own() {
     std::fs::copy(replays.join("two.json"), replays.join("three.json")).expect("copied");
     t.duels(|d, _| assert!(d.open_replay("three", None)));
     assert!(t.window.says("Review") && fresh(&t));
+    // One with as many steps put in as taken out is another replay all the same (B206).
+    std::fs::copy(replays.join("two.json"), replays.join("four.json")).expect("copied");
+    let of_others = r#"{"replay": "four", "log": "0123456789ab"}"#;
+    std::fs::write(book_file(&t).with_file_name("four.json"), of_others).expect("written");
+    t.duels(|d, _| d.reviews = neue_pages::pages::duel::reviews::Reviews::default());
+    t.duels(|d, _| assert!(d.open_replay("four", None)));
+    assert!(!fresh(&t), "{:?}", t.window.said());
+    t.duels(|d, _| assert!(d.open_replay("three", None)));
     t.click("duel:replay:review");
     t.duels(|d, _| assert!(d.open_replay("two", None)));
     if t.duel().reviewing() {

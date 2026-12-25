@@ -125,7 +125,7 @@ class Reviews internal constructor(private val h: NeueHolders) {
             } finally {
                 val book = ReviewBook(
                     id, record.header.id, version.name, strength.label, System.currentTimeMillis(), record.header.created,
-                    judged.toList(), complete = !stopped && judged.size == decisions.size, steps = n,
+                    judged.toList(), complete = !stopped && judged.size == decisions.size, steps = n, log = ReviewBook.logOf(record.entries),
                 ).under(prior, priorDay)
                 withContext(Dispatchers.IO + NonCancellable) { write(book) }
                 books = books + (id to book)

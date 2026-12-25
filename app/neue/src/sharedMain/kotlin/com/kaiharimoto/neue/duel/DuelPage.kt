@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.duel.coach.Mark
+import com.kaiharimoto.mastertool.core.duel.coach.ReviewBook
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
@@ -220,7 +221,8 @@ private fun reviewView(h: NeueHolders, replay: Replay): ReviewView? {
     LaunchedEffect(Unit) { reviews.load() }
     val all = reviews.books[replay.id]
     // A replay edited since its review (a step cut, a note put in) has moved its steps: its marks would point at the wrong ones.
-    val book = all?.takeIf { it.fits(replay.record.entries.size) }
+    val log = remember(replay.record) { ReviewBook.logOf(replay.record.entries) }
+    val book = all?.takeIf { it.fits(replay.record.entries.size, log) }
     val mine = reviews.running == replay.id
     val judged = book?.decisions.orEmpty()
     val marks = remember(book) { judged.mapNotNull { j -> j.mark?.let { m -> runCatching { Mark.valueOf(m) }.getOrNull()?.let { j.at to it } } }.toMap() }
