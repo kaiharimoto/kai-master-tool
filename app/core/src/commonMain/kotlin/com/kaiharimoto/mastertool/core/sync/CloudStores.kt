@@ -15,8 +15,10 @@ import io.ktor.http.encodeURLParameter
 import io.ktor.http.encodeURLPathPart
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -30,14 +32,15 @@ import kotlinx.serialization.json.put
 object CloudErrors {
     const val DRIVE_BOX = "“See, create, and delete its own configuration data in your Google Drive”"
 
+    /** What is not in the shape Google gives it is passed over (B150). */
     fun explain(label: String, code: Int, body: String, doing: String): String {
         val error = runCatching { Sync.json.parseToJsonElement(body).jsonObject["error"]?.jsonObject }.getOrNull()
+        fun JsonObject.words(key: String) = (this[key] as? JsonPrimitive)?.contentOrNull
         val reasons = buildList {
-            error?.get("errors")?.jsonArray?.forEach { e -> e.jsonObject["reason"]?.jsonPrimitive?.content?.let(::add) }
-            error?.get("details")?.jsonArray?.forEach { d -> d.jsonObject["reason"]?.jsonPrimitive?.content?.let(::add) }
-            error?.get("status")?.jsonPrimitive?.content?.let(::add)
+            for (key in listOf("errors", "details")) (error?.get(key) as? JsonArray)?.forEach { e -> (e as? JsonObject)?.words("reason")?.let(::add) }
+            error?.words("status")?.let(::add)
         }
-        val message = error?.get("message")?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+        val message = error?.words("message")?.takeIf { it.isNotBlank() }
         val project = message?.let { Regex("project (\\d+)").find(it)?.groupValues?.get(1) }
         return when {
             reasons.any { it == "accessNotConfigured" || it == "SERVICE_DISABLED" } ->
@@ -157,8 +160,9 @@ class GoogleDriveStore(http: HttpClient, token: suspend () -> String, account: S
     }
 
     override suspend fun write(name: String, bytes: ByteArray) {
-        sums.remove(name)
         val known = index()[name]
+        // Forgotten once the names are read, since reading them brings the mark of what is written over (B150).
+        sums.remove(name)
         if (known != null) {
             val r = call(HttpMethod.Patch, "$UPLOAD/$known?uploadType=media") {
                 contentType(ContentType.Application.OctetStream)
@@ -170,7 +174,7 @@ class GoogleDriveStore(http: HttpClient, token: suspend () -> String, account: S
         val boundary = "neue-${Sha256.hex(name).take(16)}"
         val meta = buildJsonObject {
             put("name", name)
-            put("parents", JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("appDataFolder"))))
+            put("parents", JsonArray(listOf(JsonPrimitive("appDataFolder"))))
         }.toString()
         val body = ("--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n$meta\r\n--$boundary\r\nContent-Type: application/octet-stream\r\n\r\n").encodeToByteArray() +
             bytes + "\r\n--$boundary--\r\n".encodeToByteArray()

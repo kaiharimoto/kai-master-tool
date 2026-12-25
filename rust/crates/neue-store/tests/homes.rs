@@ -148,9 +148,11 @@ fn everything(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
             } else {
                 match fs::read(entry.path()) {
                     Ok(bytes) => drop(out.insert(entry.path(), bytes)),
-                    // Windows shows nobody the memory SQLite shares beside an open log. SQLite makes it anew where it is not there.
+                    // Windows shows nobody the memory SQLite shares beside an open log, nor a file held as a lock. SQLite makes
+                    // the first anew where it is not there, and the second holds nothing.
                     Err(why) if cfg!(windows) && why.raw_os_error() == Some(33) => {
-                        assert!(entry.path().to_string_lossy().ends_with("-shm"), "{}: {why}", entry.path().display());
+                        let name = entry.path().to_string_lossy().into_owned();
+                        assert!(name.ends_with("-shm") || name.ends_with("neue.lock"), "{name}: {why}");
                     }
                     Err(why) => panic!("{}: {why}", entry.path().display()),
                 }
@@ -792,6 +794,10 @@ fn a_start_keeps_what_the_kotlin_app_left_and_only_that() {
     assert!(matches!(began("2.0.1"), Began::Kept(second) if second.place == "backups/before-1.3.3-2"));
     assert_eq!(start::kept(&root).len(), 2);
     assert!(start::kept(&root).iter().all(|place| start::version_of(place) == "1.3.3"));
+    // It began over that app's data when the last of them was kept: now, by the disk's own clock.
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("a day").as_millis();
+    let since = i64::try_from(now).expect("a day") - start::began(&root).expect("it did");
+    assert!((-60_000..600_000).contains(&since), "{since}");
 
     // The library is the Kotlin app's own file, so that it finds what this app made.
     let library = neue_store::open(&root).expect("opened");
@@ -860,6 +866,7 @@ fn a_start_that_cannot_keep_the_data_stops_and_leaves_it() {
     let new = tempfile::tempdir().expect("a scratch folder");
     let root = DataRoot::open_taken_at(new.path()).expect("a made-up one");
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
+    assert_eq!(start::began(&root), None);
 }
 
 /// What the check said was lost of a folder with everything in it, and was not: an app of a World, which is read by its folder's

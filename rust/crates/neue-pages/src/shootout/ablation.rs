@@ -52,7 +52,7 @@ impl Shootouts {
         if let Some(why) = self.held_out_problem(app, WHAT) {
             return Some(why);
         }
-        if self.target(app).is_none() {
+        if self.target().is_none() {
             return Some("Open Shootout on a saved deck.".to_string());
         }
         let short = judge_ablation::short(self.trials(), HANDS);
@@ -77,8 +77,7 @@ impl Shootouts {
         if app.models.is_none() {
             return app.note(UNREACHED);
         }
-        let (Some((deck, opponent)), Some(held)) = (self.target(app), judge_ablation::pick(self.trials(), HANDS))
-        else {
+        let (Some((deck, opponent)), Some(held)) = (self.target(), judge_ablation::pick(self.trials(), HANDS)) else {
             return;
         };
         let held: Vec<StoredTrial> = held.into_iter().cloned().collect();
@@ -207,7 +206,7 @@ impl Shootouts {
             let failed = match (&app.folder, judge_ablation::encode(&log)) {
                 (Some(root), Ok(text)) => worker::write(root, &running.path, &text),
                 (None, _) => None,
-                (_, Err(why)) => Some(format!("{why:?}")),
+                (_, Err(why)) => Some(format!("{why}")),
             };
             crate::ai::ablation::kept(app, &running.path, log);
             if let Some(why) = failed {

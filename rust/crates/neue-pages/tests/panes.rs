@@ -297,6 +297,20 @@ fn the_keys_stay_within_what_is_open_over_the_page() {
     assert!(hands.app.menu.is_none() && hands.shell.focus_mark(&hands.page).is_none());
 }
 
+/// A deck of one card has one card, and a deck of two has two (B922).
+#[test]
+fn the_opening_hands_deck_is_counted_in_words_that_fit_it() {
+    let mut hands = Hands::new(Form::Desk, 1920, 1080, 1.0);
+    let at = roomy(&hands);
+    press(&mut hands, at);
+    let id = hands.app.builder.inspected().expect("the card read").id;
+    for (deck, words) in [(1, "Opening hand in 1 card \u{b7}"), (2, "Opening hand in 2 cards \u{b7}")] {
+        hands.app.builder.deck.main = vec![id; deck];
+        hands.lay_out();
+        assert!(hands.page.readings().iter().any(|r| r.value.starts_with(words)), "{words}");
+    }
+}
+
 #[test]
 fn the_card_read_is_folded_and_its_copies_stepped() {
     let mut hands = Hands::new(Form::Desk, 1920, 1080, 1.0);

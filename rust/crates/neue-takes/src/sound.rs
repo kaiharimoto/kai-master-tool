@@ -73,8 +73,7 @@ impl Reader {
         let length = i64::try_from(file.metadata()?.len()).map_err(io::Error::other)?;
         let mut head = Vec::new();
         (&mut file).take(HEAD).read_to_end(&mut head)?;
-        let info = wav::read(&head, length).map_err(|_| io::Error::other("the sound's header does not read"))?;
-        let Some(info) = info else { return Ok(None) };
+        let Some(info) = wav::read(&head, length) else { return Ok(None) };
         let start = u64::try_from(info.data_start).map_err(io::Error::other)?;
         file.seek(SeekFrom::Start(start))?;
         Ok(Some(Self { file, rate: info.rate, channels: info.channels, start, left: info.data_bytes / 2, given: 0 }))

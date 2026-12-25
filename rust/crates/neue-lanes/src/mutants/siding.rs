@@ -88,6 +88,13 @@ pub const MUTANTS: &[Mutant] = &[
         what: "a word with spaces round it not read",
     },
     Mutant {
+        lane: "siding",
+        file: SIDING,
+        from: "!self.first.is_empty() || !self.second.is_empty()",
+        to: "self.first.sided() || self.second.sided()",
+        what: "a reason alone no start",
+    },
+    Mutant {
         lane: "siding-edits",
         file: SIDING,
         from: "picks.remove(old);\n        }\n        picks.push(at);",
@@ -451,6 +458,13 @@ pub const MUTANTS: &[Mutant] = &[
         from: "        if out.len() >= ENOUGH {\n            return out;\n        }\n",
         to: "",
         what: "a card's own deck filled up with its archetypes",
+    },
+    Mutant {
+        lane: "goal-count",
+        file: COUNT,
+        from: "if !absent.iter().any(|a| a == t) {",
+        to: "if absent.is_empty() {",
+        what: "only the first card the deck lost named",
     },
     Mutant {
         lane: "goal-count",

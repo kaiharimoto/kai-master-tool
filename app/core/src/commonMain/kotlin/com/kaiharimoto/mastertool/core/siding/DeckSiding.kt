@@ -113,6 +113,9 @@ data class Matchup(
 ) {
     fun plan(turn: Turn): SidePlan = if (turn == Turn.FIRST) first else second
 
+    /** Whether anything is written here: cards moved for a turn, its reason, or a note on the matchup. */
+    val started: Boolean get() = !first.isEmpty || !second.isEmpty || note.isNotBlank()
+
     fun withPlan(turn: Turn, plan: SidePlan): Matchup = if (turn == Turn.FIRST) copy(first = plan) else copy(second = plan)
 
     /**

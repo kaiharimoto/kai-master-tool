@@ -68,6 +68,17 @@ class GroupMarksTest {
         assertTrue(marks.values.all { it.length == 2 })
     }
 
+    /** B8: past the 36 marks of two characters one letter has, the search went on for ever and the app stood still. */
+    @Test
+    fun moreGroupsOfOneLetterThanTwoCharactersHoldStillGetAMarkEach() {
+        val groups = (0 until 60).map { group("g$it", "Group", it) }
+        val marks = GroupMarks.marks(groups).values.toList()
+
+        assertEquals(60, marks.toSet().size)
+        assertTrue(marks.all { it.startsWith("G") })
+        assertTrue(marks.take(36).all { it.length == 2 })
+    }
+
     @Test
     fun marksAreAlwaysDistinctAndShort() {
         val groups = (0 until 12).map { group("g$it", "Group", it) }
@@ -76,5 +87,16 @@ class GroupMarksTest {
         assertEquals(12, marks.values.toSet().size)
         assertTrue(marks.values.all { it.length in 1..2 })
         assertTrue(marks.values.all { mark -> mark.all { it.isLetterOrDigit() } })
+    }
+
+    /** B45: a sign of two halves is never cut in two. */
+    @Test
+    fun aGroupNamedWithAnEmojiHasAllOfIt() {
+        val fire = "\uD83D\uDD25"
+        assertEquals("${fire}S", GroupMarks.mark("${fire}Starters"))
+        assertEquals("${fire}S", GroupMarks.mark("$fire Starters"))
+        assertEquals(fire, GroupMarks.mark(fire))
+        assertEquals("S$fire", GroupMarks.mark("Starters $fire"))
+        assertEquals(listOf(fire, "${fire}2", "${fire}3"), GroupMarks.marksFor(listOf("a" to fire, "b" to fire, "c" to fire)).values.toList())
     }
 }

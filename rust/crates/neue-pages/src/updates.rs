@@ -174,8 +174,7 @@ pub fn check(app: &mut App, asked: bool) {
             if let (Some(root), Ok(read)) = (&root, &newest) {
                 keep_notes(root, read);
             }
-            let newer = newest
-                .and_then(|all| edition::THIS.track().newest(&all, &version, os, arch).map_err(|why| why.to_string()));
+            let newer = newest.map(|all| edition::THIS.track().newest(&all, &version, os, arch));
             // The app may have closed; then there is no one to tell.
             let _ = tell.send((asked, newer));
             waker.wake();
@@ -193,7 +192,7 @@ pub fn check(app: &mut App, asked: bool) {
 /// `ReleaseNotesFile.keep`: the notes of `releases` put with those read before, where `desk_crashes` reads which release mended a
 /// crash. A folder that cannot be written costs that alone.
 fn keep_notes(root: &DataRoot, releases: &[Release]) {
-    let said = |of: &Release| Some((edition::THIS.track().version_of(&of.tag_name).ok()??, of.notes.clone()));
+    let said = |of: &Release| Some((edition::THIS.track().version_of(&of.tag_name)?, of.notes.clone()));
     let fresh: Vec<(String, String)> = releases.iter().filter_map(said).collect();
     if fresh.is_empty() {
         return;
@@ -222,7 +221,7 @@ pub fn follow(app: &mut App) -> bool {
         app.with(|updates: &mut Updates, _| updates.coming = coming);
         match ended {
             Some(Ok(name)) => app.asked.push(Ask::OpenInstaller(name)),
-            Some(Err(why)) => app.note(format!("The update was not downloaded: {why}.")),
+            Some(Err(why)) => app.note(format!("Download failed: {why}")),
             None => {}
         }
     }

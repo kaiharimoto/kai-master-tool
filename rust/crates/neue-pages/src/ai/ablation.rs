@@ -39,7 +39,7 @@ impl Held for Ablation {
 fn target(app: &App) -> Option<(String, Option<String>)> {
     let s = app.held::<Shootouts>()?;
     let stand = s.stand.as_ref()?;
-    Some((s.deck(app)?.to_string(), s.opponent_id.clone().filter(|_| !stand.alone())))
+    Some((s.read_deck()?.to_string(), s.opponent_id.clone().filter(|_| !stand.alone())))
 }
 
 /// Why a run cannot begin now, in words; none when it could.

@@ -260,14 +260,20 @@ pub fn slot(n: i32) -> (f64, f64) {
 /// `WorldCanvas.free(boards)`: the first slot no board covers.
 #[must_use]
 pub fn free(boards: &[Board]) -> (f64, f64) {
-    let covers = |b: &Board, (x, y): (f64, f64)| x < b.x + b.w && b.x < x + WIDTH && y < b.y + b.h && b.y < y + HEIGHT;
-    // Kotlin's `Int` goes round, so a board that covers every slot below 2^31 is passed by the first one under nought.
-    let mut n = 0_i32;
-    loop {
-        let at = slot(n);
-        if !boards.iter().any(|b| covers(b, at)) {
-            return at;
+    // A column's first free row is found past the foot of whatever covers it, however far down that is.
+    let mut best: Option<(f64, i32)> = None;
+    for column in 0..COLUMNS {
+        let x = slot(column).0;
+        let mut row = 0.0_f64;
+        while row < best.map_or(f64::MAX, |(row, _)| row) {
+            let y = row * (HEIGHT + GAP);
+            let covers = |b: &&Board| x < b.x + b.w && b.x < x + WIDTH && y < b.y + b.h && b.y < y + HEIGHT;
+            let Some(foot) = boards.iter().filter(covers).map(|b| b.y + b.h).reduce(f64::max) else {
+                best = Some((row, column));
+                break;
+            };
+            row = (row + 1.0).max((foot / (HEIGHT + GAP)).floor()).max(row * (1.0 + 1e-12));
         }
-        n = n.wrapping_add(1);
     }
+    best.map_or(slot(0), |(row, column)| (slot(column).0, row * (HEIGHT + GAP)))
 }

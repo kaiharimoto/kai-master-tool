@@ -10,7 +10,7 @@ use crate::duel::Thrown;
 use crate::duel::action::{DuelAction, Place};
 use crate::duel::rules::{self, Outcome};
 use crate::duel::search::seat_door::CueKind;
-use crate::duel::state::{DuelState, PileKind};
+use crate::duel::state::{DuelState, PileKind, ZoneKind};
 use crate::kotlin;
 
 /// `TALK`: the characters of one thing said.
@@ -77,6 +77,20 @@ impl Law<'_> {
         self.s.place_of(uid).is_some_and(|p| p.is_pile(PileKind::Deck))
     }
 
+    /// The other player's monster, sent to the GY by the battle an attack of this turn began.
+    fn battled(&self, uid: i32, to: &Place) -> bool {
+        let monster =
+            matches!(self.s.place_of(uid), Some(Place::Zone(z)) if matches!(z.kind, ZoneKind::Monster | ZoneKind::Emz));
+        self.battle()
+            && to.is_pile(PileKind::Gy)
+            && monster
+            && self.s.attacks.iter().any(|a| a.attacker == uid || a.target == Some(uid))
+    }
+
+    fn battle(&self) -> bool {
+        self.s.phase == DuelPhase::Battle && self.s.active == self.seat
+    }
+
     /// What an effect alone does, said with what this is; none while the seat resolves its own link.
     fn effect(&self, does: bool, what: &str) -> Option<String> {
         (does && !self.resolving).then(|| format!("{EFFECT_ONLY}{what}"))
@@ -85,14 +99,11 @@ impl Law<'_> {
     fn refusal(&self, a: &DuelAction) -> Option<String> {
         const THEIR_CARD: &str = " (the other player's card)";
         let (s, seat) = (self.s, self.seat);
-        let battle = s.phase == DuelPhase::Battle && s.active == seat;
         let long = |text: &str| (kotlin::length(text) > TALK).then(|| format!("Say it in at most {TALK} characters"));
         match a {
-            DuelAction::Move(m) => {
-                let fallen = battle && m.to.is_pile(PileKind::Gy);
-                self.effect(self.theirs(m.uid) && !fallen, THEIR_CARD)
-                    .or_else(|| self.effect(self.in_deck(m.uid), " (a card from a Deck)"))
-            }
+            DuelAction::Move(m) => self
+                .effect(self.theirs(m.uid) && !self.battled(m.uid, &m.to), THEIR_CARD)
+                .or_else(|| self.effect(self.in_deck(m.uid), " (a card from a Deck)")),
             DuelAction::Draw(_) => {
                 self.effect(true, ": the table draws for each turn; a draw beyond it is an effect's")
             }
@@ -100,7 +111,7 @@ impl Law<'_> {
             DuelAction::Reveal(r) => self.effect(r.uids.iter().any(|u| self.in_deck(*u)), " (a look at a Deck)"),
             DuelAction::Lp(a) => {
                 let paid = a.seat == seat && a.set.is_none() && a.delta <= 0;
-                let damage = battle && a.seat != seat && a.set.is_none() && a.delta < 0;
+                let damage = self.battle() && a.seat != seat && a.set.is_none() && a.delta < 0;
                 self.effect(!paid && !damage, " (life points)")
             }
             DuelAction::Position(p) => self.effect(self.theirs(p.uid), THEIR_CARD),

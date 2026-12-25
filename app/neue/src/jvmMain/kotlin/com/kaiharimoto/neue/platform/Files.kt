@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.platform
 
 import com.kaiharimoto.mastertool.core.ydk.DeckFile
 import com.kaiharimoto.mastertool.ui.DeckFileAccess
+import com.kaiharimoto.mastertool.ui.Exported
 import com.kaiharimoto.mastertool.ui.ImportedFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -24,9 +25,9 @@ class NeueFileAccess : DeckFileAccess {
         return withContext(Dispatchers.IO) { runCatching { ImportedFile(file.name, DeckFile.text(file.readBytes())) }.getOrNull() }
     }
 
-    override suspend fun exportDeck(suggestedName: String, content: String): Boolean {
-        val file = SystemDialogs.save("Export deck", suggestedName) ?: return false
-        return withContext(Dispatchers.IO) { runCatching { file.writeText(content) }.isSuccess }
+    override suspend fun exportDeck(suggestedName: String, content: String): Exported {
+        val file = SystemDialogs.save("Export deck", suggestedName) ?: return Exported.PutAway
+        return withContext(Dispatchers.IO) { exported(file, content) }
     }
 
     /** A desktop has no share sheet: write the file and show it in its folder. */
@@ -40,3 +41,7 @@ class NeueFileAccess : DeckFileAccess {
         }
     }
 }
+
+/** [content] written to [file], or why not. */
+internal fun exported(file: File, content: String): Exported =
+    runCatching { file.writeText(content) }.fold({ Exported.Written }) { Exported.Failed(it.message) }

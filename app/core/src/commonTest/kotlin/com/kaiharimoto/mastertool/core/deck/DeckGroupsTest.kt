@@ -47,6 +47,13 @@ class DeckGroupsTest {
         assertEquals("g-engine", g.assignments[fiend])
     }
 
+    /** The order the other groups' cards were given stays (B661). */
+    @Test
+    fun removingAGroupLeavesTheFittedOrder() {
+        val order = listOf(3, 1, 2).map(::CardId)
+        assertEquals(order, groups().copy(fitted = order).remove("g-traps").fitted)
+    }
+
     @Test
     fun reorderRenumbersDensely() {
         val g = groups().reorder("g-traps", 0)

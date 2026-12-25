@@ -138,7 +138,8 @@ impl Shot {
 
     /// The studio's picture called `name`, once the lead has drawn it.
     pub fn studio(&self, name: &str) -> Option<Picture> {
-        let png = fs::read(folder_of(&self.page).join(format!("{name}.png"))).ok()?;
+        let file = folder_of(&self.page).join(format!("{name}.png"));
+        let png = fs::read(super::answers::kept(&file)).ok()?;
         Some(Picture::decode(&png).expect("a picture"))
     }
 
@@ -203,6 +204,12 @@ impl Shot {
             "menu" => Some(vec![still([0, 0, 1360, 780])]),
             // The duel's own dialog stands in its page's column too, half a bar lower, and leaves the bar as it is.
             "setup" if self.page == "duel" => moved([624, 368, 1296, 762], -24),
+            // Kotlin's list ends a pixel short of its last line there: the log is judged a pixel lower than it stands here.
+            "tablet" | "tablet-verbs" if self.page == "duel" => Some(vec![
+                still([0, 0, 2008, 1600]),
+                still([2008, 0, 2560, 640]),
+                Part { at: [2008, 660, 2536, 1478], moved: (0, -1) },
+            ]),
             // The card just drawn has the last half of a pixel to go in
             // Kotlin's picture, and each hand closes round it: they are other shots'.
             "search" if self.page == "duel" => {

@@ -9,6 +9,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
+use crate::sums::hex_text;
 use neue_core::board::board_card::CardPosition;
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::effects::card_script::{Ban, DeclareKind, Event, LevelChange, Negation, ProcKind};
@@ -47,7 +48,6 @@ use neue_core::duel::state::{DuelState, ResponseWindow, SeatState, UNTIL_TURN};
 use neue_core::duel::verbs::DuelCatalog;
 use neue_core::duel::view::DuelSight;
 use neue_core::kotlinx;
-use neue_core::sync::sha256::hex_text;
 use neue_parity::{Within, near};
 use serde_json::{Map, Value, json};
 

@@ -648,6 +648,11 @@ word on why, never deleted.
 - **Change**. Fix each in Kotlin with a test, move the lanes' fixtures in the same commit and the Rust port with them
   (the lanes fail until both agree).
 - **Size** S each. **Release** Both tracks: search runs on the desktop and the tablet.
+- **Mended** in both apps on 2026-12-25, waiting for a release: the first, the third and the last (B16, B18, B19). The second (B17) is
+  met by nobody, since every search says the day.
+- **Left**, small, seen as it was read: "You cannot Special Summon monsters, except…" and "cannot be Normal or Special Summoned" still count
+  as Special Summoning. An archetype in the possessive in a card's name does not count for "Cards like this". A text that writes two
+  apostrophes for a quotation mark is not met either: count those in a real pool first.
 
 ### 90. Edge cases in the cursor and the deck's layout, found porting them to Rust
 
@@ -667,7 +672,7 @@ word on why, never deleted.
 
 - **Seen** on 2026-12-15, porting the deck's editing to Rust (lanes `deck-editor`, `deck-history`, `deck-marks`,
   which hold the port to these answers on purpose):
-  - A group's mark never settles when more than 37 groups share an initial (`GroupMarks.kt:36,66`): the search for a
+  - (Mended, B8.) A group's mark never settles when more than 37 groups share an initial (`GroupMarks.kt:36,66`): the search for a
     free mark has 36 suffixes and `first { it !in taken }` then never returns, so the app would hang.
   - A group named with an emoji first gets half of it as its mark (`GroupMarks.kt:80,82` cut by UTF-16 unit).
   - What uses a card is matched by substring and ignoring case (`DeckDependents.kt:33-34`): "Made-up Twin" also
@@ -780,7 +785,7 @@ word on why, never deleted.
 
 - **Seen** on 2026-12-22, in the code, porting Present to Rust (R7.7a), which copies both on purpose. Neither has been
   seen in the app.
-  - `PresentWriter` takes any number for a text's size (`PresentWriter.kt:380`, read at `:215`), and `"NaN"` or `1e39`
+  - (Mended, B7.) `PresentWriter` takes any number for a text's size (`PresentWriter.kt:380`, read at `:215`), and `"NaN"` or `1e39`
     reads as one. The JSON writer refuses such a number, so every later save of that presentation fails
     (`Presentations.kt:449`), and what the person does to it after that is lost when the app closes.
   - A colour or a group's name given as a list or an object, or a fill that does not read, throws past `apply`, which
@@ -803,7 +808,7 @@ word on why, never deleted.
   the fixture and the Rust port in the same commit.
 - **Size** S. **Release** Desktop.
 
-### 101. Folding a playbook entry into itself deletes it, found porting the playbook to Rust
+### 101. Folding a playbook entry into itself deletes it, found porting the playbook to Rust (mended, B6)
 
 - **Seen** on 2026-12-22, in the code, porting the playbook to Rust (R6.4a), which copies it on purpose. Not seen in the app.
   `PlaybookEdits.merge` leaves the kept entry out of the ones it folds by comparing ids exactly as they were typed
@@ -932,6 +937,15 @@ word on why, never deleted.
   the other seat and at a table of two devices, nothing changes. A switch in the Table menu, on. Ending the turn could turn the table
   by itself: a second switch, off.
 - **Size**: S. `neue-pages/tests/duel_hot_seat.rs` already plays each duel twice with other hidden cards; the cover joins it.
+- **Release**: after the switch (Rust).
+
+### 113. A backup with one damaged entry gives back the rest
+
+- **What happened** (2026-12): one damaged entry in a backup's file refuses the whole of it, in both apps ("invalid checksum"), and
+  nothing is put back. That is safe, and it is hardest on whoever has only that file left.
+- **Change**: say which entry is damaged and offer to put back everything else, named: "One deck in it is damaged: Lanterns. Put back the
+  other 41 decks and everything else?" Nothing is put back before the yes, and a backup of what is here is made first, as always.
+- **Size**: S. `neue-store/src/backup.rs` reads every entry before it writes one, so it knows which do not read.
 - **Release**: after the switch (Rust).
 
 ## Done

@@ -21,7 +21,6 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.flow.first
 import com.kaiharimoto.mastertool.core.deck.DeckVersion
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
-import com.kaiharimoto.mastertool.core.prep.IsoDate
 import com.kaiharimoto.mastertool.core.prep.MatchupLedger
 import com.kaiharimoto.neue.prep.ledger
 import com.kaiharimoto.neue.prep.ledgerWords
@@ -309,7 +308,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         val read = h.ledger(id, web, doc.copy(sources = counted))
         val by = MatchupLedger.byVersion(read.games.filter { it.round == null }).associateBy { it.print }
         fun name(c: CardId) = index.byId(c)?.name ?: "#${c.value}"
-        fun day(at: Long) = IsoDate.of(Math.floorDiv(at, 86_400_000L))
+        fun day(at: Long) = h.deps.day(at)
         fun label(v: DeckVersion) = DeckVersions.nameOf(v.print, versions) + (if (v.print == now) " (now)" else "") + ", saved ${day(v.at)}" + (v.label.takeIf { it.isNotBlank() }?.let { " — $it" } ?: "")
         fun rates(print: String?): String = by[print]?.let { b ->
             "${MatchupLedger.rateWords(b.all)}; going first ${MatchupLedger.rateWords(b.first)}, second ${MatchupLedger.rateWords(b.second)}"
@@ -331,9 +330,9 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
             if (from == null && to == null) {
                 appendLine("“${s.entry.name}” has ${versions.size} ${if (versions.size == 1) "version" else "versions"} (a new one each time the Main or Extra Deck changes by card). Games: ${ledgerWords(read, counted)}")
                 numbered.forEach { (n, v) ->
-                    val parent = numbered.firstOrNull { it.second.print == v.parent }?.second
-                    val change = parent?.let { DeckVersions.words(DeckVersions.changes(it.deck, v.deck, byId), ::name, most = 6) }
-                    appendLine("- ${label(v)}: ${rates(v.print)}" + (change?.let { ". From v${numbered.first { it.second == parent }.first}: $it" } ?: ""))
+                    val from = DeckVersions.changedFrom(v, versions)
+                    val change = from?.let { (at, before) -> "From v$at: ${DeckVersions.words(DeckVersions.changes(before.deck, v.deck, byId), ::name, most = 6)}" }
+                    appendLine("- ${label(v)}: ${rates(v.print)}" + (change?.let { ". $it" } ?: ""))
                 }
                 by.keys.filter { p -> p == null || versions.none { it.print == p } }.forEach { p -> appendLine("- ${DeckVersions.UNKNOWN} (games from before versions were kept): ${rates(p)}") }
                 lineage.firstOrNull()?.let { (deck, print) -> appendLine("Duplicated from deck $deck at its ${DeckVersions.nameOf(print, h.versions.of(deck))}: its games at that list count here too.") }
@@ -993,6 +992,8 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         // Ai wrote the options. A hidden card's art is not shown.
         val g = h.duel.game?.takeIf { duel && h.duel.role == null && !it.state.solo }
         if (g != null) {
+            // A table nobody has looked at since the app opened knows no card's name, and would hide none (B687).
+            h.duel.useIndex(index)
             val aiSeat = h.neue.prefs.duel.aiSeat
             val secret = { t: String -> Secrets.redact(t, g.state, 1 - aiSeat, aiSeat, h.duel.catalog) }
             val o = Secrets.options(offered, g.state, 1 - aiSeat, aiSeat, h.duel.catalog)

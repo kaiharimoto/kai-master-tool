@@ -275,7 +275,13 @@ pub const INDEX_MARK: &str = "Memory index:";
 /// minus sign counted among them as Kotlin's reversal counts it.
 #[must_use]
 pub fn grouped(n: i32) -> String {
-    let reversed: Vec<char> = n.to_string().chars().rev().collect();
+    grouped_long(i64::from(n))
+}
+
+/// `GuideBudget.grouped(n)`: in threes, the sign before them (B50).
+pub(crate) fn grouped_long(n: i64) -> String {
+    let reversed: Vec<char> = n.unsigned_abs().to_string().chars().rev().collect();
     let joined = reversed.chunks(3).map(|c| c.iter().collect::<String>()).collect::<Vec<_>>().join(",");
-    joined.chars().rev().collect()
+    let sign = if n < 0 { "-" } else { "" };
+    format!("{sign}{}", joined.chars().rev().collect::<String>())
 }

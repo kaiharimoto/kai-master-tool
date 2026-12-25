@@ -58,6 +58,14 @@ impl Colours {
         (self.dye)(app, self.value.as_deref());
     }
 
+    /// A ready colour, or one typed: where the shades stand from then on (B651).
+    fn take_up(&mut self, app: &mut App, value: Option<String>) {
+        if value.is_some() {
+            self.hsb = hsb::of(argb(value.as_deref(), &self.theme), self.hsb[0]);
+        }
+        self.pick(app, value);
+    }
+
     fn hex(&self) -> String {
         let own = self.value.as_ref().filter(|value| !value.starts_with('@'));
         own.cloned().unwrap_or_else(|| slide_color::to_hex(i64::from(argb(self.value.as_deref(), &self.theme))))
@@ -86,7 +94,7 @@ impl Colours {
             Wrote::Changed => {
                 let typed = self.writing.as_ref().and_then(|writing| slide_color::hex(writing.field.text()));
                 if let Some(argb) = typed {
-                    self.pick(app, Some(slide_color::to_hex(argb)));
+                    self.take_up(app, Some(slide_color::to_hex(argb)));
                 }
             }
         }
@@ -174,7 +182,7 @@ impl Dialog for Colours {
         } else {
             return After::Closes;
         };
-        self.pick(app, value);
+        self.take_up(app, value);
         After::Stays
     }
 

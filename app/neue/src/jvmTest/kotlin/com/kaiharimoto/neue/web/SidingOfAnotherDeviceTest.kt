@@ -111,7 +111,7 @@ class SidingOfAnotherDeviceTest {
         }
     }
 
-    /** A web's deck copied out took the plans the page had last read, and not those Ai had written since (B930). */
+    /** A web's deck copied out took the plans the page had last read, and not those Ai had written since (B938). */
     @Test
     fun aDeckCopiedOutTakesItsPlansAsTheyAre() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)

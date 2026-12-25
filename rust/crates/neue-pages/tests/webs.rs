@@ -788,7 +788,7 @@ fn siding_a_deck_of_another_web_opens_that_web_and_a_reason_alone_is_said() {
     window.click(&format!("format:own:{}", ids[3]));
     let words = |window: &Window, words: &str| window.said().iter().filter(|s| *s == words).count();
     assert_eq!((words(&window, "Start"), words(&window, "Open"), words(&window, "Not sided yet")), (4, 0, 8));
-    // Only why, for the second turn: said here, though nothing is sided, so there is still a plan to start.
+    // Only why, for the second turn: a start, though nothing is sided (B85).
     window.click(&against);
     window.settled();
     window.click("siding:why:1");
@@ -800,7 +800,7 @@ fn siding_a_deck_of_another_web_opens_that_web_and_a_reason_alone_is_said() {
     window.settled();
     // The page begins again on the first of the person's, as Kotlin's does.
     window.click(&format!("format:own:{}", ids[3]));
-    assert_eq!((words(&window, "Start"), words(&window, "Open"), words(&window, "Not sided yet")), (4, 0, 7));
+    assert_eq!((words(&window, "Start"), words(&window, "Open"), words(&window, "Not sided yet")), (3, 1, 7));
     says(&window, "0 out \u{b7} 0 in \u{b7} \u{201c}Slow hands\u{201d}");
     // Another web open, and a deck of the first sided: the page is back on the first.
     window.click("format:new");
@@ -916,4 +916,40 @@ fn a_deck_put_in_a_web_takes_ai_s_notes_on_it_along() {
         let theirs = String::from_utf8(theirs).expect("text");
         assert_eq!(theirs.contains("Keep the lamp for the second turn."), on, "{theirs}");
     }
+}
+
+/// The menu offered the thirty changed last and said nothing of the rest (B317).
+#[test]
+fn every_deck_of_a_large_library_can_be_brought_into_a_web() {
+    let mut window = format();
+    for i in 0..45 {
+        window.keep(&format!("deck{i}"), &format!("Made-up deck {i}"), &[0, 1, 2], None);
+    }
+    window.click("format:library");
+    let offered = window.menu().iter().filter(|row| row.contains("Made-up deck")).count();
+    assert_eq!(offered, 45);
+}
+
+/// The list ran past the window's foot, and the webs there could not be opened (B82).
+#[test]
+fn every_web_of_a_long_list_can_be_opened() {
+    let mut window = Window::desk(PageId::Format);
+    let made: Vec<String> = window
+        .hands
+        .app
+        .with(|webs: &mut Webs, app| (0..40).map(|i| webs.create(app, &format!("Made-up web {i}"))).collect());
+    window.settled();
+    let list = window.hands.app.held::<Webs>().expect("them").library().webs.last().expect("one").id.clone();
+    assert!(made.contains(&list));
+    // The one made last is open: another is, so that the click is what opens it.
+    let first = window.hands.app.held::<Webs>().expect("them").library().webs[0].id.clone();
+    window.click(&format!("format:web:{first}"));
+    assert_ne!(window.web().id, list);
+    window.hands.app.scrolls.insert("scroll:format:webs".to_string(), 100_000.0);
+    window.hands.lay_out();
+    let row = format!("format:web:{list}");
+    let r = window.hands.page.press_at(&row).expect("its row");
+    assert!(r[3] - r[1] > 30.0 && r[3] <= window.hands.size.1 as f32, "in sight: {r:?}");
+    window.click(&row);
+    assert_eq!(window.web().id, list);
 }

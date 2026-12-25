@@ -115,8 +115,8 @@ private enum class ArtState { LOADING, READY, FAILED }
  *   decode takes over from the softer one in place (its placeholder is the
  *   softer one), so it never flashes either.
  *
- * - Pending art is the live hatch at the card's own ratio; failed art is the
- *   static hatch with the name in a paper block (§17.2).
+ * - Pending art is the plain ground at the card's own ratio; failed art is that
+ *   with the name in a paper block (§17.2).
  * - The ban state is an inverted mono square, `0` `1` `2`; the copy count a
  *   paper block, `×3`, in the corner the card's own copyright line is in.
  * - Selected is the double ring: 2px ink inset 2px, a 1px paper line inside

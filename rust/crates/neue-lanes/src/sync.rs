@@ -40,6 +40,7 @@ pub fn rule_name(r: ConflictRule) -> &'static str {
         ConflictRule::BrainArchive => "BRAIN_ARCHIVE",
         ConflictRule::Feedback => "FEEDBACK",
         ConflictRule::Suggestions => "SUGGESTIONS",
+        ConflictRule::Shootout => "SHOOTOUT",
         ConflictRule::GuideBook => "GUIDE_BOOK",
         ConflictRule::GuideNotes => "GUIDE_NOTES",
     }
@@ -72,8 +73,8 @@ fn step(s: &Step) -> Value {
         Step::Tombstone { path } => json!(["tombstone", path]),
         Step::Take { path, version, republish } => json!(["take", path, said(version), republish]),
         Step::Agree { path, version } => json!(["agree", path, said(version)]),
-        Step::Conflict { path, local, remote, base, local_wins } => {
-            json!(["conflict", path, [local.hash, local.at], said(remote), base.as_ref().map(said), local_wins])
+        Step::Conflict { path, local, remote, base, local_wins, apart } => {
+            json!(["conflict", path, [local.hash, local.at], said(remote), base.as_ref().map(said), local_wins, apart])
         }
     }
 }
@@ -117,7 +118,17 @@ pub fn sync_plan(input: &Value) -> Value {
             .into_iter()
             .collect();
             let of = |key: &str| versions(field(input, key)).into_iter().collect();
-            json!(sync_plan::plan(&of("base"), &local, &of("remote")).iter().map(step).collect::<Vec<_>>())
+            json!(
+                sync_plan::plan(
+                    &of("base"),
+                    &local,
+                    &of("remote"),
+                    input.get("me").and_then(Value::as_str).unwrap_or_default()
+                )
+                .iter()
+                .map(step)
+                .collect::<Vec<_>>()
+            )
         }
         "after" => {
             let of: Vec<Option<Version>> = field(input, "of").as_array().expect("a list").iter().map(version).collect();
@@ -137,9 +148,22 @@ pub fn sync_plan(input: &Value) -> Value {
             let out = guide_history::resume(&state, published.as_ref(), &here.into_iter().collect());
             json!(out.0.iter().map(|(k, v)| (k, said(v))).collect::<BTreeMap<_, _>>())
         }
+        "of" => {
+            let of: Vec<Option<Version>> = field(input, "of").as_array().expect("a list").iter().map(version).collect();
+            let of: Vec<Option<&Version>> = of.iter().map(Option::as_ref).collect();
+            json!(said(&Version { guide: Some(guide_history::of(text(input, "path"), &of)), ..Version::default() }))
+        }
+        "common" => {
+            let of: Vec<Version> = field(input, "of").as_array().expect("a list").iter().filter_map(version).collect();
+            json!(guide_history::common(text(input, "path"), &of[0], &of[1]))
+        }
         "peers" => {
             let state = Map(versions(field(input, "state")));
-            let out = guide_history::peers(&manifests(field(input, "of")), &state);
+            let out = guide_history::peers(
+                &manifests(field(input, "of")),
+                &state,
+                input.get("me").and_then(Value::as_str).unwrap_or_default(),
+            );
             json!(out.iter().map(|(k, v)| (k, said(v))).collect::<BTreeMap<_, _>>())
         }
         "version" => again::<Version>(input),

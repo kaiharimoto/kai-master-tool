@@ -40,3 +40,15 @@ fn it_is_asked_about_only_where_a_highlight_or_a_note_would_be_on_the_file() {
 fn a_chapter_that_never_leaves_the_app_is_not_asked_about() {
     assert!(!asks(&BookNotes::default().note("a", "Zanzibar", 1), &book("swarm-progress")));
 }
+
+/// B419: by its first letters alone, a person's own chapter was taken for one of Heavy Swarm's and left out of every export.
+#[test]
+fn a_persons_chapter_that_begins_with_swarm_is_theirs() {
+    let chapter = |title: &str| format!(r#"{{"title":"{title}","sections":[{{"title":"S"}}]}}"#);
+    let titles = ["Swarm of Herons", "Swarm progress", "Swarm regional", "Swarm"];
+    let text = format!(r#"{{"title":"T","chapters":[{}]}}"#, titles.map(chapter).join(","));
+    let book = guide_book::read(Some(&text)).expect("a guide").with_ids();
+    assert!(!book.chapters.iter().any(guide_book::is_view), "{:?}", book.chapters);
+    let shared = guide_book::for_export(&book, guide_book::kept);
+    assert_eq!(shared.chapters.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(), titles);
+}

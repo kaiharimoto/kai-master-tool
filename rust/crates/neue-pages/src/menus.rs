@@ -87,6 +87,8 @@ pub enum Ask {
         name: String,
         /// What it holds.
         bytes: Vec<u8>,
+        /// How many cards it draws that had no picture: said once it is kept.
+        missing: usize,
     },
     /// A copy of a file of the app's own kept where the person says, called `name` until they say otherwise (`deliverCopy`): for
     /// one too large to be held whole.
@@ -267,7 +269,7 @@ fn saved_versions(app: &App) -> Vec<Row> {
         let back = move |app: &mut App| {
             app.builder.set_cards(deck.clone(), &format!("Put v{n} back. Save to keep it."));
         };
-        Row::new(format!("v{n}"), format!("v{n} \u{b7} {}", library::day(version.at)), back)
+        Row::new(format!("v{n}"), format!("v{n} \u{b7} {}", library::day_of(version.at, app.zone)), back)
             .hint(if current { "Now" } else { "Put back" })
             .unless(current, "")
     };

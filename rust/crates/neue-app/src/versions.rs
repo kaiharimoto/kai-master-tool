@@ -97,9 +97,9 @@ impl Releases for Versions {
             all.extend(releases::of(&version).map_err(|why| format!("{version}: {why}"))?);
         }
         let (os, arch) = machine();
-        let newest = Track::PREVIEW.newest(&all, self.version, os, arch).map_err(|why| why.to_string())?;
+        let newest = Track::PREVIEW.newest(&all, self.version, os, arch);
         let said = |release: &Release| {
-            let version = Track::PREVIEW.version_of(&release.tag_name).ok().flatten()?;
+            let version = Track::PREVIEW.version_of(&release.tag_name)?;
             Some((version, release.notes.clone()))
         };
         Ok(newest.map(|update| (update, all.iter().filter_map(said).collect())))

@@ -31,12 +31,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.deck.DeckRules
+import com.kaiharimoto.mastertool.core.deck.DeckValidation
 import com.kaiharimoto.mastertool.core.deck.DeckValidator
 import com.kaiharimoto.mastertool.core.deck.DeckVersion
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
@@ -141,46 +143,53 @@ internal fun PrepPage(prep: Prep, webs: Webs, state: DeckBuilderState, neue: Neu
     }
     val web = webs.library.byId(event.webId)
     val mine = library.firstOrNull { it.entry.id == event.deckId }
-    // Board `08-prep`: on the desk the event's name is the bar's subject, its tabs stand after it and New event on the
-    // right; the page starts with the event in one line.
-    val inBar = !phone && barClaim(
-        subject = event.name.ifBlank { "Untitled event" },
-        actions = { Action("New event", { newEvent(prep, webs, state) }, opens = true, caption = "A new event, a fortnight out") },
-        after = { Choice.row(prep.tab, PrepTab.entries, { it.title }, { prep.tab = it }, role = Role.Tab) },
-    )
-    Row(Modifier.fillMaxSize()) {
-        if (!phone) {
-            EventList(prep, event, { newEvent(prep, webs, state) }, inBar, Modifier.width(NuGrid.span(2) + NuGrid.margin).fillMaxHeight())
-        }
-        val scroll = rememberScrollState()
-        Box(Modifier.weight(1f).fillMaxHeight()) {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = if (phone) 16.dp else 24.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                if (phone) {
-                    FlowRow(Modifier.flushStart()) {
-                        doc.events.forEach { e -> Action(e.name.ifBlank { "Untitled event" }, { prep.select(e.id) }, toggled = e.id == event.id, caption = "Open") }
-                        Action("New event", { newEvent(prep, webs, state) }, opens = true, caption = "A new event, a fortnight out")
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Board `08-prep`: on the desk the event's name is the bar's subject, its tabs stand after it and New event on the
+        // right; the page starts with the event in one line.
+        val room = maxWidth
+        val tabsInBar = !phone && room >= TABS_IN_BAR * LocalDensity.current.fontScale
+        val inBar = !phone && barClaim(
+            subject = event.name.ifBlank { "Untitled event" },
+            actions = { Action("New event", { newEvent(prep, webs, state) }, opens = true, caption = "A new event, a fortnight out") },
+            after = if (tabsInBar) ({ Choice.row(prep.tab, PrepTab.entries, { it.title }, { prep.tab = it }, role = Role.Tab) }) else null,
+        )
+        Row(Modifier.fillMaxSize()) {
+            if (!phone) {
+                EventList(prep, event, { newEvent(prep, webs, state) }, inBar, Modifier.width(NuGrid.span(2) + NuGrid.margin).fillMaxHeight())
+            }
+            val scroll = rememberScrollState()
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = if (phone) 16.dp else 24.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    if (phone) {
+                        FlowRow(Modifier.flushStart()) {
+                            doc.events.forEach { e -> Action(e.name.ifBlank { "Untitled event" }, { prep.select(e.id) }, toggled = e.id == event.id, caption = "Open") }
+                            Action("New event", { newEvent(prep, webs, state) }, opens = true, caption = "A new event, a fortnight out")
+                        }
+                    }
+                    EventHead(event, prep.today(), web, mine, inBar)
+                    // Five tabs run off a 360 dp phone, and off a small window's bar (B301): they stand here, and scroll sideways.
+                    if (!inBar || !tabsInBar) Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                        Choice.row(prep.tab, PrepTab.entries, { it.title }, { prep.tab = it }, role = Role.Tab)
+                    }
+                    when (prep.tab) {
+                        PrepTab.PLAN -> PlanTab(prep, event, webs, web, mine, library, state, neue, rulesOn)
+                        PrepTab.PRACTICE -> PracticeTab(prep, event, webs, web, mine, library, state, neue)
+                        PrepTab.DRILLS -> DrillsTab(prep, webs, mine, state, neue, mistakes)
+                        PrepTab.DECKLIST -> DecklistTab(prep, event, webs, mine, state, neue, rulesOn)
+                        PrepTab.DAY -> DayTab(prep, event, webs, web, library, state, neue)
                     }
                 }
-                EventHead(event, prep.today(), web, mine, inBar)
-                // Five tabs run off a 360 dp phone: they scroll sideways (the red team, 2026-10).
-                if (!inBar) Box(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                    Choice.row(prep.tab, PrepTab.entries, { it.title }, { prep.tab = it }, role = Role.Tab)
-                }
-                when (prep.tab) {
-                    PrepTab.PLAN -> PlanTab(prep, event, webs, web, mine, library, state, rulesOn)
-                    PrepTab.PRACTICE -> PracticeTab(prep, event, webs, web, mine, library, state, neue)
-                    PrepTab.DRILLS -> DrillsTab(prep, webs, mine, state, neue, mistakes)
-                    PrepTab.DECKLIST -> DecklistTab(prep, event, webs, mine, state, neue)
-                    PrepTab.DAY -> DayTab(prep, event, webs, web, library, state, neue)
-                }
+                ScrollbarFor(scroll)
             }
-            ScrollbarFor(scroll)
         }
     }
 }
+
+/** The least a page is wide, in dp at letters of their own size, for the bar to hold Prep's five tabs beside its name and actions. */
+private val TABS_IN_BAR = 1060.dp
 
 /** A new event, a fortnight out, on the web and deck in view: the likeliest start. */
 private fun newEvent(prep: Prep, webs: Webs, state: DeckBuilderState) {
@@ -257,13 +266,13 @@ private fun methodName(m: String) = when (m) {
 }
 
 @Composable
-private fun PlanTab(prep: Prep, event: PrepEvent, webs: Webs, web: DeckWeb?, mine: StoredDeck?, library: List<StoredDeck>, state: DeckBuilderState, rulesOn: RulesOn?) {
+private fun PlanTab(prep: Prep, event: PrepEvent, webs: Webs, web: DeckWeb?, mine: StoredDeck?, library: List<StoredDeck>, state: DeckBuilderState, neue: NeueState, rulesOn: RulesOn?) {
     fun put(e: PrepEvent) = prep.putEvent(e, activate = false, typing = true)
     val ledger by rememberLedger(prep, web, mine)
     val odds by rememberEventOdds(ledger, event, web, mine, library)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wide = maxWidth >= 900.dp
-        val form: @Composable (Modifier) -> Unit = { m -> EventForm(prep, event, webs, library, ::put, m) }
+        val form: @Composable (Modifier) -> Unit = { m -> EventForm(prep, event, webs, library, ::put, neue, m) }
         val side: @Composable (Modifier) -> Unit = { m ->
             Column(m, verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 // Your odds beside the countdown (Phase G, G.5): what the days left are for.
@@ -289,8 +298,24 @@ private fun PlanTab(prep: Prep, event: PrepEvent, webs: Webs, web: DeckWeb?, min
     }
 }
 
+/**
+ * [web] made the event's field, and its starred deck the event's. That one is a copy of the person's own, called the same: the
+ * event moved to it unsaid, and a deck mended in the library was not the one on the judge's list (B984). So it is said, with
+ * a way back to the deck there was.
+ */
+internal fun Prep.chooseField(event: PrepEvent, web: DeckWeb?, library: List<StoredDeck>, neue: NeueState) {
+    fun named(id: String?) = library.firstOrNull { it.entry.id == id }?.entry?.name
+    val deck = web?.entries?.firstOrNull { it.mine }?.deckId ?: event.deckId
+    putEvent(event.copy(webId = web?.id, deckId = deck), activate = false, typing = true)
+    val now = named(deck)
+    if (web == null || now == null || deck == event.deckId || named(event.deckId) == null) return
+    neue.note = Note("The event now goes by $now in ${web.name}, a deck of its own", action = "Keep the one I had", lastsMs = 12_000) {
+        doc.events.firstOrNull { it.id == event.id }?.let { putEvent(it.copy(deckId = event.deckId), activate = false) }
+    }
+}
+
 @Composable
-private fun EventForm(prep: Prep, event: PrepEvent, webs: Webs, library: List<StoredDeck>, put: (PrepEvent) -> Unit, modifier: Modifier) {
+private fun EventForm(prep: Prep, event: PrepEvent, webs: Webs, library: List<StoredDeck>, put: (PrepEvent) -> Unit, neue: NeueState, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Head("Event")
         Field(event.name, { put(event.copy(name = it)) }, Modifier.fillMaxWidth(), placeholder = "Regional, YCS, locals…")
@@ -305,10 +330,7 @@ private fun EventForm(prep: Prep, event: PrepEvent, webs: Webs, library: List<St
         Field(event.attendance.takeIf { it > 0 }?.toString().orEmpty(), { v -> put(event.copy(attendance = v.filter(Char::isDigit).take(5).toIntOrNull() ?: 0)) }, Modifier.fillMaxWidth(), placeholder = "64")
         Head("The field", hint = "a web on Format")
         val webChoices = listOf<DeckWeb?>(null) + webs.library.webs
-        Choice.menu(webs.library.byId(event.webId), webChoices, { it?.name ?: "None" }, { w ->
-            val deck = w?.entries?.firstOrNull { it.mine }?.deckId ?: event.deckId
-            put(event.copy(webId = w?.id, deckId = deck))
-        }, Modifier.fillMaxWidth(), name = "field")
+        Choice.menu(webs.library.byId(event.webId), webChoices, { it?.name ?: "None" }, { w -> prep.chooseField(event, w, library, neue) }, Modifier.fillMaxWidth(), name = "field")
         // The rest of the room (Phase G, G.5): what the web's decks do not stand for, at the person's own guess.
         Head("The rest of the room", hint = "the share no deck of the web stands for, and your match win against it")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -424,22 +446,32 @@ private fun ReadyBox(event: PrepEvent, webs: Webs, mine: StoredDeck?, state: Dec
     }
 }
 
+/** The rules in force on the event's day, once they are known; none while they are asked for, or with no day written. */
 @Composable
-private fun ReadyItems(event: PrepEvent, webs: Webs, mine: StoredDeck, state: DeckBuilderState, rulesOn: RulesOn?) {
+private fun dayRules(event: PrepEvent, state: DeckBuilderState, rulesOn: RulesOn?): DeckRules? {
     // As of the event's day (Phase B): a card out by then is legal there, one not yet out is not. And by the rules the
     // builder checks with (the 1.1.2 design review, finding 1): Genesys when chosen, else the list in force that day.
-    val onTheDay = event.date.takeIf { IsoDate.epochDay(it) != null }
-    val rules by produceState<DeckRules?>(null, onTheDay, state.rules, state.format) {
-        value = if (onTheDay != null) rulesOn?.invoke(onTheDay) else null
+    val rules by produceState<DeckRules?>(null, event.date, state.rules, state.format) {
+        value = if (IsoDate.epochDay(event.date) != null) rulesOn?.invoke(event.date) else null
     }
+    return rules
+}
+
+private fun checkedOn(event: PrepEvent, deck: Deck, state: DeckBuilderState, rules: DeckRules?): DeckValidation {
+    val onTheDay = event.date.takeIf { IsoDate.epochDay(it) != null }
+    return rules?.validate(deck, state.index::byId, onTheDay ?: state.today)
+        ?: DeckValidator.validate(deck, state.index::byId, state.format, onTheDay)
+}
+
+@Composable
+private fun ReadyItems(event: PrepEvent, webs: Webs, mine: StoredDeck, state: DeckBuilderState, rulesOn: RulesOn?) {
+    val rules = dayRules(event, state, rulesOn)
     val deck = webs.deckOf(mine, state)
     // Its plans and its field as they stand: Ai may write either while this is open (B776).
     val siding = webs.sidingOf(mine, state)
     val field = webs.webOf(mine.entry.id)?.entries
     val items = remember(deck, siding, state.index, state.format, webs.revision, event.tier, event.date, rules) {
-        val validation = rules?.validate(deck, state.index::byId, onTheDay ?: state.today)
-            ?: DeckValidator.validate(deck, state.index::byId, state.format, onTheDay)
-        EventCheck.check(deck, validation, siding, event.tier) { id -> state.index.byId(id)?.isExtraDeck }
+        EventCheck.check(deck, checkedOn(event, deck, state, rules), siding, event.tier) { id -> state.index.byId(id)?.isExtraDeck }
     }
     // The Side Deck across the field (Phase G, G.6): one line, a warning, when copies come in against nothing.
     val coverage by produceState<EventCheck.Item?>(null, mine.entry.id, webs.revision, deck, siding, field) {
@@ -839,7 +871,7 @@ private fun Copies(title: String, ids: List<CardId>, state: DeckBuilderState, st
 // ---------------------------------------------------------------- Decklist
 
 @Composable
-private fun DecklistTab(prep: Prep, event: PrepEvent, webs: Webs, mine: StoredDeck?, state: DeckBuilderState, neue: NeueState) {
+private fun DecklistTab(prep: Prep, event: PrepEvent, webs: Webs, mine: StoredDeck?, state: DeckBuilderState, neue: NeueState, rulesOn: RulesOn?) {
     val profile = prep.doc.profile
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var making by remember { mutableStateOf(false) }
@@ -885,7 +917,22 @@ private fun DecklistTab(prep: Prep, event: PrepEvent, webs: Webs, mine: StoredDe
             }, primary = true, enabled = !making, reason = "The decklist is being made")
         }
         if (profile.name.isBlank() || profile.cardGameId.isBlank()) Words("Your name and CARD GAME ID are printed on the sheet: fill them in above, or write them in by hand.", quiet = true)
+        NotLegal(event, deck, webs.sidingOf(mine, state), state, rulesOn)
         DecklistPreview(content)
+    }
+}
+
+/** Said where the list is handed in from, and not on Plan alone: a judge finds it out at the deck check. */
+@Composable
+private fun NotLegal(event: PrepEvent, deck: Deck, siding: DeckSiding, state: DeckBuilderState, rulesOn: RulesOn?) {
+    val rules = dayRules(event, state, rulesOn)
+    val legal = remember(deck, siding, state.index, state.format, event.tier, event.date, rules) {
+        EventCheck.check(deck, checkedOn(event, deck, state, rules), siding, event.tier).first()
+    }
+    if (legal.ok) return
+    Column {
+        Words(legal.title, medium = true)
+        Words(legal.detail)
     }
 }
 

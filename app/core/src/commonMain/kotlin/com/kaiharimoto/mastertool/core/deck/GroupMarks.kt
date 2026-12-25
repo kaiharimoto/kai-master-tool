@@ -49,7 +49,8 @@ object GroupMarks {
      * apart, so the loser becomes BE rather than B2. Only when the word runs out
      * of letters — or when a dozen groups are all called the same thing — does
      * it fall back to a counter, and even then the mark stays two characters
-     * wide so a column of them lines up.
+     * wide so a column of them lines up. Past the 36 marks one letter has that way it counts on, G10, G11: a search with
+     * an end, so a deck of any number of groups gets its marks (B8).
      */
     private fun candidates(name: String, index: Int): Sequence<String> = sequence {
         val base = mark(name)
@@ -61,9 +62,11 @@ object GroupMarks {
             letters.drop(2).forEach { yield("$initial${it.uppercaseChar()}") }
         }
 
-        val initial = base.first()
-        // Base 36 so the counter is always one character: G1 … G9, GA, GB.
-        yieldAll(generateSequence(index + 1) { it + 1 }.map { "$initial${it.toString(36).uppercase().last()}" })
+        val initial = signs(base, 1)
+        // Base 36 so the counter is always one character: G1 … G9, GA, GB. One letter has 36 such marks;
+        // past them it counts on, G10, G11: with no end to the marks there is an end to the search (B8).
+        yieldAll((index + 1..index + 36).asSequence().map { "$initial${it.toString(36).uppercase().last()}" })
+        yieldAll(generateSequence(10) { it + 1 }.map { "$initial$it" })
     }
 
     /**
@@ -77,10 +80,18 @@ object GroupMarks {
 
         return when {
             words.isEmpty() -> "G"
-            words.size >= 2 -> "${words[0].first()}${words[1].first()}".uppercase()
-            words[0].length == 1 -> words[0].uppercase()
-            else -> words[0].take(2).uppercase()
+            words.size >= 2 -> (signs(words[0], 1) + signs(words[1], 1)).uppercase()
+            else -> signs(words[0], 2).uppercase()
         }
+    }
+
+    /** The first [n] signs of [text], an emoji's two halves one sign (B45). */
+    private fun signs(text: String, n: Int): String {
+        var end = 0
+        repeat(n) {
+            if (end < text.length) end += if (text[end].isHighSurrogate() && text.getOrNull(end + 1)?.isLowSurrogate() == true) 2 else 1
+        }
+        return text.take(end)
     }
 
     private val SEPARATORS = charArrayOf(' ', '-', '_', '/', '&', '+', '.', ',')

@@ -300,7 +300,7 @@ internal class WorldScript(private val n: Int, h: NeueHolders, test: ComposeUiTe
         worked()
         val folder = File(Platform.dataDir, "world")
         // The desk is kept a moment after it changes, and is asked as it stands.
-        val files = folder.walkTopDown().filter { it.isFile && it.name != DeskCodec.FILE }.sortedBy { it.path }.associate { f ->
+        val files = folder.walkTopDown().filter { it.isFile && !it.name.startsWith(DeskCodec.FILE) }.sortedBy { it.path }.associate { f ->
             val name = plain(f.relativeTo(folder).invariantSeparatorsPath)
             val text = f.readText()
             name to when (f.extension) {

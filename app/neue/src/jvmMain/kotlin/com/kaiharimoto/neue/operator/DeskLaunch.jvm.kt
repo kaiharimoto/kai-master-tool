@@ -55,7 +55,7 @@ actual object DeskLaunch {
 
     /** The process ended at once, with nothing of the app's own close: kai's Update, once its script is started. What waits is kept first (B702). */
     fun leave(): Nothing {
-        runCatching { beforeExit?.invoke() }.onFailure { DiagnosticLog.event("closing: ${it::class.simpleName}: ${it.message}") }
+        runCatching { beforeExit?.invoke() }.onFailure { DiagnosticLog.event("closing: ${DiagnosticLog.fault(it)}") }
         exitProcess(0)
     }
 

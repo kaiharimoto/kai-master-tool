@@ -182,7 +182,7 @@ fn swarm_keep_values() -> Value {
         conflicts::CORRECTION,
         conflicts::MOST,
         [draft::ADD, draft::EDIT],
-        [draft::ENGINE, draft::CLAIM, draft::SITTING, draft::READ, draft::DECK],
+        [draft::ENGINE, draft::CLAIM, draft::SITTING, draft::READ, draft::DECK, draft::REVIEW],
         draft::RETRY_MS,
         [draft::OPEN, draft::WAITING, draft::AWAITING_KEEPER, draft::KEPT, draft::UNDONE, draft::HELD, draft::REFUSED],
         draft::SETTLED,
@@ -243,7 +243,7 @@ pub fn swarm_keep(input: &Value) -> Value {
         "wait" => {
             let h: Vec<bool> = list(input, "held").iter().map(|b| *b == json!(true)).collect();
             let held = Held { engine: h[0], claim: h[1], sitting: h[2] };
-            json!(draft::wait_ready(text(input, "for"), 0, long(input, "since"), held))
+            json!(draft::wait_ready(text(input, "for"), 0, long(input, "since"), held, h[3]))
         }
         "jaccard" => double(conflicts::jaccard(&words(input, "a"), &words(input, "b"))),
         "values" => swarm_keep_values(),
@@ -466,6 +466,17 @@ pub fn swarm_journal(input: &Value) -> Value {
             let book = guide_book::read(maybe(input, "book")).expect("a book");
             let c = &book.chapters[0];
             json!([progress_chapter::every_number_has_a_source(c), regional_view::every_number_has_its_source(c)])
+        }
+        "shown" => {
+            let (many, again) = (int(input, "n"), int(input, "again"));
+            let one = |i: i32| {
+                let outcome = if i % 3 == 0 { JournalOutcome::Held } else { JournalOutcome::Kept };
+                JournalEntry::new(i, 5, "c1", &format!("d{}", i % again), outcome)
+            };
+            let all: Vec<JournalEntry> = (1..=many).map(one).collect();
+            let decided: Vec<&JournalEntry> = all.iter().collect();
+            let shown = swarm_feed::shown(&decided, &keep_journal::standing(&all), &[6, 9, many]);
+            json!(shown.iter().map(|e| e.n).collect::<Vec<_>>())
         }
         "values" => swarm_journal_values(),
         op => unasked(op),

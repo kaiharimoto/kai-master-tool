@@ -11,10 +11,13 @@ import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
 import com.kaiharimoto.mastertool.core.ai.playbook.Source
 import com.kaiharimoto.neue.ai.AiFiles
 import com.kaiharimoto.neue.ai.UnreadableFile
+import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.brainRead
+import com.kaiharimoto.neue.ai.dropReviewsOf
 import com.kaiharimoto.neue.ai.carryLearning
 import com.kaiharimoto.neue.ai.crew.CrewReviews
 import com.kaiharimoto.neue.ai.foldIntoWeb
+import com.kaiharimoto.neue.ai.keepReview
 import com.kaiharimoto.neue.ai.offerCourseReview
 import com.kaiharimoto.neue.ai.orSaid
 import com.kaiharimoto.neue.ai.playbookStored
@@ -127,6 +130,39 @@ class UnreadFileTest {
         assertNull(h.ai.review)
         assertFalse("Ai's line" in files.read(guide).orEmpty())
         assertTrue("The person's line" in files.read(guide).orEmpty())
+    }
+
+    /** B732: a lesson that ended took the place of a study's review, whose Undo was then nowhere. */
+    @Test
+    fun aLessonsReviewLeavesTheOneItCameOver() {
+        val h = holders()
+        val files = h.ai.files
+        files.write(guide, "$own- The study's line\n")
+        val study = MemoryChange(guide, added = listOf("The study's line"), removed = emptyList())
+        for (answer in listOf<(AiState) -> Unit>({ it.keepReview() }, { it.undoReview() }, { it.undoEntry("USER.md", "The lesson's line", added = true) })) {
+            assertTrue(h.ai.offerCourseReview(mapOf(guide to own), listOf(study)))
+            h.ai.tuneBefore = h.ai.reviewSnapshot()
+            files.write("USER.md", "- The lesson's line\n")
+            h.ai.settleTuning()
+            assertEquals(listOf("USER.md"), h.ai.review.orEmpty().map { it.path }, "the newest first")
+            assertFalse(h.ai.offerCourseReview(mapOf(guide to own), listOf(study)), "one at a time")
+            answer(h.ai)
+            assertEquals(listOf(study), h.ai.review, "the study's is before the person again")
+            h.ai.undoReview()
+            assertNull(h.ai.review)
+            assertEquals(own.trim(), files.read(guide).orEmpty().trim())
+            files.write(guide, "$own- The study's line\n")
+            files.delete("USER.md")
+        }
+        // Its deck gone meanwhile: its Undo would write the guide again.
+        assertTrue(h.ai.offerCourseReview(mapOf(guide to own), listOf(study)))
+        h.ai.tuneBefore = h.ai.reviewSnapshot()
+        files.write("USER.md", "- The lesson's line\n")
+        h.ai.settleTuning()
+        h.ai.dropReviewsOf(setOf(guide))
+        assertEquals(listOf("USER.md"), h.ai.review.orEmpty().map { it.path })
+        h.ai.keepReview()
+        assertNull(h.ai.review)
     }
 
     @Test
@@ -250,6 +286,16 @@ class UnreadFileTest {
         val write = suspend { withContext(Dispatchers.Main) { s.deckReading.keepWriteUp(listOf(line)) } }
         files.write(guide, own)
         files.write(ledger, "[]")
+        // Proofs that were read and say nothing this version knows are as little an empty list (B660).
+        val torn = """[{"entry":"It opens 40% of"""
+        files.write(ledger, torn, whole = true)
+        h.neue.note = null
+        write()
+        until { h.neue.note != null }
+        assertTrue(h.neue.note!!.message.contains("cannot read what it says"), h.neue.note!!.message)
+        assertEquals(torn, files.read(ledger))
+        assertEquals(own, files.read(guide))
+        files.write(ledger, "[]", whole = true)
         for (path in listOf(guide, ledger)) {
             h.neue.note = null
             val held = files.file(path)

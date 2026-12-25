@@ -877,7 +877,9 @@ impl Dialog for HomeEditor {
             "home:copy-pack" => {
                 let pack = app.folder.as_ref().map(|root| guide_art::export(root, &self.design.asset_id));
                 match pack {
-                    Some(Ok(bytes)) => app.asked.push(Ask::KeepDocument { name: "guide-art.zip".into(), bytes }),
+                    Some(Ok(bytes)) => {
+                        app.asked.push(Ask::KeepDocument { name: "guide-art.zip".into(), bytes, missing: 0 });
+                    }
                     Some(Err(why)) => self.pack = Some(why),
                     None => {}
                 }

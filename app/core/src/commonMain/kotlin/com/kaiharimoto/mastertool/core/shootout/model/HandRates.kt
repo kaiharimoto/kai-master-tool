@@ -39,8 +39,8 @@ class HandRates(val spec: ModelSpec) {
     }
 
     /**
-     * The hands of [pool] read in [stratum] under [theta], each counted in the rate of every pattern [classify] names for it,
-     * and in [ALL]: one pass, every pattern's rate together.
+     * The hands of [pool] read in [stratum] under [theta], each counted once in the rate of every pattern [classify] names
+     * for it, however often (B36), and in [ALL]: one pass, every pattern's rate together.
      */
     fun sorted(theta: DoubleArray, stratum: Stratum, pool: Pool, classify: (Hand, Hand?) -> Collection<String>): Map<String, Rate> {
         val s = spec.stratumIndex(stratum)
@@ -62,7 +62,7 @@ class HandRates(val spec: ModelSpec) {
             val w = POINTS * Logistic.of(eta)
             val slope = POINTS * Logistic.slope(eta)
             add(ALL, w, slope, hand, opp)
-            for (key in classify(hand, opp)) if (key != ALL) add(key, w, slope, hand, opp)
+            for (key in classify(hand, opp).toSet()) if (key != ALL) add(key, w, slope, hand, opp)
         }
         return counts.keys.associateWith { k ->
             val sum = sums.getValue(k)

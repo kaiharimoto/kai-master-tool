@@ -70,6 +70,46 @@ function Close-Neue {
   Get-Process NeueMasterTool -ErrorAction SilentlyContinue | Stop-Process -Force
   Start-Sleep 3
 }
+# The window a person sees: the app has a second that Windows calls visible, winit's own, which is nobody's to close and has no title
+# (docs/release/INSTALLERS.md). `Process.CloseMainWindow` takes whichever comes first.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class Seen {
+    delegate bool Each(IntPtr window, IntPtr of);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr of);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr window);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint what, IntPtr w, IntPtr l);
+    // WM_CLOSE, as the cross in a window's bar sends it: how many were asked.
+    public static int Close(int process) {
+        int asked = 0;
+        EnumWindows((window, of) => {
+            uint whose; GetWindowThreadProcessId(window, out whose);
+            if (whose == process && IsWindowVisible(window) && GetWindowTextLength(window) > 0 && PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero)) asked++;
+            return true;
+        }, IntPtr.Zero);
+        return asked;
+    }
+}
+'@
+function Running { @(Get-Process NeueMasterTool -ErrorAction SilentlyContinue) }
+# Whether the app that was asked to close is gone in a minute. It is ended by force where it stays.
+function Gone {
+  for ($i = 0; $i -lt 60 -and (Running).Count -gt 0; $i++) { Start-Sleep 1 }
+  $gone = (Running).Count -eq 0
+  Close-Neue
+  $gone
+}
+# Closed as a person closes it, by the cross in its bar.
+function Closed-By-Its-Window {
+  $asked = 0
+  foreach ($one in Running) { $asked += [Seen]::Close($one.Id) }
+  (Gone) -and $asked -gt 0
+}
+# Whether the app's log ends as one that was closed and not ended does: the day, the time, "closed", and the memory it had.
+function Said-Closed { @(Get-Content "$data\logs\neue.log" -Tail 3 | Where-Object { $_ -match '^\S+ \S+\s+closed(\s|$)' }).Count -gt 0 }
 function Check($version, $isKotlin, $what) {
   $held = @(Products)
   if ($held.Count -ne 1) { Fail "$what`: Windows Installer holds $($held.Count) of it" }
@@ -119,6 +159,20 @@ $before = @(Sums) -join "`n"
 $ended = Install $Kotlin '/passive' 'kotlin'
 if ($ended -ne 0) { Fail "the Kotlin installer ended with $ended" }
 Check $old $true 'Kotlin installed'
+
+# What docs/rust/R8.md has kai do before day 1, word for word: the program taken out of its installer without installing it, the
+# folder copied, and both checks on the copy. The made-up files are no real ones, so the first check may name them as lost.
+$out = "$work\taken-out"; $copy = "$work\neue-copy"
+$run = Start-Process msiexec -ArgumentList '/a', "`"$Rust`"", '/qb', "TARGETDIR=`"$out`"" -Wait -PassThru
+if ($run.ExitCode -ne 0) { Fail "the program could not be taken out of its installer: $($run.ExitCode)" }
+$taken = @(Get-ChildItem $out -Recurse -Filter NeueMasterTool.exe)
+if ($taken.Count -ne 1) { Fail "$($taken.Count) programs in what was taken out of the installer" }
+robocopy $data $copy /E /XD card-art card-art-hd voice browser secrets cli-run | Out-Null
+$first = & $taken[0].FullName --copy-check $copy | Out-String
+if ($first -notmatch 'copy-check: database: version 4') { Write-Host $first; Fail 'the copy was not checked' }
+$second = & $taken[0].FullName --move-check $copy | Out-String
+if ($second -notmatch 'each of them is as it was') { Write-Host $second; Fail 'the move was not tried on the copy' }
+Check $old $true 'Both checks from the program taken out of the installer, nothing installed'
 
 # The bar's Install: no check, the new app is started.
 Run-Script 'manual.cmd' $Rust $Kotlin $new $old
@@ -197,9 +251,45 @@ if ($LASTEXITCODE -ne 0) { Fail 'the folder could not be made ready for the Kotl
 $env:SKIKO_RENDER_API = 'SOFTWARE'
 Start-Process $exe
 $read = Asked 'read' $old
-Close-Neue
-if (-not $read.Well) { Write-Host $read.Said; Fail 'the Kotlin app did not read what the Rust app left' }
+if (-not $read.Well) { Close-Neue; Write-Host $read.Said; Fail 'the Kotlin app did not read what the Rust app left' }
 Say $read.Said
+
+# Forward again by hand, as kai's week has it (docs/rust/R8.md, days 1 and 2): the app closed by its own window, the installer alone, which
+# opens nothing, the program opened from its icon on the desktop, and closed by its window.
+if (-not (Closed-By-Its-Window)) { Say 'The Kotlin app did not close by its window in a minute, and was ended' }
+$ended = Install $Rust '/passive' 'by-hand'
+if ($ended -ne 0) { Fail "the Rust app's installer ended with $ended, run by hand" }
+Check $new $false 'The Rust app over it, by its installer alone'
+$icon = @(Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Filter 'Neue*.lnk')
+if ($icon.Count -ne 1) { Fail "$($icon.Count) icons on the desktop" }
+Start-Process $icon[0].FullName
+$took = Asked 'opened' $new
+if (-not $took.Well) { Write-Host $took.Said; Fail 'the Rust app, opened from its icon, did not take the data over' }
+if (-not (Closed-By-Its-Window)) { Fail 'the Rust app did not close by its own window' }
+if (-not (Said-Closed)) { Fail 'the Rust app closed by its window and its log does not say so' }
+Say 'Opened from its icon with every deck, and closed by its own window'
+
+# Asked to close by others, while it is open: `taskkill` without force asks each of its windows, winit's too; and an installer run over an
+# open app has Windows' Restart Manager ask. Neither may be left waiting, and the app closes itself, as by a person.
+function Opened {
+  Start-Process $exe
+  for ($i = 0; $i -lt 60 -and (Running).Count -eq 0; $i++) { Start-Sleep 1 }
+  Start-Sleep 20
+  if ((Running).Count -ne 1) { Fail "$((Running).Count) of the Rust app are open" }
+}
+Opened
+taskkill /IM NeueMasterTool.exe | Out-Null
+if (-not (Gone)) { Fail 'the Rust app did not close when taskkill asked it' }
+if (-not (Said-Closed)) { Fail 'the Rust app was closed by taskkill and its log does not say so' }
+Say 'Closed by taskkill without force, and its log says so'
+Opened
+$began = Get-Date
+$ended = Install $Kotlin '/quiet' 'and-back'
+$took = [int]((Get-Date) - $began).TotalSeconds
+if ($ended -ne 0) { Fail "the Kotlin installer, run over the open Rust app, ended with $ended after $took s" }
+if ((Running).Count -ne 0) { Fail 'the Rust app is still open after an installer was run over it' }
+Say "An installer run over the open Rust app: done in $took s; the app $(if (Said-Closed) { 'closed itself, and its log says so' } else { '**was ended without closing**' })"
+Check $old $true 'The Kotlin app back once more'
 
 # Keep Neue running, switched on in the Kotlin app: its task and its file at sign-in are found by the Rust app and written anew, never a
 # second beside them, are the Kotlin app's again after the way back, and go when it is switched off.

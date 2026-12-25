@@ -152,6 +152,11 @@ fn image((width, height, points): &Points) -> Option<Image> {
     Some(image.with_default_mipmaps().unwrap_or(image))
 }
 
+/// A file's picture, whole; none where it does not read.
+fn whole(file: &[u8]) -> Option<Image> {
+    image(&points(file)?)
+}
+
 /// A picture made ready for one size: its paint, and what a point of the picture is times to be one of the paint's.
 #[derive(Clone)]
 pub struct Sized {
@@ -205,13 +210,22 @@ fn sized(image: &Image, halved: f32) -> Option<(Sized, usize)> {
     Some((Sized { image: of, paint, by, cut: true }, taken))
 }
 
+/// How long after a copy was last made from any her whole pictures are let go of, in milliseconds: all at once, for one tick.
+const WHOLE_MS: i64 = 60_000;
+
 /// `ChessyAssets`: her pack, her mood parts, her pictures, and the grids they are bent by.
 pub struct Assets {
     /// Her sheet: the layers, back to front, and the parts of her face.
     pub pack: ChessyPack,
     /// Her moods' parts.
     pub parts: Option<ChessyParts>,
-    images: HashMap<String, Image>,
+    /// Whole, as they are read: sixty megabytes of them. They are let go of a while after a copy was last made, and one is read
+    /// again where another is wanted of it, which takes a few milliseconds.
+    originals: RefCell<HashMap<&'static str, Image>>,
+    /// When a copy was last made; none before the window has said what time it is.
+    made: Cell<Option<i64>>,
+    /// The clock the window's inputs are on, as she was last told it.
+    now: Cell<i64>,
     /// Made once a size, so the same picture drawn every frame makes nothing new.
     sizes: RefCell<Copies>,
     meshes: RefCell<HashMap<(String, i32), Rc<Mesh>>>,
@@ -222,15 +236,16 @@ pub struct Assets {
 }
 
 impl Assets {
-    fn of(points: &[(&'static str, Points)]) -> Option<Self> {
+    fn of(read: Vec<(&'static str, Image)>) -> Option<Self> {
         let pack = ChessyPack::read(PACK).ok()?;
         // Without her mood parts she still wears the Grin, the Fangs and the Tongue whole.
         let parts = ChessyParts::read(PARTS).ok();
-        let sheets = points.iter().filter_map(|(name, p)| Some(((*name).to_string(), image(p)?))).collect();
         Some(Assets {
             pack,
             parts,
-            images: sheets,
+            originals: RefCell::new(read.into_iter().collect()),
+            made: Cell::new(None),
+            now: Cell::new(0),
             sizes: RefCell::default(),
             meshes: RefCell::default(),
             again: Cell::new(1.0),
@@ -240,7 +255,20 @@ impl Assets {
 
     /// All of it now, on this thread: for a picture of her, never for a window.
     pub fn read() -> Option<Self> {
-        Assets::of(&FILES.iter().filter_map(|(name, file)| Some((*name, points(file)?))).collect::<Vec<_>>())
+        Assets::of(FILES.iter().filter_map(|(name, file)| Some((*name, whole(file)?))).collect())
+    }
+
+    /// The whole picture `file`, read again where it was let go of.
+    fn original(&self, file: &str) -> Option<Image> {
+        self.made.set(Some(self.now.get()));
+        let mut kept = self.originals.borrow_mut();
+        if let Some(original) = kept.get(file) {
+            return Some(original.clone());
+        }
+        let (name, bytes) = FILES.iter().find(|(name, _)| *name == file)?;
+        let image = whole(bytes)?;
+        kept.insert(name, image.clone());
+        Some(image)
     }
 
     /// What `draws` draws of her is kept to be put down `scale` times its size, and is drawn from pictures made for that.
@@ -267,13 +295,14 @@ impl Assets {
         };
         let cut = !self.whole.get();
         self.sizes.borrow_mut().of((p.file.clone(), step), || {
-            let (made, taken) = sized(self.images.get(&p.file)?, step as f32 / STEPS)?;
+            let (made, taken) = sized(&self.original(&p.file)?, step as f32 / STEPS)?;
             Some((Sized { cut, ..made }, taken))
         })
     }
 
     /// The window was painted at `time`, on the clock its inputs are on: what no painting needs of her copies goes.
     pub(super) fn painted(&self, time: i64) {
+        self.now.set(time);
         self.sizes.borrow_mut().painted(time);
     }
 
@@ -283,14 +312,29 @@ impl Assets {
         self.sizes.borrow().held()
     }
 
-    /// When her copies are to be let go of, unless she is drawn before ([`Assets::rest`]).
-    pub(super) fn rests_at(&self) -> Option<i64> {
-        self.sizes.borrow().go_at()
+    /// How many of her whole pictures there are.
+    #[must_use]
+    pub fn originals(&self) -> usize {
+        self.originals.borrow().len()
     }
 
-    /// Her copies let go of, where she has not been drawn for a while at `time`.
+    /// When something of her is to be let go of, unless it is asked for before ([`Assets::rest`]).
+    pub(super) fn rests_at(&self) -> Option<i64> {
+        let whole = self.made.get().unwrap_or_else(|| self.now.get()).saturating_add(WHOLE_MS);
+        let whole = (self.originals() > 0).then_some(whole);
+        whole.into_iter().chain(self.sizes.borrow().go_at()).min()
+    }
+
+    /// What nothing has asked for in a while at `time` let go of: her copies where she is not drawn, and her whole pictures where no
+    /// more copies are made of them.
     pub(super) fn rest(&self, time: i64) {
+        self.now.set(time);
         self.sizes.borrow_mut().rest(time);
+        let made = self.made.get().unwrap_or(time);
+        self.made.set(Some(made));
+        if time >= made.saturating_add(WHOLE_MS) {
+            *self.originals.borrow_mut() = HashMap::new();
+        }
     }
 
     /// `p`'s grid with cells of `cell` sheet pixels, made once a size of cell.
@@ -315,7 +359,7 @@ pub enum Pictures {
 }
 
 /// The decoding under way.
-pub struct Reading(Work<Vec<(&'static str, Points)>>);
+pub struct Reading(Work<Vec<(&'static str, Image)>>);
 
 impl Pictures {
     /// Asks for them, once.
@@ -329,7 +373,7 @@ impl Pictures {
                 if asked.stopped() {
                     return;
                 }
-                all.extend(points(file).map(|p| (*name, p)));
+                all.extend(whole(file).map(|image| (*name, image)));
             }
             tell.say(all);
         });
@@ -340,8 +384,8 @@ impl Pictures {
     pub fn follow(&mut self) -> bool {
         let Pictures::Coming(Reading(work)) = self else { return false };
         match work.next() {
-            Some(Came::Found(points)) => {
-                let made = Assets::of(&points);
+            Some(Came::Found(read)) => {
+                let made = Assets::of(read);
                 let here = made.is_some();
                 *self = made.map_or(Pictures::Lost, |all| Pictures::Here(Rc::new(all)));
                 here
@@ -398,6 +442,29 @@ mod tests {
         assert_eq!(once.0, FILES.len());
         assert_eq!((every(0.2), every(0.201)), (once, once));
         assert_eq!(all.put_down_at(0.5, || every(0.4)), once, "drawn at twice the size and put down at half");
+    }
+
+    #[test]
+    fn a_whole_picture_goes_a_minute_after_its_last_copy_and_comes_again_the_same() {
+        let all = Assets::read().expect("her pictures");
+        let p = |file: &str| Pic { file: file.to_string(), x: 0, y: 0, w: 1, h: 1 };
+        let bytes = |of: &Sized| of.image.peek_pixels().expect("pixels").bytes().expect("bytes").to_vec();
+        all.painted(1_000);
+        let first = bytes(&all.sized(&p("layer-face.webp"), 0.2).expect("a copy"));
+        all.rest(WHOLE_MS);
+        assert_eq!((all.originals(), all.rests_at()), (FILES.len(), Some(1_000 + WHOLE_MS)));
+        all.rest(1_000 + WHOLE_MS);
+        assert_eq!((all.originals(), all.rests_at()), (0, None), "and nothing more is asked for");
+        // Her copies are small, and stay: she is drawn as she was, and no whole picture is wanted for it.
+        let same = bytes(&all.sized(&p("layer-face.webp"), 0.2).expect("a copy")) == first;
+        assert!(same, "as she was");
+        assert_eq!(all.originals(), 0);
+        // Another size has its picture read, and that one alone.
+        let again = bytes(&all.sized(&p("layer-face.webp"), 0.4).expect("a copy"));
+        assert_eq!((all.originals(), all.rests_at()), (1, Some(1_000 + 2 * WHOLE_MS)));
+        let fresh = Assets::read().expect("her pictures");
+        let same = again == bytes(&fresh.sized(&p("layer-face.webp"), 0.4).expect("a copy"));
+        assert!(same, "as it is made from one never let go of");
     }
 
     #[test]

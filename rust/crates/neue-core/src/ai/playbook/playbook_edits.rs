@@ -11,7 +11,7 @@ use crate::ai::{distinct, distinct_by, take};
 use crate::kotlin;
 
 use super::playbook::{Confidence, Going, Kind, Play, Playbook, Source, Step, line_print};
-use super::playbook_search;
+use super::{playbook_ids, playbook_search};
 
 /// `PlaybookEdits.Draft`: an entry as written, every field optional.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -146,7 +146,7 @@ pub fn add(book: &Playbook, drafts: &[Draft], now: i64, sourced: bool) -> Outcom
             out.said
                 .push(format!("Entry {} (“{named}”) is already {id}: update {id} instead, adding your source.", i + 1));
         } else {
-            let id = format!("{}-{}", play.kind.word(), out.book.next);
+            let id = playbook_ids::of(&play, out.book.next);
             out.said.push(format!("Kept {id}: {}{}", take(&play.title, 80), overflow(d)));
             play.id.clone_from(&id);
             out.book.entries.push(play);
@@ -218,14 +218,15 @@ fn by_ref(list: impl IntoIterator<Item = Source>) -> Vec<Source> {
 /// `PlaybookEdits.merge(book, keep, fold, now)`: `fold` folded into `keep`: a field `keep` lacks is taken from them, and
 /// whatever else they said is kept in its body under "Also (was id)". Entries of different kinds are never folded.
 ///
-/// An id in `fold` that is `keep` with space round it is not read as `keep` (Kotlin compares the two untrimmed), so the
-/// entry is folded into itself and goes, as it does in the shipping app.
+/// They are compared by the entries they are, not as they were typed: `" line-1"` is `line-1`, which is never folded into
+/// itself.
 #[must_use]
 pub fn merge(book: &Playbook, keep: &str, fold: &[String], now: i64) -> Outcome {
     let Some(k) = book.entry(keep) else { return Outcome::refused(book, format!("No entry {keep}.")) };
     let mut others: Vec<&Play> = Vec::new();
-    for id in fold.iter().filter(|id| !kotlin::equals_ignore_case(id, keep)) {
+    for id in fold {
         match book.entry(id) {
+            Some(play) if play.id == k.id => {}
             Some(play) => others.push(play),
             None => return Outcome::refused(book, format!("No entry {id}.")),
         }

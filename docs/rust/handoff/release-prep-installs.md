@@ -26,6 +26,26 @@ Nothing here is released, and no workflow was started.
   once until its file changes, and more than four away from the window.
 - **B833.** The APK was 173 MB, its two libraries laid in whole. Packed (`90ff63793`), it is 84 (CI, `bb350779e`). Android unpacks them as it installs, so a start should cost
   the same. That is not measured.
+- **B183, both apps.** Kotlin deleted every deck on the other device when its own database was gone (`SyncAfterDamageTest`, four tests that failed
+  first, `e5e9b25fd`). It marks the library now as Rust does, by the same row and file. Rust went by an agreement whose library was lost before
+  its first start, and by one whose webs Kotlin had set aside: both mended. `stores.sh --sync` holds, Kotlin to Rust to Kotlin.
+- **B834, both apps: the same for the files.** With one of 14 kinds of folder gone (Ai's memory, notes of decks, playbooks, evidence, guides,
+  conversations, own pictures, presentations, replays, combos, worlds, Shootout, deck versions, effects), or made again empty, the next sync deleted
+  its files on the other device; with an older copy put back it undid what was written there since. Each folder has a mark now (`.agreed`, and
+  `sync/folders.json`), the same in both apps: `SyncStores.kt` and `sync/stores.rs`, held by `GoneStoresTest` and `tests/gone.rs`. Webs and Prep go
+  with the library, whose mark held them already: a test each. What a person deletes is still deleted everywhere, Forget everything too.
+  **Not told apart:** one single file gone or older, which reads as deleted or edited. A folder lost before its first marked sync is known only
+  if it is wholly missing, and one inside Ai's not then either (Forget everything used to take those away whole); the whole of Ai's is.
+  **What it costs:** where an older copy of a folder is put back, a file deleted since comes back everywhere. Rather that than an edit undone.
+  Session r713's reading found that a sync ended while it wrote the marks (or one on a full disk) took an untouched folder for lost, and an edit made since
+  gave way to the place's older version. Both marks are written down now until the new one is in, for the folders and for B183's library, which had
+  the same gap. Four tests in each app failed first, or fail with the mend taken out.
+- **On r710a's join** (`9e48e2717` merged in): a web, Prep or a setting that came is on the disk before it counts as taken, and all of them before what
+  was agreed is written (`NeueHolders.kept`): refused by the disk they were only in memory, and after a restart the older ones went out over them.
+  `SyncMemory.kt` and `memory.rs` are r710a's whole; what a cut-off sync received is written down there for the library's next mark too.
+- **B118**: a duel left in play that does not read goes whole to `backups/unread/duel-….txt`. Not `.json`: sync takes each of those for a lost document and
+  meets its place afresh. `TriedAgainTest`'s save by hand failed once in a long run ("never said") and passed in every run since; not understood.
+- **B643 is closed**: `c94041bb6` and `d99f557dd` are in neue-v1.3.4 and v1.5.11, and Rust has had its own since R7.10b.
 - **The first start's window** (the lead's order): `neue_store::watch`, `neue_host::waiting`, `neue-app`'s `waiting.rs`, and `Copying` in
   `neue-android`'s `shell.rs`. winit's loop runs twice, the copy's window first. `ends.rs` closes it at every file of the copy and of a way back
   and finds the folder as it was. A screen reader is told its three lines at a desk; on Android it is not, yet. **Android's page is compiled by CI alone and nobody has seen it.** Decided there: no way to stop it, since a
@@ -162,3 +182,20 @@ asks for one where sync goes by itself, and an open desk on the phone looks ever
 
 The whole Rust check without Android passes with `b0b8dc42`: format, clippy, dependencies, stores, every lane, 1,489 tests, and 13 of 13 wrong
 ports of `store-rows`. What came after is being checked whole.
+
+## Day 1 on Windows beside what a machine walks (25 December)
+
+- **Walked**: the 1.90 installer over Kotlin's by the Install button's own script, the decks and the copy made first, and the way back.
+- **Written, first run with the lead's next push** (`switch-windows.ps1`): the program taken out of the installer with both checks, and the
+  installer alone over a Neue closed by its window, opened from its icon with every deck, closed by its window.
+- **Walked by nobody**: "Windows protected your PC" (a file from a browser; no runner shows it); `msiexec /a` without an administrator's rights;
+  Settings › Backups' row "Before this Neue" seen on Windows (its words and its copy are tested); **a deck made, changed and deleted by hand
+  in the window and there after closing and opening**.
+- The last is `window-walk.ps1`'s, and all three of its runs on Windows failed from the first step: run 51769543970 has a window that shows the
+  setup for two and a half minutes, hears no key and does not close by its cross. That program is a debug build read by UI Automation. The
+  release build closed and opened again in the operator's walk (job 160043364798), with nothing reading its window. Not known which of the two
+  it is; a person with a screen reader is the second case.
+- **Who asks the app to close** is a table in [INSTALLERS.md](../../release/INSTALLERS.md#who-asks-the-app-to-close-on-windows): by reading, nobody waits
+  for winit's second window. Open: which of the two Restart Manager sends `WM_CLOSE` to. The switch trial closes the open app by `taskkill` and by an
+  installer; if the app stays there, that is B996.
+- PowerShell can be had here to read a script before Windows does: `apt-get install dotnet-sdk-8.0`, then `dotnet tool install powershell --version 7.4.6`.

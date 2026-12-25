@@ -48,7 +48,7 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
         },
         WHICH_MENU => app.menu = which_menu(app, drawn.under_choice(WHICH_MENU)),
         PLANS => {
-            let on = app.held::<Shootouts>().and_then(|s| Some((s.deck(app)?.to_string(), s.opponent_id.clone())));
+            let on = app.held::<Shootouts>().and_then(|s| Some((s.read_deck()?.to_string(), s.opponent_id.clone())));
             if let Some((deck, against)) = on {
                 app.with(|webs: &mut Webs, app| webs.side(app, &deck, against.as_deref()));
             }
@@ -116,7 +116,7 @@ impl Sheet<'_> {
             parts.extend(stand.waiting.iter().map(|(of, why)| {
                 self.row(12.0, vec![self.words(words::situation(*of)), self.quiet(why).weighted(1.0, false)])
             }));
-            if s.deck(self.app).is_some() {
+            if s.read_deck().is_some() {
                 parts.push(self.flush(self.act("Write the plans on Siding", GOES, PLANS)));
             }
             page.push(self.held(READ, 6.0, parts));

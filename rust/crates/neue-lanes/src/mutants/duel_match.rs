@@ -44,16 +44,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "match-law",
         file: LAW,
-        from: "let battle = s.phase == DuelPhase::Battle && s.active == seat;",
-        to: "let battle = s.phase == DuelPhase::Battle;",
+        from: "self.s.phase == DuelPhase::Battle && self.s.active == self.seat",
+        to: "self.s.phase == DuelPhase::Battle",
         what: "the other's Battle Phase as one's own",
-    },
-    Mutant {
-        lane: "match-law",
-        file: LAW,
-        from: "let fallen = battle && m.to.is_pile(PileKind::Gy);",
-        to: "let fallen = battle;",
-        what: "a monster taken by battle",
     },
     Mutant {
         lane: "match-law",
@@ -65,8 +58,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "match-law",
         file: LAW,
-        from: "battle && a.seat != seat && a.set.is_none() && a.delta < 0",
-        to: "battle && a.seat != seat && a.delta <= 0",
+        from: "self.battle() && a.seat != seat && a.set.is_none() && a.delta < 0",
+        to: "self.battle() && a.seat != seat && a.delta <= 0",
         what: "life points set in the Battle Phase",
     },
     Mutant {
@@ -369,6 +362,13 @@ pub const MUTANTS: &[Mutant] = &[
         from: ".filter(|t| *t != \"playbook_gaps\")",
         to: "",
         what: "the playbook's gaps asked at the table",
+    },
+    Mutant {
+        lane: "match-table",
+        file: TABLE,
+        from: "            return Ok((OVER.to_string(), false));",
+        to: "            let _ = OVER;",
+        what: "moves shown once the duel is over",
     },
     Mutant {
         lane: "match-table",
@@ -1000,5 +1000,36 @@ pub const MUTANTS: &[Mutant] = &[
         from: "!self.ops(&[&line]).1",
         to: "self.ops(&[&line]).1",
         what: "a battle settled said to be refused",
+    },
+    Mutant {
+        lane: "match-law",
+        file: LAW,
+        from: "            && monster
+",
+        to: "",
+        what: "a card in no Monster Zone destroyed by battle",
+    },
+    Mutant {
+        lane: "match-law",
+        file: LAW,
+        from: "a.attacker == uid || a.target == Some(uid)",
+        to: "a.target == Some(uid)",
+        what: "an attacker never destroyed by battle",
+    },
+    Mutant {
+        lane: "match-law",
+        file: LAW,
+        from: "            && self.s.attacks.iter().any(|a| a.attacker == uid || a.target == Some(uid))
+",
+        to: "",
+        what: "a monster no attack met destroyed by battle",
+    },
+    Mutant {
+        lane: "match-law",
+        file: LAW,
+        from: "self.battle()
+            && to.is_pile(PileKind::Gy)",
+        to: "self.battle()",
+        what: "a monster banished by battle",
     },
 ];

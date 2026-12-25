@@ -72,7 +72,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-line-check",
         file: CHECK,
-        from: "updated_at: e.updated_at.max(now),\n                ..e.clone()\n            };\n            Applied { book: book.with(&proven)",
+        from: "updated_at: (e.updated_at + 1).max(now),\n                ..e.clone()\n            };\n            Applied { book: book.with(&proven)",
         to: "..e.clone()\n            };\n            Applied { book: book.with(&proven)",
         what: "a proof the other devices never hear of",
     },
@@ -192,9 +192,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-line-check",
         file: RULING,
-        from: "Some(Reach::Ran(r)) if r.decided() > 0 && r.followed == r.decided()",
-        to: "Some(Reach::Ran(r)) if r.followed == r.decided()",
-        what: "a position no hand decided checked",
+        from: "Some(Reach::Ran(r)) if line_reach::verdict(r, false) == Verdict::All",
+        to: "Some(Reach::Ran(r)) if r.decided() > 0 && r.followed == r.decided()",
+        what: "a position few hands decided checked",
     },
     Mutant {
         lane: "ai-line-check",

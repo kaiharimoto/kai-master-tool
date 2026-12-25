@@ -41,6 +41,7 @@ import com.kaiharimoto.mastertool.core.update.Release
 import com.kaiharimoto.mastertool.core.update.UpdateChecker
 import com.kaiharimoto.mastertool.ui.AppDependencies
 import com.kaiharimoto.mastertool.ui.DeckFileAccess
+import com.kaiharimoto.mastertool.ui.Exported
 import com.kaiharimoto.mastertool.ui.ImportedFile
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckLayoutState
@@ -128,18 +129,24 @@ internal object TestHolders {
         /** The pool, when it is another than the seeded one (the tools' fixture: made-up cards alone). */
         cards: List<Card>? = null,
         clock: () -> Long = System::currentTimeMillis,
+        /** How far ahead of UTC the person is, in milliseconds. */
+        offset: Long = 0,
         picked: ImportedFile? = null,
         /** Hears each file handed out to be kept, by its name and what it holds; none is kept anywhere. */
         handed: (String, String) -> Unit = { _, _ -> },
+        /** How an export ends. */
+        exported: Exported = Exported.PutAway,
         opened: (JdbcSqliteDriver) -> Unit = {},
         library: CoroutineDispatcher = Dispatchers.IO,
         stored: Map<String, String> = emptyMap(),
         unread: Unread = Unread.NOWHERE,
         under: (MasterToolDatabase) -> Unit = {},
+        /** Where the database is: in memory, but for a test that ends the app and opens it again on the same file. */
+        file: File? = null,
         /** What is stored before the app opens on it: the last, so that a block after the call is it. */
         fill: suspend (DeckRepository, PreferencesRepository) -> Unit = { _, _ -> },
     ): NeueHolders {
-        val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY, Properties(), MasterToolDatabase.Schema)
+        val driver = JdbcSqliteDriver(file?.let { "jdbc:sqlite:${it.path}" } ?: JdbcSqliteDriver.IN_MEMORY, Properties(), MasterToolDatabase.Schema)
         opened(driver)
         val database = DatabaseFactory.create { driver }
         under(database)
@@ -175,7 +182,7 @@ internal object TestHolders {
             preferencesRepository = preferences,
             fileAccess = object : DeckFileAccess {
                 override suspend fun importDeck(): ImportedFile? = picked
-                override suspend fun exportDeck(suggestedName: String, content: String) = false.also { handed(suggestedName, content) }
+                override suspend fun exportDeck(suggestedName: String, content: String) = exported.also { handed(suggestedName, content) }
                 override suspend fun shareDeck(suggestedName: String, content: String) = Unit
             },
             updateChecker = UpdateChecker(GitHubReleaseApi(offline), "test"),
@@ -187,6 +194,7 @@ internal object TestHolders {
             },
             newDeckId = { UUID.randomUUID().toString() },
             now = clock,
+            offsetAt = { offset },
             // Ai's own web tools too: a scripted search answered offline, never the live web (StudyCrewProofTest, 48009823802).
             webClient = webClient ?: { offline },
         )
@@ -206,7 +214,8 @@ internal object TestHolders {
         )
         builder.start()
         h.webs.load()
-        runBlocking { withTimeout(10_000) { while (builder.index.size < (cards?.size ?: 7)) delay(20) } }
+        // The webs too: one made before they were read is put away by what was read.
+        runBlocking { withTimeout(10_000) { while (builder.index.size < (cards?.size ?: 7) || !h.webs.loaded) delay(20) } }
         return h
     }
 

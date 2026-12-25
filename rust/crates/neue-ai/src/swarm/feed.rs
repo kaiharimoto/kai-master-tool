@@ -5,14 +5,12 @@ use std::sync::atomic::Ordering;
 
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::ai::swarm::campaign_log::{CampaignEntry, CampaignView, kinds};
-use neue_core::ai::swarm::failover;
+use neue_core::ai::swarm::failover::{self, for_review};
 use neue_core::ai::swarm::keep::draft::{AWAITING_KEEPER, HELD, REFUSED, WAITING};
 use neue_core::ai::swarm::keep::keep_journal::{self, JournalEntry, JournalOutcome};
 use neue_core::ai::swarm::keep::keeper_calibration::{self, Reading};
 use neue_core::ai::swarm::keep::keeper_pick;
-use neue_core::ai::swarm::swarm_feed::{
-    self, CampaignCard, ClassCard, DraftStatus, MOST_DRAFTS, MOST_ROWS, Row, SwarmFeed,
-};
+use neue_core::ai::swarm::swarm_feed::{self, CampaignCard, ClassCard, DraftStatus, MOST_DRAFTS, Row, SwarmFeed};
 use neue_core::ai::usage::spend;
 use neue_core::kotlin;
 use neue_core::kotlinx::Map;
@@ -128,11 +126,13 @@ impl Swarms {
         for c in self.all_campaigns() {
             let (v, all): (CampaignView, _) = (self.view(&c.id), self.journal(&c.id));
             let rows = keep_journal::decisions(&all).collect::<Vec<_>>();
-            for e in rows.iter().skip(rows.len().saturating_sub(MOST_ROWS)) {
+            let reversed: Vec<i32> = all.iter().filter_map(|e| e.reverses).collect();
+            for e in swarm_feed::shown(&rows, &keep_journal::standing(&all), &reversed) {
                 out.journal.push(row(&all, e));
             }
             let mut drafts = self.drafts_of(&c.id);
             let waiting = drafts.iter().filter(|d| waits(d)).count();
+            let review = for_review::words(v.state, for_review::held(&drafts));
             drafts.retain(|d| [WAITING, AWAITING_KEEPER, HELD, REFUSED].contains(&d.state.as_str()));
             let past = drafts.len().saturating_sub(MOST_DRAFTS);
             out.drafts.extend(drafts.iter().skip(past).map(|d| DraftStatus {
@@ -174,6 +174,7 @@ impl Swarms {
                 counts: Map(counts.collect()),
                 print: String::new(),
                 targets: self.targets(&c),
+                review,
             };
             card.print = swarm_feed::print_campaign(&card);
             out.campaigns.push(card);

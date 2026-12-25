@@ -336,13 +336,16 @@ internal object PresentScripts {
         return PresentEdits.newProfile(id, name, snapshot, style, "neue", webcam, "Robin Example", BEGAN + n)
     }
 
-    /** Chance's names on its slides, named again by their order: the same at every run. */
+    /** Chance's names on its slides, named again by their order wherever they are said: the same at every run. */
     private fun again(p: Presentation): Presentation {
+        val text = PresentCodec.encode(p)
         val names = LinkedHashMap<String, String>()
-        val text = Regex("\"(id|group)\":\\s*\"([a-z])([a-z0-9]{8})\"").replace(PresentCodec.encode(p)) { m ->
-            "\"${m.groupValues[1]}\":\"${names.getOrPut(m.groupValues[2] + m.groupValues[3]) { if (m.groupValues[2] == "p") p.id else m.groupValues[2] + "%08d".format(names.size) }}\""
+        for (m in Regex("\"(?:id|group)\": \"([a-z])([a-z0-9]{8})\"").findAll(text)) {
+            val (kind, chance) = m.destructured
+            names.getOrPut(kind + chance) { if (kind == "p") p.id else kind + "%08d".format(names.size) }
         }
-        return PresentCodec.decode(text)!!
+        check(names.size > 1) { "nothing named by chance" }
+        return PresentCodec.decode(Regex("\"([a-z][a-z0-9]{8})\"").replace(text) { m -> "\"${names[m.groupValues[1]] ?: m.groupValues[1]}\"" })!!
     }
 
     val kept: List<Presentation> = listOf(

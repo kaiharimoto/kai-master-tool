@@ -294,9 +294,8 @@ impl Form {
 /// pool, by its passcode and its row in the results.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Selection {
-    /// A card of the deck (`Selection.InDeck`): the card picked out, and its section and position. The position is
-    /// what is raised; the card is what the side column reads, as Kotlin keeps both, so the two part when the deck is
-    /// reordered under them.
+    /// A card of the deck (`Selection.InDeck`): the card picked out, which the side column reads, and its section and
+    /// position, which is what is raised. The deck changed under it, it is followed ([`BuilderState::follow_selection`]).
     InDeck(CardId, DeckSection, usize),
     /// A card of the pool (`Selection.InPool`): the card, and the row it was picked out at.
     InPool(CardId, usize),
@@ -556,6 +555,13 @@ impl BuilderState {
         self.filling.follow(&self.filter);
     }
 
+    /// Whether the deck here holds anything that is not saved (`unkept`). One never saved has nothing to lose until it has a
+    /// card, or a name somebody gave it (B983).
+    pub fn unkept(&self) -> bool {
+        let named = !neue_core::kotlin::is_blank(&self.name) && self.name != crate::library::UNTITLED;
+        self.dirty && (self.deck_id.is_some() || self.deck.total_cards() > 0 || named)
+    }
+
     /// The builder as it opens on `deck` from `cards` on `today` (`yyyy-MM-dd`), every preference at its default.
     pub fn new(cards: Vec<Card>, deck: Deck, name: &str, groups: StoredGroups, today: &str) -> Self {
         BuilderState {
@@ -673,6 +679,24 @@ impl BuilderState {
         match self.selection? {
             Selection::InDeck(id, ..) | Selection::InPool(id, _) => self.cards.by_id(id),
         }
+    }
+
+    /// `Selection.InDeck.followed(deck)`: the card picked out where the deck has it now, after a drag, an Undo or a sort: its own
+    /// place while it stands there, else the nearest copy in its section, else the first in another; let go of where it is gone.
+    /// Its place kept alone, another card was raised for it, and Delete took that one out (B15).
+    pub(crate) fn follow_selection(&mut self) {
+        let Some(Selection::InDeck(card, section, at)) = self.selection else { return };
+        let pictures = self.cards.by_id(card).map_or_else(|| vec![card], Card::passcodes);
+        let mine = |id: &CardId| pictures.contains(id);
+        if self.deck.section(section).get(at).is_some_and(mine) {
+            return;
+        }
+        let others = [DeckSection::Main, DeckSection::Extra, DeckSection::Side].into_iter().filter(|s| *s != section);
+        self.selection = std::iter::once(section).chain(others).find_map(|s| {
+            let near = if s == section { at } else { 0 };
+            let cards = self.deck.section(s).iter().enumerate().filter(|(_, id)| mine(id));
+            cards.map(|(i, _)| i).min_by_key(|i| i.abs_diff(near)).map(|i| Selection::InDeck(card, s, i))
+        });
     }
 
     /// The part of a phone's pool on show: never the groups' while they are in.
@@ -2011,6 +2035,23 @@ impl PoolGrid {
         self.position(next, rest)
     }
 
+    /// The item whose cell is at `x` and `y` pixels from the grid's corner, scrolled as `scroll` says.
+    pub fn item_at(&self, scroll: &PoolScroll, (x, y): (f32, f32)) -> Option<usize> {
+        let down = y + self.pixels(scroll) as f32 - self.top as f32;
+        let line =
+            (0..self.lines()).find(|line| down < ((line + 1) as i32 * self.line) as f32).filter(|_| down >= 0.0)?;
+        let mut left = self.start as f32;
+        let column = self.widths.iter().position(|width| {
+            let from = left;
+            left += *width as f32;
+            x >= from && x < left
+        })?;
+        // A narrower column's cell is a little shorter than its line.
+        let own = down - (line as i32 * self.line) as f32;
+        let item = line * self.columns() + column;
+        (own < aspect_height(self.widths[column]) as f32 && item < self.count).then_some(item)
+    }
+
     /// The scroll with `item`'s line at the grid's top (`scrollToItem`), as far as the grid can scroll.
     pub fn to_item(&self, item: usize) -> PoolScroll {
         let line = (item / self.columns().max(1)) as i32;
@@ -2162,7 +2203,7 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
     let on = state.groups_on;
     // A narrow deck gives up the set's long name first, then the long words, and never a word (`narrow`, `tight`).
     let row = (width - 2 * inset) as f32 / kit.density;
-    let (narrow, tight) = (row < 860.0, row < 720.0);
+    let (narrow, tight) = (row < 860.0 * kit.text_scale, row < 720.0 * kit.text_scale);
     let gap = px(if tight { 8.0 } else { 12.0 });
     let set_width = if tight {
         72.0
@@ -2334,8 +2375,7 @@ fn under_the_cards(
 
 /// `face` with the selected card's line round it, for a moment, where a finger left it.
 fn ringed(kit: &Kit, face: Node) -> Node {
-    let line = Node::space().with(Modifier::FillMaxSize).with(faces::lined(kit));
-    Node::stack((Bias::START, Bias::START), vec![face, line])
+    face.outside(vec![faces::lined(kit)])
 }
 
 /// How many of `id` were `seen` before it, which it is counted among from now on.

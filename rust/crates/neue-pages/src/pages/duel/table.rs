@@ -94,6 +94,14 @@ impl View<'_> {
         self.scene.viewers.iter().any(|who| DuelSight::sees(self.state(), uid, Some(*who)))
     }
 
+    /// Whether a card is read by name to the person (`readBy`): the table's eyes see it, or it lies in the open pile and is
+    /// their own, whose face is drawn there though nobody "sees" a Deck (B920). A card this table was never told is not.
+    pub fn reads(&self, uid: i32) -> bool {
+        let (s, viewers) = (self.state(), &self.scene.viewers);
+        let own = || DuelSeats::shown(s, uid, viewers, self.duels.strip);
+        self.sees(uid) || (!viewers.is_empty() && s.card(uid).is_none_or(|c| c.code != 0) && own())
+    }
+
     /// A card's name for the table's eyes; where they do not see it, that it is Set.
     pub fn name(&self, card: &CardInst) -> String {
         if self.sees(card.uid) { verbs::name_of(&self.pool(), card) } else { "a set card".into() }
@@ -591,7 +599,11 @@ fn pings(v: &View<'_>, out: &mut Layers<'_>) {
             PING_WAIT => "Wait",
             _ => "Look",
         };
-        out.put(81.0, (slot.left, slot.bottom() + 6.0), tagged(kit, word, false, 6.0, 2.0));
+        // On the foot of a card there is no room under, as in the near hand (B124).
+        let word = tagged(kit, word, false, 6.0, 2.0);
+        let high = measure(&word, Constraints::up_to(INFINITY, INFINITY)).bounds.height as f32 / kit.density;
+        let top = (slot.bottom() + 6.0).min(v.layout().height - high);
+        out.put(81.0, (slot.left, top), word);
     }
 }
 
@@ -636,8 +648,8 @@ fn focus_ring(v: &View<'_>, out: &mut Layers<'_>) {
     let Some(at) = v.scene.box_of(d, focus) else { return };
     let uid = v.scene.uid_at(d, focus).ok().flatten();
     let what = uid.and_then(|u| s.card(u)).map(|inst| {
-        if v.sees(inst.uid) {
-            return v.name(inst);
+        if v.reads(inst.uid) {
+            return v.name_of(inst);
         }
         match s.place_of(inst.uid) {
             Some(Place::Pile(p)) if p.kind == PileKind::Hand => "in hand",

@@ -820,11 +820,27 @@
    "to": "MAIN"
   },
   {
+   "save": true
+  },
+  {
    "load": true
   },
   {
    "remove": 1,
    "from": "MAIN"
+  },
+  {
+   "new": true
+  },
+  {
+   "called": "Lanterns"
+  },
+  {
+   "add": 2,
+   "to": "MAIN"
+  },
+  {
+   "load": true
   }
  ]
 }

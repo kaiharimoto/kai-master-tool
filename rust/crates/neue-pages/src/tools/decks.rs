@@ -536,6 +536,7 @@ fn compare_versions(app: &mut App, i: &Object) -> Said {
         deck: &s.entry.deck,
         name: &s.entry.name,
         all: &versions,
+        zone: app.zone,
         by: matchup_ledger::by_version(&games),
         cards: &app.builder.cards,
     };
@@ -563,6 +564,7 @@ struct Versions<'a> {
     deck: &'a Deck,
     name: &'a str,
     all: &'a [DeckVersion],
+    zone: fn(i64) -> i64,
     by: Vec<ByVersion>,
     cards: &'a CardIndex,
 }
@@ -588,7 +590,7 @@ impl Versions<'_> {
         let at = deck_versions::name_of(Some(&v.print), self.all);
         let now = if v.print == self.now() { " (now)" } else { "" };
         let label = if kotlin::is_blank(&v.label) { String::new() } else { format!(" \u{2014} {}", v.label) };
-        format!("{at}{now}, saved {}{label}", library::day(v.at))
+        format!("{at}{now}, saved {}{label}", library::day_of(v.at, self.zone))
     }
 
     fn at(&self, print: Option<&str>) -> Option<&ByVersion> {
@@ -620,8 +622,8 @@ impl Versions<'_> {
             self.name
         );
         for (_, v) in &numbered {
-            let parent = numbered.iter().find(|(_, p)| Some(&p.print) == v.parent.as_ref());
-            let change = parent.map(|(n, p)| format!(". From v{n}: {}", self.changes(p, v, 6))).unwrap_or_default();
+            let from = deck_versions::changed_from(v, self.all);
+            let change = from.map(|(n, p)| format!(". From v{n}: {}", self.changes(p, v, 6))).unwrap_or_default();
             out += &format!("- {}: {}{change}\n", self.label(v), self.rates(Some(&v.print)));
         }
         let kept = |print: Option<&str>| print.is_some_and(|p| self.all.iter().any(|v| v.print == p));

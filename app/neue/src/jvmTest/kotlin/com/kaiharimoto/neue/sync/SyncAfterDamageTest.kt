@@ -29,6 +29,13 @@ class SyncAfterDamageTest {
         val database = File(folder, "library.db").apply { parentFile.mkdirs(); writeText("decks") }
         val sync = File(folder, "sync")
         val decks = mutableMapOf<String, String>()
+
+        /** The mark in its library, lost and put back with the decks. */
+        var mark: String? = null
+        private val library = object : SyncMemory.Library {
+            override suspend fun mark() = mark
+            override suspend fun mark(next: String) { mark = next }
+        }
         var clock = 1_000L
 
         /** What befalls the device once a sync has read its decks. */
@@ -37,16 +44,22 @@ class SyncAfterDamageTest {
 
         /** One sync, the app opened anew for it. */
         suspend fun sync(store: Store) {
-            val memory = SyncMemory(sync, ::aside)
+            val memory = SyncMemory(sync, library, aside = ::aside)
             val (next, _) = SyncEngine(store, this, id, id, { ++clock }).run(memory.read(PLACE) { id })
-            memory.write(next, PLACE)
+            if (memory.onDisk?.copy(lastSync = 0) != next.copy(lastSync = 0) || !memory.settled(PLACE)) memory.write(next, PLACE)
         }
 
         /** The database found damaged: set aside by the app's own hand, and an empty one in its place. */
         fun damaged(stamp: String) {
             assertNotNull(DamagedDatabase.setAside(database, stamp))
             database.writeText("empty")
+            lost()
+        }
+
+        /** Its library gone, by whatever hand, and nothing left beside it to say so. */
+        fun lost() {
             decks.clear()
+            mark = null
         }
 
         override suspend fun snapshot(): Map<String, LocalItem> =
@@ -124,6 +137,95 @@ class SyncAfterDamageTest {
         b.sync(store)
         assertEquals(everything, b.decks, "what that sync agreed was the damaged library's")
         assertEquals(everything, a.decks)
+    }
+
+    /** B183: the database deleted, or a folder copied without it, is told by nothing but the mark it had. */
+    @Test
+    fun aLibraryThatIsSimplyGoneDeletesNothingAnywhere() = runBlocking {
+        agreed()
+        a.lost()
+        a.sync(store)
+        b.sync(store)
+        assertEquals(everything, b.decks, "nothing is deleted there")
+        assertEquals(everything, a.decks, "and it is all back here")
+        a.decks.remove("decks/one.json")
+        a.sync(store)
+        b.sync(store)
+        assertEquals(everything - "decks/one.json", b.decks, "what is deleted by hand is, from then on")
+    }
+
+    @Test
+    fun anOlderCopyOfTheLibraryPutInItsPlaceDeletesNothingAnywhere() = runBlocking {
+        agreed()
+        val (older, mark) = a.decks.toMap() to a.mark
+        a.decks["decks/four.json"] = "Tin Orchard"
+        a.sync(store)
+        b.sync(store)
+        a.lost()
+        a.decks += older
+        a.mark = mark
+        a.sync(store)
+        b.sync(store)
+        assertEquals(everything + ("decks/four.json" to "Tin Orchard"), b.decks)
+        assertEquals(b.decks, a.decks)
+    }
+
+    @Test
+    fun aLibraryGoneInTheMiddleOfASyncIsNotGivenItsMark() = runBlocking {
+        agreed()
+        goneMidway()
+    }
+
+    /** The first sync after the update, which found no mark: one that is not there is no mark to go by. */
+    @Test
+    fun norIsOneGoneInTheMiddleOfTheFirstSyncThatMarks() = runBlocking {
+        agreed()
+        File(a.sync, "library.txt").delete()
+        a.mark = null
+        goneMidway()
+    }
+
+    private suspend fun goneMidway() {
+        a.decks["decks/four.json"] = "Tin Orchard"
+        a.midway = { a.midway = {}; a.lost() }
+        a.sync(store)
+        a.sync(store)
+        b.sync(store)
+        assertEquals(everything + ("decks/four.json" to "Tin Orchard"), b.decks)
+        assertEquals(b.decks, a.decks)
+    }
+
+    /** What an app before the mark agreed holds as it did, so an update brings no deleted deck back; it is marked at once. */
+    @Test
+    fun whatWasAgreedBeforeThereWasAMarkStillHolds() = runBlocking {
+        agreed()
+        File(a.sync, "library.txt").delete()
+        a.mark = null
+        a.decks.remove("decks/one.json")
+        a.sync(store)
+        b.sync(store)
+        assertEquals(everything - "decks/one.json", b.decks)
+        File(b.sync, "library.txt").delete()
+        b.mark = null
+        b.sync(store)
+        assertEquals(File(b.sync, "library.txt").readText(), assertNotNull(b.mark), "though nothing was new")
+    }
+
+    /** An empty mark is the Rust app's word for a library put back, whose place is to be met afresh (`meet_afresh`). */
+    @Test
+    fun aLibraryTheRustAppPutBackIsMetAfresh() = runBlocking {
+        for (file in listOf(true, false)) {
+            a.decks += everything
+            a.sync(store)
+            b.sync(store)
+            if (!file) File(a.sync, "library.txt").delete()
+            a.lost()
+            a.mark = ""
+            a.sync(store)
+            b.sync(store)
+            assertEquals(everything, b.decks, "with the file: $file")
+            assertEquals(everything, a.decks)
+        }
     }
 
     private companion object {

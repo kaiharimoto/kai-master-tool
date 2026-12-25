@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.backup
 
+import com.kaiharimoto.mastertool.core.prep.PrepDoc
+import com.kaiharimoto.mastertool.core.data.PreferencesRepository
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.sync.InboundPath
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
@@ -38,7 +40,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
+import com.kaiharimoto.mastertool.core.sync.SyncPrefs
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import com.kaiharimoto.mastertool.core.text.Dates
 import java.time.Instant
 import java.time.ZoneId
@@ -57,6 +63,9 @@ import java.util.zip.ZipOutputStream
 class BackupCenter(private val h: NeueHolders) {
     val dir = File(Platform.dataDir, "backups")
     private val marker = File(dir, "last-version.txt")
+
+    /** The version a backup is owed from, for as long as one is: a first that could not be made, or was cut off. */
+    private val owed = File(dir, "owed.txt")
     private val lock = Mutex()
     private val scope = Background.scope("backups", Dispatchers.Default)
 
@@ -87,18 +96,34 @@ class BackupCenter(private val h: NeueHolders) {
         return Entry(f, manifest ?: BackupManifest(at = modified, reason = f.nameWithoutExtension.substringAfter(' ')))
     }
 
-    /** As the app opens: a backup first, when this is a new version over existing work, or a week has passed. */
+    /**
+     * As the app opens: which version is here, and then a backup, when this is a new version over existing work, or a week has
+     * passed. The version is written first and whatever comes of the backup: the Rust app's start tells by it whose data the
+     * folder holds. What is owed is kept beside it, and tried again at the next opening (B116).
+     */
     fun onOpen() {
         scope.launch {
             lock.withLock {
-                val last = runCatching { marker.readText().trim() }.getOrNull()?.takeIf { it.isNotBlank() }
-                val hasData = h.deps.deckRepository.hasAny() || File(h.ai.files.root, "MEMORY.md").isFile
-                // Only the newest is read: the others' manifests are not needed to decide.
-                val lastAt = files().firstOrNull()?.let(::entry)?.manifest?.at
-                val reason = Backups.due(last, Platform.version, lastAt, h.deps.now(), hasData)
-                if (reason != null) runCatching { write(reason) }
+                fun said(file: File) = runCatching { file.readText().trim() }.getOrNull()
+                val from = (said(owed) ?: said(marker))?.takeIf { it.isNotBlank() }
                 dir.mkdirs()
-                runCatching { marker.writeText(Platform.version) }
+                fun owes() { if (from != Platform.version) runCatching { owed.writeText(from.orEmpty()) } }
+                owes()
+                runCatching { marker.writeText(Platform.version) }.onFailure {
+                    // The last room there was went to what is owed, and who is here matters more.
+                    owed.delete()
+                    runCatching { marker.writeText(Platform.version) }
+                    owes()
+                }
+                runCatching {
+                    val hasData = h.deps.deckRepository.hasAny() || File(h.ai.files.root, "MEMORY.md").isFile
+                    // Only the newest is read: the others' manifests are not needed to decide.
+                    val lastAt = files().firstOrNull()?.let(::entry)?.manifest?.at
+                    Backups.due(from, Platform.version, lastAt, h.deps.now(), hasData)?.let { write(it) }
+                }.onSuccess { owed.delete() }.onFailure { e ->
+                    val why = e.message ?: e::class.simpleName
+                    h.neue.note = Note("A backup could not be made: $why. Neue tries again when it next opens", lastsMs = 30_000)
+                }
             }
         }
     }
@@ -123,6 +148,13 @@ class BackupCenter(private val h: NeueHolders) {
             withContext(Dispatchers.Main) { deliverFile(file.name, "application/zip", file.readBytes())?.let { h.neue.note = Note(it) } }
         }
     }
+
+    /**
+     * What a restore does, said before one. What it puts back counts as changed now, so with sync on it goes to the other
+     * devices over what they have, which a backup made here does not hold (B184).
+     */
+    val restores: String
+        get() = RESTORES + if (h.neue.prefs.sync.service == SyncPrefs.OFF) "" else RESTORES_AND_SYNCS
 
     /** A backup file the person picks, restored. */
     fun restoreFromFile() {
@@ -201,7 +233,10 @@ class BackupCenter(private val h: NeueHolders) {
             val neue = entries[NEUE]?.let { runCatching { Backups.json.decodeFromString(NeuePreferences.serializer(), it.decodeToString()) }.getOrNull() }
             val ui = entries[LAYOUT]?.let { runCatching { Backups.json.decodeFromString(UiPreferences.serializer(), it.decodeToString()) }.getOrNull() }
             val webs = entries[WEBS]?.let { runCatching { Backups.json.decodeFromString(WebLibrary.serializer(), it.decodeToString()) }.getOrNull() }
-            val prep = entries[PREP]?.let { PrepCodec.decode(it.decodeToString()) }
+            val prep = entries[PREP]?.let { PrepCodec.read(it.decodeToString()) }
+            // What is in the backup and does not read is said: what is here stays, and nobody is told it came back.
+            val left = listOf(NEUE to neue to "settings", LAYOUT to ui to "settings", WEBS to webs to "webs", PREP to prep to "events and games")
+                .mapNotNull { (of, what) -> what.takeIf { of.first in entries && of.second == null } }.distinct()
             withContext(Dispatchers.Main) {
                 // This device's own sync and setup stay: a backup from another device must not move them.
                 // So does all that opens this computer, runs a program on it or says what Ai may do by itself (`Restores`).
@@ -226,8 +261,9 @@ class BackupCenter(private val h: NeueHolders) {
                 h.duel.reload()
                 h.duel.reloadRulings()
                 h.duel.reloadResults()
+                val stays = if (left.isEmpty()) "" else ". Its ${left.joinToString(" and ")} could not be read, so yours stay as they were"
                 val connect = if (Restores.toConnect(neue, h.neue.prefs)) ". Connect Ai again in Settings: a backup does not bring that" else ""
-                h.neue.note = Note("Restored $decks decks from ${date(manifest.at)}$connect")
+                h.neue.note = Note("Restored $decks decks from ${date(manifest.at)}$stays$connect")
             }
         } catch (e: Exception) {
             h.neue.note = Note("The backup could not be restored: ${e.message ?: e::class.simpleName}")
@@ -243,7 +279,8 @@ class BackupCenter(private val h: NeueHolders) {
         try {
             val now = h.deps.now()
             dir.mkdirs()
-            val target = File(dir, Backups.fileName(STAMP.format(Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())), reason))
+            val named = Backups.fileName(STAMP.format(Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())), reason)
+            val target = File(dir, Backups.freeName(named, dir.listFiles { f -> f.isFile }.orEmpty().map { it.name }))
             val temp = File(dir, ".${target.name}.tmp")
             var decks = 0
             var files = 0
@@ -270,10 +307,13 @@ class BackupCenter(private val h: NeueHolders) {
                             )
                             decks++
                         }
-                        add(NEUE, Backups.json.encodeToString(NeuePreferences.serializer(), h.neue.prefs).encodeToByteArray())
-                        add(LAYOUT, Backups.json.encodeToString(UiPreferences.serializer(), h.layout.preferences).encodeToByteArray())
-                        add(WEBS, Backups.json.encodeToString(WebLibrary.serializer(), h.deps.preferencesRepository.loadWebs()).encodeToByteArray())
-                        add(PREP, PrepCodec.encode(h.deps.preferencesRepository.loadPrep()).encodeToByteArray())
+                        // One this version cannot read goes in as it is stored: as this version has it, it would be the defaults, and
+                        // a restore would put those over good ones elsewhere (B514).
+                        val unread = h.deps.preferencesRepository::unread
+                        add(NEUE, (unread(NeuePreferences.KEY) ?: Backups.json.encodeToString(NeuePreferences.serializer(), h.neue.prefs)).encodeToByteArray())
+                        add(LAYOUT, (unread(PreferencesRepository.KEY) ?: Backups.json.encodeToString(UiPreferences.serializer(), h.layout.preferences)).encodeToByteArray())
+                        add(WEBS, (unread(WebLibrary.KEY) ?: Backups.json.encodeToString(WebLibrary.serializer(), h.deps.preferencesRepository.loadWebs())).encodeToByteArray())
+                        add(PREP, (unread(PrepDoc.KEY) ?: PrepCodec.encode(h.deps.preferencesRepository.loadPrep())).encodeToByteArray())
                         // Never the keys or the CLIs' folder: `secrets/` and `cli-run/` (1.0.99) are not walked, and
                         // their pre-1.0.99 places in Ai's folder are left out here for a device not yet migrated.
                         tree(h.ai.files.root).filter { !NeueSyncLocal.privateToDevice(it.first) || SwarmPaths.backedUp(it.first) }.forEach { (rel, f) -> add("ai/$rel", f.readBytes()); files++ }
@@ -304,7 +344,13 @@ class BackupCenter(private val h: NeueHolders) {
                 }
             }
             return withContext(Dispatchers.IO) {
-                temp.renameTo(target)
+                // A backup that never came to its place was not made, and a rename only says so by its answer.
+                try {
+                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                } catch (e: IOException) {
+                    temp.delete()
+                    throw e
+                }
                 Backups.toDelete(dir.listFiles { f -> f.isFile && f.extension == Backups.EXTENSION }.orEmpty().map { it.name }).forEach { File(dir, it).delete() }
                 revision++
                 target
@@ -374,6 +420,8 @@ class BackupCenter(private val h: NeueHolders) {
         /** A manifest is a few lines. */
         private const val MANIFEST_MOST = 1024 * 1024
         private const val LEAVE_FIRST = "Leave the table first: a backup is not put back while a duel is open to another device"
+        private const val RESTORES = "Your decks, settings, webs, Prep, notes and pictures as they were. Nothing made since is deleted, and how things are now is backed up first."
+        private const val RESTORES_AND_SYNCS = " Sync is on: your other devices get what is put back too, as your newest changes."
         private const val NEUE = "prefs/neue.ui.json"
         private const val LAYOUT = "prefs/deckbuilder.ui.json"
         private const val WEBS = "prefs/neue.webs.json"

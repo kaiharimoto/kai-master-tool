@@ -52,8 +52,18 @@ The separate **Your desk** remote still requires a paired phone and a running de
   differently → a conflict, by the item's rule: **decks** keep both (the newer wins, the other becomes
   "Name (from Phone)"), **settings and Prep** merge key by key (`JsonMerge`), **Ai's memory** (its `.md` files but
   `SOUL.md` and skills) merges entry by entry against the version both started from, and **a deck's session reports** are
-  both devices' filings (1.0.98, `SyncMerges`: learning on one device never erases another's), **files** go to the newer.
-  An edit always beats a deletion. A device meeting a store for the first time takes what is there.
+  both devices' filings (1.0.98, `SyncMerges`: learning on one device never erases another's), **a deck's judged hands**
+  (`shootout/`) join hand by hand, one erased staying erased (B681), **files** go to the newer, and the other version, where it is words, is put in `<data>/sync/kept` on the device that settles it, with a note. A list of things
+  with ids in a JSON document (Prep's games and events, the lists of cards) merges one by one. An edit always beats a deletion. A
+  device meeting a store for the first time takes what is there.
+- **Every version says what it was made from** (B900, `GuideHistory`): the last edit it holds of each device, and up to 16
+  ancestors by the first 12 letters of their hash. So two devices that each sent a change before seeing the other's are settled as any
+  two edits are, by the device that made the one that was passed. A build from before sends no such history for anything but a
+  guide, and beside it the newer of two such changes still stands alone. After long tangles (three devices, dozens of edits and no
+  time to settle) something taken out may come back; nothing written is lost.
+- **What does not read waits.** A file that merges and cannot be read on one side is not merged, written over or sent. Nor is a
+  document of the app's own cut off in the middle (a presentation, a replay); what a world or a skill holds is not judged. The rest
+  syncs, the log and Settings name the file, and it goes on once it reads again.
 - Blobs go up before the manifest that names them; the state is saved only at the end; a failure part
   way is redone next time. A pulled blob is checked against its hash.
 - Automatic sync runs at startup, on Android foreground return, on opening a guide, and about 1.5 seconds after a watched change settles. A save during a transfer queues another pass. A phone in the foreground or a running desktop checks Drive device manifests every 20 seconds, every 10 seconds with a guide or remote open. Full passes also run at least every three minutes while active and online. Other stores check every 10 seconds in the reader or remote and every three minutes otherwise. Network failures back off. **Sync now** bypasses that delay.

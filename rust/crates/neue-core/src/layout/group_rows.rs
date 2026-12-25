@@ -90,7 +90,9 @@ pub fn layout(input: &RowInput<'_>) -> Result<Option<BandLayout>, Thrown> {
         Ok(min(pane.0 / float(w), down))
     };
     let least = MIN_WIDTH.min(n);
-    let range = input.widths.clone().unwrap_or(least..=MAX_WIDTH.min(n).max(least));
+    // No deck is laid out no cards wide (B44).
+    let given = input.widths.clone().map(|widths| (*widths.start()).max(1)..=*widths.end());
+    let range = given.unwrap_or(least..=MAX_WIDTH.min(n).max(least));
     // `maxWithOrNull`: the first of the largest cards, then the nearest ten; both keys asked anew at each comparison.
     let mut width = None;
     for w in range {

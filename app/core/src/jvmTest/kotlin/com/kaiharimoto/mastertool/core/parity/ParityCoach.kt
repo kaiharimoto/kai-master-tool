@@ -268,6 +268,16 @@ internal object ParityCoach {
             } })))
 
             add(judged("a turn ended with the win on the table", lethal().then(0, DuelAction.EndTurn), { it }))
+            // B174: a turn ended with cards still to Set, none of them, one of them, and more than the zones hold.
+            fun holding(vararg cards: Int): DuelGame = FxRef.game(FxRef.Side(field = listOf(FxRef.Slot(FxRef.KNIGHT, 0)), hand = cards.toList()), FxRef.Side(field = listOf(FxRef.Slot(FxRef.COLOSSUS, 0)), deck = listOf(FxRef.PAWN, FxRef.LAMP)), turn = 2).first.let { it.copy(floor = it.cursor) }
+            fun DuelGame.setting(code: Int): DuelGame = then(0, DuelAction.Move(uid(this, code), Place.Zone(0, ZoneKind.SPELL, 1), CardPosition.FACE_DOWN_DEF, "set"))
+            add(judged("a turn ended with cards still to Set", holding(FxRef.SNARE, FxRef.FLASH, FxRef.PAWN).then(0, DuelAction.EndTurn), { it }))
+            add(judged("a turn ended with one Set and one not", holding(FxRef.SNARE, FxRef.FLASH).setting(FxRef.SNARE).then(0, DuelAction.Phase(DuelPhase.END)), { it }))
+            add(judged("a turn ended with all of them Set", holding(FxRef.SNARE).setting(FxRef.SNARE).then(0, DuelAction.EndTurn), { it }))
+            add(judged("a turn ended with more to Set than there is room", holding(FxRef.SNARE, FxRef.SNARE, FxRef.FLASH, FxRef.FLASH, FxRef.DENIAL, FxRef.CALL).then(0, DuelAction.EndTurn), { it }))
+            add(judged("a turn ended in Main 2 with a card to Set", holding(FxRef.SNARE).then(0, DuelAction.Phase(DuelPhase.BATTLE)).then(0, DuelAction.Phase(DuelPhase.MAIN2)).then(0, DuelAction.EndTurn), { l -> l.takeLast(1) }))
+            // Whoever did something else is not weighed against ending it with nothing Set.
+            add(judged("a turn gone on with a card to Set", holding(FxRef.SNARE).then(0, DuelAction.Phase(DuelPhase.BATTLE)), { it }))
             add(judged("two ways in one gesture", lethal().then(0, DuelAction.Phase(DuelPhase.BATTLE), DuelAction.Phase(DuelPhase.END)), { it }))
             add(judged("the win taken", lethal().then(0, DuelAction.Phase(DuelPhase.BATTLE), by = Provenance(Provenance.AI, aiSeat = 0, aiKnows = "self")), { it }))
             add(judged("the other seat out of its moments", lethal().then(1, DuelAction.Lp(1, delta = -1)), { it }))
@@ -340,7 +350,7 @@ internal object ParityCoach {
         val others = MisplayRate.byMonth(books, { b, j -> b.complete && j.seat == 1 }, ::monthOf)
         buildJsonObject {
             put("list", ReviewWords.list(books, months) { "The $it" }); put("months", T.words((months + others).map { "${it.month} ${it.decisions} ${it.misplays} ${it.inaccuracies} ${it.label}" })); put("rates", JsonArray(months.flatMap { listOf(it.rate, it.range.first, it.range.second) }.map(ParityJson::double)))
-            put("replays", JsonArray(books.map { b -> T.words(listOf(ReviewWords.replay(b, "A name", all = false), ReviewWords.replay(b, "", all = true), "${PriorPrint.words(b)}", MarkCount.of(b, "ai").words, "${MarkCount.of(b, "person")}", "${b.fits(10)} ${b.fits(0)}")) }))
+            put("replays", JsonArray(books.map { b -> T.words(listOf(ReviewWords.replay(b, "A name", all = false), ReviewWords.replay(b, "", all = true), "${PriorPrint.words(b)}", MarkCount.of(b, "ai").words, "${MarkCount.of(b, "person")}", "${b.fits(10, b.print)} ${b.fits(0, "")}")) }))
             put("beside", AiBesideYou.read(books)?.let { r -> buildJsonObject { put("ai", side(r.ai)); put("you", side(r.you)); put("reading", "${r.replays} ${r.aiLower} ${r.youLower} ${r.aiFewer} ${r.youFewer}"); put("words", T.words(listOf(AiBesideYou.words(r), AiBesideYou.words(r, "Chessy")))) } } ?: JsonNull)
             put("lessons", JsonArray(books.map { b -> JsonArray(listOf(lessons(b, "", "", emptySet()), lessons(b, "Fens", "d2", b.decisions.take(4).map { MisplayLessons.ref(b.replay, it.at) }.toSet()))) }))
         }

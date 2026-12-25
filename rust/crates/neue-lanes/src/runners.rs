@@ -6,6 +6,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
 
+use crate::sums as hashing;
 use neue_core::ai::rules::yugipedia;
 use neue_core::ai::web::html_text;
 use neue_core::cards::banlist_store::{self, BanlistDoc, Members};
@@ -27,7 +28,6 @@ use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::remote::card_dto::{self, DecodeError};
 use neue_core::search::text_matching;
 use neue_core::siding::deck_siding::{self, DeckSiding, SidePlan, Turn};
-use neue_core::sync::sha256 as hashing;
 use neue_core::update::AppVersion;
 use neue_core::web::web_codec::{self, WebFile, WebFileDeck};
 use neue_core::ydk::base45 as b45;
@@ -545,7 +545,7 @@ fn siding_json(siding: &DeckSiding) -> Value {
             json!({
                 "id": m.id, "name": m.name, "deck": m.deck_id, "note": m.note, "first": plan_json(&m.first),
                 "second": plan_json(&m.second), "covers": m.covers.iter().map(|c| c.0).collect::<Vec<_>>(),
-                "marks": format!("{}{}", m.mark(Turn::First), m.mark(Turn::Second)),
+                "marks": format!("{}{}", m.mark(Turn::First), m.mark(Turn::Second)), "started": m.started(),
             })
         })
         .collect()
@@ -682,7 +682,8 @@ pub fn deck_qr(input: &Value) -> Value {
             let float = |key: &str| f32::from(i16::try_from(int(input, key)).expect("small"));
             let size = (float("width"), float("height"));
             let count = int(input, "count");
-            let cols = deck_qr::grid_columns(count, size, float("gap"), float("label"));
+            let least = if input["least"].is_null() { 0.0 } else { float("least") };
+            let cols = deck_qr::grid_columns(count, size, float("gap"), float("label"), least);
             json!({ "columns": cols, "side": format!("{:x}", deck_qr::grid_side(count, cols, size, float("gap"), float("label")).to_bits()) })
         }
         other => panic!("no op {other:?}"),
@@ -833,26 +834,23 @@ pub fn base45(input: &Value) -> Value {
 /// `app-version`: `AppVersion.parse`, `compareTo` and `isNewer`.
 pub fn app_version(input: &Value) -> Value {
     match text(input, "op") {
-        "parse" => outcome(AppVersion::parse(text(input, "raw")).map(|version| {
-            json!({
+        "parse" => {
+            let version = AppVersion::parse(text(input, "raw"));
+            json!({"ok": {
                 "numbers": version.numbers,
                 "preRelease": version.pre_release,
                 "raw": version.raw,
                 "isPreRelease": version.is_pre_release(),
                 "isUnknown": version.is_unknown(),
-            })
-        })),
+            }})
+        }
         "compare" => {
-            let left = AppVersion::parse(text(input, "left")).expect("the lane compares versions that parse");
-            let signs: Vec<i32> = texts(input, "rights")
-                .into_iter()
-                .map(|right| {
-                    sign(left.compare(&AppVersion::parse(right).expect("the lane compares versions that parse")))
-                })
-                .collect();
+            let left = AppVersion::parse(text(input, "left"));
+            let signs: Vec<i32> =
+                texts(input, "rights").into_iter().map(|right| sign(left.compare(&AppVersion::parse(right)))).collect();
             json!({ "signs": signs })
         }
-        "isNewer" => outcome(AppVersion::is_newer(text(input, "current"), text(input, "candidate")).map(Value::from)),
+        "isNewer" => json!({ "ok": AppVersion::is_newer(text(input, "current"), text(input, "candidate")) }),
         other => panic!("no op {other:?}"),
     }
 }

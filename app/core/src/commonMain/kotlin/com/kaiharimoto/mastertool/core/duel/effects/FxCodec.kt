@@ -52,7 +52,8 @@ abstract class Lenient<T : Any>(
     override fun serialize(encoder: Encoder, value: T) {
         val json = encoder as? JsonEncoder
         val kept = raw(value)
-        if (kept != null && json != null) json.encodeJsonElement(kept)
+        // What was no object goes back as it was, out of the one it is kept in ([FxCodec.RAW]).
+        if (kept != null && json != null) json.encodeJsonElement(kept.takeIf { it.size == 1 }?.get(FxCodec.RAW)?.takeIf { it !is JsonObject } ?: kept)
         else encodeKnown(encoder, value)
     }
 

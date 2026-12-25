@@ -9,7 +9,7 @@ mod ledger;
 mod plan;
 mod practice;
 
-pub(super) use plan::{call_words, cut_words, next_words};
+pub(super) use plan::{call_words, cut_words, games_words, next_words};
 
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::kotlin;
@@ -39,6 +39,8 @@ const FIELD: &str = "prep:in:";
 const BODY: &str = "scroll:prep";
 const EVENTS: &str = "scroll:prep:events";
 const TABS: &str = "scroll:across:prep:tabs";
+/// The least a page is wide, in dp at letters of their own size, for the bar to hold the five tabs beside its name and actions.
+const TABS_IN_BAR: f32 = 1060.0;
 
 /// Sizes in dp: the page's edges on the desk and on a phone, between its parts, and where two columns stand side by side.
 const ACROSS: f32 = 24.0;
@@ -73,11 +75,11 @@ impl Page for Prep {
         sheet.draw(room)
     }
 
-    fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, _room: Room) -> Bar<'a> {
+    fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
         let Some(sheet) = Sheet::of(kit, app, self) else { return Bar::Claim(Claim::default()) };
         Bar::Claim(Claim {
             subject: Some(untitled(&sheet.event.name).to_string()),
-            after: vec![sheet.tabs()],
+            after: if sheet.tabs_in_bar(room) { vec![sheet.tabs()] } else { Vec::new() },
             actions: vec![sheet.new_event()],
             ..Claim::default()
         })
@@ -118,6 +120,10 @@ impl Page for Prep {
         if what == Unwind::Focus {
             self.writing = None;
         }
+    }
+
+    fn prepare(&mut self, app: &mut App) {
+        self.follow(app);
     }
 
     fn settle(&mut self, app: &mut App, _drawn: &Drawn<'_>) -> bool {
@@ -232,7 +238,7 @@ impl Prep {
         }
         self.log.moved(event, deck);
         let drills = on.0 == Tab::Drills && self.drill.follow(app, deck);
-        if on.0 == Tab::Plan {
+        if matches!(on.0, Tab::Plan | Tab::Decklist) {
             plan::ask(app);
         }
         changed || drills
@@ -399,6 +405,11 @@ impl<'a> Sheet<'a> {
         self.choice(at, &Tab::ALL.map(Tab::title), TAB)
     }
 
+    /// Whether the bar has room for the tabs beside the event's name; on the page they scroll sideways.
+    fn tabs_in_bar(&self, room: Room) -> bool {
+        !self.phone && room.width >= self.px(TABS_IN_BAR * self.kit.text_scale)
+    }
+
     fn draw(&self, room: Room) -> Node {
         let list = if self.phone { 0 } else { self.px(2.0 * 104.0 + 16.0) + self.px(24.0) };
         let across = self.px(if self.phone { PHONE_ACROSS } else { ACROSS });
@@ -420,7 +431,7 @@ impl<'a> Sheet<'a> {
             lines.push(self.flow((0.0, 0.0), events));
         }
         lines.push(self.about());
-        if self.phone {
+        if !self.tabs_in_bar(room) {
             // Five tabs run off a narrow phone.
             lines.push(self.sideways(TABS, self.tabs()));
         }

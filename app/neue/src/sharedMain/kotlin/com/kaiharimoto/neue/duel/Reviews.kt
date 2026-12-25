@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -125,7 +126,7 @@ class Reviews internal constructor(private val h: NeueHolders) {
             } finally {
                 val book = ReviewBook(
                     id, record.header.id, version.name, strength.label, System.currentTimeMillis(), record.header.created,
-                    judged.toList(), complete = !stopped && judged.size == decisions.size, steps = n,
+                    judged.toList(), complete = !stopped && judged.size == decisions.size, steps = n, print = DuelCodec.print(record),
                 ).under(prior, priorDay)
                 withContext(Dispatchers.IO + NonCancellable) { write(book) }
                 books = books + (id to book)

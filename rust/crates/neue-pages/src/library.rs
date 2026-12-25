@@ -379,7 +379,7 @@ pub fn step_to(app: &mut App, id: &str) -> bool {
 #[must_use]
 pub fn keep_standing(app: &mut App) -> bool {
     let state = &app.builder;
-    if app.library.is_none() || !state.dirty || (state.deck_id.is_none() && state.deck.total_cards() == 0) {
+    if app.library.is_none() || !state.unkept() {
         return true;
     }
     match save_builder(app) {
@@ -513,7 +513,14 @@ fn forget(app: &mut App, id: &str) {
     crate::site::forget_deck(app, id);
     let Some(root) = &app.folder else { return };
     crate::tools::forget_deck(root, id);
-    for file in root.files(&deck_versions::dir(id)).unwrap_or_default() {
+    // What sync put aside of any of it goes too: a deck's files are named by its id, or lie in a folder that is.
+    let safe = neue_core::ai::memory::ai_memory::safe_id(id);
+    let its = |part: &str| {
+        part == id || part.strip_prefix(&safe).is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', ' ']))
+    };
+    let mut files = root.files(crate::sync::ASIDE).unwrap_or_default();
+    files.retain(|file| file.split('/').skip(2).any(its));
+    for file in files.into_iter().chain(root.files(&deck_versions::dir(id)).unwrap_or_default()) {
         // One that cannot be removed is a version of a deck nobody can open; the rest still go.
         let _ = root.remove_file(&file);
     }
@@ -693,6 +700,11 @@ pub fn day(ms: i64) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
+/// The day a moment is where the person is (`AppDependencies.day`, B142); `zone` as [`ago`] has it.
+pub fn day_of(at: i64, zone: fn(i64) -> i64) -> String {
+    day(at.saturating_add(zone(at)))
+}
+
 /// How long ago (`ago`): `just now`, `5m ago`, `3h ago`, `2d ago`, then the day where the
 /// device is; `zone` says how far that is ahead of UTC at a moment.
 pub fn ago(at: i64, now: i64, zone: fn(i64) -> i64) -> String {
@@ -738,6 +750,7 @@ mod tests {
         assert_eq!(civil(20_802), (2026, 12, 15));
         assert_eq!(civil(-1), (1969, 12, 31));
         assert_eq!((day(0), day(-1)), ("1970-01-01".to_string(), "1969-12-31".to_string()));
+        assert_eq!((day_of(0, |_| -1), day_of(-1, |_| 1)), (day(-1), day(0)));
     }
 
     #[test]

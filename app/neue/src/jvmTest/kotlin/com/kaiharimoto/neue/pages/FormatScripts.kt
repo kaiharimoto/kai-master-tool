@@ -37,8 +37,10 @@ import com.kaiharimoto.neue.builder.Draw
 import com.kaiharimoto.neue.builder.Step
 import com.kaiharimoto.neue.kit.OverlayLayer
 import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.shell.BarSlot
 import com.kaiharimoto.neue.tools.card
+import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
@@ -269,6 +271,8 @@ internal object FormatScripts {
     @OptIn(ExperimentalTestApi::class)
     private fun script(n: Int): String {
         PrepScripts.forgetVersions()
+        // Another test's app may have read the field in this folder.
+        File(Platform.dataDir, "field").deleteRecursively()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             // Each write is a moment after the last, as a person's are.

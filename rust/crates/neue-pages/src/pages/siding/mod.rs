@@ -235,10 +235,14 @@ impl Page for Siding {
                 }
             }
             THEIRS => app.update_settings(|s| s.siding_theirs = !s.siding_theirs),
-            NEW => app.open_dialog(opponent::Opponent::new(None, "")),
+            NEW => {
+                let made = opponent::Opponent::new(app, None, "");
+                app.open_dialog(made);
+            }
             EDIT => {
                 if let Some(matchup) = read(app, |m| m.matchup().cloned()) {
-                    app.open_dialog(opponent::Opponent::new(Some(matchup), ""));
+                    let made = opponent::Opponent::new(app, Some(matchup), "");
+                    app.open_dialog(made);
                 }
             }
             LINK => app.menu = link_menu(app, drawn.below(LINK)),
@@ -423,7 +427,8 @@ pub(crate) fn side_choice(
 
 /// A new opponent begun for the deck being sided, `typed` in its name already (`Webs.newOpponent`).
 pub fn new_opponent(app: &mut App, typed: &str) {
-    app.open_dialog(opponent::Opponent::new(None, typed));
+    let made = opponent::Opponent::new(app, None, typed);
+    app.open_dialog(made);
 }
 
 // ---- what is done to a plan ------------------------------------------------------------------------------------------
@@ -926,7 +931,7 @@ impl<'a> Sheet<'a> {
         let after = deck_siding::post_side(model.deck, plan, extra);
         let name = |id: CardId| state.cards.by_id(id).map(|c| c.name.clone());
         let chance = |goal: &HandGoal, main: &[CardId]| {
-            let over = Over { main, groups: &kept.groups, name: &name, searchers: None };
+            let over = Over { main, groups: &kept.groups, name: &name, searchers: None, known: None };
             let odds = goal_count::odds(goal, over).ok()?;
             Some(pct_bare(if turn == Turn::First { odds.first } else { odds.second }))
         };

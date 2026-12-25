@@ -20,6 +20,8 @@
 //!   wrote read back, each held to `fixtures/exchange/store.json`.
 //! - `stored [--check]`: the stored documents' types written into the port from Kotlin's serializers, or checked.
 //! - `stored --against <tag>…`: every key a Kotlin release stores in its settings, webs and Prep rows is one the port knows.
+//! - `kept <tag>…`: every field a release stores is read here as it reads it (`docs/rust/start/areas/storage.md`).
+//! - `update-scripts <a new folder>`: the scripts an update runs, for a real Windows and a real Mac to try.
 //! - `stores [--check]`: every store the Kotlin app keeps, found in its source, and what the Rust app does with each,
 //!   written to `docs/release/STORES.md`, or checked.
 //! - `traced [--check]`: Ai's head and Chessy's ears written into the port from Kotlin's traced numbers, or checked.
@@ -45,6 +47,7 @@ mod copy_check;
 mod deps;
 mod exchange;
 mod guest;
+mod kept;
 mod kit_page;
 mod ladder;
 mod mapper;
@@ -59,6 +62,7 @@ mod switched;
 mod tables;
 mod trace;
 mod traced;
+mod update_scripts;
 
 /// The repository's root: this crate is `rust/crates/xtask`.
 fn repository() -> PathBuf {
@@ -82,7 +86,7 @@ fn fresh(given: &str, committed: &Path, how: &str) -> Result<PathBuf, String> {
     Ok(folder)
 }
 
-const USAGE: &str = "cargo xtask parity [--fresh <folder> | --lane <name>[,<name>…] [--write] | --stirred <folder>]
+const USAGE: &str = "cargo xtask parity [--fresh <folder> | --lane <name>[,<name>…] [--write | --words] | --stirred <folder>]
 cargo xtask trace-gate --trace <folder> [--min-moves <n>] [--min-actions <n>]
 cargo run --release -p xtask -- ladder-gate --trace <folder> [--min-games <n>] [--min-cues <n>] [--min-decisions <n>] [--jobs <n>]
 cargo run --release -p xtask -- mapper-gate --trace <folder> [--min-hands <n>] [--min-moves <n>] [--jobs <n>] [--show <n>]
@@ -93,6 +97,8 @@ cargo xtask tables [--check]
 cargo xtask exchange --write <folder> | --read <folder>
 cargo xtask stored [--check] [--from <folder>] | --against <tag or file>…
 cargo xtask stores [--check]
+cargo xtask kept <tag or file>…
+cargo xtask update-scripts <a new folder>
 cargo xtask traced [--check] [--from <folder>]
 cargo xtask guest
 cargo xtask copy-check <a copy of a data folder>
@@ -119,6 +125,8 @@ fn main() -> ExitCode {
         Some("exchange") => exchange::run(&args[1..]),
         Some("stored") => stored::run(&args[1..]),
         Some("stores") => stores::run(&args[1..]),
+        Some("kept") => kept::run(&args[1..]),
+        Some("update-scripts") => update_scripts::run(&args[1..]),
         Some("traced") => traced::run(&args[1..]),
         Some("copy-check") => copy_check::run(&args[1..]),
         Some("backup-out") => copy_check::backup_out(&args[1..]),

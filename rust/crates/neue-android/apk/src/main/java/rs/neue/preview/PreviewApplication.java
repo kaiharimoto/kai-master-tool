@@ -29,9 +29,15 @@ public final class PreviewApplication extends Application {
     /** What this app is called: the name on its icon, which the APK in the Kotlin one's place has another of. */
     static volatile String called = "Neue (Rust preview)";
 
-    /** The device in a line, as Kotlin's {@code systemLine()} says it when Neue's own is not attached. */
+    /** The app's version with a space before it; nothing until {@link #onCreate} has asked. */
+    private static volatile String numbered = "";
+
+    /**
+     * The app's version and the device in a line ({@code Platform.systemLine()}). The log begins with it, and the crash journal
+     * reads there which version it was that ended (B566).
+     */
     static String systemLine() {
-        return called + " \u00b7 Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ") \u00b7 "
+        return called + numbered + " \u00b7 Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ") \u00b7 "
                 + Build.MANUFACTURER + " " + Build.MODEL;
     }
 
@@ -59,6 +65,7 @@ public final class PreviewApplication extends Application {
     public void onCreate() {
         super.onCreate();
         called = String.valueOf(getApplicationInfo().loadLabel(getPackageManager()));
+        numbered = " " + version(this);
         final File crashFile = StartActivity.crashFile(this);
         final String system = systemLine();
         final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
