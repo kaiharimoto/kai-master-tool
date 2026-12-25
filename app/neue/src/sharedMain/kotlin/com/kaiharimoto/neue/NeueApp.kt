@@ -784,10 +784,7 @@ private fun Toasts(h: NeueHolders, modifier: Modifier) {
         }
         if (own != null) {
             LaunchedEffect(own.id) { delay(own.lastsMs); if (h.neue.note?.id == own.id) h.neue.note = null }
-            Notice(own.message, own.action, {
-                own.onAction()
-                h.neue.note = null
-            })
+            Notice(own.message, own.action, { h.neue.answer(own) })
         }
         if (toast != null) {
             LaunchedEffect(toast.id) { delay(4000); h.builder.consumeToast() }

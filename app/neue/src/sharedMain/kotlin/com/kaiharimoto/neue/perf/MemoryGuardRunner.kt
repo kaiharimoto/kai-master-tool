@@ -218,14 +218,23 @@ internal fun NeueHolders.restartedNote(data: File): Note? = runCatching {
  * next start.
  */
 internal suspend fun NeueHolders.sayWhatWasLeft(data: File) {
-    val note = withContext(Dispatchers.IO) { restartedNote(data) } ?: return
-    do {
-        snapshotFlow { neue.note }.first { it == null }
-        neue.note = note
-        val after = snapshotFlow { neue.note }.first { it?.id != note.id }
-    } while (after != null)
+    val left = withContext(Dispatchers.IO) { restartedNote(data) } ?: return
     // Unless this run has left a word of its own since.
-    withContext(Dispatchers.IO) { runCatching { File(data, MARKER).takeIf { it.readText() == note.message }?.delete() } }
+    fun letGo() = runCatching { File(data, MARKER).takeIf { it.readText() == left.message }?.delete() }
+    val note = left.copy(onAction = {
+        // At once, whoever waits for it: on Android what began this may have ended with its activity while the note stands.
+        letGo()
+        left.onAction()
+    })
+    do {
+        // One that stands already is the one an activity before this began.
+        val standing = neue.note?.takeIf { it.message == note.message } ?: run {
+            snapshotFlow { neue.note }.first { it == null }
+            note.also { neue.note = it }
+        }
+        val after = snapshotFlow { neue.note }.first { it?.id != standing.id }
+    } while (after != null && withContext(Dispatchers.IO) { File(data, MARKER).isFile })
+    withContext(Dispatchers.IO) { letGo() }
 }
 
 /** The copy put on the builder as a deck of its own, under the name it had, with the one there kept first as for any import. */
