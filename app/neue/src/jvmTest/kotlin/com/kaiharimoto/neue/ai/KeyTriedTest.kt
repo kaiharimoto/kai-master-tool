@@ -74,6 +74,8 @@ class KeyTriedTest {
             val said = tried(it)
             assertTrue(said.startsWith("That key did not work: HTTP 401: Incorrect key: ") && key !in said, said)
         }
+        // Google refuses with a 400, its error in a list of one.
+        answering(400, """[{"error":{"code":400,"message":"API key not valid."}}]""") { assertEquals("That key did not work: HTTP 400: API key not valid.", tried(it)) }
         answering(503, """{"error":{"message":"Overloaded"}}""") { assertEquals("Could not reach 127.0.0.1: HTTP 503: Overloaded", tried(it)) }
         val port = ServerSocket(0).use { it.localPort }
         assertTrue(tried("http://127.0.0.1:$port/v1").startsWith("Could not connect to 127.0.0.1: the network did not answer."))
