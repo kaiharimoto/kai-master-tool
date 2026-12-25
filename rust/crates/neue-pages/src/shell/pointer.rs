@@ -1021,7 +1021,10 @@ impl Shell {
     pub fn let_go_of_field(&mut self, app: &mut App) -> bool {
         let mut flags = BackFlags::default();
         self.shown().unwinds(app, &mut flags);
-        let away = (flags.focus || self.shown().typing().is_some()) && !app.covered();
+        // A field that Esc shuts together with its window ([`Page::typing_over`]) says no focus of its own, and is let go of too.
+        let page = self.shown();
+        let typing = page.typing().or(page.typing_over()).is_some();
+        let away = (flags.focus || typing) && !app.covered();
         if away {
             self.shown_mut().unwind(app, Unwind::Focus);
         }
