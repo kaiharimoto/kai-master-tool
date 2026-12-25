@@ -113,6 +113,9 @@ the others do.
   with no deck in it; lane `deck-file`, 108 cases. On Android Rust's layer asks `Rust.words` for a file's words. **B874** stays open until the switch.
 - **The walk of somebody from another tool:** `docs/usability/other-tools.md` on the branch `usability/practice`, with B870 to B874.
 
+- **The walk of somebody with nothing:** `docs/usability/from-nothing.md`. Two strangers, 94 actions at a desk and 82 at 360 dp, both there without help; nothing mended.
+  To walk a phone's window: apply `4967c571d`'s change to `neue-app/src/main.rs` and set `NEUE_PREVIEW_PHONE=360x800`.
+
 ## For kai: a card dropped in the Spell & Trap row
 
 - **What Kotlin does** (`DuelDrop.kt`, 99 to 119; Rust the same): any card dragged from the hand onto a Spell & Trap zone is activated
