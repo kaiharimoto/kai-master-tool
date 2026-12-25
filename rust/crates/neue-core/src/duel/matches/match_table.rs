@@ -136,8 +136,9 @@ pub const WAIT: &str =
     "a response window is open for your opponent: wait for their answer. Stop here; you will be cued again.";
 /// `OVER`: what `duel_moves` says once the duel is over, when every move would be refused (B104).
 pub const OVER: &str = "The duel is over: there is nothing left to play.";
-/// `PAIRING`: how the seats of a series are named, so its versions are dealt the same games.
-pub const PAIRING: i32 = 2;
+/// `PAIRING`: how a series' games are played, so that only those played alike are read together. 2: its seats named by place,
+/// so that its versions are dealt the same games. 3: B1069 and the mends of the referee and the players that came with it.
+pub const PAIRING: i32 = 3;
 
 /// `seatName(i)`.
 #[must_use]
