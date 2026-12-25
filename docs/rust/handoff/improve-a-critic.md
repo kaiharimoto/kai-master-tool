@@ -557,4 +557,6 @@ r68a's B730 (`e2e581e80` with `5443d59fa`): yes, as a second reader; its Windows
 
 Round two of r64b's writing of files: yes to Kotlin's `c93016c7f` with `d6844ff99`, to Rust's `8193e3e81`, and to `cc11f98b1` (B79, B693). A should: a render whose place is held is deleted, though that is just when the person has the earlier video open.
 
-Expected: nothing.
+B1080, reviewer B's `8432f05d4` and `761286b3d`: yes to both, and the row stays open. Coming back to Shootout with another deck open while Ai sits its exam still reads that deck under it, in both apps (`follow`, `look`).
+
+Expected: reviewer B's mend of that road.
