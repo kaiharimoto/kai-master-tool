@@ -15,8 +15,10 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.input.DeskWords
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuRow
+import com.kaiharimoto.neue.kit.Notice
 import com.kaiharimoto.neue.pages.ChosenRow
 import com.kaiharimoto.neue.shell.HelpDialog
 import com.kaiharimoto.neue.shell.PHONE_TABS
@@ -40,7 +42,8 @@ class LargeLettersTest {
         mutableListOf<TextLayoutResult>().also { node.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.singleOrNull()
     }
 
-    private val TextLayoutResult.cut get() = isLineEllipsized(lineCount - 1)
+    /** Skia calls a line cut where the words are one line; of more, it says that they went past the most they may have. */
+    private val TextLayoutResult.cut get() = isLineEllipsized(lineCount - 1) || multiParagraph.didExceedMaxLines
 
     /** Every word drawn, and whether it is cut. */
     private fun SemanticsNodeInteractionCollection.words(): Map<String, Boolean> = laid().associate { it.layoutInput.text.text to it.cut }
@@ -64,6 +67,22 @@ class LargeLettersTest {
             assertEquals(false, words["Gameplay Mapper"], "x$letters: $words")
             assertEquals(false, words["Search"], "x$letters: $words")
             assertEquals(false, words["/"], "x$letters: a hint with room is shown whole: $words")
+        }
+    }
+
+    /** A note read "Tap reads a car…" beside All gestures, and one says why something was not done as well. */
+    @Test
+    fun aNoteIsReadToItsEnd() {
+        val said = listOf(DeskWords.TOUCH_INTRO to "All gestures", "Your settings and your decks could not be kept: the disk is full. They will be tried again." to null, "Imported 60 cards" to "Undo")
+        for (letters in listOf(1f, 1.3f, 2f, 2.6f)) for (wide in listOf(320, 411, 1024)) for ((words, action) in said) runComposeUiTest {
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, letters), LocalTouchFirst provides true) {
+                    NuTheme(NuLook.LIGHT) { Box(Modifier.width(wide.dp)) { Notice(words, action, {}) } }
+                }
+            }
+            val nodes = onAllNodes(drawn, useUnmergedTree = true)
+            assertEquals(listOfNotNull(words, action).associateWith { false }, nodes.words(), "x$letters at $wide dp")
+            assertTrue(nodes.fetchSemanticsNodes().all { it.boundsInRoot.right <= wide }, "x$letters at $wide dp: past its side")
         }
     }
 
