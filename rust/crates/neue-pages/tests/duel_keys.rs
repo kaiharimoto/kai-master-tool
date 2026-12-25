@@ -377,6 +377,16 @@ fn every_key_of_the_table_does_what_its_line_says() {
     assert!(wrong.is_empty(), "these did not do what they say: {wrong:?}");
 }
 
+/// B123: it named what the keys do and showed no keys.
+#[test]
+fn a_tablet_without_a_keyboard_has_no_keys_panel() {
+    let mut t = Table::tablet();
+    assert!(!t.window.says("Walk the table") && !t.window.has("duel:keys"));
+    t.window.hands.app.keyboard = true;
+    t.window.settled();
+    assert!(t.window.says("Walk the table") && t.window.has("duel:keys"));
+}
+
 #[test]
 fn the_keys_panel_says_only_what_its_keys_do() {
     let mut t = Table::desk();

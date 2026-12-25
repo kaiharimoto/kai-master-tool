@@ -599,7 +599,7 @@ fn pings(v: &View<'_>, out: &mut Layers<'_>) {
             PING_WAIT => "Wait",
             _ => "Look",
         };
-        out.put(81.0, (slot.left, slot.bottom() + 6.0), tagged(kit, word, false, 6.0, 2.0));
+        out.put(81.0, (slot.left, v.layout().word_top(&slot)), tagged(kit, word, false, 6.0, 2.0));
     }
 }
 

@@ -157,6 +157,16 @@ impl DuelLayout {
         if self.two_sided && seat != self.bottom { self.card * self.far_scale } else { self.card }
     }
 
+    /// `wordTop(slot)`: where a word about `slot` stands, by its top: under it, or over it where the foot of the table leaves no
+    /// room, as it does under the near hand (B124).
+    #[must_use]
+    pub fn word_top(&self, slot: &Slot) -> f32 {
+        const GAP: f32 = 6.0;
+        const HEIGHT: f32 = 22.0;
+        let under = slot.bottom() + GAP;
+        if under + HEIGHT <= self.height { under } else { slot.top - GAP - HEIGHT }
+    }
+
     /// `spotAt(x, y)`: the spot under a point, itself first and then the half lane round it, so no drop falls between.
     #[must_use]
     pub fn spot_at(&self, x: f32, y: f32) -> Option<DuelSpot> {
@@ -525,5 +535,23 @@ pub fn solve(asked: &Asked) -> DuelLayout {
         fits: c >= MIN_CARD,
         hand_card: hc,
         far_hand_card: HAND_SCALE * c * far_scale,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Asked, PileKind, solve};
+    use crate::layout::form_factor::FormFactor;
+
+    /// `aWordAboutACardStaysOnTheTable` (B124).
+    #[test]
+    fn a_word_about_a_card_stays_on_the_table() {
+        for (width, height, form) in [(1920.0, 984.0, FormFactor::Desk), (411.0, 760.0, FormFactor::Phone)] {
+            let l = solve(&Asked { width, height, form, two_sided: true, bottom: 0, want_rails: true });
+            let hand = |seat: i32| l.pile(seat, PileKind::Hand).expect("a hand");
+            let (near, far) = (hand(l.bottom), hand(1 - l.bottom));
+            assert!((l.word_top(&near) - (near.top - 28.0)).abs() < 0.01);
+            assert!((l.word_top(&far) - (far.bottom() + 6.0)).abs() < 0.01);
+        }
     }
 }

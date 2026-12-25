@@ -500,6 +500,22 @@ fn a_log_told_a_few_lines_at_once_goes_on_to_the_last_and_told_many_stays_where_
     assert!(!told(4));
 }
 
+/// B121: it stood at its first lines, and stayed there as more came.
+#[test]
+fn a_log_opened_part_way_through_a_duel_stands_at_its_last_lines() {
+    let mut t = Table::desk();
+    for i in 0..60 {
+        t.duels(|d, app| d.say(app, &format!("line {i}")));
+    }
+    t.window.hands.app.scrolls.insert("scroll:duel:log".into(), 0.0);
+    t.window.settled();
+    assert!(!t.window.mentions("line 59"), "a reader further up stays there");
+    t.opened_again();
+    assert!(t.window.mentions("line 59"), "{:?}", t.window.said());
+    let (at, most) = t.window.hands.page.scroll("scroll:duel:log").expect("it scrolls");
+    assert!(most > 0 && at == most, "{at} of {most}");
+}
+
 #[test]
 fn a_line_picked_takes_the_next_move_into_the_past() {
     let mut t = Table::desk();

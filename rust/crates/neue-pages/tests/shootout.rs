@@ -698,6 +698,8 @@ fn an_answer_nobody_expected_is_asked_about_once_and_what_is_said_goes_on_the_ha
     assert!(asked, "one of them surprises");
     let asking = s(&window).asking.clone().expect("a question");
     window.is_set(&[("T", &asking.question), ("t", "You answered: Bricks."), ("tm", "Done")]);
+    let [left, _, right, _] = window.hands.page.whole("shootout:in:why").expect("the field");
+    assert!((right - left - 760.0).abs() < 1.0, "B132: {left} to {right}");
     let judged = s(&window).judged();
     window.key("1");
     assert_eq!(s(&window).judged(), judged, "no hand is answered under it");
@@ -2462,13 +2464,19 @@ fn a_phone_s_answer_with_no_room_for_a_second_line_ends_on_its_first() {
     assert!((tall("Plays through") - 20.0).abs() < 0.5 && (tall("Bricks") - 20.0).abs() < 0.5);
 }
 
+/// B123: without a keyboard it said what the keys do, and named no key.
 #[test]
-fn a_tablet_says_what_its_keys_would_do_and_no_key() {
+fn a_tablet_names_its_keys_only_with_a_keyboard() {
     let mut window = on(Window::over(Form::Tablet, (2560, 1600), 2.0, PageId::Builder), Some(1));
     run(&mut window, DeskAction::ShootoutStart);
+    let shift_d = keyed("Shift D", "\u{21e7}D");
+    never(&window, "draw for you");
+    never(&window, shift_d);
+    window.hands.app.keyboard = true;
+    window.settled();
     says(&window, "draw for you");
     says(&window, "the card that decided it");
-    never(&window, keyed("Shift D", "\u{21e7}D"));
+    says(&window, shift_d);
 }
 
 #[test]
