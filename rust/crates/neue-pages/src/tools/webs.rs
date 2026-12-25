@@ -384,13 +384,16 @@ fn delete(app: &mut App, web_id: &str) -> Said {
 
 // ---- a plan --------------------------------------------------------------------------------------------------------
 
+/// The deck a word means, where it means one; or why it means none, in words.
+type Meant = Result<Option<String>, String>;
+
 /// The deck `against` means, for a plan of `deck`'s: by its id, or by its name in the web, or as a plan is linked to it. A second
 /// plan would stand unused beside the first (B23).
-fn opponent(app: &mut App, deck: &str, against: &str, siding: &DeckSiding) -> Result<Option<String>, String> {
+fn opponent(app: &mut App, deck: &str, against: &str, siding: &DeckSiding) -> Result<Meant, String> {
     let named = |name: &str| kotlin::equals_ignore_case(kotlin::trim(name), kotlin::trim(against));
     let web = webs(app, |w, _| w.library().web_of(Some(deck)).cloned());
     if web.as_ref().is_some_and(|of| of.has(against)) {
-        return Ok(Some(against.to_string()));
+        return Ok(Ok(Some(against.to_string())));
     }
     let mut called = Vec::new();
     for e in web.iter().flat_map(|of| &of.entries).filter(|e| e.deck_id != deck) {
@@ -398,11 +401,20 @@ fn opponent(app: &mut App, deck: &str, against: &str, siding: &DeckSiding) -> Re
             called.push(e.deck_id.clone());
         }
     }
+    if called.len() > 1 {
+        let web = web.map(|of| of.name).unwrap_or_default();
+        return Ok(Err(format!(
+            "{} decks of \u{201c}{web}\u{201d} are called \u{201c}{}\u{201d}: {}. Give the id of the one that is meant.",
+            called.len(),
+            kotlin::trim(against),
+            called.join(", ")
+        )));
+    }
     if called.len() == 1 {
-        return Ok(called.pop());
+        return Ok(Ok(called.pop()));
     }
     let linked = siding.matchups.iter().rev().filter_map(|m| Some((m, m.deck_id.as_deref()?)));
-    Ok(linked.filter(|(m, id)| *id == against || named(&m.name)).map(|(_, id)| id.to_string()).next())
+    Ok(Ok(linked.filter(|(m, id)| *id == against || named(&m.name)).map(|(_, id)| id.to_string()).next()))
 }
 
 fn set_plan(app: &mut App, i: &Object) -> Said {
@@ -411,7 +423,10 @@ fn set_plan(app: &mut App, i: &Object) -> Said {
     let against = must(i, "against")?;
     let turn = if tool_spec::string(i, "turn") == Some("second") { Turn::Second } else { Turn::First };
     let siding = webs::siding_of(app, &s);
-    let opponent = opponent(app, id, against, &siding)?;
+    let opponent = match opponent(app, id, against, &siding)? {
+        Ok(opponent) => opponent,
+        Err(two) => return Ok(Answer::fail(two)),
+    };
     let name = match &opponent {
         Some(o) => {
             let linked = || siding.matchups.iter().find(|m| m.deck_id.as_ref() == Some(o)).map(|m| m.name.clone());
