@@ -782,10 +782,13 @@ fn a_table_that_cannot_be_drawn_is_said_and_one_that_turns_away_is_left() {
     let (Wire::Update(turned), Wire::Update(bad)) = (&mut turned, &mut bad) else { panic!("a table") };
     turned.view.turn = 4;
     say(&mut t, &Wire::Update(turned.clone()));
-    (bad.view.turn, bad.view.seats[0].deck) = (6, -1);
-    say(&mut t, &Wire::Update(bad.clone()));
-    assert!(t.note().starts_with("The host sent a table that cannot be drawn: "), "{}", t.note());
-    assert_eq!(t.state().turn, 4, "the last that could be drawn stays");
+    for deck in [-1, 2_001, i32::MAX] {
+        t.duels(|d, _| d.problem = None);
+        (bad.view.turn, bad.view.seats[0].deck) = (6, deck);
+        say(&mut t, &Wire::Update(bad.clone()));
+        assert!(t.note().starts_with("The host sent a table that cannot be drawn: "), "{deck}: {}", t.note());
+        assert_eq!(t.state().turn, 4, "the last that could be drawn stays");
+    }
     // Turned away.
     say(&mut t, &Wire::Rejected(Rejected { reason: "A duel is in play at this table.".into() }));
     assert_eq!((t.note().as_str(), t.duel().net.role, t.bottom()), ("A duel is in play at this table.", None, 0));

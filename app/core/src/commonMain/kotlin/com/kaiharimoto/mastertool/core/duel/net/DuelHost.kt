@@ -22,6 +22,7 @@ import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelFolds
 import com.kaiharimoto.mastertool.core.duel.effects.FxTag
+import com.kaiharimoto.mastertool.core.model.Deck
 
 /**
  * The host's side of a networked duel, pure: what a guest's intent comes to on the real table, and what
@@ -253,6 +254,9 @@ object DuelMirror {
     private const val DECK_BASE = 2_000_000
     private const val DECK_SPAN = 100_000
 
+    /** The most cards in the decks of one table: two of the largest that are opened. */
+    private const val MOST = 2L * Deck.MOST
+
     /** A deck's card by its place: the guest cannot see which card it is, only where. */
     fun deckRef(seat: Int, index: Int): Int = -(DECK_BASE + seat * DECK_SPAN + index)
 
@@ -260,6 +264,12 @@ object DuelMirror {
         val n = -ref - DECK_BASE
         if (ref >= 0 || n < 0 || n >= DECK_SPAN * 2) return null
         return n / DECK_SPAN to n % DECK_SPAN
+    }
+
+    /** Why [v] is no table to draw, or null for one that is: its decks are fewer than no cards, or more than decks hold. */
+    fun refusal(v: DuelView): String? {
+        val whole = v.seats.all { it.deck >= 0 } && v.seats.sumOf { it.deck.toLong() } <= MOST
+        return if (whole) null else "The host sent a table that cannot be drawn."
     }
 
     fun state(v: DuelView, names: List<String> = emptyList()): DuelState {

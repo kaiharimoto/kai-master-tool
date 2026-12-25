@@ -330,6 +330,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeTableNet.kt",
         &[
             "if (v != field && seat != null) send(LoungeWire.Table(Wire.SetWindows(v)))",
+            "DuelMirror.refusal(w.view)?.let { d.problem = it; return }",
             "remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines",
             "takeBackAsked = w.takeBackFrom?.takeIf { seat != null && it != seat }",
             "if (seat == null) { d.problem = \"You are watching: sit down to play\"; return false }",

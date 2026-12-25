@@ -14,6 +14,7 @@ use crate::duel::view::{DuelView, SeatView, ViewCard};
 use crate::kotlin;
 use crate::kotlin::java_hash_map::ints_in_java_order;
 use crate::kotlinx::{Map, Set};
+use crate::model::deck::Deck;
 
 /// `DECK_BASE`.
 const DECK_BASE: i32 = 2_000_000;
@@ -32,6 +33,9 @@ pub fn deck_of(reference: i32) -> Option<(i32, i32)> {
     let n = reference.wrapping_neg().wrapping_sub(DECK_BASE);
     (reference < 0 && (0..DECK_SPAN * 2).contains(&n)).then_some((n / DECK_SPAN, n % DECK_SPAN))
 }
+
+/// `MOST`: the most cards in the decks of one table, two of the largest that are opened.
+const MOST: i64 = 2 * Deck::MOST as i64;
 
 /// The mirror being built: its cards and what the viewer knows, in the order they came.
 struct Mirror {
@@ -127,8 +131,11 @@ fn table<V>(entries: Vec<(i32, V)>) -> Vec<(i32, V)> {
 ///
 /// # Errors
 ///
-/// A deck of fewer than no cards.
+/// A deck of fewer than no cards, or more in the decks than decks hold (`DuelMirror.refusal`, which Kotlin asks first).
 pub fn state(v: &DuelView, names: &[String]) -> Result<DuelState, Thrown> {
+    if v.seats.iter().map(|sv| i64::from(sv.deck)).sum::<i64>() > MOST {
+        return Err(Thrown { what: "more cards than decks hold" });
+    }
     let mut m = Mirror { viewer: v.viewer, cards: Vec::new(), seen: Vec::new() };
     let mut seats = Vec::with_capacity(v.seats.len());
     for (i, sv) in v.seats.iter().enumerate() {

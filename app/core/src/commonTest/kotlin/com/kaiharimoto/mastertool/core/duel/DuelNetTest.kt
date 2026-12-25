@@ -68,6 +68,16 @@ class DuelNetTest {
     }
 
     @Test
+    fun aTableIsDrawnWithAsManyCardsAsItsDecksCanHold() {
+        val view = DuelView.of(DuelGame.start(header()).state, 1, secret)
+        fun decks(vararg sizes: Int) = view.copy(seats = view.seats.mapIndexed { i, s -> s.copy(deck = sizes[i]) })
+        listOf(view, decks(0, 0), decks(1_000, 1_000), decks(1_700, 300)).forEach { assertNull(DuelMirror.refusal(it)) }
+        listOf(decks(-1, 40), decks(1_001, 1_000), decks(Int.MAX_VALUE, Int.MAX_VALUE)).forEach {
+            assertEquals("The host sent a table that cannot be drawn.", DuelMirror.refusal(it))
+        }
+    }
+
+    @Test
     fun theHostTurnsRefsBackIntoCardsAndRefusesWhatWasNeverShown() {
         var g = DuelGame.start(header())
         val hostHand = g.state.seats[0].hand

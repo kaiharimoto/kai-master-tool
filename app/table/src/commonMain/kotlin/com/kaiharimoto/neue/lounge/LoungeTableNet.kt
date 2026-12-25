@@ -59,6 +59,7 @@ class LoungeTableNet(
     fun hear(w: Wire) {
         when (w) {
             is Wire.Update -> {
+                DuelMirror.refusal(w.view)?.let { d.problem = it; return }
                 remote = DuelMirror.game(w.view, DuelHeader(id = "lounge"))
                 val first = w.lines.firstOrNull()?.i ?: w.cursor
                 remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines

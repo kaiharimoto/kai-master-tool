@@ -1569,6 +1569,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (token == null) token = runCatching { d.store.read(tokenPath(table.secret))?.trim() }.getOrNull()",
             "peer = w.hostName.ifBlank { \"Host\" }",
             "netStatus = \"Playing $peer over the network\"",
+            "DuelMirror.refusal(w.view)?.let { d.problem = it; return }",
             "remote = DuelMirror.game(w.view, DuelHeader(id = \"remote\"))",
             "val first = w.lines.firstOrNull()?.i ?: w.cursor",
             "remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines",
