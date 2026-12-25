@@ -311,6 +311,27 @@ class GoneStoresTest {
         }
     }
 
+    /** One that takes no write has not kept the web that came: opened as it was, it takes it again and sends no older one over it. */
+    @Test
+    fun aLibraryThatCouldNotBeMarkedGoesByWhatWasAgreedBefore() = runBlocking {
+        val first = opened()
+        val pair = Two(first)
+        val library = pair.library as Library
+        first.webs.adopt(DeckWeb("w", "First", updatedAtEpochMs = 5))
+        pair.settle()
+        pair.there.put("webs/w.json", assertNotNull(pair.there.text("webs/w.json")).replace("First", "Second").replace(":5", ":9"))
+        pair.there.sync()
+        library.ends = true
+        assertFailsWith<IllegalStateException> { pair.here() }
+        assertEquals("Second", first.webs.library.byId("w")?.name)
+        library.ends = false
+        val again = opened()
+        again.webs.adopt(DeckWeb("w", "First", updatedAtEpochMs = 5))
+        pair.settle(again)
+        assertEquals("Second", again.webs.library.byId("w")?.name)
+        assertTrue("Second" in assertNotNull(pair.there.text("webs/w.json")))
+    }
+
     /** The day the marks come: Forget everything never took Ai's own folder away. */
     @Test
     fun theWholeOfAisFolderGoneBeforeThereWereMarksDeletesNothing() = runBlocking {

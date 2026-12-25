@@ -83,19 +83,20 @@ internal class SyncMemory(
     /**
      * Keeps what was agreed with [where]. Where what was agreed before held, it is written down by the library's mark and by the one it
      * is to have, until it has it: ended anywhere in between, it holds still. Met afresh, what was edited here since would give way to
-     * what the place has. Where nothing held, the place goes first and comes back last, and until then it is met afresh.
+     * what the place has. The library is marked before the state is written: one that takes no write has not kept what came either, and
+     * goes by what was agreed before. Where nothing held, the place goes first and comes back last, and until then it is met afresh.
      */
     suspend fun write(state: SyncState, where: String) {
         val files = AiFiles(dir)
         val next = newMark()
         val held = markFile.exists() && holds(where) && library.mark() == was
         if (held) files.write(markFile.name, "$was\n$next") else files.write(placeFile.name, "")
-        files.write(stateFile.name, Sync.json.encodeToString(SyncState.serializer(), state))
-        if (known.isNotEmpty()) files.write(asideFile.name, known.joinToString("\n"))
-        if (!held) files.write(markFile.name, next)
         // Another library than the sync was made with keeps its own mark, and so what was agreed is not its.
         if (library.mark() == was) library.mark(next)
-        if (held) files.write(markFile.name, next) else files.write(placeFile.name, where)
+        files.write(stateFile.name, Sync.json.encodeToString(SyncState.serializer(), state))
+        if (known.isNotEmpty()) files.write(asideFile.name, known.joinToString("\n"))
+        files.write(markFile.name, next)
+        if (!held) files.write(placeFile.name, where)
         stores?.write(onDisk?.items.orEmpty(), state.items)
         onDisk = state
     }
