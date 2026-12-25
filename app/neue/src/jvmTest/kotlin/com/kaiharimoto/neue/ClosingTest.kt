@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import androidx.compose.runtime.snapshots.Snapshot
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
@@ -10,9 +11,13 @@ import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.neue.duel.Duels
+import com.kaiharimoto.neue.perf.copyAtCrash
 import com.kaiharimoto.neue.platform.LastClose
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.perf.keepForRestart
+import com.kaiharimoto.neue.perf.keptAs
+import com.kaiharimoto.neue.perf.leaveWord
+import com.kaiharimoto.neue.perf.sayWhatWasLeft
 import com.kaiharimoto.neue.perf.restartedNote
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -20,7 +25,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -130,8 +137,72 @@ class ClosingTest {
             withTimeout(10_000) { while (h.builder.deck != deck(12580477)) delay(10) }
             assertEquals("Lantern Parade", h.builder.deckName)
             assertNull(h.builder.deckId, "beside the deck it was made from, never over it")
-            assertNull(h.restartedNote(data), "said once")
         }
+    }
+
+    /** One place for a note: another's takes it, and the offer comes back once that one is gone. It is let go of when it was answered. */
+    @Test
+    fun anOfferAnotherNoteTookThePlaceOfComesBack() = onTheWindow { h ->
+        val data = Files.createTempDirectory("closing").toFile()
+        leaveWord(data, keptAs("Lantern 20261225-101010.ydkx"))
+        val left = File(data, "operator/guard-restart.txt")
+        suspend fun until(so: () -> Boolean) = withTimeout(10_000) { while (!so()) { Snapshot.sendApplyNotifications(); delay(5) } }
+        fun offered() = h.neue.note?.action == "Open"
+        h.neue.note = Note("Neue closed after an error last time")
+        val says = CoroutineScope(currentCoroutineContext()).launch { h.sayWhatWasLeft(data) }
+        delay(100)
+        assertFalse(offered(), "the other is read first")
+        h.neue.note = null
+        until(::offered)
+        h.neue.note = Note("Opened something")
+        // As a frame does.
+        Snapshot.sendApplyNotifications()
+        delay(100)
+        assertTrue(left.isFile, "not answered")
+        h.neue.note = null
+        until(::offered)
+        h.neue.note = null
+        until { says.isCompleted }
+        assertFalse(left.exists(), "said, and let go of")
+    }
+
+    /** A crash in the window: Auto save's moment does not come any more, and nobody is asked whether the library has the deck. */
+    @Test
+    fun aDeckNobodySavedIsCopiedAtACrash() {
+        val thread = Executors.newSingleThreadExecutor()
+        val held = CountDownLatch(1)
+        try {
+            for (auto in listOf(true, false)) onTheWindow(library = thread.asCoroutineDispatcher()) { h ->
+                h.recoveryRoot = Files.createTempDirectory("closing").toFile()
+                h.neue.update { it.copy(autoSave = auto) }
+                open(h)
+                h.copyAtCrash()
+                assertTrue(copies(h).isEmpty(), "nothing is unsaved")
+                h.builder.setCards(deck(12580477))
+                h.builder.rename("Zoë 日本: ${"é".repeat(300)}")
+                if (!auto) thread.execute { held.await() }
+                val begun = System.nanoTime()
+                h.copyAtCrash()
+                h.copyAtCrash()
+                assertTrue(System.nanoTime() - begun < 2_000_000_000, "the library is not waited for")
+                assertEquals(1, copies(h).size)
+                // By the word of it, since a machine that speaks no language writes a file's name in question marks.
+                val said = assertNotNull(h.restartedNote(h.recoveryRoot)).message
+                assertTrue("as Zoë 日本  éé" in said && said.encodeToByteArray().size < 300, said)
+            }
+        } finally {
+            held.countDown()
+            thread.shutdown()
+        }
+    }
+
+    /** Both ends of a crash go through it, once the crash is written down. */
+    @Test
+    fun everyCrashOnTheDeskCopiesTheDeck() {
+        val main = File("src/jvmMain/kotlin/com/kaiharimoto/neue/Main.kt").readText()
+        assertEquals(2, Regex("Platform\\.writeCrash\\(error\\)\\s+DeskLaunch\\.atCrash\\?\\.invoke\\(\\)").findAll(main).count())
+        assertEquals(2, Regex("Platform\\.writeCrash\\(").findAll(main).count())
+        assertTrue("DeskLaunch.atCrash = { h.copyAtCrash() }" in main)
     }
 
     /** Only opened, or changed and changed back: the library has it as it stands. */
