@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 /// The files that say when a tick is next wanted, and what ends it.
 const WAKES: &[(&str, &str)] = &[
+    ("neue-ai/src/talks.rs", "never: it is handed the window's waker, for a conversation that could not be saved"),
     ("neue-host/src/background.rs", "never: it is handed the window's waker, for work that breaks down behind it"),
     (
         "neue-pages/src/ai/face.rs",
@@ -280,6 +281,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         1,
         "how far the first copy is, ten times a second until it is done",
     ),
+    ("wake(", "neue-ai/src/talks.rs", 1, "a conversation could not be saved: once, until a save of it is kept"),
     ("wake(", "neue-android/src/fetch.rs", 1, "a picture came"),
     (
         "wake(",
