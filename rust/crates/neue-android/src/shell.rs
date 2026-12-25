@@ -426,14 +426,16 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Wai
     }
 }
 
+/// How far the copy was, the window's size and its insets, as its page was drawn.
+type Drew = (Far, (i32, i32), (i32, i32, i32, i32));
+
 /// The page over a copy that takes longer than a moment ([`neue_host::waiting`]), in the activity's own window.
 struct Copying<'a> {
     fonts: &'a Fonts,
     watch: Watch,
     since: Instant,
     target: Option<Target>,
-    /// How far the copy was, the window's size and its insets, as it was last drawn.
-    drawn: Option<(Far, (i32, i32), (i32, i32, i32, i32))>,
+    drawn: Option<Drew>,
 }
 
 impl Copying<'_> {
@@ -454,13 +456,12 @@ impl Copying<'_> {
     fn draws(&mut self, app: &AndroidApp, waited: &mut Waited) -> Result<(), String> {
         if self.target.is_none() {
             let window = app.native_window().ok_or("there is no window")?;
-            let target = match waited.gl.as_mut() {
-                Some(gl) => gl.target(window)?,
-                None => {
-                    let (gl, target) = Gl::new(window)?;
-                    waited.gl = Some(gl);
-                    target
-                }
+            let target = if let Some(gl) = waited.gl.as_mut() {
+                gl.target(window)?
+            } else {
+                let (gl, target) = Gl::new(window)?;
+                waited.gl = Some(gl);
+                target
             };
             say(START, "the copy takes a while: its page is shown");
             self.target = Some(target);
