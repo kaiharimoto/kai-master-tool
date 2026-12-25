@@ -758,12 +758,24 @@ const PINS: &[(&str, &str, &[&str])] = &[
     ),
     (
         "art_library",
-        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueEffects.kt",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/start/ArtAsked.kt",
         &[
+            "snapshotFlow { neue.ready && neue.prefs.hdArt && !artUnanswered(neue.prefs, art.count) }.collectLatest { agreed ->",
             "val free = Platform.onUnmeteredNetwork()",
-            "neue.waitingForWifi = neue.prefs.hdArt && !free",
-            "h.art.enable(neue.prefs.hdArt && free)",
-            "kotlinx.coroutines.delay(30_000)",
+            "neue.waitingForWifi = agreed && !free",
+            "art.enable(agreed && free)",
+            "delay(30_000)",
+        ],
+    ),
+    (
+        "start::{art_unanswered, art_put_off}",
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/start/ArtAsked.kt",
+        &[
+            "hasDecks = false, syncOn = true, aiEnabled = false, aiConnected = false,",
+            "artSettled = !prefs.hdArt || count.complete, rulesChosen = true,",
+            "return StartStep.ART in StartSteps.pending(version, prefs.start, state, android)",
+            "fun NeuePreferences.artPutOff(): NeuePreferences = if (artUnanswered(this)) copy(hdArt = false) else this",
+            "copy(hdArt = true, start = start.copy(done = (start.done + StartStep.ART.id).distinct()))",
         ],
     ),
     (
@@ -771,7 +783,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/SettingsPage.kt",
         &[
             "(if (prefs.hdArt && neue.waitingForWifi) \"Waiting for Wi-Fi. \" else \"\") +",
-            "\"${art.describe()}. Every card's full-size picture, about 2 GB, downloaded while you work, the deck and the card you are reading first.\",",
+            "\"${art.describe(prefs.hdArt)}. Every card's full-size picture, about 2 GB, downloaded while you work, the deck and the card you are reading first.\",",
             "if (!count.complete && !(prefs.hdArt && art.running && art.problem == null)) {",
             "Action(\"Open folder\", { Platform.open(art.dir) })",
         ],

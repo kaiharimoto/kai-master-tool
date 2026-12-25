@@ -32,6 +32,7 @@ use skia_safe::Image;
 use crate::faces;
 use crate::menus::Ask;
 use crate::shell::{App, Held, PageId, Waker, Work};
+use crate::start;
 
 /// Where they are kept, in the app's folder (`card-art-hd`).
 pub const FOLDER: &str = "card-art-hd";
@@ -624,7 +625,7 @@ pub fn described(app: &App) -> String {
     let on = app.settings().hd_art;
     let waits = if on && art.waits { "Waiting for Wi-Fi. " } else { "" };
     let enabled = on && !art.waits;
-    format!("{waits}{}", offline::art_line(&art.told.count, enabled, art.told.problem))
+    format!("{waits}{}", offline::art_line(&art.told.count, enabled, art.told.problem, on))
 }
 
 /// `Download all`: turned on, and nothing waited for but a phone's Wi-Fi.
@@ -662,10 +663,11 @@ pub fn line(app: &App) -> Option<String> {
 }
 
 impl Art {
-    /// The library on or off as the settings and the network have it.
+    /// The library on or off as the settings and the network have it, and never before the setup's step is answered here
+    /// (`followArt`).
     fn enables(&mut self, app: &App, now: bool) {
         let Some(library) = &self.library else { return };
-        let on = app.settings().hd_art;
+        let on = app.settings().hd_art && !start::art_unanswered(app);
         let due = now || self.looked.is_none_or(|at| app.android && on && app.time - at >= LOOKS);
         if on && due {
             (self.waits, self.looked) = (!(app.unmetered)(), Some(app.time));

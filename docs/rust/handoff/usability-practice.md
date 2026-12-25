@@ -116,6 +116,20 @@ the others do.
 - **The walk of somebody with nothing:** `docs/usability/from-nothing.md`. Two strangers, 94 actions at a desk and 82 at 360 dp, both there without help; nothing mended.
   To walk a phone's window: apply `4967c571d`'s change to `neue-app/src/main.rs` and set `NEUE_PREVIEW_PHONE=360x800`.
 
+## The 2 GB of card pictures are asked about first (kai, 24 December)
+
+- **The rule** (`start/ArtAsked.kt`; Rust `start.rs` `art_unanswered`, `art_put_off`, `art_library.rs` `enables`): the originals are fetched only while `hdArt` is on and
+  the setup's step about them is not still to be offered on this device. No new setting; `hdArt` stays on by default, as documents that leave it out are read.
+- **No** is Skip, Next, *Not on this device*, Later on any step before it is answered, Esc and Back. Only *Download them* is a yes. An app closed in the middle asks again,
+  and nothing was fetched meanwhile. Settings has the switch, and says "off"; "paused" is a phone off its Wi-Fi.
+- **Somebody updating goes on.** The step came long before what they have seen, so it is not to be offered. The same person looking at the steps again is not stopped by Skip
+  or Later there. A Kotlin older than 1.0.69 kept no record of what it had seen: there the step is offered as before, and the download waits for its answer.
+- **A backup restored on another device** brought its `hdArt` with it: on a new one that had said no, two gigabytes began. A restore now keeps this device's word, both ways.
+- **Rust over Kotlin's folder**: it reads Kotlin's settings as they stand. Kotlin 1.3.5 seen, Rust 2.0.0: nothing is asked, and what was on goes on. Left in the middle of
+  Kotlin's setup: Rust asks, and has fetched nothing. Back to Kotlin after 2.0.0: nothing is asked either. This rests on the number being above Kotlin's (R8, D1).
+- **Not waited for**: the small pictures as cards are looked at, and the originals of the cards in a picture, a crop or a guide's export that somebody asks for.
+- **A thing that changed**: "Show the setup again" offers the pictures' step no more after a no, since the switch counts as the answer.
+
 ## For kai: a card dropped in the Spell & Trap row
 
 - **What Kotlin does** (`DuelDrop.kt`, 99 to 119; Rust the same): any card dragged from the hand onto a Spell & Trap zone is activated

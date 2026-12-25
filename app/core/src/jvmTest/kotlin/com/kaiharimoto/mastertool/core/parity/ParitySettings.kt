@@ -269,6 +269,7 @@ internal object ParitySettings {
                 listOf(Triple(true, null, "on"), Triple(false, null, "off"), Triple(true, "No network", "on, a problem"), Triple(false, "No network", "off, a problem")).forEach { (on, problem, name) ->
                     add(ParityCase("art line ${i + 1}, $name", op("art", mapOf("art" to art(a), "on" to JsonPrimitive(on), "problem" to JsonPrimitive(problem))), JsonPrimitive(Offline.artLine(a, on, problem))))
                 }
+                add(ParityCase("art line ${i + 1}, turned off", op("art", mapOf("art" to art(a), "on" to JsonPrimitive(false), "problem" to JsonPrimitive("No network"), "switch" to JsonPrimitive(false))), JsonPrimitive(Offline.artLine(a, false, "No network", false))))
                 listOf(null to "none", checks[1].second to "current", checks[3].second to "behind", checks[5].second to "unreachable").forEach { (c, name) ->
                     listOf(0, 14_590).forEach { cards ->
                         listOf(true, false).forEach { on ->

@@ -14,6 +14,7 @@ changed: the Rust setup is Kotlin's to the pixel in every step.
    end of this walk 115 MB had come. Only "Not on this device" stops it; Next, Skip and Later all leave it going. On a phone's paid
    connection it waits for Wi-Fi; a laptop on a phone's hotspot does not.
    *Proposed:* nothing is downloaded for someone new until that step is answered, and Skip or Later means not yet.
+   **Mended in both apps on 25 December:** nothing is fetched before a yes, and Skip, Next, Later and Esc are a no, with the switch in Settings.
 
 ## What makes a newcomer guess
 
@@ -48,3 +49,17 @@ said before and after. A passcode is never drawn. A short window scrolls to its 
 
 The bar's face went on moving under the setup, unseen: about 20 frames a second of the whole window. It holds still now under anything that
 covers the window (`App::wholly_covered`).
+
+## Walked again for the pictures, 25 December
+
+The Rust app with a real network, each time from an empty home, at a desk (1600 × 1000) and at a phone's size (360 × 800). What was counted is the files in the pictures' folder.
+
+| What was done | Pictures there |
+| --- | ---: |
+| The first window left alone for half a minute, at a desk; for a quarter, on a phone | 0 |
+| On to the step about them, five presses of Next, and the app closed there | 0 |
+| Opened again: the same step is the first, and waits | 0 |
+| Esc there; on a phone, Later. A quarter of a minute more, and ten seconds | 0, and the switch is off |
+| *Download them*, eight seconds later | 105 |
+
+The step itself is as it was: "about 2 GB" stands in its first line, *Download them* and *Not on this device* under it, and Skip and Next at the foot.
