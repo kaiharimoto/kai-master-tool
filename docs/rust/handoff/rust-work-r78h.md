@@ -339,3 +339,16 @@ another process; on a full phone every file of the old app's is compared, its lo
 were not tried. In `rehearse-update.sh`: the deck is compared with its cards; the version it begins with is 1.5.12 by its tag, which must lose the
 deck's new name or the walk fails; the note and the message are read before the press too; and the message is looked for in Ai's box. The readers
 were tried on made-up answers; neither script has run on an emulator since.
+
+**The rehearsal with work unsaved, read** (run 51847462019 on 510aed848, Android 14, both jobs green; Auto save off, the app's own Update, Download, and
+Android's own button):
+
+| Half done as the update was pressed | From 1.5.12, as before 1.5.13 | From this branch's Kotlin |
+| --- | --- | --- |
+| The deck, renamed and not saved | The new name is gone; the cards are as they were | There, with its cards |
+| A message half written to Ai | Gone | There, on the disk and in Ai's box |
+| A web's note | There | There |
+
+The deck and the message were not on the disk before the press, so what kept them is what is done before the installer is asked (B1092, B790). The note
+was written by itself before it, in both, and says nothing of the update. *Not shown by this:* the Rust app's own update with work half done
+(`Host::before_the_installer`), which is held by its tests alone.
