@@ -17,8 +17,8 @@ use super::contents::{Title, rail_opacity};
 use super::item::{Page, WRITE};
 use super::list::{List, first_at};
 use super::page::{
-    CLEAR, CLOSE, CONTENTS, COVER, DRAWER, EDIT, FIND, GO, HEADING, INDEX, LIST, OTHER, PUBLISH, RETURN, Reader, SHEET,
-    SHEET_BACK, SHEET_CLOSE, SHEET_GO, STILL, STYLE, SUGGEST, TOOLS, UPDATE,
+    CLEAR, CLOSE, CONTENTS, COVER, DRAWER, EDIT, FIND, GO, HEAD_ROOM, HEADING, INDEX, LIST, OTHER, PUBLISH, RETURN,
+    Reader, SHEET, SHEET_BACK, SHEET_CLOSE, SHEET_GO, STILL, STYLE, SUGGEST, TOOLS, UPDATE,
 };
 use super::tools;
 use crate::parts;
@@ -30,7 +30,7 @@ const BAR: f32 = 48.0;
 
 /// The reader over a window `size` pixels.
 pub fn window(reader: &Reader, kit: &Kit, app: &App, size: (i32, i32)) -> Node {
-    let strip = strip(reader, kit, size.0);
+    let strip = strip(reader, kit, size);
     let bar = kit.px(BAR);
     let tall = list_tall(reader, kit, size);
     let mut layers = Vec::new();
@@ -53,13 +53,17 @@ pub fn window(reader: &Reader, kit: &Kit, app: &App, size: (i32, i32)) -> Node {
 
 /// How tall the list is in a window `width` by `height` pixels.
 pub fn list_tall(reader: &Reader, kit: &Kit, (width, height): (i32, i32)) -> i32 {
-    let strip =
-        strip(reader, kit, width).map_or(0, |strip| measure(&strip, Constraints::up_to(width, INFINITY)).bounds.height);
+    let strip = strip(reader, kit, (width, height))
+        .map_or(0, |strip| measure(&strip, Constraints::up_to(width, INFINITY)).bounds.height);
     (height - kit.px(BAR) - strip).max(0)
 }
 
 /// What stands under the bar while the guide is written in by hand, or marked up.
-fn strip(reader: &Reader, kit: &Kit, width: i32) -> Option<Node> {
+fn strip(reader: &Reader, kit: &Kit, (width, height): (i32, i32)) -> Option<Node> {
+    // Where a soft keyboard leaves too little room for both it goes, unless it is what is being written in.
+    if height < kit.px(BAR + HEAD_ROOM) && !reader.suggestions.names_pass() {
+        return None;
+    }
     if let Some(marks) = reader.marking(kit) {
         return Some(marks.strip(&reader.writer).outside(vec![Modifier::Width(width)]));
     }
@@ -208,6 +212,9 @@ impl<'a> View<'a> {
 
     /// The running head, once the chapter's own opener has gone under it.
     fn head(&self) -> Option<((i32, i32), Node)> {
+        if self.room.1 < self.px(HEAD_ROOM) {
+            return None;
+        }
         let book = self.reader.book.as_ref()?;
         let row = self.list.rows.get(first_at(&self.tops, self.by)).filter(|r| !r.opener)?;
         let at = usize::try_from(row.chapter).ok()?;
@@ -358,7 +365,7 @@ impl<'a> View<'a> {
             Modifier::Named(format!("{WALL}contents")),
             Modifier::Ground(Ground::Veil(self.kit.colors.veil)),
         ]);
-        let (outline, strip) = (self.outline(self.px(24.0), 0, false), strip(self.reader, self.kit, wide));
+        let (outline, strip) = (self.outline(self.px(24.0), 0, false), strip(self.reader, self.kit, (wide, height)));
         let contents = outline.unwrap_or_else(|| {
             let pad = Modifier::Padding(self.px(24.0), self.px(16.0), self.px(12.0), 0);
             self.contents(self.here.0).outside(vec![pad])

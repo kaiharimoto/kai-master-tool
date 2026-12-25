@@ -108,6 +108,14 @@ fn its_files_stand_by_what_they_are_and_the_one_open_reads_as_a_document() {
     assert!(w.mentions("Look first."));
 }
 
+/// B843, as every dialog that scrolls itself does.
+#[test]
+fn a_file_is_edited_over_the_keyboard_of_a_phone_lying_down() {
+    let mut w = open(DESK, &[("USER.md", YOU)], "USER.md");
+    press(&mut w, "ai:memory:edit");
+    w.hands.low("ai:memory:text", Some("ai:memory:save"));
+}
+
 #[test]
 fn a_file_says_it_opens_unless_it_is_the_one_open() {
     let w = open(DESK, &[("USER.md", YOU), ("MEMORY.md", "- a\n")], "USER.md");

@@ -271,23 +271,26 @@ fn a_web_s_file_is_opened_for_the_web_that_asked_or_as_a_web_of_its_own() {
 #[test]
 fn a_document_is_kept_where_the_person_says_and_keeps_its_kind() {
     let (mut host, asked) = scene();
-    let sheet = || Ask::KeepDocument { name: "Reed Boat \u{b7} decklist.pdf".into(), bytes: vec![1, 2, 3, 4] };
+    let sheet =
+        || Ask::KeepDocument { name: "Reed Boat \u{b7} decklist.pdf".into(), bytes: vec![1, 2, 3, 4], missing: 0 };
     ask(&mut host, sheet());
     ask(&mut host, sheet());
     ask(&mut host, Ask::ImportFile);
-    let said = "save Document: Save Reed Boat \u{b7} decklist.pdf Reed Boat \u{b7} decklist.pdf 4";
+    let said = "save Document(0): Save Reed Boat \u{b7} decklist.pdf Reed Boat \u{b7} decklist.pdf 4";
     assert_eq!(asked.borrow().said, [said], "one dialog at a time");
-    host.answered(Answer::Saved(Saves::Document, "mine.pdf".into(), Ok(())));
+    host.answered(Answer::Saved(Saves::Document(0), "mine.pdf".into(), Ok(())));
     assert!(says(&mut host, "Saved mine.pdf"));
-    host.answered(Answer::Saved(Saves::Document, "mine.pdf".into(), Err("no room".into())));
+    host.answered(Answer::Saved(Saves::Document(3), "guide.pdf".into(), Ok(())));
+    assert!(says(&mut host, "Saved guide.pdf \u{b7} 3 without a picture"));
+    host.answered(Answer::Saved(Saves::Document(0), "mine.pdf".into(), Err("no room".into())));
     assert!(says(&mut host, "mine.pdf could not be saved there"));
-    let named = |chosen: &str| Saves::Document.named("a.pdf", chosen, |_| false);
+    let named = |chosen: &str| Saves::Document(0).named("a.pdf", chosen, |_| false);
     assert_eq!((named("mine"), named("mine.PDF")), ("mine.pdf".to_string(), "mine.PDF".to_string()));
-    assert_eq!(Saves::Document.named("a", "mine", |_| true), "mine");
+    assert_eq!(Saves::Document(0).named("a", "mine", |_| true), "mine");
     // The dialog asked about the name as it was typed, never about the one completed here (B88).
     let there = |name: &str| ["mine.pdf", "mine (2).pdf"].contains(&name);
-    assert_eq!(Saves::Document.named("a.pdf", "mine", there), "mine (3).pdf");
-    assert_eq!(Saves::Document.named("a.pdf", "mine.pdf", there), "mine.pdf", "that one was asked about");
+    assert_eq!(Saves::Document(0).named("a.pdf", "mine", there), "mine (3).pdf");
+    assert_eq!(Saves::Document(0).named("a.pdf", "mine.pdf", there), "mine.pdf", "that one was asked about");
 }
 
 /// A course's copy says in its strip what became of it, and no other document does.
@@ -317,7 +320,7 @@ fn a_course_s_copy_says_where_it_was_kept() {
     };
     let said = |host: &Host| host.app.held::<study::Studies>().and_then(|s| s.shown().copy_said);
     copy(&mut host);
-    host.answered(Answer::Saved(Saves::Document, "mine.html".into(), Ok(())));
+    host.answered(Answer::Saved(Saves::Document(0), "mine.html".into(), Ok(())));
     assert_eq!(said(&host).as_deref(), Some("Saved mine.html"));
     copy(&mut host);
     host.answered(Answer::Closed);
@@ -326,7 +329,7 @@ fn a_course_s_copy_says_where_it_was_kept() {
     copy(&mut host);
     assert_eq!(said(&host).as_deref(), Some("Not saved."), "another dialog stands");
     assert_eq!(asked.borrow().said.iter().filter(|s| s.starts_with("save Document")).count(), 2);
-    host.answered(Answer::Saved(Saves::Document, "sheet.pdf".into(), Ok(())));
+    host.answered(Answer::Saved(Saves::Document(0), "sheet.pdf".into(), Ok(())));
     assert_eq!(said(&host).as_deref(), Some("Not saved."), "that was no copy of a course");
 }
 
@@ -382,7 +385,7 @@ fn a_video_is_opened_and_a_copy_of_it_kept_one_dialog_at_a_time() {
     ask(&mut host, keep());
     ask(&mut host, keep());
     assert_eq!(asked.borrow().said, ["show /made-up/Take 1.mp4", "keep Take 1.mp4 from /made-up/Take 1.mp4"]);
-    host.answered(Answer::Saved(Saves::Document, "Take 1.mp4".into(), Ok(())));
+    host.answered(Answer::Saved(Saves::Document(0), "Take 1.mp4".into(), Ok(())));
     assert!(says(&mut host, "Saved Take 1.mp4"));
     asked.borrow_mut().refuses = true;
     ask(&mut host, Ask::Show(video()));

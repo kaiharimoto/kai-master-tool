@@ -9,6 +9,7 @@ use std::rc::Rc;
 use neue_core::ai::chat::MODE_WRITE;
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::memory::ai_memory;
+use neue_core::ai::report::book::book_flow::Refs;
 use neue_core::ai::report::book::book_freshness::{self, Status};
 use neue_core::ai::report::book::book_notes::BookNotes;
 use neue_core::ai::report::book::guide_book::{self, Block, GuideBook};
@@ -45,7 +46,7 @@ use super::passages::{self, Topic};
 use super::recovered::Recovered;
 use super::reviews::{Reviews, Update};
 use super::rows::{self, IN_GLOSSARY, IN_SOURCES, Laid, ORPHANS, Row, SOURCES};
-use super::shelf::{self, Begun, Books};
+use super::shelf::{self, Begun, Books, Left};
 use super::suggesting::Marks;
 use super::suggestions::{self, Suggestions};
 use super::trail::{Place, Trail, Visit};
@@ -90,6 +91,8 @@ pub(super) const GO: &str = "reader:go:";
 pub(super) const FIND: &str = "reader:find";
 pub(super) const CLEAR: &str = "reader:clear";
 pub(super) const COVER: &str = "reader:cover";
+/// The least room a list has, in dp, with a running head over it.
+pub(super) const HEAD_ROOM: f32 = 240.0;
 pub(super) const DRAWER: &str = "reader:drawer";
 pub(super) const SHEET_CLOSE: &str = "reader:sheet-close";
 pub(super) const SHEET_BACK: &str = "reader:sheet-back";
@@ -253,6 +256,10 @@ pub struct Reader {
     pub(super) query: Writing,
     /// Whether it has the keys.
     pub finding: bool,
+    /// The words being written that were last brought clear of the keyboard, their passage, and the room there was.
+    followed_words: Option<(String, String, (i32, i32))>,
+    /// Whether their field is still to be looked for, once its row is made.
+    words_owed: bool,
     /// The row of the contents last brought into sight.
     followed: Option<String>,
     /// What `dismissed` was last read for.
@@ -343,18 +350,18 @@ pub(crate) fn leave(app: &mut App, deck: &str) {
     let on = |dialog: &dyn Dialog| (dialog as &dyn Any).downcast_ref::<Reader>().is_some_and(|r| r.deck == deck);
     let place = app.dialogs().filter(|dialog| on(*dialog)).last().and_then(|dialog| {
         let reader = (dialog as &dyn Any).downcast_ref::<Reader>()?;
-        Some((reader.place.borrow().clone(), reader.notes_begun()))
+        Some((reader.place.borrow().clone(), reader.left()))
     });
-    let Some((place, begun)) = place else { return };
-    forget(app, deck, place, begun);
+    let Some((place, left)) = place else { return };
+    forget(app, deck, place, left);
     app.shut::<Reader>();
 }
 
-/// What the reader held while it was open let go of, and its place in the guide of `deck` and the notes begun there kept.
-fn forget(app: &mut App, deck: &str, place: (String, i32), begun: Vec<Begun>) {
+/// What the reader held while it was open let go of, and its place in the guide of `deck` and what is half written there kept.
+fn forget(app: &mut App, deck: &str, place: (String, i32), left: Left) {
     app.with(|books: &mut Books, _| {
         books.places.insert(deck.to_string(), place);
-        books.begun.insert(deck.to_string(), begun);
+        books.left.insert(deck.to_string(), left);
     });
     sync::close_guide(app);
     exports::forget(app);
@@ -373,7 +380,7 @@ impl Reader {
     pub fn new(app: &App, deck: String) -> Self {
         let books = app.held::<Books>();
         let place = books.and_then(|b| b.places.get(&deck)).cloned().unwrap_or_default();
-        let begun = books.and_then(|b| b.begun.get(&deck)).cloned().unwrap_or_default();
+        let begun = books.and_then(|b| b.left.get(&deck)).map(|left| left.notes.clone()).unwrap_or_default();
         let mut reader = Reader {
             writer: app.assistant().to_string(),
             suggestions: Suggestions::new(app, &deck),
@@ -407,6 +414,8 @@ impl Reader {
             contents_for: None,
             query: Writing::new(FIND, "", false),
             finding: false,
+            followed_words: None,
+            words_owed: false,
             followed: None,
             judged: None,
             dismissed: false,
@@ -826,8 +835,13 @@ impl Reader {
         tops.unwrap_or_default()
     }
 
-    /// How tall the running head stands over the list, in pixels.
+    /// How tall the running head stands over the list, in pixels: nothing where a soft keyboard leaves the list too little
+    /// for both (`HEAD_ROOM`).
     pub fn head(&self, kit: &Kit, list: &List) -> i32 {
+        // Before it is first laid out its room is not known, and is taken for the window's.
+        if self.size.get().1 > 0 && self.tall() < kit.px(HEAD_ROOM) {
+            return 0;
+        }
         let lay = &list.shape.lay;
         kit.px((lay.grid.head_line + 2.0 * lay.grid.line()) * lay.scale)
     }
@@ -1015,6 +1029,46 @@ impl Reader {
     fn scroll_to(&self, app: &mut App, by: i32) {
         self.owed.set(None);
         app.scrolls.insert(LIST.to_string(), by.max(0) as f32);
+    }
+
+    /// The passage whose note or suggestion a finger is writing brought clear of the soft keyboard, its words' own foot with it:
+    /// as the field takes the keys, the keyboard comes or the phone is turned, and never after, so the page may be read away
+    /// from it. The rows out of sight are not made, so nothing else could find it.
+    fn follow_words(
+        &mut self,
+        app: &mut App,
+        kit: &Kit,
+        list: &List,
+        (tops, tall): (&[i32], i32),
+        drawn: Option<&Drawn<'_>>,
+    ) {
+        let noted = self.noting.as_ref().filter(|n| !n.sheet).map(|n| (n.writing.name.clone(), n.block.clone()));
+        let written = noted.or_else(|| self.suggestions.written_on().filter(|_| self.suggesting));
+        let now = written.filter(|_| app.builder.form.touch()).map(|(name, block)| (name, block, self.size.get()));
+        if now == self.followed_words {
+            let Some(drawn) = drawn else { return };
+            // Its row is made now, so the field itself is known: the whole of it, below the head.
+            let owed = now.filter(|_| std::mem::take(&mut self.words_owed));
+            if let Some(field) = owed.and_then(|(name, ..)| drawn.placed.whole(&name)) {
+                let foot = self.size.get().1;
+                let top = foot - tall + self.head(kit, list);
+                let (above, under) = (field[1] as i32 - top, field[3].ceil() as i32 - foot);
+                let by = self.down(app, tops, tall);
+                if under > 0 || above < 0 {
+                    self.scroll_to(app, by + if above < 0 { above } else { under.min(above) });
+                }
+            }
+            return;
+        }
+        self.words_owed = now.is_some();
+        self.followed_words.clone_from(&now);
+        let Some(book) = self.book.as_ref() else { return };
+        let Some(row) = now.and_then(|(_, block, ..)| rows::row_of(&list.rows, book, &block, None)) else { return };
+        let Some(foot) = tops.get(row + 1).copied() else { return };
+        let by = self.down(app, tops, tall);
+        if foot > by + tall || foot <= by {
+            self.scroll_to(app, foot - tall);
+        }
     }
 
     /// The row that shows `id`.
@@ -1294,6 +1348,11 @@ impl Reader {
         self.leave_note();
     }
 
+    /// What is half written, of the notes and of the suggestions.
+    fn left(&self) -> Left {
+        Left { notes: self.notes_begun(), asking: self.suggestions.left() }
+    }
+
     /// Every note begun and neither kept nor cancelled, the one with the keys last.
     fn notes_begun(&self) -> Vec<Begun> {
         let noting = self.noting.as_ref().map(|n| Begun {
@@ -1508,7 +1567,7 @@ impl Dialog for Reader {
 
     fn put_away(&mut self, app: &mut App) {
         let place = self.place.borrow().clone();
-        forget(app, &self.deck, place, self.notes_begun());
+        forget(app, &self.deck, place, self.left());
     }
 
     fn back(&mut self, app: &mut App) -> bool {
@@ -1635,13 +1694,15 @@ impl Dialog for Reader {
     }
 
     fn prepare(&mut self, app: &mut App, size: (i32, i32)) {
+        let size = self.room(app, size);
         self.size.set(size);
         self.takes_over(app, size, None);
     }
 
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
-        let changed = self.size.replace(drawn.size) != drawn.size;
-        self.takes_over(app, drawn.size, Some(drawn)) | changed
+        let size = self.room(app, drawn.size);
+        let changed = self.size.replace(size) != size;
+        self.takes_over(app, size, Some(drawn)) | changed
     }
 
     fn wakes(&self) -> Option<i64> {
@@ -1673,6 +1734,12 @@ impl Dialog for Reader {
 }
 
 impl Reader {
+    /// What the soft keyboard leaves of a window of `size`, which is what the reader is laid out in.
+    fn room(&self, app: &App, (width, height): (i32, i32)) -> (i32, i32) {
+        let over = self.kit.borrow().as_ref().map_or(0, |kit| crate::shell::over(kit, app, height));
+        (width, height - over)
+    }
+
     /// What the reader takes over from what the app holds since: a guide written again, a deck changed, somewhere to go; and once
     /// it is `drawn`, what asks where things stand. Whether anything drawn changed.
     fn takes_over(&mut self, app: &mut App, size: (i32, i32), drawn: Option<&Drawn<'_>>) -> bool {
@@ -1704,7 +1771,9 @@ impl Reader {
             let corner = placed.press_at(name)?;
             placed.caret_at(name, corner[0] + at.0, corner[1] + at.1)
         };
-        if drawn.is_some() && self.suggesting && self.suggestions.choose(caret) {
+        if let Some(book) = self.book.clone().filter(|_| drawn.is_some() && self.suggesting)
+            && self.suggestions.choose(&book, caret)
+        {
             self.touch_suggested(Vec::new());
             changed = true;
         }
@@ -1742,6 +1811,7 @@ impl Reader {
             app.scrolls.insert(LIST.to_string(), kept as f32);
             self.noted.set(Some(scrolled_bits(app)));
         }
+        self.follow_words(app, &kit, &list, (&tops, tall), drawn);
         let by = self.down(app, &tops, tall);
         let reading = rail_opacity(self.rail_top(&list, &tops, by, tall), tall) > 0.0;
         let wide = list.shape.lay.desktop;

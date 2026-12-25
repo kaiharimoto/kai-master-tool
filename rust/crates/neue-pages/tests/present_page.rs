@@ -889,6 +889,14 @@ fn cards_are_picked_in_their_order_for_a_row() {
     assert_eq!((row.kind.as_str(), row.cards), (Element::CARDS, vec![ids[3], ids[0]]));
 }
 
+/// B843: a dialog that scrolls its own list keeps its field and its actions within reach over a phone's keyboard.
+#[test]
+fn cards_are_searched_for_over_the_keyboard_of_a_phone_lying_down() {
+    let mut window = edited(Form::Desk, (1920, 1080), 1.0);
+    insert(&mut window, 7, Some("insert:row"));
+    window.hands.low("present:cards:find", Some("present:cards:done"));
+}
+
 #[test]
 fn a_module_says_what_it_lacks_and_makes_its_slides_after_this_one() {
     let mut window = edited(Form::Desk, (1920, 1400), 1.0);

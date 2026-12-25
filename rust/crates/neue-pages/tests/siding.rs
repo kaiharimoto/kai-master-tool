@@ -1348,7 +1348,7 @@ fn printed(window: &mut Window, button: &str) -> (String, Vec<u8>) {
     window.settled();
     says(window, "Siding guide \u{b7} PDF");
     let asked = window.asked();
-    let [Ask::KeepDocument { name, bytes }] = &asked[..] else { panic!("{asked:?}") };
+    let [Ask::KeepDocument { name, bytes, .. }] = &asked[..] else { panic!("{asked:?}") };
     (name.clone(), bytes.clone())
 }
 

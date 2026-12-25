@@ -100,8 +100,8 @@ fn opened(page: &str, what: &str) -> (Window, [&'static str; 3]) {
             shelf::write(app, &guide_book::path(&deck), guide).expect("the guide is written");
             reader::open(app, None);
             (0..3).for_each(|_| w.settled());
-            // The contents hold the wheel from the page beneath them.
-            if what != "wheel" {
+            if what == "letter" {
+                // Open, they hold the page under them still.
                 w.click("reader:contents");
                 w.settled();
             }

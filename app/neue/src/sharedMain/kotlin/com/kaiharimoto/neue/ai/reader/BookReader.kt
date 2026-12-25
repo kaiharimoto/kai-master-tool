@@ -319,6 +319,8 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
     ) {
         val lay = remember(maxWidth) { ReaderLayout(maxWidth.value) }
         val wide = lay.desktop
+        // The strip under the bar goes too, unless it is what is being written in.
+        val stripped = maxHeight >= HEAD_ROOM + 48.dp || suggestions.namesPass
         val authoring = editing && !suggesting && book != null && book.chapters.isNotEmpty()
         val edit: ((GuideEdit) -> Unit)? = if (authoring) ({ editingText = it }) else null
         LaunchedEffect(suggesting) { if (suggesting) editing = false }
@@ -359,8 +361,8 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
         val drawer = contents && !autoRail
         // How tall the running head stands over the scroll, in pixels: set where it is laid out. A row gone to (a landing, a
         // contents line, a reference) is put under it, never beneath it — a formula's top line was lost there (2026-12-08).
-        var headPx by remember { mutableIntStateOf(0) }
-        fun under(at: Int): Int = rows.getOrNull(at)?.let { r -> if (r.chapter in 0 until (book?.chapters?.size ?: 0) && !r.opener) -headPx else 0 } ?: 0
+        var headPx by remember { mutableIntStateOf(-1) }
+        fun under(at: Int): Int = rows.getOrNull(at)?.let { r -> if (r.chapter in 0 until (book?.chapters?.size ?: 0) && !r.opener) -headPx.coerceAtLeast(0) else 0 } ?: 0
         // The rows come once the faces are read: then go to the block asked for once, else the place kept for this deck.
         var placed by remember(deckId) { mutableStateOf(false) }
         LaunchedEffect(rows.isNotEmpty()) {
@@ -369,7 +371,7 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                 val asked = ai.bookLanding.remove(deckId)?.let { id -> rows.rowOf(id).takeIf { it >= 0 } }
                 val at = (asked ?: ai.bookPlaces[deckId] ?: 0).coerceIn(0, rows.lastIndex)
                 if (at > 0) {
-                    snapshotFlow { headPx }.first { it > 0 }
+                    snapshotFlow { headPx }.first { it >= 0 }
                     list.scrollToItem(at, under(at))
                 }
             }
@@ -489,14 +491,14 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                 }
                 Action(if (!room.update && stale && !dismissed) "More (!)" else "More", { more = true }, opens = true)
             }
-            if (authoring && book != null) {
+            if (authoring && stripped && book != null) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Words("Choose a heading or passage to edit.", Modifier.weight(1f), quiet = true)
                     Action("Edit title", { editingText = book.editAt(GuidePlace()) }, opens = true)
                     if (!compact) Action("Writing style", style, opens = true)
                 }
             }
-            if (suggesting) SuggestionsStrip(suggestions, ai.name) { h.neue.suggesting = false }
+            if (suggesting && stripped) SuggestionsStrip(suggestions, ai.name) { h.neue.suggesting = false }
             if (book == null || book.chapters.isEmpty()) {
                 Empty(h, deckId, onBuilder, reviewCopies, write)
                 return@Column
@@ -515,7 +517,9 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                 val coverScale = ((coverRoom - 2 * coverGrid.margin) / coverGrid.content).coerceIn(0.5f, 1f)
                 val coverColumn = (coverGrid.content * coverScale).dp
                 // The running head's height below: its line, then a line under it (the Box over the scroll).
-                val headHeight = with(LocalDensity.current) { ((f.grid.headLine + 2 * f.grid.line) * z).dp.roundToPx() }
+                // None where a soft keyboard leaves the page too little for both.
+                val headed = maxHeight >= HEAD_ROOM
+                val headHeight = if (headed) with(LocalDensity.current) { ((f.grid.headLine + 2 * f.grid.line) * z).dp.roundToPx() } else 0
                 SideEffect { headPx = headHeight }
                 // The chapter whose head stands at the top: once its opener has gone under it (§8: an opener's head is its folio).
                 val headOf by remember(rows) {
@@ -602,7 +606,7 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
                             }
                         }
                         // The running head over the scroll, on the line 24 below its top, once the chapter's opener is gone.
-                        headOf?.let { ci ->
+                        headOf?.takeIf { headed }?.let { ci ->
                             val head = remember(f, ci) { f.runningHead(ci + 1, f.book.chapters[ci].title, "") }
                             Box(Modifier.offset(x = shift).width(column).hold().keepsTaps().padding(top = (f.grid.headLine * z).dp, bottom = (f.grid.line * z).dp), contentAlignment = Alignment.TopStart) {
                                 DrawingView(head.drawing, z, cards)
@@ -652,7 +656,7 @@ private fun ReaderPage(h: NeueHolders, deckId: String, modifier: Modifier, versi
             Box(Modifier.fillMaxSize().padding(top = 48.dp).recede().muClickable { contents = false })
             Column(Modifier.padding(top = 48.dp).width(minOf(maxWidth - 24.dp, BookGrid.PHONE.width.dp)).fillMaxHeight().hold()) {
                 // The drawer stands over the mode's strip, so it carries the strip itself: Save, Close and the passes in reach.
-                if (suggesting) SuggestionsStrip(suggestions, ai.name) { h.neue.suggesting = false }
+                if (suggesting && stripped) SuggestionsStrip(suggestions, ai.name) { h.neue.suggesting = false }
                 if (suggesting) {
                     Box(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp)) {
                         SuggestOutline(book, suggestions, false)
@@ -1160,6 +1164,9 @@ private fun ItemView(
 
 /** Where a reference in the book's words goes: the reader's jump to a row by its id, from any item. */
 private val LocalBookJump = staticCompositionLocalOf<(String) -> Unit> { {} }
+
+/** The least room the page has with a running head over it, or a strip over it. */
+private val HEAD_ROOM = 240.dp
 
 /** A note begun on a block and neither kept nor cancelled: its words so far, and what the note said when it was begun. */
 internal data class NoteDraft(val text: String, val base: String)
