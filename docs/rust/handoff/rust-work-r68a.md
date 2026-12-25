@@ -367,3 +367,28 @@ Every other stop of a sync (`SyncException`) was read: each looks at the files o
   295 allowed, so 165 more where 170 may be. It was 186 more the last time. It is level from 3.5 h to the close at 6 h (288 to 290), and 276 to 281 after
   each later start. The Intel Mac has 91 at first and 221 at its highest, and comes down again to 120 to 150.
   One run each: a pass by 5 MB may be a failure the next time, and that would not by itself be a new fault.
+
+## What stands in the memory at the end of the night
+
+Read on Linux, in the same unhurried night of 12 hours, with counters that were not kept: the app's own, Skia's, and the C library's
+(what is in use, and what was let go of and not handed back to the system).
+
+- **No cache without an end was found.** What is in use is level over the last two real minutes of the first start (44.3 to 44.5 MB), and
+  comes to 24 to 25 MB, less the pictures of the window, once Chessy's whole pictures are let go of, at the second start and the third alike.
+
+| What | In use | Its end |
+| --- | --- | --- |
+| The app before Chessy comes | 9 to 10 MB | level |
+| Chessy's 78 whole pictures | 63 MB | let go of a minute after the last copy was made of one (seen at each start) |
+| Her smaller copies, 89 or 90 | 13 MB, then 4 | twice what a painting needs; 4 MB may stay |
+| `desk_screenshot`'s last pictures | 21 to 24 MB | six are kept for `compare_to`, as in Kotlin |
+| Glyphs (Skia) | 0.6 MB, 158 fonts | Skia's own limit |
+| Skia's other cache | nothing | the app draws on the processor |
+| Her grids (116), words set (at most 1,000) | not weighed; they are in what is left | the grids by her sizes, the words by `set.rs` |
+
+- **What the system still counts** is mostly memory let go of: 113 to 121 MB at the first start when 44 are in use. It creeps while what
+  is in use stands still, so it is pieces left between others, in the C library's hands.
+- **The Macs**: the Intel one goes down by 58 MB a minute after she comes, which is her whole pictures; Apple's chip does not go down. The same
+  program lets go of them there too, so it is taken to be the system's count and not the app's hold. **That is worked out, not seen**: the
+  night now prints `vmmap`'s summary on a Mac before the first close and at the end (`inside`), and nothing is held to it.
+- **Not met in this night**: cards' pictures (it has none; `soak.rs` with `NEUE_SOAK_WHOLE=1` is for those), and what grows by real time over hours.
