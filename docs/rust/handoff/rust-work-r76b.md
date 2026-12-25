@@ -561,3 +561,15 @@ The 0.9 is the best there can be: the made-up files lay one after another on a n
 
 **Not measured: Windows and the Mac.** Everything above is ext4. Windows has no `syncfs` for a program without rights, and gives no order on
 the disk through Rust's own library; what a flush costs there is not known. Nor was the app's own opening measured.
+
+**What came of it.** The lead's word was to change nothing. It came a minute after the first two were begun and was read after they were pushed
+(`a616478af`), so they were taken back whole (`2672f8b8c`). `docs/rust/LATER.md`, row 27, has their gains.
+
+**On Windows and a Mac**: `tools/rewrite/first-start.sh` makes the folders, has the system forget what it read, and times the start in another
+process (`neue-store/tests/first_start.rs`, two tests nobody runs unasked). *A night of the Rust app* runs it instead of a night when
+started by hand with `first_start` ticked. One file in nine is a picture; 6,000 come to 261 MB. How large a real folder is nobody has said.
+
+- Run here on Linux: 0.2, 1.4 and 4.7 seconds. **The Windows and Mac halves were never run**, `forget.ps1` among them. Where the system does not
+  forget, the script says so and goes on, and the column of a small file read shows it: near 0.1 ms is memory or a very fast disk.
+- The two columns after the last file copied tell the wait: what is left of the first once the second, the sums, is taken from it.
+- A push to a `claude/**` branch that carries the changed workflow also starts its half hour of the soak, as any change to that file does.
