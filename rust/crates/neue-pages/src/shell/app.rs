@@ -125,6 +125,8 @@ pub struct App {
     pub guest: bool,
     /// Whether this is an Android device, whose decks are scanned and whose files are the system's.
     pub android: bool,
+    /// Whether a phone or a tablet has a keyboard on it now (`NeueState.hardwareKeyboard`): the window says so.
+    pub keyboard: bool,
     /// What this device is called, for its backups (`Platform.deviceName`).
     pub device: String,
     /// How far this device's clock is ahead of UTC at a moment, both in milliseconds.
@@ -294,6 +296,7 @@ impl App {
             holding: Holding::default(),
             guest: false,
             android: false,
+            keyboard: false,
             device: "This computer".into(),
             zone: |_| 0,
             unmetered: || true,

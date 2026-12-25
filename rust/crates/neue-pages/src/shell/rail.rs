@@ -108,8 +108,10 @@ pub(super) fn rail(kit: &Kit, app: &App, pages: &[Box<dyn Page>], on: PageId) ->
             vec![
                 act("Search", SEARCH, Some(("Search cards, decks and every action", DeskAction::Palette))),
                 Node::space().weighted(1.0, true),
-                end(kit.keys(keys(DeskAction::Palette).as_deref().unwrap_or("Ctrl K"))),
-            ],
+            ]
+            .into_iter()
+            .chain(kit.has_keys().then(|| end(kit.keys(keys(DeskAction::Palette).as_deref().unwrap_or("Ctrl K")))))
+            .collect(),
         )
         .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(side, 0, side, 0)]),
     );

@@ -16,6 +16,7 @@ use android_activity::input::{
     Axis, ImeOptions, InputEvent, InputType, KeyAction, KeyEvent, MotionAction, MotionEvent, TextInputAction,
     TextInputState, TextSpan, ToolType,
 };
+use android_activity::ndk::configuration::{Keyboard, KeysHidden};
 use android_activity::{AndroidApp, InputStatus, MainEvent, PollEvent};
 use neue_core::companion::session::{RoundInstant, round_time};
 use neue_core::motion::lean_pose::LeanPose;
@@ -765,6 +766,12 @@ impl Shell {
     fn measure(&mut self) -> Option<(i32, i32)> {
         let size = self.target.as_ref()?.size;
         self.density = self.app.config().density().map_or(1.0, |dpi| dpi as f32 / 160.0);
+        // `hasHardwareKeyboard`: one with letters, and not folded away.
+        let (kind, folded) = (self.app.config().keyboard(), self.app.config().keys_hidden());
+        let keyboard = kind == Keyboard::Qwerty && folded == KeysHidden::No;
+        if std::mem::replace(&mut self.host.app.keyboard, keyboard) != keyboard {
+            self.host.invalidate();
+        }
         let (left, top, right, bottom) = insets();
         let (width, height) = ((size.0 - left - right).max(1), (size.1 - top - bottom).max(1));
         // `FormFactor` from the window as Kotlin reads it, in dp: a touch screen.

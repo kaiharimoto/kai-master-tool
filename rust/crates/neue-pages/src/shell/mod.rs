@@ -335,7 +335,7 @@ impl Shell {
 
     /// `kit` as the app's settings and its form have it.
     fn worn(kit: &Kit, app: &App) -> Kit {
-        kit.clone().for_touch(app.builder.form.touch()).with_text(app.text_scale())
+        kit.clone().for_touch(app.builder.form.touch()).with_keyboard(app.keyboard).with_text(app.text_scale())
     }
 
     /// The page in the window's frame: its bar, the index, and what stands over the page alone; and how high a phone's tabs
