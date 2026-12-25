@@ -420,6 +420,7 @@ mod tests {
 
     #[test]
     fn put_down_where_she_is_alone_not_a_pixel_of_her_aura_is_changed() {
+        neue_kit::fonts::draws_its_fastest();
         let mut surface = surfaces::raster_n32_premul((400, 300)).expect("a surface");
         let mut painted = |t: f32, turned: f32, whole: bool| {
             let canvas = surface.canvas();

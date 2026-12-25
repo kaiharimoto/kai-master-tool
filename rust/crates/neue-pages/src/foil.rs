@@ -553,6 +553,7 @@ mod tests {
 
     /// A busy made-up picture, one hue nowhere, so a pixel laid wrong is seen.
     fn busy(size: (i32, i32)) -> Image {
+        neue_kit::fonts::draws_its_fastest();
         let mut surface = surfaces::raster_n32_premul(size).expect("a picture");
         let mut paint = Paint::default();
         for n in 0..900u32 {
@@ -577,6 +578,7 @@ mod tests {
 
     /// A card stamped as it stands at `on`, by the shader or worked out here.
     fn stamped(size: (i32, i32), on: &M44, frame: &str, light: (f32, f32), interpreted: bool) -> Vec<u8> {
+        neue_kit::fonts::draws_its_fastest();
         INTERPRETED.set(interpreted);
         let (w, h) = (size.0 as f32, size.1 as f32);
         let mut surface = surfaces::raster_n32_premul((size.0 * 3 / 2, size.1 * 3 / 2)).expect("a page");
@@ -714,6 +716,7 @@ mod tests {
 
     #[test]
     fn a_foil_kept_is_the_one_that_would_be_shaded_there() {
+        neue_kit::fonts::draws_its_fastest();
         // One of `size` at `at` on a page, some of them over its edges, and none kept before or what others left.
         let drawn = |size: (i32, i32), at: (f32, f32), frame: &str, light: (f32, f32), kept: bool| {
             if !kept {
@@ -787,6 +790,7 @@ mod tests {
 
     #[test]
     fn a_sheet_is_put_down_as_the_whole_of_it_would_be() {
+        neue_kit::fonts::draws_its_fastest();
         for (size, frame) in [((140, 204), "effect"), ((199, 290), "link"), ((199, 290), "effect_pendulum")] {
             let (w, h) = (size.0 as f32, size.1 as f32);
             let mut sheet = surfaces::raster_n32_premul(size).expect("a sheet");
