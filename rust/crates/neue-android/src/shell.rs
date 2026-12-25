@@ -185,6 +185,13 @@ struct Shell {
     gone: bool,
 }
 
+/// What a person reads in the app's place when what it keeps did not open. A folder that was refused says why in whole
+/// sentences; a library that did not open in a folder that `stands` has `SQLite`'s words.
+fn unopened(why: Option<&str>, stands: bool) -> Option<String> {
+    let why = why.filter(|_| neue_core::edition::SWITCHED)?;
+    Some(if stands { format!("Your library could not be opened. It says: {why}.") } else { why.to_string() })
+}
+
 /// The app's thread, from `android_main` to the activity's end.
 pub fn run(app: &AndroidApp) {
     log::start();
@@ -207,9 +214,7 @@ pub fn run(app: &AndroidApp) {
     if let Some(said) = &loaded.said {
         say(START, said);
     }
-    if let Some(why) = loaded.unkept.as_ref().filter(|_| neue_core::edition::SWITCHED) {
-        // A folder that was refused says why in whole sentences; a library that then did not open has SQLite's words.
-        let why = if root.is_ok() { format!("Your library could not be opened. It says: {why}.") } else { why.clone() };
+    if let Some(why) = unopened(loaded.unkept.as_deref(), root.is_ok()) {
         return stopped(app, &why);
     }
     let state = &loaded.app.builder;
