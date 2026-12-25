@@ -1,7 +1,10 @@
 //! The card pool brought up to date, as the window says it (`DeckBuilderState.refreshCardPool`): how far it has got in the
 //! bar, and how it ended in a passing note. Fetching it is each window's own, on a thread of its own.
 
+use std::sync::Arc;
+
 use neue_core::data::pool_sync::{PoolCheck, PoolProgress, grouped};
+use neue_core::search::card_index::CardIndex;
 use neue_pages::offline;
 use neue_pages::shell::Work;
 use neue_store::pool::{PoolError, SyncResult};
@@ -99,8 +102,11 @@ impl Host {
         self.invalidate();
     }
 
-    /// The update is over, and said.
-    pub fn pool_ended(&mut self, ended: &Ended) {
+    /// The update is over, and said. A pool that is another one now comes with it, read already by the thread that fetched it.
+    pub fn pool_ended(&mut self, ended: &Ended, fresh: Option<Arc<CardIndex>>) {
+        if let Some(fresh) = fresh {
+            self.app.builder.renew_pool(fresh);
+        }
         self.app.syncing = false;
         self.app.work = None;
         self.app.pool.progress = None;
