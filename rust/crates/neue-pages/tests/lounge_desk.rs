@@ -434,6 +434,11 @@ fn it_is_set_up_in_the_settings() {
     t.window.hands.dispatch(Input::Key("enter", false, false, false));
     typed(&mut t, "settings:lounge:nick", "Host");
     t.window.click("settings:lounge:lan:0");
+    // Ctrl A chooses all there is, and what is typed takes its place (B1039).
+    typed(&mut t, "settings:lounge:nick", "Sam");
+    t.window.hands.dispatch(Input::Key("a", true, false, false));
+    t.window.hands.dispatch(Input::Typed("Robin"));
+    assert_eq!(t.window.hands.shell.field(&t.window.hands.app), Some("Robin"));
     // What is typed goes where the caret was put.
     typed(&mut t, "settings:lounge:nick", "Hst");
     for key in ["left", "left"] {

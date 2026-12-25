@@ -19,9 +19,13 @@ go on at B1033, up to B1039. The pretend Google the strangers used is not in the
 this branch, both apps, for the first base after 1.3.7.
 **One duel against the app** (25 December): `docs/usability/duel-against-the-app.md`, a stranger on the desk before and one on a phone after. In Rust on this branch, a proposal for kai
 (277ad705f, 5bdb17eb6): *The app* in New duel (`pages/duel/setup.rs`), with a deck of plain monsters made from the pool (`plain`), so `duel_shots`' New duel and bar differ from Kotlin's on
-purpose. Apart from it, in both apps: B1033 and B1034 (e431a0721, 92f604e8a). B1035 (the search leaves face-down monsters alone) is a row, open in both. My numbers go on at B1036.
+purpose. Apart from it, in both apps: B1033 and B1034 (e431a0721, 92f604e8a). B1035 (the search leaves face-down monsters alone) is a row, open in both. My numbers are used up (B1039).
 **The user guides for the app as it is** (25 December): `docs/help/README.md` lists them. The first launch, importing and an event are from the lead's base ead288a3a, walked on the desk and followed by one
 reader, whose stumbles are mended; the phone's parts of importing are looked at only as far as its menu. `event-redesign.md` is the event as it is in the redesign.
+The four after them, `duel.md`, `lounge.md`, `sync.md` and `backup.md`, were each followed by a stranger with that page alone, who reached their goal; what they stumbled on is mended in the words, which
+nobody has read since. The Lounge was walked with the desk's app and Chromium in one namespace with a made-up network (a `tap` device at 192.168.1.20): the way with an own address was not walked, no phone was.
+Found on the way and mended in both apps: B1036 to B1038 (22ec04b3d); in Rust alone B1039 and the drawer that opened where the last card was left.
+**Open:** the friend's page says "kai" whoever hosts (told to r712), and at a shared table no box applies an attack, in both apps.
 **Next:** the app's turns at *Slow*, which no stranger has seen.
 
 Usability of practising (test hand, duel, replay, Shootout) and preparing (event, field, siding, drills, decklist, the day).
