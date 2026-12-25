@@ -635,7 +635,7 @@ class Seminars(private val h: NeueHolders) {
             } catch (e: IOException) {
                 Files.move(temp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
-        }.onFailure { DiagnosticLog.event("A seminar's file could not be written (${f.name}): ${Background.kind(it)}") }
+        }.onFailure { DiagnosticLog.event("A seminar's file could not be written (${f.name}): ${DiagnosticLog.fault(it)}") }
     }
 
     /** The app closing: what is recorded written now; the raw sound is converted when the seminar is next opened. */
@@ -681,7 +681,7 @@ class Seminars(private val h: NeueHolders) {
                     f.delete()
                     twin?.delete()
                     DiagnosticLog.event("A seminar the app closed on was kept (${working.id}, ${working.durationMs} ms)")
-                }.onFailure { DiagnosticLog.event("A seminar could not be recovered (${f.name}): ${Background.kind(it)}") }
+                }.onFailure { DiagnosticLog.event("A seminar could not be recovered (${f.name}): ${DiagnosticLog.fault(it)}") }
             }
         }
     }
@@ -689,7 +689,7 @@ class Seminars(private val h: NeueHolders) {
     /** [s] written to its synced file: true when it was. Only [saveIfKept] calls it. */
     private fun save(s: Seminar): Boolean =
         runCatching { files.write(SeminarPaths.path(s.deck, s.id), SeminarCodec.write(s)) }
-            .onFailure { DiagnosticLog.event("A seminar could not be written: ${Background.kind(it)}") }
+            .onFailure { DiagnosticLog.event("A seminar could not be written: ${DiagnosticLog.fault(it)}") }
             .isSuccess
 
     /** Every hook, on the frame thread, as the person's state changes. */
