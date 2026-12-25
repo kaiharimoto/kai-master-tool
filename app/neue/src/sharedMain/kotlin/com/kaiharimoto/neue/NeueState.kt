@@ -30,6 +30,7 @@ import com.kaiharimoto.mastertool.core.prefs.NeueTheme
 import com.kaiharimoto.mastertool.core.search.CardFilter
 import com.kaiharimoto.mastertool.core.search.CardLikeness
 import com.kaiharimoto.mastertool.core.start.StartStep
+import com.kaiharimoto.mastertool.core.start.StartSteps
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.art.ArtCropping
@@ -334,7 +335,7 @@ class NeueState(
     /** The setup put away for now: this version counts as seen, the steps not done. */
     fun startLater() {
         startEnded()
-        update { it.copy(start = it.start.copy(seen = Platform.version)) }
+        update { it.copy(start = it.start.copy(seen = StartSteps.seen(it.start.seen, Platform.version))) }
     }
 
     /**
