@@ -670,3 +670,18 @@ updated and a third joining empty. The first sync after the update was done 5.2 
   this Neue is to be opened once more first. The next kept copy then holds the day on the Rust app, and it is the one Settings offers; the first
   stays in the folder.
 - *Not tried*: Windows, the Mac, the installers, Google Drive, WebDAV, and Ai at work.
+
+## The bugs from B500 up, read again
+
+25 December, over the base of `26301adb1`. [`bugs-500-up.tsv`](bugs-500-up.tsv) has the 79 rows whose state was in question: what the code of both
+apps does today, how serious, and where it was seen. The rest of the 369 say in so many words that they are mended wherever they were, and were not
+opened again. B619 (two of Kotlin's tests with random inputs), B703 and B704 (both open in part, and say so) were not looked at.
+
+- **Said open or half open, and mended**: B503, B515, B522, B538 (Rust), B551 (Kotlin), B603, B604, B607 (Rust), B609 and B611 (Kotlin), B629, B651,
+  B706, B826 (Kotlin), B1087.
+- **Said mended or only Kotlin's, and open**: B617 in Rust too, as nothing reads the other seat's moves aloud; B873 on Rust's own Lounge page.
+- **Said unknown for Kotlin, and open there by reading**: B502 for Prep alone (its webs are safe), B550, B558, B713, B716.
+
+The row of the deck's name, for the table under *Small*:
+
+| B1093 | In the Rust app a deck that belongs to a web lost its name in the builder's bar: it was 6 pixels wide in every window up to 1,480. The bar did not count the room the web's switcher takes, so it folded nothing into *More*. Seen in the window. | `neue-pages/src/pages/builder.rs` (`bar`); Kotlin's `builder/BuilderPage.kt` (`BuilderBar`) is right | Rust only. Mended: the switcher's 208 dp are taken off first, with a test at every width from 1,240 to 1,920 |
