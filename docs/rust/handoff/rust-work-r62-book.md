@@ -238,3 +238,11 @@ misplay finder and its lessons, a duel on two devices, and the app's own search 
   its first sync, takes its own newer list in the store for where it stood (`GuideHistory.resume`). What the put-back file lacks then goes out as
   taken out: games, Ai's memory, chapters of a guide. Seeds 950, 951 and 960 of the pair undo, each 1 wrong; with that step off, each 0.
 - `tools/rewrite/fortnight.py` now writes in every list between the way back and the first sync, so every seed of undo asks for it.
+
+# rust-work/r62-book: the open rows of BUGS.md against the code (begun, for the lead's next base)
+
+- 257 open rows are nobody's. 89 of them have a mend in some branch's commits, so those are read on the next base.
+- Of the other 168, 54 cite code that has not changed since the row was written; Rust's half of "Open in both" is still to be looked at.
+- Read so far, in Kotlin as it stands here. Mended without the row saying so: B1 (settings, webs and Prep: `data/Unread.kt`, `PreferencesRepository`'s
+  `held`; B102's kind of file is apart) and B659, which is B627 written twice (`cb12d7ae9`). B655 and B628 are one fault too.
+  Still open as told: B9, B109, B112, B113, B141, B214, B221, B682, B683.
