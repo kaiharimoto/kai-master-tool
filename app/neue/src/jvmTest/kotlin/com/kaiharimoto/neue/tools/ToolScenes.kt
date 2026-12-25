@@ -456,14 +456,19 @@ private suspend fun state(h: NeueHolders): Map<String, String> {
     WATCHED.map { File(Platform.dataDir, it) }.flatMap { it.walkTopDown().filter(File::isFile).toList() }.forEach { f ->
         val name = f.relativeTo(Platform.dataDir).invariantSeparatorsPath
         // Where a World's windows stand is held by its own fixture, and is written a while after they move.
-        if (!f.name.endsWith(".tmp") && f.name != "desk.json" && f.name != "state.json") out["file $name"] = said(name, runCatching { f.readText() }.getOrDefault(""))
+        if (!f.name.endsWith(".tmp") && f.name != "desk.json" && f.name != "state.json") said(name, runCatching { f.readText() }.getOrDefault(""))?.let { out["file $name"] = it }
     }
     return out
 }
 
-/** What a file says. A crew that works writes once a minute that it does, whatever is asked meanwhile, so that line is no call's. */
-private fun said(name: String, text: String) =
-    if (name.startsWith("ai/crews/") && name.endsWith(".jsonl")) text.lineSequence().filterNot { "\"kind\":\"alive\"" in it }.joinToString("\n") else text
+/**
+ * What a file says. A crew that works writes once a minute that it does, whatever is asked meanwhile, so that line is no call's; nor is
+ * a log of nothing else, begun by a crew of a scene before whose folder is cleared (a slow machine's, where the scenes take minutes).
+ */
+private fun said(name: String, text: String): String? {
+    if (!name.startsWith("ai/crews/") || !name.endsWith(".jsonl")) return text
+    return text.lineSequence().filterNot { "\"kind\":\"alive\"" in it }.joinToString("\n").takeUnless { it.isBlank() && text.isNotBlank() }
+}
 
 private val com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState.groupsOut: Boolean
     get() = lens == com.kaiharimoto.mastertool.core.deck.Lens.ROLES
