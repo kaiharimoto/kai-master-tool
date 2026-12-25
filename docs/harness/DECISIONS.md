@@ -1247,3 +1247,23 @@ decisions are at the top of each section, each with its date (UTC).
   release signed with the old key alone would be refused by everybody who has the new one. A check fails where one is in without the other.
 - **Shootout on a phone lying down is B105's page** (B1055, r72a and r67c): the hands on the left, the answers beside them, the reasons and notes scroll. *Begin a session* comes with it (B1057).
 - **A take keeps no camera picture past its end in Rust alone**: Kotlin's file may hold one that no video ever shows.
+- **The sync release goes out though one of its readers said no to one test** (25 December, 22:05 UTC). Its last commit's mend of the ground's test in the Rust tree was read twice.
+  r68a: yes, seven planted breaks caught. r78a: no, small and after the fact: one wake some 330 ms late can still make it fail where nothing is wrong, and never pass where something
+  is. The test is in neither published app, the faults it looks for are still caught, and r68a knew the same. So if the run is green the release goes; if that test fails in it, the
+  third form (r78a, for the next base) is taken and everything runs again.
+- **1.3.7's stores went round and came back** (25 December, r76b): its Kotlin wrote one of each, today's Rust opened, changed and carried them on, and its Kotlin read all of them back
+  with nothing lost. Made-up data, on Linux. The other way, words only a newer Kotlin knows damage nothing.
+- **Monsters of equal ATK that should both go stay on the table in a match the app plays by itself** (B1069: 84 of 200 matches). The person's own table does it right, in both apps. It is
+  the first of the referee's and the search's mends after the switch, all of them together, before the ladder is played anew: until then no result of Ai against Ai, of the app's search or
+  of the ladder is to be trusted. r62-book builds them now as patches (`docs/rust/handoff/referee/`), Rust alone, none in the crates.
+- **A crash leaves the deck nobody saved in `recovered/`, in both apps** (B996's other half): a thread of its own, 2 s at most; neither the library nor the window's thread is asked; what
+  the breaking input half changed is not in the copy, and a native crash leaves none. Tried on two emulators by `tools/android/crash-keeps.sh`, a step of `android-smoke.yml`.
+- **A deck open here and deleted elsewhere stays open** (B1038): the app says so, and a change to it keeps it.
+- **A guest at a networked table may look through their own Deck by name, never by its order** (B1095), and nobody is told, as at one computer. Two ways round it that a changed page had were
+  closed before any of it shipped.
+- **The Lounge's page keeps what is typed in sight on a phone lying down in the Rust app alone** (B1105, B1106): in Kotlin's a phone turned upright gets round it. The other pages for a
+  tablet held upright (B969) are Rust's alone too; the Mapper's (B956), which could not be read at all, is mended in both.
+- **Windows on ARM is tried once by hand** after the sync release (`windows-arm.yml`), and never on a push.
+- **Work goes in commits of its own, never inside a merge commit**: a reader cannot see it there, and a join cannot take it.
+- **Two failures of Ai's long runs under load** (25 December, on the next base): a Keep left at "keeping" by an app ended in that moment is B481, mended and with its reader; a round's
+  tokens missing from the traces is B1152, being looked for.
