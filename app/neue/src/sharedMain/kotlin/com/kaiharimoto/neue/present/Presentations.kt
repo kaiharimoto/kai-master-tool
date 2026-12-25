@@ -527,23 +527,35 @@ class Presentations(
     private fun saved(p: Presentation, n: Long) {
         if (pending === p && pendingSeq == n) {
             pending = null
-            if (owed.isEmpty()) saveProblem = null
+            unsaid()
             onSaved()
         }
+    }
+
+    /** The word of a save that failed goes with the last one there is: it stops every sync (B994). */
+    private fun unsaid() {
+        if (!saving) saveProblem = null
     }
 
     /** What failed before tried again, on this thread; one that fails again stays, and is not said twice. */
     private fun payOwed() {
         for ((id, last) in owed.toMap()) {
-            if (runCatching { writeFile(last.first, last.second) }.isFailure) continue
+            val error = runCatching { writeFile(last.first, last.second) }.exceptionOrNull()
+            if (error != null) {
+                // The word may have been another's, since saved or deleted.
+                if (pending == null) saveProblem = notSaved(error)
+                continue
+            }
             owed.remove(id)
-            if (owed.isEmpty() && pending == null) saveProblem = null
+            unsaid()
             onSaved()
         }
     }
 
+    private fun notSaved(error: Throwable) = "Presentation could not be saved. " + (error.message ?: "Check available space and try again.")
+
     private fun failed(error: Exception) {
-        val message = "Presentation could not be saved. " + (error.message ?: "Check available space and try again.")
+        val message = notSaved(error)
         saveProblem = message
         onFailure(message)
     }
@@ -556,7 +568,7 @@ class Presentations(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            if (pendingSeq == n) failed(error)
+            if (pending === p && pendingSeq == n) failed(error)
         }
     }
 
@@ -595,6 +607,7 @@ class Presentations(
             pending = null
         }
         owed.remove(p.id)
+        unsaid()
         library = library.filterNot { it.id == p.id }
         if (open?.id == p.id) open = null
         synchronized(deleted) {
