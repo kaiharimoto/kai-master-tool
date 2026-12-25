@@ -214,6 +214,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         "for a study's next page, at a person's pace, until it is due or the study is stopped",
     ),
     ("neue-pages/src/sync/centre.rs", 1, "for a running sync's next question, eight thousandths of a second at most"),
+    (
+        "neue-pages/src/sync/stores.rs",
+        1,
+        "for another program to let go of the marks of the last sync, a few tries at most",
+    ),
     ("neue-pages/src/tools/duel.rs", 1, "once a move of a line Ai plays out, so that it is watched"),
     ("neue-pages/src/tools/present.rs", 1, "for the pictures of a slide Ai looks at, twenty seconds at most"),
     ("neue-pages/src/world/known.rs", 1, "for the typing to pause, until it does or the asking is stopped"),
