@@ -185,7 +185,7 @@ impl Sleep {
     }
 
     /// `lastSleep(deck)`: the highest number a sleep of it has, by its file's name too: one that cannot be read, or not by this
-    /// version, is a sleep all the same, and the next one never takes its number and its file (B1120). Zero before the first.
+    /// version, is a sleep all the same, and the next one never takes its number and its file (B1141). Zero before the first.
     fn last(&self, deck: &str) -> i32 {
         let named = self.0.files.list(&sleep::sleeps_path(deck));
         let named = named.iter().filter_map(|name| name.strip_suffix(".json")?.parse::<i32>().ok()).max();

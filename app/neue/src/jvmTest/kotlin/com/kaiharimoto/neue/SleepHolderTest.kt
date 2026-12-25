@@ -64,7 +64,7 @@ class SleepHolderTest {
         assertTrue(!ai.files.file(SleepPaths.dir(deck)).exists(), "Sleep's folder goes with the deck")
     }
 
-    /** B1120: a later version's record, with a word this one does not know, is a sleep all the same: the next is not written over it. */
+    /** B1141: a later version's record, with a word this one does not know, is a sleep all the same: the next is not written over it. */
     @Test
     fun aSleepThatCannotBeReadKeepsItsNumberAndItsFile(): Unit = runBlocking {
         val ai = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default)).ai
