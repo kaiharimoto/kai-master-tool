@@ -1253,8 +1253,11 @@ fn an_opening_of_the_week() {
                 app.answered();
             }
             "compact" => {
+                // Waited for to its end: what is asked for as the app closes is paid for and in no trace (B1152).
                 app.compacts();
-                app.until("a summary", |app| app.ai(|ai| (ai.session()?.summarized > 0).then_some(())));
+                app.until("a summary", |app| {
+                    app.ai(|ai| (!ai.running() && ai.session()?.summarized > 0).then_some(()))
+                });
             }
             "pause" | "resume" => {
                 let id = app.runs.schedules()[0].schedule.id.clone();
