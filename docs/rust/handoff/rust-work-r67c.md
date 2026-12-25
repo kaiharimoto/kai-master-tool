@@ -322,3 +322,10 @@ makes the whole run refuse at its start, since the manifest no longer fits; `--w
   seconds, on the desk and on Android, and the app carries on. Android keeps `last-crash.txt` and the journal for its own thread alone. A
   thread of `work.rs` and a tool of Ai's are in the log alone: their own page says it. So is a thread with no name.
 - **Not tried** on an emulator or a phone: the walk has no way to break a thread that is not the app's.
+
+## Every row of BUGS.md below B500 (25 December)
+
+- **`bugs-below-500.tsv`**, a line for each of the 367. 157 say plainly that they are mended in both and were not looked into: their note says
+  "The row's own word". The other 210 were each looked for in the code of both apps, and no test was run again for them.
+- **"Its mend was not followed line by line"**: the function the row names is there, and the row's word for the rest was taken.
+- **States the lead did not name**: *Open in Rust alone*, *Mended. Rust alone had it*, and a few that need a sentence.
