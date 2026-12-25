@@ -212,6 +212,23 @@ fn the_newest_ten_are_kept_and_the_setting_says_the_last() {
     assert!(window.mentions("the last ten are kept"));
 }
 
+/// B109: the second took the first one's name and its place.
+#[test]
+fn two_for_one_reason_in_one_minute_are_both_kept() {
+    let mut window = desk();
+    window.go(PageId::Settings);
+    window.click("settings:family:3");
+    window.click("settings:topic:11");
+    window.click("settings:backup");
+    let root = window.hands.app.folder.clone().expect("a folder");
+    let first = root.read("backups/2026-12-21 2255 By hand.nmtbackup").expect("made");
+    window.click("settings:backup");
+    let files: Vec<String> = kept(&window).into_iter().map(|entry| entry.file).collect();
+    assert_eq!(files, ["2026-12-21 2255 By hand_2.nmtbackup", "2026-12-21 2255 By hand.nmtbackup"]);
+    assert_eq!(reasons(&window), ["By hand", "By hand"]);
+    assert_eq!(root.read("backups/2026-12-21 2255 By hand.nmtbackup").expect("there"), first);
+}
+
 #[test]
 fn one_is_handed_over_to_be_kept_elsewhere() {
     let mut window = desk();

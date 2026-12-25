@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.ai.playbook
 
+import com.kaiharimoto.mastertool.core.ai.brain.BrainState
+import com.kaiharimoto.mastertool.core.ai.brain.RulingCheck
 import com.kaiharimoto.mastertool.core.duel.effects.FxRef
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishDeck
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishFixtures
@@ -43,6 +45,16 @@ class LineReachTest {
         assertEquals(LineReach.Verdict.ALL, LineReach.verdict(r, conditional = false))
         assertEquals(r, LineReach.run(netCaller, pond, kit, byName, seed), "the same hands, the same reading")
         assertTrue(LineReach.seed("print-1", "p:line-1") != LineReach.seed("print-2", "p:line-1"), "a new print deals new hands")
+    }
+
+    /** What plays a ruling's position refused it for not being a line, so none could ever be checked (B689). */
+    @Test
+    fun aRulingsPositionIsPlayedAsALineIs() {
+        val ruling = netCaller.copy(id = "ruling-1", kind = Play.Kind.RULING)
+        val r = assertIs<LineReach.Reading.Ran>(LineReach.run(ruling, pond, kit, byName, 1L))
+        assertEquals(LineReach.HANDS, r.followed)
+        assertEquals(BrainState.CHECKED, RulingCheck.read(ruling, r).state)
+        assertIs<LineReach.Reading.Uncheckable>(LineReach.run(ruling.copy(kind = Play.Kind.CARD), pond, kit, byName, 1L))
     }
 
     @Test

@@ -118,7 +118,8 @@ object LineReach {
         budget: Int = LineCheck.BUDGET,
         cancelled: () -> Boolean = { false },
     ): Reading {
-        if (play.kind != Play.Kind.LINE) return Reading.Uncheckable("${play.id} is a ${play.kind.word}: only a line is run on the engine")
+        // A ruling's position is played as a line is (`RulingCheck`).
+        if (play.kind != Play.Kind.LINE && play.kind != Play.Kind.RULING) return Reading.Uncheckable("${play.id} is a ${play.kind.word}: only a line, or a ruling's position, is run on the engine")
         val main = deck.main.map(kit::canonical)
         val extra = deck.extra.map(kit::canonical)
         val names = (main + extra).distinct().associateWith { kit.name(it) }
