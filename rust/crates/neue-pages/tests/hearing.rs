@@ -145,6 +145,23 @@ fn talk_mode_sends_reads_the_answer_and_listens_again_until_it_is_ended() {
     assert_eq!(mouth.kept().asks.len(), 2, "and it listens no more");
 }
 
+/// Nothing heard is nothing said: what stands in the box is the person's own to send.
+#[test]
+fn a_silence_sends_nothing_that_was_typed() {
+    for silence in ["", "  \n"] {
+        let (mut w, made, mouth) = desk();
+        w.click("ai:box");
+        w.typed("Not yet");
+        w.click(TALK);
+        until(&mut w, "listened to", |_| listens(&mouth, 1));
+        mouth.hears(Heard::Final(silence.into()));
+        until(&mut w, "over", |_| !listens(&mouth, 1));
+        w.settled();
+        assert!(made.0.borrow().begun.is_empty(), "{silence:?}");
+        assert!(draft(&w).starts_with("Not yet"), "{}", draft(&w));
+    }
+}
+
 fn listens_no_more(mouth: &Mouth) -> bool {
     mouth.kept().open == 0
 }
