@@ -605,3 +605,22 @@ all of it for one empty file.
 keeps how many files are done with, and the next start goes on there, so an update's 120 seconds are not spent on it. Where a way back is asked
 for it goes on to the end, as the way back does. The page says "Checking the copy of your data once more". A line of `sums.txt` that leads out of the
 copy is passed by, and a `sums.txt` that does not read keeps its place on the list. One file larger than the time lets through is still read whole.
+
+## A library that cannot be opened (B1087): what each app does
+
+25 December, the real apps on a virtual Linux screen, with no network. Kotlin's ended without a word on all but a held file; it has a window now.
+
+| | Kotlin | Rust, `switched` |
+| --- | --- | --- |
+| A sound library | The app, 3.5 s | The app, 1.4 s, its copy made first |
+| Damaged, not yet opened by this app | A window: the file, the backups, the way on | A dialog. It said that a backup "may hold them" and not where; it names the file and the way on now |
+| Damaged, opened by this app before | The same window | Set aside under another name, and an empty app whose note says how to bring a backup back |
+| Damaged past its first page | The same window | As not yet opened |
+| A folder in its place, or no right to read it | A window that says it is not known to be damaged, with no word of moving it | A dialog with the system's own words |
+| Held by another program | A window, and the app once it is let go | A dialog after 5 s, and the app ends: it is opened again by hand |
+
+- The file was byte for byte as it was each time. Moved away, or its right given back, both apps opened.
+- **Mended in Rust**: a refused start left no word that the person had been told, so *Keep Neue running* would have started it again and brought
+  the same dialog back after every OK. It is a quit now, written once the dialog is closed and never into a folder that is away. Keep Neue
+  running itself was not run: it is for Windows and the Mac.
+- *Left*: Rust does not wait for a held file as Kotlin does. Windows and the Mac were not run for any of this.
