@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use neue_core::data::pool_sync::{PoolCheck, PoolProgress, grouped};
 use neue_core::search::card_index::CardIndex;
+use neue_pages::banlists::with_regions;
 use neue_pages::offline;
 use neue_pages::shell::Work;
 use neue_store::pool::{PoolError, SyncResult};
@@ -106,6 +107,11 @@ impl Host {
     pub fn pool_ended(&mut self, ended: &Ended, fresh: Option<Arc<CardIndex>>) {
         if let Some(fresh) = fresh {
             self.app.builder.renew_pool(fresh);
+            // Where cards were printed may have been fetched while that thread read, and laid over the pool this one replaces.
+            let over = self.app.folder.as_ref().and_then(|root| with_regions(root, &self.app.builder.cards));
+            if let Some(cards) = over {
+                self.app.builder.renew_pool(cards);
+            }
         }
         self.app.syncing = false;
         self.app.work = None;
