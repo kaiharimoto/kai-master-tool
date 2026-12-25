@@ -31,6 +31,7 @@ fn light(own: &Recording, camera_stopped: Option<String>) -> String {
         (Phase::Paused, ..) => "Paused".into(),
         (_, Some(_), Some(_)) => "Recording the slides: the camera and the sound stopped".into(),
         (_, Some(why), None) => format!("Recording without sound \u{b7} {why}"),
+        _ if own.silenced() => "Recording without sound \u{b7} another app has the microphone".into(),
         (_, None, Some(why)) => format!("Recording without the camera \u{b7} {why}"),
         _ if !own.pictures && !own.sound => "Recording the slides".into(),
         _ if !own.sound => "Recording, no sound".into(),

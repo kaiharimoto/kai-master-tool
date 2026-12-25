@@ -6,8 +6,12 @@ import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioRecord;
+import android.media.AudioRecordingConfiguration;
 import android.media.MediaRecorder;
+import android.os.Build;
+import androidx.annotation.RequiresApi;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -96,6 +100,9 @@ final class TakeMicrophone {
                 return;
             }
             Takes.tell(number, Takes.OPEN, rate, name);
+            if (Build.VERSION.SDK_INT >= 29) {
+                watch();
+            }
             short[] piece = new short[rate / 25];
             while (running) {
                 int read = record.read(piece, 0, piece.length);
@@ -114,6 +121,33 @@ final class TakeMicrophone {
             if (running) {
                 Takes.tell(number, Takes.GONE, 0, Takes.why(e));
             }
+        }
+    }
+
+    /** Android gives an app silence while another has the microphone, and says so (Android 10 on); before, it cannot be known. */
+    @RequiresApi(29)
+    private void watch() {
+        // It is let go of with the recorder.
+        record.registerAudioRecordingCallback(Runnable::run, new AudioManager.AudioRecordingCallback() {
+            @Override
+            public void onRecordingConfigChanged(List<AudioRecordingConfiguration> configs) {
+                for (AudioRecordingConfiguration config : configs) {
+                    if (config.getClientAudioSessionId() == record.getAudioSessionId()) {
+                        silenced(config);
+                    }
+                }
+            }
+        });
+        AudioRecordingConfiguration now = record.getActiveRecordingConfiguration();
+        if (now != null) {
+            silenced(now);
+        }
+    }
+
+    @RequiresApi(29)
+    private void silenced(AudioRecordingConfiguration config) {
+        if (running) {
+            Takes.tell(number, Takes.SILENCED, config.isClientSilenced() ? 1 : 0, "");
         }
     }
 
