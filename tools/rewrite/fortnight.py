@@ -662,7 +662,11 @@ class Play:
             if path in now and path not in gone and path not in BY_PATH and path != MARKS:
                 want = [mine[-1] for mine in by.values()] if len(by) == 1 else [held for mine in by.values() for held in mine]
                 self.checks += 1
-                if not any(holds(path, now[path], held) for held in want):
+                if len(by) > 1 and path.startswith("ai/") and path.endswith(".md") and not path.startswith("ai/skills/") and path != "ai/SOUL.md":
+                    # Ai's notes are merged a line at a time: the last words of each are in it.
+                    if any(mine[-1].rstrip().split(b"\n")[-1].removeprefix(b"- ") not in now[path] for mine in by.values()):
+                        self.fault(f"{path} lacks what one of {' and '.join(by)} wrote last")
+                elif not any(holds(path, now[path], held) for held in want):
                     self.fault(f"{path} is not as {' or '.join(by)} wrote it last")
         self.ever = set(now)
 
