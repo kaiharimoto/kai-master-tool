@@ -1255,6 +1255,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/Bands.kt
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/BuilderPage.kt
   ZenShield, HistoryAction, FileActions, AutoSaveAction, ResizeRule: drawn by Compose; the page lays the same part out where it stands
   HISTORY_SHOWN: a number or a word that stands in Rust where it is used
+  FollowTheDeck: folded into what calls it, or under a name that says what Rust's does
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/CardActions.kt
   showQr: folded into what calls it, or under a name that says what Rust's does
   artEntry, removeArtEntry: a step inside its own file, folded into what calls it there
@@ -1292,7 +1293,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/PoolPane.kt
   filterRoom: a behaviour worn by a Compose node; Rust's pointer, page or kit has it
   calculateCrossAxisCellSizes: what a Kotlin or platform interface asks of whoever implements it
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/Questions.kt
-  pctFull: a step inside its own file, folded into what calls it there
+  couldStand, pctFull: a step inside its own file, folded into what calls it there
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/SearchStudio.kt
   StudioQuery: a step inside its own file, folded into what calls it there
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/TallBuilder.kt

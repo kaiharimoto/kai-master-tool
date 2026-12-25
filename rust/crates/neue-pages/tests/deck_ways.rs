@@ -9,7 +9,7 @@ use neue_core::deck::deck_groups::{DeckGroup, DeckGroups};
 use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::{Deck, DeckSection};
-use neue_pages::builder::{self, Arrangement, CARD_RATIO, Form, Places};
+use neue_pages::builder::{self, Arrangement, CARD_RATIO, Form, Places, Selection};
 use neue_pages::carry::{Carry, Grid, Preview, Targets};
 use neue_pages::desk::{Button, Input};
 
@@ -351,4 +351,36 @@ fn a_card_the_pool_does_not_know_keeps_its_place_and_says_its_number() {
     // Between the two it knows, and no press of its own: there is nothing of it to read or to take out by hand.
     let placed = |at: usize| window.hands.page.whole(&format!("card:main:{at}")).is_some();
     assert_eq!([0, 1, 2, 3].map(placed), [true, false, false, true]);
+}
+
+/// A card taken hold of is picked out: dragged, it left the raised place to another card, and Delete took that one out (B15).
+#[test]
+fn delete_after_a_drag_takes_out_the_card_that_was_picked_out() {
+    let mut w = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    let main = w.hands.app.builder.deck.main.clone();
+    let mine = main[0];
+    let to = (3..8).find(|i| main[*i] != mine && main[i + 1] != mine).expect("a place among others");
+    let (from, to) = (w.hands.middle("card:main:0"), w.hands.middle(&format!("card:main:{to}")));
+    w.point(from);
+    w.hands.dispatch(Input::Pressed(from.0, from.1, Button::Primary, false));
+    w.point((from.0 + 20.0, from.1));
+    w.point(to);
+    w.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
+    w.settled();
+    let now = w.hands.app.builder.deck.main.clone();
+    assert!(now != main && now[0] != mine, "the drag moved it, and another card stands where it did");
+    let Some(Selection::InDeck(id, DeckSection::Main, i)) = w.hands.app.builder.selection else { panic!("let go of") };
+    assert_eq!((id, now[i]), (mine, mine), "raised and read alike");
+    let count = |deck: &[CardId]| deck.iter().filter(|c| **c == mine).count();
+    w.key("delete");
+    assert_eq!(count(&w.hands.app.builder.deck.main), count(&main) - 1);
+    // Its last copy gone some other way, nothing is picked out.
+    let state = &mut w.hands.app.builder;
+    let card = state.cards.by_id(mine).expect("a card").clone();
+    state.selection = Some(Selection::InDeck(mine, DeckSection::Main, 0));
+    for section in [DeckSection::Main, DeckSection::Extra, DeckSection::Side] {
+        state.remove_all_copies(&card, section);
+    }
+    w.point((5.0, 500.0));
+    assert_eq!(w.hands.app.builder.selection, None);
 }

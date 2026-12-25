@@ -647,6 +647,7 @@ impl Shell {
             outcome.redraw = true;
         }
         app.follow_builder();
+        app.builder.follow_selection();
         outcome.redraw |= app.follow_rules();
     }
 
