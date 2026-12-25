@@ -1,5 +1,21 @@
 package com.kaiharimoto.neue
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import com.kaiharimoto.mastertool.core.duel.effects.Area
 import com.kaiharimoto.mastertool.core.duel.effects.CardScript
 import com.kaiharimoto.mastertool.core.duel.effects.CardType
@@ -26,8 +42,18 @@ import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.neue.duel.Duels
+import com.kaiharimoto.neue.mapper.MapperPage
+import com.kaiharimoto.neue.mapper.MapperTab
 import com.kaiharimoto.neue.mapper.Mappers
+import com.kaiharimoto.neue.shell.BarSlot
+import com.kaiharimoto.neue.shell.LocalBarSlot
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -352,6 +378,35 @@ class MappersTest {
         while ((File(effects, MapperPaths.deck("pond")).exists() || withContext(Dispatchers.Main) { m.deckId } != null) && waited++ < 500) Thread.sleep(10)
         assertFalse(File(effects, MapperPaths.deck("pond")).exists())
         withContext(Dispatchers.Main) { assertNull(m.deckId) }
+    }
+
+    /** An upright tablet has no room for a pane beside another: what a set leaves a board was written a letter to a line. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun whatASetLeavesIsReadOnATabletHeldUpright() = runComposeUiTest {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val h = TestHolders.make(scope)
+        val saved = CompletableDeferred<Any>()
+        runOnIdle { h.builder.save(quiet = true) { saved.complete(it) } }
+        waitUntil(timeoutMillis = 5_000) { saved.isCompleted }
+        val here = deck.copy(id = h.builder.deckId)
+        h.mapper.demo(here, kit, 6, 2_000)
+        h.mapper.demoStress(here, kit, listOf(StressSet(listOf(CALLER))), 2_000)
+        h.mapper.tab = MapperTab.STRESS
+        val wide = mutableStateOf(1_232.dp)
+        val letters = mutableFloatStateOf(1f)
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(0.5f, letters.floatValue), LocalBarSlot provides remember { BarSlot() }) {
+                NuTheme(NuLook.LIGHT) { Box(Modifier.width(wide.value).height(1_200.dp)) { MapperPage(h) } }
+            }
+        }
+        for (size in listOf(1f, 1.3f)) for (dp in listOf(552, 752, 900, 1_000, 1_232)) {
+            runOnIdle { letters.floatValue = size; wide.value = dp.dp }
+            waitForIdle()
+            val said = onNode(hasText("The other seat holds", substring = true)).getUnclippedBoundsInRoot()
+            assertTrue(said.width > 240.dp, "$dp dp, letters $size: ${said.width}")
+        }
+        scope.cancel()
     }
 
     private companion object {
