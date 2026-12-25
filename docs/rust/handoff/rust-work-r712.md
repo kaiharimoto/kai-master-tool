@@ -343,3 +343,16 @@ real browsers. It needs xvfb, openbox, xdotool, imagemagick, a C compiler and Pl
   not, since a question counts by its size until it is answered; both apps do.
 - **Not known**: Firefox and WebKit (this machine has Chromium alone), and a phone's own way of sleeping: here its timers are held and its
   connection cut by hand.
+- **Kotlin's app for an hour at real speed**, with Rust's page: 25 duels ended, 25 written down, and one unseen card's number left in a page's memory (three is a fault). Two pages
+  held 48 MB at its middle, where they hold 33 with Rust's app. The same page given 6,000 made-up updates stayed at 22 MB, so
+  messages alone do not fill it; why the two hosts differ is not known.
+
+# A duel on a phone lying down, and small faults (B338, B616, B618, B704, B863, B864, B883)
+
+- **Where the log is** is one question of the layout, `logPlace`: beside the table, a tab, or a drawer. The bar's Log and the Table menu ask
+  it, so a new way to the log asks it too. Where both stand beside the table neither is offered: they did nothing there.
+- **What stands over the table** takes its edges from `overTable`. The opening roll does.
+- **Words for a hand** are `HandWords`: no key is named without a keyboard. The Lounge's page counts a coarse pointer as none.
+- **A part no version knows** is passed over by `json::parse_skipping`, which marks it. A reader of JSON's own tree, and any class that
+  knows the key, refuses it. Kotlin's answers are in `kotlinx-typed`.
+- **Left**: larger cards on a phone lying down (B704) need another table, not a mend.

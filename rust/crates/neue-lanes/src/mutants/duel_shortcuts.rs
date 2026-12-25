@@ -196,9 +196,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-shortcut-window",
         file: WINDOW,
-        from: "if covered(p) < covered(&least) {",
-        to: "if covered(p) <= covered(&least) {",
+        from: "if covered(lit, p) < covered(lit, &least) {",
+        to: "if covered(lit, p) <= covered(lit, &least) {",
         what: "the last of the places that cover least",
+    },
+    Mutant {
+        lane: "duel-shortcut-window",
+        file: WINDOW,
+        from: "if covered(lit, &p) < covered(lit, &least) {",
+        to: "if false {",
+        what: "a phone's sheet left over the zones it asks for",
     },
     Mutant {
         lane: "duel-shortcut-window",
