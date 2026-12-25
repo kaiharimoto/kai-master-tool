@@ -845,6 +845,29 @@ fn a_keep_that_landed_is_written_down_though_its_campaign_was_stopped() {
     }
 }
 
+/// The app ended before the playbook's save, and the id the Keep was to use was given to an entry of the person's since: it is
+/// theirs, and no advisor's Keep.
+#[test]
+fn an_entry_somebody_else_wrote_is_not_taken_for_a_keep_that_never_landed() {
+    let mut bed = bed();
+    let c = bed.campaign("deck-mine");
+    bed.keep(&c);
+    let d = adding(&c, &principle("principle-1"));
+    let applied = keep_apply::apply(&Playbook::new(&c.deck), &d, 5).expect("applied");
+    let mine = Play { title: "Mine".into(), body: "My own words on it.".into(), ..principle("principle-1") };
+    write(bed.files(), &Playbook { entries: vec![mine.clone()], ..Playbook::new(&c.deck) });
+    bed.put(&Draft { decided: Some(entry(&c, 0, JournalOutcome::Kept)), ..d.clone() });
+    let reasons = vec![KEEPING.into(), "Made-up words.".into()];
+    bed.line(&JournalEntry { reasons, undo: applied.undo, ..entry(&c, 1, JournalOutcome::Waiting) });
+    bed.log(&c.id, &line(2, 2, kinds::STOPPED));
+    bed.again();
+    bed.swarms.restore();
+    thread::sleep(Duration::from_millis(400));
+    assert_eq!(bed.state(&d), WAITING, "nobody kept it");
+    assert!(!bed.outcomes(&c.id).contains(&JournalOutcome::Kept));
+    assert_eq!(read(bed.files(), &c.deck).entries, [mine], "the person's stands");
+}
+
 /// B462: the app stopped between a Keep's intent and its save, and the next Keep was given the same id: what stands under it is
 /// that one's, so the first lands afresh, under an id of its own.
 #[test]

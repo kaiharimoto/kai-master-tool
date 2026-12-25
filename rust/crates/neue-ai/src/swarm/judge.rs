@@ -194,7 +194,10 @@ impl Swarms {
             return Ok(true);
         }
         let Some(stored) = self.stored(&d.deck) else { return Ok(false) };
-        let Some(intent) = landed(&journal, &d, &stored) else { return Ok(false) };
+        // Its campaign may have been stopped days ago: an entry that does not read as the Keep set it may be somebody else's, under
+        // an id the Keep never came to use.
+        let intent = landed(&journal, &d, &stored).filter(|intent| keep_apply::stands(&stored, &intent.undo));
+        let Some(intent) = intent else { return Ok(false) };
         self.finish_keep(&d, intent)?;
         Ok(true)
     }
