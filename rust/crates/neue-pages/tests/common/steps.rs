@@ -234,7 +234,13 @@ impl Steps {
 
     /// Everything the page says, in the order it is read: a card as `[its place in the pool]`, a field after `=`.
     pub fn words(&self) -> Vec<String> {
-        let said = self.said_in(self.window.hands.page.readings());
+        self.words_but(|_| false)
+    }
+
+    /// The same without what is `left` out.
+    pub fn words_but(&self, left: impl Fn(&neue_kit::layout::Reading) -> bool) -> Vec<String> {
+        let all = self.window.hands.page.readings().into_iter().filter(|r| !left(r)).collect();
+        let said = self.said_in(all);
         // The window's own bar is round it: the page's number and name, a subject the page gave it, and the way to another.
         assert_eq!(said[..2], self.bar);
         let mut said = if self.phone() {
