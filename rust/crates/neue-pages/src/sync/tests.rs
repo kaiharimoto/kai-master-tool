@@ -5,6 +5,8 @@
 mod fortnight;
 mod gone;
 mod over_the_switch;
+mod stripped;
+mod three_versions;
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
@@ -1056,6 +1058,56 @@ fn a_file_renamed_in_its_capitals_alone_is_on_both_devices() {
     }
 }
 
+/// Whatever both do to one name before either hears of it, they come to rest, and what stood last on either is on one of them (B1064).
+#[test]
+fn whatever_both_do_to_one_name_nothing_goes() {
+    if cfg!(any(windows, target_os = "macos")) {
+        return;
+    }
+    let at = |name: &str| format!("world/w/files/{name}");
+    // Renamed to a word, or edited, or taken out, or left.
+    let does = |device: &Device, what: &str| match what {
+        "edit" => device.write(&at("Readme.md"), &format!("edited on the {}", device.name)),
+        "delete" => device.root.remove_file(&at("Readme.md")).expect("gone"),
+        "nothing" => {}
+        name => device.root.rename(&at("Readme.md"), &at(name)).expect("renamed"),
+    };
+    for way in 0..4 {
+        let (folds, desk_first) = (way & 2 == 0, way & 1 == 0);
+        for here in ["Other.md", "README.md", "readme.md", "edit", "delete", "nothing"] {
+            for there in ["README.md", "readme.md", "edit", "delete"] {
+                let what = format!("folds {folds}, desk first {desk_first}, here {here}, there {there}");
+                let mut pair = Pair::new();
+                pair.desk.folds = folds;
+                let both = |pair: &Pair| {
+                    NOW.set(NOW.get() + 1_000);
+                    let order = if desk_first { [&pair.desk, &pair.phone] } else { [&pair.phone, &pair.desk] };
+                    order.map(|device| pair.sync(device).nothing()) == [true, true]
+                };
+                pair.phone.write(&at("Readme.md"), "made up");
+                (0..3).for_each(|_| _ = both(&pair));
+                NOW.set(NOW.get() + 1_000);
+                does(&pair.desk, here);
+                NOW.set(NOW.get() + 1_000);
+                does(&pair.phone, there);
+                (0..4).for_each(|_| _ = both(&pair));
+                assert!(both(&pair), "{what}: there is always more to say");
+                let held: Vec<String> = [&pair.desk, &pair.phone].iter().flat_map(|d| world(d).into_values()).collect();
+                let last = |device: &Device, does: &str| match does {
+                    "edit" => Some(format!("edited on the {}", device.name)),
+                    "delete" | "nothing" => None,
+                    _ => Some("made up".to_string()),
+                };
+                // Of two edits of one file the later stands, and the other is put aside.
+                let desks = last(&pair.desk, here).filter(|_| (here, there) != ("edit", "edit"));
+                for text in desks.into_iter().chain(last(&pair.phone, there)) {
+                    assert!(held.contains(&text), "{what}: {text} is gone, {held:?}");
+                }
+            }
+        }
+    }
+}
+
 /// Of two such files a PC holds one: the other stays where it is, whichever came first, and the rest goes on (B1064).
 #[test]
 fn two_files_that_differ_in_capitals_alone_stay_where_both_are() {
@@ -1109,6 +1161,130 @@ fn an_older_app_sends_a_newer_ones_document_back_whole() {
     pair.settle();
     let name = pair.phone.app.borrow_mut().with(|webs: &mut Webs, _| webs.library().webs[0].name.clone());
     assert_eq!(name, "Renamed");
+}
+
+/// This device's own of a document that travels, with `more` in it beside.
+fn with(device: &Device, path: &str, more: &str) -> String {
+    let here = super::window::here(&mut device.app.borrow_mut()).expect("here");
+    let text = if path == "prefs/neue.json" { here.settings } else { here.prep };
+    format!("{},{more}}}", text.strip_suffix('}').expect("a document"))
+}
+
+/// The document the devices of the place all say `path` is.
+fn agreed_on(pair: &Pair, path: &str) -> neue_core::json::Element {
+    let said: std::collections::BTreeSet<Option<String>> =
+        [&pair.desk, &pair.phone].map(|d| d.holds().get(path).cloned()).into();
+    let [Some(hash)] = &said.into_iter().collect::<Vec<_>>()[..] else { panic!("two of {path}") };
+    let bytes = pair.place().read(&format!("{BLOBS}/{hash}")).expect("read").expect("there");
+    neue_core::json::parse_strict(std::str::from_utf8(&bytes).expect("words")).expect("a document")
+}
+
+/// B117: what this version does not know of a newer one's documents is in them still after an edit made here, at any depth, and
+/// what is taken out here is out.
+#[test]
+fn an_edit_on_an_older_app_keeps_what_a_newer_one_put_in() {
+    let pair = Pair::new();
+    pair.desk.app.borrow_mut().update_settings(|s| {
+        s.covers = neue_core::kotlinx::Map(vec![("a".to_string(), vec![1]), ("b".to_string(), vec![2])]);
+    });
+    pair.settle();
+    let settings = with(&pair.desk, "prefs/neue.json", r#""ofALaterYear":7"#);
+    let settings = settings.replace(r#""duel":{"#, r#""duel":{"ofALaterYear":{"deep":true},"#);
+    let prep = with(&pair.desk, "prefs/prep.json", r#""ofALaterYear":[1]"#);
+    let web =
+        r#"{"id":"w","name":"A field","later":{"kept":true},"entries":[{"deckId":"d","share":3,"later":"kept"}]}"#;
+    NOW.set(NOW.get() + 1_000);
+    newer(&pair, &[("prefs/neue.json", &settings), ("prefs/prep.json", &prep), ("webs/w.json", web)]);
+    pair.settle();
+    let auto_save = {
+        let app = &mut *pair.desk.app.borrow_mut();
+        app.update_settings(|s| {
+            s.auto_save_on = !s.auto_save_on;
+            s.duel.speak = !s.duel.speak;
+            s.covers.0.retain(|(k, _)| k != "a");
+        });
+        app.with(|webs: &mut Webs, app| webs.rename(app, "w", "Renamed"));
+        app.settings().auto_save_on
+    };
+    NOW.set(NOW.get() + 1_000);
+    pair.settle();
+    let settings = agreed_on(&pair, "prefs/neue.json");
+    let settings = settings.as_object().expect("settings");
+    let word = |e: Option<&neue_core::json::Element>| e.map(neue_core::json::to_text);
+    assert_eq!(word(settings.get("ofALaterYear")).as_deref(), Some("7"));
+    let duel = settings.get("duel").and_then(neue_core::json::Element::as_object).expect("the duel's");
+    assert_eq!(word(duel.get("ofALaterYear")).as_deref(), Some(r#"{"deep":true}"#));
+    assert_eq!(word(settings.get("autoSaveOn")), Some(auto_save.to_string()));
+    assert_eq!(word(settings.get("covers")).as_deref(), Some(r#"{"b":[2]}"#), "what is taken out here is out");
+    assert_eq!(pair.phone.app.borrow().settings().auto_save_on, auto_save);
+    let prep = agreed_on(&pair, "prefs/prep.json");
+    assert_eq!(word(prep.as_object().and_then(|o| o.get("ofALaterYear"))).as_deref(), Some("[1]"));
+    let web = neue_core::json::to_text(&agreed_on(&pair, "webs/w.json"));
+    assert!(
+        web.contains(r#""later":{"kept":true}"#) && web.contains(r#""later":"kept""#) && web.contains("Renamed"),
+        "{web}"
+    );
+}
+
+/// B117: two versions beside each other have no more to say once each has seen the other's, whichever was changed.
+#[test]
+fn a_newer_app_and_an_older_settle() {
+    let pair = Pair::new();
+    pair.settle();
+    for round in 0..3 {
+        NOW.set(NOW.get() + 1_000);
+        let settings = with(&pair.desk, "prefs/neue.json", &format!(r#""ofALaterYear":{round}"#));
+        newer(&pair, &[("prefs/neue.json", &settings)]);
+        pair.settle();
+        let before = pair.everything();
+        for _ in 0..5 {
+            NOW.set(NOW.get() + 20_000);
+            pair.settle();
+        }
+        assert!(before == pair.everything(), "written with nothing to say");
+        NOW.set(NOW.get() + 1_000);
+        pair.desk.app.borrow_mut().update_settings(|s| s.auto_save_on = !s.auto_save_on);
+        pair.settle();
+    }
+}
+
+/// B117: a setting that was new to this app is, once the app knows it, what the newer one set and not its own first word for it;
+/// and what the person changed here meanwhile stands.
+#[test]
+fn an_app_brought_up_to_date_takes_a_setting_it_did_not_know_as_it_was_set() {
+    for changed in [false, true] {
+        let mut pair = Pair::new();
+        pair.settle();
+        let first = pair.desk.app.borrow().settings().clone();
+        // The version before knew nothing of the points a Genesys deck may have.
+        let here = with(&pair.desk, "prefs/neue.json", r#""end":0"#).replace(r#","end":0"#, "");
+        let known = format!(r#""genesysCap":{}"#, first.genesys_cap);
+        assert!(here.contains(&known), "{here}");
+        let made = here.replace(&format!("{known},"), "");
+        let came = here.replace(&known, r#""genesysCap":61"#);
+        let hash = |text: &str| neue_core::sync::sha256::hex(text.as_bytes());
+        NOW.set(NOW.get() + 1_000);
+        newer(&pair, &[("prefs/neue.json", &came)]);
+        pair.settle();
+        // As that version left it: its own document, and what came beside it.
+        pair.desk.app.borrow_mut().update_settings(|s| s.genesys_cap = first.genesys_cap);
+        pair.desk.write(&format!("sync/shelf/{}", hash(&came)), &came);
+        pair.desk.write(&format!("sync/shelf/{}", hash(&made)), &made);
+        let shelf =
+            format!(r#"{{"prefs/neue.json":{{"hash":"{}","held":"{}","at":5,"by":"1"}}}}"#, hash(&came), hash(&made));
+        pair.desk.write("sync/shelf.json", &shelf);
+        if changed {
+            pair.desk.app.borrow_mut().update_settings(|s| s.auto_save_on = !first.auto_save_on);
+        }
+        pair.desk.version = "2".into();
+        NOW.set(NOW.get() + 1_000);
+        pair.settle();
+        for device in [&pair.desk, &pair.phone] {
+            let app = device.app.borrow();
+            let held = (app.settings().genesys_cap, app.settings().auto_save_on != first.auto_save_on);
+            assert_eq!(held, (61, changed), "{} {changed}", device.name);
+        }
+    }
 }
 
 #[test]
