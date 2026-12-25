@@ -298,9 +298,7 @@ fn an_effect_that_lets_the_other_seat_choose_asks_the_other_seat() {
         let (_, t) = world(&sat.game, 1, COLOSSUS);
         let mut t = FxTable { book: fx_ref::book_with(&kit.facts, std::slice::from_ref(&script)), ..t };
         let mut asked = Noting(Vec::new(), 1);
-        for (seat, m) in
-            [(1, FxMove::Activate { uid, effect: "e1".into() }), (0, FxMove::Pass), (1, FxMove::Pass)]
-        {
+        for (seat, m) in [(1, FxMove::Activate { uid, effect: "e1".into() }), (0, FxMove::Pass), (1, FxMove::Pass)] {
             asked.1 = seat;
             let FxPlay::Done(made) = fx_engine::play(&t, seat, &m, &mut asked) else { panic!("{m:?} is made") };
             t = FxTable { state: made.state, fx: Rc::new(made.fx), ..t };
