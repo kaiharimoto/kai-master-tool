@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use neue_core::duel::log::{DuelHeader, SeatSetup};
+use neue_core::duel::text::words::seat_name;
 use neue_core::kotlin;
 use neue_core::model::deck::Deck;
 use neue_kit::kit::{ActionStyle, Kit};
@@ -16,11 +17,12 @@ use neue_kit::tokens::tokens;
 use super::duels::Duels;
 use super::net::Role;
 use super::online;
+use super::search_seat::SEARCH;
 use crate::desk::Input;
 use crate::library::now;
 use crate::lounge;
 use crate::parts::{self, Writing, Wrote};
-use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Row};
+use crate::shell::{After, App, Dialog, Drawn, Field, Menu, Note, Row};
 use neue_store::decks;
 
 /// What no one across the table is kept as.
@@ -102,6 +104,20 @@ pub(super) fn test_hand(app: &mut App, duels: &mut Duels) {
     let mine = seat(&me, &b.deck, b.deck_id.clone(), &b.name);
     let across = SeatSetup { name: them, ..SeatSetup::default() };
     duels.start(app, &header(vec![mine, across], true, false));
+}
+
+/// `saySeated`: a duel for two dealt while Ai still takes its seat's turns, as it was once set to, is said to be one, with a
+/// way to sit at both seats. That it plays is kept from duel to duel, so nothing else here says it (B181).
+fn say_seated(app: &mut App) {
+    let search = app.settings().duel.ai_player == SEARCH;
+    let said = app.held::<Duels>().and_then(|duels| {
+        let (seat, game) = (duels.ais_turns(app)?, duels.game.as_ref()?);
+        Some(seat_name(&game.state, seat))
+    });
+    let Some(whose) = said else { return };
+    let who = if search { "Search" } else { app.assistant() };
+    let note = Note::new(format!("{who} plays {whose} in this duel.")).lasting(12_000);
+    app.notes.say(note.with("Play both seats", |app| app.update_settings(|s| s.duel.ai_plays = false)));
 }
 
 /// Something done to the table from the dialog, and what it has to say said over it.
@@ -242,6 +258,7 @@ impl Setup {
         );
         let near = seat(&me, &mine.deck, mine.id.clone(), &mine.name);
         app.with(|duels: &mut Duels, app| duels.start(app, &header(vec![near, across], solo, opening_roll)));
+        say_seated(app);
         After::Closes
     }
 

@@ -1,0 +1,104 @@
+package com.kaiharimoto.neue.duel
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.duel.DuelAction
+import com.kaiharimoto.mastertool.core.duel.DuelHeader
+import com.kaiharimoto.mastertool.core.duel.SeatSetup
+import com.kaiharimoto.mastertool.core.layout.FormFactor
+import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.kit.LocalHardwareKeyboard
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+
+/** What stands beside the duel's table and over its foot. */
+@OptIn(ExperimentalTestApi::class)
+class DuelRailsTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @AfterTest
+    fun over() = scope.cancel()
+
+    private fun dealt(id: String, lines: Int): NeueHolders = TestHolders.make(scope).also { deal(it, id, lines) }
+
+    private fun deal(h: NeueHolders, id: String, lines: Int) {
+        h.duel.start(DuelHeader(id, 3, List(2) { SeatSetup("Seat ${it + 1}", List(40) { 900_000_001 }) }))
+        repeat(lines) { check(h.duel.act(listOf(DuelAction.Chat(0, "$id line $it")), 0)) }
+    }
+
+    private fun ComposeUiTest.shows(h: NeueHolders, keyboard: Boolean = true, on: () -> Boolean = { true }) = setContent {
+        CompositionLocalProvider(LocalDensity provides Density(1f), LocalHardwareKeyboard provides keyboard) {
+            NuTheme(NuLook.LIGHT) {
+                Box(Modifier.requiredSize(1600.dp, 900.dp)) {
+                    h.duel.game?.takeIf { on() }?.let { DuelPlayArea(NeueTableHost(h), h.duel, it, FormFactor.DESK, phone = false) }
+                }
+            }
+        }
+    }
+
+    private fun ComposeUiTest.count(words: String) = onAllNodesWithText(words, substring = true, useUnmergedTree = true).fetchSemanticsNodes().size
+
+    /** B121: a log opened part way through a duel stands at its last line, and so does another duel's put in its place. */
+    @Test
+    fun aLogOpenedPartWayStandsAtItsEnd() = runDesktopComposeUiTest(1600, 900) {
+        val h = dealt("one", 60)
+        var on by mutableStateOf(true)
+        shows(h) { on }
+        waitForIdle()
+        assertEquals(1, count("one line 59"))
+        assertEquals(0, count("one line 0"))
+        on = false
+        waitForIdle()
+        on = true
+        waitForIdle()
+        assertEquals(1, count("one line 59"), "opened again")
+        runOnIdle { deal(h, "two", 80) }
+        waitForIdle()
+        assertEquals(1, count("two line 79"), "another duel's")
+    }
+
+    /** B123: where there is no key to press, nothing says what keys do. */
+    @Test
+    fun theKeysAreListedOnlyWhereThereAreKeys() {
+        for (keyboard in listOf(true, false)) runDesktopComposeUiTest(1600, 900) {
+            shows(dealt("keys", 0), keyboard)
+            waitForIdle()
+            assertEquals(if (keyboard) 1 else 0, count("Walk the table"))
+            assertEquals(keyboard, count("Hide") > 0)
+        }
+    }
+
+    /** B124: the word under a card pointed at in the near hand is in the window. */
+    @Test
+    fun aWordUnderTheNearHandIsInSight() = runDesktopComposeUiTest(1600, 900) {
+        val h = dealt("ping", 0)
+        shows(h)
+        waitForIdle()
+        runOnIdle { h.duel.act(listOf(DuelAction.Ping(0, uid = h.duel.game!!.state.seats[0].hand.first())), 0) }
+        waitForIdle()
+        val word = onAllNodesWithText("Look", useUnmergedTree = true).fetchSemanticsNodes().first().boundsInRoot
+        val whole = onAllNodesWithText("Look", useUnmergedTree = true).fetchSemanticsNodes().first().size.height
+        assertTrue(word.bottom <= 900f && word.height >= whole - 1f && whole > 10, "$word of $whole")
+    }
+}

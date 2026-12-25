@@ -94,6 +94,23 @@ class ShootoutDeckTest {
         until("the results of them, on the page still") { s.results.let { it != null && it !== before } }
     }
 
+    /** B129: coming back to the results of the builder's own deck, they are there still when nothing has changed. */
+    @Test
+    fun theResultsStandWhenThePageIsComeBackTo() = on("a") { h, s ->
+        s.read(null)
+        s.showResults()
+        until("the results") { !s.thinking && s.results != null }
+        val before = s.results
+        s.follow()
+        repeat(40) { assertSame(before, s.results, "nothing changed, and they are never put away"); delay(10) }
+        // Another deck in the builder is the page's, and its results come after it.
+        h.builder.load("b")
+        until("the other deck") { h.builder.deckId == "b" }
+        s.follow()
+        until("its results") { s.readDeck == "b" && s.results.let { it != null && it !== before } }
+        assertEquals(Shootouts.View.RESULTS, s.view)
+    }
+
     private fun File.hands() = ShootoutCodec.decode(readText())!!.trials.map { it.id }
 
     /** B681: the hands another device judged, put in the file by a sync while a session goes on here, are kept and counted. */

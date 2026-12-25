@@ -352,4 +352,15 @@ class SeminarFilesTest {
         delay(200)
         assertTrue(other.isFile)
     }
+
+    /** B924: a first save is told by the cards that stood there, and never by a name many decks share. */
+    @Test
+    fun aFirstSaveIsTheSameCardsUnderAnId() {
+        fun deck(vararg ids: Int) = Deck(main = ids.map(::CardId), extra = emptyList(), side = emptyList())
+        assertTrue(Seminars.firstSaved(null to deck(1, 2), "a" to deck(1, 2)))
+        assertFalse(Seminars.firstSaved(null to deck(1, 2), "a" to deck(1)), "a saved deck opened, whatever it is called")
+        assertFalse(Seminars.firstSaved("b" to deck(1, 2), "a" to deck(1, 2)))
+        assertFalse(Seminars.firstSaved(null to deck(), "a" to deck()), "nothing stood there")
+        assertFalse(Seminars.firstSaved("b" to deck(1), null to deck(1)))
+    }
 }

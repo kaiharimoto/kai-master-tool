@@ -250,10 +250,12 @@ private fun watcherRows(running: Boolean): List<Pair<String, String>> = listOfNo
     DeskShortcuts.all.firstOrNull { it.action == DeskAction.DUEL_COORDINATES && it.scope == DeskScope.DUEL }?.chord?.let { DeskShortcuts.kbd(it) to "Coordinates" },
 )
 
-/** The keys that matter most, pinned at the inspector's foot, two to a row; a click folds them away. */
+/**
+ * The keys that matter most, pinned at the inspector's foot, two to a row; a click folds them away. None where there is no
+ * keyboard to press them on (B123).
+ */
 @Composable
 private fun KeyCheat(h: TableHost) {
-    // A list of keys is nothing to a hand that has none (B704): its room is the card's words'.
     if (!LocalHardwareKeyboard.current) return
     val shown = h.duelPrefs.keysShown
     // The keys' words are the tables', which do not change while the app runs: read once (1.0.92).

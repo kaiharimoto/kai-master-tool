@@ -259,10 +259,13 @@ mod tests {
         for part in ["{1 2 [,,:] \"}\" \\}", "[1,,]", r#"{"a":[1 2],"b":{"c" 3}}"#] {
             assert_eq!(past(part).map(|w| encode(&w)), Some(encode(&plain)), "{part}");
         }
-        for part in ["{1 2", r#"["a]"#, r#"{"\x"}"#, r#"{"b":[}"]"]}"#, "}", ","] {
+        for part in ["{1 2", "[1 2}", r#"["a]"#, r#"{"\x"}"#, r#"{"b":[}"]"]}"#, "}", ","] {
             assert!(past(part).is_none(), "{part}");
         }
         assert!(decode(r#"{"t":"hello","name":{1 2}}"#).is_none(), "a part it knows");
+        // However many it passes over, the next is read as deep as the first.
+        let many = r#""x":{"a":[1 2]},"#.repeat(1_200);
+        assert!(decode(&format!(r#"{{"t":"hello",{many}"later":[[[1]]],"name":"Rin"}}"#)).is_some());
         assert!(decode(r#"{"name":"Rin","later":{1 2},"t":"hello"}"#).is_none(), "read as a tree, where all is JSON");
     }
 

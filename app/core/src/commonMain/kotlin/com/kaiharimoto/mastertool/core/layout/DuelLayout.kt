@@ -114,7 +114,7 @@ data class DuelLayout(
         val to = (log?.left ?: width) - edge
         val w = minOf(wide, to - from)
         val middle = spots[DuelSpot.Chain]?.centerX ?: ((from + to) / 2f)
-        return (middle - w / 2f).coerceIn(from, to - w) to w
+        return (middle - w / 2f).coerceIn(from, maxOf(from, to - w)) to w
     }
 
     /** The seat drawn at the bottom, full size, and the one across from it. */

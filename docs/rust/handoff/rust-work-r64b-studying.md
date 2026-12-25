@@ -335,6 +335,13 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
     UTC's still: they are keys in files already written.
   - Each new test was seen to fail with its mend taken out, in both.
 - **Seven more mended in Kotlin** (B625, B626, B630, B633, B634, B646, B647); Rust had six of them right, and B633 is mended in both.
-  - `Background.kind` is what goes in the log of an error, `Background.words` what goes on the person's screen.
-  - Seen, not mended: `SeminarFixtureTest` in Kotlin can fail when other test classes run before it. A new deck is saved, and so given an
-    id, just before another opens; the recorder now and then hears that id. It passes alone.
+  - `DiagnosticLog.fault` is what goes in the log of an error, `Background.words` what goes on the person's screen.
+- **Seven more mended in both** (B129, B130, B131, B174, B181, B36, B924), B37 settled as no fault, B789 open. What to know:
+  - `TurnSearch.bare` / `Settings::bare` is a review's alone: with it on for a player, its ways change, and so does the player.
+  - `Cholesky::of` reads the lower triangle only, and so does the last jitter (`largest_row`).
+  - B924 was why `SeminarFixtureTest` in Kotlin could fail when other test classes ran before it. Its scene saves the new deck now.
+  - Shootout's own window tests take some seven minutes together; name the one you want.
+- **Nine more mended in both** (B121, B123, B124, B132, B137, B139, B148, B149, B150); B176 is a slice of its own. What to know:
+  - `GuideMerge` puts the newer side first, whichever device it runs on; what follows it may no longer ask which is `mine`.
+  - The log's list begins at its end by its own first state (`LazyListState`); in Rust `Kept::duel` says whose lines were laid out.
+  - Pages are held to the studio by `webs_shots` (four and a half minutes); a change to a page here wants `page_shots.py` first.

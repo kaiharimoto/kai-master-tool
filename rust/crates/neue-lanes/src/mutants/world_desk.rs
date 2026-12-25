@@ -394,9 +394,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "world-address",
         file: ADDRESS,
-        from: "char::from_u32(u32::from(c)).unwrap_or('?')",
-        to: "char::from_u32(u32::from(c)).unwrap_or('\\u{fffd}')",
-        what: "half a pair the other mark",
+        from: "            i += one.len_utf16() - 1;\n",
+        to: "",
+        what: "a character of two halves followed by its second",
     },
     Mutant {
         lane: "world-address",

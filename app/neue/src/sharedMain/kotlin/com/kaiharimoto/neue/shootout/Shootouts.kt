@@ -344,18 +344,20 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     fun chooseOpponent(id: String?) = prepare(deckId, id)
 
     /**
-     * The page opened, or something it stands on saved: what follows the builder is read afresh, and a deck chosen by hand is
-     * when its cards, its groups or its plans are no longer the ones read (B128). Never under a session's feet.
+     * The page opened, or something it stands on saved: the deck — the builder's, or one chosen by hand — is read afresh when it
+     * is another, or its cards, its groups or its plans are no longer the ones read (B128). When nothing has changed nothing is
+     * put away, the results on the page least of all (B129). Never under a session's feet.
      */
     fun follow() {
         if (running || versus.running || loading) return
-        if (deckId == null || bench == null && problem == null) return prepare(deckId, opponentId, shows = true)
-        val (deck, opponent) = deckId!! to opponentId
+        val deck = deckId ?: h.builder.deckId
+        if (deck == null || deck != readDeck || bench == null && problem == null) return prepare(deckId, opponentId, shows = true)
+        val (chosen, opponent) = deckId to opponentId
         scope.launch {
             val now = runCatching { gathered(withContext(Dispatchers.IO) { h.deps.deckRepository.all() }, deck, opponent) }.getOrNull()
             // The page may have gone on to another deck, or a session begun, while this was read.
-            if (now?.print == dealtFrom || deckId != deck || opponentId != opponent || running || versus.running || loading) return@launch
-            prepare(deck, opponent, shows = true)
+            if (now?.print == dealtFrom || deckId != chosen || opponentId != opponent || running || versus.running || loading) return@launch
+            prepare(chosen, opponent, shows = true)
         }
     }
 
