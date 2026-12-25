@@ -273,7 +273,8 @@ impl Rendering {
         app.faces.also(Vec::new());
         let known = |(id, _): &(i32, i32)| Some((*id, app.builder.cards.by_id(CardId(*id))?.clone()));
         let cards = self.wants.iter().filter_map(known).collect();
-        let _ = self.props.send(Given::All(Box::new(Props { cards, art: art.into_iter().collect(), worn })));
+        let (art, list) = (art.into_iter().collect(), app.builder.list_worn());
+        let _ = self.props.send(Given::All(Box::new(Props { cards, art, worn, list })));
         self.lacks = None;
         false
     }

@@ -182,3 +182,20 @@ asks for one where sync goes by itself, and an open desk on the phone looks ever
 
 The whole Rust check without Android passes with `b0b8dc42`: format, clippy, dependencies, stores, every lane, 1,489 tests, and 13 of 13 wrong
 ports of `store-rows`. What came after is being checked whole.
+
+## Day 1 on Windows beside what a machine walks (25 December)
+
+- **Walked**: the 1.90 installer over Kotlin's by the Install button's own script, the decks and the copy made first, and the way back.
+- **Written, first run with the lead's next push** (`switch-windows.ps1`): the program taken out of the installer with both checks, and the
+  installer alone over a Neue closed by its window, opened from its icon with every deck, closed by its window.
+- **Walked by nobody**: "Windows protected your PC" (a file from a browser; no runner shows it); `msiexec /a` without an administrator's rights;
+  Settings › Backups' row "Before this Neue" seen on Windows (its words and its copy are tested); **a deck made, changed and deleted by hand
+  in the window and there after closing and opening**.
+- The last is `window-walk.ps1`'s, and all three of its runs on Windows failed from the first step: run 51769543970 has a window that shows the
+  setup for two and a half minutes, hears no key and does not close by its cross. That program is a debug build read by UI Automation. The
+  release build closed and opened again in the operator's walk (job 160043364798), with nothing reading its window. Not known which of the two
+  it is; a person with a screen reader is the second case.
+- **Who asks the app to close** is a table in [INSTALLERS.md](../../release/INSTALLERS.md#who-asks-the-app-to-close-on-windows): by reading, nobody waits
+  for winit's second window. Open: which of the two Restart Manager sends `WM_CLOSE` to. The switch trial closes the open app by `taskkill` and by an
+  installer; if the app stays there, that is B996.
+- PowerShell can be had here to read a script before Windows does: `apt-get install dotnet-sdk-8.0`, then `dotnet tool install powershell --version 7.4.6`.

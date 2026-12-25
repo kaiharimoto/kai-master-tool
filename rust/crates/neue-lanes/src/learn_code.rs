@@ -1,5 +1,6 @@
 //! `ai-code`, in the shapes `ParityAiCode.kt` wrote Kotlin's answers.
 
+use crate::sums as sha256;
 use neue_core::ai::code::admission::{self, Admission, Gate, Ran};
 use neue_core::ai::code::code_critic::{self, Verdict};
 use neue_core::ai::code::code_package::{self, CodeManifest, CodePackage};
@@ -12,7 +13,6 @@ use neue_core::duel::effects::goldfish::goldfish_result;
 use neue_core::duel::search::worlds::Prior;
 use neue_core::json::{self, Element};
 use neue_core::kotlinx::Map;
-use neue_core::sync::sha256;
 use neue_parity::double_bits;
 use serde_json::{Value, json};
 

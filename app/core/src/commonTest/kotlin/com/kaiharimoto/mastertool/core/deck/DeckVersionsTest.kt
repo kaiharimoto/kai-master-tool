@@ -58,6 +58,11 @@ class DeckVersionsTest {
         val b1 = DeckVersions.next(emptyList(), "b", deck(listOf(1, 3)), "A copy", 5, cards, parentDeck = "a", parentPrint = a1.print)!!
         assertEquals("a", b1.parentDeck)
         assertEquals(a1.print, b1.parent)
+        // The same cards make the same print: it is the list it was duplicated as, and no change to one of its own (B74).
+        assertEquals(b1.print, b1.parent)
+        assertNull(DeckVersions.changedFrom(b1, listOf(b1)))
+        val changed = DeckVersions.next(listOf(b1), "b", deck(listOf(1, 3, 3)), "A copy", 9, cards)!!
+        assertEquals(1 to b1, DeckVersions.changedFrom(changed, listOf(b1, changed)))
         val b2 = DeckVersions.next(listOf(b1), "b", deck(listOf(1, 4)), "A copy", 6, cards)!!
         assertNull(b2.parentDeck, "only the first version names the deck it came from")
         val c1 = DeckVersions.next(emptyList(), "c", deck(listOf(1, 4)), "copy of copy", 9, cards, parentDeck = "b", parentPrint = b2.print)!!

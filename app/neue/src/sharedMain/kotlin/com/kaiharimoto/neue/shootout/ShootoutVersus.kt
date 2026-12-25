@@ -212,7 +212,7 @@ class ShootoutVersus(private val s: Shootouts, private val h: NeueHolders) {
             try {
                 val now = h.deps.now()
                 val file = ShootoutPaths.versus(deck, input.opponent?.id, c, sub)
-                val kept = s.readToChange(file)
+                val kept = withContext(Dispatchers.IO) { s.handsIn(File(s.dataDir, file)) }
                 val log = (kept ?: ShootoutLog(deck = deck, opponent = input.opponent?.id, versus = VersusPick(c, sub)))
                     .copy(opponentName = input.opponent?.name, versus = VersusPick(c, sub))
                 val (b, r) = withContext(Dispatchers.Default) {
@@ -228,6 +228,8 @@ class ShootoutVersus(private val s: Shootouts, private val h: NeueHolders) {
                     return@launch
                 }
                 run = r
+                // Carried where its deck cannot deal it any more: the picker says what is dealt.
+                pinned = r.pinned
                 sessionId = "v" + now.toString(36)
                 sessionStart = now
                 sessionAnswers = 0

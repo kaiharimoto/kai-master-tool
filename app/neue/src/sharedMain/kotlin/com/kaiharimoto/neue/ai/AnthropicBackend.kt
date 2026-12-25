@@ -27,6 +27,7 @@ import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.ai.providers.Providers
 import com.kaiharimoto.mastertool.core.ai.wire.AnthropicModels
 import com.kaiharimoto.mastertool.core.ai.wire.FallbackBlocks
 import com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire
@@ -66,6 +67,9 @@ class AnthropicBackend(
     internal val now: () -> Long = { System.currentTimeMillis() },
 ) : ModelBackend {
     override val runsOwnLoop = false
+
+    /** Where this connection asks: what is said not to answer when the network fails (B633). */
+    private val address = baseUrl?.takeIf { it.isNotBlank() } ?: Providers.anthropic.baseUrl.orEmpty()
 
     internal val client: AnthropicClient = AnthropicOkHttpClient.builder()
         .apiKey(apiKey)
@@ -199,7 +203,7 @@ class AnthropicBackend(
                 else -> BackendEvent.Failed("Anthropic answered $status: $said", retryable = status >= 500)
             }
         }
-        else -> if (Unreachable.isNetwork(t)) BackendEvent.Failed(Unreachable.say("https://api.anthropic.com", t.message ?: t::class.simpleName, t::class.simpleName), retryable = true)
+        else -> if (Unreachable.isNetwork(t)) BackendEvent.Failed(Unreachable.say(address, t.message ?: t::class.simpleName, t::class.simpleName), retryable = true)
         else BackendEvent.Failed(Unreachable.unreadable("Anthropic", t))
     }
 

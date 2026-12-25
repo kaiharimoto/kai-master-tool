@@ -8,6 +8,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use common::answers::{Answers, kept, ordered, repository};
 use common::said::*;
 use common::window::Window;
 use neue_core::ai::agent_loop::ToolRunner;
@@ -197,6 +198,10 @@ fn state(w: &mut Window) -> BTreeMap<String, String> {
         // Where a World's windows stand is held by its own fixture, and is written a while after they move; so is an app's state,
         // which a tool of its own reads.
         if file.ends_with("/desk.json") || file.ends_with("/state.json") {
+            continue;
+        }
+        // A recording whose seminar is gone: Kotlin's sweep has it before the first call, and ours goes with its deck.
+        if file == "seminar-audio/deck-tide/s1.wav" {
             continue;
         }
         let said = String::from_utf8(root.read(&file).expect("read")).expect("text");
@@ -608,8 +613,10 @@ impl Trainer for NoPython {
 }
 
 fn held(name: &str) {
-    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../../fixtures/tools/{name}.json"));
-    let whole = std::fs::read_to_string(file).expect("the fixture");
+    let file = repository().join(format!("fixtures/tools/{name}.json"));
+    let whole = std::fs::read_to_string(kept(&file)).expect("the fixture");
+    let mut answers =
+        Answers::of(&file, &whole, "neue/src/jvmTest/kotlin/com/kaiharimoto/neue/tools/ToolsFixtureTest.kt");
     let fixture: Value = serde_json::from_str(&whole).expect("JSON");
     let index = CardIndex::build(fixture["cards"].as_array().expect("cards").iter().map(card).collect());
     // A call's input as it is written there: serde_json keeps a map's keys in an order of its own.
@@ -649,8 +656,10 @@ fn held(name: &str) {
             let waits = text(&ours, "content") == format!("Nothing here answers {tool}.");
             if waits && NOT_YET.contains(&tool) {
                 waiting.insert(tool.to_string());
+                answers.skip();
                 continue;
             }
+            answers.line(&call_line(answers.next(), &ours));
             let found = differs(call, &ours);
             if !found.is_empty() {
                 let (scene, tool, input) = (text(scene, "name"), &call["tool"], &call["input"]);
@@ -664,7 +673,37 @@ fn held(name: &str) {
         name != "decks" || waiting.iter().eq(NOT_YET),
         "a tool that is here now is asked with the rest: {waiting:?}"
     );
+    if answers.written() {
+        return;
+    }
     assert!(wrong.is_empty(), "{} of {asked} calls differ:\n{}", wrong.len(), wrong.join("\n\n"));
+    answers.same_bytes();
+}
+
+/// A call's line with what is answered now: what was asked keeps the words it is asked in.
+fn call_line(line: &str, ours: &Value) -> String {
+    let asked = json::parse(line.trim_end_matches(',')).expect("a call");
+    let asked = asked.as_object().expect("a call");
+    let mut said = Vec::new();
+    for key in ["tool", "by", "input", "says"] {
+        said.extend(asked.get(key).map(|value| format!("\"{key}\":{}", json::to_text(value))));
+    }
+    for key in ["content", "summary", "error"] {
+        said.extend(ours.get(key).map(|value| format!("\"{key}\":{}", ordered(value, &["sha256", "length"]))));
+    }
+    if let Some(all) = ours.get("asked").and_then(Value::as_array) {
+        let order = ["title", "detail", "action", "question", "options", "multiple", "cards", "heard"];
+        let all: Vec<String> = all.iter().map(|one| ordered(one, &order)).collect();
+        said.push(format!("\"asked\":[{}]", all.join(",")));
+    }
+    said.extend(ours.get("web").map(|value| format!("\"web\":{value}")));
+    if let Some(all) = ours.get("changed").and_then(Value::as_object) {
+        let one = |(key, value): (&String, &Value)| {
+            format!("{}:{}", Value::String(key.clone()), ordered(value, &["sha256", "length"]))
+        };
+        said.push(format!("\"changed\":{{{}}}", all.iter().map(one).collect::<Vec<_>>().join(",")));
+    }
+    format!("{{{}}}", said.join(","))
 }
 
 /// The text of the `input` object of a call's line.
@@ -956,4 +995,15 @@ fn the_world() {
 #[test]
 fn ais_own_code() {
     held("code");
+}
+
+/// A run under a millisecond is kept without its time, and reads as any other.
+#[test]
+fn how_quick_a_run_was_is_no_difference() {
+    let mut same = Same::new("2026-01-01".to_string(), Vec::new());
+    let mut read = |fields: &str| same.text(&format!("{{\"run\":{{{fields}}}}}"));
+    assert_eq!(read(""), read("\"ms\":7"));
+    assert_eq!(read(r#""path":"a.js","out":"1""#), read(r#""path":"a.js","ms":12,"out":"1""#));
+    assert_eq!(read(r#""path":"a.js","ok":false,"err":"no""#), read(r#""path":"a.js","ok":false,"ms":3,"err":"no""#));
+    assert_ne!(read(r#""ok":false"#), read(""), "what else is said of it still counts");
 }

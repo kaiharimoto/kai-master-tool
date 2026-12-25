@@ -195,6 +195,23 @@ fn column(dl: f64) -> usize {
     index(int((dl - LUT_LO) * SC + 0.5).clamp(0, count(LUT_L) - 1))
 }
 
+impl Look {
+    /// The colours of the pixels nearest node `n` in a row: for each side of the far screen, one for each of the `weights` a dot
+    /// has there.
+    fn near(&self, nodes: &Nodes, n: usize, weights: [f64; 2]) -> [[u32; 2]; 2] {
+        [n * 2, n * 2 + 1].map(|at| {
+            weights.map(|weight| {
+                if weight <= 0.02 {
+                    return nodes.far[at];
+                }
+                let far = f64::from(nodes.far_l[at]);
+                let dl = far + (f64::from(nodes.dot_l[at]) - far) * weight;
+                self.lut[nodes.mix[n] + column(dl)]
+            })
+        })
+    }
+}
+
 impl MaterialTile {
     /// The tile of `window`, not stepped yet.
     #[must_use]
@@ -534,48 +551,41 @@ impl MaterialTile {
         let [fx, fy, mx, my, ..] = self.off;
         let (mxi, myi) = (mx.floor(), my.floor());
         let (fxm, fym) = (mx - mxi, my - myi);
-        let nodes = &self.nodes;
+        let across = [0, 1].map(|u| if int(real(u) - mxi) & 1 == 0 { 1.0 - fxm } else { fxm });
         for v in 0..self.rows {
             let row = ((v + half) >> self.sh) * self.nc;
-            let threshold = &nodes.threshold[row..row + self.nc];
-            let lean = &nodes.lean[row..row + self.nc];
             let yy = real(v) + fy;
             let mut a = ((fx - yy) % qq + qq) % qq;
             let mut c = ((fx + yy) % qq + qq) % qq;
             let wy = if int(real(v) - myi) & 1 == 0 { 1.0 - fym } else { fym };
-            let drawn = &mut self.tile[v * self.cols..(v + 1) * self.cols];
-            let sides = &mut self.side[v * self.cols..(v + 1) * self.cols];
-            for (u, (pixel, side)) in drawn.iter_mut().zip(sides).enumerate() {
-                let n = (u + half) >> self.sh;
-                let la = a + f64::from(lean[n]);
-                let turned = if la >= qq {
-                    la - qq
-                } else if la < 0.0 {
-                    la + qq
-                } else {
-                    la
-                };
-                let da = turned - hh;
-                let dc = c - hh;
-                *side = da * da + dc * dc >= f64::from(threshold[n]);
-                let at = (row + n) * 2 + usize::from(*side);
-                let across = if int(real(u) - mxi) & 1 == 0 { 1.0 - fxm } else { fxm };
-                let weight = across * wy;
-                *pixel = if weight <= 0.02 {
-                    nodes.far[at]
-                } else {
-                    let far = f64::from(nodes.far_l[at]);
-                    let dl = far + (f64::from(nodes.dot_l[at]) - far) * weight;
-                    self.look.lut[nodes.mix[row + n] + column(dl)]
-                };
-                a += 1.0;
-                if a >= qq {
-                    a -= qq;
+            let mut pixels = &mut self.tile[v * self.cols..(v + 1) * self.cols];
+            let mut sides = &mut self.side[v * self.cols..(v + 1) * self.cols];
+            // Along a row the pixels nearest one node are any of four colours: by their side of the far screen, and by whether
+            // they are odd. The first node has half as many as the others.
+            let (mut n, mut run, mut odd) = (row, half, 0);
+            while !pixels.is_empty() {
+                let colours = self.look.near(&self.nodes, n, across.map(|across| across * wy));
+                let (threshold, lean) = (f64::from(self.nodes.threshold[n]), f64::from(self.nodes.lean[n]));
+                let long = run.min(pixels.len());
+                let (own, others) = pixels.split_at_mut(long);
+                let (own_sides, other_sides) = sides.split_at_mut(long);
+                (pixels, sides) = (others, other_sides);
+                for (pixel, side) in own.iter_mut().zip(own_sides) {
+                    // Turned back into the screen's cell by adding or taking nothing or a whole one, never by a branch: which it
+                    // is changes every few pixels, and a processor cannot guess it.
+                    let la = a + lean;
+                    let turned = la - if la >= qq { qq } else { 0.0 } + if la < 0.0 { qq } else { 0.0 };
+                    let da = turned - hh;
+                    let dc = c - hh;
+                    *side = da * da + dc * dc >= threshold;
+                    *pixel = colours[usize::from(*side)][odd];
+                    odd ^= 1;
+                    a += 1.0;
+                    a -= if a >= qq { qq } else { 0.0 };
+                    c += 1.0;
+                    c -= if c >= qq { qq } else { 0.0 };
                 }
-                c += 1.0;
-                if c >= qq {
-                    c -= qq;
-                }
+                (n, run) = (n + 1, half * 2);
             }
         }
     }
@@ -623,4 +633,95 @@ pub fn flat(settings: &MaterialSettings, recede: bool) -> u32 {
     let tile = MaterialTile::new(window, settings.clone(), Vec::new(), recede);
     let row = place(0.5 * real(LUT_M - 1) + 0.5);
     tile.look.lut[row * LUT_L + column(0.0)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::stored::documents::default_preferences;
+
+    impl MaterialTile {
+        /// `material.js`'s own rows, each pixel worked out by itself.
+        fn rows_plainly(&mut self) {
+            let half = 1_usize << (self.sh - 1);
+            let qq = self.look.q;
+            let hh = qq / 2.0 - 0.5;
+            let [fx, fy, mx, my, ..] = self.off;
+            let (mxi, myi) = (mx.floor(), my.floor());
+            let (fxm, fym) = (mx - mxi, my - myi);
+            let nodes = &self.nodes;
+            for v in 0..self.rows {
+                let row = ((v + half) >> self.sh) * self.nc;
+                let threshold = &nodes.threshold[row..row + self.nc];
+                let lean = &nodes.lean[row..row + self.nc];
+                let yy = real(v) + fy;
+                let mut a = ((fx - yy) % qq + qq) % qq;
+                let mut c = ((fx + yy) % qq + qq) % qq;
+                let wy = if int(real(v) - myi) & 1 == 0 { 1.0 - fym } else { fym };
+                let drawn = &mut self.tile[v * self.cols..(v + 1) * self.cols];
+                let sides = &mut self.side[v * self.cols..(v + 1) * self.cols];
+                for (u, (pixel, side)) in drawn.iter_mut().zip(sides).enumerate() {
+                    let n = (u + half) >> self.sh;
+                    let la = a + f64::from(lean[n]);
+                    let turned = if la >= qq {
+                        la - qq
+                    } else if la < 0.0 {
+                        la + qq
+                    } else {
+                        la
+                    };
+                    let da = turned - hh;
+                    let dc = c - hh;
+                    *side = da * da + dc * dc >= f64::from(threshold[n]);
+                    let at = (row + n) * 2 + usize::from(*side);
+                    let across = if int(real(u) - mxi) & 1 == 0 { 1.0 - fxm } else { fxm };
+                    let weight = across * wy;
+                    *pixel = if weight <= 0.02 {
+                        nodes.far[at]
+                    } else {
+                        let far = f64::from(nodes.far_l[at]);
+                        let dl = far + (f64::from(nodes.dot_l[at]) - far) * weight;
+                        self.look.lut[nodes.mix[row + n] + column(dl)]
+                    };
+                    a += 1.0;
+                    if a >= qq {
+                        a -= qq;
+                    }
+                    c += 1.0;
+                    if c >= qq {
+                        c -= qq;
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_row_worked_out_a_node_at_a_time_is_the_plain_one() {
+        let kai = default_preferences().material;
+        let mut seen = [false; 5];
+        // Odd widths, a node of every size, and windows narrower than half a node.
+        for (cw, ch, k) in
+            [(331, 97, 1.0), (640, 203, 2.0), (211, 75, 1.25), (97, 61, 0.4), (3, 5, 1.0), (418, 90, 3.0)]
+        {
+            for (i, pixel) in [1.0, 2.0, 3.0, 7.0].into_iter().enumerate() {
+                let (character, far_scale) = ([0.0, 0.35, 1.0, 0.7][i], [1.0, 2.5, 1.7, 4.0][i]);
+                let settings = MaterialSettings { character, far_scale, pixel, ..kai.clone() };
+                let held = vec![Hold { x: 40.0, y: 10.0, w: 60.0, h: 30.0 }];
+                let mut tile = MaterialTile::new(Window::of(cw, ch, k), settings, held, i == 2);
+                seen[tile.sh] = true;
+                for step in 0..6 {
+                    let now = real(step) * 66.0;
+                    tile.pointer((9.0 * real(step), 20.0), true, (real(step) / 6.0, -0.4), now);
+                    tile.ease(1.0 / 15.0, now);
+                    tile.step(0.31, now);
+                    tile.rows_of();
+                    let quick = (tile.tile.clone(), tile.side.clone());
+                    tile.rows_plainly();
+                    assert!(quick == (tile.tile.clone(), tile.side.clone()), "{cw} by {ch} at {k}, pixel {pixel}");
+                }
+            }
+        }
+        assert_eq!(seen, [false, true, true, true, true]);
+    }
 }

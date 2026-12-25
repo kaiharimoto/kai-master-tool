@@ -1,6 +1,7 @@
 //! R6.5b's lanes of the phone remote, in the shapes `ParityRemote.kt` wrote Kotlin's answers: `remote-messages`,
 //! `remote-mail`, `remote-feed`, `remote-door` and `lounge-auth`.
 
+use crate::sums::hex as sha256;
 use neue_core::ai::remote::approval_key_plan;
 use neue_core::ai::remote::door_throttle::{self, DoorThrottle, Limits};
 use neue_core::ai::remote::remote_approval::{self, Asked, Nonces};
@@ -13,7 +14,6 @@ use neue_core::ai::remote::remote_pairing::{self, Outcome};
 use neue_core::ai::remote::slots::{Admit, Slots};
 use neue_core::ai::swarm::swarm_feed::{self, CampaignCard, DraftStatus, Row, SwarmFeed};
 use neue_core::duel::lounge::lounge_auth::{self, Lockouts};
-use neue_core::sync::sha256::hex as sha256;
 use serde_json::{Value, json};
 
 use crate::course::{field, flag, int, list, long, maybe, size, text, word, words};

@@ -53,30 +53,41 @@ import com.kaiharimoto.neue.kit.flushStart
  * or `.ydkx` file or a `ydke://` code, built or changed here with the same search Neue's builder uses, and saved back.
  */
 @Composable
-fun DecksPage(client: LoungeClient, cards: CardIndex, modifier: Modifier = Modifier) {
-    LaunchedEffect(Unit) { client.ask(LoungeWire.Decks) }
-    var editing by remember { mutableStateOf<Editing?>(null) }
+fun DecksPage(client: LoungeClient, cards: CardIndex, held: HeldDeck, modifier: Modifier = Modifier) {
+    // What was refused elsewhere is not of a deck, unless one was sent and is not answered: then it may be the answer.
+    LaunchedEffect(Unit) { if (held.editing?.sent == null) client.problem = null; client.ask(LoungeWire.Decks) }
     // A deck asked for (to edit or to save as a file) arrives as Deck; so does one just saved, which opens nothing.
     var exportNext by remember { mutableStateOf<String?>(null) }
     var editNext by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(client.openDeck) {
         val d = client.openDeck ?: return@LaunchedEffect
         client.openDeck = null
-        if (exportNext == d.id) {
+        val open = held.editing
+        val sent = open?.sent
+        if (open != null && sent != null && (open.id == null || open.id == d.id) && LoungeDecks.keptAs(sent.first, sent.second, d.name, d.text)) {
+            // Kept. Changed again since it was sent, it stays to be saved again, as the deck it now is.
+            open.id = d.id
+            open.sent = null
+            if (sent == open.name to open.text) held.editing = null
+        } else if (exportNext == d.id) {
             exportNext = null
             saveText("${d.name}.ydk", d.text)
         } else if (editNext == d.id) {
             editNext = null
             val deck = LoungeDecks.read(d.text) ?: return@LaunchedEffect
-            editing = Editing(d.id, d.name, deck)
+            held.editing = Editing(d.id, d.name, deck)
         }
     }
-    val e = editing
+    // Refused, in words: it may be sent again.
+    LaunchedEffect(client.problem) { if (client.problem != null) held.editing?.sent = null }
+    val e = held.editing
     if (e != null) {
-        DeckEditor(e, cards, client, onSave = { name, deck ->
-            client.ask(LoungeWire.DeckSave(e.id, name, YdkCodec.write(YdkDocument(deck))))
-            editing = null
-        }, onClose = { editing = null }, modifier = modifier)
+        DeckEditor(e, cards, client, held.away, onSave = {
+            client.problem = null
+            val text = e.text
+            e.sent = e.name to text
+            client.ask(LoungeWire.DeckSave(e.id, e.name, text))
+        }, onClose = { client.problem = null; held.editing = null }, modifier = modifier)
         return
     }
     Column(modifier.verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -86,17 +97,22 @@ fun DecksPage(client: LoungeClient, cards: CardIndex, modifier: Modifier = Modif
             (client.rules.takeIf { it.isNotEmpty() }?.let { " Legal marks a deck legal in $it, kai's rules." } ?: ""), quiet = true)
         Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Action("Upload .ydk", {
-                chooseText(".ydk,.ydkx,.txt") { name, text -> client.ask(LoungeWire.DeckSave(null, name.substringBeforeLast('.'), text)) }
+                chooseText(".ydk,.ydkx,.txt") { name, text ->
+                    client.problem = null
+                    if (held.away) client.problem = "$AWAY: bring $name again when it is back"
+                    else client.ask(LoungeWire.DeckSave(null, name.substringBeforeLast('.'), text))
+                }
             }, primary = true, opens = true)
-            Action("New deck", { editing = Editing(null, "New deck", Deck(emptyList(), emptyList(), emptyList())) })
+            Action("New deck", { held.editing = Editing(null, "New deck", Deck(emptyList(), emptyList(), emptyList())) })
         }
         var code by remember { mutableStateOf("") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Field(code, { code = it }, Modifier.widthIn(max = 420.dp).weight(1f, fill = false), placeholder = "Paste a ydke:// code", dense = true)
             Action("Add", {
-                if (code.isNotBlank()) { client.ask(LoungeWire.DeckSave(null, "Pasted deck", code.trim())); code = "" }
-            }, enabled = code.startsWith("ydke://"), reason = "Paste a code that starts ydke://")
+                if (code.isNotBlank()) { client.problem = null; client.ask(LoungeWire.DeckSave(null, "Pasted deck", code.trim())); code = "" }
+            }, enabled = code.startsWith("ydke://") && !held.away, reason = if (held.away) AWAY else "Paste a code that starts ydke://")
         }
+        client.problem?.let { Words(it, medium = true) }
         if (client.decks.isEmpty()) Words("No decks yet.", quiet = true)
         client.decks.forEach { d ->
             // A deck a line of words, no box (NEUE-UI §6.9): its name in Medium, its first problem quiet under it.
@@ -119,16 +135,39 @@ fun DecksPage(client: LoungeClient, cards: CardIndex, modifier: Modifier = Modif
     }
 }
 
+private const val AWAY = "Not connected to kai's computer just now"
+
+/** The deck being built, held by the page itself: a connection that goes, a passcode or a name asked for again, lose nothing of it. */
+class HeldDeck {
+    internal var editing by mutableStateOf<Editing?>(null)
+    private var gone by mutableStateOf(false)
+
+    /** The connection is gone: nothing sent now would arrive, and what was sent and not answered is to be sent again. */
+    var away: Boolean
+        get() = gone
+        set(value) { gone = value; if (value) editing?.sent = null }
+}
+
 /** A deck being built: its id when it is one already kept, its name, its cards. */
-private class Editing(val id: String?, val name: String, val deck: Deck)
+internal class Editing(var id: String?, name: String, deck: Deck) {
+    var name by mutableStateOf(name)
+    val main = mutableStateListOf<CardId>().apply { addAll(deck.main) }
+    val extra = mutableStateListOf<CardId>().apply { addAll(deck.extra) }
+    val side = mutableStateListOf<CardId>().apply { addAll(deck.side) }
+
+    /** Its name and text as they were last sent to be kept, until kai's computer has answered. */
+    var sent by mutableStateOf<Pair<String, String>?>(null)
+
+    val deck: Deck get() = Deck(main.toList(), extra.toList(), side.toList())
+    val text: String get() = YdkCodec.write(YdkDocument(deck))
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DeckEditor(e: Editing, cards: CardIndex, client: LoungeClient, onSave: (String, Deck) -> Unit, onClose: () -> Unit, modifier: Modifier) {
-    var name by remember { mutableStateOf(e.name) }
-    val main = remember { mutableStateListOf<CardId>().apply { addAll(e.deck.main) } }
-    val extra = remember { mutableStateListOf<CardId>().apply { addAll(e.deck.extra) } }
-    val side = remember { mutableStateListOf<CardId>().apply { addAll(e.deck.side) } }
+private fun DeckEditor(e: Editing, cards: CardIndex, client: LoungeClient, away: Boolean, onSave: () -> Unit, onClose: () -> Unit, modifier: Modifier) {
+    val main = e.main
+    val extra = e.extra
+    val side = e.side
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(CardFilter.NONE) }
     var filters by remember { mutableStateOf(false) }
@@ -138,7 +177,7 @@ private fun DeckEditor(e: Editing, cards: CardIndex, client: LoungeClient, onSav
     val found = remember(query, filter, cards) { if (!browsing) emptyList() else cards.search(query.takeIf { it.length >= 2 }.orEmpty(), filter, limit = 120).cards }
     fun copies(id: CardId) = (main + extra + side).count { it == id }
     // The deck checked against kai's rules as it is built, a moment after each change.
-    val deckNow = Deck(main.toList(), extra.toList(), side.toList())
+    val deckNow = e.deck
     LaunchedEffect(deckNow) {
         delay(400)
         client.ask(LoungeWire.Check(YdkCodec.write(YdkDocument(deckNow))))
@@ -146,10 +185,15 @@ private fun DeckEditor(e: Editing, cards: CardIndex, client: LoungeClient, onSav
     Row(modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field(name, { name = it.take(60) }, Modifier.widthIn(max = 360.dp).weight(1f, fill = false), dense = true)
-                Action("Save", { onSave(name, Deck(main.toList(), extra.toList(), side.toList())) }, primary = true, enabled = main.isNotEmpty(), reason = "An empty Main Deck")
+                Field(e.name, { e.name = it.take(60) }, Modifier.widthIn(max = 360.dp).weight(1f, fill = false), dense = true)
+                Action(
+                    if (e.sent != null) "Saving…" else "Save", onSave, primary = true,
+                    enabled = main.isNotEmpty() && !away && e.sent == null,
+                    reason = when { away -> AWAY; e.sent != null -> "Waiting for kai's computer"; else -> "An empty Main Deck" },
+                )
                 Action("Cancel", onClose)
             }
+            client.problem?.let { Words(it, medium = true) }
             client.checked?.takeIf { client.rules.isNotEmpty() }?.let { ch ->
                 // Legality in words, not marks the family lacks: quiet when legal, Medium when not, each problem a line.
                 if (ch.issues.isEmpty()) Words("Legal in ${client.rules}", quiet = true)

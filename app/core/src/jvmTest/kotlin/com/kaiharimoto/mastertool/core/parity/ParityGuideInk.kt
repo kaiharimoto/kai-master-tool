@@ -208,8 +208,8 @@ internal object ParityGuideInk {
 
     private fun engine(cases: MutableList<ParityCase>) {
         fun e(s: String) = s.split(' ').filter { it.isNotEmpty() }.map { val (a, b) = it.split('>'); ReaderGuide.Edge(a, b, "v") }
-        // Never a loop beside a card that starts one: Kotlin counts its routes until its stack runs out.
-        val webs = listOf("", "a>b", "a>b b>c a>c", "a>b b>a", "a>a >b b>", "a>z b>m a>n", "a>b b>g a>d e>g", "d>e a>c b>e", "d>e b>g b>c a>d", "a>x b>y a>k b>k b>z y>w z>w", "a>b a>b", "a>c b>c c>d c>e d>f e>f", "a>x b>y c>z a>z", "a>b b>c c>d d>b d>e", "s>a s>b s>c a>t c>t b>u t>v u>v", "x>a a>b b>c c>a x>y", "a>d b>c a>c b>d", "r>c r>b r>a a>p b>q c>r2 p>e q>e r2>e", "a>m b>m m>x m>y x>z y>z z>k", "p>q p>r q>s r>s s>t q>t")
+        // A loop beside a card that starts a chain is walked once, as every card is (B76).
+        val webs = listOf("", "a>b", "a>b b>c a>c", "a>b b>a", "a>a >b b>", "a>z b>m a>n", "a>b b>g a>d e>g", "d>e a>c b>e", "d>e b>g b>c a>d", "a>x b>y a>k b>k b>z y>w z>w", "a>b a>b", "a>c b>c c>d c>e d>f e>f", "a>x b>y c>z a>z", "a>b b>c c>d d>b d>e", "s>a s>b s>c a>t c>t b>u t>v u>v", "x>a a>b b>c c>a x>y", "a>d b>c a>c b>d", "r>c r>b r>a a>p b>q c>r2 p>e q>e r2>e", "a>m b>m m>x m>y x>z y>z z>k", "p>q p>r q>s r>s s>t q>t", "a>b b>c c>a x>y", "x>y y>z a>b b>a b>c", "a>b b>a c>d d>e e>c x>y", "s>t p>q q>r r>q r>p q>v v>p")
         case(cases, "the engine's rows", "engine", mapOf("webs" to strs(webs)), buildJsonArray {
             webs.forEach { w -> val l = EngineLayout.of(e(w)); add(buildJsonObject { put("rows", buildJsonArray { l.rows.forEach { add(strs(it)) } }); put("edges", strs(l.edges.map { "${it.from}>${it.to}" })); put("hubs", strs(l.hubs)); put("rowOf", buildJsonArray { listOf("a", "c", "nobody").forEach { add(JsonPrimitive(l.rowOf(it))) } }) }) }
         })

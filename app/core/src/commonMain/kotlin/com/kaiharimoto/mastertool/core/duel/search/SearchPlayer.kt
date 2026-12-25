@@ -143,10 +143,11 @@ class SearchPlayer(
         is Root.Attack -> {
             val s = world?.state
             val a = s?.let { coord(it, root.attacker, seat) }
-            val t = root.target?.let { u -> s?.let { coord(it, u, seat) } } ?: "direct"
+            // A target whose place cannot be said is no attack at all, never a direct one.
+            val t = if (root.target == null) "direct" else s?.let { coord(it, root.target, seat) }
             // Declared, then fought: the battle's damage and destruction are the attacker's own move, made once no
             // window waits on the other seat (else at its next cue).
-            (a != null && !door.ops("a $a $t").second).also { ok -> if (ok && !door.waitsOnOther) door.settle() }
+            (a != null && t != null && !door.ops("a $a $t").second).also { ok -> if (ok && !door.waitsOnOther) door.settle() }
         }
         Root.LetGo -> !door.ops("pass").second
     }

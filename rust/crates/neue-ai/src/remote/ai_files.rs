@@ -83,6 +83,11 @@ impl Files for AiFiles {
         self.root.size(&Self::at(path)).ok()
     }
 
+    fn changed(&self, path: &str) -> Option<i64> {
+        let (_, at) = self.root.stamp(&Self::at(path)).ok()?;
+        i64::try_from(at.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis()).ok()
+    }
+
     fn list(&self, folder: &str) -> Vec<String> {
         self.root.list(&Self::at(folder)).unwrap_or_default()
     }
@@ -97,6 +102,13 @@ impl Files for AiFiles {
                         if folder { std::fs::remove_dir_all(name.path()) } else { std::fs::remove_file(name.path()) };
                 }
             }
+            let _ = std::fs::remove_dir(path);
+        }
+    }
+
+    fn remove_empty(&self, folder: &str) {
+        if let Ok(path) = self.root.file_path(&Self::at(folder)) {
+            // The system refuses it for one that holds anything.
             let _ = std::fs::remove_dir(path);
         }
     }

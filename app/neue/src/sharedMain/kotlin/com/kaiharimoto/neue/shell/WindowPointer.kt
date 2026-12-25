@@ -150,12 +150,12 @@ internal fun Modifier.windowPointer(h: NeueHolders, neue: NeueState, state: Deck
                 val typing = (state.textInputFocused && !neue.searchFocused) || (neue.page == Page.DUEL && h.textFocus.any)
                 // The index held out by the logo folds at a press outside it (1.0.89).
                 if (event.type == PointerEventType.Press && neue.railHeld && at != null &&
-                    at.x > (if (neue.touchFirst) NuGrid.strip else NuGrid.rail).toPx() && at.y > measured.top
+                    at.x > (if (neue.touchFirst) NuGrid.strip else NuGrid.rail).toPx() && at.y > measured.topOr(NuGrid.bar.toPx())
                 ) {
                     neue.railHeld = false
                 }
                 if (event.type == PointerEventType.Press && neue.immersive && neue.revealed.top &&
-                    typing && at != null && at.y > measured.top
+                    typing && at != null && at.y > measured.topOr(NuGrid.bar.toPx())
                 ) {
                     h.focus?.clearFocus()
                 }
@@ -165,7 +165,7 @@ internal fun Modifier.windowPointer(h: NeueHolders, neue: NeueState, state: Deck
                     y = if (gone) null else at?.y,
                     height = size.height.toFloat(),
                     railWidth = (if (neue.touchFirst) NuGrid.strip else NuGrid.rail).toPx(),
-                    topHeight = measured.top.toFloat(),
+                    topHeight = measured.topOr(NuGrid.bar.toPx()),
                     bottomHeight = measured.bottom.toFloat(),
                     immersive = neue.immersive,
                     holdTop = typing,
@@ -226,7 +226,7 @@ internal fun Modifier.windowPointer(h: NeueHolders, neue: NeueState, state: Deck
                             y = finger.position.y,
                             topStrip = IMMERSIVE_TOP.toPx(),
                             leftStrip = 32.dp.toPx(),
-                            topHeight = measured.top.toFloat(),
+                            topHeight = measured.topOr(NuGrid.bar.toPx()),
                             railWidth = NuGrid.strip.toPx(),
                             immersive = true,
                         )
@@ -240,4 +240,7 @@ internal fun Modifier.windowPointer(h: NeueHolders, neue: NeueState, state: Deck
 internal class FoldedBars {
     var top: Int = 0
     var bottom: Int = 0
+
+    /** The top bar's height: [bar]'s own until it has been out over the page. */
+    fun topOr(bar: Float): Float = if (top > 0) top.toFloat() else bar
 }

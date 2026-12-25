@@ -33,7 +33,11 @@ class TriedAgainTest {
 
     private fun made(): NeueHolders {
         KeepTrying.everyMs = 300
-        return TestHolders.make(scope, opened = { disk = it })
+        val h = TestHolders.make(scope, opened = { disk = it })
+        // Offline, the pool's own words come by themselves a moment after the start, and would take the place of a save's.
+        until("the pool's words") { h.builder.toast?.message.orEmpty().startsWith("Couldn't reach the card database") }
+        h.builder.consumeToast()
+        return h
     }
 
     /** No write is taken, as of a full disk; [room] takes them again. */

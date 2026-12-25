@@ -135,11 +135,7 @@ impl Store {
                 Some(Ok(text)) if is_file_of_nothing(&text) => return Ok(None),
                 Some(Ok(text)) if let Some(held) = parse(&text) => return Ok(Some(held)),
                 Some(_) => {
-                    return Err(format!(
-                        "{file} is there but this version of Neue cannot read what it says, so nothing was written and it \
-                         is as it was. A newer version may have written it: update Neue. If it is damaged, put it \
-                         back from a backup."
-                    ));
+                    return Err(crate::tools::unknown(&file));
                 }
                 None if again < tries => std::thread::sleep(TRY_AGAIN),
                 None => {}

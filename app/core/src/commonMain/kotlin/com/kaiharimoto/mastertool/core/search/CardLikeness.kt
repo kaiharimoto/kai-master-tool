@@ -29,6 +29,8 @@ object CardLikeness {
         val shingles: Set<Long>,
         /** The card's own name, folded, so a text naming it counts as its archetype. */
         val name: String,
+        /** What its text says in quotation marks, as cards print an archetype or a name: each one's words between spaces. */
+        val quoted: List<String>,
     )
 
     /** Each part's weight in [score]; they sum to one. */
@@ -50,6 +52,7 @@ object CardLikeness {
             archetype = card.archetype?.lowercase()?.takeIf { it.isNotBlank() },
             shingles = shingles(text),
             name = card.name.lowercase(),
+            quoted = text.split('"').filterIndexed { i, _ -> i % 2 == 1 }.map(::spaced),
         )
     }
 
@@ -67,8 +70,8 @@ object CardLikeness {
         }
         val archetype = when {
             a.archetype != null && a.archetype == b.archetype -> 1.0
-            a.archetype != null && b.shingles.isNotEmpty() && names(b, a.archetype) -> 0.6
-            b.archetype != null && a.shingles.isNotEmpty() && names(a, b.archetype) -> 0.6
+            a.archetype != null && names(b, a.archetype) -> 0.6
+            b.archetype != null && names(a, b.archetype) -> 0.6
             else -> 0.0
         }
         val text = jaccard(a.shingles, b.shingles, empty = 0.0)
@@ -114,8 +117,13 @@ object CardLikeness {
             .toList()
     }
 
-    /** Whether [p]'s text names [word] (an archetype) as a run of its words. */
-    private fun names(p: Profile, word: String): Boolean = shingles(word).let { w -> w.isNotEmpty() && w.all { it in p.shingles } }
+    /** Whether [p]'s text names [archetype], alone or in a card's name: "Ember Petal" and "Ember Petal Wisp" both do. */
+    private fun names(p: Profile, archetype: String): Boolean = spaced(archetype).let { run -> run.isNotBlank() && p.quoted.any { run in it } }
+
+    private fun words(text: String): List<String> = text.lowercase().split(NO_WORD).filter { it.isNotEmpty() }
+
+    /** [text]'s words, a space before and after each, so that a run of them is met whole. */
+    private fun spaced(text: String): String = words(text).joinToString(" ", " ", " ")
 
     private fun <T> jaccard(a: Set<T>, b: Set<T>, empty: Double): Double {
         if (a.isEmpty() && b.isEmpty()) return empty
@@ -125,7 +133,7 @@ object CardLikeness {
 
     /** The text's runs of three words, hashed (two for a short text): what two effects say alike, in any order. */
     fun shingles(text: String): Set<Long> {
-        val words = text.lowercase().split(Regex("[^a-z0-9']+")).filter { it.isNotEmpty() && it !in STOP }
+        val words = words(text).filter { it !in STOP }
         val n = if (words.size >= 3) 3 else words.size
         if (n == 0) return emptySet()
         val out = HashSet<Long>()
@@ -137,5 +145,6 @@ object CardLikeness {
         return out
     }
 
+    private val NO_WORD = Regex("[^a-z0-9']+")
     private val STOP = setOf("the", "a", "an", "of", "to", "and", "or", "this", "that", "you", "your", "it", "its", "if", "is", "can", "1", "card", "cards")
 }

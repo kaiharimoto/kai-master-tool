@@ -2,11 +2,14 @@
 //! of its tier, and whether the deck is ready to register.
 
 use neue_core::ai::code::code_reading;
-use neue_core::deck::deck_validator;
+use neue_core::deck::deck_rules::DeckRules;
+use neue_core::deck::deck_validator::{self, DeckValidation};
 use neue_core::kotlin;
 use neue_core::model::card::Card;
+use neue_core::model::deck::Deck;
 use neue_core::prep::event_odds::{self, Reading};
 use neue_core::prep::prep_model::{DECKLIST_NEURON, DECKLIST_ONLINE, DECKLIST_PAPER};
+use neue_core::prep::prep_plan::Item;
 use neue_core::prep::{pct, policy, practice_plan, prep_plan};
 use neue_core::stored::generated::PrepEvent;
 use neue_kit::kit::Role;
@@ -20,7 +23,7 @@ use super::{PLAIN, Sheet, number};
 use crate::parts;
 use crate::prep::{self, ALL_VERSIONS, Prep as Kept};
 use crate::rules;
-use crate::shell::{App, Drawn, Menu, Row};
+use crate::shell::{App, Drawn, Menu, Note, Row};
 use crate::webs::{self, Webs};
 
 const NAME: &str = "prep:in:name";
@@ -45,6 +48,14 @@ const METHODS: [(&str, &str); 3] =
 const WORTH: f64 = 0.5;
 
 // ---- what is changed --------------------------------------------------------------------------------------------------
+
+/// The same for a choice: the one in force already, pressed again, is no change.
+fn choose(app: &mut App, change: impl Fn(PrepEvent) -> PrepEvent) {
+    let now = app.held::<Kept>().and_then(|prep| prep.active());
+    if now.is_some_and(|event| change(event.clone()) != *event) {
+        put(app, change);
+    }
+}
 
 /// The event being prepared for made what `change` makes of it, written a moment after the last key.
 fn put(app: &mut App, change: impl FnOnce(PrepEvent) -> PrepEvent) {
@@ -79,7 +90,7 @@ pub(super) fn wrote(app: &mut App, name: &str, said: &str) {
         PLAYERS => PrepEvent { attendance: number(said, 5).unwrap_or(0), ..e },
         REST => PrepEvent { other_share: percent(0), ..e },
         REST_WIN => PrepEvent { other_win: percent(50), ..e },
-        DUE => PrepEvent { deadline: some(kotlin::trim(said)), ..e },
+        DUE => PrepEvent { deadline: some(kotlin::trim_start(said)), ..e },
         CHECK_IN => PrepEvent { check_in: some(said), ..e },
         NOTES => PrepEvent { notes: said.to_string(), ..e },
         _ => e,
@@ -89,11 +100,11 @@ pub(super) fn wrote(app: &mut App, name: &str, said: &str) {
 pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
     let at = |prefix: &str| name.strip_prefix(prefix).and_then(|at| at.parse::<usize>().ok());
     if let Some(tier) = at(TIER).and_then(|at| i32::try_from(at).ok()) {
-        put(app, |e| PrepEvent { tier: tier + 1, ..e });
+        choose(app, |e| PrepEvent { tier: tier + 1, ..e });
     } else if let Some(at) = at(CLOCK) {
-        put(app, |e| PrepEvent { count_time: at == 1, ..e });
+        choose(app, |e| PrepEvent { count_time: at == 1, ..e });
     } else if let Some((method, _)) = at(METHOD).and_then(|at| METHODS.get(at)) {
-        put(app, |e| PrepEvent { decklist: (*method).to_string(), ..e });
+        choose(app, |e| PrepEvent { decklist: (*method).to_string(), ..e });
     } else {
         match name {
             WEB => app.menu = web_menu(app, drawn.under_choice(WEB)),
@@ -108,6 +119,29 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
     true
 }
 
+/// The web made the event's field, and its starred deck the event's (`chooseField`). That one is a copy of the person's own,
+/// called the same: the event moved to it unsaid, and a deck mended in the library was not the one on the judge's list
+/// (B984). So it is said, with a way back to the deck there was.
+fn choose_field(app: &mut App, web: Option<&str>, mine: Option<&str>) {
+    let Some(was) = app.held::<Kept>().and_then(|prep| prep.active()).cloned() else { return };
+    let deck = mine.map(str::to_string).or(was.deck_id.clone());
+    put(app, |e| PrepEvent { web_id: web.map(str::to_string), deck_id: deck.clone(), ..e });
+    let Some(webs) = app.held::<Webs>() else { return };
+    let named = |id: &Option<String>| webs.deck(id.as_deref()?).map(|d| d.entry.name.clone());
+    let there = webs.library().by_id(web).filter(|_| deck != was.deck_id && named(&was.deck_id).is_some());
+    let Some((web, now)) = there.zip(named(&deck)) else { return };
+    let words = format!("The event now goes by {now} in {}, a deck of its own", web.name);
+    let back = move |app: &mut App| {
+        app.with(|prep: &mut Kept, app| {
+            let event = prep.doc().events.iter().find(|e| e.id == was.id).cloned();
+            if let Some(event) = event {
+                prep.put_event(app, PrepEvent { deck_id: was.deck_id.clone(), ..event }, false, false);
+            }
+        });
+    };
+    app.notes.say(Note::new(words).with("Keep the one I had", back).lasting(12_000));
+}
+
 /// The webs an event's field can be; the web's own starred deck comes with it.
 fn web_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
     let (prep, webs) = (app.held::<Kept>()?, app.held::<Webs>()?);
@@ -116,8 +150,7 @@ fn web_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
     let row = |key: &str, words: &str, web: Option<String>, mine: Option<String>| {
         let chosen = now == web.as_deref();
         Row::new(key, words, move |app: &mut App| {
-            let (web, mine) = (web.clone(), mine.clone());
-            put(app, |e| PrepEvent { web_id: web, deck_id: mine.or(e.deck_id.clone()), ..e });
+            choose_field(app, web.as_deref(), mine.as_deref());
         })
         .chosen(chosen)
     };
@@ -273,11 +306,15 @@ fn odds_box(sheet: &Sheet<'_>, r: &Reading) -> Node {
     sheet.column(6.0, lines)
 }
 
+/// The games behind a reading: "1 game", "37 games".
+pub(in crate::pages) fn games_words(r: &Reading) -> String {
+    event_odds::games_words(i32::try_from(r.games).unwrap_or(i32::MAX))
+}
+
 /// "41%–58% · 37 games".
 fn range_words(r: &Reading) -> String {
     let Some(i) = r.interval else { return String::new() };
-    let games = if r.games == 1 { "game" } else { "games" };
-    format!("{}\u{2013}{} \u{b7} {} {games}", pct(i.low), pct(i.high), r.games)
+    format!("{}\u{2013}{} \u{b7} {}", pct(i.low), pct(i.high), games_words(r))
 }
 
 /// The chance of the cut and the record it takes, when the event has one.
@@ -350,6 +387,27 @@ fn policy_box(sheet: &Sheet<'_>) -> Node {
     sheet.column(6.0, lines)
 }
 
+/// The deck checked by the rules of the event's own day (`checkedOn`), and those rules once they are known.
+fn checked(app: &App, e: &PrepEvent, deck: &Deck) -> (DeckValidation, Option<DeckRules>) {
+    let state = &app.builder;
+    let find = |id| state.cards.by_id(id);
+    let day = Some(e.date.as_str()).filter(|day| prep_plan::epoch_day(Some(day)).is_some());
+    let rules = day.and_then(|day| rules::on_day(app, day));
+    let validation = match &rules {
+        Some(rules) => rules.validate(deck, find, day.unwrap_or(&state.today)),
+        None => deck_validator::validate(deck, find, state.format, day, None),
+    };
+    (validation, rules)
+}
+
+/// What stops the event's deck from being legal on its day (`NotLegal`), for the page its list is handed in from.
+pub(super) fn not_legal(app: &App, e: &PrepEvent, mine: &StoredDeck) -> Option<Item> {
+    let deck = webs::deck_of(app, mine);
+    let (validation, _) = checked(app, e, deck);
+    let items = prep_plan::check(deck, &validation, &webs::siding_of(app, mine), e.tier, None);
+    items.into_iter().next().filter(|legal| !legal.ok)
+}
+
 /// Whether the deck is ready to register (`ReadyBox`), by the rules of the event's own day.
 fn ready(sheet: &Sheet<'_>) -> Node {
     let (kit, app, e) = (sheet.kit, sheet.app, sheet.event);
@@ -359,15 +417,9 @@ fn ready(sheet: &Sheet<'_>) -> Node {
         lines.push(sheet.quiet(words));
         return sheet.column(8.0, lines);
     };
-    let state = &app.builder;
-    let find = |id| state.cards.by_id(id);
-    let day = Some(e.date.as_str()).filter(|day| prep_plan::epoch_day(Some(day)).is_some());
-    let rules = day.and_then(|day| rules::on_day(app, day));
+    let find = |id| app.builder.cards.by_id(id);
     let deck = webs::deck_of(app, mine);
-    let validation = match &rules {
-        Some(rules) => rules.validate(deck, find, day.unwrap_or(&state.today)),
-        None => deck_validator::validate(deck, find, state.format, day, None),
-    };
+    let (validation, rules) = checked(app, e, deck);
     let extra = |id| find(id).map(Card::is_extra_deck);
     let mut items = prep_plan::check(deck, &validation, &webs::siding_of(app, mine), e.tier, Some(&extra));
     let name = |id: neue_core::model::card::CardId| find(id).map_or_else(|| format!("#{}", id.0), |c| c.name.clone());

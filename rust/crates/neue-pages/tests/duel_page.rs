@@ -5,12 +5,13 @@ mod common;
 
 use common::table::{NAMES, Table, header, onto, zone};
 use neue_core::board::board_card::DuelPhase;
-use neue_core::duel::action::{Concede, DuelAction, Lp, OpeningRoll};
+use neue_core::duel::action::{Concede, DuelAction, Lp, OpeningRoll, Ping, Propose};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
-use neue_pages::pages::duel::duels::Drawer;
+use neue_pages::pages::duel::duels::{Drawer, Duels};
+use neue_pages::shell::PageId;
 
 fn file(t: &Table, name: &str) -> std::path::PathBuf {
     t.window.dir.path().join("data").join("duel").join(name)
@@ -190,7 +191,7 @@ fn a_ruling_that_cannot_be_written_is_not_shown_as_kept() {
     let mut t = Table::desk();
     t.line("/ruling the dice pick who starts");
     // What it is written through first cannot be made: a folder stands at each name it could have.
-    let beside = |n: u32| file(&t, &format!("rulings.json.writing-{}-{n}", std::process::id()));
+    let beside = |n: u32| file(&t, &format!("rulings.json.writing-{}-{n}.tmp", std::process::id()));
     let in_the_way: Vec<_> = (0..4_000).map(beside).collect();
     for at in &in_the_way {
         std::fs::create_dir(at).expect("made");
@@ -412,6 +413,54 @@ fn a_move_lays_the_page_out_once_and_as_afresh() {
         t.window.settled();
     }
     assert_eq!(again, 0, "of {moves} moves, those the page was laid out again for");
+}
+
+/// The log of a window made wider and narrower stands as the log of one that was always as wide: how tall a line is, is kept
+/// for the widths it is as tall at.
+#[test]
+fn a_log_whose_window_is_resized_stands_as_one_that_never_was() {
+    let sized = |width: i32| {
+        let mut t = Table::new(Form::Desk, (width, 700), 1.0);
+        t.duels(|d, app| {
+            for n in 1..=90_i32 {
+                if n % 3 == 0 {
+                    d.say(app, &"still here at the table ".repeat(usize::try_from(n % 7).expect("a few") + 1));
+                } else {
+                    let lp = Lp { seat: n % 2, delta: 0, set: Some(n * n * n) };
+                    assert!(d.act(app, &[DuelAction::Lp(lp)], Some(0)));
+                }
+            }
+        });
+        t
+    };
+    let shown = |t: &mut Table, by: i32| {
+        t.window.hands.app.scrolls.insert("scroll:duel:log".into(), by as f32);
+        t.window.settled();
+        let size = t.window.hands.size;
+        let list = t.window.hands.page.whole("scroll:duel:log").expect("the list");
+        // The log alone, from where its words begin: the cards beside it had further to come.
+        let drawn = common::window::painted(size, |canvas| {
+            canvas.clip_rect(skia_safe::Rect::new(list[0] + 12.0, list[1], list[2], list[3]), None, false);
+            t.window.hands.page.paint(canvas);
+        });
+        (t.window.hands.page.scroll("scroll:duel:log").expect("it scrolls"), drawn)
+    };
+    let mut t = sized(1366);
+    let mut rails = std::collections::BTreeSet::new();
+    for width in [1352, 1300, 1160, 1161, 1240, 1500, 1920, 1100, 1366] {
+        t.window.hands.size.0 = width;
+        t.window.settled();
+        t.still();
+        let mut fresh = sized(width);
+        let list = fresh.window.hands.page.whole("scroll:duel:log").expect("the list");
+        rails.insert((list[2] - list[0]) as i32);
+        for by in [0, 400, 1_100, 9_000] {
+            let (was, now) = (shown(&mut fresh, by), shown(&mut t, by));
+            assert_eq!(was.0, now.0, "{width} wide, scrolled by {by}");
+            assert!(was.1 == now.1, "{width} wide, scrolled by {by}: drawn as in a window that was always so");
+        }
+    }
+    assert!(rails.len() > 3, "the rail is as wide as its window lets it be: {rails:?}");
 }
 
 /// A frame lays out the lines in view and few more, wherever a log of 300 entries is scrolled to, and every one of them can
@@ -703,6 +752,31 @@ fn a_phones_log_and_card_are_drawers_that_shut() {
     assert_eq!(t.log(), had);
 }
 
+/// What the table waits on lies under an open drawer, whose Close is always there to press, and is there again after it.
+#[test]
+fn a_drawer_stands_over_what_the_table_waits_on() {
+    for over in [false, true] {
+        let mut t = Table::phone();
+        let asked = if over {
+            DuelAction::Concede(Concede { seat: 1 })
+        } else {
+            DuelAction::Propose(Propose { seat: 1, phase: Some(DuelPhase::Battle), end: false })
+        };
+        t.duels(|d, app| assert!(d.act(app, &[asked], Some(1)), "{:?}", d.problem));
+        let words = if over { "Sam conceded: Robin wins the duel." } else { "Go on" };
+        assert!(t.window.says(words), "{:?}", t.window.said());
+        for drawer in [Drawer::Card, Drawer::Log] {
+            t.duels(|d, _| d.drawer = Some(drawer));
+            let at = t.window.at("duel:drawer:close");
+            let press = t.window.hands.page.pressed(at.0, at.1).map(|(p, _)| p.name.clone());
+            assert_eq!(press.as_deref(), Some("duel:drawer:close"), "{words}, {drawer:?}");
+            t.tap("duel:drawer:close");
+            assert_eq!(t.duel().drawer, None, "{words}, {drawer:?}");
+            assert!(t.window.says(words));
+        }
+    }
+}
+
 #[test]
 fn on_every_screen_the_chrome_is_inside_the_window() {
     for (form, size, density) in [
@@ -821,4 +895,58 @@ fn the_box_under_the_log_stands_over_a_soft_keyboard() {
         t.window.settled();
         assert!(t.window.mentions("Good luck"), "{form:?}");
     }
+}
+
+/// B121: a log opened part way through a duel stands at its last line, and so does another duel's put in its place.
+#[test]
+fn a_log_opened_part_way_stands_at_its_end() {
+    let mut t = Table::desk();
+    let say = |t: &mut Table, words: &str| {
+        (0..60).for_each(|n| t.duels(|d, app| d.say(app, &format!("{words} {n}"))));
+    };
+    say(&mut t, "one");
+    let end = |t: &Table| {
+        let (at, most) = t.window.hands.page.scroll("scroll:duel:log").expect("the log");
+        assert!(at == most && most > 0, "{at} of {most}");
+    };
+    end(&t);
+    t.window.go(PageId::Builder);
+    t.window.go(PageId::Duel);
+    end(&t);
+    // One read back stays where it is, until another duel's stands there.
+    t.window.hands.app.scrolls.insert("scroll:duel:log".into(), 0.0);
+    t.window.settled();
+    assert_eq!(t.window.hands.page.scroll("scroll:duel:log").expect("the log").0, 0);
+    let mut header = t.duel().game.as_ref().expect("a duel").header.clone();
+    header.id = "another".into();
+    t.window.hands.app.with(|d: &mut Duels, app| {
+        d.start(app, &header);
+        (0..60).for_each(|n| d.say(app, &format!("two {n}")));
+    });
+    t.window.settled();
+    end(&t);
+}
+
+/// B123: where there is no key to press, nothing says what keys do.
+#[test]
+fn the_keys_are_listed_only_where_there_are_keys() {
+    assert!(Table::desk().window.says("Walk the table"));
+    let mut t = Table::tablet();
+    assert!(!t.window.says("Walk the table") && !t.window.has("duel:keys"));
+    t.window.hands.app.keyboard = true;
+    t.window.settled();
+    assert!(t.window.says("Walk the table") && t.window.has("duel:keys"));
+}
+
+/// B124: the word under a card pointed at in the near hand is in the window.
+#[test]
+fn a_word_under_the_near_hand_is_in_sight() {
+    let mut t = Table::desk();
+    let uid = t.hand(0)[0];
+    t.duels(|d, app| {
+        let ping = Ping { seat: 0, kind: "look".into(), uid: Some(uid), place: None };
+        assert!(d.act(app, &[DuelAction::Ping(ping)], Some(0)));
+    });
+    let word = t.window.hands.page.readings().into_iter().find(|r| r.value == "Look").expect("the word").exact;
+    assert!(word[3] <= 1080.0 && word[3] - word[1] > 10.0, "{word:?}");
 }

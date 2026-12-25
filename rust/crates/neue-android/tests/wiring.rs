@@ -123,3 +123,42 @@ fn fingers_are_heard_before_the_clock() {
     assert!(heard < clock && !turn[heard..clock].contains("after_events"));
     assert!(clock < at("if heard { Duration::ZERO } else { next }"));
 }
+
+/// A document the person picked is opened to be cut first: some places keep the end of a longer old file after the new one's, and an
+/// exported deck then holds the old one's last cards (B509). Kotlin's `DocumentsWrittenWholeTest`.
+#[test]
+fn every_document_is_cut_before_it_is_written() {
+    let java = concat!(
+        include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java"),
+        include_str!("../apk/src/main/java/rs/neue/preview/Places.java")
+    );
+    let opened: Vec<&str> = java.lines().filter(|line| line.contains(".openOutputStream(")).collect();
+    assert_eq!(opened.len(), 2, "the export and the sync folder: {opened:?}");
+    assert!(opened.iter().all(|line| line.contains(", \"wt\")")), "{opened:?}");
+}
+
+/// An export that failed is said on the page and not in the log alone, by the desk's own words (B513): `Host::answered`, which
+/// `neue-host/tests/system.rs` asks.
+#[test]
+fn how_an_export_ended_is_the_hosts_to_say() {
+    let asks = include_str!("../src/asks.rs").split_whitespace().collect::<Vec<_>>().join(" ");
+    for line in [
+        "ask(app, what::CREATE_DOCUMENT, &name, &text); self.exporting = name;",
+        "ask: what::CREATE_DOCUMENT, outcome: ended @ (outcome::DONE | outcome::FAILED), name: at, text, }",
+        "host.answered(neue_host::system::Answer::Saved(neue_host::system::Saves::Deck, name, wrote));",
+    ] {
+        assert_eq!(asks.matches(line).count(), 1, "{line}");
+    }
+    // The walk hears of it from the log, in these words.
+    let walk = include_str!("../walk.sh");
+    assert!(asks.contains(r#"format!("done: {at} ({text})")"#) && walk.contains("'export: done: walk-export.ydkx'"));
+}
+
+/// The log begins with the app's version, which the crash journal reads there: without it a crash was put down to version "\u{b7}"
+/// (B566).
+#[test]
+fn the_logs_first_line_says_the_version() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/PreviewApplication.java");
+    let (asked, line) = ("numbered = \" \" + version(this);", "return called + numbered + \" \\u00b7 Android \"");
+    assert!(java.contains(asked) && java.contains(line), "{java}");
+}

@@ -144,7 +144,7 @@ class DeckBuilderState(
             groupsState = groupsState.projectedOnto(deckIds(value), ::canonicalOf)
         }
 
-    var deckName by mutableStateOf("Untitled Deck")
+    var deckName by mutableStateOf(UNTITLED)
         private set
 
     var deckId by mutableStateOf<String?>(null)
@@ -1196,8 +1196,11 @@ class DeckBuilderState(
     /** A deck as it stands, taken at once, so what the builder does next is never written under its id. */
     private class Standing(val id: String, val name: String, val deck: Deck, val extended: JsonObject?, val serial: Long, val fresh: Boolean, val first: ((String) -> Unit)?)
 
-    /** Whether the deck here holds anything that is not saved: an empty one never saved has nothing to lose. */
-    private fun unkept() = dirty && (deckId != null || deck.totalCards > 0)
+    /**
+     * Whether the deck here holds anything that is not saved. One never saved has nothing to lose until it has a card, or a
+     * name somebody gave it (B983: two were named and gone).
+     */
+    fun unkept() = dirty && (deckId != null || deck.totalCards > 0 || (deckName.isNotBlank() && deckName != UNTITLED))
 
     /** The question of a deck never saved, while another waits to take its place; the app's dialog reads it (Neue's `KeepUnsaved`). */
     var asking: Asking? by mutableStateOf(null)
@@ -1227,7 +1230,7 @@ class DeckBuilderState(
     private fun replace(keep: KeepFirst, by: String, then: () -> Unit) {
         when {
             keep == KeepFirst.NEVER || !unkept() -> then()
-            keep == KeepFirst.ASK && deckId == null && !savesByItself() -> asking = Asking(deckName.ifBlank { "Untitled Deck" }, by, then)
+            keep == KeepFirst.ASK && deckId == null && !savesByItself() -> asking = Asking(deckName.ifBlank { UNTITLED }, by, then)
             else -> scope.launch { if (keepStanding()) then() }
         }
     }
@@ -1254,7 +1257,7 @@ class DeckBuilderState(
     private fun standing(): Standing {
         val fresh = deckId == null
         val id = deckId ?: deps.newDeckId().also { deckId = it }
-        return Standing(id, deckName.ifBlank { "Untitled Deck" }, deck, extendedForWrite(), editSerial, fresh, afterFirstSave.takeIf { fresh })
+        return Standing(id, deckName.ifBlank { UNTITLED }, deck, extendedForWrite(), editSerial, fresh, afterFirstSave.takeIf { fresh })
     }
 
     /** [kept] written, whatever stands on the builder by the time it is: another deck there is never told of, nor let off its own save. */
@@ -1275,7 +1278,7 @@ class DeckBuilderState(
         kept.first?.invoke(kept.id)
         afterEverySave?.invoke(kept.id, kept.name, kept.deck)
         // A new name is no step of its own, and is compared.
-        if (editSerial == kept.serial && deckName.ifBlank { "Untitled Deck" } == kept.name) dirty = false
+        if (editSerial == kept.serial && deckName.ifBlank { UNTITLED } == kept.name) dirty = false
     }
 
     /** What Auto save owes as the app closes: [write] puts it in the library, on any thread, and [told] is for the builder's own once it has. */
@@ -1297,7 +1300,7 @@ class DeckBuilderState(
         afterFirstSave = null
         val token = pushUndo(deck, currentIdentity(), currentStoredGroups())
         deck = Deck.EMPTY
-        deckName = "Untitled Deck"
+        deckName = UNTITLED
         deckId = null
         extended = null
         applyStoredGroups(StoredGroups.EMPTY)
@@ -1496,9 +1499,7 @@ class DeckBuilderState(
             val text = YdkCodec.write(deck, createdBy = "kai's master tool", extended = payload)
             val extension = if (payload != null) "ydkx" else "ydk"
             val name = "${deckName.ifBlank { "deck" }}.$extension"
-            if (deps.fileAccess.exportDeck(name, text)) {
-                showToast("Exported $name.")
-            }
+            deps.fileAccess.exportDeck(name, text).words(name)?.let { showToast("$it.") }
         }
     }
 
@@ -1511,7 +1512,7 @@ class DeckBuilderState(
             val payload = if (withGroups) extendedForWrite() else null
             val text = YdkCodec.write(deck, createdBy = "kai's master tool", extended = payload)
             val name = "${deckName.ifBlank { "deck" }}.${if (withGroups) "ydkx" else "ydk"}"
-            if (deps.fileAccess.exportDeck(name, text)) showToast("Exported $name.")
+            deps.fileAccess.exportDeck(name, text).words(name)?.let { showToast("$it.") }
         }
     }
 
@@ -1580,6 +1581,9 @@ class DeckBuilderState(
         const val SEARCH_DEBOUNCE_MS = 130L
         const val RESULT_LIMIT = 150
         const val UNDO_DEPTH = 50
+
+        /** What a deck is called until somebody names it. */
+        const val UNTITLED = "Untitled Deck"
     }
 }
 

@@ -8,6 +8,7 @@ import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAuth
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungePrefs
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeProbe
 import com.kaiharimoto.mastertool.core.duel.lounge.TunnelToken
+import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.NeueHolders
@@ -15,6 +16,7 @@ import com.kaiharimoto.neue.ai.SecretStore
 import com.kaiharimoto.neue.operator.OperatorPlatform
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.tunnel.TunnelHolder
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
@@ -53,10 +55,14 @@ class LoungeCenter(private val h: NeueHolders) {
                 if (b.index.cards.isEmpty()) null
                 else LoungeLegality(rules.words(), mark = Triple(rules, b.index, b.today)) { deck -> rules.validate(deck, b.index::byId, b.today).errors.map { it.message } }
             },
+            cards = { h.duel.cardIndex?.let { it::byId } },
         )
     }
 
     var open by mutableStateOf(false)
+        private set
+    /** Shut already, and ending: [open] until the door is closed. */
+    var closing by mutableStateOf(false)
         private set
     var problem by mutableStateOf<String?>(null)
     /** What the tunnel said last: connecting, connected, or why it stopped. */
@@ -97,15 +103,20 @@ class LoungeCenter(private val h: NeueHolders) {
         return null
     }
 
-    /** Cloudflare's tunnel token (Networking › Tunnels › your tunnel, its install command): kept with the app's secrets. */
+    /**
+     * Cloudflare's tunnel token (Networking › Tunnels › your tunnel, its install command): kept with the app's secrets. Nothing
+     * pasted changes nothing: Enter in the empty field took the kept one away (B221).
+     */
     fun setTunnelToken(token: String) {
+        if (token.isBlank()) return
         // Whatever was pasted, the token alone: Windows' line is `cloudflared.exe service install eyJ…` (Phase K).
-        val t = if (token.isBlank()) "" else TunnelToken.extract(token)
+        val t = TunnelToken.extract(token)
         if (t.isEmpty()) SecretStore.remove(TUNNEL) else SecretStore.put(TUNNEL, t)
         hasTunnelToken = t.isNotEmpty()
     }
 
     fun openLounge() {
+        if (closing) return
         if (!hasPasscode) { problem = "Set a passcode first: it is what friends type to come in"; return }
         problem = LoungeDoor.open(
             host, prefs,
@@ -121,14 +132,23 @@ class LoungeCenter(private val h: NeueHolders) {
     }
 
     fun closeLounge() {
+        if (!open || closing) return
+        closing = true
         client?.lost()
         client = null
         host.shutdown()
-        LoungeDoor.close()
-        // The tunnel is shared (Phase K): letting go of it stops it only when the operator's door does not want it too.
-        h.tunnel.release(TunnelHolder.LOUNGE)
-        tunnel = null
-        open = false
+        // Begun here and now: nobody comes in between the goodbye and the door that is shut.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                LoungeDoor.close()
+            } finally {
+                // The tunnel is shared (Phase K): letting go of it stops it only when the operator's door does not want it too.
+                h.tunnel.release(TunnelHolder.LOUNGE)
+                tunnel = null
+                open = false
+                closing = false
+            }
+        }
     }
 
     fun startTunnel() {
@@ -196,6 +216,8 @@ class LoungeCenter(private val h: NeueHolders) {
         session = host.open(out = { w -> c.hear(w) })
         client = c
         host.hostJoin(session, prefs.nick)
+        // A friend's page asks for its list as it comes in; this window's was never asked for (B213).
+        session.hear(LoungeWire.Decks)
     }
 
     companion object {

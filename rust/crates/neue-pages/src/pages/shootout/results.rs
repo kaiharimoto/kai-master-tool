@@ -142,7 +142,8 @@ impl Sheet<'_> {
     pub fn results(&self, room: Room) -> Node {
         let s = self.s;
         let Some(r) = &s.results else {
-            if s.thinking {
+            // The deck is being read again, and its results after it.
+            if s.thinking || s.stand.is_none() && s.problem.is_none() {
                 return self.working("Reading every trial");
             }
             let pad = self.px(32.0);

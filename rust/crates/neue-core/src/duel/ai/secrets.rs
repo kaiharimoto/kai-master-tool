@@ -40,14 +40,17 @@ fn longest_first<S: AsRef<str>>(names: &mut [S]) {
 }
 
 /// `names(s, opponent, aiSeat, catalog)`: the names that may not be said, the longest first, then their short forms. A
-/// name the opponent sees anywhere is not secret.
+/// name that lies open to both seats is not secret; one the opponent alone sees, in their own hand, would tell them of Ai's
+/// and Ai of theirs.
 #[must_use]
 pub fn names(s: &DuelState, opponent: i32, ai_seat: i32, catalog: &dyn DuelCatalog) -> Vec<String> {
     if s.solo || opponent == ai_seat {
         return Vec::new();
     }
     let visible = |uid: i32| DuelSight::sees(s, uid, Some(opponent));
-    let seen: Vec<String> = seen(s, opponent, catalog).iter().map(|name| kotlin::lowercase(name)).collect();
+    let known = |uid: i32| DuelSight::sees(s, uid, Some(ai_seat));
+    let open = s.cards.values().filter(|c| known(c.uid) && visible(c.uid));
+    let seen: Vec<String> = open.map(|c| kotlin::lowercase(&name_of(catalog, c))).collect();
     let mut secret = ai::distinct(
         s.cards
             .values()
@@ -56,7 +59,9 @@ pub fn names(s: &DuelState, opponent: i32, ai_seat: i32, catalog: &dyn DuelCatal
             .filter(|n| kotlin::length(n) >= 3 && !n.starts_with('#') && !seen.contains(&kotlin::lowercase(n))),
     );
     longest_first(&mut secret);
-    let every = ai::distinct(s.cards.values().filter(|c| !c.token).map(|c| name_of(catalog, c)));
+    // Of the cards Ai's seat knows: what it says is cut the same whatever the other seat hides.
+    let its = s.cards.values().filter(|c| !c.token && (c.owner == ai_seat || known(c.uid)));
+    let every = ai::distinct(its.map(|c| name_of(catalog, c)));
     let mut short = short_names(&secret, &seen, &every);
     short.retain(|n| !secret.contains(n));
     longest_first(&mut short);
@@ -80,11 +85,13 @@ pub fn seen(s: &DuelState, opponent: i32, catalog: &dyn DuelCatalog) -> Vec<Stri
 }
 
 /// `over(names, seen)`: those of `seen` that hold one of the hidden `names`. They are passed over whole, for with a hidden name
-/// cut out of it a card everyone reads would say which card that is.
+/// cut out of it a card everyone reads would say which card that is. A hidden name itself, seen by the other seat alone, is no
+/// such one.
 #[must_use]
 pub fn over(names: &[String], seen: &[String]) -> Vec<String> {
     let hidden: Vec<Vec<u32>> = names.iter().map(|name| folding(name)).collect();
-    seen.iter().filter(|name| hidden.iter().any(|hidden| holds(name, hidden))).cloned().collect()
+    let itself = |name: &str| hidden.contains(&folding(name));
+    seen.iter().filter(|name| !itself(name) && hidden.iter().any(|hidden| holds(name, hidden))).cloned().collect()
 }
 
 /// Whether a name holds a hidden one, or several of it.

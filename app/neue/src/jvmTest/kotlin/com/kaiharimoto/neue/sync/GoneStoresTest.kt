@@ -268,7 +268,10 @@ class GoneStoresTest {
             marks.writeText(Json.encodeToString(was.mapValues { "${it.value} next" }))
             editsStay(pair, "marked $marked")
             val now = Json.decodeFromString<Map<String, String>>(marks.readText())
-            assertTrue(now.values.none { ' ' in it || it == "next" }, "$now")
+            assertTrue(now.values.none { ' ' in it }, "$now")
+            // Another test's file may lie in a folder of its own beside these: nothing was edited there, so its mark stays.
+            val edited = STORES.keys.mapNotNull(SyncStores::storeOf)
+            assertTrue(edited.none { now[it] == "next" }, "$now")
         }
     }
 

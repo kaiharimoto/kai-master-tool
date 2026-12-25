@@ -3,6 +3,7 @@ package com.kaiharimoto.neue
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.mastertool.core.shootout.model.Answer
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutCodec
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
@@ -94,6 +95,37 @@ class ShootoutDeckTest {
         until("the results of them, on the page still") { s.results.let { it != null && it !== before } }
     }
 
+    /** Opened before the pool was read, as on a first run: an artwork is its own card then, and one with the others after. */
+    @Test
+    fun aDeckIsReadAgainOnceThePoolIsThere() = on("a") { h, s ->
+        s.read(null)
+        val first = pool[0].id.value
+        assertEquals(pool[1].id.value, s.bench!!.canonical(pool[1].id.value))
+        val bench = s.bench
+        // The second card is now an artwork of the first.
+        h.builder.adoptIndex(CardIndex.build(listOf(pool[0].copy(alternateIds = listOf(pool[0].id, pool[1].id))) + pool.drop(2)))
+        s.follow()
+        until("the bench of it") { !s.loading && s.bench !== bench && s.bench != null }
+        assertEquals(first, s.bench!!.canonical(pool[1].id.value))
+    }
+
+    /** B129: coming back to the results of the builder's own deck, they are there still when nothing has changed. */
+    @Test
+    fun theResultsStandWhenThePageIsComeBackTo() = on("a") { h, s ->
+        s.read(null)
+        s.showResults()
+        until("the results") { !s.thinking && s.results != null }
+        val before = s.results
+        s.follow()
+        repeat(40) { assertSame(before, s.results, "nothing changed, and they are never put away"); delay(10) }
+        // Another deck in the builder is the page's, and its results come after it.
+        h.builder.load("b")
+        until("the other deck") { h.builder.deckId == "b" }
+        s.follow()
+        until("its results") { s.readDeck == "b" && s.results.let { it != null && it !== before } }
+        assertEquals(Shootouts.View.RESULTS, s.view)
+    }
+
     private fun File.hands() = ShootoutCodec.decode(readText())!!.trials.map { it.id }
 
     /** B681: the hands another device judged, put in the file by a sync while a session goes on here, are kept and counted. */
@@ -151,5 +183,23 @@ class ShootoutDeckTest {
         answers(3)
         assertEquals(4, file.hands().size, "${file.hands()}")
         assertTrue(file.hands().containsAll(listOf(mine.id, "phone-1")))
+    }
+
+    /** A file of hands that does not read is left as it is, whether it is met on opening or in the middle of a session. */
+    @Test
+    fun handsThatCannotBeReadAreNeverWrittenOver() = on("b") { h, s ->
+        s.read("a")
+        s.start()
+        until("a hand") { !s.thinking && s.proposal != null }
+        val file = File(s.dataDir, ShootoutPaths.file("a", null)).apply { parentFile.mkdirs() }
+        val torn = "{\"deck\":\"a\",\"trials\":[{\"id\":\"phone-1\""
+        file.writeText(torn)
+        if (s.proposal is com.kaiharimoto.mastertool.core.shootout.select.Proposal.Rate) s.answer(Answer.LEAN_WIN) else s.prefer(true)
+        until("it said") { h.neue.note?.message.orEmpty().startsWith("The answer could not be written: The hands kept for this deck") }
+        assertEquals(torn, file.readText())
+        s.prepare("a", null)
+        until("the deck read") { !s.loading }
+        assertTrue(s.problem.orEmpty().startsWith("The hands kept for this deck are in a file this version cannot read."), "${s.problem}")
+        assertEquals(torn to null, file.readText() to s.bench)
     }
 }

@@ -48,6 +48,8 @@ pub(super) struct Siding {
     writing: Option<Writing>,
     /// The card of the board the pointer is on, by its press.
     hovered: Option<String>,
+    /// Which deck of the editor's it last settled on ([`webs::Editor::round`]).
+    round: u64,
 }
 
 /// The editor's selection for the Side Deck across the field, beside the matchups' ids.
@@ -125,10 +127,9 @@ impl Page for Siding {
         side_out(app);
     }
 
-    fn close(&mut self, app: &mut App) {
+    fn close(&mut self, _app: &mut App) {
         self.writing = None;
         self.hovered = None;
-        app.with(|webs: &mut Webs, _| webs.asked.against = None);
     }
 
     fn typing(&self) -> Option<&str> {
@@ -156,15 +157,19 @@ impl Page for Siding {
         match what {
             Unwind::Focus => self.writing = None,
             Unwind::Siding => app.with(|webs: &mut Webs, app| {
-                webs.asked = webs::Asked::default();
-                webs.begin(app);
+                (webs.asked.deck, webs.asked.against) = (None, None);
+                webs.stand(app);
             }),
             _ => {}
         }
     }
 
     fn settle(&mut self, app: &mut App, _drawn: &Drawn<'_>) -> bool {
-        app.with(|webs: &mut Webs, app| webs.follow(app))
+        let (moved, round) = app.with(|webs: &mut Webs, app| (webs.stand(app) | webs.follow(app), webs.editor.round));
+        if std::mem::replace(&mut self.round, round) != round {
+            stay(app);
+        }
+        moved
     }
 
     fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, _time: i64) -> Outcome {
@@ -204,13 +209,24 @@ impl Page for Siding {
             SAVE => {
                 if let Err(why) = library::save_builder(app) {
                     app.note(format!("The deck was not saved: {why}"));
+                } else {
+                    let said = library::saved_words(app);
+                    app.builder.say(said);
                 }
                 app.with(|webs: &mut Webs, app| {
                     webs.reread(app);
                     webs.begin(app);
                 });
             }
-            BACK => app.go(PageId::Format, None),
+            BACK => {
+                // To the web of the deck sided, whichever was last open there.
+                app.with(|webs: &mut Webs, app| {
+                    if let Some(web) = webs.library().web_of(target(app, webs)).map(|web| web.id.clone()) {
+                        webs.select(&web);
+                    }
+                });
+                app.go(PageId::Format, None);
+            }
             AS => app.menu = as_menu(app, drawn.below(AS)),
             GUIDE => {
                 let me = app.held::<Webs>().and_then(|webs| target(app, webs).map(String::from));
@@ -219,10 +235,14 @@ impl Page for Siding {
                 }
             }
             THEIRS => app.update_settings(|s| s.siding_theirs = !s.siding_theirs),
-            NEW => app.open_dialog(opponent::Opponent::new(None, "")),
+            NEW => {
+                let made = opponent::Opponent::new(app, None, "");
+                app.open_dialog(made);
+            }
             EDIT => {
                 if let Some(matchup) = read(app, |m| m.matchup().cloned()) {
-                    app.open_dialog(opponent::Opponent::new(Some(matchup), ""));
+                    let made = opponent::Opponent::new(app, Some(matchup), "");
+                    app.open_dialog(made);
                 }
             }
             LINK => app.menu = link_menu(app, drawn.below(LINK)),
@@ -326,7 +346,7 @@ impl<'a> Model<'a> {
         let known = |at: &&String| {
             at.as_str() == COVERAGE
                 || opponents.iter().any(|o| o.entry.id == **at)
-                || loose.iter().any(|m| at.strip_prefix(LOOSE) == Some(m.id.as_str()))
+                || at.strip_prefix(LOOSE).is_some_and(|id| siding.by_id(Some(id)).is_some())
         };
         let first = || {
             let own = opponents.first().map(|o| o.entry.id.clone());
@@ -407,7 +427,8 @@ pub(crate) fn side_choice(
 
 /// A new opponent begun for the deck being sided, `typed` in its name already (`Webs.newOpponent`).
 pub fn new_opponent(app: &mut App, typed: &str) {
-    app.open_dialog(opponent::Opponent::new(None, typed));
+    let made = opponent::Opponent::new(app, None, typed);
+    app.open_dialog(made);
 }
 
 // ---- what is done to a plan ------------------------------------------------------------------------------------------
@@ -472,6 +493,12 @@ fn keep_plan(app: &mut App, (turn, plan): (Turn, SidePlan)) {
     change_plan(app, turn, |_| plan);
 }
 
+/// Whoever it is on by being the first is who it stays on, though another comes before them.
+fn stay(app: &mut App) {
+    let on = read(app, |m| m.selected.clone());
+    app.with(|webs: &mut Webs, _| webs.editor.selected = on);
+}
+
 /// The matchup taken away, until its note undoes it.
 fn remove(app: &mut App) {
     let Some((deck, plans, matchup)) =
@@ -481,7 +508,11 @@ fn remove(app: &mut App) {
     };
     let Some(place) = plans.matchups.iter().position(|m| m.id == matchup.id) else { return };
     keep(app, &deck, &plans.remove(&matchup.id));
-    app.with(|webs: &mut Webs, _| webs.editor.selected = None);
+    let round = app.with(|webs: &mut Webs, _| {
+        webs.editor.selected = None;
+        webs.editor.round
+    });
+    stay(app);
     let at = format!("{LOOSE}{}", matchup.id);
     app.notes.say(Note::new(format!("Removed \u{201c}{}\u{201d}", matchup.name)).with("Undo", move |app| {
         // This one alone, where it stood: another device's plans may have come since (B333).
@@ -493,7 +524,12 @@ fn remove(app: &mut App) {
             now.matchups.insert(place.min(now.matchups.len()), matchup.clone());
             keep(app, &deck, &now);
         }
-        app.with(|webs: &mut Webs, _| webs.editor.selected = Some(at.clone()));
+        app.with(|webs: &mut Webs, _| {
+            // The page may be on another deck by now, and stays on whoever it is against.
+            if webs.editor.round == round {
+                webs.editor.selected = Some(at.clone());
+            }
+        });
     }));
 }
 
@@ -503,7 +539,6 @@ fn side_as(app: &mut App) {
     };
     app.with(|webs: &mut Webs, app| {
         webs.side(app, &theirs, Some(&me));
-        webs.begin(app);
     });
 }
 
@@ -519,7 +554,6 @@ fn as_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
             Row::new(id.clone(), format!("{star}{}", d.entry.name), move |app: &mut App| {
                 app.with(|webs: &mut Webs, app| {
                     webs.side(app, &id, None);
-                    webs.begin(app);
                 });
             })
             .chosen(d.entry.id == m.me.entry.id)
@@ -897,7 +931,7 @@ impl<'a> Sheet<'a> {
         let after = deck_siding::post_side(model.deck, plan, extra);
         let name = |id: CardId| state.cards.by_id(id).map(|c| c.name.clone());
         let chance = |goal: &HandGoal, main: &[CardId]| {
-            let over = Over { main, groups: &kept.groups, name: &name, searchers: None };
+            let over = Over { main, groups: &kept.groups, name: &name, searchers: None, known: None };
             let odds = goal_count::odds(goal, over).ok()?;
             Some(pct_bare(if turn == Turn::First { odds.first } else { odds.second }))
         };

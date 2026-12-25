@@ -157,7 +157,12 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
 
     /** What waits to be written, or was refused by the disk, written now; it throws where it is refused still. */
     suspend fun kept() {
-        pending?.let { write(it) }
+        if (pending == null) return
+        // Changed meanwhile, they are written again: these may have landed on the newer.
+        do {
+            val last = library
+            write(last)
+        } while (library !== last)
     }
 
     /** What is not written yet written now: the window closing. That write, for whoever waits on it. */
@@ -229,9 +234,10 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
             then(id)
         }
 
-    /** A web's deck copied out to the library, as a deck of its own. */
-    fun copyToLibrary(stored: StoredDeck, then: (String) -> Unit = {}) {
+    /** A web's deck copied out to the library, as a deck of its own: as it is kept now, not as [shown] was read (B938). */
+    fun copyToLibrary(shown: StoredDeck, then: (String) -> Unit = {}) {
         scope.launch {
+            val stored = deps.deckRepository.byId(shown.entry.id) ?: shown
             val id = deps.newDeckId()
             deps.deckRepository.save(id, stored.entry.name, stored.entry.deck, stored.extended, stored.entry.notes)
             onCopied(stored.entry.id, id)

@@ -73,6 +73,21 @@ fn kept(root: &DataRoot) -> Vec<RunTrace> {
     last.iter().filter_map(read).flat_map(|text| run_trace::read(&text)).collect()
 }
 
+/// `AiTraces.of(session)`: the runs of the conversation called `session` that began at `since` or after, oldest first. Only the
+/// lines that name it are read.
+pub(super) fn of(root: &DataRoot, session: &str, since: i64) -> Vec<RunTrace> {
+    let folder = format!("ai/{}", run_trace::FOLDER);
+    let mut days = root.list(&folder).unwrap_or_default();
+    days.retain(|name| name.strip_suffix(".jsonl").is_some());
+    days.sort();
+    // The app may have been open for longer than a day or two, and its list is of the newest.
+    let last = days.split_off(days.len().saturating_sub(2));
+    let read = |name: &String| String::from_utf8(root.read(&format!("{folder}/{name}")).ok()?).ok();
+    let named = |text: String| text.lines().filter(|line| line.contains(session)).collect::<Vec<_>>().join("\n");
+    let runs = last.iter().filter_map(read).map(named).flat_map(|text| run_trace::read(&text));
+    runs.filter(|run| run.session == session && run.started >= since).collect()
+}
+
 /// To be read again the next time it is on show.
 pub fn forget(app: &mut App) {
     app.with(|usage: &mut Usage, _| usage.of = None);

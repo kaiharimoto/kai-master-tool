@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::rc::Rc;
 
+use neue_core::ai::crew::crew_clearing;
 use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::model::card::{CardId, Format};
 use neue_core::model::deck::Deck;
@@ -545,6 +546,30 @@ fn a_broken_copy_of_a_kotlin_devices_list_is_passed_by_too() {
         // One that is not of the device it is named after vouches for nothing.
         place.write(&format!("devices/{id}.json"), whole.replace(id, "another-one").as_bytes()).expect("sent");
         assert!(pair.desk.sync(&place).is_err(), "{id}");
+    }
+}
+
+/// B814: old crews cleared on one device are cleared on the other, each device's lines a file of its own that only it writes.
+#[test]
+fn what_one_device_cleared_of_its_crews_goes_on_the_other_and_both_keep_every_line() {
+    let pair = Pair::new();
+    let history = |of: &str| format!("ai/{}/{of}/log-5.json", crew_clearing::FOLDER);
+    let line = |of: &str| format!("ai/{}/ended-{of}-600.jsonl", crew_clearing::FOLDER);
+    pair.desk.write(&history("s-1"), "{}");
+    pair.phone.write(&history("s-2"), "{}");
+    pair.settle();
+    // Each clears its own, before either has heard of the other's.
+    for (device, conversation, of) in [(&pair.desk, "s-1", "abc"), (&pair.phone, "s-2", "def")] {
+        NOW.with(|now| now.set(now.get() + 1_000));
+        device.write(&line(of), &format!("{{\"id\":\"{conversation}/log-5\"}}\n"));
+        device.root.remove_file(&history(conversation)).expect("cleared");
+    }
+    pair.settle();
+    for device in [&pair.desk, &pair.phone] {
+        assert!(device.read(&history("s-1")).is_none() && device.read(&history("s-2")).is_none(), "{}", device.name);
+        for of in ["abc", "def"] {
+            assert!(device.read(&line(of)).is_some_and(|text| text.contains("log-5")), "{} {of}", device.name);
+        }
     }
 }
 
@@ -1458,4 +1483,22 @@ fn what_the_kotlin_app_agreed_is_taken_over_as_sync_is_opened() {
         assert_eq!(opened(), None);
         assert_eq!(root.read("sync/library.txt").is_ok(), taken, "marked as this library's");
     }
+}
+
+/// Rewritten with the length and the time it had, a file reads as unchanged until what came is refused; then it is read again.
+#[test]
+fn a_file_rewritten_with_its_length_and_time_stops_one_sync_alone() {
+    let pair = Pair::new();
+    let at = "duel/replays/r.json";
+    pair.desk.write(at, r#"{"by":"one"}"#);
+    pair.settle();
+    let path = pair.desk.root.file_path(at).expect("its place");
+    let time = std::fs::metadata(&path).and_then(|of| of.modified()).expect("a time");
+    pair.desk.write(at, r#"{"by":"two"}"#);
+    std::fs::File::options().write(true).open(&path).and_then(|file| file.set_modified(time)).expect("the same time");
+    pair.phone.write(at, r#"{"by":"theirs"}"#);
+    pair.sync(&pair.phone);
+    assert_eq!(pair.desk.sync(&pair.place()).expect_err("stopped").to_string(), window::MOVED);
+    assert_eq!(pair.desk.read(at).as_deref(), Some(r#"{"by":"two"}"#));
+    pair.settle();
 }

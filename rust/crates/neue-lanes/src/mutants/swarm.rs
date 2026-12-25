@@ -275,6 +275,34 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-campaign",
         file: FAILOVER,
+        from: "held >= MOST",
+        to: "held > MOST",
+        what: "a campaign that works on with twenty held for the person",
+    },
+    Mutant {
+        lane: "swarm-campaign",
+        file: FAILOVER,
+        from: "d.state == HELD)",
+        to: "d.state == HELD || d.state == super::WAITING)",
+        what: "the advisor's drafts counted as the person's",
+    },
+    Mutant {
+        lane: "swarm-campaign",
+        file: FAILOVER,
+        from: "state == RUNNING && full(held)",
+        to: "full(held)",
+        what: "a campaign the person paused said to wait for a review",
+    },
+    Mutant {
+        lane: "swarm-campaign",
+        file: FAILOVER,
+        from: "log.iter().rev().find(|e| e.kind == kinds::REVIEW_WAITS",
+        to: "log.iter().find(|e| e.kind == kinds::REVIEW_WAITS",
+        what: "a second wait for review never told",
+    },
+    Mutant {
+        lane: "swarm-campaign",
+        file: FAILOVER,
         from: "self.dollars > self.line",
         to: "self.dollars >= self.line",
         what: "a warning at the line itself",
@@ -355,6 +383,13 @@ pub const MUTANTS: &[Mutant] = &[
         from: "*at < m.at",
         to: "*at <= m.at",
         what: "a line written at the mark called wrong by it",
+    },
+    Mutant {
+        lane: "swarm-journal",
+        file: BOOK,
+        from: ".ok().as_ref() != Some(&book)",
+        to: ".is_err()",
+        what: "what a newer build keeps inside a block dropped",
     },
     Mutant {
         lane: "swarm-journal",

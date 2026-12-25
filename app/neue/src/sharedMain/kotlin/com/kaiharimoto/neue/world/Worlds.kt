@@ -33,6 +33,7 @@ import com.kaiharimoto.mastertool.core.world.desk.BuiltInApp
 import com.kaiharimoto.neue.world.desk.WorldDeskState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -43,6 +44,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import java.io.File
+import java.nio.file.Files
 
 /**
  * 1.0.97's six panes, by name. The desktop (1.1.x, `docs/world/DESKTOP.md` §3) has apps in windows instead; these are
@@ -132,6 +134,10 @@ class Worlds(val dir: File) {
     var open by mutableStateOf<World?>(null)
         private set
     var files by mutableStateOf<List<String>>(emptyList())
+        private set
+
+    /** Counts what may have changed a file of the world, its name or not: what shows one reads it again (B657). */
+    var wrote by mutableStateOf(0)
         private set
 
     var editorPath by mutableStateOf<String?>(null)
@@ -278,6 +284,7 @@ class Worlds(val dir: File) {
     fun refresh() = refreshFiles()
 
     private fun refreshFiles() {
+        wrote++
         val w = open ?: run { files = emptyList(); return }
         val base = filesDir(w)
         val own = base.walkTopDown().filter { it.isFile && !it.name.endsWith(".tmp") }.map { it.relativeTo(base).invariantSeparatorsPath }
@@ -485,18 +492,20 @@ class Worlds(val dir: File) {
         desk.avatar.skip()
     }
 
-    /** The person's rename, from Files: the file written under [to] and the old one deleted. */
+    /** The person's rename, from Files: the file itself moved, whatever is in it (B634: it was read and written again as text). */
     suspend fun rename(path: String, to: String): Result<String> = runCatching {
         val w = open ?: error("No world is open.")
         val from = WorldPaths.safe(path) ?: error("“$path” is not a path inside the world")
         val dest = WorldPaths.safe(to) ?: error("“$to” is not a path inside the world: relative, plain letters, no ..")
         require(dest !in files) { "There is a $dest already." }
-        val text = readRaw(from) ?: error("There is no $from.")
+        require(mountOf(from) == null && mountOf(dest) == null) { "The app's own files keep their names." }
         withContext(Dispatchers.IO) {
+            val source = File(filesDir(w), from)
             val f = File(filesDir(w), dest)
+            require(source.isFile) { "There is no $from." }
+            require(!f.exists()) { "There is a $dest already." }
             f.parentFile?.mkdirs()
-            f.writeText(text)
-            File(filesDir(w), from).delete()
+            Files.move(source.toPath(), f.toPath())
         }
         refreshFiles()
         if (editorPath == from) {
@@ -679,7 +688,7 @@ class Worlds(val dir: File) {
     private suspend fun runPython(w: World, path: String?, source: String, seconds: Int, api: WorldApi, whole: RunLog.Collector): Pair<RunRecord, String?> {
         val p = prefs()
         check(WorldPython.possible) { "Python does not run on this device; write JavaScript (.js)." }
-        check(p.python) { "Python is off on this computer: the person allows it in Settings › Ai World. Write JavaScript (.js) meanwhile." }
+        check(p.python) { "Python is off on this computer: the person allows it in Settings › Runs & usage. Write JavaScript (.js) meanwhile." }
         val python = withContext(Dispatchers.IO) { WorldPython.find(p.pythonPath) }
             ?: error("No Python 3 was found${if (p.pythonPath.isNotBlank()) " at ${p.pythonPath}" else " on the PATH"}.")
         val base = filesDir(w)
@@ -761,7 +770,17 @@ class Worlds(val dir: File) {
         val started = now()
         try {
             val h = hostIn(w)
-            val result = withContext(Dispatchers.Default) { Instruments.run(name, args, h) }
+            // A study is one long sum that never looks up: once Stop is pressed it is let go of, and what it comes to is nobody's (B656).
+            val sum = scope.async(Dispatchers.Default) { runCatching { Instruments.run(name, args, h) } }
+            // not ambient: looks whether Stop was pressed, only while a study runs
+            while (!sum.isCompleted) {
+                if (stopAsked) {
+                    line(TermLine.Kind.ERR, "Stopped.")
+                    error("Stopped.")
+                }
+                delay(STOP_LOOK_MS)
+            }
+            val result = sum.await().getOrThrow()
             result.lines.forEach { line(TermLine.Kind.OUT, it) }
             val boards = pin(result.boards, null, by)
             val record = RunRecord("instrument", path = name, ok = true, ms = now() - started, out = result.lines.joinToString("\n"), boards = boards.map { it.id })
@@ -937,6 +956,9 @@ class Worlds(val dir: File) {
     }
 
     companion object {
+        /** How often a study under way looks whether Stop was pressed. */
+        private const val STOP_LOOK_MS = 20L
+
         /** What a note and the Editor's bar call [letGo]. */
         const val LET_GO = "Let it go"
 

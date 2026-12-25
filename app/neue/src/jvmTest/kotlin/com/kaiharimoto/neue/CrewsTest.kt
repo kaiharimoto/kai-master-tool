@@ -278,6 +278,29 @@ class CrewsTest {
         assertEquals(listOf("r1", "r2", "r3"), calls, "each call asked once: r2 never asked again")
     }
 
+    /** The app ended between a scout's last words and its log's (B466): they are its report, and its model is not asked again. */
+    @Test
+    fun aScoutThatHadAnsweredIsNotAskedAgain() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-said", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id)) }
+        val asked = Collections.synchronizedList(mutableListOf<String>())
+        h.ai.agentBackends = {
+            object : ModelBackend {
+                override val runsOwnLoop = false
+                override fun turn(request: TurnRequest) = flow<BackendEvent> { asked += "asked"; error("a provider refuses a conversation that ends in the model's own words") }
+            }
+        }
+        val id = "s-said-" + UUID.randomUUID()
+        killed(h, id, listOf(ChatTurn.user("count them"), ChatTurn.assistant("Three lanterns.")), lane = "api:c-said")
+        h.ai.crews.restore(id)
+        assertEquals(null, h.ai.crews.resume(id, "t1"))
+        val v = h.ai.crews.of(id).wait(listOf("t1"), all = true, timeoutMs = 30_000).single()
+        assertEquals(TaskState.DONE, v.state, v.why)
+        assertEquals("Three lanterns.", v.report)
+        assertEquals(emptyList<String>(), asked)
+    }
+
     /** O.2b: a stopped task resumes only on the connection it began on; that connection gone, it stays stopped and says why. */
     @Test
     fun aTaskWhoseConnectionIsGoneStaysStopped() = runBlocking {
@@ -520,6 +543,17 @@ class CrewsTest {
         assertTrue(session.turns.last().text.contains("report for"), session.turns.last().text)
         sched.tick(now = 11 * 60 * 60_000L + 1)
         assertTrue(sched.read().first { it.id == "mine" }.lastConversation != conv, "a new conversation for each run")
+        // The clock put back: its rhythm goes from there once it has stood so for an hour, and nobody else's schedule is touched (B418).
+        val before = sched.read().map { if (it.id == "theirs") it.copy(lastRun = 9_000_000L) else it }
+        h.ai.files.write(Schedules.PATH, Schedules.write(before))
+        repeat(Schedules.AHEAD_TICKS - 1) { sched.tick(now = 7_000) }
+        assertEquals(before, sched.read(), "a clock behind for less changes nothing")
+        // Right for a tick, and it is counted from the beginning.
+        sched.tick(now = 11 * 60 * 60_000L + 2)
+        repeat(Schedules.AHEAD_TICKS - 1) { sched.tick(now = 7_000) }
+        assertEquals(before, sched.read())
+        sched.tick(now = 7_000)
+        assertEquals(before.map { if (it.id == "mine") it.copy(lastRun = 7_000L) else it }, sched.read())
     }
 
     /**

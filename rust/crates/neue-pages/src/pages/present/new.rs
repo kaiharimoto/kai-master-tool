@@ -291,7 +291,7 @@ impl New {
         let gap = kit.px(10.0);
         let mut parts = vec![Node::flow(gap, Along::Start, gap, all.into_iter().map(topped).collect())];
         if [themes::NEUE, themes::NEUE_INK].contains(&chosen) {
-            parts.push(kit.words("Instrument Sans, as in the player's guide.", false, true));
+            parts.push(kit.words("Instrument Sans, as in the player’s guide.", false, true));
         }
         labelled(kit, "Look", parts)
     }

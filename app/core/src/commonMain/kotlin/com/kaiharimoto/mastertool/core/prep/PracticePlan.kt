@@ -8,9 +8,11 @@ import kotlin.math.sqrt
  * the four kinds of game (Game 1 or sided, first or second), how much five more games there would take off the width of
  * the expected match win's 95 % range.
  *
- * Read by the delta method on the rates [TestStats.expected] uses: each kind of game a Beta posterior (its games and the
- * four games' worth of prior), its variance carried to the match win through the walk's slope, each opponent weighted by
- * share. Five more games are taken at the rate as it stands, so the plan never assumes they go well or badly.
+ * Read by the delta method on the range [MatchMath.field] draws, and so on the same evidence: each kind of game a Beta
+ * posterior leaning on the other kind of its turn, or drawn from it whole where it has no games of its own (B985: read as if
+ * it had none, the sided games were always named first, where Game 1s narrowed the range twice as much). Its variance is
+ * carried to the match win through the walk's slope, each opponent weighted by share. The games to play are taken at the
+ * rate as it stands, so the plan never assumes they go well or badly.
  */
 object PracticePlan {
     /** Game 1 first, Game 1 second, sided first, sided second: the order [TestStats.smoothed] returns. */
@@ -24,6 +26,9 @@ object PracticePlan {
     /** Playing [games] of [kind] against [opponent] would narrow the field's range from [before] to [after] (points, full width). */
     data class Step(val opponent: String, val name: String, val kind: Kind, val games: Int, val before: Double, val after: Double) {
         val gain: Double get() = before - after
+
+        /** The same against a deck as [names] has it by its id, where no game says what it is called: it was named by that id (B89). */
+        fun named(names: Map<String, String>): Step = if (name != opponent) this else copy(name = names[opponent]?.ifBlank { "Untitled Deck" } ?: "a deck")
     }
 
     /** Every opponent with a share, every kind of game, the most narrowing first. */
@@ -32,20 +37,18 @@ object PracticePlan {
         if (weighed.isEmpty()) return emptyList()
         val byKey = rows.associateBy { it.opponent }
         val total = weighed.values.sum() + (other?.share?.coerceAtLeast(0) ?: 0)
-        // Each opponent's variance of the match win as it stands, and its four cells' slopes and posteriors.
-        class Cell(val slope: Double, val p: Double, val n: Int)
-        val cells = weighed.mapValues { (k, _) ->
-            val row = byKey[k]
-            val r = TestStats.smoothed(row)
-            val n = counts(row)
-            Kind.entries.map { kind -> Cell(slope(r, kind.ordinal), r[kind.ordinal], n[kind.ordinal]) }
-        }
+        // Each opponent's slopes, as its rates stand, and the variance of the match win against it.
+        val rates = weighed.mapValues { (k, _) -> TestStats.smoothed(byKey[k]) }
+        val slopes = rates.mapValues { (_, r) -> DoubleArray(4) { slope(r, it) } }
         fun variance(add: Pair<String, Kind>?): Double = weighed.entries.sumOf { (k, share) ->
             val w = share.toDouble() / total
-            w * w * cells.getValue(k).withIndex().sumOf { (i, c) ->
-                val extra = if (add != null && add.first == k && add.second.ordinal == i) games else 0
-                c.slope * c.slope * c.p * (1 - c.p) / (c.n + PRIOR + extra + 1)
-            }
+            val s = slopes.getValue(k)
+            val row = byKey[k]
+            fun more(kind: Kind) = if (add != null && add.first == k && add.second == kind) Known(rates.getValue(k)[kind.ordinal] * games, games.toDouble()) else null
+            w * w * (
+                turn(row?.preFirst, row?.postFirst, row?.first, more(Kind.G1_FIRST), more(Kind.SIDED_FIRST), s[0], s[2]) +
+                    turn(row?.preSecond, row?.postSecond, row?.second, more(Kind.G1_SECOND), more(Kind.SIDED_SECOND), s[1], s[3])
+                )
         }
         val before = width(variance(null))
         return weighed.keys.flatMap { k ->
@@ -62,16 +65,41 @@ object PracticePlan {
 
     private fun width(variance: Double) = 2 * 1.96 * sqrt(variance.coerceAtLeast(0.0)) * 100
 
-    /** Each kind's own games; a kind with none counts its turn's pooled games, as the rates do. */
-    private fun counts(row: TestStats.Row?): IntArray {
-        if (row == null) return IntArray(4)
-        fun split(r: TestStats.Rate, pooled: TestStats.Rate, other: TestStats.Rate) = if (r.games == 0 && other.games == 0) pooled.games else r.games
-        return intArrayOf(
-            split(row.preFirst, row.first, row.postFirst),
-            split(row.preSecond, row.second, row.postSecond),
-            split(row.postFirst, row.first, row.preFirst),
-            split(row.postSecond, row.second, row.preSecond),
-        )
+    /** Games of a kind and how many were won: those logged, and those to play at the rate as it stands. */
+    private class Known(val wins: Double, val games: Double) {
+        operator fun plus(more: Known?) = if (more == null) this else Known(wins + more.wins, games + more.games)
+    }
+
+    private fun known(r: TestStats.Rate?) = Known((r?.wins ?: 0).toDouble(), (r?.games ?: 0).toDouble())
+
+    /** The variance of a rate drawn from [k] leaning [PRIOR] games on another, whose mean is [on] and variance [spread]. */
+    private fun leaning(k: Known, on: Double, spread: Double): Double {
+        val n = k.games + PRIOR
+        val mean = (k.wins + PRIOR * on) / n
+        val moves = PRIOR * PRIOR * spread / (n * n)
+        return (mean * (1 - mean) - moves) / (n + 1) + moves
+    }
+
+    /**
+     * What one turn's two kinds of game add to the variance, as [MatchMath.field] draws them: with games in neither, one draw
+     * of the pooled rate for both; else each leaning on a draw of the other alone, or that draw itself where it has none.
+     */
+    private fun turn(pre: TestStats.Rate?, post: TestStats.Rate?, pooled: TestStats.Rate?, morePre: Known?, morePost: Known?, preSlope: Double, postSlope: Double): Double {
+        val split = (pre?.games ?: 0) > 0 || (post?.games ?: 0) > 0
+        val old = !split && (pooled?.games ?: 0) > 0
+        if (old || (!split && morePre == null && morePost == null)) {
+            val both = preSlope + postSlope
+            return both * both * leaning(known(pooled) + morePre + morePost, 0.5, 0.0)
+        }
+        val g1 = known(pre) + morePre
+        val sided = known(post) + morePost
+        val g1Alone = leaning(g1, 0.5, 0.0)
+        val sidedAlone = leaning(sided, 0.5, 0.0)
+        val g1Mean = (g1.wins + PRIOR * 0.5) / (g1.games + PRIOR)
+        val sidedMean = (sided.wins + PRIOR * 0.5) / (sided.games + PRIOR)
+        val g1Spread = if (g1.games == 0.0) sidedAlone else leaning(g1, sidedMean, sidedAlone)
+        val sidedSpread = if (sided.games == 0.0) g1Alone else leaning(sided, g1Mean, g1Alone)
+        return preSlope * preSlope * g1Spread + postSlope * postSlope * sidedSpread
     }
 
     /** The match win's slope in the rate of kind [i], read by a small step either side. */

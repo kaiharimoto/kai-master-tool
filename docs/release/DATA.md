@@ -215,7 +215,7 @@ Kotlin reads it again. "No writer yet" means that nothing in the Rust app writes
 | Store | What the test does |
 | --- | --- |
 | `ai/crews/*/log.jsonl`, `wrote.json` | **Done.** A write that waits is kept, and one taken back. A crew Kotlin was cut off in goes on, and its scout ends with a report |
-| `ai/crewhistory/*/*.json` | A second crew ends beside the first |
+| `ai/crewhistory/*/*.json` | A second crew ends beside the first. Thirty days after its end it is deleted with its log, and `ended-*.jsonl` beside it keeps a line of it (B814) |
 | `ai/schedules.json`, `ai/run/confirmed.json` | **Done** for one turned off. One confirmed under Kotlin is not asked about again: not tried |
 | `ai/run/routes-seen.json` | A new route is said once, and an old one not again |
 | `ai/swarm/*/` but the journal | **Done.** A campaign goes on from its log with the unit that was at work queued again, and a draft held for the person is kept by them |

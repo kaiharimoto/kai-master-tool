@@ -163,8 +163,41 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
 
 # The day after the switch
 
-- **`docs/rust/start/`**: the first page that replaces `CLAUDE.md`, a page for each area, `switch.md` (what goes and what stays, a
-  proposal: nothing is deleted) and `proof.md` (three small things added by the pages alone, and where they left one guessing).
-- **`cargo xtask parity --write --lane a,b`** (`neue-parity/src/rewrite.rs`) writes a lane's answers from the Rust code and says each kind
-  of change once. It refuses while Kotlin's exporter is in the tree.
-- **Open**: nothing writes `fixtures/ui/` or `fixtures/tools/` without Kotlin. `switch.md` says what each takes.
+- **`docs/rust/start/`**: the first page that replaces `CLAUDE.md`, a page for each area, `switch.md` (what goes and what stays) and
+  `proof.md` (three small things added by the pages alone, and where they left one guessing).
+- **Every kept answer can be written without Kotlin.** `cargo xtask parity --write --lane a,b` for the lanes (`neue-parity/src/rewrite.rs`);
+  `--words` keeps the text behind their sums beside the build (`words.rs`), so that a change is told in words; `NEUE_ANSWERS_WRITE=1` with the
+  test that holds them for `fixtures/tools` and the pages' pictures (`neue-pages/tests/common/answers.rs`). Each refuses while what writes it
+  in Kotlin is in the tree; `NEUE_ANSWERS_INTO=<folder>` tries the last two all the same.
+- **A picture the Rust app wrote says so in its first line** (one no words are kept of has a `.written` file beside it), and is held to what it
+  was within 4 levels a point, with nothing set aside but a time or a made id that has changed. All 929 were drawn twice alike, and a mark
+  of 40 pixels put in each of them was noticed.
+- **`NEUE_ANSWERS_INTO` is refused inside the repository**, by whatever way it is named.
+- **`fixtures/old/documents.json`**: `OldDataTest`'s documents, heard as its tests run (`OldDataFixtureTest`), read by `neue-store --test old_shapes`.
+  A document in the Kotlin test goes through `stored("<what reads it>", …)`. Its real cards' names were made up on the way.
+- **`tools/rewrite/after-the-switch.sh`** takes the Kotlin app out, once, and commits nothing. It stops where the tree is not as it was
+  written for, so a test that comes to read `app/` by then has to be added to it. `git worktree add` is the way to try it.
+- **`docs/rust/start/workflows.md`**: each workflow that goes and what guards its work afterwards, with what nothing guards yet marked
+  "Owed"; the two release roads; `CLAUDE.md`'s sentences that become untrue. **`areas/decisions.md`** has the decisions no test holds.
+- **`cargo xtask kept <tag>…`** holds what this tree stores to what a release stored. **`cargo xtask update-scripts <folder>`** writes the
+  update scripts as Kotlin's exporter did, for their trials on Windows and a Mac.
+- **Tried in a worktree of its own, 25 December**: clippy over the workspace, the formatting, the notices, the tests of `xtask`,
+  `neue-store`'s `homes` and `old_shapes`, and every test of `neue-pages`. Red there as here, and of the base: `guest_law` (five calls of
+  the shell's), and `crews_law` (`neue-runs/src/crews_played_tests.rs` is not on its list). `neue-profile`'s
+  `a_test_can_open_only_a_scratch_folder` fails in a worktree beneath `/tmp`, where no folder is outside the temporary one.
+  Not run: Android's lint, the rest of the workspace's tests, Windows, a Mac, or any workflow.
+- **The three additions of `proof.md`, made in that tree**: ten lanes differed, `--write` told the changes in words and wrote them, and the
+  lanes and pictures then passed. Two tests of `neue-pages --test settings` stay red until the new row is put on their lists by hand.
+
+# The notes of 1.3.7 and v1.5.13, and nine open faults (25 December)
+
+- **`docs/releases/neue-v1.3.7.md` and `v1.5.13.md`** are drafted from the Kotlin commits after `cd49bcd36` on the lead's base `f1592b332` and
+  sync's join `dc1559641`. What joins later is not in them. B770, B775 to B777 were in 1.3.6's already.
+- **This branch's own mends are in the notes**, since the two join together: B109, B173, B187, B606, B620, B622, B623, B689, B705. If the
+  branch is not joined before that release, those lines come out of both notes.
+- **The notes were cut to what a person reads in a few minutes**, without the numbers of the faults. The long ones, each line with its
+  number, are at `96a71a5f9`: go by those to see what a line rests on.
+- **B689 after its reading**: a position needs half its hands to decide, as a line does, and shares the lines' minute in one call.
+- **B109, B152, B173, B187**: mended after the notes were drafted. The new Kotlin tests fail on the code before. B152 was mended already;
+  only its row was behind. Rust's half of B187 is `usability/practice`'s own (`d9f1f16c2`), taken over as it is, so the two join alike.
+- **Left on purpose**: B608 wants a device, B668 is kai's to say, B696 has its reason in its row.

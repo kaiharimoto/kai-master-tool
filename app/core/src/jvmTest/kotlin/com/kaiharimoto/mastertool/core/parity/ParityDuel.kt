@@ -11,6 +11,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelRecord
 import com.kaiharimoto.mastertool.core.duel.DuelRules
 import com.kaiharimoto.mastertool.core.duel.DuelSetup
 import com.kaiharimoto.mastertool.core.duel.DuelState
+import com.kaiharimoto.mastertool.core.duel.Opening
 import com.kaiharimoto.mastertool.core.duel.Outcome
 import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.Place
@@ -119,7 +120,7 @@ internal object ParityDuel {
     private fun recordCase(name: String, text: String) = ParityCase(
         name,
         buildJsonObject { put("doc", "record"); put("text", text) },
-        buildJsonObject { put("read", out(readRecord(text))) },
+        buildJsonObject { put("read", out(readRecord(text))); DuelCodec.decode(text)?.let { put("print", DuelCodec.print(it)) } },
     )
 
     private fun stateCase(name: String, text: String) = ParityCase(
@@ -636,6 +637,12 @@ internal object ParityDuel {
         add(one("a token on a seat's zone the table has not", p, DuelAction.Token(0, Place.Zone(5, ZoneKind.MONSTER, 1))))
         add(one("a token on a seat's EMZ the table has not", p, DuelAction.Token(0, Place.Zone(5, ZoneKind.EMZ, 1))))
         add(one("a token at the last uid", Start.of(DuelState(nextUid = Int.MAX_VALUE)), DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 0)), DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 1))))
+        for (seat in listOf(-1, 2)) for (kind in listOf(ZoneKind.MONSTER, ZoneKind.SPELL, ZoneKind.EMZ)) add(one("a token on seat $seat's $kind", p, DuelAction.Token(0, Place.Zone(seat, kind, 1))))
+        // Numbers a file may write, and past them.
+        for (uid in listOf(-5, 1_000_000_000, 1_000_000_001, Int.MAX_VALUE - 1, Int.MAX_VALUE)) add(one("a token numbered $uid", p, DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 1), uid = uid), DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 2)), DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 3))))
+        for (id in listOf(-5, 1_000_000_000, 1_000_000_001, Int.MAX_VALUE - 1, Int.MAX_VALUE)) add(one("a lock numbered $id", p, DuelAction.Lock(0, "x", id = id), DuelAction.Lock(0, "y"), DuelAction.Lock(0, "z")))
+        add(one("a lock past the last a file writes, the next one", Start.of(DuelState(lastLock = 1_000_000_004)), DuelAction.Lock(0, "x", id = 1_000_000_006), DuelAction.Lock(0, "x", id = 1_000_000_005)))
+        add(one("a token past the last a file writes, the next one", Start.of(DuelState(nextUid = 1_000_000_004)), DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 0), uid = 1_000_000_005), DuelAction.Token(0, Place.Zone(0, ZoneKind.MONSTER, 0), uid = 1_000_000_004)))
         add(one("a token leaves for the GY", t, DuelAction.Move(100_000, Place.Pile(0, PileKind.GY))))
         add(one("a token leaves for the void", t, DuelAction.Move(100_000, Place.Void)))
         add(one("a card to the void", t, DuelAction.Move(1, Place.Void)))
@@ -733,13 +740,19 @@ internal object ParityDuel {
         // The opening roll.
         val o = dealt(opening = true)
         add(one("the opening roll", o, DuelAction.Phase(DuelPhase.MAIN1), DuelAction.EndTurn, DuelAction.Propose(1, end = true), DuelAction.GoFirst(0), DuelAction.OpeningRoll(0, listOf(3, 3)), DuelAction.OpeningRoll(0, listOf(1, 1)), DuelAction.OpeningRoll(1, listOf(2, 4)), DuelAction.OpeningRoll(0, listOf(5, 5)), DuelAction.OpeningRoll(1, listOf(1, 2)), DuelAction.Attack(0, 1), DuelAction.GoFirst(1), DuelAction.GoFirst(0, first = false), DuelAction.GoFirst(1), DuelAction.OpeningRoll(0, listOf(1, 1)), DuelAction.Phase(DuelPhase.STANDBY)))
+        // An opening from a file with fewer places than seats, or more.
+        for (d in listOf(emptyList(), listOf(listOf(3, 4)), List(3) { emptyList<Int>() })) add(one("the opening roll with ${d.size} places for its dice", Start.of(DuelState(opening = Opening(dice = d, throws = List(d.size) { null }))), DuelAction.OpeningRoll(1, listOf(2, 2)), DuelAction.OpeningRoll(0, listOf(6, 5)), DuelAction.OpeningRoll(1, listOf(1, 1)), DuelAction.GoFirst(0), DuelAction.GoFirst(1)))
         add(one("the opening roll's refusals", o, DuelAction.OpeningRoll(2, listOf(1, 1)), DuelAction.OpeningRoll(0, listOf(7, 1)), DuelAction.OpeningRoll(0, listOf(1)), DuelAction.OpeningRoll(0), DuelAction.OpeningRoll(1, listOf(0, 9)), DuelAction.OpeningRoll(1, listOf(6, 6)), DuelAction.GoFirst(1, first = true)))
+        // A damaged duel's: fewer places for the dice than seats.
+        for ((places, dice) in listOf("none" to emptyList(), "one" to listOf(emptyList<Int>()), "one thrown" to listOf(listOf(3, 3)))) {
+            add(one("an opening roll with places for $places", Start.of(DuelState(opening = com.kaiharimoto.mastertool.core.duel.Opening(dice = dice, throws = emptyList()))), DuelAction.OpeningRoll(0, listOf(3, 3)), DuelAction.OpeningRoll(1, listOf(2, 5)), DuelAction.GoFirst(1)))
+        }
         add(one("no opening roll", d, DuelAction.OpeningRoll(0, listOf(1, 1)), DuelAction.GoFirst(0)))
         add(one("the opening roll named", dealt(opening = true, names = "You" to " Made-up "), DuelAction.OpeningRoll(0, listOf(2, 2)), DuelAction.OpeningRoll(0, listOf(2, 2)), DuelAction.OpeningRoll(1, listOf(6, 6)), DuelAction.Phase(DuelPhase.MAIN1), DuelAction.GoFirst(0)))
         add(one("the opening roll blank named", dealt(opening = true, names = "" to "opponent"), DuelAction.OpeningRoll(1, listOf(2, 2)), DuelAction.OpeningRoll(1, listOf(2, 2)), DuelAction.OpeningRoll(0, listOf(6, 6)), DuelAction.EndTurn, DuelAction.GoFirst(1)))
         add(one("hands hidden before the roll", o, DuelAction.Draw(0, 2), DuelAction.Reveal(0, listOf(1, 3))))
         // What the wrong ports showed the cases above did not ask.
-        add(one("an arrow at a hand card outlives its chain", p, DuelAction.ChainAdd(0, 4), DuelAction.Target(1, null, listOf(4, 1001)), DuelAction.Target(0, 1, listOf(4)), DuelAction.ChainAdd(0, 5, targets = listOf(4)), DuelAction.ChainResolve, DuelAction.ChainResolve))
+        add(one("an arrow at a hand card goes with its chain", p, DuelAction.ChainAdd(0, 4), DuelAction.Target(1, null, listOf(4, 1001)), DuelAction.Target(0, 1, listOf(4)), DuelAction.ChainAdd(0, 5, targets = listOf(4)), DuelAction.ChainResolve, DuelAction.ChainResolve))
         add(one("an arrow at a hand card outlives a cleared chain", p, DuelAction.ChainAdd(0, 4), DuelAction.Target(1, null, listOf(4)), DuelAction.ChainAdd(1, 1002, targets = listOf(4)), DuelAction.ChainClear))
         add(one("a chain's lock at the turn's end", p, DuelAction.Lock(0, "x", "chain"), DuelAction.Lock(0, "y"), DuelAction.Lock(0, "z", "duel"), DuelAction.EndTurn))
         add(one("two materials to the GY", p, DuelAction.Move(4, Place.Under(7)), DuelAction.Move(7, Place.Pile(0, PileKind.GY))))

@@ -321,6 +321,10 @@ impl<'a> Items<'a> {
         let there = self.root.size(at).is_ok();
         let now = if there { Some(sha256::hex(&seen::read(&self.root, at)?)) } else { None };
         if now.as_deref() != was {
+            // One rewritten with the length and the time it had is read again by the next, or it would stop each.
+            let mut seen = self.seen.borrow_mut();
+            seen.forget(path);
+            seen.save();
             return Err(SyncError::said(moved));
         }
         if let Some(bytes) = bytes {

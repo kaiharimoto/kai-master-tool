@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.sync
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** A refused Drive call says what to do, from Google's own reason (1.0.87, kai: "google drive would not let the app list its files"). */
@@ -33,5 +34,15 @@ class CloudErrorsTest {
         val other = say(403, """{"error":{"code":403,"message":"The user has not granted the app 123 read access to the file."}}""")
         assertTrue(other.contains("has not granted"), other)
         assertTrue(say(500, "not json").contains("(500)"))
+    }
+
+    /** B150: what is not in the shape Google gives it is passed over, never an error of the app's own. */
+    @Test
+    fun anAnswerInAnotherShapeIsStillSaidInWords() {
+        for (body in listOf(
+            """{"error":{"errors":"none","details":{"reason":"x"},"status":["a"],"message":{"text":"b"}}}""",
+            """{"error":{"errors":[1,"two",[3],{"reason":{}}],"message":null}}""",
+        )) assertEquals("Google Drive could not list its files (500).", say(500, body))
+        assertTrue(say(403, """{"error":{"errors":[7,{"reason":"storageQuotaExceeded"}],"details":4}}""").contains("full"))
     }
 }

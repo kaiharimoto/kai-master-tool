@@ -66,7 +66,7 @@ fn answerable(r: &Row) -> bool {
 
 /// What is held for the person, the oldest first, as many as one signature covers.
 fn held(c: &CampaignCard, f: &SwarmFeed) -> Vec<Row> {
-    let waits = |r: &&Row| r.campaign == c.id && r.outcome == "held" && !r.reversed;
+    let waits = |r: &&Row| r.campaign == c.id && swarm_feed::awaits(r);
     let mut held: Vec<Row> = f.journal.iter().filter(waits).cloned().collect();
     held.sort_by_key(|r| r.n);
     held.truncate(SWARM_BATCH);
@@ -342,6 +342,9 @@ fn now(pen: &Pen<'_>, c: &CampaignCard, f: &SwarmFeed) -> Vec<Node> {
             c.running, c.queued, c.waiting, c.held
         )),
     ];
+    if !kotlin::is_blank(&c.review) {
+        parts.push(pen.words(&c.review));
+    }
     if !kotlin::is_blank(&c.spend) {
         parts.push(pen.words(&c.spend));
     }

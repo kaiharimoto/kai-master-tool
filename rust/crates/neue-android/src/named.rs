@@ -50,7 +50,7 @@ pub fn on(host: &Host) -> Vec<(String, [i32; 4])> {
         }
     }
     let answer = neue_pages::ai::notice::last_answer(&host.app).and_then(|line| spoken::answer(page, &line));
-    out.extend(spoken::on(page).into_iter().chain(answer));
+    out.extend(spoken::on(page).into_iter().chain(answer).chain(spoken::exported(page)));
     out.into_iter().map(|(name, r)| (name, r.map(|at| at as i32))).collect()
 }
 

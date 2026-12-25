@@ -1105,7 +1105,7 @@ fn desk_reads(device: &mut Device, kept: &[String]) {
         |ask: &Ask| matches!(ask, Ask::Copy { text, .. } if [source(&kept[0]), source(&kept[1])].contains(text));
     assert!(asked.len() == 3 && asked[..2].iter().all(copied), "{}", asked.len());
     let name = format!("recovered-{}", kept[1].rsplit('/').next().expect("its name"));
-    let same = |ask: &Ask| matches!(ask, Ask::KeepDocument { name: n, bytes } if *n == name && *bytes == source(&kept[1]).into_bytes());
+    let same = |ask: &Ask| matches!(ask, Ask::KeepDocument { name: n, bytes, .. } if *n == name && *bytes == source(&kept[1]).into_bytes());
     assert!(same(&asked[2]));
     // A long one a page at a time.
     let long = "ab\u{1F0A1}".repeat(1_600);
@@ -1716,4 +1716,21 @@ fn a_folder_of_broken_and_strange_files_ends_no_sync_badly() {
     assert!(read > 3, "it was read {read} times");
     let beside: Vec<_> = std::fs::read_dir(around.path()).expect("beside").flatten().map(|e| e.file_name()).collect();
     assert_eq!(beside, ["synced"]);
+}
+
+/// What stops a sync is said in a system's plain words, never as the program writes an error down (B1010).
+#[test]
+fn a_full_disk_is_said_in_words() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let made = Made::default();
+    let mut phone = Device::new("Phone", &made);
+    phone.window.keep("d1", "Lantern Parade", &vec![0; 5_000], None);
+    phone.folder(folder.path());
+    let mut desk = Device::new("Desk", &made);
+    let library = desk.app().library.as_ref().expect("a library");
+    // The library may grow no more, as on a disk with no room.
+    let pages: i64 = library.query_row("PRAGMA page_count", [], |row| row.get(0)).expect("counted");
+    library.query_row(&format!("PRAGMA max_page_count = {pages}"), [], |_| Ok(())).expect("held");
+    desk.folder(folder.path());
+    assert_eq!(desk.status(), "What came could not be saved on this device: database or disk is full");
 }

@@ -310,9 +310,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "group-drafts",
         file: GROUPS,
-        from: "Self { groups, assignments, fitted: Vec::new() }",
-        to: "Self { groups, assignments, fitted: self.fitted.clone() }",
-        what: "the Fitted order kept as a group goes",
+        from: "Self { groups, assignments, fitted: self.fitted.clone() }",
+        to: "Self { groups, assignments, fitted: Vec::new() }",
+        what: "the Fitted order lost as a group goes",
     },
     Mutant {
         lane: "group-drafts",

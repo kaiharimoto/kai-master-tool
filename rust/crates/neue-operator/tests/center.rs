@@ -879,3 +879,44 @@ fn settings_test_knocks_from_outside_and_a_quiet_tunnel_is_tested_by_itself() {
     center.look_at_tunnel();
     assert_eq!(tested(), 1, "nor with the door shut");
 }
+
+/// B991: a wait whose client is gone gives its place back, and what comes after is kept as read by nobody.
+#[test]
+fn a_wait_whose_client_is_gone_gives_its_place_back() {
+    use std::io::Write;
+    let place = Place::new();
+    let (center, port) = place.open();
+    let auth = format!("Bearer {}", center.load_token().expect("a token"));
+    let asks = |seconds: i32| {
+        let call = format!(r#"{{"name":"desk_wait","arguments":{{"after":0,"seconds":{seconds}}}}}"#);
+        rpc("tools/call", &call)
+    };
+    let waits = || {
+        let body = asks(240);
+        let head = format!("POST /mcp HTTP/1.1\r\nAuthorization: {auth}\r\nContent-Length: {}\r\n\r\n", body.len());
+        #[allow(clippy::disallowed_types)] // A client that will not stay for its answer.
+        let mut socket = std::net::TcpStream::connect(("127.0.0.1", port)).expect("let in");
+        socket.write_all((head + &body).as_bytes()).expect("asked");
+        socket
+    };
+    let wait = || http(port, "POST", "/mcp", &[("Authorization", &auth)], asks(1).as_bytes()).result();
+    let gone = [waits(), waits(), waits()];
+    std::thread::sleep(Duration::from_millis(500));
+    let refused = wait();
+    assert!(failed(&refused) && text(&refused).contains("3 waits are already open"), "{}", text(&refused));
+    drop(gone);
+    std::thread::sleep(Duration::from_millis(1_500));
+    let taken = wait();
+    assert!(!failed(&taken) && text(&taken).contains("Nothing new after 0."), "{}", text(&taken));
+    // One that goes just before word comes is given none of it.
+    let one = waits();
+    std::thread::sleep(Duration::from_millis(300));
+    drop(one);
+    std::thread::sleep(Duration::from_millis(50));
+    center.tell(CRASH, "It ended on its own.", &["crash:1".to_string()]);
+    std::thread::sleep(Duration::from_millis(300));
+    let call = rpc("tools/call", r#"{"name":"desk_inbox","arguments":{}}"#);
+    let next = http(port, "POST", "/mcp", &[("Authorization", &auth)], call.as_bytes()).result();
+    assert!(text(&next).contains("It ended on its own."), "nobody had read it: {}", text(&next));
+    center.close();
+}

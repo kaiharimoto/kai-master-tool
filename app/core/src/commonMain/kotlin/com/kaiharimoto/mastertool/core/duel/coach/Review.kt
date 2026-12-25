@@ -208,9 +208,11 @@ data class ReviewBook(
     val prior: String = "",
     val priorPrint: String = "",
     val priorDay: String? = null,
+    /** The print of the [steps] then ([DuelCodec.print]): as many may be there with others among them. "": a review before. */
+    val print: String = "",
 ) {
-    /** Whether this review still lines up with a replay of [entries] steps. */
-    fun fits(entries: Int): Boolean = steps == 0 || steps == entries
+    /** Whether this review still lines up with a replay of [entries] steps, whose print is [now]. */
+    fun fits(entries: Int, now: String): Boolean = (steps == 0 || steps == entries) && (print.isEmpty() || print == now)
 
     /** This review's [prior], [priorPrint] and [priorDay] from [p], read off the field of [day] when it came from one. */
     fun under(p: Prior, day: String? = null): ReviewBook =
@@ -320,6 +322,8 @@ object Review {
         val r = Regret.decide(
             Seen.of(before, decider, kit, DuelBrief.SELF), prior, kit, strength.worlds, strength.moves, TurnValue(version.weights), cancelled,
             chance = version.chance, hold = version.hold, order = MovePrior.NONE, canonical = version.ties == SearchVersions.CANONICAL,
+            // The search Sets all it can before it ends a turn; who ended theirs with a card still to Set is weighed at that.
+            bare = DecisionRoots.matches(d, Root.End(emptyList()), s),
         )
         val choice = r.choice ?: return Judged(d.at, decider, d.by?.by, why = "the search could value no way here")
         val matching = r.all.filter { DecisionRoots.matches(d, it.root, s) }

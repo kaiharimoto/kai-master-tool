@@ -120,11 +120,69 @@ internal object PerfStudio {
             "zen" -> zen(l, scene, clock, h)
             "pointer" -> pointer(l, scene, clock, h, width, height, out, name)
             "open" -> open(l, scene, clock, h)
+            "hand" -> hand(l, scene, clock, width, height)
             "inspector" -> inspector(l, scene, clock, h, out, name, rounds)
             "settings" -> settings(l, scene, clock, h)
             else -> l.add("unknown --perf=$kind")
         }
         l.write()
+    }
+
+    // ---- 0. a hand on any page ----------------------------------------------------------------------------------------
+
+    /**
+     * What a hand does on the page as it stands, for the Rust rewrite's `weak_machine.rs` (`what_is_slowest_on_each_page`), whose
+     * places and turns these are: the pointer moved over it and the wheel turned, or on an upright window a finger drawn along it.
+     */
+    private suspend fun hand(l: Lines, scene: ImageComposeScene, clock: FrameClock, width: Int, height: Int) {
+        // Every frame is a picture of the whole window that only a collection lets go of: at 3840 by 2160, 33 MB. Collected apart
+        // from what is timed, or sixty of them fill the machine.
+        var drawn = 0
+        fun took(): Double = (clock.timed() / 1e6).also { if (++drawn % 12 == 0) System.gc() }
+        repeat(60) { took() }
+        fun at(x: Double, y: Double) = Offset((width * x).toFloat(), (height * y).toFloat())
+        fun middle(xs: List<Double>) = xs.sorted().getOrElse(xs.size / 2) { 0.0 }
+        val again = middle(List(10) { took() })
+        val moves = ArrayList<Double>()
+        val lists = ArrayList<Double>()
+        // A frame for what was done, where one is asked for: a window draws no other.
+        fun frame(into: MutableList<Double>) {
+            if (scene.hasInvalidations()) into += took()
+        }
+        if (height > width) {
+            for (x in listOf(0.2, 0.5, 0.8)) {
+                val list = ArrayList<Double>()
+                scene.sendPointerEvent(PointerEventType.Press, at(x, 0.75), type = androidx.compose.ui.input.pointer.PointerType.Touch)
+                took()
+                for (i in 1..13) {
+                    scene.sendPointerEvent(PointerEventType.Move, at(x, 0.75 - i * 0.02), type = androidx.compose.ui.input.pointer.PointerType.Touch)
+                    if (i > 2) frame(list) else took()
+                }
+                scene.sendPointerEvent(PointerEventType.Release, at(x, 0.49), type = androidx.compose.ui.input.pointer.PointerType.Touch)
+                repeat(60) { took() }
+                if (list.size > 6) lists += middle(list)
+            }
+        } else {
+            for (i in 0 until 40) {
+                scene.sendPointerEvent(PointerEventType.Move, at(0.05 + 0.0225 * i, 0.25 + 0.012 * i))
+                frame(moves)
+            }
+            for (x in listOf(0.1, 0.3, 0.5, 0.7, 0.9)) {
+                scene.sendPointerEvent(PointerEventType.Move, at(x, 0.55))
+                repeat(3) { took() }
+                val list = ArrayList<Double>()
+                for (i in 0 until 8) {
+                    scene.sendPointerEvent(PointerEventType.Scroll, at(x, 0.55), scrollDelta = Offset(0f, if (i % 4 < 2) 1f else -1f))
+                    frame(list)
+                }
+                if (list.size > 3) lists += middle(list)
+            }
+        }
+        val sorted = moves.sorted()
+        l.add(
+            "hand again ${ms(again)} moves ${ms(sorted.getOrElse(sorted.size * 9 / 10) { 0.0 })} middle ${ms(middle(moves))} " +
+                "lists ${ms(lists.maxOrNull() ?: 0.0)}",
+        )
     }
 
     // ---- 1. zen -----------------------------------------------------------------------------------------------------------

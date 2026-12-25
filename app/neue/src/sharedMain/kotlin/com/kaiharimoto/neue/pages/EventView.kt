@@ -107,14 +107,14 @@ internal fun EventTable(web: DeckWeb, decks: List<StoredDeck>, state: DeckBuilde
     // The event this web is the field of, for the rest of the room and the clock; else none.
     val event = h.prep.doc.events.firstOrNull { it.webId == web.id && it.deckId == me.entry.id } ?: h.prep.doc.events.firstOrNull { it.webId == web.id }
     val doc = h.prep.doc
-    val reading by produceState<EventOdds.Reading?>(null, doc.games, doc.sources, doc.earlier, web.entries, event, me.entry.id, h.versions.revision) {
+    val names = remember(decks) { decks.associate { it.entry.id to it.entry.name } }
+    val reading by produceState<EventOdds.Reading?>(null, doc.games, doc.sources, doc.earlier, web.entries, event, me.entry.id, h.versions.revision, names) {
         // The deck's games from the one ledger (Phase G, G.8), as Prep reads them.
         val games = h.ledger(me.entry.id, web, h.prep.doc).games
         value = withContext(Dispatchers.Default) {
-            EventOdds.read(games, web.entries, event ?: PrepEvent("", "", ""), me.entry.id, me.entry.name)
+            EventOdds.read(games, web.entries, event ?: PrepEvent("", "", ""), me.entry.id, me.entry.name, names = names)
         }
     }
-    val names = decks.associate { it.entry.id to it.entry.name }
     val siding = webs.sidingOf(me, state)
     val scroll = rememberScrollState()
     BoxWithConstraints(modifier) {
@@ -133,7 +133,7 @@ internal fun EventTable(web: DeckWeb, decks: List<StoredDeck>, state: DeckBuilde
                     Column(Modifier.width(if (phone) 140.dp else 220.dp)) {
                         // The one figure in Title (NEUE-UI §3): its label above, its range under it.
                         Figure("Your match win", EventOdds.pct(i.point), big = true)
-                        Words("${EventOdds.pct(i.low)}–${EventOdds.pct(i.high)} · ${r.games} games")
+                        Words("${EventOdds.pct(i.low)}–${EventOdds.pct(i.high)} · ${EventOdds.gamesWords(r.games)}")
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         r.cut?.let { Words("Top ${r.swiss?.topCut}: ${EventOdds.pct(it)} at this rate. ${r.cutRecord}.") }
@@ -203,7 +203,7 @@ private fun EventRows(
             val win: @Composable (Modifier) -> Unit = { mod ->
                 Column(mod, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     RangeLine(l.low, l.win, l.high, Modifier.fillMaxWidth().height(10.dp), faint = l.games < 5)
-                    Words("${EventOdds.pct(l.win)} (${EventOdds.pct(l.low)}–${EventOdds.pct(l.high)}) · ${l.games} games", quiet = l.games < 5, maxLines = 1)
+                    Words("${EventOdds.pct(l.win)} (${EventOdds.pct(l.low)}–${EventOdds.pct(l.high)}) · ${EventOdds.gamesWords(l.games)}", quiet = l.games < 5, maxLines = 1)
                     shootout?.let { s ->
                         val g1 = listOfNotNull(s[Stratum.G1_FIRST], s[Stratum.G1_SECOND])
                         if (g1.size == 2) Words("Shootout, Game 1: ${round(g1[0].value).toInt()}% first · ${round(g1[1].value).toInt()}% second", quiet = true, maxLines = 1)

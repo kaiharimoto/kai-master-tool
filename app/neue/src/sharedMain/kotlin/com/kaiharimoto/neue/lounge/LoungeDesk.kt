@@ -51,14 +51,15 @@ internal fun LoungeDialog(h: NeueHolders) {
                 "their decks kept on this computer. Open while Neue is.",
             footer = {
                 Action("Close", close)
-                Action("Open the Lounge", lounge::openLounge, primary = true, enabled = lounge.hasPasscode, reason = "Set a passcode first")
+                Action("Open the Lounge", lounge::openLounge, primary = true, enabled = lounge.hasPasscode && !lounge.closing,
+                    reason = if (lounge.closing) "The Lounge is closing" else "Set a passcode first")
             },
         ) {
             Form {
                 lounge.problem?.let { Words(it, medium = true) }
                 if (!lounge.hasPasscode) {
                     Column {
-                        Words("A passcode, the address and Cloudflare's tunnel are set in Settings › The Lounge.", quiet = true)
+                        Words("A passcode, the address and Cloudflare's tunnel are set in Settings › Lounge hosting.", quiet = true)
                         Action("Settings", { close(); h.neue.go(Page.SETTINGS) }, Modifier.flushStart(), goes = true)
                     }
                 }

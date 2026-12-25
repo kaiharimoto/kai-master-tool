@@ -12,6 +12,27 @@ pub const MUTANTS: &[Mutant] = &[
     // ---- sync-merges ---------------------------------------------------------------------------------------------------
     Mutant {
         lane: "sync-merges",
+        file: TWINS,
+        from: "at(base, id).is_some() || at(one, id).is_some() || forwards(base, id) || forwards(other, id)",
+        to: "true",
+        what: "another's entry written over what Sleep merged one of its old id into",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "|| at(one, id).is_some() || forwards(base, id)",
+        to: "|| forwards(base, id)",
+        what: "one both have by an old id made two for a forward into it",
+    },
+    Mutant {
+        lane: "sync-merges",
+        file: TWINS,
+        from: "|| forwards(base, id) || forwards(other, id)",
+        to: "|| forwards(base, id)",
+        what: "an entry merged away on both sides brought back",
+    },
+    Mutant {
+        lane: "sync-merges",
         file: MERGES,
         from: "if theirs == base {\n        Some(false)",
         to: "if theirs == base {\n        None",

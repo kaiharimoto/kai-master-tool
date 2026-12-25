@@ -31,6 +31,12 @@ object NetReplay {
     fun keepRefusal(networked: Boolean, live: DuelState?): String? =
         if (networked && live != null && DuelResults.ending(live) == null) REFUSED else null
 
+    /**
+     * Whether [game], left as another duel takes the table, is kept as a replay (B172): it was played, from entry [from] on, and
+     * it is not two people's still going, whose hidden cards the host's record holds.
+     */
+    fun keepsLeft(game: DuelGame, from: Int = 0): Boolean = game.begun(from) && keepRefusal(networked(game), game.state) == null
+
     /** Why a replay of [record] may not be reviewed now: it is the networked duel still in play ([live]); else null. */
     fun reviewRefusal(networked: Boolean, live: DuelGame?, record: DuelHeader): String? =
         if (live != null && live.header.id == record.id) keepRefusal(networked, live.state) else null

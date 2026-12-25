@@ -33,7 +33,9 @@ object PageScripts {
               text: (e.innerText || e.value || e.getAttribute('aria-label') || e.title || '').replace(/\s+/g, ' ').trim().slice(0, 140),
               href: e.href ? String(e.href) : '', type: (e.getAttribute('type') || '').toLowerCase(),
               role: (e.getAttribute('role') || '').toLowerCase(), inForm: !!e.closest('form'),
-              download: e.hasAttribute('download'), hints: hints.slice(0, 200)
+              download: e.hasAttribute('download'), hints: hints.slice(0, 200), opens: e.hasAttribute('aria-expanded'),
+              label: [e.getAttribute('aria-label'), e.getAttribute('title')].filter(Boolean).join(' '),
+              acts: e.tagName.toLowerCase() === 'a' && (e.hasAttribute('onclick') || !/^https?:/i.test(String(e.href)) || String(e.href).split('#')[0] === location.href.split('#')[0])
             };
           }
         })()
@@ -61,7 +63,9 @@ object PageScripts {
             text: (e.innerText || e.value || e.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 140),
             href: e.href ? String(e.href) : '', type: (e.getAttribute('type') || '').toLowerCase(),
             role: (e.getAttribute('role') || '').toLowerCase(), inForm: !!e.closest('form'),
-            download: e.hasAttribute('download'), hints: hints.slice(0, 200)
+            download: e.hasAttribute('download'), hints: hints.slice(0, 200), opens: e.hasAttribute('aria-expanded'),
+            label: [e.getAttribute('aria-label'), e.getAttribute('title')].filter(Boolean).join(' '),
+            acts: e.tagName.toLowerCase() === 'a' && (e.hasAttribute('onclick') || !/^https?:/i.test(String(e.href)) || String(e.href).split('#')[0] === location.href.split('#')[0])
           });
         })()
     """.trimIndent()
@@ -114,7 +118,10 @@ object PageScripts {
               href: typeof e.href === 'string' ? e.href : e.href ? String(e.getAttribute('href')) : '',
               type: (e.getAttribute('type') || '').toLowerCase(),
               role: (e.getAttribute('role') || '').toLowerCase(), inForm: !!(e.closest('form') || e.form),
-              download: e.hasAttribute('download'), hints: (own + ' ' + own.replace(/[-_]+/g, ' ')).toLowerCase()
+              download: e.hasAttribute('download'), hints: (own + ' ' + own.replace(/[-_]+/g, ' ')).toLowerCase(),
+              opens: e.hasAttribute('aria-expanded'),
+              label: [e.getAttribute('aria-label'), e.getAttribute('title')].filter(Boolean).join(' '),
+              acts: e.tagName.toLowerCase() === 'a' && (e.hasAttribute('onclick') || !/^https?:/i.test(String(e.href)) || String(e.href).split('#')[0] === location.href.split('#')[0])
             };
           }
         })()

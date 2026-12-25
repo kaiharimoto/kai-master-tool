@@ -2,7 +2,11 @@ package com.kaiharimoto.mastertool.core.duel.coach
 
 import com.kaiharimoto.mastertool.core.board.DuelPhase
 import com.kaiharimoto.mastertool.core.duel.DuelAction
+import com.kaiharimoto.mastertool.core.duel.DuelCodec
+import com.kaiharimoto.mastertool.core.duel.DuelEntry
+import com.kaiharimoto.mastertool.core.duel.DuelFixtures
 import com.kaiharimoto.mastertool.core.duel.DuelGame
+import com.kaiharimoto.mastertool.core.duel.DuelRecord
 import com.kaiharimoto.mastertool.core.duel.Provenance
 import com.kaiharimoto.mastertool.core.duel.effects.FxMove
 import com.kaiharimoto.mastertool.core.duel.effects.FxRef
@@ -15,6 +19,7 @@ import com.kaiharimoto.mastertool.core.duel.search.SearchPlayer
 import com.kaiharimoto.mastertool.core.duel.search.SearchVersions
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -133,6 +138,24 @@ class ReviewTest {
         assertEquals(j, review(g, Decisions.of(g).single()))
     }
 
+    /** B174: the search always Sets what it can as it ends a turn; who left a card in the hand is judged all the same. */
+    @Test
+    fun endingTheTurnWithACardStillToSetIsJudged() {
+        val (table, _) = FxRef.game(Side(hand = listOf(FxRef.SNARE)), Side(deck = listOf(FxRef.PAWN)), turn = 2)
+        val g = table.copy(floor = table.cursor)
+        val left = g.then(0, DuelAction.EndTurn, by = person)
+        val j = review(left, Decisions.of(left).single())
+        assertTrue(j.judged, "${j.why}")
+        assertEquals("end", j.played)
+        assertTrue(j.regret > 0.0, "the card Set is worth something: $j")
+        // The same turn ended with it Set gives nothing up.
+        val snare = g.state.seats[0].hand.single()
+        val set = g.then(0, DuelAction.Move(snare, Place.Zone(0, ZoneKind.SPELL, 0), com.kaiharimoto.mastertool.core.board.CardPosition.FACE_DOWN_DEF, "set"), by = person).then(0, DuelAction.EndTurn, by = person)
+        val done = review(set, Decisions.of(set).last())
+        assertTrue(done.judged, "${done.why}")
+        assertEquals(0.0, done.regret)
+    }
+
     @Test
     fun theOtherSeatOutsideItsMomentsIsNotJudgedAndSaysWhy() {
         val g = lethal().then(1, DuelAction.Lp(1, delta = -1), by = person)
@@ -181,6 +204,20 @@ class ReviewTest {
         val count = MarkCount.of(books[0])
         assertEquals(2, count.blunders)
         assertEquals("1 ?? · 1 ? · 1 ?! in 4 decisions", MarkCount.of(books[0], Provenance.PERSON).words)
+    }
+
+    /** As many steps with another among them are not the steps reviewed. */
+    @Test
+    fun aReviewFitsTheStepsItWasMadeOf() {
+        val g = DuelGame.start(DuelFixtures.header())
+        val reviewed = DuelRecord(g.header, g.entries + DuelEntry(g.entries.size, 1L, 0, 9, DuelAction.Chat(0, "a word")))
+        val edited = reviewed.copy(entries = g.entries + DuelEntry(g.entries.size, 1L, 0, 9, DuelAction.Note("a note", 0)))
+        val book = ReviewBook("r1", steps = reviewed.entries.size, print = DuelCodec.print(reviewed))
+        assertTrue(book.fits(reviewed.entries.size, DuelCodec.print(DuelCodec.decode(DuelCodec.encode(reviewed))!!)), "read again from its file")
+        assertTrue(book.fits(reviewed.entries.size, DuelCodec.print(reviewed.copy(name = "Another name"))))
+        assertFalse(book.fits(edited.entries.size, DuelCodec.print(edited)))
+        assertFalse(book.fits(reviewed.entries.size + 1, DuelCodec.print(reviewed)))
+        assertTrue(book.copy(print = "").fits(edited.entries.size, DuelCodec.print(edited)), "a review from before goes by the count")
     }
 
     @Test

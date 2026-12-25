@@ -101,7 +101,11 @@ pub(crate) fn roll(s: &DuelState, a: &action::OpeningRoll) -> Result<Outcome, su
             ..o.clone()
         }
     } else {
-        o.clone()
+        // Two places, whatever a damaged duel holds: a throw with none to go in would never settle (B59).
+        let mut o = o.clone();
+        o.dice.resize(2, Vec::new());
+        o.throws.resize(2, None);
+        o
     };
     if start.thrown(a.seat) {
         return refused(format!("{} has thrown: the other seat throws now", seat_name(s, a.seat)));
