@@ -84,6 +84,7 @@ class OpenDeckTest {
         // Nor is it to be found out by asking for a card by its name.
         val asked = at { it.copy(opening = Opening()) }.asks(1, toHand(1, DuelMirror.nameRef(1, 0)), deck = t.told(1))
         assertEquals("That card is no longer in the deck", asked.refused)
+        assertEquals(asked.refused, at { it.copy(conceded = 0) }.asks(1, toHand(1, DuelMirror.nameRef(1, 0)), deck = t.told(1)).refused)
     }
 
     @Test
@@ -112,6 +113,25 @@ class OpenDeckTest {
             DuelAction.Reveal(1, listOf(ref)), DuelAction.Target(1, null, listOf(ref)), DuelAction.Ping(1, uid = ref), DuelAction.ChainAdd(1, ref),
         )) assertEquals(DuelHost.TAKE_IT_OUT, t.asks(1, a).refused, "$a")
         assertNull(t.asks(1, toHand(1, ref), DuelAction.Reveal(1, listOf(ref))).refused, "out of it, it is a card as any other")
+    }
+
+    /** With a card named out of it, a Deck is touched nowhere else by the same message: the two would tell where the card lay. */
+    @Test
+    fun aMessageThatNamesACardDoesNothingElseInsideTheDeck() {
+        val t = table()
+        val takes = toHand(1, DuelMirror.nameRef(1, 4))
+        val own = t.game.state.seats[1].hand[0]
+        fun into(at: Int?) = DuelAction.Move(own, Place.Pile(1, PileKind.DECK, at))
+        val gy = Place.Pile(1, PileKind.GY)
+        for (other in listOf(into(5), into(1), into(99), DuelAction.Move(DuelMirror.deckRef(1, 3), gy), DuelAction.Reveal(1, listOf(DuelMirror.deckRef(1, 3))))) {
+            assertEquals(DuelHost.ONE_AT_A_TIME, t.asks(1, takes, other).refused, "$other")
+            assertEquals(DuelHost.ONE_AT_A_TIME, t.asks(1, other, takes).refused, "$other")
+        }
+        // Its top and its bottom stay what they are, whatever is taken from between.
+        for (at in listOf(null, 0, -1)) for (pair in listOf(listOf(takes, into(at)), listOf(into(at), takes))) {
+            val sent = listOf(t, t.reordered(1) { it.reversed() }).map { x -> x.asks(1, *pair.toTypedArray()).also { assertNull(it.refused) }.table.said(Viewer.Seat(1)) }
+            assertEquals(sent[0], sent[1], "$pair")
+        }
     }
 
     /** A card known to lie among the others would move up when one above it is taken, and not when one below it is. */
