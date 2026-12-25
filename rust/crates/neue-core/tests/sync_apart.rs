@@ -17,6 +17,7 @@ const MEMORY: &str = "ai/MEMORY.md";
 const DECK: &str = "decks/lanterns.json";
 const PREP: &str = "prefs/prep.json";
 const VOICE: &str = "ai/SOUL.md";
+const SETTINGS: &str = "prefs/neue.json";
 
 struct Device {
     name: &'static str,
@@ -227,6 +228,7 @@ fn one_that_went_back_to_what_stood_before_is_heard() {
             (MEMORY, "- x\n", "- x\n- y\n", "- x\n- y\n- w\n"),
             (DECK, "x", "y", "w"),
             (VOICE, "x", "y", "w"),
+            (SETTINGS, r#"{"theme":"dark","n":1}"#, r#"{"theme":"light","n":1}"#, r#"{"theme":"light","n":2}"#),
             (
                 PREP,
                 r#"{"games":[{"id":"x"}]}"#,
@@ -247,6 +249,7 @@ fn one_that_went_back_to_what_stood_before_is_heard() {
             match path {
                 MEMORY => assert_eq!(held.lines().filter(|l| !l.is_empty()).collect::<Vec<_>>(), ["- x", "- w"]),
                 PREP => assert_eq!(held, r#"{"games":[{"id":"x"},{"id":"w"}]}"#),
+                SETTINGS => assert_eq!(held, r#"{"theme":"dark","n":2}"#),
                 DECK => assert_eq!(desk.items.borrow().len(), 2, "both versions"),
                 _ => {
                     assert!(!desk.aside.borrow().is_empty() || !tablet.aside.borrow().is_empty(), "the other is aside")

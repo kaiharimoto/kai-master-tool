@@ -114,15 +114,17 @@ pub fn name(path: &str, v: &Version) -> Option<String> {
 }
 
 /// The contents both were made of, the newest first, where the short lists still say. What is no guide may be the other's
-/// ancestor itself, by its content.
+/// ancestor itself, by its content, but not where it went back to that one: what it went back from is the newer of the two.
 #[must_use]
 pub fn common(path: &str, ours: &Version, theirs: &Version) -> Vec<String> {
     let line = |v: &Version| -> Vec<String> {
         let own = name(path, v).filter(|_| guide_deck(path).is_none());
         own.into_iter().chain(v.guide.iter().flat_map(|g| g.bases.iter().cloned())).collect()
     };
+    let returned = gone_back(path, ours, theirs);
     let theirs = line(theirs);
-    line(ours).into_iter().filter(|hash| theirs.contains(hash)).collect()
+    let back = usize::from(guide_deck(path).is_none() && returned);
+    line(ours).into_iter().skip(back).filter(|hash| theirs.contains(hash)).collect()
 }
 
 /// Whether `one`, whose content `other` was made of, is that content made again: the other was made of something newer that both
