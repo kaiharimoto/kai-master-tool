@@ -10,6 +10,8 @@ use neue_core::present::present_model::Presentation;
 use neue_core::sync::sha256;
 use neue_profile::DataRoot;
 
+use crate::pages::duel::store::holds_nothing;
+
 /// The page's folder in the app's.
 const FOLDER: &str = "present";
 /// Its pictures'.
@@ -128,7 +130,8 @@ impl Files {
             return Err("Invalid presentation identifier.".to_string());
         }
         let file = format!("{FOLDER}/{}.json", p.id);
-        if before.is_none() && Self::there(root, &file) && Self::parse(root, &p.id).is_none() {
+        let empty = || root.read(&file).is_ok_and(|bytes| std::str::from_utf8(&bytes).is_ok_and(holds_nothing));
+        if before.is_none() && Self::there(root, &file) && Self::parse(root, &p.id).is_none() && !empty() {
             return Err(format!("{file} is there and cannot be read by this version."));
         }
         let text = present_codec::encode(p).map_err(|why| why.to_string())?;

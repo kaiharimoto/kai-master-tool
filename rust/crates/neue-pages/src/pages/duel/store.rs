@@ -1,9 +1,12 @@
 //! Where the duel page keeps what it keeps (`DuelStore.kt`, `FileDuelStore.kt`): files under `duel/` in the app's folder, each
 //! written whole beside itself and put in its place. A file that is there and cannot be read is left as it is and never
-//! written over, and that is said ([`Kept::Unread`]); Kotlin reads it as nothing, and its next save writes over it.
+//! written over, and that is said ([`Kept::Unread`]). The duel left in play alone is set aside whole ([`Store::read_or_aside`]), since
+//! no other would ever be kept while it lay there.
 
 use std::time::{Duration, UNIX_EPOCH};
 
+use neue_core::kotlin;
+use neue_core::sync::sha256;
 use neue_profile::DataRoot;
 
 /// The duel in play (`Duels.CURRENT`).
@@ -11,6 +14,14 @@ pub const CURRENT: &str = "current.json";
 
 /// The files' own folder.
 const FOLDER: &str = "duel";
+
+/// Where a file that does not read is moved to (`UnreadDocuments`).
+const ASIDE: &str = "backups/unread";
+
+/// `holdsNothing`: an empty file, or one of zero bytes, as a power cut leaves. It is as none.
+pub(crate) fn holds_nothing(text: &str) -> bool {
+    text.chars().all(|c| c == '\0' || kotlin::is_whitespace_char(c))
+}
 
 /// What a file held.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,10 +96,31 @@ impl Store {
             return Kept::None;
         }
         let read = root.read(&file).ok().and_then(|bytes| String::from_utf8(bytes).ok());
+        if read.as_deref().is_some_and(holds_nothing) {
+            return Kept::None;
+        }
         read.and_then(|text| parse(&text)).map_or(Kept::Unread, Kept::Read)
     }
 
-    /// `FileToChange.read(f, name, decode)`: what a file about to be written over holds; none where there is none. One that is
+    /// The same, and one that does not read is moved whole to [`ASIDE`] and then is none: whether it was. What cannot be read just now, or
+    /// cannot be kept there, is left as it is. Its name there ends as no document's of the library does, so sync goes on as it was.
+    pub fn read_or_aside<T>(&self, name: &str, parse: impl Fn(&str) -> Option<T>) -> (Kept<T>, bool) {
+        let held = self.read(name, &parse);
+        let Some(root) = self.root.as_ref().filter(|_| held.unread()) else { return (held, false) };
+        let file = self.path(name);
+        let Ok(bytes) = root.read(&file) else { return (held, false) };
+        // Another program may have had it a moment ago, and it reads now.
+        if let Some(read) = std::str::from_utf8(&bytes).ok().and_then(parse) {
+            return (Kept::Read(read), false);
+        }
+        let kept = format!("{ASIDE}/duel-{}.txt", &sha256::hex(&bytes)[..12]);
+        let whole = || root.read(&kept).is_ok_and(|there| there == bytes);
+        let moved = (whole() || (root.create_dir(ASIDE).and_then(|()| root.write(&kept, &bytes)).is_ok() && whole()))
+            && root.remove_file(&file).is_ok();
+        if moved { (Kept::None, true) } else { (held, false) }
+    }
+
+    /// `FileToChange.read(f, name, decode)`: what a file about to be written over holds; none where there is none, or an empty one. One that is
     /// there and does not read is never taken for that, and why is said in words. A file another program holds for a moment
     /// is asked for `tries` times, a little apart: once on the window's thread, which does not wait.
     pub fn to_change<T>(&self, name: &str, tries: u32, parse: impl Fn(&str) -> Option<T>) -> Result<Option<T>, String> {
@@ -99,6 +131,7 @@ impl Store {
                 return Ok(None);
             }
             match root.read(&file).ok().map(String::from_utf8) {
+                Some(Ok(text)) if holds_nothing(&text) => return Ok(None),
                 Some(Ok(text)) if let Some(held) = parse(&text) => return Ok(Some(held)),
                 Some(_) => {
                     return Err(format!(
