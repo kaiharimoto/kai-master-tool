@@ -36,10 +36,17 @@
 - **Passed after that**: `rust-work/r713` `b841abe6d`, read whole and its script run, the tree it leaves not built by me; `hunt/pages`
   `a79278098` (B364 to B367; its later `5eb1da4d4` not read); `rust-work/r710a-sync` `f369eedd5` (B900, B143, B145, B146, B551) in both
   apps, Kotlin's `:neue` half by reading only.
-- **Sent back**: the soak `27fefe8e2` (since mended and joined; the mends are not read by me), and `rust-work/r68a` `3d77434b9` (B400):
-  an entry one device deletes, or Sleep merges away, before it meets another of the same old id takes that other with it, and comes
-  back. Reviewer C reads B400 from there.
-- **Sync, still open and small**: two values of one setting, where a third device settled only the first, can settle as the first
+- **Sync's join passed whole**: `rust-work/r710a-sync` `9e48e2717`, both apps (B900, B902, B183, B834, B809, Shootout's hands, B400),
+  Kotlin's tests not run by me and B400's twins left to reviewer C. Beside it `f964476e2` of `release-prep/installs` (Kotlin: what came is
+  on the disk before it is agreed), by reading; its join over that hash is still to be read.
+- **Passed too**: `rust-work/r67b-apps` `f0ad6c670` and `0ed46d691` (B178, B194, B196, B197); of `hunt/ai` at `c6ac2d0bf` B467 to B469,
+  B471 to B474.
+- **Sent back**: the soak `27fefe8e2` (since mended and joined; the mends are not read by me); B470 on `hunt/ai` (words queued while Claude Code
+  is in the middle of a message are marked as taken when that message ends); B417 on `rust-work/r78a` (an item of the plan counts
+  for a part whose name begins its own, and a plan keeps 20 items where a profile may have 40 parts).
+- **B924**: r64b's `4ee1ab22d` and `2474af849` go in, without the clause that goes by the deck's name, and with the test's thread and load of
+  `76b2c1c25`.
+- **Sync, still open and small** (B901): two values of one setting, where a third device settled only the first, can settle as the first
   (34 of 2,000 plays made to be hard; the old engine lost a setting in 762). `GuideHistory.of` puts a version's own old base before a
   newer one it was joined with. A device not yet updated goes on losing what it lost before.
 - **On this branch, over `bb350779e`, for the lead to take**: `84c9983eb` (a closing window keeps what a phone out of sight keeps),
@@ -48,8 +55,7 @@
   a desk, a tablet and a phone either way up, and 74,000 more on Settings, Decks and the World alone and with Ai's panel open, no model
   behind it. Nothing broke, and nothing at rest was drawn otherwise when laid out again. The same on Duel and on
   the builder alone was cut off by its time and had found nothing. It looks for what breaks and not for what is unlike Kotlin.
-- **Next**: the join of `rust-work/r710a-sync` over the lead's batch: `SHOOTOUT` in its three places, and B183's and B809's halves of
-  `SyncEngine.kt`.
+- **Next**: rel-installs' join over `9e48e2717`, then B417 and B470 as their builders push them.
 - **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
 - **Two small mends of mine** are on the lead's base at `758caf0c2`: an em space after a name typed at the duel table, and where
   the crew's lane ends a stopped task. Random inputs 62250 to 62499 found both.
