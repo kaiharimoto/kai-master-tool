@@ -354,3 +354,9 @@ Every other stop of a sync (`SyncException`) was read: each looks at the files o
   and Rust's `written` keep what was saved meanwhile; a file from elsewhere that is newer stands.
 - **Read, not mended**: `present_edit`'s `add_module` and `refresh_module` ask the database between taking the open talk and putting it
   back (`AiPresent.edit`, Kotlin). What the person does to it in those milliseconds is lost. Undo has it.
+
+## The walk of 233f49192 (run 51803461639)
+
+- **Windows** failed in the walk's script: "left its tunnel running" named a number that an earlier tunnel had. The app's own last tunnel had another,
+  which it wrote down, and that one had ended. Windows gives a number out again soon, so a tunnel is now known by its program too
+  (`App.tunnel_lives`). That the number was another's is worked out from the log and `tunnel.txt`, not seen.
