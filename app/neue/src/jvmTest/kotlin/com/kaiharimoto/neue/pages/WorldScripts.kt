@@ -415,6 +415,8 @@ internal object WorldScripts {
     private fun script(n: Int): String {
         // The desk of the script before is written a moment after its last step.
         Thread.sleep(WorldDeskState.SAVE_AFTER_MS + 200)
+        // The World's Library shows whatever Ai has written, and every test of a run shares the one data folder.
+        File(Platform.dataDir, "ai").deleteRecursively()
         val folder = File(Platform.dataDir, "world").also { it.deleteRecursively() }
         kept.forEach { (path, text) -> File(folder, path).also { it.parentFile.mkdirs() }.writeText(text) }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
