@@ -203,11 +203,11 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
                         spent += event.usage
                         // A crew's root spends from the crew's budget (O.2), read before its next tool (inline, never launched).
                         crews.rootSpent(start.id, event.usage, connection)
-                        if (event.measured) session?.let { commit(it.copy(context = event.usage.window)) }
+                        // Counted as it is spent: a run stopped or failed used what it used (B460).
+                        session?.let { commit(it.copy(usage = it.usage + event.usage, context = if (event.measured) event.usage.window else it.context)) }
                     }
                     is AgentEvent.Done -> {
                         if (event.served.isNotBlank()) served = Triple(connection.id, connection.model, event.served)
-                        session?.let { commit(it.copy(usage = it.usage + event.usage)) }
                         cutShort = event.outOfSteps
                     }
                     is AgentEvent.Failed -> problem = (

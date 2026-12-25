@@ -812,6 +812,66 @@ fn a_recovered_keep_lands_only_under_the_claim_and_once() {
     assert!(held(&bed.room.desk.made).is_empty(), "no advisor was asked again");
 }
 
+/// B462: the app stopped between a Keep's intent and its save, and the next Keep was given the same id: what stands under it is
+/// that one's, so the first lands afresh, under an id of its own.
+#[test]
+fn a_keep_that_never_landed_is_not_taken_for_the_next_one_s() {
+    let bed = bed();
+    let c = bed.campaign("deck-same-id");
+    let first = adding(&c, &principle("principle-1"));
+    let applied = keep_apply::apply(&Playbook::new(&c.deck), &first, 5).expect("applied");
+    let other = Play { title: "Another's".into(), ..principle("principle-1") };
+    let others = keep_apply::apply(&Playbook::new(&c.deck), &Draft { id: "d2".into(), ..adding(&c, &other) }, 6);
+    let others = others.expect("applied");
+    // Only the second's save came.
+    write(bed.files(), &others.book);
+    bed.put(&Draft { decided: Some(entry(&c, 0, JournalOutcome::Kept)), ..first.clone() });
+    let intent = |n: i32, draft: &str, applied: &keep_apply::Applied| JournalEntry {
+        draft: draft.into(),
+        reasons: vec![KEEPING.into(), "Made-up words.".into()],
+        undo: applied.undo.clone(),
+        items: applied.items(),
+        ..entry(&c, n, JournalOutcome::Waiting)
+    };
+    bed.line(&intent(1, "d1", &applied));
+    bed.line(&intent(2, "d2", &others));
+    bed.line(&JournalEntry { outcome: JournalOutcome::Kept, ..intent(3, "d2", &others) });
+    assert!(bed.judge(&first).starts_with("Kept by the advisor: "));
+    let kept = read(bed.files(), &c.deck);
+    let titles: Vec<&str> = kept.entries.iter().map(|p| p.title.as_str()).collect();
+    assert_eq!(titles, ["Another's", "Hold the lantern"], "both are there");
+}
+
+/// The app ended between the journal's line and the draft's: settled by that line, and never kept a second time. The person's
+/// word on that same line is still to land.
+#[test]
+fn a_draft_the_journal_has_settled_is_not_judged_again() {
+    for (outcome, state) in
+        [(JournalOutcome::Kept, KEPT), (JournalOutcome::Refused, REFUSED), (JournalOutcome::Held, HELD)]
+    {
+        let bed = bed();
+        let c = bed.campaign("deck-settled");
+        let d = adding(&c, &principle("principle-1"));
+        let applied = keep_apply::apply(&Playbook::new(&c.deck), &d, 5).expect("applied");
+        write(bed.files(), &applied.book);
+        bed.put(&Draft { decided: Some(entry(&c, 0, JournalOutcome::Kept)), ..d.clone() });
+        bed.line(&JournalEntry { draft: "d1".into(), undo: applied.undo.clone(), ..entry(&c, 1, outcome) });
+        assert_eq!(bed.judge(&d), format!("Draft d1 is already {state}."));
+        assert_eq!(read(bed.files(), &c.deck).entries.len(), 1);
+        assert_eq!(bed.judge(&d), format!("Draft d1 is already {state}."), "and its draft says so now");
+    }
+    let bed = bed();
+    let c = bed.campaign("deck-theirs");
+    let d = adding(&c, &principle("principle-1"));
+    bed.line(&entry(&c, 1, JournalOutcome::Held));
+    bed.put(&Draft {
+        decided: Some(JournalEntry { reverses: Some(1), ..entry(&c, 0, JournalOutcome::Kept) }),
+        ..d.clone()
+    });
+    assert_eq!(bed.judge(&d), "Kept.");
+    assert_eq!(read(bed.files(), &c.deck).entries.len(), 1);
+}
+
 /// `thePersonWithdrawsTheirKeepOnlyBeforeItLands`.
 #[test]
 fn the_person_withdraws_their_keep_only_before_it_lands() {

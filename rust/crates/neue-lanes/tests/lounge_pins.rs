@@ -207,7 +207,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (lounge.room(room.id)?.match?.let(LoungeMatch::ready) == true) start(room.id)",
             "if (t.game.cursor <= t.game.floor) return",
             "runCatching { keep(\"Lounge · ${lounge.room(roomId)?.name ?: \"room\"} · $names\", t.game) }",
-            "val (room, seat) = lounge.seatOf(me) ?: run { s.send(LoungeWire.Table(Wire.Refused(0, \"Sit down to play\"))); return }",
+            "val (room, seat) = lounge.seatOf(me) ?: run { s.send(LoungeWire.Table(Wire.Refused(asked, \"Sit down to play\"))); return }",
             "is Wire.TakeBack -> if (w.ask) tables[room.id] = t.askTakeBack(seat) else {",
             "lounge.members.filter { it.room == room.id }.forEach { m -> sentTo[m.id]?.let { sentTo[m.id] = minOf(it, same) } }",
             "val kept = readDeck(me, id) ?: run { s.send(LoungeWire.Refused(\"That deck is gone\")); return }",
@@ -347,6 +347,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/lounge/LoungeTableNet.kt",
         &[
             "if (v != field && seat != null) send(LoungeWire.Table(Wire.SetWindows(v)))",
+            "DuelMirror.refusal(w.view)?.let { d.problem = it; return }",
             "remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines",
             "takeBackAsked = w.takeBackFrom?.takeIf { seat != null && it != seat }",
             "if (seat == null) { d.problem = \"You are watching: sit down to play\"; return false }",

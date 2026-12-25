@@ -447,6 +447,9 @@ impl Shell {
         } else if button == Button::Secondary {
             if let Some(name) = menu_at(app, drawn, at) {
                 outcome.with(self.menu_of(app, drawn, &name, at));
+            } else if press.text && !press.off {
+                let name = press.name.clone();
+                outcome.with(self.menu_of_field(app, drawn, &name, at));
             }
         } else if button == Button::Primary && press.name.starts_with(GRIP) {
             self.hands.grip = Some(press.name.clone());

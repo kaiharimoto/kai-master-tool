@@ -178,3 +178,10 @@ round ends with half a message to Ai and the app put away; the system ends it th
   dice to be thrown have a name. Nobody sees either.
 
 **Not run**: the day on an emulator, nor the workflow. The script read the last walk's own log lines right.
+
+**The walk on bb350779e** (51705716527). The tablet passed whole. The phone's three reds:
+
+- *The app's, twice.* A double-tap opened the card and added none: the taps came 92 ms apart, the frame between them took 440 ms, and
+  the loop looked at the clock before it heard the second. What was mended for f2d8caadc heard the fingers before the frame, not after
+  it. Nothing is drawn now between hearing them and the clock (`shell.rs`, held by `tests/wiring.rs`).
+- *The walk's.* On a square screen Android boxes an upright phone's app in, 527 pixels by 840, where the walk wanted 840 across.

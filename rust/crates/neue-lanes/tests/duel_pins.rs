@@ -14,6 +14,14 @@ use std::path::PathBuf;
 /// What was ported from it, a Kotlin file, and the lines of it the port depends on.
 const PINS: &[(&str, &str, &[&str])] = &[
     (
+        "neue_core::duel::net::asked (what is said of a move still on its way, and of one a dead line may have lost)",
+        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/net/Asked.kt",
+        &[
+            "const val ON_ITS_WAY = \"That is on its way: the table has not answered yet.\"",
+            "const val MAY_BE_LOST = \" Your last move may not have reached it.\"",
+        ],
+    ),
+    (
         "neue_core::duel::verbs and neue_pages::pages::duel::duels (a card whose face the person is not shown)",
         "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/DuelVerbs.kt",
         &["const val UNSEEN = \"You cannot see that card: point at it, or send it somewhere\""],
@@ -1526,7 +1534,9 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "private fun tokenPath(secret: Int) = \"net/seat-$secret.txt\"",
             "private var sentTo = 0",
-            "private var seq = 0",
+            "private val asked = Asked()",
+            "val intent = asked.intent(actions, forceNext) ?: run { d.problem = Asked.ON_ITS_WAY; return false }",
+            "DuelHost.late(g, 1, resolved, w.seen)?.let { l.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Refused(w.seq, it)); return }",
             "override val mySeat: Int get() = if (role == NetRole.GUEST) 1 else 0",
             "override fun dragActor(): Int? = if (role == NetRole.GUEST) mySeat else null",
             "netStatus = \"Opening the table…\"",
@@ -1553,7 +1563,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val g = d.game ?: return",
             "val (resolved, why) = DuelHost.resolve(g.state, 1, g.header.seed, w.actions)",
             "if (resolved == null) { l.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Refused(w.seq, why ?: \"No\")); return }",
-            "val r = DuelHost.act(g, 1, resolved, windows(), w.force, Duels.now(), by = d.provenance().copy(by = Provenance.GUEST))",
+            "val r = DuelHost.act(g, 1, DuelHost.settle(g.state, 1, resolved, d.catalog), windows(), w.force, Duels.now(), by = d.provenance().copy(by = Provenance.GUEST))",
             "if (!r.ok) { l.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Refused(w.seq, r.problem ?: \"No\")); return }",
             "is com.kaiharimoto.mastertool.core.duel.net.Wire.TakeBack -> if (w.ask) {",
             "if (hostAskedTakeBack) { hostAskedTakeBack = false; takeBack(0) }",
@@ -1561,14 +1571,15 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "com.kaiharimoto.mastertool.core.duel.net.Wire.Bye -> { says(\"${peer ?: \"The other player\"} left the table.\"); link?.close(); link = null }",
             "private fun windows(): Map<Int, String> = mapOf(0 to myWindows, 1 to guestWindows)",
             "val g = d.game ?: return false",
-            "l.send(DuelHost.update(g, 1, sentTo, g.header.seed, d.catalog, takeBackFrom, folds = d.folds(g)))",
+            "l.send(DuelHost.update(g, 1, sentTo, g.header.seed, d.catalog, takeBackFrom, folds = d.folds(g)).copy(heard = guestHeard))",
             "val table = PairCode.decode(code) ?: run { d.problem = \"That is not a table's code\"; return }",
             "netStatus = \"Joining…\"",
             "d.problem = \"Could not reach the table at ${table.host}. Both of you need to be on the same network.\"",
-            "says(\"The table closed. Join again with the same code to sit back down.\")",
+            "says(\"The table closed. Join again with the same code to sit back down.\" + if (asked.waiting) Asked.MAY_BE_LOST else \"\")",
             "if (token == null) token = runCatching { d.store.read(tokenPath(table.secret))?.trim() }.getOrNull()",
             "peer = w.hostName.ifBlank { \"Host\" }",
             "netStatus = \"Playing $peer over the network\"",
+            "DuelMirror.refusal(w.view)?.let { d.problem = it; return }",
             "remote = DuelMirror.game(w.view, DuelHeader(id = \"remote\"))",
             "val first = w.lines.firstOrNull()?.i ?: w.cursor",
             "remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines",

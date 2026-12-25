@@ -95,6 +95,7 @@ object WebToolScenes {
                 call("add_deck_to_web", "web_id" to "web-2", "text" to "3 Lantern Warden\nzzzz\n1 Star Pike"),
                 call("add_deck_to_web", "web_id" to "web-2", "text" to "#main\n900000003\n!side\n900000005", "name" to "By codes", "share" to 7, "share_source" to "a friend"),
                 call("add_deck_to_web", "web_id" to "web-2", "text" to "zzzz"),
+                call("add_deck_to_web", "web_id" to "web-2", "text" to "#main\n" + "1\n".repeat(1_001)),
                 call("set_web_entry", "web_id" to "web-9", "deck_id" to "deck-field"),
                 call("set_web_entry", "web_id" to "web-2", "deck_id" to "deck-field"),
                 call("set_web_entry", "web_id" to "web-1", "deck_id" to "deck-field", "share" to 31, "share_source" to "estimate"),

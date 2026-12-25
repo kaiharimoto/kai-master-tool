@@ -104,6 +104,8 @@ class CrewReviews(private val ai: AiState) {
     private val DESK = "@desk"
     /** The record's key for what this desk does not know of the conversation ([Unwatched] names): kept apart from any task's. */
     private val UNKNOWN = "@unknown"
+    /** The record's key for what every task of it is to be read as having read: its record did not read as it was deleted. */
+    private val ALL = "@all"
     /**
      * Conversations begun here in this run of the app, marked the moment they are made (the review of G2, C): before anything
      * can spawn, while the record's `@desk` is still being written off the frame thread.
@@ -114,6 +116,11 @@ class CrewReviews(private val ai: AiState) {
      * just then. Read with the record, and written as soon as it can be. Touched under [lock] alone.
      */
     private val unwritten = HashMap<String, Map<String, List<String>>>()
+    /**
+     * Conversations deleted here in this run of the app. Their records went with them, and an agent of theirs may be in the
+     * middle of a step: what each had read stays in [unwritten]. Touched under [lock] alone.
+     */
+    private val ended = HashSet<String>()
     private val taintSer = MapSerializer(String.serializer(), ListSerializer(String.serializer()))
 
     private fun taintPath(conversation: String) = "${CrewLog.FOLDER}/${AiMemory.safeId(conversation)}/outside.json"
@@ -135,7 +142,7 @@ class CrewReviews(private val ai: AiState) {
     fun outsideOf(conversation: String, task: String): List<String> {
         val (all, more) = known(conversation)
         val read = if (all == null) listOf(Taint.UNREADABLE) else all[task].orEmpty()
-        return more[task]?.let { Taint.add(read, it) } ?: read
+        return listOfNotNull(all?.get(ALL), more[ALL], more[task]).fold(read, Taint::add)
     }
 
     /**
@@ -223,6 +230,8 @@ class CrewReviews(private val ai: AiState) {
      */
     private fun put(conversation: String) {
         val more = unwritten[conversation] ?: return
+        // A deleted one's record is not begun again.
+        if (conversation in ended && !kept(conversation)) return
         val was = read(conversation) ?: return
         val all = more.entries.fold(was) { to, (key, sources) -> to + (key to Taint.add(to[key].orEmpty(), sources)) }
         if (all != was) ai.files.write(taintPath(conversation), taintJson.encodeToString(taintSer, all))
@@ -293,7 +302,44 @@ class CrewReviews(private val ai: AiState) {
     /** [conversation]'s record written, and read again when it is next asked for. */
     private fun put(conversation: String, all: List<CrewWrite>) {
         held.remove(AiMemory.safeId(conversation))
-        ai.files.write(CrewReview.path(conversation), CrewReview.write(all))
+        val text = CrewReview.write(all)
+        val mark = CrewReview.deleted(conversation)
+        // A deleted conversation's stays for as long as one write of it waits ([AiFiles.deleteSession]), and goes with the last.
+        if (!kept(conversation) && (conversation in ended || ai.files.file(mark).isFile)) {
+            val left = CrewReview.left(text)
+            if (left == null) {
+                ai.files.file(mark).parentFile.deleteRecursively()
+            } else {
+                ai.files.write(mark, "{}")
+                ai.files.write(CrewReview.path(conversation), left)
+            }
+        } else {
+            ai.files.write(CrewReview.path(conversation), text)
+        }
+        revision++
+    }
+
+    /** Whether [conversation] is there to be opened. One that was deleted is again, when it comes from another device or a backup. */
+    private fun kept(conversation: String): Boolean = ai.files.file("sessions/${AiMemory.safeId(conversation)}.json").isFile
+
+    /** Whether [conversation] is kept nowhere any more, by the person's Delete here or on another device. */
+    private fun deleted(conversation: String): Boolean = conversation !in here && ai.session?.id != conversation && !kept(conversation)
+
+    /** The deleted conversations of which a write still waits for the person, who finds them behind the panel's More. */
+    fun leftBehind(): List<String> = waitingWrites().filter { (of, all) -> !all.isNullOrEmpty() && deleted(of) }.keys.toList()
+
+    /**
+     * [conversation] deleted here, with its crew's files but for the writes that wait. What its tasks read from outside is
+     * remembered while the app runs: one still in the middle of a step writes as the reader it is.
+     */
+    fun delete(conversation: String) = synchronized(lock) {
+        val was = read(conversation) ?: mapOf(ALL to listOf(Taint.UNREADABLE))
+        val waiting = unwritten[conversation].orEmpty()
+        unwritten[conversation] = waiting.entries.fold(was) { to, (key, sources) -> to + (key to Taint.add(to[key].orEmpty(), sources)) }
+        ended += conversation
+        held.remove(AiMemory.safeId(conversation))
+        ai.files.deleteSession(conversation)
+        here -= conversation
         revision++
     }
 

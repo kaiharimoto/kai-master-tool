@@ -61,7 +61,7 @@ pub fn of(p: &Presentation, events: &[TakeEvent], duration_ms: i64) -> Vec<Chapt
     // One under ten seconds goes, and the one after takes its place; the first stays and swallows the one after it.
     let mut i = 0;
     while i + 1 < out.len() {
-        if out[i + 1].at_ms - out[i].at_ms < MIN_MS {
+        if out[i + 1].at_ms.wrapping_sub(out[i].at_ms) < MIN_MS {
             out.remove(if i == 0 { 1 } else { i });
             i = i.saturating_sub(1);
         } else if out[i + 1].title == out[i].title {

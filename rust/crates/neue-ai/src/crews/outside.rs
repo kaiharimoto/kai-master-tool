@@ -19,6 +19,8 @@ use crate::remote::{Files, kept};
 const DESK: &str = "@desk";
 /// The record's key for what this desk does not know of the conversation, kept apart from any task's.
 const UNKNOWN: &str = "@unknown";
+/// The record's key for what every task of it is to be read as having read: its record did not read as it was deleted.
+const ALL: &str = "@all";
 
 /// Told of every outside read as it is recorded: Heavy Swarm puts it on the unit's draft at once.
 pub type OnTaint = Box<dyn Fn(&str, &[String]) + Send + Sync>;
@@ -32,6 +34,9 @@ pub struct Outside {
     /// What is not in its conversation's record yet, as the record would have it: the disk refused it, or the record did not
     /// read just then. Read with the record, and written as soon as it can be.
     unwritten: Mutex<BTreeMap<String, Record>>,
+    /// Conversations deleted here in this run of the app. Their records went with them, and an agent of theirs may be in the
+    /// middle of a step: what each had read stays in `unwritten`.
+    ended: Mutex<BTreeSet<String>>,
     on_taint: Mutex<Option<OnTaint>>,
 }
 
@@ -65,6 +70,7 @@ impl Outside {
             turn: Mutex::default(),
             here: Mutex::default(),
             unwritten: Mutex::default(),
+            ended: Mutex::default(),
             on_taint: Mutex::default(),
         }
     }
@@ -106,18 +112,24 @@ impl Outside {
         record
     }
 
+    /// `all` with what `more` says of each beside it.
+    fn joined(all: Record, more: &Record) -> Record {
+        more.iter().fold(all, |all, (key, sources)| {
+            let now = taint::add(of(&all, key).map_or(&[], Vec::as_slice), sources);
+            Self::with(all, key, now)
+        })
+    }
+
     /// `outsideOf(conversation, task)`: what it read from outside so far. A record that cannot be read is tainted for all.
     #[must_use]
     pub fn of(&self, conversation: &str, task: &str) -> Vec<String> {
         let (all, more) = self.known(conversation);
-        let mut read = match all {
-            Some(all) => of(&all, task).cloned().unwrap_or_default(),
+        let read = match &all {
+            Some(all) => of(all, task).cloned().unwrap_or_default(),
             None => vec![taint::UNREADABLE.to_string()],
         };
-        if let Some(more) = of(&more, task) {
-            read = taint::add(&read, more);
-        }
-        read
+        let every = all.as_ref().and_then(|all| of(all, ALL));
+        every.into_iter().chain(of(&more, ALL)).chain(of(&more, task)).fold(read, |read, more| taint::add(&read, more))
     }
 
     /// `unknownOf(conversation)`: what this desk does not know of it: not begun here, or arrived from another device. For
@@ -148,6 +160,34 @@ impl Outside {
     /// `markHere(conversation)`: begun on this desk, said the moment it is made.
     pub fn mark_here(&self, conversation: &str) {
         held(&self.here).insert(conversation.to_string());
+    }
+
+    /// Whether it was begun in this run of the app, and is not deleted.
+    pub(super) fn is_here(&self, conversation: &str) -> bool {
+        held(&self.here).contains(conversation)
+    }
+
+    /// Whether it is there to be opened. One that was deleted is again, when it comes from another device or a backup.
+    pub(super) fn is_kept(&self, conversation: &str) -> bool {
+        self.files.size(&format!("sessions/{}.json", ai_memory::safe_id(conversation))).is_some()
+    }
+
+    /// Whether it was deleted in this run of the app, and has not come back.
+    pub(super) fn is_ended(&self, conversation: &str) -> bool {
+        held(&self.ended).contains(conversation) && !self.is_kept(conversation)
+    }
+
+    /// It is deleted, and its record is about to go: what its tasks read is remembered while the app runs, so that one still in
+    /// the middle of a step writes as the reader it is.
+    pub(super) fn ends(&self, conversation: &str) {
+        let _turn = held(&self.turn);
+        let was =
+            self.read(conversation).unwrap_or_else(|| vec![(ALL.to_string(), vec![taint::UNREADABLE.to_string()])]);
+        let mut unwritten = held(&self.unwritten);
+        let waiting = unwritten.remove(conversation).unwrap_or_default();
+        unwritten.insert(conversation.to_string(), Self::joined(was, &waiting));
+        held(&self.ended).insert(conversation.to_string());
+        held(&self.here).remove(conversation);
     }
 
     /// `begunHere(conversation)`: marked, and in its record, which every later run reads.
@@ -238,12 +278,12 @@ impl Outside {
     fn settle(&self, conversation: &str) -> Result<(), String> {
         let mut unwritten = held(&self.unwritten);
         let Some(more) = unwritten.get(conversation) else { return Ok(()) };
-        let Some(was) = self.read(conversation) else { return Ok(()) };
-        let mut all = was.clone();
-        for (key, sources) in more {
-            let now = taint::add(of(&all, key).map_or(&[], Vec::as_slice), sources);
-            all = Self::with(all, key, now);
+        // A deleted one's record is not begun again.
+        if self.is_ended(conversation) {
+            return Ok(());
         }
+        let Some(was) = self.read(conversation) else { return Ok(()) };
+        let all = Self::joined(was.clone(), more);
         if all != was {
             self.write(conversation, &all)?;
         }

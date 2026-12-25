@@ -1004,9 +1004,11 @@ class AiState(internal val h: NeueHolders) {
 
     fun delete(id: String) {
         saves.drop(id)
-        files.deleteSession(id)
+        crews.reviews.delete(id)
         // A save already on its way would bring the file back: the deletion goes in after it.
         if (saves.has(id)) saves.put(id, null)
+        // Nobody works on for a conversation that is gone, and nobody would see what it spends (B458).
+        if (crews.here) crews.stop(id)
         if (session?.id == id) session = null
         sessionsRevision++
     }
@@ -1093,7 +1095,7 @@ class AiState(internal val h: NeueHolders) {
      * Conversations saved one at a time, each one's newest last (1.0.92): saves launched side by side
      * could land out of order, an older turn written over a newer one. A null is a deletion, in turn.
      */
-    private val saves = LatestWrites<String, AiSession?>(scope, Dispatchers.IO) { id, s -> if (s == null) files.deleteSession(id) else files.saveSession(s) }
+    private val saves = LatestWrites<String, AiSession?>(scope, Dispatchers.IO) { id, s -> if (s == null) crews.reviews.delete(id) else files.saveSession(s) }
 
     /** Saves [s] behind whatever is being saved now. */
     internal fun save(s: AiSession) = saves.put(s.id, s)

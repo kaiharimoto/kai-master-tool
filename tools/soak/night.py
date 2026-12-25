@@ -47,7 +47,7 @@ RISE, IDLE = 30, 10
 # where that has come to more than USED_LEAST in all. The still last hour would flatten what only use lets go.
 USED, USED_LEAST = 12, 10
 # The most MB the crews' part may leave behind, from the last rest before it to the first after.
-CREWS = 60
+CREWS = 36
 # The fewest frames in the busiest minute of a round, and the most seconds the model may be left unasked, by the average, while a
 # crew is at work.
 DRAWN, ASKED = 100, 10
@@ -130,7 +130,12 @@ class Run:
         self.env = {**os.environ, "NEUE_RS_DATA_DIR": str(self.data)}
         self.answers, self.over = self.home / "answers", self.home / "over"
         self.model = subprocess.Popen([sys.executable, str(HERE / "model.py"), str(model), "0.15", str(self.answers), str(self.over)])
-        subprocess.run([night, str(SCENE), f"http://127.0.0.1:{model}/v1", str(door), token], env=self.env, check=True)
+        # What fills the folder writes only within the system's temporary one, which for it alone is the night's own.
+        within = {**self.env, **dict.fromkeys(("TEMP", "TMP", "TMPDIR"), str(self.home))}
+        filled = subprocess.run([night, str(SCENE), f"http://127.0.0.1:{model}/v1", str(door), token], env=within, check=False)
+        if filled.returncode:
+            self.model.terminate()
+            raise SystemExit("the data folder could not be filled")
         self.desk = Desk(door, token)
         self.app = subprocess.Popen([app], env=self.env, stdout=open(self.out / "stdout.txt", "wb"), stderr=subprocess.STDOUT)
         self.hands = system.hands()(self.app.pid)
@@ -222,11 +227,12 @@ class Run:
                 self.crew()
                 looked = self.now()
 
-    def faces(self, turn):
-        """Ai's panel open with Chessy in it one round, with Ai the next, and shut for the third."""
+    def faces(self, turn, work):
+        """Ai's panel open with Chessy in it one round, with Ai the next, and shut for the third. Shut while a crew is at `work`:
+        the panel has the keys, and an Escape there is a person's own Stop."""
         self.asks("desk_inbox")
         persona = "chessy" if turn % 3 == 0 else "ai"
-        self.asks("desk_set_prefs", patch={"ai": {"persona": persona, "panelOpen": turn % 3 != 2}})
+        self.asks("desk_set_prefs", patch={"ai": {"persona": persona, "panelOpen": turn % 3 != 2 and not work}})
 
     def crew(self):
         """The crew kept at work: another is begun where the last has ended, and refused where it has not."""
@@ -236,7 +242,7 @@ class Run:
                           brief="Look up the made-up cards, two at a time, and report.")
         if began:
             self.did["crews"].append({"at": self.now(), "said": began[:200]})
-            # The panel comes out with it and has the keys, and an Escape there is a person's own Stop.
+            # The panel comes out with it.
             self.asks("desk_set_prefs", patch={"ai": {"panelOpen": False}})
             self.say(f"crew {len(self.did['crews'])} at work")
 
@@ -262,7 +268,7 @@ class Run:
             if at_work and not work:
                 self.crew_ends()
             at_work = work
-            self.faces(turn)
+            self.faces(turn, work)
             if work:
                 self.crew()
             leaves = [page for page in range(len(PAGES)) if page != WORLD][turn % (len(PAGES) - 1)]
