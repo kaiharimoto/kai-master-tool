@@ -267,3 +267,13 @@ recording has no test of the note, and no real call has been tried: it is on R8'
 
 **Ai's answer through Home**, the setting off: a foreground service with a wake lock carries it, in Rust as in Kotlin, and both the walk and the day
 have an answer end out of sight. That was for seconds. Nothing has yet answered for five minutes there.
+
+**The grey page is found (B999)**, by walk 51793971679, where 20m met it on the phone and on the tablet. No layer lay over the app: Android's list has only
+the page's surface and the activity's own window over it, and `mInTouchMode=false`. Home, pressed as a key, takes Android out of touch mode; the view that had the
+keyboard is given the keys again as the app is made anew; and Android marks it with its default focus highlight, `#1F000000` at 0.6, which makes 236 of 255. A finger
+does not take it away, since the view keeps the keys. `setDefaultFocusHighlightEnabled(false)`. Not yet seen white on an emulator: 20m says so when it next runs.
+
+**Ten rounds of the day** (51793233106, at fa1befa09) ended early by two faults of the script's. Its finger on the lying phone began in the strip at the
+foot of the screen that is Android's own, which put the app away in the middle of a turn, and the phone stayed on its side with a keyboard over most of the page; it begins
+in the middle of a card now. And Chessy's takeover, which comes once after Ai's fifth answer, stood over what was to be pressed; it is skipped now. Saying "do not turn by
+yourself" just before the turn did help: the phone was laid down both times. `am kill` right after Home may find the app not yet out of sight, so it is asked three times.
