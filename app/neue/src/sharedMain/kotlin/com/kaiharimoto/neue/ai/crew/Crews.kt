@@ -269,8 +269,9 @@ class Crews(private val ai: AiState) {
         val goesOn = profileOf(conversation)?.resume == true
         val cutOff = ai.rootCutOff(conversation)
         work.launch {
-            // Before its agents go on, which may be done in a moment: the root is owed its own turn (B457).
-            if (goesOn && cutOff == true) engine.takenUp(cutOff = true)
+            // Before its agents go on, which may be done in a moment: the root is owed its own turn (B457). And where they wait for
+            // the person's Go on, too: their reports are its to join, whoever has them go on (B752).
+            if (cutOff == true) engine.takenUp(cutOff = true)
             val stopped = engine.snapshot().tasks.filter { it.state == TaskState.STOPPED && it.resumable }
             if (goesOn) stopped.forEach { resume(conversation, it.id) }
             // One that waits for the person's Go on is not over, though its root had answered.

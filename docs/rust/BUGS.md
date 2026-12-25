@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 45.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 46.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -44,7 +44,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B40** (Rust alone) On Windows, the wall that keeps the preview out of the real app's folder cannot see a second name for one file, or a mounted folder
 - **B176** A match between two devices stops after its first game
 - **B614** A question in the Shortcut window outlives the table it was asked on
-- **B752** A crew cut off as the app closed is taken up at the next launch, but when its agents end before the person opens its conversation, the run counts as over
 - **B1035** The app's own player (*Search*) never attacks a face-down monster, so one card Set in a Monster Zone holds it off for as long as its player likes
 
 *Small*
@@ -54,6 +53,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B950** Some fifty sentences send to places Settings does not have
 - **B477** What the person says in a scheduled run's conversation begins another one, which knows nothing of the report
 - **B1152** A call to a model that is cut off, by Stop, by the app closing or ending, or by an agent called off, is paid for as far as the provider got, and the app says nothing of…
+- **B475** A siding matchup whose name states a rate ("Moths, 62% of the room") can still prove it
 - **B57** The engine: an effect's "who chooses" is never read. A note about trigger order is written before the next trigger is judged. The Fusion search spends its budget after…
 - **B58** An attack whose target cannot be read is typed as a direct attack
 - **B62** The duel's own cues to Ai do not say who made them
@@ -74,6 +74,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B887** With a card's *Art* full screen and the pointer in a far corner, or the phone tipped all the way, a strip of the card's frame shows at that edge, about a fiftieth of the…
 
 **In the Kotlin app alone, or in its tests: 62.** They go when it does: B514, B352, B963, B964, B965, B967, B969, B1104, B1105, B1106, B204, B550, B558, B574, B26, B27, B28, B610, B814, B794, B1127, B86, B56, B77, B80, B98, B101, B155, B991, B188, B191, B192, B605, B615, B642, B650, B652, B653, B662, B675, B676, B677, B690, B691, B692, B694, B716, B874, B755, B940, B1055, B861, B862, B882, B1103, B63, B64, B65, B66, B67, B90, B619.
+**In the Kotlin app alone, or in its tests: 64.** They go when it does: B514, B352, B963, B964, B965, B967, B204, B550, B558, B574, B26, B27, B28, B154, B610, B814, B790, B794, B153, B732, B730, B86, B56, B77, B79, B80, B98, B101, B155, B991, B188, B191, B192, B605, B615, B642, B650, B652, B653, B662, B674, B675, B676, B677, B690, B691, B692, B693, B694, B716, B874, B755, B940, B861, B862, B882, B1103, B63, B64, B65, B66, B67, B90, B619.
 
 ## Serious
 
@@ -493,7 +494,7 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 | B736 | Ai turned off while it was listening went on listening, and talk mode went on. The microphone stayed open until the words were done. | `neue/ai/AiConnections.kt`, `AiVoice.kt` | Mended in 1.3.5 and 1.5.11: turning Ai off shuts its microphone, lets go of what was heard, and says nothing more aloud |
 | B737 | When the file of messages between Ai and Claude at your desk was there but could not be read, it was taken as empty. A message of Ai's could be lost, and what waits until Claude has read it no longer waited. | `operator/OperatorInbox.kt`; `neue/operator/OperatorCenter.kt` | Mended in 1.3.5: it is read again until it reads, nothing is written over it, and what acts waits meanwhile |
 | B751 | Schedules stop running. The first answer of a plan's command-line app (Claude Code, Codex) after a launch deleted the whole of `ai/run/`, where the app also keeps which desk this is, the person's yes to each schedule, the minutes they last chose and the routes they have seen. From then on no schedule was confirmed, and after the next launch none was this desk's. Found as whole crews were played by both languages. | `neue/ai/PrivateFolders.kt` (`CliRun.prepare`); Rust `neue-ai/src/private_folders.rs`, at every launch | Mended in both, with tests: only what the command-line apps left there is deleted. Kotlin's is to ship in its next release. A schedule already lost has to be made again |
-| B752 | A crew cut off as the app closed is taken up at the next launch, but when its agents end before the person opens its conversation, the run counts as over. Its root is never asked to join their reports, which stay in the crew's log. | `ai/crew/CrewEngine.kt`, `neue/ai/crew/Crews.kt` (`restore`); Rust `neue-ai/src/crews/asked.rs` (`restore`) | Open in both. Decided by the lead: mended after the switch, in Rust alone, by joining them when the root's conversation is next opened. `fixtures/crews/` holds it as it is today |
+| B752 | A crew cut off as the app closed is taken up at the next launch, but when its agents end before the person opens its conversation, the run counts as over. Its root is never asked to join their reports, which stay in the crew's log. | `ai/crew/CrewEngine.kt`, `neue/ai/crew/Crews.kt` (`restore`); Rust `neue-ai/src/crews/asked.rs` (`restore`) | Mended in both. Where the swarm goes on by itself, B457 did it (Kotlin 1.3.6): the recorded scene of `fixtures/crews/` has its root asked again once its conversation is opened. Where its agents wait for the person's Go on, a root cut off is owed its turn too, for the release after 25 December's (`aRootCutOffIsOwedItsTurnWhereThePersonGoesOn`) |
 | B811 | In the Rust app a Heavy Swarm unit that named no deck was taken to mean the one open in the builder, so with another deck open, or none, its writes were refused as outside its study, and what it read was the other deck. | Rust: `neue-pages/src/tools/policy.rs` | Mended in Rust: a unit's own deck is put in wherever a tool takes one. Mended in Kotlin too, with a test that fails without it |
 | B812 | While a Heavy Swarm campaign ran, Claude at your desk could start no crew: one of the campaign's units is nearly always at work, and a new crew waited for every crew to end. | `neue/operator/OperatorOperate.kt` (`desk_crew`, start); Rust: `neue-operator/src/operate/crew.rs` | Mended in Rust: a unit is in no view, so a new conversation cannot stop it, and it is not waited for. *desk_ai_say* in a new conversation refused the same. Both mended in both apps |
 | B754 | Starting a lesson (Fine Tuning in any way, Learn About You, Shootout's interview) while a swarm the person started was at work stopped the swarm: its agents were cancelled, and its log said that the person had stopped it. A new chat leaves it working. Found as whole crews were played by both languages. | `neue/ai/AiTuning.kt` (`startTuning`, `startProfile`), `neue/ai/AiShootout.kt` (`startRubricInterview`) | Mended in Kotlin: only the root's own answer ends. Never in Rust |
