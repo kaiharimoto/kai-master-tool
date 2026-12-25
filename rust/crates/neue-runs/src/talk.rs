@@ -374,6 +374,11 @@ impl Run for Desktop {
         self.talker.talks().stored(id)
     }
 
+    fn keeps(&self, session: &AiSession) -> bool {
+        self.talker.talks().save(session);
+        true
+    }
+
     fn own_loop(&self, connection: &AiConnection) -> bool {
         runs_as_cli(connection)
     }

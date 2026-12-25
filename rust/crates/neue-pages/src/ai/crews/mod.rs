@@ -73,6 +73,9 @@ pub struct Routed {
 /// Whoever runs the crews. What is said "at once" is answered from memory, on the window's thread; the rest reads or writes
 /// files, or waits, and is asked from a thread of its own.
 pub trait Engine: Send + Sync {
+    /// At once: Ai is on, at launch or from now: what the app closed under is taken up again, and the schedules' clock begins,
+    /// with the campaigns that ran where `heavy`, Heavy Swarm's switch, is on. Or it was turned off, and Heavy Swarm ends.
+    fn with_ai(&self, on: bool, heavy: bool);
     /// At once: `shown[conversation]`: its crew, as the panel shows it.
     fn shown(&self, conversation: &str) -> Option<CrewSnapshot>;
     /// At once: `budgeted(conversation)?.shownUsed()`: how much of its budget is used; none where that cannot be measured.
@@ -316,6 +319,8 @@ pub struct Crews {
     pub(super) tray: Vec<Row>,
     /// The conversation that was in the panel when it was last looked at.
     was: Option<String>,
+    /// Whether Ai was on when it was last looked at, once what runs goes on and off with it ([`goes_with_ai`]).
+    with_ai: Option<bool>,
     pub(super) read: Read,
     reading: Option<(String, u64, Work<Read>)>,
     /// What the person pressed and is being done, by its lane, and what waits its turn there.
@@ -344,6 +349,7 @@ impl Held for Crews {
             used: None,
             tray: Vec::new(),
             was: None,
+            with_ai: None,
             read: Read::default(),
             reading: None,
             doing: Vec::new(),
@@ -389,6 +395,12 @@ fn s(n: usize) -> &'static str {
 /// this moves on.
 pub(crate) fn told(app: &App) -> u64 {
     app.held::<Crews>().map_or(0, |crews| crews.told)
+}
+
+/// From here on the crews, the schedules and Heavy Swarm go on whenever Ai is on, at launch or turned on later, and Heavy Swarm
+/// ends with it (`NeueEffects`).
+pub fn goes_with_ai(app: &mut App) {
+    app.with(|crews: &mut Crews, _| crews.with_ai = Some(false));
 }
 
 /// Whether crews run here (`crews.here`).

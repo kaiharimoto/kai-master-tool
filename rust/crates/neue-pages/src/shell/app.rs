@@ -35,7 +35,7 @@ use crate::lists::{self, Lists};
 use crate::menus::Ask;
 use crate::phone_preview::Viewport;
 use crate::zen::Zen;
-use crate::{effects, field, imports, offline, own_art, present, remote, rules, shootout, shot};
+use crate::{cuts, effects, field, imports, offline, own_art, present, remote, rules, shootout, shot};
 
 /// Something pages share that the window knows nothing of (`NeueHolders`' `by lazy`): the webs, an event, a duel. It is made
 /// the first time a page asks for it, and lives as long as the app.
@@ -514,6 +514,7 @@ impl App {
             return false;
         }
         self.builder.still = self.look().0 == Look::Material && !self.settings.material_motion;
+        cuts::follow(self);
         let ruled = rules::follow(self);
         let read = field::follow(self);
         let judged = shootout::follow(self);

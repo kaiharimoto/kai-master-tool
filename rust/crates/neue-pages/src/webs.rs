@@ -316,6 +316,13 @@ impl Webs {
         let stored = self.deck(deck).ok_or("the deck is gone")?.clone();
         let document = YdkDocument { deck: stored.entry.deck, extended: stored.extended, ..YdkDocument::default() };
         let id = self.add(app, web, &stored.entry.name, &document)?;
+        // Ai's notes on it follow: in a web they are read from the web's own (`onJoined`).
+        if app.settings().ai.enabled
+            && let Some(of) = self.library.webs.iter().find(|w| w.id == web)
+            && let Err(why) = crate::tools::fold_into_web(app, deck, &stored.entry.name, of)
+        {
+            app.note(why);
+        }
         library::carry(app, deck, &id);
         Ok(id)
     }

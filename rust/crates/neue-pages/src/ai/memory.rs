@@ -7,6 +7,7 @@
 mod brain;
 mod read;
 mod sleep;
+mod supported;
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -593,6 +594,10 @@ impl Dialog for Memory {
             if let Some(id) = hands::reads(app, name) {
                 app.desk.viewing = Some(id);
             }
+            return After::Stays;
+        }
+        if let Some((id, brain)) = name.strip_prefix(supported::ADD).zip(self.brain.as_mut()) {
+            brain.adds(app, id);
             return After::Stays;
         }
         if name.starts_with(sleep::OWN) {

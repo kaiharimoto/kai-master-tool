@@ -878,9 +878,7 @@ fn hosted(
             let center = operator.center();
             runs.tells_by(move |kind, words, about| center.tell(kind, words, about));
         }
-        if host.app.settings().ai.enabled {
-            runs.launch(host.app.settings().ai.heavy_swarm);
-        }
+        neue_pages::ai::crews::goes_with_ai(&mut host.app);
     }
     let guard = own.then(crashes::guard).flatten();
     if let Some(folder) = host.app.folder.clone().filter(|_| guard.is_some()) {

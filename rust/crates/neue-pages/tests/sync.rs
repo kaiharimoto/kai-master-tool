@@ -1450,6 +1450,18 @@ fn by_itself_turned_off_it_goes_only_when_asked() {
     sync::sync_now(phone.app());
     phone.rest();
     assert_eq!(phone.names(), ["Lantern Parade"]);
+    // Turned on again it goes at once, as it does as the app opens (B360).
+    desk.window.keep("d2", "Lantern Choir", &[0], None);
+    later(10_000);
+    sync::follow(desk.app());
+    assert!(!sync::running(desk.app()));
+    desk.app().update_settings(|settings| settings.sync.auto = true);
+    sync::follow(desk.app());
+    assert!(sync::running(desk.app()), "at once");
+    desk.rest();
+    sync::sync_now(phone.app());
+    phone.rest();
+    assert_eq!(phone.names().len(), 2);
     sync::turn_off(desk.app());
     assert_eq!((desk.status(), sync::wait(desk.app())), ("Off.".into(), None));
 }

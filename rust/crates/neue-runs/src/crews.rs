@@ -432,6 +432,14 @@ pub fn away(name: &str, does: impl FnOnce() + Send + 'static) {
 }
 
 impl page::Engine for Runs {
+    fn with_ai(&self, on: bool, heavy: bool) {
+        if on {
+            return self.launch(heavy);
+        }
+        let standing = self.standing.clone();
+        away("ai-swarm-off", move || Campaigns::switched(&*standing, false));
+    }
+
     fn shown(&self, conversation: &str) -> Option<CrewSnapshot> {
         self.crews.shown(conversation)
     }
