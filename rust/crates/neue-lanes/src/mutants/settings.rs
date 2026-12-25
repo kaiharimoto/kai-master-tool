@@ -103,6 +103,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "offline-words",
         file: OFFLINE,
+        from: "    } else if !on {\n",
+        to: "    } else if !on && enabled {\n",
+        what: "a download turned off said to be paused",
+    },
+    Mutant {
+        lane: "offline-words",
+        file: OFFLINE,
         from: "i32::try_from(whole).unwrap_or(99).min(99)",
         to: "i32::try_from(whole + 1).unwrap_or(99).min(99)",
         what: "a percent rounded up",
