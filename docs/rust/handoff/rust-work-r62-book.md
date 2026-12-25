@@ -237,6 +237,7 @@ misplay finder and its lessons, a duel on two devices, and the app's own search 
 - **Lost by the engine of `f369eedd5`, in both apps.** A device put back by *Before this Neue*, where one more thing is written in a list before
   its first sync, takes its own newer list in the store for where it stood (`GuideHistory.resume`). What the put-back file lacks then goes out as
   taken out: games, Ai's memory, chapters of a guide. Seeds 950, 951 and 960 of the pair undo, each 1 wrong; with that step off, each 0.
+  `a972fd842` (the joined work) still does it: 7 of 10 seeds of undo (912, 950, 951, 960, 985, 990, 991; not 980 to 982). The other four pairs: 100 meetings each, 0 wrong.
 - `tools/rewrite/fortnight.py` now writes in every list between the way back and the first sync, so every seed of undo asks for it.
 
 # rust-work/r62-book: the open rows of BUGS.md against the code (begun, for the lead's next base)
