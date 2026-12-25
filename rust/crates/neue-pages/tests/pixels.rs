@@ -240,8 +240,11 @@ fn every_page_element_and_outline_is_within_the_bound() {
         }
         failed.extend(out.into_iter().map(|o| format!("{}: {o}", shot.name())));
         let reads = common::ours(&common::laid_out_in(shot.look(), &app));
-        let differs = failed.len() > before || reworded(&common::reference(shot.name()), &reads);
         let stem = common::folder().join("shots").join(shot.name());
+        if common::answers::own(&stem) {
+            failed.extend(common::answers::redrawn_whole(&studio, &ours).map(|why| format!("{}: {why}", shot.name())));
+        }
+        let differs = failed.len() > before || reworded(&common::reference(shot.name()), &reads);
         if common::answers::picture(&stem, differs, || ours, &reads) {
             failed.truncate(before);
         }
@@ -452,8 +455,11 @@ fn every_gesture_script_ends_within_the_bound() {
         }
         failed.extend(out.into_iter().map(|o| format!("{}: {o}", script.name)));
         let reads = common::ours(&driver.laid_out());
-        let differs = failed.len() > before || reworded(&common::gesture_reference(&script.name), &reads);
         let stem = common::folder().join("gestures").join(&script.name);
+        if common::answers::own(&stem) {
+            failed.extend(common::answers::redrawn_whole(&studio, &ours).map(|why| format!("{}: {why}", script.name)));
+        }
+        let differs = failed.len() > before || reworded(&common::gesture_reference(&script.name), &reads);
         if common::answers::picture(&stem, differs, || ours, &reads) {
             failed.truncate(before);
         }

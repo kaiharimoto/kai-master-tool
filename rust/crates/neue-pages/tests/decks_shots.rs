@@ -52,9 +52,17 @@ fn every_picture_of_the_deck_is_as_the_studio_draws_it() {
         }
         for (((shape, png), theirs), name) in shot.pictures().into_iter().zip(theirs).zip(files(shot)) {
             let ours = Picture::decode(&png).expect("a picture");
+            let stem = folder_of(&shot.page).join(&name);
+            // One of our own is held to what it was, and Kotlin's to its bound.
+            let past = |theirs: &Picture| {
+                if answers::own(&stem) {
+                    return answers::redrawn(theirs, &ours, under(&ours), &[]);
+                }
+                compare::past(theirs, &ours, under(&ours), true)
+            };
             let differs = theirs.as_ref().is_none_or(|theirs| {
                 let sized = (ours.width(), ours.height()) == (theirs.width(), theirs.height());
-                !sized || compare::past(theirs, &ours, under(&ours), true).is_some()
+                !sized || past(theirs).is_some()
             });
             if answers::alone(&folder_of(&shot.page).join(format!("{name}.png")), differs, &ours) {
                 continue;
@@ -65,8 +73,7 @@ fn every_picture_of_the_deck_is_as_the_studio_draws_it() {
                 wrong.push(format!("{} {shape}: {size:?} for the studio's {their_size:?}", shot.name));
                 continue;
             }
-            let area = under(&ours);
-            wrong.extend(compare::past(&theirs, &ours, area, true).map(|why| format!("{} {shape}: {why}", shot.name)));
+            wrong.extend(past(&theirs).map(|why| format!("{} {shape}: {why}", shot.name)));
         }
     }
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));

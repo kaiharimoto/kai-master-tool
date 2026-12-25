@@ -53,6 +53,9 @@ fn every_zen_is_as_the_studio_draws_it() {
             compare::past(&theirs, &drawn, [0, 0, size.0, size.1], true).map(|why| format!("{}: {why}", shot.name)),
         );
         wrong.extend(misread(&shot, &scene.framed));
+        if answers::own(&stem) {
+            wrong.extend(answers::redrawn_whole(&theirs, &drawn).map(|why| format!("{}: {why}", shot.name)));
+        }
         if answers::picture(&stem, wrong.len() > before, || drawn, &ours(&scene.framed.lay_out())) {
             wrong.truncate(before);
         }

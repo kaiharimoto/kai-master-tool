@@ -137,10 +137,15 @@ fn every_pixel_is_the_studios_within_a_rounding() {
                 let near = page::compare(&theirs, &ours).expect("compared");
                 assert!(near.ink > 1_000, "{form}/{name} shows something");
                 let (most, reads) = (near.max, common::ours(placed));
-                let differs = most > MOST || theirs_of(form, name) != reads.iter().cloned().collect();
-                if common::answers::picture(&folder().join(form).join(name), differs, || ours, &reads) {
+                let stem = folder().join(form).join(name);
+                let again =
+                    common::answers::own(&stem).then(|| common::answers::redrawn_whole(&theirs, &ours)).flatten();
+                let differs =
+                    most > MOST || again.is_some() || theirs_of(form, name) != reads.iter().cloned().collect();
+                if common::answers::picture(&stem, differs, || ours, &reads) {
                     return;
                 }
+                report.extend(again.map(|why| format!("{form}/{name}: {why}")));
                 if most > MOST {
                     report.push(format!("{form}/{name}: {most} levels"));
                 }

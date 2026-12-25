@@ -94,6 +94,10 @@ fn the_frame_is_drawn_as_the_studio_draws_it() {
                 wrong.push(format!("{}: {area:?}: {raster:?}", shot.name));
             }
         }
+        if answers::own(&stem) {
+            let past = answers::redrawn_whole(&shot.studio(), &framed.drawn());
+            wrong.extend(past.map(|why| format!("{}: {why}", shot.name)));
+        }
         let differs = wrong.len() > before || !misplaced(shot, &framed).is_empty();
         if answers::picture(&stem, differs, || framed.drawn(), &common::ours(&framed.lay_out())) {
             wrong.truncate(before);

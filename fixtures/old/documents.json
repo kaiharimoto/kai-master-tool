@@ -200,7 +200,7 @@
 {"test":"settingsFromBeforeTheLogoReadAsAisAndAnUnknownLogoIsKept","reads":"NeuePreferences","text":"{\"ai\":{\"enabled\":false},\"logo\":\"ai\"}"},
 {"test":"settingsFromBeforeTheLogoReadAsAisAndAnUnknownLogoIsKept","reads":"NeuePreferences","text":"{\"logo\":\"sparkle\",\"ai\":{\"enabled\":true}}"},
 {"test":"settingsFromBeforeTheOperatorReadItAsOff","reads":"NeuePreferences","text":"{\"theme\":\"INK\",\"lounge\":{\"port\":47380}}"},
-{"test":"settingsFromBeforeTheOperatorReadItAsOff","reads":"NeuePreferences","text":"{\"operator\":{\"on\":true,\"door\":true,\"onlyClaude\":false,\"port\":48000,\"hostname\":\"desk.labrynth.info\"}}"},
+{"test":"settingsFromBeforeTheOperatorReadItAsOff","reads":"NeuePreferences","text":"{\"operator\":{\"on\":true,\"door\":true,\"onlyClaude\":false,\"port\":48000,\"hostname\":\"desk.example.org\"}}"},
 {"test":"settingsFromBeforeTheRendererChoiceDrawAsTheyDid","reads":"NeuePreferences","text":"{\"theme\":\"INK\",\"operator\":{\"on\":true}}"},
 {"test":"settingsFromBeforeTheRendererChoiceDrawAsTheyDid","reads":"NeuePreferences","text":"{\"renderer\":\"opengl\"}"},
 {"test":"settingsFromTheFirstDesktopBuildsStillRead","reads":"NeuePreferences","text":"{\"theme\":\"INK\",\"scale\":1.25,\"poolVisible\":false,\"lensKeys\":true,\"autoSaveOn\":false}"},

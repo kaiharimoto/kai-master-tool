@@ -169,7 +169,10 @@ Brief: `docs/harness/briefs/r78c.md`, on the same branch after R7.8b.
   `--words` keeps the text behind their sums beside the build (`words.rs`), so that a change is told in words; `NEUE_ANSWERS_WRITE=1` with the
   test that holds them for `fixtures/tools` and the pages' pictures (`neue-pages/tests/common/answers.rs`). Each refuses while what writes it
   in Kotlin is in the tree; `NEUE_ANSWERS_INTO=<folder>` tries the last two all the same.
-- **A picture the Rust app wrote says so in its first line**, and is compared whole, with none of the allowances Kotlin's have.
+- **A picture the Rust app wrote says so in its first line** (one no words are kept of has a `.written` file beside it), and is held to what it
+  was within 4 levels a point, with nothing set aside but a time or a made id that has changed. All 929 were drawn twice alike, and a mark
+  of 40 pixels put in each of them was noticed.
+- **`NEUE_ANSWERS_INTO` is refused inside the repository**, by whatever way it is named.
 - **`fixtures/old/documents.json`**: `OldDataTest`'s documents, heard as its tests run (`OldDataFixtureTest`), read by `neue-store --test old_shapes`.
   A document in the Kotlin test goes through `stored("<what reads it>", …)`. Its real cards' names were made up on the way.
 - **`tools/rewrite/after-the-switch.sh`** takes the Kotlin app out, once, and commits nothing. It stops where the tree is not as it was
