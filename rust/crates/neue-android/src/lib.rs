@@ -10,6 +10,7 @@
 //! - [`text`]: an input method's spans, counted in UTF-16, found in the search's text.
 //! - [`lean`]: a phone's sensors made into how a card shown alone leans (R5.3).
 //! - [`limits`]: how large a file may be that is handed to the app.
+//! - [`named`]: what stands on the page by the names a walk calls it.
 //! - [`voice`]: what the phone's recogniser and voice are asked, and what they tell (R7.12).
 //! - [`spoken`]: what stands on Present's page called by its words, for the walk.
 //! - [`takes`]: the phone's camera, microphone and encoder, which a take is made with (R7.7d).
@@ -35,6 +36,7 @@ pub mod buttons;
 pub mod keys;
 pub mod lean;
 pub mod limits;
+pub mod named;
 pub mod panics;
 pub mod remote;
 pub mod short;
