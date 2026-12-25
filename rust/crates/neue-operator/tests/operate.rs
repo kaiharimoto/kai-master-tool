@@ -1270,14 +1270,6 @@ fn a_crew_is_begun_as_the_dialog_reads_it_and_never_over_another() {
     let why = h.no(names::CREW, r#"{"op":"start","brief":"Look"}"#);
     assert!(why.starts_with("Not started: a crew is working (c7)"), "{why}");
     assert_eq!(h.crew.told(), Vec::<String>::new());
-    // Nor does a word to Ai in a new conversation wait for a campaign.
-    let new = r#"{"words":"What is the deck?","new":true}"#;
-    let why = h.no(names::AI_SAY, new);
-    assert!(why.starts_with("Not said: a crew is working (c7)"), "{why}");
-    *h.crew.at_work.lock().expect("held") = vec!["swarm-c1-u1-1".to_string()];
-    let said = h.op(names::AI_SAY, new);
-    assert!(!said.as_ref().is_err_and(|why| why.contains("a crew is working")), "{said:?}");
-    h.crew.told();
     // What is open is not read again, and what is not is.
     assert_eq!(h.ok(names::CREW, r#"{"op":"open","conversation":"open"}"#), "Crew open is already open in the app.");
     assert!(h.ok(names::CREW, r#"{"op":"open","conversation":"c8"}"#).starts_with("Crew c8 taken up again: "));
@@ -1296,6 +1288,20 @@ fn a_crew_is_begun_as_the_dialog_reads_it_and_never_over_another() {
         assert!(h.no(names::CREW, input).contains("Codex"), "{input}");
     }
     assert_eq!(h.crew.told(), Vec::<String>::new());
+}
+
+/// A word to Ai in a new conversation waits for a crew the conversation would stop, and not for a campaign.
+#[test]
+fn a_word_in_a_new_conversation_does_not_wait_for_a_campaign() {
+    let mut h = Seat::new();
+    h.ai(&["anthropic"]);
+    *h.crew.at_work.lock().expect("held") = vec!["swarm-c1-u1-1".to_string(), "c7".to_string()];
+    let new = r#"{"words":"What is the deck?","new":true}"#;
+    let why = h.no(names::AI_SAY, new);
+    assert!(why.starts_with("Not said: a crew is working (c7)"), "{why}");
+    *h.crew.at_work.lock().expect("held") = vec!["swarm-c1-u1-1".to_string()];
+    let said = h.op(names::AI_SAY, new);
+    assert!(!said.as_ref().is_err_and(|why| why.contains("a crew is working")), "{said:?}");
 }
 
 #[test]

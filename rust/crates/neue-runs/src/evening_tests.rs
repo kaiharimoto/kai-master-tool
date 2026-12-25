@@ -58,6 +58,9 @@ struct Models {
     asked: Arc<Mutex<Vec<String>>>,
     /// Tokens in and out of the answers that were given whole.
     gave: Arc<AtomicI64>,
+    /// How many of the next requests are answered as a provider in trouble does, and where its troubles have got to.
+    trouble: Arc<AtomicI64>,
+    seed: Arc<AtomicI64>,
 }
 
 fn words(text: &str) -> Vec<Value> {
@@ -73,7 +76,14 @@ impl Models {
     fn serve(mind: Mind) -> Self {
         let door = TcpListener::bind("127.0.0.1:0").expect("a port");
         let at = format!("http://{}/v1", door.local_addr().expect("its address"));
-        let models = Self { at, wrong: Arc::default(), asked: Arc::default(), gave: Arc::default() };
+        let models = Self {
+            at,
+            wrong: Arc::default(),
+            asked: Arc::default(),
+            gave: Arc::default(),
+            trouble: Arc::default(),
+            seed: Arc::default(),
+        };
         let own = models.clone();
         spawned(move || {
             for who in door.incoming().flatten() {
@@ -126,6 +136,10 @@ impl Models {
         let says = mind(&body, tools);
         let id = body.len();
         let stream = if anthropic { anthropic_stream(&says, id) } else { openai_stream(&says, id) };
+        if self.trouble.fetch_sub(1, Ordering::SeqCst) > 0 {
+            let _ = who.write_all(&in_trouble(self.seed.fetch_add(1, Ordering::SeqCst), anthropic, &stream));
+            return;
+        }
         let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
         // Counted before it is sent: an answer is the app's once it arrives.
         let count = i64::try_from(id / 4 + 5).expect("few");
@@ -143,6 +157,30 @@ impl Models {
 
 fn spawned(does: impl FnOnce() + Send + 'static) -> thread::JoinHandle<()> {
     thread::Builder::new().name("a test's".into()).spawn(does).expect("a thread")
+}
+
+/// The `n`th answer of a provider in trouble: too many requests, overloaded, broken, a stream cut in its middle or before its
+/// first word, or one line closed with nothing said. `stream` is what it would have said.
+fn in_trouble(n: i64, anthropic: bool, stream: &str) -> Vec<u8> {
+    let fails = |status: &str, kind: &str, more: &str| {
+        let said =
+            json!({ "type": "error", "error": { "type": kind, "message": format!("made-up {kind}") } }).to_string();
+        format!(
+            "HTTP/1.1 {status}\r\nContent-Type: application/json\r\n{more}Content-Length: {}\r\nConnection: close\r\n\r\n{said}",
+            said.len()
+        )
+    };
+    let head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n";
+    let said = match n % 7 {
+        0 => fails("429 Too Many Requests", "rate_limit_error", "Retry-After: 0\r\n"),
+        1 => format!("{head}{}", &stream[..stream.len() / 2]),
+        2 => fails(if anthropic { "529 Overloaded" } else { "503 Service Unavailable" }, "overloaded_error", ""),
+        3 => head.to_string(),
+        4 => fails("500 Internal Server Error", "api_error", ""),
+        5 => String::new(),
+        _ => format!("{head}{}", &stream[..stream.len() - stream.len() / 5]),
+    };
+    said.into_bytes()
 }
 
 fn openai_stream(says: &[Value], id: usize) -> String {
@@ -332,6 +370,15 @@ impl App {
             self.runs.crews().all_shown().into_iter().map(|(id, c)| (id, c.over, c.limit, c.tasks)).collect();
         eprintln!("crews: {crews:#?}");
         let (wrong, turns) = self.ai(|ai| (ai.wrong().map(String::from), ai.session().map(|s| s.turns.clone())));
+        for of in self
+            .root
+            .files("ai")
+            .unwrap_or_default()
+            .iter()
+            .filter(|f| f.contains("journal.jsonl") || f.contains("playbooks/") || f.contains("/drafts/"))
+        {
+            println!("FILE {of}:\n{}", String::from_utf8_lossy(&self.root.read(of).expect("read")));
+        } // DUMP
         panic!("never: {what}; {wrong:?}, {turns:#?}");
     }
 
@@ -835,7 +882,8 @@ fn a_campaign_the_app_was_ended_under_goes_on_to_a_keep() {
             let book = read(app, &format!("playbooks/{deck}.json"));
             let book = playbook::read(book.as_deref(), &deck).expect("a playbook");
             let journal = keep_journal::read(read(app, &swarm_paths::journal(&id)).as_deref());
-            let kept = journal.iter().filter(|e| e.outcome == JournalOutcome::Kept).count();
+            // A unit the app was ended under goes on in its draft, so one Keep may hold more than one entry.
+            let kept: usize = journal.iter().filter(|e| e.outcome == JournalOutcome::Kept).map(|e| e.items.len()).sum();
             let titles: BTreeSet<&str> = book.entries.iter().map(|p| p.title.as_str()).collect();
             (kept > 0 && titles.len() == kept && book.entries.len() == kept).then_some(())
         });
@@ -955,4 +1003,37 @@ fn keys_an_old_version_kept_are_found() {
     talk::answers(&mut host.app, root.clone(), secrets.clone(), &Place::desk());
     assert_eq!(secrets.get(&secret_name("like")).as_deref(), Some("sk-planted-4d1b"));
     assert!(root.read("ai/credentials.json").is_err(), "no key stays in Ai's folder");
+}
+
+/// A provider in trouble, in every way and wherever it falls: the app says so or tries again, it never hangs, what the person
+/// said is kept once, no conversation is sent that a provider refuses, and once the trouble is over it answers.
+#[test]
+fn a_provider_in_trouble_never_spoils_a_conversation() {
+    for on in ["like", "wire"] {
+        let models = Models::serve(evening());
+        let folder = DataRoot::scratch().expect("a folder");
+        let mut app = App::opens(folder.root(), &models.at);
+        hands::use_connection(&mut app.host.app, on);
+        let mut said = 0;
+        for round in 0..14i64 {
+            // From one trouble to more than it tries again for, begun at each kind of it.
+            models.seed.store(round, Ordering::SeqCst);
+            models.trouble.store(1 + round % 9, Ordering::SeqCst);
+            let begun = Instant::now();
+            app.says(&format!("How many lanterns, time {round}?"));
+            said += 1;
+            app.until("it is over", |app| app.ai(|ai| (!ai.running() && ai.waiting().is_empty()).then_some(())));
+            println!("{on} {round}: {:?}, {:?}", begun.elapsed(), app.ai(|ai| ai.wrong().map(String::from)));
+            models.trouble.store(0, Ordering::SeqCst);
+            app.says("Go on");
+            let talk = app.answered();
+            models.refused_nothing();
+            for n in 0..said {
+                let words = format!("How many lanterns, time {n}?");
+                let holds = |t: &&ChatTurn| t.person_words().iter().any(|w| w.contains(&words));
+                assert_eq!(talk.turns.iter().filter(holds).count(), 1, "{on}, round {round}: {words}");
+            }
+        }
+        app.nobody_is_left_at_work();
+    }
 }
