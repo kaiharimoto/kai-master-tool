@@ -174,6 +174,28 @@ fn a_tables_code_says_that_it_is_a_key_wherever_it_stands() {
     assert_eq!(keys(&guest), ["K7Q2"], "as far as it is typed");
 }
 
+/// A table over the network is two people's: Ai neither reads nor moves either seat there, from whichever end.
+#[test]
+fn ai_has_no_hand_and_no_eyes_at_a_table_of_two() {
+    let (mut host, mut guest, _) = seated();
+    let was = host.entries();
+    for t in [&mut host, &mut guest] {
+        for (name, i) in [
+            ("duel_state", "{}"),
+            ("duel_moves", "{}"),
+            ("duel_log", "{}"),
+            ("duel_act", r#"{"ops":["d"],"pace_ms":0}"#),
+            ("duel_peek", r#"{"what":"hand","reason":"to look"}"#),
+            ("duel_combo", r#"{"action":"run","combo_id":"c1"}"#),
+            ("duel_combo", r#"{"action":"record","name":"x"}"#),
+        ] {
+            let (refused, said) = common::mapper::asked(&mut t.window, name, i);
+            assert!(refused && said.contains("both seats are people's"), "{name}: {said}");
+        }
+    }
+    assert_eq!(host.entries(), was);
+}
+
 #[test]
 fn a_whole_duel_is_played_from_both_ends() {
     let (mut host, mut guest, _) = seated();

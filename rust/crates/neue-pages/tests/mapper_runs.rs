@@ -752,6 +752,32 @@ fn no_line_is_checked_while_the_mapper_runs() {
     assert_ne!(asked(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#).1, busy);
 }
 
+/// A line is checked on the deck it was asked about: changed while the engine ran, it keeps nothing of the check, and says so.
+#[test]
+fn a_check_of_a_deck_that_changed_meanwhile_is_not_kept() {
+    let mut w = desk();
+    let book = w.dir.path().join("data/ai/playbooks").join(format!("{DECK}.json"));
+    std::fs::create_dir_all(book.parent().expect("a folder")).expect("made");
+    let scout = fx_ref::cards().iter().find(|c| c.id.0 == SCOUT).expect("a card").name.clone();
+    let line = format!(
+        r#"{{"id":"line-1","kind":"LINE","title":"A scout alone","needs":["{scout}"],"steps":[{{"card":"{scout}","action":"Normal Summon"}}],"endBoard":"{scout} on the field"}}"#
+    );
+    std::fs::write(&book, format!(r#"{{"deckId":"{DECK}","entries":[{line}]}}"#)).expect("written");
+    let kept = std::fs::read_to_string(&book).expect("there");
+    let moved = "The deck changed while they ran: nothing was kept";
+    let waiting = asking(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#);
+    // Begun on the deck as it is, and answered at a later tick than this one.
+    w.hands.dispatch(Input::Tick);
+    w.hands.app.builder.deck.main.pop();
+    let (_, said) = came(&mut w, "playbook_check", &waiting);
+    assert!(said.contains(moved), "{said}");
+    assert_eq!(std::fs::read_to_string(&book).expect("there"), kept);
+    // Left alone, the same line is told what the engine made of it.
+    let (_, said) = asked(&mut w, "playbook_check", r#"{"ids":["line-1"]}"#);
+    assert!(!said.contains(moved), "{said}");
+    assert_ne!(std::fs::read_to_string(&book).expect("there"), kept, "{said}");
+}
+
 /// `mapper.running != null`, as a campaign of Heavy Swarm's asks it before it keeps what a check must prove.
 #[test]
 fn nothing_runs_the_engine_until_the_mapper_does() {

@@ -26,7 +26,7 @@ On 24 December the lead gave 13 to `hunt/platform`.
 - The full disk that ends the four threads which fetch pictures (R7.2c). Tickets, kept sessions, a let-go phone's nonces, a pairing's
   place and a closed server, in the phone's remote (R6.7f).
 - `neue_pages::phone`, the logic of the builder on a phone (R5), pinned and held by pictures, not asked case by case.
-- Mistakes planted in review that nobody has read again: 865 in Ai's tools (R6.7c), some 816 in the Mapper's pages (R7.5) and those of
+- Mistakes planted in review that nobody has read again: some 816 in the Mapper's pages (R7.5) and those of
   R7.8c, where none was planted at all in the pages themselves.
 
 ## Being built
