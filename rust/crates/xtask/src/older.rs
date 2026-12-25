@@ -328,25 +328,44 @@ fn run_in(command: &mut Command) -> Result<(), String> {
     if status.success() { Ok(()) } else { Err(format!("{command:?}: {status}")) }
 }
 
-/// The tree of the commit `release` names, under `folder`: made the first time it is asked.
-fn tree_of(release: &str, folder: &Path) -> Result<PathBuf, String> {
-    let root = repository();
+/// What `git` says in `root`, asked `args`; none when it fails.
+fn git(root: &Path, args: &[&str]) -> Result<Option<String>, String> {
+    let out = Command::new("git").arg("-C").arg(root).args(args).output().map_err(|e| format!("git: {e}"))?;
+    let said = || neue_core::kotlin::trim(&String::from_utf8_lossy(&out.stdout)).to_string();
+    Ok(out.status.success().then(said))
+}
+
+/// The tree of the commit `release` names in the repository at `root`, under `folder`: made the first time it is asked, and
+/// again when the making was cut short.
+fn tree_of(root: &Path, release: &str, folder: &Path) -> Result<PathBuf, String> {
     let named = format!("{release}^{{commit}}");
-    let git = Command::new("git")
-        .arg("-C")
-        .arg(&root)
-        .args(["rev-parse", "--verify", "--end-of-options", &named])
-        .output()
-        .map_err(|e| format!("git: {e}"))?;
-    if !git.status.success() {
-        return Err(format!("{release} is no tag or commit here: {}", String::from_utf8_lossy(&git.stderr)));
-    }
-    let commit = neue_core::kotlin::trim(&String::from_utf8_lossy(&git.stdout)).to_string();
-    let tree = folder.join(&commit);
-    if !tree.is_dir() {
-        run_in(Command::new("git").arg("-C").arg(&root).args(["worktree", "add", "--detach"]).arg(&tree).arg(&commit))?;
+    let commit = git(root, &["rev-parse", "--verify", "--end-of-options", &named])?
+        .ok_or_else(|| format!("{release} is no tag or commit here"))?;
+    // Beside the tree once all of it is there: a folder alone may be what a full disk left.
+    let (tree, whole) = (folder.join(&commit), folder.join(format!("{commit}.whole")));
+    if !(tree.is_dir() && whole.is_file()) {
+        let io = |e: std::io::Error| format!("{}: {e}", tree.display());
+        if tree.exists() {
+            fs::remove_dir_all(&tree).map_err(io)?;
+        }
+        // Forced twice: the place may still be a tree's of git's, and locked, though nothing is there.
+        let add = ["worktree", "add", "--detach", "--force", "--force"];
+        run_in(Command::new("git").arg("-C").arg(root).args(add).arg(&tree).arg(&commit))?;
+        fs::write(&whole, "").map_err(io)?;
     }
     Ok(tree)
+}
+
+/// Has `tree` hold the Kotlin runner at `at`: its own when its commit has one, since `mine` may know kinds of document it does
+/// not, and else `mine` as it is now, whatever an earlier run left there.
+fn lend(tree: &Path, at: &Path, mine: &Path) -> Result<(), String> {
+    let its = tree.join(at);
+    let words = at.to_string_lossy();
+    if git(tree, &["ls-files", "--error-unmatch", "--", &words])?.is_some() {
+        return Ok(());
+    }
+    let made = its.parent().map_or(Ok(()), fs::create_dir_all);
+    made.and_then(|()| fs::copy(mine, &its)).map(|_| ()).map_err(|e| format!("{}: {e}", its.display()))
 }
 
 /// The apps in `tree` that can answer, each with what has it answer what is in `folder`.
@@ -362,13 +381,9 @@ fn apps(tree: &Path, folder: &Path) -> Result<Vec<(&'static str, Command)>, Stri
         out.push(("Rust", cargo));
     }
     let tests = "app/core/src/jvmTest/kotlin";
-    let (mine, its) = (repository().join(tests).join(RUNNER), tree.join(tests).join(RUNNER));
     if tree.join(tests).is_dir() {
-        // Its own once it has one: this tree's may know kinds of document it does not.
-        if !its.is_file() {
-            let made = its.parent().map_or(Ok(()), fs::create_dir_all);
-            made.and_then(|()| fs::copy(&mine, &its)).map_err(|e| format!("{}: {e}", its.display()))?;
-        }
+        let at = Path::new(tests).join(RUNNER);
+        lend(tree, &at, &repository().join(&at))?;
         let mut gradle = Command::new("./gradlew");
         gradle
             .current_dir(tree.join("app"))
@@ -391,7 +406,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let folder: PathBuf = fs::canonicalize(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let asked = ask(&folder)?;
-    let tree = tree_of(release, &folder)?;
+    let tree = tree_of(&repository(), release, &folder)?;
     let apps = apps(&tree, &folder)?;
     if apps.is_empty() {
         return Err(format!("{release} holds no app that can be asked: a Rust one has to have this command itself"));
@@ -447,5 +462,50 @@ mod tests {
         assert_eq!(found.changed, ["a: 1 is 3"]);
         assert_eq!(found.lost, [r#"c.k: "q""#]);
         assert_eq!(found.dropped, ["b"]);
+    }
+
+    /// A repository of two files, and its one commit.
+    fn small(folder: &Path) -> PathBuf {
+        let root = folder.join("root");
+        fs::create_dir_all(&root).expect("a folder");
+        for name in ["a", "own"] {
+            fs::write(root.join(name), "the commit's").expect("written");
+        }
+        let who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
+        for args in [&["init", "-q"][..], &["add", "."], &[&who[..], &["commit", "-qm", "one"]].concat()] {
+            git(&root, args).expect("git runs").expect("git does it");
+        }
+        root
+    }
+
+    #[test]
+    fn a_tree_cut_short_is_made_again_and_a_whole_one_is_kept() {
+        let folder = tempfile::tempdir().expect("a scratch folder");
+        let root = small(folder.path());
+        let tree = tree_of(&root, "HEAD", folder.path()).expect("a tree");
+        fs::write(tree.join("built"), "").expect("written");
+        assert_eq!(tree_of(&root, "HEAD", folder.path()).expect("the same"), tree);
+        assert!(tree.join("built").is_file(), "a whole tree is not made twice");
+        // What a full disk leaves: the folder, some of its files, and nobody to say it was finished.
+        fs::remove_file(tree.join("a")).expect("gone");
+        fs::remove_file(folder.path().join(format!("{}.whole", tree.file_name().expect("a name").display())))
+            .expect("gone");
+        tree_of(&root, "HEAD", folder.path()).expect("made again");
+        assert!(tree.join("a").is_file(), "all of it is there");
+        assert!(tree_of(&root, "nothing", folder.path()).is_err());
+    }
+
+    #[test]
+    fn the_runner_lent_is_the_one_of_today_and_a_commit_s_own_is_left() {
+        let folder = tempfile::tempdir().expect("a scratch folder");
+        let root = small(folder.path());
+        let mine = folder.path().join("mine");
+        for today in ["first", "second"] {
+            fs::write(&mine, today).expect("written");
+            lend(&root, Path::new("in/lent"), &mine).expect("lent");
+            assert_eq!(fs::read_to_string(root.join("in/lent")).expect("read"), today);
+            lend(&root, Path::new("own"), &mine).expect("its own");
+            assert_eq!(fs::read_to_string(root.join("own")).expect("read"), "the commit's");
+        }
     }
 }
