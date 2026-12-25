@@ -34,6 +34,10 @@ Said to the lead on 25 December, after `ead288a3a..3102bb16e` was read as one di
 
 Read on 25 December, each with the lead's answer sent:
 
+- **release-prep/installs** at `c08e5255a`, the crash copy (B996) in both apps: yes, after one fault was mended (a deck Auto save had just
+  written was copied by the next crash, in Rust). A second crash takes the first copy's place in the offer; both files stay.
+- **r76b** `a66bfcf98`, `e8a210603`: yes. The note as the app opens cannot come to somebody with nothing newer: 1,129 stored texts and every
+  key the settings, webs and Prep ever had were tried. **improve/a** `2001c520f`, `ed73c50bc`, B1142 (`9e3e65c41`, `516a9655f`): yes.
 - **hunt/pages** as one at `4e3ad50c8` (B956 in both apps, B960, B962, and in Rust B969, B1104 to B1106): yes. 21 mistakes planted in Rust:
   15 caught, 2 made harmless by the code itself, 4 missed (told to them). Not run: Kotlin's guest page, a real phone or tablet.
 - **improve/a** `453d6b04d` (the test the sync release waited for) and `e53a5d50a` (B1099): yes. Older than B1099's mend and open, no deck lost:
