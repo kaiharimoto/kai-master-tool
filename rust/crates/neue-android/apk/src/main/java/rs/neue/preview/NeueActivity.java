@@ -1043,7 +1043,7 @@ public final class NeueActivity extends GameActivity {
         }
         if (content == null) {
             // The picker has made the file already, and it is empty: never without a word.
-            Rust.answered(CREATE_DOCUMENT, FAILED, "", "the deck was lost while the file was chosen: export it again");
+            Rust.answered(CREATE_DOCUMENT, FAILED, "", "the deck was lost while the file was chosen. Export it again");
             return;
         }
         // "wt": some places keep the end of a longer old file unless they are asked to cut it (B509).
@@ -1054,7 +1054,8 @@ public final class NeueActivity extends GameActivity {
             out.write(content.getBytes(StandardCharsets.UTF_8));
             Rust.answered(CREATE_DOCUMENT, DONE, uri.getLastPathSegment(), content.length() + " characters");
         } catch (Exception e) {
-            Rust.answered(CREATE_DOCUMENT, FAILED, "", e.toString());
+            String why = e.getMessage();
+            Rust.answered(CREATE_DOCUMENT, FAILED, "", why != null ? why : e.getClass().getSimpleName());
         }
     }
 

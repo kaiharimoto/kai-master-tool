@@ -32,7 +32,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "MenuEntry(stored.entry.name, hint = \"${stored.entry.deck.main.size}\", separatorBefore = i == 0) {",
             "webs.addFromLibrary(into.id, stored) { neue.note = Note(\"Copied “${stored.entry.name}” into ${into.name}\") }",
             "val name = \"${target.name.ifBlank { \"web\" }}.ydkw\"",
-            "neue.note = Note(\"Exported $name\")",
+            "deps.fileAccess.exportDeck(name, text).words(name)?.let { neue.note = Note(it) }",
             "MenuEntry(\"Save the .ydkw file\") { exportWeb(target, share = false) },",
             "MenuEntry(\"Share the .ydkw file…\") { exportWeb(target, share = true) },",
             "title = \"Format\",",

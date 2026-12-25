@@ -134,3 +134,17 @@ fn every_document_is_cut_before_it_is_written() {
     assert_eq!(opened.len(), 2, "the export and the sync folder: {opened:?}");
     assert!(opened.iter().all(|line| line.contains(", \"wt\")")), "{opened:?}");
 }
+
+/// An export that failed is said on the page and not in the log alone, by the desk's own words (B513): `Host::answered`, which
+/// `neue-host/tests/system.rs` asks.
+#[test]
+fn how_an_export_ended_is_the_hosts_to_say() {
+    let asks = include_str!("../src/asks.rs").split_whitespace().collect::<Vec<_>>().join(" ");
+    for line in [
+        "ask(app, what::CREATE_DOCUMENT, &name, &text); self.exporting = name;",
+        "ask: what::CREATE_DOCUMENT, outcome: ended @ (outcome::DONE | outcome::FAILED), text, .. }",
+        "host.answered(neue_host::system::Answer::Saved(neue_host::system::Saves::Deck, name, wrote));",
+    ] {
+        assert_eq!(asks.matches(line).count(), 1, "{line}");
+    }
+}
