@@ -82,7 +82,7 @@ What each guarded, and what does afterwards: [workflows](workflows.md).
 ## What the script leaves to be done by hand
 
 - **Before `switched.sh`: `tools/rewrite/whole-games.sh`**, committed. It keeps the engine's trace, the ladder's games and the Mapper's maps as Kotlin's last run
-  plays them (18.7 MB, 1.2 MB packed), and `switched.sh` stops without them.
+  plays them (24.8 MB, 2 MB packed), and `switched.sh` stops without them.
 - What is owed in [workflows](workflows.md).
 - `cargo xtask traced`, `tables` and `exchange` still build and have nothing to compare with.
 - `tools/chessy/ears.py` and `tools/avatar/gen.py` write Kotlin files: they have to write the Rust ones.
