@@ -268,11 +268,18 @@ private fun crashNote(trace: String): Note {
 
 /** The screens there are now, in the units a window is placed in; none where the system does not say. */
 private fun screensNow(): List<WindowPlace.Screen> = runCatching {
-    java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.map { device ->
-        val at = device.defaultConfiguration.bounds
-        WindowPlace.Screen(at.x.toFloat(), at.y.toFloat(), at.width.toFloat(), at.height.toFloat())
-    }
+    java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.map(::screen)
 }.getOrDefault(emptyList())
+
+/** The one a window opens on the first time: the system's own first. */
+private fun firstScreen(): WindowPlace.Screen? = runCatching {
+    screen(java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice)
+}.getOrNull()
+
+private fun screen(device: java.awt.GraphicsDevice): WindowPlace.Screen {
+    val at = device.defaultConfiguration.bounds
+    return WindowPlace.Screen(at.x.toFloat(), at.y.toFloat(), at.width.toFloat(), at.height.toFloat())
+}
 
 @Composable
 private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -> Unit) {
