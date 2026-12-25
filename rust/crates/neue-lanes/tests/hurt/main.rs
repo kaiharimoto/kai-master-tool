@@ -1,5 +1,6 @@
-//! Made to hurt: the good samples of the parity lanes made bad, and the port asked all the same. A few of each lane that
-//! reads what comes from outside run with the other tests; every lane, for as long as there is time, by hand:
+//! Made to hurt: the good samples of the parity lanes made bad, and the port asked all the same. A few of every lane run with
+//! the other tests, and more of those that read what comes from outside, each held to a time and to a size; for as long as
+//! there is time, by hand:
 //!
 //! `NEUE_HURT_SEED=7 NEUE_HURT_CASES=20000 cargo test --release -p neue-lanes --test hurt -- --ignored --nocapture`
 //!
@@ -53,8 +54,22 @@ const DOORS: &[&str] = &[
     "ydke",
 ];
 
-/// How long one may take, and how long before the run is given up.
-const LONG: Duration = Duration::from_secs(2);
+/// The lanes left out of the quick share, each with why: what is made bad in them is the app's own number, never a reader's
+/// text. Every other lane is asked, so a reader that is new is too, from the day its lane is (`coverage.rs`).
+const SPARED: &[(&str, &str)] = &[
+    ("ai-code", "Ai's own code, written out once for each mark in it that is changed"),
+    ("chessy-speech", "how many milliseconds go by, counted one by one"),
+    ("fx-book", "scripts handed over whole, past the 64 KB their reader takes"),
+    ("group-pieces", "a drawing of a deck's groups, card by card: a deck opened has a thousand cards at most"),
+    ("sounds", "how long a sound is"),
+];
+
+/// How long one may take, and how long before the run is given up. A build that is not optimised is some twenty times slower.
+const LONG: Duration = Duration::from_secs(if cfg!(debug_assertions) { 20 } else { 2 });
+/// How much memory one may take, in megabytes, or as many times its size, whichever is more: a small value of JSON takes more
+/// than ten times its letters in either app.
+const MOST_HELD: u64 = 128;
+const TIMES: u64 = 10;
 const ENDLESS: Duration = Duration::from_mins(1);
 
 thread_local! { static WHERE: RefCell<Option<String>> = const { RefCell::new(None) }; }
@@ -78,11 +93,17 @@ fn texts(v: &Value, at: &str, out: &mut Vec<(String, usize)>) {
     }
 }
 
-/// The most memory this process has held, in megabytes, where the system tells it.
-fn most_held() -> u64 {
+/// What the system says of this process's memory, in megabytes, where it does: `VmRSS` now, and `VmHWM` the most since
+/// [`forgotten`].
+fn held(what: &str) -> u64 {
     let told = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
-    let line = told.lines().find(|l| l.starts_with("VmHWM")).unwrap_or_default();
+    let line = told.lines().find(|l| l.starts_with(what)).unwrap_or_default();
     line.split_whitespace().nth(1).and_then(|n| n.parse::<u64>().ok()).unwrap_or(0) / 1024
+}
+
+/// The most memory held is counted from now on.
+fn forgotten() {
+    let _ = std::fs::write("/proc/self/clear_refs", "5");
 }
 
 /// Where a panic began, by the port's own calls: none when it was the lane's reader, not the port.
@@ -150,6 +171,7 @@ fn asked(lane: &LaneRunner, seed: u64, cases: usize) -> BTreeMap<String, (usize,
             continue;
         }
         let head: String = text.chars().take(200).collect();
+        let text_len = text.len();
         let op = input.get("op").map(ToString::to_string).unwrap_or_default();
         let called = format!("{} seed {seed} n {n} case {} op {op} at {} :: {head:?}", lane.name, at.0, at.1);
         NOW.lock().unwrap_or_else(PoisonError::into_inner).clone_from(&called);
@@ -157,7 +179,9 @@ fn asked(lane: &LaneRunner, seed: u64, cases: usize) -> BTreeMap<String, (usize,
         if let Ok(to) = std::env::var("NEUE_HURT_NOW") {
             let _ = std::fs::write(to, n.to_string());
         }
-        let before = most_held();
+        let size = u64::try_from(text_len).unwrap_or(0) / (1024 * 1024);
+        let before = held("VmRSS");
+        forgotten();
         BEGUN.store(now_ms(), Ordering::SeqCst);
         let begun = Instant::now();
         WHERE.with(|at| *at.borrow_mut() = None);
@@ -173,8 +197,8 @@ fn asked(lane: &LaneRunner, seed: u64, cases: usize) -> BTreeMap<String, (usize,
         if took > LONG {
             find(format!("SLOW {op}"));
         }
-        let more = most_held().saturating_sub(before);
-        if more > 300 {
+        let more = held("VmHWM").saturating_sub(before);
+        if more > MOST_HELD.max(TIMES * size) {
             find(format!("MEMORY {op} {more} MB"));
         }
     }
@@ -186,16 +210,31 @@ fn told(found: &BTreeMap<String, (usize, String)>) -> String {
     lines.collect::<Vec<_>>().concat()
 }
 
-/// The quick share. How long each takes is another build's to say: this one is not optimised.
+/// The quick share: the same few on every machine. No reader ends what it was asked in, takes long, or takes more memory than
+/// its text warrants.
 #[test]
-fn what_comes_from_outside_ends_nothing() {
+fn what_is_broken_ends_no_reader() {
     watch();
-    let mut found = BTreeMap::new();
-    for name in DOORS {
-        let lane = LANES.iter().find(|l| l.name == *name).unwrap_or_else(|| panic!("no lane {name}"));
-        found.extend(asked(lane, hurt::seed(), hurt::cases(60)));
+    for of in DOORS.iter().chain(SPARED.iter().map(|(of, _)| of)) {
+        assert!(LANES.iter().any(|l| l.name == *of), "there is no lane {of}");
     }
-    found.retain(|what, _| what.starts_with("PANIC"));
+    // A reader that ends on what it is asked, and one that takes far more than that warrants, are both found.
+    let ends = LaneRunner { name: "ydk", at_least: 1, answer: |_| panic!("made to end") };
+    let takes = LaneRunner { name: "ydk", at_least: 1, answer: |_| Value::from(vec![1_u8; 200 << 20].len()) };
+    assert!(asked(&ends, 1, 1).keys().all(|what| what.starts_with("PANIC") && what.contains("made to end")));
+    assert_eq!(asked(&ends, 1, 1).len(), 1);
+    if held("VmHWM") > 0 {
+        assert!(asked(&takes, 1, 1).keys().any(|what| what.starts_with("MEMORY")));
+    }
+    let mut found = BTreeMap::new();
+    for lane in LANES.iter().filter(|l| !SPARED.iter().any(|(of, _)| *of == l.name)) {
+        let few = if DOORS.contains(&lane.name) { 60 } else { 8 };
+        let begun = Instant::now();
+        found.extend(asked(lane, hurt::seed(), hurt::cases(few)));
+        if std::env::var("NEUE_HURT_SAYS").is_ok() {
+            println!("{:>8.1?} {}", begun.elapsed(), lane.name);
+        }
+    }
     assert!(found.is_empty(), "{}", told(&found));
 }
 
