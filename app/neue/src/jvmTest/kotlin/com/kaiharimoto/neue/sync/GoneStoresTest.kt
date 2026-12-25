@@ -350,6 +350,22 @@ class GoneStoresTest {
         editsStay(pair, "marked again")
     }
 
+    /** The first sync after the update, ended as it writes the state (a full disk): what the app before agreed holds still. */
+    @Test
+    fun theFirstSyncWithMarksEndedInTheMiddleLosesNoEdit() = runBlocking {
+        val pair = agreed(opened())
+        forgetTheMarks(pair)
+        (pair.library as Library).mark = null
+        assertTrue(File(pair.dir, "library.txt").delete())
+        write("ai/decks/b.md", "- made here")
+        val inTheWay = File(pair.dir, ".state.json.tmp")
+        assertTrue(inTheWay.mkdir())
+        assertTrue(runCatching { pair.here() }.isFailure)
+        assertTrue(inTheWay.delete())
+        editsStay(pair, "the first with marks")
+        assertEquals(1, File(pair.dir, "library.txt").readLines().size)
+    }
+
     /** The day the marks come: Forget everything never took Ai's own folder away. */
     @Test
     fun theWholeOfAisFolderGoneBeforeThereWereMarksDeletesNothing() = runBlocking {

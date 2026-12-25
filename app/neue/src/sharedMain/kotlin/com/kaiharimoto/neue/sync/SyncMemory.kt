@@ -90,7 +90,7 @@ internal class SyncMemory(
     suspend fun write(state: SyncState, where: String) {
         val files = AiFiles(dir)
         val next = newMark()
-        val held = markFile.exists() && holds(where) && library.mark() == was
+        val held = holds(where) && library.mark() == was
         val finished = finished()
         if (held) files.write(markFile.name, "$was\n$next") else files.write(placeFile.name, "")
         // Another library than the sync was made with keeps its own mark, and so what was agreed is not its.
