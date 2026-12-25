@@ -624,7 +624,7 @@ pub fn described(app: &App) -> String {
     let on = app.settings().hd_art;
     let waits = if on && art.waits { "Waiting for Wi-Fi. " } else { "" };
     let enabled = on && !art.waits;
-    format!("{waits}{}", offline::art_line(&art.told.count, enabled, art.told.problem))
+    format!("{waits}{}", offline::art_line(&art.told.count, enabled, art.told.problem, on))
 }
 
 /// `Download all`: turned on, and nothing waited for but a phone's Wi-Fi.

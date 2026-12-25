@@ -645,7 +645,7 @@ fn the_setting_starts_and_stops_it_and_its_row_says_how_far_it_is() {
     assert!(one.server.asked().is_empty());
     let said = |one: &Drawn| art_library::described(&one.w.hands.app);
     one.until("counted", |one| one.told().count.total == 60);
-    assert_eq!(said(&one), "0 of 60 \u{b7} 0 MB \u{b7} paused");
+    assert_eq!(said(&one), "0 of 60 \u{b7} 0 MB \u{b7} off");
     assert!(one.w.has("settings:art:all") && one.w.has("settings:art:folder"));
 
     one.w.click("settings:art:on:on");
