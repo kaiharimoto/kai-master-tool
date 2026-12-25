@@ -682,7 +682,7 @@ impl Shootouts {
     /// is read afresh when it is another, or its cards, its groups, its plans or the pool are no longer the ones read (B128). When
     /// nothing has changed nothing is put away, the results on the page least of all (B129). Never under a session's feet.
     pub fn look(&mut self, app: &mut App) {
-        if self.running() {
+        if self.running() || self.compares() {
             return;
         }
         let deck = self.deck(app).filter(|deck| self.read_deck() == Some(*deck)).map(String::from);
