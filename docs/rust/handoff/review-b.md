@@ -75,8 +75,13 @@
   its line goes. Still open: `neue/mapper/MapperTraining.kt:287` writes the deck's name into the log.
 - **Passed on `rust-work/r72a-decks`**: `e098972ab` (B934, B935), that commit alone. Its scripts on a phone press by the screen reader's
   action, on a page as tall as all it holds: the bar, the tabs, the dock, Back, scrolling and what a finger reaches are not asked there.
-- **Next**: Prep and Shootout read as one once the lead's batch has them, and two more on `release-prep/security` (ReaderGuideSample's
-  made-up words, `known_as`), as they are pushed.
+- **Passed for the sync release**: `rust-work/r68a` `70919fef4` and `0cc5239dd` (B649; B1066 is what is left of it); `rust-work/r712`
+  `ea0caff21` and `ed9406b62` (B328; its B213 and B214 give way to `r62-book`'s); `rust-work/r713` `40ea582fa` (B1040, Kotlin) and
+  `014f140c3` (Rust, but the Rust app on Android still writes a deck's file name into the device's log, and neither law sees
+  `entry.name` or `builder.name`).
+- **Prep and Shootout read as one** at `233f49192`: yes. Found, in both apps: a deck opened in the builder during a session or a
+  comparison leaves the page naming one deck and showing another once it ends, until the page is left and come back to. It has no row yet.
+- **Next**: two more on `release-prep/security` (ReaderGuideSample's made-up words, `known_as`), when they are on the base.
 - **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
 - **Two small mends of mine** are on the lead's base at `758caf0c2`: an em space after a name typed at the duel table, and where
   the crew's lane ends a stopped task. Random inputs 62250 to 62499 found both.
