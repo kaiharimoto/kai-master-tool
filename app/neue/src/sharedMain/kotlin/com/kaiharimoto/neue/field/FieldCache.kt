@@ -77,8 +77,9 @@ class FieldCache(private val dir: File, private val h: NeueHolders) {
         }
     }
 
-    /** The fields kept by day: their files' names. */
-    suspend fun archived(): List<String> = withContext(Dispatchers.IO) { File(dir, FieldArchive.FOLDER).list()?.filter { !it.startsWith(".") }.orEmpty() }
+    /** The fields kept by day: their files' names, in their order, since a disk lists them in any and two may be of one day. */
+    suspend fun archived(): List<String> =
+        withContext(Dispatchers.IO) { File(dir, FieldArchive.FOLDER).list()?.filter { !it.startsWith(".") }?.sorted().orEmpty() }
 
     /** A kept field read back; null when it does not read. */
     suspend fun archived(key: FieldArchive.Key): FieldSnapshot? = withContext(Dispatchers.IO) {
