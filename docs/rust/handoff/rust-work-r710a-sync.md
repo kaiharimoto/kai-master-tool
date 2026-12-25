@@ -330,3 +330,14 @@ and B117's mend, which stops that, would be some 300 lines in an engine that shi
 
 - Nothing asked for Prep's second reading: a restored backup and a sync go in through `commit`. Their 25 tests pass, three of four planted
   mistakes are caught. Not caught: a table opened here and left while it was still opening (`host`, `hosting !== h`).
+
+## B1036 to B1039 (usability, `0ff8961f6`, `8b8ba365a`, `0785d5f5b`) and r76b's `5ca159ea3`: yes to both
+
+- B1038 played in both apps: the open deck changed, or saved just as it was, comes back on every device, one asleep meanwhile too; closed
+  without a change the deletion stands. In Rust: with edits not saved yet the deletion waits, and nothing is said.
+- Where "it is kept" says too much (read, not tried): a siding plan alone finds no deck to go into, and Kotlin says nothing of it; the
+  deck's guide and playbook went with the deletion and do not come back. With its guide up on the site, the site's note replaces this one.
+- "Sync is on" (B1036) is said of a service chosen and not signed in too; `SyncCenter.on` would be exact.
+- `5ca159ea3`: both mends hold, a mistake planted in each is caught. A test of the Sleep guard in both apps is
+  `handoff/tests/no_sleep_over_one_unlisted.diff`: Rust by files whose list is empty, Kotlin by a folder that may not be read
+  (skipped as root and on Windows).
