@@ -565,4 +565,7 @@ B1080, reviewer B's `8432f05d4` and `761286b3d`: yes to both, and the row stays 
 25 December, night. Yes: reviewer B's `0953ad15c`, `a4ce05b65`, `f8bce6c3d` (B1080 may be closed); usability's `0ff8961f6`, `8b8ba365a`, `0785d5f5b` (B1036 to B1039);
 improve/a's `e53a5d50a` only with `2001c520f` and `ed73c50bc` (B1099, B1143), and `9e3e65c41`, `516a9655f` (B1142). r712's mend went to reviewer B.
 
-Expected: r64b's B1155, B641 and the seat's sentence; reviewer B's B1150.
+B1150: yes to Kotlin's `ec6fce269`; Rust's `7863a47b0` not yet. Another deck chosen during the exam and the first come back to: the exam's result is not shown, and a hand
+erased meanwhile is in the file again. In Kotlin a hand erased during an exam comes back at Ai's next answer, and did before.
+
+Expected: reviewer B's mend of B1150 in Rust; r64b's B1155, B641 and the seat's sentence.
