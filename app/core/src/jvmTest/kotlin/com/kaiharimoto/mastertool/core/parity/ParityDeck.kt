@@ -464,6 +464,7 @@ internal object ParityDeck {
         Combo(id = "c3", name = "Made-up Third", needs = listOf("Made-up Ash")),
         Combo(id = "c4", name = "Made-up Fourth", needs = listOf("Made-up Twin"), steps = listOf("Made-up Twinkle summon")),
         Combo(id = "c5", name = "Made-up Fifth", needs = listOf("\u001cMade-up Padded"), steps = listOf("then MADE-UP \u00c9LAN")),
+        Combo(id = "c0", name = "Made-up Inside", steps = listOf("Summon Made-up Twinkle, premade-up twin")),
         Combo(id = "c6", name = "Made-up Sixth", steps = listOf("activate MADE-UP \u039f\u0394\u039f\u03a3 now")),
     ) + (7..12).map { Combo(id = "c$it", name = "Made-up Line $it", needs = listOf("Made-up Speaker")) }
 

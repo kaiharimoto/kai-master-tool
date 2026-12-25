@@ -1,0 +1,24 @@
+# Devices whose clocks do not agree
+
+Two or three devices change settings, Ai's memory, Prep's games, a deck and Ai's voice, sync now and then, and see each other's
+changes late and in part. Their clocks are an hour, a day or a year apart, jump, or one device is put back to an older copy of
+itself. Then everything is carried and synced until nobody has more to say, and what was written, taken out by nobody and is
+nowhere is lost.
+
+Each setting is set by one device alone, so what it said last should stand. A file that is one thing is lost only when it was
+not edited over and no copy of it was kept. The plays are made to tangle: their counts compare two engines, and are not how
+often anything is lost in use.
+
+```
+tools/sync-clocks/play.sh kotlin <commit> build/one.txt 1000      # the Kotlin app's engine as <commit> has it
+tools/sync-clocks/play.sh rust <commit> build/other.txt 1000      # the Rust app's
+tools/sync-clocks/told.py build/one.txt build/other.txt           # what each lost, and what only the second did
+cmp build/one.txt build/other.txt                                 # the two apps end every play the same
+```
+
+`SyncClocksPlay.kt` and `sync_clocks.rs` roll the same dice, so a seed is one play in both languages and on every commit. They are
+copied into a checkout of the commit and are no test of the repository. The Rust half needs B900, and so a commit that has it; the
+Kotlin half plays older ones too. To try a change, commit it and name that commit.
+
+Not played: a device on an older release beside newer ones, a store that goes away in the middle of a sync, and settings one
+level down.

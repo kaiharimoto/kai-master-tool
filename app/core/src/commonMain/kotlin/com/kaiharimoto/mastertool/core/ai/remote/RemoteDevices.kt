@@ -45,7 +45,7 @@ object RemoteDevices {
     /** The pinned phone a TLS peer's certificate [fingerprint] is, or null: an unknown or revoked one gets nothing. */
     fun of(list: List<RemoteDevice>, fingerprint: String): RemoteDevice? = list.firstOrNull { it.fingerprint == fingerprint.lowercase() }
 
-    /** What the connection log says of a connection, never a key: "Kai's phone: accepted", "an unknown phone: refused (why)". */
+    /** What the connection log says of a connection, never a key nor the name its owner gave the phone (B1040): "a paired phone: accepted", "an unknown phone: refused (why)". */
     fun logLine(device: RemoteDevice?, accepted: Boolean, why: String = ""): String =
-        "Remote: ${device?.name ?: "an unknown phone"}: " + (if (accepted) "accepted" else "refused") + (if (why.isNotBlank()) " ($why)" else "")
+        "Remote: ${if (device != null) "a paired phone" else "an unknown phone"}: " + (if (accepted) "accepted" else "refused") + (if (why.isNotBlank()) " ($why)" else "")
 }

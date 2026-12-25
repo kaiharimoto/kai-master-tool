@@ -96,4 +96,13 @@ class KeepOwnInstallerTest {
             assertTrue("go on without one" in gone.message.orEmpty())
         }
     }
+
+    /** B1011: a download with no network said the host's name and the system's word for it. */
+    @Test
+    fun aDownloadWithNoNetworkSaysSo() {
+        val url = "https://github.com/a.msi"
+        assertTrue(downloadSaid(url, java.net.UnknownHostException("github.com")).startsWith("This device could not look up github.com, so"))
+        assertEquals("No space left on device", downloadSaid(url, java.io.IOException("No space left on device")))
+        assertEquals("GitHub returned 404", downloadSaid(url, IllegalStateException("GitHub returned 404")))
+    }
 }

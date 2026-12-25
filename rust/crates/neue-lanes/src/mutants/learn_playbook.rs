@@ -4,6 +4,7 @@ use super::Mutant;
 
 const PLAYBOOK: &str = "crates/neue-core/src/ai/playbook/playbook.rs";
 const EDITS: &str = "crates/neue-core/src/ai/playbook/playbook_edits.rs";
+const IDS: &str = "crates/neue-core/src/ai/playbook/playbook_ids.rs";
 const NAMES: &str = "crates/neue-core/src/ai/playbook/playbook_names.rs";
 const SEARCH: &str = "crates/neue-core/src/ai/playbook/playbook_search.rs";
 const HINTS: &str = "crates/neue-core/src/ai/playbook/line_hints.rs";
@@ -154,6 +155,34 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "ai-playbook",
+        file: IDS,
+        from: "said.extend(&p.needs);",
+        to: "",
+        what: "two entries of one title and other cards under one id",
+    },
+    Mutant {
+        lane: "ai-playbook",
+        file: IDS,
+        from: "(i > 0).then_some(u16::from(b'\\n'))",
+        to: "None",
+        what: "an id of its own on each side of the two apps",
+    },
+    Mutant {
+        lane: "ai-playbook",
+        file: IDS,
+        from: "id.find('-') == id.rfind('-')",
+        to: "!id.contains('-')",
+        what: "an id of before taken for one with a print",
+    },
+    Mutant {
+        lane: "ai-playbook",
+        file: IDS,
+        from: "        confidence: Confidence::Stated,\n",
+        to: "",
+        what: "the same words taken for others once a run proved them",
+    },
+    Mutant {
+        lane: "ai-playbook",
         file: EDITS,
         from: "find(|e| e.kind == play.kind && same(&e.title, &play.title))",
         to: "find(|e| same(&e.title, &play.title))",
@@ -267,9 +296,23 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-playbook",
         file: SEARCH,
-        from: "their_names: at.theirs.iter().map(|c| norm(c)).collect()",
-        to: "their_names: at.theirs.iter().map(|c| key(c)).collect()",
+        from: "their_names: at.theirs.iter().map(|c| norm(c)).filter(|n| !n.is_empty()).collect()",
+        to: "their_names: at.theirs.iter().map(|c| key(c)).filter(|n| !n.is_empty()).collect()",
         what: "the other seat's deck read by the cards' ids",
+    },
+    Mutant {
+        lane: "ai-playbook",
+        file: SEARCH,
+        from: ".map(|c| norm(c)).filter(|n| !n.is_empty()).collect()",
+        to: ".map(|c| norm(c)).collect()",
+        what: "a card of marks alone in every deck's name",
+    },
+    Mutant {
+        lane: "ai-playbook",
+        file: EDITS,
+        from: "        old.id,\n        take(&kept.title, 80),",
+        to: "        id,\n        take(&kept.title, 80),",
+        what: "an entry's id said as it was typed",
     },
     Mutant {
         lane: "ai-playbook",
@@ -326,6 +369,13 @@ pub const MUTANTS: &[Mutant] = &[
         from: "kotlin::length(w) >= 2 && !STOP",
         to: "!STOP",
         what: "a letter alone searched for",
+    },
+    Mutant {
+        lane: "ai-playbook",
+        file: SEARCH,
+        from: "            .then_with(|| kotlin::compare(&playbook_ids::plain(&a.play.id), &playbook_ids::plain(&b.play.id)))\n",
+        to: "",
+        what: "equals put in the order of their prints",
     },
     Mutant {
         lane: "ai-playbook",

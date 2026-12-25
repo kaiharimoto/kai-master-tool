@@ -667,7 +667,7 @@ pub(crate) fn keeps_unknown_blocks(version: &str) -> bool {
     let v = AppVersion::parse(version);
     match v.numbers[..] {
         [major, minor, patch, ..] => {
-            major > 1 || minor > 4 || (minor == 4 && patch >= 92) || (minor == 2 && patch >= 15)
+            major > 1 || (major == 1 && (minor > 4 || (minor == 4 && patch >= 92) || (minor == 2 && patch >= 15)))
         }
         _ => true,
     }

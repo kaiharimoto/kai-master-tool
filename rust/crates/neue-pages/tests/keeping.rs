@@ -120,7 +120,7 @@ fn one_that_cannot_be_made_before_a_new_version_says_so_and_is_tried_again() {
     opened(&mut window, "0.5.0");
     let said = note(&window);
     assert!(said.starts_with("A backup could not be made: "), "{said}");
-    assert!(said.ends_with(". Neue tries again when it next opens"), "{said}");
+    assert!(said.ends_with(". Neue tries again when it next opens") && !said.contains("os error"), "{said}");
     // Who was here is written all the same, since a start goes by it; what is owed is written beside it.
     assert_eq!(root.read("backups/last-version.txt").expect("there"), b"0.5.0");
     assert_eq!(root.read("backups/owed.txt").expect("owed"), b"0.4.0");
@@ -234,7 +234,7 @@ fn one_is_handed_over_to_be_kept_elsewhere() {
     let mut window = desk();
     backups::export(&mut window.hands.app);
     let asked = window.asked();
-    let [Ask::KeepDocument { name, bytes }] = &asked[..] else { panic!("{asked:?}") };
+    let [Ask::KeepDocument { name, bytes, .. }] = &asked[..] else { panic!("{asked:?}") };
     assert_eq!(name, "2026-12-21 2255 Export.nmtbackup");
     let read = neue_store::backup::read(bytes).expect("a backup");
     assert_eq!((read.manifest.reason.as_str(), read.manifest.decks), ("Export", 1));
@@ -864,7 +864,7 @@ fn a_newer_version_is_downloaded_checked_and_opened() {
     window.click("update:install");
     gate.send(()).expect("sent");
     waited(&mut window, |window| updates::coming(&window.hands.app).is_none());
-    assert_eq!(note(&window), "The update was not downloaded: the connection was lost.");
+    assert_eq!(note(&window), "Download failed: the connection was lost");
     assert!(window.asked().is_empty());
 
     // Again: gone on with from where it was, and opened once it is whole.

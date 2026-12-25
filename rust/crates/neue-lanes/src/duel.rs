@@ -364,7 +364,7 @@ fn game_answer(g: &DuelGame, problem: Option<&str>, catalog: &dyn DuelCatalog) -
     json!({
         "cursor": g.cursor,
         "floor": g.floor,
-        "can": [g.can_undo(), g.can_redo(), g.can_undo_move()],
+        "can": [g.can_undo(), g.can_redo(), g.can_undo_move(), g.begun(0), g.begun(g.cursor.saturating_sub(1))],
         "problem": problem,
         "state": sha(&text_of(&*g.state)),
         "record": sha(&record_text(g)),

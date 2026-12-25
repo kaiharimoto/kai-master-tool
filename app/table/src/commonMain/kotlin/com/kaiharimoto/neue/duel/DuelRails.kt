@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.mastertool.core.duel.text.HandWords
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -68,7 +69,7 @@ fun DuelInspector(h: TableHost, duels: Duels, game: DuelGame, viewers: Set<Int>,
     val body: @Composable (room: Dp?) -> Unit = { room ->
         if (uid == null) {
             Label("The card")
-            Words(quiet = true, text = "Point at a card to read it here. Click it for what it can do; right-click does the default action; drag puts it anywhere.")
+            Words(quiet = true, text = HandWords.read(LocalTouchFirst.current))
         } else {
             InspectedCard(h, duels, game, viewers, uid, room)
         }
@@ -163,7 +164,7 @@ private fun InspectedWords(duels: Duels, game: DuelGame, uid: Int, sees: Boolean
             Label("Materials · ${inst.under.size}")
             inst.under.forEach { m ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Words(duels.catalog.nameOf(s.cards.getValue(m)), Modifier.weight(1f), maxLines = 2)
+                    Words(duels.nameShown(s, m).orEmpty(), Modifier.weight(1f), maxLines = 2)
                     VerbChip("Detach") { duels.verb(m, DuelVerb.DETACH) }
                 }
             }
@@ -249,9 +250,13 @@ private fun watcherRows(running: Boolean): List<Pair<String, String>> = listOfNo
     DeskShortcuts.all.firstOrNull { it.action == DeskAction.DUEL_COORDINATES && it.scope == DeskScope.DUEL }?.chord?.let { DeskShortcuts.kbd(it) to "Coordinates" },
 )
 
-/** The keys that matter most, pinned at the inspector's foot, two to a row; a click folds them away. */
+/**
+ * The keys that matter most, pinned at the inspector's foot, two to a row; a click folds them away. None where there is no
+ * keyboard to press them on (B123).
+ */
 @Composable
 private fun KeyCheat(h: TableHost) {
+    if (!LocalHardwareKeyboard.current) return
     val shown = h.duelPrefs.keysShown
     // The keys' words are the tables', which do not change while the app runs: read once (1.0.92).
     val all = remember(DeskShortcuts.all) {

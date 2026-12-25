@@ -217,7 +217,8 @@ pub fn run(
         };
         outcomes.push(outcome(m, judged.as_ref()));
     }
-    if !found.is_empty() && outcomes.iter().all(|o| o.why == NOT_A_MOVE) {
+    // Said only when every moment was looked at: a check that was stopped has not read the others (B103).
+    if !found.is_empty() && outcomes.len() == found.len() && outcomes.iter().all(|o| o.why == NOT_A_MOVE) {
         let why =
             "its choice does not read as a move at any moment (write it as a typed move, e.g. \"s h2 m3\")".to_string();
         return Ok(Reading { state: BrainState::Uncheckable, why, found: found.len(), judged: 0, within: 0 });

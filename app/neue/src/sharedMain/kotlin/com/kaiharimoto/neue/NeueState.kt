@@ -35,6 +35,8 @@ import com.kaiharimoto.mastertool.core.start.StartStep
 import com.kaiharimoto.mastertool.core.start.StartSteps
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
+import com.kaiharimoto.neue.ai.reader.NoteDrafts
+import com.kaiharimoto.neue.ai.reader.SuggestionDrafts
 import com.kaiharimoto.neue.start.artPutOff
 import com.kaiharimoto.neue.art.ArtCropping
 import com.kaiharimoto.neue.art.CustomArt
@@ -375,6 +377,12 @@ class NeueState(
     /** The reader's guide open over the window, on this deck's book (1.0.67); Esc and Back close it. */
     var reading by mutableStateOf<String?>(null)
 
+    /** The notes begun in each deck's guide, so leaving it loses none half written. */
+    internal val noteDrafts = mutableMapOf<String, NoteDrafts>()
+
+    /** The same of the words for suggestions. */
+    internal val suggestionDrafts = mutableMapOf<String, SuggestionDrafts>()
+
     /** An inline reference takes one Back before the guide or its editing mode closes. */
     var guideBack: (() -> Boolean)? = null
 
@@ -569,10 +577,15 @@ class NeueState(
     /** The index rail stays out: pinned, or on a touch screen, where nothing can reach for it. */
     val railPinned: Boolean get() = prefs.railPinned || touchFirst
 
+    /** Whether it stands there now: immersive mode puts even a pinned one away, to come out over the page. */
+    val indexStands: Boolean get() = railPinned && !immersive
+
     /** What the inspector is showing: the hover, else the selection. */
     val inspected: Card? get() = hovered ?: selection?.card
 
-    private var loaded = false
+    /** Whether the stored settings are being read, and what was changed meanwhile: done again over them once they are there (B573). */
+    private var fetching = false
+    private val early = mutableListOf<(NeuePreferences) -> NeuePreferences>()
 
     /** Whether the stored settings have been read: what the builder waits on to know which deck to open. */
     private val loadedSettings: androidx.compose.runtime.MutableState<Boolean> = desktop?.loadedSettings ?: mutableStateOf(false)
@@ -582,12 +595,17 @@ class NeueState(
     private val flushScope = Background.scope("the preferences")
 
     fun start() {
+        if (ready || fetching) return
+        fetching = true
         scope.launch {
+            // Whatever the person changed while the database was opening is changed in what it holds; all else is as it was kept.
             val stored = repository.loadNeue()
-            // Whatever the user changed while the database was opening wins.
-            if (!loaded) prefs = stored
-            loaded = true
+            written = stored
+            prefs = early.fold(stored) { now, change -> change(now).sanitised() }
+            fetching = false
             ready = true
+            if (early.isNotEmpty()) save(debounce = false)
+            early.clear()
         }
     }
 
@@ -596,26 +614,60 @@ class NeueState(
             desktop.update(debounce, persist, transform)
             return
         }
-        loaded = true
         val wasOpen = prefs.ai.enabled && prefs.ai.panelOpen
         prefs = transform(prefs).sanitised()
         if (wasOpen && (!prefs.ai.panelOpen || !prefs.ai.enabled)) {
             builderAiGroups = false
             columnOut = false
         }
+        // Not read yet, these are a new app's: written now they would stand in place of everything the person has set (B573).
+        if (fetching) {
+            early += transform
+            return
+        }
         // A pinch in flight re-fits the deck on every event, and is written once, on release (rec 21).
-        if (!persist) return
+        if (persist) save(debounce)
+    }
+
+    /** The settings as the disk has them: at first a new app's, which nobody asked to be kept. */
+    @Volatile private var written = prefs
+
+    private suspend fun write(last: NeuePreferences) {
+        repository.saveNeue(last)
+        written = last
+    }
+
+    private fun save(debounce: Boolean) {
         saveJob?.cancel()
         saveJob = scope.launch {
             if (debounce) delay(400)
-            KeepTrying.written("settings") { repository.saveNeue(prefs) }
+            KeepTrying.written("settings") { write(prefs) }
         }
     }
 
-    /** The last write before the window closes is the one the user quit to keep; that write, for whoever waits on it. */
-    fun flush(): Job {
+    /** What waits to be written, or was refused by the disk, written now; it throws where it is refused still. */
+    suspend fun kept() {
+        if (saveJob?.isActive != true) return
+        // Changed meanwhile, it is written again: this one may have landed on the newer.
+        do {
+            val last = prefs
+            write(last)
+        } while (prefs !== last)
+    }
+
+    /**
+     * The last write before the window closes is the one the user quit to keep; that write, for whoever waits on it. Nothing where
+     * nothing was changed: closed before the stored settings are read, what stands here is a new app's (B573).
+     */
+    fun flush(): Job? {
+        if (fetching) {
+            if (early.isEmpty()) return null
+            val changes = early.toList()
+            return flushScope.launch { repository.saveNeue(changes.fold(repository.loadNeue()) { now, change -> change(now) }) }
+        }
         val last = prefs
-        return flushScope.launch { repository.saveNeue(last) }
+        if (last === written) return null
+        return flushScope.launch { write(last) }
     }
 
     /** Card [card]'s artwork, [by] along from the one showing, wrapping; its own art is stored as no choice. */

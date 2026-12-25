@@ -94,6 +94,11 @@ pub trait Dialog: Any {
         Stands::Middle
     }
 
+    /// Whether it stands in the place of the one it was opened from, which is out of sight until it closes.
+    fn replaces(&self) -> bool {
+        false
+    }
+
     /// Whether the window scrolls its body when it is too tall; not for one that scrolls itself.
     fn scrolls(&self) -> bool {
         true
@@ -331,6 +336,12 @@ fn anchored(kit: &Kit, app: &App, dialog: &dyn Dialog, at: (i32, i32), (width, h
         .is(is(app, dialog))
 }
 
+/// The room, in dp, under which a dialog's words have none left between its title and its actions.
+const LOW: f32 = 260.0;
+
+/// What a body that scrolls itself is given there, in dp, about what a phone lying down gives it with no keyboard.
+const LOW_BODY: f32 = 240.0;
+
 /// `NuDialog`: its field a margin wider than its words, its body scrolling between its title and its actions.
 fn middle(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, (width, height): (i32, i32)) -> Node {
     let grid = tokens().grid;
@@ -357,7 +368,11 @@ fn middle(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, (width, heigh
             .with(Modifier::FillMaxWidth)
             .with(Modifier::Padding(0, kit.px(24.0), 0, 0))
     });
-    let content = if dialog.fitted() {
+    // Where a soft keyboard leaves too little of the window, the title and the actions go with what they stand round.
+    let low = tall < LOW;
+    let content = if low && dialog.fitted() {
+        dialog.body_in(kit, app, (room, kit.px(LOW_BODY)))
+    } else if dialog.fitted() {
         let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::up_to(room, 0) };
         let taken = children.iter().chain(&body).chain(&footer).map(|part| measure(part, within).bounds.height);
         let left = kit.px(most) - 2 * kit.px(field) - kit.px(24.0) - taken.sum::<i32>();
@@ -365,20 +380,29 @@ fn middle(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, (width, heigh
     } else {
         dialog.body(kit, app, room).unwrap_or_else(Node::space)
     };
-    body.push(Node::column(0, Bias::START, vec![content]).with(Modifier::Padding(0, kit.px(24.0), 0, 0)));
+    let mut above = vec![Modifier::Padding(0, kit.px(24.0), 0, 0)];
+    if low && !dialog.scrolls() {
+        above.push(Modifier::HeightIn(0, kit.px(LOW_BODY)));
+    }
+    body.push(Node::column(0, Bias::START, vec![content]).outside(above));
     let mut body = Node::column(0, Bias::START, body);
-    if dialog.scrolls() {
+    if dialog.scrolls() && !low {
         body = body.outside(vec![Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(scroll))]).named(scroll);
     }
-    children.push(body.weighted(1.0, false));
+    children.push(if low { body } else { body.weighted(1.0, false) });
     children.extend(footer);
     let pad = kit.px(field);
-    Node::column(0, Bias::START, children).outside(vec![
+    let mut whole = Node::column(0, Bias::START, children).outside(vec![Modifier::Padding(pad, pad, pad, pad)]);
+    if low {
+        // By its margins it is scrolled past a list of its own, which has no end a finger soon comes to.
+        let scrolled = Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(scroll));
+        whole = whole.outside(vec![scrolled]).named(scroll);
+    }
+    whole.outside(vec![
         Modifier::Width(outer),
         Modifier::HeightIn(0, kit.px(most)),
         Modifier::Press(Press::hold()),
         Modifier::Ground(Ground::Paper(kit.colors.paper)),
-        Modifier::Padding(pad, pad, pad, pad),
     ])
 }
 

@@ -33,6 +33,7 @@ import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,11 +67,17 @@ class KeptBeforeAnotherTest {
             h.deps.deckRepository.save(a, "First", cards(LANTERN, MARSH), null)
             h.deps.deckRepository.save(b, "Second", cards(REED), null)
         }
-        h.builder.load(a)
-        until { h.builder.deckId == a && !h.builder.dirty }
+        // Told by the load itself: its id stands here a moment before the rest of it does, and an edit made between is put away.
+        val there = CompletableDeferred<Unit>()
+        h.builder.load(a) { there.complete(Unit) }
+        runBlocking { withTimeout(10_000) { there.await() } }
+        poolSaid(h)
         h.builder.setCards(cards(LANTERN))
         return h
     }
+
+    /** The pool has said it could not be reached, as it always does here: said later, it takes the place of the words a test waits for. */
+    private fun poolSaid(h: NeueHolders) = until { h.builder.toast != null }
 
     private fun until(what: () -> Boolean) = runBlocking { withTimeout(10_000) { while (!what()) delay(10) } }
 
@@ -103,11 +110,36 @@ class KeptBeforeAnotherTest {
         assertNull(import.builder.deckId)
     }
 
+    /** B983: two decks were named, with no card in them yet, and were gone when the next was begun. */
+    @Test
+    fun aDeckSomebodyNamedIsKeptBeforeItHasACard() {
+        val h = changed(auto = true)
+        fun names() = runBlocking { h.deps.deckRepository.all() }.map { it.entry.name }.toSet()
+        h.builder.newDeck()
+        until { h.builder.deckId == null }
+        h.builder.rename("Herons")
+        h.builder.newDeck()
+        until { "Herons" in names() }
+        // One nobody named, or only looked at the name of, leaves nothing behind.
+        h.builder.rename(" ")
+        h.builder.newDeck()
+        h.builder.load(b)
+        until { h.builder.deckId == b }
+        assertEquals(setOf("First", "Second", "Herons"), names())
+        // With Auto save off it is asked about, as a deck with cards is.
+        h.neue.update(persist = false) { it.copy(autoSave = false) }
+        h.builder.newDeck()
+        h.builder.rename("Kilns")
+        h.builder.load(b)
+        assertEquals("Kilns", h.builder.asking?.name)
+    }
+
     /** B870: a web page saved as a deck, or an empty file, was an empty deck in the place of the one that stood there. */
     @Test
     fun aFileWithNoDeckInItTakesNobodysPlaceAndSaysWhy() {
         val page = ImportedFile("page.ydk", "<!DOCTYPE html>\n<html>Not found</html>\n")
         val h = TestHolders.make(scope, picked = page)
+        poolSaid(h)
         h.neue.update(persist = false) { it.copy(autoSave = false) }
         h.builder.adoptDeck(cards(LANTERN, MARSH), "Never saved")
         until { h.builder.deckName == "Never saved" }

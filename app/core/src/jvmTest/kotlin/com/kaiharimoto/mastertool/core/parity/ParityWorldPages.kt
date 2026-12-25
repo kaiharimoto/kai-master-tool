@@ -142,6 +142,11 @@ internal object ParityWorldPages {
             val beside = listOf(Board("b", x = x, y = y, w = 520.0, h = 380.0))
             add(case("a free place beside a board at $x, $y", "free", "boards" to steps(beside.map { listOf(it.x, it.y, it.w, it.h) }), expect = p(WorldCanvas.free(beside))))
         }
+        // One as large as a number can say, or as far down.
+        for ((i, big) in listOf(listOf(0.0 to 1e12), listOf(0.0 to 1e300), listOf(-9e9 to 1e18, 0.0 to 3.0e9), listOf(1e15 to 10.0)).withIndex()) {
+            val boards = big.mapIndexed { k, (y, height) -> Board("b$k", x = k * 552.0 - 100.0, y = y, w = if (i == 1) 9e9 else 900.0, h = height) }
+            add(case("a free place under an enormous board $i", "free", "boards" to steps(boards.map { listOf(it.x, it.y, it.w, it.h) }), expect = p(WorldCanvas.free(boards))))
+        }
         // Boards put in, put again and taken out, past the most a world holds.
         val made = List(90) { if (r.below(6) == 0) listOf("out", "b${r.below(70)}") else listOf("in", "b${r.below(70)}", "n$it") }
         var w = World("w", "Edits")
@@ -495,10 +500,8 @@ internal object ParityWorldPages {
         }
         // A count is never part of what is read, so each is asked with its own and without.
         val asked = (phrases + phrases.map { it.replace(Regex("^(\\d|a|any number of) "), "") }).distinct()
-        (asked + ParityStir.texts("a phrase", asked, said)).distinct().chunked(8).forEachIndexed { i, ps ->
-            // A Level past what an Int holds is thrown at by Kotlin: the port reads the phrase as not understood.
-            val kept = ps.filter { x -> runCatching { CardText.filter(x) }.isSuccess }
-            add(case("phrases $i", "phrases", "phrases" to words(kept), expect = words(kept.map { x -> CardText.filter(x)?.let { f -> "$f ${f.specific} ${f.describe()} ${cards.filter { f.matches(it) }.map { it.name }}" } })))
+        (asked + listOf("Level 99999999999 monster", "monster with 2147483648 or more ATK", "monster with 2147483647 or less DEF") + ParityStir.texts("a phrase", asked, said)).distinct().chunked(8).forEachIndexed { i, ps ->
+            add(case("phrases $i", "phrases", "phrases" to words(ps), expect = words(ps.map { x -> CardText.filter(x)?.let { f -> "$f ${f.specific} ${f.describe()} ${cards.filter { f.matches(it) }.map { it.name }}" } })))
         }
         (texts + ParityStir.texts("a text cut in clauses", texts, said)).distinct().chunked(6).forEachIndexed { i, ts -> add(case("clauses $i", "segments", "texts" to words(ts), expect = words(ts.map { CardText.segments(it) }))) }
         add(case("the Types read", "races", expect = words(CardText.RACES)))

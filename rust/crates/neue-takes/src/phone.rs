@@ -57,6 +57,8 @@ pub enum Told {
     Done,
     /// An encoder that was let go of has let go of its file.
     Released,
+    /// Whether the system gives a microphone silence, because another app has it.
+    Silenced(bool),
     /// A camera's picture, a JPEG.
     Picture(Vec<u8>),
     /// A piece of the microphone's sound.
@@ -78,6 +80,7 @@ pub fn told(kind: i32, value: i32, words: String) -> Option<Told> {
         }
         6 => Told::Done,
         7 => Told::Released,
+        8 => Told::Silenced(value != 0),
         _ => return None,
     })
 }
@@ -337,6 +340,7 @@ impl Capture for Handheld {
             Some(rate) => Heard::Open(rate),
             None => match asking.next() {
                 Some(Told::Samples(samples)) => Heard::Samples(samples),
+                Some(Told::Silenced(now)) => Heard::Silenced(now),
                 Some(Told::Gone(why) | Told::Failed(why)) => Heard::Gone(why),
                 _ => Heard::Waiting,
             },
@@ -458,8 +462,7 @@ impl Video for Pulled {
         self.frames += 1;
         self.give(Waits::Picture(Arc::clone(pixels)), wanted)?;
         let Some(sound) = &mut self.sound else { return Ok(()) };
-        let through =
-            render_plan::samples_through(n, self.fps, sound.rate()).map_err(|_| "it has no frames a second")?;
+        let through = render_plan::samples_through(n, self.fps, sound.rate());
         let samples = sound.take(through).map_err(|why| format!("The sound: {why}"))?;
         self.give(Waits::Sound(samples.iter().flat_map(|sample| sample.to_le_bytes()).collect()), wanted)
     }

@@ -625,8 +625,8 @@ impl Sheet<'_> {
         let again = self.action(SETUP, "Show again", goes, None);
         self.row(
             "Setup",
-            "The steps offered when the app opens: your look, your decks, sync, the assistant and offline art. Done ones \
-             are left out.",
+            "The steps offered when the app opens: your look, your decks, sync, the assistant and offline art. Those the \
+             app can see are done are left out.",
             None,
             again,
         );

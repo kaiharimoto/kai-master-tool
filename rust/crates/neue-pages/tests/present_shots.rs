@@ -53,7 +53,7 @@ fn the_studios_talk_is_written_out_a_page_a_slide() {
         framed.dispatch_at(Input::Tick, clock);
         std::thread::sleep(Duration::from_millis(2));
     }
-    let Some(Ask::KeepDocument { name, bytes }) = framed.app.asked.pop() else { panic!("a document") };
+    let Some(Ask::KeepDocument { name, bytes, .. }) = framed.app.asked.pop() else { panic!("a document") };
     if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
         std::fs::write(std::path::Path::new(&out).join(&name), &bytes).expect("written");
     }

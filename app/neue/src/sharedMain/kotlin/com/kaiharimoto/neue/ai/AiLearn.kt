@@ -433,11 +433,11 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
     private fun coursesFor(deck: String): List<Course> = ai.courses.courses().filter { it.deckId == deck && it.listed }
 
     /**
-     * The DuelingBook replays any course of [deck] holds out for its exam: never read through another course that links to
-     * the same duel (1.1.47).
+     * The DuelingBook replays any course holds out for its exam, whichever deck it is for, as the library asks: never read through
+     * another course that links to the same duel (1.1.47, B654).
      */
-    private fun heldOut(deck: String): Set<String> =
-        coursesFor(deck).flatMap { c -> c.replays.filter { it.exam }.mapNotNull { DbReplays.id(it.url) } }.toSet()
+    private fun heldOut(): Set<String> =
+        ai.courses.courses().flatMap { c -> c.replays.filter { it.exam }.mapNotNull { DbReplays.id(it.url) } }.toSet()
 
     /** Every document of [c] a reader may see: chapters and their notes, replays (never the exam's) and their notes. */
     private fun docs(c: Course, prefix: String, held: Set<String> = emptySet()): List<CourseSearch.Doc> = buildList {
@@ -456,7 +456,7 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         val courses = coursesFor(deck)
         if (courses.isEmpty()) return ok("No course has been studied for ${deckName(deck)}.", "Searched the courses")
         val many = courses.size > 1
-        val held = heldOut(deck)
+        val held = heldOut()
         val docs = courses.flatMap { c -> docs(c, if (many) "${c.id}: " else "", held) }
         val hits = CourseSearch.search(docs, query, limit)
         if (hits.isEmpty()) return ok("Nothing in the courses studied for this deck matches “$query”.", "Searched the course")
@@ -483,7 +483,7 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         val (path, label) = when {
             r.startsWith("replay") -> {
                 val rp = c.replay(n) ?: return fail("No replay $n.")
-                if (rp.exam || DbReplays.id(rp.url) in heldOut(deck)) return fail("Replay $n is held out: it is the exam, and is never read before it.")
+                if (rp.exam || DbReplays.id(rp.url) in heldOut()) return fail("Replay $n is held out: it is the exam, and is never read before it.")
                 (if (notes) CoursePaths.replayNotes(c.id, n) else CoursePaths.replayText(c.id, n)) to "replay $n"
             }
             else -> {

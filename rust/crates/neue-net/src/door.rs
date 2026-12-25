@@ -16,12 +16,14 @@
 // everywhere else.
 #![allow(clippy::disallowed_types)]
 
-use std::io::{self, Read, Write};
+use std::io::{self, ErrorKind, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
+
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
 
 /// How much a request may be, and how long it may take to come.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,8 +117,28 @@ pub trait Serves: Send + Sync + 'static {
     /// What is wrong with a request, by its head alone: none when it may be read.
     fn judge(&self, head: &Head) -> Option<Answer>;
 
-    /// The answer to a request read whole. It may take as long as it needs; others are heard meanwhile.
-    fn answer(&self, head: &Head, body: Vec<u8>) -> Answer;
+    /// The answer to a request read whole. It may take as long as it needs; others are heard meanwhile. `there` says whether
+    /// whoever asked is still there to be told.
+    fn answer(&self, head: &Head, body: Vec<u8>, there: &There) -> Answer;
+}
+
+/// Whoever asked, while an answer is made.
+#[derive(Debug)]
+pub struct There(TcpStream);
+
+impl There {
+    /// Whether they are gone: nothing more will come of them. It is asked, and what is said is left to be read. One who ended
+    /// their own half alone, and listens still, counts as gone too: ask it only of an answer that is as good early.
+    #[must_use]
+    pub fn gone(&self) -> bool {
+        match poll(&mut [PollFd::new(&self.0, PollFlags::IN)], Some(&Timespec { tv_sec: 0, tv_nsec: 0 })) {
+            Ok(1..) => match self.0.peek(&mut [0]) {
+                Ok(said) => said == 0,
+                Err(why) => !matches!(why.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted),
+            },
+            _ => false,
+        }
+    }
 }
 
 /// Both ways of a connection.
@@ -275,12 +297,12 @@ impl Drop for Its {
 fn one(socket: TcpStream, bounds: Bounds, secures: &impl Secures, serves: &impl Serves, its: &Its) {
     let _ = socket.set_nodelay(true);
     let mut clock = Clock { until: Instant::now() + bounds.within };
-    let Ok(ends) = socket.try_clone() else { return };
+    let Ok(ends) = socket.try_clone().map(There) else { return };
     if clock.wind(&socket).is_err() {
         return;
     }
     let Ok(Secured { mut speaks, peer }) = secures.secure(socket) else { return };
-    let (answer, whole) = match asked(&mut *speaks, &mut clock, (bounds, its), peer, serves) {
+    let (answer, whole) = match asked(&mut *speaks, &mut clock, (bounds, its, &ends), peer, serves) {
         Ok(answered) => answered,
         Err(Wrong::Said(status)) => (Answer::only(status), false),
         Err(Wrong::Gone) => return,
@@ -289,7 +311,7 @@ fn one(socket: TcpStream, bounds: Bounds, secures: &impl Secures, serves: &impl 
     if clock.wind(&*speaks).is_err() || speaks.write_all(&written(&answer)).and_then(|()| speaks.flush()).is_err() {
         return;
     }
-    let _ = ends.shutdown(Shutdown::Write);
+    let _ = ends.0.shutdown(Shutdown::Write);
     if whole {
         return;
     }
@@ -352,7 +374,7 @@ impl From<io::Error> for Wrong {
 fn asked(
     speaks: &mut dyn Speaks,
     clock: &mut Clock,
-    (bounds, its): (Bounds, &Its),
+    (bounds, its, there): (Bounds, &Its, &There),
     peer: Option<Vec<u8>>,
     serves: &impl Serves,
 ) -> Result<(Answer, bool), Wrong> {
@@ -391,8 +413,7 @@ fn asked(
         Length::Known(n) => from.just(n)?,
         Length::Chunks => from.chunks(bounds.body)?,
     };
-    // Nothing more is heard of the connection while the answer is made.
-    Ok((sure(|| serves.answer(&head, body))?, true))
+    Ok((sure(|| serves.answer(&head, body, there))?, true))
 }
 
 /// What is asked of whoever opened the door, which a fault of theirs answers as a server's own.

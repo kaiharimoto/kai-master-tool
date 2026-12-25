@@ -131,7 +131,7 @@ pub fn enabled(action: DeskAction, context: &DeskContext) -> bool {
     desk_shortcuts::live(context).iter().any(|row| row.action == action)
 }
 
-/// `ActionEcho.ECHO_MS`: an action arriving again within this is the same press heard twice.
+/// `ActionEcho.ECHO_MS`: an action arriving again within this by the other way is the same press heard twice.
 pub const ECHO_MS: i64 = 25;
 
 /// `ActionEcho`: one key press, arriving twice. On the Mac a menu accelerator and the window's key handler can both
@@ -141,6 +141,7 @@ pub struct ActionEcho {
     window_ms: i64,
     last: Option<DeskAction>,
     last_at: i64,
+    last_menu: bool,
 }
 
 impl ActionEcho {
@@ -153,18 +154,22 @@ impl ActionEcho {
     /// `ActionEcho(windowMs)`.
     #[must_use]
     pub fn with_window(window_ms: i64) -> Self {
-        Self { window_ms, last: None, last_at: i64::MIN }
+        Self { window_ms, last: None, last_at: i64::MIN, last_menu: false }
     }
 
-    /// `admit`: whether `action` at `now_ms` is a press, not the echo of the last one: the same action, from 0 up to
-    /// the window after it. Kotlin's `Long`s wrap.
-    pub fn admit(&mut self, action: DeskAction, now_ms: i64) -> bool {
-        let echo = self.last == Some(action) && (0..self.window_ms).contains(&now_ms.wrapping_sub(self.last_at));
+    /// `admit`: whether `action`, heard at `now_ms` by the `menu` or by the window's keys, is a press, not the echo of the
+    /// last one: the same action by the other way, from 0 up to the window after it. One way never hears a press twice.
+    /// Kotlin's `Long`s wrap.
+    pub fn admit(&mut self, action: DeskAction, now_ms: i64, menu: bool) -> bool {
+        let echo = self.last == Some(action)
+            && menu != self.last_menu
+            && (0..self.window_ms).contains(&now_ms.wrapping_sub(self.last_at));
         if echo {
             return false;
         }
         self.last = Some(action);
         self.last_at = now_ms;
+        self.last_menu = menu;
         true
     }
 }

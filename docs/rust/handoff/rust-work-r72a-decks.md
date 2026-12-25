@@ -123,5 +123,24 @@ frame thread is written from another and is lost now and then.
 exported, given covers, made the default and deleted, a file imported, and the window's question before an unsaved deck goes. Left out:
 the clipboard, the QR code, what is on the versions' and the guide's own pages, a finger's row and a phone's.
 
+**Shootout done.** `fixtures/pages/shootout.json`, played by `neue-pages/tests/shootout_asked.rs`: sessions judged by keys, words and cards,
+alone and against an opponent, before and after siding, the question why, one card against another, the results, the hands behind a
+number changed and erased, Trust and the rules, with every file of the hands as it is kept. The clock is the script's, so both apps deal
+the same hands. Left out: everything Ai answers, a phone, the mouse resting on a card.
+
+- *When two hands are to be compared, which stands on the left can differ.* A pair is thought of twice, once each way round, and the two are
+  worth the same but for the last binary digit, which each computer rounds its own way. 3 of 60 drawn scripts meet it; none committed does.
+- The chance the fit gave an answer is compared to nine figures.
+
+**Present's editor done.** `fixtures/pages/present.json`, played by `neue-pages/tests/present_page_asked.rs`: the library, a new profile, the
+editor's bar, list of slides, panel, colours, dialogs, modules and keys, Undo, and the presentation after each step. Left out: the hand on
+the slide itself (a drag, a box, a turn: `present_panel.rs`, `present_slides.rs` and the edits' lanes hold those), pictures and files, takes,
+exports, Ai's part, a phone. What chance names is called by the order it is met in.
+
+**A phone's pages done.** From script 1000 on every one of the six is played on a phone: upright, 412 dp wide, and Present lying down, its
+index beside it. Three of each are kept, and each page was asked twenty or more: they agree. What a press opens there, a menu and the menu
+a row of it opens, is chosen too. Left out: a swipe on a hand, the camera and the share sheet (Kotlin's desktop has neither, so its page
+does not offer them in a test), and what a grid has below its sight, which Kotlin makes only as it comes into it.
+
 **Two worktrees must not share a build folder.** Cargo names a crate by its place in the workspace, so one tree's build can be taken
 for the other's. The planted mistakes run in a tree of their own, with a folder of its own, and begin with nothing planted.

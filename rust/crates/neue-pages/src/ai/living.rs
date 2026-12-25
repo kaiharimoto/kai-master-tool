@@ -191,7 +191,9 @@ fn deliver_guide(app: &mut App, name: &str, text: &Text) {
         report_pdf::guide(&text.doc, name, &text.reports, &cards, &updated, &image, &with)
     });
     match made {
-        Some(bytes) => app.asked.push(Ask::KeepDocument { name: format!("{} \u{b7} guide.pdf", safe(name)), bytes }),
+        Some(bytes) => {
+            app.asked.push(Ask::KeepDocument { name: format!("{} \u{b7} guide.pdf", safe(name)), bytes, missing: 0 });
+        }
         None => app.note("The guide could not be made"),
     }
 }
@@ -208,7 +210,7 @@ pub fn deliver_report(app: &mut App, report: &SessionReport) {
     });
     let name = format!("{} \u{b7} session report {day}.pdf", safe(&report.deck_name));
     match made {
-        Some(bytes) => app.asked.push(Ask::KeepDocument { name, bytes }),
+        Some(bytes) => app.asked.push(Ask::KeepDocument { name, bytes, missing: 0 }),
         None => app.note("The report could not be made"),
     }
 }

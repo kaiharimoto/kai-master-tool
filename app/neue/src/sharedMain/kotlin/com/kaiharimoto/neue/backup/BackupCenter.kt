@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.backup
 
+import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
 import com.kaiharimoto.mastertool.core.async.Background
@@ -28,6 +29,7 @@ import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
 import com.kaiharimoto.mastertool.core.web.WebLibrary
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
+import com.kaiharimoto.neue.platform.FolderNames
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.mastertool.core.present.record.TakePaths
 import com.kaiharimoto.neue.platform.deliverFile
@@ -67,6 +69,12 @@ class BackupCenter(private val h: NeueHolders) {
     /** The version a backup is owed from, for as long as one is: a first that could not be made, or was cut off. */
     private val owed = File(dir, "owed.txt")
     private val lock = Mutex()
+
+    /** Whether files are named by Windows' rules here (`InboundPath.named`). */
+    internal var windows = Platform.os == DesktopOs.WINDOWS
+
+    /** The names the disk has, for one restore. */
+    internal var names: () -> FolderNames = { FolderNames() }
 
     /** The backup last put back, by its name: the next one made does not let go of it (B1000). */
     private var cameFrom: String? = null
@@ -205,8 +213,17 @@ class BackupCenter(private val h: NeueHolders) {
             var decks = 0
             var unread = 0
             val restoredCampaigns = LinkedHashSet<String>()
+            var unnamed = 0
+            val folded = mutableListOf<String>()
+            val names = names()
             entries.forEach { (name, data) ->
+                val file = '/' in name && !name.startsWith("decks/") && InboundPath.restorable(name) != null
+                val (root, rel) = if (name.startsWith("ai/")) h.ai.files.root to name.removePrefix("ai/") else Platform.dataDir to name
                 when {
+                    // A file this system has none of the name of is left out, and the rest comes back (B572).
+                    file && !InboundPath.named(name, windows) -> unnamed++
+                    // So is one whose name differs only in capitals from a file's, on a disk that has one file for both (B1064).
+                    file && names.other(root, rel, clear = true) -> folded += name
                     // Before the decks' branch: a version is never restored as a deck (Phase G, G.8).
                     name.startsWith("${DeckVersions.FOLDER}/") && safe(name) -> put(File(Platform.dataDir, name), data)
                     name.startsWith("decks/") -> runCatching { Backups.json.decodeFromString(BackupDeck.serializer(), data.decodeToString()) }.onFailure { unread++ }.getOrNull()?.let { d ->
@@ -227,6 +244,7 @@ class BackupCenter(private val h: NeueHolders) {
                     name.startsWith("${ShootoutPaths.FOLDER}/") && safe(name) -> put(File(Platform.dataDir, name), data)
                     name.startsWith("${FxPaths.FOLDER}/") && safe(name) && FxPaths.syncs(name.removePrefix("${FxPaths.FOLDER}/")) -> put(File(Platform.dataDir, name), data)
                 }
+                if (file) names.made(root, rel)
             }
             // A campaign restored from a backup never runs from a file: it waits, paused, for the person's Go on (the X.2 review).
             // Through the campaigns' own lock when they are running here, so no two lines share a number.
@@ -269,7 +287,17 @@ class BackupCenter(private val h: NeueHolders) {
                 h.duel.reloadResults()
                 val stays = if (left.isEmpty()) "" else ". Its ${left.joinToString(" and ")} could not be read, so yours stay as they were"
                 val connect = if (Restores.toConnect(neue, h.neue.prefs)) ". Connect Ai again in Settings: a backup does not bring that" else ""
-                h.neue.note = Note("Restored $decks decks from ${date(manifest.at)}${Restores.without(unread)}$stays$connect")
+                val out = when (unnamed) {
+                    0 -> ""
+                    1 -> ". One file was left out: Windows has no files of its name"
+                    else -> ". $unnamed files were left out: Windows has no files of their names"
+                }
+                val same = when (folded.size) {
+                    0 -> ""
+                    1 -> ". “${folded[0]}” was left out: a file here differs from it only in capitals"
+                    else -> ". ${folded.size} files were left out, each differing from one here only in capitals: ${folded.take(3).joinToString()}" + if (folded.size > 3) " and ${folded.size - 3} more" else ""
+                }
+                h.neue.note = Note("Restored $decks decks from ${date(manifest.at)}${Restores.without(unread)}$out$same$stays$connect")
             }
         } catch (e: Exception) {
             h.neue.note = Note("The backup could not be restored: ${e.message ?: e::class.simpleName}")

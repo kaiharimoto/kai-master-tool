@@ -1,125 +1,48 @@
-**Update every device you use before you turn sync on again.** What follows holds only where every device has this release. Until then, sync one device at a time: let it finish, and let its files arrive, before you open the next.
+**Turn sync off on every device, update them all, and then turn it on again.** Let one device finish syncing before you open the next. With a synced folder, wait too until its own program says that it is up to date on both.
 
-## Sync keeps what each device did
+**What sync can still lose:** files that went missing one by one while their folder stayed, and what was lost before your first sync with this release, since both are read as deleted by you; a change made on a device whose clock was set back by a day or more; and something you take out, sync, and put back just as it was, when another device changes the same notes before both have synced.
 
-- Two devices that changed the same thing before either had the other's change both keep what they did. Before, the newer change was taken whole on both and the older one was gone, with nothing said. That went for decks, webs, Prep, settings and what Ai knows. (B900)
-- Practice games you logged on two devices are all kept, and so are your events and your lists of cards. Before, only the newer device's were. (B143)
-- What Ai learned about one deck on two devices is kept from both. Before, two new playbook entries could have one number, and one of them was dropped. (B400)
-- What only one device changed in the playbook, or in the proofs of a guide's numbers, is kept, even where another device's clock runs ahead. (B808)
-- Hands of one deck that you judged in Shootout on two devices are joined. (B681)
-- A device whose library was lost, or put back from an older copy, no longer deletes your decks on the others. (B183)
-- The same goes for the folders beside it: Ai's notes, guides, presentations, replays, worlds and the rest. One that is gone, or older, on one device deletes nothing and undoes nothing elsewhere. (B834)
-- A device put back to an older copy of itself no longer takes out on the others what was added since. (B902)
-- A broken copy of a file that a cloud's program leaves in the synced folder no longer stops sync for good. (B809)
-- A guide that can't be read on one device waits, and the rest still syncs. Ai's reports and predictions that can't be read are left as they are. (B145, B146)
-- Your webs, Prep and settings are written on this device before a sync counts them as shared.
-- A sync that is cut off seldom leaves you a needless second copy of a deck. (B551)
+## Your work is kept
 
-What sync still can't tell: a single file that went missing by itself reads as one you deleted. So does a library, or most folders, lost before the first sync with this release.
+- When two devices change different things in your webs, Prep, settings or what Ai has noted, both changes are kept. A deck changed on both is kept twice. Where both change the very same thing, one stands. Of a presentation, a replay or a World's file the newer stands, the other is put aside, and a note says so.
+- Practice games, events, lists of cards and Shootout hands from two devices are joined.
+- A device that lost its library, or was put back to an older copy, no longer deletes your work on the others.
+- When the disk refuses your settings, webs, Prep or a deck that Auto save keeps, Neue says so and tries again until it is written.
+- A file this version can't read is left as it is, and the app says so.
+- A backup Neue makes by itself that fails is tried again when Neue next opens. One you restore is never let go to make room.
+- A duel you have played goes to Replays when another takes its place.
+- A deck you named is kept before it has a card, a presentation when a save fails, and a note half written in a guide when you leave it, as long as Neue stays open.
 
 ## New
 
-- **Card pictures wait for your yes.** Neue asks before it fetches the 2 GB of full-size card pictures. *Skip* means none are fetched, and Settings can turn them on later. If you already have them, or have answered, nothing changes.
-- **Heavy Swarm waits for you.** Once twenty drafts of a campaign are held for you, it starts nothing new until you have reviewed some. It says "Waiting for you", and goes on by itself.
+- **Card pictures wait for your yes.** A new device asks before it fetches the 2 GB of full-size card pictures. One that already fetches them goes on.
+- **Heavy Swarm waits for you.** Once twenty drafts of a campaign wait for you, it starts nothing new until you have reviewed some.
 
-## Fixes
+## Decks, Prep and Shootout
 
-**Your work is kept**
+- After you drag a card within the deck, *Delete* takes out that card, not the one that moved into its place.
+- The day turns at your own midnight. Prep's countdown, and what is legal today, could be a day out.
+- Prep's *Decklist* says when the deck is not legal on the event's day.
+- More of the controls that had no room in a small window, or with large letters, can be reached.
 
-- What the disk refuses is said and tried again until it is written: your settings, webs and Prep, and your deck while Auto save is on. Before, closing the app lost it. (B501)
-- A file this version can't read is left as it is, and the app says so. Before, the next save wrote over it. This goes for judged hands, presentations, and Ai's proposals, reports, schedules, predictions and proofs. (B102, B416, B431, B648, B660)
-- A damaged duel left on the table is set aside whole, and the next duel is kept. Before, the next one wrote over it. (B118)
-- A damaged Mapper run no longer closes the app. (B644)
-- A backup that can't be made before a new version is said to have failed, with why, and is tried again when Neue next opens. (B116)
-- Settings, webs or Prep that can't be read go into a backup as they are, and a restore never puts such a document over a good one. (B514)
-- With sync on, a restore says first that your other devices get what is put back too. (B184)
-- An export that failed is said, with why. (B513)
-- When Neue restarts itself for memory it always keeps a copy of a deck that was not saved. (B646)
-- A picture, PDF, video or presentation saved without its ending no longer replaces a file of the same name. It gets a number. (B88)
-- A World's file keeps all of its contents when you rename it. Before, a picture was ruined. (B634)
-- An app of Ai's that answers late no longer writes into the world you opened since. (B841)
+## The duel table
 
-**The builder and your decks**
+- *Record this turn* keeps what you did, so the combo plays again.
+- Ai no longer names a hidden card of its own, unless a copy of it lies open on the table.
+- A friend who comes back to a two-device game that has ended is told so.
 
-- A question about your deck stays when the last copy of its card leaves, and says that the deck has none. It also counts the first change you make after asking it. (B601, B602)
-- After you drag a card within the deck, *Delete* takes out that card. Before, it could take out the one that had moved into its place. (B15)
-- A search for cards that Special Summon no longer lists those that can't be Special Summoned, and a filter by type lets in no Spells or Traps by the same word. *Cards like this* finds cards whose text names an archetype. (B16, B18, B19)
-- *Duplicate*, *Export* and *Copy to my library* take a deck's siding plans as they are now, with what Ai or another device has written since you opened the page. (B990)
-- A deck with more than 37 groups that begin with one letter no longer hangs the app. (B8)
-- With one card in the Main Deck, the card's panel says "1 card". (B922)
+## Ai and guides
 
-**Format, Prep and Shootout**
+- A line of the playbook counts as checked only when each of its steps was made.
+- Setting Ai up with a Google key picks a model that can write, and a refused key is answered in plain words.
+- What Ai changed in a guide stands under its deck's name, never "Deleted deck".
+- *Highlight* and *Note* come out over the paragraph itself.
+- A guide with a ring of cards in its diagram no longer closes the app, nor does Present's card picker when a card is there in two artworks.
 
-- The day turns at your own midnight. Before, it turned at midnight UTC, so Prep's countdown and what is legal today could be a day out. (B142)
-- *Practise next* names a deck you haven't played yet, not a long code. (B89)
-- Prep's *Decklist* says when the deck is not legal on the event's day, and why. (B980)
-- An event with one game says "1 game". (B982)
-- A practice game you took out of Prep stays out when the app opens again. (B140)
-- Shootout goes by the deck it has read, so *Try +1*, *Side it out* and the numbers in the builder work without choosing the deck by hand. A deck you changed is read again. A card compared with another no longer stops at a turn its decks can't deal. (B78, B127, B128)
-- In a small window, Prep's tabs, the names in its matchup table and the last webs on Format can be reached. *Add from library* lists every deck. (B82, B301, B302, B313, B317)
-- On Decks, a row's actions that have no room are under *More*. (B312)
+## The app itself
 
-**The duel table**
+- Opening Neue when it is already open brings its window to the front.
+- In the Lounge, a friend on a slow line misses no move, and one who comes back doesn't download the cards again.
+- The log holds none of the words you typed, and names no phone and no deck.
 
-- You can read a card of your own Deck while the Deck lies open. (B920)
-- The line that says what an attack waits for stands over the coin and the die. (B921)
-- *Record this turn* records a Shortcut so that the combo plays again. Over a replay it records the replay's turn, into the replay's deck. A summon by dragging is kept as a Normal Summon. (B122, B612, B613)
-- A replay you edited after its review no longer shows that review's marks over the wrong steps. (B206)
-- An arrow to a card that went back to the hand goes with it. (B4)
-- On a phone, a card's menu no longer opens over the card, and an open panel is not covered by the line for the next phase. (B119, B120)
-- Ai's words no longer name a hidden card of its own because you can see another copy. The names offered for a half-typed card come by the alphabet. A card put face-down in a Monster Zone counts in the turn's tally whatever it is. (B70, B95, B96)
-- An opening roll of a damaged duel is settled. (B59)
-- A number that is far too large, or a damaged move, is refused in words. Before, it could fail. (B14, B71)
-
-**Ai**
-
-- An agent of a swarm that had written its answer when the app closed is not asked for it again. (B466)
-- A line of the playbook counts as made only when each of its steps was: a Fusion or Ritual Summon by that summon, and no card's own Set in place of a play. Lines checked before keep their check until they are run again. (B91, B92)
-- In a match of Ai against Ai, only a monster that battled goes to the GY by battle. (B94)
-- An empty line in a list you paste is passed over. (B49)
-- One wrong colour or size in Ai's edit of a presentation is refused in words, and what came before it stays. (B7, B12)
-- A combo Ai plays keeps the pace of its other moves, and no single step of Ai's can hold the window for minutes. (B827, B829)
-- Folding a playbook entry into itself no longer deletes it. (B6)
-- With an address of your own for Anthropic, a network error names that address. (B633)
-
-**Guides**
-
-- A chapter never takes the place of another that has the same title. (B893)
-- The prose pass keeps a better title it found for a chapter. (B22)
-- A deck profile made from a guide keeps each note with its own copy of a card. (B158, B159)
-- Drawn words keep apart in every browser, and a card with no picture shows its whole name in the deck list. (B892, B894)
-- A note you had begun is there again after you leave the guide. (B895)
-- A tap on the title at the top of the page no longer opens what is hidden under it. (B897)
-- In large letters, the guide's bar keeps all of its actions in reach. (B898)
-- Striking out a chapter needs no reason. (B178)
-- A search of your notes finds every word of a very long line. (B194)
-
-**Studies, voice and the World**
-
-- A course study presses less in your browser: only what is known to show more of the course. It knows more pages that ask for a login, and says which chapters it leaves out. (B10, B11)
-- The siding study takes its cards in the form its help names, and the opening study names a hand by its own condition. (B135, B136)
-- On the World's desktop every icon can be seen in a short window, and one you drag again lands where you let go. (B325, B341, B368)
-- A damaged sound file no longer stops a take. (B55)
-- A speech model that was damaged on the disk is found out and offered again. (B647)
-
-**The app itself**
-
-- Neue opens where you can reach it when the screen it was left on is gone. (B107)
-- One release with a broken version number no longer hides every other update. (B108)
-- Going back a version and on again no longer offers the setup steps a second time. (B110)
-- The log holds no names of decks and none of the words you typed. (B625, B626)
-
-## The Lounge
-
-- A friend on a slow line misses no move. (B215)
-- A friend's deck stays open until it is saved, and a save that is refused says why. (B220)
-- A friend is asked for the passcode at once when Neue was opened again or the passcode was changed, and for another name when theirs was taken. (B222, B223, B912)
-- A friend's keys work at the table from the start. (B914)
-- A Lounge passcode kept damaged lets nobody in. (B100)
-- Closing the Lounge no longer holds the window. (B986)
-
-## Claude at your desk
-
-- The same message sent twice is kept once. (B196)
-
-Stored settings, the database and deck files keep their format. Update every device you use before you sync them.
+Many smaller faults are mended too. Stored settings, the database and deck files keep their format.

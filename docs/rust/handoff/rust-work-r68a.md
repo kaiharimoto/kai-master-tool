@@ -297,3 +297,66 @@ kai's decision of 25 December, in both apps; `X.md` §5.4 says the rule. Reader:
   ask was opened again in Rust, and the rule was turned off in both: the tests failed each time.
 - **Decided**: the note waits out the quiet hours, as every step does; `desk_runs` and the digest say what the app tells kai, since
   their reader is Claude; the computer is still held awake while a campaign waits; a new spell has a note of its own.
+
+## Seven small faults (B93, B405, B418, B663, B666, B819, B828)
+
+The lead's list of 25 December, a test first in Kotlin for each; what each was and how it is mended stands in its row of `BUGS.md`.
+
+- **Decided**: an answer to the budget's question after the run is over is dropped without a word. A schedule from a clock that
+  stood ahead is not run at once when the clock is right: its rhythm goes from then, so no run is paid for twice. `createdAt`
+  takes the earlier of two on a sync, since nothing ever moves it later.
+- **The names held to 1,000 characters** are a list of fields (`ToolArgs.NAMES`) and whatever ends in `_id`: a new tool whose
+  name or search goes by another word adds it there. What a tool is given to keep, a note or code, is not among them.
+- **Rust had two already**: `hand_odds`' 1,000 cards, and Stop read at the door of a World's script.
+
+## Work lost, in Kotlin (B9, B172, B628, B649, B655, B661)
+
+The lead's second list of 25 December; the rows of `BUGS.md` say what each was. B702 was mended already, with B2.
+
+- **B172 is in both apps**: `DuelGame.begun` and `NetReplay.keepsLeft` decide, `keepLeft` writes, named for the moment it was left.
+  The same steps already in the library are not written twice. The duel goes on being replaced where the file could not be
+  written, and the app says it was not kept.
+- **B661's order was lost in Rust too**, which its row did not say: `DeckGroups::remove` left it out as Kotlin did.
+- **B9 is not tried on Android**: `MainActivity` builds only where an SDK is. Its rule is in `:core` with a test (`LaunchIntentTest`);
+  the emulator's walk should open a deck file, turn the screen and see the builder's deck stand.
+- **A merge of mine did not compile** (`aa5bcaa156`: `Swarms.reviewing` stood twice). Take the commit after it as well.
+
+## The operator's walk of 25 December (run 51769543945)
+
+- **Windows and the Mac with Apple's chip walk whole** with B818's mend. Their nights failed on `desk_wait`, refused since three
+  places were held by clients that were gone. That is the app's fault, not the script's, which stands as it was: B991 in `BUGS.md`.
+  Rust asks the socket (`door::There`). One who ended only their own half and listens still counts as gone, and is told "Nothing new" early.
+- **The Intel Mac was not walked**: GitHub gave it no machine.
+- **The Mac's memory** is 130 MB of its own at first and 313 to 316 once Chessy has come, and level from then to the app's close,
+  at six hours; the same again after each start. The script allows 170 more than the first half hour, measured on Linux, and the Mac came
+  to 186. The bound is as it was: whether the Mac has one of its own is the lead's to say. Windows came to 145 from 26.
+- **The night, as the script stood before**, passes unhurried on Linux for six hours with B991 mended. Windows and the Mac have not been asked again.
+
+## Critic A's two (B405, B418)
+
+- **B405**: `Claim.file` is the one spelling, through `WorldPaths.safe`. A path that is not safe is no claim, and an agent's
+  `world_write` to one is refused. A World's paths are compared without case on every system, so on Linux `A.js` and `a.js` have one
+  writer too.
+- **B418**: a schedule is righted after sixty ticks in a row ahead of the clock (`Schedules.ahead`), counted in memory. So one
+  that stands ahead waits for a session of an hour: somebody who never has the app open that long keeps it waiting.
+
+## A deleted presentation's unsaved word (B994)
+
+Kotlin alone. `Presentations.unsaid` lets go of the word with the last unsaved one, and one still owed is named again by the next try.
+Every other stop of a sync (`SyncException`) was read: each looks at the files or the settings as they are then, so nothing deleted leaves one behind.
+
+## The profile's test that failed under load (B649's other half)
+
+- **The test's own race**: `whatThePersonDoesWhileAProfileIsMadeStands` said that prints were waited for, and in tests none are fetched. A
+  second and a half given to the profile makes the old test fail each time. Its deck is now read once the person is done. In the app
+  Ai's tools and the person's presses are on one thread, and what is made holds nothing of the open talk while it is made.
+- **Found beside it, the app's, in both**: a reading of the folder that ends after a save put the older copy in the list. `Presentations.since`
+  and Rust's `written` keep what was saved meanwhile; a file from elsewhere that is newer stands.
+- **Read, not mended**: `present_edit`'s `add_module` and `refresh_module` ask the database between taking the open talk and putting it
+  back (`AiPresent.edit`, Kotlin). What the person does to it in those milliseconds is lost. Undo has it.
+
+## The walk of 233f49192 (run 51803461639)
+
+- **Windows** failed in the walk's script: "left its tunnel running" named a number that an earlier tunnel had. The app's own last tunnel had another,
+  which it wrote down, and that one had ended. Windows gives a number out again soon, so a tunnel is now known by its program too
+  (`App.tunnel_lives`). That the number was another's is worked out from the log and `tunnel.txt`, not seen.

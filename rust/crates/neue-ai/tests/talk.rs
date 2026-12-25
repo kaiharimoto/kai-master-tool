@@ -778,16 +778,30 @@ fn a_command_line_apps_own_loop_is_left_to_it() {
     let mut room = Room::new();
     room.own_loop = true;
     room.connection.window = Some(100);
-    let did: Round = Box::new(|_, _, emit| {
-        emit(BackendEvent::ToolSeen { name: "web_search".to_string(), summary: "newts".to_string() })?;
-        let queued = [Queued { text: "Shorter".to_string() }];
-        emit(BackendEvent::Delivered(neue_core::ai::queued::turn(&queued, 5)))?;
-        emit(finished(StopReason::End, vec![Part::of_text("Here.")]))
-    });
+    let run = |read: bool| -> Round {
+        Box::new(move |_, _, emit| {
+            emit(BackendEvent::ToolSeen { name: "web_search".to_string(), summary: "newts".to_string() })?;
+            let queued = [Queued { text: "Shorter".to_string() }];
+            emit(BackendEvent::Delivered(neue_core::ai::queued::turn(&queued, 5)))?;
+            if !read {
+                emit(BackendEvent::TextDelta("Let me look".to_string()))?;
+                return emit(BackendEvent::Failed { message: "It broke".to_string(), auth: false, retryable: false });
+            }
+            emit(BackendEvent::Taken(0))?;
+            emit(finished(StopReason::End, vec![Part::of_text("Here.")]))
+        })
+    };
     let session = long(4, 400);
-    let told = room.all(&session, vec![did]);
+    // One that ended before it had read them: what it had said stands before them, and they go with the next message.
+    let left = last(&room.all(&session, vec![run(false)])).turns.clone();
+    let [.., said, waiting] = &left[..] else { panic!("{left:?}") };
+    assert!(said.role == Role::Assistant && said.text().starts_with("Let me look"), "{said:?}");
+    assert!(waiting.has_queued() && !waiting.taken, "{waiting:?}");
+    let asked = [left.clone(), vec![ChatTurn::new(Role::User, vec![Part::of_text("Go on")], 0)]].concat();
+    assert_eq!(neue_core::ai::cli::unheard(&asked), [waiting]);
+    let told = room.all(&session, vec![run(true)]);
     let next = last(&told);
-    assert_eq!((room.asked().len(), next.summarized, next.context), (1, 0, 0));
+    assert_eq!((room.asked().len(), next.summarized, next.context), (2, 0, 0));
     assert_eq!(next.usage.input, 10);
     let answer = next.turns.last().expect("an answer");
     assert!(matches!(&answer.parts[0], Part::Activity(a) if a.summary == "newts"), "{answer:?}");

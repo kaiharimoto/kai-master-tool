@@ -274,7 +274,7 @@ impl Work {
         let wrote = self.root.create_dir(DIR).and_then(|()| self.root.write(&format!("{DIR}/{name}"), &bytes));
         // Why, without the long name of the file it was being written to.
         wrote.map_err(|why| match why {
-            Refusal::Io { error, .. } => error,
+            Refusal::Io { error, .. } => neue_profile::system_words(&error).to_string(),
             other => other.to_string(),
         })?;
         if trims {
@@ -364,7 +364,34 @@ impl Work {
         let done = store::restore_work(&connection, &self.root, &backup, now);
         let done = done.map_err(|why| failed(format!("{why:?}")))?;
         let made = date(backup.manifest.at, self.zone, now);
-        Ok((backup, format!("Restored {} decks from {made}{}", done.decks, without(done.decks_left()))))
+        let (unread, unnamed) = (without(done.decks_left()), left_out(&done));
+        Ok((backup, format!("Restored {} decks from {made}{unread}{unnamed}", done.decks)))
+    }
+}
+
+/// The files a restore left out for their names: how many Windows has none of, and which differ only in capitals from one that is
+/// here. None is said of on a system that has them all.
+fn left_out(done: &Restored) -> String {
+    let unnamed = match done.left.iter().filter(|(_, why)| why == store::UNNAMED).count() {
+        0 => String::new(),
+        1 => ". One file was left out: Windows has no files of its name".to_string(),
+        n => format!(". {n} files were left out: Windows has no files of their names"),
+    };
+    let folded: Vec<&str> =
+        done.left.iter().filter(|(_, why)| why == store::FOLDED).map(|(name, _)| name.as_str()).collect();
+    match folded.as_slice() {
+        [] => unnamed,
+        [one] => {
+            format!("{unnamed}. \u{201c}{one}\u{201d} was left out: a file here differs from it only in capitals")
+        }
+        all => {
+            let more = if all.len() > 3 { format!(" and {} more", all.len() - 3) } else { String::new() };
+            let first = all[..all.len().min(3)].join(", ");
+            let many = all.len();
+            format!(
+                "{unnamed}. {many} files were left out, each differing from one here only in capitals: {first}{more}"
+            )
+        }
     }
 }
 
@@ -623,7 +650,7 @@ pub fn follow(app: &mut App) -> bool {
             Told::Changed => reread(app),
             Told::Note(words) => app.note(words),
             Told::Lasting(words) => app.notes.beside(Note::new(words).lasting(READ_IN)),
-            Told::Exported(name, bytes) => app.asked.push(Ask::KeepDocument { name, bytes }),
+            Told::Exported(name, bytes) => app.asked.push(Ask::KeepDocument { name, bytes, missing: 0 }),
             Told::Restored(backup, said) => {
                 let settings = put_settings(app, &backup);
                 read_back(app, kept_pages::From::Backup);
@@ -829,5 +856,30 @@ impl Dialog for Restoring {
             }
         }
         After::Closes
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_restore_says_how_many_files_windows_has_no_names_for() {
+        let mut done = Restored::default();
+        done.left.push(("ai/a.md".into(), "something else of its name is here".into()));
+        assert_eq!(left_out(&done), "");
+        done.left.push(("ai/con.md".into(), store::UNNAMED.into()));
+        assert_eq!(left_out(&done), ". One file was left out: Windows has no files of its name");
+        done.left.push(("ai/nul.md".into(), store::UNNAMED.into()));
+        assert_eq!(left_out(&done), ". 2 files were left out: Windows has no files of their names");
+        done.left.clear();
+        done.left.push(("ai/a.md".into(), store::FOLDED.into()));
+        assert_eq!(
+            left_out(&done),
+            ". \u{201c}ai/a.md\u{201d} was left out: a file here differs from it only in capitals"
+        );
+        done.left.extend(["ai/b.md", "ai/c.md", "ai/d.md"].map(|name| (name.to_string(), store::FOLDED.to_string())));
+        let said = ". 4 files were left out, each differing from one here only in capitals: ai/a.md, ai/b.md, ai/c.md and 1 more";
+        assert_eq!(left_out(&done), said);
     }
 }

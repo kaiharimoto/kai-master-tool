@@ -138,6 +138,7 @@ private fun TakeRow(h: NeueHolders, t: Take) {
                     else -> "not rendered yet"
                 },
             ).joinToString(" · "), quiet = true)
+        TakeNames.told(t.events, t.durationMs).forEach { Words(it, quiet = true) }
         if (!t.finished) Words("The app closed while this take was recording: it renders up to the last moment it wrote down (every five seconds).", quiet = true)
         FlowRow(Modifier.flushStart()) {
             if (video != null) Action("Play", { takes.play(h, t) })

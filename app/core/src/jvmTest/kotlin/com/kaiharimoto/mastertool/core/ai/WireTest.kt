@@ -319,6 +319,14 @@ class WireTest {
         assertEquals(StopReason.END, finished(half, """data: {"choices":[{"finish_reason":"stop","delta":{}}]}""").stop)
     }
 
+    /** B407: a server that says `"error": null` beside each piece had its whole answer thrown away as a failure called "null". */
+    @Test
+    fun anErrorThatIsNullIsNone() {
+        val f = finished("""data: {"error":null,"choices":[{"delta":{"content":"Whole"}}]}""", """data: {"error":null,"choices":[{"finish_reason":"stop","delta":{"content":" answer"}}]}""", "data: [DONE]")
+        assertEquals(StopReason.END to "Whole answer", f.stop to f.turn!!.text)
+        assertIs<BackendEvent.Failed>(OpenAiStream().apply { line("""data: {"error":"Made-up words."}""") }.finish())
+    }
+
     @Test
     fun aCallCutOffBeforeItsArgumentsIsNotRunWithNone() {
         fun call(at: Int, name: String) = """data: {"choices":[{"delta":{"tool_calls":[{"index":$at,"id":"c$at","function":{"name":"$name","arguments":""}}]}}]}"""

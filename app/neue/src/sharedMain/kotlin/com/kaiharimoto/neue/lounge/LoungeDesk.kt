@@ -59,7 +59,7 @@ internal fun LoungeDialog(h: NeueHolders) {
                 lounge.problem?.let { Words(it, medium = true) }
                 if (!lounge.hasPasscode) {
                     Column {
-                        Words("A passcode, the address and Cloudflare's tunnel are set in Settings › The Lounge.", quiet = true)
+                        Words("A passcode, the address and Cloudflare's tunnel are set in Settings › Lounge hosting.", quiet = true)
                         Action("Settings", { close(); h.neue.go(Page.SETTINGS) }, Modifier.flushStart(), goes = true)
                     }
                 }

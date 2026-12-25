@@ -102,7 +102,7 @@ fun TitleBar(
             // of the bar would crowd the deck name, Guide and the update off the end.
             val onEdge = edged || claim?.subject != null
             val edgeLimit = if (edged) minOf(width / 3, width - 1136.dp) else width / 3
-            Box(if (onEdge) Modifier.toEdge(slot, edgeLimit, neue.railPinned && !neue.immersive && !neue.phone) else Modifier) {
+            Box(if (onEdge) Modifier.toEdge(slot, edgeLimit, if (!neue.indexStands || neue.phone) 0.dp else if (neue.touchFirst) NuGrid.strip else NuGrid.rail) else Modifier) {
                 Place(neue)
             }
             if (claim != null) {
@@ -155,20 +155,20 @@ fun BarGap() = Space()
 /**
  * Where you are, from the margin: the page's numeral in Label and its name in Text, alone (kai, 2026-12-08: "top left corner
  * doesnt need the logo. just 01 builder title is good, otherwise its redundant with the ai icon"). A press on it opens the
- * index — or, with the index pinned out, goes home to the builder — as the logo's did (kai, 1.0.89).
+ * index — or, with the index standing beside the page, goes home to the builder — as the logo's did (kai, 1.0.89).
  */
 @Composable
 private fun Place(neue: NeueState) {
     val does = when {
-        neue.railPinned -> "Go to the Builder"
+        neue.indexStands -> "Go to the Builder"
         neue.railHeld -> "Fold the index"
         else -> "Open the index"
     }
     Row(
         Modifier
             // Its words are on show; to a screen reader it says where you are and what the press does.
-            .cursorPointer(caption = if (neue.railPinned) "Builder →" else if (neue.railHeld) "Fold the index" else "The index", label = "${neue.page.title}: $does")
-            .muClickable(role = Role.Button) { if (neue.railPinned) neue.go(Page.BUILDER) else neue.railHeld = !neue.railHeld },
+            .cursorPointer(caption = if (neue.indexStands) "Builder →" else if (neue.railHeld) "Fold the index" else "The index", label = "${neue.page.title}: $does")
+            .muClickable(role = Role.Button) { if (neue.indexStands) neue.go(Page.BUILDER) else neue.railHeld = !neue.railHeld },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3),
     ) {
@@ -179,12 +179,12 @@ private fun Place(neue: NeueState) {
 
 /**
  * Widens where-you-are so what follows starts on the page's edge: the deck's pane ([BarSlot.edgePx]), else the margin, three
- * modules and a pane's gap (400 on the boards), after the rail when it is pinned. Read in layout, so the pane moving costs
+ * modules and a pane's gap (400 on the boards), after what of the [index] stands beside the page: the rail, or a tablet's strip. Read in layout, so the pane moving costs
  * a layout. The shell caps this blank space at [limit] to keep the actions in view.
  */
-private fun Modifier.toEdge(slot: BarSlot?, limit: Dp, railed: Boolean): Modifier = layout { m, cons ->
+private fun Modifier.toEdge(slot: BarSlot?, limit: Dp, index: Dp): Modifier = layout { m, cons ->
     val p = m.measure(cons.copy(minWidth = 0))
-    val fallback = (NuGrid.margin + NuGrid.span(3) + NuGrid.pane + if (railed) NuGrid.rail else 0.dp).toPx()
+    val fallback = (NuGrid.margin + NuGrid.span(3) + NuGrid.pane + index).toPx()
     val edge = slot?.edgePx?.takeIf { it > 0f } ?: fallback
     val want = (edge - NuGrid.margin.toPx() - NuGrid.gutter.toPx()).toInt().coerceAtMost(limit.roundToPx())
     val w = maxOf(p.width, want).coerceAtMost(cons.maxWidth)

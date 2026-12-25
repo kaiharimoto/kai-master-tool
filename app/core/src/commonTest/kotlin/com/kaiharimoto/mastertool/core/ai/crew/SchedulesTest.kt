@@ -197,4 +197,32 @@ class SchedulesTest {
         assertEquals(Schedules.print(base), Schedules.print(base.copy(paused = true, lastRun = 99, deskName = "Kai's desk")))
         assertTrue("May write" in Schedules.card(base) && "What it may touch" in Schedules.card(base))
     }
+
+    /** One that ran, or was made, while the clock stood ahead goes by its rhythm from now, on every device (B418). */
+    @Test
+    fun aRunWhileTheClockStoodAheadHoldsNothingBack() {
+        val ahead = s("a", last = 1_000 * hour, created = 900 * hour)
+        val now = 100 * hour
+        val righted = Schedules.righted(ahead, now)
+        assertEquals(now, righted.lastRun)
+        assertEquals(1, Schedules.due(listOf(righted), now + 24 * hour, "me", ok) { false }.run.size)
+        assertEquals(righted, Schedules.righted(righted, now + hour), "once")
+        fun bytes(x: Schedule) = Schedules.write(listOf(x)).encodeToByteArray()
+        for ((mine, theirs) in listOf(righted to ahead, ahead to righted)) {
+            val merged = Schedules.read(SyncMerges.schedules(bytes(ahead), bytes(mine), bytes(theirs))!!.decodeToString()).single()
+            assertEquals(now to now, merged.lastRun to merged.createdAt)
+        }
+    }
+
+    /** A clock that stands far behind for a while, until the network sets it, moves no schedule (B418): only an hour of it does. */
+    @Test
+    fun aClockBehindForAMomentStartsNothing() {
+        val mine = s("a", last = 1_000 * hour)
+        var ahead = emptyMap<String, Int>()
+        repeat(Schedules.AHEAD_TICKS - 1) { ahead = Schedules.ahead(listOf(mine), 10 * hour + it, "me", ahead) }
+        assertEquals(mapOf("a" to 59), ahead, "one tick short")
+        assertEquals(emptyMap(), Schedules.ahead(listOf(mine), 1_000 * hour, "me", ahead), "the clock is right again: from nothing")
+        assertEquals(mapOf("a" to 60), Schedules.ahead(listOf(mine), 10 * hour, "me", ahead))
+        assertEquals(emptyMap(), Schedules.ahead(listOf(mine), 10 * hour, "another", ahead), "never another desk's")
+    }
 }

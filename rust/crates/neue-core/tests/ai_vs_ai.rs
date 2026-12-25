@@ -6,6 +6,7 @@
 use std::cell::RefCell;
 use std::ops::ControlFlow;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use neue_core::ai::agent_loop::{self, BackendEvent, ModelBackend, ToolRunner, TurnRequest};
 use neue_core::ai::ai_tools;
@@ -27,6 +28,8 @@ use neue_core::duel::search::seat_door::{CueKind, DoorPlayer, SeatDoor};
 use neue_core::duel::state::{ChainLink, DuelState, ZoneKind};
 use neue_core::duel::verbs::{CardKind, DuelCardInfo, DuelCatalog};
 use neue_core::json::{Element, Object, to_text};
+use neue_core::model::card::{Card, CardId};
+use neue_core::search::card_index::CardIndex;
 
 struct Printed;
 
@@ -566,6 +569,53 @@ fn the_tools_are_described_as_this_table_answers_them() {
     names.sort_unstable();
     expected.sort_unstable();
     assert_eq!(names, expected);
+}
+
+/// B104: the seat was shown its moves still, and each it made was refused.
+#[test]
+fn a_duel_that_is_over_has_no_moves() {
+    let said: Rc<RefCell<Vec<String>>> = Rc::default();
+    let quits = || {
+        let said = said.clone();
+        bot(move |h, text| {
+            if text.contains("\u{b7} choose]") {
+                h.act(&["go first"]);
+            } else {
+                said.borrow_mut().push(h.call("duel_moves", &[]));
+                h.act(&["concede"]);
+                said.borrow_mut().push(h.call("duel_moves", &[]));
+            }
+        })
+    };
+    run(table(rules()), quits(), quits());
+    let said = said.borrow();
+    assert!(said.len() == 2 && said[0] != match_table::OVER && said[1] == match_table::OVER, "{said:?}");
+}
+
+/// B106: 1008 is another printing of 8, and a deck with it is the same deck.
+#[test]
+fn a_deck_with_an_alternate_artwork_has_the_print_it_has_anywhere() {
+    let card = |id: i32| Card {
+        id: CardId(id),
+        name: format!("Alpha Knight {id}"),
+        alternate_ids: if id == 8 { vec![CardId(8), CardId(1008)] } else { vec![CardId(id)] },
+        ..Card::default()
+    };
+    let cards = Arc::new(CardIndex::build((1..=8).map(card).collect()));
+    let print = |deck: Vec<i32>, cards: Option<Arc<CardIndex>>| {
+        let players = [0, 1].map(|_| Player::Told(Box::new(quiet()))).into_iter().collect();
+        let mut m =
+            AiMatch::new(table_of(rules(), deck), players, engines(), Rc::new(RefCell::new(|_: &str| {})), None);
+        m.cards = cards;
+        let end = m.run().expect("a table that holds").expect("nobody stopped it");
+        end.result.expect("a result").seats[0].deck_print.clone().expect("a print")
+    };
+    let whole = five_each(1..=8);
+    let alternate: Vec<i32> = whole.iter().map(|id| if *id == 8 { 1008 } else { *id }).collect();
+    let known = print(whole.clone(), None);
+    assert_eq!(known, print(whole, Some(cards.clone())));
+    assert_eq!(known, print(alternate.clone(), Some(cards)));
+    assert_ne!(known, print(alternate, None), "with no cards to read, a printing is only its number");
 }
 
 // ---- the app's own players, out of time and stopped -----------------------------------------------------------------

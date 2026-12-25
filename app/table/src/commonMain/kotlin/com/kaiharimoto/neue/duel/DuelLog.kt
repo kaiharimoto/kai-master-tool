@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.duel
 
+import androidx.compose.ui.platform.LocalFocusManager
+import com.kaiharimoto.mastertool.core.duel.text.HandWords
 import com.kaiharimoto.mastertool.core.ai.check.FactCheck
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateMapOf
@@ -94,8 +96,9 @@ fun DuelLogRail(h: TableHost, duels: Duels, game: DuelGame, viewer: Int?, modifi
     // Each line its own key, so the list keeps what is on screen as lines come in (1.0.92).
     val keys = remember(lines) { lineKeys(lines) }
     val live = talk != null && ai?.running == true
-    val list = rememberLazyListState()
-    LaunchedEffect(lines.size, live, (ai?.streaming?.length ?: 0) / 120) {
+    // A log just opened, or another duel's, stands at its last line (B121): what follows below reads only what has been laid out.
+    val list = remember(game.header.id) { LazyListState(lines.lastIndex.coerceAtLeast(0), 1_000_000) }
+    LaunchedEffect(list, lines.size, live, (ai?.streaming?.length ?: 0) / 120) {
         val info = list.layoutInfo
         val last = info.totalItemsCount - 1
         // Follows only a reader at the end (1.0.85): reading back, or picking a line, while Ai talks stays put.
@@ -103,6 +106,7 @@ fun DuelLogRail(h: TableHost, duels: Duels, game: DuelGame, viewer: Int?, modifi
         if (last >= 0 && (seen < 0 || seen >= last - 3)) list.scrollToItem(last, 1_000_000)
     }
     val chatFocus = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
     // Only a request made after the box appeared takes the keyboard (1.0.85: an old one did, each time the box
     // came back on screen, and the next hotkeys typed into it).
     val askedBefore = remember { duels.chatFocus }
@@ -147,20 +151,24 @@ fun DuelLogRail(h: TableHost, duels: Duels, game: DuelGame, viewer: Int?, modifi
             },
             dense = true,
             focusRequester = chatFocus,
-            onSubmit = { submit(h, duels, duels.chat, seated) },
+            onSubmit = { submit(h, duels, duels.chat, seated, letGo = { focus.clearFocus() }) },
         )
     }
 }
 
 /** What was typed in the log's box: a command, words to Ai at its table, or words across the table. */
-private fun submit(h: TableHost, duels: Duels, text: String, seated: Boolean) {
+private fun submit(h: TableHost, duels: Duels, text: String, seated: Boolean, letGo: () -> Unit) {
     val t = text.trim()
     if (t.isEmpty()) return
     when {
         t.startsWith("/") -> when (val r = duels.runLine(t.drop(1))) {
             // A `;` line stopped partway keeps only its rest (1.0.87, the red team: Enter again made the first step twice).
             is Duels.Ran.Partial -> { duels.chat = "/" + r.rest; h.note(r.words) }
-            else -> if (r.ok) duels.chat = ""
+            else -> if (r.ok) {
+                duels.chat = ""
+                // A Shortcut that asks has the keys: typed on, they would land in this box.
+                if (duels.shortcutPart.open) letGo()
+            }
         }
         // A Lounge room's conversation (docs/LOUNGE.md) carries the words itself: to Ai alone.
         seated && h.ai?.ownWords == true -> {
@@ -233,7 +241,7 @@ private fun saveSpan(h: TableHost, duels: Duels, game: DuelGame, from: Int, to: 
     val steps = ComboRecorder.steps(start, span, duels.catalog, seat, game.header.seed)
     if (steps.isEmpty()) { h.note("Nothing in those lines to keep."); return }
     val needs = ComboRecorder.needs(start, seat, span, duels.catalog)
-    duels.saveSpan(deckId, "Line from turn ${start.turn}", needs, steps, refused = { h.note(it) }) { n -> h.note("Kept “$n”: ${steps.size} steps, in Combos") }
+    duels.saveSpan(deckId, "Line from turn ${start.turn}", needs, steps, refused = { h.note(it) }) { n -> h.note("Kept “$n”: ${HandWords.steps(steps.size)}, in Combos") }
     duels.logPick = emptyList()
 }
 

@@ -836,13 +836,18 @@ pub struct Placement {
 pub fn place(l: &Table, lit: &[Slot], height: f32, table: bool, phone: bool) -> Placement {
     let f = l.field;
     if phone {
-        let sheet = |band, top| Placement { band, slot: Slot { left: 0.0, top, width: l.width, height } };
-        return match l.near_hand {
-            Some(near) if lit.iter().any(|s| overlap(s, &near) > 0.0) => {
-                sheet(Band::SheetHigh, (near.top - height).max(0.0))
+        let sheet =
+            |band, top: f32| Placement { band, slot: Slot { left: 0.0, top: top.max(0.0), width: l.width, height } };
+        // On the bottom edge; above the near hand; at the top: the first that covers nothing asked for, else the least of it.
+        let mut least = sheet(Band::Sheet, l.height - height);
+        let above = l.near_hand.map(|near| near.top - height);
+        for top in above.into_iter().chain([0.0]) {
+            let p = sheet(Band::SheetHigh, top);
+            if covered(lit, &p) < covered(lit, &least) {
+                least = p;
             }
-            _ => sheet(Band::Sheet, l.height - height),
-        };
+        }
+        return least;
     }
     let h = height.min(l.height);
     let at = |band, top| Placement { band, slot: Slot { left: f.left, top, width: f.width, height: h } };
@@ -856,14 +861,33 @@ pub fn place(l: &Table, lit: &[Slot], height: f32, table: bool, phone: bool) -> 
     if let Some(clear) = order.iter().find(|p| !lit.iter().any(|s| overlap(s, &p.slot) > 0.0)) {
         return *clear;
     }
-    let covered = |p: &Placement| lit.iter().fold(0.0_f64, |sum, s| sum + f64::from(overlap(s, &p.slot)));
     let mut least = order[0];
     for p in &order[1..] {
-        if covered(p) < covered(&least) {
+        if covered(lit, p) < covered(lit, &least) {
             least = *p;
         }
     }
     least
+}
+
+/// How much of what the question lights a place would lie over.
+fn covered(lit: &[Slot], p: &Placement) -> f64 {
+    lit.iter().fold(0.0_f64, |sum, s| sum + f64::from(overlap(s, &p.slot)))
+}
+
+/// `offered(d, typed)`: the words of a declaration offered while `typed` is typed, by their places in it.
+#[must_use]
+pub fn offered(among: &[String], typed: Option<&str>) -> Vec<usize> {
+    let typed = typed.unwrap_or_default();
+    let fits = |w: &String| kotlin::is_blank(typed) || kotlin::contains_ignore_case(w, typed);
+    among.iter().enumerate().filter(|(_, w)| fits(w)).map(|(i, _)| i).collect()
+}
+
+/// `declared(d, typed, cursor)`: what Enter declares: the word the keys stand on where it is offered, else the first that is.
+#[must_use]
+pub fn declared(among: &[String], typed: Option<&str>, cursor: usize) -> Option<usize> {
+    let shown = offered(among, typed);
+    if shown.contains(&cursor) { Some(cursor) } else { shown.first().copied() }
 }
 
 /// `overlap(a, b)`: the area two rectangles share.
@@ -917,5 +941,49 @@ pub fn menu(table: (f32, f32), card: &Slot, (wide, tall): (f32, f32), in_hand: b
         top: top.clamp(0.0, (height - h).max(0.0)),
         width: wide,
         height: h,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout::duel_layout::{Asked, DuelSpot, solve};
+    use crate::layout::form_factor::FormFactor;
+
+    /// B616: the sheet lay over the very zones it asked for.
+    #[test]
+    fn on_a_phone_the_sheet_leaves_the_zones_it_asks_for_in_reach() {
+        let form = FormFactor::Phone;
+        let l = solve(&Asked { width: 412.0, height: 700.0, two_sided: true, form, bottom: 0, want_rails: true });
+        let table = Table {
+            width: l.width,
+            height: l.height,
+            field: l.field,
+            near_hand: l.get(DuelSpot::Hand(0)),
+            far_hand: l.get(DuelSpot::Hand(1)),
+            two_sided: l.two_sided,
+            far_hand_folded: l.far_hand_folded,
+        };
+        let row =
+            |kind| (0..5).filter_map(|index| l.get(DuelSpot::Zone(Zone { seat: 0, kind, index }))).collect::<Vec<_>>();
+        let (monsters, spells) = (row(ZoneKind::Monster), row(ZoneKind::Spell));
+        assert_eq!((monsters.len(), spells.len()), (5, 5));
+        for lit in [monsters.clone(), spells.clone(), [monsters, spells].concat()] {
+            let p = place(&table, &lit, 220.0, true, true);
+            assert!(lit.iter().all(|zone| overlap(zone, &p.slot) <= 0.0), "{p:?} covers what it asks for");
+            assert!(p.slot.top >= 0.0 && p.slot.bottom() <= l.height + 0.01);
+        }
+    }
+
+    /// B616: the foot said Enter, and Enter did nothing.
+    #[test]
+    fn enter_declares_what_the_keys_stand_on() {
+        let among = ["DARK", "EARTH", "LIGHT"].map(String::from);
+        assert_eq!(declared(&among, None, 1), Some(1));
+        // Typed on, the first that still fits; and nothing where none does.
+        assert_eq!(declared(&among, Some("li"), 0), Some(2));
+        assert_eq!(declared(&among, Some("ar"), 1), Some(1));
+        assert_eq!(declared(&among, Some("zz"), 0), None);
+        assert_eq!(offered(&among, Some("ar")), [0, 1]);
     }
 }

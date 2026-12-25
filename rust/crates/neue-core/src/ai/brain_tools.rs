@@ -1,8 +1,5 @@
 //! `core/ai/BrainTools.kt`: a deck's brain read, searched and checked (Phase W): the tools' specs and which only read.
 //!
-//! The words `${LineReach.HANDS}` and `${LineCheck.MOST}` in `brain_check`'s description and schema are Kotlin's own:
-//! `${'$'}{…}` writes a dollar sign, so neither template is filled (`BrainTools.kt:56`, `:62`).
-//!
 //! Parity lane: `ai-catalogue`.
 
 use super::ai_tools::names_of;
@@ -58,10 +55,10 @@ fn read() -> ToolSpec {
 fn check() -> ToolSpec {
     let mut spec = ToolSpec::new(
         "brain_check",
-        &["Check brain entries by running them (W.2a): a line is followed on the engine on its needs alone, and on ${LineReach.HANDS} real ", "hands holding its needs, dealt from the deck by the app's own seeds (the same entry on the same deck deals the same ", "hands). It reads back checked (every hand), measured (how often), contradicted (under half, naming no condition), ", "or uncheckable (a card whose effect isn't written — never counted against it). Lines only in this version."].concat(),
+        &["Check brain entries by running them (W.2a): a line is followed on the engine on its needs alone, and on 40 real ", "hands holding its needs, dealt from the deck by the app's own seeds (the same entry on the same deck deals the same ", "hands). It reads back checked (every hand), measured (how often), contradicted (under half, naming no condition), ", "or uncheckable (a card whose effect isn't written — never counted against it). Lines only in this version."].concat(),
         schema(|b| {
             b.string("deck_id", DECK, false);
-            b.strings("ids", "Up to ${LineCheck.MOST} ids from brain_search (p:…), lines", true, None);
+            b.strings("ids", "Up to 5 ids from brain_search (p:…), lines", true, None);
         }),
         ToolGroup::Look,
     );

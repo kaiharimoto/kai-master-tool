@@ -60,4 +60,14 @@ class WorldAddressTest {
         assertEquals(WorldAddress.Home("café"), WorldAddress.parse("world://home?q=caf%C3%A9"))
         assertEquals(WorldAddress.Home("100%"), WorldAddress.parse(WorldAddress.Home("100%").format()))
     }
+
+    /** B139: a character of two halves typed into an address is read whole. */
+    @Test
+    fun anEmojiInAnAddressIsRead() {
+        for (typed in listOf("\uD83D\uDE00", "a\uD83D\uDE00b c")) {
+            assertEquals(typed, WorldAddress.decode(typed))
+            assertEquals(typed, WorldAddress.decode(WorldAddress.encode(typed)))
+        }
+        assertEquals(WorldAddress.Home("\uD83D\uDE00"), WorldAddress.parse("home?q=\uD83D\uDE00"))
+    }
 }

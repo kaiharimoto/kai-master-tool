@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 use crate::ai::playbook::line_reach;
 use crate::ai::playbook::playbook::{Kind, Play};
-use crate::ai::{double_to_int, text_of, units};
+use crate::ai::{text_of, units};
 use crate::kotlin::{self, regex::Regex};
 use crate::prep::{matchup_ledger, prep_model};
 use crate::stored::generated::TestGame;
@@ -74,5 +74,5 @@ fn norm(s: &str) -> String {
 }
 
 fn pct(x: f64) -> String {
-    format!("{} %", double_to_int(x * 100.0))
+    format!("{} %", kotlin::round_to_long(x * 100.0))
 }

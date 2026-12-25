@@ -26,6 +26,7 @@ class TakeLog {
     private val out = ArrayList<TakeEvent>()
     private var last: PresenterView? = null
     private var laserAt = -1L
+    private var silenced = false
 
     val events: List<TakeEvent> get() = out.toList()
 
@@ -64,9 +65,21 @@ class TakeLog {
         out += TakeEvent(at, TakeEvent.MARK, text = text)
     }
 
+    /** Whether another app has the microphone, at [at] ms: written down only as it changes ([TakeEvent.MIC_OFF]). */
+    fun silenced(at: Long, now: Boolean) {
+        if (now == silenced) return
+        silenced = now
+        out += TakeEvent(at, if (now) TakeEvent.MIC_OFF else TakeEvent.MIC_ON)
+    }
+
+    /** The app went out of sight, which ended the take. */
+    fun left(at: Long) {
+        out += TakeEvent(at, TakeEvent.LEFT)
+    }
+
     private fun ink(at: Long, was: List<List<Pair<Float, Float>>>, now: List<List<Pair<Float, Float>>>, slideChanged: Boolean) {
-        if (now == was) return
-        // A move to another slide takes the pen's lines with it on replay too.
+        if (now == was && !slideChanged) return
+        // A move to another slide takes the pen's lines with it on replay too: any still shown are written again (B35).
         val from = if (slideChanged) emptyList() else was
         val grows = now.size >= from.size && from.indices.all { i -> i == from.lastIndex || now[i] == from[i] } &&
             (from.isEmpty() || now[from.lastIndex].size >= from.last().size && now[from.lastIndex].subList(0, from.last().size) == from.last())

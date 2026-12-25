@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.mastertool.core.prefs.TierCeiling
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -395,5 +396,19 @@ class CrewBudgetTest {
         assertTrue(RunProfile.preset(RunProfile.LOOK_ONLY).narrows(study))
         assertFalse(study.copy(budget = RunBudget(RunBudget.CLOCK, minutes = 600)).narrows(study))
         assertFalse(study.copy(resume = true).narrows(study))
+    }
+
+    /** An answer given once the run is over says nothing in its log (B93). */
+    @Test
+    fun anAnswerAfterTheRunIsOverIsNotWrittenDown() = runTest {
+        for (yes in listOf(true, false)) {
+            val e = engine(RunBudget(RunBudget.DOLLARS, dollars = 1.0), ask = { delay(60 * 60_000); yes })
+            // Asked by the root's own reading: the crew's clock ends with the run, and a question of its would be taken back.
+            val reads = backgroundScope.launch { e.rootSpent(Usage(costUsd = 0.85)) }
+            while (e.entries.value.none { it.state == CrewEntry.ASKED }) delay(1)
+            e.close()
+            reads.join()
+            assertEquals(listOf(CrewEntry.ASKED), e.entries.value.filter { it.kind == CrewEntry.BUDGET }.map { it.state })
+        }
     }
 }

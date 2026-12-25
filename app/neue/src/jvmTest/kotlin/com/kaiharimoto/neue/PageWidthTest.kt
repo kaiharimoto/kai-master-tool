@@ -138,7 +138,7 @@ class PageWidthTest {
                 h.deps.deckRepository.saveImported("deck$i", "Made-up deck $i", YdkDocument(Deck(main = listOf(CardId(1)))))
             }
         }
-        h.webs.load()
+        // `make` has asked for them already: asked again, the answer may land over what is made below.
         waitUntil(timeoutMillis = 5_000) { h.webs.loaded }
         h.webs.create("A made-up web")
         setContent { NuTheme(NuLook.LIGHT) { FormatPage(h.deps, h.webs, h.builder, h.neue, 0) {} } }
@@ -153,7 +153,7 @@ class PageWidthTest {
     @Test
     fun everyWebOfALongListCanBeOpened() = runComposeUiTest {
         val h = TestHolders.make(scope)
-        h.webs.load()
+        // `make` has asked for them already: asked again, the answer may land over what is made below.
         waitUntil(timeoutMillis = 5_000) { h.webs.loaded }
         for (i in 0 until 40) h.webs.create("Made-up web $i.")
         val first = h.webs.library.webs.minBy { it.name.filter(Char::isDigit).toInt() }

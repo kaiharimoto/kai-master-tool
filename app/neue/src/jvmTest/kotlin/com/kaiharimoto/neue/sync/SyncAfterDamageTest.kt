@@ -44,7 +44,7 @@ class SyncAfterDamageTest {
 
         /** One sync, the app opened anew for it. */
         suspend fun sync(store: Store) {
-            val memory = SyncMemory(sync, library, ::aside)
+            val memory = SyncMemory(sync, library, aside = ::aside)
             val (next, _) = SyncEngine(store, this, id, id, { ++clock }).run(memory.read(PLACE) { id })
             if (memory.onDisk?.copy(lastSync = 0) != next.copy(lastSync = 0) || !memory.settled(PLACE)) memory.write(next, PLACE)
         }
