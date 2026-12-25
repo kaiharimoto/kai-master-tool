@@ -428,6 +428,34 @@ class SyncRefusalTest {
         Unit
     }
 
+    /** B1081: nor is a folder with a link in it emptied for a file of its name, here or where the link points. */
+    @Test
+    fun aFolderWithALinkInItIsNotEmptiedForAFile() = runBlocking {
+        val id = world()
+        val store = Store()
+        val here = Here(holders(), store)
+        val newer = Newer(store)
+        val outside = Files.createTempDirectory("outside").toFile()
+        val empty = File(outside, "empty").apply { mkdirs() }
+        val kept = File(outside, "x.md").apply { writeText("made up") }
+        val folder = File(Platform.dataDir, "world/$id/files/notes")
+        assertTrue(File(folder, "deep").mkdirs())
+        val link = File(folder, "link").toPath()
+        val linked = runCatching { Files.createSymbolicLink(link, outside.toPath()) }.isSuccess
+        assumeTrue("no link can be made here", linked)
+        newer.put("world/$id/files/notes", "a file")
+        repeat(3) {
+            newer.sync()
+            here.sync()
+            assertTrue(Files.isSymbolicLink(link) && kept.isFile && empty.isDirectory)
+            assertEquals("a file", newer.text("world/$id/files/notes"))
+        }
+        Files.delete(link)
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        outside.deleteRecursively()
+        Unit
+    }
+
     /**
      * B1081: a file here that nothing can take the place of, as one another program holds open on Windows. Neither its newer version nor
      * its deletion is taken for done, and the older one here does not go out over them. Asked where `chattr` may hold a file.

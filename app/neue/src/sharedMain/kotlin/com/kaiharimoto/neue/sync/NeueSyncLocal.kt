@@ -401,6 +401,8 @@ class NeueSyncLocal internal constructor(
         if (!folder.isDirectory) return@withContext false
         // A folder whose files are gone is in nobody's way: from the deepest up, none but an empty one is deleted.
         if (target.isDirectory) {
+            // Looked through first: a link is not gone through, or what it points to would be emptied too.
+            if (target.walkTopDown().any { !it.isDirectory || Files.isSymbolicLink(it.toPath()) }) return@withContext false
             target.walkBottomUp().filter { it.isDirectory }.forEach { it.delete() }
             if (target.exists()) return@withContext false
         }
