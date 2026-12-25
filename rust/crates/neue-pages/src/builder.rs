@@ -555,6 +555,13 @@ impl BuilderState {
         self.filling.follow(&self.filter);
     }
 
+    /// Whether the deck here holds anything that is not saved (`unkept`). One never saved has nothing to lose until it has a
+    /// card, or a name somebody gave it (B983).
+    pub fn unkept(&self) -> bool {
+        let named = !neue_core::kotlin::is_blank(&self.name) && self.name != crate::library::UNTITLED;
+        self.dirty && (self.deck_id.is_some() || self.deck.total_cards() > 0 || named)
+    }
+
     /// The builder as it opens on `deck` from `cards` on `today` (`yyyy-MM-dd`), every preference at its default.
     pub fn new(cards: Vec<Card>, deck: Deck, name: &str, groups: StoredGroups, today: &str) -> Self {
         BuilderState {

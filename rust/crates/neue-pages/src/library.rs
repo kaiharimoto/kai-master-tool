@@ -379,7 +379,7 @@ pub fn step_to(app: &mut App, id: &str) -> bool {
 #[must_use]
 pub fn keep_standing(app: &mut App) -> bool {
     let state = &app.builder;
-    if app.library.is_none() || !state.dirty || (state.deck_id.is_none() && state.deck.total_cards() == 0) {
+    if app.library.is_none() || !state.unkept() {
         return true;
     }
     match save_builder(app) {
