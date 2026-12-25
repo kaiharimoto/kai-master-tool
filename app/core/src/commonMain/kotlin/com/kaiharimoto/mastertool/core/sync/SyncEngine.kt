@@ -184,7 +184,7 @@ class SyncEngine(
                             val result = when (local.rule(step.path)) {
                                 ConflictRule.ENTRIES -> SyncMerges.entries(base, mine, theirs, step.localWins)
                                 ConflictRule.REPORTS -> SyncMerges.reports(mine, theirs)
-                                ConflictRule.PREDICTIONS -> SyncMerges.predictions(mine, theirs)
+                                ConflictRule.PREDICTIONS -> SyncMerges.predictions(base, mine, theirs)
                                 ConflictRule.PLAYBOOK -> SyncMerges.playbook(base, mine, theirs)
                                 ConflictRule.LEDGER -> SyncMerges.ledger(base, mine, theirs)
                                 ConflictRule.SCHEDULES -> SyncMerges.schedules(base, mine, theirs)

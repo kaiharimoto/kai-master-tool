@@ -16,6 +16,9 @@ import com.kaiharimoto.mastertool.core.ai.playbook.Source
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.crew.Schedule
 import com.kaiharimoto.mastertool.core.ai.crew.Schedules
+import com.kaiharimoto.mastertool.core.ai.predict.Prediction
+import com.kaiharimoto.mastertool.core.ai.predict.Predictions
+import com.kaiharimoto.mastertool.core.ai.report.book.BookSuggestions
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -113,6 +116,51 @@ class SyncMergesTest {
         assertEquals(read(SyncMerges.playbook(base, c, d)), read(SyncMerges.playbook(base, d, c)), "a tie is decided the same on both devices")
     }
 
+    /** B808: an entry last written by a device whose clock ran ahead could not be edited on another until that time had passed. */
+    @Test
+    fun whatOneDeviceAloneChangedIsThatDevicesWhateverTheClocksSay() {
+        fun both(base: ByteArray, edited: ByteArray, elsewhere: ByteArray, merge: (ByteArray?, ByteArray, ByteArray) -> ByteArray?, holds: (String) -> Unit) {
+            holds(merge(base, edited, elsewhere)!!.decodeToString())
+            holds(merge(base, elsewhere, edited)!!.decodeToString())
+        }
+        // Each edited here by a clock behind the one that wrote it, while the other device changed another entry of the file.
+        val ahead = play("p-1", "A", 900, body = "by the clock ahead")
+        val other = play("p-2", "B", 1)
+        both(book(3, ahead, other), book(3, ahead.copy(body = "edited", updatedAt = 50), other), book(3, ahead, other.copy(updatedAt = 60)), SyncMerges::playbook) {
+            assertEquals("edited", PlaybookCodec.read(it, "")!!.entries.first { p -> p.id == "p-1" }.body)
+        }
+
+        val p1 = Proof("hand_odds", "{}", at = 1)
+        val proven = Proven("41%", listOf(p1), checkedAt = 900)
+        fun ledger(vararg p: Proven) = Ledger.write(p.toList()).encodeToByteArray()
+        both(ledger(proven), ledger(proven.copy(status = Proven.Status.STALE, checkedAt = 50)), ledger(proven, Proven("new", listOf(p1))), SyncMerges::ledger) {
+            assertEquals(Proven.Status.STALE, Ledger.read(it).first { e -> e.entry == "41%" }.status)
+        }
+
+        // A schedule has no time of its words at all: the longer writing of the two won.
+        fun schedule(id: String, brief: String) = Schedule(id = id, brief = brief, profile = RunProfile.preset(RunProfile.LOOK_ONLY), everyMinutes = 60, desk = "A")
+        fun schedules(vararg s: Schedule) = Schedules.write(s.toList()).encodeToByteArray()
+        both(schedules(schedule("a", "zz")), schedules(schedule("a", "aa")), schedules(schedule("a", "zz").copy(lastRun = 9), schedule("b", "new")), SyncMerges::schedules) {
+            val a = Schedules.read(it).first { s -> s.id == "a" }
+            assertEquals("aa" to 9L, a.brief to a.lastRun)
+        }
+
+        val said = Prediction("p", 1, chance = 0.7, happened = true, settled = 900)
+        fun log(vararg p: Prediction) = Predictions.write(p.toList()).encodeToByteArray()
+        both(log(said), log(said.copy(happened = false, settled = 50)), log(said, Prediction("q", 2)), SyncMerges::predictions) {
+            assertEquals(false, Predictions.read(it).first { p -> p.id == "p" }.happened)
+        }
+
+        val pass = BookSuggestions.Pass("s1", "Pass 1", at = 1, savedAt = 900)
+        val s = BookSuggestions.Suggestion("x", "s1", BookSuggestions.COMMENT, text = "old", at = 900, stateAt = 900)
+        fun marks(p: BookSuggestions.Pass, vararg of: BookSuggestions.Suggestion) = BookSuggestions.write(BookSuggestions(passes = listOf(p), items = of.toList())).encodeToByteArray()
+        both(marks(pass, s), marks(pass.copy(done = true, savedAt = 2, doneAt = 50), s.copy(text = "edited", at = 50, state = BookSuggestions.WITHDRAWN, stateAt = 50)), marks(pass, s, s.copy(id = "y")), SyncMerges::suggestions) {
+            val read = BookSuggestions.read(it)
+            assertEquals("edited" to BookSuggestions.WITHDRAWN, read.of("x")!!.let { x -> x.text to x.state })
+            assertTrue(read.passes.single().done)
+        }
+    }
+
     @Test
     fun aRefutationLaterBeatsAProofEarlier() {
         val line = play("p-1", "A line", 5)
@@ -137,6 +185,8 @@ class SyncMergesTest {
             read(SyncMerges.playbook(book(2, line), book(2, line), book(2, stale))),
             read(SyncMerges.playbook(book(2, line), book(2, stale), book(2, line))),
         )
+        // Swept from what both had: no edit, though one side alone differs from the base.
+        for ((a, b) in listOf(line to proven, proven to line)) assertNotNull(read(SyncMerges.playbook(book(2, proven), book(2, a), book(2, b))).entries.single().check)
     }
 
     @Test
