@@ -384,6 +384,30 @@ fn a_phone_has_room_for_all_of_it() {
     }
 }
 
+/// Close was the last of a row that held too much: nothing else on the page closes a replay (B237).
+#[test]
+fn every_control_of_the_bar_is_whole_in_a_small_window() {
+    let across = |wide: i32, letters: f32| -> Vec<(String, f32, f32)> {
+        let mut t = reviewed(Form::Desk, (wide, 720), 1.0, &of_ais(), 0);
+        t.duels(|d, app| {
+            app.font_scale = letters;
+            d.seek(7);
+        });
+        let presses = t.window.hands.page.presses();
+        let of_bar = presses.into_iter().filter(|(p, _)| p.name.starts_with("duel:replay:"));
+        of_bar.map(|(p, at)| (p.name.clone(), at[2] - at[0], at[2])).collect()
+    };
+    let large = across(1_920, 1.0);
+    assert!(large.len() > 14, "{large:?}");
+    for (wide, letters) in [(1_024, 1.0), (1_100, 1.0), (1_300, 1.0), (1_024, 1.3), (1_300, 1.3), (1_700, 1.3)] {
+        for ((name, now, right), (_, whole, _)) in across(wide, letters).iter().zip(&large) {
+            let timeline = name == "duel:replay:timeline";
+            assert!(timeline || now + 1.0 >= *whole, "{wide} dp, letters {letters}: {name} is {now} of {whole}");
+            assert!(*right <= wide as f32, "{wide} dp, letters {letters}: {name} ends at {right}");
+        }
+    }
+}
+
 // ---- what a review is kept with
 
 /// The field as it was last read, of lists like the second seat's deck.
