@@ -273,11 +273,11 @@ impl Sheet<'_> {
             below.push(self.words(words::question(alone)));
         }
         below.push(self.answer_scale(v.thinking, alone));
+        if self.lying() && !self.one_hand() {
+            below.push(self.strip_beside(None));
+        }
         below.push(self.row(6.0, last));
         if self.lying() {
-            if !self.one_hand() {
-                below.push(self.strip_beside(None));
-            }
             below.extend(above.split_off(1));
         }
         self.filled(above, below, room, |size| self.swiped(self.versus_hands(dealt, size), alone))

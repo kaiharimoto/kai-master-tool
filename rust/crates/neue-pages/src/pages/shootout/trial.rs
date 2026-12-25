@@ -19,7 +19,7 @@ use super::setup::READ;
 use super::{ASKS, OPENS, PLAIN, PRIMARY, Sheet, chord, tall};
 use crate::builder::Form;
 use crate::shell::{App, Menu, Room, Row, SWIPE};
-use crate::shootout::{Shootouts, View, WhyAsk, answer_of, chose_left};
+use crate::shootout::{Dealt, Shootouts, View, WhyAsk, answer_of, chose_left};
 
 /// The surprise question's few words.
 pub(super) const WHY: &str = "shootout:in:why";
@@ -40,7 +40,7 @@ const ANSWER_ROW: f32 = 44.0;
 /// A card's words in the strip they are read in, by its passcode.
 const READ_ON: &str = "scroll:shootout:read:";
 /// The words of the card being read, over the title of two hands lying down: a press puts them away.
-const READ_AWAY: &str = "shootout:read:away";
+const READ_AWAY: &str = "shootout:strip:away";
 /// The strip a card is read in, and the same on a phone lying down, which holds a line more and the top of the next, in dp.
 const READ_STRIP: f32 = 56.0;
 const READ_LYING: f32 = 88.0;
@@ -165,6 +165,9 @@ impl Sheet<'_> {
             }
             let shown = s.teach.verdict.as_ref().filter(|_| self.ai).and_then(answer_of);
             below.push(self.answers(s.thinking, alone, ANSWER, shown));
+            if self.lying() && !self.one_hand() {
+                below.push(self.strip_beside(self.last_said(alone, false).as_deref()));
+            }
             if !folded {
                 below.push(self.why(&s.marks.tags, s.marks.decisive, alone));
             }
@@ -185,7 +188,7 @@ impl Sheet<'_> {
             }
         }
         if self.lying() {
-            if !self.one_hand() {
+            if self.is_pair() {
                 below.push(self.strip_beside(self.last_said(alone, false).as_deref()));
             }
             below.extend(above.split_off(1));
@@ -311,13 +314,14 @@ impl Sheet<'_> {
 
     /// Whether a finger across the page answers it: it does for a hand, and says nothing of two to choose from.
     fn swipes(&self) -> bool {
-        self.s.view == View::Versus || self.s.asking.is_none() && self.s.dealt.as_ref().is_none_or(|d| d.rates())
+        self.s.view == View::Versus || self.s.asking.is_none() && self.s.dealt.as_ref().is_none_or(Dealt::rates)
     }
 
     /// The strip of two hands lying down, in its place under what is asked: the card being read has its words there under the
-    /// question of a pair, and over the title for theirs over yours, so that no answer moves.
+    /// question of a pair, and over the title for theirs over yours, so that no answer moves. There no card is read in it: it is
+    /// as high as its words, and in sight under the answers.
     pub fn strip_beside(&self, said: Option<&str>) -> Node {
-        self.words_strip(self.s.reading.filter(|_| self.is_pair()), said)
+        if self.is_pair() { self.reading_strip(said) } else { self.told(said) }
     }
 
     /// Whether two hands to choose from are on the page.
@@ -394,17 +398,24 @@ impl Sheet<'_> {
                     self.column(2.0, vec![self.kit.label(&card.name, false), self.lines(&text, false, 2)])
                 }
             }
-            None if said.is_some() => self.quiet(&format!("{} Hold a card to read it.", said.unwrap_or_default())),
-            None if self.phone && self.swipes() => {
-                self.quiet("Hold a card to read it. Swipe right for a win, left for a loss, up for a coin flip.")
-            }
-            None if self.touch => self.quiet("Hold a card to read it."),
-            None => self.quiet("Hover a card to read it."),
+            None => self.told(said),
         };
         Node::stack((Bias::START, Bias::START), vec![said]).outside(vec![
             Modifier::FillMaxWidth,
             Modifier::Height(self.px(if self.lying() { READ_LYING } else { READ_STRIP })),
         ])
+    }
+
+    /// What the strip says while no card is read in it.
+    fn told(&self, said: Option<&str>) -> Node {
+        match said {
+            Some(said) => self.quiet(&format!("{said} Hold a card to read it.")),
+            None if self.phone && self.swipes() => {
+                self.quiet("Hold a card to read it. Swipe right for a win, left for a loss, up for a coin flip.")
+            }
+            None if self.touch => self.quiet("Hold a card to read it."),
+            None => self.quiet("Hover a card to read it."),
+        }
     }
 
     /// `lastSaid`: what a finger is told where no card is being read: that its note was kept, or the answer it gave, which a

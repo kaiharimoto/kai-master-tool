@@ -1162,7 +1162,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (reading != null && !oneHand && !pair) {",
             "Box(Modifier.holdOver().cursorPointer(caption = \"Put its words away\").muClickable { s.reading = null }) {",
             "key(about) {",
-            "if (!oneHand) ReadingStrip(if (pair) reading else null, said, swipes, READ_LYING)",
+            "if (!oneHand) ReadingStrip(if (pair) reading else null, said, swipes, if (pair) READ_LYING else Dp.Unspecified)",
             "BoxWithConstraints(Modifier.weight(0.38f, fill = false).fillMaxWidth()) {",
             "BoxWithConstraints(Modifier.weight(0.62f, fill = false).fillMaxWidth()) {",
         ],

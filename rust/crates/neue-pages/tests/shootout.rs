@@ -3175,11 +3175,11 @@ fn a_card_read_lying_down_leaves_the_answers_where_they_are() {
         };
         let of = format!("against {against:?}, a pair {pair}");
         assert_eq!(s(&window).dealt.as_ref().expect("a hand").rates(), !pair, "{of}");
-        // Under theirs over yours it stands below the answers, out of sight.
-        assert_eq!(window.says(swipe), !pair && against.is_none(), "{of}: {:?}", window.said());
-        let names: Vec<String> = match pair {
-            true => vec!["shootout:choose:l".into(), "shootout:choose:r".into()],
-            false => (0..5).map(|i| format!("shootout:answer:{i}")).collect(),
+        assert_eq!(window.says(swipe), !pair, "{of}: {:?}", window.said());
+        let names: Vec<String> = if pair {
+            vec!["shootout:choose:l".into(), "shootout:choose:r".into()]
+        } else {
+            (0..5).map(|i| format!("shootout:answer:{i}")).collect()
         };
         let places = |window: &Window| names.iter().map(|name| window.at(name)).collect::<Vec<_>>();
         let before = places(&window);
@@ -3189,7 +3189,7 @@ fn a_card_read_lying_down_leaves_the_answers_where_they_are() {
         says(&window, &window.hands.app.builder.cards.by_id(neue_core::model::card::CardId(id)).expect("a card").name);
         assert_eq!(places(&window), before, "{of}");
         if against.is_some() && !pair {
-            press(&mut window, "shootout:read:away");
+            press(&mut window, "shootout:strip:away");
             assert_eq!(s(&window).reading, None);
         }
     }
@@ -3209,7 +3209,8 @@ fn the_answers_begin_at_their_top_with_each_hand() {
     window.hands.app.with(|s: &mut Shootouts, _| s.answer(Answer::ENTRIES[2]));
     wait(&mut window);
     for _ in 0..40 {
-        let (asking, rates) = (s(&window).asking.is_some(), s(&window).dealt.as_ref().is_some_and(|d| d.rates()));
+        let (asking, rates) =
+            (s(&window).asking.is_some(), s(&window).dealt.as_ref().is_some_and(neue_pages::shootout::Dealt::rates));
         if asking {
             window.hands.app.with(|s: &mut Shootouts, _| s.close_why(false));
         } else if !rates {
