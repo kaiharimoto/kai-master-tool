@@ -1062,6 +1062,8 @@ struct Preview {
     app: Option<App>,
     /// Where the app's builder comes from, until it is read.
     source: Option<builder::Source>,
+    /// The file it was opened with, until it is taken in.
+    handed: Option<std::path::PathBuf>,
     /// The last run's crash, to be said in a note when no report stood for it.
     crashed: Option<String>,
     /// What this start did with the Kotlin app's data, said once the window is open.
@@ -1079,7 +1081,12 @@ impl Preview {
     fn begin(&mut self, event_loop: &ActiveEventLoop) {
         if let Some(source) = self.source.take() {
             match hosted(source, &self.proxy, self.crashed.take().as_deref(), &self.began) {
-                Ok(app) => self.app = Some(app),
+                Ok(mut app) => {
+                    if let Some(file) = self.handed.take() {
+                        app.dropped(&file);
+                    }
+                    self.app = Some(app);
+                }
                 Err(why) => {
                     eprintln!("{TITLE}: {why}");
                     crashes::event(&why);
@@ -1199,7 +1206,8 @@ fn as_it_starts() {
 }
 
 fn main() -> std::process::ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    // A file's name may hold what is no letter at all, and `args` would end the program over it.
+    let args: Vec<String> = std::env::args_os().skip(1).map(|word| word.to_string_lossy().into_owned()).collect();
     // §3's check on a copy of a data folder (`docs/rust/R2.md`), carried by the installed preview so kai can run it
     // without building anything: no window, no fonts, the same words as `cargo xtask copy-check`.
     if let [flag, folder] = args.as_slice()
@@ -1214,15 +1222,11 @@ fn main() -> std::process::ExitCode {
         return said(neue_store::trial::verdict(std::path::Path::new(folder)));
     }
     as_it_starts();
-    let source = match args.as_slice() {
-        [] => builder::Source::Own,
-        [flag, folder] if flag == "--scene" => builder::Source::Scene(folder.clone()),
-        _ => {
-            eprintln!(
-                "usage: neue-preview [--scene <folder> | --copy-check <a copy of a data folder> | --move-check <the same>]"
-            );
-            return std::process::ExitCode::FAILURE;
-        }
+    let Some((source, handed)) = asked(std::env::args_os().skip(1)) else {
+        eprintln!(
+            "usage: neue-preview [<a deck's file> | --scene <folder> | --copy-check <a copy of a data folder> | --move-check <the same>]"
+        );
+        return std::process::ExitCode::FAILURE;
     };
     // What the last run left and this one's log, before anything that could crash. A scene writes nothing anywhere.
     let before = match &source {
@@ -1246,7 +1250,7 @@ fn main() -> std::process::ExitCode {
     let held = before.as_ref().map(|root| root.hold(OTHER_WAIT));
     if matches!(held, Some(Ok(None))) {
         eprintln!("{TITLE}: already open");
-        system::say(TITLE, "Neue is already open. Look for its window on the taskbar or in the dock.");
+        system::say(TITLE, &still_open(handed.as_deref()));
         return std::process::ExitCode::SUCCESS;
     }
     // The Kotlin app's data kept before a byte of it is written, or put back where that was asked for. What cannot be kept is not
@@ -1289,6 +1293,7 @@ fn main() -> std::process::ExitCode {
         desk: None,
         app: None,
         source: Some(source),
+        handed,
         proxy: event_loop.create_proxy(),
         #[cfg(target_os = "macos")]
         bar: None,
@@ -1311,6 +1316,27 @@ fn main() -> std::process::ExitCode {
     }
 }
 
+/// What the program is started on, by the words after its name: the person's own folder, and with it the file that "Open with" hands over
+/// (B574); or a scene's folder. None for words that ask for nothing.
+fn asked(words: impl Iterator<Item = std::ffi::OsString>) -> Option<(builder::Source, Option<std::path::PathBuf>)> {
+    let words: Vec<_> = words.collect();
+    match words.as_slice() {
+        [] => Some((builder::Source::Own, None)),
+        [flag, folder] if flag == "--scene" => {
+            Some((builder::Source::Scene(folder.to_string_lossy().into_owned()), None))
+        }
+        [file] if !file.to_string_lossy().starts_with("--") => Some((builder::Source::Own, Some(file.into()))),
+        _ => None,
+    }
+}
+
+/// What a start says that finds the app open: where its window is, and what to do with the file it was handed.
+fn still_open(handed: Option<&std::path::Path>) -> String {
+    let open = "Neue is already open. Look for its window on the taskbar or in the dock.";
+    let name = handed.and_then(std::path::Path::file_name).map(|name| name.to_string_lossy());
+    name.map_or_else(|| open.to_string(), |name| format!("{open} Drop {name} on it to open it there."))
+}
+
 /// The windows' own loop, which a process makes once; none where the system has no windows.
 fn event_loop() -> Option<EventLoop<AppEvent>> {
     let mut building = EventLoop::<AppEvent>::with_user_event();
@@ -1326,7 +1352,10 @@ fn event_loop() -> Option<EventLoop<AppEvent>> {
 /// The app started once more, as this one was, now that this one has kept everything and said it closed (`DeskLaunch.restart`).
 fn starts_again() {
     let me = launch::program().ok_or_else(|| std::io::Error::other("its own program is not known"));
-    let started = me.and_then(|me| std::process::Command::new(me).args(std::env::args_os().skip(1)).spawn());
+    // Not the file it was opened with: that deck is taken in already.
+    let words = std::env::args_os().skip(1).collect::<Vec<_>>();
+    let words = if words.first().is_some_and(|flag| flag == "--scene") { words } else { Vec::new() };
+    let started = me.and_then(|me| std::process::Command::new(me).args(words).spawn());
     if let Err(why) = started {
         crashes::event(&format!("the restart failed: {why}"));
     }
@@ -1380,6 +1409,24 @@ mod tests {
     /// lines.
     fn own() -> &'static str {
         include_str!("main.rs").split("\n#[cfg(test)]\nmod tests").next().unwrap_or_default()
+    }
+
+    /// B574: "Open with" on a deck's file ended the program with words for a terminal that nobody had open.
+    #[test]
+    fn a_file_it_is_opened_with_is_taken_in_and_said_where_it_is_open_already() {
+        let words = |words: &[&str]| super::asked(words.iter().map(std::ffi::OsString::from));
+        let deck = "C:\\Users\\Zo\u{eb} M\u{fc}ller\\My deck.ydk";
+        assert!(matches!(words(&[deck]), Some((builder::Source::Own, Some(file))) if file.as_os_str() == deck));
+        assert!(matches!(words(&[]), Some((builder::Source::Own, None))));
+        assert!(matches!(words(&["--scene", "x"]), Some((builder::Source::Scene(of), None)) if of == "x"));
+        for none in [&["--scene"][..], &["--unknown"], &["a.ydk", "b.ydk"]] {
+            assert!(words(none).is_none(), "{none:?}");
+        }
+        let said = super::still_open(Some(std::path::Path::new("decks/\u{65e5}\u{672c}.ydk")));
+        assert!(said.ends_with("Drop \u{65e5}\u{672c}.ydk on it to open it there."), "{said}");
+        assert!(!super::still_open(None).contains("Drop"));
+        // And the app takes it in as one that is let fall on its window.
+        assert_eq!(own().matches("app.dropped(&file);").count(), 1);
     }
 
     #[test]
