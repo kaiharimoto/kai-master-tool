@@ -913,7 +913,7 @@ class Swarms(private val h: NeueHolders) {
             val all = journal(c.id)
             val standing = KeepJournal.standing(all)
             val reversed = all.mapNotNull { it.reverses }.toSet()
-            KeepJournal.decisions(all).takeLast(SwarmFeed.MOST_ROWS).forEach { e -> rows += SwarmFeed.row(e, KeeperCalibration.of(e).id, e.n in reversed, standing[e.draft]) }
+            SwarmFeed.shown(KeepJournal.decisions(all), standing, reversed).forEach { e -> rows += SwarmFeed.row(e, KeeperCalibration.of(e).id, e.n in reversed, standing[e.draft]) }
             val ds = draftsOf(c.id)
             ds.filter { it.state in setOf(DraftState.WAITING, DraftState.AWAITING_KEEPER, DraftState.HELD, DraftState.REFUSED) }
                 .takeLast(SwarmFeed.MOST_DRAFTS).forEach { d -> drafts += SwarmFeed.DraftStatus(c.id, d.id, KeepJournal.title(d), d.state, d.entry) }

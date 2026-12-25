@@ -19,13 +19,14 @@ mod worker;
 
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 use neue_core::ai::memory::ai_memory::MemoryWrite;
 use neue_core::deck::deck_groups::DeckGroups;
 use neue_core::deck::deck_groups_codec;
 use neue_core::model::deck::Deck;
 use neue_core::model::deck::DeckSection;
+use neue_core::search::card_index::CardIndex;
 use neue_core::shootout::Thrown;
 use neue_core::shootout::bench::deck_bench::{ALL_CARDS, Bench, Given};
 use neue_core::shootout::bench::shootout_reasons::{self, FatigueKind, ReasonCounts, TrialMarks};
@@ -416,7 +417,7 @@ pub struct Shootouts {
     /// Where Siding finds the matchup on the page.
     siding_target: Option<String>,
     /// The builder's deck the page was last read for.
-    follows: Option<String>,
+    follows: (Option<String>, Pool),
     /// What the hands are dealt from, as it was read.
     dealt_from: Option<DealtFrom>,
     /// What of a sync or a restore is still to be read.
@@ -469,7 +470,7 @@ impl Held for Shootouts {
             line: None,
             elsewhere: (Tally::default(), false),
             siding_target: None,
-            follows: None,
+            follows: Default::default(),
             dealt_from: None,
             came: Came::Nothing,
         }
@@ -518,6 +519,24 @@ struct DealtFrom {
     others: Vec<(String, String)>,
     /// Where Siding finds the matchup.
     target: Option<String>,
+    /// The pool it was read with: by it an artwork is known for its card.
+    pool: Pool,
+}
+
+/// Which reading of the card pool one is. It keeps none in memory.
+#[derive(Debug, Clone, Default)]
+struct Pool(Weak<CardIndex>);
+
+impl Pool {
+    fn of(app: &App) -> Self {
+        Self(Arc::downgrade(&app.builder.cards))
+    }
+}
+
+impl PartialEq for Pool {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.ptr_eq(&other.0)
+    }
 }
 
 /// What `deck` against `opponent` is dealt from now; none when the library has no such deck.
@@ -559,6 +578,7 @@ fn dealt_from(app: &App, deck: &str, opponent: Option<&str>) -> Option<DealtFrom
         theirs,
         others: others.iter().map(|o| (o.entry.id.clone(), o.entry.name.clone())).collect(),
         target,
+        pool: Pool::of(app),
     })
 }
 
@@ -628,6 +648,17 @@ impl Shootouts {
         self.log.as_ref().map(|log| &*log.deck)
     }
 
+    /// `onSetup`: the next hands are chosen, and nothing on the page is of hands already dealt.
+    pub fn on_setup(&self) -> bool {
+        self.view == View::Setup || self.view == View::Versus && self.versus.phase == versus::Phase::Setup
+    }
+
+    /// `deckNamed`: the deck the page's button names, the one its hands and results are of till the page is back on its setup
+    /// (B1080).
+    pub fn deck_named<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        self.read_deck().filter(|_| !self.on_setup()).or_else(|| self.deck(app))
+    }
+
     /// The deck and the opponent what is kept is kept for (`target`); none before the deck is read.
     fn target(&self) -> Option<(String, Option<String>)> {
         let stand = self.stand.as_ref()?;
@@ -658,14 +689,15 @@ impl Shootouts {
 
     // ---- the deck and its target ---------------------------------------------------------------------------------
 
-    /// The page is turned to, or the builder's deck changed under it (`follow`): what follows the builder is read afresh, and a
-    /// deck chosen by hand is when its cards, its groups or its plans are no longer the ones read (B128). Never under a
-    /// session's feet.
+    /// The page is turned to, or the builder's deck changed under it (`follow`): the deck, the builder's or one chosen by hand,
+    /// is read afresh when it is another, or its cards, its groups, its plans or the pool are no longer the ones read (B128). When
+    /// nothing has changed nothing is put away, the results on the page least of all (B129). Never under a session's feet.
     pub fn look(&mut self, app: &mut App) {
-        if self.running() {
+        if self.running() || self.compares() {
             return;
         }
-        if let (Some(deck), true) = (self.deck_id.clone(), self.stand.is_some() || self.problem.is_some()) {
+        let deck = self.deck(app).filter(|deck| self.read_deck() == Some(*deck)).map(String::from);
+        if let (Some(deck), true) = (deck, self.stand.is_some() || self.problem.is_some()) {
             if self.busy() {
                 return;
             }
@@ -678,7 +710,7 @@ impl Shootouts {
     }
 
     /// Whether a session goes on, or something of one is being worked out: nothing is then read afresh.
-    fn busy(&self) -> bool {
+    pub(crate) fn busy(&self) -> bool {
         self.session.is_some()
             || self.compares()
             || self.thinking
@@ -688,12 +720,13 @@ impl Shootouts {
             || self.is_comparing()
     }
 
-    /// Whether the builder's deck is another than the page was read for; it is then read.
+    /// Whether the builder's deck is another than the page was read for, or the pool is; it is then read.
     pub fn follow_builder(&mut self, app: &mut App) -> bool {
-        if self.follows == app.builder.deck_id {
+        let now = (app.builder.deck_id.clone(), Pool::of(app));
+        if self.follows == now {
             return false;
         }
-        self.follows.clone_from(&app.builder.deck_id);
+        self.follows = now;
         self.look(app);
         true
     }
@@ -744,7 +777,7 @@ impl Shootouts {
         if self.session.is_some() {
             self.end();
         }
-        self.follows.clone_from(&app.builder.deck_id);
+        self.follows = (app.builder.deck_id.clone(), Pool::of(app));
         self.leave_exam();
         self.judging_forgets();
         self.ablation = ablation::Ablation::default();
@@ -1020,9 +1053,9 @@ impl Shootouts {
         *deciding = (*deciding != Some(card)).then_some(card);
     }
 
-    /// The keys' way to it: the next card of the hand, then none.
+    /// The keys' way to it: the next card of the hand, each once however many copies it holds, then none.
     pub fn cycle_deciding(&mut self) {
-        let hand = match (&self.asking, &self.dealt) {
+        let held = match (&self.asking, &self.dealt) {
             (Some(asking), _) if asking.trial.kind == RATE => asking.trial.hand.clone(),
             (None, Some(dealt)) if dealt.rates() => {
                 let shown = dealt.mine(self.drawn.0);
@@ -1030,6 +1063,12 @@ impl Shootouts {
             }
             _ => return,
         };
+        let mut hand: Vec<i32> = Vec::new();
+        for card in held {
+            if !hand.contains(&card) {
+                hand.push(card);
+            }
+        }
         let deciding = self.asking.as_mut().map_or(&mut self.marks.decisive, |asking| &mut asking.decisive);
         *deciding = match *deciding {
             None => hand.first().copied(),

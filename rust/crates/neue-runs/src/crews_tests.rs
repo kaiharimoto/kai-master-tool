@@ -23,6 +23,7 @@ use neue_core::ai::providers::providers::{Os, Provider};
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
 use neue_core::ai::swarm::swarm_paths;
+use neue_core::ai::wire::unreachable::NoList;
 use neue_core::ai::{operator_words, tool_tiers};
 use neue_core::json::{self, Element, Object};
 
@@ -831,8 +832,8 @@ impl Ways for NoPrograms {
     fn open_terminal(&self, _: &str) -> bool {
         false
     }
-    fn models(&self, _: &'static Provider, _: &str, _: Option<&str>) -> Result<Vec<String>, String> {
-        Err("Nobody asks.".into())
+    fn models(&self, _: &'static Provider, _: &str, _: Option<&str>) -> Result<Vec<String>, NoList> {
+        Err(NoList { status: None, message: "Nobody asks.".into(), kind: None })
     }
     fn calls_tools(&self, _: &'static Provider, _: &str, _: &str, _: &str) -> bool {
         true

@@ -1207,6 +1207,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
+        from: ".filter(|e| !matches!(e, Element::Null))",
+        to: "",
+        what: "an error that is null taken for one",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "            Element::Array(all) => all.into_iter().next()?,\n",
+        to: "",
+        what: "a refusal sent in a list shown as it was written",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
         from: "                _ if broke => StopReason::MaxTokens,\n",
         to: "",
         what: "an answer cut off half way taken as whole",
@@ -1595,6 +1609,20 @@ pub const MUTANTS: &[Mutant] = &[
         from: "let major = kotlin::to_int_or_null(major).ok_or(TooLarge)?;",
         to: "let major = kotlin::to_int_or_null(major).unwrap_or(0);",
         what: "a major past an Int read as 0, where Kotlin's toInt throws",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: UNREACHABLE,
+        from: "Some(400 | 401 | 403)",
+        to: "Some(400..)",
+        what: "a key called wrong by a service that is down",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: UNREACHABLE,
+        from: "Some(400 | 401 | 403)",
+        to: "Some(401 | 403)",
+        what: "Google's word for a wrong key taken for a service out of reach",
     },
     Mutant {
         lane: "ai-wire",

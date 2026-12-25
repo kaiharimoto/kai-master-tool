@@ -2,7 +2,7 @@
 //! is kept, and that nothing is held a moment longer than it is wanted.
 #![cfg(unix)]
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
@@ -412,19 +412,55 @@ fn a_phone_put_away_keeps_its_take_and_says_so_when_it_is_seen_again() {
     assert_eq!(t.held(), (0, 0), "nothing is held where it may not be used");
     t.pass(1_000);
     assert_eq!(t.held(), (0, 0));
-    assert!(t.says("Take 1 kept: 0:03. Render it from Takes"), "{:?}", t.window.said());
+    assert!(t.says("The app went out of sight, so Take 1 was stopped and kept: 0:03"), "{:?}", t.window.said());
     neue_pages::present::takes::in_sight(&mut t.window.hands.app);
     // The show is where it was, with the camera in it.
     t.until("the camera again", |t| t.held() == (1, 0));
     let takes = t.kept();
     assert_eq!((takes.len(), takes[0].duration_ms, takes[0].finished), (1, 3_000, true));
     t.window.key("escape");
+    t.until("shown, and why it ended", |t| t.says("It ended as the app went out of sight."));
     t.until("the camera let go of", |t| t.held() == (0, 0));
     // Nobody shows it now, so a phone seen again opens nothing.
     neue_pages::present::holder::out_of_sight(&mut t.window.hands.app);
     neue_pages::present::takes::in_sight(&mut t.window.hands.app);
     t.pass(500);
     assert_eq!(t.held(), (0, 0));
+}
+
+/// B993: a call answered while a take records. Android gives the app silence for as long, and the take went on without a word.
+#[test]
+fn a_take_says_where_another_app_had_the_microphone() {
+    const TAKEN: &str = "Another app has the microphone: this part of the take has no sound.";
+    const LIGHT: &str = "Recording without sound \u{b7} another app has the microphone";
+    let mut t = table(false);
+    t.window.key("f5");
+    t.record();
+    t.pass(1_000);
+    let taken = |t: &mut Table, now: bool| {
+        t.devices.taken.store(now, Ordering::SeqCst);
+        t.until("heard of", |t| t.takes().recording.as_ref().is_some_and(|own| own.silenced() == now));
+    };
+    taken(&mut t, true);
+    assert!(t.says(TAKEN) && t.says(LIGHT), "{:?}", t.window.said());
+    // It stands for as long as it lasts, past the time of any other note, and the take goes on.
+    t.pass(20_000);
+    assert!(t.says(TAKEN) && t.says("0:21"), "{:?}", t.window.said());
+    taken(&mut t, false);
+    assert!(!t.says(TAKEN) && !t.says(LIGHT) && t.says("Recording"), "{:?}", t.window.said());
+    t.pass(2_000);
+    taken(&mut t, true);
+    t.pass(1_000);
+    t.window.key("escape");
+    let take = t.kept().remove(0);
+    let events = take.events.iter().filter(|e| e.kind != TakeEvent::GO).map(|e| (e.kind.as_str(), e.at / 1_000));
+    let (off, on) = (TakeEvent::MIC_OFF, TakeEvent::MIC_ON);
+    assert_eq!(events.collect::<Vec<_>>(), [(off, 1), (on, 21), (off, 23)]);
+    assert_eq!((take.finished, take.audio.as_deref()), (true, Some(Take::AUDIO)));
+    // The list says so, and the note went with the take.
+    let said = "Another app had the microphone, so there is no sound from 0:01 to 0:21 and from 0:23 to 0:24.";
+    t.until("shown", |t| t.says(said));
+    assert!(!t.says(TAKEN), "{:?}", t.window.said());
 }
 
 /// Android stops the app and starts it again as its camera opens on a tablet held upright.

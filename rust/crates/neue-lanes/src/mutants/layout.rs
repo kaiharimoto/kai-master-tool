@@ -419,9 +419,9 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "group-bands",
         file: ROWS,
-        from: "    if b == 0 { Err(Thrown::Arithmetic) } else { Ok(a.wrapping_div(b)) }",
-        to: "    Ok(a.checked_div(b).unwrap_or_default())",
-        what: "a width of none laid out where Kotlin throws",
+        from: "(*widths.start()).max(1)..=",
+        to: "*widths.start()..=",
+        what: "rows asked for no cards wide laid out so (B44)",
     },
     // panes: the page shared out, and what it runs on.
     Mutant {

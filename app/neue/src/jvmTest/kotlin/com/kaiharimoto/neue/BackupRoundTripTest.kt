@@ -21,6 +21,7 @@ import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.start.StartPrefs
 import com.kaiharimoto.neue.backup.BackupCenter
 import com.kaiharimoto.neue.duel.Duels
+import com.kaiharimoto.neue.platform.FolderNames
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -278,6 +279,69 @@ class BackupRoundTripTest {
         zip.delete()
     }
 
+    /** B572: a restore on a PC of a backup made on a Mac stopped at the first file Windows has no name for, and nothing after it came. */
+    @Test
+    fun aFileWindowsHasNoNameForIsLeftOutAndTheRestComesBack() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups.apply { windows = true }
+        val id = "odd-" + UUID.randomUUID()
+        val zip = File(b.dir.apply { mkdirs() }, "hand-built-$id.nmtbackup")
+        fun file(name: String) = File(Platform.dataDir, "world/$id/files/$name")
+        for ((odd, said) in listOf(listOf("con.js") to "One file was left out: Windows has no files of its name", listOf("con.js", "lpt1/x.js") to "2 files were left out: Windows has no files of their names")) {
+            java.util.zip.ZipOutputStream(zip.outputStream()).use { out ->
+                fun add(name: String, text: String) { out.putNextEntry(java.util.zip.ZipEntry(name)); out.write(text.encodeToByteArray()); out.closeEntry() }
+                odd.forEach { add("world/$id/files/$it", "made up") }
+                // One that no system takes is not told of.
+                add("secrets/con", "planted")
+                add("world/$id/files/after.js", "kept")
+                add(BackupManifest.NAME, """{"version":"1.0.69","at":1760000000000,"reason":"By hand","decks":0}""")
+            }
+            h.neue.note = null
+            b.restore(BackupCenter.Entry(zip, BackupManifest()))
+            waitFor("the backup was restored") { b.working == null && h.neue.note?.message?.startsWith("Restored") == true }
+            assertTrue(said in assertNotNull(h.neue.note).message, h.neue.note?.message)
+            assertEquals("kept", file("after.js").readText())
+            odd.forEach { assertFalse(file(it).exists(), it) }
+        }
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        zip.delete()
+    }
+
+    /** B1064: of two files whose names differ only in capitals a PC holds one: the second is left out by name, and none is written over. */
+    @Test
+    fun aFileThatDiffersInCapitalsAloneIsLeftOutByName() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val probe = File(Platform.dataDir, "Capitals").apply { writeText("") }
+        val one = File(Platform.dataDir, "CAPITALS").exists()
+        probe.delete()
+        for (folds in if (one) listOf(true) else listOf(true, false)) {
+            val b = h.backups.apply { names = { FolderNames(folds) } }
+            val id = "case-" + UUID.randomUUID()
+            val zip = File(b.dir.apply { mkdirs() }, "hand-built-$id.nmtbackup")
+            val at = "world/$id/files"
+            File(Platform.dataDir, at).mkdirs()
+            File(Platform.dataDir, "$at/Here.md").writeText("written since")
+            val all = listOf("Notes.md", "notes.md", "here.md", "after.md")
+            java.util.zip.ZipOutputStream(zip.outputStream()).use { out ->
+                fun add(name: String, text: String) { out.putNextEntry(java.util.zip.ZipEntry(name)); out.write(text.encodeToByteArray()); out.closeEntry() }
+                all.forEach { add("$at/$it", "of $it") }
+                add(BackupManifest.NAME, """{"version":"1.0.69","at":1760000000000,"reason":"By hand","decks":0}""")
+            }
+            h.neue.note = null
+            b.restore(BackupCenter.Entry(zip, BackupManifest()))
+            waitFor("the backup was restored") { b.working == null && h.neue.note?.message?.startsWith("Restored") == true }
+            val said = "2 files were left out, each differing from one here only in capitals: $at/notes.md, $at/here.md"
+            assertEquals(folds, said in assertNotNull(h.neue.note).message, h.neue.note?.message)
+            val held = File(Platform.dataDir, at).listFiles().orEmpty().associate { it.name to it.readText() }
+            val came = (if (folds) all - listOf("notes.md", "here.md") else all).associateWith { "of $it" }
+            assertEquals(came + ("Here.md" to "written since"), held)
+            File(Platform.dataDir, "world/$id").deleteRecursively()
+            zip.delete()
+        }
+    }
+
     /** A file that would open into far more than one of its size holds is refused as it is read, and nothing of it is put back. */
     @Test
     fun aBackupOutOfProportionIsRefused() {
@@ -422,4 +486,289 @@ class BackupRoundTripTest {
     }
 
     private fun File.readTextOrNull(): String? = takeIf { it.isFile }?.readText()
+
+    /** B109: the second took the first one's name and its place. */
+    @Test
+    fun twoBackupsForOneReasonInOneMinuteAreBothKept() {
+        if (!inTestsFolder()) return
+        // The oldest of all in this folder, so two others may have to go for them: a folder of its own ten years on.
+        val at = 86_400_000L * 36_500
+        val b = TestHolders.make(scope, clock = { at }).backups
+        val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HHmm").format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()))
+        fun made() = b.dir.listFiles().orEmpty().filter { it.name.startsWith(stamp) }.sortedBy { it.name }
+        try {
+            b.backUpNow()
+            waitFor("the first") { made().size == 1 && b.working == null }
+            val first = made().single().readBytes()
+            b.backUpNow()
+            waitFor("the second") { made().size == 2 && b.working == null }
+            assertEquals(listOf("$stamp By hand.nmtbackup", "$stamp By hand_2.nmtbackup"), made().map { it.name })
+            assertTrue(first.contentEquals(made().first().readBytes()), "the first is as it was")
+            assertEquals(listOf("By hand", "By hand"), b.list().filter { it.file.name.startsWith(stamp) }.map { it.manifest.reason })
+        } finally {
+            made().forEach(File::delete)
+        }
+    }
+
+    /** A file in the backups' folder holding [entries], as a backup is one. */
+    private fun made(b: BackupCenter, name: String, vararg entries: Pair<String, String>): File = File(b.dir.apply { mkdirs() }, name).also { f ->
+        java.util.zip.ZipOutputStream(f.outputStream()).use { out -> entries.forEach { (n, text) -> out.putNextEntry(java.util.zip.ZipEntry(n)); out.write(text.encodeToByteArray()); out.closeEntry() } }
+    }
+
+    private val manifest = BackupManifest.NAME to """{"version":"1.0.69","at":1760000000000,"reason":"By hand"}"""
+
+    /** B1000: the backup of how things are makes eleven, and the oldest of them was let go of though it was the one going back. */
+    @Test
+    fun theOneBeingRestoredIsNeverLetGoOf() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        b.list().forEach { it.file.delete() }
+        val id = "oldest-" + UUID.randomUUID()
+        val ten = (0..9).map { made(b, "2026-01-0$it 1000 By hand.nmtbackup", "decks/$id.json" to """{"id":"$id","name":"State $it"}""", manifest) }
+        b.restore(b.list().last())
+        waitFor("restored") { h.neue.note?.message.orEmpty().startsWith("Restored ") && b.working == null }
+        assertEquals("State 0", runBlocking { h.deps.deckRepository.byId(id) }?.entry?.name)
+        assertEquals(ten.map { it.name }.reversed(), b.list().map { it.file.name }.filter { "Before" !in it }, "it is there still, and no other went in its place")
+        // The next one made lets the oldest go again, as ever, and not the one that was put back.
+        b.backUpNow()
+        waitFor("backed up") { h.neue.note?.message == "Backed up" && b.working == null }
+        assertEquals((ten.drop(3).reversed() + ten[0]).map { it.name }, b.list().map { it.file.name }.drop(2))
+        b.list().forEach { it.file.delete() }
+    }
+
+    /** B1000: a clock that was ahead gave the ten later names, so the new one was the oldest by its own and was let go of as it was made. */
+    @Test
+    fun aBackupNeverLetsGoOfItself() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        b.list().forEach { it.file.delete() }
+        val ten = (0..9).map { made(b, "2099-01-0$it 1000 By hand.nmtbackup", manifest).name }
+        b.restore(b.list().first())
+        waitFor("restored") { h.neue.note?.message.orEmpty().startsWith("Restored ") && b.working == null }
+        assertEquals(ten.reversed(), b.list().map { it.file.name }.dropLast(1))
+        assertTrue(b.list().last().file.name.endsWith(" Before restoring.nmtbackup"), "what the restore is undone by")
+        b.backUpNow()
+        waitFor("backed up") { h.neue.note?.message == "Backed up" && b.working == null }
+        assertEquals(10, b.list().size)
+        assertTrue(b.list().last().file.name.endsWith(" By hand.nmtbackup"), "said to be made, and there")
+        b.list().forEach { it.file.delete() }
+    }
+
+    /** B1000: whoever looks for the good one from the newest back lost the oldest, one a restore, before coming to it. */
+    @Test
+    fun looksForTheGoodOneAndLosesNone() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        b.list().forEach { it.file.delete() }
+        val ten = (0..9).map { made(b, "2026-01-0$it 1000 By hand.nmtbackup", manifest) }
+        for (one in ten.takeLast(3).reversed()) {
+            h.neue.note = null
+            b.restore(BackupCenter.Entry(one, BackupManifest()))
+            waitFor("restored") { h.neue.note?.message.orEmpty().startsWith("Restored ") && b.working == null }
+        }
+        assertEquals(ten.map { it.name }.reversed(), b.list().map { it.file.name }.drop(3))
+        // The next one made brings them back to ten, and keeps the one last put back.
+        b.backUpNow()
+        waitFor("backed up") { h.neue.note?.message == "Backed up" && b.working == null }
+        val left = b.list().map { it.file.name }
+        assertEquals(10 to true, left.size to (ten[7].name in left))
+        b.list().forEach { it.file.delete() }
+    }
+
+    /** B1003: a deck of a shape this version does not read was left out, and the note told of the others alone. */
+    @Test
+    fun aDeckThatIsNotPutBackIsSaid() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        val good = "decks/g1.json" to """{"id":"g1","name":"Good","main":[900000001]}"""
+        val newer = "decks/n1.json" to """{"id":"n1","name":"Newer","main":[{"id":900000001,"art":2}]}"""
+        fun said(vararg entries: Pair<String, String>): String {
+            h.neue.note = null
+            val f = made(b, "2026-01-01 1000 By hand.nmtbackup", *entries, manifest)
+            b.restore(BackupCenter.Entry(f, BackupManifest()))
+            waitFor("restored") { h.neue.note != null && b.working == null }
+            return h.neue.note?.message.orEmpty()
+        }
+        assertTrue(said(newer, good).endsWith(". One of its decks could not be read, and was left out"), h.neue.note?.message)
+        assertEquals("Good", runBlocking { h.deps.deckRepository.byId("g1") }?.entry?.name)
+        assertTrue(said(newer, good, "decks/n2.json" to "{}").endsWith(". 2 of its decks could not be read, and were left out"), h.neue.note?.message)
+        b.list().forEach { it.file.delete() }
+    }
+
+    /** B1001, B1002: a folder where a file goes, or a file where its folder goes, stopped a restore half-way, the settings with it. */
+    @Test
+    fun aFileThatCannotBeWrittenIsLeftOutAndTheRestComesBack() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        val id = "way-" + UUID.randomUUID()
+        val files = File(Platform.dataDir, "world/$id/files")
+        File(files, "a.js").mkdirs()
+        File(files, "a.js/here.txt").writeText("here before")
+        File(files, "b").writeText("a file of this device")
+        val f = made(
+            b, "2026-01-01 1000 By hand.nmtbackup",
+            "world/$id/files/a.js" to "made up", "world/$id/files/b/c.js" to "made up", "world/$id/files/d.js" to "kept",
+            "decks/$id.json" to """{"id":"$id","name":"After them","main":[900000001]}""", manifest,
+        )
+        h.neue.note = null
+        b.restore(BackupCenter.Entry(f, BackupManifest()))
+        waitFor("restored") { h.neue.note != null && b.working == null }
+        assertTrue(h.neue.note?.message.orEmpty().endsWith(". 2 files could not be written, and were left out (a.js, c.js)"), h.neue.note?.message)
+        assertEquals("After them", runBlocking { h.deps.deckRepository.byId(id) }?.entry?.name)
+        assertEquals("kept", File(files, "d.js").readText())
+        assertEquals("here before", File(files, "a.js/here.txt").readText())
+        assertEquals("a file of this device", File(files, "b").readText())
+        assertEquals(setOf("a.js", "b", "d.js"), files.list().orEmpty().toSet(), "nothing half-written stays")
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        b.list().forEach { it.file.delete() }
+    }
+
+    /** What the system said of a file cut short was put before the person. Nothing here is changed by one. */
+    @Test
+    fun aDamagedBackupIsSaidInWords() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        val id = "cut-" + UUID.randomUUID()
+        val words = (1..4000).joinToString(" ") { (it * 7919 % 10007).toString() }
+        val f = made(b, "2026-01-01 1000 By hand.nmtbackup", "decks/$id.json" to """{"id":"$id","name":"Cut"}""", "ai/$id.md" to words, manifest)
+        f.writeBytes(f.readBytes().let { it.copyOf(it.size / 2) })
+        h.neue.note = null
+        b.restore(BackupCenter.Entry(f, BackupManifest()))
+        waitFor("refused") { h.neue.note != null && b.working == null }
+        assertEquals("The backup could not be restored: the file is damaged", h.neue.note?.message)
+        assertEquals(null, runBlocking { h.deps.deckRepository.byId(id) })
+        assertEquals(listOf(f.name), b.list().map { it.file.name }, "and none is made for it")
+        b.list().forEach { it.file.delete() }
+    }
+
+    /** B1001: with no room for one file there is none for the next: it stops there, says so, and what did come back is read again. */
+    @Test
+    fun aFullDiskStopsARestoreAndSaysSo() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        val id = "full-" + UUID.randomUUID()
+        val swarm = "ai/swarm/$id"
+        val tried = mutableListOf<String>()
+        val write = b.writes
+        b.writes = { file, data ->
+            tried += file.name
+            if (file.name == "a.js") throw java.io.IOException("No space left on device")
+            write(file, data)
+        }
+        val reads = h.decksReload
+        val f = made(
+            b, "2026-01-01 1000 By hand.nmtbackup",
+            "decks/$id.json" to """{"id":"$id","name":"Before it"}""", "world/$id/files/a.js" to "made up", "world/$id/files/b.js" to "made up",
+            "decks/$id-2.json" to """{"id":"$id-2","name":"After it"}""", "$swarm/campaign.json" to "{}",
+            "$swarm/log.jsonl" to """{"n":4,"at":5,"kind":"started"}""", "prefs/neue.ui.json" to """{"theme":"made up"}""", manifest,
+        )
+        val theme = h.neue.prefs.theme
+        h.neue.note = null
+        b.restore(BackupCenter.Entry(f, BackupManifest()))
+        waitFor("stopped") { h.neue.note != null && b.working == null }
+        assertEquals(
+            "The disk is full, so the restore stopped before its end: 1 deck is back, and your settings stay as they were. Make room and restore it again",
+            h.neue.note?.message,
+        )
+        assertEquals(listOf("log.jsonl", "a.js"), tried, "the log first, and nothing after the one that did not fit")
+        assertEquals(theme, h.neue.prefs.theme)
+        assertTrue(h.decksReload > reads, "the deck that is back is seen")
+        assertEquals(null, runBlocking { h.deps.deckRepository.byId("$id-2") })
+        val log = CampaignLog.read(File(h.ai.files.root, "swarm/$id/log.jsonl").readText())
+        assertEquals(listOf(4 to "started", 5 to CampaignKinds.PAUSED), log.map { it.n to it.kind })
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        File(h.ai.files.root, "swarm/$id").deleteRecursively()
+        b.list().forEach { it.file.delete() }
+    }
+
+    /** B1070: the newest was dated ahead of the clock, and none was made weekly until that day came. */
+    @Test
+    fun theWeeklyOneIsMadeWhateverIsDatedAhead() {
+        if (!inTestsFolder()) return
+        var now = System.currentTimeMillis()
+        val h = TestHolders.make(scope, clock = { now })
+        val b = h.backups
+        b.list().forEach { it.file.delete() }
+        runBlocking { h.deps.deckRepository.save("b1070-" + UUID.randomUUID(), "Kept", Deck(listOf(900000001).map(::CardId), emptyList(), emptyList()), null, notes = "") }
+        File(b.dir.apply { mkdirs() }, "last-version.txt").writeText(Platform.version)
+        File(b.dir, "owed.txt").delete()
+        made(b, "2099-01-01 1000 By hand.nmtbackup", BackupManifest.NAME to """{"at":${now + 90 * DAY},"reason":"By hand"}""")
+        made(b, "2026-01-01 1000 By hand.nmtbackup", BackupManifest.NAME to """{"at":${now - 8 * DAY},"reason":"By hand"}""")
+        fun weekly() = b.list().count { it.manifest.reason == "Weekly" }
+        b.onOpen()
+        waitFor("the weekly one", 5_000) { weekly() == 1 && b.working == null }
+        // And not at every opening from then on.
+        now += DAY
+        b.onOpen()
+        now += 7 * DAY
+        b.onOpen()
+        waitFor("the next week's") { weekly() == 2 && b.working == null }
+        b.list().forEach { it.file.delete() }
+    }
+
+    /** B1000: which was last put back is known when the app opens again, so the weekly one does not let go of it either. */
+    @Test
+    fun theOnePutBackIsKeptWhenTheAppOpensAgain() {
+        if (!inTestsFolder()) return
+        val first = TestHolders.make(scope)
+        first.backups.list().forEach { it.file.delete() }
+        val ten = (0..9).map { made(first.backups, "2026-01-0$it 1000 By hand.nmtbackup", manifest).name }
+        first.backups.restore(first.backups.list().last())
+        waitFor("restored") { first.neue.note?.message.orEmpty().startsWith("Restored ") && first.backups.working == null }
+        val then = System.currentTimeMillis() + 8 * DAY
+        val h = TestHolders.make(scope, clock = { then })
+        runBlocking { h.deps.deckRepository.save("again-" + UUID.randomUUID(), "Kept", Deck(listOf(900000001).map(::CardId), emptyList(), emptyList()), null, notes = "") }
+        val b = h.backups
+        File(b.dir, "last-version.txt").writeText(Platform.version)
+        b.onOpen()
+        waitFor("the weekly one") { b.list().any { it.manifest.reason == "Weekly" } && b.list().size == 10 && b.working == null }
+        assertEquals(ten[0], b.list().last().file.name)
+        b.list().forEach { it.file.delete() }
+    }
+
+    /** A campaign with no log runs, and spends: where its log is not put back, or was not in the backup, it does not come back running. */
+    @Test
+    fun aCampaignNeverComesBackWithoutThePauseInItsLog() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        val id = "c-" + UUID.randomUUID()
+        val root = File(h.ai.files.root, "swarm")
+        val write = b.writes
+        b.writes = { file, data ->
+            if (file.name == "log.jsonl" && file.parentFile.name == "$id-1") throw java.io.IOException("Access is denied")
+            write(file, data)
+        }
+        val log = """{"n":4,"at":5,"kind":"started"}"""
+        File(root, "$id-3/log.jsonl").mkdirs()
+        val f = made(
+            b, "2026-01-01 1000 By hand.nmtbackup",
+            "ai/swarm/$id-1/campaign.json" to "{}", "ai/swarm/$id-1/journal.jsonl" to "{}", "ai/swarm/$id-1/log.jsonl" to log,
+            "ai/swarm/$id-2/campaign.json" to "{}",
+            "ai/swarm/$id-3/campaign.json" to "{}", "ai/swarm/$id-3/log.jsonl" to log,
+            "ai/swarm/gates-$id/gates.jsonl" to "{}", manifest,
+        )
+        h.neue.note = null
+        b.restore(BackupCenter.Entry(f, BackupManifest()))
+        waitFor("restored") { h.neue.note != null && b.working == null }
+        assertTrue(". 5 files could not be written, and were left out (" in h.neue.note?.message.orEmpty(), h.neue.note?.message)
+        assertEquals(emptyList(), File(root, "$id-1").list().orEmpty().toList())
+        assertEquals(listOf("log.jsonl"), File(root, "$id-3").list().orEmpty().toList(), "what stood there, and no more")
+        assertEquals(listOf(CampaignKinds.PAUSED), CampaignLog.read(File(root, "$id-2/log.jsonl").readText()).map { it.kind }, "none in the backup, so it is given one")
+        assertTrue(File(root, "$id-2/campaign.json").isFile && File(root, "gates-$id/gates.jsonl").isFile)
+        assertFalse(File(root, "gates-$id/log.jsonl").exists(), "a deck's gates are no campaign")
+        root.listFiles().orEmpty().filter { id in it.name }.forEach { it.deleteRecursively() }
+        b.list().forEach { it.file.delete() }
+    }
+
+    private companion object {
+        const val DAY = 86_400_000L
+    }
 }

@@ -54,8 +54,8 @@ class VersusRun(
 
     val pinned: Stratum? = ShootoutPin.carry(pinned, bench.spec.strata).pin
 
-    /** The strata this session deals in. */
-    val strata: List<Stratum> = pinned?.let { listOf(it) } ?: bench.spec.strata
+    /** The strata this session deals in: the pin as it was carried, never the one asked for (B78). */
+    val strata: List<Stratum> = this.pinned?.let { listOf(it) } ?: bench.spec.strata
 
     private val random = Random(seed)
 

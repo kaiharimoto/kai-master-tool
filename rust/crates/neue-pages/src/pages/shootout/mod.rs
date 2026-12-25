@@ -65,6 +65,8 @@ pub(super) struct Shootout {
     at: Option<(f32, f32)>,
     /// What the results' own choices stand on: the view, and which reading of the results.
     on: Option<((View, Phase), u32)>,
+    /// It came back to its setup, and has not asked since whether its deck is still the one read (B1080).
+    asks: bool,
 }
 
 /// A finger on a hand to rate (`swipeToAnswer`).
@@ -89,7 +91,7 @@ impl Page for Shootout {
         let Some(sheet) = Sheet::of(kit, app, self) else { return Node::space() };
         let s = sheet.s;
         let mut above = Vec::new();
-        if !s.running() && parts::headed_under(kit, app, room, BAR_ROOM) {
+        if !s.running() && parts::headed_under(kit, app, room, sheet.bar_room()) {
             above.push(parts::head(kit, &sheet.subtitle(), None, sheet.head_actions()));
         } else if s.running() && sheet.phone {
             above.push(sheet.session_row());
@@ -118,7 +120,7 @@ impl Page for Shootout {
             };
             return Bar::Own { edge: None, items: Box::new(items), switches: true };
         }
-        if parts::headed_under(kit, app, room, BAR_ROOM) {
+        if parts::headed_under(kit, app, room, sheet.bar_room()) {
             return Bar::Claim(Claim::default());
         }
         Bar::Claim(Claim { subject: Some(sheet.subtitle()), actions: sheet.head_actions(), ..Claim::default() })
@@ -300,7 +302,9 @@ impl Page for Shootout {
 /// The window's width, in dp, under which its bar says less (`narrow`).
 const NARROW: f32 = 1500.0;
 /// The page's width, in dp, under which its deck, its opponent, Results and Trust stand on the page and not in the bar.
-const BAR_ROOM: f32 = 1000.0;
+const BAR_ROOM: f32 = 1060.0;
+/// The same where Trust is there too, and Ai's face after it.
+const BAR_ROOM_TEACHING: f32 = 1200.0;
 
 const ANSWERS: [DeskAction; 5] = [
     DeskAction::ShootoutAnswer1,
@@ -433,14 +437,22 @@ impl Shootout {
     fn follows(&mut self, app: &mut App) -> bool {
         let mut changed = app.with(|s: &mut Shootouts, app| s.follow_builder(app));
         let Some(s) = app.held::<Shootouts>() else { return changed };
-        let on = ((s.view, s.versus.phase), s.reads);
+        let (on, sets_up) = (((s.view, s.versus.phase), s.reads), s.on_setup());
         if self.on != Some(on) {
             if self.on.is_some_and(|was| was.0 != on.0) {
                 app.scrolls.remove(BODY);
+                self.asks = sets_up;
             }
             changed |= self.on.is_some();
             self.on = Some(on);
             app.with(|s: &mut Shootouts, _| (s.one, s.partners) = (None, false));
+        }
+        // Nothing is read under a session's feet, nor under the results it left: a deck opened in the builder meanwhile is asked
+        // for on the way back to a setup, once nothing is under way there (`followAgain`).
+        if self.asks && app.held::<Shootouts>().is_some_and(|s| s.on_setup() && !s.busy()) {
+            self.asks = false;
+            app.with(|s: &mut Shootouts, app| s.look(app));
+            changed = true;
         }
         if self.writing.as_ref().is_some_and(|w| kept(app, &w.name).is_none()) {
             self.writing = None;
@@ -534,7 +546,7 @@ pub fn offer_write_up(app: &mut App) {
 /// The library's decks; the builder's own is followed, not fixed.
 fn deck_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
     let s = app.held::<Shootouts>()?;
-    let chosen = s.deck(app).map(String::from);
+    let chosen = s.deck_named(app).map(String::from);
     let row = |(id, name): &(String, String)| {
         let own = id.clone();
         let does = move |app: &mut App| {
@@ -762,12 +774,22 @@ impl<'a> Sheet<'a> {
         self.kit.working(words, None).outside(vec![Modifier::Padding(pad, pad, pad, pad)])
     }
 
+    /// Whether the steps that teach Ai are offered, and Trust with them.
+    fn teaches(&self) -> bool {
+        self.ai && self.s.teach_shown()
+    }
+
+    /// `barRoom(h)`.
+    fn bar_room(&self) -> f32 {
+        if self.teaches() { BAR_ROOM_TEACHING } else { BAR_ROOM }
+    }
+
     /// `HeaderActions`: the deck and the opponent, then Results and Trust with their keys.
     fn head_actions(&self) -> Vec<Node> {
         let s = self.s;
         let mut row = Vec::new();
         if !s.decks.is_empty() {
-            let chosen = s.deck(self.app).and_then(|id| s.decks.iter().find(|(own, _)| own == id));
+            let chosen = s.deck_named(self.app).and_then(|id| s.decks.iter().find(|(own, _)| own == id));
             let value = chosen.map_or("Choose a deck", |(_, name)| name);
             row.push(self.choice_menu(value, DECK, "deck", Modifier::Width(self.px(220.0))));
         }
@@ -788,7 +810,7 @@ impl<'a> Sheet<'a> {
         let why = s.problem.as_deref().unwrap_or("Judge a few hands first");
         let results = self.act_unless(if shows { "Setup" } else { "Results" }, PLAIN, RESULTS, off, Some(why));
         row.push(self.keyed(results, self.key(DeskAction::ShootoutResults)));
-        if self.ai && s.teach_shown() {
+        if self.teaches() {
             let trust = self.act_unless("Trust", OPENS, TRUST, s.stand.is_none(), s.problem.as_deref());
             row.push(self.keyed(trust, self.key(DeskAction::ShootoutTrust)));
         }
@@ -798,7 +820,7 @@ impl<'a> Sheet<'a> {
     /// `SessionActions`: Results, Trust and Stop, while a session runs.
     fn session_actions(&self, short: bool) -> Vec<Node> {
         let mut row = vec![self.keyed(self.act("Results", PLAIN, RESULTS), self.key(DeskAction::ShootoutResults))];
-        if self.ai && self.s.teach_shown() {
+        if self.teaches() {
             row.push(self.keyed(self.act("Trust", OPENS, TRUST), self.key(DeskAction::ShootoutTrust)));
         }
         if !self.phone {

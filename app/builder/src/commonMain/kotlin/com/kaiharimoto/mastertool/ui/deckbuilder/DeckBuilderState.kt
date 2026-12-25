@@ -144,7 +144,7 @@ class DeckBuilderState(
             groupsState = groupsState.projectedOnto(deckIds(value), ::canonicalOf)
         }
 
-    var deckName by mutableStateOf("Untitled Deck")
+    var deckName by mutableStateOf(UNTITLED)
         private set
 
     var deckId by mutableStateOf<String?>(null)
@@ -409,6 +409,17 @@ class DeckBuilderState(
         // that day, or Genesys, when the person chose one (1.1.1).
         rulesInForce.validate(deck, index::byId, today)
     }
+
+    /**
+     * Why the deck cannot be judged yet, in words; null once it can (B1014). With no pool every card of a good deck fails as
+     * one nobody knows, which says nothing of the deck: the bar, the menu and Legality say this in place of [validation]'s
+     * issues. A card a pool that is there does not have is an issue as before.
+     */
+    val unjudged: String? get() = unjudged(deck)
+
+    /** Why [of] cannot be judged yet, as [unjudged] says it of the deck here. */
+    fun unjudged(of: Deck): String? =
+        if (index.size > 0 || of.totalCards == 0) null else if (isSyncing) "Fetching the card pool" else "No card pool yet"
 
     /** Today, `yyyy-MM-dd`, by the app's clock where the person is: the day a check with no day chosen is made on. */
     val today: String get() = deps.day()
@@ -1196,8 +1207,11 @@ class DeckBuilderState(
     /** A deck as it stands, taken at once, so what the builder does next is never written under its id. */
     private class Standing(val id: String, val name: String, val deck: Deck, val extended: JsonObject?, val serial: Long, val fresh: Boolean, val first: ((String) -> Unit)?)
 
-    /** Whether the deck here holds anything that is not saved: an empty one never saved has nothing to lose. */
-    private fun unkept() = dirty && (deckId != null || deck.totalCards > 0)
+    /**
+     * Whether the deck here holds anything that is not saved. One never saved has nothing to lose until it has a card, or a
+     * name somebody gave it (B983: two were named and gone).
+     */
+    fun unkept() = dirty && (deckId != null || deck.totalCards > 0 || (deckName.isNotBlank() && deckName != UNTITLED))
 
     /** The question of a deck never saved, while another waits to take its place; the app's dialog reads it (Neue's `KeepUnsaved`). */
     var asking: Asking? by mutableStateOf(null)
@@ -1227,7 +1241,7 @@ class DeckBuilderState(
     private fun replace(keep: KeepFirst, by: String, then: () -> Unit) {
         when {
             keep == KeepFirst.NEVER || !unkept() -> then()
-            keep == KeepFirst.ASK && deckId == null && !savesByItself() -> asking = Asking(deckName.ifBlank { "Untitled Deck" }, by, then)
+            keep == KeepFirst.ASK && deckId == null && !savesByItself() -> asking = Asking(deckName.ifBlank { UNTITLED }, by, then)
             else -> scope.launch { if (keepStanding()) then() }
         }
     }
@@ -1254,7 +1268,7 @@ class DeckBuilderState(
     private fun standing(): Standing {
         val fresh = deckId == null
         val id = deckId ?: deps.newDeckId().also { deckId = it }
-        return Standing(id, deckName.ifBlank { "Untitled Deck" }, deck, extendedForWrite(), editSerial, fresh, afterFirstSave.takeIf { fresh })
+        return Standing(id, deckName.ifBlank { UNTITLED }, deck, extendedForWrite(), editSerial, fresh, afterFirstSave.takeIf { fresh })
     }
 
     /** [kept] written, whatever stands on the builder by the time it is: another deck there is never told of, nor let off its own save. */
@@ -1275,7 +1289,7 @@ class DeckBuilderState(
         kept.first?.invoke(kept.id)
         afterEverySave?.invoke(kept.id, kept.name, kept.deck)
         // A new name is no step of its own, and is compared.
-        if (editSerial == kept.serial && deckName.ifBlank { "Untitled Deck" } == kept.name) dirty = false
+        if (editSerial == kept.serial && deckName.ifBlank { UNTITLED } == kept.name) dirty = false
     }
 
     /** What Auto save owes as the app closes: [write] puts it in the library, on any thread, and [told] is for the builder's own once it has. */
@@ -1297,7 +1311,7 @@ class DeckBuilderState(
         afterFirstSave = null
         val token = pushUndo(deck, currentIdentity(), currentStoredGroups())
         deck = Deck.EMPTY
-        deckName = "Untitled Deck"
+        deckName = UNTITLED
         deckId = null
         extended = null
         applyStoredGroups(StoredGroups.EMPTY)
@@ -1578,6 +1592,9 @@ class DeckBuilderState(
         const val SEARCH_DEBOUNCE_MS = 130L
         const val RESULT_LIMIT = 150
         const val UNDO_DEPTH = 50
+
+        /** What a deck is called until somebody names it. */
+        const val UNTITLED = "Untitled Deck"
     }
 }
 

@@ -274,6 +274,21 @@ mod tests {
         assert_eq!((pieces.columns, pieces.col(42), pieces.col(43)), (6, 0, 0));
     }
 
+    /// What is worked out for a phone's width is not taken for a desk's, nor a desk's for a phone's.
+    #[test]
+    fn a_deck_laid_at_one_width_after_another_stands_as_it_does_at_each_alone() {
+        let made = || deck(&[("Openers", 14), ("Closers", 9), ("Middles", 7)], 10);
+        let pieces = |deck: &FittedDeck, width: f32| format!("{:?}", laid(deck, width).pieces);
+        let alone = [400.0, 900.0].map(|width| pieces(&made(), width));
+        assert_ne!(alone[0], alone[1]);
+        for order in [[0, 1], [1, 0]] {
+            let one = made();
+            for at in order {
+                assert_eq!(pieces(&one, [400.0, 900.0][at]), alone[at]);
+            }
+        }
+    }
+
     /// In an overview a group's name stands whole over two cards, and as its mark over one.
     #[test]
     fn only_a_tab_over_one_card_is_a_mark() {

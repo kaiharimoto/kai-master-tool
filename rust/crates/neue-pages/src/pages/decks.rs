@@ -483,8 +483,9 @@ impl Sheet<'_> {
         let heads = (!self.phone).then(|| self.heads());
         let mut top =
             heads.as_ref().map_or(0, |heads| measure(heads, Constraints::up_to(room.0, INFINITY)).bounds.height);
+        let wide = self.columns(room.0);
         let rows: Vec<(usize, &[String], i32)> =
-            found.iter().map(|f| (f.at, f.cards.as_slice(), self.tall(f.at, &decks[f.at], &f.cards))).collect();
+            found.iter().map(|f| (f.at, f.cards.as_slice(), self.tall(f.at, &decks[f.at], &f.cards, wide))).collect();
         let whole = top + rows.iter().map(|(_, _, tall)| tall).sum::<i32>();
         let from = scrolled.min(whole - room.1).max(0);
         let mut lines: Vec<Node> = heads.into_iter().collect();
@@ -548,20 +549,45 @@ impl Sheet<'_> {
         said.into_iter().filter(|(is, _)| *is).map(|(_, words)| words).collect::<Vec<_>>().join(" \u{b7} ")
     }
 
-    /// How tall a deck's row is.
-    fn tall(&self, at: usize, stored: &StoredDeck, cards: &[String]) -> i32 {
-        // All that `named` says, and what it is set in.
+    /// How wide a row's words are in a list `width` pixels wide: the name's column, and the tags' where they have one.
+    fn columns(&self, width: i32) -> (i32, Option<i32>) {
+        if !self.phone {
+            let half = self.tags_wide(width).max(0);
+            return (half, Some(if self.touch { (half - self.more_wide()).max(0) } else { half }));
+        }
+        let more = self.more_wide();
+        ((width - 2 * self.margin() - self.covers_wide() - more - 2 * self.px(12)).max(0), None)
+    }
+
+    /// How tall a deck's row is with its words `wide` pixels wide: tags go on to a second line, so it hangs on that. A row
+    /// out of sight stands as tall as it will be seen, or the list jumps as it is scrolled.
+    fn tall(&self, at: usize, stored: &StoredDeck, cards: &[String], wide: (i32, Option<i32>)) -> i32 {
+        // All that `named` and `tags` say, and what they are set in.
         let (kit, entry) = (self.kit, &stored.entry);
         let current = self.app.builder.deck_id.as_deref() == Some(entry.id.as_str());
         let guide = self.library.guide(&entry.id);
-        let set = (kit.density.to_bits(), kit.text_scale.to_bits(), self.phone, self.touch);
-        let under = self.phone.then(|| (counts(stored), self.age(stored), self.library.tags(at)));
-        let said = format!("{set:?}{current}{:?}{:?}{guide:?}{cards:?}{under:?}", entry.name, self.standing(&entry.id));
+        let set = (kit.density.to_bits(), kit.text_scale.to_bits(), self.phone, self.touch, wide);
+        let under = self.phone.then(|| (counts(stored), self.age(stored)));
+        let tags = (self.library.tags(at), self.library.tag.as_deref());
+        let standing = self.standing(&entry.id);
+        let said = format!("{set:?}{current}{:?}{standing:?}{guide:?}{cards:?}{under:?}{tags:?}", entry.name);
         let words = self.library.tall(said, || {
-            measure(&self.named(at, stored, cards), Constraints::up_to(self.px(400), INFINITY)).bounds.height
+            let high = |node: &Node, wide: i32| measure(node, Constraints::up_to(wide, INFINITY)).bounds.height;
+            let tags = wide.1.map_or(0, |wide| high(&self.tags(at, None), wide));
+            high(&self.named(at, stored, cards), wide.0).max(tags)
         });
         let finger = if self.touch { self.kit.line() } else { 0 };
         words.max(self.kit.px(COVER.1)).max(finger) + 2 * self.px(tokens().grid.unit * 2)
+    }
+
+    fn more_wide(&self) -> i32 {
+        measure(&self.more(""), Constraints::up_to(INFINITY, INFINITY)).bounds.width
+    }
+
+    /// What holds a row's actions where they have no room.
+    fn more(&self, id: &str) -> Node {
+        let style = ActionStyle { opens: true, ..ActionStyle::default() };
+        self.kit.action("More", style).pressing(Press::new(format!("{MORE}{id}")))
     }
 
     /// The deck's name with what it is under it, its counts and tags too on a phone, and the cards it was found by.
@@ -606,22 +632,25 @@ impl Sheet<'_> {
         let kit = self.kit;
         let kept = self.library.tag.as_deref();
         let mut said = Vec::new();
-        for (i, tag) in self.library.tags(at).iter().enumerate() {
-            if i > 0 {
-                said.push(kit.words(" \u{b7} ", false, true));
-            }
+        let tags = self.library.tags(at);
+        for (i, tag) in tags.iter().enumerate() {
             let chosen = kept == Some(tag.as_str());
             let role = if chosen { Role::TextMedium } else { Role::Text };
             let words = kit.nu_text(tag, role, kit.colors.ink, Some(1), TextAlign::Left);
-            said.push(match id {
+            let mut words = vec![match id {
                 Some(id) => {
                     let press = Press::new(format!("{TAG}{i}:{id}"));
                     words.pressing(press.caption(if chosen { "Clear" } else { "Filter" }))
                 }
                 None => words,
-            });
+            }];
+            if i + 1 < tags.len() {
+                words.push(kit.words(" \u{b7} ", false, true));
+            }
+            said.push(Node::row(0, Bias::CENTER, words));
         }
-        Node::row(0, Bias::CENTER, said)
+        // On to a second line where one has no room for them: the last was cut to nothing (B958).
+        Node::flow(0, Along::Start, 0, said)
     }
 
     /// How wide the tags' column is in a list `width` pixels wide: half of what the covers, the counts and the date leave.
@@ -634,26 +663,26 @@ impl Sheet<'_> {
         let (kit, grid) = (self.kit, tokens().grid);
         let id = stored.entry.id.as_str();
         let mut columns = vec![self.covers(stored), self.named(at, stored, cards).weighted(1.0, true)];
-        let more = || {
-            let style = ActionStyle { opens: true, ..ActionStyle::default() };
-            kit.action("More", style).pressing(Press::new(format!("{MORE}{id}")))
-        };
         if self.phone {
-            columns.push(more());
+            columns.push(self.more(id));
         } else {
             columns.push(kit.words_line(&counts(stored), false, TextAlign::Left).outside(vec![self.wide(COUNTS)]));
             // A finger keeps to a tag from the line over the list; here they are words to it.
             let tags = self.tags(at, (!self.touch).then_some(id));
-            let mut cell = vec![Node::stack((Bias::START, Bias::START), vec![tags]).with(Modifier::FillMaxWidth)];
-            if self.touch {
-                cell.push(more());
-            } else if self.library.hovered.as_deref() == Some(id) {
-                // In a window with no room for all of them, More holds them, or the last had no width (B312).
-                let actions = self.actions(id);
-                let taken = measure(&actions, Constraints::up_to(INFINITY, INFINITY)).bounds.width;
-                cell.push(if taken <= self.tags_wide(width) { actions } else { more() });
-            }
-            columns.push(Node::stack((Bias::END, Bias::START), cell).weighted(1.0, true));
+            let tags = Node::stack((Bias::START, Bias::START), vec![tags]).with(Modifier::FillMaxWidth);
+            columns.push(if self.touch {
+                // Beside the tags: over them, as Kotlin has it, neither can be read on an upright tablet (B968).
+                Node::row(0, Bias::START, vec![tags.weighted(1.0, true), self.more(id)]).weighted(1.0, true)
+            } else {
+                let mut cell = vec![tags];
+                if self.library.hovered.as_deref() == Some(id) {
+                    // In a window with no room for all of them, More holds them, or the last had no width (B312).
+                    let actions = self.actions(id);
+                    let taken = measure(&actions, Constraints::up_to(INFINITY, INFINITY)).bounds.width;
+                    cell.push(if taken <= self.tags_wide(width) { actions } else { self.more(id) });
+                }
+                Node::stack((Bias::END, Bias::START), cell).weighted(1.0, true)
+            });
             let age = kit.words_line(&self.age(stored), false, TextAlign::Right);
             columns.push(age.outside(vec![self.wide(CHANGED)]));
         }

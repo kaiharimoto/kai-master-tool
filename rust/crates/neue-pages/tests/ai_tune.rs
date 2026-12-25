@@ -1,7 +1,7 @@
 //! Fine Tuning's ways in and Learn About You's: what each way says and asks, why a start waits, and that nothing begins but by
 //! the person's own press.
 
-mod common;
+use neue_pages_common as common;
 
 use common::ai::{DESK, Made, called, open};
 use common::window::Window;
@@ -158,7 +158,7 @@ fn learn_about_you_needs_no_deck_and_only_a_connection() {
     w.click("ai:tune:intensity:0");
     assert!(w.says("About five minutes") && w.mentions("questions, one at a time"));
     w.click("ai:profile:open");
-    w.settled();
+    common::ai::notes_read(&mut w);
     assert!(w.has("ai:living:learn") && !w.has("ai:tune:start"));
     w.click("ai:living:edit");
     w.settled();

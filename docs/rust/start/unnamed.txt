@@ -75,9 +75,6 @@ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/providers/Prices.k
   claudeDate: a step inside its own file, folded into what calls it there
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/remote/RemoteMail.kt
   SEEN_SER: how kotlinx reads or writes a document; Rust's stored shapes do
-core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/ReaderGuideSample.kt
-  ReaderGuideSample: a type of the way Kotlin does it; Rust has another shape for the same
-  CHANDRA, DARUMA, DOMINUS, JACK: a number or a word that stands in Rust where it is used
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/ReportMeasures.kt
   aiSeatDeck, againstPerson: a step inside its own file, folded into what calls it there
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/ReportPdf.kt
@@ -93,9 +90,6 @@ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/BookMa
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/BookPdf.kt
   fontsBy: a value worked out in Rust where it is used
   fallbackOf, artFn, heroFn, TrueTypeKey: a step inside its own file, folded into what calls it there
-core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/BookSample.kt
-  BookSample: a type of the way Kotlin does it; Rust has another shape for the same
-  textbookMain, cannonsExtra, cannonsStats: a value worked out in Rust where it is used
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/book/BookSlides.kt
   fontsBy: a value worked out in Rust where it is used
   fallbackOf, artFn, heroFn: a step inside its own file, folded into what calls it there
@@ -1607,7 +1601,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutCharts.kt
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutPage.kt
   TrialBody, HandCardFace, AnswerBox, AiTag: drawn by Compose; the page lays the same part out where it stands
   DRAWN_SHORT, TOP_WORDS, TOP_SHORT: a number or a word that stands in Rust where it is used
-  ROLE_CHIP: a step inside its own file, folded into what calls it there
+  roleChip: a step inside its own file, folded into what calls it there
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutPatternsView.kt
   PatternCellView: drawn by Compose; the page lays the same part out where it stands
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shootout/ShootoutReading.kt

@@ -162,6 +162,24 @@ fn one_pulled_out_is_said_and_what_it_heard_is_whole() {
     );
 }
 
+/// B993: it is told of once as it begins and once as it is over, and what comes meanwhile is still written.
+#[test]
+fn one_another_app_has_says_so_until_it_is_let_go_of() {
+    let (hand, ear) = hand();
+    let woken = Arc::new(AtomicI64::new(0));
+    let wakes = Arc::clone(&woken);
+    let microphone = Microphone::new(ear, Arc::new(move || _ = wakes.fetch_add(1, Ordering::SeqCst))).expect("begun");
+    hand.send(Heard::Open(1_000)).expect("sent");
+    until("open", || microphone.open());
+    assert!(!microphone.silenced());
+    for now in [true, true, false, false] {
+        hand.send(Heard::Silenced(now)).expect("sent");
+    }
+    hand.send(Heard::Silenced(true)).expect("sent");
+    until("told", || microphone.silenced() && woken.load(Ordering::SeqCst) == 4);
+    assert!(microphone.error().is_none(), "nothing went wrong with it");
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn a_full_disk_ends_the_sound_and_not_the_meter() {

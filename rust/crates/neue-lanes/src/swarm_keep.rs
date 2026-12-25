@@ -473,6 +473,17 @@ pub fn swarm_journal(input: &Value) -> Value {
             let c = &book.chapters[0];
             json!([progress_chapter::every_number_has_a_source(c), regional_view::every_number_has_its_source(c)])
         }
+        "shown" => {
+            let (many, again) = (int(input, "n"), int(input, "again"));
+            let one = |i: i32| {
+                let outcome = if i % 3 == 0 { JournalOutcome::Held } else { JournalOutcome::Kept };
+                JournalEntry::new(i, 5, "c1", &format!("d{}", i % again), outcome)
+            };
+            let all: Vec<JournalEntry> = (1..=many).map(one).collect();
+            let decided: Vec<&JournalEntry> = all.iter().collect();
+            let shown = swarm_feed::shown(&decided, &keep_journal::standing(&all), &[6, 9, many]);
+            json!(shown.iter().map(|e| e.n).collect::<Vec<_>>())
+        }
         "values" => swarm_journal_values(),
         op => unasked(op),
     }

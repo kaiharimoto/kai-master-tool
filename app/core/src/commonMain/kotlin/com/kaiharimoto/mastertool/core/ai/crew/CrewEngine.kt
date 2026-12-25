@@ -647,6 +647,8 @@ class CrewEngine(
                     } finally {
                         parked.value = false
                     }
+                    // The run ended, or was let go of, while it was asked: there is nothing left to go on with or to stop (B93).
+                    if (over) return
                     if (goOn) append(CrewEntry(0, now(), CrewEntry.PERSON, kind = CrewEntry.BUDGET, text = "Go on.", state = CrewEntry.GOING_ON))
                     else stop("The person stopped it at ${(used * 100).toInt()} % of its budget of ${b.budget.words}.")
                 }

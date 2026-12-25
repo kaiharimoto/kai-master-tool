@@ -1,7 +1,7 @@
 //! Backups and the newer version: one made by itself and by hand, the list of them restored from, and what GitHub's answer
 //! opens, pressed as a window presses them.
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::duel::log::DuelHeader;
@@ -120,7 +120,7 @@ fn one_that_cannot_be_made_before_a_new_version_says_so_and_is_tried_again() {
     opened(&mut window, "0.5.0");
     let said = note(&window);
     assert!(said.starts_with("A backup could not be made: "), "{said}");
-    assert!(said.ends_with(". Neue tries again when it next opens"), "{said}");
+    assert!(said.ends_with(". Neue tries again when it next opens") && !said.contains("os error"), "{said}");
     // Who was here is written all the same, since a start goes by it; what is owed is written beside it.
     assert_eq!(root.read("backups/last-version.txt").expect("there"), b"0.5.0");
     assert_eq!(root.read("backups/owed.txt").expect("owed"), b"0.4.0");
@@ -212,12 +212,29 @@ fn the_newest_ten_are_kept_and_the_setting_says_the_last() {
     assert!(window.mentions("the last ten are kept"));
 }
 
+/// B109: the second took the first one's name and its place.
+#[test]
+fn two_for_one_reason_in_one_minute_are_both_kept() {
+    let mut window = desk();
+    window.go(PageId::Settings);
+    window.click("settings:family:3");
+    window.click("settings:topic:11");
+    window.click("settings:backup");
+    let root = window.hands.app.folder.clone().expect("a folder");
+    let first = root.read("backups/2026-12-21 2255 By hand.nmtbackup").expect("made");
+    window.click("settings:backup");
+    let files: Vec<String> = kept(&window).into_iter().map(|entry| entry.file).collect();
+    assert_eq!(files, ["2026-12-21 2255 By hand_2.nmtbackup", "2026-12-21 2255 By hand.nmtbackup"]);
+    assert_eq!(reasons(&window), ["By hand", "By hand"]);
+    assert_eq!(root.read("backups/2026-12-21 2255 By hand.nmtbackup").expect("there"), first);
+}
+
 #[test]
 fn one_is_handed_over_to_be_kept_elsewhere() {
     let mut window = desk();
     backups::export(&mut window.hands.app);
     let asked = window.asked();
-    let [Ask::KeepDocument { name, bytes }] = &asked[..] else { panic!("{asked:?}") };
+    let [Ask::KeepDocument { name, bytes, .. }] = &asked[..] else { panic!("{asked:?}") };
     assert_eq!(name, "2026-12-21 2255 Export.nmtbackup");
     let read = neue_store::backup::read(bytes).expect("a backup");
     assert_eq!((read.manifest.reason.as_str(), read.manifest.decks), ("Export", 1));
@@ -292,7 +309,7 @@ fn nothing_is_put_back_where_no_backup_can_be_made_first() {
     assert_eq!(note(&window), "The backup could not be made");
     backups::export(&mut window.hands.app);
     assert_eq!((note(&window).as_str(), window.asked().len()), ("The backup could not be made", 0));
-    backups::restore(&mut window.hands.app, bytes.clone());
+    backups::restore(&mut window.hands.app, "one.nmtbackup".into(), bytes.clone());
     assert!(note(&window).starts_with("The backup could not be restored: "), "{}", note(&window));
     assert_eq!(window.deck("d1").entry.name, "Marsh Choir", "nothing is put over what could not be kept");
     assert_eq!(backups::working(&window.hands.app), None);
@@ -311,7 +328,7 @@ fn a_backup_is_not_put_back_while_a_duel_is_open_to_another_device() {
     let at_the_table = |window: &mut Window, role| window.hands.app.with(|duels: &mut Duels, _| duels.net.role = role);
     for role in [Role::Host, Role::Guest] {
         at_the_table(&mut window, Some(role));
-        backups::restore(&mut window.hands.app, bytes.clone());
+        backups::restore(&mut window.hands.app, "one.nmtbackup".into(), bytes.clone());
         assert!(note(&window).starts_with("Leave the table first: "), "{}", note(&window));
         assert_eq!((window.deck("d1").entry.name.as_str(), kept(&window).len()), ("Marsh Choir", was));
         // One in the folder of them is not either.
@@ -322,7 +339,7 @@ fn a_backup_is_not_put_back_while_a_duel_is_open_to_another_device() {
         assert!(note(&window).starts_with("Leave the table first: "), "{}", note(&window));
     }
     at_the_table(&mut window, None);
-    backups::restore(&mut window.hands.app, bytes.clone());
+    backups::restore(&mut window.hands.app, "one.nmtbackup".into(), bytes.clone());
     assert_eq!(kept(&window).len(), was + 1, "the table left, it is put back");
 }
 
@@ -470,12 +487,12 @@ fn cancel_esc_and_a_file_leave_everything_as_it_is() {
     let entry = kept(&window).remove(2);
     let root = window.hands.app.folder.clone().expect("a folder");
     let bytes = root.read(&format!("backups/{}", entry.file)).expect("its bytes");
-    backups::restore(&mut window.hands.app, bytes);
+    backups::restore(&mut window.hands.app, "one.nmtbackup".into(), bytes);
     assert_eq!(window.deck("d1").entry.name, "Lantern Parade");
     let held = kept(&window);
     for wrong in [b"nothing of the kind".to_vec(), Vec::new()] {
-        backups::restore(&mut window.hands.app, wrong);
-        assert!(note(&window).starts_with("The backup could not be restored: "), "{}", note(&window));
+        backups::restore(&mut window.hands.app, "one.nmtbackup".into(), wrong);
+        assert_eq!(note(&window), "That file is not a Neue Master Tool backup", "as Kotlin says it");
         assert_eq!(kept(&window), held, "nothing is made for one that cannot be read");
     }
 }
@@ -504,7 +521,7 @@ fn a_file_that_does_not_read_is_listed_by_its_name() {
     window.settled();
     assert_eq!(reasons(&window), ["1000 Before 9.9", "By hand"]);
     window.click("restore:0");
-    assert!(note(&window).starts_with("The backup could not be restored: "));
+    assert_eq!(note(&window), "That file is not a Neue Master Tool backup");
 }
 
 #[test]
@@ -611,7 +628,7 @@ fn what_is_under_way_is_said_as_it_goes() {
     // A restore says so, then that it keeps how things are, then so again.
     let root = window.hands.app.folder.clone().expect("a folder");
     let bytes = root.read(&format!("backups/{}", kept(&window)[0].file)).expect("its bytes");
-    backups::restore(&mut window.hands.app, bytes);
+    backups::restore(&mut window.hands.app, "one.nmtbackup".into(), bytes);
     waited(&mut window, |window| backups::working(&window.hands.app) == Some("Backing up"));
     step();
     waited(&mut window, |window| backups::working(&window.hands.app) == Some("Restoring"));
@@ -661,9 +678,20 @@ fn a_newer_version_is_offered_on_the_bar_and_read_before_anything() {
     assert_eq!(window.hands.shell.wakes(&window.hands.app, clock), None);
 }
 
+/// The markdown a release's page is written in is never seen: its words are, their headings in the medium weight (B1086).
+#[test]
+fn the_notes_are_words_under_their_headings() {
+    let mut window = desk();
+    let notes = "## Fixes\n\n**Decks**\n\n- *Undo* brings `it` back.\n- **Two**: more.";
+    updates::offer(&mut window.hands.app, newer("0.5.0", notes));
+    window.settled();
+    let said = "Fixes\n\nDecks\n\n\u{2013} Undo brings it back.\n\u{2013} Two: more.";
+    assert!(window.says(said), "{:?}", window.said());
+}
+
 #[test]
 fn long_notes_scroll_above_a_footer_that_stays() {
-    let notes = (1..=60).map(|n| format!("Line {n} of what changed.")).collect::<Vec<_>>().join("\n");
+    let notes = (1..=60).map(|n| format!("- Line {n} of what changed.")).collect::<Vec<_>>().join("\n");
     for (form, size) in [(Form::Desk, (900, 420)), (PHONE, (360, 420))] {
         let mut window = sized(form, size, 1.0);
         updates::offer(&mut window.hands.app, newer("0.5.0", &notes));
@@ -847,7 +875,7 @@ fn a_newer_version_is_downloaded_checked_and_opened() {
     window.click("update:install");
     gate.send(()).expect("sent");
     waited(&mut window, |window| updates::coming(&window.hands.app).is_none());
-    assert_eq!(note(&window), "The update was not downloaded: the connection was lost.");
+    assert_eq!(note(&window), "Download failed: the connection was lost");
     assert!(window.asked().is_empty());
 
     // Again: gone on with from where it was, and opened once it is whole.
@@ -907,7 +935,7 @@ fn what_the_kotlin_app_left_is_kept_said_and_put_back_from_settings() {
 
         let mut window = on_a_taken_folder(dir.path(), form, size, density);
         let words = note(&window);
-        let unread = "One file could not be read and was left as it is, in duel. Everything as it was is kept too, in Settings \u{203a} Backups.";
+        let unread = "One file could not be read and was left as it is, in duel. Everything as it was is kept too, in Settings \u{203a} Data & offline \u{203a} Backups & restore.";
         assert_eq!(words, unread);
 
         neue_store::decks::save(
@@ -941,7 +969,9 @@ fn what_the_kotlin_app_left_is_kept_said_and_put_back_from_settings() {
         assert!(row(&window).is_some_and(|said| said.contains("only if something is wrong")));
         window.click("settings:backup:before");
         window.click("before:yes");
-        assert!(row(&window).is_some_and(|said| said.contains("the next time Neue opens")));
+        assert!(row(&window).is_some_and(|said| said.contains("the next time this Neue opens")));
+        let first = row(&window).is_some_and(|said| said.contains("open this one once more first"));
+        assert_eq!(first, form == Form::Desk, "an older one is installed over it on a computer alone");
         window.click("settings:backup:not-before");
         assert!(row(&window).is_some_and(|said| said.contains("only if something is wrong")));
         window.click("settings:backup:before");
@@ -1010,4 +1040,213 @@ fn saved_keys_that_cannot_be_read_are_said_and_begun_anew_by_a_press_alone() {
             assert!(w.hands.app.notes.said().is_some_and(|note| note.words().contains("begun anew")));
         }
     }
+}
+
+/// The pool stood empty without a word before its cards came, as on a first run (B1015).
+#[test]
+fn a_pool_that_has_not_come_yet_says_so() {
+    let mut window = desk();
+    let cards = window.hands.app.builder.cards.cards().to_vec();
+    let empty = || neue_core::search::card_index::CardIndex::build(Vec::new());
+    window.hands.app.builder.renew_pool(empty());
+    window.settled();
+    assert!(window.says("No card pool yet"), "{:?}", window.said());
+    window.hands.app.syncing = true;
+    window.settled();
+    assert!(window.says("Fetching the card pool") && !window.says("No card pool yet"), "{:?}", window.said());
+    window.hands.app.builder.renew_pool(neue_core::search::card_index::CardIndex::build(cards));
+    window.settled();
+    assert!(!window.says("Fetching the card pool") && window.mentions("Search 60 cards"), "{:?}", window.said());
+}
+
+/// B1000: the backup of how things are makes eleven, and the oldest of them was let go of though it was the one going back.
+#[test]
+fn the_one_being_restored_is_never_let_go_of() {
+    let mut window = desk();
+    for i in 0..10 {
+        window.keep("d1", &format!("State {i}"), &[0], None);
+        backups::back_up(&mut window.hands.app);
+        later(60_000);
+    }
+    let files = |window: &Window| kept(window).into_iter().map(|entry| entry.file).collect::<Vec<_>>();
+    let ten = files(&window);
+    backups::ask(&mut window.hands.app);
+    window.settled();
+    window.click("restore:9");
+    assert_eq!(window.deck("d1").entry.name, "State 0");
+    assert_eq!(files(&window)[1..], ten[..], "it is there still, and no other went in its place");
+    // The next one made lets the oldest go again, as ever, and not the one that was put back.
+    later(60_000);
+    backups::back_up(&mut window.hands.app);
+    assert_eq!((files(&window).len(), files(&window)[8..].to_vec()), (10, vec![ten[6].clone(), ten[9].clone()]));
+}
+
+/// B1000: a clock that was ahead gave the ten later names, so the new one was the oldest by its own and was let go of as it was
+/// made; and whoever looks for the good one from the newest back lost the oldest, one a restore, before coming to it.
+#[test]
+fn a_backup_never_lets_go_of_itself_and_a_restore_of_none() {
+    let mut window = desk();
+    later(100_000_000_000);
+    for _ in 0..10 {
+        backups::back_up(&mut window.hands.app);
+        later(60_000);
+    }
+    let files = |window: &Window| kept(window).into_iter().map(|entry| entry.file).collect::<Vec<_>>();
+    let ten = files(&window);
+    later(-100_000_000_000);
+    for (i, reason) in ["Before restoring", "Before restoring_2", "Before restoring_3"].into_iter().enumerate() {
+        backups::ask(&mut window.hands.app);
+        window.settled();
+        window.click(&format!("restore:{i}"));
+        assert_eq!(files(&window)[..10], ten[..], "none is let go of");
+        assert!(files(&window)[10..].iter().any(|file| file.ends_with(&format!(" {reason}.nmtbackup"))));
+    }
+    // The next one made brings them back to ten, and is one of them, as is the one last put back.
+    backups::back_up(&mut window.hands.app);
+    let left = files(&window);
+    assert!(left.len() == 10 && left.contains(&ten[2]) && left[9].ends_with(" By hand.nmtbackup"), "{left:?}");
+}
+
+/// A zip of `entries`, as a backup is one.
+fn zipped(entries: &[(&str, &str)]) -> Vec<u8> {
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let how = zip::write::SimpleFileOptions::default();
+    for (name, text) in entries {
+        zip.start_file(*name, how).expect("an entry");
+        std::io::Write::write_all(&mut zip, text.as_bytes()).expect("its bytes");
+    }
+    zip.finish().expect("a zip").into_inner()
+}
+
+const MANIFEST: &str = r#"{"format":1,"version":"0.3.0","at":1760000000000,"reason":"By hand","decks":3}"#;
+
+/// B1003: a deck of a shape this version does not read was left out, and the note told of the others alone.
+#[test]
+fn a_deck_that_is_not_put_back_is_said() {
+    let good = r#"{"id":"g1","name":"Good","main":[900000001]}"#;
+    let newer = r#"{"id":"n1","name":"Newer","main":[{"id":900000001,"art":2}]}"#;
+    let said = |decks: &[(&str, &str)]| {
+        let mut window = desk();
+        backups::restore(
+            &mut window.hands.app,
+            "one.nmtbackup".into(),
+            zipped(&[decks, &[("manifest.json", MANIFEST)]].concat()),
+        );
+        assert_eq!(window.deck("g1").entry.name, "Good");
+        note(&window)
+    };
+    let one = said(&[("decks/n1.json", newer), ("decks/g1.json", good)]);
+    assert_eq!(one, "Restored 1 decks from 9 Oct 2025, 08:53. One of its decks could not be read, and was left out");
+    let two = said(&[("decks/n1.json", newer), ("decks/g1.json", good), ("decks/n2.json", "{}")]);
+    assert_eq!(two, "Restored 1 decks from 9 Oct 2025, 08:53. 2 of its decks could not be read, and were left out");
+}
+
+/// B1001: a file the system does not take stopped a restore half-way, and what was in the way of one was never said.
+#[test]
+fn a_file_that_cannot_be_written_is_left_out_and_the_rest_comes_back() {
+    let mut window = desk();
+    let files = window.dir.path().join("data/world/w1/files");
+    std::fs::create_dir_all(files.join("a.js")).expect("a folder where the file goes");
+    std::fs::write(files.join("b"), "a file of this device").expect("a file where its folder goes");
+    // No system takes a name this long.
+    let long = format!("world/w1/files/{}.js", "d".repeat(300));
+    let deck = r#"{"id":"g1","name":"After them","main":[900000001]}"#;
+    let entries = [
+        ("world/w1/files/a.js", "made up"),
+        ("world/w1/files/b/c.js", "made up"),
+        (long.as_str(), "made up"),
+        ("world/w1/files/e.js", "kept"),
+        ("decks/g1.json", deck),
+        ("manifest.json", MANIFEST),
+    ];
+    backups::restore(&mut window.hands.app, "one.nmtbackup".into(), zipped(&entries));
+    let clipped = format!("{}\u{2026}", "d".repeat(39));
+    let left = format!("3 files could not be written, and were left out (a.js, c.js, {clipped})");
+    assert_eq!(note(&window), format!("Restored 1 decks from 9 Oct 2025, 08:53. {left}"));
+    assert_eq!(window.deck("g1").entry.name, "After them");
+    assert_eq!(std::fs::read_to_string(files.join("e.js")).expect("the one after"), "kept");
+    assert_eq!(std::fs::read_dir(&files).expect("listed").count(), 3, "nothing half-written stays");
+}
+
+/// A file cut short, or never one, is said in words, and nothing here is changed by it.
+#[test]
+fn a_damaged_backup_is_said_in_words() {
+    let mut window = desk();
+    window.keep("g1", "Here", &[0], None);
+    let there = zipped(&[("decks/g1.json", r#"{"id":"g1","name":"There"}"#), ("manifest.json", MANIFEST)]);
+    // The first entry's own bytes changed.
+    let mut hurt = there.clone();
+    hurt[43 + 5] ^= 0x55;
+    for (bytes, said) in [
+        (hurt, "The backup could not be restored: the file is damaged"),
+        (there[..60].to_vec(), "The backup could not be restored: the file is damaged"),
+        (b"not a zip".to_vec(), "That file is not a Neue Master Tool backup"),
+    ] {
+        backups::restore(&mut window.hands.app, "one.nmtbackup".into(), bytes);
+        assert_eq!(note(&window), said);
+        assert_eq!(window.deck("g1").entry.name, "Here");
+        assert_eq!(kept(&window).len(), 0, "and none is made for it");
+    }
+}
+
+/// B1004: a backup whose list of entries was cut off at its end is read entry by entry, as Kotlin reads every one.
+#[test]
+fn a_backup_whose_list_does_not_read_comes_back_whole() {
+    let mut window = desk();
+    let deck = r#"{"id":"g1","name":"There","main":[900000001]}"#;
+    let whole = zipped(&[("decks/g1.json", deck), ("ai/MEMORY.md", "- kept"), ("manifest.json", MANIFEST)]);
+    let list = whole.windows(4).position(|at| at == b"PK\x01\x02").expect("its list");
+    backups::restore(&mut window.hands.app, "one.nmtbackup".into(), whole[..list + 20].to_vec());
+    assert_eq!(note(&window), "Restored 1 decks from 9 Oct 2025, 08:53");
+    assert_eq!(window.deck("g1").entry.name, "There");
+}
+
+/// B1070: the newest was dated ahead of the clock, and none was made weekly until that day came.
+#[test]
+fn the_weekly_one_is_made_whatever_is_dated_ahead() {
+    let mut window = desk();
+    later(90 * DAY);
+    backups::back_up(&mut window.hands.app);
+    later(-90 * DAY);
+    opened(&mut window, "0.4.0");
+    assert_eq!(reasons(&window), ["By hand", "Before 0.4.0"]);
+    later(8 * DAY);
+    opened(&mut window, "0.4.0");
+    assert_eq!(reasons(&window), ["By hand", "Weekly", "Before 0.4.0"]);
+    // And not at every opening from then on.
+    later(DAY);
+    opened(&mut window, "0.4.0");
+    assert_eq!(kept(&window).len(), 3);
+}
+
+/// B1000: which was last put back is written down, so the weekly one does not let go of it when the app opens again.
+#[test]
+fn the_one_put_back_is_kept_when_the_app_opens_again() {
+    let mut window = desk();
+    opened(&mut window, "0.4.0");
+    let root = window.hands.app.folder.clone().expect("a folder");
+    let oldest = kept(&window)[0].file.clone();
+    backups::ask(&mut window.hands.app);
+    window.settled();
+    window.click("restore:0");
+    let last = "backups/last-restored.txt";
+    assert_eq!(root.read(last).expect("written down"), oldest.as_bytes());
+    // As another start finds it: this one was put back before, and nothing since.
+    for _ in 0..9 {
+        later(60_000);
+        backups::back_up(&mut window.hands.app);
+    }
+    let mut next = Window::bare(Form::Desk, (1920, 1080), 1.0);
+    backups::at_once(&mut next.hands.app, now);
+    let there = next.hands.app.folder.clone().expect("a folder");
+    next.keep("d1", "Lantern Parade", &[0], None);
+    there.create_dir("backups").expect("made");
+    for file in root.files("backups").expect("listed") {
+        there.write(&file, &root.read(&file).expect("read")).expect("written");
+    }
+    later(8 * DAY);
+    opened(&mut next, "0.4.0");
+    let files: Vec<String> = kept(&next).into_iter().map(|entry| entry.file).collect();
+    assert_eq!((files.len(), files[0].ends_with(" Weekly.nmtbackup")), (10, true));
+    assert_eq!(files.last(), Some(&oldest));
 }

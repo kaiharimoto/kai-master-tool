@@ -31,6 +31,18 @@ class RulingCheckTest {
         assertEquals(BrainState.SHOWN, RulingCheck.read(ruling, LineReach.Reading.Uncheckable("Ash's effect isn't written")).state)
     }
 
+    /** B689: one hand that decided of forty was enough. */
+    @Test
+    fun aPositionFewHandsDecidedIsNotChecked() {
+        fun read(decided: Int, p: Play = ruling) = RulingCheck.read(p, LineReach.Reading.Ran(40, decided, 0, 40 - decided, emptyList(), true))
+        for (few in listOf(0, 1, 19)) {
+            assertEquals(BrainState.SHOWN, read(few).state)
+            assertTrue("too few hands of its position decided to say ($few of 40)" in read(few).why, read(few).why)
+        }
+        assertEquals(BrainState.SAID, read(1, ruling.copy(sources = emptyList())).state)
+        assertEquals(BrainState.CHECKED, read(20).state)
+    }
+
     /** The review of 46658159: a ruling's position played through Ai's own unasked script is shown, never checked. */
     @Test
     fun aRulingCheckedThroughAisOwnScriptIsShown() {

@@ -105,11 +105,20 @@ const JSON: Config = Config { ignore_unknown_keys: true, encode_defaults: true, 
 /// a rhythm is held to an hour and four weeks.
 #[must_use]
 pub fn read(text: Option<&str>) -> Vec<Schedule> {
-    let all: Vec<Schedule> = text.and_then(|t| kotlinx::decode(t, &JSON).ok()).unwrap_or_default();
-    all.into_iter()
+    read_or_none(text).unwrap_or_default()
+}
+
+/// `Schedules.readOrNull(text)`: the same, none for a file that does not read: for whoever writes it back.
+#[must_use]
+pub fn read_or_none(text: Option<&str>) -> Option<Vec<Schedule>> {
+    let Some(text) = text.filter(|t| !kotlin::is_blank(t)) else { return Some(Vec::new()) };
+    let all: Vec<Schedule> = kotlinx::decode(text, &JSON).ok()?;
+    let all = all
+        .into_iter()
         .filter(|s| !kotlin::is_blank(&s.id) && s.every_minutes > 0)
         .map(|s| Schedule { profile: s.profile.sanitised(), every_minutes: s.every_minutes.clamp(HOUR, MOST), ..s })
-        .collect()
+        .collect();
+    Some(all)
 }
 
 /// `Schedules.write(list)`.
@@ -232,6 +241,33 @@ pub struct Due {
     pub run: Vec<Schedule>,
     /// Skipped.
     pub skipped: Vec<Schedule>,
+}
+
+/// `Schedules.righted(s, now)`: `s` with no moment later than `now` (B418): one that ran, or was made, while the computer's clock
+/// stood ahead would not run until that time came. Its rhythm goes from now instead. Only once it has stood ahead for
+/// [`AHEAD_TICKS`] ([`ahead`]).
+#[must_use]
+pub fn righted(s: &Schedule, now: i64) -> Schedule {
+    Schedule { last_run: s.last_run.min(now), created_at: s.created_at.min(now), ..s.clone() }
+}
+
+/// `Schedules.AHEAD_TICKS`: how many ticks of the clock in a row a schedule stands ahead before it is [`righted`]: an hour of
+/// them. A computer whose clock stands far behind for a moment, until the network sets it, has every schedule ahead too:
+/// righted then, each would run again, and be paid for, as soon as the clock was right.
+pub const AHEAD_TICKS: i32 = 60;
+
+/// `Schedules.ahead(list, now, desk, was)`: a desk's schedules that stand ahead of `now`, each with how many ticks in a row
+/// it has: `was` is the last tick's.
+#[must_use]
+pub fn ahead(list: &[Schedule], now: i64, desk: &str, was: &[(String, i32)]) -> Vec<(String, i32)> {
+    let mut out: Vec<(String, i32)> = Vec::new();
+    for s in list.iter().filter(|s| s.desk == desk && (s.last_run > now || s.created_at > now)) {
+        if !out.iter().any(|(id, _)| *id == s.id) {
+            let before = was.iter().find(|(id, _)| *id == s.id).map_or(0, |(_, ticks)| *ticks);
+            out.push((s.id.clone(), before.wrapping_add(1)));
+        }
+    }
+    out
 }
 
 /// `Schedules.due(list, now, desk, confirmed, live)`.

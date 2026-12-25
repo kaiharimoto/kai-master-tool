@@ -11,7 +11,7 @@ use crate::ai::{distinct, distinct_by, take};
 use crate::kotlin;
 
 use super::playbook::{Confidence, Going, Kind, Play, Playbook, Source, Step, line_print};
-use super::playbook_search;
+use super::{playbook_ids, playbook_search};
 
 /// `PlaybookEdits.Draft`: an entry as written, every field optional.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -146,7 +146,7 @@ pub fn add(book: &Playbook, drafts: &[Draft], now: i64, sourced: bool) -> Outcom
             out.said
                 .push(format!("Entry {} (“{named}”) is already {id}: update {id} instead, adding your source.", i + 1));
         } else {
-            let id = format!("{}-{}", play.kind.word(), out.book.next);
+            let id = playbook_ids::of(&play, out.book.next);
             out.said.push(format!("Kept {id}: {}{}", take(&play.title, 80), overflow(d)));
             play.id.clone_from(&id);
             out.book.entries.push(play);

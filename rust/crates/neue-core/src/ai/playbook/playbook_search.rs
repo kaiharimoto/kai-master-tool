@@ -10,6 +10,7 @@ use crate::ai::{count, distinct, spaced, take, text_of, units};
 use crate::kotlin;
 
 use super::playbook::{Going, Kind, Play, Playbook};
+use super::playbook_ids;
 
 /// `PlaybookSearch.Hit`.
 #[derive(Debug, Clone, PartialEq)]
@@ -77,6 +78,7 @@ pub fn page(book: &Playbook, asked: &Asked<'_>) -> Page {
         b.score
             .total_cmp(&a.score)
             .then_with(|| b.play.sources.len().cmp(&a.play.sources.len()))
+            .then_with(|| kotlin::compare(&playbook_ids::plain(&a.play.id), &playbook_ids::plain(&b.play.id)))
             .then_with(|| kotlin::compare(&a.play.id, &b.play.id))
     });
     let total = all.len();

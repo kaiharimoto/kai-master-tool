@@ -545,7 +545,7 @@ fn siding_json(siding: &DeckSiding) -> Value {
             json!({
                 "id": m.id, "name": m.name, "deck": m.deck_id, "note": m.note, "first": plan_json(&m.first),
                 "second": plan_json(&m.second), "covers": m.covers.iter().map(|c| c.0).collect::<Vec<_>>(),
-                "marks": format!("{}{}", m.mark(Turn::First), m.mark(Turn::Second)),
+                "marks": format!("{}{}", m.mark(Turn::First), m.mark(Turn::Second)), "started": m.started(),
             })
         })
         .collect()
@@ -682,7 +682,8 @@ pub fn deck_qr(input: &Value) -> Value {
             let float = |key: &str| f32::from(i16::try_from(int(input, key)).expect("small"));
             let size = (float("width"), float("height"));
             let count = int(input, "count");
-            let cols = deck_qr::grid_columns(count, size, float("gap"), float("label"));
+            let least = if input["least"].is_null() { 0.0 } else { float("least") };
+            let cols = deck_qr::grid_columns(count, size, float("gap"), float("label"), least);
             json!({ "columns": cols, "side": format!("{:x}", deck_qr::grid_side(count, cols, size, float("gap"), float("label")).to_bits()) })
         }
         other => panic!("no op {other:?}"),

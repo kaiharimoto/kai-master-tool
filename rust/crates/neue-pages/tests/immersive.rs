@@ -1,7 +1,7 @@
 //! Immersive mode, the window as the page and nothing else: the ways in and out, the bars reached for at the window's edges
 //! and by a finger, and a page that keeps its place through all of it.
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -186,10 +186,17 @@ fn an_index_pinned_beside_the_page_folds_for_it_and_stands_again() {
     assert!(window.hands.app.settings().rail_pinned, "it is the person's still");
     window.key("f11");
     assert_eq!((out(&window), placed(&window, "")), ((true, true), before));
-    // Pinned, the corner's words go home, folded as it is.
+    // Standing there, the corner's words go home; put away for this mode, they bring it out over the page (B114).
     window.go(PageId::Decks);
     window.key("f11");
     window.point((900.0, 0.0));
+    let said = |window: &Window, words: &str| window.said().iter().any(|s| s.ends_with(words));
+    assert!(said(&window, "Open the index") && !said(&window, "Go to the Builder"), "{:?}", window.said());
+    window.click(PLACE);
+    window.point((900.0, 700.0));
+    assert_eq!((window.hands.shell.page(), out(&window).0), (PageId::Decks, true));
+    window.key("f11");
+    assert!(said(&window, "Go to the Builder"));
     window.click(PLACE);
     assert_eq!(window.hands.shell.page(), PageId::Builder);
 }
@@ -208,12 +215,13 @@ fn an_index_held_out_folds_at_a_press_past_it_and_at_no_other() {
         assert!(out(&window).0, "it is held, wherever the pointer goes");
         window.click_at((rail - 2.0, TALL - 200.0), Button::Primary);
         assert!(out(&window).0, "a press on it is its own");
+        // A press on the bar is the bar's, before this mode was ever used too (B115).
         if wide {
             window.point((900.0, 0.0));
-            window.click_at((900.0, BAR - 2.0), Button::Primary);
-            window.point((1000.0, 700.0));
-            assert!(out(&window).0, "and one on the bar over the page is the bar's");
         }
+        window.click_at((900.0, BAR - 2.0), Button::Primary);
+        window.point((1000.0, 700.0));
+        assert!(out(&window).0, "and one on the bar is the bar's");
         window.click_at((rail + 40.0, TALL - 10.0), Button::Primary);
         window.point((1000.0, 700.0));
         assert!(!out(&window).0, "one past it folds it");
@@ -390,4 +398,32 @@ fn the_wheel_moves_nothing_that_stands_under_an_open_menu() {
     window.hands.app.menu = None;
     window.hands.lay_out();
     assert!(turned(&mut window) > 0, "with the menu away it is the page's again");
+}
+
+/// One key hears each press once: only the system's menu can say a press again (B111).
+#[test]
+fn a_key_pressed_twice_in_a_moment_is_two_presses() {
+    let mut window = desk(PageId::Builder);
+    let zoom = |window: &Window| window.hands.app.settings().scale;
+    let whole = zoom(&window);
+    let press = |window: &mut Window| window.hands.dispatch(Input::Key("equals", true, false, false));
+    press(&mut window);
+    let once = zoom(&window);
+    window.hands.clock += 10;
+    press(&mut window);
+    let twice = zoom(&window);
+    assert!(once > whole && twice > once, "{whole}, {once}, {twice}");
+}
+
+/// A tablet's index is its strip: the bar's subject starts after that, not after a whole index (B75).
+#[test]
+fn a_page_s_name_on_a_tablet_starts_after_the_strip() {
+    let grid = neue_kit::tokens::tokens().grid;
+    let edge = (grid.margin + 3 * grid.module + 2 * grid.gutter + grid.pane) as f32;
+    for (form, index) in [(Form::Desk, 0), (Form::Tablet, grid.strip)] {
+        let window = Window::over(form, (1920, 1200), 1.0, PageId::Settings);
+        let subject = window.hands.page.readings().into_iter().filter(|r| r.value == "Settings" && r.exact[1] < BAR);
+        let left = subject.map(|r| r.exact[0]).fold(0.0, f32::max);
+        assert!((left - edge - index as f32).abs() < 3.0, "{left} on {form:?}, not {}", edge + index as f32);
+    }
 }

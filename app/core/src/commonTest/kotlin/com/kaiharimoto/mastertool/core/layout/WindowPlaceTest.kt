@@ -3,6 +3,7 @@ package com.kaiharimoto.mastertool.core.layout
 import com.kaiharimoto.mastertool.core.layout.WindowPlace.Screen
 import com.kaiharimoto.mastertool.core.prefs.WindowBounds
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -21,6 +22,40 @@ class WindowPlaceTest {
         assertFalse(opens(Float.NaN, 40f, main))
         assertTrue(opens(-1200f, 40f), "a system that names no screen is taken at its word")
         assertFalse(opens(Float.NaN, 40f), "but never at a place that is none")
+    }
+
+    /** B569: on a small laptop the first window hung off its screen, the Setup's Next with it. */
+    @Test
+    fun theFirstWindowIsNoLargerThanItsScreen() {
+        fun on(width: Float, height: Float) = Screen(0f, 0f, width, height)
+        val usual = WindowPlace.Opening(1440f, 900f, maximised = false)
+        assertEquals(usual, WindowPlace.opening(main))
+        assertEquals(usual, WindowPlace.opening(on(1440f, 980f)))
+        assertEquals(usual, WindowPlace.opening(null), "a system that names no screen")
+        val over = WindowPlace.Opening(1024f, 680f, maximised = true)
+        assertEquals(over, WindowPlace.opening(on(1440f, 979f)))
+        assertEquals(over, WindowPlace.opening(on(1439f, 1200f)))
+        assertEquals(over, WindowPlace.opening(on(1366f, 768f)))
+        // A full-HD laptop whose letters are made twice as large, as some are sold.
+        assertEquals(WindowPlace.Opening(960f, 460f, maximised = true), WindowPlace.opening(on(960f, 540f)))
+        assertEquals(1024f to 680f, WindowPlace.least(main))
+        assertEquals(1024f to 640f, WindowPlace.least(on(1280f, 720f)))
+    }
+
+    @Test
+    fun oneLargerThanTheScreenThatIsLeftIsMadeToFitIt() {
+        val laptop = Screen(0f, 0f, 1366f, 768f)
+        val large = WindowBounds(-2400f, 40f, 2400f, 1300f)
+        assertEquals(1366f to 688f, WindowPlace.again(large, listOf(laptop), laptop))
+        assertEquals(2400f to 1300f, WindowPlace.again(large, listOf(laptop, Screen(-2560f, 0f, 2560f, 1440f)), laptop), "its screen is there")
+        assertEquals(2400f to 1300f, WindowPlace.again(large, emptyList(), null), "a system that names none")
+        assertEquals(1100f to 640f, WindowPlace.again(WindowBounds(-2400f, 40f, 1100f, 640f), listOf(laptop), laptop))
+    }
+
+    @Test
+    fun theLeastIsWhatTheSmallestScreenHasRoomFor() {
+        assertEquals(1024f to 640f, WindowPlace.least(listOf(main, Screen(1920f, 0f, 1280f, 720f))))
+        assertEquals(1024f to 680f, WindowPlace.least(emptyList<Screen>()))
     }
 
     @Test

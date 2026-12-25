@@ -1,7 +1,7 @@
 //! A course in the panel, its study watched, and the replays kept (`StudyMonitorTest` by name, then what a window does): what is
 //! said is read from the files, and nothing of a course begins, stops or is sat by a press here.
 
-mod common;
+use neue_pages_common as common;
 
 use common::ai::{DESK, Made, connection, courses, open, put, window};
 use common::window::Window;
@@ -170,7 +170,7 @@ fn a_paused_course_says_where_it_is_and_what_is_kept() {
     assert!(w.says("Writing the copy\u{2026}"));
     until(&mut w, |w| !w.hands.app.asked.is_empty());
     let asked = w.asked();
-    let [Ask::KeepDocument { name, bytes }] = &asked[..] else { panic!("{asked:?}") };
+    let [Ask::KeepDocument { name, bytes, .. }] = &asked[..] else { panic!("{asked:?}") };
     assert!(
         name.strip_suffix(".html").is_some() && String::from_utf8_lossy(bytes).contains("Lanterns from the beginning")
     );
@@ -309,6 +309,14 @@ fn a_study_is_watched_from_its_latest_and_left_where_the_hand_leaves_it() {
     assert!(!w.has("ai:monitor:close") && w.has("ai:course:watch"));
     w.click("ai:course:watch");
     assert!(w.says("Another") && w.says("Newest"), "it still tells the truth");
+}
+
+/// B843, as Present's card picker does.
+#[test]
+fn a_replay_is_looked_for_over_the_keyboard_of_a_phone_lying_down() {
+    let (mut w, _) = shown("replays", DESK);
+    until(&mut w, |w| w.has("ai:replays:row:100-0001"));
+    w.hands.low("ai:replays:find", Some("ai:replays:close"));
 }
 
 #[test]

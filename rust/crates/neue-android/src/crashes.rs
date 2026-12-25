@@ -4,20 +4,22 @@
 //! Java did not catch is journalled here as Java hands it over; and a native crash Android reported (`ApplicationExitInfo`,
 //! API 30 and up), which Java leaves in `native-exit.txt`, is adopted into the journal at the next launch.
 //!
-//! A panic on the app's own thread ends the process once it is kept (`android_main`), as Java's handler does. One on a
-//! thread of the network's ends that thread alone, as Kotlin's `Background` jobs fail without closing the app, and the
-//! next launch shows it.
+//! A panic on the app's own thread ends the process once it is kept (`android_main`), as Java's handler does. One on any other
+//! thread ends that thread alone and is no crash, as Kotlin's `Background` jobs fail: it is in the app's log and said in a note
+//! ([`neue_host::background`]), and the next launch has nothing of it to show.
 //!
 //! **Safe from a crash's handler.** Nothing here waits without a bound: the journal's folder and what the app is are
 //! read with `try_lock` or from a cell set once, the scene through its bounded thread, and a panic on that thread is the
 //! scene's, never kept.
 
+use std::cell::Cell;
 use std::panic::PanicHookInfo;
 use std::sync::atomic::{AtomicBool, AtomicI32};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use neue_core::crash::CrashEntry;
 use neue_core::crash::crash_entry::{self, crash_fingerprint};
+use neue_host::background;
 use neue_host::crash::{self, Caught, CrashScene, SCENE_THREAD};
 use neue_host::frames::Native;
 use neue_host::health::{HERE, Health, Memory};
@@ -48,6 +50,16 @@ static HEALTH: OnceLock<Arc<Health>> = OnceLock::new();
 
 /// The app's version and the device in a line (`systemLine()`), as the Application said them.
 static ABOUT: Mutex<Option<(String, String)>> = Mutex::new(None);
+
+thread_local! {
+    /// Whether this is the app's own thread, whose panic ends the process.
+    static APP: Cell<bool> = const { Cell::new(false) };
+}
+
+/// This thread is the app's own: `android_main`, on a thread of its own for each activity made.
+pub fn app_thread() {
+    APP.with(|app| app.set(true));
+}
 
 /// `Rust.started`: what the app is, for every crash after.
 pub fn started(version: &str, system: &str) {
@@ -107,13 +119,22 @@ fn scene() -> CrashScene {
     CrashScene { page: Arc::new(|| "Builder".to_string()), ..CrashScene::default() }
 }
 
-/// The panic hook's part: a panic kept for the next launch and in the journal. A panic on the scene's own thread is the
+/// The panic hook's part: a panic of the app's own thread kept for the next launch and in the journal, and any other's said while
+/// the app carries on. A panic on the scene's own thread is the
 /// scene's, and is not.
 pub fn panicked(info: &PanicHookInfo<'_>) {
     let current = std::thread::current();
     let thread = current.name().unwrap_or("a thread with no name").to_string();
     // A tool of Ai's that breaks down is caught, and its last words are the tool's answer: the app has not crashed.
     if thread == SCENE_THREAD || neue_pages::tools::held::is_held() {
+        return;
+    }
+    if !APP.try_with(Cell::get).unwrap_or_default() {
+        let line = background::HERE.failed(info);
+        if let Some(health) = HEALTH.get() {
+            health.event(&line);
+        }
+        say(CRASH, "a thread broke down: it is in the log, and the app carries on");
         return;
     }
     let Some(root) = ROOT.get() else { return };

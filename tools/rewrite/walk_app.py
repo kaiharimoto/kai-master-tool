@@ -12,6 +12,7 @@ import subprocess
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 import walk_pretends as pretends
 from walk_systems import HERE, THIS
@@ -51,6 +52,8 @@ class App:
         # What else is put in its environment.
         self.more = {}
         self.tunnels = pretends.cloudflared(home / "bin")
+        # Numbers of its tunnels that something nobody can name runs under: each is said once.
+        self.untold = set()
 
     def start(self):
         said = open(self.home / "said.txt", "ab")
@@ -98,11 +101,22 @@ class App:
         if self.pid == self.process.pid:
             self.process.wait(30)
         time.sleep(0.5)
-        left = [pid for pid in began if THIS.alive(pid)]
+        left = [pid for pid in began if self.tunnel_lives(pid)]
         for pid in left:
             THIS.kills(pid)
         if left:
-            fail(f"{self.name}: it closed and left its tunnel running: {left}")
+            fail(f"{self.name}: it closed and left its tunnel running: {left} of {began}; it wrote down {self.reads('operator/tunnel.txt').split()}")
+
+    def tunnel_lives(self, pid):
+        """Whether a tunnel of its is running: that program, and not another the system has since given its number to, as Windows soon does."""
+        if not THIS.alive(pid):
+            return False
+        program = THIS.program(pid)
+        # Alive still, or it ended between the two questions.
+        if not program and THIS.alive(pid) and pid not in self.untold:
+            self.untold.add(pid)
+            print(f"{self.name}: NOT KNOWN: {pid} was a tunnel's number and is running, and the system does not tell what: it may be a tunnel that was left")
+        return Path(program).stem == "cloudflared"
 
     def ran(self):
         """The tunnels it began, the last one last."""

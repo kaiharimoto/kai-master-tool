@@ -3,6 +3,7 @@
 use neue_core::ai::playbook::line_hints;
 use neue_core::ai::playbook::playbook::{self, Confidence, Going, Kind, Play, Playbook, Source, Step};
 use neue_core::ai::playbook::playbook_edits::{self, Draft, Outcome};
+use neue_core::ai::playbook::playbook_ids;
 use neue_core::ai::playbook::playbook_names::{self, Read};
 use neue_core::ai::playbook::playbook_search::{self, Asked, ByState, Position};
 use neue_core::ai::vision::name_match;
@@ -318,6 +319,21 @@ fn answer(input: &Value) -> Value {
             list(input, "prints").iter().map(one).collect()
         }
         "same" => pairs(input, "pairs").iter().map(|(a, b)| json!(playbook_edits::same(a, b))).collect(),
+        "ids" => {
+            let entries = book(input).entries;
+            let mine: Vec<_> = entries.iter().map(|p| (playbook_ids::of(p, 7), playbook_ids::apart(p))).collect();
+            let new = mine.iter().map(|(new, apart)| {
+                json!([new, apart, playbook_ids::shared(new), playbook_ids::plain(new), playbook_ids::plain(apart)])
+            });
+            let old = entries.iter().map(|p| {
+                let same = entries.iter().map(|q| {
+                    let q = Play { id: "x".into(), updated_at: 1, confidence: Confidence::Shown, ..q.clone() };
+                    playbook_ids::same(p, &q)
+                });
+                json!(std::iter::once(playbook_ids::shared(&p.id)).chain(same).collect::<Vec<_>>())
+            });
+            new.chain(old).collect()
+        }
         "caps" => json!([
             playbook_edits::BODY_CAP,
             playbook_edits::FIELD_CAP,

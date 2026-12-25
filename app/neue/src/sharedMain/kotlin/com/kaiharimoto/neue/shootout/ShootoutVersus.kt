@@ -114,7 +114,7 @@ class ShootoutVersus(private val s: Shootouts, private val h: NeueHolders) {
     fun leave() {
         end()
         phase = Phase.SETUP
-        s.view = Shootouts.View.SETUP
+        s.toSetup()
     }
 
     /** The deck or target changed under it: the session ends, the cards stay chosen while the new deck holds them. */
@@ -228,6 +228,8 @@ class ShootoutVersus(private val s: Shootouts, private val h: NeueHolders) {
                     return@launch
                 }
                 run = r
+                // Carried where its deck cannot deal it any more: the picker says what is dealt.
+                pinned = r.pinned
                 sessionId = "v" + now.toString(36)
                 sessionStart = now
                 sessionAnswers = 0
@@ -315,6 +317,7 @@ class ShootoutVersus(private val s: Shootouts, private val h: NeueHolders) {
         end()
         phase = Phase.SETUP
         readEarlier()
+        s.followAgain()
     }
 
     private fun end() {

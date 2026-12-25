@@ -5,7 +5,7 @@
 //! `NEUE_LAID="World wheel" valgrind --tool=callgrind --collect-atstart=no --toggle-collect='*laid_once::counted*'
 //! <the test's program> --ignored --exact what_each_takes`
 
-mod common;
+use neue_pages_common as common;
 
 use common::hands::Hands;
 use common::shootout::{self as made_up, Ask};
@@ -100,8 +100,11 @@ fn opened(page: &str, what: &str) -> (Window, [&'static str; 3]) {
             shelf::write(app, &guide_book::path(&deck), guide).expect("the guide is written");
             reader::open(app, None);
             (0..3).for_each(|_| w.settled());
-            w.click("reader:contents");
-            w.settled();
+            if what == "letter" {
+                // Open, they hold the page under them still.
+                w.click("reader:contents");
+                w.settled();
+            }
             (w, ["reader:edit", "", "reader:find"])
         }
         "Settings" => {
@@ -280,7 +283,7 @@ fn a_press_a_notch_and_a_letter_lay_a_page_out_once() {
                 // A long note given the keys is scrolled to its caret, which nobody knows the place of before it is laid out.
                 let brought = page == "Siding" && matches!(input, Input::Released(..) | Input::Pressed(..));
                 // Another deck's row comes under the still pointer, and shows its actions there (B939), as another card does its hover.
-                let under = matches!(page, "Decks" | "Builder") && matches!(input, Input::Wheel(_));
+                let under = page == "Decks" && matches!(input, Input::Wheel(_));
                 if times > 1 + usize::from(brought || under) {
                     wrong.push(format!("{page}, a {what}: {input:?} laid it out {times} times"));
                 }

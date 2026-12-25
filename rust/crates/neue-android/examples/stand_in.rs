@@ -4,7 +4,7 @@
 //!     cargo run -p neue-android --example stand_in -- <folder> <width> <height> <density>
 //!
 //! `at down|move|up <x> <y>`, `key <name>`, `ctrl <name>`, `type <words>`, `back`, `home`, `front`, `held lying|upright`,
-//! `wait <ms>`, `picture <file>`, `say`: what stands on the page. Its folder is read and written as the phone's is. Killed, it
+//! `letters <how large>`, `keyboard <pixels it stands high>`, `wait <ms>`, `picture <file>`, `say`: what stands on the page. Its folder is read and written as the phone's is. Killed, it
 //! writes nothing more, as an app Android ends does not.
 
 use std::io::{BufRead, Write};
@@ -157,6 +157,11 @@ impl Phone {
             "home" => self.sight(false),
             "front" => self.sight(true),
             "held" => self.lying = rest == "lying",
+            "letters" => {
+                self.host.app.font_scale = number()?;
+                self.host.invalidate();
+            }
+            "keyboard" => self.host.set_ime(number()? as i32),
             "wait" => {
                 let long = Duration::from_millis(number()? as u64);
                 self.runs(long);
@@ -166,6 +171,9 @@ impl Phone {
                 std::fs::write(rest, data.as_bytes()).map_err(|why| why.to_string())?;
             }
             "say" => return Ok(self.says()),
+            "met" => {
+                return Ok(self.host.shell.take_chosen().map_or_else(|| "nothing".to_string(), |name| name.clone()));
+            }
             _ => return Err(format!("what is {line:?}?")),
         }
         self.turns()?;

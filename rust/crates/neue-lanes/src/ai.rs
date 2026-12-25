@@ -18,7 +18,8 @@ use neue_core::ai::queued::{self, Queued};
 use neue_core::ai::tool_spec::{self, SchemaBuilder, ToolGroup, ToolSpec};
 use neue_core::ai::trace::run_trace::{self, Ending, RunTrace, RunTracer, Traced};
 use neue_core::ai::wire::open_ai_chat::{self, OpenAiEndpoint, OpenAiStream, ThinkSplitter};
-use neue_core::ai::wire::{anthropic_models, unreachable, wire_dialect};
+use neue_core::ai::wire::unreachable::{self, NoList};
+use neue_core::ai::wire::{anthropic_models, wire_dialect};
 use neue_core::ai::{ai_modes, ai_tools, claude_tools, crew_tools, tool_tiers, withheld};
 use neue_core::ai::{compaction, context_windows, operator_words};
 use neue_core::json::{self, Element, Object};
@@ -1014,6 +1015,14 @@ pub fn ai_wire(input: &Value) -> Value {
                 "said": unreachable::say(url, opt_text(input, "message"), opt_text(input, "kind")),
                 "host": unreachable::host(url),
             })
+        }
+        "keyTried" => {
+            let none = NoList {
+                status: input["status"].as_u64().map(|n| u16::try_from(n).expect("a status")),
+                message: text(input, "message").to_string(),
+                kind: opt_text(input, "kind").map(str::to_string),
+            };
+            json!(unreachable::key_tried("https://api.made-up.example/v1", &none))
         }
         "withheld" => {
             let said = text(input, "text");

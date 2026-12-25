@@ -24,6 +24,7 @@ import com.kaiharimoto.mastertool.core.world.desk.Notice
 import com.kaiharimoto.mastertool.core.world.desk.PersonState
 import com.kaiharimoto.mastertool.core.world.desk.WorldAddress
 import com.kaiharimoto.mastertool.core.world.desk.WorldNotices
+import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.world.Worlds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -190,7 +191,13 @@ class WorldDeskState(private val worlds: Worlds) {
     /** [op] through core's reducer; the windows it closed to make room are said in a notice (§2.3). */
     fun apply(op: DeskOp) {
         // The icon columns as they stand now: an app Ai has just made has its column before its window opens.
-        val step = desk.step(op, DeskGrid.area(area, apps.size))
+        // A window kept with a size no window has can be asked what no window can do: the desk stays as it is (B138).
+        val step = try {
+            desk.step(op, DeskGrid.area(area, apps.size))
+        } catch (e: IllegalArgumentException) {
+            DiagnosticLog.event("a window of the World could not be moved: ${DiagnosticLog.fault(e)}")
+            return
+        }
         val before = desk
         desk = step.desk
         // A window come to the front answers the notices it is the answer to ("6 new pages" over the Browser itself).

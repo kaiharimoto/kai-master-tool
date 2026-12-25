@@ -186,19 +186,28 @@ object CardText {
         var rank: IntRange? = null
         var atk: IntRange? = null
         var def: IntRange? = null
-        fun bound(n: Int, how: String?): IntRange = when (how?.lowercase()) {
-            "lower", "less" -> 0..n
-            "higher", "more" -> n..99_999
-            else -> n..n
+        // A number past the largest whole one is no Level and no ATK: the phrase is not understood (B138).
+        var past = false
+        fun bound(digits: String, how: String?): IntRange? {
+            val n = digits.toIntOrNull()
+            if (n == null) past = true
+            return n?.let {
+                when (how?.lowercase()) {
+                    "lower", "less" -> 0..n
+                    "higher", "more" -> n..99_999
+                    else -> n..n
+                }
+            }
         }
         take(Regex("""\b(Level|Rank)\s+(\d+)(?:\s+or\s+(lower|higher|less|more))?""", RegexOption.IGNORE_CASE)) { m ->
-            val r = bound(m.groupValues[2].toInt(), m.groupValues[3].ifEmpty { null })
+            val r = bound(m.groupValues[2], m.groupValues[3].ifEmpty { null })
             if (m.groupValues[1].equals("rank", true)) rank = r else level = r
         }
         take(Regex("""\bwith\s+(\d+)(?:\s+or\s+(less|more|lower|higher))?\s+(ATK|DEF)\b""", RegexOption.IGNORE_CASE)) { m ->
-            val r = bound(m.groupValues[1].toInt(), m.groupValues[2].ifEmpty { null })
+            val r = bound(m.groupValues[1], m.groupValues[2].ifEmpty { null })
             if (m.groupValues[3].equals("atk", true)) atk = r else def = r
         }
+        if (past) return null
         // Attributes are written in capitals: "FIRE", never "fire" in a name's sense.
         val attributes = mutableSetOf<Attribute>()
         take(Regex("""\b(DARK|LIGHT|EARTH|WATER|FIRE|WIND|DIVINE)\b""")) { attributes += Attribute.valueOf(it.groupValues[1]) }

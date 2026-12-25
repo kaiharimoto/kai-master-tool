@@ -669,7 +669,7 @@ pub fn desk_menu_bar(input: &Value) -> Value {
                 .map(|p| {
                     let p = p.as_array().expect("a press is a list");
                     let action = named(DeskAction::ENTRIES, DeskAction::name, p[0].as_str().expect("an action"));
-                    echo.admit(action, p[1].as_i64().expect("a time"))
+                    echo.admit(action, p[1].as_i64().expect("a time"), p[2].as_bool().expect("which way"))
                 })
                 .collect();
             json!({ "admitted": admitted })

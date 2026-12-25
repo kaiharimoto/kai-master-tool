@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.sync
 
+import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.course.CoursePaths
 import com.kaiharimoto.mastertool.core.duel.effects.FxPaths
@@ -21,6 +22,7 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.ai.GuideArtwork
 import com.kaiharimoto.neue.duel.Duels
+import com.kaiharimoto.neue.platform.FolderNames
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.mastertool.core.present.record.TakePaths
@@ -28,6 +30,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.serializer
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 /**
  * This device's side of a sync (1.0.68): everything that is the person's, as items —
@@ -42,7 +47,14 @@ import java.io.File
  * Card art downloaded from YGOPRODeck and the card pool are not items: every device fetches its own.
  * What comes in is applied where it lives and the screens that show it are told ([changed]).
  */
-class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : SyncLocal {
+class NeueSyncLocal internal constructor(
+    private val h: NeueHolders,
+    private val seen: SeenTimes,
+    private val stores: SyncStores? = null,
+    private val memory: SyncMemory? = null,
+    private val windows: Boolean = Platform.os == DesktopOs.WINDOWS,
+    private val names: FolderNames = FolderNames(),
+) : SyncLocal {
     private val ai get() = h.ai.files.root
     private val guides = GuideSyncFiles(h.ai.files, GuideArtwork.store)
     private val art = File(Platform.dataDir, "custom-art")
@@ -97,7 +109,6 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
         h.deps.deckRepository.all().forEach { d ->
             out[SyncedDeck.path(d.entry.id)] = LocalItem.of(SyncedDeck.of(d).bytes(), d.entry.updatedAtEpochMs)
         }
-        stood = out.mapValues { it.value.hash }
         fun noted(path: String, bytes: ByteArray) {
             out[path] = LocalItem(Sha256.hex(bytes), seen.at(path, Sha256.hex(bytes))) { bytes }
         }
@@ -105,7 +116,7 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
         noted(SyncedPrefs.PATH, SyncedPrefs.extract(h.neue.prefs))
         noted(SyncedPrefs.FORMAT_PATH, SyncedPrefs.extractFormat(h.layout.preferences))
         if (h.webs.loaded) h.webs.library.webs.forEach { w ->
-            out[webPath(w.id)] = LocalItem.of(Sync.json.encodeToString(DeckWeb.serializer(), w).encodeToByteArray(), w.updatedAtEpochMs)
+            out[webPath(w.id)] = LocalItem.of(encoded(w), w.updatedAtEpochMs)
         }
         if (h.prep.loaded) noted(PREP, PrepCodec.encode(h.prep.doc).encodeToByteArray())
         withContext(Dispatchers.IO) {
@@ -123,7 +134,9 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
             files(shootout, "${ShootoutPaths.FOLDER}/").forEach { (path, f) -> out[path] = seen.file(path, f) }
             files(versions, "${DeckVersions.FOLDER}/").forEach { (path, f) -> out[path] = seen.file(path, f) }
             files(effects, "${FxPaths.FOLDER}/").forEach { (path, f) -> out[path] = seen.file(path, f) }
+            if (stores?.stand() == false) throw SyncException("A folder on this device changed while it was read. Sync again.")
         }
+        stood = out.mapValuesTo(HashMap()) { it.value.hash }
         return out
     }
 
@@ -143,8 +156,52 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
         }
     }
 
-    /** Each deck as this sync first found it, by its hash: one saved since is not what the sync decided by. */
-    private var stood: Map<String, String>? = null
+    /** Each item as this sync first found it, or put it here since, by its hash: one changed since is not what the sync decided by. */
+    private var stood: MutableMap<String, String>? = null
+
+    private fun stands(path: String, hash: String?) {
+        stood?.let { if (hash == null) it -= path else it[path] = hash }
+    }
+
+    /** What [path] holds now, by its hash; null where there is none. Not of a deck, which [put] looks at itself. */
+    private fun standsNow(path: String): String? = when {
+        path == SyncedPrefs.PATH -> Sha256.hex(SyncedPrefs.extract(h.neue.prefs))
+        path == SyncedPrefs.FORMAT_PATH -> Sha256.hex(SyncedPrefs.extractFormat(h.layout.preferences))
+        path == PREP -> Sha256.hex(PrepCodec.encode(h.prep.doc).encodeToByteArray())
+        path.startsWith(WEBS) -> h.webs.library.byId(path.removePrefix(WEBS).removeSuffix(".json"))?.let { Sha256.hex(encoded(it)) }
+        else -> file(path)?.takeIf { it.isFile }?.let { Sha256.hex(it.readBytes()) }
+    }
+
+    private fun encoded(web: DeckWeb) = Sync.json.encodeToString(DeckWeb.serializer(), web).encodeToByteArray()
+
+    /** The file of the item at [path]; null for what lies in the library. */
+    private fun file(path: String): File? = when (path.substringBefore('/') + "/") {
+        "ai/" -> ai
+        "art/" -> art
+        "present/" -> present
+        "duel/" -> duel
+        "world/" -> world
+        "${ShootoutPaths.FOLDER}/" -> shootout
+        "${DeckVersions.FOLDER}/" -> versions
+        "${FxPaths.FOLDER}/" -> effects
+        else -> null
+    }?.let { File(it, path.substringAfter('/')) }
+
+    /**
+     * [path] changed by [change], unless the person or the app has changed it since this sync found it (B144): then it stays, false is
+     * answered, and it is offered again, to be settled as two edits are. Nothing comes between where both are on the window's thread.
+     */
+    private suspend fun replaced(path: String, change: suspend () -> Unit): Boolean {
+        val found = stood
+        if (found != null && found[path] != standsNow(path)) {
+            // A file rewritten with the length and the time it had is read again by the next, or it would be refused for good.
+            seen.forget(path)
+            return false
+        }
+        change()
+        if (found != null) stands(path, standsNow(path))
+        return true
+    }
 
     /**
      * Deck [id] as another device last saved it put in the library ([d]; null deletes it), and on the builder with it where it
@@ -165,13 +222,11 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
             if (h.playbookSeriesStarted) h.playbookSeries.deckGone(id)
             // A guide of it on this device's site is not taken down by a sync: the person is told that it is up (B678).
             h.site.deletedElsewhere(id)
-            stood = stood?.minus(path)
-            // A guide of it on this device's site is not taken down by a sync: the person is told that it is up (B678).
-            h.site.deletedElsewhere(id)
+            stands(path, null)
             return true
         }
         val stored = h.deps.deckRepository.save(id, d.name, d.deck, d.extended, d.notes)
-        stood = stood?.plus(path to Sha256.hex(SyncedDeck.of(stored).bytes()))
+        stands(path, Sha256.hex(SyncedDeck.of(stored).bytes()))
         h.webs.came(stored)
         if (h.builder.arrived(stored, before)) return true
         // Edited while it was written: the person's stays here, and what came is kept beside it.
@@ -182,23 +237,36 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
 
     /** [d] kept as a deck of its own beside the open one, and the person told. */
     private suspend fun copy(d: SyncedDeck, from: String) {
-        val name = "${d.name} (from $from)"
-        h.deps.deckRepository.save(h.deps.newDeckId(), name, d.deck, d.extended, d.notes)
-        changed += "decks"
+        val name = kept(d, from)
         h.neue.note = Note("“${d.name}” was changed on another device too. Both are kept: the other is “$name”.")
+    }
+
+    /**
+     * [d] kept beside another under the name this returns. Its id is made of what is in it: where two devices settle the same two
+     * versions, each keeps the same copy and there is one of it (B900).
+     */
+    private suspend fun kept(d: SyncedDeck, from: String): String {
+        val copy = d.copy(name = "${d.name} (from $from)")
+        val id = "copy-" + Sha256.hex(copy.bytes()).take(32)
+        val there = h.deps.deckRepository.byId(id)?.let { SyncedDeck.of(it).bytes() }
+        // One the person has gone on with since is left as it is.
+        if (there == null || !there.contentEquals(copy.bytes())) {
+            h.deps.deckRepository.save(if (there == null) id else h.deps.newDeckId(), copy.name, copy.deck, copy.extended, copy.notes)
+        }
+        changed += "decks"
+        return copy.name
     }
 
     override suspend fun apply(path: String, bytes: ByteArray?): Boolean {
         requireNotNull(InboundPath.safe(path)) { "A path this device does not take: $path" }
         require(InboundPath.guideDeck(path) == null) { "Use the checked guide writer for $path" }
         if (!takes(path, bytes)) return false
+        // What is not here by this very name is not deleted, nor written over (B1064).
+        if (isFile(path) && other(path, clear = bytes != null)) {
+            if (bytes == null) seen.forget(path)
+            return bytes == null
+        }
         when {
-            // Before the decks' branch, so no version is ever read as a deck.
-            path.startsWith("${DeckVersions.FOLDER}/") -> {
-                write(File(versions, path.removePrefix("${DeckVersions.FOLDER}/")), bytes)
-                seen.forget(path)
-                changed += "versions"
-            }
             path.startsWith(SyncedDeck.FOLDER) -> {
                 val id = SyncedDeck.idOf(path) ?: return false
                 val d = bytes?.let { SyncedDeck.read(it) ?: return false }
@@ -206,81 +274,83 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
                 changed += "decks"
             }
             path == SyncedPrefs.PATH -> if (bytes != null) {
-                withContext(Dispatchers.Main) { h.neue.update { SyncedPrefs.apply(it, bytes) } }
+                if (!withContext(Dispatchers.Main) { replaced(path) { h.neue.update { SyncedPrefs.apply(it, bytes) } } }) return false
                 seen.agree(path, SyncedPrefs.extract(h.neue.prefs))
             }
             path == SyncedPrefs.FORMAT_PATH -> if (bytes != null) {
-                val next = SyncedPrefs.applyFormat(h.layout.preferences, bytes)
-                withContext(Dispatchers.Main) {
-                    if (next.format != h.layout.preferences.format) h.setFormat(next.format)
-                    if (next.searchEffects != h.layout.preferences.searchEffects) h.setSearchEffects(next.searchEffects)
+                val placed = withContext(Dispatchers.Main) {
+                    replaced(path) {
+                        val next = SyncedPrefs.applyFormat(h.layout.preferences, bytes)
+                        if (next.format != h.layout.preferences.format) h.setFormat(next.format)
+                        if (next.searchEffects != h.layout.preferences.searchEffects) h.setSearchEffects(next.searchEffects)
+                    }
                 }
+                if (!placed) return false
                 seen.agree(path, SyncedPrefs.extractFormat(h.layout.preferences))
             }
             path.startsWith(WEBS) -> {
                 val id = path.removePrefix(WEBS).removeSuffix(".json")
                 // Forgotten only when it was deleted, never because it does not read (B199).
                 val web = bytes?.let { readWeb(path, it) ?: return false }
-                withContext(Dispatchers.Main) { if (web != null) h.webs.adopt(web) else h.webs.forget(id) }
+                if (!withContext(Dispatchers.Main) { replaced(path) { if (web != null) h.webs.adopt(web) else h.webs.forget(id) } }) return false
                 changed += "webs"
             }
             path == PREP -> if (bytes != null) {
                 val doc = PrepCodec.read(bytes.decodeToString()) ?: return false
-                withContext(Dispatchers.Main) { h.prep.commit(doc) }
+                if (!withContext(Dispatchers.Main) { replaced(path) { h.prep.commit(doc) } }) return false
                 // New games may move a matchup's measure (W.2a): the brain's cheap checks run again.
                 changed += "prep"
                 seen.agree(path, PrepCodec.encode(h.prep.doc).encodeToByteArray())
             }
-            path.startsWith("ai/") -> {
-                write(File(ai, path.removePrefix("ai/")), bytes)
+            else -> {
+                val target = file(path) ?: return false
+                var written = false
+                if (!withContext(Dispatchers.IO) { replaced(path) { written = write(target, bytes) } } || !written) return false
                 seen.forget(path)
-                changed += "ai"
+                changed += when (val folder = path.substringBefore('/')) {
+                    DeckVersions.FOLDER -> "versions"
+                    FxPaths.FOLDER -> "effects"
+                    ShootoutPaths.FOLDER -> "shootout"
+                    "duel" -> "replays"
+                    else -> folder
+                }
                 // A conversation that arrived from another device: what it read there is not known here (the review of G2, C).
                 val rel = path.removePrefix("ai/")
-                if (bytes != null && rel.startsWith("sessions/") && rel.endsWith(".json") && '/' !in rel.removePrefix("sessions/") && h.ai.crews.here) {
+                if (bytes != null && rel != path && rel.startsWith("sessions/") && rel.endsWith(".json") && '/' !in rel.removePrefix("sessions/") && h.ai.crews.here) {
                     runCatching { h.ai.crews.reviews.arrived(rel.removePrefix("sessions/").removeSuffix(".json")) }
                 }
             }
-            path.startsWith("art/") -> {
-                write(File(art, path.removePrefix("art/")), bytes)
-                seen.forget(path)
-                changed += "art"
-            }
-            path.startsWith("present/") -> {
-                write(File(present, path.removePrefix("present/")), bytes)
-                seen.forget(path)
-                changed += "present"
-            }
-            path.startsWith("world/") -> {
-                write(File(world, path.removePrefix("world/")), bytes)
-                seen.forget(path)
-                changed += "world"
-            }
-            path.startsWith("${FxPaths.FOLDER}/") -> {
-                write(File(effects, path.removePrefix("${FxPaths.FOLDER}/")), bytes)
-                seen.forget(path)
-                changed += "effects"
-            }
-            path.startsWith("${ShootoutPaths.FOLDER}/") -> {
-                write(File(shootout, path.removePrefix("${ShootoutPaths.FOLDER}/")), bytes)
-                seen.forget(path)
-                changed += "shootout"
-            }
-            path.startsWith("duel/") -> {
-                write(File(duel, path.removePrefix("duel/")), bytes)
-                seen.forget(path)
-                changed += "replays"
-            }
-            else -> return false
         }
+        // Taken once it is on the disk, as a file is.
+        if (path.startsWith("prefs/") || path.startsWith(WEBS)) h.kept()
+        if (isFile(path)) place(path).let { (root, rel) -> if (bytes == null) names.gone(root, rel) else names.made(root, rel) }
         return true
     }
+
+    private fun isFile(path: String) = !path.startsWith(SyncedDeck.FOLDER) && !path.startsWith(WEBS) && !path.startsWith("prefs/")
+
+    /** The folder the item [path] is kept in here, and its name from there. */
+    private fun place(path: String): Pair<File, String> {
+        val rel = path.substringAfter('/')
+        return when (path.substringBefore('/') + "/") {
+            "ai/" -> ai to rel
+            "art/" -> art to rel
+            else -> Platform.dataDir to path
+        }
+    }
+
+    private fun other(path: String, clear: Boolean = false): Boolean = place(path).let { (root, rel) -> names.other(root, rel, clear) }
 
     /** Whether deck [id] is open with edits not yet saved. */
     private fun editing(id: String) = id == h.builder.deckId && h.builder.dirty
 
     override fun takes(path: String, bytes: ByteArray?): Boolean {
         if (!known(path)) return false
+        // One of a name this system has no files of stays where it is, and is no deletion here (B572). Decks and webs are no files.
+        if (isFile(path) && !InboundPath.named(path, windows)) return false
+        // Nor one whose name differs only in capitals from a file here, on a disk that has one file for both (B1064). One that was
+        // here itself was given its new name here, and is gone by the old one.
+        if (isFile(path) && !seen.knows(path) && other(path)) return false
         if (bytes == null) return true
         return when {
             // Offered again once the edits are saved, when both versions are kept, or let go.
@@ -299,24 +369,51 @@ class NeueSyncLocal(private val h: NeueHolders, private val seen: SeenTimes) : S
             withContext(Dispatchers.Main) { copy(d, from) }
             return true
         }
-        h.deps.deckRepository.save(h.deps.newDeckId(), "${d.name} (from $from)", d.deck, d.extended, d.notes)
-        changed += "decks"
+        kept(d, from)
         return true
     }
 
-    private suspend fun write(target: File, bytes: ByteArray?) = withContext(Dispatchers.IO) {
+    override fun took(path: String, version: Version) { memory?.took(path, version) }
+
+    override fun publishes(at: Long) { memory?.publishes(at) }
+
+    override fun published(at: Long): Boolean = memory?.published(at) == true
+
+    override suspend fun keepAside(path: String, bytes: ByteArray, from: String): Boolean {
+        // A letter to one device, a picture or a sound is nothing to read beside another.
+        val text = runCatching { bytes.decodeToString(throwOnInvalidSequence = true) }.getOrNull()
+        if (text == null || '\u0000' in text || path.startsWith("ai/mail/") || InboundPath.safe(path) == null) return false
+        withContext(Dispatchers.IO) { KeptAside.keep(path, bytes, from, Sha256.hex(bytes).take(8)) }
+        return true
+    }
+
+    /**
+     * [target] written with [bytes], or deleted. False where it could not be: another program holds it, a folder with files in it has
+     * its name, or a file that of its folder (B1081). It is as it was then, and offered again; taken for written, what is here would
+     * go out over it, or its absence as a deletion.
+     */
+    private suspend fun write(target: File, bytes: ByteArray?): Boolean = withContext(Dispatchers.IO) {
         // Belt and braces: whatever the path said, the file stays inside the data folder.
         require(target.canonicalPath.startsWith(Platform.dataDir.canonicalPath + File.separator)) { "A path that leaves the data folder: $target" }
-        if (bytes == null) {
-            target.delete()
-            return@withContext
+        if (bytes == null) return@withContext target.delete() || !target.isFile
+        val folder = target.parentFile
+        folder.mkdirs()
+        if (!folder.isDirectory) return@withContext false
+        // A folder whose files are gone is in nobody's way: from the deepest up, none but an empty one is deleted. One that holds a
+        // file, or a link that may lead out of the data folder, is not touched at all.
+        if (target.isDirectory) {
+            if (target.walkTopDown().any { !it.isDirectory || Files.isSymbolicLink(it.toPath()) }) return@withContext false
+            target.walkBottomUp().filter { it.isDirectory }.forEach { it.delete() }
+            if (target.exists()) return@withContext false
         }
-        target.parentFile?.mkdirs()
-        val temp = File(target.parentFile, ".${target.name}.tmp")
-        temp.writeBytes(bytes)
-        if (!temp.renameTo(target)) {
-            target.delete()
-            temp.renameTo(target)
+        val temp = File(folder, ".${target.name}.tmp")
+        try {
+            temp.writeBytes(bytes)
+            runCatching { Files.move(temp.toPath(), target.toPath(), ATOMIC_MOVE, REPLACE_EXISTING) }
+                .recoverCatching { Files.move(temp.toPath(), target.toPath(), REPLACE_EXISTING) }
+                .isSuccess
+        } finally {
+            temp.delete()
         }
     }
 
@@ -439,6 +536,10 @@ class SeenTimes(private val file: File, private val clock: () -> Long) {
         map[path] = Seen(Sha256.hex(bytes), clock())
         dirty = true
     }
+
+    /** Whether [path] was here when this device last looked, by that very name. */
+    @Synchronized
+    fun knows(path: String): Boolean = path in map
 
     @Synchronized
     fun forget(path: String) {

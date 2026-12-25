@@ -765,6 +765,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
     internal fun asTheLogSays(text: String): String {
         val g = h.duel.game?.takeIf { ai.session?.mode == AiSession.MODE_DUEL && h.duel.role == null && !it.state.solo } ?: return text
         val seat = neue.prefs.duel.aiSeat
+        h.duel.useIndex(h.builder.index)
         return Secrets.redact(text, g.state, 1 - seat, seat, h.duel.catalog).text
     }
 
@@ -784,7 +785,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         if (!secret) add(
             "Open deck: “${state.deckName}” (${state.deckId?.let { "id $it" } ?: "never saved"}${if (state.dirty) ", unsaved changes" else ""}) — " +
                 "main ${state.deck.main.size}, extra ${state.deck.extra.size}, side ${state.deck.side.size}; " +
-                (if (v.isLegal) "legal in ${state.rulesInForce.words()}" else "${v.errors.size} rule problems in ${state.rulesInForce.words()}") +
+                (state.unjudged?.let { "not checked yet: $it" } ?: if (v.isLegal) "legal in ${state.rulesInForce.words()}" else "${v.errors.size} rule problems in ${state.rulesInForce.words()}") +
                 (web?.let { "; in the web “${it.name}” (id ${it.id})" } ?: ""),
         )
         pinned?.takeIf { it.deckId != state.deckId }?.let {

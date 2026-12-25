@@ -239,4 +239,20 @@ class DeckEditorTest {
         assertFalse(DeckEditor.sectionAccepts(TestCards.accesscode, DeckSection.MAIN))
         assertFalse(DeckEditor.sectionAccepts(TestCards.nibiru, DeckSection.EXTRA))
     }
+
+    /** B21: a card held as another artwork is the card, and keeps the artwork it has. */
+    @Test
+    fun aCardHeldAsAnotherPrintingMoves() {
+        val other = CardId(900_000_012)
+        val card = TestCards.monster(900_000_011, "Made-up Reed", alternateIds = listOf(other))
+        val deck = Deck(main = listOf(other, TestCards.nibiru.id))
+        val moved = Deck(main = listOf(TestCards.nibiru.id), side = listOf(other))
+        assertEquals(DeckEdit.Applied(moved), DeckEditor.move(deck, card, DeckSection.MAIN, DeckSection.SIDE))
+        assertEquals(DeckEdit.Applied(moved), DeckEditor.moveAt(deck, card, DeckSection.MAIN, 0, DeckSection.SIDE, 0))
+        // The very printing named goes first, where the deck holds both.
+        val both = Deck(main = listOf(card.id, other))
+        assertEquals(DeckEdit.Applied(Deck(main = listOf(other), side = listOf(card.id))), DeckEditor.move(both, card, DeckSection.MAIN, DeckSection.SIDE))
+        val refused = DeckEditor.moveAt(deck, card, DeckSection.MAIN, 1, DeckSection.SIDE, 0)
+        assertEquals(RejectionReason.NOT_PRESENT, (refused as DeckEdit.Rejected).reason)
+    }
 }

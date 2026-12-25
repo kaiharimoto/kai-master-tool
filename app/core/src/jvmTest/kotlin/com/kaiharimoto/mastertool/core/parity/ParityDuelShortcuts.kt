@@ -910,6 +910,8 @@ internal object ParityDuelShortcuts {
                 .flatMap { card -> listOf(120f, 252f, 640f).map { h -> Triple(t, card, Slot(0f, 0f, 168f, h)) } }
         }
         val tables = (lines.map { it.l } + beside.map { it.l }).distinct()
+        val among = listOf("DARK", "EARTH", "FIRE", "LIGHT", "WATER", "WIND")
+        val typed = listOf(null, "", " ", "ar", "AR", "t", "wi", "light ", "zz")
         return ParityCase(
             "where the window stands",
             buildJsonObject {
@@ -918,12 +920,15 @@ internal object ParityDuelShortcuts {
                 put("menus", JsonArray(menus.map { (table, card, menu) -> buildJsonObject { put("table", slot(table)); put("card", slot(card)); put("menu", slot(menu)) } }))
                 put("beside", JsonArray(beside.map { x -> buildJsonObject { put("t", tables.indexOf(x.l)); put("at", slot(x.at)); put("width", bits(x.w)); put("height", bits(x.h)); if (x.inHand) put("hand", true); put("gap", bits(x.gap ?: 6f)) } }))
                 put("pairs", JsonArray(pairs.map { (a, b) -> JsonArray(listOf(slot(a), slot(b))) }))
+                put("among", JsonArray(among.map { JsonPrimitive(it) })); put("typed", JsonArray(typed.map { JsonPrimitive(it) }))
             },
             buildJsonObject {
                 put("place", JsonArray(lines.map { x -> val p = ShortcutWindow.place(x.l, x.lit, x.height, x.table, x.phone); JsonPrimitive("${p.band.name} ${slot(p.slot).content}") }))
                 put("menus", JsonArray(menus.map { (t, card, m) -> JsonArray(listOf(false, true).flatMap { hand -> listOf(1f, 2.625f).map { unit -> slot(ShortcutWindow.menu(t.width, t.height, card, m.width, m.height, hand, unit)) } }) }))
                 put("beside", JsonArray(beside.map { x -> slot(if (x.gap == null) ShortcutWindow.beside(x.l, x.at, x.w, x.h, x.inHand) else ShortcutWindow.beside(x.l, x.at, x.w, x.h, x.inHand, x.gap)) }))
                 put("pairs", JsonArray(pairs.map { (a, b) -> bits(ShortcutWindow.overlap(a, b)) }))
+                val d = Decision.Declare(DeclareKind.ATTRIBUTE, among)
+                put("declared", JsonArray(typed.map { t -> JsonPrimitive("${ShortcutWindow.offered(d, t)} ${among.indices.map { ShortcutWindow.declared(d, t, it) }}") }))
             },
         )
     }

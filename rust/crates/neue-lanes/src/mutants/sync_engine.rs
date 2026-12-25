@@ -4,6 +4,7 @@
 use super::Mutant;
 
 const JSON: &str = "crates/neue-core/src/sync/json_merge.rs";
+const MERGES: &str = "crates/neue-core/src/sync/sync_merges.rs";
 const ENGINE: &str = "crates/neue-core/src/sync/sync_engine.rs";
 const HASHED: &str = "crates/neue-core/src/sync/hash_order.rs";
 const HISTORY: &str = "crates/neue-core/src/sync/guide_history.rs";
@@ -78,8 +79,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
-        from: "if mine.is_none_or(|m| m.name != self.device_name || !same(&m.items, &pass.agreed)) {",
-        to: "if mine.is_none_or(|m| !same(&m.items, &pass.agreed)) {",
+        from: "if mine.is_none_or(|m| !said(m) || !same(&m.items, &pass.agreed)) {",
+        to: "if mine.is_none_or(|m| said(m) && false || !same(&m.items, &pass.agreed)) {",
         what: "a device's new name never told",
     },
     Mutant {
@@ -120,8 +121,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
-        from: "Some(b) if self.holds(&b.hash)? => self.fetch(b).ok(),",
-        to: "Some(b) if self.holds(&b.hash)? => Some(self.fetch(b)?),",
+        from: "return Ok(self.fetch(&Version { hash: hash.to_string(), ..Version::default() }).ok());",
+        to: "return self.fetch(&Version { hash: hash.to_string(), ..Version::default() }).map(Some);",
         what: "a spoilt content of long ago stops the merge of today",
     },
     Mutant {
@@ -158,5 +159,96 @@ pub const MUTANTS: &[Mutant] = &[
         from: "[0xED, 0xA0..=0xBF, 0x80..=0xBF, ..] => 3,\n                    [0xED, 0xA0..=0xBF, ..] => 2,",
         to: "",
         what: "half a surrogate read as Rust reads it",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "let turned = apart && !local_wins;",
+        to: "let turned = false;",
+        what: "two devices that settle the same two make something else of them each",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "if apart { self.beginning(path, rule, remote)? } else { self.began(base)? }",
+        to: "self.began(base)?",
+        what: "only one of the versions two edits came from is asked what was taken out",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "if made && self.engine.local.keep_aside",
+        to: "if self.engine.local.keep_aside",
+        what: "a device that meets the store for the first time puts its own beginnings aside",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "guide_history::of(path, &[previous, peer])",
+        to: "guide_history::of(path, &[previous])",
+        what: "an edit forgets the other's it was made over",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: MERGES,
+        from: "ConflictRule::Reports => session_report::read_or_none(Some(text)).is_some(),",
+        to: "ConflictRule::Reports => true,",
+        what: "a file of reports that does not read is merged as an empty one",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "if rule != ConflictRule::Merge && bytes.as_deref().is_some_and(|b| !sync_merges::reads(path, rule, b)) {",
+        to: "if false {",
+        what: "what does not read is written over what does",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "if !self.snapshot.contains_key(path) {\n            self.agreed.remove(path);\n        }",
+        to: "",
+        what: "what waits in the store goes out as deleted",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: MERGES,
+        from: "ConflictRule::Shootout => shootout_log::decode(Some(text)).is_some(),",
+        to: "ConflictRule::Shootout => true,",
+        what: "judged hands cut off in the middle go out over whole ones",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: MERGES,
+        from: "ConflictRule::Newer => json::parse_strict(text).is_ok(),",
+        to: "ConflictRule::Newer => true,",
+        what: "a presentation cut off in the middle goes out over a whole one",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: MERGES,
+        from: "[&str; 3] = [\"world/\", \"ai/skills/\", \"ai/guide-recovery/\"]",
+        to: "[&str; 1] = [\"ai/guide-recovery/\"]",
+        what: "what a script wrote in a world is held to the app's own form",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "mine.filter(|m| self.local.published(m.at))",
+        to: "mine",
+        what: "a device put back to an older copy takes out what its newer list holds",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
+        from: "            self.local.publishes(manifest.at)?;\n",
+        to: "",
+        what: "an edit whose list went up as the sync ended is taken for another device's",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: MERGES,
+        from: "[&str; 3] = [\"world/\", \"ai/skills/\", \"ai/guide-recovery/\"]",
+        to: "[&str; 2] = [\"world/\", \"ai/skills/\"]",
+        what: "a guide's damaged original waits for ever on the other devices",
     },
 ];

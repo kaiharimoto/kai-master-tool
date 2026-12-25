@@ -2,7 +2,7 @@
 //! at the edge, what the palette finds and follows, the words of Update, a dialog taller than the window, and the help's own
 //! lists beside the tables they are drawn from.
 
-mod common;
+use neue_pages_common as common;
 
 use std::cell::Cell;
 use std::collections::BTreeSet;
@@ -167,6 +167,24 @@ fn the_palette_finds_a_row_by_any_word_it_also_answers_to_and_offers_what_is_not
         }
         assert!(!said.iter().any(|w| w == "Play TCG"), "TCG is what is played");
     }
+}
+
+/// B46: a card is added and everything else is run, whatever their groups are called.
+#[test]
+fn a_card_of_the_palette_is_added_and_a_command_is_run() {
+    let says = |query: &str| {
+        let mut h = desk();
+        let card = h.app.builder.cards.cards()[0].name.clone();
+        key(&mut h, "k", true);
+        h.typed(if query.is_empty() { &card } else { query });
+        let row = |(press, _): (&neue_kit::press::Press, [f32; 4])| {
+            press.name.starts_with("shell:command:").then(|| press.caption.clone())
+        };
+        h.page.presses().into_iter().filter_map(row).flatten().collect::<Vec<_>>()
+    };
+    assert_eq!(says("").last().map(String::as_str), Some("Add"));
+    let commands = says("Advanced search");
+    assert!(!commands.is_empty() && commands.iter().all(|says| says == "Run"), "{commands:?}");
 }
 
 #[test]

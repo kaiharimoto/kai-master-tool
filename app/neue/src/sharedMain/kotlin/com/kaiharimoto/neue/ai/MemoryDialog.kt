@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,7 +86,7 @@ fun MemoryDialog(ai: AiState) {
     val c = Nu.colors
     val stamp = remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val groups = remember(stamp.intValue) { brainGroups(ai) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { ai.deckNames = ai.h.webs.libraryDecks().associate { it.entry.id to it.entry.name } }
+    LaunchedEffect(Unit) { ai.deckNames = ai.h.webs.libraryDecks().associate { it.entry.id to it.entry.name } }
     // Read off the frame thread (1.1.11: a file has no cap, and a guide may be a megabyte): what was on disk when the file
     // was opened — a save is the person's change to it, never a copy over what Ai wrote since — parsed for reading.
     val file by androidx.compose.runtime.produceState<BrainFile?>(null, path, stamp.intValue) {
@@ -504,13 +505,18 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
     }
 }
 
+/** What a reader's guide ends in ([GuideBook.path]). */
+private const val BOOK = ".book.json"
+
 /** A memory file's name as a person reads it. */
-private fun label(ai: AiState, path: String): String = when {
+internal fun label(ai: AiState, path: String): String = when {
     path == Persona.FILE -> "Voice"
     path == "USER.md" -> "About you (your profile)"
     path == "MEMORY.md" -> "Its own notes"
     path.startsWith("webs/") -> "Web: " + (ai.h.webs.library.byId(path.removePrefix("webs/").removeSuffix(".md"))?.name ?: path.removePrefix("webs/"))
     path.startsWith("decks/") -> deckName(ai, path.removePrefix("decks/").removeSuffix(".md"))
+    // The guide a person reads, beside what Ai has noted of the same deck.
+    path.startsWith("guides/") && path.endsWith(BOOK) -> deckName(ai, path.removePrefix("guides/").removeSuffix(BOOK)) + " · the player's guide"
     path.startsWith("guides/") -> deckName(ai, path.removePrefix("guides/").removeSuffix(".md"))
     path.startsWith("$BRAIN/") -> deckName(ai, path.removePrefix("$BRAIN/"))
     path.startsWith("skills/") -> path.removePrefix("skills/").substringBefore('/')
@@ -528,6 +534,8 @@ fun ReviewDialog(ai: AiState) {
     val report = ai.endReport
     val changes = ai.review
     if (report == null && changes == null) return
+    // A deck that is not on the builder is called by its name in the library.
+    LaunchedEffect(Unit) { ai.deckNames = ai.h.webs.libraryDecks().associate { it.entry.id to it.entry.name } }
     val n = changes?.let { MemoryReview.count(it) } ?: 0
     NuDialog(
         title = if (report != null) "Fine Tuning · ${report.deckName}" else "What ${ai.name} learned",

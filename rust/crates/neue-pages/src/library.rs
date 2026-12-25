@@ -379,7 +379,7 @@ pub fn step_to(app: &mut App, id: &str) -> bool {
 #[must_use]
 pub fn keep_standing(app: &mut App) -> bool {
     let state = &app.builder;
-    if app.library.is_none() || !state.dirty || (state.deck_id.is_none() && state.deck.total_cards() == 0) {
+    if app.library.is_none() || !state.unkept() {
         return true;
     }
     match save_builder(app) {
@@ -513,7 +513,14 @@ fn forget(app: &mut App, id: &str) {
     crate::site::forget_deck(app, id);
     let Some(root) = &app.folder else { return };
     crate::tools::forget_deck(root, id);
-    for file in root.files(&deck_versions::dir(id)).unwrap_or_default() {
+    // What sync put aside of any of it goes too: a deck's files are named by its id, or lie in a folder that is.
+    let safe = neue_core::ai::memory::ai_memory::safe_id(id);
+    let its = |part: &str| {
+        part == id || part.strip_prefix(&safe).is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', ' ']))
+    };
+    let mut files = root.files(crate::sync::ASIDE).unwrap_or_default();
+    files.retain(|file| file.split('/').skip(2).any(its));
+    for file in files.into_iter().chain(root.files(&deck_versions::dir(id)).unwrap_or_default()) {
         // One that cannot be removed is a version of a deck nobody can open; the rest still go.
         let _ = root.remove_file(&file);
     }

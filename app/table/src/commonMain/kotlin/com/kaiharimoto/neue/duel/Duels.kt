@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.mastertool.core.layout.DuelLayout
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -44,6 +45,7 @@ import com.kaiharimoto.mastertool.core.duel.net.Line
 import com.kaiharimoto.mastertool.core.duel.record.DuelResult
 import com.kaiharimoto.mastertool.core.duel.replay.ReplayUnit
 import com.kaiharimoto.mastertool.core.duel.text.DuelCommand
+import com.kaiharimoto.mastertool.core.duel.nameOf
 import com.kaiharimoto.mastertool.core.layout.DuelFocus
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.search.CardIndex
@@ -142,6 +144,26 @@ class Duels(val store: DuelStore) {
     var setupOpen by mutableStateOf(false)
     /** On a narrow window, the rail shown as a drawer: "card", "log" or null. */
     var drawer by mutableStateOf<String?>(null)
+    /** Where the table as drawn has its log, and whether the log is the tab shown where it is one. */
+    var logPlace by mutableStateOf(DuelLayout.LogPlace.RAIL)
+    var logTab by mutableStateOf(false)
+
+    /** Whether the log is on screen because it was asked for: in its drawer, or as its tab. */
+    val logOpen: Boolean get() = if (logPlace == DuelLayout.LogPlace.TAB) logTab else drawer == "log"
+
+    /** The card's words or the log brought up, wherever the table has them; beside it they are there already. */
+    fun read(log: Boolean) {
+        when (logPlace) {
+            DuelLayout.LogPlace.TAB -> logTab = log
+            DuelLayout.LogPlace.DRAWER -> drawer = if (log) "log" else "card"
+            DuelLayout.LogPlace.RAIL -> Unit
+        }
+    }
+
+    /** The bar's Log on a phone: up, or away again. */
+    fun toggleLog() {
+        if (!logOpen) read(log = true) else if (logPlace == DuelLayout.LogPlace.TAB) logTab = false else drawer = null
+    }
     /** The card whose every verb is shown, held open (a long press). */
     var verbsOpen by mutableStateOf(false)
     /** The verb strip beside the selected card (1.0.78): shown for [inspected] while true. Shown or put away, its keyboard cursor goes. */
@@ -164,6 +186,9 @@ class Duels(val store: DuelStore) {
     var pickedShown by focusPart::pickedShown
     /** Whether the person is shown [uid]'s face now ([DuelSeats.shown]): what a verb, a menu and a carried card's words go by. */
     fun shows(uid: Int): Boolean = shown?.state?.let { DuelSeats.shown(it, uid, eyes.viewers, strip) } ?: true
+
+    /** [uid] by its name where the eyes at the table see it, and no more than what it is where they do not (B125). */
+    fun nameShown(s: DuelState, uid: Int): String? = s.cards[uid]?.let { if (shows(uid)) catalog.nameOf(it) else "a face-down card" }
     /** Whether [uid]'s default is read as it is: a card shown, or one of their own Deck ([DuelSeats.ownDeck]), whose default is by its place. */
     fun reads(uid: Int): Boolean = shows(uid) || ownDeck(uid)
     fun ownDeck(uid: Int): Boolean = shown?.state?.let { DuelSeats.ownDeck(it, uid, eyes.viewers) } == true
@@ -384,13 +409,13 @@ class Duels(val store: DuelStore) {
 
     /**
      * What the table shows: an Ai vs Ai match being watched, the replay where it stands, the guest's view of the host's
-     * duel, or the duel in play.
+     * duel, or the duel in play. A guest's own replay lies over the host's table too: moves go into what is seen (B173).
      */
     val shown: DuelGame?
         get() {
-            if (network.role == NetRole.GUEST) return network.remote
-            match.live?.let { return it }
-            val r = replayer.replay ?: return game
+            val guest = network.role == NetRole.GUEST
+            if (!guest) match.live?.let { return it }
+            val r = replayer.replay ?: return if (guest) network.remote else game
             return replayer.shown(r)
         }
 
@@ -450,7 +475,7 @@ class Duels(val store: DuelStore) {
             }
         }
         scope.launch {
-            val left = io.withLock { store.held(CURRENT, ::leftInPlay) }
+            val left = io.withLock { onDisk() }
             ours = ours || left is OnDisk.Is
             if (left == OnDisk.Unread) problem = UNREAD
             val (kept, record) = (left as? OnDisk.Is)?.it ?: return@launch
@@ -475,6 +500,7 @@ class Duels(val store: DuelStore) {
 
     /** A new duel. [byAi]: dealt by Ai's own answer, which goes on. */
     fun start(header: DuelHeader, byAi: Boolean = false) {
+        replayer.keepLeft()
         aiWatch.otherDuel(byAi)
         // A finished Ai vs Ai match being read is put away for the new duel (a running one stays on the table).
         match.close()
@@ -912,17 +938,27 @@ class Duels(val store: DuelStore) {
     private fun leftInPlay(text: String): Pair<DuelGame, DuelRecord>? =
         DuelCodec.decode(text)?.takeIf { it.header.id.isNotBlank() || it.entries.isNotEmpty() }?.let { r -> runCatching { DuelGame.of(r) }.getOrNull()?.let { it to r } }
 
+    /** What the file of the duel in play holds. One that does not read is set aside whole, and is then as none: that is said (B118). */
+    private suspend fun onDisk(): OnDisk<Pair<DuelGame, DuelRecord>> {
+        val there = store.held(CURRENT, ::leftInPlay)
+        if (there != OnDisk.Unread) return there
+        // Another program may have put one there since that does read.
+        if (!store.setAside(CURRENT) { leftInPlay(it) != null }) return store.held(CURRENT, ::leftInPlay)
+        problem = SET_ASIDE
+        return OnDisk.None
+    }
+
     /** The file of the duel in play was read or written by this table since the app was opened: it is this one's to write. */
     private var ours = false
 
     /** The duel this was last said of, as not kept. */
     private var unkept: String? = null
 
-    /** [g] written, unless the file holds a duel that does not read, which is left as it is (B118) and said once a duel. */
+    /** [g] written, unless the file holds a duel that neither reads nor can be set aside, which is left as it is and said once a duel. */
     private suspend fun write(g: DuelGame) {
         io.withLock {
             if (!ours) {
-                val there = store.held(CURRENT, ::leftInPlay)
+                val there = onDisk()
                 if (there == OnDisk.Unread || there == OnDisk.Busy) {
                     if (unkept != g.header.id) problem = if (there == OnDisk.Unread) NOT_KEPT else NOT_KEPT_NOW
                     unkept = g.header.id
@@ -1008,7 +1044,7 @@ class Duels(val store: DuelStore) {
         val g = shown ?: return null
         tallyOf?.let { (of, v, t) -> if (of === g && v == viewer) return t }
         // A guest has no log of its own: the locks it was sent, nothing counted.
-        val t = if (network.role == NetRole.GUEST) Tally(g.state.turn, listOf(0, 0), listOf(0, 0), listOf(emptyMap(), emptyMap()), g.state.locks)
+        val t = if (network.role == NetRole.GUEST && replayer.replay == null) Tally(g.state.turn, listOf(0, 0), listOf(0, 0), listOf(emptyMap(), emptyMap()), g.state.locks)
         else DuelTally.of(g, catalog, viewer, folds(g))
         tallyOf = Triple(g, viewer, t)
         return t
@@ -1093,6 +1129,8 @@ class Duels(val store: DuelStore) {
         const val SHUFFLE_OFFER_MS = 6000L
         const val CURRENT = "current.json"
 
+        private const val SET_ASIDE = "The duel left in play could not be read, and the table goes on without it. Nothing was deleted: it is kept in backups/unread in the data folder. " +
+            "If a newer version wrote it, update Neue and put it back as duel/$CURRENT."
         private const val UNREAD = "The duel left in play cannot be read by this version. The file is left as it is, in duel/$CURRENT. " +
             "A newer version may have written it: update Neue. If it is damaged, put it back from a backup."
         private const val NOT_KEPT = "This duel is not kept: duel/$CURRENT holds one this version cannot read, and is left as it is."

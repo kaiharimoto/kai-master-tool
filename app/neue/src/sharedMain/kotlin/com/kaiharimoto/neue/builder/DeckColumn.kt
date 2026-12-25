@@ -720,8 +720,9 @@ private fun LensRow(state: DeckBuilderState, neue: NeueState, inset: Dp) {
     BoxWithConstraints(Modifier.zenQuiet().fillMaxWidth().height(lensRow(neue)).padding(start = inset, end = inset)) {
     // A narrow deck (the rail pinned, the pool, the inspector and the groups all out)
     // gives up the section's name first, then the tabs' long words, and never a tab.
-    val narrow = maxWidth < 860.dp
-    val tight = maxWidth < 720.dp
+    val letters = LocalDensity.current.fontScale
+    val narrow = maxWidth < 860.dp * letters
+    val tight = maxWidth < 720.dp * letters
     Row(
         // The deck's name in the bar stands on this row's first word, so the name, Groups and the deck share one edge.
         Modifier.fillMaxSize().barEdge(),

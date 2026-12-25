@@ -27,6 +27,7 @@ import com.kaiharimoto.mastertool.core.deck.DeckGroupsCodec
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.mastertool.core.shootout.bench.Behind
 import com.kaiharimoto.mastertool.core.shootout.bench.Fatigue
 import com.kaiharimoto.mastertool.core.shootout.bench.PatternSorter
@@ -143,6 +144,12 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
 
     /** The deck the bench, the kept hands and the results are of, chosen or the builder's when it was read (B127); null with none. */
     val readDeck: String? get() = log?.deck
+
+    /** The next hands are chosen: nothing on the page is of hands already dealt. */
+    val onSetup: Boolean get() = view == View.SETUP || view == View.VERSUS && versus.phase == ShootoutVersus.Phase.SETUP
+
+    /** The deck the page's button names: the one its hands and results are of, till the page is back on its setup (B1080). */
+    val deckNamed: String? get() = readDeck.takeUnless { onSetup } ?: deckId ?: h.builder.deckId
 
     /** The opponent chosen; null is the deck alone. */
     var opponentId by mutableStateOf<String?>(null)
@@ -344,18 +351,20 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     fun chooseOpponent(id: String?) = prepare(deckId, id)
 
     /**
-     * The page opened, or something it stands on saved: what follows the builder is read afresh, and a deck chosen by hand is
-     * when its cards, its groups or its plans are no longer the ones read (B128). Never under a session's feet.
+     * The page opened, or something it stands on saved: the deck — the builder's, or one chosen by hand — is read afresh when it
+     * is another, or its cards, its groups, its plans or the pool are no longer the ones read (B128). When nothing has changed nothing is
+     * put away, the results on the page least of all (B129). Never under a session's feet.
      */
     fun follow() {
         if (running || versus.running || loading) return
-        if (deckId == null || bench == null && problem == null) return prepare(deckId, opponentId, shows = true)
-        val (deck, opponent) = deckId!! to opponentId
+        val deck = deckId ?: h.builder.deckId
+        if (deck == null || deck != readDeck || bench == null && problem == null) return prepare(deckId, opponentId, shows = true)
+        val (chosen, opponent) = deckId to opponentId
         scope.launch {
             val now = runCatching { gathered(withContext(Dispatchers.IO) { h.deps.deckRepository.all() }, deck, opponent) }.getOrNull()
             // The page may have gone on to another deck, or a session begun, while this was read.
-            if (now?.print == dealtFrom || deckId != deck || opponentId != opponent || running || versus.running || loading) return@launch
-            prepare(deck, opponent, shows = true)
+            if (now?.print == dealtFrom || deckId != chosen || opponentId != opponent || running || versus.running || loading) return@launch
+            prepare(chosen, opponent, shows = true)
         }
     }
 
@@ -363,6 +372,8 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     private data class DealtFrom(
         val name: String, val deck: Deck, val groups: DeckGroups, val opponent: Opponent?, val mine: Map<Turn, SidePlan>, val theirs: Map<Turn, SidePlan>,
         val others: List<OpponentChoice>, val sidingTarget: String?,
+        /** The pool it was read with: by it an artwork is known for its card. */
+        val pool: CardIndex,
     )
 
     private var dealtFrom: DealtFrom? = null
@@ -395,7 +406,7 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
         return Gathered(
             DealtFrom(
                 me.entry.name, myDeck, groups, them?.let { Opponent(it.entry.id, it.entry.name, h.webs.deckOf(it, state)) }, mine, theirs,
-                others.map { OpponentChoice(it.entry.id, it.entry.name) }, target,
+                others.map { OpponentChoice(it.entry.id, it.entry.name) }, target, state.index,
             ),
         )
     }
@@ -421,7 +432,7 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
         // Where hands are there and none of them can be read, nothing is dealt that would be written over them ([prepare] says it).
         val kept = withContext(Dispatchers.IO) { handsIn(File(dataDir, path)) }
         val log = (kept ?: ShootoutLog(deck = deck, opponent = them?.id)).copy(opponentName = them?.name)
-        val index = h.builder.index
+        val index = from.pool
         // Ai's reading of the deck (S4.3): where the ratings start, when there is one.
         val priors = deckReading.read(deck, them?.id)
         deckReading.priors = priors
@@ -638,10 +649,11 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
         marks = marks.copy(decisive = card.takeUnless { it == marks.decisive })
     }
 
-    /** The keys' way to the deciding card (C): the next card of the hand, then none. */
+    /** The keys' way to the deciding card (C): the next card of the hand, each once however many copies it holds, then none. */
     fun cycleDeciding() {
         val a = asking
-        val hand = if (a != null) a.trial.hand.takeIf { a.trial.kind == StoredTrial.RATE } else (proposal as? Proposal.Rate)?.let { myShown(it).let { s -> s.opening + listOfNotNull(s.draw) } }
+        val held = if (a != null) a.trial.hand.takeIf { a.trial.kind == StoredTrial.RATE } else (proposal as? Proposal.Rate)?.let { myShown(it).let { s -> s.opening + listOfNotNull(s.draw) } }
+        val hand = held?.distinct()
         if (hand.isNullOrEmpty()) return
         val now = a?.decisive ?: marks.decisive
         val next = if (now == null) hand.first() else hand.indexOf(now).let { i -> if (i < 0 || i == hand.lastIndex) null else hand[i + 1] }
@@ -765,10 +777,10 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     /** The person's note on a trial, kept beside the trials. */
     internal fun addNote(note: TrialNote) = amend { it.copy(notes = it.notes + note) }
 
-    /** The gate's settings for this matchup. */
-    internal fun setTrust(settings: TrustSettings) = amend { it.copy(trust = settings) }
+    /** The gate's settings for this matchup; [then] once they stand in the log, which is not yet as this returns. */
+    internal fun setTrust(settings: TrustSettings, then: () -> Unit) = amend(then) { it.copy(trust = settings) }
 
-    private fun amend(change: (ShootoutLog) -> ShootoutLog) {
+    private fun amend(then: () -> Unit = {}, change: (ShootoutLog) -> ShootoutLog) {
         val r = run
         scope.launch {
             val next = if (r != null) {
@@ -778,6 +790,7 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
                 log?.let(change) ?: return@launch
             }
             log = next
+            then()
             try {
                 save(next, r)
             } catch (e: Exception) {
@@ -998,8 +1011,10 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
         thinking = true
         scope.launch {
             try {
-                results = withContext(Dispatchers.Default) { (r ?: ShootoutRun(b, l, pinned)).results(codeClasses) }
-                readDeck?.let { d -> results?.let { rates[ratesKey(d, opponentId)] = it.winRates } }
+                val made = withContext(Dispatchers.Default) { (r ?: ShootoutRun(b, l, pinned)).results(codeClasses) }
+                rates[ratesKey(l.deck, l.opponent)] = made.winRates
+                // The page may have gone on to another deck while they were read.
+                if (log?.deck == l.deck && log?.opponent == l.opponent) results = made
             } catch (e: Exception) {
                 h.neue.note = Note("The results could not be read: ${e.message ?: e::class.simpleName}")
             } finally {
@@ -1010,7 +1025,21 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
 
     /** The results, or back from them: to the session under way, else to the start. */
     fun toggleResults() {
-        if (view == View.RESULTS) view = View.SETUP else showResults()
+        if (view == View.RESULTS) toSetup() else showResults()
+    }
+
+    /** Back to the setup. */
+    fun toSetup() {
+        view = View.SETUP
+        followAgain()
+    }
+
+    /**
+     * Nothing is read under a session's feet, nor under the results it left: a deck opened in the builder meanwhile is asked
+     * for on the way back to a setup, or the page would name it and deal the other one's hands (B1080). An exam goes on.
+     */
+    internal fun followAgain() {
+        if (!teach.examRunning) follow()
     }
 
     // ---- adjusting and erasing kept trials (2026-10, kai) -------------------------------------------------------------

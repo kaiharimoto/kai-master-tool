@@ -1,0 +1,144 @@
+//! `cargo xtask duel-gate`: whole duels between the app's own players, played to their end and again at a room's table
+//! (`neue_lanes::duel_evening`), held to the prints of Kotlin's (`fixtures/duel-evening/prints.txt`), a line a duel. A print
+//! is of everything the line says: who won and how, the log, each refusal.
+//!
+//! `--out <file>` keeps the lines, to be read beside Kotlin's (`NEUE_EVENING`, `DuelEveningTest.kt`), and `--logs <folder>`
+//! the duels' logs, with each step said. `--write` keeps this build's prints as the ones to be held to, once a change that was
+//! meant has been read in the lines.
+//!
+//! `--hands` plays a thousand tables by hand instead: any row or key on any card, taken back and made again, the replay of it, and a
+//! match of three (`HandsEvening.kt`, `NEUE_HANDS`), held to `fixtures/duel-evening/hands.txt`.
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::Instant;
+use std::{fs, thread};
+
+use neue_core::sync::sha256;
+use neue_lanes::duel_evening;
+
+use crate::args::{Args, Takes};
+use crate::repository;
+
+/// The duels whose prints are kept.
+const DUELS: i32 = 1000;
+
+fn print(line: &str) -> String {
+    sha256::hex_text(line)[..16].to_string()
+}
+
+/// The duels of these numbers, each a line.
+fn played(numbers: &[i32], jobs: usize, line: &(dyn Fn(i32) -> String + Sync)) -> BTreeMap<i32, String> {
+    let (next, lines) = (AtomicI32::new(0), Mutex::new(BTreeMap::new()));
+    thread::scope(|all| {
+        for _ in 0..jobs {
+            all.spawn(|| {
+                while let Some(n) =
+                    usize::try_from(next.fetch_add(1, Ordering::Relaxed)).ok().and_then(|i| numbers.get(i))
+                {
+                    let said = line(*n);
+                    lines.lock().unwrap_or_else(PoisonError::into_inner).insert(*n, said);
+                }
+            });
+        }
+    });
+    lines.into_inner().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// `n print`, a line each.
+fn read(text: &str) -> Result<BTreeMap<i32, String>, String> {
+    let row = |line: &str| {
+        let (n, print) = line.split_once(' ')?;
+        Some((n.parse().ok()?, print.to_string()))
+    };
+    let kept: Option<BTreeMap<i32, String>> = text.lines().map(row).collect();
+    kept.filter(|kept| kept.len() == text.lines().count()).ok_or_else(|| "the prints cannot be read".to_string())
+}
+
+/// The numbers whose line is not the one kept.
+fn differing(lines: &BTreeMap<i32, String>, kept: &BTreeMap<i32, String>) -> Vec<i32> {
+    lines.iter().filter(|(n, line)| kept.get(n) != Some(&print(line))).map(|(n, _)| *n).collect()
+}
+
+pub fn run(args: &[String]) -> Result<(), String> {
+    let args = Args::read(
+        "duel-gate",
+        args,
+        &[
+            ("--from", Takes::One),
+            ("--to", Takes::One),
+            ("--jobs", Takes::One),
+            ("--out", Takes::One),
+            ("--logs", Takes::One),
+            ("--write", Takes::Nothing),
+            ("--hands", Takes::Nothing),
+        ],
+    )?;
+    let number = |name: &str, default: i32| -> Result<i32, String> {
+        args.one(name).map_or(Ok(default), |text| text.parse().map_err(|_| format!("{name} is not a number")))
+    };
+    let threads = thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+    let jobs = usize::try_from(number("--jobs", i32::try_from(threads).unwrap_or(1))?.max(1)).unwrap_or(1);
+    let numbers: Vec<i32> = (number("--from", 1)?..=number("--to", DUELS)?).collect();
+    if cfg!(debug_assertions) {
+        println!("duel-gate: a debug build; the gate is built in release (cargo run --release -p xtask -- duel-gate)");
+    }
+    let logs = args.one("--logs").map(PathBuf::from);
+    if let Some(folder) = &logs {
+        fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    }
+    let started = Instant::now();
+    let by_hand = args.has("--hands");
+    let lines = played(&numbers, jobs, &|n| {
+        if by_hand { duel_evening::hands::line(n) } else { duel_evening::line(n, logs.as_deref()) }
+    });
+    let seconds = started.elapsed().as_secs_f64();
+    let whole = lines.values().fold(String::new(), |all, line| all + line + "\n");
+    println!("neue-core: {} duels, print {} ({seconds:.1} s on {jobs} threads)", lines.len(), print(&whole));
+    if let Some(out) = args.one("--out") {
+        fs::write(out, &whole).map_err(|e| format!("{out}: {e}"))?;
+    }
+    let file = repository().join("fixtures/duel-evening").join(if by_hand { "hands.txt" } else { "prints.txt" });
+    if args.has("--write") {
+        if numbers.first() != Some(&1) || numbers.len() < usize::try_from(DUELS).unwrap_or(usize::MAX) {
+            return Err(format!("the prints are written of every duel at once, from 1 to {DUELS} at the least"));
+        }
+        let mut text = String::new();
+        for (n, line) in &lines {
+            let _ = writeln!(text, "{n} {}", print(line));
+        }
+        return fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()));
+    }
+    let kept = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display())).and_then(|t| read(&t))?;
+    let wrong = differing(&lines, &kept);
+    if lines.is_empty() || !wrong.is_empty() {
+        let shown = wrong.iter().take(5).map(|n| format!("  {}", lines[n].chars().take(300).collect::<String>()));
+        return Err(format!(
+            "the duel gate failed: {} of {} duels are not as kept\n{}",
+            wrong.len(),
+            lines.len(),
+            shown.collect::<Vec<_>>().join("\n")
+        ));
+    }
+    println!("duel gate: {} whole duels, every line of them as Kotlin's", lines.len());
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_duel_that_says_another_word_is_not_the_one_kept() {
+        let line = "1|WW|full 0 lp 9| ";
+        let kept = read(&format!("1 {}\n2 {}\n", print(line), print("2|"))).expect("prints");
+        let lines = |said: &str| BTreeMap::from([(1, said.to_string())]);
+        assert!(differing(&lines(line), &kept).is_empty());
+        assert_eq!(differing(&lines("1|WW|full 0 lp 8| "), &kept), [1]);
+        assert_eq!(differing(&BTreeMap::from([(3, "3|".to_string())]), &kept), [3], "one nobody kept");
+        assert!(read("1 a\n1 b\n").is_err() && read("a\n").is_err());
+    }
+}

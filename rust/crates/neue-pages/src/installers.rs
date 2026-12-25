@@ -32,7 +32,7 @@ fn said(why: &io::Error, wanted: &Wanted) -> String {
         io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded | io::ErrorKind::FileTooLarge => {
             format!("there is no room on the disk. The installer takes {} MB", wanted.size.div_ceil(1_000_000))
         }
-        _ => why.to_string(),
+        _ => neue_profile::system_words(&why.to_string()).to_string(),
     }
 }
 

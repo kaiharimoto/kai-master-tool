@@ -30,7 +30,7 @@ object PlaybookSearch {
             .filter { origin == null || it.sources.any { s -> learnedFrom(s.ref, origin) } }
             .map { p -> Hit(p, score(p, words) + if (wanted.isNotEmpty()) p.allCards.count { norm(it) in wanted } * 2.0 else 0.0) }
             .filter { words.isEmpty() || it.score > 0 }
-            .sortedWith(compareByDescending<Hit> { it.score }.thenByDescending { it.play.sources.size }.thenBy { it.play.id })
+            .sortedWith(compareByDescending<Hit> { it.score }.thenByDescending { it.play.sources.size }.thenBy { PlaybookIds.plain(it.play.id) }.thenBy { it.play.id })
             .toList()
         val start = from.coerceIn(0, all.size)
         return Page(all.drop(start).take(limit.coerceIn(1, 100)), start, all.size)

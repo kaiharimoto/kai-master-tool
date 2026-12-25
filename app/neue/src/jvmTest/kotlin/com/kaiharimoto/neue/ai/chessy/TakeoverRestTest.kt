@@ -26,6 +26,9 @@ import kotlinx.coroutines.swing.Swing
  * crew soak, +270 MB and 630 frames a minute). Counted on a 240 Hz grid, the faces inside at rest as they are overnight.
  */
 class TakeoverRestTest {
+    /** The screen's refreshes at which nothing was asked for. */
+    private var idle = 0
+
     private suspend fun frames(scene: ImageComposeScene, clock: LongArray, ms: Long): Int {
         var frames = 0
         val start = System.nanoTime()
@@ -36,7 +39,7 @@ class TakeoverRestTest {
                 if (scene.hasInvalidations() && (SceneFrames.wants(scene) ?: true)) {
                     scene.render(vsync)
                     frames++
-                }
+                } else idle++
             }
             delay(1)
         }
@@ -65,7 +68,9 @@ class TakeoverRestTest {
             // takes a moment of its own first)
             ai.takeovers.start(Takeover.END - 3f)
             frames(scene, clock, 1_000)
+            idle = 0
             val playing = frames(scene, clock, 500)
+            val passed = idle
             assertTrue(ai.takeovers.t < Takeover.END, "still playing while counted")
             // its end: the question shown, the clock stopped
             val until = System.nanoTime() + 5_000_000_000L
@@ -76,8 +81,9 @@ class TakeoverRestTest {
             frames(scene, clock, 3_500)
             val waiting = frames(scene, clock, 2_000)
             println("TAKEOVER: $playing frames in 0.5 s before its end, $waiting in 2 s while the question waits at rest (240 Hz)")
-            // each of its frames costs about 60 ms in software here: it draws one after another, as fast as they come
-            assertTrue(playing >= 4, "the cinematic draws frame after frame before its end: $playing in 0.5 s")
+            // each of its frames costs about 60 ms in software here, and more on a busy machine: it draws one after another, as fast as
+            // they come, so where there was no room for four, it let no refresh by
+            assertTrue(playing >= 4 || playing > 0 && passed == 0, "the cinematic draws frame after frame before its end: $playing in 0.5 s, $passed let by")
             assertEquals(0, waiting, "the takeover asked for frames while its question waited")
             assertTrue(ai.takeovers.run != null, "the question still waits for an answer")
         } finally {

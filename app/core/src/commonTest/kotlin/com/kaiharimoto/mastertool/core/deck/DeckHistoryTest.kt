@@ -25,6 +25,20 @@ class DeckHistoryTest {
     }
 
     @Test
+    fun anotherPrintingOfACardIsNoCardAddedAndNoneTakenOut() {
+        // B21: an alternate artwork has a passcode of its own.
+        val other = CardId(11)
+        fun told(before: Deck, after: Deck) = DeckHistory.describe(before, after, false, false) { (names + (other to "Ash Blossom"))[it] }
+        assertEquals("Another artwork of Ash Blossom", told(Deck(main = listOf(ash)), Deck(main = listOf(other))))
+        assertEquals("Another artwork of 2× Ash Blossom", told(Deck(main = listOf(ash, nib, ash)), Deck(main = listOf(other, nib, other))))
+        assertEquals("+ Ash Blossom", told(Deck(main = listOf(ash)), Deck(main = listOf(ash, other))))
+        assertEquals("+ Nibiru, and 1 more", told(Deck(main = listOf(ash)), Deck(main = listOf(other, nib))))
+        assertEquals("Moved Ash Blossom to side", told(Deck(main = listOf(ash)), Deck(side = listOf(other))))
+        // Two cards nobody can name are two cards.
+        assertEquals("+ 98, and 1 more", told(Deck(main = listOf(CardId(99))), Deck(main = listOf(CardId(98)))))
+    }
+
+    @Test
     fun severalChangesSayTheFirstAndCountTheRest() {
         assertEquals("+ Ash Blossom, and 1 more", say(Deck(), Deck(main = listOf(ash, nib))))
     }

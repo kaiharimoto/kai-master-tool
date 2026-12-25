@@ -192,6 +192,8 @@ pub(super) struct Part {
 pub(super) struct Form {
     pub parts: Vec<Part>,
     acts: Vec<Act>,
+    /// The parts from this one stand under what is beside the form.
+    beneath: Option<usize>,
 }
 
 fn action(label: &str, style: ActionStyle, act: usize) -> Word {
@@ -291,6 +293,21 @@ impl Form {
         action(label, ActionStyle::default(), act)
     }
 
+    /// What comes after stands under what is beside the form, not in it.
+    pub(super) fn beneath(&mut self) {
+        self.beneath = Some(self.parts.len());
+    }
+
+    /// The form's own parts.
+    fn own(&self) -> &[Part] {
+        &self.parts[..self.beneath.unwrap_or(self.parts.len())]
+    }
+
+    /// Those under what is beside it.
+    pub(super) fn under(&self) -> &[Part] {
+        &self.parts[self.beneath.unwrap_or(self.parts.len())..]
+    }
+
     /// A glyph to press, called `label`.
     pub(super) fn glyph(&mut self, glyph: &str, label: &str, deed: impl Fn(&mut App) + 'static) -> Word {
         Word { glyph: true, ..self.word(glyph, deed).caption(label) }
@@ -338,19 +355,14 @@ impl Form {
         put: impl Fn(&mut App, f32) + 'static,
     ) -> Hold {
         let put = Rc::new(put);
-        // On the steps between the ends, as a slider of so many of them stands on one.
-        let to = |by: f32| {
-            let at = ((value - least) / step + by).round();
-            (least + at * step).clamp(least, most)
-        };
-        let (less, more) = (to(-1.0), to(1.0));
+        // On the steps between the ends (`Amount`): so many of them, each an equal share of the way, whatever `step` came to.
+        let span = most - least;
+        let step = span / (span / step).round().max(1.0);
+        let snap = move |to: f32| least + ((to.clamp(least, most) - least) / step).round_ties_even() * step;
+        let (less, more) = (snap(value - step), snap(value + step));
         let (down, up) = (Rc::clone(&put), Rc::clone(&put));
         let acts = (self.does(move |app| down(app, less)), self.does(move |app| up(app, more)));
-        let across = move |app: &mut App, to: f32| {
-            let at = ((to.clamp(least, most) - least) / step).round_ties_even();
-            put(app, (least + at * step).clamp(least, most));
-        };
-        let slides = self.act(Act::Slide(value, most - least, Rc::new(across)));
+        let slides = self.act(Act::Slide(value, span, Rc::new(move |app: &mut App, to| put(app, snap(to)))));
         let acts = (acts.0, acts.1, slides);
         Hold::Step { name: name.to_string(), shown, ends: (value <= least, value >= most), acts }
     }
@@ -432,10 +444,10 @@ impl Form {
     }
 
     /// Cards to press, the ones that are not on faded.
-    pub(super) fn cards(&mut self, cards: Vec<(Card, bool)>, put: impl Fn(&mut App, i32) + 'static) -> Hold {
+    pub(super) fn cards(&mut self, cards: Vec<(i32, Card, bool)>, put: impl Fn(&mut App, i32) + 'static) -> Hold {
         let put = Rc::new(put);
-        let each = cards.into_iter().map(|(card, on)| {
-            let (put, id) = (Rc::clone(&put), card.id.0);
+        let each = cards.into_iter().map(|(id, card, on)| {
+            let put = Rc::clone(&put);
             (card, on, self.does(move |app| put(app, id)))
         });
         Hold::Cards(each.collect())
@@ -444,12 +456,12 @@ impl Form {
     /// Cards to press with their names, each with the mark it has.
     pub(super) fn gallery(
         &mut self,
-        cards: Vec<(Card, Option<String>)>,
+        cards: Vec<(i32, Card, Option<String>)>,
         put: impl Fn(&mut App, i32) + 'static,
     ) -> Hold {
         let put = Rc::new(put);
-        let each = cards.into_iter().map(|(card, mark)| {
-            let (put, id) = (Rc::clone(&put), card.id.0);
+        let each = cards.into_iter().map(|(id, card, mark)| {
+            let put = Rc::clone(&put);
             (card, mark, self.does(move |app| put(app, id)))
         });
         Hold::Gallery(each.collect())
@@ -563,7 +575,12 @@ impl Sheet<'_> {
 
     /// The parts, a line apart.
     pub(super) fn draw(&self, form: &Form) -> Node {
-        let parts = form.parts.iter().map(|part| self.part(part)).collect();
+        self.column(form.own())
+    }
+
+    /// `parts`, a line apart.
+    pub(super) fn column(&self, parts: &[Part]) -> Node {
+        let parts = parts.iter().map(|part| self.part(part)).collect();
         Node::column(self.kit.px(tokens().grid.line as f32), Bias::START, parts).with(Modifier::Width(self.width))
     }
 
@@ -853,5 +870,46 @@ impl Sheet<'_> {
                 Modifier::Draw(looks::field(kit, false)),
                 Modifier::Press(Press::labelled(self.name_of(act), "Colour")),
             ])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use neue_core::model::deck::Deck;
+
+    use super::*;
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+
+    /// What `less`, `more` and a drag to each of `to` put, of an amount as it stands.
+    fn puts(amount: (f32, (f32, f32), f32), to: &[f32]) -> Vec<f32> {
+        let builder = BuilderState::new(Vec::new(), Deck::default(), "abc", StoredGroups::default(), "2026-12-15");
+        let mut app = App::new(builder, Faces::new());
+        let mut form = Form::default();
+        let put = Rc::new(RefCell::new(Vec::new()));
+        let kept = Rc::clone(&put);
+        let hold = form.step("Amount", amount, String::new(), move |_, v| kept.borrow_mut().push(v));
+        let Hold::Step { acts, .. } = hold else { panic!("a step") };
+        for act in [acts.0, acts.1] {
+            let Act::Do(deed) = &form.acts[act] else { panic!("a press") };
+            deed(&mut app);
+        }
+        let Act::Slide(_, _, slide) = &form.acts[acts.2] else { panic!("a drag") };
+        for at in to {
+            slide(&mut app, *at);
+        }
+        put.take()
+    }
+
+    #[test]
+    fn an_amount_goes_by_equal_steps_between_its_ends() {
+        assert_eq!(puts((20.0, (14.0, 240.0), 2.0), &[0.0, 300.0]), [18.0, 22.0, 14.0, 240.0]);
+        // Half way between two steps it goes to the even one, as Kotlin's `round` does.
+        assert_eq!(puts((25.0, (14.0, 240.0), 2.0), &[15.0, 17.0]), [22.0, 26.0, 14.0, 18.0]);
+        // A step the way is not made up of is made one that it is.
+        assert_eq!(puts((0.0, (0.0, 9.0), 4.0), &[4.0, 7.0]), [0.0, 4.5, 4.5, 9.0]);
     }
 }

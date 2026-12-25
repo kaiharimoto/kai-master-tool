@@ -615,7 +615,12 @@ impl Duels {
             Decision::YesNo { .. } => vec![1],
             Decision::Option { .. } => vec![row],
             Decision::Order { .. } => c.order.clone(),
-            Decision::Declare { .. } => return false,
+            // A name's own field answers for its rows.
+            Decision::Declare { .. } if c.declares_name() => return false,
+            Decision::Declare { among, .. } => match shortcut_window::declared(among, c.typed.as_deref(), c.cursor) {
+                Some(i) => vec![index(i)],
+                None => return false,
+            },
         };
         self.answer_choice(app, &answer)
     }

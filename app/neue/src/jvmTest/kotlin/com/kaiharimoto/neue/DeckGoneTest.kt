@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.neue.sync.KeptAside
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
@@ -72,8 +73,7 @@ class DeckGoneTest {
     }
 
     private suspend fun open(h: NeueHolders, id: String) {
-        h.builder.load(id)
-        until("$id opened") { h.builder.deckId == id }
+        h.builder.opened(id)
     }
 
     /** The site as it is with [deck]'s guide up, before the holders read it. */
@@ -106,6 +106,11 @@ class DeckGoneTest {
         val b = joined(h, web, "Deck B")
         val notes = AiMemory.path(MemoryKind.GUIDE, b)
         h.ai.files.write(notes, "# Guide\n\n- Go second.\n")
+        // What sync put aside of it, and of another deck.
+        KeptAside.keep("ai/proposals/$b.json", "{}".encodeToByteArray(), "Desk", "1a2b3c4d")
+        KeptAside.keep("shootout/$b/alone.json", "{}".encodeToByteArray(), "Desk", "1a2b3c4d")
+        KeptAside.keep("ai/proposals/$a.json", "{}".encodeToByteArray(), "Desk", "1a2b3c4d")
+        val aside = File(Platform.dataDir, KeptAside.FOLDER)
         h.neue.update { it.copy(defaultDeckId = b, covers = it.covers + (b to listOf(12580477))) }
         open(h, b)
         // Edits not yet saved go with it: moving the builder on must not keep them first, which would bring the deck back.
@@ -119,6 +124,8 @@ class DeckGoneTest {
         delay(300)
         assertNull(h.deps.deckRepository.byId(b), "the deck came back")
         assertNull(h.ai.files.read(notes), "what Ai learned of it stayed")
+        assertEquals(listOf("$a (from Desk) 1a2b3c4d.json"), aside.walkTopDown().filter { it.isFile }.map { it.name }.toList())
+        aside.deleteRecursively()
         assertNull(h.neue.prefs.defaultDeckId)
         assertFalse(b in h.neue.prefs.covers)
     }

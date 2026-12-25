@@ -75,9 +75,9 @@ class GiftPlay {
 
     private fun add(g: GiftBody, room: PetRoom, events: MutableList<ToyEvent>) {
         out += g
-        // more than the room holds: the one out longest goes back into the chest
+        // more than the room holds: the one out longest goes back into the chest, never one in a hand nor the one just come
         while (out.size > MAX_OUT) {
-            val old = out.filter { !it.held }.maxByOrNull { it.age } ?: break
+            val old = out.filter { !it.held && it !== g }.maxByOrNull { it.age } ?: break
             out.remove(old)
             chest.took()
             events += ToyEvent(null, ToyHit.STORED, old.x, old.y)

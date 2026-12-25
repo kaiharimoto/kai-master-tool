@@ -4,9 +4,9 @@
 //!
 //! `NEUE_BUILDER_ASKED=<folder>` asks the scripts of that folder in place of the committed ones.
 
-mod common;
+use neue_pages_common as common;
 
-use common::steps::{Asked, Plays, Steps, difference, number, place};
+use common::steps::{Asked, Plays, Steps, by_fingers, difference, number, place};
 use neue_core::model::deck::DeckSection;
 use neue_pages::desk::Input;
 use neue_pages::imports;
@@ -30,7 +30,7 @@ struct Played<'a> {
 impl<'a> Played<'a> {
     fn of(asked: &'a Asked, script: &Value) -> Self {
         let began = library::now();
-        let mut on = Steps::of(asked, &script["on"], 3048, ["02", "Decks"], |app| {
+        let mut on = Steps::of(asked, script, 3048, ["02", "Decks"], |app| {
             let library = app.library.as_ref().expect("a library");
             let ages = asked.all["ages"].as_array().expect("ages");
             for (at, ((name, deck, extended), age)) in asked.decks.iter().zip(ages).enumerate() {
@@ -53,7 +53,9 @@ impl<'a> Played<'a> {
         let all = self.on.window.hands.page.presses();
         let asked = ANSWERS.iter().find(|of| all.iter().any(|(press, _)| press.name.starts_with(**of)));
         let of = asked.unwrap_or(&"decks:");
-        let all = all.into_iter().filter(|(press, _)| press.name.starts_with(of) && !press.text);
+        // Of a deck's cards only those in sight (`Steps::said_in`).
+        let there = |at: &[f32; 4]| !self.on.phone() || asked != Some(&"covers:") || at[3] > at[1];
+        let all = all.into_iter().filter(|(press, at)| press.name.starts_with(of) && !press.text && there(at));
         all.map(|(press, _)| (press.name.clone(), !press.off)).collect()
     }
 
@@ -144,7 +146,8 @@ impl Plays for Played<'_> {
                 let name = self.others()[place(&step[1])].0.clone();
                 let words = self.on.words_of(&name);
                 self.on.press(&name);
-                return [vec![words.into()], self.went()].concat().into();
+                let menus = if self.on.phone() { self.on.menus(place(&step[2])) } else { Vec::new() };
+                return [vec![words.into()], menus, self.went()].concat().into();
             }
             "find" => {
                 self.on.write("decks:find", step[1].as_str().expect("words"));
@@ -152,9 +155,7 @@ impl Plays for Played<'_> {
             }
             "menu" => {
                 let name = self.row(&step[1]);
-                self.on.window.right_click(&name);
-                self.on.window.hands.dispatch(Input::Left);
-                self.on.window.settled();
+                self.on.context(&name);
                 let mut told = vec![self.on.menu(place(&step[2]))];
                 told.extend(self.more(&step[3]));
                 return [told, self.went()].concat().into();
@@ -205,4 +206,10 @@ fn a_library_is_kept_as_on_kotlin_s_page() {
     let told: Vec<String> =
         asked.scripts.iter().filter_map(|script| difference(&mut Played::of(&asked, script), script)).collect();
     assert!(told.is_empty(), "{} of {} scripts differ\n{}", told.len(), asked.scripts.len(), told.join("\n"));
+}
+
+#[test]
+fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
+    let asked = Asked::read("decks");
+    by_fingers(&asked, &[], |script| Played::of(&asked, script));
 }

@@ -2,7 +2,7 @@
 //! number came from, the ways on from them, and the notes and a session's report as files to keep.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-mod common;
+use neue_pages_common as common;
 
 use common::ai::window;
 use common::window::Window;
@@ -169,7 +169,9 @@ fn the_notes_and_a_session_s_report_are_kept_as_documents_under_a_name_a_file_ma
     let kept: Vec<(&str, bool)> = asked
         .iter()
         .map(|ask| match ask {
-            Ask::KeepDocument { name, bytes } => (name.as_str(), bytes.starts_with(b"%PDF-") && bytes.len() > 10_000),
+            Ask::KeepDocument { name, bytes, .. } => {
+                (name.as_str(), bytes.starts_with(b"%PDF-") && bytes.len() > 10_000)
+            }
             other => panic!("{other:?}"),
         })
         .collect();

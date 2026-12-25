@@ -4,7 +4,7 @@
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::effects::fx_asks::DUEL;
 use neue_core::duel::state::{CardInst, DuelState};
-use neue_core::duel::text::words;
+use neue_core::duel::text::{hand_words, words};
 use neue_core::duel::verbs::DuelVerb;
 use neue_core::input::desk_shortcuts::{self, DeskAction, DeskScope};
 use neue_core::kotlin;
@@ -37,7 +37,7 @@ pub(super) const LIFT: &str = "duel:lock:";
 pub(super) const GO_ON: &str = "duel:ask:yes";
 pub(super) const NOT_YET: &str = "duel:ask:no";
 /// The box the card's words scroll in.
-const READ: &str = "scroll:duel:card";
+pub(super) const READ: &str = "scroll:duel:card";
 
 /// `DuelInspector`: the card read, and the keys pinned under it. `tall` is the rail's height, none in a drawer, which has no
 /// height to share.
@@ -47,19 +47,12 @@ pub(super) fn inspector(v: &View<'_>, width: i32, tall: Option<i32>) -> Node {
     let read = v.duels.reading(v.app).and_then(|u| v.state().card(u));
     let rows = if v.duels.spectating() { watcher_rows(v.duels.matches.running()) } else { key_rows() };
     let keys = key_cheat(kit, v.app.settings().duel.keys_shown, &rows);
-    let keys_high = measure(&keys, Constraints::up_to(width, INFINITY)).bounds.height;
+    let high = |keys| measure(keys, Constraints::up_to(width, INFINITY)).bounds.height;
+    let keys_high = keys.as_ref().map_or(0, high);
     let room = tall.map(|t| t - keys_high - 2 * pad);
     let inside = match read {
         Some(inst) => card(v, inst, width - 2 * pad, room),
-        None => vec![
-            kit.section("The card"),
-            kit.words(
-                "Point at a card to read it here. Click it for what it can do; right-click does the default action; drag \
-                 puts it anywhere.",
-                false,
-                true,
-            ),
-        ],
+        None => vec![kit.section("The card"), kit.words(hand_words::read(kit.touch), false, true)],
     };
     let body = Node::column(gap, Bias::START, inside)
         .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(pad, pad, pad, pad)]);
@@ -73,7 +66,7 @@ pub(super) fn inspector(v: &View<'_>, width: i32, tall: Option<i32>) -> Node {
     } else {
         body
     };
-    Node::column(0, Bias::START, vec![body, keys]).outside(vec![Modifier::Width(width)])
+    Node::column(0, Bias::START, std::iter::once(body).chain(keys).collect()).outside(vec![Modifier::Width(width)])
 }
 
 /// `InspectedCard`: the art and the words under it. The words are measured first and the art takes what height they leave.
@@ -239,8 +232,12 @@ pub(super) fn keys(kit: &Kit, words: &str) -> Option<Node> {
     kit.has_keys().then(|| kit.keys(words))
 }
 
-/// `KeyCheat`: the keys that matter most, two to a row, and the word that folds them away.
-fn key_cheat(kit: &Kit, shown: bool, rows: &[(String, &'static str)]) -> Node {
+/// `KeyCheat`: the keys that matter most, two to a row, and the word that folds them away; none where there are none to press
+/// (B123).
+fn key_cheat(kit: &Kit, shown: bool, rows: &[(String, &'static str)]) -> Option<Node> {
+    if !kit.has_keys() {
+        return None;
+    }
     let (word, caption) = if shown { ("Hide", "Hide the keys") } else { ("Show", "Show the keys") };
     let head = Node::row(
         0,
@@ -248,8 +245,6 @@ fn key_cheat(kit: &Kit, shown: bool, rows: &[(String, &'static str)]) -> Node {
         vec![kit.section("Keys").weighted(1.0, true), action(kit, KEYS, word, ActionStyle::default(), Some(caption))],
     )
     .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(kit.px(12.0), 0, kit.px(4.0), 0)]);
-    // Without a key to press, what keys do is nothing to hear.
-    let unheard = kit.touch.then(|| Modifier::Is(Box::new(Is::a(What::Words).called(""))));
     let mut inside = vec![Node::space().with(Modifier::Height(kit.px(12.0))), head];
     if shown {
         let gap = kit.px(8.0);
@@ -273,7 +268,7 @@ fn key_cheat(kit: &Kit, shown: bool, rows: &[(String, &'static str)]) -> Node {
             kit.px(10.0),
         )]));
     }
-    Node::column(0, Bias::START, inside).outside(unheard.into_iter().chain([Modifier::FillMaxWidth]).collect())
+    Some(Node::column(0, Bias::START, inside).with(Modifier::FillMaxWidth))
 }
 
 /// `ProposalBar`: the other seat asks to move on, for the turn player to answer.

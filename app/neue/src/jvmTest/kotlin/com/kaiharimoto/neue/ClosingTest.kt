@@ -135,7 +135,7 @@ class ClosingTest {
         fun source(path: String) = File("src/jvmMain/kotlin/com/kaiharimoto/neue/$path").readText()
         val main = source("Main.kt")
         assertEquals(2, Regex("h\\.closing\\(\\)\\s+exit\\(\\)").findAll(main).count(), "the window's close and the Mac's Quit")
-        assertTrue(Regex("closeApp = \\{\\s+DeskLaunch\\.beforeExit\\?\\.invoke\\(\\)\\s+exitApplication").containsMatchIn(main), "a restart and the operator's update")
+        assertTrue(Regex("closeApp = \\{\\s+SecondStart\\.stop\\(\\)\\s+DeskLaunch\\.beforeExit\\?\\.invoke\\(\\)\\s+exitApplication").containsMatchIn(main), "a restart and the operator's update")
         assertTrue("DeskLaunch.beforeExit = { h.closing() }" in main)
         val update = source("platform/Download.jvm.kt")
         assertFalse("exitProcess" in update, "kai's own Update leaves by DeskLaunch.leave")

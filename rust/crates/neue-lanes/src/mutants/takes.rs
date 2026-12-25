@@ -21,6 +21,34 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "take-log",
         file: TAKE,
+        from: "TakeEvent::MIC_OFF => since = since.or(Some(e.at)),",
+        to: "TakeEvent::MIC_OFF => since = Some(e.at),",
+        what: "a silence said twice begun at the second",
+    },
+    Mutant {
+        lane: "take-log",
+        file: TAKE,
+        from: "out.extend(since.filter(|from| duration_ms > *from).map(|from| (from, duration_ms)));",
+        to: "",
+        what: "a silence that lasts to the end not told of",
+    },
+    Mutant {
+        lane: "take-log",
+        file: LOG,
+        from: "if std::mem::replace(&mut self.silenced, now) != now {",
+        to: "if now || self.silenced {",
+        what: "every look at the microphone written down",
+    },
+    Mutant {
+        lane: "take-log",
+        file: PLACES,
+        from: "if a == b { format!(\"at {a}\") } else",
+        to: "if false { format!(\"at {a}\") } else",
+        what: "no sound from 0:12 to 0:12",
+    },
+    Mutant {
+        lane: "take-log",
+        file: TAKE,
         from: "\"finished\" => finished: bool = true,",
         to: "\"finished\" => finished: bool = false,",
         what: "every older take said to be cut short",
@@ -199,6 +227,13 @@ pub const MUTANTS: &[Mutant] = &[
         from: "for p in &now[whole.len()][last.len()..] {",
         to: "for p in &now[whole.len()] {",
         what: "a stroke drawn again from its start",
+    },
+    Mutant {
+        lane: "take-log",
+        file: LOG,
+        from: "if unchanged && !slide_changed {",
+        to: "if unchanged {",
+        what: "the pen's lines lost at a change of slide",
     },
     Mutant {
         lane: "take-log",
@@ -672,8 +707,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "take-media",
         file: SOUND,
-        from: ".wrapping_add(size & 1)",
-        to: "",
+        from: "try_from(size + (size & 1))",
+        to: "try_from(size)",
         what: "a chunk of odd length not padded",
     },
     Mutant {
@@ -691,11 +726,11 @@ pub const MUTANTS: &[Mutant] = &[
         what: "sound that is not PCM read as it",
     },
     Mutant {
-        lane: "take-media",
-        file: SOUND,
-        from: "wrapping_add(size.max(0))",
-        to: "wrapping_add(size)",
-        what: "a chunk past an Int read backwards",
+        lane: "take-log",
+        file: TAKE,
+        from: "if fps > 0 { fps } else { 30 }",
+        to: "fps.max(1)",
+        what: "a take of no frames a second drawn at one",
     },
     Mutant {
         lane: "take-media",

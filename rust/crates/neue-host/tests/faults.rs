@@ -190,7 +190,7 @@ fn a_duel_and_its_rulings_restored_are_the_ones_on_the_table() {
     let [neue_pages::menus::Ask::KeepDocument { bytes, .. }] = &asked[..] else { panic!("one backup") };
     let first = host.app.held::<Duels>().expect("made").rulings.rulings[0].id.clone();
     host.app.with(|d: &mut Duels, _| d.forget_ruling(&first));
-    neue_pages::backups::restore(&mut host.app, bytes.clone());
+    neue_pages::backups::restore(&mut host.app, "one.nmtbackup".into(), bytes.clone());
     host.app.with(|d: &mut Duels, _| d.keep_ruling(None, None, "Agreed in the second").expect("kept"));
     let kept = String::from_utf8(root.read("duel/rulings.json").expect("there")).expect("text");
     assert!(kept.contains("first round") && kept.contains("second"), "{kept}");
@@ -215,7 +215,7 @@ fn the_hands_of_a_shootout_restored_are_the_ones_the_page_goes_on_from() {
     host.app.with(|s: &mut Shootouts, app| s.look(app));
     let notes = |host: &Host| host.app.held::<Shootouts>().and_then(|s| Some(s.log.as_ref()?.notes.len()));
     assert_eq!(notes(&host), Some(0));
-    neue_pages::backups::restore(&mut host.app, bytes.clone());
+    neue_pages::backups::restore(&mut host.app, "one.nmtbackup".into(), bytes.clone());
     assert_eq!(notes(&host), Some(1));
 }
 
@@ -357,7 +357,7 @@ fn a_damaged_library_is_set_aside_and_a_backup_is_put_back_into_a_new_one() {
         let kept = files(&root).into_iter().find(|name| name.contains(".damaged-")).expect("kept");
         assert_eq!(root.read(&kept).expect("read"), damaged, "{what}: as it was, to the byte");
         neue_pages::backups::at_once(&mut host.app, neue_pages::library::now);
-        neue_pages::backups::restore(&mut host.app, backup.clone());
+        neue_pages::backups::restore(&mut host.app, "one.nmtbackup".into(), backup.clone());
         let after: Vec<_> = decks(&host).map(|deck| (deck.name, deck.deck)).collect();
         assert_eq!(after, before, "{what}: the decks are back");
         drop(host);
@@ -383,7 +383,7 @@ fn a_library_that_is_busy_or_newer_is_left_where_it_is() {
     drop(newer);
     // The app itself does not open so, and says this: the preview opens, and keeps nothing.
     let why = builder::own(Ok(&root)).unkept.expect("why nothing is kept");
-    assert!(why.contains("database cannot be used"), "{why}");
+    assert!(why.contains("written by a newer app"), "{why}");
     let (mut host, _said) = open(&root);
     assert!(host.app.library.is_none() && says(&mut host, "Nothing you do here will be kept"));
     assert!(!files(&root).iter().any(|name| name.contains(".damaged-")));
@@ -434,7 +434,7 @@ fn a_restore_during_a_duel_across_the_network_leaves_the_duel_and_its_line() {
         root.create_dir(file.rsplit_once('/').expect("its folder").0).expect("made");
         root.write(file, b"not one").expect("written");
     }
-    neue_pages::backups::restore(&mut host.app, bytes.clone());
+    neue_pages::backups::restore(&mut host.app, "one.nmtbackup".into(), bytes.clone());
     assert!(says(&mut host, "Leave the table first"));
     assert_eq!(host.app.held::<Duels>().expect("kept").rulings.rulings.len(), 0, "nothing was put back");
     // What else writes those files, as a sync does, leaves the duel and its line too.

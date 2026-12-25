@@ -338,7 +338,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
                             throw e
                         } catch (t: Throwable) {
                             failures++
-                            DiagnosticLog.note("heavy-swarm", "a step of ${c.id} failed: ${Background.kind(t)}")
+                            DiagnosticLog.note("heavy-swarm", "a step of ${c.id} failed: ${DiagnosticLog.fault(t)}")
                             append(id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.FAILED, why = CampaignDecisions.why(t.message ?: t::class.simpleName)) }
                         }
                     }
@@ -528,7 +528,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
     /** [body] as a child of the loop's [scope]: its failure caught and logged, never its siblings' or the loop's end. */
     private fun child(scope: CoroutineScope, campaign: String, body: suspend CoroutineScope.() -> Unit) {
         scope.supervisedChild({ t ->
-            DiagnosticLog.note("heavy-swarm", "a unit of $campaign failed: ${Background.kind(t)}")
+            DiagnosticLog.note("heavy-swarm", "a unit of $campaign failed: ${DiagnosticLog.fault(t)}")
             runCatching { append(campaign) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.FAILED, why = CampaignDecisions.why(t.message ?: t::class.simpleName)) } }
         }, body)
     }

@@ -1,7 +1,7 @@
 # Hunt: Android, storage and performance (`hunt/platform`)
 
 - **Done**: read `neue-store`, `neue-profile`, `neue-host`, `neue-net`, `neue-app`, `neue-android` and its Java. Rows B500 to
-  B534 in [the bug list](../BUGS.md). Those mended have a test beside them (`neue-host/tests/faults.rs`, `neue-profile`,
+  B572 in [the bug list](../BUGS.md). Those mended have a test beside them (`neue-host/tests/faults.rs`, `neue-profile`,
   `neue-store/src/backup.rs`, `neue-pages/src/faces.rs`, `neue-net`), but for what is Android's alone.
 - **Tried in the window** (Xvfb, a folder of its own): a second start leaves and says why; the companion's match is kept; a
   folder that cannot be written says so; 25 photos worn by cards.
@@ -71,11 +71,29 @@
   back by may not be used again there. So a line of ours is asked whether it has something to read (`neue-net/src/ends.rs`, `waits`) and
   read only then. `neue-pages/tests/duel_net.rs` takes that file and `table.rs` in by path: what they need, its crate needs too.
 - **Windows signing out** (B562): asked of Windows' own log at the next start. Not tried on Windows.
-- **The window's walk** (`window-walk.py`, `.ps1`): whole on Linux, here and in CI. On Windows its second run had the app in front, and Alt+F4 did
-  not close it, nor the terminal of the run before it. Not known whether the key never came or the app stays: winit hands it on by reading. The
-  walk now proves the keys by Escape first, and closes the window by its cross where Alt+F4 fails, saying which. **To be read next.**
+- **The window's walk** (`window-walk.py`, `.ps1`): whole on Linux, here and in CI. On Windows its keys and its closing went, whenever it was the
+  higher of the two, to a window that winit keeps for itself: visible to Windows, with no title and nothing in it, and what PowerShell's
+  `MainWindowHandle` then names. The walk takes the window with a title since `49828c014`, in a debug build and a release build, and
+  its first start is a stranger's: once with nothing reading the window and once read. The release build answered throughout. **To be read next:
+  the run on that commit.** PowerShell itself runs in this container (its own release for Linux), which is enough to parse a script and compile its C#.
+- **B54, B335, B336, B337, B547** are mended in both, Kotlin and Rust apart. B547 has two sides: a filter by name alone would turn deck files
+  away, since most places give a file an address with no name in it, so there is a second by kind. What a server calls a deck file when it is
+  downloaded is not known for every site: a kind that is on neither list, at an address with no name, is no longer offered the app.
 - **B110 and B513** are mended in both, B30 and B42 were (by B108 and B544). **B566, B567**: found by the walks, Rust's alone. `neue-android` is linted
   for Android and its `wiring` tests run in this container.
+- **B569, B571** (`432ca6ad2`, read by `r68a`) and **B572** (`11c644379` Kotlin, `ce449ce8e` Rust, read by `rel-security`) are mended. B572's rule is
+  one function, `InboundPath.named(path, windows)` and `paths::named`, held by the lane `backup-paths`; what asks it takes the system as an
+  argument, so a computer with Linux tests Windows'. A sync leaves such a file in the place, a restore counts it in its note, and a World refuses
+  the name on every system. What a Python run writes by its own hand is not refused. Reviewer A builds the rest of a restore on it (B1001).
+- **Runs read on 25 December**: the window walk 51785875330 and the update walk 51769543988 are whole on every system. What was red on
+  an Intel Mac in 51769543936 was the tests' own. **Still to be read**: the 300-minute soak on Windows, 51769619448.
+- **One heavy check at a time**: Kotlin's `:neue` suite falls in its waits of 10 to 30 seconds when a Rust build runs beside it (6 of 1,196 did).
+- **The Kotlin window on Windows** (run 51826494828): whole, nine starts of nine, each kept place back to the pixel. The arm64 Mac's job never got a
+  machine from GitHub and was cancelled: **a Mac is yet to be walked**.
+- **An account in other letters**: `windows-letters.yml` makes a Windows account called Zoë Müller and one called 日本 太郎, signs in to each
+  (`as-somebody.ps1`), and has it use both apps by their real installers (`letters-walk.ps1`). **Yet to be run.** Until B730 is joined its part
+  *app* is likely red on the Kotlin app's own scripts, which is that bug seen.
+- **The next free number** is B575; B570 was given back.
 - **After a killed run of Kotlin's `:neue` tests** delete `app/neue/build/test-home`: what it left makes `ToolsFixtureTest` fail.
 - **B107, B108, B116 and B509** are mended in both apps, in commits of their own, for the Kotlin release after the coming one. B108 took the error out
   of every signature that carried it, since reading a version cannot fail now. Kotlin's `:core` and `:neue` suites pass with them.
@@ -99,3 +117,16 @@
   id, how far a puzzle's combination reaches, whom the only-attacking player attacks with, and the optimization's words. The
   builder is adding the first three and leaves the others open. All six are asked since 24 December (R6, R6.7a).
 - Android's clippy is clean on it, and `neue-lanes`' tests pass.
+
+## For `docs/IMPROVEMENTS.md`, for kai to choose
+
+### Neue offered for a deck's file
+
+- **What happens now**: a `.ydk` file double-clicked asks "How do you want to open this?", and Neue is not among the answers. Somebody who finds
+  the program by hand gets the deck since B574; nobody is led there. Drop, Import and the phone's own opening work.
+- **Change**: the installers of the Rust app register it for `.ydk` and `.ydkx`: on Windows as one of the programs offered ("Open with"), without
+  taking the files from another that has them; on a Mac and Linux by their own lists of types. And a file opened while the app is open goes to
+  the window there is, where a person is told today to drop it.
+- **To build with it**: a Mac hands a file over by an event and not by a word after the program's name; Linux' `.desktop` file has no `%f` (reviewer B).
+- **To know**: what an installer registers has a name that is kept for good. An uninstall takes it away again.
+- **Size**: M. **Release**: the Rust app, before many people have it.

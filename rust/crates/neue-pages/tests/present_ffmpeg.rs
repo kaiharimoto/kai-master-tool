@@ -1,7 +1,7 @@
 //! A take made into a video by the `FFmpeg` that is shipped, on any desk and with that system's own encoders:
 //! `NEUE_FFMPEG=<its folder> cargo test -p neue-pages --test present_ffmpeg -- --ignored`.
 
-mod common;
+use neue_pages_common as common;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

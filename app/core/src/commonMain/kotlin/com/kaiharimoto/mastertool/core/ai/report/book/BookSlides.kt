@@ -334,6 +334,12 @@ object BookSlides {
 
         private fun sources() {
             if (book.sources.isEmpty() && updated.isBlank()) return
+            // With none, the day it was updated stands alone under the last slide's words (B167).
+            if (book.sources.isEmpty()) {
+                if (book.chapters.isEmpty()) deck.slide(null, "")
+                put(BookFlow.Item(listOf(flow.labelPiece("Updated $updated", 1)), BookFlow.Gap.TWO), null)
+                return
+            }
             deck.slide(null, "Sources")
             place(flow.labelPiece("Sources", 1), 1)
             book.sources.forEach { put(BookFlow.Item(listOf(flow.wordsPiece(it, 1)), BookFlow.Gap.NONE), "Sources") }

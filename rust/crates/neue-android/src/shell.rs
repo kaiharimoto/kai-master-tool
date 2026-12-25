@@ -237,6 +237,7 @@ pub fn run(app: &AndroidApp) {
     let mut host = Host::new(fonts, loaded, pictures, Box::new(|words: &str| say(SAVE, words)));
     host.app.version = VERSION.to_string();
     host.app.waker.bind(platform::wake);
+    neue_host::background::HERE.wakes(host.app.waker.clone());
     host.app.builder.away = Some(host.app.waker.clone());
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
@@ -344,7 +345,7 @@ fn opened(app: &AndroidApp, fonts: &Fonts) -> Option<Opened> {
     }
     // A library that will not open stops the app before anything of the first start is written.
     let root = root.and_then(|root| match neue_store::start::opens(&root) {
-        Err(why) if neue_core::edition::SWITCHED => Err(why.to_string()),
+        Err(why) if neue_core::edition::SWITCHED => Err(neue_store::start::not_opened(&why)),
         _ => Ok(root),
     });
     let mut waited = Waited::default();
@@ -566,13 +567,16 @@ fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
     // Settings' own words of the preview's newer versions, the copies kept, and what this device has not been shown: read
     // once the device's own words for itself are, so a copy says whose it is.
     named(host);
-    updates::fetched_by(&mut host.app, Arc::new(|| neue_net::releases::newest().map_err(|why| why.to_string())));
+    updates::fetched_by(
+        &mut host.app,
+        Arc::new(|| neue_net::releases::newest().map_err(|why| neue_net::releases::said(&why))),
+    );
     if neue_core::edition::SWITCHED {
         // The app itself installs its own updates; no APK of the preview's is ever published.
         updates::installers_by(
             &mut host.app,
             Arc::new(|url, from, on_piece| {
-                neue_net::releases::installer(url, from, on_piece).map_err(|why| why.to_string())
+                neue_net::releases::installer(url, from, on_piece).map_err(|why| neue_net::releases::said(&why))
             }),
         );
     }
@@ -963,7 +967,7 @@ impl Shell {
     /// What a finger pressed on the companion or the window, said; a field pressed asks for the keyboard again.
     fn pressed(&mut self) {
         if let Some(name) = self.host.shell.take_chosen() {
-            say(TOUCH, &format!("pressed {name}"));
+            say_walk(TOUCH, || format!("pressed {name}"));
             if self.keyboard == 0 && matches!(self.typing, Some(Keys::Palette | Keys::Dialog | Keys::Secret)) {
                 self.typing = None;
             }
@@ -1263,11 +1267,11 @@ impl Shell {
         self.work.follow(&mut self.host.app);
         self.follow_keys();
         self.follow_reader();
+        self.provoked();
         if self.asks.after_events(&self.app, &mut self.host) {
             self.owed = true;
         }
         self.found();
-        self.provoked();
         platform::WANTS_BACK.store(self.host.may_go_back(), Ordering::SeqCst);
         self.saved("auto save");
         if self.host.take_redraw() {
@@ -1330,19 +1334,9 @@ impl Shell {
                         }
                     }
                 }
-                Found::Pool(ended) => {
+                Found::Pool(ended, fresh) => {
                     say(NET, &format!("the card pool: {}", ended.said));
-                    if ended.changed
-                        && let Some(root) = &self.root
-                    {
-                        match builder::reload_pool_in(&mut self.host.app.builder, root) {
-                            Ok(()) => {
-                                say(NET, &format!("the pool read again: {} cards", self.host.app.builder.cards.size()));
-                            }
-                            Err(why) => say(NET, &format!("the pool was not read again: {why}")),
-                        }
-                    }
-                    self.host.pool_ended(&ended);
+                    self.host.pool_ended(&ended, fresh);
                 }
             }
         }
@@ -1355,7 +1349,7 @@ impl Shell {
         match provoked {
             Provoked::Panic => panic!("a made-up panic the walk asked for (neue.crash=rust)"),
             Provoked::Abort => std::process::abort(),
-            Provoked::Export => asks::export(&self.app, &self.host),
+            Provoked::Export => asks::export(&mut self.host),
             Provoked::ShareText => asks::share(&self.app, &self.host, false),
             Provoked::ShareFile => asks::share(&self.app, &self.host, true),
             Provoked::NetCheck => fetch::check(),

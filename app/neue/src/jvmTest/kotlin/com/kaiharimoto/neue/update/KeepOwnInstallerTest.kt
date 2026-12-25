@@ -96,4 +96,26 @@ class KeepOwnInstallerTest {
             assertTrue("go on without one" in gone.message.orEmpty())
         }
     }
+
+    /** Android ends the app from its installer's prompt and says nothing first: with Auto save off the deck's last edits were lost. */
+    @Test
+    fun whatIsUnsavedIsKeptBeforeTheInstallerIsAsked() {
+        val order = mutableListOf<String>()
+        val updates = updates(sum).apply { beforeInstaller = { order += "kept" } }
+        assertEquals("said", updates.handOn(File(folder, "a.apk")) { order += it.name; "said" })
+        assertEquals(listOf("kept", "a.apk"), order)
+        // What cannot be kept keeps nobody from the new version.
+        updates.beforeInstaller = { error("no room") }
+        assertEquals("said", updates.handOn(File(folder, "b.apk")) { order += it.name; "said" })
+        assertEquals("b.apk", order.last())
+    }
+
+    /** B1011: a download with no network said the host's name and the system's word for it. */
+    @Test
+    fun aDownloadWithNoNetworkSaysSo() {
+        val url = "https://github.com/a.msi"
+        assertTrue(downloadSaid(url, java.net.UnknownHostException("github.com")).startsWith("This device could not look up github.com, so"))
+        assertEquals("No space left on device", downloadSaid(url, java.io.IOException("No space left on device")))
+        assertEquals("GitHub returned 404", downloadSaid(url, IllegalStateException("GitHub returned 404")))
+    }
 }

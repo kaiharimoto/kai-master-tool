@@ -79,7 +79,7 @@ object PlaybookEdits {
                 why != null -> said += "Entry ${i + 1} (“${play.title.take(60)}”) not kept: $why"
                 twin != null -> said += "Entry ${i + 1} (“${play.title.take(60)}”) is already ${twin.id}: update ${twin.id} instead, adding your source."
                 else -> {
-                    val id = "${play.kind.word}-${b.next}"
+                    val id = PlaybookIds.of(play, b.next)
                     b = b.copy(entries = b.entries + play.copy(id = id), next = b.next + 1)
                     changed += id
                     said += "Kept $id: ${play.title.take(80)}" + overflow(d)

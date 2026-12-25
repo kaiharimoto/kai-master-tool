@@ -1,5 +1,9 @@
 package com.kaiharimoto.neue.prep
 
+import kotlin.test.assertTrue
+import kotlinx.serialization.json.JsonObject
+import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.model.Card
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -34,6 +38,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 
 /** Prep's page while something changes under it, or is typed in it, a letter at a time. */
 @OptIn(ExperimentalTestApi::class)
@@ -41,10 +46,10 @@ class PrepPageTest {
     private val lantern = CardId(900_000_001)
     private val reed = CardId(900_000_002)
 
-    private fun prepared(tab: PrepTab, does: ComposeUiTest.(NeueHolders) -> Unit) {
+    private fun prepared(tab: PrepTab, cards: List<Card>? = null, does: ComposeUiTest.(NeueHolders) -> Unit) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
-            val h = TestHolders.make(scope) { library, prefs ->
+            val h = TestHolders.make(scope, cards = cards) { library, prefs ->
                 library.save("prep-fox", "Fox", Deck(main = List(3) { lantern }, side = List(3) { reed }), null)
                 library.save("prep-owl", "Owl", Deck(main = List(3) { reed }), null)
                 prefs.saveWebs(WebLibrary(listOf(DeckWeb("w", "The field", entries = listOf(WebEntry("prep-fox", mine = true), WebEntry("prep-owl", share = 40))))))
@@ -77,6 +82,16 @@ class PrepPageTest {
         }
     }
 
+    /** B1014: with no card pool every card of the deck was an issue of its own, to the person and to Ai. */
+    @Test
+    fun aDeckWhoseCardsHaveNotComeIsNotSaidToFail() = prepared(PrepTab.PLAN, cards = emptyList()) { h ->
+        fun says(words: String) = onAllNodesWithText(words, substring = true).fetchSemanticsNodes().size
+        waitUntil(timeoutMillis = 10_000) { says("The deck is not checked yet") == 1 }
+        assertEquals(0, says("The deck is not legal") + says("Passcode"))
+        val told = runBlocking { h.ai.host.run(Part.ToolUse("t", "prep_state", JsonObject(emptyMap()))) }.content
+        assertTrue("· The deck is not checked yet: " in told && "Passcode" !in told, told)
+    }
+
     /** B776: the plans Ai writes while the page is open are checked as they come. */
     @Test
     fun plansWrittenWhileItIsOpenAreCheckedAtOnce() = prepared(PrepTab.PLAN) { h ->
@@ -98,5 +113,27 @@ class PrepPageTest {
             still += mainClock.currentTime
         }
         assertEquals(1, still.takeLast(10).distinct().size, "the page is drawn on and on: $still")
+    }
+
+    /** B984: the event was moved to the web's copy of a deck, called the same, and nothing said so. */
+    @Test
+    fun aFieldThatBringsItsOwnDeckSaysSoAndGivesTheOtherBack() = prepared(PrepTab.PLAN) { h ->
+        val web = h.webs.library.webs.single()
+        val event = h.prep.active!!.copy(webId = null, deckId = "prep-owl")
+        val library = runBlocking { h.deps.deckRepository.all() }
+        runOnIdle { h.prep.putEvent(event); h.prep.chooseField(event, web, library, h.neue) }
+        assertEquals("prep-fox", h.prep.active?.deckId)
+        assertEquals("The event now goes by Fox in The field, a deck of its own", h.neue.note?.message)
+        runOnIdle { h.neue.note!!.onAction() }
+        assertEquals("prep-owl" to "w", h.prep.active?.deckId to h.prep.active?.webId)
+        // The deck it had already, or none before it, is nothing to say.
+        runOnIdle { h.neue.note = null; h.prep.chooseField(event.copy(deckId = "prep-fox"), web, library, h.neue); h.prep.chooseField(event.copy(deckId = null), web, library, h.neue) }
+        assertEquals(null, h.neue.note)
+    }
+
+    /** The sheet a judge is handed was made of a deck that is not legal, and only Plan said so. */
+    @Test
+    fun theDecklistSaysTheDeckIsNotLegal() = prepared(PrepTab.DECKLIST) {
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("The deck is not legal").fetchSemanticsNodes().isNotEmpty() }
     }
 }

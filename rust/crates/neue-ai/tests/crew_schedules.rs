@@ -101,6 +101,24 @@ fn the_clock_runs_only_this_desks_schedules_each_a_new_conversation() {
     assert_eq!(one(&room, "mine").last_run, now, "not due yet");
     room.crews.tick_schedules(now + AN_HOUR);
     assert_ne!(one(&room, "mine").last_conversation, conversation, "a new conversation for each run");
+    // The clock put back: its rhythm goes from there once it has stood so for an hour, and nobody else's schedule is touched
+    // (B418).
+    until("its run over", || room.crews.of(&one(&room, "mine").last_conversation).is_over());
+    let mut all = room.crews.schedules().read();
+    all.iter_mut().filter(|s| s.id == "theirs").for_each(|s| s.last_run = 9_000_000);
+    room.put(&format!("../{PATH}"), &schedules::write(&all).expect("written"));
+    let behind = |ticks: i32| (0..ticks).for_each(|_| room.crews.tick_schedules(7_000));
+    behind(schedules::AHEAD_TICKS - 1);
+    assert_eq!(room.crews.schedules().read(), all, "a clock behind for less changes nothing");
+    // Right for a tick, and it is counted from the beginning.
+    room.crews.tick_schedules(now + AN_HOUR + 1);
+    behind(schedules::AHEAD_TICKS - 1);
+    assert_eq!(room.crews.schedules().read(), all);
+    behind(1);
+    all.iter_mut().filter(|s| s.id == "mine").for_each(|s| s.last_run = 7_000);
+    assert_eq!(room.crews.schedules().read(), all);
+    room.crews.tick_schedules(7_000 + AN_HOUR);
+    assert_eq!(one(&room, "mine").last_run, 7_000 + AN_HOUR);
 }
 
 /// B753: a yes goes with the schedule it was to. The same one brought back by a sync, not a word of it changed, asks again;
@@ -118,6 +136,21 @@ fn a_deleted_schedule_that_comes_back_runs_only_after_a_new_yes() {
     assert_eq!(here, [("gone".to_string(), false), ("stays".to_string(), true)]);
     assert!(kept.confirm_again("gone", &|_| true).expect("kept"));
     assert!(kept.standing().iter().all(|(_, here)| *here));
+}
+
+/// A list that reads and says nothing this version knows is not taken for none: nothing is written over it (B416).
+#[test]
+fn a_damaged_list_of_schedules_is_never_written_over() {
+    let room = Room::new();
+    let input = r#"{"brief":"check the field","every":"daily","minutes":20}"#;
+    for torn in [r#"[{"id":"older"#, r#"{"version":9}"#] {
+        room.put(&format!("../{PATH}"), torn);
+        let said = ask(&room, None, input);
+        assert!(said.is_error && said.content.contains("cannot read what it says"), "{said:?}");
+        let deleted = room.crews.schedules().delete("older");
+        assert!(deleted.is_err_and(|why| why.ends_with("put it back from a backup.")));
+        assert_eq!(room.read(&format!("../{PATH}")).as_deref(), Some(torn));
+    }
 }
 
 /// One due while its last crew still works is skipped, and said; with Ai off, nothing runs at all.

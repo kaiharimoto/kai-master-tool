@@ -8,12 +8,14 @@ import com.kaiharimoto.mastertool.core.ai.providers.SetupSteps
 import com.kaiharimoto.mastertool.core.ai.text.Block
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
 import com.kaiharimoto.mastertool.core.ai.text.Inline
+import com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire
 import com.kaiharimoto.mastertool.core.duel.text.DuelLetters
 import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskContext
 import com.kaiharimoto.mastertool.core.input.DeskMenuBar
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.mastertool.core.input.KeyChord
+import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
@@ -144,6 +146,13 @@ class AiToolsTest {
         assertNull(ToolArgs.problem(AiTools.renameDeck, JsonObject(mapOf("name" to JsonPrimitive("x")))))
         assertTrue(ToolArgs.problem(AiTools.renameDeck, JsonObject(emptyMap()))!!.contains("name"))
         assertTrue(ToolArgs.problem(AiTools.renameDeck, JsonObject(mapOf("name" to JsonPrimitive("x"), "nme" to JsonPrimitive(1))))!!.contains("nme"))
+        // A name or a search of any length held the window for seconds, and a deck kept it (B828).
+        fun long(n: Int) = JsonPrimitive("x".repeat(n))
+        assertNull(ToolArgs.problem(AiTools.renameDeck, JsonObject(mapOf("name" to long(ToolArgs.NAME_MOST)))))
+        assertTrue(ToolArgs.problem(AiTools.renameDeck, JsonObject(mapOf("name" to long(ToolArgs.NAME_MOST + 1))))!!.startsWith("name is too long"))
+        assertTrue(ToolArgs.problem(AiTools.named("new_deck")!!, JsonObject(mapOf("name" to long(1), "main" to JsonArray(listOf(long(1), long(1_001))))))!!.startsWith("main is too long"))
+        assertTrue(ToolArgs.problem(AiTools.named("get_deck")!!, JsonObject(mapOf("deck_id" to long(1_001))))!!.startsWith("deck_id is too long"))
+        assertNull(ToolArgs.problem(AiTools.named("world_run")!!, JsonObject(mapOf("code" to long(50_000)))))
         val lenient = JsonObject(mapOf("n" to JsonPrimitive("3"), "b" to JsonPrimitive("yes"), "s" to JsonPrimitive("a\nb")))
         assertEquals(3, ToolArgs.int(lenient, "n"))
         assertEquals(true, ToolArgs.bool(lenient, "b"))
@@ -254,6 +263,33 @@ class AiToolsTest {
     }
 
     @Test
+    fun aCardNamedLikeASectionIsACardAndAHeadingIsAHeading() {
+        val names = listOf("Quiet Reed", "Extra Pond", "Sideways Heron", "Side Gate", "Mainsail Kite", "Main Street Lamp", "Extraordinary Moth")
+        val pool = CardIndex.build(names.mapIndexed { i, n -> TestCards.all.first { !it.isExtraDeck }.copy(id = CardId(900_000_101 + i), name = n) })
+        fun read(text: String) = CardWords.deckList(text, pool).let { (d, p) ->
+            fun said(ids: List<CardId>) = ids.map { id -> names[id.value - 900_000_101] }
+            listOf(said(d.main), said(d.extra), said(d.side), p)
+        }
+        // B410: each was taken for a section's heading, and what stood under it went to that section.
+        assertEquals(
+            listOf(listOf("Quiet Reed", "Quiet Reed", "Quiet Reed", "Extra Pond", "Extra Pond", "Quiet Reed"), emptyList<String>(), emptyList<String>(), emptyList<String>()),
+            read("Quiet Reed x3\nExtra Pond x2\nQuiet Reed"),
+        )
+        assertEquals(
+            listOf(listOf("Mainsail Kite", "Main Street Lamp", "Extraordinary Moth"), emptyList(), listOf("Sideways Heron", "Sideways Heron", "Side Gate"), emptyList<String>()),
+            read("Mainsail Kite\nMain Street Lamp\nExtraordinary Moth\nSide Deck\nSideways Heron x2\nSide Gate"),
+        )
+        // The ways a heading is written.
+        for (head in listOf("Side", "side:", "Side Deck", "Side Deck (15)", "Side (15 cards):", "SIDE DECK - 15", "Side Deck: 15", "Sideboard", "Sidedeck x15", "Side deck for game 2", "!side", "## Side Deck", "**Side Deck**", "__Side__ (15)", "== Side Deck ==", "**Side:**")) {
+            assertEquals(listOf(listOf("Quiet Reed"), emptyList(), listOf("Quiet Reed"), emptyList<String>()), read("Quiet Reed\n$head\nQuiet Reed"), head)
+        }
+        // A card on the heading's own line is read too, and what is neither is said.
+        assertEquals(listOf(emptyList(), emptyList(), listOf("Quiet Reed", "Quiet Reed", "Side Gate"), emptyList<String>()), read("Side: 2 Quiet Reed\nSide Gate"))
+        assertEquals(listOf("Quiet Reed"), read("**Side Deck:** 1 Quiet Reed")[2])
+        assertEquals(1, CardWords.deckList("Extra Nothing Such\nQuiet Reed", pool).second.size)
+    }
+
+    @Test
     fun markdownIsReadIntoBlocksAndCardsBecomeChips() {
         val blocks = ChatMarkdown.parse("## Plan\n\nAdd **three** [[Ash Blossom & Joyous Spring]].\n\n- one\n- two\n\n1. first\n2. second\n\n```\ncode\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |")
         assertIs<Block.Heading>(blocks[0])
@@ -282,6 +318,30 @@ class AiToolsTest {
         assertEquals("claude-opus-5-5", Providers.recommended(Providers.anthropic, listOf("claude-haiku-4-5", "claude-opus-5-5", "claude-sonnet-5-5")))
         assertEquals("gpt-5.1", Providers.recommended(Providers.openai, listOf("text-embedding-3", "gpt-4o", "gpt-5.1", "whisper-1")))
         assertEquals(listOf("gpt-4o"), Providers.chatModels(listOf("gpt-4o", "text-embedding-3-small", "tts-1")))
+    }
+
+    @Test
+    fun aModelThatOnlyTalksAloudIsNeverRecommended() {
+        val listed = listOf("gemini-2.5-flash", "gemini-2.5-flash-live-preview", "gemini-3-pro-preview", "gemini-3.1-flash-live-preview", "gemini-live-9")
+        assertEquals("gemini-3-pro-preview", Providers.recommended(Providers.gemini, listed))
+        assertEquals(listOf("gemini-2.5-flash", "gemini-3-pro-preview"), Providers.chatModels(listed))
+        assertEquals(listOf("olive-7b"), Providers.chatModels(listOf("olive-7b")), "a name that only holds the letters")
+    }
+
+    @Test
+    fun aFamilyNotYetNamedComesBeforeAModelThatIsNotForWords() {
+        val listed = listOf("aqa", "veo-3", "paper-lamp", "gemini-9-robotics-er", "gemini-9-pro")
+        assertEquals("gemini-9-pro", Providers.recommended(Providers.gemini, listed))
+        assertEquals(listOf("paper-lamp", "gemini-9-pro"), Providers.chatModels(listed))
+        assertEquals("paper-lamp", Providers.recommended(Providers.gemini, listOf("aqa", "paper-lamp")))
+    }
+
+    @Test
+    fun aRefusalSentInAListIsStillSaidInWords() {
+        val google = """[{"error":{"code":400,"message":"API key not valid.","status":"INVALID_ARGUMENT"}}]"""
+        assertEquals("HTTP 400: API key not valid.", OpenAiWire.errorMessage(400, google))
+        assertEquals("HTTP 500: []", OpenAiWire.errorMessage(500, "[]"))
+        assertEquals("HTTP 500: [1]", OpenAiWire.errorMessage(500, "[1]"))
     }
 
     @Test

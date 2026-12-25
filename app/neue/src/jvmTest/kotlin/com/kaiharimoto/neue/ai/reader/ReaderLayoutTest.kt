@@ -99,4 +99,22 @@ class ReaderLayoutTest {
         assertEquals(24f, paper.grid.line)
         assertEquals(16f, paper.grid.type.body.size)
     }
+
+    /** The same answers the Rust port's bar is measured by, word by word, in its own test (B898). */
+    @Test fun theBarGivesUpItsQuieterWordsAsTheLettersGrow() {
+        fun bar(width: Float, letters: Float, stale: Boolean = false, followed: Boolean = false, authoring: Boolean = false) =
+            guideBar(width, letters, stale, followed, authoring)
+        // At their own size nothing is as it was not before: 350, 410 and 620 dp.
+        for (width in 320..900) {
+            val b = bar(width.toFloat(), 1f)
+            assertEquals(listOf(width < 620, width < 410, width >= 350), listOf(b.compact, b.short, b.count), "$width")
+            assertTrue(b.update && b.contents && b.back)
+        }
+        assertTrue(bar(360f, 1.3f).count)
+        assertEquals(listOf(false, true), bar(360f, 1.5f).let { listOf(it.count, it.update) })
+        assertEquals(listOf(false, true), bar(360f, 2f).let { listOf(it.update, it.contents) })
+        assertEquals(listOf(false, false), bar(360f, 2f, followed = true).let { listOf(it.update, it.back) })
+        assertEquals(listOf(false, false), bar(360f, 2f, authoring = true).let { listOf(it.update, it.contents) })
+        assertTrue(bar(600f, 1f).compact && !bar(700f, 1.3f).compact && bar(690f, 1.3f).compact)
+    }
 }

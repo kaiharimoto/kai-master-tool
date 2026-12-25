@@ -1,7 +1,7 @@
 //! What stands between a tool of Ai's and what is not its own: the person's seat, a table of two people's, a file that is there
 //! and does not read, a number nothing worked out. Each was a small mistake planted in the tools that nothing noticed.
 
-mod common;
+use neue_pages_common as common;
 
 use std::fs;
 use std::path::PathBuf;
@@ -153,6 +153,8 @@ fn a_deck_deleted_by_ai_takes_with_it_what_is_kept_of_it_and_no_other_decks() {
             format!("effects/mapper/{id}/train/loop.json"),
             format!("seminar-audio/{id}/one.wav"),
             format!("duel/combos/{id}.json"),
+            format!("sync/kept/ai/proposals/{id} (from Desk) 1a2b3c4d.json"),
+            format!("sync/kept/shootout/{id}/alone (from Desk) 1a2b3c4d.json"),
         ]
     };
     for path in files(&gone).iter().chain(&files(&stays)) {
