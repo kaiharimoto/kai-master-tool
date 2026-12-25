@@ -1,6 +1,6 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last on 24 December at 23:30 UTC. The brief is `docs/harness/briefs/review-a.md`.
+Written 2026-12-23, last on 25 December at 02:00 UTC. The brief is `docs/harness/briefs/review-a.md`.
 
 **Nothing is waiting here.** What was read last, each with the lead's answer sent:
 
@@ -25,10 +25,9 @@ out of reach; the image `emscripten/emsdk:4.0.23` on Docker's registry holds it 
 **`usability/first-deck`** at `14b7a9319`: read in both apps, no fault. It waits for the end of the rewrite; the lead has what its
 merge must mind.
 
-**r64b-studying**: `39f7bb6b6` yes. `110433e9a` (input methods) not yet: a word begun in one field ends in the next one that has the
-keys. Its builder (session_01Sk61mPrgGJ64LtPkd3Pfbu) has how to see it.
-
-**r76b**: `307b130d4` yes (no phone timed). `da2b260ee`, Chessy's small copies, is being read.
+**r64b-studying** to `8f6e47360`: yes. **r76b** to `0d796f8c6`: yes; its picture tests pass with AVX-512, with AVX2 alone and with neither
+(`SkOpts::Init_skx` and `Init_hsw` made to return at once in the built programs). **release-prep/installs** at `ef6e9bedb`: yes, nothing of it run
+on Android.
 
 **Ai's writing tools** were given every small mistake at once: 3,887 tried, 3,258 noticed, 498 past, 131 never reached. Most of the 498
 are words and limits. Those that could lose something of the person's are held now by `tests/tools_keep.rs` and the tests in
