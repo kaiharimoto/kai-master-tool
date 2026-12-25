@@ -2,7 +2,7 @@
 //! World's holder: one run at a time and off the window's thread, nothing left running, and a world or a desk this version
 //! cannot read left as it is.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};

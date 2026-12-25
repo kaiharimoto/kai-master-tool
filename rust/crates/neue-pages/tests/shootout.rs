@@ -4,7 +4,7 @@
 //! `ShootoutTeachViews.kt`, `ShootoutTrustView.kt`, `ShootoutReadingView.kt`). A rating moves by answers alone: every other
 //! press is held to that.
 
-mod common;
+use neue_pages_common as common;
 
 use std::fs;
 use std::path::PathBuf;

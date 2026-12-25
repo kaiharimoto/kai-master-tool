@@ -2,7 +2,7 @@
 //! another shuffle, stopped, or refused, and the file they are kept in, which one this version cannot read is never written
 //! over.
 
-mod common;
+use neue_pages_common as common;
 
 use std::path::PathBuf;
 

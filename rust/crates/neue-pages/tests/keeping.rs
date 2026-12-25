@@ -1,7 +1,7 @@
 //! Backups and the newer version: one made by itself and by hand, the list of them restored from, and what GitHub's answer
 //! opens, pressed as a window presses them.
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::duel::log::DuelHeader;

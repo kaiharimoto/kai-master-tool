@@ -2,7 +2,7 @@
 //! action, menu row, key and gesture they have does what Kotlin's does (`FormatPage.kt`, `Matchups.kt`, `Webs.kt`,
 //! `WebSwitch.kt`).
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::{Window, field};
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};

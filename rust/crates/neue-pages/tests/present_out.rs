@@ -1,7 +1,7 @@
 //! A talk written out and read back, and checked before it is shown: the files, what is refused, the check's four parts, and a
 //! card's reason answered.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};

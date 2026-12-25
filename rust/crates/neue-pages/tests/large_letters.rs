@@ -1,7 +1,7 @@
 //! The largest letters the system has, on the smallest phone and a tablet held upright: no word that names a place or an
 //! action is cut where it stands in a place that cannot grow (B529, B530, B532, B533, B535, B539).
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::input::desk_shortcuts::DeskAction;

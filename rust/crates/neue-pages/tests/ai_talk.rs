@@ -1,7 +1,7 @@
 //! What stands between the words of Ai's conversation, in every state each has: a check and its claims, a summary, a question, a
 //! change proposed and effects offered, and how the rows make room for one another.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::Arc;
 

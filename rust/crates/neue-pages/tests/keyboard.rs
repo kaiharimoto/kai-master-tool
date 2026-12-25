@@ -1,7 +1,7 @@
 //! A phone or a tablet with a keyboard on it, and without: keys are named only where there are keys to press
 //! (`LocalHardwareKeyboard`, B361).
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::input::desk_shortcuts::DeskAction;

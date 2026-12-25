@@ -1,7 +1,7 @@
 //! What two devices say to each other, word by word: one app, and a link in the test's own hands at its other end, so each
 //! message is seen as it is sent and each moment is the test's. Two whole apps over a real socket are `duel_net.rs`'s.
 
-mod common;
+use neue_pages_common as common;
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};

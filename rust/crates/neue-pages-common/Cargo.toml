@@ -1,0 +1,36 @@
+# What neue-pages' tests share, built once. Its files are where they always were, in `neue-pages/tests/common`: as a
+# `mod common;` of each of 196 test programs they were compiled 196 times, a third of the work after a line changed in a
+# page (25 December, docs/rust/handoff/rust-work-r73f.md). A test says `use neue_pages_common as common;` and reads as
+# before. A new helper goes in a file of that folder, `pub`, and a new file is a `pub mod` of its `mod.rs`.
+[package]
+name = "neue-pages-common"
+description = "What the tests of Neue's pages share: the made-up scenes, the hands that press, and the studio's pictures."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+
+[lib]
+path = "../neue-pages/tests/common/mod.rs"
+doctest = false
+
+[dependencies]
+neue-core = { workspace = true }
+neue-kit = { workspace = true }
+neue-pages = { workspace = true }
+neue-profile = { workspace = true, features = ["testing"] }
+neue-script = { workspace = true }
+neue-sound = { workspace = true }
+neue-specimen = { workspace = true }
+neue-store = { workspace = true }
+neue-takes = { workspace = true }
+serde_json = { workspace = true }
+skia-safe = { workspace = true }
+tempfile = { workspace = true }
+
+# Tests' code, held to what it was held to as part of each of them: nothing here is named in a page of documentation.
+[lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"

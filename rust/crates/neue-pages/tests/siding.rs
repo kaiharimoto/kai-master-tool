@@ -2,7 +2,7 @@
 //! does what Kotlin's does (`SidingPage.kt`, `SidingEditor.kt`, `SidingBoard.kt`, `OpponentDialog.kt`, `SideCoveragePanel.kt`,
 //! `SideChoice.kt`).
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::deck::deck_groups::DeckGroups;

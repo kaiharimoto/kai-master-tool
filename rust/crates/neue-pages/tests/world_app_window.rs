@@ -1,7 +1,7 @@
 //! The window of an app Ai made, worked as a window works it: every widget pressed, typed into and dragged, what its app then
 //! hears, what the desktop does for it on a press, and what it can never do by itself. A picture cannot say any of it.
 
-mod common;
+use neue_pages_common as common;
 
 use std::time::{Duration, Instant};
 

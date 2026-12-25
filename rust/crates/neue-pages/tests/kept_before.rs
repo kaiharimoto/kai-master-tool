@@ -1,7 +1,7 @@
 //! What stands on the builder is saved before another deck takes its place (B162), pressed as a window presses it, inside
 //! the wait of Auto save.
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::input::desk_shortcuts::DeskAction;

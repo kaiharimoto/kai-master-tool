@@ -1,6 +1,6 @@
 //! The Present page pressed as a window presses it: the library, a new profile, and the editor.
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};

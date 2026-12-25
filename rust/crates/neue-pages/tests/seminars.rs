@@ -2,7 +2,7 @@
 //! `SeminarFilesTest` holds them to: a seminar the app closed on is kept whole, a failed write loses nothing, a deleted one is
 //! never written back, and nobody's voice outlives it.
 
-mod common;
+use neue_pages_common as common;
 
 use std::collections::BTreeMap;
 use std::path::Path;

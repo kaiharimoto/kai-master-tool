@@ -1,7 +1,7 @@
 //! Commands spoken, through a voice of the tests' own: a key or a word held, what is shown while it listens, what was said
 //! shown before it is made, read back, and dropped where nobody waits for it any more.
 
-mod common;
+use neue_pages_common as common;
 
 use common::ear::Ear;
 use common::table::{Table, zone};
