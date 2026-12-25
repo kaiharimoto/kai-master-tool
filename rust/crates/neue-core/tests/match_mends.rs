@@ -5,12 +5,15 @@ use std::rc::Rc;
 
 use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{self, DuelAction, Place};
-use neue_core::duel::effects::fx_engine::{self, FxMove};
+use neue_core::duel::effects::card_script::{Op, Rel};
+use neue_core::duel::effects::fx_engine::{self, Chooser, Decision, FxMove, FxPlay};
+use neue_core::duel::effects::fx_ref;
 use neue_core::duel::effects::fx_state::FxTable;
 use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::matches::match_door::MatchDoor;
 use neue_core::duel::matches::match_referee::{self, Cued, MatchMemo, MatchRules, Next};
 use neue_core::duel::matches::match_table::{MatchTable, Reaches};
+use neue_core::duel::search::deciders;
 use neue_core::duel::search::ladder::bench;
 use neue_core::duel::search::ladder::greedy_player::GreedyPlayer;
 use neue_core::duel::search::search_player::{SearchPlayer, Strength};
@@ -25,8 +28,10 @@ const KNIGHT_2100: i32 = 900_000_004;
 const PAWN_1500: i32 = 900_000_006;
 /// One no hand can Summon, for want of Tributes.
 const COLOSSUS: i32 = 900_000_003;
-/// A Quick-Play Spell that destroys a monster, a Counter Trap, a Normal Trap, and a Spell that mills and gains 100 LP.
+/// A Quick-Play Spell that destroys a monster, a Counter Trap, a Normal Trap, a Spell that mills and gains 100 LP, and one that
+/// asks which of two things it does.
 const FLASH: i32 = 900_000_032;
+const CROSSROADS: i32 = 900_000_038;
 const DENIAL: i32 = 900_000_033;
 const SNARE: i32 = 900_000_039;
 const MILL: i32 = 900_000_044;
@@ -271,4 +276,36 @@ fn a_search_is_never_told_what_lies_face_down_on_the_chain() {
     assert!(!format!("{:?}", seen.fx).contains(&SNARE.to_string()));
     // Its own player's search knows it.
     assert_eq!(world(&sat.game, 1, KNIGHT_2100).0.fx.links[0].card, SNARE);
+}
+
+/// B57: a Spell of the reference cards' as it is, but "your opponent chooses" which of its two effects is used.
+#[test]
+fn an_effect_that_lets_the_other_seat_choose_asks_the_other_seat() {
+    struct Noting(Vec<(Decision, i32)>, i32);
+    impl Chooser for Noting {
+        fn choose(&mut self, d: &Decision) -> Vec<i32> {
+            self.0.push((d.clone(), self.1));
+            deciders::first(d)
+        }
+    }
+    let kit = bench::kit();
+    let mut script = fx_ref::all_scripts().into_iter().find(|s| s.card == CROSSROADS).expect("the card");
+    for who in [Rel::You, Rel::Them] {
+        let Op::Choose(choose) = &mut script.effects[0].does[0].op else { panic!("a choice of two") };
+        choose.who = who;
+        let sat = Sat::with([[COLOSSUS; 5], [CROSSROADS, COLOSSUS, COLOSSUS, COLOSSUS, COLOSSUS]]);
+        let uid = sat.of(1, CROSSROADS, PileKind::Hand);
+        let (_, t) = world(&sat.game, 1, COLOSSUS);
+        let mut t = FxTable { book: fx_ref::book_with(&kit.facts, std::slice::from_ref(&script)), ..t };
+        let mut asked = Noting(Vec::new(), 1);
+        for (seat, m) in
+            [(1, FxMove::Activate { uid, effect: "e1".into() }), (0, FxMove::Pass), (1, FxMove::Pass)]
+        {
+            asked.1 = seat;
+            let FxPlay::Done(made) = fx_engine::play(&t, seat, &m, &mut asked) else { panic!("{m:?} is made") };
+            t = FxTable { state: made.state, fx: Rc::new(made.fx), ..t };
+        }
+        let option = asked.0.iter().find(|(d, _)| matches!(d, Decision::Option { .. })).expect("asked which");
+        assert_eq!(deciders::of(&option.0, &t.state, option.1), i32::from(who == Rel::You));
+    }
 }

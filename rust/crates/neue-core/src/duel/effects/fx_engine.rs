@@ -175,6 +175,8 @@ pub enum Decision {
     Option {
         among: Vec<String>,
         effect: Option<FxSource>,
+        /// The seat its text names, where that is not its user (B57).
+        by: Option<i32>,
     },
     Declare {
         kind: DeclareKind,

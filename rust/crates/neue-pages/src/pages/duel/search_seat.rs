@@ -409,9 +409,9 @@ fn crossing(question: Decision) -> Crossing {
             let effect = apart(effect);
             Box::new(move || Decision::YesNo { why, effect: whole(effect), by })
         }
-        Decision::Option { among, effect } => {
+        Decision::Option { among, effect, by } => {
             let effect = apart(effect);
-            Box::new(move || Decision::Option { among, effect: whole(effect) })
+            Box::new(move || Decision::Option { among, effect: whole(effect), by })
         }
         Decision::Declare { kind, among, effect, open } => {
             let effect = apart(effect);
