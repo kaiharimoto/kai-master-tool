@@ -153,6 +153,7 @@ cut(RUST, "name: Rust rewrite\n", "# The two path lists are one list", """name: 
 #   mutants   Every wrong version of the code a lane lists, built and held to failing that lane.
 #   windows-scripts  What an update runs, run on a real Windows.
 #   mapper    The Mapper at the budgets the app gives it, against the maps that are kept.
+#   duels     Whole duels between the app's own players, held to the prints that are kept and to the game's rules.
 #   mapper-trainer   The Mapper's Python, and one round of training from the app's side.
 #   lounge    The Lounge's page built for a browser, and two friends playing through it.
 
