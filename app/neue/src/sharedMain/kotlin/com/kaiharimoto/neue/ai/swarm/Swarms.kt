@@ -23,6 +23,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.TaskState
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.Playbook
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookIds
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarCodec
@@ -466,6 +467,14 @@ class Swarms(private val h: NeueHolders) {
     private fun landed(journal: List<JournalEntry>, d: Draft, stored: Playbook): JournalEntry? =
         KeepJournal.keeping(journal, d.id)?.takeIf { KeepApply.landed(stored, it.undo) && !KeepJournal.givenAway(journal, it) }
 
+    /**
+     * Whether what stands under the ids of a Keep that [landed] is the Keep's own, edited since or not (reviewer B). An id with a
+     * print of the entry's words in it (B400) is given to no other; one of before, a number alone, may have been given to somebody
+     * else's entry when the Keep never came to the playbook, so there the entry has to read as the Keep set it.
+     */
+    private fun itsOwn(stored: Playbook, intent: JournalEntry): Boolean =
+        intent.undo.none { it.before == null && PlaybookIds.shared(it.id) } || KeepApply.stands(stored, intent.undo)
+
     /** Settled as any Keep lands (the on-path review): under the playbook's claim, never during a sitting, past a cancellation. */
     private suspend fun finishKeep(d: Draft, intent: JournalEntry): String = landKeep(d, intent.copy(reasons = intent.reasons.drop(1)), recovered = intent)
 
@@ -479,9 +488,7 @@ class Swarms(private val h: NeueHolders) {
             val journal = withContext(Dispatchers.IO) { runCatching { journalToJudge(campaign) }.getOrNull() } ?: return@withContext false
             KeepJournal.settledBy(journal, d)?.let { settledAlready(d, it); return@withContext true }
             val stored = withContext(Dispatchers.IO) { ai.playbookStored(d.deck) } ?: return@withContext false
-            // Its campaign may have been stopped days ago: an entry that does not read as the Keep set it may be somebody else's,
-            // under an id the Keep never came to use (reviewer B).
-            val intent = landed(journal, d, stored)?.takeIf { KeepApply.stands(stored, it.undo) } ?: return@withContext false
+            val intent = landed(journal, d, stored)?.takeIf { itsOwn(stored, it) } ?: return@withContext false
             finishKeep(d, intent)
             true
         }
@@ -500,7 +507,13 @@ class Swarms(private val h: NeueHolders) {
         val stored = withContext(Dispatchers.IO) { ai.playbookStored(d.deck) } ?: return waits(d, DraftState.WAITING, "the playbook of ${d.deck} could not be read: the draft waits")
         // A Keep the app stopped between its save and its journal: its entries are there, so it is checked as any Keep is (G10)
         // and settled — never applied twice, never journalled KEPT without its check.
-        landed(journal, d, stored)?.let { return finishKeep(d, it) }
+        landed(journal, d, stored)?.let { intent ->
+            if (itsOwn(stored, intent)) return finishKeep(d, intent)
+            // Edited since, or somebody else's under the same number (B482): nobody can tell which, so it is not
+            // said to be the advisor's, nor kept a second time beside it.
+            settle(d, DraftState.HELD, entryOf(d, JournalOutcome.HELD).copy(reasons = listOf(NOT_AS_KEPT)))
+            return "Held for you: its entry does not read as it was kept."
+        }
         // A campaign whose file cannot be read has no scope to check G8 against (the independent review): its drafts are held
         // for the person, never refused for good, and its log says why once.
         if (!d.campaign.startsWith(HAND) && withContext(Dispatchers.IO) { campaigns.campaign(d.campaign) } == null) {
@@ -1133,6 +1146,8 @@ class Swarms(private val h: NeueHolders) {
         private val WAITS = setOf(DraftState.WAITING, DraftState.AWAITING_KEEPER)
 
         /** Said when a campaign's own file cannot be read: its drafts are held, never refused by G8. */
+        /** Why a draft is held whose Keep the app ended in, where what stands under its entry's id reads otherwise. */
+        const val NOT_AS_KEPT = "the app ended while this was being kept, and the playbook's entry under its id does not read as it was kept: it may be your own. Held for you"
         const val CAMPAIGN_UNREADABLE = "its campaign's file could not be read, so its scope cannot be checked: its drafts are held for you"
 
         /** A unit that did not run because its draft was already settled. */
