@@ -353,8 +353,6 @@ The deck and the message were not on the disk before the press, so what kept the
 was written by itself before it, in both, and says nothing of the update. *Not shown by this:* the Rust app's own update with work half done
 (`Host::before_the_installer`), which is held by its tests alone.
 
-**A crash with a deck unsaved, in the Kotlin app** (B996; agreed with rel-installs, whose `walk.sh` does it for the Rust one): `rehearse-update.sh` from
-`mended-crash`, a third job where `android-key-rehearsal.yml` has `unsaved` ticked. Auto save off, the deck renamed, and the app ended by Android's own
-`am crash` while it is in front. The copy has to be in `recovered/`, the next start has to say so, Open has to bring it, and saved it has to be a deck of its
-own with its three cards, the library's own as it was. It needs d7dc087b9 (release-prep/installs), joined here with 7f52aa051 for the run: *red without it*. Tried
-on a made-up device, right and in four ways wrong; no emulator has run it yet.
+**A crash with a deck unsaved, in the Kotlin app** (B996) is rel-installs' `tools/android/crash-keeps.sh`, last in `android-smoke.yml`. One of mine in
+`rehearse-update.sh` (e5aef82c3) was written in the same minutes and is taken out again; what it asked beyond theirs is in theirs. This branch has
+release-prep/installs joined at 7f52aa051. Git joins the two without a conflict and leaves `keepAll()` twice in `NeueHolders.kt`: one goes.

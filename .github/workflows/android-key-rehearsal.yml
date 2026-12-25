@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       unsaved:
-        description: 'Only the update pressed with work half done (B1092, B790) and a crash with a deck unsaved (B996), three emulators and not twenty'
+        description: 'Only the update pressed with work half done (B1092, B790), two emulators and not twenty'
         type: boolean
         default: false
 
@@ -152,8 +152,8 @@ jobs:
       # From `mended`, this branch's own build; from `today`, the released one; `always`, where today's was once chosen for every file.
       matrix:
         include: >-
-          ${{ fromJSON(inputs.unsaved && '[{"api":34,"from":"today-unsaved"},{"api":34,"from":"mended-unsaved"},{"api":34,"from":"mended-crash"}]'
-          || '[{"api":26,"from":"mended"},{"api":28,"from":"mended"},{"api":29,"from":"mended"},{"api":30,"from":"mended"},{"api":31,"from":"mended"},{"api":33,"from":"mended"},{"api":34,"from":"mended"},{"api":35,"from":"mended"},{"api":36,"from":"mended"},{"api":29,"from":"today"},{"api":29,"from":"always"},{"api":33,"from":"always"},{"api":34,"from":"today-unsaved"},{"api":34,"from":"mended-unsaved"},{"api":34,"from":"mended-crash"}]') }}
+          ${{ fromJSON(inputs.unsaved && '[{"api":34,"from":"today-unsaved"},{"api":34,"from":"mended-unsaved"}]'
+          || '[{"api":26,"from":"mended"},{"api":28,"from":"mended"},{"api":29,"from":"mended"},{"api":30,"from":"mended"},{"api":31,"from":"mended"},{"api":33,"from":"mended"},{"api":34,"from":"mended"},{"api":35,"from":"mended"},{"api":36,"from":"mended"},{"api":29,"from":"today"},{"api":29,"from":"always"},{"api":33,"from":"always"},{"api":34,"from":"today-unsaved"},{"api":34,"from":"mended-unsaved"}]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

@@ -12,11 +12,8 @@
 #               those two, with Auto save off and three things half done as the update is pressed: a deck renamed, a web's
 #               note and a message to Ai written on (B1092, B790). The first is 1.5.12 and must lose the deck's name,
 #               or the walk proves nothing; this branch's must keep all three
-#         mended-crash
-#               no update: this branch's app ends in a crash with a deck renamed and not saved, and the next start must offer its
-#               copy, open it, and leave the library's own as it was (B996)
 set -uo pipefail
-DIR="$1"; VERSION="$2"; FROM="${3%%-*}"; UNSAVED= CRASH=; case "$3" in *-unsaved) UNSAVED=yes ;; *-crash) CRASH=yes ;; esac; [ "$FROM" = mended ] && FIRST=1-old.apk || FIRST=today.apk; HERE="$(cd "$(dirname "$0")" && pwd)"; APP=com.kaiharimoto.mastertool
+DIR="$1"; VERSION="$2"; FROM="${3%-unsaved}"; [ "$FROM" = "$3" ] && UNSAVED= || UNSAVED=yes; [ "$FROM" = mended ] && FIRST=1-old.apk || FIRST=today.apk; HERE="$(cd "$(dirname "$0")" && pwd)"; APP=com.kaiharimoto.mastertool
 DB=/data/data/$APP/databases/kai_master_tool.db; SAID="$DIR/said-update.txt"; SHOTS="$DIR/update"; mkdir -p "$SHOTS"
 say() { echo "$*" | tee -a "$SAID"; }
 sql() { adb shell "sqlite3 $DB \"$1\"" 2>&1 | tr -d '\r'; }
@@ -42,7 +39,7 @@ for n in root.iter("node"):
         a = list(map(int, re.findall(r"-?\d+", n.get("bounds"))))
         if a[2] > a[0] and a[3] > a[1]: print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2); break
 ' "$1")"
-    [ -z "$CRASH" ] && adb shell cat /sdcard/ui.xml | grep -q 'crashed last time it ran' && fail "the app crashed: $(adb shell cat /sdcard/ui.xml | grep -oE 'java[a-zA-Z.]*(Error|Exception)[^&]{0,160}' | head -1)"
+    adb shell cat /sdcard/ui.xml | grep -q 'crashed last time it ran' && fail "the app crashed: $(adb shell cat /sdcard/ui.xml | grep -oE 'java[a-zA-Z.]*(Error|Exception)[^&]{0,160}' | head -1)"
     if [ -n "$at" ]; then shot "$2"; say "   pressed: $2"; adb shell input tap $at; return 0; fi
     sleep 3
   done
@@ -58,7 +55,7 @@ adb shell "setprop dalvik.vm.heapsize 512m; setprop dalvik.vm.heapgrowthlimit 25
 for _ in $(seq 1 60); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && adb shell pm path android > /dev/null 2>&1 && break; sleep 3; done
 [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { echo "Android did not start again"; exit 1; }
 sleep 15; adb shell input keyevent 82 > /dev/null; adb shell settings put global hide_error_dialogs 1
-say "Android $(adb shell getprop ro.build.version.release | tr -d '\r'), by the app's own updater, from: $FROM${UNSAVED:+, with work unsaved}${CRASH:+, a crash with a deck unsaved, and no update}"
+say "Android $(adb shell getprop ro.build.version.release | tr -d '\r'), by the app's own updater, from: $FROM${UNSAVED:+, with work unsaved}"
 say "   an app's memory: $(adb shell getprop dalvik.vm.heapgrowthlimit | tr -d '\r') of $(adb shell getprop dalvik.vm.heapsize | tr -d '\r'), was: $WAS"
 
 # A certificate for GitHub's names, made here and trusted by this emulator alone.
@@ -92,7 +89,7 @@ adb shell am force-stop $APP
 SAIDSQL="$(sql "insert into deckEntity(id, name, main, createdAtEpochMs, updatedAtEpochMs) values ('rehearsal', 'Rehearsal deck', '900000001,900000001,900000002', 1, 1)")"; [ -z "$SAIDSQL" ] || fail "the deck did not go in: $SAIDSQL"
 # As someone who has been through the setup already.
 sql "insert or replace into preferenceEntity(prefKey, prefValue) values ('neue.ui', '{\\\"start\\\":{\\\"seen\\\":\\\"999.0.0\\\"}}')"
-if [ -n "$UNSAVED$CRASH" ]; then
+if [ -n "$UNSAVED" ]; then
   # Auto save off; a web with a note; and Ai with a connection to nowhere, so that its box is there to write in.
   sql "insert or replace into preferenceEntity(prefKey, prefValue) values ('neue.ui', '{\\\"start\\\":{\\\"seen\\\":\\\"999.0.0\\\"},\\\"autoSaveOn\\\":false,\\\"ai\\\":{\\\"enabled\\\":true,\\\"connections\\\":[{\\\"id\\\":\\\"one\\\",\\\"provider\\\":\\\"compatible\\\",\\\"label\\\":\\\"Paper Lamp\\\",\\\"model\\\":\\\"lamp\\\",\\\"baseUrl\\\":\\\"http://127.0.0.1:9/v1\\\"}],\\\"active\\\":\\\"one\\\"}}')"
   sql "insert or replace into preferenceEntity(prefKey, prefValue) values ('neue.webs', '{\\\"webs\\\":[{\\\"id\\\":\\\"lamps\\\",\\\"name\\\":\\\"Lamps\\\",\\\"notes\\\":\\\"Room of lamps\\\"}]}')"
@@ -126,46 +123,6 @@ deck() { sql "select name || ' ' || main from deckEntity where id = 'rehearsal'"
 note() { sql "select prefValue from preferenceEntity where prefKey = 'neue.webs'" | python3 -c 'import json, sys; print(json.load(sys.stdin)["webs"][0]["notes"])' 2> /dev/null; }
 half() { adb shell cat /data/data/$APP/files/ai/run/unsent.json 2> /dev/null | tr -d '\r'; }
 CARDS=900000001,900000001,900000002
-if [ -n "$CRASH" ]; then
-  AT=/data/data/$APP/files
-  kept() { adb shell "ls $AT/recovered 2> /dev/null" | tr -d '\r'; }
-  word() { adb shell "cat $AT/operator/guard-restart.txt 2> /dev/null" | tr -d '\r'; }
-  pid() { adb shell pidof $APP | tr -d '\r'; }
-  # The app is not left: that would save the deck.
-  written 'Rehearsal deck' '%sred' "1-the-deck-renamed" "Rehearsal deck red"
-  [ "$(deck)" = "Rehearsal deck $CARDS" ] || fail "the deck was saved before the crash: $(deck)"
-  [ -z "$(kept)$(word)" ] || fail "a copy was there before the crash: $(kept) $(word)"
-  WAS="$(pid)"; [ -n "$WAS" ] || fail "the app is not open"
-  adb logcat -b crash -c; adb shell am crash $APP
-  for _ in $(seq 1 15); do [ "$(pid)" != "$WAS" ] && break; sleep 2; done
-  [ "$(pid)" != "$WAS" ] || fail "the app did not end"
-  adb logcat -d -b crash | grep "Process: $APP" > /dev/null || fail "the app ended, and Android names no crash of it"
-  say "   it crashed: $(adb logcat -d -b crash | tr -d '\r' | grep -oE 'android\.app\.[A-Za-z$]+(Exception|Error).*' | head -1)"
-  NAME="$(kept)"
-  grep -qxE 'Rehearsal deck red [0-9]{8}-[0-9]{6}\.ydkx' <<< "$NAME" || fail "no copy of the deck, or more than it: ${NAME:-nothing}"
-  [ "$(word)" = "Your unsaved deck was kept as $NAME in the recovered folder." ] || fail "the next start is told: $(word)"
-  [ "$(deck)" = "Rehearsal deck $CARDS" ] || fail "the library's deck is not as it was: $(deck)"
-  say "   kept beside the library: $NAME"
-  adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
-  tap 'CONTINUE' "2-what-crashed"
-  # The note, and Open beside it: it stands for a minute.
-  for _ in $(seq 1 20); do look; adb shell cat /sdcard/ui.xml | grep -qF "kept as $NAME in the recovered folder" && break; sleep 1; done
-  adb shell cat /sdcard/ui.xml | grep -qF "kept as $NAME in the recovered folder" || fail "the next start does not say what was kept"
-  say "   the next start says so"
-  tap 'Open' "3-the-note"; sleep 3; look; shot 4-opened
-  adb shell cat /sdcard/ui.xml | grep -qF 'text="Rehearsal deck red"' || fail "the copy is not on the builder"
-  # The library still has the old one alone; saved, the copy is a deck of its own, with its cards.
-  [ "$(sql "select count(*) from deckEntity")" = 1 ] || fail "opened, the copy was written into the library already"
-  keys KEYCODE_S; OWN=
-  for _ in $(seq 1 10); do OWN="$(sql "select name || ' ' || main from deckEntity where id != 'rehearsal'")"; [ -n "$OWN" ] && break; sleep 1; done
-  shot 5-saved
-  [ "$OWN" = "Rehearsal deck red $CARDS" ] || fail "saved, the copy is: ${OWN:-nothing}"
-  [ "$(deck)" = "Rehearsal deck $CARDS" ] || fail "the library's own deck was changed: $(deck)"
-  [ -z "$(word)" ] || fail "the word was answered, and is said again at the next start: $(word)"
-  say "   opened and saved it is a deck of its own: $OWN"
-  say "   the library's own is as it was: $(deck)"
-  exit 0
-fi
 if [ -n "$UNSAVED" ]; then
   written 'Rehearsal deck' '%sred' "1a-the-deck-renamed" "Rehearsal deck red"
   keys KEYCODE_4; written 'Room of lamps' '%sblue' "1b-a-note" "Room of lamps blue"
