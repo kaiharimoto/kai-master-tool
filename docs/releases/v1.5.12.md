@@ -19,6 +19,7 @@
 - With two sets of groups, a change to one no longer takes away what your questions ask of the other. (B761)
 - *Remove all copies* removes the copies in another picture too. (B762)
 - A file with no deck in it is refused. Before, it took your deck's place in the builder as an empty one. A deck file in UTF-16, which Notepad calls "Unicode", opens. (B870, B873)
+- A deck file or a code of more than a thousand cards, and a web of more than five hundred decks, are refused in so many words.
 - A guide saved as PDF or HTML leaves out your own highlights and notes. *Include my highlights and notes* in Guide tools adds them. (B169)
 - Siding goes to another matchup when the one you look at is taken away by sync or by Ai. (B770)
 - Prep, with one version of your deck chosen on Practice, no longer works on without end. Its checks follow what Ai writes, and the due date takes a space as you type. (B775 to B777)
