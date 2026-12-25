@@ -87,7 +87,7 @@ Our release notes still say "right-click the app and choose Open". Apple took th
 [its own page](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unidentified-developer-mh40616/mac) gives
 the way above. **The notes in `release-neue.yml` should change now, for the Kotlin app too.**
 
-**Linux.** The software centre or `sudo apt install ./<file>`. No warning, and a password. The package is for Ubuntu 22.04,
+**Linux.** (The Rust package. The Kotlin one, 1.3.6 read, asks for `libasound2t64` and goes in on Ubuntu 24.04 and Debian 13 or newer alone.) The software centre or `sudo apt install ./<file>`. No warning, and a password. The package is for Ubuntu 22.04,
 Debian 12 and newer. Somebody who unpacks it on another Linux needs that system's packages for the C library 2.35, `libstdc++`, X11 and
 xcb (with `xcb-shm`), `freetype`, `fontconfig` and ALSA, and to record a take PulseAudio's library, `libudev`, `libva`, `libva-drm`
 and `libdrm`. Without one of those the app opens, and a camera or a video says "FFmpeg cannot start without libva.so.2, which is not
