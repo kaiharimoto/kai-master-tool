@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import com.kaiharimoto.mastertool.core.ai.mcp.McpReply
@@ -42,20 +43,30 @@ actual object SecretStore {
 private object Keystore : KeySeal {
     private const val STORE = "AndroidKeyStore"
     private const val ALIAS = "neue-ai-secrets"
+    /** A key made to learn whether the Keystore answers, and let go of at once. */
+    private const val TRIAL = "neue-ai-trial"
     private const val CIPHER = "AES/GCM/NoPadding"
     private const val IV_BYTES = 12
     private const val TAG_BITS = 128
 
     /**
      * The key, or null when the Keystore has none. Asked with `getKey`, which throws for a Keystore that would not answer;
-     * `getEntry` says null then too, as if there were none.
+     * `getEntry` says null then too, as if there were none. Until Android 12 so does `getKey`: there it is believed only once the
+     * Keystore has made another key and still has none of the app's. One that is away makes none, and that throws.
      */
-    private fun kept(): SecretKey? = KeyStore.getInstance(STORE).apply { load(null) }.getKey(ALIAS, null) as SecretKey?
+    private fun kept(): SecretKey? {
+        val store = KeyStore.getInstance(STORE).apply { load(null) }
+        val key = store.getKey(ALIAS, null) as SecretKey?
+        if (key != null || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return key
+        made(TRIAL)
+        store.deleteEntry(TRIAL)
+        return store.getKey(ALIAS, null) as SecretKey?
+    }
 
-    private fun made(): SecretKey {
+    private fun made(alias: String): SecretKey {
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, STORE)
         generator.init(
-            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)
@@ -65,7 +76,7 @@ private object Keystore : KeySeal {
     }
 
     override fun shut(plain: ByteArray): ByteArray {
-        val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.ENCRYPT_MODE, kept() ?: made()) }
+        val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.ENCRYPT_MODE, kept() ?: made(ALIAS)) }
         return cipher.iv + cipher.doFinal(plain)
     }
 

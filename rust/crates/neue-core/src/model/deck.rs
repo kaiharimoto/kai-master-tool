@@ -64,6 +64,16 @@ impl Deck {
         self.main.len() + self.extra.len() + self.side.len()
     }
 
+    /// `Deck.MOST`: the most cards of anything opened as a deck, many times the most a deck may have.
+    pub const MOST: usize = 1_000;
+
+    /// `tooMany()`: why this is not opened as a deck, when it holds more than [`Self::MOST`]; none for one that is.
+    #[must_use]
+    pub fn too_many(&self) -> Option<String> {
+        let held = self.total_cards();
+        (held > Self::MOST).then(|| format!("That holds {held} cards, far more than a deck can. It was not opened."))
+    }
+
     /// `isEmpty`.
     #[must_use]
     pub fn is_empty(&self) -> bool {

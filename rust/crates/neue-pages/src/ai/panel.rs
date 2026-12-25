@@ -637,8 +637,8 @@ impl Panel<'_> {
 
     /// What Enter does, on what the words are written with: a soft keyboard's breaks the line.
     fn hint(&self) -> String {
-        let touch = self.app.builder.form.touch();
-        match (self.ai.running(), touch) {
+        let soft = self.app.builder.form.touch() && !self.app.keyboard;
+        match (self.ai.running(), soft) {
             (true, false) => "Enter queues it \u{b7} Esc stops".into(),
             (true, true) => format!("{} is answering \u{b7} Queue to add", self.name()),
             (false, true) if self.phone() => "Tap Send to send".into(),

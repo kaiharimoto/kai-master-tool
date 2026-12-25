@@ -5,7 +5,7 @@ The folder has fourteen thousand made-up cards, three hundred decks, a guide and
 `window-walk.py` holds it, and the program writes down each press, key and turn of the wheel once the frame that answers it is on
 the screen (`neue-app/src/times.rs`): on the processor, as every desk draws.
 
-    cargo build --release -p neue-app -p neue-host --bin neue-preview --example seeded        (in rust/)
+    cargo build --release -p neue-host --example seeded && cargo build --release -p neue-app --bin neue-preview    (in rust/, apart)
     PROFILE=release tools/rewrite/ten-minutes.py --out <folder> [--screen 3840x2160] [--rounds 3]
 
 A line a page: how many presses, the middle one, the one nineteen of twenty are under and the worst, in milliseconds; then the

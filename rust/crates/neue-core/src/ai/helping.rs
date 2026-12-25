@@ -184,6 +184,23 @@ pub trait Models: Send + Sync {
         Some(Err("Nothing here can write one.".to_string()))
     }
 
+    /// A conversation that is over read back for what to remember of it (`reflect`), put to the model as `asks`, a system and its
+    /// words, with the memory tools alone, which `runner` runs.
+    ///
+    /// # Errors
+    ///
+    /// It failed, in words; what was kept until then stays.
+    fn reflect(
+        &self,
+        by: &Asker,
+        asks: (&str, &str),
+        runner: &mut dyn ToolRunner,
+        ending: &Ending,
+    ) -> Option<Result<(), String>> {
+        let (_, _, _, _) = (by, asks, runner, ending);
+        Some(Err("Nothing here can read one back.".to_string()))
+    }
+
     /// The video called `id` watched, with a word on what to look for.
     fn watch(&self, by: &Asker, id: &str, focus: Option<&str>, ending: &Ending) -> Option<Watched>;
 }

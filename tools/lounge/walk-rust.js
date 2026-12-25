@@ -23,7 +23,9 @@ const fail = why => { console.log(`FAILED: ${why}`); process.exitCode = 1; };
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US' })).newPage();
     const one = { nick, page, told: [], sockets: [], shot: name => page.screenshot({ path: `${shots}/${name}.png` }) };
     page.on('pageerror', e => fail(`${nick}'s page: ${e.message}`));
-    page.on('console', m => { if (m.type() === 'error' && !/401/.test(m.text())) fail(`${nick}'s page said: ${m.text()}`); });
+    // WebKit says of the page's own meta line that it does not know one word of it, which harms nobody.
+    const known = text => engine === 'webkit' && text === 'Viewport argument key "interactive-widget" not recognized and ignored.';
+    page.on('console', m => { if (m.type() === 'error' && !/401/.test(m.text()) && !known(m.text())) fail(`${nick}'s page said: ${m.text()}`); });
     await page.routeWebSocket(/\/ws$/, ws => {
       const door = ws.connectToServer();
       door.onMessage(text => { one.told.push(String(text)); ws.send(text); });
@@ -84,16 +86,24 @@ const fail = why => { console.log(`FAILED: ${why}`); process.exitCode = 1; };
     await wait(1200);
     if (rin.told.some(text => text.includes('goFirst') || /goes? first/.test(text)) || i > 2) break;
   }
-  // A card drawn glides, so the watcher's page is drawn many times over.
-  await kim.page.evaluate(() => { const frame = window.Module._frame; window.took = []; window.Module._frame = now => { const at = performance.now(), drawn = frame(now); if (drawn) window.took.push(performance.now() - at); return drawn; }; });
+  // A card drawn glides for 180 ms, and the watcher's page is drawn at nearly every frame the browser has for it meanwhile: how many
+  // those are is the machine's matter. A card that jumps is drawn once or twice.
+  await kim.page.evaluate(() => {
+    const frame = window.Module._frame, seen = window.seen = { drawn: [], ticks: [] };
+    window.Module._frame = now => { const at = performance.now(), drew = frame(now); if (drew) seen.drawn.push([at, performance.now() - at]); return drew; };
+    const ticks = () => { seen.ticks.push(performance.now()); requestAnimationFrame(ticks); };
+    requestAnimationFrame(ticks);
+  });
   await rin.page.keyboard.press('d');
   await wait(1500);
   await rin.shot('6-drew');
   await ash.shot('6-ash');
   await kim.shot('6-kim');
-  const took = await kim.page.evaluate(() => window.took);
-  console.log(`a glide on Kim's page: ${took.length} frames, in ms ${took.map(Math.round).join(' ')}`);
-  if (took.length < 5) fail(`the card did not glide: ${took.length} frames`);
+  const { drawn, ticks } = await kim.page.evaluate(() => window.seen);
+  const begun = drawn.length ? drawn[0][0] : 0, on = at => at >= begun && at <= begun + 180;
+  const could = ticks.filter(on).length, did = drawn.filter(([at]) => on(at)).length;
+  console.log(`a glide on Kim's page: ${did} frames of the ${could} there were, at ms ${drawn.map(([at]) => Math.round(at - begun)).join(' ')}, taking ${drawn.map(([, took]) => Math.round(took)).join(' ')}`);
+  if (did < Math.max(2, Math.ceil(could * 0.75))) fail(`the card did not glide: ${did} frames of ${could}`);
   const heard = rin.told.length;
   for (const [page, door] of rin.sockets.splice(0)) { await door.close(); await page.close({ code: 1006 }).catch(() => page.close()); }
   await wait(300);

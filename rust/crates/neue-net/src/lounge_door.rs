@@ -500,6 +500,7 @@ impl Door {
     /// A connection's requests, one after another, until it ends or a socket takes it over.
     fn serve(self: &Arc<Self>, stream: TcpStream, from: &str, number: u64) -> io::Result<()> {
         stream.set_nodelay(true)?;
+        crate::alive::asked_after(&stream);
         let to = stream.try_clone()?;
         let mut reads = BufReader::new(stream);
         while let Some(asked) = head(&mut reads)? {

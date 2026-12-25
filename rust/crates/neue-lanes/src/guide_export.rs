@@ -304,8 +304,16 @@ pub fn guide_reading(input: &Value) -> Value {
                 fit: fit.as_ref(),
                 ..Reading::plain(notes)
             };
-            guide_reading_html::render(book, &reading).expect("a page")
+            let line = |text: &String| guide_reading_html::line(book, text, &reading).expect("a line");
+            match input.get("lines") {
+                Some(_) => list(input, "lines").iter().map(line).collect::<Vec<_>>(),
+                None => vec![guide_reading_html::render(book, &reading).expect("a page")],
+            }
         });
+        if input.get("lines").is_some() {
+            return json!(html);
+        }
+        let html = html.concat();
         // `split` at either mark, as Kotlin's at both.
         let parts = html.split("<div class=\"cg-block\"").flat_map(|p| p.split("<span class=\"cg-fit-cell\""));
         parts.map(said).collect()

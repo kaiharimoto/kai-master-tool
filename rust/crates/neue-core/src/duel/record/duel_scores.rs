@@ -101,10 +101,6 @@ pub fn lounge(results: &[DuelResult]) -> Vec<Pairing> {
 }
 
 /// `aiVsAi(results)`: Ai's matches against itself by the two players, the most played first.
-///
-/// # Panics
-///
-/// Where a record names a winner that is no seat of its two, as Kotlin throws.
 #[must_use]
 pub fn ai_vs_ai(results: &[DuelResult]) -> Vec<MatchScore> {
     let side = |s: &ResultSeat| (s.engine().to_string(), s.deck_name.clone());
@@ -120,12 +116,13 @@ pub fn ai_vs_ai(results: &[DuelResult]) -> Vec<MatchScore> {
             let mirror = pair[0] == pair[1];
             let by = |who: &(String, String)| {
                 let won = |r: &&&DuelResult| {
-                    r.winner.is_some_and(|w| side(&r.seats[usize::try_from(w).expect("a seat")]) == *who)
+                    let seat = r.winner.and_then(|w| r.seats.get(usize::try_from(w).ok()?));
+                    seat.is_some_and(|s| side(s) == *who)
                 };
                 count(rs.iter().filter(won).count())
             };
             let drawn = count(rs.iter().filter(|r| r.winner.is_none()).count());
-            let first = |r: &&&DuelResult| r.winner == Some(r.first);
+            let first = |r: &&&DuelResult| r.winner == Some(r.first) && (0..2).contains(&r.first);
             MatchScore {
                 a: pair[0].0.clone(),
                 b: pair[1].0.clone(),
@@ -407,5 +404,28 @@ pub fn summary(results: &[DuelResult], person: Option<&str>, ai_name: &str, what
     match person {
         Some(person) => format!("No finished duels between {ai_name} and {person} yet."),
         None => format!("No finished duels against {ai_name} yet."),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::kotlinx::{self, Config};
+
+    /// `WatchingWordsTest.aWinnerOfNoSeatIsNobodysWin`.
+    #[test]
+    fn a_winner_of_no_seat_is_nobodys_win() {
+        for other in ["one", "two"] {
+            let result = |winner: i32, first: i32| {
+                let seat = |model: &str| format!(r#"{{"player":"ai","model":"{model}","deckName":"Fens"}}"#);
+                let seats = format!("{},{}", seat("one"), seat(other));
+                let text =
+                    format!(r#"{{"id":"r","kind":"{AI_VS_AI}","seats":[{seats}],"first":{first},"winner":{winner}}}"#);
+                kotlinx::decode::<DuelResult>(&text, &Config { ignore_unknown_keys: true, ..Config::DEFAULT })
+                    .expect("a result")
+            };
+            let score = ai_vs_ai(&[result(0, 0), result(7, 7), result(-1, 0)]).pop().expect("one pairing");
+            assert_eq!((score.a_won + score.b_won, score.going_first_won), (1, 1), "{other}");
+        }
     }
 }

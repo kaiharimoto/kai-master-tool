@@ -41,6 +41,7 @@ use neue_core::duel::mapper::stress::stress_run::{self, Report};
 use neue_core::duel::mapper::stress::stress_suite::{StressSet, StressSuite};
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
+use neue_store::decks;
 
 use super::{Mappers, Side, at, keep, rows_of};
 use crate::effects::{Effects, Recipe};
@@ -126,6 +127,13 @@ pub struct Running {
     pub first: bool,
     /// Set once its deck is deleted: it writes nothing after. Held while it writes.
     gone: Arc<Mutex<bool>>,
+    /// Whether its deck was in the library as it began: only then is its absence at the end a deletion.
+    stood: bool,
+}
+
+/// Whether the library has the deck. Nothing where it cannot be asked.
+fn stands(app: &App, deck_id: &str) -> Option<bool> {
+    app.library.as_ref().and_then(|library| decks::by_id(library, deck_id).ok()).map(|deck| deck.is_some())
 }
 
 /// How far it is (`RunProgress`).
@@ -456,7 +464,8 @@ impl Mappers {
         (kind, deck_id, first, total): (Kind, String, bool, usize),
         body: impl FnOnce(&Run) -> Result<String, String> + Send + 'static,
     ) -> bool {
-        let running = Running { kind, deck_id, first, gone: Arc::default() };
+        let stood = stands(app, &deck_id) == Some(true);
+        let running = Running { kind, deck_id, first, gone: Arc::default(), stood };
         let (of, store) = (running.clone(), self.store.clone());
         let begun = Work::begin("the Mapper", app.waker.clone(), move |asked, tell| {
             let run = Run { asked, tell, store, of, began: Instant::now(), told: Cell::new(None) };
@@ -890,8 +899,13 @@ impl Mappers {
                 Came::Died(why) => self.said = Some(format!("The run failed: {why}")),
                 Came::Over => {
                     self.doing = None;
-                    self.running = None;
+                    let ran = self.running.take();
                     self.stopping = false;
+                    // Deleted on another device while it ran, its deck is not asked for its boards again: they go too (B352).
+                    let gone = |r: &Running| r.stood && stands(app, &r.deck_id) == Some(false);
+                    if let Some(ran) = ran.filter(gone) {
+                        self.forget_deck(&ran.deck_id);
+                    }
                     if std::mem::take(&mut self.came) {
                         self.reload(app);
                     }

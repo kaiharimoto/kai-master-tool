@@ -206,4 +206,41 @@ class TalkModeTest {
         until("listened to") { h.ai.hearing && h.ai.voiceLevel > 0f }
         withContext(Dispatchers.Main) { h.ai.shutVoice() }
     }
+
+    /** B348: and goes on with the yes. */
+    @Test
+    fun aYesToTheModelGoesOnWithTalkMode() = talks { h ->
+        withContext(Dispatchers.Main) {
+            h.ai.fetches = { _, _ -> Result.success(Unit) }
+            h.ai.ear = { _, _ -> flow { emit(Heard.Level(0.3f)); awaitCancellation() } }
+            h.ai.talkMode = true
+            h.ai.askForListening()
+            assertFalse(h.ai.talkMode)
+            h.ai.downloadVoiceModel()
+            assertTrue(h.ai.talkMode)
+        }
+        until("listened to") { h.ai.hearing && h.ai.voiceLevel > 0f }
+        withContext(Dispatchers.Main) {
+            assertTrue(h.ai.talkMode && !h.ai.voiceForTalk)
+            h.ai.shutVoice()
+        }
+    }
+
+    /** Nothing heard is nothing said: what stands in the box is the person's own to send. */
+    @Test
+    fun aSilenceSendsNothingThatWasTyped() = talks { h ->
+        for (silence in listOf("", "  \n")) {
+            withContext(Dispatchers.Main) {
+                h.ai.wizardOpen = false
+                h.ai.ear = { _, _ -> flow { emit(Heard.Final(silence)) } }
+                h.ai.draft = "Not yet"
+                h.ai.listen(send = true)
+            }
+            until("over") { !h.ai.hearing && !h.ai.transcribing && h.ai.voiceLevel == 0f }
+            withContext(Dispatchers.Main) {
+                assertTrue(h.ai.draft.startsWith("Not yet"), h.ai.draft)
+                assertFalse(h.ai.wizardOpen, "a message sent with no connection asks for one")
+            }
+        }
+    }
 }

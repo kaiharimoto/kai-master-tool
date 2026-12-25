@@ -891,7 +891,7 @@ word on why, never deleted.
   stops them. Esc puts every step away for good and does not say that Settings has them. *Later*, *Skip* and *Next* all mean "not
   now" on three steps. Five of the eleven steps ask about pages nobody has seen yet. Some words are an insider's: a file's path,
   "Cloudflare's tunnel", "WebDAV", a line of table notation.
-- **Change**: the download waits for its answer. Leaving says where the steps are kept. One word for "not now". Voice, Python, the
+- **Change**: the download waits for its answer (kai asked for this on 24 December: being built in both apps). Leaving says where the steps are kept. One word for "not now". Voice, Python, the
   camera, the Lounge and seminars ask on the first opening of their own page. Plain words. Then the walk again with a newcomer.
 - **Size**: M. **Release**: after the switch (Rust), before the public release.
 
@@ -909,6 +909,30 @@ word on why, never deleted.
   photo with no code in it is offered to Ai.
 - **Size**: L; the empty Decks page saying "or drop your .ydk files here" is S by itself. **Release**: after the switch, before
   the public release, in the Rust app alone.
+
+### 111. From an empty builder to a first game, for somebody with nothing
+
+- **What happens** (two strangers from an empty home on 25 December, at a desk and at a phone's size; `docs/usability/from-nothing.md`
+  on `usability/practice` has each step): both reached a legal deck, kept, and one turn played without help, in 94 and 82 actions.
+  Two places are where a beginner would leave. The empty builder shows 14,752 cards by the alphabet and "1 issue", and nothing says
+  where to begin. At the table a Spell resolved and nothing happened, and nothing says that cards are moved by hand. A finished deck
+  has no word for playing it.
+- **Change**: over an empty deck, *Start from a deck…* and *Import…*. *Test hand* beside "Legal in TCG" from the fortieth card on, and
+  in the deck's menu. On the first table: "You move the cards yourself. Neue keeps the zones and the count, not the effects." Then the
+  walk again with somebody new.
+- **Size**: M. **Release**: after the switch (Rust), before the public release.
+
+### 112. A cover between turns, with two people at one computer
+
+- **What happened** (2026-12): with the table set to show only the near seat's cards, *Tab* and the seat's button turn it at once.
+  The next player's hand is on the screen before the two have changed places, so whoever sat there sees it.
+- **Change**: turning the table lays a cover over it first: the page's ground with "Sam's turn to look. Press Enter, or tap, when you
+  are the only one here." While it is up there is no hand and no Set card anywhere: not on the table, in the log, by the pointer or
+  read aloud, and Enter, a tap or a click alone takes it off. Only where one seat's eyes are shown; with both hands open, with Ai at
+  the other seat and at a table of two devices, nothing changes. A switch in the Table menu, on. Ending the turn could turn the table
+  by itself: a second switch, off.
+- **Size**: S. `neue-pages/tests/duel_hot_seat.rs` already plays each duel twice with other hidden cards; the cover joins it.
+- **Release**: after the switch (Rust).
 
 ## Done
 

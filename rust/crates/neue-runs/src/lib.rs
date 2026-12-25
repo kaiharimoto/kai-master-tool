@@ -19,11 +19,15 @@ pub mod crews;
 mod crews_played_tests;
 #[cfg(not(target_os = "android"))]
 pub mod desk_crews;
+#[cfg(test)]
+mod evening_tests;
 mod learning;
 pub mod machine;
 mod model;
 mod scores;
 pub mod seats;
+#[cfg(test)]
+mod swarm_tests;
 #[cfg(test)]
 mod table_tests;
 pub mod talk;

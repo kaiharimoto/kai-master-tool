@@ -228,15 +228,24 @@ pub(crate) fn runnable(file: &std::path::Path) -> bool {
     about.is_file() && may
 }
 
-/// How `find`'s program is run as a tunnel ([`Start`]).
-pub fn running(find: fn() -> Option<PathBuf>) -> Start {
+/// What the app keeps of the program it began, so that one it could not end itself is ended by its next start.
+pub trait Left: Send + Sync {
+    /// It began, with this number.
+    fn began(&self, pid: u32);
+    /// Ends one that was left, if it is still there; whether it was.
+    fn end(&self) -> bool;
+}
+
+/// How `find`'s program is run as a tunnel ([`Start`]), once what was `left` of another is ended.
+pub fn running(find: fn() -> Option<PathBuf>, left: impl Left + 'static) -> Start {
     Box::new(move |token, line, ended| {
+        left.end();
         let missing = "cloudflared is not installed: see Settings \u{203a} Lounge for how to add it";
-        run(&find().ok_or(missing)?, token, line, ended)
+        run(&find().ok_or(missing)?, token, &left, (line, ended))
     })
 }
 
-fn run(program: &std::path::Path, token: &str, line: Line, ended: Ended) -> Result<Stop, String> {
+fn run(program: &std::path::Path, token: &str, left: &impl Left, (line, ended): (Line, Ended)) -> Result<Stop, String> {
     let failed = |why: std::io::Error| format!("cloudflared could not start: {why}");
     let (from, to) = std::io::pipe().map_err(failed)?;
     let mut command = Command::new(program);
@@ -244,7 +253,9 @@ fn run(program: &std::path::Path, token: &str, line: Line, ended: Ended) -> Resu
     command.stdout(to.try_clone().map_err(failed)?).stderr(to);
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // No console window of its own.
-    let child = Arc::new(Mutex::new(command.spawn().map_err(failed)?));
+    let child = command.spawn().map_err(failed)?;
+    left.began(child.id());
+    let child = Arc::new(Mutex::new(child));
     // This side's own end of the pipe, or its reader would never see the last of it.
     drop(command);
     let theirs = Arc::clone(&child);
