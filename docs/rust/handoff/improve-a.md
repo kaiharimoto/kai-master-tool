@@ -121,6 +121,10 @@ Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mi
 - `usability/practice`'s `574c10dce`, and B1031 in `f8c6aee47` and `1557e5959`: **yes**.
 - **B888** (Kotlin; Rust never had it) and **B1014** (both apps) are mended, for the release after 25 December's. B1014 takes the source half of `rust-work/r64b-studying`'s `09128079e` as it is (the empty pool's words), without its test and its row.
 - Ai is told the same of a deck whose cards have not come: what it is told of the open deck, `get_deck` and `validate_deck`, in both apps. Prep's *Ready to register* and `prep_state` too, since critic A's reading.
+- `CrewMemoryTest` is held to 6 MB a crew. Ten runs beside a Rust build that never stopped, twenty readings: 0.6 to 3.4 MB.
+- B1014 where Ai checks a deck on a past day or analyses one (`past_format`, `analyze_deck`), in both apps.
+- `KeptBeforeAnotherTest` failed on GitHub by its own fault: it typed before the new deck stood there. Mended alone in `453d6b04d`: 25 failures in 10,997 runs under load before it, none in 11,000 after.
+- **B1099** (Kotlin alone): the deck asked for last stands on the builder, however late the save or the reading of one before it ends. Its two tests force the order and fail without the mend.
 - **At rest, 25 December, on the lead's word.** Nothing here is half done. Read and joined: all but B888, B1014, this last piece and `goal_count.rs`'s join, which critic A reads. Waiting for a later start: entry 48's second round with a critic, `look::HOW` and
   `look::LOOKS_AT` under the question's dialog, the Rust half of `SeminarVoice` (which `sound_pins` waits for, entry 21), entry 5, and entries 17, 13, 3, 14 and 28. The tests that edit a deck by Ai's tools straight after `deckId` stands still wait the old way.
 - **Joined the lead's `362944cac`.** `goal_count.rs` holds both: names with commas and looks at the Deck, and a card the deck has none of counted as nought. The deck's own names are read first, so that a piece of a long name is never taken for a card
