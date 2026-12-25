@@ -146,7 +146,9 @@ fn a_table_reaches_nothing_but_the_device_a_code_names() {
 
 #[test]
 fn the_lounges_door_listens_to_this_computer_and_calls_nobody() {
-    let door = read(|name| LOUNGE.contains(&name));
+    // What is shipped: a file's own tests stand at its end, and one of them plays a browser at a door of its own.
+    let shipped = |one: &&str| read(|name| name == *one).split("#[cfg(test)]\nmod tests {").next().map(str::to_string);
+    let door: String = LOUNGE.iter().filter_map(shipped).collect();
     for word in ["ureq", "http://", "https://", "agent()", "answered(", "ToSocketAddrs", "lookup_host", "UdpSocket"] {
         let mut code = door.lines().filter(|l| !l.trim_ascii_start().starts_with("//"));
         assert!(code.all(|l| !l.contains(word)), "{word}: the door asks nothing of anyone");
