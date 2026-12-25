@@ -386,12 +386,13 @@ impl Shell {
     }
 
     /// The same after the window was laid out under a pointer that did not move.
-    pub(super) fn rest(&mut self, app: &App, drawn: &Drawn<'_>) -> bool {
+    pub(super) fn rest(&mut self, app: &App, drawn: &Drawn<'_>) {
         self.hands.density = drawn.density;
         if app.zen.deep() {
-            return self.over_the_garden(app, drawn);
+            self.over_the_garden(app, drawn);
+        } else if !self.pressing() {
+            self.point(app, drawn);
         }
-        !self.pressing() && self.point(app, drawn)
     }
 
     /// Whether a press is under way, on the page or on the window's own chrome: until it ends the caption is of what it began

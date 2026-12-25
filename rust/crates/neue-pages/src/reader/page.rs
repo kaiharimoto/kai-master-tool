@@ -62,7 +62,6 @@ use crate::parts::{Writing, Wrote};
 use crate::shell::{After, App, Dialog, Drawn, Field, Grip, Stands};
 use crate::sync;
 use crate::work::Work;
-use neue_core::ai::report::book::book_flow::Refs;
 
 /// The reader's list, which the window scrolls.
 pub const LIST: &str = "scroll:dialog:reader";
