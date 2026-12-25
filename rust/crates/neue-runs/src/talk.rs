@@ -8,7 +8,7 @@
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use neue_ai::crews::running::runs_as_cli;
 use neue_ai::helper::{self, Checked as Found, Helper};
@@ -292,8 +292,13 @@ impl Run for Desktop {
     fn closes(&mut self) -> Option<AiSession> {
         let left = self.talk.take().and_then(|talk| talk.leave());
         self.served = None;
+        let until = Instant::now() + CLOSING;
         if !self.talker.talks().settle_within(CLOSING) {
             crate::event("closing: a conversation was not kept in time");
+        }
+        let rest = until.saturating_duration_since(Instant::now());
+        if self.runs.as_ref().is_some_and(|runs| !runs.crews().settle_within(rest)) {
+            crate::event("closing: a swarm's log was not kept in time");
         }
         left
     }

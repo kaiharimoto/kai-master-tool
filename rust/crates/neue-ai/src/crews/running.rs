@@ -587,6 +587,11 @@ impl Crews {
         held(&self.0.jobs_alive).remove(holder);
     }
 
+    /// The same for the app that closes, `most` at the longest: a Stop of a moment ago is not to be undone by its next launch.
+    pub fn settle_within(&self, most: Duration) -> bool {
+        self.0.keeper.settle_within(most)
+    }
+
     /// Until everything written so far is on the disk.
     pub fn settle(&self) {
         self.0.keeper.settle();
