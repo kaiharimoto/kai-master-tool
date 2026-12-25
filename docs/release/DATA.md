@@ -56,7 +56,8 @@ where both halves lie; no test has met that last case. **A way back that was ask
 old decks never go over new work.
 
 Each file's SHA-256 is kept in `sums.txt` beside the copy, and nothing is put back from a copy that no longer matches it. 1.2 GB in 10,100 files
-was kept in 2.5 seconds on a fast disk here; a slow one has not been tried. The operator's update waits 120 seconds for the new app.
+was kept in 2.5 seconds on a fast disk here; on a slow one every thousand files take 12 seconds ([a slow disk](SLOW.md#a-slow-disk)). The operator's update waits 120 seconds for
+the new app.
 
 **When it is made.** `backups/taken-by.txt` lists the versions of this app that opened the folder. When `last-version.txt` names one that is
 not there, the Kotlin app was the last to use it, and everything is kept again.

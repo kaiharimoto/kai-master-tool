@@ -819,6 +819,53 @@ fn everything_on_a_narrow_phone_s_page_stands_inside_it() {
     assert!(narrow.says("3 decks") && narrow.has("decks:new") && narrow.has("decks:import"));
 }
 
+/// A guide written over months is read whole to count its chapters. Many of them are counted away from the window, which wakes
+/// the page once they are, and one is not read again until it changes.
+#[test]
+fn many_guides_are_counted_away_from_the_window_and_once() {
+    let mut shelf = Shelf::with(Form::Desk, (1920, 1080), 1.0, |hands| {
+        let main = ids(hands, &[0]);
+        let deck = |i: i64| {
+            stored(
+                &format!("d{i}"),
+                &format!("Marsh Choir {i}"),
+                Deck { main: main.clone(), ..Deck::default() },
+                NOW - i,
+            )
+        };
+        (0..9).map(deck).collect()
+    });
+    let book = |chapters: usize| {
+        let of: Vec<String> = (0..chapters).map(|n| format!(r#"{{"id":"c{n}","title":"One"}}"#)).collect();
+        format!(r#"{{"title":"A guide","chapters":[{}]}}"#, of.join(","))
+    };
+    let root = shelf.hands.app.folder.clone().expect("a folder");
+    root.create_dir("ai/guides").expect("made");
+    for i in 0..9 {
+        root.write(&format!("ai/guides/d{i}.book.json"), book(i + 1).as_bytes()).expect("written");
+    }
+    let opened = |shelf: &mut Shelf| {
+        shelf.hands.app.go(PageId::Builder, None);
+        shelf.hands.dispatch(Input::Tick);
+        shelf.hands.app.go(PageId::Decks, None);
+        shelf.hands.dispatch(Input::Tick);
+        shelf.hands.lay_out();
+    };
+    opened(&mut shelf);
+    let begun = std::time::Instant::now();
+    while !shelf.says("Guide \u{b7} 9 chapters") {
+        assert!(begun.elapsed() < std::time::Duration::from_mins(1), "{:?}", shelf.said());
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        shelf.hands.dispatch(Input::Tick);
+        shelf.hands.lay_out();
+    }
+    assert!(shelf.says("Guide \u{b7} 1 chapter") && shelf.says("Guide \u{b7} 5 chapters"));
+    // The next time they stand there at once, and one written since is counted again.
+    root.write("ai/guides/d4.book.json", book(12).as_bytes()).expect("written");
+    opened(&mut shelf);
+    assert!(shelf.says("Guide \u{b7} 9 chapters") && shelf.says("Guide \u{b7} 12 chapters"), "{:?}", shelf.said());
+}
+
 #[test]
 fn a_long_library_scrolls_and_only_what_is_in_sight_is_made() {
     let mut shelf = Shelf::with(Form::Desk, (1280, 600), 1.0, |hands| {

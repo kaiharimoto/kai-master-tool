@@ -14,7 +14,7 @@ use neue_core::prep::prep_model;
 use neue_core::stored::generated::TestGame;
 
 use super::duels::Duels;
-use super::store::Kept;
+use super::store::{Kept, Store};
 use crate::prep::Prep;
 use crate::shell::{App, Note};
 
@@ -46,6 +46,23 @@ impl Records {
     }
 }
 
+/// The results kept, newest first, and the ids of those that cannot be read.
+pub(super) type Read = (Vec<DuelResult>, Vec<String>);
+
+/// Every one read.
+pub(super) fn read(store: &Store) -> Read {
+    let (mut found, mut unread) = (Vec::new(), Vec::new());
+    for file in store.list(FOLDER, ".json") {
+        match store.read(&format!("{FOLDER}/{}", file.name), |text| duel_results::decode(text).filter(sound)) {
+            Kept::Read(result) => found.push(result),
+            Kept::Unread => unread.push(file.name.strip_suffix(".json").unwrap_or(&file.name).to_string()),
+            Kept::None => {}
+        }
+    }
+    found.sort_by_key(|r| std::cmp::Reverse(r.ended));
+    (found, unread)
+}
+
 /// A record's file without its folder and its end.
 fn file_of(id: &str) -> String {
     let path = duel_results::path(id);
@@ -55,27 +72,21 @@ fn file_of(id: &str) -> String {
 impl Duels {
     /// `load()`: the results kept, read once.
     pub fn load_results(&mut self) {
-        if std::mem::replace(&mut self.records.read, true) {
-            return;
+        if !self.records.read {
+            self.take_results(read(&self.store));
         }
-        let mut found = Vec::new();
-        for file in self.store.list(FOLDER, ".json") {
-            match self.store.read(&format!("{FOLDER}/{}", file.name), |text| duel_results::decode(text).filter(sound)) {
-                Kept::Read(result) => found.push(result),
-                Kept::Unread => {
-                    self.records.unread.push(file.name.strip_suffix(".json").unwrap_or(&file.name).to_string());
-                }
-                Kept::None => {}
-            }
+    }
+
+    /// The results as they were read, unless they are known already: those were kept up to date since.
+    pub(super) fn take_results(&mut self, (results, unread): Read) {
+        if !std::mem::replace(&mut self.records.read, true) {
+            (self.records.results, self.records.unread) = (results, unread);
         }
-        found.sort_by_key(|r| std::cmp::Reverse(r.ended));
-        self.records.results = found;
     }
 
     /// `reload()`: read again, where they were read.
     pub(super) fn read_results_again(&mut self) {
         if std::mem::take(&mut self.records.read) {
-            self.records.unread = Vec::new();
             self.load_results();
         }
     }

@@ -128,6 +128,7 @@ impl Page for Decks {
         app.with(|library: &mut Library, app| match input {
             Input::Moved(x, y) => hover(library, under(drawn, (x, y))),
             Input::Left => hover(library, None),
+            Input::Tick if library.hear(app) => Outcome::done(),
             // A press on the page's own paper lets go of the field, as a press on anything does.
             Input::Pressed(..) if library.finding => {
                 library.finding = false;

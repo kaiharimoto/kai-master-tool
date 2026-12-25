@@ -19,6 +19,9 @@ For the sessions that port, review and merge ([the fleet](../../docs/harness/FLE
 - **`operator-night.py`**: twelve hours of Claude at your desk in twelve minutes, the Rust app's clock and waits hurried
   (`walk_clock.c`): crews and a Heavy Swarm campaign on a pretend model, clients that stop answering, a tunnel that ends, a restart
   and an end by force, and what the app held every half hour. Under `xvfb-run`, as `operator-walk.sh` calls the walk.
+- **`year.py <home> <out>`**: a made-up data folder the size of a year's use, from what `stores.sh --home` wrote.
+- **`hands.py`**: either app started and used through its window on one slow core, and how long each step took
+  ([the numbers](../../docs/release/SLOW.md)). `made-up-model.py` is what Ai talks to there.
 - **`gate.sh`**: every check at the commit checked out here, Kotlin's answers included. Forty to sixty minutes.
 - **`ulp.sh [lanes]`**: the parity lanes on another system's maths library. A lane that differs holds the last digit of `ln`,
   `exp`, `pow` or their kind, which is each system's own. Five minutes for all, seconds for one.
