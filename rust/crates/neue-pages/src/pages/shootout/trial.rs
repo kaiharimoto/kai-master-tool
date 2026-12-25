@@ -16,6 +16,7 @@ use neue_kit::press::Press;
 
 use super::hands::{CHOICE, DRAW_MINE, DRAW_THEIRS, How, Tap};
 use super::{PLAIN, PRIMARY, Sheet, chord, tall};
+use crate::builder::Form;
 use crate::shell::{App, Room, SWIPE};
 use crate::shootout::{Shootouts, View, WhyAsk, answer_of, chose_left};
 
@@ -234,7 +235,13 @@ impl Sheet<'_> {
             let most = if self.phone { 2 } else { 1 };
             let said = if chosen { self.medium(label, Some(most)) } else { self.lines(label, false, most) };
             let parts = vec![self.row(8.0, head).with(Modifier::FillMaxWidth), said];
-            let (across, down) = (self.px(if self.phone { 6.0 } else { 12.0 }), self.px(8.0));
+            // A fifth of an upright phone is no room for "Plays through" on one line: it has two there, and less round them (B131).
+            let (across, down) = match (self.phone, self.app.builder.form == Form::Phone { tall: true }) {
+                (true, true) => (4.0, 3.0),
+                (true, false) => (6.0, 8.0),
+                (false, _) => (12.0, 8.0),
+            };
+            let (across, down) = (self.px(across), self.px(down));
             Node::column_along(0, Along::Between, Bias::START, parts)
                 .outside(vec![
                     Modifier::FillMaxSize,

@@ -274,6 +274,81 @@ fn a_chosen_deck_is_read_again_when_it_has_changed() {
     assert_eq!((s(&window).deck_id.as_ref(), s(&window).problem.as_ref()), (Some(&ids[0]), None));
 }
 
+/// B129: coming back to the results of the builder's own deck, they are there still when nothing has changed.
+#[test]
+fn the_results_stand_when_the_page_is_come_back_to() {
+    let mut window = desk(None);
+    let ids = window.ids();
+    window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[0]));
+    window.settled();
+    window.hands.app.with(|s: &mut Shootouts, app| {
+        s.prepare(app, None, None);
+        s.settle(app);
+        s.show_results();
+        s.settle(app);
+    });
+    let reads = s(&window).reads;
+    window.go(PageId::Builder);
+    window.go(PageId::Shootout);
+    assert!(s(&window).results.is_some(), "never put away");
+    wait(&mut window);
+    assert_eq!((s(&window).reads, s(&window).view), (reads, View::Results), "nor read again");
+    never(&window, "No results yet.");
+    // Another deck in the builder is the page's: its results are said to be on their way, and come.
+    window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[2]));
+    window.settled();
+    never(&window, "No results yet.");
+    for _ in 0..3 {
+        wait(&mut window);
+    }
+    assert_eq!((s(&window).read_deck(), s(&window).view), (Some(&*ids[2]), View::Results));
+    assert!(s(&window).results.is_some());
+}
+
+/// B130, B131: under a finger the hands' heads take the room their buttons do, so no card is squeezed; and an upright phone says
+/// "Plays through" whole, on two lines.
+#[test]
+fn a_finger_s_hands_keep_their_shape_and_their_answers_their_words() {
+    let tablet = Window::over(Form::Tablet, (2560, 1600), 2.0, PageId::Builder);
+    let phone = |size| Window::over(Form::Phone { tall: true }, size, 2.625, PageId::Builder);
+    let windows =
+        vec![(tablet, 2.0, Some(1)), (phone((1080, 2400)), 2.625, Some(1)), (phone((945, 2100)), 2.625, None)];
+    for (window, dense, against) in windows {
+        let mut window = on(window, against);
+        window.hands.app.with(|s: &mut Shootouts, app| {
+            s.start();
+            s.settle(app);
+        });
+        window.settled();
+        assert!(s(&window).running());
+        let cards = called(&window, "shootout:card:");
+        assert!(cards.len() >= 5);
+        for name in cards {
+            let b = boxes(&window, &name)[0];
+            let ratio = (b[2] - b[0]) / (b[3] - b[1]);
+            assert!((ratio - neue_pages::builder::CARD_RATIO).abs() < 0.03, "{name} is {ratio} at {dense}: {b:?}");
+        }
+        // The groups' names under the last of them stand over the question too.
+        let names = window
+            .hands
+            .page
+            .readings()
+            .into_iter()
+            .filter(|r| r.value.starts_with("Made-up ") && r.exact[3] - r.exact[1] < 16.0 * dense);
+        let low = names.map(|r| r.exact[3]).fold(0.0, f32::max);
+        let asks =
+            window.hands.page.readings().into_iter().find(|r| r.value.ends_with('?')).expect("the question").exact[1];
+        assert!(low > 0.0 && low <= asks, "the hands end at {low}, the question begins at {asks}");
+        if against.is_none() {
+            for words in ["Plays through", "Likely does"] {
+                let read = window.hands.page.readings().into_iter().find(|r| r.value == words).expect("an answer");
+                let tall = (read.exact[3] - read.exact[1]) / dense;
+                assert!(tall > 39.5, "{words} has {tall} dp for two lines");
+            }
+        }
+    }
+}
+
 /// `log`'s first hand as another device kept it, a hand for each of `ids`: it never had this one's.
 fn from_the_phone(log: &ShootoutLog, ids: &[&str]) -> String {
     let theirs = |id: &&str| StoredTrial { id: (*id).to_string(), at: log.trials[0].at + 1, ..log.trials[0].clone() };
@@ -2428,7 +2503,7 @@ fn the_bar_stays_lit_and_answers_over_a_dialog_of_the_page_s() {
 }
 
 #[test]
-fn a_phone_s_answer_with_no_room_for_a_second_line_ends_on_its_first() {
+fn a_phone_s_answer_that_needs_a_second_line_has_it() {
     let mut window = phone(None);
     press(&mut window, "shootout:begin");
     let said = window.hands.page.readings();
@@ -2436,7 +2511,7 @@ fn a_phone_s_answer_with_no_room_for_a_second_line_ends_on_its_first() {
         let at = said.iter().find(|r| r.value == words).expect("an answer").exact;
         (at[3] - at[1]) / 2.625
     };
-    assert!((tall("Plays through") - 20.0).abs() < 0.5 && (tall("Bricks") - 20.0).abs() < 0.5);
+    assert!((tall("Plays through") - 40.0).abs() < 0.5 && (tall("Bricks") - 20.0).abs() < 0.5);
 }
 
 #[test]
