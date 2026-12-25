@@ -220,7 +220,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val held = markFile.exists() && holds(where) && library.mark() == was",
             "if (held) files.write(markFile.name, \"$was\\n$next\") else files.write(placeFile.name, \"\")",
             "if (library.mark() == was) library.mark(next)",
-            "if (held) files.write(markFile.name, next) else files.write(placeFile.name, where)",
+            "if (!held) files.write(placeFile.name, where)",
             "private val stateFile = File(dir, \"state.json\")",
             "private val placeFile = File(dir, \"place.txt\")",
             "private val asideFile = File(dir, \"aside.txt\")",
