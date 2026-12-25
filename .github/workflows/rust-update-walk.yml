@@ -1,0 +1,172 @@
+# One release of the Rust preview put over the release before it, on every system, as it happens on somebody's computer
+# (tools/rewrite/update-walk.py, update-walk-android.py): two builds that differ in their version alone, and on Windows and the Macs a
+# third whose program ends at once, which has to be put back. A download is cut off, half a package is handed over, and on Windows a file
+# is held open. The app updates itself by its own road; the GitHub it asks is the walk's own, on the same machine.
+#
+# Nothing starts it but a dispatch. It releases nothing: the installers are made, tried and thrown away with the machine.
+name: Walk an update of the Rust preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-update-walk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Never published, and below 1.0.0, where the preview stays.
+  OLD: '0.90.0'
+  NEW: '0.90.1'
+  ENDS: '0.90.2'
+
+jobs:
+  desk:
+    name: Desk (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-24.04, system: linux, ends: -amd64.deb, ffmpeg: linux-x86_64 }
+          # WiX v3 is on the 2022 image.
+          - { name: windows, os: windows-2022, system: windows, ends: .msi, ffmpeg: windows-x86_64 }
+          - { name: macos-arm64, os: macos-15, system: macos, ends: -arm64.dmg, ffmpeg: macosx-arm64 }
+          - { name: macos-x64, os: macos-15-intel, system: macos, ends: -x64.dmg, ffmpeg: macosx-x86_64 }
+    runs-on: ${{ matrix.os }}
+    # The Intel Mac builds the app for an hour and more.
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+
+      - name: Skia's Linux link libraries and X's
+        if: matrix.name == 'linux'
+        run: >-
+          sudo apt-get update -q && sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev xvfb
+          libx11-xcb1 libxcb1 libxcursor1 libxi6 libxkbcommon-x11-0 libasound2-dev clang cmake libpulse0 libudev1 libxcb-shm0 libva2 libva-drm2 libdrm2
+
+      - name: Where Windows keeps libclang
+        if: matrix.name == 'windows'
+        run: |
+          test -f "/c/Program Files/LLVM/bin/libclang.dll"
+          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+
+      # As they are released. The second links anew and compiles little else.
+      - name: Build the preview by two versions, and a program that ends at once
+        working-directory: rust
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/programs"
+          exe=target/release/neue-preview
+          if [ "${{ matrix.name }}" = windows ]; then exe="$exe.exe"; fi
+          for version in "$OLD" "$NEW"; do
+            NEUE_VERSION="$version" cargo build --locked --release --package neue-app
+            cp "$exe" "$RUNNER_TEMP/programs/$version"
+          done
+          if cmp -s "$RUNNER_TEMP/programs/$OLD" "$RUNNER_TEMP/programs/$NEW"; then echo "the two are one program"; exit 1; fi
+          echo 'fn main() { std::process::exit(3) }' > ends.rs
+          rustc -o ends-at-once ends.rs
+          cp ends-at-once "$RUNNER_TEMP/programs/$ENDS"
+          rm ends.rs ends-at-once*
+
+      - name: Package them
+        run: |
+          set -euo pipefail
+          rust/packaging/ffmpeg.sh ${{ matrix.ffmpeg }} "$RUNNER_TEMP/ffmpeg"
+          for version in "$OLD" "$NEW" "$ENDS"; do
+            tools/rewrite/pack-preview.sh ${{ matrix.system }} "$RUNNER_TEMP/programs/$version" "$version" "$RUNNER_TEMP/out/neue-rs-preview-$version${{ matrix.ends }}" "$RUNNER_TEMP/ffmpeg"
+          done
+          ls -l "$RUNNER_TEMP/out"
+
+      - name: Walk it
+        timeout-minutes: 40
+        env:
+          NEUE_THROWAWAY: '1'
+          PYTHONUTF8: '1'
+        run: |
+          set -o pipefail
+          walk=(python3) out="$RUNNER_TEMP/out/neue-rs-preview-"
+          case ${{ matrix.name }} in
+            windows) walk=(python) ;;
+            linux) walk=(xvfb-run -a -s '-screen 0 1600x1000x24' python3) ;;
+          esac
+          ended=0
+          "${walk[@]}" tools/rewrite/update-walk.py --old "$out$OLD${{ matrix.ends }}" --new "$out$NEW${{ matrix.ends }}" \
+            --ends "$out$ENDS${{ matrix.ends }}" --data walked 2>&1 | tee walk.txt || ended=$?
+          { echo "## ${{ matrix.name }}"; echo '```'; cat walk.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $ended
+
+      # What it said, and its data folder without its keys: all of it made up.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: walked-${{ matrix.name }}
+          path: |
+            walk.txt
+            walked
+          if-no-files-found: ignore
+          retention-days: 7
+
+  android:
+    name: Android (emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      # The versions rust-android.yml builds the preview with.
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0 ndk;27.3.13750724'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Install the pinned toolchain and cargo-ndk
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          rustup toolchain install "$channel" --profile minimal --target aarch64-linux-android,x86_64-linux-android --no-self-update
+          cd rust && cargo install cargo-ndk --version 4.1.2 --locked
+
+      # Both are signed with the debug key this machine makes at its first build.
+      - name: Two APKs that differ in their version alone
+        shell: bash
+        working-directory: rust/crates/neue-android
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          for version in "$OLD" "$NEW"; do
+            gradle -p apk assembleDebug -PneuePreview="$version" --console=plain 2>&1 | tee build.log
+            grep -q 'BUILD SUCCESSFUL' build.log
+            cp apk/build/outputs/apk/debug/neue-android-debug.apk "$RUNNER_TEMP/out/neue-rs-preview-$version.apk"
+            "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$RUNNER_TEMP/out/neue-rs-preview-$version.apk" > badging.txt
+            grep "^package: name='rs.neue.preview' .*versionName='$version'" badging.txt
+          done
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # Each line of `script` is run by a shell of its own.
+      - name: The newer over the older
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash -o pipefail -c 'python3 -u tools/rewrite/update-walk-android.py --old "$RUNNER_TEMP/out/neue-rs-preview-$OLD.apk" --new "$RUNNER_TEMP/out/neue-rs-preview-$NEW.apk" 2>&1 | tee -a "$GITHUB_STEP_SUMMARY"'
