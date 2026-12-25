@@ -873,10 +873,10 @@ fn puzzles(app: &mut App) -> Go {
     ok(format!("The person's puzzles:\n{}", rows.join("\n")), format!("{} puzzles", rows.len()))
 }
 
-/// Whether the puzzle is a position of the duel still in play, where Ai holds a seat: its line could name the person's hidden
-/// cards. Kotlin knows of the seat once the duel's page has been drawn; here it is what the settings say, and what the duel's own
+/// Whether a duel is the one still in play, where Ai holds a seat: what is kept of it (a puzzle's position, a replay's review, a
+/// drill made of one) names cards the person holds or has Set. Kotlin knows of the seat once the duel's page has been drawn; here it is what the settings say, and what the duel's own
 /// record does: turned off in the middle, Ai held it all the same.
-fn in_play(app: &App, id: &str) -> bool {
+pub(super) fn in_play(app: &App, id: &str) -> bool {
     let live = app.held::<Duels>().and_then(|d| d.game.as_ref());
     live.is_some_and(|g| {
         let settings = app.settings();

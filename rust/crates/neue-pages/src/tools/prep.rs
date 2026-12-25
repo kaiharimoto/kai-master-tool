@@ -24,6 +24,7 @@ use neue_store::decks::StoredDeck;
 use super::decks::{follow, stored};
 use super::{Answer, Desk, Group, Reply, must};
 use crate::library::now;
+use crate::pages::duel::Duels;
 use crate::prep::{self, Prep};
 use crate::rules;
 use crate::shell::{App, PageId};
@@ -570,7 +571,17 @@ fn mistake(app: &mut App, i: &Object) -> Answer {
         p.look_again();
         p.mistakes(app)
     });
-    let items = &mistakes.items;
+    // None of the duel Ai still sits at: a way names the person's cards.
+    let mut items: Vec<&misplay_drills::Item> = Vec::new();
+    for item in &mistakes.items {
+        let duel: Option<String> = app.with(|d: &mut Duels, _| {
+            d.load_reviews();
+            d.review_of(&item.replay).map(|b| b.duel.clone())
+        });
+        if !duel.is_some_and(|duel| super::mapper::in_play(app, &duel)) {
+            items.push(item);
+        }
+    }
     if items.is_empty() {
         return Answer::fail(
             "No mistakes to drill yet: the person reviews a kept replay (Review in its bar), and its mistakes and blunders \

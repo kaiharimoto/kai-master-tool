@@ -976,7 +976,9 @@ fn printed(input: &Value) -> Value {
     let index = CardIndex::build(pool.collect());
     let with = duel_results::of(&g, 50, &g.header.id, false, Some((None, "limit")), Some(&|id| index.by_id(id)));
     let without = duel_results::of(&g, 50, &g.header.id, false, Some((None, "limit")), None);
+    let matched = duel_results::ai_vs_ai(&g, 50, "m", &[], Some((None, "limit")), None, Some(&|id| index.by_id(id)));
     json!({
+        "match": matched.as_ref().map(duel_results::encode),
         "with": with.as_ref().map(duel_results::encode),
         "without": without.as_ref().map(duel_results::encode),
     })

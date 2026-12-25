@@ -92,7 +92,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "a17c091ab894b1b597ef40cce01e3e74ca83eb6bf9ec8fdd8c5c0d3bbbc32cb0",
     ),
     ("tools::present", "AiPresent.kt", "2db661cc7defb0e0884b1618340e90ca07eb3ca1a6742a062db089153282a294"),
-    ("tools::prep", "AiPrep.kt", "fe4ead1354b24f7a5183f206ffff46772bae597a166237fdb7371025749723c7"),
+    ("tools::prep", "AiPrep.kt", "834e005d2c3226c4843af6582bf89dd5f3b80d7e95602ddf1a23969d09f55026"),
     ("tools::predict", "AiPredict.kt", "34858e9d520e2977767eeb2fab987e93913a23672e22aba373fc3f24945f419f"),
     (
         "tools::shootout, shootout::asks",
@@ -121,7 +121,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiVideo.kt",
         "dac3d9e1c174e25f1ade2c187676ef59659586fcfee509576c9b619e02427cd6",
     ),
-    ("tools::mapper", "AiMapper.kt", "38e34443903bd9e6b947d5181187b00be716df16310d9d40ae23468ee1189bea"),
+    ("tools::mapper", "AiMapper.kt", "1061f9c8323639900f3c6dc6e05e6c5d97edc4d1abbe44fa61a6c5a26252e410"),
     ("tools::effects", "AiEffects.kt", "c94dc1e0b1338cedaee4c99dc0af7b5f8a92eda03b01f9b486777b5fc449223c"),
     ("tools::training", "AiTrain.kt", "252c7b79ef23950ea28326d476fc2f7b377f68ed17f6a71bdd79565e39c9711c"),
     ("tools::usage", "AiUsageTools.kt", "c1fe381baa3ceed3f1ea1e04bdb0026e98f3cd103242b328cf69972ba6b3b4c2"),
@@ -131,7 +131,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "c8a412790d7d516b8972b897f2c8334c9a6d915b5a56c5329fc37418bb01db87",
     ),
     ("tools::roles", "crew/AiCrewTools.kt", "b14fa53cbe5f571ced944b38be7eb4a8efe6e57f1e581d125e839be5b698e401"),
-    ("tools::duel", "AiDuel.kt", "9d37cebc540a2a5207af05516fda051afda4de6bd9b97d42038ee7edfca5fa48"),
+    ("tools::duel", "AiDuel.kt", "b4ae976783ca4cb127e95e46f1efe7fa7cfbc2954d74b4678de8f6a15ba57a68"),
     (
         "tools::brain, tools::brains, tools::measure",
         "AiBrainTools.kt",

@@ -1032,4 +1032,11 @@ pub const MUTANTS: &[Mutant] = &[
         to: "Ok((String::new(), false))",
         what: "a duel that is over saying nothing of it",
     },
+    Mutant {
+        lane: "duel-records",
+        file: RESULTS,
+        from: "let mut r = of(game, ended, id, false, end, cards)?;",
+        to: "let mut r = of(game, ended, id, false, end, cards.and(None))?;",
+        what: "a match's Decks read by the artwork, not the card",
+    },
 ];

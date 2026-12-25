@@ -133,7 +133,7 @@ impl Group for DuelTools {
             "duel_ruling" => duels(app, |d, app| ruling(d, app, i)).into(),
             "duel_watch" => duels(app, |d, app| watch(d, app, i)).into(),
             "duel_records" => records(app, i, &ai).into(),
-            "duel_review" => duels(app, |d, app| review(d, app, i)).into(),
+            "duel_review" => review_told(app, i).into(),
             "duel_search" => search(app, i),
             "duel_ladder" => ladder::stands(app),
             "value_propose" => ladder::propose(app, i).into(),
@@ -1023,6 +1023,23 @@ fn watch(d: &mut Duels, app: &App, i: &Object) -> Said {
         }
         _ => fail("action is set, clear or list."),
     }
+}
+
+/// A review names what the person played, cards Set face-down too: none of the duel Ai still sits at.
+fn review_told(app: &mut App, i: &Object) -> Said {
+    let duel = trimmed(i, "replay").and_then(|id| {
+        duels(app, |d, _| {
+            d.load_reviews();
+            d.review_of(id).map(|b| b.duel.clone())
+        })
+    });
+    if duel.is_some_and(|duel| super::mapper::in_play(app, &duel)) {
+        return fail(
+            "This review is of the duel in play, where Ai holds a seat: it is the person's to read, not Ai's, until the \
+             duel ends.",
+        );
+    }
+    duels(app, |d, app| review(d, app, i))
 }
 
 fn review(d: &mut Duels, app: &App, i: &Object) -> Said {
