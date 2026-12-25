@@ -168,6 +168,19 @@ class PresentAiTest {
         assertFalse(PresentWriter.apply(profile(), ops("""[{"action":"apply_theme","theme":"vaporwave"}]"""), ctx).ok)
     }
 
+    /** B7: such a size went into the presentation, and JSON has no such number: nothing done to it was ever saved again. */
+    @Test
+    fun aTextSizeThatIsNoNumberIsRefusedAndThePresentationStillSaves() {
+        val p = profile()
+        for (size in listOf("\"NaN\"", "\"-Infinity\"", "1e39", "\"1e39\"")) {
+            val r = PresentWriter.apply(p, ops("""[{"action":"set_props","name":"Kept"},{"action":"add_element","slide":"${p.slides.first().id}","element":{"type":"text","text":"Hello","box":[0.1,0.1,0.5,0.2],"size":$size}}]"""), ctx)
+            assertFalse(r.ok, size)
+            assertEquals(r.presentation, PresentCodec.decode(PresentCodec.encode(r.presentation)), size)
+            assertEquals("Kept", r.presentation.name, size)
+            assertEquals(p.slides, r.presentation.slides, size)
+        }
+    }
+
     @Test
     fun theRestyleBriefKeepsToTheLook() {
         val whole = RestyleBrief("p1", "Match my channel: black and lime", picture = true).message()

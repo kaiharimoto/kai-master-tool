@@ -68,9 +68,9 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::memory, tools::guide",
         "AiMemoryTools.kt",
-        "c602b9b72490a0dd59c28b97e3ef1405144dd79b8004c76025b57912f2f097c1",
+        "07649bd367ddc0a5802335c21a2175fa89f953251e610dd5d5cb09d396e45db5",
     ),
-    ("tools::files", "AiFiles.kt", "5b061496b974c47fe03bae6f0a45ccf5cb53a86b178f5f139f7f1ab76ab1ee65"),
+    ("tools::files", "AiFiles.kt", "5d95c20d9495cf58c71ca25fd831d56f2128003fad13c8e7782094b05403e7e0"),
     (
         "tools::memory (what is in reach)",
         "AiMemoryRoom.kt",
@@ -93,7 +93,7 @@ const PINS: &[(&str, &str, &str)] = &[
     ),
     ("tools::present", "AiPresent.kt", "2db661cc7defb0e0884b1618340e90ca07eb3ca1a6742a062db089153282a294"),
     ("tools::prep", "AiPrep.kt", "d252e94fb9cd521df96a61751c6d42117a63880bf40ba8e0b48a630f6f70511c"),
-    ("tools::predict", "AiPredict.kt", "2ce44a1b1056b9662214c65dccd9b94653b1ebb371ebc961e4505c5f90f275b4"),
+    ("tools::predict", "AiPredict.kt", "34858e9d520e2977767eeb2fab987e93913a23672e22aba373fc3f24945f419f"),
     (
         "tools::shootout, shootout::asks",
         "AiShootout.kt",
