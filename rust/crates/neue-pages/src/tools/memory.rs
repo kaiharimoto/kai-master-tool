@@ -610,7 +610,7 @@ fn session_report(desk: &mut Desk<'_>, i: &Object) -> Told {
         against: s.against_name.clone().unwrap_or_default(),
     };
     let path = session_report::path(&about);
-    let kept = session_report::read(files::known(app, &path)?.as_deref());
+    let kept = files::known_as(app, &path, session_report::read_or_none)?;
     let all = session_report::add(&kept, report.clone(), None);
     files::write(app, &path, &session_report::write(&all).map_err(|why| why.what)?)?;
     let summary = format!(
