@@ -331,7 +331,8 @@ fn ai_sits_its_exam_blind_on_the_set_just_judged() {
 /// setup. Nothing is read under the exam, which goes on to its end, and the page is the other deck's once it is on its setup.
 #[test]
 fn a_deck_opened_around_an_exam_is_the_page_s_once_it_is_over() {
-    for (before, back) in [(true, true), (false, true), (false, false)] {
+    // Two rooms, for a whole set is judged in each: opened before, and the exam seen to its end; opened during it, and left.
+    for before in [true, false] {
         let go = Arc::new(AtomicBool::new(false));
         let goes = go.clone();
         let made = Made::new(move |_, _| {
@@ -357,18 +358,26 @@ fn a_deck_opened_around_an_exam_is_the_page_s_once_it_is_over() {
         }
         judge_what_is_left(&mut window);
         assert!(s(&window).teach.exam_running());
-        if back {
-            press(&mut window, "shootout:exam:back");
-        }
+        let is_the_first_s = |window: &Window, on_setup: bool| {
+            assert!(s(window).on_setup() == on_setup && s(window).teach.exam_running(), "before {before}");
+            assert_eq!(s(window).read_deck(), Some(&*ids[0]), "not while it is sat");
+            assert_eq!(s(window).deck_named(&window.hands.app), Some(&*ids[0]));
+        };
+        settle(&mut window);
+        is_the_first_s(&window, false);
         if !before {
             opens_another(&mut window);
+            settle(&mut window);
+            is_the_first_s(&window, false);
+            press(&mut window, "shootout:exam:back");
+            is_the_first_s(&window, true);
+            window.go(PageId::Builder);
+            window.go(PageId::Shootout);
+            settle(&mut window);
+            is_the_first_s(&window, true);
         }
-        settle(&mut window);
-        assert!(s(&window).on_setup() == back && s(&window).teach.exam_running(), "before {before}, back {back}");
-        assert_eq!(s(&window).read_deck(), Some(&*ids[0]), "not while it is sat");
-        assert_eq!(s(&window).deck_named(&window.hands.app), Some(&*ids[0]));
         go.store(true, Ordering::SeqCst);
-        if !back {
+        if before {
             until(&mut window, "the exam", exam_done);
             assert_eq!(s(&window).read_deck(), Some(&*ids[0]), "what it came to is on the page still");
             press(&mut window, "shootout:exam:back");
@@ -376,7 +385,7 @@ fn a_deck_opened_around_an_exam_is_the_page_s_once_it_is_over() {
         until(&mut window, "the other deck", |w| s(w).read_deck() == Some(&*ids[2]) && s(w).stand.is_some());
         assert_eq!(s(&window).deck_named(&window.hands.app), Some(&*ids[2]));
         let (set, answers) = sat(&window);
-        assert_eq!(set.len(), answers.len(), "before {before}, back {back}: it was sat to its end");
+        assert_eq!(set.len(), answers.len(), "before {before}: it was sat to its end");
     }
 }
 
