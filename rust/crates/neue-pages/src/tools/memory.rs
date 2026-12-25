@@ -682,7 +682,6 @@ fn memory_report(desk: &mut Desk<'_>) -> Vec<String> {
     lines.into_iter().flatten().collect()
 }
 
-/// `contextReport()`.
 /// `compactRefusal()`: why nothing here can sum up the conversation's start; none when it can.
 fn compact_refusal(desk: &Desk<'_>) -> Option<String> {
     if desk.talk.session.is_none() {
@@ -696,6 +695,7 @@ fn compact_refusal(desk: &Desk<'_>) -> Option<String> {
         .then(|| format!("{} keeps its own history and compacts it itself: nothing here can.", by.label))
 }
 
+/// `contextReport()`.
 fn context_report(desk: &mut Desk<'_>) -> String {
     let memory = memory_report(desk);
     let Some(s) = &desk.talk.session else { return "No conversation yet.".into() };

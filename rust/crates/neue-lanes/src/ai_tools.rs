@@ -679,6 +679,10 @@ pub fn ai_evidence(input: &Value) -> Value {
                 evidence::GOLDFISH, evidence::CODE_RUN, ledger::LIBRARY_MOVED,
             ]),
         }),
+        "unproved" => {
+            let names = str_list(field(input, "names"));
+            str_list(field(input, "texts")).iter().map(|t| evidence::unproved(t, &names)).collect()
+        }
         "sources" => {
             let turns: Vec<ChatTurn> = kotlinx::decode(text(input, "turns"), &chat::SESSION_JSON).expect("turns read");
             Value::Array(evidence::sources(&turns).iter().map(source_json).collect())

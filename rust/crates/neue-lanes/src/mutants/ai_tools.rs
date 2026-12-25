@@ -2086,4 +2086,18 @@ pub const MUTANTS: &[Mutant] = &[
         to: "if lower >= at {",
         what: "a find placed a letter early",
     },
+    Mutant {
+        lane: "ai-evidence",
+        file: EVIDENCE,
+        from: "r\"claims \\d{1,3} %\"",
+        to: "r\"claims \\d{1,2} %\"",
+        what: "a claim of every game taken for what the check found",
+    },
+    Mutant {
+        lane: "ai-evidence",
+        file: EVIDENCE,
+        from: "rated.sort_by_key(|name| std::cmp::Reverse(kotlin::length(name)));",
+        to: "",
+        what: "a name found inside another first",
+    },
 ];

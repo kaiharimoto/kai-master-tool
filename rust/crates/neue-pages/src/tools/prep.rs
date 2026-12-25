@@ -2,6 +2,7 @@
 //! drills, on the same document the Prep page reads.
 
 use neue_core::ai::card_words::{self, Resolved};
+use neue_core::ai::evidence::evidence;
 use neue_core::ai::tool_spec;
 use neue_core::deck::deck_validator;
 use neue_core::duel::coach::misplay_drills::{self, Item};
@@ -55,7 +56,7 @@ impl Group for PrepTools {
             "prep_state" => state(app, string("event_id")),
             "set_event" => set_event(app, i),
             "log_game" => log_game(app, i),
-            "matchup_matrix" => Ok(matrix(app, string("deck_id"))),
+            "matchup_matrix" => matrix(app, string("deck_id")),
             "expected_winrate" => expected(app, string("event_id")),
             _ if string("kind") == Some("mistake") => Ok(mistake(app, i)),
             _ => plan(app, i),
@@ -143,6 +144,21 @@ fn ready(app: &App, e: &PrepEvent, mine: &StoredDeck) -> String {
     items.into_iter().map(one).collect()
 }
 
+/// `nobodys(text, games)`: `text` with no number in a name anybody gave: an event's, a web's, a deck's or an opponent's proves
+/// none.
+fn nobodys(app: &mut App, text: &str, games: &[TestGame]) -> Result<String, String> {
+    let events = prep(app, |p, _| p.doc().events.clone());
+    let webs = app.with(|webs: &mut Webs, _| webs.library().webs.clone());
+    let mut names: Vec<String> =
+        events.iter().map(|e| e.name.clone()).chain(webs.iter().map(|w| w.name.clone())).collect();
+    let decks = webs.iter().flat_map(|w| w.entries.iter().map(|e| e.deck_id.clone()));
+    for id in decks.chain(events.iter().filter_map(|e| e.deck_id.clone())).collect::<Vec<_>>() {
+        names.extend(deck(app, Some(&id))?.map(|d| d.entry.name));
+    }
+    names.extend(games.iter().flat_map(|g| [g.opponent_name.clone(), g.opponent.clone()]));
+    Ok(evidence::unproved(text, &names))
+}
+
 fn state(app: &mut App, id: Option<&str>) -> Said {
     let (doc, today) = prep(app, |p, _| (p.doc().clone(), p.today()));
     if doc.events.is_empty() {
@@ -209,7 +225,7 @@ fn state(app: &mut App, id: Option<&str>) -> Said {
     if !mistakes.is_empty() {
         out += &format!("Drills from mistakes: {} drilled, {} known.\n", mistakes.len(), known(&mistakes));
     }
-    Ok(Answer::ok(kotlin::trim(&out), "Read the Prep page"))
+    Ok(Answer::ok(nobodys(app, kotlin::trim(&out), &doc.games)?, "Read the Prep page"))
 }
 
 fn set_event(app: &mut App, i: &Object) -> Said {
@@ -357,7 +373,7 @@ fn log_game(app: &mut App, i: &Object) -> Said {
     Ok(Answer::ok(said, format!("Logged {} vs {}", game.result, game.opponent_name)))
 }
 
-fn matrix(app: &mut App, deck_id: Option<&str>) -> Answer {
+fn matrix(app: &mut App, deck_id: Option<&str>) -> Said {
     let active = event(app, None);
     let id = deck_id.map(String::from).or_else(|| active.as_ref().and_then(|e| e.deck_id.clone()));
     let field = active.filter(|e| e.deck_id == id).and_then(|e| web(app, e.web_id.as_deref()));
@@ -366,7 +382,7 @@ fn matrix(app: &mut App, deck_id: Option<&str>) -> Answer {
     let games: Vec<TestGame> = read.games.iter().filter(|g| g.round.is_none()).cloned().collect();
     if games.is_empty() {
         let with = id.map(|id| format!(" with deck {id}")).unwrap_or_default();
-        return Answer::ok(format!("No games logged{with} yet."), "Matchup table: empty");
+        return Ok(Answer::ok(format!("No games logged{with} yet."), "Matchup table: empty"));
     }
     let rows = test_stats::matrix(&games, None);
     let risk = test_stats::time_risk(&rows, policy::ROUND_MINUTES);
@@ -389,7 +405,7 @@ fn matrix(app: &mut App, deck_id: Option<&str>) -> Answer {
         );
     }
     out += &format!("\n{}\n", prep::ledger_words(&read, &sources));
-    Answer::ok(kotlin::trim(&out), "Read the matchup table")
+    Ok(Answer::ok(nobodys(app, kotlin::trim(&out), &games)?, "Read the matchup table"))
 }
 
 fn expected(app: &mut App, id: Option<&str>) -> Said {
@@ -466,6 +482,7 @@ fn expected(app: &mut App, id: Option<&str>) -> Said {
         Few games are pulled toward 50%: log more against the big shares to firm these up.\n\
         The rate is only as good as the web's shares: if they were taken from ygopro_field_snapshot they are shares of \
         top cuts, which over-represent strong decks \u{2014} say so, or ask the person what the event's field looks like.";
+    let out = nobodys(app, &out, &read.games)?;
     Ok(Answer::ok(out, format!("Expected match win {}%", rounded(total * 100.0))))
 }
 
