@@ -211,6 +211,23 @@ class SyncAfterDamageTest {
         assertEquals(File(b.sync, "library.txt").readText(), assertNotNull(b.mark), "though nothing was new")
     }
 
+    /** An empty mark is the Rust app's word for a library put back, whose place is to be met afresh (`meet_afresh`). */
+    @Test
+    fun aLibraryTheRustAppPutBackIsMetAfresh() = runBlocking {
+        for (file in listOf(true, false)) {
+            a.decks += everything
+            a.sync(store)
+            b.sync(store)
+            if (!file) File(a.sync, "library.txt").delete()
+            a.lost()
+            a.mark = ""
+            a.sync(store)
+            b.sync(store)
+            assertEquals(everything, b.decks, "with the file: $file")
+            assertEquals(everything, a.decks)
+        }
+    }
+
     private companion object {
         const val PLACE = "folder:made-up"
     }

@@ -47,11 +47,14 @@ internal class SyncMemory(private val dir: File, private val library: Library, p
     suspend fun holds(where: String): Boolean =
         placeFile.readTextOrNull() == where && asideFile.readTextOrNull().orEmpty().lines().containsAll(aside()) && marked()
 
-    /** What an app before the mark agreed has none, and holds by the rest. A mark that cannot be read is no library's. */
+    /**
+     * What an app before the mark agreed has none, and holds by the rest. A mark that cannot be read is no library's, and an
+     * empty one in the library is the Rust app's word for one that was put back: it has agreed nothing.
+     */
     private suspend fun marked(): Boolean {
-        if (!markFile.exists()) return true
-        val mark = markFile.readTextOrNull()
-        return !mark.isNullOrEmpty() && mark == library.mark()
+        val own = library.mark()
+        if (own == "") return false
+        return !markFile.exists() || own != null && markFile.readTextOrNull() == own
     }
 
     /** Whether it [holds] and has its mark: nothing is to be written while nothing changed. */
@@ -60,11 +63,12 @@ internal class SyncMemory(private val dir: File, private val library: Library, p
     /** What was agreed with [where]; a device moved to another store has agreed nothing with it yet, and keeps its name. */
     suspend fun read(where: String, newDevice: () -> String): SyncState {
         known = aside()
+        val holds = holds(where)
         // One with none is given one now: a library that is gone by the end has none either.
         was = library.mark()?.takeIf { it.isNotEmpty() } ?: newMark().also { library.mark(it) }
         val stored = runCatching { Sync.json.decodeFromString(SyncState.serializer(), stateFile.readText()) }.getOrNull()
         onDisk = stored
-        return if (stored != null && stored.device.isNotBlank() && holds(where)) stored
+        return if (stored != null && stored.device.isNotBlank() && holds) stored
         else SyncState(stored?.device?.takeIf { it.isNotBlank() } ?: newDevice(), lastSync = 0)
     }
 
