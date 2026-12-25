@@ -155,8 +155,6 @@ class EveryStoreTest {
         val NOT_MADE = listOf(
             // Made by the whole app alone; `neue-store/tests/kotlin_backups.rs` reads one it made.
             "backups/*.nmtbackup",
-            // This device's own, and there only while the tunnel's program runs.
-            "operator/tunnel.txt",
         )
     }
 }
