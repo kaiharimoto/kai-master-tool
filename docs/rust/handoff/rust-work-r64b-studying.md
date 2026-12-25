@@ -350,3 +350,8 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
     through `nextReview`, and whoever deletes a deck through `dropReviewsOf` (`review::deck_gone`).
   - In Rust the review waiting (`Talk::review`) and the one on screen are apart: what ends one looks at both.
   - `tools/guide/walk.js` waits two frames after a jump: a page changes its bars on the frame after a scroll.
+- **The duel's 120 pictures and Shootout's 44 drawn again from Kotlin at 501890a52**: nothing a person sees has moved on either page.
+  Six of the duel's had old words recorded under a dialog or out of sight (host-phone, join-phone, asked-phone, guest-phone,
+  at-table-phone, lessons) and are committed again. What differs from one drawing to the next, and is no change: Ai's face, the "Wait" of
+  a ping, which goes by the clock, the caret, and cards still gliding by a pixel. `menu.png` is the studio's `menu-mouse0.png`, taken
+  while the menu is open; `--check` always finds it otherwise.
