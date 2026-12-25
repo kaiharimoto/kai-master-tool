@@ -366,7 +366,7 @@ fn decision_in(v: &Value) -> Decision {
             effect,
             by: field(v, "by").as_i64().map(|_| int(v, "by")),
         },
-        "option" => Decision::Option { among: words(v, "among"), effect },
+        "option" => Decision::Option { among: words(v, "among"), effect, by: None },
         "declare" => Decision::Declare {
             kind: *DeclareKind::ENTRIES.iter().find(|k| k.serial_name() == text(v, "kind")).expect("a declaration"),
             among: words(v, "among"),

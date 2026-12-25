@@ -319,7 +319,7 @@ fn deciders_made(mine: i32, theirs: i32, gone: i32) -> Vec<Decision> {
         Decision::Order { triggers: vec![pend(theirs)], labels: Vec::new(), by: None },
         Decision::YesNo { why: "Use?".to_string(), effect: src(theirs), by: None },
         Decision::YesNo { why: "Use?".to_string(), effect: src(theirs), by: Some(0) },
-        Decision::Option { among: vec!["A".to_string(), "B".to_string()], effect: src(gone) },
+        Decision::Option { among: vec!["A".to_string(), "B".to_string()], effect: src(gone), by: None },
         Decision::Declare {
             kind: DeclareKind::Attribute,
             among: vec!["LIGHT".to_string()],

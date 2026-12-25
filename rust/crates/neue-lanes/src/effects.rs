@@ -299,7 +299,7 @@ pub(crate) fn decision_el(d: &Decision) -> Value {
         Decision::YesNo { why, effect, by } => {
             json!({ "t": "yesno", "why": why, "effect": source_el(effect.as_ref()), "by": by })
         }
-        Decision::Option { among, effect } => {
+        Decision::Option { among, effect, .. } => {
             json!({ "t": "option", "among": among, "effect": source_el(effect.as_ref()) })
         }
         Decision::Declare { kind, among, effect, open } => {
@@ -1003,8 +1003,8 @@ fn fx_rules_whole(input: &Value) -> Value {
                 Decision::Position { card: 1, among: Vec::new(), effect: None },
                 Decision::Order { triggers: vec![pend(1), pend(2), pend(3)], labels: Vec::new(), by: None },
                 Decision::YesNo { why: "Use?".to_string(), effect: None, by: None },
-                Decision::Option { among: vec!["A".to_string(), "B".to_string()], effect: None },
-                Decision::Option { among: Vec::new(), effect: None },
+                Decision::Option { among: vec!["A".to_string(), "B".to_string()], effect: None, by: None },
+                Decision::Option { among: Vec::new(), effect: None, by: None },
                 Decision::Declare {
                     kind: DeclareKind::Level,
                     among: vec!["1".to_string(), "2".to_string()],
