@@ -387,3 +387,9 @@ hang:* each time the command waited its two minutes, the app was resumed within 
 What waits is the command, for `StartActivity` to be shown, which hands over and closes without being shown. On 9 the emulator itself died as the camera opened, so the scanner comes last now.
 *Left as it is:* on 16 the three navigation buttons were white on white after the walk changed the way of navigating under the open app, and dark again once it
 was started anew. *Not tried by any of it:* a take, sync's folder, the update through Android's installer.
+
+*What the walk could call right having seen nothing* (r68a read it; eleven points, all taken): a card's colours are looked for on the screen where the
+app says it stands; nothing counts as crashed, hung or left only of a phone that answers; the page has to fill what both bars leave free, and an Android
+that does not say of both is "not tried"; the keyboard is held to where Android has it; a new process is a new number; and the last line names the steps that
+ended before their last check. The first run was read with the looser checks, its pictures looked at by eye. *Not tried still:* a file lent by
+another app (the walk's is lent by the app itself).
