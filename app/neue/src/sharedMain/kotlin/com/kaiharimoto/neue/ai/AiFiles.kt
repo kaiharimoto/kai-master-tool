@@ -20,6 +20,7 @@ import com.kaiharimoto.mastertool.core.ai.report.ReportLog
 import com.kaiharimoto.mastertool.core.ai.report.SessionReport
 import com.kaiharimoto.mastertool.core.ai.skills.Skill
 import com.kaiharimoto.mastertool.core.ai.skills.Skills
+import com.kaiharimoto.neue.sync.SyncStores
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -202,7 +203,7 @@ class AiFiles(val root: File) {
         listOf(Persona.FILE, MemoryKind.USER.file, MemoryKind.AGENT.file).forEach(::delete)
         // The playbooks and the guides' proofs are what Ai learned too (1.1.52: they stayed); exams and crews too (W.1a).
         // A folder another thread is emptying too (the crews' writer, O.3's forget) can trip one walk: a second goes on.
-        DeckLearning.FORGOTTEN.forEach { f -> repeat(2) { runCatching { file(f).deleteRecursively() } } }
+        DeckLearning.FORGOTTEN.forEach { f -> repeat(2) { runCatching { SyncStores.empty(file(f)) } } }
         listed.clear()
     }
 

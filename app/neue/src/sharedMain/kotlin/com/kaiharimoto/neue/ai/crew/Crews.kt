@@ -64,6 +64,7 @@ import com.kaiharimoto.neue.ai.newBackend
 import com.kaiharimoto.neue.ai.ownMcp
 import com.kaiharimoto.neue.ai.runsAsCli
 import com.kaiharimoto.neue.ai.tracedFor
+import com.kaiharimoto.neue.sync.SyncStores
 import java.io.File
 import java.util.UUID
 import kotlin.coroutines.AbstractCoroutineContextElement
@@ -649,7 +650,7 @@ class Crews(private val ai: AiState) {
         }
         synchronized(full) { full.clear() }
         schedules.forgetHere()
-        writer.launch { repeat(2) { runCatching { File(ai.files.root, CrewLog.FOLDER).deleteRecursively() } } }
+        writer.launch { repeat(2) { runCatching { SyncStores.empty(File(ai.files.root, CrewLog.FOLDER)) } } }
     }
 
     /**

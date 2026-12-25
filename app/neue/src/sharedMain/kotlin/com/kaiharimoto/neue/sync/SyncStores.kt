@@ -1,0 +1,138 @@
+package com.kaiharimoto.neue.sync
+
+import com.kaiharimoto.mastertool.core.deck.DeckVersions
+import com.kaiharimoto.mastertool.core.duel.effects.FxPaths
+import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
+import com.kaiharimoto.mastertool.core.sync.Sync
+import com.kaiharimoto.mastertool.core.sync.Version
+import com.kaiharimoto.neue.ai.AiFiles
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import java.io.File
+import java.util.TreeMap
+import java.util.UUID
+
+/**
+ * The folders whose files travel, each with a mark: what the library's mark is for its decks ([SyncMemory]), a hidden file in the
+ * folder is for its files. A folder that is gone, that the app made anew and empty as it opened, or an older copy put in its
+ * place has not the mark of what was last agreed; then its files are met afresh, taken from the place and never deleted there, nor
+ * is what was written since undone.
+ *
+ * A mark is in each folder the app itself never removes: what the person deletes in it leaves the mark ([Sync.STORE_MARK]), and is
+ * deleted everywhere. One file that is gone cannot be told from one that was deleted. `sync/folders.json` has each folder's mark as
+ * it was agreed; a folder that is not in it was agreed before there were marks, and holds. The Rust app keeps the same files by the
+ * same rule (`neue_pages::sync::stores`).
+ */
+internal class SyncStores(private val data: File, private val dir: File) {
+    private val agreedFile = File(dir, "folders.json")
+
+    /** Each folder that was there as the sync began, by its mark; null where it could be given none. */
+    private var began: Map<String, String?> = emptyMap()
+
+    /** Those that are not the ones that agreed. */
+    private var lost: Set<String> = emptySet()
+
+    private fun markOf(folder: String): String? =
+        runCatching { File(File(data, folder), Sync.STORE_MARK).readText() }.getOrNull()?.takeIf { it.isNotEmpty() }
+
+    private fun putMark(folder: String): String? {
+        val mark = UUID.randomUUID().toString()
+        return runCatching { AiFiles(File(data, folder)).write(Sync.STORE_MARK, mark) }.map { mark }.getOrNull()
+    }
+
+    private fun isThere(folder: String) = File(data, folder).isDirectory
+
+    private fun agreed(): Map<String, String> =
+        runCatching { Sync.json.decodeFromString(MARKS, agreedFile.readText()) }.getOrDefault(emptyMap())
+
+    private fun keep(marks: Map<String, String>) = AiFiles(dir).write(agreedFile.name, Sync.json.encodeToString(MARKS, TreeMap(marks)))
+
+    /**
+     * Looks at each folder before anything in them is, and gives one that has no mark yet a mark: a folder that is another by the end is
+     * known by it. What was agreed ([items]) before there were marks is marked and written down now, so that a folder that goes while
+     * this sync runs is known even if it never ends. Answers what still holds of [items].
+     */
+    fun begin(items: Map<String, Version>): Map<String, Version> {
+        val agreed = agreed()
+        val gone = agreed.filter { (folder, mark) -> markOf(folder) != mark }.keys.toMutableSet()
+        val unmarked = held(items).filter { it !in agreed }
+        // A folder that is not there at all is lost whatever was agreed; but Forget everything took Ai's own away whole.
+        gone += unmarked.filter { !it.startsWith("ai/") && !isThere(it) }
+        val there = ROOTS.values.filter(::isThere).flatMap { root ->
+            val inside = if (root !in SEVERAL) emptyList() else File(data, root).listFiles { f -> f.isDirectory && !f.name.startsWith(".") }.orEmpty()
+                .map { it.name }.filter { NeueSyncLocal.known("${prefixOf(root)}$it/x.json") }
+            listOf(root) + inside.map { "$root/$it" }
+        }
+        began = there.associateWith { markOf(it) ?: putMark(it) }
+        lost = gone
+        val first = unmarked.mapNotNull { folder -> began[folder]?.let { folder to it } }
+        if (first.isNotEmpty()) keep(agreed + first)
+        return if (gone.isEmpty()) items else items.filterKeys { storeOf(it) !in gone }
+    }
+
+    /**
+     * Whether each folder is still the one that was there. Asked once what is in them was listed: of a folder that went in between,
+     * every file would be told as deleted in this very sync.
+     */
+    fun stand(): Boolean = began.all { (folder, mark) -> isThere(folder) && markOf(folder) == mark }
+
+    /** Whether nothing was lost, and every folder that holds something of [items] has a mark that was agreed. */
+    fun settled(items: Map<String, Version>): Boolean = lost.isEmpty() && agreed().keys.containsAll(held(items))
+
+    /**
+     * Marks each folder in which something was agreed anew, [next] in place of [was], once the state is written: until then, and where
+     * a mark cannot be written, the folder is met afresh.
+     */
+    fun write(was: Map<String, Version>, next: Map<String, Version>) {
+        val before = agreed()
+        val moved = (was.keys + next.keys).filter { was[it] != next[it] }.mapNotNullTo(mutableSetOf(), ::storeOf)
+        val all = held(next).associateWith { folder ->
+            // One that stood here as the sync began is still that one, or it is lost.
+            val same = folder !in began || began[folder].let { it != null && it == markOf(folder) }
+            val mark = when {
+                !same || !isThere(folder) -> null
+                folder !in moved && before[folder].let { it != null && it == markOf(folder) } -> before[folder]
+                else -> putMark(folder)
+            }
+            // One that no folder has.
+            mark ?: UUID.randomUUID().toString()
+        }
+        if (all != before) keep(all)
+        lost = emptySet()
+    }
+
+    companion object {
+        private val MARKS = MapSerializer(String.serializer(), String.serializer())
+
+        /** Each folder of this device by what its files' paths begin with. */
+        private val ROOTS = mapOf(
+            "ai/" to "ai", "art/" to "custom-art", "present/" to "present", "duel/" to "duel", "world/" to "world",
+            "${ShootoutPaths.FOLDER}/" to ShootoutPaths.FOLDER, "${DeckVersions.FOLDER}/" to DeckVersions.FOLDER, "${FxPaths.FOLDER}/" to FxPaths.FOLDER,
+        )
+
+        /**
+         * The folders that hold several stores, each in a folder of a name of its own. Below any other a folder is a deck's or a
+         * world's, and goes with it.
+         */
+        private val SEVERAL = setOf("ai", "duel", FxPaths.FOLDER)
+
+        private fun prefixOf(root: String) = ROOTS.entries.first { it.value == root }.key
+
+        /** The folder the item [path] belongs to; null for what lies in the library. */
+        fun storeOf(path: String): String? {
+            val (prefix, root) = ROOTS.entries.firstOrNull { path.startsWith(it.key) } ?: return null
+            val rel = path.removePrefix(prefix)
+            return if (root in SEVERAL && '/' in rel) "$root/${rel.substringBefore('/')}" else root
+        }
+
+        /** The folders something of [items] lies in, what was deleted left out. */
+        private fun held(items: Map<String, Version>): Set<String> =
+            items.filterValues { it.content != null }.keys.mapNotNullTo(sortedSetOf(), ::storeOf)
+
+        /** Everything in [folder] gone but its mark, and the folder with it where it has none. */
+        fun empty(folder: File) {
+            folder.listFiles()?.filter { it.name != Sync.STORE_MARK }?.forEach { it.deleteRecursively() }
+            folder.delete()
+        }
+    }
+}

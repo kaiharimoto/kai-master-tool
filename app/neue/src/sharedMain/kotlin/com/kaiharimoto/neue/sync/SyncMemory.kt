@@ -21,7 +21,13 @@ import java.util.UUID
  * Where either differs this device meets the place afresh: it takes what is there and deletes nothing. The Rust app keeps
  * the same files and the same row, by the same rule (`neue_pages::sync::memory`).
  */
-internal class SyncMemory(private val dir: File, private val library: Library, private val aside: () -> List<String>) {
+internal class SyncMemory(
+    private val dir: File,
+    private val library: Library,
+    /** The folders its files lie in, each with a mark of its own; null where a test has none. */
+    private val stores: SyncStores? = null,
+    private val aside: () -> List<String>,
+) {
     /** Where the library keeps its mark; [SyncMark] for the app's own. */
     interface Library {
         suspend fun mark(): String?
@@ -58,7 +64,8 @@ internal class SyncMemory(private val dir: File, private val library: Library, p
     }
 
     /** Whether it [holds] and has its mark: nothing is to be written while nothing changed. */
-    suspend fun settled(where: String): Boolean = markFile.exists() && holds(where)
+    suspend fun settled(where: String): Boolean =
+        markFile.exists() && holds(where) && stores?.settled(onDisk?.items.orEmpty()) != false
 
     /** What was agreed with [where]; a device moved to another store has agreed nothing with it yet, and keeps its name. */
     suspend fun read(where: String, newDevice: () -> String): SyncState {
@@ -68,8 +75,9 @@ internal class SyncMemory(private val dir: File, private val library: Library, p
         was = library.mark()?.takeIf { it.isNotEmpty() } ?: newMark().also { library.mark(it) }
         val stored = runCatching { Sync.json.decodeFromString(SyncState.serializer(), stateFile.readText()) }.getOrNull()
         onDisk = stored
-        return if (stored != null && stored.device.isNotBlank() && holds) stored
-        else SyncState(stored?.device?.takeIf { it.isNotBlank() } ?: newDevice(), lastSync = 0)
+        val state = if (stored != null && stored.device.isNotBlank() && holds) stored
+            else SyncState(stored?.device?.takeIf { it.isNotBlank() } ?: newDevice(), lastSync = 0)
+        return if (stores == null) state else state.copy(items = stores.begin(state.items))
     }
 
     suspend fun write(state: SyncState, where: String) {
@@ -83,6 +91,7 @@ internal class SyncMemory(private val dir: File, private val library: Library, p
         // Another library than the sync was made with keeps its own mark, and so what was agreed is not its.
         if (library.mark() == was) library.mark(next)
         files.write(placeFile.name, where)
+        stores?.write(onDisk?.items.orEmpty(), state.items)
         onDisk = state
     }
 

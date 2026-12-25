@@ -57,7 +57,8 @@ import java.io.File
  */
 class SyncCenter(private val h: NeueHolders) {
     private val dir = File(Platform.dataDir, "sync")
-    private val memory = SyncMemory(dir, SyncMark(h.deps.preferencesRepository)) { DamagedDatabase.names() + UnreadDocuments.names() }
+    private val stores = SyncStores(Platform.dataDir, dir)
+    private val memory = SyncMemory(dir, SyncMark(h.deps.preferencesRepository), stores) { DamagedDatabase.names() + UnreadDocuments.names() }
     private val seen = SeenTimes(File(dir, "seen.json")) { h.deps.now() }
     private val queue = SyncQueue()
     private var checks = SyncChecks()
@@ -255,7 +256,7 @@ class SyncCenter(private val h: NeueHolders) {
                 if (h.presentStarted) h.present.saveProblem?.let { throw SyncException(it) }
                 h.presentChanges.value
             }
-            val files = NeueSyncLocal(h, seen)
+            val files = NeueSyncLocal(h, seen, stores)
             local = files
             files.ready()
             val state = memory.read(where, ::newDevice)

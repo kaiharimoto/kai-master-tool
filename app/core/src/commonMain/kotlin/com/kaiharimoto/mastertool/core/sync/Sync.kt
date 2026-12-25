@@ -190,6 +190,12 @@ object Sync {
     }
 
     const val DEVICES = "devices"
+
+    /**
+     * The file in a folder of this device's that says which folder sync last agreed with (`SyncStores`). It never travels, and
+     * whoever empties the folder leaves it: one without it is taken for lost, and brought back.
+     */
+    const val STORE_MARK = ".agreed"
     const val BLOBS = "blobs"
     const val GUIDE_RECOVERY = "ai/guide-recovery"
 
