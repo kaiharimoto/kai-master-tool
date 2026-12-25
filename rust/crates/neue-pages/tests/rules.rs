@@ -485,3 +485,30 @@ fn the_pool_s_banlist_facet_reads_the_list_the_deck_is_checked_against() {
     window.settled();
     assert_eq!(found(&window), [card(&window, 0).id]);
 }
+
+/// Before the card pool is there, a good deck said "40 issues" to somebody new who had just brought it in (B1014).
+#[test]
+fn a_deck_whose_cards_have_not_come_yet_is_neither_legal_nor_failed() {
+    for form in [Form::Desk, Form::Phone { tall: true }] {
+        let mut window =
+            if form == Form::Desk { desk() } else { judged(Form::Phone { tall: true }, (1080, 2400), 2.625) };
+        let pool = window.hands.app.builder.cards.cards().to_vec();
+        window.hands.app.builder.renew_pool(CardIndex::build(Vec::new()));
+        window.settled();
+        assert_eq!(window.hands.app.builder.standing(), ("No card pool yet".to_string(), None));
+        window.hands.shell.run(
+            &mut window.hands.app,
+            &neue_pages::shell::Drawn { placed: &window.hands.page, size: window.hands.size, density: 1.0 },
+            DeskAction::Issues,
+        );
+        window.settled();
+        says(&window, "No card pool yet.");
+        assert!(!window.mentions("issue") && !window.mentions("Passcode") && !window.says("Not legal"));
+        // One the pool lacks is told once the pool is there.
+        window.hands.app.builder.deck.main[0] = CardId(900_009_999);
+        window.hands.app.builder.renew_pool(CardIndex::build(pool));
+        window.settled();
+        assert!(window.mentions("Passcode 900009999 is not in the card database."), "{:?}", window.said());
+        assert_eq!(window.hands.app.builder.standing().0, "1 issue");
+    }
+}
