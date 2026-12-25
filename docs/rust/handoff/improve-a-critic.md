@@ -519,4 +519,7 @@ Of r67c's `4501284a6` and `e8cbc5571`: yes to B842; not yet to B844 (*Keep* lets
 Then yes to B844 at `d70019f1e` and `bab805bb2`, and to B418 and B405 at `9cd72018d`, `47c2ba06c` and `ae0dbc3ce`. Of hunt/ai's fifteen
 (`4269913f4`, `1b2d3006b`): yes to twelve; not yet to B435, B436 and B697, with `tools_pins` to be pinned again. B901 went to r62-book.
 
-Expected: hunt/ai's mend of B435, B436 and B697.
+Then yes to B843's other dialogs (`db5a091d0`, `1ccdd83b1`) and to B435, B436 and B697 (`29e462a2d`, `c7cd51fce`, `2b0b316da`), so all
+fifteen of hunt/ai's are yes. A test that draws a scene thousands of times must close each picture, or it takes all the memory.
+
+Expected: nothing; B470's queued words (`871645dc4`, `fd48fa91b`) if the lead gives them.
