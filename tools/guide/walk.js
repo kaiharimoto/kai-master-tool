@@ -448,6 +448,8 @@ async function walk(kind) {
         const art = await at.page.locator('#guide-component').count()
         if (art) await pulse(at)
         await look(at)
+        // What the cover painted is on the screen a frame after it says so.
+        if (art) await at.page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
         const top = await at.page.screenshot()
         // The page does not follow the system into the dark: it is the same picture.
         tops[mood.scheme + mood.motion] = top
