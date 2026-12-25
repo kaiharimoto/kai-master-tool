@@ -553,4 +553,6 @@ Yes to B1071 (rel-installs' `175da73d5`, `91314214f`, `370d26222`), to r68a's `7
 
 r64b's one way for a file to take another's place: yes to Rust's `e31486860` and `7ea34e5c9`; not yet to Kotlin's `c93016c7f`. The way itself is right. With one file refused, three of its callers fail where they went on before: the reading of cards' effects, a restore, and a duel's review.
 
-Expected: r64b's mends of those three; r68a's B730. To read: hunt/ai's B475, B476, B478 and B479.
+r68a's B730 (`e2e581e80` with `5443d59fa`): yes, as a second reader; its Windows scripts job is still to be seen green. hunt/ai's B475, B476, B478 and B479 (`783cfec4f`, `1767563e8`, `62135393b`, `94a4a0f42`, `c01e8520c`, `f2cdf8392`): yes. Shoulds: Kotlin's `ClosingTest` passes without the line it is for, and two of Rust's lines are asked by no test.
+
+Expected: r64b's mends of the three callers of `c93016c7f`.
