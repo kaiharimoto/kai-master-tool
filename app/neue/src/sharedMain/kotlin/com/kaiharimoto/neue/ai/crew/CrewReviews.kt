@@ -294,6 +294,21 @@ class CrewReviews(private val ai: AiState) {
     private fun put(conversation: String, all: List<CrewWrite>) {
         held.remove(AiMemory.safeId(conversation))
         ai.files.write(CrewReview.path(conversation), CrewReview.write(all))
+        // A deleted conversation's stays for as long as one write of it waits ([AiFiles.deleteSession]), and goes with the last.
+        val mark = ai.files.file(CrewReview.deleted(conversation))
+        if (mark.isFile && all.none { it.pending && it.tainted }) mark.parentFile.deleteRecursively()
+        revision++
+    }
+
+    /** Whether [conversation] is kept nowhere any more, by the person's Delete here or on another device. */
+    private fun deleted(conversation: String): Boolean = ai.files.file(CrewReview.deleted(conversation)).isFile || conversation !in here && ai.session?.id != conversation && !ai.files.file("sessions/${AiMemory.safeId(conversation)}.json").isFile
+
+    /** The deleted conversations of which a write still waits for the person, who finds them behind the panel's More. */
+    fun leftBehind(): List<String> = waitingWrites().filter { (of, all) -> !all.isNullOrEmpty() && deleted(of) }.keys.toList()
+
+    /** [conversation] was deleted here. */
+    fun gone(conversation: String) {
+        here -= conversation
         revision++
     }
 

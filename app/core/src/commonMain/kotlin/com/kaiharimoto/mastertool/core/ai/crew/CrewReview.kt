@@ -73,12 +73,24 @@ object CrewReview {
 
     fun path(conversation: String) = "${CrewLog.FOLDER}/${AiMemory.safeId(conversation)}/wrote.json"
 
+    /** What says that [conversation] was deleted, beside the writes of it that wait ([left]). */
+    fun deleted(conversation: String) = "${CrewLog.FOLDER}/${AiMemory.safeId(conversation)}/deleted.json"
+
     fun read(text: String?): List<CrewWrite> =
         if (text.isNullOrBlank()) emptyList() else runCatching { json.decodeFromString(ListSerializer(CrewWrite.serializer()), text) }.getOrDefault(emptyList())
 
     /** [read], telling a record that does not read (null) from an empty one. */
     fun readable(text: String?): List<CrewWrite>? =
         if (text.isNullOrBlank()) emptyList() else runCatching { json.decodeFromString(ListSerializer(CrewWrite.serializer()), text) }.getOrNull()
+
+    /**
+     * What stays of the record [text] once its conversation is deleted: the writes that read outside and wait for the person's
+     * Keep, which stand in Ai's knowledge still; null when there is none. One that does not read stays as it is.
+     */
+    fun left(text: String?): String? {
+        val all = readable(text) ?: return text
+        return all.filter { it.pending && it.tainted }.takeIf { it.isNotEmpty() }?.let(::write)
+    }
 
     fun write(all: List<CrewWrite>): String = json.encodeToString(ListSerializer(CrewWrite.serializer()), all)
 
