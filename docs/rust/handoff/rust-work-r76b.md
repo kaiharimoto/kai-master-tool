@@ -351,6 +351,13 @@ Still over 16 ms, nearly all of it foil shading or a card in perspective: its ar
 instructions; at 3840 by 2160, 402 and 175), deep zen in foil 65, a card full screen 44, a page's first frame with foil about 45, the pointer over a
 card 20. Beside them Chessy moving in her room, 60, and Material's menu, 41, whose ground is worked out again as what stands on it moves.
 
+**Chessy in her room.** Her copies' sheet is laid down three times a frame, and was laid whole, twice as wide as she is: only where she is now. A
+frame where her aura alone moves went from 20 ms to 16, one where she moves from 61 to 57 (at 3840 by 2160, 200 to 185). What is left is her 28
+pictures, 26 ms, bent and lit by Skia a pixel at a time.
+
+Tried and left out: not drawing the pieces of her that others hide whole. It gives another tenth, and with Skia's fast instructions one byte in 54
+pictures of her came out one level off, so the pixels are not the same.
+
 ## Left open by R6.7g's reading (critic A, `059f3ffc2`: yes)
 
 Both were read in the code and not run.

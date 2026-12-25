@@ -8,8 +8,8 @@ use neue_kit::tokens::Colors;
 use skia_safe::canvas::SaveLayerRec;
 use skia_safe::gradient_shader::{Flags, GradientShaderColors};
 use skia_safe::{
-    BlendMode, Canvas, ClipOp, Color, IRect, Image, Paint, PaintCap, PaintJoin, PaintStyle, Path, PathBuilder, Point,
-    RRect, Rect, RoundOut, TileMode, color_filters, gradient_shader, surfaces,
+    BlendMode, Canvas, ClipOp, Color, IRect, Image, Paint, PaintCap, PaintJoin, PaintStyle, Path, PathBuilder, Pixmap,
+    Point, RRect, Rect, RoundOut, TileMode, color_filters, gradient_shader, surfaces,
 };
 
 use super::pen::{at, faded, filled, line, sized};
@@ -174,7 +174,6 @@ pub(super) fn aura(canvas: &Canvas, (w, h): (f32, f32), t: f32, draws: &dyn Fn(&
 pub(super) fn aura_of(canvas: &Canvas, (w, h): (f32, f32), t: f32, her: &Printed) {
     glow(canvas, (w, h), t);
     let on = canvas.local_to_device_as_3x3();
-    let (left, top) = her.at;
     for ghost in ghosts((w, h), t) {
         let saved = canvas.save();
         canvas.clip_rect(ghost.round, ClipOp::Intersect, false);
@@ -182,20 +181,20 @@ pub(super) fn aura_of(canvas: &Canvas, (w, h): (f32, f32), t: f32, her: &Printed
             canvas.clip_rect(tear.with_offset((ghost.off, 0.0)), ClipOp::Intersect, true);
         }
         let by = on.map_vector((ghost.off, 0.0));
-        canvas.reset_matrix();
-        canvas.draw_image(&her.image, (left as f32 + by.x.round(), top as f32 + by.y.round()), Some(&ghost.paint));
+        her.put(canvas, (by.x.round(), by.y.round()), Some(&ghost.paint));
         canvas.restore_to_count(saved);
     }
     canvas.save();
-    canvas.reset_matrix();
-    canvas.draw_image(&her.image, (left as f32, top as f32), None);
+    her.put(canvas, (0.0, 0.0), None);
     canvas.restore();
 }
 
 /// Her as she stands on the screen, and where its corner is there, in pixels.
 pub(super) struct Printed {
-    pub image: Image,
-    pub at: (i32, i32),
+    image: Image,
+    at: (i32, i32),
+    /// Where in the picture anything of her is: no more than half of it, most often.
+    shown: IRect,
 }
 
 impl Printed {
@@ -215,8 +214,39 @@ impl Printed {
         let mut surface = surfaces::raster_n32_premul(place.size())?;
         surface.canvas().translate((-place.left, -place.top)).concat(&on);
         draws(surface.canvas());
-        Some(Printed { image: surface.image_snapshot(), at: (place.left, place.top) })
+        let shown = surface.peek_pixels().map_or(IRect::from_size(place.size()), |pixels| drawn_in(&pixels));
+        Some(Printed { image: surface.image_snapshot(), at: (place.left, place.top), shown })
     }
+
+    /// Her put down `x` and `y` whole pixels of the screen from where she stands, and nothing done where there is none of her.
+    fn put(&self, canvas: &Canvas, (x, y): (f32, f32), paint: Option<&Paint>) {
+        canvas.reset_matrix();
+        canvas.translate((self.at.0 as f32 + x, self.at.1 as f32 + y));
+        canvas.clip_rect(Rect::from_irect(self.shown), ClipOp::Intersect, false);
+        canvas.draw_image(&self.image, (0.0, 0.0), paint);
+    }
+}
+
+/// The least of `pixels` that holds every one of them that is not clear.
+fn drawn_in(pixels: &Pixmap) -> IRect {
+    let (wide, high) = (pixels.width() as usize, pixels.height() as usize);
+    let Some(bytes) = pixels.bytes() else { return IRect::from_wh(pixels.width(), pixels.height()) };
+    let line = |y: usize| &bytes[y * pixels.row_bytes()..][..wide * 4];
+    let clear = |part: &[u8]| part.iter().fold(0, |all, byte| all | byte) == 0;
+    let Some(top) = (0..high).find(|y| !clear(line(*y))) else { return IRect::default() };
+    let foot = (top..high).rfind(|y| !clear(line(*y))).unwrap_or(top) + 1;
+    // Each line is read only as far as where one before it begins, and from where one before it ends.
+    let (mut left, mut right) = (wide, 0);
+    for y in top..foot {
+        let line = line(y);
+        if let Some(x) = line[..left * 4].chunks_exact(4).position(|p| p != [0; 4]) {
+            left = x;
+        }
+        if let Some(x) = line[right * 4..].chunks_exact(4).rposition(|p| p != [0; 4]) {
+            right += x + 1;
+        }
+    }
+    IRect::new(left as i32, top as i32, right as i32, foot as i32)
 }
 
 /// The farthest a copy of her slips, a part of her width.
@@ -368,6 +398,50 @@ mod tests {
                 &|pen| particles(pen.canvas, &flying, (0.3, -0.2)),
             ];
             sheet::held(&format!("chessy-touch-{word}"), look, &cells);
+        }
+    }
+
+    #[test]
+    fn where_she_is_in_a_picture_is_found_to_the_pixel() {
+        let found = |dots: &[(i32, i32)]| {
+            let mut surface = surfaces::raster_n32_premul((9, 7)).expect("a surface");
+            for (x, y) in dots {
+                // The faintest there is.
+                let faint = filled(Color::from_argb(1, 255, 255, 255));
+                surface.canvas().draw_rect(Rect::from_xywh(*x as f32, *y as f32, 1.0, 1.0), &faint);
+            }
+            drawn_in(&surface.peek_pixels().expect("its pixels"))
+        };
+        assert_eq!(found(&[(4, 3)]), IRect::new(4, 3, 5, 4));
+        assert_eq!(found(&[(5, 1), (2, 3), (7, 4), (3, 5)]), IRect::new(2, 1, 8, 6));
+        assert_eq!(found(&[(0, 0), (8, 6)]), IRect::new(0, 0, 9, 7));
+        assert!(found(&[]).is_empty());
+    }
+
+    #[test]
+    fn put_down_where_she_is_alone_not_a_pixel_of_her_aura_is_changed() {
+        let mut surface = surfaces::raster_n32_premul((400, 300)).expect("a surface");
+        let mut painted = |t: f32, turned: f32, whole: bool| {
+            let canvas = surface.canvas();
+            canvas.reset_matrix().clear(Color::from_rgb(200, 90, 30));
+            canvas.translate((130.5, 60.25)).rotate(turned, None);
+            // Lines whose edges are mixed, to one side of her box, and one mark outside it.
+            let her = |canvas: &Canvas| {
+                canvas.draw_oval(Rect::new(31.3, 20.6, 90.2, 170.9), &filled(Color::from_rgb(120, 60, 200)));
+                canvas.draw_circle((-20.4, 40.0), 5.3, &line(Color::from_argb(90, 20, 200, 90), 1.7));
+            };
+            let mut print = Printed::of(canvas, (150.0, 190.0), &her).expect("drawn in memory");
+            if whole {
+                print.shown = IRect::from_size(print.image.dimensions());
+            } else {
+                assert!(print.shown.width() * 2 < print.image.width(), "{:?}", print.shown);
+            }
+            aura_of(canvas, (150.0, 190.0), t, &print);
+            surface.peek_pixels().expect("its pixels").bytes().expect("bytes").to_vec()
+        };
+        for i in 0..36_u8 {
+            let (t, turned) = (f32::from(i) / 12.0, f32::from(i % 5) * 7.0);
+            assert!(painted(t, turned, false) == painted(t, turned, true), "at {t}");
         }
     }
 }
