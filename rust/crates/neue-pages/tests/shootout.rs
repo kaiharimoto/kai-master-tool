@@ -874,9 +874,15 @@ fn a_file_of_nothing_is_a_deck_with_no_hands_judged() {
         let path = file(&window, Some(1));
         fs::create_dir_all(path.parent().expect("a folder")).expect("made");
         fs::write(&path, nothing).expect("written");
-        let window = on(window, Some(1));
+        let mut window = on(window, Some(1));
         never(&window, "The hands kept for this deck are in a file this version cannot read. It is left as it is.");
         assert_eq!(s(&window).judged(), 0);
+        // The first hand judged takes its place.
+        key(&mut window, "enter");
+        answered(&mut window, 1);
+        wait(&mut window);
+        let kept = fs::read_to_string(&path).expect("still there");
+        assert!(kept.contains("\"trials\":[{"), "{nothing:?} stayed: {kept}");
     }
 }
 
