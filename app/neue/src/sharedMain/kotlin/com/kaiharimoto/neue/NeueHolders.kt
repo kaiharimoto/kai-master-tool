@@ -438,10 +438,11 @@ class NeueHolders(
             if (waited(listOf(closingScope.launch { owed.write() }), limitMs / 4)) owed.told() else DiagnosticLog.event("closing: the deck was not saved in time")
         }
         val copy = copyUnsaved(limitMs / 2)
-        // Ai's last words, which its answer may have said a moment ago (B478), beside the copy; a quarter of the time is left for the settings.
-        if (aiHolder.isInitialized() && !waited(listOf(ai.flushSaves(closingScope)), limitMs / 4)) DiagnosticLog.event("closing: a conversation was not saved in time")
+        // Ai's last words, which its answer may have said a moment ago (B478), and its swarms' logs, beside the copy. A quarter of the time is left for the settings.
+        val said = !aiHolder.isInitialized() || waited(listOf(ai.flushSaves(closingScope), ai.crews.written()), limitMs / 4)
         // After the deck: a deck saved for the first time keeps its covers in the settings.
         return buildList {
+            if (!said) add("what Ai did last")
             if (!waited(listOfNotNull(layout.flush(), neue.flush(), webs.flush(), prep.flush()))) add("the settings")
             if (copy != null && !(waited(listOf(copy)) && copy.getCompleted())) add("the unsaved deck")
         }
