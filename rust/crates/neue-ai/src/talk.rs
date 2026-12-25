@@ -284,6 +284,29 @@ impl Talk {
             session
         })
     }
+
+    /// The app closes: what was written is kept, as by [`Self::stop`]. The root of a swarm at work is left as an end by force leaves it: it is
+    /// cut off, which is no Stop of the person's, and it is cued again as the app opens.
+    pub fn leave(&self) -> Option<AiSession> {
+        let left = {
+            let mut heard = self.shared.heard();
+            let swarm = |crews: &Crews| crews.budgeted(&heard.session.id).is_some();
+            let cut = !heard.over && heard.root && self.shared.crews.as_ref().is_some_and(swarm);
+            cut.then(|| {
+                heard.over = true;
+                heard.told.clear();
+                if let Some(trace) = heard.trace.take() {
+                    trace.end(true);
+                }
+                heard.session.clone()
+            })
+        };
+        if left.is_none() {
+            return self.stop();
+        }
+        self.stop.stop();
+        left
+    }
 }
 
 impl Talk {

@@ -3,6 +3,8 @@ package com.kaiharimoto.mastertool.core.ai
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
 
@@ -22,6 +24,11 @@ class LatestWrites<K, V>(
 ) {
     private val waiting = LinkedHashMap<K, V>()
     private var writing: Pair<K, V>? = null
+    private var puts = 0L
+
+    /** One write at a time, and which put of each key was last written, so that [flush] and the worker never go back on each other. */
+    private val one = Mutex()
+    private val written = HashMap<K, Long>()
     private var worker: Job? = null
 
     /** Saves [value] under [key], after whatever is being written now. */
@@ -50,6 +57,24 @@ class LatestWrites<K, V>(
         worker?.join()
     }
 
+    /**
+     * Everything put so far written without [scope]'s thread, which the app that closes holds while it waits for this: the worker
+     * cannot go on without it.
+     */
+    fun flush(off: CoroutineScope): Job {
+        // One being written may be only about to be: it is written here again, unless a newer one waits behind it.
+        val left = listOfNotNull(writing?.takeIf { it.first !in waiting }) + waiting.toList()
+        waiting.clear()
+        val put = ++puts
+        return off.launch(io) { left.forEach { (key, value) -> once(key, value, put) } }
+    }
+
+    private suspend fun once(key: K, value: V, put: Long) = one.withLock {
+        if ((written[key] ?: 0L) >= put) return@withLock
+        runCatching { write(key, value) }
+        written[key] = put
+    }
+
     private suspend fun drain() {
         try {
             while (waiting.isNotEmpty()) {
@@ -58,8 +83,9 @@ class LatestWrites<K, V>(
                 @Suppress("UNCHECKED_CAST")
                 val value = waiting.remove(key) as V
                 writing = key to value
+                val put = ++puts
                 try {
-                    withContext(io) { runCatching { write(key, value) } }
+                    withContext(io) { once(key, value, put) }
                 } finally {
                     writing = null
                 }

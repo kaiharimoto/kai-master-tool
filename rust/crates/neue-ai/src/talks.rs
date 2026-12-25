@@ -5,7 +5,7 @@
 
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use neue_core::ai::chat::{self, AiSession, ChatTurn, Image, Part, Role, SESSION_JSON};
 use neue_core::ai::latest_writes::LatestWrites;
@@ -119,6 +119,14 @@ impl Talks {
         while !saves.settled() {
             saves = self.0.over.wait(saves).unwrap_or_else(PoisonError::into_inner);
         }
+    }
+
+    /// [`Self::settle`] for the app that closes: `most` at the longest, for a disk that hangs never keeps the window open. Whether
+    /// everything is on the disk.
+    pub fn settle_within(&self, most: Duration) -> bool {
+        let saves = held(&self.0.saves);
+        let waited = self.0.over.wait_timeout_while(saves, most, |saves| !saves.settled());
+        !waited.unwrap_or_else(PoisonError::into_inner).1.timed_out()
     }
 
     /// `forgetSaves()`: what waits to be saved is not saved after all.

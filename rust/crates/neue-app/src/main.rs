@@ -561,6 +561,8 @@ impl App {
         neue_net::browser::close_all();
         neue_pages::lab::shut(&mut self.host.app);
         neue_pages::seminars::shut(&mut self.host.app);
+        // Before what is half written to Ai is kept: what waited behind its answer is put back with it.
+        neue_pages::ai::hands::shut(&mut self.host.app);
         self.host.closing();
         neue_pages::sound::closing(&mut self.host.app);
         if let Some(operator) = &self.operator {
@@ -1616,7 +1618,7 @@ mod tests {
         // The Lounge is closed first, and what runs is stopped: whatever they keep then is owed like anything else.
         assert!(closing.starts_with("        neue_pages::lounge::center::shut(&mut self.host.app);"), "{closing}");
         let (before, after) = closing.split_once("self.host.closing();").expect("what is owed is kept");
-        for shut in ["study::shut(", "browser::close_all(", "lab::shut(", "seminars::shut("] {
+        for shut in ["study::shut(", "browser::close_all(", "lab::shut(", "seminars::shut(", "hands::shut("] {
             assert!(before.contains(shut) && !after.contains(shut), "{shut}: {closing}");
         }
         assert!(after.contains("operator.close();"), "{closing}");

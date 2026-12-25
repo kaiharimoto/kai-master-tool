@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.cli.ClaudeCli
 import com.kaiharimoto.mastertool.core.ai.cli.ClaudeStream
+import com.kaiharimoto.mastertool.core.ai.cli.CliUnread
 import com.kaiharimoto.mastertool.core.ai.cli.CliCarry
 import com.kaiharimoto.mastertool.core.ai.cli.CliLaunch
 import com.kaiharimoto.mastertool.core.ai.cli.CliNames
@@ -388,6 +389,33 @@ internal object ParityAiServers {
             // A cost or an `is_error` that is a list or an object makes Kotlin throw: such a stream is not asked.
             val seeds = all.flatMap { it.second }.filter { runCatching { Json.parseToJsonElement(it) is JsonObject }.getOrDefault(false) }
             ParityStir.documents("a line of $who", seeds).chunked(12).forEachIndexed { i, some -> stream("$who, shaken $i", claude, some) }
+        }
+        // What it was written and has not begun on: `w` written, `l` a line, with the steps and turnings by then.
+        fun unread(name: String, script: List<List<Any>>) {
+            val of = CliUnread()
+            add(case(name, "cli-unread", "script" to steps(script), expect = words(script.map { (what, now, begun, turned) ->
+                if (what == "w") { of.written((now as Int).toLong()); "-" } else "${of.line(begun as Int, turned as Int, what == "call", (now as Int).toLong())}"
+            })))
+        }
+        fun w(now: Int) = listOf<Any>("w", now, 0, 0)
+        fun l(now: Int, begun: Int, turned: Int) = listOf<Any>("l", now, begun, turned)
+        fun call(now: Int, begun: Int, turned: Int) = listOf<Any>("call", now, begun, turned)
+        val began = l(0, 1, 0)
+        unread("words read by the message after a tool's answer", listOf(began, w(10), l(500, 1, 0), l(600, 1, 1), l(900, 2, 1), l(950, 2, 2)))
+        unread("words a tool's answer crossed", listOf(began, w(10), l(60, 1, 1), l(400, 2, 1), l(700, 2, 2), l(800, 3, 2)))
+        unread("words crossed by the last of them that counts", listOf(began, w(10), l(109, 1, 1), l(300, 2, 1), l(400, 3, 1)))
+        unread("words crossed, and a call by the message after", listOf(began, w(10), call(15, 1, 0), l(60, 1, 1), call(70, 1, 1), l(400, 2, 1), call(700, 2, 1), l(800, 2, 2)))
+        unread("words crossed, and a message that begins with its call", listOf(began, w(10), l(60, 1, 1), call(400, 2, 1), l(800, 2, 2)))
+        unread("words a tool's answer did not cross", listOf(began, w(10), l(110, 1, 1), l(300, 2, 1)))
+        unread("words two answers of one message crossed", listOf(began, w(10), l(20, 1, 1), l(30, 1, 2), l(400, 2, 2), l(600, 2, 3)))
+        unread("a turning much later after one that crossed", listOf(began, w(10), l(20, 1, 1), l(900, 1, 2), l(1000, 2, 2), l(1100, 3, 2), l(1200, 3, 3)))
+        unread("words before and after an answer", listOf(began, w(10), l(500, 1, 1), w(510), l(700, 2, 1), l(900, 2, 2), l(950, 3, 2)))
+        for (i in 0 until 60) {
+            var (now, begun, turned) = listOf(0, 0, 0)
+            unread("written and read $i", List(18) {
+                now += listOf(0, 7, 40, 99, 100, 300)[r.below(6)]
+                when (r.below(4)) { 0 -> w(now); 1 -> l(now, ++begun, turned); 2 -> l(now, begun, ++turned); else -> if (r.below(2) == 0) call(now, begun, turned) else l(now, begun, turned) }
+            })
         }
         val statuses = listOf("", "{}", "{\"loggedIn\":true}", "warning\n{\"loggedIn\": false, \"x\": 1}\n", "{\"loggedIn\":\"TRUE\"}", "{\"loggedIn\":null}", "{\"loggedIn\":1}", "{\"loggedIn\":[]}", "{\"loggedIn\":true} x", "no { here", "[{\"loggedIn\":true}]", "logged in", "{\"x\":{\"y\":1},\"loggedIn\":true}") + ParityStir.documents("a login's status", listOf("{\"loggedIn\": true, \"method\": \"oauth\"}"))
         add(case("logged in to claude", "claude-login", "of" to words(statuses), expect = words(statuses.map { ClaudeCli.loggedIn(it) })))
