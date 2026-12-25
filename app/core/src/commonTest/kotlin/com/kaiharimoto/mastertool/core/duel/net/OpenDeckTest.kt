@@ -81,6 +81,9 @@ class OpenDeckTest {
         fun at(change: (DuelState) -> DuelState) = t.copy(game = t.game.copy(state = change(t.game.state)))
         assertEquals(emptyList(), at { it.copy(opening = Opening()) }.told(1), "what is missing would tell the hand")
         assertEquals(emptyList(), at { it.copy(conceded = 0) }.told(1))
+        // Nor is it to be found out by asking for a card by its name.
+        val asked = at { it.copy(opening = Opening()) }.asks(1, toHand(1, DuelMirror.nameRef(1, 0)), deck = t.told(1))
+        assertEquals("That card is no longer in the deck", asked.refused)
     }
 
     @Test
