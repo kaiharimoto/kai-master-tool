@@ -318,7 +318,9 @@ pub(super) struct Directory {
     pub at: Option<usize>,
     /// The conversations that match; none until they have been read.
     hits: Option<Rc<Vec<Summary>>>,
-    reading: Option<Work<(Vec<Summary>, Vec<Left>)>>,
+    /// How many are kept that this version cannot read: they are not in the list, and it says so.
+    unread: usize,
+    reading: Option<Work<Found>>,
     /// What agents of conversations since deleted wrote and waits for the person, as the crews last said.
     left: Vec<Left>,
     told: u64,
@@ -329,6 +331,9 @@ pub(super) struct Directory {
     pub turns: Lazy,
     pub confirming: bool,
 }
+
+/// The conversations found, how many could not be read, and what waits of deleted ones.
+type Found = (Vec<Summary>, usize, Vec<Left>);
 
 /// A deleted conversation, and what waits of it.
 type Left = (String, Vec<CrewWrite>);
@@ -370,11 +375,13 @@ impl Directory {
             }
             let mut lines: Vec<Summary> = on.iter().map(Summary::of).collect();
             let names = root.files(SESSIONS).unwrap_or_default();
+            let mut unread = 0;
             for id in names.iter().filter_map(|name| name.rsplit('/').next()?.strip_suffix(".json")) {
                 if asked.stopped() {
                     return;
                 }
                 let line = listed.line(&root, id);
+                unread += usize::from(line.is_none() && is_kept(&root, id));
                 lines.extend(line.filter(|line| on.as_ref().is_none_or(|on| on.id != line.id)));
             }
             lines.sort_by_key(|line| std::cmp::Reverse(line.updated_at));
@@ -386,7 +393,7 @@ impl Directory {
                 let whole = || on.clone().filter(|on| on.id == line.id).or_else(|| load(&root, &line.id));
                 out.extend(hit(line, &query, whole));
             }
-            tell.say((out, left.map(|left| left()).unwrap_or_default()));
+            tell.say((out, unread, left.map(|left| left()).unwrap_or_default()));
         })
         .ok();
     }
@@ -414,8 +421,8 @@ impl Directory {
         }
         while let Some(came) = self.reading.as_ref().and_then(Work::next) {
             match came {
-                Came::Found((hits, left)) => {
-                    (self.hits, self.left) = (Some(Rc::new(hits)), left);
+                Came::Found((hits, unread, left)) => {
+                    (self.hits, self.unread, self.left) = (Some(Rc::new(hits)), unread, left);
                     heard = true;
                 }
                 Came::Died(_) | Came::Over => {
@@ -565,8 +572,14 @@ impl Drawing<'_> {
         if !ai.wizard_open {
             parts.push(Node::row(0, Bias::CENTER, scopes.collect()));
         }
+        // A person who used a newer Neue and came back would think a conversation lost.
+        let unread =
+            (directory.scope != Scope::Tools && query.is_empty() && !ai.wizard_open).then_some(directory.unread);
+        let unread = unread.and_then(unread_words);
+        let none = unread.is_none();
+        parts.extend(unread.map(|words| kit.words(&words, false, true)));
         let rows = directory.rows(app, ai);
-        if rows.is_empty() {
+        if rows.is_empty() && none {
             let words = if directory.scope != Scope::Tools && directory.hits.is_none() {
                 "Looking for conversations\u{2026}"
             } else if query.is_empty() && directory.scope == Scope::Conversations {
@@ -644,6 +657,19 @@ impl Drawing<'_> {
         let size = (self.size.0, self.left(parts));
         let turns = ai.directory.turns.draw((kit, READING), size, (reading.turns.len(), kit.px(8.0)), turn);
         parts.push(turns);
+    }
+}
+
+/// That some are kept and not shown.
+fn unread_words(unread: usize) -> Option<String> {
+    match unread {
+        0 => None,
+        1 => Some(
+            "One conversation is not shown, as a newer Neue made it or its file is damaged. It is kept.".to_string(),
+        ),
+        many => Some(format!(
+            "{many} conversations are not shown, as a newer Neue made them or their files are damaged. They are kept."
+        )),
     }
 }
 
