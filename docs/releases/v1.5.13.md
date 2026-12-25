@@ -5,7 +5,7 @@
 - When two devices change different things in your webs, Prep, settings or what Ai has noted, both changes are kept. A deck changed on both is kept twice. Before, one of the two could be lost with nothing said. Where both change the very same thing, one stands. Of a presentation, a replay or a World's file the newer does; the other is put aside, and a note says so.
 - Practice games, events, lists of cards and Shootout hands from two devices are joined.
 - A device whose library or folders were lost, or put back from an older copy, no longer deletes your work on the others.
-- Three losses are left. Files that went missing one by one while their folder stayed, and what was lost before your first sync with this release, are both read as deleted by you. And something you take out, sync, and put back just as it was can go again if another device changes the same notes before both have synced.
+- What can still be lost: files that went missing one by one while their folder stayed, and what was lost before your first sync with this release, since both are read as deleted by you; a deck's older version, when a device's clock is a day or more wrong; and something you take out, sync, and put back just as it was, when another device changes the same notes before both have synced.
 - When the disk refuses your settings, webs, Prep or a deck that Auto save keeps, Neue says so and tries again until it is written. Before, nothing tried again.
 - A file this version can't read is left as it is, and the app says so. Before, the next save could write over it.
 - A backup Neue makes by itself that fails is said to have failed, and is tried again when Neue next opens.
