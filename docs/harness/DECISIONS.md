@@ -1174,3 +1174,10 @@ decisions are at the top of each section, each with its date (UTC).
   session is in: r76b's words for a damaged library go in only with the commit that keeps a full disk from being called one.
 - **The small faults nobody had taken are mended before the switch where a person meets them** (25 December), in both apps. What is taste, kai's to choose, or changes
   what the search plays waits as before.
+- **A deck's file opened by a double click stays as it is in Kotlin** (B574, 25 December, 18:30 UTC). No installer offers the app for such files, so nobody meets it
+  there, and that app is at its end. The Rust app opens the deck. Whether installers offer Neue for `.ydk` files is kai's to choose.
+- **An Android update asked with Auto save off keeps the deck's last edits first** (B1092, both apps). Until both have it, R8.md's day 5 says to save the deck
+  before the tablet is updated. An answer of Ai's that was still coming is lost by an update in both apps, as it was.
+- **The switch trial was stopped before any system's job had begun and asked again with its writer's newest checks for Android** (run 51829048264).
+- **The lanes' own test may share its work over the machine's cores**, if its answers, its order and what it prints stay the same, and its memory is written down.
+- **What CI compiles is not optimised further**: r78a's try of a higher level made a cold run longer than it saved.
