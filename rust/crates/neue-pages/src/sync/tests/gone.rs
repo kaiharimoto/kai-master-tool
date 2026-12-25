@@ -102,6 +102,37 @@ fn marks_that_do_not_read_delete_nothing_there() {
     assert!(deleted.is_empty(), "{deleted:?}");
 }
 
+/// The marks alone damaged, and every folder as it was: what was changed and deleted since on either device goes as it does with whole ones.
+#[test]
+fn damaged_marks_alone_change_nothing() {
+    let went = |damaged: bool, at: &'static str| {
+        ["", "since here", "since there"].map(|word| {
+            let pair = agreed();
+            if damaged {
+                pair.desk.write("sync/folders.json", "\0\0\0");
+            }
+            let (deleted, kept) = FILES.into_iter().partition::<Vec<_>, _>(|file| *file == at);
+            match word {
+                "" => pair.desk.root.remove_file(deleted[0]).expect("deleted here"),
+                "since here" => pair.desk.write(at, &made(at, word)),
+                _ => pair.phone.write(at, &made(at, word)),
+            }
+            // Beside it, another is deleted there.
+            pair.phone.root.remove_file(kept[0]).expect("deleted there");
+            pair.settle();
+            [&pair.desk, &pair.phone].map(|device| FILES.map(|at| device.read(at)))
+        })
+    };
+    for at in FILES {
+        let whole = went(false, at);
+        assert_eq!(went(true, at), whole, "{at}");
+        assert!(
+            whole[1].iter().flatten().any(|text| text.as_ref().is_some_and(|text| text.contains("since here"))),
+            "{at}"
+        );
+    }
+}
+
 /// Held for a moment, the sync does not begin, and what the person emptied meanwhile is told on once they read again.
 #[test]
 fn marks_that_are_held_stop_the_sync_and_an_emptied_folder_is_still_told_on() {

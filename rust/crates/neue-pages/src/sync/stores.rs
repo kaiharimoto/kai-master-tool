@@ -116,9 +116,10 @@ impl Stores {
         let mut agreed = known.unwrap_or_default();
         let lost = agreed.iter().filter(|(at, marks)| !mark_of(root, at).is_some_and(|mark| knows(marks, &mark)));
         let mut lost: BTreeSet<String> = lost.map(|(folder, _)| folder.clone()).collect();
-        // Where the marks do not read, no folder is known for the one that agreed: a store that went would pass for one that was emptied.
+        // Where the marks do not read, a folder that has none of its own went, and may stand there made anew: it would pass for one that
+        // was emptied. One that has its mark is the one that agreed, and what was changed in it since is told on.
         if !reads {
-            lost.extend(held(items));
+            lost.extend(held(items).into_iter().filter(|folder| mark_of(root, folder).is_none()));
         }
         let unmarked: Vec<String> = held(items).into_iter().filter(|folder| !agreed.contains_key(folder)).collect();
         // A folder that is not there at all is lost whatever was agreed; but Kotlin's Forget everything took those in Ai's away whole, and
