@@ -1356,6 +1356,14 @@ impl Host {
         self.keep_owed(true);
     }
 
+    /// The settings something just changed kept now, and not a moment from now: for whoever is about to say that they are.
+    pub fn keep_changed(&mut self) {
+        self.follow();
+        if self.owed != (false, false) {
+            self.keep_settings();
+        }
+    }
+
     /// The library opened anew where its drive went away and is back ([`neue_store::again`]). What is owed may be written to it
     /// only where it is as this window last saw it: a drive may have been at another computer meanwhile, whose work is the newer.
     fn library_again(&mut self) -> Back {

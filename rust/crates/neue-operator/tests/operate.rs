@@ -339,6 +339,17 @@ fn proposal(id: &str, card: &str, state: &str, decided: i64) -> Proposal {
 
 // ---- OperatorOperateTest ---------------------------------------------------------------------------------------------
 
+/// What Claude is told is applied is on the disk by then: the app may be ended by force the moment after, and its next start
+/// would take away the entry that keeps it running.
+#[test]
+fn a_setting_is_kept_before_it_is_said_to_be_applied() {
+    let mut h = Seat::new();
+    h.ok(names::SET_PREFS, r#"{"patch":{"theme":"INK","operator":{"keepRunning":true}}}"#);
+    let library = h.host.app.library.as_ref().expect("a library");
+    let kept = neue_store::prefs::neue_ui(library).expect("read").value;
+    assert_eq!((kept.theme, kept.operator.keep_running), (NeueTheme::Ink, true));
+}
+
 #[test]
 fn settings_are_patched_whole_or_not_at_all() {
     let mut h = Seat::new();
