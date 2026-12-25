@@ -7,7 +7,7 @@ use neue_core::model::card::CardId;
 use neue_core::shootout::bench::trial_draws::{Ordered, Shown as Hand};
 use neue_kit::grounds::Ground;
 use neue_kit::kit::Role;
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
+use neue_kit::layout::{Bias, INFINITY, Modifier, Node, kotlin_round};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
@@ -186,14 +186,35 @@ impl Sheet<'_> {
     pub fn rated(&self, mine: &Hand, theirs: Option<&Hand>, how: How, room: Room) -> Node {
         let (gap, head) = (self.between(), self.head_height());
         let mut parts = Vec::new();
-        if let Some(theirs) = theirs {
+        let over = |theirs: bool, alone: bool, hand: &Hand| self.hand_head(&words(!theirs, hand), theirs, alone);
+        if self.lying() {
+            // Every line counts there: a head is as tall as its press, and the hands share what is left as Compose shares it
+            // between two weights, in whole pixels.
+            let tall = |head: &Node| super::tall(head, self.px(room.0)) + self.px(gap);
+            let dp = |px: i32| px.max(0) as f32 / self.kit.density;
+            let all = self.px(room.1);
+            if let Some(theirs) = theirs {
+                let heads = (over(true, false, theirs), over(false, false, mine));
+                let left = (all - tall(&heads.0) - tall(&heads.1) - self.px(gap)).max(0);
+                let mine_tall = kotlin_round(left as f32 * 0.62);
+                parts.push(heads.0);
+                parts.push(self.hand(theirs, How::read(1), (room.0, dp(left - mine_tall)), gap));
+                parts.push(heads.1);
+                parts.push(self.hand(mine, how, (room.0, dp(mine_tall)), gap));
+            } else {
+                let head = over(false, true, mine);
+                let left = all - tall(&head);
+                parts.push(head);
+                parts.push(self.hand(mine, how, (room.0, dp(left)), gap));
+            }
+        } else if let Some(theirs) = theirs {
             let tall = room.1 - head * 2.0 - gap * 3.0;
-            parts.push(self.hand_head(&words(false, theirs), true, false));
+            parts.push(over(true, false, theirs));
             parts.push(self.hand(theirs, How::read(1), (room.0, tall * 0.38), gap));
-            parts.push(self.hand_head(&words(true, mine), false, false));
+            parts.push(over(false, false, mine));
             parts.push(self.hand(mine, how, (room.0, tall * 0.62), gap));
         } else {
-            parts.push(self.hand_head(&words(true, mine), false, true));
+            parts.push(over(false, true, mine));
             parts.push(self.hand(mine, how, (room.0, room.1 - head - gap), gap));
         }
         Node::column(self.px(gap), Bias::START, parts).with(Modifier::FillMaxSize)
@@ -204,8 +225,9 @@ impl Sheet<'_> {
         let gap = self.between();
         let Some((left, right)) = dealt.pair() else { return Node::space() };
         let theirs = dealt.theirs(self.s.drawn.1);
-        // Their hand's head is taller under a finger, and the hands share what is left.
-        let height = if theirs.is_some() { height - (self.head_height() - HEAD) } else { height };
+        // Their hand's head is taller under a finger, and the hands share what is left; lying down the shares below leave it
+        // that room.
+        let height = if theirs.is_some() && !self.lying() { height - (self.head_height() - HEAD) } else { height };
         let room = if theirs.is_some() { height * 0.72 } else { height };
         let mut parts = Vec::new();
         if let Some(theirs) = &theirs {
@@ -213,8 +235,14 @@ impl Sheet<'_> {
             parts.push(self.hand(theirs, How::read(1), (width, height * 0.22), gap));
         }
         let pair = [(true, left), (false, right)];
-        parts.push(if self.phone || width < 900.0 {
-            let each = (width - 24.0, room / 2.0 - 48.0);
+        parts.push(if self.lying() && theirs.is_some() {
+            // Three hands one over another are too many for that height: the two to choose from stand side by side.
+            let each = ((width - gap) / 2.0 - 8.0, room - gap - 36.0);
+            let two = pair.map(|(left, hand)| self.choice(left, hand, each, 2.0).weighted(1.0, true));
+            Node::row(self.px(gap), Bias::START, two.into()).with(Modifier::FillMaxWidth).weighted(1.0, true)
+        } else if self.phone || width < 900.0 {
+            let around = if self.lying() { 36.0 } else { 48.0 };
+            let each = (width - 24.0, room / 2.0 - around);
             let two = pair.map(|(left, hand)| {
                 self.choice(left, hand, each, gap).outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true)
             });
@@ -236,12 +264,12 @@ impl Sheet<'_> {
         let shown = Hand { opening: hand.opening.clone(), drawn: Vec::new(), draw: hand.draw, shifted: false };
         let how = How { which: if left { 2 } else { 3 }, roles: true, deciding: None, tap: Tap::Chooses(left) };
         let press = Press::new(format!("{CHOICE}{}", if left { 'l' } else { 'r' }));
-        let pad = self.px(12.0);
+        let (pad, under) = if self.lying() { (self.px(4.0), self.px(4.0)) } else { (self.px(12.0), self.px(8.0)) };
         let parts = vec![
             Node::row(self.px(8.0), Bias::CENTER, head).with(Modifier::FillMaxWidth),
             self.hand(&shown, how, room, gap),
         ];
-        Node::column(self.px(8.0), Bias::START, parts).outside(vec![
+        Node::column(under, Bias::START, parts).outside(vec![
             Modifier::Press(press.caption("Open with this").unless(self.s.thinking, None)),
             Modifier::Padding(pad, pad, pad, pad),
         ])
@@ -258,7 +286,8 @@ impl Sheet<'_> {
         } else {
             rated.extend(turn);
         }
-        let rows = lines(rated, drawn, self.phone);
+        // Lying down a phone is wide enough for a hand in one row, and has no height for two.
+        let rows = lines(rated, drawn, self.phone && !self.lying());
         let across = rows.iter().map(|r| r.rated.len() + r.drawn.len()).max().unwrap_or(0).max(1) as f32;
         let apart = rows.iter().any(|r| !r.rated.is_empty() && !r.drawn.is_empty());
         let labels = if rows.iter().any(|r| r.labelled) { DRAWN_LABEL * self.kit.text_scale } else { 0.0 };
