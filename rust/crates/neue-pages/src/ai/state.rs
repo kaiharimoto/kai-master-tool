@@ -24,6 +24,7 @@ use neue_core::ai::providers::providers;
 use neue_core::ai::text::chat_follow::ChatFollow;
 use neue_core::ai::text::chat_markdown::Block;
 use neue_core::ai::text::markdown_memo::MarkdownMemo;
+use neue_core::duel::ai::cue;
 use neue_core::duel::effects::fx_asks::FxAsked;
 use neue_core::json::Element;
 use neue_core::kotlin;
@@ -754,7 +755,9 @@ impl AiState {
             session.voice_shown = Some(told::voice(app).to_string());
         }
         let context = prompt_builder::context(&lines, None, None, false);
-        session.turns.push(ChatTurn::user(&words, Some(&context), at, Vec::new()));
+        // The person's own words, or the app's cue (B62).
+        let by = if cued.asked { String::new() } else { cue::BY.to_string() };
+        session.turns.push(ChatTurn { by, ..ChatTurn::user(&words, Some(&context), at, Vec::new()) });
         session.updated_at = at;
         let session = session.titled();
         let id = session.id.clone();

@@ -13,6 +13,7 @@ use neue_core::ai::crew::crew_review::CrewWrite;
 use neue_core::ai::crew::{crew_carry_on, schedules};
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::operator_words;
+use neue_core::duel::ai::cue;
 use neue_core::kotlin;
 use neue_core::kotlinx;
 use neue_core::prep::prep_plan;
@@ -146,7 +147,7 @@ fn words_of(turn: &ChatTurn) -> String {
         _ if turn.role == Role::Assistant => text,
         by if by == operator_words::BY || operator_words::is_led(&text) => without(operator_words::LEAD),
         crew_carry_on::BY => without(crew_carry_on::LEAD),
-        schedules::BY => text,
+        schedules::BY | cue::BY => text,
         _ => turn.person_text(),
     }
 }
@@ -157,7 +158,7 @@ fn speaker(turn: &ChatTurn) -> Option<&'static str> {
         _ if turn.role == Role::Assistant => return None,
         by if by == operator_words::BY || operator_words::is_led(&turn.text()) => "Claude",
         schedules::BY => "Scheduled",
-        crew_carry_on::BY => "The app",
+        crew_carry_on::BY | cue::BY => "The app",
         _ => "You",
     })
 }

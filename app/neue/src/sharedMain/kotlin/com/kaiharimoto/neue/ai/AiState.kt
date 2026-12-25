@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.duel.ai.AiCue
 import com.kaiharimoto.neue.ai.feedback.FeedbackStore
 import com.kaiharimoto.neue.remote.PhoneRemote
 import com.kaiharimoto.neue.remote.remoteKeys
@@ -746,7 +747,7 @@ class AiState(internal val h: NeueHolders) {
          * conversation has not been given that key yet, so the guide is read once a conversation, not every cue.
          */
         guide: Pair<String, () -> String>? = null,
-        /** The person's own words, not a cue: the answer is coaching, and is checked (F.2). */
+        /** The person's own words, not a cue, which is the app's ([AiCue.BY]): the answer is coaching, and is checked (F.2). */
         asked: Boolean = false,
     ): String? {
         val text = words.trim()
@@ -764,7 +765,7 @@ class AiState(internal val h: NeueHolders) {
             ?: begin(connection, AiSession.MODE_DUEL)
         val guideBlock = guide?.takeIf { it.first != current.guideShown }?.second?.invoke()?.takeIf { it.isNotBlank() }
         val block = PromptBuilder.context(listOfNotNull(guideBlock) + context + host.situation(duel = true), null, null, false)
-        val turn = ChatTurn.user(text, block, System.currentTimeMillis())
+        val turn = ChatTurn.user(text, block, System.currentTimeMillis()).copy(by = if (asked) "" else AiCue.BY)
         val next = current.copy(turns = current.turns + turn, updatedAt = System.currentTimeMillis(), guideShown = guide?.first ?: current.guideShown).titled()
         commit(next)
         // An answer that never started is no cue (1.0.85): the turn is asked again once the connection works.
