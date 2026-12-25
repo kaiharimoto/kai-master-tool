@@ -72,9 +72,11 @@ fn card(window: &Window, section: &str, at: usize) -> CardId {
 
 /// What is wrong with the board in a window `wide` by `tall` dp: a Side Deck card cut, or a switch short, off the window or
 /// over the cards.
-fn board_faults(form: Form, (wide, tall): (i32, i32)) -> Vec<String> {
+fn board_faults(form: Form, (wide, tall): (i32, i32), letters: f32) -> Vec<String> {
     let least = if form.touch() { 27.5 } else { 19.5 };
-    let window = over(form, (wide * 2, tall * 2), 2.0, 1);
+    let mut window = over(form, (wide * 2, tall * 2), 2.0, 1);
+    window.hands.app.font_scale = letters;
+    window.settled();
     let at = |name: &str| window.hands.page.press_at(name).unwrap_or_default().map(|v| v / 2.0);
     let first = at("siding:card:main:0");
     let mut out = Vec::new();
@@ -98,14 +100,15 @@ fn board_faults(form: Form, (wide, tall): (i32, i32)) -> Vec<String> {
 #[test]
 fn a_tablet_s_board_shows_the_whole_side_deck_and_its_switches_clear_of_the_cards_at_every_width() {
     let sizes = (760..=1_320).step_by(20).flat_map(|wide| [(wide, 800), (wide, 1_280)]);
-    let out: Vec<String> = sizes.flat_map(|size| board_faults(Form::Tablet, size)).collect();
+    let out: Vec<String> = sizes.flat_map(|size| board_faults(Form::Tablet, size, 1.0)).collect();
     assert!(out.is_empty(), "{} wrong:\n{}", out.len(), out.join("\n"));
 }
 
 #[test]
 fn a_desktop_s_board_shows_them_too_down_to_the_least_window() {
     let sizes = (1_024..=1_600).step_by(24).flat_map(|wide| [(wide, 680), (wide, 900)]);
-    let out: Vec<String> = sizes.flat_map(|size| board_faults(Form::Desk, size)).collect();
+    let each = |size| [1.0, 1.3].into_iter().flat_map(move |letters| board_faults(Form::Desk, size, letters));
+    let out: Vec<String> = sizes.flat_map(each).collect();
     assert!(out.is_empty(), "{} wrong:\n{}", out.len(), out.join("\n"));
 }
 

@@ -431,7 +431,7 @@ fn count(n: usize) -> i32 {
 pub(super) fn fitted(on: &Siding<'_>, room: (i32, i32)) -> Node {
     let b = Drawing::of(on);
     // A tablet's heading has no room for the switches, which wrapped out of its one line: they stand over the board.
-    if (room.0 as f32) < on.kit.density * SWITCHES {
+    if (room.0 as f32) < on.kit.density * SWITCHES * on.kit.text_scale {
         let controls = b.controls();
         let taken = measure(&controls, Constraints::up_to(room.0, INFINITY)).bounds.height;
         let under = beside(on, &b, (room.0, (room.1 - taken).max(0)), None);
