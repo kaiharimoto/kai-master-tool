@@ -105,6 +105,14 @@ fn all_it_does() -> Vec<ChatTurn> {
     ))
 }
 
+/// How often Ai is named in the window of Thoughts: once by the line that asks, whose face is called so, and twice by each
+/// reply, whose face and name stand over it.
+fn named(w: &Window) -> usize {
+    let r = w.hands.page.targets("world:body:thoughts")[0].1;
+    let inside = |at: [f32; 4]| r[0] <= at[0] && at[2] <= r[2] && r[1] <= at[1] && at[3] <= r[3] && at[0] < at[2];
+    w.hands.page.readings().iter().filter(|said| said.value == "Ai" && inside(said.exact)).count()
+}
+
 #[test]
 fn the_stream_is_all_of_it_or_its_words_or_its_actions() {
     let mut w = desk();
@@ -115,6 +123,7 @@ fn the_stream_is_all_of_it_or_its_words_or_its_actions() {
     {
         assert!(w.says(said), "{said}: {:?}", w.said());
     }
+    assert_eq!(named(&w), 1 + 2 * 2, "both replies");
     assert!(w.says("Wrote sums.js \u{2192}") && w.says("world run \u{2192}"), "{:?}", w.said());
     assert!(w.says("No such file") && !w.mentions("unseen by anyone"));
     w.click("world:thought:filter:1");
@@ -351,8 +360,7 @@ fn what_failed_is_in_ink_and_what_was_sent_the_while_is_read_with_it() {
     assert!(failed < 20 && did > 60, "{failed} and {did}");
     assert_eq!(w.said().iter().filter(|s| *s == "And the kiln?").count(), 1, "{:?}", w.said());
     assert_eq!(w.said().iter().filter(|s| *s == "You").count(), 1);
-    // The face by the line that asks is called by its name; a reply would say it twice more.
-    assert_eq!(w.said().iter().filter(|s| *s == "Ai").count(), 1, "nothing it said");
+    assert_eq!(named(&w), 1, "nothing it said");
     w.click("world:thought:go:0:a");
     assert_eq!(on(&mut w, |x, _| x.desk.desk.front.clone()).as_deref(), Some("terminal"));
     // What was being written is saved before a file of its takes the Editor.

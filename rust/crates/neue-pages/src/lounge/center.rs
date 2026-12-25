@@ -280,6 +280,11 @@ pub fn has_token(app: &App) -> bool {
     app.held::<Center>().is_some_and(|center| center.has_token)
 }
 
+/// Whether a passcode is kept.
+pub fn has_passcode(app: &App) -> bool {
+    app.held::<Center>().is_some_and(|center| center.has_passcode)
+}
+
 /// Whether there is a way to a door at all: a computer's alone.
 pub fn available(app: &App) -> bool {
     app.held::<Center>().is_some_and(|center| center.ways.is_some())

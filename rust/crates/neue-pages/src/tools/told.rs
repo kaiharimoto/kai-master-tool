@@ -4,6 +4,7 @@
 
 use neue_core::ai::chat::{self, AiSession, MODE_DUEL, MODE_REFACTOR, MODE_WRITE};
 use neue_core::ai::chessy::chessy_voice;
+use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::memory::memory_budget::{self, Focus};
 use neue_core::ai::memory::memory_scope::MemoryScope;
@@ -73,13 +74,14 @@ fn notes(app: &mut App, scope: &MemoryScope, query: &str, on: Option<&AiConnecti
 }
 
 /// `sendTurn`'s context: what stands in front of the person's `words`, and the conversation marked with what it has been given.
-/// `renamed` is a name it was given since it began.
+/// `renamed` is a name it was given since it began, and what of Ai's knowledge stands in it is put in `reach`.
 pub(crate) fn message(
     app: &mut App,
     session: &mut AiSession,
     connection: &AiConnection,
     words: &str,
     renamed: Option<&str>,
+    reach: &mut Vec<KnowledgeReach>,
 ) -> String {
     let mut lines = Vec::new();
     // Its instructions are frozen once they are written, with the voice of that moment: who answers now is said with the message.
@@ -102,12 +104,16 @@ pub(crate) fn message(
         && let Some(guide) = guide(app, (deck, &deck_name), words, Some(connection))
     {
         lines.extend([String::new(), guide]);
+        reach.push(KnowledgeReach::named([format!("guide:{deck}")]));
     }
-    lines.extend(style(app, &session.mode, deck.as_deref()));
+    let style = style(app, &session.mode, deck.as_deref());
+    reach.extend(style.iter().zip(&deck).map(|(_, deck)| KnowledgeReach::named([format!("deck:{deck}")])));
+    lines.extend(style);
     let scope = policy::scope(app).filter(|_| !secret);
     let path = scope.as_ref().map(MemoryScope::path);
     let changed = path != session.scope_shown;
     let given = scope.as_ref().filter(|_| changed).map(|scope| notes(app, scope, words, Some(connection)));
+    reach.extend(scope.iter().filter(|_| changed).map(KnowledgeReach::notes));
     session.voice_shown = Some(voice.to_string());
     session.guide_shown = deck.or_else(|| session.guide_shown.take());
     session.scope_shown = path.or_else(|| session.scope_shown.take());
@@ -269,7 +275,13 @@ fn style(app: &App, mode: &str, deck: Option<&str>) -> Option<String> {
 const STILL: &str = "\n\n(Still in force after the summary.)";
 
 /// `standingContext(s)`: what the summarised turns held and must not take with them, read afresh.
-pub(crate) fn standing(app: &mut App, session: &AiSession, on: Option<&AiConnection>) -> String {
+/// What of it rests on a write that waits is `given`'s to weigh.
+pub(crate) fn standing(
+    app: &mut App,
+    session: &AiSession,
+    on: Option<&AiConnection>,
+    given: &mut Vec<KnowledgeReach>,
+) -> String {
     // At the table the guide is the duel's own block, which its cues give once a conversation.
     if session.mode == MODE_DUEL {
         return at_table::guide(app).map_or_else(String::new, |guide| format!("{STILL}\n\n{guide}"));
@@ -293,7 +305,12 @@ pub(crate) fn standing(app: &mut App, session: &AiSession, on: Option<&AiConnect
     let guide = deck.as_deref().and_then(|deck| guide(app, (deck, &named), &last, on));
     let style = style(app, &session.mode, deck.as_deref());
     let scope = policy::scope(app);
+    let of_the_deck = guide.iter().map(|_| "guide").chain(style.iter().map(|_| "deck"));
+    given.extend(
+        of_the_deck.zip(deck.iter().cycle()).map(|(kind, deck)| KnowledgeReach::named([format!("{kind}:{deck}")])),
+    );
     let notes = scope.and_then(|scope| {
+        given.push(KnowledgeReach::notes(&scope));
         let notes = notes(app, &scope, &last, on);
         let said = memory_budget::tagged(&scope.path(), &notes);
         (!kotlin::trim(&notes).is_empty()).then(|| format!("Notes for {}:\n{said}", scope.name))

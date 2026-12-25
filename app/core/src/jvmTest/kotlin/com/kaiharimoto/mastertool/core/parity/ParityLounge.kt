@@ -90,7 +90,7 @@ internal object ParityLounge {
         is LoungeAsk.Leave -> list(word("leave"), word(a.id))
         is LoungeAsk.Create -> list(word("create"), word(a.by), word(a.roomId), word(a.name))
         is LoungeAsk.Enter -> list(word("enter"), word(a.by), word(a.room))
-        is LoungeAsk.Sit -> list(word("sit"), word(a.by), JsonPrimitive(a.seat), JsonPrimitive(a.now))
+        is LoungeAsk.Sit -> list(word("sit"), word(a.by), JsonPrimitive(a.seat), JsonPrimitive(a.now), word(a.room))
         is LoungeAsk.Stand -> list(word("stand"), word(a.by))
         is LoungeAsk.Ready -> list(word("ready"), word(a.by), word(a.deck), word(a.deckName))
         is LoungeAsk.AskSwap -> list(word("ask-swap"), word(a.by))
@@ -114,9 +114,9 @@ internal object ParityLounge {
                 is LoungeResult.No -> buildJsonObject { put("no", r.why) }
                 is LoungeResult.Ok -> { l = r.lounge; JsonPrimitive(lounge(l).let { if (whole) it else N.sha(it).take(16) }) }
             }
-            val rooms = l.rooms.joinToString(" ") { "${it.id}:${it.canStart}:${it.siding}:${it.seated("m1")}" }
+            val rooms = l.rooms.joinToString(" ") { "${it.id}:${it.canStart}:${it.siding}:${it.seated("m1")}:${it.barred("m1")}:${it.open("m1")}" }
             val seats = (listOf("host", "m1", "m2", "m3")).joinToString(" ") { m -> "${l.seatOf(m)?.let { (r, i) -> "${r.id}/$i" }}" }
-            list(said, word("$rooms $seats ${l.member("m2")?.nick} ${l.room(null)?.id} ${l.room("r1")?.name}"))
+            list(said, word("$rooms $seats ${l.member("m2")?.nick} ${l.room(null)?.id} ${l.room("r1")?.name} ${l.room("r1")?.leaving("m1")}"))
         }
         return ParityCase(name, buildJsonObject { put("op", "asks"); put("lounge", start); put("whole", whole); put("asks", JsonArray(asks.map(::asked))) }, JsonArray(answers))
     }
@@ -136,7 +136,7 @@ internal object ParityLounge {
                 2 -> if (r.below(3) == 0) LoungeAsk.Leave(who()) else LoungeAsk.Join(who(), pick("Two", "Three", "Host"))
                 3 -> LoungeAsk.Create(who(), pick("r2", "r2", "r1"), pick("Second", " a   b ", ""))
                 4, 5 -> LoungeAsk.Enter(who(), pick("r1", "r1", "r1", "r2", null, "r9"))
-                6, 7, 8 -> LoungeAsk.Sit(who(), pick(0, 1, 0, 1, 2, -1), now)
+                6, 7, 8 -> LoungeAsk.Sit(who(), pick(0, 1, 0, 1, 2, -1), now, pick(null, null, "r1", "r2", "r9"))
                 9 -> LoungeAsk.Stand(who())
                 10, 11 -> LoungeAsk.Ready(who(), "d${r.below(3)}", "A deck")
                 12, 13 -> LoungeAsk.AskSwap(who())
@@ -178,6 +178,13 @@ internal object ParityLounge {
         "a match" to dealt + listOf(LoungeAsk.Sided("m1"), LoungeAsk.Match("r1", siding), LoungeAsk.Playing("r1", false), LoungeAsk.Ready("m1", "d3", "x"), LoungeAsk.SetRoom("host", "r1", bestOf = 3), LoungeAsk.Sided("m1", true), LoungeAsk.Sided("m2", false), LoungeAsk.Sided("m3", true), LoungeAsk.Playing("r1", true), LoungeAsk.Match("r1", MatchScore(3, listOf(2, 0), 2)), LoungeAsk.Playing("r1", false), LoungeAsk.Playing("r1", true), LoungeAsk.Match("r1", siding), LoungeAsk.Stand("m1"), LoungeAsk.Match("r9", null), LoungeAsk.Playing("r9", true), LoungeAsk.AiSided("r9")),
         "ready while the match is sided for" to seated + listOf(LoungeAsk.Ready("m1", "d1", "x"), LoungeAsk.Ready("m2", "d2", "y"), LoungeAsk.Match("r1", siding), LoungeAsk.Match("r1", null)),
         "a match given up by a swap" to dealt + listOf(LoungeAsk.Match("r1", siding), LoungeAsk.Playing("r1", false), LoungeAsk.AskSwap("m1"), LoungeAsk.AnswerSwap("m2", true)),
+        "a duel left and watched" to dealt + listOf(LoungeAsk.Stand("m1"), LoungeAsk.Sit("m1", 0, 1L), LoungeAsk.Enter("m1", null), LoungeAsk.Enter("m1", "r1"), LoungeAsk.Sit("m1", 0, 1L), LoungeAsk.Drop("m1", 5L), LoungeAsk.Join("m1", "One"), LoungeAsk.Sit("m1", 0, 1L), LoungeAsk.Leave("m1"), LoungeAsk.Join("m1", "One"), LoungeAsk.Enter("m1", "r1"), LoungeAsk.Sit("m1", 0, 1L), LoungeAsk.Sit("m3", 0, 1L), LoungeAsk.Playing("r1", false), LoungeAsk.Stand("m3"), LoungeAsk.Sit("m1", 0, 1L)),
+        "a duel left for the lobby" to dealt + listOf(LoungeAsk.Enter("m1", null), LoungeAsk.Sit("m1", 0, 1L), LoungeAsk.Enter("m1", "r1"), LoungeAsk.Sit("m1", 0, 1L), LoungeAsk.Playing("r1", true), LoungeAsk.Sit("m1", 0, 1L)),
+        "a duel left and only what is face-up seen" to dealt + listOf(LoungeAsk.SetRoom("host", "r1", publicOnly = true), LoungeAsk.Stand("m1"), LoungeAsk.Sit("m1", 0, 1L), LoungeAsk.SetRoom("host", "r1", publicOnly = false), LoungeAsk.Drop("m1", 5L), LoungeAsk.Tick(200_000L), LoungeAsk.Join("m1", "One"), LoungeAsk.Sit("m1", 0, 1L), LoungeAsk.SetRoom("host", "r1", publicOnly = true), LoungeAsk.Stand("m1"), LoungeAsk.Drop("m1", 5L), LoungeAsk.SetRoom("host", "r1", publicOnly = false), LoungeAsk.Join("m1", "One"), LoungeAsk.Sit("m1", 0, 1L)),
+        "a seat taken from the lobby" to dealt + listOf(LoungeAsk.Join("m4", "Four"), LoungeAsk.Sit("m4", 0, 1L, "r1"), LoungeAsk.Enter("m1", null), LoungeAsk.Sit("m4", 0, 1L, "r9"), LoungeAsk.Sit("m4", 5, 1L, "r1"), LoungeAsk.Sit("m3", 0, 1L), LoungeAsk.Sit("m4", 0, 1L, "r1"), LoungeAsk.Sit("m4", 0, 1L, "r1"), LoungeAsk.Sit("m1", 1, 1L, "r1"), LoungeAsk.Enter("m1", "r1"), LoungeAsk.Create("m4", "r2", "Second"), LoungeAsk.Sit("m1", 0, 1L, "r1"), LoungeAsk.Sit("m1", 0, 1L, "r2")),
+        "a player cut off past their time" to dealt + listOf(LoungeAsk.Drop("m1", 100L), LoungeAsk.Tick(180_099L), LoungeAsk.Join("m1", "One"), LoungeAsk.Drop("m1", 200_000L), LoungeAsk.Tick(380_000L), LoungeAsk.Join("m1", "One"), LoungeAsk.Sit("m1", 0, 380_001L), LoungeAsk.Playing("r1", false), LoungeAsk.Sit("m1", 0, 380_002L)),
+        "a player cut off, back in the lobby and in their seat again" to dealt + listOf(LoungeAsk.Drop("m1", 100L), LoungeAsk.Tick(180_100L), LoungeAsk.Join("m1", "One"), LoungeAsk.Sit("m1", 0, 180_200L, "r1"), LoungeAsk.Drop("m1", 200_000L), LoungeAsk.Tick(380_000L), LoungeAsk.Join("m1", "One"), LoungeAsk.Enter("m1", "r1"), LoungeAsk.Sit("m1", 0, 380_001L)),
+        "a player cut off where watchers see what is face-up" to dealt + listOf(LoungeAsk.SetRoom("host", "r1", publicOnly = true), LoungeAsk.Drop("m1", 100L), LoungeAsk.Tick(180_100L), LoungeAsk.Join("m1", "One"), LoungeAsk.Sit("m1", 0, 180_200L)),
         "Ai keeps its deck" to open + listOf(LoungeAsk.SetRoom("host", "r1", ai = true, bestOf = 3), LoungeAsk.Sit("m1", 0, 1L), LoungeAsk.SeatAi("m1", 1, true, "d1"), LoungeAsk.Ready("m1", "d2", "x"), LoungeAsk.AiSided("r1"), LoungeAsk.Playing("r1", true), LoungeAsk.Match("r1", siding), LoungeAsk.Playing("r1", false), LoungeAsk.AiSided("r1"), LoungeAsk.Sided("m1", null)),
     )
 
@@ -235,7 +242,7 @@ internal object ParityLounge {
         for (a in dealt + LoungeAsk.Match("r1", siding) + LoungeAsk.Drop("m1", 9L)) l = (LoungeRules.apply(l, a) as LoungeResult.Ok).lounge
         val said = LoungeWire.Said("m1", "One", "words", "r1", 9L)
         listOf(
-            LoungeWire.Hi(), LoungeWire.Hi(1, "One", "a-token"), LoungeWire.Create("First"), LoungeWire.Enter("r1"), LoungeWire.Enter(null), LoungeWire.Sit(1), LoungeWire.Stand, LoungeWire.Ready("d1"), LoungeWire.Swap(), LoungeWire.Swap(true), LoungeWire.Swap(false), LoungeWire.AiSeat(0), LoungeWire.AiSeat(1, false, "d1"),
+            LoungeWire.Hi(), LoungeWire.Hi(1, "One", "a-token"), LoungeWire.Create("First"), LoungeWire.Enter("r1"), LoungeWire.Enter(null), LoungeWire.Sit(1), LoungeWire.Sit(0, "r1"), LoungeWire.Stand, LoungeWire.Ready("d1"), LoungeWire.Swap(), LoungeWire.Swap(true), LoungeWire.Swap(false), LoungeWire.AiSeat(0), LoungeWire.AiSeat(1, false, "d1"),
             LoungeWire.RoomSet("r1"), LoungeWire.RoomSet("r1", true, false, 3, true, "max"), LoungeWire.Close("r1"), LoungeWire.Kick("m1"), LoungeWire.Say("words"), LoungeWire.Decks, LoungeWire.DeckGet("d1"), LoungeWire.DeckSave(name = "A deck", text = "#main\n1\n"), LoungeWire.DeckSave("d1", "A deck", "x", "lib"), LoungeWire.Check("x"), LoungeWire.DeckDelete("d1"),
             LoungeWire.Side(listOf(1), listOf(2), emptyList()), LoungeWire.Side(emptyList(), emptyList(), listOf(3), true), LoungeWire.End, LoungeWire.AskAi("why?"), LoungeWire.AskAi("why?", true), LoungeWire.Bye, LoungeWire.Welcome("m1", "a-token"), LoungeWire.Welcome("m1", "a-token", 3), LoungeWire.State(Lounge()), LoungeWire.State(l.copy(aiOff = "no connection")),
             LoungeWire.Seated("r1", 1), LoungeWire.Seated(null, null, true), LoungeWire.Refused("no"), LoungeWire.Rejected("full"), said, said.copy(room = null, at = 0L), LoungeWire.Chat(null, listOf(said)), LoungeWire.Chat("r1", emptyList()), LoungeWire.Talk("r1", listOf(TalkEntry(1L, "One", false, "why?"), TalkEntry(2L, "Ai", true, "so", "m1"))), LoungeWire.Talk("r1", emptyList(), true, "so far"),

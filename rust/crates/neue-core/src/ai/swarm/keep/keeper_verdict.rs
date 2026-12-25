@@ -64,6 +64,8 @@ kotlinx_class! {
 pub const TOOL: &str = "swarm_verdict";
 /// `KeeperVerdict.UNREAD`.
 pub const UNREAD: &str = "the advisor's answer could not be read";
+/// `KeeperVerdict.ONE_MAKER`: why a single maker's Keep of an outside-sourced draft waits, and what lets drafts through.
+pub const ONE_MAKER: &str = "It read from outside the app, and every advisor here is of one maker: an outside-sourced draft needs two advisors of different makers to keep it. None is marked so while Reaching outside the app is Off in Settings › Ai";
 /// `KeeperVerdict.MOST_REASONS`.
 pub const MOST_REASONS: usize = 4;
 /// `KeeperVerdict.REASON_CHARS`.
@@ -197,11 +199,13 @@ pub fn read(calls: &[Object], facts: &Facts, keeper: &Who) -> Verdict {
     v
 }
 
-/// `KeeperVerdict.combine(verdicts)`: two keepers on an outside-sourced draft: both must keep, a split holds, any Hold holds.
+/// `KeeperVerdict.combine(verdicts, outside)`: two keepers on an outside-sourced draft: both must keep, a split holds, any Hold
+/// holds. One keeper's verdict is itself, but for a Keep of a draft that read from outside: that waits for the person.
 #[must_use]
-pub fn combine(verdicts: &[Verdict]) -> (Outcome, String) {
+pub fn combine(verdicts: &[Verdict], outside: bool) -> (Outcome, String) {
     match verdicts {
         [] => (Outcome::Hold, UNREAD.to_string()),
+        [one] if outside && one.outcome == Outcome::Keep => (Outcome::Hold, ONE_MAKER.to_string()),
         [one] => (one.outcome, one.void.clone()),
         [first, ..] => {
             if verdicts.iter().any(|v| v.outcome == Outcome::Hold) {

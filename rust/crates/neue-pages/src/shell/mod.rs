@@ -32,16 +32,18 @@ use std::cell::Cell;
 use neue_core::input::desk_menu_bar::ActionEcho;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::layout::edge_reveal::Revealed;
+use std::rc::Rc;
+
 use neue_kit::grounds::Ground;
 use neue_kit::kit::Kit;
-use neue_kit::layout::{Bias, CaretIn, Constraints, INFINITY, Modifier, Node, Placed, measure};
+use neue_kit::layout::{Bias, CaretIn, Constraints, INFINITY, Modifier, Node, Placed, Through, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
 pub use ambient::{Ambient, IDLE_AFTER_MS};
 pub(crate) use app::Own;
 pub use app::{App, BookLock, Held, Tapped, Work};
-pub(crate) use app::{UNKEPT, UNREACHED, not_here};
+pub(crate) use app::{UNKEPT, UNREACHED};
 pub use dialog::{After, Confirm, Dialog, GRIP, Grip, Stands};
 pub use editing::pasting;
 pub use field::Field;
@@ -104,6 +106,9 @@ pub struct Shell {
     folded: Cell<i32>,
     /// The action last asked for by a key or the system's menu, which one press may ask for twice (`echo`).
     echo: ActionEcho,
+    /// The action last asked for that the window has no part in and no page took: another page's own, or one nobody joined,
+    /// which `tests/every_action.rs` tells apart.
+    pub passed_by: Option<DeskAction>,
     /// The keys down on rows that last as long as they are held, and what each started (`holding`).
     holding: Vec<(String, DeskAction)>,
     hands: Hands,
@@ -157,6 +162,7 @@ impl Shell {
             held: false,
             folded: Cell::new(0),
             echo: ActionEcho::new(),
+            passed_by: None,
             holding: Vec::new(),
             hands: Hands::default(),
             focus: focus::Focus::default(),
@@ -311,7 +317,15 @@ impl Shell {
         layers.extend(notes::draw(kit, app, below.max(app.ime) as f32 / kit.density));
         layers.extend(meter::draw(kit, app));
         layers.extend(seminar::draw(kit, app));
-        layers.extend(stage::draw(kit, app, (width, height), self.hands.pointer()));
+        let hers = stage::draw(kit, app, (width, height), self.hands.pointer());
+        if stage::covers_all(app) {
+            // Her room is paper from edge to edge. What is under it stands where it did, and is not drawn to be drawn over.
+            let under = Node::stack((Bias::START, Bias::START), std::mem::take(&mut layers));
+            layers.push(
+                under.with(Modifier::FillMaxSize).outside(vec![Modifier::Through(Through(Rc::new(|_, _, _| ())))]),
+            );
+        }
+        layers.extend(hers);
         let window = match layers.len() {
             1 => layers.remove(0),
             _ => Node::stack((Bias::START, Bias::START), layers).with(Modifier::FillMaxSize),
@@ -815,7 +829,7 @@ mod tests {
     }
 
     #[test]
-    fn a_page_that_is_not_here_yet_says_so_under_its_own_name() {
+    fn every_page_there_is_opens_under_its_own_name() {
         let (mut shell, mut app) = (Shell::new(), app());
         for page in PageId::ALL {
             shell.go(&mut app, page, None);
@@ -823,8 +837,6 @@ mod tests {
             let words = said(&shell, &app, (1280, 800), 1.0);
             assert!(words.contains(&page.title().to_string()), "{page:?}: {words:?}");
             assert_eq!(page.numeral().is_none(), page == PageId::Settings);
-            let missing = format!("{} is not in this version yet. The app you have now has it.", page.title());
-            assert!(!words.contains(&missing), "{page:?}: {words:?}");
         }
         app.builder.form = Form::Phone { tall: true };
         shell.go(&mut app, PageId::Decks, None);

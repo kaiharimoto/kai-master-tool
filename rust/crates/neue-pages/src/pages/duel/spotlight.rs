@@ -22,6 +22,7 @@ use neue_core::model::card::CardId;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use neue_kit::text::{Caret, byte_of_unit};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
@@ -528,6 +529,7 @@ fn header(v: &View<'_>, st: &State, view: &spotlight::View) -> Node {
     }
     inside.push(typed(kit, st, v.duels.spot.field(st).caret()));
     let field = Node::stack((Bias::START, Bias::CENTER), inside)
+        .is(Is::a(What::Field).called("Type a move, or ask"))
         .outside(vec![Modifier::Named(FIELD.into()), Modifier::Press(Press::field(FIELD))]);
     let out = if kit.touch {
         glyph(kit, SHUT, "\u{d7}", "Close", None)

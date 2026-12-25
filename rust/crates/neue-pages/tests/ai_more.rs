@@ -369,12 +369,14 @@ fn every_word_to_press_says_what_it_is_for() {
     w.go(PageId::Settings);
     set(&mut w, |s| s.panel_width = 720.0);
     show(&mut w, long(1));
+    let speak = if cfg!(target_os = "macos") { "\u{21e7}\u{2318}Space" } else { "Ctrl Shift Space" };
+    let speak = format!("Speak to Ai \u{b7} {speak}");
     for (name, says) in [
         ("ai:model", "Model, effort and the rest: change them here"),
         ("ai:crew", "Start a swarm: agents working at once, within a budget you set"),
         ("ai:seminar", "Record a seminar: talk through the deck and play it, for Ai to learn from"),
         ("ai:about", "Learn About You: Ai interviews you, and keeps your profile"),
-        ("ai:speak", "Speak to Ai \u{b7} Ctrl Shift Space"),
+        ("ai:speak", speak.as_str()),
     ] {
         assert_eq!(tip(&w, name), says, "{name}");
     }

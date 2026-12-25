@@ -164,3 +164,37 @@ fn the_companion_is_told_and_kept_by_a_reader_alone() {
     let page = host.telling().expect("the field's words");
     assert_eq!((page.focus, found(&page, Role::TextInput, "").1.value()), (minutes, Some("40")));
 }
+
+/// What is written in a field is a line of letters under it with the caret in it, which Linux's readers have nothing else to read
+/// it by, and every reader follows the typing by.
+#[test]
+fn a_field_s_words_are_read_letter_by_letter_and_the_caret_followed() {
+    let mut host = scene();
+    host.listens(true);
+    let page = host.telling().expect("the page");
+    let (name, field) = found(&page, Role::TextInput, "Deck name");
+    let run = |page: &TreeUpdate, field: &Node| {
+        let id = field.children()[0];
+        (id, page.nodes.iter().find(|(own, _)| *own == id).expect("its line").1.clone())
+    };
+    let (_, line) = run(&page, &field);
+    assert_eq!(
+        (line.role(), line.value(), line.character_lengths()),
+        (Role::TextRun, field.value(), &[1, 1, 1, 1][..])
+    );
+    assert!(field.text_selection().is_none(), "nobody writes in it");
+    ask(&mut host, name, Action::Click, None);
+    host.dispatch(Input::Key("end", false, false, false));
+    host.dispatch(Input::Typed("s \u{e9}"));
+    let page = host.telling().expect("written in");
+    let (id, field) = found(&page, Role::TextInput, "Deck name");
+    let (at, line) = run(&page, &field);
+    assert_eq!(page.focus, id, "the keys are in it");
+    assert_eq!((line.value(), line.character_lengths()), (Some("decks \u{e9}"), &[1, 1, 1, 1, 1, 1, 2][..]));
+    let chosen = field.text_selection().expect("its caret");
+    assert_eq!((chosen.focus.node, chosen.focus.character_index, chosen.anchor), (at, 7, chosen.focus));
+    host.dispatch(Input::Key("left", false, true, false));
+    let page = host.telling().expect("the caret went");
+    let chosen = *found(&page, Role::TextInput, "Deck name").1.text_selection().expect("its caret");
+    assert_eq!((chosen.anchor.character_index, chosen.focus.character_index), (7, 6), "one letter chosen");
+}

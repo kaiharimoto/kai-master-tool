@@ -767,7 +767,7 @@ fn the_persons_duel_waits_untouched_behind_a_match_whatever_is_asked_of_it() {
         d.redo();
         d.swap(app);
         d.placed = Some(Placed { uid: hand, kind: ZoneKind::Monster, seat: 0, until: i64::MAX });
-        assert!(!d.replace(ZoneKind::Monster, 1));
+        assert!(!d.replace(app, ZoneKind::Monster, 1));
         d.placed = None;
         assert!(!d.may_roll(app, 0, true) && !d.may_roll(app, 1, true), "a match's dice are its players'");
         // Nor is a match under way put away.
@@ -818,6 +818,10 @@ fn a_series_stopped_by_the_person_plays_no_more_of_it() {
     assert!(!pairs.running() && !p.t.duel().matches.running());
     let said = "Stopped after 0 of 4 matches: what was played is read as it stands.";
     assert_eq!((pairs.played, pairs.said.as_deref()), (0, Some(said)));
+    // Test scores says where it came to.
+    neue_pages::ai::hands::open_scores(&mut p.t.window.hands.app);
+    p.t.window.settled();
+    assert!(p.t.window.says(said), "{:?}", p.t.window.said());
 }
 
 #[test]

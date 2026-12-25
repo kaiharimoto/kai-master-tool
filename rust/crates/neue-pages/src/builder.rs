@@ -54,7 +54,7 @@ use crate::edits::History;
 use crate::faces::{self, Faces, Shown, Slot};
 use crate::filters::{Filling, Panel};
 use crate::finder::{Answer, Facets, Finder, Question};
-use crate::groups::{Bands, Keying, Placer, main_bands, roles};
+use crate::groups::{BandCache, Bands, Keying, Placer, main_bands, roles};
 use crate::lean::{self, Lean};
 use crate::lists::{Likeness, Lists};
 use crate::markers::{self, Floating, Outlines};
@@ -420,6 +420,11 @@ pub struct BuilderState {
     pub(crate) told: u64,
     /// Counts every edit, and every undo and redo (`editSerial`): a note's Undo takes back its own edit and no later one.
     pub(crate) edits: u64,
+    /// The card a finger just put or left somewhere, by its section and place there, ringed for a moment, for the finger itself
+    /// covers it (`rememberRing`).
+    pub ringed: Option<(DeckSection, usize)>,
+    /// How many times another deck took the builder's place: what waited on the one before it is over.
+    pub(crate) arrived: u64,
     /// What the builder is laid out for: the desk unless a window says otherwise.
     pub form: Form,
     /// Whether the window is the page and nothing else (`NeueState.immersive`): a strip of paper stands over the page
@@ -458,6 +463,8 @@ pub struct BuilderState {
     text_scale: Cell<f32>,
     /// Where the page's panes and the deck's cards stood when it was last drawn.
     frame: RefCell<Option<Rc<Frame>>>,
+    /// The Main Deck's bands as they were last laid out.
+    bands: RefCell<BandCache>,
     /// What wakes the window when a search is done: with it the pool is searched on a thread of its own, without it (a
     /// scene, a test) at once.
     pub away: Option<Waker>,
@@ -499,6 +506,8 @@ pub(crate) struct Own {
     zen: Rc<ZenLayer>,
     text_scale: Cell<f32>,
     frame: RefCell<Option<Rc<Frame>>>,
+    /// The Main Deck's bands as they were last laid out.
+    bands: RefCell<BandCache>,
 }
 
 impl Own {
@@ -540,6 +549,7 @@ impl BuilderState {
         swap(&mut self.zen, &mut other.zen);
         self.text_scale.swap(&other.text_scale);
         self.frame.swap(&other.frame);
+        self.bands.swap(&other.bands);
         // The filter is both windows', and what its fields say each one's own.
         self.filling.follow(&self.filter);
     }
@@ -589,6 +599,8 @@ impl BuilderState {
             toast: None,
             told: 0,
             edits: 0,
+            ringed: None,
+            arrived: 0,
             form: Form::Desk,
             immersive: false,
             composing: None,
@@ -607,6 +619,7 @@ impl BuilderState {
             zen: ZenLayer::new(),
             text_scale: Cell::new(1.0),
             frame: RefCell::new(None),
+            bands: RefCell::default(),
             counted: RefCell::default(),
             found: RefCell::new(Finder::default()),
         }
@@ -646,6 +659,7 @@ impl BuilderState {
     pub fn renew_pool(&mut self, cards: impl Into<Arc<CardIndex>>) {
         self.cards = cards.into();
         self.loads += 1;
+        self.spread_groups();
     }
 
     /// The card the side column reads (`NeueState.inspected`): the one under the pointer, else the selected one.
@@ -716,7 +730,10 @@ impl BuilderState {
         let found = &mut *self.found.borrow_mut();
         let heard = found.hear();
         if found.answer().is_some() {
-            found.away(self.question(), SEARCH_PAUSE, waker);
+            let question = self.question();
+            // Only a letter waits for the next one (`runSearch(immediate)`): a facet, the scope and the rules are asked at once.
+            let typed = found.asked().is_some_and(|asked| asked.query != question.query);
+            found.away(question, if typed { SEARCH_PAUSE } else { Duration::ZERO }, waker);
         }
         heard
     }
@@ -744,6 +761,34 @@ impl BuilderState {
     pub fn keying(&self, section: DeckSection) -> Keying {
         let ids = self.deck.section(section);
         if self.groups_on { roles(ids, &self.shown_groups()) } else { Keying::none(ids.len()) }
+    }
+
+    /// The Main Deck's bands in a room of `pane`, `gaps` apart across and down (`mainBands`); none to lay it out as it reads: the
+    /// groups in, As is, or one being drawn up. In rows of `columns` where a phone fixes them.
+    pub(crate) fn main_bands(
+        &self,
+        cache: &mut BandCache,
+        keying: &Keying,
+        (width, height): (f32, f32),
+        gaps: (f32, f32),
+        columns: Option<i32>,
+    ) -> Option<BandLayout> {
+        let how = match self.prefs.arrangement {
+            _ if !self.groups_on || self.draft.is_some() => return None,
+            Arrangement::AsIs => return None,
+            Arrangement::Fitted => Bands::Fitted,
+            Arrangement::Separate => Bands::Separate,
+        };
+        let ids: Vec<i32> = self.deck.main.iter().map(|id| id.0).collect();
+        let others = i32::from(self.prefs.extra_visible) + i32::from(self.prefs.side_visible);
+        let fitted: Vec<i32> = self.groups.groups.fitted.iter().map(|id| id.0).collect();
+        // An enlarged row is fixed, so only the width holds its scrolling rows: the plain deck's own height there.
+        let height = columns.map_or(height, |columns| {
+            let rows = (ids.len() as i32 + columns - 1) / columns;
+            width * ((rows + others) as f32 * CARD_TALL / columns as f32) + gaps.1 * 2.0
+        });
+        let kept = (cache, self.deck_id.as_deref());
+        main_bands(kept, (ids, fitted), keying, (width, height), others, gaps, (how, columns))
     }
 
     /// Copies of `card` in the deck, counted by card (`copiesInDeck`).
@@ -874,7 +919,7 @@ fn sections(state: &BuilderState) -> Vec<DeckSection> {
 }
 
 /// `columnsOf`: a decklist's row widths, ten and fifteen.
-fn columns_of(section: DeckSection) -> i32 {
+pub(crate) fn columns_of(section: DeckSection) -> i32 {
     if section == DeckSection::Main { deck_box::MAIN_COLUMNS } else { deck_box::OTHER_COLUMNS }
 }
 
@@ -933,23 +978,8 @@ impl Pieces {
         let chrome = shown.iter().fold(0.0, |sum, s| sum + chrome_of(*s, phone)) + name_tab;
         let deck_height = under / density - row_dp(state) as f32 - bottom_safe(state) as f32;
         let keyings: Vec<Keying> = shown.iter().map(|s| state.keying(*s)).collect();
-        let bands = match state.prefs.arrangement {
-            Arrangement::AsIs => None,
-            _ if !state.groups_on || state.draft.is_some() => None,
-            how => {
-                let ids: Vec<i32> = state.deck.main.iter().map(|id| id.0).collect();
-                let others = i32::from(state.prefs.extra_visible) + i32::from(state.prefs.side_visible);
-                let fitted: Vec<i32> = state.groups.groups.fitted.iter().map(|id| id.0).collect();
-                let how = if how == Arrangement::Separate { Bands::Separate } else { Bands::Fitted };
-                // An enlarged row is fixed, so only the width holds its scrolling rows: the plain deck's own height there.
-                let height = enlarged.map_or((deck_height - chrome) * density, |columns| {
-                    let rows = (ids.len() as i32 + columns - 1) / columns;
-                    deck_width * ((rows + others) as f32 * CARD_TALL / columns as f32) + gap * 2.0
-                });
-                let pane = (deck_width, height);
-                main_bands(&ids, &keyings[0], pane, others, (gap, gap), &fitted, (how, enlarged))
-            }
-        };
+        let pane = (deck_width, (deck_height - chrome) * density);
+        let bands = state.main_bands(&mut state.bands.borrow_mut(), &keyings[0], pane, (gap, gap), enlarged);
         let sections = shown
             .into_iter()
             .zip(keyings)
@@ -2150,6 +2180,8 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
     let (extra, side) = (state.prefs.extra_visible, state.prefs.side_visible);
     let shows = |shown: bool, what: &str| format!("{} the {what} deck", if shown { "Hide" } else { "Show" });
     let (extra_words, side_words) = if tight { ("Ex", "Si") } else { ("Extra", "Side") };
+    // A card a finger put into a section put away turns that section's word over for the moment it would be ringed.
+    let turned = |section: DeckSection, shown: bool| shown || state.ringed.is_some_and(|(at, _)| at == section);
     // A pane hidden, or a layer, is brought out by a word on this row: the pool's at its start, the column's at its end.
     let phone = state.form.phone();
     let beside = !phone;
@@ -2172,8 +2204,8 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
         before.extend([
             sets::button(kit, state, set_width),
             toggle(FOIL, state.prefs.foil, "Foil", foil, None),
-            toggle(EXTRA, extra, extra_words, &shows(extra, "extra"), None),
-            toggle(SIDE, side, side_words, &shows(side, "side"), None),
+            toggle(EXTRA, turned(DeckSection::Extra, extra), extra_words, &shows(extra, "extra"), None),
+            toggle(SIDE, turned(DeckSection::Side, side), side_words, &shows(side, "side"), None),
         ]);
     }
     // On a row too tight for the three words, one button and the three in its menu (`ArrangementMenu`).
@@ -2295,6 +2327,50 @@ fn under_the_cards(
     under
 }
 
+/// `face` with the selected card's line round it, for a moment, where a finger left it.
+fn ringed(kit: &Kit, face: Node) -> Node {
+    let line = Node::space().with(Modifier::FillMaxSize).with(faces::lined(kit));
+    Node::stack((Bias::START, Bias::START), vec![face, line])
+}
+
+/// How many of `id` were `seen` before it, which it is counted among from now on.
+fn nth(seen: &mut Vec<(CardId, usize)>, id: CardId) -> usize {
+    if let Some(of) = seen.iter_mut().find(|(own, _)| *own == id) {
+        of.1 += 1;
+        return of.1;
+    }
+    seen.push((id, 0));
+    0
+}
+
+/// How the cell at place `p` of the section `of` is laid over the others: in deep zen it floats, and while one group is seen
+/// alone, the cards of the others are faint.
+fn cell_layers(
+    state: &BuilderState,
+    faces: &Faces,
+    section: &Section,
+    (slot, of, p): (Slot, usize, usize),
+) -> Vec<Modifier> {
+    let zen = &state.zen;
+    let layer = zen.layer_of(zen::key(section.section, p));
+    let mut layers = Vec::new();
+    if layer > 0 {
+        layers.push(Modifier::Above(layer));
+    }
+    layers.push(zen.card_layer(faces.shared_lights(), slot, (of, p)));
+    if state.alone.is_some() && section.keying.of_cell.get(p).and_then(Option::as_ref) != state.alone.as_ref() {
+        layers.push(Modifier::Alpha(COVERED));
+    }
+    layers
+}
+
+/// A card the pool cannot draw keeps its place and its passcode, quiet, and hears no press (B872).
+fn number_in_place(kit: &Kit, id: CardId, (width, height): (i32, i32)) -> Node {
+    Node::stack((Bias::CENTER, Bias::CENTER), vec![kit.label(&id.0.to_string(), true)])
+        .with(Modifier::Width(width))
+        .with(Modifier::Height(height))
+}
+
 /// A section of the deck (`DeckSectionPane`): its paper over and under, its pieces' outlines and name tabs behind its
 /// cards, and its cards each in its own cell, placed as `PiecePlacer` places them at rest and rounded as `DeckCardSlot`
 /// rounds them.
@@ -2318,27 +2394,27 @@ fn section_pane(
     let marks = state.marks();
     for (p, (id, (left, top))) in ids.iter().zip(&rest).enumerate() {
         // Which copy of its card the cell holds: with the passcode, its key in the section.
-        let copy = if let Some(seen) = copies.iter_mut().find(|(c, _)| c == id) {
-            seen.1 += 1;
-            seen.1
-        } else {
-            copies.push((*id, 0));
-            0
-        };
+        let copy = nth(&mut copies, *id);
         // `round(left).toInt()`: Kotlin's `round` takes a half to the even.
         let x = left.round_ties_even() as i32;
         let y = top.round_ties_even() as i32;
         let right = (left + fit.card_width).round_ties_even() as i32;
         let bottom = (top + fit.card_height).round_ties_even() as i32;
-        let Some(card) = state.cards.by_id(*id) else { continue };
         let slot = Slot::Deck(section.section, id.0, copy);
+        let own = zen::key(section.section, p);
+        highest = highest.max(zen.layer_of(own));
+        let layers = cell_layers(state, faces, section, (slot, of, p));
+        let Some(card) = state.cards.by_id(*id) else {
+            cells.push(number_in_place(kit, *id, (right - x, bottom - y)).outside(layers));
+            at.push((x, y));
+            continue;
+        };
         let selected = matches!(state.selection, Some(Selection::InDeck(_, s, at)) if s == section.section && at == p);
         if selected {
             raised = Some(cells.len());
         }
         let name = format!("{TARGET}{word}:{p}");
         // In deep zen, the cards picked out to move together.
-        let own = zen::key(section.section, p);
         let selected = if zen.asleep() { zen.is_selected(own) } else { selected || zen.is_selected(own) };
         let shown = Shown {
             selected,
@@ -2349,18 +2425,9 @@ fn section_pane(
         };
         let face = faces::face(kit, faces, slot, card, right - x, bottom - y, shown);
         let face = lean::leaning(face, &state.lean, (faces.shared_lights(), slot), &name, (true, selected));
-        let mut layers = vec![zen.card_layer(faces.shared_lights(), slot, (of, p))];
-        let layer = zen.layer_of(own);
-        if layer > 0 {
-            highest = highest.max(layer);
-            layers.insert(0, Modifier::Above(layer));
-        }
+        let face = if state.ringed == Some((section.section, p)) { ringed(kit, face) } else { face };
         let is = Is::a(What::Item).called(&card.name).on(selected).place(p, ids.len());
         let is = is.hands(name.clone(), "Remove from the deck");
-        // While one group is seen alone, the cards of the others are faint.
-        if state.alone.is_some() && section.keying.of_cell.get(p).and_then(Option::as_ref) != state.alone.as_ref() {
-            layers.push(Modifier::Alpha(COVERED));
-        }
         cells.push(faces::targeted(face, name).is(is).outside(layers));
         at.push((x, y));
     }

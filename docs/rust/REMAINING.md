@@ -117,23 +117,15 @@ Then the pages.
 | ☑ | [R7.8g](R7.md#r78g-conversations-of-their-own-kind) Every button that begins a conversation of its own kind, and a change Ai proposes, applied | `neue/ai`, `reader`, `present`, `shootout` | R7.8b, the panel's run |
 | ☑ | [R7.8h](R7.md#r78h-ai-answering-on-a-phone-and-a-tablet) Ai answering on a phone and a tablet, and at work out of sight ([brief](../harness/briefs/r78h.md)) | `neue/ai` (`androidMain`), `androidApp` | R7.8b, the panel's run |
 | ☑ | [R7.8i](R7.md#r78i-a-course-studied-from-its-window) A course studied from its window: begun, paused, stopped, its exam, its review, its copy and its replays ([brief](../harness/briefs/r78i.md)) | `neue/ai/course` | R6.7e, R7.8b |
-| ☐ | R7.15 The last doors: every place that still says "not in this version yet" though its work has joined, a crew's agent of Ai's own code, a key for a seat of Ai against Ai, the Data folder on Android; and the list of such places as a test that only shrinks | `neue/*` | the rest |
+| ☑ | [R7.15](R7.md#r715-the-last-doors) The last doors: every place that still says "not in this version yet" though its work has joined, a crew's agent of Ai's own code, a key for a seat of Ai against Ai, the Data folder on Android; and the list of such places as a test that only shrinks | `neue/*` | the rest |
 | ☑ | [R7.8j](R7.md#r78j-the-lab-from-its-window-and-a-stale-number-worked-out-again) The lab from its window, two books side by side, `desk_lab`, and a stale number worked out again (the same brief) | `neue/ai/lab` | R6.7e, R7.8b |
 | ☑ | [R7.8k](R7.md#r78k-test-scores-own-work-the-ladder-the-playbooks-series-and-agents-together) Test scores' own work: the ladder and its two tools, the playbook's series, and agents together against one | `neue/ai`, `duel` | R6.6b, R7.8b |
 
-**What the app still says it has not got.** Counted from the app's own words ("is not in this version yet"), again on 24 December 2026 as
-the last buttons joined: 30 places, down from 38 two hours before. Nothing is left at the end that nobody was building. A slice that
-brings one takes its words away.
+**What the app still says it has not got: nothing that a person comes to.** The words "is not in this version yet" stand in five places
+of its source, down from 67, and each is said only where the window was given nothing at all: a scene, a test, or a folder that could
+not be used.
 
-| What says so | With |
-| --- | --- |
-| A course's own tools and the Lounge's window | `rust-work/r64b-studying`, in review |
-| Ai at a room's table in the Lounge, and its row in Settings; reading a player's conversation in a match | `rust-work/r62-book` (`768d173f9`), in review |
-| The first setup's step for the Lounge | `usability/practice` |
-| *Drawing* and *Memory at rest* | Kotlin's own machinery, with nothing here to choose. `rust-work/r64b-studying` takes the two rows away |
-
-`neue-pages/tests/not_here_yet.rs` holds every one of them, by its file and its words. A slice that brings one takes its line out
-there; one said anew needs a line there and an owner here. Empty, the app says it nowhere (R8's second step).
+`neue-pages/tests/not_here_yet.rs` holds every one of them, by its file and its words. One said anew needs a line there and an owner here.
 
 **R7's proof** is each page's tests and shots, as R3 proved the builder.
 

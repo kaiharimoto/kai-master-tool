@@ -103,3 +103,78 @@ and `NeueActivity.feel` its words for Android's. Nothing on a desk. Held by `tes
 | A drag, zen's cards in the hand | let go of, as the window loses its focus |
 
 **Not run**: the walk since these mends.
+
+**Android's own life** (the lead's six numbers; the walk's steps are in `neue-android/walk-life.sh`, read by `walk.sh`; none is run yet)
+
+1. *Killed out of sight.* What was done a moment before is there again: the deck, the settings, a web's and Prep's words, the World's
+   editor, the duel (`neue-host/tests/killed.rs`). Mended: a setting changed since the last input was not kept by a stop; "Ai answered"
+   stayed over an app opened anew in its process's place; a backup, a picture or a talk chosen while Android made the app again came
+   back as a deck. As in Kotlin the app opens on the builder and not on the page it was on, and a message half written to Ai is gone
+   ([B790](../bugs/B790.md)).
+2. *Memory taken back.* Nothing was let go of: the line "memory is low" was all. Now, by Coil's levels, half or all of the pictures not
+   drawn go, and Skia's caches (`Faces::let_go`); and what the GPU holds goes whenever the app leaves the screen, which costs the first
+   frame back their loading. The boxes cards are drawn in were a list looked through from its beginning for each card, and grew with
+   every card ever scrolled past: a map now. A phone of 2 GB is the workflow's to choose, and the walk's pool has 60 cards.
+3. *The window changed under it.* Every page is laid out in thirteen windows one after another, a dialog open and not, down to 220 dp each
+   way, and a card in the hand as the window changes is never lost (`neue-host/tests/reshaped.rs`). The activity is made again for
+   nothing Kotlin's is not (`tests/wiring.rs`). The system's dark look changes nothing in either app: the look is the person's. A keyboard or
+   a mouse put in and out, and Android's own split screen, the walk cannot do; it changes the screen's size instead.
+4. *Permissions and networks.* The scanner, a take and speaking each say where to allow what was refused for good; Android ends the process
+   when one is taken away, so that is number 1 again. Open in both apps: Photo says nothing ([B791](../bugs/B791.md)), and pictures that
+   failed with no network wait to be scrolled to ([B792](../bugs/B792.md)). A network that costs holds back the full-size pictures alone, as in
+   Kotlin; one that is there and answers nothing is given up after 30 seconds a connection.
+5. *No room left.* Read by hand on a disk of 6 MB filled to the last byte, everything written at once: the deck, the settings, Prep, a web,
+   the World's file, a duel, a backup and a pool of 3,000 cards. Each says so (the pool leaves the old one whole, and no half-written file
+   stays), nothing closes the app, and it opens on a full disk. The deck and the settings are tried again every ten seconds and were kept
+   once there was room. Mended: a duel's last move that was refused was never tried again; it is as the app leaves (`Duels::keep_owed`),
+   where Kotlin's writes the duel again each time.
+6. *The battery.* The loop woke every second for as long as the app lived, in sight or not: once a minute now, since all that Java and the
+   threads say wakes it. Mended as well: **a phone out of sight went on asking the sync's place every 10 to 180 seconds**, where Kotlin's
+   stops as the window loses the keys and syncs at once as it has them again (`sync::looked_at`). The full-size pictures' download goes
+   on out of sight in both. The walk's limits (one frame, 0.6 s of the processor a minute at rest, 0.2 s out of sight) are guesses until it
+   has run once.
+
+**From the walk on b44d8b3ed.** The tablet passed whole. The phone's one red was the emulator's: 418 ms between two taps where a double-tap
+allows 300. `double_tap` in `walk.sh` reads the gap off the app's own log and tries again, three times at most. Ai's greeting over a
+soft keyboard was squeezed as Kotlin's is, and scrolls now ([B793](../bugs/B793.md)); the studio's `course-phone` has Kotlin's cut line, so
+that one paragraph of it is set aside.
+
+**The first run of `walk-life.sh`** (51671513976, on f2d8caadc). At rest both devices drew nothing for a minute, and out of sight took no
+time of the processor; the tablet kept the card added with no room left. What was red:
+
+- *The app's.* Two taps 231 ms apart that waited behind a slow frame opened the card for the first alone: the loop looked at the clock
+  before it heard what waited. It hears first now (`shell.rs`, held by `tests/wiring.rs`).
+- *The walk's.* An activity made again seeded the scene once more over the deck it had saved, as the launch's order is handed on with it:
+  only the first obeys. Ai's panel on a phone is put away by Back, as in Kotlin, and all that followed was done under it.
+- Found on the way, by reviewer C's question of a soft keyboard: **a dialog was made as tall as the keyboard leaves and put in the middle
+  of the whole window**, its actions under the keys. It stands in the middle of what is left, as `NuDialog`'s (`tests/reshaped.rs`).
+- *The app's, in the pictures alone.* A tablet's window made narrow for a moment asked the screen to stand upright, was boxed in for it, and
+  stayed so. The screen is asked to turn as the choice or the page changes, as in Kotlin (`turns.rs`); what is left is [B794](../bugs/B794.md).
+
+**B790 to B794, asked for after the join of 7160e66a5.** Each page says what is mended where; the rows are in [BUGS.md](../BUGS.md).
+
+- *Kotlin*, two commits, for critic A: B791 and B793. The studio's `fixtures/ui/ai/course-phone.png` was drawn before the second; drawn
+  again, `course-phone`'s aside in `neue-pages/tests/common/decks.rs` can go.
+- *B790.* `ai/run/unsent.json`, beside what else is this device's alone (`KEPT_IN_RUN`). A Kotlin app opened on the same folder deletes it
+  with the rest of `ai/run`. Written as the app is left, and as words are sent or a conversation is deleted, so sent words never come back.
+- *B792.* No timer of its own: `Host::asks_again` is one more time in the wake chain, there only while a card on the screen misses its
+  picture and somebody will still be there. A network that returns wakes the thread only then (`handed::MISSES`).
+- *B794.* Java hands on the display's size, never the window's; what it makes of the device is `turns::Size::form`. `walk-life.sh` sets
+  another size with `wm size`, which is not of the panel's shape, so the walk's devices stay what they are.
+
+**A long day on a phone** (asked for on 25 December). `neue-android/day.py`, run by `.github/workflows/rust-android-day.yml` on a push
+under `claude/**` that changes either of the two, or by hand. Twenty rounds of about three and a half minutes, by a finger: the pool, the
+library, the guide, a duel, Ai on `walk-model.py`, an event's name; every fourth round the scanner with the camera refused, and a turn. Each
+round ends with half a message to Ai and the app put away; the system ends it there in rounds 3 and 5.
+
+- *What it holds to.* Every card, every line said at the table, every question, every word of the event and each half-written message, read
+  from the app's own files while it is out of sight. No frame in a minute at rest. The processor's time, each thread's wakes, locks,
+  alarms, jobs and services over a minute out of sight, every fifth round. The memory at rest at the end against that of round 7, both of
+  one process. What could not be read is a failure, never nought.
+- *Guesses until it has run once*, at the top of the script: 120 MB more at the end, 120 wakes and 0.2 s of the processor in a minute away.
+- *Tried here first.* `day.py --here <folder> --rounds 3` runs the same steps on `examples/stand_in.rs`: the same app over a folder of
+  its own, drawn on the processor, and killed as Android kills it. It measures nothing, and has no keyboard, camera or service.
+- *In the app for it.* `named.rs` is what `shell.rs` said of the page, and names the library, the guide, the duel and the lists too. The
+  dice to be thrown have a name. Nobody sees either.
+
+**Not run**: the day on an emulator, nor the workflow. The script read the last walk's own log lines right.

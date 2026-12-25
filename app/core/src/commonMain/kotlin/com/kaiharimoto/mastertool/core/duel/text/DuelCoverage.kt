@@ -31,7 +31,7 @@ object DuelCoverage {
 
     /** The drop intents, by [com.kaiharimoto.mastertool.core.duel.DropSpot] kind then what it does there. */
     val INTENTS = listOf(
-        "zone.place", "zone.set", "zone.move", "zone.attack", "zone.attach",
+        "zone.place", "zone.set", "zone.set-trap", "zone.move", "zone.attack", "zone.attach",
         "pile.gy", "pile.banish", "pile.banish-down", "pile.deck-top", "pile.deck-bottom", "pile.extra", "pile.hand",
         "hand.to", "hand.reorder", "hand.draw", "hand.direct", "chain", "score",
     )
@@ -76,6 +76,7 @@ object DuelCoverage {
         // ---- drops: where a carried card is let go ----
         Row("Drop on an empty Monster Zone", "h1 to m3", intent = "zone.place"),
         Row("Alt-drop on an empty zone: set", "e h1 m3", intent = "zone.set"),
+        Row("Drop a Trap from the hand on the Spell & Trap row: set", "e h3 s3", intent = "zone.set-trap"),
         Row("Drop a card on the field into another zone", "m m1 m4", intent = "zone.move"),
         Row("Battle Phase: drop on their monster", "m1 attacks om1", intent = "zone.attack"),
         Row("Drop on a monster: attach", "attach h1 to m1", intent = "zone.attach"),

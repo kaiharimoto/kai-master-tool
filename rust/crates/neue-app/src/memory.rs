@@ -33,8 +33,19 @@ pub fn read() -> Memory {
     Memory { resident: mb(resident), free: mb(computer.0), total: mb(computer.1), ..Memory::default() }
 }
 
+/// This system's own name and version, as `desk_status` tells Claude; what the program was built for where it does not say.
+pub fn system() -> String {
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let version =
+        std::fs::read_to_string("/proc/sys/kernel/osrelease").ok().map(|of| format!("Linux {}", of.trim_ascii()));
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    let version = sysinfo::System::long_os_version().ok();
+    version.unwrap_or_else(|| std::env::consts::ARCH.to_string())
+}
+
 #[cfg(test)]
 mod tests {
+    use super::system;
     /// On each system CI builds for: the process is there, smaller than its computer, and seen to grow by what it asks for.
     #[test]
     fn the_process_and_the_computer_are_read_and_growth_is_seen() {
@@ -45,5 +56,11 @@ mod tests {
         let after = super::read();
         let grew = after.process().expect("read").saturating_sub(before.process().expect("read"));
         assert!((150..400).contains(&grew), "{grew} MB for {}: {before:?} {after:?}", held.len());
+    }
+
+    #[test]
+    fn the_system_says_what_it_is() {
+        let said = system();
+        assert!(said.chars().any(|c| c.is_ascii_digit()) && !said.contains(['(', ')', '\n']), "{said}");
     }
 }

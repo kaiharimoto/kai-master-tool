@@ -298,6 +298,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/desk/Taskbar.kt",
         &[
             "internal fun taskbarHeight(finger: Boolean): Dp = if (finger) 48.dp else 44.dp",
+            "avatar.asleep -> AiMark(28.dp, name = h.ai.name)",
+            "!shown -> com.kaiharimoto.neue.ai.avatar.AiAvatar(if (h.ai.handLine != null) h.ai.face else said?.expression ?: h.ai.face, 28.dp, pointer = { h.cursor.position }, name = h.ai.name)",
             "private fun altKey(ref: AppRef): DeskAction? = when ((ref as? AppRef.BuiltIn)?.kind) {",
             "BuiltInApp.FILES -> DeskAction.WORLD_APP_FILES",
             "BuiltInApp.EDITOR -> DeskAction.WORLD_APP_EDITOR",
@@ -395,6 +397,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/world/desk/WorldPhone.kt",
         &[
             "return d.front?.let { f -> d.window(f)?.takeIf { !it.minimised }?.ref }",
+            "return a.asleep || !h.neue.prefs.world.avatar || a.at == null || a.at != phoneApp(h)?.key",
             "desk.phoneSwitcher -> PhoneSwitcher(h)",
             "desk.launcherOpen || app == null -> LauncherContent(h, phone = true) { desk.launcherOpen = false }",
             "desk.notices.toast?.let { t ->",

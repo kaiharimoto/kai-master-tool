@@ -990,7 +990,7 @@ fn keep(ai: &mut AiState, id: &str, key: &str) -> Result<(), String> {
 
 /// Said when the keys' file can never be opened again.
 const LOST: &str = "The keys saved on this device can no longer be opened, so none of them can be used again, and this one cannot be \
-                    kept beside them. Nothing has been written over. You can start the keys anew: the old ones are deleted, \
+                    kept beside them. Nothing has been written over. You can start the keys anew: the old ones are kept aside, \
                     and each connection, sync and the rest ask for theirs again.";
 
 /// The keys begun anew, on the person's own press and never otherwise.

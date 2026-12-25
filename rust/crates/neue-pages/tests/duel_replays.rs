@@ -16,7 +16,7 @@ use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::pages::duel::duels::Aim;
-use neue_pages::pages::duel::replays::Replay;
+use neue_pages::pages::duel::replays::{Library, Replay};
 use neue_pages::shell::PageId;
 
 const TIMELINE: &str = "duel:replay:timeline";
@@ -168,6 +168,31 @@ fn a_file_that_cannot_be_read_is_left_as_it_is_and_the_library_says_so() {
     t.duels(|d, _| assert!(!d.open_replay("broken", None) && !d.open_replay("gone", None)));
     assert!(t.duel().replay.is_none());
     assert_eq!(t.note(), "That replay could not be read");
+}
+
+/// A year's replays are a second or more of a slow computer's work: the page of them stands at once, and they come to it.
+#[test]
+fn a_long_library_is_read_away_from_the_window() {
+    let mut t = desk();
+    t.duels(|d, _| d.close_replay());
+    let record = std::fs::read(folder(&t).join("replays").join(format!("r{MOMENT}.json"))).expect("the replay's file");
+    for n in 0..40 {
+        std::fs::write(folder(&t).join("replays").join(format!("again{n}.json")), &record).expect("written");
+    }
+    std::fs::write(folder(&t).join("replays").join("broken.json"), "{ not a replay").expect("written");
+    t.duels(|d, _| d.library = Library::default());
+    t.click("duel:bar:replays");
+    if t.duel().library.is_reading() {
+        assert!(!t.window.mentions("No replays yet"), "nobody is told there are none before they were looked for");
+        assert!(t.window.says("Keep the duel"), "and the duel in play may be kept meanwhile");
+    }
+    common::bench::until(&mut t, "the library", |t| !t.duel().library.is_reading());
+    assert_eq!((t.duel().library.replays.len(), t.duel().library.unread), (41, 1));
+    assert!(t.window.says("The long one") && !t.window.mentions("Reading the replays"));
+    // Read once, it is there the next time without a wait.
+    t.key("escape");
+    t.click("duel:bar:replays");
+    assert!(!t.duel().library.is_reading());
 }
 
 #[test]

@@ -504,9 +504,14 @@ fn the_envelope_is_the_codes() {
 #[test]
 fn the_operator_never_speaks_into_ais_conversation_as_the_person() {
     let speaks = ["hands::", "AiState::", ".submit(", ".send(app", "at_the_table(", ".says(app", "Wish::Say"];
+    // Whether Ai's setup is open is looked at, and nothing is done to it.
+    let looks = |code: &str| code.replace("hands::setting_up(", "");
     let found: Vec<String> = shipped()
         .into_iter()
-        .filter(|(name, code)| name.starts_with("neue-operator/") && speaks.iter().any(|w| code.contains(w)))
+        .filter(|(name, code)| {
+            let code = looks(code);
+            name.starts_with("neue-operator/") && speaks.iter().any(|word| code.contains(word))
+        })
         .map(|(name, _)| name)
         .collect();
     assert_eq!(found, Vec::<String>::new());
