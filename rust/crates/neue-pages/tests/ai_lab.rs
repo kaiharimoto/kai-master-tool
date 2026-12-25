@@ -377,7 +377,7 @@ fn a_chapter_that_never_reached_the_guide_is_not_said_to_be_kept() {
     with_deck(&w);
     let was = own(&w, &json!([{"id": "mine", "title": "Mine"}]));
     let guide = w.hands.app.folder.as_ref().expect("a folder").file_path(GUIDE).expect("a path");
-    let beside = |n: usize| guide.with_file_name(format!("made-up.book.json.writing-{}-{n}", std::process::id()));
+    let beside = |n: usize| guide.with_file_name(format!("made-up.book.json.writing-{}-{n}.tmp", std::process::id()));
     (0..5_000).for_each(|n| std::fs::create_dir(beside(n)).expect("a folder in its way"));
     keeps_first(&mut w);
     assert!(w.mentions("It could not be written, and your guide is as it was: "), "{:?}", w.said());

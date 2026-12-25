@@ -29,6 +29,7 @@ pub mod present;
 pub mod said;
 pub mod shootout;
 pub mod shortcut;
+pub mod steps;
 pub mod studies;
 pub mod sweep;
 pub mod table;

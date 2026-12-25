@@ -1523,12 +1523,12 @@ class OldDataTest {
         assertEquals(61.4, b.decisions[0].drop)
         assertEquals(false, b.decisions[1].judged)
         assertEquals(false, b.complete)
-        assertEquals(true, b.fits(40))
-        assertEquals(false, b.fits(41))
+        assertEquals(true, b.fits(40, "any"))
+        assertEquals(false, b.fits(41, "any"))
         // A review written with only its replay reads as one with nothing judged, and fits any length.
         val bare = com.kaiharimoto.mastertool.core.duel.coach.ReviewCodec.decode(stored("ReviewCodec.decode", """{"replay":"r1"}"""))!!
         assertEquals(emptyList(), bare.decisions)
-        assertEquals(true, bare.fits(7))
+        assertEquals(true, bare.fits(7, "any"))
     }
 
     @Test

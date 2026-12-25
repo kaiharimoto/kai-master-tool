@@ -56,6 +56,16 @@ class NeueReleaseTrackTest {
         assertEquals("neue-master-tool-1.0.10.dmg", update.installer?.name)
     }
 
+    /** B108: one release tagged by a slip of the hand hid every other. */
+    @Test
+    fun aReleaseWhoseNumberIsTooLongToReadHidesNoOther() {
+        val releases = listOf(
+            release("neue-v20261225093000.0.0", assets = arrayOf("a.msi")),
+            release("neue-v1.0.2", assets = arrayOf("b.msi")),
+        )
+        assertEquals("1.0.2", NeueReleaseTrack.newest(releases, "1.0.1", DesktopOs.WINDOWS)?.versionName)
+    }
+
     @Test
     fun nothingNewerIsNothing() {
         val releases = listOf(release("neue-v1.0.0"), release("v2.0.0", prerelease = false))

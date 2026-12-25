@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use neue_core::duel::lounge::lounge_auth::NOT_LET_IN;
 use neue_core::layout::form_factor::FormFactor;
 use neue_core::stored::generated::NeueTheme;
 use neue_kit::fonts::Fonts;
@@ -151,6 +152,7 @@ impl View {
             "entered" => self.answered(Answer::Entered(whole(v, "status") as u16, word(v, "words").to_string())),
             "opened" => self.answered(Answer::Opened),
             "heard" => self.answered(Answer::Heard(word(v, "text").to_string())),
+            "closed" if whole(v, "code") == i64::from(NOT_LET_IN) => self.answered(Answer::NotLetIn),
             "closed" => self.answered(Answer::Closed(whole(v, "ago").max(0))),
             "file" => self.answered(Answer::File(word(v, "name").to_string(), word(v, "text").to_string())),
             "time" => self.answered(Answer::Time),
@@ -243,6 +245,8 @@ impl View {
             self.changed();
             self.settles();
         }
+        // The words by the pointer are painted over the page, which stands as it was laid out.
+        self.stale |= outcome.repaint;
         outcome.handled
     }
 
@@ -366,6 +370,7 @@ impl View {
 #[cfg(test)]
 mod tests {
     use super::{View, when};
+    use neue_kit::layout::Placed;
     use serde_json::{Value, json};
 
     fn opened(v: &Value) -> View {
@@ -433,6 +438,39 @@ mod tests {
         assert!(!goes((x, y - 150.0), (x, y)), "let go of over it");
         assert!(!goes((x - 100.0, y), (x + 100.0, y)), "dragged along it");
         assert!(goes((x, y), (x, y)));
+    }
+
+    /// What is pressed as `name` has words by the pointer: whether it is there.
+    fn captions(placed: &mut Placed, name: &str) -> bool {
+        if let Some(press) = placed.press.as_mut().filter(|press| press.name == name) {
+            *press = press.clone().caption("Open it");
+            return true;
+        }
+        placed.children.iter_mut().any(|child| captions(child, name))
+    }
+
+    /// The words by the pointer are drawn as they come and taken away as they go, though nothing of the page is laid out again.
+    #[test]
+    fn a_caption_that_comes_or_goes_is_drawn() {
+        let mut view = opened(&json!({}));
+        view.told(&json!({ "is": "me", "status": 401, "at": 3 }));
+        view.frame(4);
+        let placed = &mut view.laid.as_mut().expect("laid out").0;
+        assert!(captions(placed, "guest:code"));
+        let [left, top, ..] = placed.press_at("guest:code").expect("its place");
+        view.told(&json!({ "is": "move", "x": 2, "y": 598, "at": 5 }));
+        view.stale = true;
+        // Never said pixel by pixel.
+        let same = |a: &[u8], b: &[u8]| a == b;
+        let bare = view.frame(6).expect("drawn").to_vec();
+        view.told(&json!({ "is": "move", "x": left + 4.0, "y": top + 4.0, "at": 7 }));
+        assert!(view.shell.caption(&view.app).is_some());
+        let said = view.frame(8).expect("the caption is drawn").to_vec();
+        assert!(!same(&said, &bare));
+        assert!(view.frame(9).is_none(), "nothing changed since");
+        view.told(&json!({ "is": "left", "at": 10 }));
+        assert!(same(view.frame(11).expect("it is taken away"), &bare));
+        assert!(view.frame(12).is_none());
     }
 
     #[test]

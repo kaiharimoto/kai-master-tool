@@ -168,10 +168,13 @@ class OperatorInbox(
         require(kind in APP_KINDS) { "No inbox kind $kind for the app's own code" }
         require(!from.startsWith(AI_FROM)) { "Ai's messages go through postAi" }
         val t = now()
+        // What is kept is what is compared: the same words twice are one message, however long.
+        val said = words.take(WORDS)
+        val on = about.take(8).map { OneLine.of(it) }
         val m = lock.withLock {
             if (!open()) return null
-            val same = kept.lastOrNull { it.kind == kind && it.about == about && it.from == from }
-            if (same != null && t - same.at < SAME_MS && same.words == words) return null
+            val same = kept.lastOrNull { it.kind == kind && it.about == on && it.from == from }
+            if (same != null && t - same.at < SAME_MS && same.words == said) return null
             if (t - hour >= HOUR_MS) {
                 if (dropped > 0) keep(InboxMessage(newest.value + 1, t, NOTICE, "$dropped messages were not kept last hour: more than $PER_HOUR an hour."))
                 hour = t
@@ -183,7 +186,7 @@ class OperatorInbox(
                 return null
             }
             inHour++
-            keep(InboxMessage(newest.value + 1, t, kind, words.take(WORDS), about.take(8).map { OneLine.of(it) }, from))
+            keep(InboxMessage(newest.value + 1, t, kind, said, on, from))
         }
         write(m)
         return m

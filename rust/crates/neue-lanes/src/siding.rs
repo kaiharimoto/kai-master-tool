@@ -614,12 +614,21 @@ pub fn goal_count(input: &Value) -> Value {
         let hits = searches.iter().filter(|s| !targets.contains(&s[0]) && s[1..].iter().any(|t| targets.contains(t)));
         hits.map(|s| s[0]).collect::<Vec<_>>()
     };
-    let over = Over { main: &main, groups: &groups, name: &name, searchers: None };
+    let over = Over { main: &main, groups: &groups, name: &name, searchers: None, known: None };
     let stated: Vec<HandGoal> = list(input, "goals").iter().map(goal).collect();
     match text(input, "op") {
         "odds" => {
             let over = Over { searchers: Some(&find), ..over };
             stated.iter().map(|g| goal_count::odds(g, over).map_or_else(|e| refused(&e), odds)).collect()
+        }
+        "known" => {
+            let known = |said: &str| names.chunks(2).any(|pair| neue_core::kotlin::equals_ignore_case(pair[1], said));
+            let over = Over { searchers: Some(&find), known: Some(&known), ..over };
+            let both = |g: &HandGoal| {
+                let odds = goal_count::odds(g, over).map_or_else(|e| refused(&e), odds);
+                [odds, json!(goal_count::absent(g, over))]
+            };
+            stated.iter().flat_map(both).collect()
         }
         "problem" => stated.iter().map(|g| goal_count::problem(g, over).map_or(Value::Null, |e| refused(&e))).collect(),
         "steps" => {

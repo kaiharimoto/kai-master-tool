@@ -134,16 +134,28 @@ impl Says {
 }
 
 /// The line to a browser begun: written by a thread of its own, for as long as it may be here.
-pub(crate) fn says(mut to: TcpStream, stays: Box<dyn Fn() -> bool + Send>) -> io::Result<Says> {
+pub(crate) fn says(to: TcpStream, stays: Box<dyn Fn() -> bool + Send>) -> io::Result<Says> {
+    asking(to, stays, PING)
+}
+
+/// [`says`], the browser asked whether it is there `every` so often, whatever else it is told meanwhile: one that only listens
+/// says nothing but its answers to that.
+fn asking(mut to: TcpStream, stays: Box<dyn Fn() -> bool + Send>, every: Duration) -> io::Result<Says> {
     to.set_write_timeout(Some(WRITE_TIME))?;
     let (line, told) = channel();
     let waiting = Arc::new(AtomicUsize::new(0));
     let (left, stream) = (Arc::clone(&waiting), Arc::new(to.try_clone()?));
     let writes = move || {
+        let mut asked = Instant::now();
         loop {
-            let next = match told.recv_timeout(PING) {
+            let until = every.saturating_sub(asked.elapsed());
+            let came = if until.is_zero() { Err(RecvTimeoutError::Timeout) } else { told.recv_timeout(until) };
+            let next = match came {
                 Ok(Told::Frame(frame)) => frame,
-                Err(RecvTimeoutError::Timeout) => frame(ASKS, b""),
+                Err(RecvTimeoutError::Timeout) => {
+                    asked = Instant::now();
+                    frame(ASKS, b"")
+                }
                 Ok(Told::Close) | Err(RecvTimeoutError::Disconnected) => break,
             };
             // The passcode was changed meanwhile: the browser is let go of, and asks for the new one.
@@ -289,9 +301,32 @@ pub(crate) fn hears(
 
 #[cfg(test)]
 mod tests {
+    use std::io::Read;
+    use std::net::{Ipv4Addr, TcpListener, TcpStream};
+    use std::thread;
     use std::time::{Duration, Instant};
 
-    use super::{BURST, Pace, accepts, frame};
+    use super::{ASKS, BURST, Pace, accepts, asking, frame};
+
+    /// It was asked only once nothing had been said to it for a while, so whoever watched a busy table was let go of for silence.
+    #[test]
+    fn a_browser_that_is_told_much_is_still_asked_whether_it_is_there() {
+        let door = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a door");
+        let mut browser = TcpStream::connect(door.local_addr().expect("an address")).expect("a browser");
+        let says =
+            asking(door.accept().expect("came").0, Box::new(|| true), Duration::from_millis(60)).expect("a line");
+        for _ in 0..40 {
+            says.say("x");
+            thread::sleep(Duration::from_millis(10));
+        }
+        says.close();
+        let mut told = Vec::new();
+        browser.read_to_end(&mut told).expect("told");
+        // Each word is three bytes, and each time it was asked two.
+        let asked = told.windows(2).filter(|two| *two == [0x80 | ASKS, 0]).count();
+        // How often at the most is the machine's matter: one that sleeps long is asked oftener.
+        assert!(asked >= 3, "asked {asked} times");
+    }
 
     #[test]
     fn a_browsers_key_is_answered_as_the_standard_has_it() {

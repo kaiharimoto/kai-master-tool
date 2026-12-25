@@ -30,9 +30,10 @@ object EventOdds {
 
     /**
      * [games] (practice: no round) played with [mine] against the web's [entries], for [event]. [mineName] folds games
-     * logged against the deck by name into the mirror ([TestStats.mirrored]).
+     * logged against the deck by name into the mirror ([TestStats.mirrored]); [names] are the field's decks' by their ids, for
+     * one nobody has played yet.
      */
-    fun read(games: List<TestGame>, entries: List<WebEntry>, event: PrepEvent, mine: String?, mineName: String?, draws: Int = 4000): Reading {
+    fun read(games: List<TestGame>, entries: List<WebEntry>, event: PrepEvent, mine: String?, mineName: String?, draws: Int = 4000, names: Map<String, String>? = null): Reading {
         val played = games.filter { it.round == null && (mine == null || it.deckId == mine) }
         val rows = TestStats.matrix(TestStats.mirrored(played, mine, listOfNotNull(mineName)))
         val shares = TestStats.field(entries)
@@ -41,7 +42,7 @@ object EventOdds {
         val swiss = event.attendance.takeIf { it > 0 }?.let { Policy.swiss(event.tier, it) }
         val cut = if (interval != null && swiss != null) Policy.cutChance(interval.point, swiss, event.attendance) else null
         val record = swiss?.let { Policy.cutRecord(it, event.attendance) }
-        val next = PracticePlan.next(rows, shares, other = other)
+        val next = PracticePlan.next(rows, shares, other = other)?.let { step -> names?.let(step::named) ?: step }
         val calls = rows.associate { it.opponent to TestStats.turnCall(it) }
         return Reading(rows, shares, interval, played.count { it.result != TestGame.DRAW }, other, swiss, cut, record, next, calls)
     }

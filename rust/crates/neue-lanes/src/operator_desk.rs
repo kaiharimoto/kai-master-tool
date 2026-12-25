@@ -485,12 +485,8 @@ pub fn operator_scripts(input: &Value) -> Value {
         "schema" => json!(unattended::schema_change(text(input, "notes"))),
         "schemas" => {
             let notes = list(input, "notes")[0].as_array().expect("notes").iter().map(|n| (word(&n[0]), word(&n[1])));
-            match unattended::schema_changes(&Map(notes.collect()), text(input, "from"), text(input, "to")) {
-                Ok(found) => {
-                    json!({ "ok": [found.iter().map(|(v, l)| json!([v, l])).collect::<Vec<_>>()] })
-                }
-                Err(_) => json!({ "throws": "NumberFormatException" }),
-            }
+            let found = unattended::schema_changes(&Map(notes.collect()), text(input, "from"), text(input, "to"));
+            json!({ "ok": [found.iter().map(|(v, l)| json!([v, l])).collect::<Vec<_>>()] })
         }
         "margin" => json!(kotlin::trim_margin(text(input, "text"))),
         "busy" => json!(unattended::busy_words(&words(input, "busy"))),
@@ -769,15 +765,12 @@ pub fn operator_updates(input: &Value) -> Value {
                 .map_or_else(failed, |all| json!([all.iter().map(released).collect::<Vec<_>>()]));
             json!([one, many])
         }
-        "check" => match update_checker::check(latest(input), text(input, "now")) {
-            Ok(status) => json!({ "ok": match status {
-                UpdateStatus::UpToDate => json!(["up to date"]),
-                UpdateStatus::Available(r) => json!(["available", r.tag_name]),
-                UpdateStatus::AvailableWithoutApk(r) => json!(["no apk", r.tag_name]),
-                UpdateStatus::Failed(why) => json!(["failed", why]),
-            } }),
-            Err(_) => json!({ "throws": "NumberFormatException" }),
-        },
+        "check" => json!({ "ok": match update_checker::check(latest(input), text(input, "now")) {
+            UpdateStatus::UpToDate => json!(["up to date"]),
+            UpdateStatus::Available(r) => json!(["available", r.tag_name]),
+            UpdateStatus::AvailableWithoutApk(r) => json!(["no apk", r.tag_name]),
+            UpdateStatus::Failed(why) => json!(["failed", why]),
+        } }),
         "limits" => {
             let Limits { warn_mb, restart_mb, ceiling_mb } =
                 memory_guard::limits(long(input, "mb"), whole(field(input, "commit")));

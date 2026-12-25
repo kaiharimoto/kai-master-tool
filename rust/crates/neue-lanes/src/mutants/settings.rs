@@ -59,6 +59,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "start-steps",
         file: STEPS,
+        from: "if newer { kept } else { current }.to_string()",
+        to: "if newer { current } else { current }.to_string()",
+        what: "an older version opened over newer settings written down as the one last seen",
+    },
+    Mutant {
+        lane: "start-steps",
+        file: STEPS,
+        from: "compare(&AppVersion::parse(current)) == Ordering::Greater;\n    if newer",
+        to: "compare(&AppVersion::parse(current)) != Ordering::Less;\n    if newer",
+        what: "a version written another way kept as it was first written",
+    },
+    Mutant {
+        lane: "start-steps",
+        file: STEPS,
         // Not the return over it for a version seen already: nothing arrived after it and by now, so without it no answer moves.
         from: "arrived.compare(&seen) == Ordering::Greater;",
         to: "arrived.compare(&seen) != Ordering::Less;",
@@ -100,6 +114,13 @@ pub const MUTANTS: &[Mutant] = &[
         what: "a phone read by the desktop's numbers",
     },
     // offline-words.
+    Mutant {
+        lane: "offline-words",
+        file: OFFLINE,
+        from: "    } else if !on {\n",
+        to: "    } else if !on && enabled {\n",
+        what: "a download turned off said to be paused",
+    },
     Mutant {
         lane: "offline-words",
         file: OFFLINE,
@@ -153,15 +174,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "release-track",
         file: TRACK,
-        from: "?.compare(&AppVersion::parse(held)?) == Ordering::Greater",
-        to: "?.compare(&AppVersion::parse(held)?) != Ordering::Less",
+        from: ".compare(&AppVersion::parse(held)) == Ordering::Greater",
+        to: ".compare(&AppVersion::parse(held)) != Ordering::Less",
         what: "the last of two releases of one version, not the first",
     },
     Mutant {
         lane: "release-track",
         file: TRACK,
-        from: "let Some(version) = kotlin::trim(tag).strip_prefix(self.prefix) else",
-        to: "let Some(version) = tag.strip_prefix(self.prefix) else",
+        from: "let version = kotlin::trim(tag).strip_prefix(self.prefix)?;",
+        to: "let version = tag.strip_prefix(self.prefix)?;",
         what: "a tag with a space before it read as another track's",
     },
     Mutant {
@@ -174,8 +195,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "release-track",
         file: TRACK,
-        from: "latest.filter(|release| !release.pre_release)",
-        to: "latest.filter(|_| true)",
+        from: "latest.filter(|release| !release.pre_release)?",
+        to: "latest?",
         what: "a phone offered a pre-release",
     },
     Mutant {

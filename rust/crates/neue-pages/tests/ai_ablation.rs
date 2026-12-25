@@ -134,7 +134,7 @@ fn what_was_kept_is_read_for_the_deck_it_was_kept_for() {
     kept(&w, &deck, 0, Some(" "));
     opened(&mut w);
     assert!(w.says("Paper Lamp, 20 hands"), "a blank model is said by its connection");
-    w.hands.app.with(|s: &mut Shootouts, _| s.deck_id = Some("another".into()));
+    w.hands.app.with(|s: &mut Shootouts, _| s.log.as_mut().expect("read").deck = "another".into());
     w.hands.lay_out();
     assert!(w.says("Not run yet."), "another deck's run is not this one's");
 }

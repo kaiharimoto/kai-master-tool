@@ -166,6 +166,7 @@ mod tests {
 
     #[test]
     fn what_is_clear_is_left_out_and_not_a_pixel_is_changed() {
+        neue_kit::fonts::draws_its_fastest();
         let all = Assets::read().expect("her pictures");
         let (mut drawn, mut whole) = (0, 0);
         for scale in [0.076, 0.15, 0.31, 0.62, 0.98] {

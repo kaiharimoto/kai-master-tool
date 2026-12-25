@@ -325,3 +325,16 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   - Found by it: B788, the search's words that went to Ai's box.
   - Not done: Windows and a Mac, where memory is given back otherwise; a graphics chip's own memory; hours of doing nothing and
     crews (`r710a-sync`'s); webs, an event and slides with cards on them, which the made-up folder does not have.
+- **Five bugs mended in both apps** (B127, B128, B140, B142, B681; Kotlin's commits apart). What to know:
+  - `ShootoutLog::joined` makes two logs one, against what both started from. In a sync a hand missing on one side was erased there; when a
+    session writes, the file may only be an older one, so a hand missing from it is kept. The worst of it: a hand erased on another device
+    while a session goes on here comes back.
+  - The page, its threads and card against card go by `Shootouts::read_deck()`, never by `deck_id`, which is what the person chose.
+  - `duel/logged.txt` stays on its device, as `current.json` does.
+  - `Host::tick` turns `builder.today`; Prep reads its own clock with `App::zone`. The days the field's lists are kept under are
+    UTC's still: they are keys in files already written.
+  - Each new test was seen to fail with its mend taken out, in both.
+- **Seven more mended in Kotlin** (B625, B626, B630, B633, B634, B646, B647); Rust had six of them right, and B633 is mended in both.
+  - `Background.kind` is what goes in the log of an error, `Background.words` what goes on the person's screen.
+  - Seen, not mended: `SeminarFixtureTest` in Kotlin can fail when other test classes run before it. A new deck is saved, and so given an
+    id, just before another opens; the recorder now and then hears that id. It passes alone.

@@ -7,7 +7,7 @@
 //! ([`claim_scope`], [`scope_targets`]) and waits in a review ([`crew_review`]); what read outside the app is tainted
 //! ([`taint`], [`unwatched`]), and so is who reads what it wrote while that waits ([`knowledge_reach`]). The rest is who an agent is ([`agent_role`]) and on what model ([`routes`]), what it is told
 //! ([`consult_brief`], [`crew_carry_on`]), what is said of how it ended ([`crew_ends`], [`crew_failure`],
-//! [`assumptions`]), what is kept of it ([`crew_history`]), and the crews that start by themselves ([`schedules`]).
+//! [`assumptions`]), what is kept of it ([`crew_history`], and one line once it is old: [`crew_clearing`]), and the crews that start by themselves ([`schedules`]).
 //!
 //! Running an agent is R6.7's: the engine is handed what runs.
 
@@ -19,6 +19,7 @@ pub mod claims;
 pub mod consult_brief;
 pub mod crew_budget;
 pub mod crew_carry_on;
+pub mod crew_clearing;
 pub mod crew_clock;
 pub mod crew_ends;
 pub mod crew_engine;

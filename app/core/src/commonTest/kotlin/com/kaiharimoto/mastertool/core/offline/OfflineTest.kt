@@ -118,6 +118,7 @@ class OfflineTest {
         val art = ArtCount(have = 6_000, unavailable = 210, total = 14_590, bytes = 1L shl 30, perSecond = 10.0)
         assertEquals("6,210 of 14,590 · 1.0 GB · about 14 min left", Offline.artLine(art, enabled = true, problem = null))
         assertEquals("6,210 of 14,590 · 1.0 GB · paused", Offline.artLine(art, enabled = false, problem = null))
+        assertEquals("6,210 of 14,590 · 1.0 GB · off", Offline.artLine(art, enabled = false, problem = "Waiting for the network", on = false))
         assertEquals("6,210 of 14,590 · 1.0 GB · Waiting for the network", Offline.artLine(art, enabled = true, problem = "Waiting for the network"))
     }
 

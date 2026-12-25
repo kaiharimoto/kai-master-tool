@@ -122,13 +122,47 @@ impl BuilderState {
 
     /// What `card` wears by the pool's own list of the format played, and nothing else in force (`NeueCard(format = …)`).
     pub(crate) fn listed(&self, card: &Card) -> Option<Corner> {
-        let rules = DeckRules { format: self.format, ..DeckRules::default() };
+        self.list_worn().corner(card)
+    }
+
+    /// That list, for what is drawn away from the builder.
+    pub(crate) fn list_worn(&self) -> ListWorn {
+        ListWorn { format: self.format, limit_marks: self.checks.limit_marks }
+    }
+
+    /// What `card` wears where nothing is said of the rules (`NeueCard` with neither a format nor a list): the TCG's list.
+    pub(crate) fn plainly(&self, card: &Card) -> Option<Corner> {
+        self.corner(&CardMarks::default(), card, None)
+    }
+
+    /// What `card` wears by the list in force alone, with no Genesys points (`NeueCard(format = …, limits = …)`).
+    pub(crate) fn limited(&self, card: &Card) -> Option<Corner> {
+        let rules = DeckRules { genesys_cap: None, ..self.rules() };
+        if self.checks.genesys_cap.is_some() {
+            return None;
+        }
         self.corner(&CardMarks { rules, failures: CardFailures::default() }, card, None)
     }
 
     /// What `card` wears by `marks`, in `section` of the deck or anywhere else.
     pub(crate) fn corner(&self, marks: &CardMarks, card: &Card, section: Option<DeckSection>) -> Option<Corner> {
         Corner::of(marks.of(card, section, self.checks.limit_marks))
+    }
+}
+
+/// The pool's own list of a format as a card wears it, with nothing else in force.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ListWorn {
+    format: Format,
+    /// Whether Limited and Semi-Limited cards wear their number too.
+    limit_marks: bool,
+}
+
+impl ListWorn {
+    /// What `card` wears by it.
+    pub(crate) fn corner(self, card: &Card) -> Option<Corner> {
+        let rules = DeckRules { format: self.format, ..DeckRules::default() };
+        Corner::of(CardMarks { rules, failures: CardFailures::default() }.of(card, None, self.limit_marks))
     }
 }
 
@@ -275,5 +309,21 @@ mod tests {
         assert!(state.on_the_lists(&print).is_some() && kept(&state) == held);
         state.renew_pool(CardIndex::build(vec![print.clone()]));
         assert_eq!(state.on_the_lists(&print), None, "and another again");
+    }
+
+    #[test]
+    fn a_small_picture_goes_by_the_tcg_s_list_and_the_board_by_the_one_in_force_unless_points_are_played() {
+        let mut state = BuilderState::new(Vec::new(), Deck::default(), "deck", StoredGroups::default(), "2026-12-21");
+        let here = Card { id: CardId(900_000_001), tcg_ban_status: BanStatus::Forbidden, ..Card::default() };
+        let there = Card { id: CardId(900_000_002), ocg_ban_status: BanStatus::Forbidden, ..Card::default() };
+        let worn = |state: &BuilderState| {
+            let of = |card: &Card| (state.plainly(card).is_some(), state.limited(card).is_some());
+            (of(&here), of(&there))
+        };
+        assert_eq!(worn(&state), ((true, true), (false, false)));
+        state.format = Format::Ocg;
+        assert_eq!(worn(&state), ((true, false), (false, true)));
+        (state.format, state.checks.genesys_cap) = (Format::Tcg, Some(100));
+        assert_eq!(worn(&state), ((true, false), (false, false)));
     }
 }

@@ -1,5 +1,7 @@
 package com.kaiharimoto.mastertool.core.parity
 
+import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
+import com.kaiharimoto.mastertool.core.ai.swarm.ForReview
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.OperatorWords
 import com.kaiharimoto.mastertool.core.ai.Part
@@ -673,7 +675,7 @@ internal object ParityOperator {
         "", """{"seq":1,"at":5,"from":"supervisor","kind":"budget","text":"Its budget of ${'$'}2 is spent.","state":"stopped"}""",
     )
 
-    private class Told(val from: Long, val to: Long, val crews: List<List<Any?>> = emptyList(), val calls: String = "", val inbox: String = "[]", val book: String = "[]", val journal: String = "", val traces: String = "", val crashes: List<String> = emptyList(), val readers: String = "{}", val alive: String? = null, val knocks: Int = 0, val last: Long = 0, val measures: String = "", val taps: String? = null)
+    private class Told(val from: Long, val to: Long, val crews: List<List<Any?>> = emptyList(), val calls: String = "", val inbox: String = "[]", val book: String = "[]", val journal: String = "", val traces: String = "", val crashes: List<String> = emptyList(), val readers: String = "{}", val alive: String? = null, val knocks: Int = 0, val last: Long = 0, val measures: String = "", val taps: String? = null, val reviews: List<List<String>> = emptyList())
 
     private fun digest(): ParityLane {
         val c = ParityAiCourse.Cases()
@@ -687,11 +689,12 @@ internal object ParityOperator {
             val input = DigestInput(
                 d.from, d.to, d.crews.map { (id, a, b, log, live) -> DigestCrew(id as String, a as Long, b as Long, crew(log as String, live as Boolean)) }, OperatorLog.read(d.calls), inboxes.of(d.inbox).orEmpty(), decisions, TraceBook.read(d.traces),
                 d.crashes.mapNotNull(CrashJournal::decode), OperatorReader.read(d.readers), d.alive?.let(OperatorAlive::decode), d.knocks, d.last, d.measures, d.taps?.let(Feedback::read),
+                d.reviews.map { (id, name, held) -> OperatorDigest.waits(id, name, ForReview.words(Campaign.RUNNING, held.toInt())) },
             )
-            c.ask("digest", { put("from", d.from); put("to", d.to); put("crews", list(d.crews)); put("calls", d.calls); put("inbox", d.inbox); put("book", d.book); put("journal", d.journal); put("traces", d.traces); put("crashes", strs(d.crashes)); put("readers", d.readers); put("alive", d.alive); put("knocks", d.knocks); put("last", d.last); put("measures", d.measures); put("taps", d.taps) }, JsonPrimitive(OperatorDigest.of(input, ::time)))
+            c.ask("digest", { put("from", d.from); put("to", d.to); put("crews", list(d.crews)); put("calls", d.calls); put("inbox", d.inbox); put("book", d.book); put("journal", d.journal); put("traces", d.traces); put("crashes", strs(d.crashes)); put("readers", d.readers); put("alive", d.alive); put("knocks", d.knocks); put("last", d.last); put("measures", d.measures); put("taps", d.taps); put("reviews", list(d.reviews)) }, JsonPrimitive(OperatorDigest.of(input, ::time)))
         }
         val from = now - 24 * HOUR
-        tell(Told(from, now)); tell(Told(from, now, last = now - 26 * HOUR, taps = "")); tell(Told(now, from))
+        tell(Told(from, now)); tell(Told(from, now, reviews = listOf(listOf("c1", "Lanterns", "20")))); tell(Told(from, now, reviews = (1..7).map { listOf("c$it", if (it == 2) " " else "A [name]\n$it", "${20 + it}") })); tell(Told(from, now, last = now - 26 * HOUR, taps = "")); tell(Told(now, from))
         fun call(ago: Long, tool: String, ok: Boolean = true, code: String = "") = OperatorLog.line(OperatorCall(now - ago, "here", "127.0.0.1", tool, ok = ok, code = code))
         fun trace(ago: Long, mode: String, input: Long, output: Long, cost: Double?) = TraceBook.line(RunTrace(id = "r", mode = mode, started = now - ago, usage = Usage(input = input, output = output, cacheRead = input / 2), costUsd = cost))
         fun crash(ago: Long, kind: String, print: String) = CrashJournal.encode(CrashEntry(kind, now - ago, "1.2.11", fingerprint = print))

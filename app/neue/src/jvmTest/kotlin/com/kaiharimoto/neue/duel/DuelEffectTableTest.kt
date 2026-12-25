@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelVerbs
 import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.Place
 import com.kaiharimoto.mastertool.core.duel.ZoneKind
+import com.kaiharimoto.mastertool.core.duel.ai.ComboRecorder
 import com.kaiharimoto.mastertool.core.duel.effects.Decision
 import com.kaiharimoto.mastertool.core.duel.effects.FxPlayedUse
 import com.kaiharimoto.mastertool.core.duel.effects.FxSamples
@@ -81,6 +82,43 @@ class DuelEffectTableTest {
         // One undo takes the whole use back.
         d.undo()
         assertEquals(before.state, d.game!!.state)
+    }
+
+    /** Call used by the line: recorded as one step, and played again from it, its entries tagged as they were. */
+    @Test
+    fun aComboWithAShortcutInItIsPlayedAgain() = runBlocking {
+        withContext(Dispatchers.Main) {
+            val d = Duels(Files.createTempDirectory("duel").toFile())
+            d.catalog = FxSamples.catalog
+            d.writtenEffects = { FxSamples.written() }
+            d.game = FxSamples.game(solo = true)
+            d.bottom = 0
+            val before = d.game!!
+            assertTrue(d.useShortcut(U.HERALD, "call"))
+            d.shortcutPart.togglePick(assertIs<Decision.Cards>(question(d)).among.indexOf(U.VELL_HAND))
+            d.shortcutPart.confirm()
+            d.shortcutPart.key(DeskAction.SHORTCUT_4)
+            val made = d.game!!
+            val steps = ComboRecorder.steps(before.state, made.entries.subList(before.cursor, made.cursor), d.catalog, 0, before.header.seed)
+            assertEquals(1, steps.size, "$steps")
+            d.undo()
+            val report = d.playOut(steps, 0, 0)
+            assertEquals(1, report.done, report.text)
+            assertEquals(made.state, d.game!!.state)
+            assertEquals(made.played.map { it.fx }, d.game!!.played.map { it.fx })
+        }
+    }
+
+    /** Over an open replay a turn is recorded from the replay, whose deck's combos the dialog shows. */
+    @Test
+    fun aTurnRecordedOverAReplayIsTheReplays() = table { d ->
+        val live = d.game!!
+        assertEquals(live, d.combosPart.recorded)
+        val other = FxSamples.game(solo = true).let { g -> g.copy(header = g.header.copy(seats = g.header.seats.map { it.copy(deckId = "replayed") })) }
+        d.openGame("A line", other)
+        assertEquals("replayed", d.deckOf(0))
+        assertEquals("replayed", d.combosPart.recorded!!.header.seats[0].deckId)
+        assertEquals(d.shown, d.combosPart.recorded)
     }
 
     @Test

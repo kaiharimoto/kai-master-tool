@@ -54,6 +54,10 @@ class OperatorInboxTest {
         val box = OperatorInbox({ now })
         assertTrue(box.post(OperatorInbox.QUESTION, "t1 asks: delete?", listOf("crew:c1")) != null)
         assertNull(box.post(OperatorInbox.QUESTION, "t1 asks: delete?", listOf("crew:c1")))
+        // Nor does being cut as it is kept make it another.
+        val long = "why ".repeat(OperatorInbox.WORDS)
+        assertTrue(box.post(OperatorInbox.CRASH, long, listOf("crash:1\nagain")) != null)
+        assertNull(box.post(OperatorInbox.CRASH, long, listOf("crash:1\nagain")))
         now += OperatorInbox.SAME_MS
         assertTrue(box.post(OperatorInbox.QUESTION, "t1 asks: delete?", listOf("crew:c1")) != null)
         repeat(OperatorInbox.PER_HOUR + 10) { box.post(OperatorInbox.NOTICE, "n$it") }

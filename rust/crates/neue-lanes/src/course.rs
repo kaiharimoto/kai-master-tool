@@ -115,7 +115,11 @@ pub fn course_guard(input: &Value) -> Value {
         "inGuide" => json!(browse_guard::in_guide(text(input, "href"), &course_at(input))),
         "absolute" => json!(chapters::absolute(text(input, "href"), text(input, "page"))),
         "click" => {
-            json!(browse_guard::click_refusal(&read::<PageElement>(text(input, "element")), &course_at(input)))
+            json!(browse_guard::click_refusal(
+                &read::<PageElement>(text(input, "element")),
+                &course_at(input),
+                input.get("heard").is_some()
+            ))
         }
         "links" => chapters::from_links(&pairs(input, "links"), text(input, "start"))
             .iter()

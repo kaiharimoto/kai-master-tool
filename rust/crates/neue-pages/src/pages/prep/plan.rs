@@ -46,6 +46,14 @@ const WORTH: f64 = 0.5;
 
 // ---- what is changed --------------------------------------------------------------------------------------------------
 
+/// The same for a choice: the one in force already, pressed again, is no change.
+fn choose(app: &mut App, change: impl Fn(PrepEvent) -> PrepEvent) {
+    let now = app.held::<Kept>().and_then(|prep| prep.active());
+    if now.is_some_and(|event| change(event.clone()) != *event) {
+        put(app, change);
+    }
+}
+
 /// The event being prepared for made what `change` makes of it, written a moment after the last key.
 fn put(app: &mut App, change: impl FnOnce(PrepEvent) -> PrepEvent) {
     app.with(|prep: &mut Kept, app| {
@@ -79,7 +87,7 @@ pub(super) fn wrote(app: &mut App, name: &str, said: &str) {
         PLAYERS => PrepEvent { attendance: number(said, 5).unwrap_or(0), ..e },
         REST => PrepEvent { other_share: percent(0), ..e },
         REST_WIN => PrepEvent { other_win: percent(50), ..e },
-        DUE => PrepEvent { deadline: some(kotlin::trim(said)), ..e },
+        DUE => PrepEvent { deadline: some(kotlin::trim_start(said)), ..e },
         CHECK_IN => PrepEvent { check_in: some(said), ..e },
         NOTES => PrepEvent { notes: said.to_string(), ..e },
         _ => e,
@@ -89,11 +97,11 @@ pub(super) fn wrote(app: &mut App, name: &str, said: &str) {
 pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
     let at = |prefix: &str| name.strip_prefix(prefix).and_then(|at| at.parse::<usize>().ok());
     if let Some(tier) = at(TIER).and_then(|at| i32::try_from(at).ok()) {
-        put(app, |e| PrepEvent { tier: tier + 1, ..e });
+        choose(app, |e| PrepEvent { tier: tier + 1, ..e });
     } else if let Some(at) = at(CLOCK) {
-        put(app, |e| PrepEvent { count_time: at == 1, ..e });
+        choose(app, |e| PrepEvent { count_time: at == 1, ..e });
     } else if let Some((method, _)) = at(METHOD).and_then(|at| METHODS.get(at)) {
-        put(app, |e| PrepEvent { decklist: (*method).to_string(), ..e });
+        choose(app, |e| PrepEvent { decklist: (*method).to_string(), ..e });
     } else {
         match name {
             WEB => app.menu = web_menu(app, drawn.under_choice(WEB)),

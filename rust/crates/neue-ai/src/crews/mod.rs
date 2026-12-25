@@ -2,11 +2,12 @@
 //! app's ([`running`], [`asked`]), one agent of one ([`agent`]), the crews' tools ([`tools`]), an Ai vs Ai seat as a task
 //! ([`seat`]), the questions that wait for the person ([`tray`]); and what is kept of them on this device: the schedules a desk
 //! said yes to ([`schedules`]), the writes that wait for the person's Keep ([`reviews`]) and what was read from outside
-//! ([`outside`]).
+//! ([`outside`]). Old ones are cleared once a day ([`clearing`]).
 
 pub mod agent;
 pub mod asked;
 pub mod carry_on;
+pub mod clearing;
 pub mod hosted;
 pub mod keeper;
 pub mod outside;

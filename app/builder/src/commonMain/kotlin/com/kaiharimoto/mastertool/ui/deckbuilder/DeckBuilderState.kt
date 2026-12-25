@@ -1,10 +1,10 @@
 package com.kaiharimoto.mastertool.ui.deckbuilder
 
+import com.kaiharimoto.mastertool.core.data.KeepTrying
 import com.kaiharimoto.mastertool.core.deck.BanSource
 import com.kaiharimoto.mastertool.core.deck.CardFailures
 import com.kaiharimoto.mastertool.core.deck.CardMarks
 import com.kaiharimoto.mastertool.core.deck.DeckRules
-import com.kaiharimoto.mastertool.core.prep.IsoDate
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -410,8 +410,11 @@ class DeckBuilderState(
         rulesInForce.validate(deck, index::byId, today)
     }
 
-    /** Today, `yyyy-MM-dd`, by the app's clock: the day a check with no day chosen is made on. */
-    val today: String get() = IsoDate.of(deps.now().floorDiv(86_400_000L))
+    /** Today, `yyyy-MM-dd`, by the app's clock where the person is: the day a check with no day chosen is made on. */
+    val today: String get() = deps.day()
+
+    /** The person's own day at a moment, as [today] is. */
+    fun day(at: Long): String = deps.day(at)
 
     /**
      * What the deck is checked against beyond its format (1.1.1): a day and its list, or Genesys. Set by the app from
@@ -1307,11 +1310,43 @@ class DeckBuilderState(
      */
     var afterEverySave: ((id: String, name: String, deck: Deck) -> Unit)? = null
 
-    /** Saves the deck; [quiet] is an autosave, which says nothing. */
+    /** The next try of a save the library refused. */
+    private var retry: Job? = null
+
+    /** A save refused is said already: an autosave says it once until one goes through. */
+    private var refused = false
+
+    /**
+     * Saves the deck; [quiet] is an autosave, which says nothing but that it was refused, and once. Refused while Auto save is on
+     * it is tried again until it is written, the deck being only in memory till then (B501); with it off nothing is written
+     * unasked, since what stands here by then may be more than was to be saved.
+     */
     fun save(quiet: Boolean = false, onSaved: (String) -> Unit = {}) {
         scope.launch {
+            retry?.cancel()
             val kept = standing()
-            write(kept)
+            try {
+                write(kept)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val again = savesByItself()
+                if (!quiet || !refused) {
+                    showToast("The deck was not saved: ${KeepTrying.why(e)}. " + if (again) "It will be tried again." else "Save it again in a moment.")
+                }
+                refused = true
+                if (again) {
+                    retry = scope.launch {
+                        delay(KeepTrying.everyMs)
+                        // Another deck here since is its own: this one was saved before it came, or let go.
+                        val same = deckId == kept.id || (kept.fresh && deckId == null)
+                        retry = null
+                        if (same && savesByItself() && unkept()) save(quiet = true, onSaved)
+                    }
+                }
+                return@launch
+            }
+            refused = false
             if (!quiet) showToast("Saved \"${kept.name}\".")
             onSaved(kept.id)
         }
@@ -1461,9 +1496,7 @@ class DeckBuilderState(
             val text = YdkCodec.write(deck, createdBy = "kai's master tool", extended = payload)
             val extension = if (payload != null) "ydkx" else "ydk"
             val name = "${deckName.ifBlank { "deck" }}.$extension"
-            if (deps.fileAccess.exportDeck(name, text)) {
-                showToast("Exported $name.")
-            }
+            deps.fileAccess.exportDeck(name, text).words(name)?.let { showToast("$it.") }
         }
     }
 
@@ -1476,7 +1509,7 @@ class DeckBuilderState(
             val payload = if (withGroups) extendedForWrite() else null
             val text = YdkCodec.write(deck, createdBy = "kai's master tool", extended = payload)
             val name = "${deckName.ifBlank { "deck" }}.${if (withGroups) "ydkx" else "ydk"}"
-            if (deps.fileAccess.exportDeck(name, text)) showToast("Exported $name.")
+            deps.fileAccess.exportDeck(name, text).words(name)?.let { showToast("$it.") }
         }
     }
 

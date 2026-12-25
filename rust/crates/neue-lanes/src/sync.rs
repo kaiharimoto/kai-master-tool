@@ -40,6 +40,7 @@ pub fn rule_name(r: ConflictRule) -> &'static str {
         ConflictRule::BrainArchive => "BRAIN_ARCHIVE",
         ConflictRule::Feedback => "FEEDBACK",
         ConflictRule::Suggestions => "SUGGESTIONS",
+        ConflictRule::Shootout => "SHOOTOUT",
         ConflictRule::GuideBook => "GUIDE_BOOK",
         ConflictRule::GuideNotes => "GUIDE_NOTES",
     }

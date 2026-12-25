@@ -1,0 +1,352 @@
+package com.kaiharimoto.neue
+
+import com.kaiharimoto.neue.sync.SeenTimes
+import com.kaiharimoto.neue.sync.NeueSyncLocal
+import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.mastertool.core.duel.DuelAction
+import com.kaiharimoto.mastertool.core.duel.DuelCodec
+import com.kaiharimoto.mastertool.core.duel.DuelHeader
+import com.kaiharimoto.mastertool.core.duel.SeatSetup
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.present.PresentCodec
+import com.kaiharimoto.mastertool.core.present.Presentation
+import com.kaiharimoto.mastertool.core.shootout.model.Answer
+import com.kaiharimoto.mastertool.core.shootout.select.Proposal
+import com.kaiharimoto.mastertool.core.shootout.store.ShootoutCodec
+import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
+import com.kaiharimoto.mastertool.core.shootout.store.TrialNote
+import com.kaiharimoto.neue.duel.Duels
+import com.kaiharimoto.neue.duel.flushNow
+import com.kaiharimoto.neue.present.Presentations
+import com.kaiharimoto.neue.shootout.ShootoutVersus
+import com.kaiharimoto.neue.shootout.Shootouts
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/**
+ * A store of the person's that is there and does not read, damaged or a newer version's, is never taken for an empty one and
+ * written over: it stays as it is to the byte, and its page says so (B102, B431).
+ */
+class UnreadStoresTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val root = Files.createTempDirectory("stores").toFile()
+
+    @AfterTest
+    fun away() {
+        scope.cancel()
+        root.deleteRecursively()
+    }
+
+    /** What a file may hold that this version makes nothing of: cut off, another thing, a newer version's. */
+    private fun unread(whole: String) = listOf(whole.dropLast(whole.length / 2), "[]", """{"newer":{"than":"this"}}""")
+
+    /** A file any user may see and nobody can read, root too; none on a system without it. */
+    private val nobodys = File("/proc/self/mem").takeIf { it.isFile && runCatching { it.readText() }.isFailure }
+
+    private suspend fun until(what: String, done: () -> Boolean) {
+        val until = System.currentTimeMillis() + 20_000
+        while (!withContext(Dispatchers.Main) { done() }) {
+            check(System.currentTimeMillis() < until) { "never $what" }
+            delay(5)
+        }
+    }
+
+    private suspend fun <T> onPage(does: () -> T): T = withContext(Dispatchers.Main) { does() }
+
+    // ---- Shootout -----------------------------------------------------------------------------------------------------------
+
+    private suspend fun shootout(): Pair<NeueHolders, Shootouts> {
+        val h = TestHolders.make(scope)
+        val main = listOf(14558127, 27204311, 10045474, 12580477).flatMap { id -> List(10) { CardId(id) } }
+        h.deps.deckRepository.save(DECK, "Made up", Deck(main))
+        return h to Shootouts(root, h)
+    }
+
+    private suspend fun Shootouts.read() {
+        onPage { prepare(DECK, null) }
+        until("read") { !loading }
+    }
+
+    /** A session begun if it can be, and one hand answered. */
+    private suspend fun Shootouts.judge() {
+        onPage { start() }
+        until("dealt") { !thinking }
+        val before = log?.trials?.size
+        if (!running) return
+        onPage { if (proposal is Proposal.Rate) answer(Answer.LEAN_WIN) else prefer(true) }
+        until("answered") { !thinking && log?.trials?.size != before }
+    }
+
+    @Test
+    fun judgedHandsThatDoNotReadAreLeftAsTheyAre() = runBlocking {
+        val (_, s) = shootout()
+        val file = File(root, ShootoutPaths.file(DECK, null))
+        // The first of all: there is no file, and one is made.
+        s.read()
+        assertNull(s.problem)
+        s.judge()
+        until("kept") { file.isFile }
+        val whole = file.readText()
+        assertEquals(1, assertNotNull(ShootoutCodec.decode(whole)).trials.size)
+        for (text in unread(whole)) {
+            file.writeText(text)
+            s.read()
+            s.judge()
+            onPage { s.addNote(TrialNote("n", "A note", 1L)) }
+            delay(100)
+            assertEquals(text, file.readText(), "written over")
+            assertTrue("cannot read" in s.problem.orEmpty() && "It is left as it is" in s.problem.orEmpty(), "${s.problem}")
+            assertNull(s.log, "and none of another deck's hands stand in for them")
+        }
+        // Put back, it is read, and added to.
+        file.writeText(whole)
+        onPage { s.reload() }
+        until("read again") { !s.loading && s.problem == null }
+        s.judge()
+        until("kept") { ShootoutCodec.decode(file.readText())?.trials?.size == 2 }
+        assertEquals(ShootoutCodec.decode(whole)!!.trials.single(), ShootoutCodec.decode(file.readText())!!.trials.first())
+    }
+
+    @Test
+    fun judgedHandsAnotherProgramHoldsAreNotLost() = runBlocking {
+        val held = nobodys ?: return@runBlocking
+        val (_, s) = shootout()
+        val file = File(root, ShootoutPaths.file(DECK, null))
+        s.read()
+        s.judge()
+        until("kept") { file.isFile }
+        val whole = file.readText()
+        file.delete()
+        Files.createSymbolicLink(file.toPath(), held.toPath())
+        s.read()
+        s.judge()
+        assertTrue(Files.isSymbolicLink(file.toPath()), "written over")
+        assertTrue("could not be read just now" in s.problem.orEmpty(), "${s.problem}")
+        file.delete()
+        file.writeText(whole)
+        onPage { s.reload() }
+        until("read again") { !s.loading }
+        assertNull(s.problem)
+        assertEquals(1, s.log?.trials?.size)
+    }
+
+    @Test
+    fun aComparisonThatDoesNotReadIsLeftAsItIs() = runBlocking {
+        val (h, s) = shootout()
+        s.read()
+        onPage {
+            s.versus.chooseCard(14558127)
+            s.versus.chooseSubstitute(23434538)
+        }
+        val file = File(root, ShootoutPaths.versus(DECK, null, 14558127, 23434538))
+        for (text in unread("""{"deck":"$DECK","versus":{"card":14558127,"substitute":23434538},"trials":[]}""")) {
+            file.parentFile.mkdirs()
+            file.writeText(text)
+            h.neue.note = null
+            onPage { s.versus.begin() }
+            until("begun or not") { !s.versus.thinking }
+            assertEquals(ShootoutVersus.Phase.SETUP, s.versus.phase)
+            assertTrue("cannot read" in h.neue.note?.message.orEmpty(), "${h.neue.note?.message}")
+            assertEquals(text, file.readText())
+        }
+    }
+
+    // ---- Present ------------------------------------------------------------------------------------------------------------
+
+    private suspend fun Presentations.renamed(to: String) = onPage { rename(to); flushNow() }
+
+    @Test
+    fun aPresentationThatDoesNotReadIsLeftAsItIs() = runBlocking {
+        val said = CopyOnWriteArrayList<String>()
+        val dir = File(root, "present")
+        val file = File(dir, "p-made-up.json")
+        // The first of all: there is no folder, and it is made.
+        val first = Presentations(dir, onFailure = { said += it })
+        onPage { first.create(Presentation(id = "p-made-up", name = "Made up")) }
+        first.renamed("Written")
+        assertEquals("Written", PresentCodec.decode(file.readText())?.name)
+        assertEquals(emptyList(), said)
+        val whole = file.readText()
+        for (text in unread(whole)) {
+            // Under the editor, as a sync or a restore puts one there; and one that was there before the app was opened.
+            file.writeText(text)
+            first.renamed("Over it ${text.length}")
+            assertEquals(text, file.readText(), "written over")
+            assertTrue("cannot read" in first.saveProblem.orEmpty(), "${first.saveProblem}")
+            val heard = CopyOnWriteArrayList<String>()
+            val again = Presentations(dir, onFailure = { heard += it })
+            again.ensureLoaded()
+            assertEquals(emptyList(), again.library)
+            until("said") { heard.isNotEmpty() }
+            assertTrue("p-made-up.json" in heard.single(), "$heard")
+            onPage { again.create(Presentation(id = "p-made-up", name = "Of the same id")) }
+            again.renamed("Over it too")
+            assertEquals(text, file.readText(), "written over")
+        }
+        // Put back, the editor's own last edit goes in.
+        file.writeText(whole)
+        first.renamed("At last")
+        assertNull(first.saveProblem)
+        assertEquals("At last", PresentCodec.decode(file.readText())?.name)
+    }
+
+    @Test
+    fun aPresentationHeldForAMomentIsSavedAsBefore() = runBlocking {
+        val held = nobodys ?: return@runBlocking
+        val dir = File(root, "present")
+        val file = File(dir, "p-made-up.json")
+        val present = Presentations(dir)
+        onPage { present.create(Presentation(id = "p-made-up", name = "Made up")) }
+        present.renamed("Written")
+        val out = { file.delete(); Files.createSymbolicLink(file.toPath(), held.toPath()) }
+        // What this editor wrote or read is its own to write again, whoever holds it.
+        out()
+        present.renamed("While held")
+        assertNull(present.saveProblem)
+        assertEquals("While held", PresentCodec.decode(file.readText())?.name)
+        // One nobody has read is not.
+        out()
+        val other = Presentations(dir)
+        onPage { other.create(Presentation(id = "p-made-up", name = "Of the same id")) }
+        other.renamed("Over it")
+        assertTrue(Files.isSymbolicLink(file.toPath()), "written over")
+        assertTrue("could not be read just now" in other.saveProblem.orEmpty(), "${other.saveProblem}")
+    }
+
+    // ---- the duel left in play ------------------------------------------------------------------------------------------------
+
+    private fun dealt(id: String): DuelHeader {
+        val seat = SeatSetup("Made up", List(40) { 14558127 }, emptyList())
+        return DuelHeader(id, 7L, listOf(seat, seat.copy(name = "Other")))
+    }
+
+    private suspend fun table(): Duels {
+        val d = onPage { Duels(File(root, "duel")).also { it.load() } }
+        delay(400)
+        return d
+    }
+
+    /** A duel begun and one move made, and time for both to be written. */
+    private suspend fun Duels.played(id: String) {
+        onPage {
+            start(dealt(id))
+            act(listOf(DuelAction.Lp(0, delta = -100)), 0)
+        }
+        delay(800)
+    }
+
+    @Test
+    fun aDuelLeftInPlayThatDoesNotReadIsNotWrittenOver() = runBlocking {
+        val file = File(root, "duel/${Duels.CURRENT}")
+        // The first of all: there is no file, and one is made and read back.
+        val first = table()
+        assertNull(onPage { first.problem })
+        first.played("one")
+        assertNull(onPage { first.problem })
+        val whole = file.readText()
+        assertEquals("one", table().game?.header?.id)
+        assertEquals(whole, file.readText(), "reading writes nothing")
+        for (text in unread(whole)) {
+            file.writeText(text)
+            val d = table()
+            assertNull(d.game)
+            assertTrue("cannot be read" in onPage { d.problem }.orEmpty(), "${d.problem}")
+            d.played("two")
+            onPage { d.flushNow() }
+            assertEquals(text, file.readText(), "written over")
+            assertTrue("This duel is not kept" in onPage { d.problem }.orEmpty(), "${d.problem}")
+            assertEquals("two", d.game?.header?.id, "and the table goes on")
+            // Put back while the app is open: the next duel is kept as any other.
+            file.writeText(whole)
+            onPage { d.reload() }
+            delay(400)
+            assertEquals("one", d.game?.header?.id)
+            d.played("three")
+            assertEquals("three", DuelCodec.decode(file.readText())?.header?.id)
+        }
+    }
+
+    @Test
+    fun aDuelInPlayAnotherProgramHoldsIsKeptOnceItIsLetGo() = runBlocking {
+        val held = nobodys ?: return@runBlocking
+        val file = File(root, "duel/${Duels.CURRENT}")
+        file.parentFile.mkdirs()
+        Files.createSymbolicLink(file.toPath(), held.toPath())
+        val d = table()
+        d.played("one")
+        assertTrue(Files.isSymbolicLink(file.toPath()), "written over")
+        file.delete()
+        onPage { d.act(listOf(DuelAction.Lp(0, delta = -100)), 0) }
+        delay(800)
+        assertEquals("one", DuelCodec.decode(file.readText())?.header?.id)
+    }
+
+    /** What a power cut can leave: a file of nothing. There is nothing in it to lose, and it keeps nothing from being kept. */
+    @Test
+    fun aFileOfNothingIsNone() = runBlocking {
+        for (text in listOf("", " \n", "\u0000\u0000\u0000")) {
+            val duel = File(root, "duel/${Duels.CURRENT}").apply { parentFile.mkdirs(); writeText(text) }
+            val d = table()
+            assertNull(onPage { d.problem })
+            d.played("one")
+            assertEquals("one", DuelCodec.decode(duel.readText())?.header?.id)
+
+            val slides = File(root, "present/p-made-up.json").apply { parentFile.mkdirs(); writeText(text) }
+            val p = Presentations(slides.parentFile)
+            onPage { p.create(Presentation(id = "p-made-up", name = "Made up")) }
+            p.renamed("Written")
+            assertNull(p.saveProblem)
+            assertEquals("Written", PresentCodec.decode(slides.readText())?.name)
+
+            val (_, s) = shootout()
+            val hands = File(root, ShootoutPaths.file(DECK, null)).apply { parentFile.mkdirs(); writeText(text) }
+            s.read()
+            assertNull(s.problem)
+            s.judge()
+            until("kept") { ShootoutCodec.decode(hands.readText())?.trials?.size == 1 }
+        }
+    }
+
+    // ---- and sync -------------------------------------------------------------------------------------------------------------
+
+    /** A file left alone is not one that went: sync has it as it lies there, and one nobody can read stops it, never a deletion. */
+    @Test
+    fun aFileLeftAsItIsIsNotADeletionToSync() = runBlocking {
+        val h = TestHolders.make(scope)
+        val id = "p-left-" + System.nanoTime()
+        val here = listOf("present/$id.json", "shootout/$id/alone.json", "ai/evidence/$id.json", "ai/proposals/$id.json", "duel/replays/$id.json")
+        suspend fun sync() = NeueSyncLocal(h, SeenTimes(File(root, "seen.json")) { 1L }).snapshot()
+        try {
+            here.forEach { path -> File(Platform.dataDir, path).apply { parentFile.mkdirs(); writeText("[{\"cut") } }
+            val items = sync()
+            for (path in here) assertEquals("[{\"cut", items[path]?.bytes?.invoke()?.decodeToString(), path)
+            val out = nobodys ?: return@runBlocking
+            val file = File(Platform.dataDir, here.first())
+            file.delete()
+            Files.createSymbolicLink(file.toPath(), out.toPath())
+            assertTrue(runCatching { sync() }.isFailure, "taken for deleted")
+        } finally {
+            here.forEach { File(Platform.dataDir, it).delete() }
+            File(Platform.dataDir, "shootout/$id").delete()
+        }
+    }
+
+    private companion object {
+        const val DECK = "deck-made-up"
+    }
+}

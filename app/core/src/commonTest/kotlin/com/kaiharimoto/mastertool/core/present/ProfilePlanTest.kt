@@ -158,6 +158,30 @@ class ProfilePlanTest {
         assertEquals("My second copy is for the mirror.", pages(second).getValue("S").body)
     }
 
+    /** B158: the roles' note is the Main Deck's by default, and says nothing of whose an unheaded chapter's note is. */
+    @Test fun aRolesNoteNeverHandsAChaptersToTheSideDeck() {
+        fun card(quote: String) = ReaderGuide.RoleCard("Card 2", quote, 1)
+        fun pages(section: String): Map<String, ProfilePage> {
+            val part = GuideBook.Section("m", section, listOf(Block.CardNotes(listOf(card("It starts the turn.")))))
+            val book = guide.copy(
+                roles = listOf(ReaderGuide.Role("Starters", listOf(card("One of three starters.")))),
+                chapters = listOf(guide.chapters.single().copy(sections = listOf(part))),
+            )
+            return GuideProfile.outline(ProfileInputs(deck, book, ::card), "Profile").pages
+                .filter { it.layout == "card" && it.cards == listOf(2) }.associateBy { it.zone }
+        }
+        val unheaded = pages("Monsters")
+        assertEquals("One of three starters.", unheaded.getValue("M").body)
+        assertTrue("It starts the turn." !in unheaded.getValue("S").body + unheaded.getValue("S").notes)
+        // B159: "side" is the Side Deck where it is the heading, or beside a word that makes it one.
+        for (plain in listOf("Side by side", "Which side to choose", "The other side")) {
+            assertTrue("It starts the turn." !in pages(plain).getValue("S").let { it.body + it.notes }, plain)
+        }
+        for (pile in listOf("Side", "The Side", "Side Deck", "Side-deck cards", "Sideboard", "Siding", "Side plan", "Side in")) {
+            assertTrue("It starts the turn." in pages(pile).getValue("S").let { it.body + it.notes }, pile)
+        }
+    }
+
     @Test fun anOutlineNeverSilentlyDiscardsAnAudienceField() {
         val row = ProfilePage("row", "Cards", cards = listOf(1))
         listOf(
