@@ -183,7 +183,7 @@ mod tests {
     fn the_new_android_key_is_in_both_releases_or_in_neither() {
         let file = |path: &str| fs::read_to_string(repository().join(path)).ok();
         let prints = |text: &str| -> Vec<String> {
-            text.lines().filter_map(|line| Some(line.trim().strip_prefix("NEW_SHA256: ")?.to_string())).collect()
+            text.lines().filter_map(|line| Some(line.trim_ascii().strip_prefix("NEW_SHA256: ")?.to_string())).collect()
         };
         let rust = read(".github/workflows/rust-release.yml");
         // Gone once the way back to the Kotlin app is closed.
