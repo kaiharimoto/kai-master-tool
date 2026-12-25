@@ -218,7 +218,15 @@ impl Page for Siding {
                     webs.begin(app);
                 });
             }
-            BACK => app.go(PageId::Format, None),
+            BACK => {
+                // To the web of the deck sided, whichever was last open there.
+                app.with(|webs: &mut Webs, app| {
+                    if let Some(web) = webs.library().web_of(target(app, webs)).map(|web| web.id.clone()) {
+                        webs.select(&web);
+                    }
+                });
+                app.go(PageId::Format, None);
+            }
             AS => app.menu = as_menu(app, drawn.below(AS)),
             GUIDE => {
                 let me = app.held::<Webs>().and_then(|webs| target(app, webs).map(String::from));

@@ -290,4 +290,20 @@ mod tests {
         state.renew_pool(CardIndex::build(vec![print.clone()]));
         assert_eq!(state.on_the_lists(&print), None, "and another again");
     }
+
+    #[test]
+    fn a_small_picture_goes_by_the_tcg_s_list_and_the_board_by_the_one_in_force_unless_points_are_played() {
+        let mut state = BuilderState::new(Vec::new(), Deck::default(), "deck", StoredGroups::default(), "2026-12-21");
+        let here = Card { id: CardId(900_000_001), tcg_ban_status: BanStatus::Forbidden, ..Card::default() };
+        let there = Card { id: CardId(900_000_002), ocg_ban_status: BanStatus::Forbidden, ..Card::default() };
+        let worn = |state: &BuilderState| {
+            let of = |card: &Card| (state.plainly(card).is_some(), state.limited(card).is_some());
+            (of(&here), of(&there))
+        };
+        assert_eq!(worn(&state), ((true, true), (false, false)));
+        state.format = Format::Ocg;
+        assert_eq!(worn(&state), ((true, false), (false, true)));
+        (state.format, state.checks.genesys_cap) = (Format::Tcg, Some(100));
+        assert_eq!(worn(&state), ((true, false), (false, false)));
+    }
 }
