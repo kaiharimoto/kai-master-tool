@@ -26,7 +26,7 @@ fn a_tablet_names_keys_only_while_it_has_a_keyboard() {
         w.settled();
         assert!(w.says("Fingers"));
         assert_eq!(w.mentions("A keyboard's shortcuts are below."), keyboard);
-        let listed = w.says("Ctrl K");
+        let listed = w.says(if cfg!(target_os = "macos") { "\u{2318}K" } else { "Ctrl K" });
         assert_eq!(listed, keyboard, "their table");
     }
     // A desk always has one, whatever is said of a tablet's.
