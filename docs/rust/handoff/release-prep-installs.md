@@ -221,10 +221,9 @@ ports of `store-rows`. What came after is being checked whole.
 - **A crash with an unsaved deck, on an emulator (B996)**: the Kotlin APK by `tools/android/crash-keeps.sh`, the last step of `android-smoke.yml`; the Rust one by step 21 of
   the preview's walk (`neue.crash=unsaved`, a debug build's word). The APK's is green on a tablet and a phone (run 51854079475 on
   13b6acb93, Android 14); the Rust one on both too (rust-android.yml 51853846171, on
-  7f52aa051): the copy named at the next start, opened whole, and the word let go of. That run is red all the same, by two other things, both mended
-  and not run again yet: the walk asked for the native end's two lines after the new crash had begun the log afresh (the log and the journal held
-  the native end), and a card's name in a Shortcut did not bring Android's keyboard back once it had been put away (a fault of the app's, in
-  `let_go_of_field`; its test is `a_name_pressed_again_brings_the_keyboard_that_was_put_away`).
+  7f52aa051): the copy named at the next start, opened whole, and the word let go of. Again on c08e5255a: Kotlin's (51860480591)
+  green on both; Rust's (51860478598) green on the phone, and on the tablet one line red, the walk's own: it asked for the note of the import at
+  once after the press, where the picture and the log have it a moment later. It waits for the note now.
 - **Left before the Rust release**: a release trial green on all five, the first with B1071's mend (the Macs' camera test) and the first whose
   packages start on a desk; and the switch trial on an arm64 Mac and on Android, on one commit with the rest (that run lost Android to a 503 of
   GitHub's and arm64 to a cancel).
