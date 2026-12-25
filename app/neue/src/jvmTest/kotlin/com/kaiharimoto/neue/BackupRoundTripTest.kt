@@ -598,4 +598,93 @@ class BackupRoundTripTest {
         assertTrue(said(newer, good, "decks/n2.json" to "{}").endsWith(". 2 of its decks could not be read, and were left out"), h.neue.note?.message)
         b.list().forEach { it.file.delete() }
     }
+
+    /** B1001, B1002: a folder where a file goes, or a file where its folder goes, stopped a restore half-way, the settings with it. */
+    @Test
+    fun aFileThatCannotBeWrittenIsLeftOutAndTheRestComesBack() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        val id = "way-" + UUID.randomUUID()
+        val files = File(Platform.dataDir, "world/$id/files")
+        File(files, "a.js").mkdirs()
+        File(files, "a.js/here.txt").writeText("here before")
+        File(files, "b").writeText("a file of this device")
+        val f = made(
+            b, "2026-01-01 1000 By hand.nmtbackup",
+            "world/$id/files/a.js" to "made up", "world/$id/files/b/c.js" to "made up", "world/$id/files/d.js" to "kept",
+            "decks/$id.json" to """{"id":"$id","name":"After them","main":[900000001]}""", manifest,
+        )
+        h.neue.note = null
+        b.restore(BackupCenter.Entry(f, BackupManifest()))
+        waitFor("restored") { h.neue.note != null && b.working == null }
+        assertTrue(h.neue.note?.message.orEmpty().endsWith(". 2 files could not be written, and were left out (a.js, c.js)"), h.neue.note?.message)
+        assertEquals("After them", runBlocking { h.deps.deckRepository.byId(id) }?.entry?.name)
+        assertEquals("kept", File(files, "d.js").readText())
+        assertEquals("here before", File(files, "a.js/here.txt").readText())
+        assertEquals("a file of this device", File(files, "b").readText())
+        assertEquals(setOf("a.js", "b", "d.js"), files.list().orEmpty().toSet(), "nothing half-written stays")
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        b.list().forEach { it.file.delete() }
+    }
+
+    /** What the system said of a file cut short was put before the person. Nothing here is changed by one. */
+    @Test
+    fun aDamagedBackupIsSaidInWords() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        val id = "cut-" + UUID.randomUUID()
+        val words = (1..4000).joinToString(" ") { (it * 7919 % 10007).toString() }
+        val f = made(b, "2026-01-01 1000 By hand.nmtbackup", "decks/$id.json" to """{"id":"$id","name":"Cut"}""", "ai/$id.md" to words, manifest)
+        f.writeBytes(f.readBytes().let { it.copyOf(it.size / 2) })
+        h.neue.note = null
+        b.restore(BackupCenter.Entry(f, BackupManifest()))
+        waitFor("refused") { h.neue.note != null && b.working == null }
+        assertEquals("The backup could not be restored: the file is damaged", h.neue.note?.message)
+        assertEquals(null, runBlocking { h.deps.deckRepository.byId(id) })
+        assertEquals(listOf(f.name), b.list().map { it.file.name }, "and none is made for it")
+        b.list().forEach { it.file.delete() }
+    }
+
+    /** B1001: with no room for one file there is none for the next: it stops there, says so, and what did come back is read again. */
+    @Test
+    fun aFullDiskStopsARestoreAndSaysSo() {
+        if (!inTestsFolder()) return
+        val h = TestHolders.make(scope)
+        val b = h.backups
+        val id = "full-" + UUID.randomUUID()
+        val swarm = "ai/swarm/$id"
+        val tried = mutableListOf<String>()
+        val write = b.writes
+        b.writes = { file, data ->
+            tried += file.name
+            if (file.name == "a.js") throw java.io.IOException("No space left on device")
+            write(file, data)
+        }
+        val reads = h.decksReload
+        val f = made(
+            b, "2026-01-01 1000 By hand.nmtbackup",
+            "decks/$id.json" to """{"id":"$id","name":"Before it"}""", "world/$id/files/a.js" to "made up", "world/$id/files/b.js" to "made up",
+            "decks/$id-2.json" to """{"id":"$id-2","name":"After it"}""", "$swarm/campaign.json" to "{}",
+            "$swarm/log.jsonl" to """{"n":4,"at":5,"kind":"started"}""", "prefs/neue.ui.json" to """{"theme":"made up"}""", manifest,
+        )
+        val theme = h.neue.prefs.theme
+        h.neue.note = null
+        b.restore(BackupCenter.Entry(f, BackupManifest()))
+        waitFor("stopped") { h.neue.note != null && b.working == null }
+        assertEquals(
+            "The disk is full, so the restore stopped before its end: 1 deck is back, and your settings stay as they were. Make room and restore it again",
+            h.neue.note?.message,
+        )
+        assertEquals(listOf("log.jsonl", "a.js"), tried, "the log first, and nothing after the one that did not fit")
+        assertEquals(theme, h.neue.prefs.theme)
+        assertTrue(h.decksReload > reads, "the deck that is back is seen")
+        assertEquals(null, runBlocking { h.deps.deckRepository.byId("$id-2") })
+        val log = CampaignLog.read(File(h.ai.files.root, "swarm/$id/log.jsonl").readText())
+        assertEquals(listOf(4 to "started", 5 to CampaignKinds.PAUSED), log.map { it.n to it.kind })
+        File(Platform.dataDir, "world/$id").deleteRecursively()
+        File(h.ai.files.root, "swarm/$id").deleteRecursively()
+        b.list().forEach { it.file.delete() }
+    }
 }
