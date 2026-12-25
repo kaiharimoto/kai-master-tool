@@ -575,6 +575,9 @@ fn input(app: &App, from: &DealtFrom, log: &ShootoutLog, priors: Option<Shootout
     Input { deck, groups, cards, opponent, mine, theirs, priors, swap: None }
 }
 
+/// Why hands that are there are neither read nor written over.
+const UNREAD: &str = "The hands kept for this deck are in a file this version cannot read. It is left as it is.";
+
 /// The hands kept at `path`; the log begun when none are, and why not when the file is one that cannot be read, which is then
 /// never written over.
 fn kept(app: &App, path: &str) -> Result<Option<ShootoutLog>, String> {
@@ -588,9 +591,7 @@ fn kept(app: &App, path: &str) -> Result<Option<ShootoutLog>, String> {
         .ok()
         .and_then(|bytes| String::from_utf8(bytes).ok())
         .and_then(|text| shootout_log::decode(Some(&text)));
-    log.map(Some).ok_or_else(|| {
-        "The hands kept for this deck are in a file this version cannot read. It is left as it is.".to_string()
-    })
+    log.map(Some).ok_or_else(|| UNREAD.to_string())
 }
 
 impl Shootouts {
@@ -764,7 +765,7 @@ impl Shootouts {
             return;
         };
         if let Err(why) = self.load(app, &chosen) {
-            (self.stand, self.input, self.log) = (None, None, None);
+            (self.stand, self.input, self.log, self.results) = (None, None, None, None);
             self.problem = Some(why);
         }
     }

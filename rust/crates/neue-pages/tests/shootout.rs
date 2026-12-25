@@ -775,6 +775,23 @@ fn a_file_of_hands_this_version_cannot_read_is_left_as_it_is_and_said() {
     says(&window, "Which hands");
 }
 
+/// The same where it is met in the middle of a session: the answer is not written over it, and it is said.
+#[test]
+fn a_file_of_hands_torn_while_a_session_goes_on_is_not_written_over() {
+    let mut window = desk(Some(1));
+    key(&mut window, "enter");
+    let path = file(&window, Some(1));
+    fs::create_dir_all(path.parent().expect("a folder")).expect("made");
+    let torn = "{\"deck\":\"d\",\"trials\":[{\"id\":\"phone-1\"";
+    fs::write(&path, torn).expect("a sync");
+    answered(&mut window, 1);
+    wait(&mut window);
+    assert_eq!(fs::read_to_string(&path).expect("still there"), torn);
+    let said = note(&window);
+    assert!(said.starts_with("The answer could not be written: The hands kept for this deck"), "{said}");
+    assert_eq!(s(&window).judged(), 1, "the session has the answer still");
+}
+
 #[test]
 fn an_answer_that_cannot_be_written_is_said() {
     let mut window = desk(Some(1));

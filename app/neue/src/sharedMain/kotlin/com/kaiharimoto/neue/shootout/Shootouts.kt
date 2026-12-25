@@ -411,7 +411,17 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
         if (opponent != null && them == null) opponentId = null
         sidingTarget = from.sidingTarget
         val path = ShootoutPaths.file(deck, them?.id)
-        val kept = withContext(Dispatchers.IO) { File(dataDir, path).takeIf { it.isFile }?.readText() }?.let(ShootoutCodec::decode)
+        val kept = try {
+            withContext(Dispatchers.IO) { handsIn(File(dataDir, path)) }
+        } catch (e: IllegalStateException) {
+            // Hands are there, and none of them can be read: nothing is dealt that would be written over them.
+            problem = e.message
+            bench = null
+            input = null
+            log = null
+            results = null
+            return
+        }
         val log = (kept ?: ShootoutLog(deck = deck, opponent = them?.id)).copy(opponentName = them?.name)
         val index = h.builder.index
         // Ai's reading of the deck (S4.3): where the ratings start, when there is one.
@@ -1107,13 +1117,19 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     }
 
     /**
+     * The hands kept in [file], null where there is none. One that is there and does not read (torn, or a newer version's) is
+     * thrown, never taken for none: it would be written over, and it is every hand judged of a deck.
+     */
+    internal fun handsIn(file: File): ShootoutLog? = if (!file.exists()) null else ShootoutCodec.decode(file.readText()) ?: error(UNREAD)
+
+    /**
      * [log] written whole to [path] (under the data folder), then put in place: a crash mid-write leaves the last one. With it goes
      * what the file holds beyond [before], what was last read from it or written to it (B681); what was written.
      */
     internal suspend fun write(path: String, log: ShootoutLog, before: ShootoutLog?): ShootoutLog = writing.withLock {
         withContext(Dispatchers.IO) {
             val target = File(dataDir, path)
-            val there = target.takeIf { it.isFile }?.let { ShootoutCodec.decode(it.readText()) }
+            val there = handsIn(target)
             val log = if (there == null || there.trials == before?.trials && there.notes == before.notes && there.trust == before.trust) log else log.joined(before, there, erased = false)
             target.parentFile?.mkdirs()
             val temp = File(target.parentFile, ".${target.name}.tmp")
@@ -1318,6 +1334,9 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
     var teaching: String? = null
 
     companion object {
+        /** Why hands that are there are neither read nor written over. */
+        private const val UNREAD = "The hands kept for this deck are in a file this version cannot read. It is left as it is."
+
         /** The setup preview's hand: one deal, the same each visit. */
         private const val PREVIEW_SEED = 41L
 

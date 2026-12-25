@@ -152,4 +152,22 @@ class ShootoutDeckTest {
         assertEquals(4, file.hands().size, "${file.hands()}")
         assertTrue(file.hands().containsAll(listOf(mine.id, "phone-1")))
     }
+
+    /** A file of hands that does not read is left as it is, whether it is met on opening or in the middle of a session. */
+    @Test
+    fun handsThatCannotBeReadAreNeverWrittenOver() = on("b") { h, s ->
+        s.read("a")
+        s.start()
+        until("a hand") { !s.thinking && s.proposal != null }
+        val file = File(s.dataDir, ShootoutPaths.file("a", null)).apply { parentFile.mkdirs() }
+        val torn = "{\"deck\":\"a\",\"trials\":[{\"id\":\"phone-1\""
+        file.writeText(torn)
+        if (s.proposal is com.kaiharimoto.mastertool.core.shootout.select.Proposal.Rate) s.answer(Answer.LEAN_WIN) else s.prefer(true)
+        until("it said") { h.neue.note?.message.orEmpty().startsWith("The answer could not be written: The hands kept for this deck") }
+        assertEquals(torn, file.readText())
+        s.prepare("a", null)
+        until("the deck read") { !s.loading }
+        assertTrue(s.problem.orEmpty().startsWith("The hands kept for this deck are in a file this version cannot read."), "${s.problem}")
+        assertEquals(torn to null, file.readText() to s.bench)
+    }
 }

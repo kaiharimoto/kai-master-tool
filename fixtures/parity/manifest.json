@@ -42,7 +42,7 @@
 "ai-words":{"file":"ai-words.json","kotlin":"com.kaiharimoto.mastertool.core.ai.CardWords, WorkNotice, DeckLearning","cases":27,"sha256":"cf9b39c2610dabd1117dfbd3f9c4740e6086515ed48575f137578eab2353362f"},
 "ai-writes":{"file":"ai-writes.json","kotlin":"com.kaiharimoto.mastertool.core.ai.LatestWrites","cases":24,"sha256":"0a2dd35a92f3d725c164032f5732d48c5d4530dfa63988b96cfc73a5569df83f"},
 "anthropic-request":{"file":"anthropic-request.json","kotlin":"com.kaiharimoto.neue.ai.AnthropicBackend: params, advisorParams, messages, blocks","cases":479,"sha256":"f6cea31d6bbb23bb957be06a24fcb9516b05c5394f8e52ba57d56707107bbd16"},
-"anthropic-stream":{"file":"anthropic-stream.json","kotlin":"com.kaiharimoto.neue.ai.AnthropicBackend: turn, advisorTurn, failed, models","cases":1431,"sha256":"ef79270f012524c916f770a4c4493b54fc37211ef2fa8f37d9ea134c41f0455b"},
+"anthropic-stream":{"file":"anthropic-stream.json","kotlin":"com.kaiharimoto.neue.ai.AnthropicBackend: turn, advisorTurn, failed, models","cases":1443,"sha256":"8754360d8c75d2f0b4d99854a79258525623953ee0b47de221e1ed13ce88518f"},
 "app-version":{"file":"app-version.json","kotlin":"com.kaiharimoto.mastertool.core.update.AppVersion","cases":145,"sha256":"ca1f9e2f811e22026795da59bc12eee5d39d4631a00b2f3fb2f4a0903528e137"},
 "art-crop":{"file":"art-crop.json","kotlin":"com.kaiharimoto.mastertool.core.layout: ArtWindow, ArtCrop, ContentBounds","cases":60,"sha256":"2be59b8c62707c87069a8feb500929344c84934507519b3520b6ee20f49f6b54"},
 "art-frame":{"file":"art-frame.json","kotlin":"com.kaiharimoto.mastertool.core.layout.ArtFrame (of, width, height, LINK_CORNER, LINK_EDGE_HALF)","cases":33,"sha256":"e0f6b695418931dbf0da629637bc3151bd00b5ceeb07a113b0b6dde2eccdf0ce"},

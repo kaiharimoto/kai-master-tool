@@ -175,7 +175,7 @@ class CrewSchedules(private val ai: AiState, private val crews: Crews) {
             } catch (c: CancellationException) {
                 throw c
             } catch (e: Exception) {
-                DiagnosticLog.event("Schedule ${s.id} could not start: ${e.message}")
+                DiagnosticLog.event("Schedule ${s.id} could not start: ${Background.kind(e)}")
             }
         }
     }
