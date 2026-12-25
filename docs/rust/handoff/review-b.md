@@ -93,7 +93,11 @@
   `51cdb8c2b` 300 of the gate's thousand duels and all its tables by hand. Its wrong ports and the full thousand duels were not run by me.
 - **Passed on `release-prep/security`**: the sample guide (`b7b7642ea`, `2358b0122`) by reading; B416 in Rust (`d1e1ff362`, `c0f91497c`,
   `e59e26f3c`), run.
-- **Passed on `rust-work/r713`**, for after the release and by reading: which of Kotlin's tests stand aside at the switch (`7f7843ac5`, `2c4fd99a0`).
+- **Passed on `rust-work/r713`**, for after the release: which of Kotlin's tests stand aside at the switch (`7f7843ac5`, `2c4fd99a0`), and the two
+  scripts of the switch up to `9ba11326d`. Both ran to their end in a throwaway tree; the tree they leave was not built, but for `wiring.rs`.
+- **Passed on `rust-work/r67b-apps`**: `da1dca6e8` (B1089 to B1091). What Android keeps by a name was looked through and nothing more is forgotten.
+  No APK was built, and `switch-android-keeps.sh` has never run.
+- **Passed on `hunt/pages`**: `f887e6ff4` (B961 to B965, Rust, run) and `2ca0e6536` (Kotlin's guest page, by reading: CI's web job says).
 - **Told, still open** (B950): three sentences send to Settings to download the voice model, in both apps, and the row there only chooses it.
 - **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
 - **Two small mends of mine** are on the lead's base at `758caf0c2`: an em space after a name typed at the duel table, and where
