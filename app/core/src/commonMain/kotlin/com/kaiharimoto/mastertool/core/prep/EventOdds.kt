@@ -57,8 +57,8 @@ object EventOdds {
 
     /** "Win the roll: go second (83% sure, 14 games)", or why not yet. */
     fun callWords(call: TestStats.TurnCall): String = when (call.choice()) {
-        false -> "go second (${pct(call.secondBetter)} sure, ${call.games} games)"
-        true -> "go first (${pct(1 - call.secondBetter)} sure, ${call.games} games)"
-        null -> if (call.games == 0) "no Game 1s yet" else "too close to call (${call.games} games)"
+        false -> "go second (${pct(call.secondBetter)} sure, ${gamesWords(call.games)})"
+        true -> "go first (${pct(1 - call.secondBetter)} sure, ${gamesWords(call.games)})"
+        null -> if (call.games == 0) "no Game 1s yet" else "too close to call (${gamesWords(call.games)})"
     }
 }
