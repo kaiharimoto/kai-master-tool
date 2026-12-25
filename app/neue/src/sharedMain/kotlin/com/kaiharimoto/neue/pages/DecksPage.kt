@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -286,6 +287,8 @@ fun DecksPage(
             decks?.isEmpty() == true -> EmptyState(
                 "Nothing yet.",
                 "Build a deck and save it, or import a .ydk file, and it is kept here.",
+                // On a phone lying down its one action stood under the page's foot (B313).
+                Modifier.verticalScroll(rememberScrollState()),
             ) { Action("New deck", { state.newDeck(); neue.go(Page.BUILDER) }, primary = true, goes = true) }
             shown.isEmpty() -> EmptyState("No matches.", "No saved deck has that in its name, in its cards or in its tags.")
             else -> Box(Modifier.fillMaxSize()) {

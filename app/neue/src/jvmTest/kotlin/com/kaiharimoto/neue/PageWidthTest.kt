@@ -18,8 +18,11 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -30,6 +33,8 @@ import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prep.PrepEvent
 import com.kaiharimoto.mastertool.core.prep.TestStats
 import com.kaiharimoto.mastertool.core.ydk.YdkDocument
+import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.pages.DecksPage
 import com.kaiharimoto.neue.pages.FormatPage
 import com.kaiharimoto.neue.prep.PrepPage
 import com.kaiharimoto.neue.prep.PrepTab
@@ -128,5 +133,34 @@ class PageWidthTest {
         onNodeWithText("Add from library", substring = true).performClick()
         waitUntil(timeoutMillis = 5_000) { h.neue.menu != null }
         assertEquals(45, h.neue.menu!!.entries.count { it.label.startsWith("Made-up deck") })
+    }
+
+    /** A web past the window's foot could not be opened (B82). */
+    @Test
+    fun everyWebOfALongListCanBeOpened() = runComposeUiTest {
+        val h = TestHolders.make(scope)
+        h.webs.load()
+        waitUntil(timeoutMillis = 5_000) { h.webs.loaded }
+        for (i in 0 until 40) h.webs.create("Made-up web $i.")
+        val first = h.webs.library.webs.minBy { it.name.filter(Char::isDigit).toInt() }
+        val last = h.webs.library.webs.last()
+        h.webs.selectedId = h.webs.library.webs.first().id
+        setContent { NuTheme(NuLook.LIGHT) { FormatPage(h.deps, h.webs, h.builder, h.neue, 0) {} } }
+        waitForIdle()
+        onNodeWithText(last.name).performScrollTo().performClick()
+        runOnIdle { assertEquals(last.id, h.webs.selectedId, first.name) }
+    }
+
+    /** An empty library's one action, on a phone lying down (B313). */
+    @Test
+    fun anEmptyLibrarysNewDeckIsReachedOnAPhoneLyingDown() = runComposeUiTest {
+        val h = TestHolders.make(scope)
+        setContent {
+            CompositionLocalProvider(LocalPhone provides true) {
+                NuTheme(NuLook.LIGHT) { Box(Modifier.width(640.dp).height(200.dp)) { DecksPage(h.deps, h.builder, h.neue, 0, h.ai) } }
+            }
+        }
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Nothing yet.").fetchSemanticsNodes().isNotEmpty() }
+        onAllNodesWithText("New deck", substring = true).onLast().performScrollTo().assertIsDisplayed()
     }
 }

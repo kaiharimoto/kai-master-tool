@@ -278,7 +278,8 @@ fun FormatPage(
 /** The webs down the left: the open one inverted, each with its count of decks. */
 @Composable
 private fun WebList(webs: Webs, open: DeckWeb?, modifier: Modifier) {
-    Column(modifier.padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    // It scrolls: a web past the window's foot could not be opened (B82).
+    Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Label("Webs", Modifier.padding(start = 8.dp, bottom = 8.dp))
         webs.library.webs.forEach { w ->
             val on = w.id == open?.id

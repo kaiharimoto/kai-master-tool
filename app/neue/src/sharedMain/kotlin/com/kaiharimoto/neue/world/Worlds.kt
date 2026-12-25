@@ -43,6 +43,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import java.io.File
+import java.nio.file.Files
 
 /**
  * 1.0.97's six panes, by name. The desktop (1.1.x, `docs/world/DESKTOP.md` §3) has apps in windows instead; these are
@@ -491,12 +492,14 @@ class Worlds(val dir: File) {
         val from = WorldPaths.safe(path) ?: error("“$path” is not a path inside the world")
         val dest = WorldPaths.safe(to) ?: error("“$to” is not a path inside the world: relative, plain letters, no ..")
         require(dest !in files) { "There is a $dest already." }
-        val text = readRaw(from) ?: error("There is no $from.")
         withContext(Dispatchers.IO) {
-            val f = File(filesDir(w), dest)
-            f.parentFile?.mkdirs()
-            f.writeText(text)
-            File(filesDir(w), from).delete()
+            val here = File(filesDir(w), from)
+            val there = File(filesDir(w), dest)
+            require(here.isFile) { "There is no $from." }
+            require(!there.exists()) { "There is a $dest already." }
+            there.parentFile?.mkdirs()
+            // Moved, never read and written again: it may be a picture, or longer than what is read of a file (B634).
+            Files.move(here.toPath(), there.toPath())
         }
         refreshFiles()
         if (editorPath == from) {
