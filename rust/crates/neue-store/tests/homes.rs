@@ -161,6 +161,10 @@ fn everything(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
                     Err(why) if cfg!(windows) && why.raw_os_error() == Some(33) => {
                         let name = entry.path().to_string_lossy().into_owned();
                         assert!(name.ends_with("-shm") || name.ends_with("neue.lock"), "{name}: {why}");
+                        if name.ends_with("neue.lock") {
+                            assert_eq!(fs::metadata(entry.path()).expect("there").len(), 0, "a lock holds nothing");
+                            out.insert(entry.path(), Vec::new());
+                        }
                     }
                     Err(why) => panic!("{}: {why}", entry.path().display()),
                 }
