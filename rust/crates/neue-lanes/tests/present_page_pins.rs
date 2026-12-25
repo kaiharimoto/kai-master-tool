@@ -363,7 +363,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (slideId != null && stamped.slide(slideId) == null) slideId = stamped.slides.firstOrNull()?.id",
             "selection = selection.filter { id -> stamped.slide(slideId)?.element(id) != null }.toSet()",
             "if (pending === p && pendingSeq == n) {",
-            "val message = \"Presentation could not be saved. \" + (error.message ?: \"Check available space and try again.\")",
+            "private fun notSaved(error: Throwable) = \"Presentation could not be saved. \" + (error.message ?: \"Check available space and try again.\")",
             "if (pending === p && pendingSeq == n) failed(error)",
             "if ((written[p.id] ?: -1L) < n) {",
             "require(PresentFiles.validId(p.id)) { \"Invalid presentation identifier.\" }",
