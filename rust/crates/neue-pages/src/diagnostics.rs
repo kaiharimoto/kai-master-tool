@@ -78,7 +78,7 @@ pub fn follow(app: &mut App) -> bool {
     while let Some(came) = app.with(|diagnostics: &mut Diagnostics, _| diagnostics.work.as_ref().and_then(Work::next)) {
         any = true;
         match came {
-            Came::Found((name, Ok(bytes))) => app.asked.push(Ask::KeepDocument { name, bytes }),
+            Came::Found((name, Ok(bytes))) => app.asked.push(Ask::KeepDocument { name, bytes, missing: 0 }),
             Came::Found((_, Err(why))) | Came::Died(why) => {
                 app.note(format!("The diagnostics file could not be made: {why}"));
             }

@@ -17,7 +17,9 @@ use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::net::asked::{self, Asked};
 use neue_core::duel::net::duel_host::{self, How, LOOKS};
 use neue_core::duel::net::duel_mirror;
-use neue_core::duel::net::duel_wire::{self, Hello, Intent, Line, Refused, Rejected, TakeBack, Update, Welcome, Wire};
+use neue_core::duel::net::duel_wire::{
+    self, Hello, Intent, Line, Refused, Rejected, SetWindows, TakeBack, Update, Welcome, Wire,
+};
 use neue_core::duel::net::hello_gate::HelloGate;
 use neue_core::duel::net::net_replay;
 use neue_core::duel::net::pair_code::{self, Table};
@@ -149,6 +151,8 @@ pub struct Net {
     joining: Option<Joining>,
     host_seat: Option<SeatSetup>,
     guest_windows: String,
+    /// What the host was last told of this guest's own.
+    told_windows: String,
     guest_token: Option<String>,
     /// The duel the guest's token sits in: it is never a seat at another.
     guest_duel: Option<String>,
@@ -165,6 +169,8 @@ pub struct Net {
     dealing: bool,
     /// The two sat down: New duel has done its work.
     sat: bool,
+    /// The guest has just taken its seat, and has not seen the table yet.
+    arrived: bool,
     /// Since when the table waits on this player, as long as its bar is on the page.
     waits_since: Option<i64>,
     /// The Lounge's room it is, when it is one: what is said to the host goes to the Lounge.
@@ -199,6 +205,7 @@ impl Default for Net {
             joining: None,
             host_seat: None,
             guest_windows: duel_wire::ACTIVATIONS.to_string(),
+            told_windows: String::new(),
             guest_token: None,
             guest_duel: None,
             token: None,
@@ -209,6 +216,7 @@ impl Default for Net {
             host_asked: false,
             dealing: false,
             sat: false,
+            arrived: false,
             waits_since: None,
             room: None,
         }
@@ -840,12 +848,17 @@ impl Duels {
                 Some(format!("Could not reach the table at {host}. Both of you need to be on the same network."));
             return true;
         }
+        // The seat given at one table is offered at no other (B173).
+        if self.net.joined != Some(table.secret) {
+            self.net.token = None;
+        }
         self.net.joined = Some(table.secret);
         self.net.asks.again();
         if self.net.token.is_none() {
             let kept = self.store.read(&token_path(table.secret), |text| Some(kotlin::trim(text).to_string()));
             self.net.token = if let Kept::Read(token) = kept { Some(token) } else { None };
         }
+        self.net.told_windows.clone_from(&app.settings().duel.windows);
         let hello = Hello {
             proto: duel_wire::PROTO,
             name: mine.name,
@@ -875,6 +888,7 @@ impl Duels {
                 self.net.status = Some(format!("Playing {peer} over the network"));
                 self.net.peer = Some(peer);
                 self.net.sat = true;
+                self.net.arrived = true;
             }
             Wire::Update(update) => self.shown_by_the_host(update),
             // The host left, or put another duel there: this seat's table stays as it was last sent.
@@ -907,6 +921,22 @@ impl Duels {
         self.net.remote_waiting = w.waiting_for;
         self.net.asked = w.take_back_from;
         self.turned();
+        // The code of a game that has ended still leads to it, and looks as if nothing had been done.
+        if std::mem::take(&mut self.net.arrived) && self.state().is_some_and(|s| super::chrome::is_over(s)) {
+            self.unsaid.push(
+                "You are back at the same table, and this game is over. For another, the host leaves it and opens a new one."
+                    .to_string(),
+            );
+        }
+    }
+
+    /// The host is told when this guest changes what waits for it: once it has its seat, since nothing is heard before (B173).
+    fn tells_what_waits(&mut self, app: &App) {
+        let mine = &app.settings().duel.windows;
+        if self.net.guest() && self.net.link.is_some() && self.net.peer.is_some() && self.net.told_windows != *mine {
+            self.net.told_windows.clone_from(mine);
+            self.net.say(&Wire::SetWindows(SetWindows { windows: mine.clone() }));
+        }
     }
 
     /// `ask(actions)`: a guest's moves, asked of the host.
@@ -1027,6 +1057,7 @@ impl Duels {
 
     /// What the network has told since it was last asked. Whether it told anything.
     fn hear_the_network(&mut self, app: &App) -> bool {
+        self.tells_what_waits(app);
         let mut heard = self.hear_the_dial(app);
         for k in 0..=AT_ONCE {
             let Ok((number, told)) = self.net.told.try_recv() else { break };

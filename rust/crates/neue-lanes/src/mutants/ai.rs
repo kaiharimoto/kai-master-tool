@@ -1186,6 +1186,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
+        from: ".filter(|e| !matches!(e, Element::Null))",
+        to: "",
+        what: "an error that is null taken for one",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
         from: "            Element::Array(all) => all.into_iter().next()?,\n",
         to: "",
         what: "a refusal sent in a list shown as it was written",

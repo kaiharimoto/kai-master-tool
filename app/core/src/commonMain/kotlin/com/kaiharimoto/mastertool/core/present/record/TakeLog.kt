@@ -65,8 +65,8 @@ class TakeLog {
     }
 
     private fun ink(at: Long, was: List<List<Pair<Float, Float>>>, now: List<List<Pair<Float, Float>>>, slideChanged: Boolean) {
-        if (now == was) return
-        // A move to another slide takes the pen's lines with it on replay too.
+        if (now == was && !slideChanged) return
+        // A move to another slide takes the pen's lines with it on replay too: any still shown are written again (B35).
         val from = if (slideChanged) emptyList() else was
         val grows = now.size >= from.size && from.indices.all { i -> i == from.lastIndex || now[i] == from[i] } &&
             (from.isEmpty() || now[from.lastIndex].size >= from.last().size && now[from.lastIndex].subList(0, from.last().size) == from.last())

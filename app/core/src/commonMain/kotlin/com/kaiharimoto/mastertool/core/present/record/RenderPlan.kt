@@ -68,10 +68,10 @@ object RenderPlan {
      * The samples of sound at [rate] that belong with frames up to and including [n] at [fps]: the running total, so
      * sound and picture never drift apart however long the take.
      */
-    fun samplesThrough(n: Int, fps: Int, rate: Int): Long = (n + 1).toLong() * rate / fps
+    fun samplesThrough(n: Int, fps: Int, rate: Int): Long = (n + 1).toLong() * rate / TakeTimeline.rate(fps)
 
     /** The video's length in ms for [frames] at [fps]. */
-    fun lengthMs(frames: Int, fps: Int): Long = frames * 1000L / fps
+    fun lengthMs(frames: Int, fps: Int): Long = frames * 1000L / TakeTimeline.rate(fps)
 
     /** [TakeTimeline.stateAt]'s replay, kept between frames. */
     private class Replay(start: Cursor) {

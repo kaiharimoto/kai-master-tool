@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.present
 
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.ai.swarm.SwarmBook
 import com.kaiharimoto.mastertool.core.deck.DeckGroupsCodec
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.present.DeckSnapshot
@@ -45,9 +46,10 @@ internal class ProfileService(private val h: NeueHolders) {
         return sources(snapshot)
     }
 
+    /** The guide a profile is made from: it is for other people, so what a campaign wrote for its owner alone is not in it. */
     suspend fun book(id: String?): GuideBook? {
         if (id.isNullOrBlank()) return null
-        return withContext(Dispatchers.IO) { GuideBook.read(h.ai.files.read(GuideBook.path(id)))?.withIds() }
+        return withContext(Dispatchers.IO) { GuideBook.read(h.ai.files.read(GuideBook.path(id)))?.let { SwarmBook.shared(it).withIds() } }
     }
 
     suspend fun sources(snapshot: DeckSnapshot): ProfileInputs = sources(snapshot, book(snapshot.deckId))

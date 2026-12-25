@@ -457,7 +457,7 @@ fn edge(from: &str, to: &str) -> Edge {
 #[test]
 fn the_hub_is_the_card_every_route_runs_through() {
     let e = [edge("A", "H"), edge("B", "H"), edge("H", "X"), edge("H", "Y")];
-    assert_eq!(EngineLayout::of(&e).expect("a layout").hubs, ["H"]);
+    assert_eq!(EngineLayout::of(&e).hubs, ["H"]);
 }
 
 #[test]
@@ -469,7 +469,7 @@ fn a_dense_web_is_laid_out_quickly() {
             edges.extend((0..8).map(|b| edge(&format!("r{r}c{a}"), &format!("r{}c{b}", r + 1))));
         }
     }
-    assert_eq!(EngineLayout::of(&edges).expect("a layout").rows.len(), 10);
+    assert_eq!(EngineLayout::of(&edges).rows.len(), 10);
 }
 
 // ---- WorldCodecTest ----

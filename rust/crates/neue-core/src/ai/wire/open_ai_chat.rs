@@ -569,7 +569,8 @@ impl OpenAiStream {
             return Ok(Some(Vec::new()));
         }
         let Ok(Element::Object(chunk)) = json::parse_strict(&keep_halves(data)) else { return Ok(None) };
-        if let Some(e) = chunk.get("error") {
+        // `"error": null` beside a piece of the answer says that there is none (B407).
+        if let Some(e) = chunk.get("error").filter(|e| !matches!(e, Element::Null)) {
             let message = match e {
                 Element::Object(o) => o.get("message").map(primitive).transpose()?.and_then(content_or_null),
                 _ => None,

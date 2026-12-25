@@ -30,12 +30,11 @@ use super::state::{AiState, Writing};
 use super::talk::{self, Talk};
 use crate::ai_face::{BAR, COMPOSER, COMPOSER_PHONE};
 use crate::chessy;
+use crate::parts;
 use crate::shell::{App, keys};
 
 pub(super) const NAME: &str = "ai:name";
 pub(super) const MODEL: &str = "ai:model";
-/// From this many dp across, all that stands under the box stands there at its ease.
-const EASE: i32 = 400;
 pub(super) const CONTEXT: &str = "ai:context";
 pub(super) const CREW: &str = "ai:crew";
 pub(super) const SEMINAR: &str = "ai:seminar";
@@ -556,16 +555,12 @@ impl Panel<'_> {
             .tip("Attach a picture \u{2014} or paste one, or drop it on the panel", None);
         let plain = ActionStyle::default();
         let mut row = vec![kit.action("Picture", plain).pressing(picture), self.speak(), self.talk()];
-        let holds = !kotlin::is_blank(ai.draft.text()) || !ai.attached.is_empty();
-        // With a camera the words are wider than a phone of 360 dp or a tablet's panel: they stand together there, and the camera
-        // steps back while Queue and Stop, or what is heard, need its room.
-        let tight = self.app.android && self.width - 2 * self.gutter() < self.px(EASE);
-        let listens = self.hearing().is_some_and(|hearing| hearing.hears() || hearing.talks());
-        if self.app.android && !(tight && (ai.running() && holds || listens)) {
+        if self.app.android {
             let photo = Press::new(PHOTO).tip(&format!("Take a photo for {} to see", self.name()), None);
             row.push(kit.action("Photo", ActionStyle { opens: true, ..plain }).pressing(photo));
         }
         let at = row.len();
+        let holds = !kotlin::is_blank(ai.draft.text()) || !ai.attached.is_empty();
         let reading = ai.pictures.preparing();
         if ai.running() {
             if holds {
@@ -582,7 +577,7 @@ impl Panel<'_> {
             row.push(kit.action("Send", ActionStyle { primary: true, disabled: off, ..plain }).pressing(press));
         }
         // A hint is shown whole or not at all.
-        let between = self.unit(if tight { 0 } else { 3 });
+        let between = self.unit(3);
         let most = Constraints::up_to(self.width, INFINITY);
         let taken: i32 = row.iter().map(|node| measure(node, most).bounds.width + between).sum();
         let room = self.width - 2 * self.gutter() - taken;
@@ -594,8 +589,9 @@ impl Panel<'_> {
         } else {
             Node::space()
         };
-        row.insert(at, hint.weighted(1.0, true));
-        parts.push(Node::row(between, Bias::CENTER, row));
+        // In a small panel the last of them had no width while Ai worked, and it is Stop.
+        let last = row.split_off(at);
+        parts.push(parts::ends(kit, self.width - 2 * self.gutter(), between, row, hint, last));
         let around = self.gutter();
         Node::column(self.unit(2), Bias::START, parts)
             .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(around, around, around, around)])

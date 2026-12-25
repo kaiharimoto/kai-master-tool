@@ -5,7 +5,6 @@ import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -117,6 +116,7 @@ import com.kaiharimoto.neue.kit.Working
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.reportsTextFocus
+import com.kaiharimoto.neue.pages.EndsOrLines
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.theme.GroundRest
 import com.kaiharimoto.neue.theme.HoldGroundWhile
@@ -813,86 +813,66 @@ fun Composer(ai: AiState, modifier: Modifier = Modifier, phone: Boolean = false,
                     },
             )
         }
-        val holds = ai.draft.isNotBlank() || ai.attached.isNotEmpty()
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val room = ComposerRoom.of(maxWidth.value, Platform.canTakePhoto, ai.running && holds, ai.hearing || ai.talkMode)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * room.between)) {
-                // A picture: chosen here, pasted, or dropped anywhere on the panel (1.0.55).
-                Tip("Attach a picture — or paste one, or drop it on the panel", above = true) {
-                    Action("Picture", { pasteScope.launch { choosePicture(ai) } }, caption = "Attach a picture")
-                }
-                // Speak instead of typing (1.0.57): the words go into the box to read over; talk mode sends them and answers aloud.
-                Tip(
-                    if (ai.hearing) "Stop listening" else "Speak to ${ai.name}",
-                    kbd = DeskShortcuts.chordFor(DeskAction.AI_VOICE)?.let(DeskShortcuts::kbd),
-                    above = true,
-                ) {
-                    Action(
-                        if (ai.hearing) "Stop" else "Speak",
-                        { ai.toggleVoice() },
-                        toggled = (ai.hearing || ai.transcribing).takeIf { it },
-                        enabled = !ai.talkMode && ai.voiceDownload == null,
-                        reason = if (ai.talkMode) "Talk mode is listening" else "The speech model is downloading",
-                    )
-                }
-                Tip(if (ai.talkMode) "End talk mode" else "Talk mode: a conversation out loud — speak, hear the answer, speak again", above = true) {
-                    Action(if (ai.talkMode) "End talk" else "Talk", { ai.toggleTalk() }, toggled = ai.talkMode.takeIf { it })
-                }
-                // A phone's or a tablet's camera: a photo of a paper decklist or a board, straight to Ai.
-                if (room.photo) {
-                    Tip("Take a photo for ${ai.name} to see", above = true) {
-                        Action("Photo", { pasteScope.launch { Platform.takePhoto()?.let(ai::attach) } }, opens = true)
-                    }
-                }
-                // A soft keyboard's Enter breaks the line, so on a finger with no keyboard the way to send is the button
-                // (the red team, 2026-10): "Enter sends" was not true there.
-                val enterSends = !LocalTouchFirst.current || LocalHardwareKeyboard.current
-                Box(Modifier.weight(1f)) {
-                    when {
-                        ai.hearing -> VoiceMeter(ai)
-                        ai.voiceDownload != null -> Label("Downloading the speech model · ${((ai.voiceDownload ?: 0f) * 100).toInt()}%", quiet = true)
-                        ai.talkMode -> Label(if (ai.aloud) "Talk mode · speaking · End talk ends it" else "Talk mode · End talk ends it", quiet = true)
-                        // A hint is shown whole or not at all: at 344 dp "Enter sends" was cut to "Enter…" (slice 4c).
-                        else -> WholeOrNothing {
-                            Label(
-                                when {
-                                    ai.running && enterSends -> "Enter queues it · Esc stops"
-                                    ai.running -> "${ai.name} is answering · Queue to add"
-                                    !enterSends && phone -> "Tap Send to send"
-                                    !enterSends -> "Tap Send to send · Enter for a new line"
-                                    phone -> "Enter sends"
-                                    else -> "Enter sends"
-                                },
-                                quiet = true,
-                            )
-                        }
-                    }
-                }
-                if (ai.running) {
-                    // Something typed while it works queues (2026-12); Stop gives the queue back to the box.
-                    if (holds) Action("Queue", { ai.submit(ai.draft) }, primary = true)
-                    Action("Stop", ai::stop)
-                } else {
-                    Action("Send", { ai.send(ai.draft) }, primary = true, enabled = holds, reason = "Write something first")
+        // In a small panel the last of these had no width while Ai worked, and it is Stop (B957).
+        EndsOrLines(NuGrid.unit * 3, start = {
+            // A picture: chosen here, pasted, or dropped anywhere on the panel (1.0.55).
+            Tip("Attach a picture — or paste one, or drop it on the panel", above = true) {
+                Action("Picture", { pasteScope.launch { choosePicture(ai) } }, caption = "Attach a picture")
+            }
+            // Speak instead of typing (1.0.57): the words go into the box to read over; talk mode sends them and answers aloud.
+            Tip(
+                if (ai.hearing) "Stop listening" else "Speak to ${ai.name}",
+                kbd = DeskShortcuts.chordFor(DeskAction.AI_VOICE)?.let(DeskShortcuts::kbd),
+                above = true,
+            ) {
+                Action(
+                    if (ai.hearing) "Stop" else "Speak",
+                    { ai.toggleVoice() },
+                    toggled = (ai.hearing || ai.transcribing).takeIf { it },
+                    enabled = !ai.talkMode && ai.voiceDownload == null,
+                    reason = if (ai.talkMode) "Talk mode is listening" else "The speech model is downloading",
+                )
+            }
+            Tip(if (ai.talkMode) "End talk mode" else "Talk mode: a conversation out loud — speak, hear the answer, speak again", above = true) {
+                Action(if (ai.talkMode) "End talk" else "Talk", { ai.toggleTalk() }, toggled = ai.talkMode.takeIf { it })
+            }
+            // A phone's or a tablet's camera: a photo of a paper decklist or a board, straight to Ai.
+            if (Platform.canTakePhoto) {
+                Tip("Take a photo for ${ai.name} to see", above = true) {
+                    Action("Photo", { pasteScope.launch { Platform.takePhoto()?.let(ai::attach) } }, opens = true)
                 }
             }
-        }
-    }
-}
-
-/**
- * What stands on the line under the message box, [between] units apart: with a camera its words are wider than a phone of 360 dp or a
- * tablet's panel, and Send was cut to "Se…". They stand together there, each in room of its own, and the camera steps back while
- * Queue and Stop, or what is heard, need its room; Picture offers the photos already taken.
- */
-internal data class ComposerRoom(val between: Int, val photo: Boolean) {
-    companion object {
-        /** From this many dp across, everything stands on the line at its ease. */
-        private const val EASE = 400f
-
-        fun of(width: Float, camera: Boolean, queues: Boolean, listens: Boolean): ComposerRoom {
-            val tight = camera && width < EASE
-            return ComposerRoom(if (tight) 0 else 3, camera && !(tight && (queues || listens)))
+        }, middle = {
+            // A soft keyboard's Enter breaks the line, so on a finger with no keyboard the way to send is the button
+            // (the red team, 2026-10): "Enter sends" was not true there.
+            val enterSends = !LocalTouchFirst.current || LocalHardwareKeyboard.current
+            when {
+                ai.hearing -> VoiceMeter(ai)
+                ai.voiceDownload != null -> Label("Downloading the speech model · ${((ai.voiceDownload ?: 0f) * 100).toInt()}%", quiet = true)
+                ai.talkMode -> Label(if (ai.aloud) "Talk mode · speaking · End talk ends it" else "Talk mode · End talk ends it", quiet = true)
+                // A hint is shown whole or not at all: at 344 dp "Enter sends" was cut to "Enter…" (slice 4c).
+                else -> WholeOrNothing {
+                    Label(
+                        when {
+                            ai.running && enterSends -> "Enter queues it · Esc stops"
+                            ai.running -> "${ai.name} is answering · Queue to add"
+                            !enterSends && phone -> "Tap Send to send"
+                            !enterSends -> "Tap Send to send · Enter for a new line"
+                            phone -> "Enter sends"
+                            else -> "Enter sends"
+                        },
+                        quiet = true,
+                    )
+                }
+            }
+        }) {
+            if (ai.running) {
+                // Something typed while it works queues (2026-12); Stop gives the queue back to the box.
+                if (ai.draft.isNotBlank() || ai.attached.isNotEmpty()) Action("Queue", { ai.submit(ai.draft) }, primary = true)
+                Action("Stop", ai::stop)
+            } else {
+                Action("Send", { ai.send(ai.draft) }, primary = true, enabled = ai.draft.isNotBlank() || ai.attached.isNotEmpty(), reason = "Write something first")
+            }
         }
     }
 }

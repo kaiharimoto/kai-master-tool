@@ -45,7 +45,8 @@ object GroupRows {
             pane.first / w,
             (pane.second - (groups.size - 1) * gapY) / (rows(w) * cardAspect + otherRows * cardAspect * w / OTHER_COLUMNS),
         )
-        val range = widths ?: (min(MIN_WIDTH, n)..min(MAX_WIDTH, n).coerceAtLeast(min(MIN_WIDTH, n)))
+        // No deck is laid out no cards wide (B44).
+        val range = widths?.let { it.first.coerceAtLeast(1)..it.last } ?: (min(MIN_WIDTH, n)..min(MAX_WIDTH, n).coerceAtLeast(min(MIN_WIDTH, n)))
         val width = range.maxWithOrNull(compareBy<Int> { card(it) }.thenBy { -abs(it - PLAIN_WIDTH) }) ?: return null
 
         val row = IntArray(n)

@@ -39,6 +39,9 @@ names the lanes that will move.
     is fixed. A key found anywhere is told by its place and its kind, never by its value.
 - **Messages to the lead are short**: fifteen lines at the most, when a piece is ready, when you are blocked, or for a
   serious fault. The details go in your note. No "still working" messages.
+- **Who changes what Kotlin says asks its recordings before pushing**: `tools/rewrite/neue-tests.sh '*CrewFixtureTest'
+  '*BuilderFixtureTest' '*PageFixtureTest' '*ToolsFixtureTest'`. Where one fails by your change, say so to the lead, who has Kotlin write
+  it again: Rust's test against an old recording fails for everybody after you.
 - **Spend with care.** Read what you need, keep command output short, run one heavy check at a time, and start no agents of
   your own unless your brief says so. When your work is done and nothing useful is left in your part, say so and stop. Do
   not make up work.

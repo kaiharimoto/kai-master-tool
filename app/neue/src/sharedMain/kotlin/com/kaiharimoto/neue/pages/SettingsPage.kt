@@ -405,7 +405,7 @@ private fun SettingsControls(topic: SettingsTopic, state: DeckBuilderState, neue
                 }
             }
             host.onSetupAgain?.let { again ->
-                SettingRow("Setup", "The steps offered when the app opens: your look, your decks, sync, the assistant and offline art. Done ones are left out.") {
+                SettingRow("Setup", "The steps offered when the app opens: your look, your decks, sync, the assistant and offline art. Those the app can see are done are left out.") {
                     Action("Show again", again, goes = true)
                 }
             }

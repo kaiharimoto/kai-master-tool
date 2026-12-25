@@ -8,6 +8,57 @@ use neue_core::ai::report::book::ink::Weight;
 const TYPE: f32 = 17.0;
 const SPACE: f32 = 54.0;
 
+/// What the reader's bar has room for (`GuideBar`): the words it can do without go first, and what goes is in Guide tools.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // Each of the bar's words, there or not.
+pub struct GuideBar {
+    /// No title, and neither Suggest nor Publish.
+    pub compact: bool,
+    /// No Update either.
+    pub short: bool,
+    /// Edit, or Done while it is written in.
+    pub edit: bool,
+    /// Which chapter of how many.
+    pub count: bool,
+    /// The way back from a reference.
+    pub back: bool,
+    /// Update.
+    pub update: bool,
+    /// Contents.
+    pub contents: bool,
+}
+
+/// What the guide is, for the bar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Told {
+    /// Whether Update has something to say.
+    pub stale: bool,
+    /// Whether a reference was followed.
+    pub followed: bool,
+    /// Whether it is written in by hand.
+    pub authoring: bool,
+}
+
+/// `guideBar(width, letters, …)`: for a window `width` dp wide, whose words are set `letters` times their size. Each sum is the
+/// paper round the words, which stays as it is, and the words' own width, which grows.
+pub fn guide_bar(width: f32, letters: f32, told: Told) -> GuideBar {
+    let holds = |paper: f32, words: f32| width >= paper + words * letters.max(1.0);
+    let mark = if told.stale { 16.0 } else { 0.0 };
+    let compact = !(width >= 620.0 && holds(292.0, 312.0 + mark));
+    let short = !(width >= 410.0 && holds(125.0, 245.0));
+    let (round, back) = if told.followed { (17.0, 35.0) } else { (0.0, 0.0) };
+    GuideBar {
+        compact,
+        short,
+        count: !told.followed && width >= 350.0 && holds(106.0, 194.0 + mark),
+        back: !short || holds(110.0, if told.authoring { 108.0 } else { 135.0 } + mark),
+        // On the narrowest there is room for one of the two: changing a line comes before having it all brought up to date.
+        edit: !short || told.authoring || holds(106.0 + round, 150.0 + mark + back),
+        update: !short,
+        contents: !short || !told.authoring || holds(110.0 + round, 133.0 + mark + back),
+    }
+}
+
 /// `ReaderLayout(viewport)`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ReaderLayout {

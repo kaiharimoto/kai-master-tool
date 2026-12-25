@@ -50,7 +50,7 @@ class GreedyPlayer : DoorPlayer {
         }
         if (s.phase == DuelPhase.MAIN1) {
             val t = table(door) ?: return
-            // Its strongest monster, by printed ATK; the first in the hand among equals.
+            // Its strongest monster, by the ATK it has now; among equals the one with the lowest number, wherever it is in the hand.
             val summon = FxEngine.moves(t, seat).filterIsInstance<FxMove.NormalSummon>().filter { !it.set }
                 .maxWithOrNull(compareBy<FxMove.NormalSummon> { atk(t.state, it.uid, door) }.thenByDescending { it.uid })
             if (summon != null) {

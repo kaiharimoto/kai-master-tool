@@ -157,6 +157,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "train-loop",
         file: LOOP,
+        from: "ladder.gates.iter().rfind(|g| g.candidate == made.version)",
+        to: "ladder.gates.iter().rfind(|g| g.candidate == -1)",
+        what: "a network judged once judged again, against itself",
+    },
+    Mutant {
+        lane: "train-loop",
+        file: LOOP,
         from: "deals.retain(|d| !held.holds(d));",
         to: "",
         what: "a held-out hand mapped for training",

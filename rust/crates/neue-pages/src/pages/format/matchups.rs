@@ -2,7 +2,7 @@
 //! done against it going first and going second in a line each, and a way in to the plan.
 
 use neue_core::kotlin;
-use neue_core::siding::deck_siding::{SidePlan, Turn};
+use neue_core::siding::deck_siding::{Matchup, SidePlan, Turn};
 use neue_core::stored::generated::DeckWeb;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
@@ -79,7 +79,7 @@ pub(super) fn table(sheet: &Sheet<'_>, web: &DeckWeb, decks: &[&StoredDeck], wid
     for o in opponents {
         let matchup = against(o);
         let share = web.entry(&o.entry.id).and_then(|e| e.share);
-        let started = matchup.is_some_and(|m| m.first.sided() || m.second.sided() || !kotlin::is_blank(&m.note));
+        let started = matchup.is_some_and(Matchup::started);
         let open = kit
             .action(if started { "Open" } else { "Start" }, ActionStyle::default())
             .pressing(Press::new(format!("{SIDE}{}", o.entry.id)));

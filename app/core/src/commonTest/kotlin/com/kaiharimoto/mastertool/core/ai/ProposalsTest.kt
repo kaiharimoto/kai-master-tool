@@ -8,6 +8,7 @@ import com.kaiharimoto.mastertool.core.ai.proposals.ProposalBook
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalCodec
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalOp
 import com.kaiharimoto.mastertool.core.ai.proposals.Proposals
+import com.kaiharimoto.mastertool.core.TestCards
 import com.kaiharimoto.mastertool.core.deck.DeckDependents
 import com.kaiharimoto.mastertool.core.duel.ai.Combo
 import com.kaiharimoto.mastertool.core.duel.mapper.StarterTable
@@ -106,5 +107,15 @@ class ProposalsTest {
         assertEquals(3, d.boards)
         assertEquals("− Fiendsmith Engraver: used by 2 combos, 3 mapped boards, 1 playbook line", DeckDependents.words(d))
         assertEquals(emptyList(), DeckDependents.of(listOf(Card(CardId(12), "Nothing", "Spell Card", "spell", "")), combos, plays, starters), "used by nothing: not said")
+    }
+
+    /** B20: a card is found by its whole name, never inside another word. */
+    @Test
+    fun aComboThatNeverUsedACardIsNotWarnedOf() {
+        val reed = TestCards.monster(900_000_021, "Reed")
+        val combo = { step: String -> Combo("c", "Line", steps = listOf(step)) }
+        fun used(step: String) = DeckDependents.of(listOf(reed), listOf(combo(step)), emptyList(), emptyList()).isNotEmpty()
+        for (step in listOf("Agreed: draw", "Summon Reedling", "Pass the reeds", "Freed")) assertTrue(!used(step), step)
+        for (step in listOf("Summon Reed", "reed, then pass", "Set \u201cReed\u201d", "Agreed, Reed")) assertTrue(used(step), step)
     }
 }

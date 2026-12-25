@@ -39,7 +39,7 @@ The second row is not a fair race: the pretend Google understood more ways of as
 | G | "Publish…" looked like the way to a friend. It wants a repository and has no box for one | The redesign |
 | H | "Teaching notes" says "The guide is empty" just after the guide was read | The redesign |
 | I | What Ai changed in a guide stood under "Deleted deck", with the deck open | B1030, mended |
-| J | On a phone the button that sends read "Se…", and in a tablet's panel less | B1032, mended |
+| J | On a phone the button that sends read "Se…", and in a tablet's panel less | B957, mended in the base before this walk was joined to it |
 
 ## The redesign
 
@@ -57,7 +57,7 @@ The second row is not a fair race: the pretend Google understood more ways of as
 - After the second walk: *Edit* and *Suggest* in ink, the face says "Ask Ai", the note's box says "Only you see it", and a try the app refused reads
   "One try did not work, and it was told why.", its own words at rest on it.
 - After the phone's: *Cost…* stands beside Chat and Groups too, in the model's place (the stranger looked for it in More… and in Settings, 20 presses). Settings › Usage
-  begins "nothing on Google's free plan": "≈ $0.07 this week" and "Spend is never refunded" had been read as a bill. *Edit* is in the guide's bar, and Update in its More…. The
+  begins "nothing on Google's free plan": "≈ $0.07 this week" and "Spend is never refunded" had been read as a bill. *Edit* has Update's place in the guide's bar, and Update is in its More…. The
   setup's last page says the face opens Ai.
 
 **The last two of these lists have been tried by tests and by no stranger.**

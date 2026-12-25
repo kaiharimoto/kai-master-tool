@@ -136,6 +136,16 @@ pub fn file_name(stamp: &str, reason: &str) -> String {
     name
 }
 
+/// `Backups.freeName`: `name` where none of `taken` has it, else with the next number after it, which sorts after the name
+/// alone: two backups for one reason in one minute are both kept, never the first written over.
+#[must_use]
+pub fn free_name(name: &str, taken: &[String]) -> String {
+    let free = |name: &String| !taken.contains(name);
+    let stem = name.strip_suffix(EXTENSION).and_then(|stem| stem.strip_suffix('.')).unwrap_or(name);
+    let numbered = (2_u64..).map(|k| format!("{stem}_{k}.{EXTENSION}"));
+    std::iter::once(name.to_string()).chain(numbered).find(free).unwrap_or_default()
+}
+
 /// `Backups.toDelete`: which of `names` to let go so `keep` remain (the app keeps ten), the oldest by name first.
 #[must_use]
 pub fn to_delete(names: &[String], keep: usize) -> Vec<String> {

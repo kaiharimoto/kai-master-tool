@@ -2035,6 +2035,23 @@ impl PoolGrid {
         self.position(next, rest)
     }
 
+    /// The item whose cell is at `x` and `y` pixels from the grid's corner, scrolled as `scroll` says.
+    pub fn item_at(&self, scroll: &PoolScroll, (x, y): (f32, f32)) -> Option<usize> {
+        let down = y + self.pixels(scroll) as f32 - self.top as f32;
+        let line =
+            (0..self.lines()).find(|line| down < ((line + 1) as i32 * self.line) as f32).filter(|_| down >= 0.0)?;
+        let mut left = self.start as f32;
+        let column = self.widths.iter().position(|width| {
+            let from = left;
+            left += *width as f32;
+            x >= from && x < left
+        })?;
+        // A narrower column's cell is a little shorter than its line.
+        let own = down - (line as i32 * self.line) as f32;
+        let item = line * self.columns() + column;
+        (own < aspect_height(self.widths[column]) as f32 && item < self.count).then_some(item)
+    }
+
     /// The scroll with `item`'s line at the grid's top (`scrollToItem`), as far as the grid can scroll.
     pub fn to_item(&self, item: usize) -> PoolScroll {
         let line = (item / self.columns().max(1)) as i32;
@@ -2186,7 +2203,7 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
     let on = state.groups_on;
     // A narrow deck gives up the set's long name first, then the long words, and never a word (`narrow`, `tight`).
     let row = (width - 2 * inset) as f32 / kit.density;
-    let (narrow, tight) = (row < 860.0, row < 720.0);
+    let (narrow, tight) = (row < 860.0 * kit.text_scale, row < 720.0 * kit.text_scale);
     let gap = px(if tight { 8.0 } else { 12.0 });
     let set_width = if tight {
         72.0

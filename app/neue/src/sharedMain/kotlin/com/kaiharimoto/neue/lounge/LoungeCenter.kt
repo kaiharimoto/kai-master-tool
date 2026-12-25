@@ -8,6 +8,7 @@ import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAuth
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungePrefs
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeProbe
 import com.kaiharimoto.mastertool.core.duel.lounge.TunnelToken
+import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.NeueHolders
@@ -54,6 +55,7 @@ class LoungeCenter(private val h: NeueHolders) {
                 if (b.index.cards.isEmpty()) null
                 else LoungeLegality(rules.words(), mark = Triple(rules, b.index, b.today)) { deck -> rules.validate(deck, b.index::byId, b.today).errors.map { it.message } }
             },
+            cards = { h.duel.cardIndex?.let { it::byId } },
         )
     }
 
@@ -101,10 +103,14 @@ class LoungeCenter(private val h: NeueHolders) {
         return null
     }
 
-    /** Cloudflare's tunnel token (Networking › Tunnels › your tunnel, its install command): kept with the app's secrets. */
+    /**
+     * Cloudflare's tunnel token (Networking › Tunnels › your tunnel, its install command): kept with the app's secrets. Nothing
+     * pasted changes nothing: Enter in the empty field took the kept one away (B221).
+     */
     fun setTunnelToken(token: String) {
+        if (token.isBlank()) return
         // Whatever was pasted, the token alone: Windows' line is `cloudflared.exe service install eyJ…` (Phase K).
-        val t = if (token.isBlank()) "" else TunnelToken.extract(token)
+        val t = TunnelToken.extract(token)
         if (t.isEmpty()) SecretStore.remove(TUNNEL) else SecretStore.put(TUNNEL, t)
         hasTunnelToken = t.isNotEmpty()
     }
@@ -210,6 +216,8 @@ class LoungeCenter(private val h: NeueHolders) {
         session = host.open(out = { w -> c.hear(w) })
         client = c
         host.hostJoin(session, prefs.nick)
+        // A friend's page asks for its list as it comes in; this window's was never asked for (B213).
+        session.hear(LoungeWire.Decks)
     }
 
     companion object {

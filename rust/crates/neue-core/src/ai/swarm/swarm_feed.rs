@@ -3,8 +3,11 @@
 //!
 //! Parity lane: `remote-feed`.
 
-use super::keep::keep_journal::JournalEntry;
-use crate::ai::{take, text_of, units};
+use std::collections::HashMap;
+
+use super::keep::keep_journal::{JournalEntry, JournalOutcome};
+use crate::ai::remote::remote_messages::SWARM_BATCH;
+use crate::ai::{distinct, take, text_of, units};
 use crate::kotlin;
 use crate::kotlinx::{self, Config, Failure, Map};
 use crate::kotlinx_class;
@@ -234,17 +237,70 @@ pub fn print_class(c: &ClassCard) -> String {
     printed(&parts)
 }
 
-/// `SwarmFeed.encode(f)`: the newest first, fewer until the whole fits [`BYTES_MOST`].
+/// `SwarmFeed.awaits(r)`: whether it is held for the person still: what the Held tab lists.
+#[must_use]
+pub fn awaits(r: &Row) -> bool {
+    r.outcome == JournalOutcome::Held.word() && !r.reversed && (r.standing == 0 || r.standing == r.n)
+}
+
+/// `SwarmFeed.shown(decisions, standing, reversed)`: of a campaign's decisions, those a phone is sent: the newest [`MOST_ROWS`],
+/// and the oldest still held for the person, as many as one signature covers, however long ago each was held (B819).
+/// `standing` has each draft's latest.
+#[must_use]
+pub fn shown<'a>(
+    decisions: &[&'a JournalEntry],
+    standing: &[&JournalEntry],
+    reversed: &[i32],
+) -> Vec<&'a JournalEntry> {
+    let latest: HashMap<&str, i32> = standing.iter().map(|e| (e.draft.as_str(), e.n)).collect();
+    let waits = |e: &&&JournalEntry| {
+        e.outcome == JournalOutcome::Held
+            && !reversed.contains(&e.n)
+            && latest.get(e.draft.as_str()).is_some_and(|n| *n == e.n)
+    };
+    let mut out: Vec<&JournalEntry> = decisions.iter().filter(waits).copied().collect();
+    out.sort_by_key(|e| e.n);
+    out.truncate(SWARM_BATCH);
+    out.extend(&decisions[decisions.len().saturating_sub(MOST_ROWS)..]);
+    out.sort_by_key(|e| e.n);
+    out.dedup_by_key(|e| e.n);
+    out
+}
+
+/// The rows in the order they are left out from the end: what waits for the person first, each campaign's oldest in turn, then
+/// the newest.
+fn wanted(rows: &[Row]) -> Vec<Row> {
+    let mut held: Vec<&Row> = rows.iter().filter(|r| awaits(r)).collect();
+    held.sort_by_key(|r| r.n);
+    // Its place among its campaign's, and the campaign's among the others, as each is first met.
+    let places = distinct(rows.iter().filter(|r| awaits(r)).map(|r| r.campaign.as_str()));
+    let mut counts = vec![0_usize; places.len()];
+    let mut first: Vec<(usize, usize, &Row)> = Vec::new();
+    for r in held {
+        let Some(campaign) = places.iter().position(|c| *c == r.campaign) else { continue };
+        if counts[campaign] < SWARM_BATCH {
+            first.push((counts[campaign], campaign, r));
+        }
+        counts[campaign] += 1;
+    }
+    first.sort_by_key(|(place, campaign, _)| (*place, *campaign));
+    let first: Vec<Row> = first.into_iter().map(|(_, _, r)| r.clone()).collect();
+    let mut rest: Vec<Row> = rows.iter().filter(|r| !awaits(r) || !first.contains(r)).cloned().collect();
+    rest.sort_by_key(|r| std::cmp::Reverse(r.n));
+    first.into_iter().chain(rest).collect()
+}
+
+/// `SwarmFeed.encode(f)`: what waits for the person, then the newest, fewer until the whole fits [`BYTES_MOST`].
 ///
 /// # Errors
 ///
 /// Never, for what this class holds.
 pub fn encode(f: &SwarmFeed) -> Result<String, Failure> {
-    let mut most = MOST_ROWS;
+    let (rows, mut most) = (wanted(&f.journal), MOST_ROWS);
     loop {
         let mut clipped = f.clone();
+        clipped.journal = rows.iter().take(most).cloned().collect();
         clipped.journal.sort_by_key(|r| std::cmp::Reverse(r.n));
-        clipped.journal.truncate(most);
         let drafts = MOST_DRAFTS.min(most * 4);
         clipped.drafts.drain(..f.drafts.len().saturating_sub(drafts));
         clipped.campaigns.truncate(10);

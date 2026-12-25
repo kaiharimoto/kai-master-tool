@@ -45,6 +45,7 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.kaiharimoto.mastertool.core.board.DuelPhase
@@ -1135,7 +1136,12 @@ private fun Pings(game: DuelGame, l: DuelLayout, shown: State<List<CardFrame>>) 
         slot?.let { p to it }
     }.forEach { (p, slot) ->
         Box(Modifier.zIndex(80f).offset((slot.left - 5).dp, (slot.top - 5).dp).size((slot.width + 10).dp, (slot.height + 10).dp).border(3.dp, c.ink))
-        Box(Modifier.zIndex(81f).offset(slot.left.dp, (slot.bottom + 6).dp).holdOver().padding(horizontal = 6.dp, vertical = 2.dp)) {
+        // On the foot of a card there is no room under, as in the near hand (B124).
+        val under = Modifier.layout { word, room ->
+            val p = word.measure(room.copy(minWidth = 0, minHeight = 0))
+            layout(p.width, p.height) { p.place(0, minOf((slot.bottom + 6).dp.roundToPx(), l.height.dp.roundToPx() - p.height)) }
+        }
+        Box(Modifier.zIndex(81f).offset(slot.left.dp, 0.dp).then(under).holdOver().padding(horizontal = 6.dp, vertical = 2.dp)) {
             Label(when (p.kind) { DuelAction.PING_OK -> "OK?"; DuelAction.PING_NO -> "No"; DuelAction.PING_WAIT -> "Wait"; else -> "Look" })
         }
     }

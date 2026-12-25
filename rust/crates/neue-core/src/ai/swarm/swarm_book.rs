@@ -3,7 +3,6 @@
 //!
 //! Parity lane: `swarm-journal`.
 
-use super::{progress_chapter, regional_view};
 use crate::ai::report::book::guide_book::{self, GuideBook};
 use crate::kotlin;
 use crate::kotlinx::{self, Config, Failure};
@@ -26,7 +25,7 @@ pub const NEWER: &str = "the deck's guide book holds things a newer version wrot
 /// `SwarmBook.VIEW_PREFIX`: the prefix both chapters' ids keep; never renamed.
 pub const VIEW_PREFIX: &str = "swarm-";
 /// `SwarmBook.VIEWS`: Heavy Swarm's chapter ids, exactly.
-pub const VIEWS: &[&str] = &[regional_view::ID, progress_chapter::ID];
+pub const VIEWS: &[&str] = guide_book::VIEWS;
 
 /// The book's own format, refusing any key it does not know.
 const STRICT: Config = Config { ignore_unknown_keys: false, ..guide_book::JSON };
@@ -34,8 +33,8 @@ const STRICT: Config = Config { ignore_unknown_keys: false, ..guide_book::JSON }
 /// `SwarmBook.place(text, title, exists, put)`: what to do with the book's text as stored, `put` placing the chapter.
 /// `exists`: whether the file is there, since one that is there and gave no text could not be read.
 ///
-/// What a newer build keeps inside a block it leaves as Kotlin does: a book's blocks are read one at a time, so a key this
-/// build does not know there is not seen, and is dropped as the book is written.
+/// Blocks are read one at a time and one that will not read is kept whole: read strictly, one holding a key this build does
+/// not know is such a block, and the two readings differ (B99).
 ///
 /// # Errors
 ///
@@ -53,7 +52,7 @@ pub fn place(
         return guide_book::write(&put(GuideBook::new(title))).map(Step::Write);
     };
     let Some(book) = guide_book::read(text) else { return Ok(Step::Unreadable(UNREADABLE)) };
-    if kotlinx::decode::<GuideBook>(stored, &STRICT).is_err() {
+    if kotlinx::decode::<GuideBook>(stored, &STRICT).ok().as_ref() != Some(&book) {
         return Ok(Step::Unreadable(NEWER));
     }
     let next = put(book.clone());

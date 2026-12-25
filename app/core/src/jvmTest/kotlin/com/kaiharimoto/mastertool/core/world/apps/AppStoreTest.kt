@@ -8,6 +8,7 @@ import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -74,5 +75,18 @@ class AppStoreTest {
         assertTrue(files.list("..").isEmpty())
         val cat = LibraryCatalog.build(files, mapOf("d1" to "Branded"))
         assertEquals(LibraryKind.GUIDE, cat.docs.single().kind)
+    }
+
+    /** A state written after its app was deleted makes nothing (B655), so the next app of that name begins with its own (B628). */
+    @Test
+    fun aStateWrittenAfterItsAppIsDeletedMakesNothing() {
+        val store = AppStore(dir)
+        store.make(AppManifest("t"), "function init(){return {};}", 1).getOrThrow()
+        store.writeState("t", """{"v":1}""")
+        store.delete("t", 2).getOrThrow()
+        assertTrue(runCatching { store.writeState("t", """{"v":2}""") }.isFailure)
+        assertFalse(File(dir, "apps/t").exists())
+        store.make(AppManifest("t"), "function init(){return {};}", 3).getOrThrow()
+        assertIs<StateRead.Fresh>(store.readState("t"))
     }
 }

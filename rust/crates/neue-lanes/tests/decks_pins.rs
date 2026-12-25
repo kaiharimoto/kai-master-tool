@@ -197,7 +197,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             ".onPreviewKeyEvent { e ->",
             ".cursor(CursorMode.TEXT, caption = \"Rename\", fontSize = 20.sp, focused = focused)",
             "private fun Tool(label: String, tip: String, chord: String?, onClick: () -> Unit) {",
-            "issues > 0 -> Tip(\"${if (issues == 1) \"An issue\" else \"$issues issues\"} stop this deck being played in $rules. Click to read them\", kbd = key) {",
+            "issues > 0 -> Tip(\"${if (issues == 1) \"An issue stops\" else \"$issues issues stop\"} this deck being played in $rules. Click to read them\", kbd = key) {",
             "notes > 0 -> Tip(\"Legal in $rules, with ${if (notes == 1) \"a note\" else \"$notes notes\"}. Click to read\", kbd = key) {",
             "if (compact) Mark(\"Legal · ${if (notes == 1) \"1 note\" else \"$notes notes\"}\", tag?.let { \"· $it\" }, false, open) else Action(\"Legal · $short · ${if (notes == 1) \"1 note\" else \"$notes notes\"}\", open, goes = true)",
             "compact -> Tip(\"Legal in $rules. Click to choose what it is checked against\", kbd = key) {",

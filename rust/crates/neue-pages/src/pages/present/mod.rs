@@ -215,7 +215,7 @@ fn made(app: &mut App) -> bool {
             }
         }
         Some(Ok(Made::Read(input))) => export::job(app, |present, app| service::imported(app, present, *input)),
-        Some(Ok(Made::File(name, bytes))) => app.asked.push(Ask::KeepDocument { name, bytes }),
+        Some(Ok(Made::File(name, bytes))) => app.asked.push(Ask::KeepDocument { name, bytes, missing: 0 }),
     }
     true
 }
@@ -479,6 +479,10 @@ impl Page for Present {
             } else {
                 Outcome::default()
             };
+        }
+        // A press in a section's name while it is written is no leaving it, which would take the field away.
+        if name == sorter::NAMING && self.writing.as_ref().is_some_and(|writing| writing.name == name) {
+            return Outcome::done();
         }
         self.let_go(app);
         if self.write(app, name) {

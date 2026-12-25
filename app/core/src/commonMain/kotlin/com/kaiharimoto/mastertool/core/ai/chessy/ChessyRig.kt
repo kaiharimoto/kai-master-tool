@@ -357,7 +357,7 @@ class ChessyRig(seed: Int = 1, private val still: Boolean = false, private val d
         f.roll = if (still) 0f else (-tx + sin(t * .23f + phase[3]) * ROLL_DRIFT + nod * ROLL_NOD) * ROLL * depth
         // her idle drift keeps her head close behind where it is going; a look (or a glance) moves it further
         val turning = abs(gx - tx) > LIVELY_TURN || abs(gy - ty) > LIVELY_TURN || sway > LIVELY_SWAY
-        f.lively = talking || f.blink || blinkSoon() || abs(nod) > 1e-3f || (turning && (idle || aimLively))
+        f.lively = talking || f.blink || blinkSoon(blinks) || abs(nod) > 1e-3f || (turning && (idle || aimLively))
         return f
     }
 
@@ -367,8 +367,11 @@ class ChessyRig(seed: Int = 1, private val still: Boolean = false, private val d
         return u * u * (3f - 2f * u)
     }
 
-    /** A blink about to start: stepped every frame just before, so it is never caught late. */
-    private fun blinkSoon() = nextBlink - clock < 70f || nextEar - clock < 70f
+    /**
+     * A blink about to start: stepped every frame just before, so it is never caught late. Where her mood has none ([blinks]) her
+     * last one stays due for as long as it lasts, and is no reason to draw her.
+     */
+    private fun blinkSoon(blinks: Boolean) = (blinks && nextBlink - clock < 70f) || nextEar - clock < 70f
 
     /**
      * The wait to the next blink, in ms: log-normal about [BLINK_MEDIAN] (people blink in runs of short gaps with now and

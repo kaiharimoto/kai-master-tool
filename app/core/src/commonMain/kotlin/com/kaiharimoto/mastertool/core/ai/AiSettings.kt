@@ -228,8 +228,11 @@ object AiSettings {
         if (p.isString && !cur.isString) {
             val s = p.contentOrNull?.trim() ?: return value
             s.toBooleanStrictOrNull()?.let { return JsonPrimitive(it) }
-            s.toLongOrNull()?.let { return JsonPrimitive(it) }
-            s.toDoubleOrNull()?.let { return JsonPrimitive(it) }
+            // In plain digits: another script's are no number a setting is written in (B50).
+            if (s.all { it.code < 128 }) {
+                s.toLongOrNull()?.let { return JsonPrimitive(it) }
+                s.toDoubleOrNull()?.let { return JsonPrimitive(it) }
+            }
             if (s == "null") return kotlinx.serialization.json.JsonNull
         }
         if (!p.isString && cur.isString && p !is kotlinx.serialization.json.JsonNull) return JsonPrimitive(p.content)

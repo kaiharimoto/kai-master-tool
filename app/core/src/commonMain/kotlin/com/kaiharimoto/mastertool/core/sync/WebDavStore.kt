@@ -147,7 +147,7 @@ class WebDavStore(
     /** A href as a decoded path, without scheme and host. */
     private fun path(href: String): String {
         val noHost = if ("://" in href) "/" + href.substringAfter("://").substringAfter('/', "") else href
-        return noHost.decodeURLPart()
+        return runCatching { noHost.decodeURLPart() }.getOrElse { throw SyncException(UNREAD, it) }
     }
 
     private fun encode(name: String) = name.split('/').joinToString("/") { it.encodeURLPathPart() }
@@ -160,6 +160,8 @@ class WebDavStore(
             "Change it under Settings › Sync to one that starts with https://. A server on your own network can be given by its number, " +
             "as in http://192.168.1.20, or by its .local name, as in http://nas.local. " +
             "Your decks and what is on the server stay as they are."
+        /** A list with an address nobody can read: what else it holds is not known, so nothing is synced by it (B150). */
+        private const val UNREAD = "The server's list of files could not be read. Try again, or ask whoever runs it."
         private const val SENT_ON = "The server sends this device on to an address that is not encrypted, so it was not followed. Check the server's own https setting."
         private val PROPFIND = HttpMethod("PROPFIND")
         private val MKCOL = HttpMethod("MKCOL")

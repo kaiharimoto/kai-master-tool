@@ -187,8 +187,9 @@ fn siding_of(v: &str) -> DeckSiding {
     deck_siding::read(Some(&extended))
 }
 
+/// The first matchup of a siding, or one with nothing in it where a broken case has none.
 fn matchup(v: &str) -> Matchup {
-    siding_of(v).matchups.swap_remove(0)
+    siding_of(v).matchups.into_iter().next().unwrap_or_default()
 }
 
 fn payload(siding: &DeckSiding) -> String {

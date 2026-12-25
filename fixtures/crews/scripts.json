@@ -756,8 +756,8 @@
          "input": {
           "deck_id": "lantern-deck",
           "ids": [
-           "principle-1",
-           "principle-2"
+           "principle-t8s27-1",
+           "principle-1b6nn-2"
           ]
          },
          "name": "playbook_read"
@@ -1351,7 +1351,7 @@
          "input": {
           "deck_id": "lantern-deck",
           "ids": [
-           "principle-1"
+           "principle-1b6nn-1"
           ]
          },
          "name": "playbook_read"
@@ -1524,7 +1524,7 @@
          "input": {
           "deck_id": "lantern-deck",
           "ids": [
-           "principle-1"
+           "principle-1b6nn-1"
           ]
          },
          "name": "playbook_read"

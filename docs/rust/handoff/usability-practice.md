@@ -11,7 +11,7 @@ Two worktrees that share one target folder take each other's builds for their ow
 
 **Ai and a guide** (25 December): `docs/usability/ai-and-guide.md`, three strangers, 106 presses to 40 at a desk and 78 on a phone. Built in Rust on this branch alone, from the
 designs on `usability/guide-ai`: Ai's setup by who a person is (`ai/setup/way.rs`), cost in money (`ai/context.rs`, `ai/usage.rs`), a guide begun and added to by hand and Share
-(`reader/adding.rs`). So `ai_setup_shots`, `ai_shots` and the reader's recorded bars differ from Kotlin's on purpose. Mended in both apps apart from it: B987 to B989, B1030 to B1032. My numbers
+(`reader/adding.rs`). So `ai_setup_shots`, `ai_shots` and the reader's recorded bars differ from Kotlin's on purpose. Mended in both apps apart from it: B987 to B989, B1030 and B1031 (B1032 was the same as B957 and is taken out). My numbers
 go on at B1033, up to B1039. The pretend Google the strangers used is not in the repository: a TLS server for `generativelanguage.googleapis.com` in the app's own network namespace
 (`unshare -n -m`, a bound `/etc/hosts`, `SSL_CERT_FILE`), answering by rule in the shape of `tools/perf/fake_deepseek.py`.
 **Next:** a stranger who starts with no network, once B1013 is joined; then one on the two lists of changes no stranger has seen.

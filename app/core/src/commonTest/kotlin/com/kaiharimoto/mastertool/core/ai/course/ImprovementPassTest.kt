@@ -74,12 +74,12 @@ class ImprovementPassTest {
         val replay = PlaybookEdits.Draft(kind = Play.Kind.DECISION, title = "Ash the Aluber", situation = "Aluber summoned with two cards in hand", choice = "Ash it", why = "The author: \"it's their only starter here\"", sources = listOf(Source("replay 4 §5")))
         val line = PlaybookEdits.Draft(kind = Play.Kind.LINE, title = "Aluber line", needs = listOf("Aluber"), steps = listOf(Step("Aluber", "summon"), Step("Branded Fusion", "fuse")), endBoard = "Mirrorjade", sources = listOf(Source("ch. 1")))
         val b = PlaybookEdits.add(Playbook("d1"), listOf(chapter, replay, line), now = 1).book
-        val merged = PlaybookEdits.merge(b, "decision-1", listOf("decision-2"), now = 2)
-        val kept = assertNotNull(merged.book.entry("decision-1"))
+        val merged = PlaybookEdits.merge(b, b.nth(1), listOf(b.nth(2)), now = 2)
+        val kept = assertNotNull(merged.book.entry(b.nth(1)))
         assertTrue("their only starter here" in kept.body, kept.body)
         assertTrue("two cards in hand" in kept.body, kept.body)
         assertEquals(setOf("ch. 3 §2", "replay 4 §5"), kept.sources.map { it.ref }.toSet())
-        val refused = PlaybookEdits.merge(b, "decision-1", listOf("line-3"), now = 2)
+        val refused = PlaybookEdits.merge(b, b.nth(1), listOf(b.nth(3)), now = 2)
         assertTrue(refused.changed.isEmpty() && "only entries of one kind" in refused.message, refused.message)
         // A field too long is said, never cut in silence.
         val long = PlaybookEdits.add(Playbook("d1"), listOf(chapter.copy(why = "w".repeat(PlaybookEdits.FIELD_CAP + 10))), now = 1)
@@ -93,9 +93,9 @@ class ImprovementPassTest {
         val b = PlaybookEdits.add(Playbook("d1"), listOf(principle, line), now = 1).book
         // Aluber in the GY is not a line the hand can start: the principle comes before it.
         val (inGy, _) = PlaybookSearch.relevant(b, PlaybookSearch.Position(hand = listOf("Ash Blossom"), mine = listOf("Aluber")), 10_000)
-        assertTrue(inGy.startsWith("[principle-1]"), inGy)
+        assertTrue(inGy.startsWith("[${b.nth(1)}]"), inGy)
         val (inHand, _) = PlaybookSearch.relevant(b, PlaybookSearch.Position(hand = listOf("Aluber")), 10_000)
-        assertTrue(inHand.startsWith("[line-2]"), inHand)
+        assertTrue(inHand.startsWith("[${b.nth(2)}]"), inHand)
     }
 
     @Test
@@ -161,4 +161,7 @@ class ImprovementPassTest {
         assertEquals(null, ExamAuthor.lead(listOf(ReplayStats.Entry(1, 1, joe))))
         assertEquals("Joe", ExamAuthor.lead(listOf(ReplayStats.Entry(1, 1, joe), ReplayStats.Entry(2, 1, joe.copy(players = listOf("Joe", "Bob"))))))
     }
+
+    /** The id of the entry numbered [n]: a print of its words stands before the number. */
+    private fun Playbook.nth(n: Int) = entries.single { it.id.endsWith("-$n") }.id
 }

@@ -52,7 +52,8 @@ internal fun CardPicker(h: NeueHolders) {
     val existing = present.slide?.elements?.firstOrNull { it.id in present.selection && (it.type == Element.CARD || it.type == Element.CARDS) }
     var picked by remember(target) { mutableStateOf(if (target == PickTarget.REPLACE) existing?.cards.orEmpty() else emptyList()) }
     var query by remember { mutableStateOf("") }
-    val deckCards: List<Card> = remember(index, p.deck) { p.deck?.distinct.orEmpty().mapNotNull { index.byId(CardId(it)) } }
+    // A card held in two artworks stands once: the grid below keys its cards by their passcode, and two of one key close the app.
+    val deckCards: List<Card> = remember(index, p.deck) { p.deck?.distinct.orEmpty().mapNotNull { index.byId(CardId(it)) }.distinctBy { it.id } }
     // The pool searched off the frame thread a moment after the last key, as the pool's own search is
     // (1.0.92); until the first answer the deck's cards stay.
     val found: List<Card>? by produceState<List<Card>?>(null, query, index) {

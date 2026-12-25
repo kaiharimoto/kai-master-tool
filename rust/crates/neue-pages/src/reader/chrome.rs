@@ -17,12 +17,12 @@ use super::contents::{Title, rail_opacity};
 use super::item::{Page, WRITE};
 use super::list::{List, first_at};
 use super::page::{
-    BEGIN, CLEAR, CLOSE, CONTENTS, COVER, DRAWER, EDIT, FIND, GO, HEADING, INDEX, LIST, OTHER, RETURN, Reader, SHARE,
-    SHEET, SHEET_BACK, SHEET_CLOSE, SHEET_GO, STILL, STYLE, SUGGEST, TOOLS, UPDATE,
+    BEGIN, CLEAR, CLOSE, CONTENTS, COVER, DRAWER, EDIT, FIND, GO, HEAD_ROOM, HEADING, INDEX, LIST, OTHER, RETURN,
+    Reader, SHARE, SHEET, SHEET_BACK, SHEET_CLOSE, SHEET_GO, STILL, STYLE, SUGGEST, TOOLS, UPDATE,
 };
 use super::tools;
 use crate::parts;
-use crate::shell::App;
+use crate::shell::{App, WALL};
 use crate::sync;
 
 /// The bar's height, in dp.
@@ -30,7 +30,7 @@ const BAR: f32 = 48.0;
 
 /// The reader over a window `size` pixels.
 pub fn window(reader: &Reader, kit: &Kit, app: &App, size: (i32, i32)) -> Node {
-    let strip = strip(reader, kit, size.0);
+    let strip = strip(reader, kit, size);
     let bar = kit.px(BAR);
     let tall = list_tall(reader, kit, size);
     let mut layers = Vec::new();
@@ -53,13 +53,17 @@ pub fn window(reader: &Reader, kit: &Kit, app: &App, size: (i32, i32)) -> Node {
 
 /// How tall the list is in a window `width` by `height` pixels.
 pub fn list_tall(reader: &Reader, kit: &Kit, (width, height): (i32, i32)) -> i32 {
-    let strip =
-        strip(reader, kit, width).map_or(0, |strip| measure(&strip, Constraints::up_to(width, INFINITY)).bounds.height);
+    let strip = strip(reader, kit, (width, height))
+        .map_or(0, |strip| measure(&strip, Constraints::up_to(width, INFINITY)).bounds.height);
     (height - kit.px(BAR) - strip).max(0)
 }
 
 /// What stands under the bar while the guide is written in by hand, or marked up.
-fn strip(reader: &Reader, kit: &Kit, width: i32) -> Option<Node> {
+fn strip(reader: &Reader, kit: &Kit, (width, height): (i32, i32)) -> Option<Node> {
+    // Where a soft keyboard leaves too little room for both it goes, unless it is what is being written in.
+    if height < kit.px(BAR + HEAD_ROOM) && !reader.suggestions.names_pass() {
+        return None;
+    }
     if let Some(marks) = reader.marking(kit) {
         return Some(marks.strip(&reader.writer).outside(vec![Modifier::Width(width)]));
     }
@@ -71,7 +75,7 @@ fn strip(reader: &Reader, kit: &Kit, width: i32) -> Option<Node> {
         kit.words("Choose a heading or passage to edit.", false, true).weighted(1.0, true),
         kit.action("Edit title", opens).pressing(Press::new(HEADING)),
     ];
-    if width as f32 / kit.density >= 620.0 {
+    if !reader.bar(kit, width).compact {
         row.push(kit.action("Writing style", opens).pressing(Press::new(STYLE)));
     }
     let side = kit.px(16.0);
@@ -85,8 +89,8 @@ fn two(n: usize) -> String {
 
 /// The words of the bar, by how much room there is for them.
 fn top(reader: &Reader, kit: &Kit, (width, deck): (i32, &str), view: Option<&View<'_>>) -> Node {
-    let wide = width as f32 / kit.density;
-    let (compact, short) = (wide < 620.0, wide < 410.0);
+    let room = reader.bar(kit, width);
+    let (compact, short) = (room.compact, room.short);
     let pages = reader.has_pages();
     let (authoring, suggesting) = (reader.authoring(), reader.suggesting);
     let plain = ActionStyle::default();
@@ -96,7 +100,7 @@ fn top(reader: &Reader, kit: &Kit, (width, deck): (i32, &str), view: Option<&Vie
     let opens = ActionStyle { opens: true, ..plain };
     let act = |words: &str, style: ActionStyle, press: Press| kit.action(words, style).pressing(press);
     let mut row = vec![kit.glyph("\u{d7}", false, false).pressing(Press::labelled(CLOSE, "Close"))];
-    if pages {
+    if pages && room.contents {
         row.push(act("Contents", on(reader.contents), Press::new(INDEX)));
     }
     let mut named = Vec::new();
@@ -109,17 +113,17 @@ fn top(reader: &Reader, kit: &Kit, (width, deck): (i32, &str), view: Option<&Vie
     let stale = reader.stale();
     if let (true, Some(book)) = (pages, &reader.book) {
         match (reader.trail.previous(), view.and_then(|v| v.here.0)) {
-            (Some(before), _) => {
+            (Some(before), _) if room.back => {
                 let press = Press::new(RETURN).caption(format!("Back to {}", before.title));
                 row.push(act("Back", plain, press));
             }
-            (None, Some(chapter)) if wide >= 350.0 => {
+            (None, Some(chapter)) if room.count => {
                 let count = format!("{}/{}", two(chapter + 1), two(book.chapters.len()));
                 row.push(kit.words_line(&count, true, TextAlign::Left));
             }
             _ => {}
         }
-        if !suggesting {
+        if !suggesting && room.edit {
             let (words, caption) = if authoring { ("Done", "Finish editing") } else { ("Edit", "Edit the guide") };
             row.push(act(words, turns(authoring), Press::new(EDIT).caption(caption)));
         }
@@ -130,12 +134,11 @@ fn top(reader: &Reader, kit: &Kit, (width, deck): (i32, &str), view: Option<&Vie
         if !compact {
             row.push(act("Share", opens, Press::new(SHARE)));
         }
-        // On the narrowest there is room for one of the two: changing a line comes before having it all brought up to date.
-        if !short {
+        if room.update {
             row.push(act(if stale { "Update (!)" } else { "Update" }, plain, Press::new(UPDATE)));
         }
     }
-    let more = if short && stale { "More (!)" } else { "More" };
+    let more = if !room.update && stale { "More (!)" } else { "More" };
     row.push(act(more, opens, Press::new(TOOLS)));
     let side = kit.px(if short { 4.0 } else { 12.0 });
     Node::row(kit.px(if compact { 0.0 } else { 8.0 }), Bias::CENTER, row).outside(vec![
@@ -211,6 +214,9 @@ impl<'a> View<'a> {
 
     /// The running head, once the chapter's own opener has gone under it.
     fn head(&self) -> Option<((i32, i32), Node)> {
+        if self.room.1 < self.px(HEAD_ROOM) {
+            return None;
+        }
         let book = self.reader.book.as_ref()?;
         let row = self.list.rows.get(first_at(&self.tops, self.by)).filter(|r| !r.opener)?;
         let at = usize::try_from(row.chapter).ok()?;
@@ -227,6 +233,8 @@ impl<'a> View<'a> {
         let left = Bias::CENTER.place(wide, self.room.0) + self.px(self.reader.shift(lay));
         let node = head.outside(vec![
             Modifier::Width(wide),
+            // What has gone under it is out of sight, and out of reach.
+            Modifier::Press(Press::hold()),
             Modifier::Ground(Ground::Paper(self.kit.colors.paper)),
             Modifier::Padding(0, self.px(lay.grid.head_line * lay.scale), 0, self.px(lay.grid.line() * lay.scale)),
         ]);
@@ -328,7 +336,8 @@ impl<'a> View<'a> {
         if !title.excerpt.is_empty() {
             said.push(kit.nu_text(&title.excerpt, Role::Text, kit.colors.quiet, Some(2), TextAlign::Left));
         }
-        let number = words(&number, quiet, None).outside(vec![Modifier::Width(self.px(32.0))]);
+        let number = words(&number, quiet, None)
+            .outside(vec![Modifier::Width(self.px(32.0 * kit.letters(14.0).max(14.0) / 14.0))]);
         let said = Node::column(0, Bias::START, said).weighted(1.0, true);
         let least = if kit.touch {
             48.0
@@ -356,9 +365,11 @@ impl<'a> View<'a> {
             Modifier::Width(width),
             Modifier::Height(height - bar),
             Modifier::Press(Press::new(DRAWER)),
+            // A finger along contents that all fit scrolls nothing, the page under them least of all.
+            Modifier::Named(format!("{WALL}contents")),
             Modifier::Ground(Ground::Veil(self.kit.colors.veil)),
         ]);
-        let (outline, strip) = (self.outline(self.px(24.0), 0, false), strip(self.reader, self.kit, wide));
+        let (outline, strip) = (self.outline(self.px(24.0), 0, false), strip(self.reader, self.kit, (wide, height)));
         let contents = outline.unwrap_or_else(|| {
             let pad = Modifier::Padding(self.px(24.0), self.px(16.0), self.px(12.0), 0);
             self.contents(self.here.0).outside(vec![pad])

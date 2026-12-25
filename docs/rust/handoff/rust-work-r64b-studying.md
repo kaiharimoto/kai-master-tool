@@ -335,6 +335,29 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
     UTC's still: they are keys in files already written.
   - Each new test was seen to fail with its mend taken out, in both.
 - **Seven more mended in Kotlin** (B625, B626, B630, B633, B634, B646, B647); Rust had six of them right, and B633 is mended in both.
-  - `Background.kind` is what goes in the log of an error, `Background.words` what goes on the person's screen.
-  - Seen, not mended: `SeminarFixtureTest` in Kotlin can fail when other test classes run before it. A new deck is saved, and so given an
-    id, just before another opens; the recorder now and then hears that id. It passes alone.
+  - `DiagnosticLog.fault` is what goes in the log of an error, `Background.words` what goes on the person's screen.
+- **Seven more mended in both** (B129, B130, B131, B174, B181, B36, B924), B37 settled as no fault, B789 open. What to know:
+  - `TurnSearch.bare` / `Settings::bare` is a review's alone: with it on for a player, its ways change, and so does the player.
+  - `Cholesky::of` reads the lower triangle only, and so does the last jitter (`largest_row`).
+  - B924 was why `SeminarFixtureTest` in Kotlin could fail when other test classes ran before it. Its scene saves the new deck now.
+  - Shootout's own window tests take some seven minutes together; name the one you want.
+- **Nine more mended in both** (B121, B123, B124, B132, B137, B139, B148, B149, B150); B176 is a slice of its own. What to know:
+  - `GuideMerge` puts the newer side first, whichever device it runs on; what follows it may no longer ask which is `mine`.
+  - The log's list begins at its end by its own first state (`LazyListState`); in Rust `Kept::duel` says whose lines were laid out.
+  - Pages are held to the studio by `webs_shots` (four and a half minutes); a change to a page here wants `page_shots.py` first.
+- **Four more mended in both** (B166, B167, B718, B732); B171 was B535's already. What to know:
+  - A review that comes over another leaves it under itself (`AiState.reviewsUnder`, `AiState::under`); whoever answers one goes
+    through `nextReview`, and whoever deletes a deck through `dropReviewsOf` (`review::deck_gone`).
+  - In Rust the review waiting (`Talk::review`) and the one on screen are apart: what ends one looks at both.
+  - `tools/guide/walk.js` waits two frames after a jump: a page changes its bars on the frame after a scroll.
+- **The duel's 120 pictures and Shootout's 44 drawn again from Kotlin at 501890a52**: nothing a person sees has moved on either page.
+  Six of the duel's had old words recorded under a dialog or out of sight (host-phone, join-phone, asked-phone, guest-phone,
+  at-table-phone, lessons) and are committed again. What differs from one drawing to the next, and is no change: Ai's face, the "Wait" of
+  a ping, which goes by the clock, the caret, and cards still gliding by a pixel. `menu.png` is the studio's `menu-mouse0.png`, taken
+  while the menu is open; `--check` always finds it otherwise.
+- **The words of the first dialogs, on a full disk and with no network** (B1010 to B1013). What to know:
+  - A system's error is said through `neue_profile::system_words`, and `Refusal::is_full` tells a full disk; `{why:?}` is for a log alone.
+  - GitHub's silence is said through `neue_net::releases::said`.
+  - To see it again: a test's folders on a small `tmpfs` (`unshare -rm`, `TMPDIR`), filled by the test; `unshare -rn` for no network, with
+    the loopback brought up for Gradle and `--offline`.
+  - Not run so: a restore (reviewer A's), a phone, Windows and a Mac, whose systems say these things in words of their own.

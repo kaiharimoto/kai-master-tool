@@ -282,6 +282,7 @@ impl Shell {
             outcome.with(Outcome { redraw: further, ..Outcome::taken() });
             return outcome;
         }
+        // The caption is painted over the page and lays none of it out.
         outcome.repaint |= self.point(app, drawn);
         outcome.redraw |= point_dialog(app, drawn, Some(at), time);
         outcome.redraw |= hands::pointed(app, drawn.placed.pressed(at.0, at.1).map(|(press, _)| press.name.as_str()));
@@ -385,12 +386,13 @@ impl Shell {
     }
 
     /// The same after the window was laid out under a pointer that did not move.
-    pub(super) fn rest(&mut self, app: &App, drawn: &Drawn<'_>) -> bool {
+    pub(super) fn rest(&mut self, app: &App, drawn: &Drawn<'_>) {
         self.hands.density = drawn.density;
         if app.zen.deep() {
-            return self.over_the_garden(app, drawn);
+            self.over_the_garden(app, drawn);
+        } else if !self.pressing() {
+            self.point(app, drawn);
         }
-        !self.pressing() && self.point(app, drawn)
     }
 
     /// Whether a press is under way, on the page or on the window's own chrome: until it ends the caption is of what it began
@@ -505,8 +507,7 @@ impl Shell {
     }
 
     /// The index held out folds at a press past it, and the bar's own field lets go at one under the bar that is out over
-    /// the page, which would never fold otherwise. Whether either did. The bar that is never over the page has no height
-    /// here (`FoldedBars`), so a press on it folds the index too.
+    /// the page, which would never fold otherwise. Whether either did. A press on the bar itself does neither (B115).
     fn press_outside(&mut self, app: &mut App, drawn: &Drawn<'_>, at: (f32, f32)) -> bool {
         let under = at.1 > self.folded.get() as f32;
         let fold = self.held && at.0 > index_width(app, drawn) && under;
@@ -1079,7 +1080,7 @@ impl Shell {
                     app.back_or_close();
                 }
             }
-            PLACE if app.index_pinned() => self.go(app, PageId::Builder, None),
+            PLACE if app.index_stands() => self.go(app, PageId::Builder, None),
             PLACE => self.held = !self.held,
             WORK => self.go(app, PageId::Settings, None),
             UPDATE => updates::open(app),

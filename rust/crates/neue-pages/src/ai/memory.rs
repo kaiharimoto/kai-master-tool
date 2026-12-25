@@ -775,6 +775,8 @@ fn forget_everything(app: &mut App) -> usize {
     for folder in deck_learning::FORGOTTEN {
         files.extend(root.files(&format!("{FOLDER}/{folder}")).unwrap_or_default());
     }
+    // The other versions sync put aside of Ai's own files hold what they held.
+    files.extend(root.files(&format!("{}/{FOLDER}", crate::sync::ASIDE)).unwrap_or_default());
     unkept + files.iter().filter(|file| root.remove_file(file).is_err()).count()
 }
 

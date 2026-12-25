@@ -268,6 +268,7 @@ pub(crate) fn bench(app: &App, deck: &str) -> Result<Bench, String> {
             let as_dealt = learn::goldfish(app, deck, &d);
             (d, as_dealt)
         }),
+        seconds: line_check::SECONDS,
         version: version_in_use(&Store::new(app.folder.clone())),
         chances: field_of(app).map(|(cards, _)| cards).unwrap_or_default(),
     })

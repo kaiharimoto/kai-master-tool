@@ -58,7 +58,8 @@ object DeskGrid {
     /**
      * Each icon's cell, in order: the built-ins, then Ai's [made] (their keys). One the person moved stands where they put it
      * ([own]) while that cell is whole on a desktop [width] × [height] dp; on a smaller one it is back in its own place, so
-     * that nothing is out of sight (B325). Where someone else was put in an icon's own place, it takes the first one free.
+     * that nothing is out of sight (B325). Where someone else was put in an icon's own place, it takes the first one free;
+     * of two put in one cell, the one put there last stands in it (B959).
      */
     fun cells(made: List<String>, own: List<IconCell>, width: Double, height: Double): List<IconCell> {
         val built = built(height)
@@ -66,7 +67,12 @@ object DeskGrid {
         val rows = rows(height)
         val places = BuiltInApp.entries.mapIndexed { i, b -> IconCell(b.id, i / down, i % down) } +
             made.mapIndexed { i, app -> IconCell(app, built + i / rows, i % rows) }
-        val kept = own.filter { it.col < across(width) && it.row < deep(it.col, height) }.associateBy { it.app }
+        val shown = places.map { it.app }.toSet()
+        val kept = HashMap<String, IconCell>()
+        for (c in own.asReversed()) {
+            val stands = c.app in shown && c.col < across(width) && c.row < deep(c.col, height)
+            if (stands && c.app !in kept && kept.values.none { it.col == c.col && it.row == c.row }) kept[c.app] = c
+        }
         val put = places.mapNotNull { kept[it.app] }.map { it.col to it.row }.toSet()
         val taken = put.toMutableSet()
         places.filter { it.app !in kept }.forEach { taken += it.col to it.row }

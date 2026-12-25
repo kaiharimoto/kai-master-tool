@@ -864,6 +864,26 @@ fn what_was_missed_is_said_and_a_board_can_be_started_over() {
     }
 }
 
+/// The plan on show gone, as Ai may take it (B778): what was sided of it is not of the next.
+#[test]
+fn a_drill_whose_plan_goes_leaves_the_next_with_nothing_sided_and_its_time_whole() {
+    let mut window = on(Tab::Drills);
+    let plan = plan(&window, Turn::First);
+    side(&mut window, &plan.out[..1], "main");
+    says(&window, "Out");
+    window.settled();
+    window.hands.wait(3_000);
+    never(&window, "3:00");
+    let me = window.ids()[0].clone();
+    let mut siding = webs::siding_of(&window.hands.app, &window.deck(&me));
+    siding.matchups[0].first = SidePlan::default();
+    window.hands.app.with(|webs: &mut Webs, app| webs.save_siding(app, &me, &siding)).expect("kept");
+    window.settled();
+    says(&window, "Going second \u{b7}");
+    never(&window, "Out");
+    says(&window, "3:00");
+}
+
 #[test]
 fn the_three_minutes_run_a_second_at_a_time_until_the_plan_is_checked() {
     let mut window = on(Tab::Drills);
@@ -1183,7 +1203,7 @@ fn the_decklist_is_copied_as_text_and_made_a_document() {
     window.click("prep:copy");
     window.click("prep:pdf");
     let asked = window.asked();
-    let [Ask::Copy { text, said }, Ask::KeepDocument { name, bytes }] = &asked[..] else { panic!("{asked:?}") };
+    let [Ask::Copy { text, said }, Ask::KeepDocument { name, bytes, .. }] = &asked[..] else { panic!("{asked:?}") };
     assert_eq!(
         (said.as_str(), name.as_str()),
         ("The decklist is on the clipboard", "Lantern Parade \u{b7} decklist.pdf")
@@ -1577,6 +1597,21 @@ fn a_deck_s_versions_say_the_games_played_at_each_and_whether_the_change_moved_t
     says(&window, "Against v2: +33 points (\u{2212}25 to +69), within chance.");
     says(&window, "Against v1: \u{2212}42 points (");
     says(&window, "Each version's games are its own, against whatever opponents came up");
+}
+
+/// A duplicate's first version has its source's print, and so its own parent's: it is never measured against itself (B74).
+#[test]
+fn a_duplicate_with_games_is_not_measured_against_itself() {
+    let mut window = on(Tab::Practice);
+    demo::ledger(&mut window.hands.app);
+    let id = window.ids()[0].clone();
+    let copy = neue_pages::library::duplicate(&mut window.hands.app, &id).expect("a copy");
+    let dialog = neue_pages::versions::Versions::open(&window.hands.app, &copy, "Lantern Parade copy");
+    window.hands.app.open_dialog(dialog);
+    window.hands.lay_out();
+    says(&window, "The list it was duplicated as.");
+    says(&window, "Games: 67% (");
+    never(&window, "Against v");
 }
 
 // ---- where it all stands -------------------------------------------------------------------------------------------------

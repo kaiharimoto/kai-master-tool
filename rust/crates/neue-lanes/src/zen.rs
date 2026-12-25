@@ -384,6 +384,12 @@ pub fn hsb(input: &Value) -> Value {
             let rgb: Vec<i32> = list(input, "rgb").iter().map(int_of).collect();
             json!({ "hsb": rgb.chunks(3).map(|c| line(hsb::from_rgb(c[0], c[1], c[2]))).collect::<Vec<_>>() })
         }
+        "of" => {
+            let hue = all(&json!([field(input, "hue")]))[0];
+            let argb =
+                list(input, "argb").iter().map(|v| u32::try_from(v.as_i64().expect("a colour")).expect("32 bits"));
+            json!({ "hsb": argb.map(|argb| line(hsb::of(argb, hue))).collect::<Vec<_>>() })
+        }
         "to" => {
             let hue = all(&json!([field(input, "hue")]))[0];
             let of = all(field(input, "of"));

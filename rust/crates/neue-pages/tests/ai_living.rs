@@ -169,7 +169,9 @@ fn the_notes_and_a_session_s_report_are_kept_as_documents_under_a_name_a_file_ma
     let kept: Vec<(&str, bool)> = asked
         .iter()
         .map(|ask| match ask {
-            Ask::KeepDocument { name, bytes } => (name.as_str(), bytes.starts_with(b"%PDF-") && bytes.len() > 10_000),
+            Ask::KeepDocument { name, bytes, .. } => {
+                (name.as_str(), bytes.starts_with(b"%PDF-") && bytes.len() > 10_000)
+            }
             other => panic!("{other:?}"),
         })
         .collect();

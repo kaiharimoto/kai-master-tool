@@ -523,6 +523,7 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
     let header = match_table::header(&id, seed, &seats, at);
     let game = DuelGame::start(&header, at).unwrap_or_else(|thrown| panic!("{}", thrown.what));
     let kit = effects::kit(root.as_ref(), &cards);
+    let printed = cards.clone();
     let clock = Clock::new(asked.clone(), rules.cue_millis);
     let _watch = clock.watched();
     let [one, two] = sits.map(|sits| played(sits, &clock, &field, now));
@@ -553,6 +554,7 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
     let status = Rc::new(RefCell::new(move |words: &str| says.say(Told::Status(words.to_string()))));
     let mut m = AiMatch::new(table, players, engines, status, Some(kit));
     m.now = Box::new(now);
+    m.cards = Some(printed);
     let says = tell.clone();
     m.spent = Box::new(move |tokens| says.say(Told::Spent(tokens)));
     let says = tell.clone();

@@ -457,9 +457,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "triangle-cursor",
         file: TRIANGLE,
-        from: "tip.filter(|_| mode != CursorMode::No && mode",
-        to: "tip.filter(|_| mode",
+        from: "!typing && mode != CursorMode::No && mode",
+        to: "!typing && mode",
         what: "a tip said over a disabled target, whose reason is what matters",
+    },
+    Mutant {
+        lane: "triangle-cursor",
+        file: TRIANGLE,
+        from: ".filter(|_| !typing && ",
+        to: ".filter(|_| ",
+        what: "a tip said over text being typed",
     },
     Mutant {
         lane: "triangle-cursor",
@@ -754,5 +761,12 @@ pub const MUTANTS: &[Mutant] = &[
         from: ".contains(&now_ms.wrapping_sub(self.last_at))",
         to: ".contains(&(now_ms - self.last_at))",
         what: "Long arithmetic that stops where Kotlin's wraps",
+    },
+    Mutant {
+        lane: "desk-menu-bar",
+        file: MENU,
+        from: "menu != self.last_menu",
+        to: "true",
+        what: "one key pressed twice taken for one press",
     },
 ];
