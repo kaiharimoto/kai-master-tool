@@ -233,7 +233,8 @@ jobs:
           if [ "${{ matrix.name }}" = windows ]; then NEUE_FFMPEG=$(cygpath -w "$NEUE_FFMPEG"); fi
           ran() { # <how many there are to be> <what cargo is to test>...
             local wanted=$1; shift
-            cargo test --locked "$@" -- --ignored --nocapture 2>&1 | tee "$RUNNER_TEMP/said.txt"
+            # One after the other: a camera is held to its pace, which an hour's video beside it on three cores takes from it.
+            cargo test --locked "$@" -- --ignored --nocapture --test-threads=1 2>&1 | tee "$RUNNER_TEMP/said.txt"
             # A test that is not there on this system would pass by not being run.
             grep -q "^test result: ok. $wanted passed" "$RUNNER_TEMP/said.txt" || { echo "::error::not $wanted tests"; exit 1; }
           }
