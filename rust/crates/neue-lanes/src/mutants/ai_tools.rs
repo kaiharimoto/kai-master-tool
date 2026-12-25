@@ -1379,6 +1379,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-providers",
         file: PROVIDERS,
+        from: "    \"-live\",\n",
+        to: "",
+        what: "a model that only talks aloud offered for chat",
+    },
+    Mutant {
+        lane: "ai-providers",
+        file: PROVIDERS,
         from: "    !provider.desktop_only || os != Os::Android",
         to: "    !provider.desktop_only",
         what: "a command-line app offered on a phone",

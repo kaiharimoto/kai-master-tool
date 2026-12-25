@@ -1186,6 +1186,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
+        from: "            Element::Array(all) => all.into_iter().next()?,\n",
+        to: "",
+        what: "a refusal sent in a list shown as it was written",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
         from: "                _ if broke => StopReason::MaxTokens,\n",
         to: "",
         what: "an answer cut off half way taken as whole",
