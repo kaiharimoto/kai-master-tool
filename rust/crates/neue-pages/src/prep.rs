@@ -185,6 +185,8 @@ pub struct Prep {
     pub drill_mistakes: bool,
     /// The time, in epoch milliseconds.
     pub clock: fn() -> i64,
+    /// How far this computer's clock is ahead of UTC at a moment (`App::zone`).
+    pub zone: fn(i64) -> i64,
     /// How often the games, or which of them count, changed.
     games: u64,
     /// How often the files other pages keep were looked at again.
@@ -210,6 +212,7 @@ impl Held for Prep {
             tab: Tab::Plan,
             drill_mistakes: false,
             clock: now,
+            zone: app.zone,
             games: 0,
             files: 0,
             ledgers: Memo::default(),
@@ -232,9 +235,10 @@ impl Prep {
         self.doc.active_event().or_else(|| self.doc.events.first())
     }
 
-    /// `today()`: by the app's clock, in UTC.
+    /// `today()`: by the app's clock, where the person is (B142).
     pub fn today(&self) -> String {
-        prep_plan::iso_of((self.clock)().div_euclid(86_400_000))
+        let at = (self.clock)();
+        prep_plan::iso_of(at.saturating_add((self.zone)(at)).div_euclid(86_400_000))
     }
 
     /// `newId(prefix)`.
@@ -410,7 +414,8 @@ impl Prep {
         self.odds.of(self.odds_key(app, id, web, event, version), || {
             let games = self.ledger(app, id, web).of_version(version);
             let entries = web.map(|w| w.entries.as_slice()).unwrap_or_default();
-            event_odds::read(&games, entries, event, id, deck.map(|d| d.entry.name.as_str()), DRAWS)
+            let called = |id: &str| app.held::<Webs>().and_then(|webs| webs.deck(id)).map(|d| d.entry.name.clone());
+            event_odds::read(&games, entries, event, id, deck.map(|d| d.entry.name.as_str()), DRAWS).named(called)
         })
     }
 

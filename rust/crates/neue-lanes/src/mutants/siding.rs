@@ -454,6 +454,13 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "goal-count",
+        file: COUNT,
+        from: "if !absent.iter().any(|a| a == t) {",
+        to: "if absent.is_empty() {",
+        what: "only the first card the deck lost named",
+    },
+    Mutant {
+        lane: "goal-count",
         file: GOALS,
         from: "\"==\", \"=\", \">\", \"<\"];",
         to: "\"=\", \"=\", \">\", \"<\"];",

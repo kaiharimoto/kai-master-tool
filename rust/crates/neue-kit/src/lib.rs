@@ -23,5 +23,6 @@ pub mod layout;
 pub mod letters;
 pub mod press;
 pub mod reader;
+mod set;
 pub mod text;
 pub mod tokens;

@@ -52,6 +52,11 @@ impl Tile {
 
     /// `materialHold`: the ground again over the page behind `bounds`, whole to the rect's edge and gone 24 dp past it.
     fn hold(&self, canvas: &Canvas, bounds: Rect) {
+        self.held(canvas, bounds, false);
+    }
+
+    /// The same, its edge faded over the whole of it where `whole`, and else only where it is not whole already.
+    fn held(&self, canvas: &Canvas, bounds: Rect, whole: bool) {
         let blur = HOLD_BLUR * self.density;
         let reach = 2.0 * blur;
         let (x, y) = (bounds.x as f32, bounds.y as f32);
@@ -77,7 +82,25 @@ impl Tile {
             paint.set_anti_alias(true);
             paint.set_shader(shade);
             paint.set_blend_mode(BlendMode::DstIn);
-            canvas.draw_rect(area, &paint);
+            if whole {
+                canvas.draw_rect(area, &paint);
+                continue;
+            }
+            // Within the box the shade is solid, and takes nothing away: past either end of it alone, and a pixel in.
+            let [from, to] = if along.0 > 0.0 { [x, x + width] } else { [y, y + height] };
+            let (from, to) = (from + 1.0, to - 1.0);
+            if to <= from {
+                canvas.draw_rect(area, &paint);
+                continue;
+            }
+            let (mut before, mut after) = (area, area);
+            if along.0 > 0.0 {
+                (before.right, after.left) = (from, to);
+            } else {
+                (before.bottom, after.top) = (from, to);
+            }
+            canvas.draw_rect(before, &paint);
+            canvas.draw_rect(after, &paint);
         }
         canvas.restore_to_count(saved);
     }
@@ -131,4 +154,46 @@ pub fn caret(canvas: &Canvas, place: [f32; 4], colour: Color) {
     paint.set_color(colour);
     paint.set_anti_alias(true);
     canvas.draw_rect(skia_safe::Rect::from_xywh(place[0], place[1], place[2], place[3]), &paint);
+}
+
+#[cfg(test)]
+mod tests {
+    use skia_safe::surfaces;
+
+    use super::*;
+
+    #[test]
+    fn a_held_grounds_edge_faded_past_its_box_alone_is_as_faded_over_all_of_it() {
+        crate::fonts::draws_its_fastest();
+        let ground = {
+            let mut surface = surfaces::raster_n32_premul((200, 150)).expect("a surface");
+            for i in 0..750_i32 {
+                let mut paint = Paint::default();
+                paint.set_color(Color::from_rgb((i * 53 % 256) as u8, (i * 97 % 256) as u8, (i * 151 % 256) as u8));
+                let (x, y) = (i % 25 * 8, i / 25 * 5);
+                surface.canvas().draw_rect(skia_safe::Rect::from_xywh(x as f32, y as f32, 8.0, 5.0), &paint);
+            }
+            surface.image_snapshot()
+        };
+        let boxes = [
+            [60, 50, 200, 120],
+            [0, 0, 400, 300],
+            [-30, 100, 90, 40],
+            [350, 260, 120, 90],
+            [100, 100, 2, 60],
+            [80, 90, 1, 1],
+        ];
+        for density in [1.0, 1.25, 2.0, 2.625] {
+            let tile = Tile { image: ground.clone(), pixel: 2, density };
+            for [x, y, width, height] in boxes {
+                let drawn = |whole: bool| {
+                    let mut surface = surfaces::raster_n32_premul((400, 300)).expect("a surface");
+                    surface.canvas().clear(Color::from_rgb(220, 230, 90));
+                    tile.held(surface.canvas(), Rect { x, y, width, height }, whole);
+                    surface.peek_pixels().expect("its pixels").bytes().expect("bytes").to_vec()
+                };
+                assert!(drawn(true) == drawn(false), "{x}, {y}, {width} by {height} at {density}");
+            }
+        }
+    }
 }

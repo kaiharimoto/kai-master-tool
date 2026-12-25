@@ -1,6 +1,7 @@
 //! R6.2's `guide-writer` lane, in the shapes `ParityGuideWriter.kt` wrote Kotlin's answers: `reader_guide`'s actions on a
 //! book, its pages, what a run changed told and undone, whether a guide is of the deck as it is, and the upgrade planned.
 
+use crate::sums::hex_text;
 use neue_core::ai::report::book::book_freshness::{self, DeckState};
 use neue_core::ai::report::book::book_writer::{Answer, Context};
 use neue_core::ai::report::book::guide_book::{self, GuideBook};
@@ -13,7 +14,6 @@ use neue_core::json;
 use neue_core::kotlin;
 use neue_core::kotlinx::{self, Typed};
 use neue_core::model::deck::Deck;
-use neue_core::sync::sha256::hex_text;
 use serde_json::{Map, Value, json};
 
 use crate::guide::{

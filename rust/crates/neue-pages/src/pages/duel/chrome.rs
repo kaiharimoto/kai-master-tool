@@ -43,6 +43,8 @@ const BATTLE_CHIP_W: f32 = 176.0;
 const VERB_STRIP_W: f32 = 168.0;
 /// The verb strip's layer: over everything the table draws but a card being carried and the drop's highlight.
 const VERB_Z: f32 = 85.0;
+/// The band over the near hand: over the coin and the die too, whose home at a desk reaches into it (B921).
+const BAND_Z: f32 = super::dice::DICE_Z + 1.0;
 const LP_PAD_W: f32 = 340.0;
 const LP_PAD_H: f32 = 92.0;
 /// A finger's pad: a line's × and changes a line high.
@@ -279,7 +281,7 @@ pub(super) fn band(v: &View<'_>, out: &mut Layers<'_>, words: &str, cancel: (&st
     }
     row.push(action(kit, cancel.0, "Cancel", ActionStyle::default(), Some(cancel.1)));
     out.put(
-        Z_STRIP + 3.0,
+        BAND_Z,
         (l.field.left, hand.top),
         Node::row(kit.px(8.0), Bias::CENTER, row).outside(vec![
             Modifier::Width(kit.px(l.field.width)),

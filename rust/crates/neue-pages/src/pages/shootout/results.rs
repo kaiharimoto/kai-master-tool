@@ -209,7 +209,7 @@ impl Sheet<'_> {
     /// `SoFar`: up to three cards the hands have called, each with what to do next, and the way into the guide.
     fn so_far(&self, r: &ShootoutResults, calls: &[Call]) -> Node {
         let s = self.s;
-        let why = s.write_up_problem(self.app);
+        let why = s.write_up_problem();
         let write = self.act_unless("Write into the guide", OPENS, WRITE_UP, why.is_some(), why);
         let mut page = vec![self.row(12.0, vec![self.kit.section("So far"), write])];
         if calls.is_empty() {

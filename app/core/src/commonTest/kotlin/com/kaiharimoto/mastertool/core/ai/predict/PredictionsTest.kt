@@ -98,7 +98,7 @@ class PredictionsTest {
         val shared = duel("a", 0.7, 0).copy(at = 1L)
         val phone = listOf(shared, duel("b", 0.6, 1).copy(at = 3L))
         val desk = listOf(shared.copy(happened = true, settled = 9L), duel("c", 0.4, 0).copy(at = 2L))
-        val merged = Predictions.read(SyncMerges.predictions(Predictions.write(phone).encodeToByteArray(), Predictions.write(desk).encodeToByteArray()).decodeToString())
+        val merged = Predictions.read(SyncMerges.predictions(null, Predictions.write(phone).encodeToByteArray(), Predictions.write(desk).encodeToByteArray()).decodeToString())
         assertEquals(listOf("p-a-0", "p-c-0", "p-b-1"), merged.map { it.id }, "every one kept once, in the order said")
         assertEquals(true, merged.first().happened, "the desk settled it")
     }

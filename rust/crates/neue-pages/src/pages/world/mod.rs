@@ -55,7 +55,6 @@ use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
-pub use desktop::{cell_under, default_cells};
 pub use editor::{language_of, summary as editor_summary};
 pub use files::{TreeRow, rows as files_rows, tree};
 pub use launcher::{Found, Opens, delete as ask_delete, found, new_file as ask_new_file, rename as ask_rename};
@@ -186,6 +185,8 @@ pub(super) struct World {
     typed: usize,
     /// The caret is to be brought into view.
     chase: bool,
+    /// The editor as it was last laid out, for where it is to be next; none while it is not.
+    code_stood: Option<CodeStood>,
     /// How wide the editor's last line is, in pixels: where Ai's own caret stands.
     caret: Cell<i32>,
     /// How wide a long text of the editor's is, with which text that was.
@@ -229,6 +230,7 @@ impl Default for World {
             stream: thoughts::Stream::default(),
             typed: 0,
             chase: false,
+            code_stood: None,
             caret: Cell::new(0),
             code_wide: Cell::new((0, 0)),
             held: app_hands::Held::default(),
@@ -771,6 +773,27 @@ impl World {
         }
     }
 
+    /// Before the page is laid out: what [`World::scrolls`] would have it laid out again for, where how much there is says it
+    /// already. The Terminal at its end goes on to its new one, as the editor does while Ai types into it, and a line the
+    /// caret went to comes into view.
+    fn goes_ahead(&mut self, app: &mut App, w: &Worlds) {
+        let printed = (w.open.as_ref().map(|w| w.id.clone()), w.printed());
+        self.lines.ahead(app, terminal::SCROLL, &printed);
+        let Some(stood) = &mut self.code_stood else { return };
+        let lines = w.editor_text.matches('\n').count() + 1;
+        if w.is_typing() && lines != self.typed {
+            app.scrolls.insert(editor::SCROLL.into(), THE_END);
+            stood.ahead = true;
+        } else if self.chase
+            && let Some(writing) = self.writing.as_ref().filter(|w| w.name == CODE)
+        {
+            let grown = (lines as f32 - stood.lines as f32) * stood.line;
+            let at = app.scrolled(editor::SCROLL) as f32;
+            let to = in_sight(writing, at, (stood.most + grown).max(0.0), stood);
+            stood.ahead |= scrolled_to(app, editor::SCROLL, at, to);
+        }
+    }
+
     /// The lists that follow their end: the Terminal's and Thoughts' while their reader is there, and the editor's while Ai types into it. The
     /// caret brought into view after a key. Whether any moved.
     fn scrolls(&mut self, app: &mut App, w: &Worlds, drawn: &Drawn<'_>) -> bool {
@@ -779,25 +802,55 @@ impl World {
         let mut moved = self.lines.keep(app, drawn, terminal::SCROLL, printed);
         let tail = self.tail(w);
         moved |= self.said.keep(app, drawn, thoughts::SCROLL, tail);
-        if let Some((at, most)) = drawn.placed.scroll(editor::SCROLL) {
+        let ahead = self.code_stood.take().is_some_and(|stood| stood.ahead);
+        if let Some((at, most)) = drawn.placed.scroll(editor::SCROLL)
+            && let Some(room) = drawn.placed.targets(editor::SCROLL).first().map(|(_, r)| r[3] - r[1])
+        {
             let lines = w.editor_text.matches('\n').count() + 1;
+            let line = 20.0 * drawn.density * app.text_scale();
+            let edge = 10.0 * drawn.density;
+            let stood = CodeStood { most: most as f32, lines, room, line, edge, ahead: false };
+            if ahead {
+                // It is where it was thought to be, or as near as there is of it.
+                app.scrolls.insert(editor::SCROLL.into(), at as f32);
+            }
             if w.is_typing() && lines != self.typed {
                 self.typed = lines;
                 moved |= scrolled_to(app, editor::SCROLL, at as f32, most as f32);
             }
             if std::mem::take(&mut self.chase)
                 && let Some(writing) = self.writing.as_ref().filter(|w| w.name == CODE)
-                && let Some(room) = drawn.placed.targets(editor::SCROLL).first().map(|(_, r)| r[3] - r[1])
             {
-                let line = 20.0 * drawn.density * app.text_scale();
-                let above = writing.field.text()[..writing.field.caret().at].matches('\n').count() as f32;
-                let (top, edge) = (above * line, 10.0 * drawn.density);
-                let to = (at as f32).min(top).max(top + line + 2.0 * edge - room).clamp(0.0, most as f32);
+                let to = in_sight(writing, at as f32, most as f32, &stood);
                 moved |= scrolled_to(app, editor::SCROLL, at as f32, to);
             }
+            self.code_stood = Some(stood);
         }
         moved
     }
+}
+
+/// Further down than any list goes: a box scrolled so far is laid out at its end.
+const THE_END: f32 = 1e9;
+
+/// The editor's text as it was laid out, in pixels.
+struct CodeStood {
+    /// How far down it goes, and of how many lines.
+    most: f32,
+    lines: usize,
+    /// How much of it is seen at once, how high a line is, and the paper over the first and under the last.
+    room: f32,
+    line: f32,
+    edge: f32,
+    /// It was scrolled before it was laid out.
+    ahead: bool,
+}
+
+/// Where the editor, `at` pixels down and going `most` at the most, is to be for its caret's line to be seen.
+fn in_sight(writing: &Writing, at: f32, most: f32, code: &CodeStood) -> f32 {
+    let above = writing.field.text()[..writing.field.caret().at].matches('\n').count() as f32;
+    let top = above * code.line;
+    at.min(top).max(top + code.line + 2.0 * code.edge - code.room).clamp(0.0, most)
 }
 
 /// The box called `list`, which stands `at` pixels down, put `to` pixels down. Whether that is another place, so that the page is
@@ -1102,6 +1155,18 @@ impl Page for World {
             page.seen = w.now();
             outcome
         })
+    }
+
+    fn prepare(&mut self, app: &mut App) {
+        if self.on && app.held::<Worlds>().is_some() {
+            app.with(|w: &mut Worlds, app| {
+                self.follows(app, w);
+                self.settles_study(app, w);
+                self.settles_thoughts(app, w);
+                self.settles_browser(app, w);
+                self.goes_ahead(app, w);
+            });
+        }
     }
 
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {

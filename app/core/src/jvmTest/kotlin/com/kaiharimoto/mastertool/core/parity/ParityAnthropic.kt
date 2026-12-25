@@ -282,12 +282,12 @@ internal object ParityAnthropic {
         for (n in listOf(0, 5, 30, 200, 330, text.length - 60, text.length - 25, text.length - 1)) add("cut after $n" to text.take(n))
     }
 
-    private fun answered(name: String, text: String, model: String, advised: Boolean, status: Int = 200, cut: Boolean = false, refused: Boolean = false): ParityCase {
+    private fun answered(name: String, text: String, model: String, advised: Boolean, status: Int = 200, cut: Boolean = false, refused: Boolean = false, base: String? = null): ParityCase {
         val request = TurnRequest("s", listOf(ChatTurn.user("q")), emptyList(), model = model, advisor = if (advised) "claude-opus-5-5" else null)
-        val events = MadeUpAnthropic().turn(request, MadeUpAnthropic.Recorded(status, text, if (cut) "made-up end" else null, if (refused) "made-up refusal" else null))
+        val events = MadeUpAnthropic(baseUrl = base).turn(request, MadeUpAnthropic.Recorded(status, text, if (cut) "made-up end" else null, if (refused) "made-up refusal" else null))
         return ParityCase(
             name,
-            buildJsonObject { put("op", "turn"); put("model", model); put("advised", advised); put("status", status); put("text", text); put("cut", cut); put("refused", refused) },
+            buildJsonObject { put("op", "turn"); put("model", model); put("advised", advised); put("status", status); put("text", text); put("cut", cut); put("refused", refused); base?.let { put("base", it) } },
             JsonArray(events.map(ParityAiWire::eventJson)),
         )
     }
@@ -331,6 +331,11 @@ internal object ParityAnthropic {
         for ((name, text) in answers) for (advised in listOf(false, true)) add(answered("$name${if (advised) ", advised" else ""}", text, "claude-opus-5-5", advised))
         for ((i, text) in listOf(answers[0].second, answers[1].second.take(700), "").withIndex()) for (advised in listOf(false, true)) add(answered("broken off $i, advised $advised", text, "claude-opus-5-5", advised, cut = true))
         for (advised in listOf(false, true)) add(answered("never got through, advised $advised", "", "made-up", advised, refused = true))
+        // Whose address it is that did not answer (B633).
+        for (base in listOf("https://claude.example/v1", "http://127.0.0.1:8080", " ")) for (advised in listOf(false, true)) {
+            add(answered("never got through at $base, advised $advised", "", "made-up", advised, refused = true, base = base))
+            add(answered("broken off at $base, advised $advised", answers[1].second.take(700), "claude-opus-5-5", advised, cut = true, base = base))
+        }
         val said = listOf("""{"type":"error","error":{"type":"made_up_error","message":"Made-up."}}""", "", " ", "<html>No.</html>", "{\"a\":1} more", "null", "{\"a\":1.50}\n", "7", """ { "error" : { "message" : "a\b\f\r\t\/\\\"b" , "n" : [ 1 , { "z" : 2 , "a" : [ ] } ] } , "b" : null } """)
         for (s in listOf(400, 401, 403, 404, 408, 413, 422, 429, 499, 500, 503, 529, 302)) for ((i, t) in said.withIndex()) if (i == 0 || s in listOf(401, 500)) add(answered("answered $s, $i", t, "claude-sonnet-5-5", i % 2 == 1, status = s))
         // Refused at its start, it is what its status says, whatever kind it names.

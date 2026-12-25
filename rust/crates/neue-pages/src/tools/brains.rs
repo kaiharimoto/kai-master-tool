@@ -388,8 +388,8 @@ fn lifts(app: &mut App, deck: &str) -> Vec<miners::Lift> {
     if app.held::<Shootouts>().is_none() {
         return Vec::new();
     }
-    app.with(|s: &mut Shootouts, app| {
-        let on = s.deck(app) == Some(deck);
+    app.with(|s: &mut Shootouts, _| {
+        let on = s.read_deck() == Some(deck);
         let Some(r) = s.results.as_ref().filter(|_| on) else { return Vec::new() };
         let alone = s.stand.as_ref().is_none_or(crate::shootout::Stand::alone);
         let called = shootout_patterns::called(&r.patterns, shootout_results::CALL_ALPHA);

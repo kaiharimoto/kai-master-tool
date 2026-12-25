@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::table::{Table, onto, zone};
+use common::table::{Table, header, onto, zone};
 use neue_core::duel::action::{self, DuelAction, Zone};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::verbs::DuelVerb;
@@ -385,6 +385,30 @@ fn an_attack_is_aimed_at_what_is_clicked_and_let_go_by_anything_else() {
     t.click("duel:score:1");
     assert_eq!(t.state().attacks.last().map(|a| a.target), Some(None));
     assert_eq!(t.duel().lp_pad, None, "and not a press for the pad");
+}
+
+/// The coin and the die at home reach into the band that says what an attack waits for: the band is over them, and its words are
+/// drawn the same with the two thrown out onto the table (B921).
+#[test]
+fn what_an_attack_waits_for_is_said_over_the_coin_and_the_die() {
+    let mut t = Table::bare(Form::Desk, (1600, 980), 1.0);
+    let mut header = header(&t.window);
+    (header.solo, header.seats) = (true, header.seats[..1].to_vec());
+    t.duels(|d, app| d.start(app, &header));
+    let mine = t.held(0, true, 1);
+    t.put(mine, zone(0, ZoneKind::Monster, 2));
+    t.duels(|d, _| d.attacking = Some(mine));
+    t.still();
+    let cancel = t.window.hands.page.whole("duel:attack:cancel").expect("a way out");
+    let left = t.felt()[0] + t.duel().layout.borrow().as_ref().expect("a layout").field.left;
+    let words = [left as i32 + 2, cancel[1] as i32, cancel[0] as i32, cancel[3] as i32];
+    let home = t.window.cut(words);
+    for coin in [false, true] {
+        t.duels(|d, app| d.throw_chance(app, 0, coin, None));
+        t.still();
+        t.still();
+    }
+    assert!(home == t.window.cut(words), "something lies over the words");
 }
 
 #[test]

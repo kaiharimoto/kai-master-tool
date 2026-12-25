@@ -216,7 +216,7 @@
   display:block; align-content:center; min-width:0; padding-inline:1.25cqi;
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
 }
-.cg-fit-cell { --columns:1 }
+.cg-fit-cell { --columns:1; container-type:inline-size }
 @media print { .cg-fit-zone { print-color-adjust:exact } }
 .cg-reader :is(.cg-deck-overview,.cg-deck-row[data-packed]) .cg-strip {
   display:grid; grid-template-columns:repeat(var(--columns),minmax(0,1fr));
@@ -229,16 +229,20 @@
 .cg-reader :is(.cg-deck-overview,.cg-deck-row[data-packed]) .cg-no-art {
   display:block; box-sizing:border-box; width:100%; aspect-ratio:52 / 76; min-height:0;
   padding:4%; overflow:hidden; line-height:1.15; background:rgb(128 128 128 / .1);
+  /* A name as large as its tile leaves room for: a sixth of the tile, and never past the small size of the words. */
+  font-size:clamp(7px, calc(17cqi / var(--columns)), 12px);
   outline:1px solid rgb(128 128 128 / .4); outline-offset:-1px;
 }
 .cg-reader .cg-deck-overview + .cg-deck-row,
 .cg-reader .cg-deck-row[data-packed] + .cg-deck-row { margin-top:var(--rhythm,40px) }
+.cg-reader .cg-deck-overview > div,.cg-reader .cg-deck-row[data-packed] { container-type:inline-size }
 .cg-reader .cg-deck-row[data-packed] { break-inside:avoid }
 .cg-reader .cg-deck-row .cg-deck-caption { margin:12px 0 0; max-width:65ch; text-wrap:pretty }
 @media (max-width:840px) {
   .cg-reader .cg-deck-row[data-packed] .cg-strip {
     grid-template-columns:repeat(var(--compact),minmax(0,1fr));
   }
+  .cg-reader .cg-deck-row[data-packed] .cg-no-art { font-size:clamp(7px, calc(17cqi / var(--compact)), 12px) }
 }
 .cg-odds dt { min-width:0 }
 .cg-odds dd { margin-inline-start:var(--reader-gap) }

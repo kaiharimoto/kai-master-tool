@@ -250,6 +250,7 @@ class DeskTest {
         d = d.op(DeskOp.MoveIcon("files", 0, 1))
         assertEquals(IconCell("files", 0, 1), d.icons.first { it.app == "files" })
         assertEquals(IconCell("editor", 0, 0), d.icons.first { it.app == "editor" })
+        assertEquals(emptyList(), d.op(DeskOp.TidyIcons).icons)
     }
 
     @Test

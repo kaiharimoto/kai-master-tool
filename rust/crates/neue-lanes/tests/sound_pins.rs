@@ -46,7 +46,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "Voice.jvm.kt",
         &[
             r#"private fun fileOf(model: VoiceModel) = File(Platform.dataDir, "voice/${model.file}")"#,
-            "fileOf(model).let { !it.isFile || it.length() != model.bytes }",
+            "sums[file] == false || !file.isFile || file.length() != bytes",
             r#"error("The download was refused (${response.statusCode()}).")"#,
             r#"error("The download came out damaged; try again.")"#,
             r#"error("The model could not be put in place.")"#,

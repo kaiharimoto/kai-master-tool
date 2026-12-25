@@ -116,4 +116,16 @@ class AppVersionTest {
         // parser exists to accept. The case that mattered is the one above.
         assertEquals(listOf(2026), AppVersion.parse("2026-08-20").numbers)
     }
+
+    /** B108: it threw, and one such tag among the releases stopped the whole look for a newer version. */
+    @Test
+    fun `a number too long to read makes no version, and never an update`() {
+        for (tag in listOf("99999999999.0.0", "1.2.2147483648", "2.0.99999999999", "1.x.99999999999", "v2147483648")) {
+            assertEquals(AppVersion.UNKNOWN, AppVersion.parse(tag), tag)
+            assertFalse(AppVersion.isNewer("1.0.0", tag), tag)
+            assertFalse(AppVersion.isNewer(tag, "1.0.0"), tag)
+        }
+        assertEquals(listOf(1, 2147483647), AppVersion.parse("1.2147483647").numbers, "the longest there is")
+        assertEquals(listOf(1, 0), AppVersion.parse("1.0-99999999999").numbers, "what follows the numbers is words")
+    }
 }

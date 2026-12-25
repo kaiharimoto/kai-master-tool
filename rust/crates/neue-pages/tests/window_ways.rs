@@ -4,7 +4,9 @@
 
 mod common;
 
+use std::cell::Cell;
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use common::hands::Hands;
 use neue_core::input::desk_mouse::{self, MouseTarget};
@@ -14,7 +16,7 @@ use neue_kit::press::Press;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::fingers::FingerPhase;
-use neue_pages::shell::{App, Dialog, Menu, Note, PageId, Row, Stands};
+use neue_pages::shell::{After, App, Dialog, Menu, Note, PageId, Row, Stands};
 
 fn desk() -> Hands {
     Hands::new(Form::Desk, common::WIDTH, common::HEIGHT, 1.0)
@@ -331,4 +333,82 @@ fn the_groups_say_how_they_stand_when_that_is_what_was_asked() {
     }
     told.sort_unstable();
     assert_eq!(told, ["Groups as is", "Groups fitted", "Groups separate"]);
+}
+
+/// Two controls, one of which cannot be pressed now, and what was pressed.
+struct Two(Rc<Cell<usize>>);
+
+impl Dialog for Two {
+    fn title(&self, _: &App) -> String {
+        "Two controls".to_string()
+    }
+
+    fn footer(&self, kit: &Kit, _: &App) -> Vec<Node> {
+        let action = |words, press| kit.action(words, ActionStyle::default()).outside(vec![Modifier::Press(press)]);
+        let off = Press::new("two:off").unless(true, Some("Choose a deck first"));
+        vec![action("Compare", off), action("Do it", Press::new("two:do"))]
+    }
+
+    fn chose(&mut self, _: &mut App, name: &str) -> After {
+        self.0.set(self.0.get() + usize::from(name == "two:do"));
+        After::Stays
+    }
+}
+
+/// A finger has no caption to read why a control cannot be pressed, so a tap on it says why (B365), and one that rested is
+/// no tap.
+#[test]
+fn a_tap_on_what_cannot_be_pressed_says_why() {
+    let mut h = Hands::new(Form::Tablet, 1920, 1200, 1.5);
+    h.app.open_dialog(Two(Rc::default()));
+    h.lay_out();
+    let said = |h: &Hands| h.app.notes.said().map(|n| n.words().to_string());
+    let at = middle(h.page.press_at("two:off").expect("its button"));
+    h.finger(0, FingerPhase::Down, at);
+    h.wait(1_000);
+    h.finger(0, FingerPhase::Up, at);
+    assert_eq!(said(&h), None, "a resting finger asks nothing");
+    h.clock += 1_000;
+    h.finger(0, FingerPhase::Down, at);
+    h.finger(0, FingerPhase::Moved, (at.0, at.1 - 200.0));
+    h.finger(0, FingerPhase::Up, (at.0, at.1 - 200.0));
+    assert_eq!(said(&h), None, "nor does one that went elsewhere");
+    h.clock += 1_000;
+    h.tap(at);
+    assert_eq!(said(&h).as_deref(), Some("Choose a deck first"));
+    // A mouse on a tablet has no caption either, and its other button asks nothing.
+    let mut h = Hands::new(Form::Tablet, 1920, 1200, 1.5);
+    h.app.open_dialog(Two(Rc::default()));
+    h.lay_out();
+    let at = middle(h.page.press_at("two:off").expect("its button"));
+    for (button, says) in [(Button::Secondary, None), (Button::Primary, Some("Choose a deck first"))] {
+        h.dispatch(Input::Pressed(at.0, at.1, button, false));
+        h.dispatch(Input::Released(at.0, at.1, button));
+        assert_eq!(said(&h).as_deref(), says, "{button:?}");
+    }
+    // On a desk it reads it in the caption.
+    let mut h = desk();
+    h.app.open_dialog(Two(Rc::default()));
+    h.lay_out();
+    let at = middle(h.page.press_at("two:off").expect("its button"));
+    h.dispatch(Input::Pressed(at.0, at.1, Button::Primary, false));
+    h.dispatch(Input::Released(at.0, at.1, Button::Primary));
+    assert_eq!(said(&h), None);
+}
+
+/// `restingFingerFiresNothing`: a thumb that lay on a control and lets go pressed nothing (B366).
+#[test]
+fn a_finger_that_rested_on_a_control_presses_nothing() {
+    let mut h = Hands::new(Form::Tablet, 1920, 1200, 1.5);
+    let pressed = Rc::new(Cell::new(0));
+    h.app.open_dialog(Two(Rc::clone(&pressed)));
+    h.lay_out();
+    let at = middle(h.page.press_at("two:do").expect("its button"));
+    for (ms, many) in [(3_000, 0), (300, 1), (3_000, 1)] {
+        h.finger(0, FingerPhase::Down, at);
+        h.wait(ms);
+        h.finger(0, FingerPhase::Up, at);
+        assert_eq!(pressed.get(), many, "after {ms} ms");
+        h.clock += 1_000;
+    }
 }

@@ -1,0 +1,101 @@
+name: A long evening at the Rust app's Lounge
+
+# Started by hand. Eight made-up friends in Chromium, Firefox and WebKit, two of them phones, duel at three tables of the real
+# program for hours hurried into minutes (tools/lounge/evening.py): lines drop, phones sleep, the tunnel ends, the app is closed and
+# ended by force. It opens no way out of the machine and uses made-up cards alone. `faster` 1 with `hours` 1 is one real hour.
+on:
+  workflow_dispatch:
+    inputs:
+      hours:
+        description: How many hours of the evening
+        default: '3'
+      faster:
+        description: How many times as fast they go
+        default: '20'
+      duels:
+        description: How many duels at the one table
+        default: '20'
+
+permissions:
+  contents: read
+
+jobs:
+  evening:
+    name: The evening
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain and the browser's target
+        working-directory: rust
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+          rustup target add wasm32-unknown-emscripten
+
+      - name: Keep Emscripten between runs
+        id: emsdk
+        uses: actions/cache@v4
+        with:
+          path: ~/emsdk
+          key: emsdk-4.0.23-${{ runner.os }}
+
+      - name: Fetch Emscripten
+        if: steps.emsdk.outputs.cache-hit != 'true'
+        run: |
+          # 4.0.23, by its commit: a tag can be moved.
+          git init --quiet ~/emsdk
+          git -C ~/emsdk fetch --quiet --depth 1 https://github.com/emscripten-core/emsdk c0bb220cb6e6f4e0fabb6f6db9efd53390ef5e56
+          git -C ~/emsdk checkout --quiet FETCH_HEAD
+          ~/emsdk/emsdk install 4.0.23
+          ~/emsdk/emsdk activate 4.0.23
+
+      - name: What the app and its page are built with, and a screen to stand on
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake xvfb openbox xdotool imagemagick
+
+      - name: Build the page
+        run: |
+          source ~/emsdk/emsdk_env.sh
+          tools/lounge/page.sh
+
+      - name: Build the app with the page in it
+        working-directory: rust
+        run: NEUE_LOUNGE_PAGE="$PWD/target/lounge-page" cargo build --locked --release -p neue-app
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Playwright's Chromium, Firefox and WebKit
+        working-directory: tools/lounge
+        run: npm install --no-save --no-package-lock playwright@1 && npx playwright install --with-deps chromium firefox webkit
+
+      - name: The evening
+        env:
+          HOURS: ${{ inputs.hours }}
+          FASTER: ${{ inputs.faster }}
+          DUELS: ${{ inputs.duels }}
+        run: |
+          mkdir -p evening
+          xvfb-run -a -s "-screen 0 1600x1000x24" bash -c 'openbox > /dev/null 2>&1 & sleep 1
+            python3 tools/lounge/evening.py --rust rust/target/release/neue-preview --show --keep evening/kept --hours "$HOURS" --faster "$FASTER" --duels "$DUELS"' \
+            2>&1 | tee evening/evening.log
+
+      - name: Upload what was said, and the pictures of what went wrong
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lounge-evening
+          if-no-files-found: ignore
+          path: |
+            evening/evening.log
+            evening/kept/*.png
+            evening/kept/rust/*.png
+            evening/kept/rust/share/*/logs/

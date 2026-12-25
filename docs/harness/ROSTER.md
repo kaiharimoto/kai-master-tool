@@ -7,29 +7,29 @@
 
 | Part | Work | Branch | Session |
 | --- | --- | --- | --- |
-| Reviewer A | Yes to the first start's window, joined. Reads Siding asked step by step, then B921 and B922, then B10, B11 and B5 | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
-| Reviewer C, and builder | Yes to a hidden card's name in all its forms, joined. Reads the bound on a table that is sent, then B4, B119, B120 and B206, then the day after the switch | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
-| Reviewer B | B757 to B759 found and mended, joined. With critic A the reader of sync's mend (B900, B143); then B400, B107, B108, B116 and B509 | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
-| Reads for others | Siding, Prep and the builder asked step by step: Siding's Back is with reviewer A, Prep in Rust waits for it (`fa843ac65`) | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
-| Builder | Everything done two hundred times in the real window is joined. Bugs open in both apps: B140, B142, B681, B127, B128 | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
-| Builder | Two taps heard before a slow frame are joined. Reads the phone's day; then bugs open in both apps: B10, B11, B5 | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
-| Builder | A guide in real browsers is joined. Bugs open in both apps: B6, B660, B7, B8, for critic A; then four faults the guide's walk does not notice | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
-| Builder | The history a guide has for every synced thing (B900, B143) is written in Rust (`4da62b722`) and read now; then the same in Kotlin | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
-| Builder | B808 and B809 have critic A's yes and join with the sync release. Has played B143 on two devices: today's app loses logged games. Counts the weeks with syncs cut off | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
-| Builder | B815 and B817 are joined. Bugs open in both apps: B400, then B145, B146; reads the operator's walk on Windows and the Macs | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
-| Builder | What a press costs on every page, laid out once (`072490f44`), for reviewer B. A drag and a resize | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
-| Builder | A card's art alone and its picture (B880) are joined. The app on a weak machine: the five slowest things | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
-| Builder | The day Kotlin goes and the workflows as they stand then (`97a05095c`): two mends in what writes the answers, for reviewer B | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
-| Builder | The Lounge in three browsers and on two phones is joined. A long evening at the Lounge: eight friends, three rooms | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
-| Builder and hunter | A hidden card's name is joined whole. Bugs open in both apps: B4, B206, B119, B120, for reviewer C; reads B920 | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
-| Bug hunter | What Kotlin does by itself and Rust did not is joined (B350 to B361), and a field's own menu and the plain mark (B362, B363) | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
-| Bug hunter | B456 to B465, B811 and B812 are joined, with an evening of Ai played whole. A week of Ai's | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
-| Bug hunter | Reads the next base's runs on Windows and the Macs; bugs open in both apps: B107, B108, B116, B509 | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
-| improve-a | A deleted conversation's record kept while a write waits, and a test that wavered, are joined. Reads what a press costs (`072490f44`); then the operator's tests of Heavy Swarm that Rust lacks | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
-| critic-a | Yes to the guide's walk, B808, B809 and the fortnight. Reads sync's mend with reviewer B; then B140, B142, B681, B127, B128 and B6, B660, B7, B8 | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
-| Usability | From nothing to a first game walked by two strangers (94 and 82 actions). B920 to B922 in both apps, read now, and the guide with pictures | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
-| Release | Files made to hurt are joined. What a host, the Lounge, the remote and sync believe of what another tells them | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
-| Release | The window while the first copy is made is joined. Bugs open in both apps: B643, B183 | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
+| Reviewer A | Yes to a guide's chapter found by its id (B893) and to B206 and B211. Reads Shootout asked step by step (B932, B938) | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
+| Reviewer C, and builder | Yes to the duel's six (B57, B58, B70, B72, B92, B96) and to r64b's seven. Reads the rarer piece of B400 | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
+| Reviewer B | Sync's join: two things left before its yes. Then hunt/ai's B470 and r78a's B417 | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
+| Reads for others | Shootout asked step by step is with reviewer A. Next, Present's editor the same way | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
+| Builder | B36, B129 to B131, B174, B181 and B626 are joined. B924 in its last form, then B121, B123, B124, B132, B137, B139, B148 to B150 and B176 | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
+| Builder | The day on a phone and B178, B194, B196 and B197 are joined. The grey page after Android ends the app lying down | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
+| Builder | A guide read on a phone: a half-written note kept (B895, B896) is with critic A. B897 and B898, then the guide's walk in Firefox and WebKit | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
+| Builder | Sync's join holds the three conditions. Two things reviewer B asks, and one line r62-book found, before its yes | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
+| Builder | Played sync's join: 400 meetings and the way back over ten seeds, 148 cuts, none wrong; one line left. Its own six come over the next base | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
+| Builder | The campaign's pause and B818 are joined; B400 with sync. Then B819, B405, B418, B93, B663, B666 and B828. Reads the operator's walk | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
+| Builder | B417 again with reviewer B. B44 to B46, B20, B21, B73, B603, B604, B651 and B706, then a drag and a resize | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
+| Builder | Five of drawing and of the wheel are joined. The slowest thing of each page at 4K and on a phone against Kotlin's, and memory over an hour | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
+| Builder | Yes to hunt/platform whole. Drafts the notes of the Kotlin release with sync, then B606, B608, B620, B622, B623, B668, B689, B696 and B705 | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
+| Builder | B883, B863, B704, B338, B864, B618 and B616 | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
+| Builder and hunter | B57, B58, B70, B72, B92 and B96 are joined; B13 and B97 wait for the switch. A thousand duels to their end, looking for one that never ends | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
+| Bug hunter | B311, B312, B325, B341 and B368 are joined. B111, B35, B60, B61, B74, B75, B85, B99 and B112 to B115 | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
+| Bug hunter | B470 again, a crew's last answer when the app is ended, then B31 to B33, B48, B51 to B53, B160, B161, B435 to B437, B695, B697 and B698 | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
+| Bug hunter | B107, B108, B110, B116, B509, B513, B566 and B567 are joined. Reads the runs on Windows and the Macs, and the two update walks | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
+| improve-a | Yes to a damaged duel set aside. Reads usability's three (B980 to B982), then a test of Kotlin's that fails by chance | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
+| critic-a | Yes to sync's join, to B893 and to r76b's five. Reads a half-written note kept (B895, B896), then B470 | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
+| Usability | B980 to B982 are with improve-a. On a phone a stranger reached all six goals in 242 presses, and would have quit at the field. B983, then the event redesigned and tried on a stranger | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
+| Release | B100 first, then B47, B49, B50, B55, B59, B78, B134 and B644 | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
+| Release | A damaged duel set aside whole has its yes and joins after sync. Two mends of sync's join | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
 
 R7.3d, the duel's Spotlight, dice, Shortcut window and combos, was built on the lead's own machine and is merged. Pair B
 (session_01Sk61mQ3A3ivYMow31MKxuf) is closed: what it built stands below, and critic A reads its last mend, B624.

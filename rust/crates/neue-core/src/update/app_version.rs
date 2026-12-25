@@ -9,7 +9,7 @@
 
 use std::cmp::Ordering;
 
-use crate::kotlin::{self, NumberFormatError};
+use crate::kotlin;
 
 /// A version: its numbers, what follows a `-` or a `+`, and the text it was read from.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,19 +44,16 @@ impl AppVersion {
     /// `AppVersion.parse`.
     ///
     /// A segment counts only when the whole of it is digits: `3ds-v1.0.0` once read as major version 3, newer than
-    /// every release the app has had, and that tag shape is still on GitHub.
-    ///
-    /// # Errors
-    ///
-    /// Where Kotlin throws `NumberFormatException`: a segment of digits that is more than an `Int` holds, anywhere
-    /// in the numbers, even after a segment that is not a number.
-    pub fn parse(raw: &str) -> Result<Self, NumberFormatError> {
+    /// every release the app has had, and that tag shape is still on GitHub. A segment of digits that is more than an
+    /// `Int` holds, wherever it stands in the numbers, makes the whole of it no version (B108).
+    #[must_use]
+    pub fn parse(raw: &str) -> Self {
         let whole = kotlin::trim(raw);
         // One `v`, then one `V`, in that order, as `removePrefix("v").removePrefix("V")` does.
         let trimmed = whole.strip_prefix('v').unwrap_or(whole);
         let trimmed = trimmed.strip_prefix('V').unwrap_or(trimmed);
         if trimmed.is_empty() {
-            return Ok(Self::unknown());
+            return Self::unknown();
         }
 
         let (numeric, pre_release) = match trimmed.find(['-', '+']) {
@@ -64,23 +61,23 @@ impl AppVersion {
             None => (trimmed, None),
         };
 
-        // Kotlin maps every segment before it looks at the first, so a segment too large for an Int throws
-        // wherever it stands. Read the same way here, the error is the same.
         let mut numbers = Vec::new();
         for part in kotlin::split(numeric, '.') {
             let digits = !part.is_empty() && part.encode_utf16().all(kotlin::is_digit);
-            numbers.push(if digits { Some(kotlin::to_int(part)?) } else { None });
+            let number = if digits { Some(kotlin::to_int(part)) } else { None };
+            let Ok(number) = number.transpose() else { return Self::unknown() };
+            numbers.push(number);
         }
 
         // A version is usable only when it starts with a number.
         if numbers.first().copied().flatten().is_none() {
-            return Ok(Self::unknown());
+            return Self::unknown();
         }
-        Ok(Self {
+        Self {
             numbers: numbers.into_iter().map_while(|number| number).collect(),
             pre_release: pre_release.map(str::to_string),
             raw: whole.to_string(),
-        })
+        }
     }
 
     /// `compareTo`: missing numbers are zero, so 1.2 and 1.2.0 are the same version; a release is after its own
@@ -106,17 +103,14 @@ impl AppVersion {
 
     /// `AppVersion.isNewer`: whether `candidate` is a strictly newer release than `current`. Never, when either is
     /// unreadable: not offering an update is always safer than offering a wrong one.
-    ///
-    /// # Errors
-    ///
-    /// Where [`AppVersion::parse`] does, on `current` first.
-    pub fn is_newer(current: &str, candidate: &str) -> Result<bool, NumberFormatError> {
-        let current = Self::parse(current)?;
-        let candidate = Self::parse(candidate)?;
+    #[must_use]
+    pub fn is_newer(current: &str, candidate: &str) -> bool {
+        let current = Self::parse(current);
+        let candidate = Self::parse(candidate);
         if current.is_unknown() || candidate.is_unknown() {
-            return Ok(false);
+            return false;
         }
-        Ok(candidate.compare(&current) == Ordering::Greater)
+        candidate.compare(&current) == Ordering::Greater
     }
 }
 
@@ -125,7 +119,7 @@ mod tests {
     use super::*;
 
     fn version(raw: &str) -> AppVersion {
-        AppVersion::parse(raw).expect("a version that parses")
+        AppVersion::parse(raw)
     }
 
     #[test]
@@ -145,14 +139,16 @@ mod tests {
             assert!(version(tag).is_unknown(), "{tag}");
         }
         assert_eq!(version("vV1.0").numbers, [1, 0]);
-        assert_eq!(AppVersion::is_newer("1.2.3", "3ds-v1.0.0"), Ok(false));
+        assert!(!AppVersion::is_newer("1.2.3", "3ds-v1.0.0"));
     }
 
     #[test]
-    fn a_number_too_large_is_an_error_wherever_it_stands() {
-        assert_eq!(AppVersion::parse("2147483648.0"), Err(NumberFormatError));
-        assert_eq!(AppVersion::parse("x.99999999999"), Err(NumberFormatError));
-        assert_eq!(AppVersion::is_newer("1.0", "99999999999"), Err(NumberFormatError));
+    fn a_number_too_long_to_read_makes_no_version_wherever_it_stands() {
+        for tag in ["99999999999.0.0", "1.2.2147483648", "2.0.99999999999", "1.x.99999999999", "v2147483648"] {
+            assert!(version(tag).is_unknown(), "{tag}");
+            assert!(!AppVersion::is_newer("1.0.0", tag) && !AppVersion::is_newer(tag, "1.0.0"), "{tag}");
+        }
+        assert_eq!(version("1.2147483647").numbers, [1, 2_147_483_647]);
         assert!(version("1.0-99999999999").numbers == [1, 0], "a pre-release is text, not a number");
     }
 
@@ -163,7 +159,7 @@ mod tests {
         assert_eq!(version("1.10").compare(&version("1.9")), Ordering::Greater);
         assert_eq!(version("1.0").compare(&version("1.0-beta")), Ordering::Greater);
         assert_eq!(version("1.0-alpha").compare(&version("1.0-beta")), Ordering::Less);
-        assert_eq!(AppVersion::is_newer("1.2.24", "1.2.25"), Ok(true));
-        assert_eq!(AppVersion::is_newer("1.2.25", "1.2.25"), Ok(false));
+        assert!(AppVersion::is_newer("1.2.24", "1.2.25"));
+        assert!(!AppVersion::is_newer("1.2.25", "1.2.25"));
     }
 }
