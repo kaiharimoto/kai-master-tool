@@ -514,4 +514,6 @@ One should: a Rust test that a line kept under another library's mark is passed 
 (a clock that stands far behind for a moment starts each schedule once more) and B405 (one file spelt two ways has two writers).
 Reviewer C said yes to `4cc8ee17f` and `1906802ee`.
 
-Expected: r68a's mend of B418 and B405.
+Of r67c's `4501284a6` and `e8cbc5571`: yes to B842; not yet to B844 (*Keep* lets the words go when the file could not take them).
+
+Expected: r68a's mend of B418 and B405; r67c's of B844.
