@@ -479,7 +479,9 @@ class Swarms(private val h: NeueHolders) {
             val journal = withContext(Dispatchers.IO) { runCatching { journalToJudge(campaign) }.getOrNull() } ?: return@withContext false
             KeepJournal.settledBy(journal, d)?.let { settledAlready(d, it); return@withContext true }
             val stored = withContext(Dispatchers.IO) { ai.playbookStored(d.deck) } ?: return@withContext false
-            val intent = landed(journal, d, stored) ?: return@withContext false
+            // Its campaign may have been stopped days ago: an entry that does not read as the Keep set it may be somebody else's,
+            // under an id the Keep never came to use (reviewer B).
+            val intent = landed(journal, d, stored)?.takeIf { KeepApply.stands(stored, it.undo) } ?: return@withContext false
             finishKeep(d, intent)
             true
         }
