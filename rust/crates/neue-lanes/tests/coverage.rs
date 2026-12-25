@@ -2647,6 +2647,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("store/schema.rs", "VERSION", "bring_up stamps a database with it, and the opened-new case reads the stamp"),
     ("store/schema.rs", "CREATE", "create makes the schema through it"),
     ("store/schema.rs", "MIGRATIONS", "migrate runs each step through it"),
+    ("store/lib.rs", "ROOM_ON", "start::not_opened says it of a full disk, and neue-pages' way back too"),
     ("store/lib.rs", "FILE", "open names the preview's own file by it"),
     (
         "store/lib.rs",
@@ -3476,11 +3477,6 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "sync/synced_prefs.rs",
         "taken",
         "Rust's own, for what was cleared on another device: neue-core's tests/cleared.rs and neue-pages' stripped ask it",
-    ),
-    (
-        "sync/synced_prefs.rs",
-        "with_unknown",
-        "Rust's own, for what an older app sends back: neue-pages' sync tests three_versions and stripped play it",
     ),
     ("sync/synced_prefs.rs", "applied", "apply is it, with this device's own where nothing reads"),
     ("sync/synced_prefs.rs", "applied_format", "apply_format is it, with this device's own where nothing reads"),

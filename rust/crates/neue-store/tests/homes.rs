@@ -13,6 +13,7 @@ use std::time::Duration;
 use neue_core::json;
 use neue_core::model::deck::Deck;
 use neue_profile::DataRoot;
+use neue_store::OpenError;
 use neue_store::adopt::{self, Stops};
 use neue_store::files::{self, Reading};
 use neue_store::start::{self, Began};
@@ -1002,4 +1003,19 @@ fn whether_the_library_opens_is_asked_with_nothing_written() {
     assert_eq!(everything(dir.path()), before);
     start::ask_back(&root, &kept.place).expect("done");
     start::opens(&root).expect("what is put back is what opens");
+}
+
+/// Each reason a library does not open is said in words a person can act on, and that nothing was changed.
+#[test]
+fn why_a_library_did_not_open_is_said() {
+    let held = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY), None);
+    for (why, words) in [
+        (OpenError::Sqlite(held), "Another program has it open. Close that program, then open Neue again."),
+        (OpenError::Newer { version: 9 }, "newer"),
+        (OpenError::Unsettled { journal: "made-up.db-wal".into() }, "It says: "),
+    ] {
+        let said = start::not_opened(&why);
+        assert!(said.starts_with("Your library could not be opened, and nothing was changed. "), "{said}");
+        assert!(said.contains(words), "{said}");
+    }
 }
