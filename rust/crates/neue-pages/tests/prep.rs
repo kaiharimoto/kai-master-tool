@@ -12,7 +12,7 @@ use neue_core::model::deck::Deck;
 use neue_core::siding::deck_siding::{SidePlan, Turn};
 use neue_core::stored::generated::{PrepDoc, PrepEvent, TestGame};
 use neue_pages::builder::Form;
-use neue_pages::desk::{Button, Input};
+use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
 use neue_pages::fingers::FingerPhase;
 use neue_pages::menus::Ask;
 use neue_pages::pages::duel::Duels;
@@ -1044,6 +1044,30 @@ fn the_mistakes_a_review_found_are_drilled_too() {
     window.click("prep:drills:0");
     window.settled();
     window.is_set(&[("T", "3:00"), ("tm", "Siding plans")]);
+}
+
+/// A shorter tab forgets how far down a longer one stood (`ScrollState`): each game logged slid the page up a line, and the
+/// next press on *Won* fell beside it.
+#[test]
+fn a_tab_grown_longer_stays_where_it_is_after_a_longer_one_was_scrolled() {
+    let mut window = ready(Window::over(Form::Desk, (1440, 860), 1.0, PageId::Builder), Tab::Plan);
+    window.hands.dispatch(Input::Moved(900.0, 700.0));
+    for _ in 0..30 {
+        let turned = Wheel { notches: 1.0, shift: false, system: WheelSystem::Linux, lines: 3.0 };
+        window.hands.dispatch(Input::Wheel(turned));
+        window.hands.lay_out();
+    }
+    assert!(window.hands.app.scrolled("scroll:prep") > 100, "{}", window.hands.app.scrolled("scroll:prep"));
+    let mut doc = doc(&window);
+    let games = std::mem::take(&mut doc.games);
+    window.prepare(doc.clone());
+    tab(&mut window, 1);
+    window.settled();
+    assert_eq!(window.hands.app.scrolled("scroll:prep"), 0, "an empty log fits the window");
+    doc.games = games;
+    window.prepare(doc);
+    window.settled();
+    assert_eq!(window.hands.app.scrolled("scroll:prep"), 0);
 }
 
 // ---- Decklist ----------------------------------------------------------------------------------------------------------

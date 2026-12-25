@@ -28,6 +28,7 @@ mod resting;
 mod waker;
 
 use std::cell::Cell;
+use std::collections::HashMap;
 
 use neue_core::input::desk_menu_bar::ActionEcho;
 use neue_core::input::desk_shortcuts::DeskAction;
@@ -119,6 +120,8 @@ pub struct Shell {
     pressing: Option<editing::Pressing>,
     /// The field last brought into sight, and how much of the window the soft keyboard had then.
     followed: Option<(String, i32)>,
+    /// How tall each box that scrolls was when it was last laid out.
+    rooms: HashMap<String, i32>,
 }
 
 impl Default for Shell {
@@ -169,6 +172,7 @@ impl Shell {
             caret: Vec::new(),
             pressing: None,
             followed: None,
+            rooms: HashMap::new(),
         }
     }
 
@@ -652,6 +656,7 @@ impl Shell {
 
     /// After the window is laid out again: what is under a pointer that did not move. Whether that changes what is drawn.
     pub fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+        self.within_reach(app, drawn);
         let caption = self.rest(app, drawn);
         let dressed = crate::own_art::dress(app);
         // The whole field first, then the line its caret is on where it is taller than what the page shows.
@@ -659,6 +664,18 @@ impl Shell {
         let over = app.settle_dialogs(drawn);
         let panel = crate::ai::hands::settle(app) | face::settle(app, drawn);
         self.shown_mut().settle(app, drawn) || caption || dressed || moved || over || panel
+    }
+
+    /// A box whose words grew shorter stands at their end from now on (`ScrollState.maxValue`): it is drawn there already, and
+    /// slid on down as they grew again. One given more room keeps its place for when the room goes, as in immersive mode.
+    fn within_reach(&mut self, app: &mut App, drawn: &Drawn<'_>) {
+        for (name, at) in &mut app.scrolls {
+            let (Some((_, most)), Some(seen)) = (drawn.placed.scroll(name), drawn.placed.whole(name)) else { continue };
+            let room = (seen[3] - seen[1]).round() as i32;
+            if self.rooms.insert(name.clone(), room) == Some(room) {
+                *at = at.min(most.max(0) as f32);
+            }
+        }
     }
 
     /// A field scrolled to its caret when that moved out of sight, as `BasicTextField` scrolls: never while it stands still,
