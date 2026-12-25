@@ -59,6 +59,7 @@ class CrewStartDialogTest {
         waitForIdle()
         assertTrue(h.ai.crewStartOpen)
         assertEquals(1, onAllNodes(hasText("Read what I wrote")).fetchSemanticsNodes().size)
+        assertEquals(1, onAllNodes(hasText("Wait for the answer under way."), useUnmergedTree = true).fetchSemanticsNodes().size, "and it says why")
         assertEquals(null, h.ai.session?.takeIf { it.turns.isNotEmpty() })
         h.ai.running = false
     }
