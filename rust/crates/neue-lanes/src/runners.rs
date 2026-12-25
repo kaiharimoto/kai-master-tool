@@ -545,7 +545,7 @@ fn siding_json(siding: &DeckSiding) -> Value {
             json!({
                 "id": m.id, "name": m.name, "deck": m.deck_id, "note": m.note, "first": plan_json(&m.first),
                 "second": plan_json(&m.second), "covers": m.covers.iter().map(|c| c.0).collect::<Vec<_>>(),
-                "marks": format!("{}{}", m.mark(Turn::First), m.mark(Turn::Second)),
+                "marks": format!("{}{}", m.mark(Turn::First), m.mark(Turn::Second)), "started": m.started(),
             })
         })
         .collect()

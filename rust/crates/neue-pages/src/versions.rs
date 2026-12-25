@@ -122,9 +122,7 @@ impl Versions {
 
     /// What a version changed of the one it came from.
     fn changed(&self, state: &BuilderState, version: &DeckVersion) -> String {
-        let numbered = deck_versions::numbered(&self.kept);
-        let parent = numbered.into_iter().find(|(_, v)| Some(&v.print) == version.parent.as_ref());
-        let Some((n, parent)) = parent else {
+        let Some((n, parent)) = deck_versions::changed_from(version, &self.kept) else {
             let first = version.parent_deck.is_none();
             return if first { "The first version kept." } else { "The list it was duplicated as." }.to_string();
         };

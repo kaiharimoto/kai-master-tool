@@ -102,7 +102,7 @@ pub struct Shell {
     revealed: Revealed,
     /// The index held out by its place in the bar (`railHeld`).
     held: bool,
-    /// How tall the bar was when it last came out over the page, in pixels (`FoldedBars.top`): 0 until it has.
+    /// How tall the bar is, in pixels (`FoldedBars.topOr`).
     folded: Cell<i32>,
     /// The action last asked for by a key or the system's menu, which one press may ask for twice (`echo`).
     echo: ActionEcho,
@@ -361,9 +361,7 @@ impl Shell {
         // and every card would jump.
         // A friend's page in a browser is a page and nothing else, too.
         let immersive = app.immersive() || app.guest;
-        if immersive {
-            self.folded.set(tall);
-        }
+        self.folded.set(tall);
         let top = if immersive { 0 } else { tall };
         let below = if form == (Form::Phone { tall: true }) && !immersive && self.field(app).is_none() {
             kit.px(rail::TABS_DP as f32)
@@ -393,7 +391,7 @@ impl Shell {
             Form::Desk => rail::rail(kit, app, &self.pages, self.on),
         };
         let body = page.body(kit, app, room);
-        let stands = bar::Index { pinned: app.index_pinned(), held: self.held, stands: app.index_stands() };
+        let stands = bar::Index { held: self.held, stands: app.index_stands() };
         let bar = match phone {
             Some(bar) => bar,
             None if crate::GUESTS_ALONE => Node::space(),

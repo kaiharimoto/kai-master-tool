@@ -24,10 +24,9 @@ const TIGHT: f32 = 900.0;
 /// The builder's actions at their full words, for which the deck's edge gives way (`edgeLimit`).
 const ACTIONS: f32 = 1136.0;
 
-/// How the index stands: kept out, or opened by hand, and whether it is beside the page now.
+/// How the index stands: opened by hand, or beside the page now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Index {
-    pub pinned: bool,
     pub held: bool,
     pub stands: bool,
 }
@@ -39,7 +38,7 @@ fn place(kit: &Kit, page: PageId, index: Index) -> Node {
     said.extend(page.numeral().map(|numeral| kit.label(numeral, false)));
     said.push(kit.words_line(page.title(), false, TextAlign::Left));
     let (caption, does) = match index {
-        Index { pinned: true, .. } => ("Builder \u{2192}", "Go to the Builder"),
+        Index { stands: true, .. } => ("Builder \u{2192}", "Go to the Builder"),
         Index { held: true, .. } => ("Fold the index", "Fold the index"),
         Index { .. } => ("The index", "Open the index"),
     };
@@ -59,10 +58,14 @@ pub(super) fn title_bar(kit: &Kit, app: &App, page: &dyn Page, room: Room, width
     let (edge, switches) = match &bar {
         Bar::Own { edge, switches, .. } => (*edge, *switches),
         // The deck's pane is where the page's own would be (`toEdge`'s fallback): the margin, three modules and a gap, and
-        // the rail's width when it is out, which on a tablet is more than the strip that stands there.
+        // what of the index stands beside the page: the rail, or a finger's strip (B75).
         Bar::Claim(claim) => {
             let fallback = kit.px((grid.margin + 3 * grid.module + 2 * grid.gutter + grid.pane) as f32);
-            let rail = if index.stands { px(grid.rail) } else { 0 };
+            let rail = match (index.stands, app.builder.form.touch()) {
+                (false, _) => 0,
+                (true, true) => px(grid.strip),
+                (true, false) => px(grid.rail),
+            };
             (claim.subject.as_ref().map(|_| rail + fallback), true)
         }
     };

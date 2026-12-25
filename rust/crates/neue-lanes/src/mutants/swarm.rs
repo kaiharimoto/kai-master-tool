@@ -359,6 +359,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-journal",
         file: BOOK,
+        from: ".ok().as_ref() != Some(&book)",
+        to: ".is_err()",
+        what: "what a newer build keeps inside a block dropped",
+    },
+    Mutant {
+        lane: "swarm-journal",
+        file: BOOK,
         from: "if exists && text.is_none() {",
         to: "if false {",
         what: "a book that could not be read written over",

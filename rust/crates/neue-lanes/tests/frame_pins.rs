@@ -26,11 +26,11 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "claim.detail?.let { Label(it, quiet = true) }",
             "Action(if (edged && narrow) \"Update\" else \"Update $update\", onUpdate, primary = true, opens = true, caption = \"Update to $update\")",
             "val label = if (neue.immersive) \"Leave full screen\" else \"Full screen\"",
-            "neue.railPinned -> \"Go to the Builder\"",
+            "neue.indexStands -> \"Go to the Builder\"",
             "neue.railHeld -> \"Fold the index\"",
             "else -> \"Open the index\"",
-            "if (neue.railPinned) neue.go(Page.BUILDER) else neue.railHeld = !neue.railHeld",
-            "val fallback = (NuGrid.margin + NuGrid.span(3) + NuGrid.pane + if (railed) NuGrid.rail else 0.dp).toPx()",
+            "if (neue.indexStands) neue.go(Page.BUILDER) else neue.railHeld = !neue.railHeld",
+            "val fallback = (NuGrid.margin + NuGrid.span(3) + NuGrid.pane + index).toPx()",
         ],
     ),
     (
@@ -273,14 +273,14 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/shell/WindowPointer.kt",
         &[
             "if (event.type == PointerEventType.Press && neue.railHeld && at != null &&",
-            "at.x > (if (neue.touchFirst) NuGrid.strip else NuGrid.rail).toPx() && at.y > measured.top",
+            "at.x > (if (neue.touchFirst) NuGrid.strip else NuGrid.rail).toPx() && at.y > measured.topOr(NuGrid.bar.toPx())",
         ],
     ),
     (
         "shell/mod",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueApp.kt",
         &[
-            "val pinned = neue.railPinned && !immersive",
+            "val pinned = neue.indexStands",
             ".padding(top = if (immersive) 0.dp else NuGrid.bar)",
             "val out = neue.revealed.let { if (neue.railHeld) it.copy(left = true) else it }",
             "if (phoneTall && !immersive && !imeOpen) TabBar(neue)",

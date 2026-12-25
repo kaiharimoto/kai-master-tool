@@ -150,7 +150,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "\"their decks kept on this computer. Open while Neue is.\",",
             "Action(\"Open the Lounge\", lounge::openLounge, primary = true, enabled = lounge.hasPasscode, reason = \"Set a passcode first\")",
             "if (!lounge.hasPasscode) {",
-            "Words(\"A passcode, the address and Cloudflare's tunnel are set in Settings › The Lounge.\", quiet = true)",
+            "Words(\"A passcode, the address and Cloudflare's tunnel are set in Settings › Lounge hosting.\", quiet = true)",
             "if (client.seated?.room != null && client.room?.playing == true) close()",
             "Action(\"Close the Lounge\", { lounge.closeLounge(); close() })",
             "Labelled(\"The address\") {",
