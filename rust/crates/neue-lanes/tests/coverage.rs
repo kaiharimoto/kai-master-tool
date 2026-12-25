@@ -3094,6 +3094,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("ai/calc/calc.rs", "MAX_LENGTH", "eval refuses an expression past it, which ai-calc's 501 units ask"),
     ("ai/calc/calc.rs", "MAX_DEPTH", "every level of nesting is held to it, which ai-calc's 32 parentheses ask"),
     ("ai/calc/calc.rs", "LARGEST", "choose, at_least and at_most refuse a count past it"),
+    (
+        "ai/chat.rs",
+        "UNSENT_PATH",
+        "the port's own, which Kotlin has no file for: neue-ai's private folders are held to it",
+    ),
     ("ai/chat.rs", "of_context", "ChatTurn::user puts the page and AiSession::sent the summary through it"),
     ("ai/tool_tiers.rs", "lang", "runs_python reads a path's language through it, which ai-tiers' calls ask"),
     (
