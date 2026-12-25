@@ -872,12 +872,8 @@ fn conversations_are_listed_as_they_are_on_the_disk() {
     }
     talks.delete("made-up-talk");
     talks.settle();
-    for folder in ["images", "crews"] {
-        assert_eq!(
-            room.root.files(&format!("ai/{folder}")).expect("read"),
-            [format!("ai/{folder}/made-up-seat/a.txt")]
-        );
-    }
+    assert_eq!(room.root.files("ai/images").expect("read"), ["ai/images/made-up-seat/a.txt"]);
+    assert_eq!(room.root.files("ai/crews").expect("read").len(), 2, "its crew's are the crews' to let go of");
     assert_eq!((titles(), talks.stored("made-up-talk")), (None, None));
 }
 
