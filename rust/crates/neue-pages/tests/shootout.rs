@@ -4,7 +4,7 @@
 //! `ShootoutTeachViews.kt`, `ShootoutTrustView.kt`, `ShootoutReadingView.kt`). A rating moves by answers alone: every other
 //! press is held to that.
 
-mod common;
+use neue_pages_common as common;
 
 use std::fs;
 use std::path::PathBuf;
@@ -273,6 +273,60 @@ fn a_chosen_deck_is_read_again_when_it_has_changed() {
     assert_eq!(s(&window).input.as_ref().map(|input| &input.deck), Some(&next), "without {gone:?}");
     assert!(s(&window).results.is_some(), "and its results are read again");
     assert_eq!((s(&window).deck_id.as_ref(), s(&window).problem.as_ref()), (Some(&ids[0]), None));
+}
+
+/// B1080: a deck opened in the builder while hands are dealt. What was dealt, and its results, keep the deck they are of, on the
+/// page's own button too; back on the setup the page is the other deck's, as its button says.
+#[test]
+fn a_deck_opened_while_hands_are_dealt_is_the_page_s_once_it_is_on_its_setup() {
+    for compares in [false, true] {
+        let mut window = desk(None);
+        let ids = window.ids();
+        window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[1]));
+        window.settled();
+        window.click("shootout:deck");
+        press(&mut window, &format!("menu:shootoutdeck:{}", ids[1]));
+        if compares {
+            press(&mut window, "shootout:compare");
+            let card = called(&window, "versus:card:")[3].clone();
+            window.click(&card);
+            window.click("versus:substitute");
+            let side = called(&window, "chooser:take:")[0].clone();
+            window.click(&side);
+            key(&mut window, "enter");
+        } else {
+            press(&mut window, "shootout:begin");
+        }
+        key(&mut window, "4");
+        window.go(PageId::Builder);
+        window.hands.app.with(|_: &mut Webs, app| neue_pages::library::step_to(app, &ids[2]));
+        window.settled();
+        window.go(PageId::Shootout);
+        wait(&mut window);
+        assert!(if compares { s(&window).compares() } else { s(&window).running() }, "nothing under its feet");
+        // Stopped: the results, of the deck they were judged with.
+        key(&mut window, "escape");
+        assert!(!s(&window).running() && !s(&window).compares() && !s(&window).on_setup());
+        assert_eq!(s(&window).read_deck(), Some(&*ids[1]));
+        assert_eq!(s(&window).deck_named(&window.hands.app), Some(&*ids[1]));
+        window.click("shootout:deck");
+        let decks = &window.hands.app.menu.as_ref().expect("the decks").rows;
+        let marked: Vec<_> = decks.iter().filter(|row| row.entry.chosen).map(|row| &*row.key).collect();
+        assert_eq!(marked, [&*ids[1]], "compares {compares}");
+        window.key("escape");
+        // Back: the builder's.
+        key(&mut window, "escape");
+        wait(&mut window);
+        assert!(s(&window).on_setup(), "compares {compares}");
+        assert_eq!(s(&window).read_deck(), Some(&*ids[2]), "compares {compares}");
+        assert_eq!(s(&window).deck_named(&window.hands.app), Some(&*ids[2]));
+        assert!(s(&window).results.is_none() && s(&window).problem.is_none());
+        // The hands judged are in the first deck's file and not in the other's.
+        if !compares {
+            let path = |id: &str| data(&window, &shootout_paths::file(id, None));
+            assert!(path(&ids[1]).exists() && !path(&ids[2]).exists());
+        }
+    }
 }
 
 /// Opened before the pool was read, as on a first run: an artwork is its own card then, and one with the others after, on the page
@@ -685,6 +739,57 @@ fn a_draw_by_an_effect_is_shown_and_kept_and_never_rated() {
 }
 
 #[test]
+fn the_key_for_the_card_that_decided_it_goes_through_the_hand_its_draw_with_it_and_then_lets_go() {
+    let mut window = desk(None);
+    press(&mut window, "shootout:hands:2");
+    press(&mut window, "shootout:begin");
+    // A hand with two copies of a card in it, and a draw of its own (B1050).
+    let each = loop {
+        assert!(s(&window).judged() < 60, "no such hand");
+        let dealt = s(&window).dealt.as_ref().expect("a hand");
+        let hand = dealt.mine(0);
+        let held: Vec<i32> = hand.opening.iter().copied().chain(hand.draw).collect();
+        let mut each = Vec::new();
+        for card in &held {
+            if !each.contains(card) {
+                each.push(*card);
+            }
+        }
+        if dealt.rates() && each.len() < held.len() && each.last() == hand.draw.as_ref() {
+            break each;
+        }
+        let asked = s(&window).asking.is_some();
+        key(&mut window, if asked { "escape" } else { "3" });
+        if s(&window).dealt.as_ref().is_some_and(|dealt| !dealt.rates()) {
+            key(&mut window, "left");
+        }
+    };
+    for card in each.into_iter().map(Some).chain([None]) {
+        window.key("c");
+        assert_eq!(s(&window).marks.decisive, card);
+    }
+    // Nobody sits across: there is no card of theirs to draw.
+    window.hands.dispatch(Input::Key("d", false, true, false));
+    assert_eq!(s(&window).drawn, (0, 0));
+}
+
+#[test]
+fn enter_in_a_session_is_not_another_session() {
+    let mut window = desk(Some(1));
+    press(&mut window, "shootout:begin");
+    key(&mut window, "3");
+    window.key("b");
+    let hand = |window: &Window| s(window).dealt.as_ref().expect("a hand").proposal.clone();
+    let was = (hand(&window), s(&window).marks.clone());
+    key(&mut window, "enter");
+    assert_eq!((hand(&window), s(&window).marks.clone()), was);
+    key(&mut window, "4");
+    let kept = kept(&window, Some(1)).trials;
+    assert_eq!(kept.len(), 2);
+    assert_eq!(kept[0].session, kept[1].session);
+}
+
+#[test]
 fn a_session_stops_when_asked_and_what_it_was_given_is_kept() {
     let mut window = desk(Some(1));
     press(&mut window, "shootout:begin");
@@ -820,6 +925,35 @@ fn an_answer_nobody_expected_is_asked_about_once_and_what_is_said_goes_on_the_ha
     let note = &log.notes[0];
     assert_eq!((note.trial.as_str(), note.text.as_str()), (t.id.as_str(), "Nothing to do"));
     assert_eq!(note.question.as_deref(), Some(asking.question.as_str()));
+}
+
+#[test]
+fn of_answers_nobody_expected_one_in_five_is_asked_about_and_one_passed_over_keeps_what_was_said_first() {
+    use neue_core::shootout::bench::shootout_reasons::SURPRISE_EVERY;
+    let window = Window::over(Form::Desk, (1920, 1400), 1.0, PageId::Builder);
+    let mut window = judged(window, None, &Ask::of(60, View::Trial));
+    let before = log(&window).trials.len();
+    // The answers asked about, by their place in the session, and those as unexpected that were let by.
+    let (mut asked, mut let_by): (Vec<usize>, usize) = (Vec::new(), 0);
+    while asked.len() < 2 {
+        assert!(log(&window).trials.len() < before + 80, "asked again in {asked:?}");
+        let rates = s(&window).dealt.as_ref().expect("a hand").rates();
+        key(&mut window, if rates { "5" } else { "left" });
+        let surprised = log(&window).trials.last().expect("a hand").surprised.is_some();
+        if s(&window).asking.is_some() {
+            asked.push(log(&window).trials.len() - before);
+            window.key("b");
+            window.click("shootout:in:why");
+            window.typed("Never mind");
+            press(&mut window, "shootout:why:skip");
+            let kept = kept(&window, None);
+            assert!(kept.trials.last().expect("a hand").tags.is_empty() && kept.notes.is_empty(), "skipped");
+        } else if surprised {
+            let_by += 1;
+        }
+    }
+    assert!(let_by > 0, "none was as unexpected between them");
+    assert!(asked[1] - asked[0] > SURPRISE_EVERY as usize, "{asked:?}");
 }
 
 #[test]
@@ -1335,6 +1469,13 @@ fn two_cards_are_weighed_in_a_log_of_their_own() {
     says(&window, "From your side deck");
     let side = called(&window, "chooser:take:");
     assert!(!side.is_empty());
+    let own = s(&window).side_cards();
+    // A card on both sides of the deck is no substitute for itself.
+    window.hands.app.with(|s: &mut Shootouts, _| {
+        s.versus.card = Some(own[0]);
+        assert_eq!(s.side_cards(), own[1..]);
+        s.versus.card = Some(card);
+    });
     window.click("chooser:find");
     window.typed("l");
     says(&window, "From your side deck");
@@ -1402,6 +1543,32 @@ fn two_cards_are_weighed_in_a_log_of_their_own() {
     key(&mut window, "escape");
     key(&mut window, "escape");
     assert_eq!(s(&window).view, View::Setup);
+}
+
+#[test]
+fn the_earlier_comparisons_are_listed_the_newest_first() {
+    let mut window = desk(None);
+    let card = s(&window).deck_cards()[3].0;
+    let side = s(&window).side_cards();
+    let ids = window.ids();
+    let at = |days: u64| std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_797_975_000 + days * 86_400);
+    // Judged one after another, and the files dated so that the second is the newest and the last the oldest.
+    for (substitute, days) in side.iter().zip([2, 3, 1]) {
+        window.hands.app.with(|s: &mut Shootouts, app| {
+            s.open_versus(app);
+            s.compare_card(card);
+            s.versus.substitute = Some(*substitute);
+            s.compare(app, false);
+        });
+        wait(&mut window);
+        key(&mut window, "3");
+        key(&mut window, "escape");
+        let path = data(&window, &shootout_paths::versus(&ids[0], None, card, *substitute));
+        fs::File::options().write(true).open(path).expect("a log").set_modified(at(days)).expect("dated");
+    }
+    window.hands.app.with(|s: &mut Shootouts, app| s.versus_setup(app));
+    let listed: Vec<i32> = s(&window).versus.earlier.iter().map(|(pick, _)| pick.substitute).collect();
+    assert_eq!(listed, [side[1], side[0], side[2]]);
 }
 
 #[test]
@@ -1684,6 +1851,11 @@ fn a_reading_of_the_deck_is_the_person_s_to_change_line_by_line() {
     press(&mut window, "shootout:lean:turn:1");
     assert_eq!(step(&window, &roles[1]), Some((0, false)));
     says(&window, "off");
+    // Turned off and then moved, it is on again.
+    press(&mut window, "shootout:lean:more:1");
+    assert_eq!(step(&window, &roles[1]), Some((1, true)));
+    press(&mut window, "shootout:lean:less:1");
+    press(&mut window, "shootout:lean:turn:1");
     // A role the reading said nothing of leans from neither, and is on.
     press(&mut window, "shootout:lean:more:4");
     assert_eq!(step(&window, &roles[4]), Some((1, true)));
@@ -2542,7 +2714,13 @@ fn the_cards_hands_brick_with_most_are_named_first() {
     for stratum in Stratum::ENTRIES {
         let gap = |b: &neue_core::shootout::bench::shootout_reasons::Bricks| b.with_share() - b.without_share();
         let gaps: Vec<f64> = bricks.iter().filter(|(of, ..)| *of == stratum).map(|(.., b)| gap(b)).collect();
-        assert!(gaps.windows(2).all(|two| two[0] >= two[1]) && gaps.iter().all(|gap| *gap > 0.0), "{gaps:?}");
+        assert!(gaps.windows(2).all(|two| two[0] >= two[1]) && gaps.iter().all(|gap| *gap >= 0.1), "{gaps:?}");
+    }
+    // After few hands there is less to say, and a card a little over is not said.
+    for answers in [20, 40, 60] {
+        for (_, card, b) in &s(&results(answers)).reasons.bricks {
+            assert!(b.with_share() - b.without_share() >= 0.1, "{card} of {answers}: {b:?}");
+        }
     }
 }
 

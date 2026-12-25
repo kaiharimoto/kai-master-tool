@@ -109,6 +109,11 @@ pub fn quitting() {
     }
 }
 
+/// The same of a person who was told why the app does not open: kept running, it would tell them again for ever.
+pub fn was_told() {
+    quitting();
+}
+
 /// The same of a run that ended before it had a log, on the folder `root`.
 pub fn quit(root: &DataRoot) {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_millis());

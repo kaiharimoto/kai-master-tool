@@ -133,8 +133,9 @@ function Run-Script($name, $new, $kept, $version, $from) {
   $text = Get-Content -Raw "$Scripts\$name"
   $text = $text.Replace('@DIR@\alive.json', "$data\operator\alive.json").Replace('@DIR@\@IMAGE@.exe', $exe).Replace('@DIR@\new.msi', $new).Replace('@DIR@\kept.msi', $kept).Replace('@DIR@', "$work")
   $text = $text.Replace('@IMAGE@', 'NeueMasterTool').Replace('9.9.9', $version).Replace('9.9.8', $from)
-  Set-Content -NoNewline -Encoding ascii "$work\$name" $text
-  $run = Start-Process cmd -ArgumentList '/c', "$work\$name" -WindowStyle Hidden -PassThru
+  # As the app writes it, whose folders may have any letter in them: UTF-8, no mark before it. And begun by its name in its own folder.
+  [IO.File]::WriteAllText("$work\$name", $text)
+  $run = Start-Process cmd -ArgumentList '/d', '/c', ".\$name" -WorkingDirectory "$work" -WindowStyle Hidden -PassThru
   if (-not $run.WaitForExit(420000)) { Fail "$name did not end in seven minutes" }
 }
 function Version-Of($msi) {

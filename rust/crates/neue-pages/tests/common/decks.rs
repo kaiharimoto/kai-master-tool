@@ -462,6 +462,7 @@ impl Shot {
     }
 
     /// The same without what `flag` puts over it.
+    #[must_use]
     pub fn without(&self, flag: &str) -> Shot {
         let flag = format!("--{flag}=");
         let args = self.args.iter().filter(|arg| !arg.starts_with(&flag)).cloned().collect();
@@ -471,6 +472,8 @@ impl Shot {
     /// The window in the shot's state.
     #[allow(clippy::too_many_lines)] // The studio's flags, one after another.
     pub fn scene(&self) -> Scene {
+        // Places in Settings as Kotlin says them, for the picture it is held to (B950).
+        neue_pages::places::as_the_studio(true);
         let dir = tempfile::tempdir().expect("a folder");
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let size = (self.number("width", 1920.0) as i32, self.number("height", 1080.0) as i32);
