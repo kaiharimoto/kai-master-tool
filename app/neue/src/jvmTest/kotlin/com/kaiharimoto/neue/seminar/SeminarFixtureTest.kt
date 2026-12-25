@@ -3,7 +3,6 @@ package com.kaiharimoto.neue.seminar
 import androidx.compose.runtime.snapshots.Snapshot
 import com.kaiharimoto.mastertool.core.ai.seminar.Seminar
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarCodec
-import com.kaiharimoto.mastertool.core.ai.seminar.SeminarEvent
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
 import com.kaiharimoto.mastertool.core.deck.DeckGroup
 import com.kaiharimoto.mastertool.core.deck.DeckGroups
@@ -29,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -138,7 +138,8 @@ class SeminarFixtureTest {
     /** What is written of a seminar as the person teaches: its events, and the files it leaves. */
     private fun taught(steps: List<JsonObject>): List<String> = runBlocking {
         clean()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        // The window's own thread, as the app runs: on any other, a deck half opened can be seen.
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         val cards = DeckToolScenes.cards
         val h = TestHolders.make(scope, cards = cards, fill = { decks, _ ->
             decks.save(DECK, "Lanterns", Deck(main = listOf(cards[1].id, cards[2].id), extra = emptyList(), side = emptyList()))
@@ -158,9 +159,7 @@ class SeminarFixtureTest {
         scope.cancel()
         val files = kept(::plainly)
         val seminar = SeminarCodec.read(File(Platform.dataDir, "ai/seminars/$DECK").listFiles()!!.single().readText())!!
-        // A deck never saved is saved before another takes its place, and has an id of its own from then on: a slow machine's
-        // seminar says it was opened, a quick one's has moved on by then.
-        val events = seminar.events.filterNot { it.kind == SeminarEvent.DECK_OPENED && it.refs[SeminarEvent.WHERE].orEmpty() !in setOf("", DECK) }.map { e ->
+        val events = seminar.events.map { e ->
             JsonObject(mapOf("kind" to JsonPrimitive(e.kind), "words" to JsonPrimitive(e.words), "refs" to JsonObject(e.refs.mapValues { JsonPrimitive(it.value) }))).toString()
         }
         // The timeline itself is its events above, with when they were.
@@ -175,6 +174,9 @@ class SeminarFixtureTest {
         Snapshot.sendApplyNotifications()
         repeat(6) { delay(5); Snapshot.sendApplyNotifications() }
     }
+
+    /** Told at every turn, as the window tells it, until [so]. */
+    private suspend fun until(so: () -> Boolean) = withTimeout(10_000) { while (!so()) { Snapshot.sendApplyNotifications(); yield() } }
 
     private suspend fun does(h: NeueHolders, step: JsonObject) {
         val b = h.builder
@@ -200,9 +202,11 @@ class SeminarFixtureTest {
                 check(h.duel.act(listOf(action), step.getValue("by").jsonPrimitive.int)) { "$what: ${h.duel.problem}" }
             }
             "undo" -> h.duel.undo()
-            "new" -> b.newDeck()
-            "save" -> b.save(quiet = true)
-            "load" -> { b.load(DECK); withTimeout(10_000) { while (b.deckId != DECK) delay(5) } }
+            // The deck standing here is saved before a new one, or an id, is there.
+            "new" -> { b.newDeck(); until { b.deckId == null } }
+            "save" -> { b.save(quiet = true); until { b.deckId != null } }
+            "called" -> b.rename(what.jsonPrimitive.content)
+            "load" -> { b.load(DECK); until { b.deckId == DECK } }
             else -> error("no step $kind")
         }
     }

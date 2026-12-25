@@ -704,14 +704,12 @@ class Seminars(private val h: NeueHolders) {
             snapshotFlow { neue.page }.distinctUntilChanged().drop(1).collect { r.page(it.title) }
         }
         launch {
-            var last: Triple<String?, Deck, String> = Triple(b.deckId, b.deck, b.deckName)
-            snapshotFlow { Triple(b.deckId, b.deck, b.deckName) }.distinctUntilChanged().collect { now ->
+            var last: Pair<String?, Deck> = b.deckId to b.deck
+            snapshotFlow { b.deckId to b.deck }.distinctUntilChanged().collect { now ->
                 val before = last
                 last = now
-                // The deck that stood here with no id has been saved for the first time: it is the same deck, and none was opened.
-                val kept = before.first == null && !before.second.isEmpty && (now.third == before.third || now.second == before.second)
                 when {
-                    now.first != before.first && kept -> {}
+                    firstSaved(before, now) -> {}
                     now.first != before.first -> r.add(SeminarEvent.DECK_OPENED, "Opened the deck ${b.deckName}", mapOf(SeminarEvent.WHERE to (now.first ?: "")))
                     // Edits to another deck opened meanwhile are that deck's, not this seminar's (the review).
                     now.second != before.second && now.first == deck -> r.deck(before.second, now.second, ::name)
@@ -752,6 +750,13 @@ class Seminars(private val h: NeueHolders) {
     }
 
     companion object {
+        /**
+         * Whether the deck that stood here with no id ([before]) is [now] saved for the first time: the same cards under an id, and no
+         * other deck opened. Never told by its name, which a deck never saved shares with many (B924).
+         */
+        fun firstSaved(before: Pair<String?, Deck>, now: Pair<String?, Deck>): Boolean =
+            before.first == null && now.first != null && !before.second.isEmpty && now.second == before.second
+
         /** How a sound's name ends as it is recorded (`SeminarAudio.rawOf`). */
         private const val RAW = ".raw.wav"
 
