@@ -11,6 +11,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelRecord
 import com.kaiharimoto.mastertool.core.duel.DuelRules
 import com.kaiharimoto.mastertool.core.duel.DuelSetup
 import com.kaiharimoto.mastertool.core.duel.DuelState
+import com.kaiharimoto.mastertool.core.duel.Opening
 import com.kaiharimoto.mastertool.core.duel.Outcome
 import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.Place
@@ -739,6 +740,8 @@ internal object ParityDuel {
         // The opening roll.
         val o = dealt(opening = true)
         add(one("the opening roll", o, DuelAction.Phase(DuelPhase.MAIN1), DuelAction.EndTurn, DuelAction.Propose(1, end = true), DuelAction.GoFirst(0), DuelAction.OpeningRoll(0, listOf(3, 3)), DuelAction.OpeningRoll(0, listOf(1, 1)), DuelAction.OpeningRoll(1, listOf(2, 4)), DuelAction.OpeningRoll(0, listOf(5, 5)), DuelAction.OpeningRoll(1, listOf(1, 2)), DuelAction.Attack(0, 1), DuelAction.GoFirst(1), DuelAction.GoFirst(0, first = false), DuelAction.GoFirst(1), DuelAction.OpeningRoll(0, listOf(1, 1)), DuelAction.Phase(DuelPhase.STANDBY)))
+        // An opening from a file with fewer places than seats, or more.
+        for (d in listOf(emptyList(), listOf(listOf(3, 4)), List(3) { emptyList<Int>() })) add(one("the opening roll with ${d.size} places for its dice", Start.of(DuelState(opening = Opening(dice = d, throws = List(d.size) { null }))), DuelAction.OpeningRoll(1, listOf(2, 2)), DuelAction.OpeningRoll(0, listOf(6, 5)), DuelAction.OpeningRoll(1, listOf(1, 1)), DuelAction.GoFirst(0), DuelAction.GoFirst(1)))
         add(one("the opening roll's refusals", o, DuelAction.OpeningRoll(2, listOf(1, 1)), DuelAction.OpeningRoll(0, listOf(7, 1)), DuelAction.OpeningRoll(0, listOf(1)), DuelAction.OpeningRoll(0), DuelAction.OpeningRoll(1, listOf(0, 9)), DuelAction.OpeningRoll(1, listOf(6, 6)), DuelAction.GoFirst(1, first = true)))
         add(one("no opening roll", d, DuelAction.OpeningRoll(0, listOf(1, 1)), DuelAction.GoFirst(0)))
         add(one("the opening roll named", dealt(opening = true, names = "You" to " Made-up "), DuelAction.OpeningRoll(0, listOf(2, 2)), DuelAction.OpeningRoll(0, listOf(2, 2)), DuelAction.OpeningRoll(1, listOf(6, 6)), DuelAction.Phase(DuelPhase.MAIN1), DuelAction.GoFirst(0)))

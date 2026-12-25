@@ -259,6 +259,7 @@ class MatchTable(
     private fun moves(seat: Int, input: JsonObject): Pair<String, Boolean> {
         val g = game
         val s = g.state
+        if (DuelResults.ending(s) != null) return "No moves now: the duel is over." to false
         val only = ToolArgs.string(input, "card")?.trim()?.takeIf { it.isNotEmpty() }?.let { q ->
             when (val l = DuelCommand.lookup(q, s, seat, catalog, DuelCommand.Want.TARGET, secret = g.header.seed)) {
                 is DuelCommand.Lookup.One -> l.uid

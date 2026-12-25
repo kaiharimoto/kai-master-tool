@@ -100,7 +100,7 @@ data class MapperRun(
     /** How many of the run's hands reach at least one board that [passes]. */
     fun reaching(passes: (BoardTraits) -> Boolean): Int {
         val ok = BooleanArray(traits.size) { passes(traits[it]) }
-        return parts.sumOf { p -> if (p.ends.any { ok[it] }) p.hands else 0 }
+        return parts.sumOf { p -> if (p.ends.any { ok.getOrElse(it) { false } }) p.hands else 0 }
     }
 
     /** The share of hands reaching at least one board that [passes], and its 95 % range. */

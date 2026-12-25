@@ -55,8 +55,9 @@ data class Opening(
             val start = if (o.tied) o.copy(dice = listOf(emptyList(), emptyList()), throws = listOf(null, null), round = o.round + 1, tied = false) else o
             if (start.thrown(a.seat)) return Outcome.Refused("${DuelWords.seatName(s, a.seat)} has thrown: the other seat throws now")
             val next = start.copy(
-                dice = start.dice.mapIndexed { i, d -> if (i == a.seat) values else d },
-                throws = start.throws.mapIndexed { i, t -> if (i == a.seat) a.toss else t },
+                // A place for each seat, whatever a file held: a seat with none would throw for ever.
+                dice = List(2) { i -> if (i == a.seat) values else start.dice.getOrElse(i) { emptyList() } },
+                throws = List(2) { i -> if (i == a.seat) a.toss else start.throws.getOrNull(i) },
             )
             if (!next.thrown(0) || !next.thrown(1)) return Outcome.Ok(s.copy(opening = next))
             val (a0, a1) = next.sum(0) to next.sum(1)

@@ -126,6 +126,17 @@ class MatchFairnessTest {
 
     private val rules = MatchRules(turnCap = 2, paceMs = 0)
 
+    /** A duel given up is over: no move is shown that would then be refused. */
+    @Test
+    fun noMoveIsShownOnceTheDuelIsOver() = runTest {
+        val t = table(rules)
+        t.table(0, listOf(DuelAction.Concede(0)))
+        for (seat in 0..1) {
+            t.beginCue(seat, CueKind.PLAY)
+            assertEquals("No moves now: the duel is over." to false, t.tool(seat, "duel_moves", buildJsonObject {}))
+        }
+    }
+
     @Test
     fun aSeatNeverSeesTheOthersHandByPuttingItOnTheChain() = runTest {
         val cheat = trier("link oh1", "effect oh2")

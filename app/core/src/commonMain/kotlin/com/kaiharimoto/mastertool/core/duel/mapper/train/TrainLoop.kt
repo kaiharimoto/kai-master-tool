@@ -326,10 +326,12 @@ class TrainLoop(
      * this run, else the hand-written order; promoted only on a pass.
      */
     suspend fun gate(stop: () -> Boolean = { false }): Outcome {
-        var st = state() ?: return unreadable(STATE)
+        val st = state() ?: return unreadable(STATE)
         if (st.phase != TrainState.GATING) return Outcome(Outcome.Kind.NOTHING, "No network waits for the gate: a round ends there by itself.")
         val ladder = ladder() ?: return unreadable(LADDER)
         val made = ladder.byVersion(st.candidate) ?: return failed(st, "Network ${st.candidate} is not on the ladder: export it again.")
+        // The app closed between the verdict and the end of its round: the verdict stands, and is never given again.
+        ladder.gates.lastOrNull { it.candidate == made.version }?.let { return over(st, it) }
         val vocab = vocab()
         val heads = heads()
         // The deck changed since the round was mapped: the candidate reads another deck's cards, so it is never judged on
@@ -385,15 +387,19 @@ class TrainLoop(
             val record = GateRecord.of(made.version, against, verdict, measured, againstRecall, againstError, set.budget, attempts, now())
             val next = ladder.judged(made.copy(gateSet = set.print, recall = measured.recall, valueError = measured.valueError), record, verdict)
             store.write(LADDER, next.encode())
-            val words = (if (verdict.promote) "Network ${made.version} passed the gate and is in use. " else "Network ${made.version} did not pass the gate: it stays a file. ") + verdict.why
-            st = st.copy(phase = TrainState.IDLE, said = words).noted(TrainState.LOOP, words, now())
-            save(st)
-            // Only the newest round's checkpoint is kept: a judged round is never carried on.
-            store.list(ROUNDS).filter { it != st.round.toString() }.forEach { store.delete("$ROUNDS/$it") }
-            return Outcome(Outcome.Kind.JUDGED, words, record)
+            return over(st, record)
         } finally {
             candidate.close()
         }
+    }
+
+    /** The round over with [record]'s verdict, which the ladder holds. */
+    private fun over(st: TrainState, record: GateRecord): Outcome {
+        val words = (if (record.promote) "Network ${record.candidate} passed the gate and is in use. " else "Network ${record.candidate} did not pass the gate: it stays a file. ") + record.why
+        save(st.copy(phase = TrainState.IDLE, said = words).noted(TrainState.LOOP, words, now()))
+        // Only the newest round's checkpoint is kept: a judged round is never carried on.
+        store.list(ROUNDS).filter { it != st.round.toString() }.forEach { store.delete("$ROUNDS/$it") }
+        return Outcome(Outcome.Kind.JUDGED, words, record)
     }
 
     /** The network in use as this run's prior, or null and why not (none yet, or trained on the deck before it changed). */
