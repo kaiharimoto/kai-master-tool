@@ -1222,6 +1222,9 @@ fn a_deck_is_built_on_a_phone() {
         b.types(&name);
         b.click("decks:take:0");
         assert!(b.has("decks:card:0:0"), "{shape:?}");
+        // Save is over all that was found.
+        let top = |name: &str| b.hands.page.whole(name).expect(name)[1];
+        assert!(top("decks:save") < top("decks:find") && top("decks:find") < top("decks:card:0:0"), "{shape:?}");
     }
 }
 

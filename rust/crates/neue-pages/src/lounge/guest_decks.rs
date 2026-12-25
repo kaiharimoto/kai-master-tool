@@ -261,7 +261,9 @@ impl Decks {
             act(kit, SAVE, if e.awaits { "Saving" } else { "Save" }, primary(), self.unsaveable(e)),
             act(kit, CANCEL, "Cancel", plain(), None),
         ];
-        let mut deck = vec![Node::row(kit.px(8.0), Bias::CENTER, head).with(Modifier::FillMaxWidth)];
+        let head = Node::row(kit.px(8.0), Bias::CENTER, head).with(Modifier::FillMaxWidth);
+        let narrow = (room.width as f32 / kit.density) < BESIDE;
+        let mut deck = Vec::new();
         deck.extend(client.problem.as_deref().map(|why| kit.words(why, true, false)));
         if let Some(checked) = client.checked.as_ref().filter(|_| !client.rules.is_empty()) {
             deck.push(standing(kit, &client.rules, &checked.issues));
@@ -281,11 +283,19 @@ impl Decks {
             to_where(kit, e.to_side),
             Self::found(kit, app, e),
         ];
+        // Over all that is found where the search stands over the deck, so that Save is in reach.
+        let above = if narrow {
+            Some(head)
+        } else {
+            deck.insert(0, head);
+            None
+        };
         let deck = Node::column(gap, Bias::START, deck).with(Modifier::FillMaxWidth);
         let find = Node::column(kit.px(10.0), Bias::START, find).with(Modifier::FillMaxWidth);
         let wide = room.width as f32 / kit.density;
-        if wide < BESIDE {
-            let all = Node::column(kit.px(24.0), Bias::START, vec![find, deck]).with(Modifier::FillMaxWidth);
+        if narrow {
+            let parts = above.into_iter().chain([find, deck]).collect();
+            let all = Node::column(kit.px(24.0), Bias::START, parts).with(Modifier::FillMaxWidth);
             return super::guest::scrolled(kit, app, "scroll:editor", all);
         }
         let side = kit.px((wide * 0.4).clamp(320.0, 520.0));
