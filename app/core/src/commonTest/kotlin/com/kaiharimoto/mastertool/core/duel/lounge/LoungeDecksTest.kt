@@ -3,6 +3,7 @@ package com.kaiharimoto.mastertool.core.duel.lounge
 import com.kaiharimoto.mastertool.core.duel.net.DuelHost
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -34,5 +35,13 @@ class LoungeDecksTest {
         val deck = assertNotNull(LoungeDecks.read(flood))
         assertEquals(8_000, deck.main.size)
         assertNotNull(LoungeDecks.tooLarge(deck))
+    }
+
+    @Test
+    fun aDeckIsKeptOnceItCameBackAsItWasSent() {
+        val sent = "#main\n1001\n1001\n1002\n#extra\n!side\n"
+        assertTrue(LoungeDecks.keptAs("  My   deck ", sent, "My deck", LoungeDecks.text(sent, LoungeDecks.read(sent)!!)))
+        assertFalse(LoungeDecks.keptAs("My deck", sent, "Another", sent), "another deck's name")
+        assertFalse(LoungeDecks.keptAs("My deck", sent, "My deck", "#main\n1001\n1002\n1001\n#extra\n!side\n"), "as it was before")
     }
 }

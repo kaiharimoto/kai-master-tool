@@ -125,3 +125,13 @@ fun holdTableKeys(on: Boolean): Unit = js(
     window.__loungeOn = on;
 }"""
 )
+
+/** The browser's keys go to what the page draws, and no longer to a field of its own that is gone. */
+fun pageHasKeys(): Unit = js(
+    """{
+    for (const host of document.querySelectorAll('div')) {
+        const drawn = host.shadowRoot && host.shadowRoot.querySelector('canvas');
+        if (drawn && host.shadowRoot.activeElement !== drawn) drawn.focus({ preventScroll: true });
+    }
+}""",
+)
