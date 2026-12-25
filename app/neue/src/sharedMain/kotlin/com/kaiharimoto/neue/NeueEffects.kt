@@ -72,8 +72,8 @@ fun NeueEffects(h: NeueHolders) {
         if (Platform.os == DesktopOs.ANDROID) return@LaunchedEffect
         withContext(Dispatchers.Default) { h.guardMemory() }
     }
-    // What the last run left to be said, a deck it kept a copy of among it (B996): the desk's too.
-    LaunchedEffect(Unit) { if (Platform.os != DesktopOs.ANDROID) h.sayWhatWasLeft(Platform.dataDir) }
+    // What the last run left to be said, a deck it kept a copy of among it (B996).
+    LaunchedEffect(Unit) { h.sayWhatWasLeft(Platform.dataDir) }
     // Another program holding the library's file (B156): what is changed meanwhile waits to be written, which nobody would know.
     LaunchedEffect(Unit) {
         databaseWaits.collect { waits ->

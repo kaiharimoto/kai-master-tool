@@ -151,7 +151,7 @@ private fun NeueHolders.recoveryCopy(data: File): File? {
  * any more. The library is not asked whether it has the deck, nor the window's thread anything, which may both be what broke. Once,
  * for [limitMs] at most, and never throwing: the crash is written down already, and the process ends after this.
  */
-internal fun NeueHolders.copyAtCrash(limitMs: Long = CRASH_COPY_MS) {
+fun NeueHolders.copyAtCrash(limitMs: Long = CRASH_COPY_MS) {
     runCatching {
         Background.thread("the unsaved deck, copied at a crash") {
             runCatching {
