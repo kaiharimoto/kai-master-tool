@@ -332,7 +332,7 @@ class Friend {
   tells() {
     const { welcome, state, seated, siding, talk } = this.says, v = this.view;
     const table = !v ? null : { turn: v.turn, active: v.active, phase: v.phase, hands: v.seats.map(s => (s.hand || []).length), lp: v.seats.map(s => s.lp), opening: v.opening || null, conceded: v.conceded ?? null };
-    return { log: this.log, knocks: this.knocks, me: welcome ? welcome.you : null, seated: seated || null, table, lounge: state ? state.lounge : null, refused: this.refused.splice(0), away: this.away, wrong: this.wrong.splice(0), open: this.sockets.length, joined: !this.asleep && this.sockets.some(s => s.joined),
+    return { log: this.log, asleep: !!this.asleep, knocks: this.knocks, me: welcome ? welcome.you : null, seated: seated || null, table, lounge: state ? state.lounge : null, refused: this.refused.splice(0), away: this.away, wrong: this.wrong.splice(0), open: this.sockets.length, joined: !this.asleep && this.sockets.some(s => s.joined),
       told: [...this.told], asked: [...this.asked], shown: [...this.shown], siding: siding || null, talk: talk || null, peeks: this.peeks(), decks: (this.says['deck-list'] || {}).decks || [] };
   }
 }

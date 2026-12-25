@@ -812,7 +812,8 @@ def the_tunnel_ends(of):
             of.friends("backs", who)
         of.flows.set()
     for who in all_:
-        of.until(lambda who=who: of.tells(who)["joined"], f"saw {who} back after the tunnel", 60)
+        # A phone that sleeps comes back as it wakes, and is looked for there.
+        of.until(lambda who=who: (t := of.tells(who))["joined"] or t["asleep"], f"saw {who} back after the tunnel", 60)
 
 
 def the_app_goes(of, kindly):
