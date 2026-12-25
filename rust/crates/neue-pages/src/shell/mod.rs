@@ -648,7 +648,9 @@ impl Shell {
         let moved = self.follow_field(app, drawn) | self.follow_caret(app, drawn);
         let over = app.settle_dialogs(drawn);
         let panel = crate::ai::hands::settle(app) | face::settle(app, drawn);
-        self.shown_mut().settle(app, drawn) || caption || dressed || moved || over || panel
+        let at = self.pointer().filter(|_| !app.covered() && !app.builder.form.touch());
+        let rests = at.is_some_and(|at| self.shown_mut().rests(app, drawn, at));
+        self.shown_mut().settle(app, drawn) || rests || caption || dressed || moved || over || panel
     }
 
     /// A field scrolled to its caret when that moved out of sight, as `BasicTextField` scrolls: never while it stands still,

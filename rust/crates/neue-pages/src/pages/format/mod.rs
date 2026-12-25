@@ -135,6 +135,10 @@ impl Page for Format {
         }
     }
 
+    fn rests(&mut self, _app: &mut App, drawn: &Drawn<'_>, at: (f32, f32)) -> bool {
+        self.hover(tile_under(drawn, at)).redraw
+    }
+
     fn settle(&mut self, app: &mut App, _drawn: &Drawn<'_>) -> bool {
         app.with(|webs: &mut Webs, app| {
             let moved = webs.follow(app);

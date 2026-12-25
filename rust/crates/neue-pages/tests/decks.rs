@@ -322,12 +322,12 @@ fn a_press_elsewhere_lets_go_of_the_field_and_what_was_found_stays() {
     shelf.click_at((960.0, 1000.0), Button::Primary);
     assert_eq!(shelf.hands.shell.field(&shelf.hands.app), None);
     assert_eq!(shelf.names(), ["Tin Orchard"]);
-    // Another page and back: the same.
+    // Another page and back, and every deck is there again, as on Kotlin's page.
     shelf.hands.app.go(PageId::Prep, None);
     shelf.hands.dispatch(Input::Tick);
     shelf.hands.app.go(PageId::Decks, None);
     shelf.hands.dispatch(Input::Tick);
-    assert_eq!(shelf.names(), ["Tin Orchard"]);
+    assert_eq!(shelf.names().len(), 3);
 }
 
 /// A library whose second and third decks lean on Spells, as the pool has them.
@@ -525,6 +525,21 @@ fn a_row_s_actions_come_out_under_the_pointer_and_go_with_it() {
     assert!(shelf.has("decks:copy:b"), "over an action the pointer is on the row still");
     shelf.hands.dispatch(Input::Left);
     assert!(!shelf.has("decks:copy:b"));
+}
+
+#[test]
+fn a_row_s_actions_are_the_row_s_that_comes_under_a_still_pointer() {
+    let mut shelf = Shelf::desk();
+    shelf.point(shelf.at("decks:row:b"));
+    let at = shelf.at("decks:copy:b").1;
+    shelf.click("decks:copy:b");
+    // The copy stands first, and every row went down by one.
+    let kept = shelf.kept();
+    let under: Vec<&str> =
+        kept.iter().map(|d| d.entry.id.as_str()).filter(|id| shelf.has(&format!("decks:copy:{id}"))).collect();
+    assert_eq!(under.len(), 1, "{under:?}");
+    let [_, top, _, foot] = shelf.hands.page.press_at(&format!("decks:row:{}", under[0])).expect("the row");
+    assert!(at >= top && at < foot, "{top} {at} {foot}");
 }
 
 #[test]

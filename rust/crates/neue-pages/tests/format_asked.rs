@@ -7,10 +7,9 @@
 mod common;
 
 use common::said;
-use common::steps::{Asked, Plays, Steps, difference, minted, number, parsed, place};
+use common::steps::{Asked, Plays, Steps, difference, number, place};
 use neue_core::kotlinx;
 use neue_core::model::deck::DeckSection;
-use neue_core::siding::deck_siding;
 use neue_core::stored::generated::{DeckWeb, PrepDoc, TestGame, WebLibrary};
 use neue_pages::library;
 use neue_pages::menus::Ask;
@@ -69,26 +68,6 @@ impl<'a> Played<'a> {
         self.on.window.hands.app.with(|webs: &mut Webs, app| does(webs, app));
     }
 
-    /// A file's words, the ids the app made in them named, and a payload's keys in the order of their letters: the decks here were
-    /// read into another's.
-    fn told(&mut self, text: &str) -> String {
-        let sorted = |line: &str| match line.strip_prefix('{') {
-            Some(_) => serde_json::from_str::<Value>(line).expect("a payload").to_string(),
-            None => line.to_string(),
-        };
-        let text = text.split('\n').map(sorted).collect::<Vec<_>>().join("\n");
-        let made = |id: &&str| minted(id) && id.bytes().all(|b| b == b'-' || b.is_ascii_hexdigit());
-        let mut out = String::new();
-        let mut rest = text.as_str();
-        while let Some(letter) = rest.chars().next() {
-            let id = rest.get(..36).filter(made);
-            let taken = id.map_or(letter.len_utf8(), str::len);
-            out += &id.map_or_else(|| letter.to_string(), |id| self.on.met(id));
-            rest = &rest[taken..];
-        }
-        out
-    }
-
     /// What was asked of the system done: a file's words told, and the picker's answered.
     fn system(&mut self) -> Vec<Value> {
         let mut told = Vec::new();
@@ -100,7 +79,7 @@ impl<'a> Played<'a> {
                         webs::file(&mut self.on.window.hands.app, into.as_deref(), name, text);
                     }
                 }
-                Ask::Keep { text, .. } => told.push(self.told(&text).into()),
+                Ask::Keep { text, .. } => told.push(self.on.told(&text).into()),
                 _ => panic!("nothing else is asked of the system"),
             }
         }
@@ -175,21 +154,7 @@ impl<'a> Played<'a> {
             let entries: Vec<Value> = entries.collect();
             webs.push(json!([id, w.name, w.notes, entries]));
         }
-        let mut all: Vec<Value> = Vec::new();
-        for deck in self.on.window.kept() {
-            let siding = deck.extended.as_ref().and_then(|e| e.get(deck_siding::KEY)).map(parsed);
-            let siding = siding.map(|s| self.on.renamed(s));
-            let keys = deck.extended.as_ref().map(|e| {
-                let mut keys: Vec<String> = e.entries().map(|(key, _)| key.to_string()).collect();
-                keys.sort();
-                keys
-            });
-            let of = &deck.entry.deck;
-            let counts = [of.main.len(), of.extra.len(), of.side.len()];
-            all.push(json!([self.on.met(&deck.entry.id), deck.entry.name, counts, keys, siding]));
-        }
-        all.sort_by_key(|deck| deck[0].as_str().expect("an id").to_string());
-        (webs.into(), all.into())
+        (webs.into(), self.on.decks())
     }
 }
 

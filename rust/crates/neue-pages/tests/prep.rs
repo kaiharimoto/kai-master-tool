@@ -716,6 +716,15 @@ fn the_ledger_s_sources_versions_and_earlier_lists_are_each_a_press() {
     window.is_set(&[("tm", "v3 \u{b7} now"), ("tq", "All"), ("t", "4"), ("t", "2-1-1")]);
     window.click("prep:version:*");
     window.is_set(&[("tm", "All"), ("t", "14")]);
+    // Ai gives the event another deck while the page is open, and the first again: every version of it is read.
+    window.click(&format!("prep:version:{print}"));
+    let (first, other) = (window.ids()[0].clone(), window.ids()[3].clone());
+    for deck in [other, first] {
+        let event = PrepEvent { deck_id: Some(deck), ..event(&window) };
+        window.hands.app.with(|prep: &mut Prep, app| prep.put_event(app, event, false, false));
+        window.settled();
+    }
+    window.is_set(&[("tm", "All"), ("t", "14")]);
 }
 
 #[test]

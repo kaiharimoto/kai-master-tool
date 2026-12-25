@@ -129,6 +129,8 @@ internal object TestHolders {
         cards: List<Card>? = null,
         clock: () -> Long = System::currentTimeMillis,
         picked: ImportedFile? = null,
+        /** Hears each file handed out to be kept, by its name and what it holds; none is kept anywhere. */
+        handed: (String, String) -> Unit = { _, _ -> },
         opened: (JdbcSqliteDriver) -> Unit = {},
         library: CoroutineDispatcher = Dispatchers.IO,
         stored: Map<String, String> = emptyMap(),
@@ -173,7 +175,7 @@ internal object TestHolders {
             preferencesRepository = preferences,
             fileAccess = object : DeckFileAccess {
                 override suspend fun importDeck(): ImportedFile? = picked
-                override suspend fun exportDeck(suggestedName: String, content: String) = false
+                override suspend fun exportDeck(suggestedName: String, content: String) = false.also { handed(suggestedName, content) }
                 override suspend fun shareDeck(suggestedName: String, content: String) = Unit
             },
             updateChecker = UpdateChecker(GitHubReleaseApi(offline), "test"),

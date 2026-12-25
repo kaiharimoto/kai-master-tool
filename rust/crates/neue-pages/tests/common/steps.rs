@@ -162,6 +162,45 @@ impl Steps {
         }
     }
 
+    /// A file's words, the ids the app made in them named, and a payload's keys in the order of their letters: the decks here were
+    /// read into another's.
+    pub fn told(&mut self, text: &str) -> String {
+        let sorted = |line: &str| match line.strip_prefix('{') {
+            Some(_) => serde_json::from_str::<Value>(line).expect("a payload").to_string(),
+            None => line.to_string(),
+        };
+        let text = text.split('\n').map(sorted).collect::<Vec<_>>().join("\n");
+        let made = |id: &&str| minted(id) && id.bytes().all(|b| b == b'-' || b.is_ascii_hexdigit());
+        let mut out = String::new();
+        let mut rest = text.as_str();
+        while let Some(letter) = rest.chars().next() {
+            let id = rest.get(..36).filter(made);
+            let taken = id.map_or(letter.len_utf8(), str::len);
+            out += &id.map_or_else(|| letter.to_string(), |id| self.met(id));
+            rest = &rest[taken..];
+        }
+        out
+    }
+
+    /// Every deck as it is kept: its name, how many cards, what is written of it and its plans.
+    pub fn decks(&mut self) -> Value {
+        let mut all: Vec<Value> = Vec::new();
+        for deck in self.window.kept() {
+            let siding = deck.extended.as_ref().and_then(|e| e.get(deck_siding::KEY)).map(parsed);
+            let siding = siding.map(|s| self.renamed(s));
+            let keys = deck.extended.as_ref().map(|e| {
+                let mut keys: Vec<String> = e.entries().map(|(key, _)| key.to_string()).collect();
+                keys.sort();
+                keys
+            });
+            let of = &deck.entry.deck;
+            let counts = [of.main.len(), of.extra.len(), of.side.len()];
+            all.push(json!([self.met(&deck.entry.id), deck.entry.name, counts, keys, siding]));
+        }
+        all.sort_by_key(|deck| deck[0].as_str().expect("an id").to_string());
+        all.into()
+    }
+
     /// Everything the page says, in the order it is read: a card as `[its place in the pool]`, a field after `=`.
     pub fn words(&self) -> Vec<String> {
         let said = self.said_in(self.window.hands.page.readings());
@@ -219,11 +258,10 @@ impl Steps {
     /// The words of what is called `name`, one after another, as they stand in it.
     pub fn words_of(&self, name: &str) -> Vec<String> {
         let at = self.window.hands.page.press_at(name).expect("a press");
+        // By where the middle of each is: a mark on a card may stand out of it a little.
         let within = |r: &neue_kit::layout::Reading| {
-            r.exact[0] >= at[0] - 0.5
-                && r.exact[1] >= at[1] - 0.5
-                && r.exact[2] <= at[2] + 0.5
-                && r.exact[3] <= at[3] + 0.5
+            let (x, y) = (f32::midpoint(r.exact[0], r.exact[2]), f32::midpoint(r.exact[1], r.exact[3]));
+            x >= at[0] && y >= at[1] && x <= at[2] && y <= at[3]
         };
         self.said_in(self.window.hands.page.readings().into_iter().filter(within).collect())
     }
