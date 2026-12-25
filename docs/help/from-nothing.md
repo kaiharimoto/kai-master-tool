@@ -28,20 +28,24 @@ empty. The **pool** is every card there is, for you to choose from.
 
 ![A card with three copies, forty cards, and the deck with its name](pictures/nothing-phone-add.png)
 
-- **To read a card**, tap it.
+- **To read a card**, tap it. The small **×** at the top right closes it.
 - **A pale card** has all the copies you may have. With a 0 on it, it is forbidden.
 - **To see your deck**, press **Deck**. Over it stands how many cards you have, such as **Main 28**. Press **Pool** to go on.
-- **To take a card out**, press **Deck** and double-tap it there. **Undo** brings it back.
+- **To take a card out**, press **Deck** and double-tap it there. **Undo** brings it back: it is in the note that appears, and in **More…**.
 
-**No idea which cards?** Search for a word you like, such as "dragon", and take three copies each of fourteen cards, monsters for about half of them. That is 42
-cards. The app does not know whether they go well together. You find that out by playing.
+**No idea which cards?** Search for a word you like, such as "dragon", and take three copies each of about fourteen cards, until the **Main** number is 40 or a little over.
+About half of them monsters is a good start. The app does not know whether they go well together. You find that out by playing.
+
+- **Orange and yellow** cards are monsters, **green** ones Spells and **pink** ones Traps. These count.
+- **Purple, white, black and dark blue** monsters go to the Extra Deck by themselves, and do not count towards the 40.
+- A few cards are no deck's at all. The app says so, and does not take them.
 
 ## 3. See that you may play it
 
 Read the small words under the deck's name, at the top left.
 
-- **Legal in TCG**: you may play it. **Legal · 1 note** too, with a piece of advice.
-- **1 issue**, or more: something is not right yet. Tap the words to see what. One of them is always that you have fewer than 40 cards, until you have them.
+- **Legal in TCG**: you may play it. **Legal · 1 note** too: the note is advice, for example that 40 cards are better than 42.
+- **1 issue**, or more: something is not right yet. Tap the words to see what, and the **×** to go back. One of them is always that you have fewer than 40 cards, until you have them.
 
 Look there now and then while you add cards. Some cards are in the pool that were never sold where you play. You can put one in, but not play it. In your deck it has a
 **black ✕**: double-tap it to take it out.
@@ -50,7 +54,7 @@ Look there now and then while you add cards. Some cards are in the pool that wer
 
 ## 4. Give it a name
 
-Tap **Untitled Deck** at the top left. Delete the old name, type yours, and press Enter on the keyboard. A long name is cut short there.
+Tap **Untitled Deck** at the top left, behind its last letter. Delete the old name, type yours, and press Enter on the keyboard.
 
 There is nothing to save. The app keeps every change by itself.
 
@@ -67,18 +71,21 @@ rules forbid. So read the card, and then do what it says by hand.
 
 1. **You go first, so you do not draw.** The names at the right (Draw, Standby) are the parts of a turn. You can leave them alone.
 2. **Tap a card in your hand.** A list comes out. **Read it** shows its words. When you have read it, close it with **×**, and tap an empty part of the table to put the
-   list away.
+   list away. The list is longer than the screen: if **Read it** is not at its top, pull it down.
 3. **A monster:** tap it, then **Summon**.
 4. **A Trap:** tap it, then **Set**.
-5. **A Spell:** tap it, then **Activate**. The box **Ch…**, for chain, now holds a 1: the card waits there in case somebody answers it. Nobody does, so tap the box. Then
-   do what the card says. If it is still on the table when you are done, tap it and choose **Send to GY**, the Graveyard.
-6. **Tap Next turn**, at the right. The next turn begins, and a card is drawn for you.
+5. **A Spell:** tap it, then **Activate**. The card lies on the table, and the box **Ch…**, for chain, now holds a 1: the other player could now
+   answer it. There is nobody here, so tap the box. Most Spells then go to the **GY**, the Graveyard, by themselves. One that says it stays, stays.
+6. **Do what the Spell says.** Does it take a card from your Deck? Tap your Deck, the pile with a number at the right: it opens. Tap the card, choose where it goes, and press
+   **Shuffle and close**. Does it change a monster's ATK? Keep that in your head.
+7. **Tap Next turn**, at the right. The next turn begins, and a card is drawn for you.
 
 ![A card activated, and the chain holding it](pictures/nothing-phone-chain.png)
 
 If something goes wrong, press **Undo**, as often as you need.
 
-**For another hand**, press **New…**. Under **Across the table** choose **No one: one player's table**, and press **Shuffle and draw**.
+**For another hand**, press **New…**. Under **Across the table** tap your deck's name, choose **No one: one player's table**, and press
+**Shuffle and draw**.
 
 ## Tomorrow
 
@@ -112,14 +119,18 @@ You are now in the Builder. The pool is on the left, and your deck, still empty,
 - **To take a card out**, right-click it in the deck. **Undo** brings it back.
 - Over the deck stands how many cards you have, such as **Main 28**.
 
-**No idea which cards?** Search for a word you like, such as "dragon", and take three copies each of fourteen cards, monsters for about half of them. That is 42
-cards. The app does not know whether they go well together. You find that out by playing.
+**No idea which cards?** Search for a word you like, such as "dragon", and take three copies each of about fourteen cards, until the **Main** number is 40 or a little over.
+About half of them monsters is a good start. The app does not know whether they go well together. You find that out by playing.
+
+- **Orange and yellow** cards are monsters, **green** ones Spells and **pink** ones Traps. These count.
+- **Purple, white, black and dark blue** monsters go to the Extra Deck by themselves, and do not count towards the 40.
+- A few cards are no deck's at all. The app says so, and does not take them.
 
 ## 3. See that you may play it
 
 Read the small words beside the deck's name.
 
-- **Legal in TCG**: you may play it. **Legal · 1 note** too, with a piece of advice.
+- **Legal in TCG**: you may play it. **Legal · 1 note** too: the note is advice, for example that 40 cards are better than 42.
 - **1 issue**, or more: something is not right yet. Click the words to see what. One of them is always that you have fewer than 40 cards, until you have them.
 
 ![Forty cards, and Legal in TCG beside the name](pictures/nothing-legal.png)
@@ -150,9 +161,11 @@ rules forbid. So read the card, and then do what it says by hand.
 2. **Point at a card** to read it at the left. **Click it** for what it can do.
 3. **A monster:** click it, then **Summon**.
 4. **A Trap:** click it, then **Set**.
-5. **A Spell:** click it, then **Activate**. It now stands in the box **Chain**: it waits there in case somebody answers it. Nobody does, so click the box. Then do what
-   the card says. If it is still on the table when you are done, click it and choose **Send to GY**, the Graveyard.
-6. **Click Next turn**, at the right. The next turn begins, and a card is drawn for you.
+5. **A Spell:** click it, then **Activate**. The card lies on the table, and the box **Chain** now names it: the other player could now
+   answer it. There is nobody here, so click the box. Most Spells then go to the **GY**, the Graveyard, by themselves. One that says it stays, stays.
+6. **Do what the Spell says.** Does it take a card from your Deck? Click your Deck, the pile with a number at the right: it opens. Click the card, choose where it goes, and press
+   **Shuffle and close**. Does it change a monster's ATK? Keep that in your head.
+7. **Click Next turn**, at the right. The next turn begins, and a card is drawn for you.
 
 ![A hand of five cards, one of them clicked](pictures/nothing-hand.png)
 
@@ -160,7 +173,8 @@ rules forbid. So read the card, and then do what it says by hand.
 
 If something goes wrong, press **Undo**, as often as you need.
 
-**For another hand**, click **New…**. Under **Across the table** choose **No one: one player's table**, and click **Shuffle and draw**.
+**For another hand**, click **New…**. Under **Across the table** click your deck's name, choose **No one: one player's table**, and click
+**Shuffle and draw**.
 
 ## Tomorrow
 

@@ -75,3 +75,19 @@ cards" (B922). All three are mended in both apps.
 - "Main Deck has 13 cards, minimum is 40", and the change to "Legal in TCG" at the fortieth, were understood by both.
 - The card for the Extra Deck went there by itself. Taking a card out offers Undo.
 - "Test hand" dealt the deck on the builder with no question asked.
+
+## The guide, read by two more strangers
+
+[From nothing to a deck you have played once](../help/from-nothing.md), on a phone's window of 360 × 800, the guide their only help. The first reached the end in about 109
+actions, going to and fro between the computer's part and the phone's, and three sentences were wrong for them. Each part is whole now. The second reached the end from the
+phone's part alone, in about 149 (each key that deletes a letter counted), with a Spell that searches the Deck among what they tried. What stopped them is mended in the guide. What the
+guide cannot mend, for after the rewrite:
+
+| Where, on a phone | What happened | How bad |
+| --- | --- | --- |
+| The list of a card's moves on the table | It stays open behind the card that **Read it** shows, and when the page is left. The next tap then does one of its moves: "Target", twice, by two strangers | Slows |
+| The same list | One card's list scrolled down, the next card's opens scrolled too, with **Read it** out of sight: the tap was "Activate" | Slows |
+| The search | No key or word empties it, so it is deleted letter by letter. The same for a deck's name, where the caret lands in the middle | Slows |
+| The pool | The number of cards in the deck is not said there | Puzzles |
+| The pool | Cards no deck may hold stand among the others, first for some words | Puzzles |
+| A monster's ATK changed by a card | No way to note it is found | Puzzles |
