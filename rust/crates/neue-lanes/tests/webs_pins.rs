@@ -57,7 +57,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Action(\"Cancel\", { confirmRemove = null })",
             "Action(\"Remove the deck\", {",
             "webs.remove(target.id, stored.entry.id) { neue.note = Note(\"Removed “${stored.entry.name}”\") }",
-            "Column(modifier.padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {",
+            "Column(modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {",
             "Label(\"Webs\", Modifier.padding(start = 8.dp, bottom = 8.dp))",
             ".cursorPointer(caption = if (on) null else \"Open\")",
             "Words(w.name.ifBlank { \"Untitled web\" }, Modifier.weight(1f), medium = on, maxLines = 1)",

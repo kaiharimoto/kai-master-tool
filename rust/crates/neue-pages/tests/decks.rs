@@ -263,6 +263,18 @@ fn a_row_s_covers_are_those_chosen_and_still_in_the_deck_else_the_most_played() 
     assert_eq!(shown(&shelf), [name(&shelf, cards[2]), name(&shelf, cards[1])], "one is not in the deck");
 }
 
+/// On a phone lying down it stood under the page's foot, and nothing scrolled (B313).
+#[test]
+fn an_empty_library_s_new_deck_is_reached_on_a_phone_lying_down() {
+    let mut shelf = Shelf::with(Form::Phone { tall: false }, (1280, 560), 2.0, |_| Vec::new());
+    shelf.hands.app.scrolls.insert("scroll:decks".to_string(), 100_000.0);
+    shelf.hands.lay_out();
+    let seen = |r: &[f32; 4]| r[3] - r[1] > 24.0 && r[3] <= 560.0;
+    let all = shelf.hands.page.presses().into_iter().filter(|(press, _)| press.name == "decks:new");
+    let lowest = all.map(|(_, r)| r).max_by(|a, b| a[1].total_cmp(&b[1])).expect("New deck");
+    assert!(seen(&lowest) && lowest[1] > 200.0, "{lowest:?}");
+}
+
 #[test]
 fn an_empty_library_says_so_and_offers_a_new_deck() {
     let mut shelf = Shelf::with(Form::Desk, (1280, 800), 1.0, |_| Vec::new());

@@ -459,7 +459,10 @@ impl Sheet<'_> {
             let style = ActionStyle { primary: true, goes: true, ..ActionStyle::default() };
             // The page's bar says it too; this one is the one to press.
             let new = self.kit.action("New deck", style).pressing(Press::new(NEW));
-            return parts::empty(self.kit, "Nothing yet.", line, Some(new));
+            // On a phone lying down its one action stood under the page's foot (B313).
+            let scrolls = Modifier::VerticalScrolled(self.px(30), self.app.scrolled(LIST));
+            let said = parts::empty(self.kit, "Nothing yet.", line, Some(new));
+            return said.outside(vec![Modifier::FillMaxSize, scrolls]).named(LIST);
         }
         let found = self.library.found();
         if found.is_empty() {
