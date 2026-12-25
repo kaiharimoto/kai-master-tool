@@ -1181,3 +1181,8 @@ decisions are at the top of each section, each with its date (UTC).
 - **The switch trial was stopped before any system's job had begun and asked again with its writer's newest checks for Android** (run 51829048264).
 - **The lanes' own test may share its work over the machine's cores**, if its answers, its order and what it prints stay the same, and its memory is written down.
 - **What CI compiles is not optimised further**: r78a's try of a higher level made a cold run longer than it saved.
+- **The release of the sync mend waits for `rust.yml` too** (25 December, 18:50 UTC). The lead stopped run 51826351883 on `ead288a3a` at 18:28 to free its
+  machines, with fifteen jobs unanswered, and was about to move `main` on the app's build and the emulator's walks alone. The rule above says that nothing of
+  that code goes to `main` before its runs are green, so the one line that held a test of Android's log to an old form (already read) went on top of it, and
+  `rust.yml` and `rust-android.yml` are asked again whole. `app/` is the same to the byte, so the build and the walks of `ead288a3a` stand for it. 1.3.6 went out over a
+  red `rust.yml`; that is no precedent.
