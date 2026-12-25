@@ -652,6 +652,67 @@ fn every_store() -> Vec<(String, String)> {
     out
 }
 
+/// B1082: on Windows the Kotlin app deleted a file before it gave the new one its name, so what a person wrote last can lie beside
+/// where it should be, under a name nothing reads.
+#[test]
+fn what_was_cut_off_in_its_saving_is_copied_to_where_the_person_can_look() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let folder = dir.path();
+    home(folder, schema::VERSION);
+    let all: [(&str, &[u8]); 13] = [
+        ("ai/decks/.gone.md.tmp", b"the newest"),
+        ("duel/current.json.tmp", b"the newest"),
+        ("lab/trials/t/.trial.json.tmp", b"the newest"),
+        // Its file is there, so this one may be a half.
+        ("ai/decks/here.md", b"here"),
+        ("ai/decks/.here.md.tmp", b"ha"),
+        // Of nothing, of no file's name, the machine's own, and what is never copied.
+        ("ai/decks/.empty.md.tmp", b""),
+        ("present/pending-123.tmp", b"made up"),
+        ("banlists/tcg.json.tmp", b"made up"),
+        ("secrets/.credentials.json.tmp", b"planted"),
+        ("ai/.credentials.tmp", b"planted"),
+        ("lounge/.members.json.tmp", b"planted"),
+        // One of another start lies there already.
+        ("recovered/cut-off/duel/current.json", b"another"),
+        ("recovered/deck.ydkx", b"a deck"),
+    ];
+    for (path, bytes) in all {
+        put(folder, path, bytes);
+    }
+    let root = DataRoot::open_taken_at(folder).expect("a folder taken over");
+    let Began::Kept(kept) = start::begin(&root, "2.0.0").expect("begun") else { panic!("the first start") };
+    assert_eq!((kept.recovered, kept.unrecovered), (3, 0));
+    let mut there = root.files("recovered").expect("listed");
+    there.sort();
+    let at = |name: &str| format!("recovered/cut-off/{name}");
+    let expected =
+        [at("ai/decks/gone.md"), at("duel/current (2).json"), at("duel/current.json"), at("lab/trials/t/trial.json")];
+    assert_eq!(there, [&expected[..], &["recovered/deck.ydkx".to_string()]].concat());
+    assert_eq!(root.read(&there[0]).expect("read"), b"the newest");
+    assert_eq!(root.read(&there[2]).expect("read"), b"another", "never written over");
+    // Nothing is deleted, and nothing put in its place.
+    assert!(all.iter().all(|(path, bytes)| fs::read(folder.join(path)).expect("there") == *bytes));
+    assert!(!folder.join("ai/decks/gone.md").exists());
+    let copy = fs::read(folder.join(&kept.place).join("files/ai/decks/.gone.md.tmp"));
+    assert_eq!(copy.expect("in the kept copy"), b"the newest");
+    root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)), "and no start after it looks again");
+}
+
+/// One that cannot be copied is counted, and the start goes on.
+#[test]
+fn what_cannot_be_recovered_stops_no_start() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    home(dir.path(), schema::VERSION);
+    put(dir.path(), "ai/decks/.gone.md.tmp", b"the newest");
+    // A file where its folder would be.
+    put(dir.path(), "recovered/cut-off/ai", b"a file");
+    let root = DataRoot::open_taken_at(dir.path()).expect("a folder taken over");
+    let Began::Kept(kept) = start::begin(&root, "2.0.0").expect("begun") else { panic!("the first start") };
+    assert_eq!((kept.recovered, kept.unrecovered), (0, 1));
+}
+
 /// A home with a file in every store there is, none of them a plain word that would read as another's.
 fn whole_home(folder: &Path) -> Vec<(String, String)> {
     home(folder, schema::VERSION);
