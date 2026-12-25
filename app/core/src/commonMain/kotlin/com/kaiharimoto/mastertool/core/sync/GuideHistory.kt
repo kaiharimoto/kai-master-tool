@@ -61,13 +61,13 @@ data class GuideHistory(
 
         /**
          * The contents both were made of, the newest first, where the short lists still say. What is no guide may be the other's
-         * ancestor itself, by its content.
+         * ancestor itself, by its content, but not where it went back to that one: what it went back from is the newer of the two.
          */
         fun common(path: String, ours: Version, theirs: Version): List<String> {
             val own = InboundPath.guideDeck(path) == null
             fun line(v: Version) = listOfNotNull(name(path, v).takeIf { own }) + v.guide?.bases.orEmpty()
             val held = line(theirs)
-            return line(ours).filter { it in held }
+            return line(ours).drop(if (own && goneBack(path, ours, theirs)) 1 else 0).filter { it in held }
         }
 
         fun after(vararg parents: Version?): GuideHistory {

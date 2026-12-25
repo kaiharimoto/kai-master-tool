@@ -116,6 +116,7 @@ class SyncApartTest {
     fun oneThatWentBackToWhatStoodBeforeIsHeard() = runTest {
         for (tabletFirst in listOf(true, false)) for ((path, x, y, w) in listOf(
             listOf(MEMORY, "- x\n", "- x\n- y\n", "- x\n- y\n- w\n"), listOf(DECK, "x", "y", "w"), listOf("ai/SOUL.md", "x", "y", "w"),
+            listOf(SETTINGS, "{\"theme\":\"dark\",\"n\":1}", "{\"theme\":\"light\",\"n\":1}", "{\"theme\":\"light\",\"n\":2}"),
         )) {
             val desk = Device("Desk")
             val tablet = Device("Tablet")
@@ -134,6 +135,7 @@ class SyncApartTest {
             settled(desk, tablet)
             when (path) {
                 MEMORY -> assertEquals(setOf("- x", "- w"), desk[path]!!.lines().filter { it.isNotEmpty() }.toSet())
+                SETTINGS -> assertEquals("{\"theme\":\"dark\",\"n\":2}", desk[path])
                 DECK -> assertEquals(setOf("x", "w"), desk.items.values.map { it.first }.toSet())
                 else -> assertEquals(1, desk.aside.size + tablet.aside.size, "the other is aside")
             }
@@ -203,5 +205,6 @@ class SyncApartTest {
     private companion object {
         const val MEMORY = "ai/MEMORY.md"
         const val DECK = "decks/lanterns.json"
+        const val SETTINGS = "prefs/neue.json"
     }
 }

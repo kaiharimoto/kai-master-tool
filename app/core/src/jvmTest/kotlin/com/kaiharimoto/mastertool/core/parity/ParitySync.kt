@@ -191,6 +191,10 @@ internal object ParitySync {
             of("the history of $what made over one that was made over one with none", path, two.copy(guide = g(mapOf("" to 11L), emptyList())), none); of("the history of $what made over many", path, many, long)
             a.ask("what two of $what both came from", "common", "path" to path, "of" to listOf(text(long), text(two.copy(guide = g(emptyMap(), listOf("v", "0123456789ab", "fedcba9876543210")))))) { GuideHistory.common(path, long, two.copy(guide = g(emptyMap(), listOf("v", "0123456789ab", "fedcba9876543210")))) }
         }
+        val returned = Version("x", 30, "a", guide = g(mapOf("b" to 20L, "a" to 10L), listOf("y", "x")))
+        val beyond = Version("w", 31, "b", guide = g(mapOf("b" to 20L, "a" to 10L), listOf("y", "x")))
+        for ((what, path) in listOf("a guide" to BOOK, "what is no guide" to "webs/1.json")) for ((of, o, t) in listOf(Triple("one that went back", returned, beyond), Triple("the other, of one that went back", beyond, returned)))
+            a.ask("what two of $what both came from, asked of $of", "common", "path" to path, "of" to listOf(text(o), text(t))) { GuideHistory.common(path, o, t) }
         val pairs = listOf(
             one to two, one to two.copy(guide = null), one.copy(guide = null) to two, one to one.copy(device = "b"), one to two.copy(at = 7), one.copy(at = 9) to two, one.copy(at = 10) to two, gone to one, gone to gone.copy(device = "d", at = 90),
             one to two.copy(at = 8), one.copy(guide = g(emptyMap(), emptyList())) to two.copy(guide = g(emptyMap(), emptyList())), one.copy(at = Long.MIN_VALUE, guide = g(emptyMap(), emptyList())) to two,
