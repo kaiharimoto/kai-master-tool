@@ -21,6 +21,7 @@ import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardArt
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.CardIdentity
+import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.motion.ZenPhase
 import com.kaiharimoto.mastertool.core.prefs.CardList
@@ -43,6 +44,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlinx.coroutines.withContext
 
 /** The rail's pages, numbered the way the family numbers them. Settings sits below the rail's rule, unnumbered. */
@@ -98,6 +100,20 @@ sealed interface Selection {
 
     data class InDeck(override val card: Card, val section: DeckSection, val index: Int) : Selection
     data class InPool(override val card: Card, val row: Int) : Selection
+}
+
+/**
+ * This card where [deck] has it now, after a drag, an Undo or a sort: its own place while it stands there, else the nearest copy
+ * in its section, else the first in another; null where it is gone. Its place kept alone, another card was raised for it, and
+ * Delete took that one out (B15).
+ */
+internal fun Selection.InDeck.followed(deck: Deck): Selection.InDeck? {
+    fun mine(id: CardId) = id in card.passcodes
+    if (deck[section].getOrNull(index)?.let(::mine) == true) return this
+    return (listOf(section) + (DeckSection.entries - section)).firstNotNullOfOrNull { s ->
+        val near = if (s == section) index else 0
+        deck[s].indices.filter { mine(deck[s][it]) }.minByOrNull { abs(it - near) }?.let { copy(section = s, index = it) }
+    }
 }
 
 /**

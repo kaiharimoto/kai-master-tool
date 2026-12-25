@@ -71,6 +71,8 @@ import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.Drawer
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.NeueState
+import com.kaiharimoto.neue.Selection
+import com.kaiharimoto.neue.followed
 import com.kaiharimoto.neue.ai.chessy.chessySpot
 import com.kaiharimoto.neue.ai.openBook
 import com.kaiharimoto.neue.builderMore
@@ -101,6 +103,14 @@ import com.kaiharimoto.neue.zen.LocalZen
 import com.kaiharimoto.neue.zen.zenQuiet
 
 private fun kbd(action: DeskAction) = DeskShortcuts.chordFor(action)?.let(DeskShortcuts::kbd)
+
+/** The card picked out stays the one it was as the deck moves under it (B15). */
+@Composable
+internal fun FollowTheDeck(state: DeckBuilderState, neue: NeueState) {
+    LaunchedEffect(state.deck) {
+        (neue.selection as? Selection.InDeck)?.let { was -> if (was.followed(state.deck) != was) neue.selection = was.followed(state.deck) }
+    }
+}
 
 /**
  * `02 Builder`: pool, deck and inspector side by side, under the window's one
@@ -138,6 +148,7 @@ fun BuilderPage(
     LaunchedEffect(state.groupDraft != null) {
         if (state.groupDraft != null && (neue.aiDocked || neue.aiSheet)) neue.showBuilderAiGroups(true)
     }
+    FollowTheDeck(state, neue)
     // An upright phone (v1.3.5): the deck on top and the pool docked under the thumbs.
     if (neue.phone && neue.posture.isTall) {
         Box(Modifier.fillMaxSize().padding(top = if (neue.immersive) IMMERSIVE_TOP else 0.dp)) {

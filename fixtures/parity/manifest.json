@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"aa7916cdbba47bbbb630b7a2a275855c396967e7","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"05fbc1cf423188b81ab0ef80d053413d4391ea19","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"ed5e86796b15912a4425daa5f3920253e2b728bbfc9e4ef9e972a7e8cbb3772f"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -175,7 +175,7 @@
 "fx-rules":{"file":"fx-rules.json","kotlin":"FxRules (every rule and its words); FxProcs.options, open, linkSets, synchroSets, xyzSets, fusionSets, ritualSets, at, position, actions, events; FxSteps.able, ableTargets, positions, lockWords; FxChain.refusal, next; FxEngine.refusal, next, stillLegal; Chooser.legal, FIRST","cases":21,"sha256":"aa8f2bb2d4446d293195ab6cdf68f9b45873c98614278acfb399882e7ff481e7"},
 "fx-state":{"file":"fx-state.json","kotlin":"FxFold.fold, step, read (events too), happening; FxState.forTurn, moved, life, normalsUsed, at; FxTable.current; logs the engine tagged, the same untagged (inferred), and made by hand","cases":12,"sha256":"0b2cfdbcc16ec06cd5449e3a43539125fa4d7d36bd4e3e960199a0c2b7bcf80d"},
 "fx-words":{"file":"fx-words.json","kotlin":"core/duel/effects/FxWords.kt","cases":1016,"sha256":"c7abbf9e49e1b4386d898356ca3e61c263c3627837ae4cd0623e2c43cd1063ab"},
-"goal-count":{"file":"goal-count.json","kotlin":"com.kaiharimoto.mastertool.core: hand.GoalCount, world.Goals.parse","cases":15,"sha256":"b33fe4850084eab136daaff5585ea34e4676cc8a8c90b0dd1cbb0dcb4b27d05f"},
+"goal-count":{"file":"goal-count.json","kotlin":"com.kaiharimoto.mastertool.core: hand.GoalCount, world.Goals.parse","cases":20,"sha256":"d09c8d3f9b84f4927611c0e4f9164128bc5853eed99336ebc7b739364868dc0b"},
 "goldfish-board":{"file":"goldfish-board.json","kotlin":"core/duel/effects/goldfish: BoardCheck, TargetDraft","cases":340,"sha256":"1659c2cd20a8b78f224a1cd0b75e0494bfe5146f0963de4676c909399753b0c6"},
 "goldfish-combos":{"file":"goldfish-combos.json","kotlin":"core/duel/ai/Combos.kt: Combo, ComboCodec, ComboRunner.missing, plan","cases":199,"sha256":"8284ca0523519b95be1864c19bdeea905dc0ff3d3edb4030d6d4b9d0d7873814"},
 "goldfish-run":{"file":"goldfish-run.json","kotlin":"core/duel/effects/goldfish: Goldfish, GoldfishSearch, GoldfishPlan, GoldfishReplay, GoldfishHands","cases":260,"sha256":"9976eb0043b805c7066c8d08c327eb2ffc745240a977f4f40f2cb699185eab90"},
