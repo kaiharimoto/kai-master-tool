@@ -364,4 +364,11 @@ pub const MUTANTS: &[Mutant] = &[
         to: "Some(_) => {}",
         what: "an ancestor told after what it was made of",
     },
+    Mutant {
+        lane: "sync-plan",
+        file: HISTORY,
+        from: "let line = distinct(name(path, v).into_iter().chain(bases));",
+        to: "let line: Vec<String> = name(path, v).into_iter().chain(bases).collect();",
+        what: "a content gone back to told where it stood first",
+    },
 ];

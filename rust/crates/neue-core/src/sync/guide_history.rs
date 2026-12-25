@@ -107,7 +107,8 @@ fn ancestors(path: &str, parents: &[Option<&Version>]) -> Vec<String> {
         let mut before = out.len();
         // A hash is hex digits, so none is cut in the middle of one.
         let bases = v.guide.iter().flat_map(|g| &g.bases).map(|hash| hash.get(..SHORT).unwrap_or(hash).to_string());
-        let line: Vec<String> = name(path, v).into_iter().chain(bases).collect();
+        // One that went back to an earlier content names it twice: the later of the two is where it stands.
+        let line = distinct(name(path, v).into_iter().chain(bases));
         for hash in line.into_iter().rev() {
             match out.iter().position(|held| *held == hash) {
                 Some(there) => before = there,
