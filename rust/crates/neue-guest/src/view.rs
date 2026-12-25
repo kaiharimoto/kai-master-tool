@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use neue_core::duel::lounge::lounge_auth::NOT_LET_IN;
 use neue_core::layout::form_factor::FormFactor;
 use neue_core::stored::generated::NeueTheme;
 use neue_kit::fonts::Fonts;
@@ -151,6 +152,7 @@ impl View {
             "entered" => self.answered(Answer::Entered(whole(v, "status") as u16, word(v, "words").to_string())),
             "opened" => self.answered(Answer::Opened),
             "heard" => self.answered(Answer::Heard(word(v, "text").to_string())),
+            "closed" if whole(v, "code") == i64::from(NOT_LET_IN) => self.answered(Answer::NotLetIn),
             "closed" => self.answered(Answer::Closed(whole(v, "ago").max(0))),
             "file" => self.answered(Answer::File(word(v, "name").to_string(), word(v, "text").to_string())),
             "time" => self.answered(Answer::Time),

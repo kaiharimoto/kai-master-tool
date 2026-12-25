@@ -67,7 +67,7 @@
     const mine = socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
     mine.onopen = () => { if (mine === socket) tell({ is: 'opened' }); };
     mine.onmessage = e => { if (mine === socket) tell({ is: 'heard', text: String(e.data) }); };
-    mine.onclose = () => { if (mine === socket) { socket = null; tell({ is: 'closed', ago: slept() }); } };
+    mine.onclose = e => { if (mine === socket) { socket = null; tell({ is: 'closed', ago: slept(), code: e.code || 0 }); } };
   };
   const does = {
     me: () => fetch('/api/me').then(r => r.status).catch(() => 0).then(status => tell({ is: 'me', status })),
