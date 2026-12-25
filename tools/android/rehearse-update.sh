@@ -30,6 +30,8 @@ except E.ParseError: sys.exit()
 for n in root.iter("node"):
     # Some installers give their button no id: then it is known by its word, on their own screen alone.
     named = "button1" in sys.argv[1] and "packageinstaller" in (n.get("package") or "") and re.fullmatch("(?i)update|install", n.get("text") or "")
+    # A field with nothing in it says nothing of itself, not even the words that stand in it for a person.
+    named = named or sys.argv[1] == "an empty field" and (n.get("class") or "").endswith("EditText") and not n.get("text")
     if named or any(re.fullmatch(sys.argv[1], n.get(k) or "") for k in ("text", "content-desc", "resource-id")):
         a = list(map(int, re.findall(r"-?\d+", n.get("bounds"))))
         if a[2] > a[0] and a[3] > a[1]: print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2); break
@@ -109,16 +111,17 @@ if [ "$FROM" = always ]; then
   adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
 fi
 keys() { adb shell input keycombination KEYCODE_CTRL_LEFT "$1"; sleep 3; }
-written() { # <what it stands in> <its words>: written at the end of it, and the keyboard put away, which lets go of the field
+written() { # <what it stands in> <its words> <what it is> <what stands there then>: written at its end, and the keyboard put away
   tap "$1" "$3"; sleep 2; adb shell input keyevent KEYCODE_MOVE_END; adb shell input text "$2"; sleep 2; adb shell input keyevent KEYCODE_BACK; sleep 2
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -qF "text=\"$4\"" || fail "$3: \"$4\" does not stand there"
 }
 deck() { sql "select name from deckEntity where id = 'rehearsal'"; }
 note() { sql "select prefValue from preferenceEntity where prefKey = 'neue.webs'" | python3 -c 'import json, sys; print(json.load(sys.stdin)["webs"][0]["notes"])' 2> /dev/null; }
 half() { adb shell cat /data/data/$APP/files/ai/run/unsent.json 2> /dev/null | tr -d '\r'; }
 if [ -n "$UNSAVED" ]; then
-  written 'Rehearsal deck' '%sred' "1a-the-deck-renamed"
-  keys KEYCODE_4; written 'Room of lamps' '%sblue' "1b-a-note"
-  keys KEYCODE_I; written 'Ask Ai.*' 'Half%sa%squestion' "1c-half-a-message"
+  written 'Rehearsal deck' '%sred' "1a-the-deck-renamed" "Rehearsal deck red"
+  keys KEYCODE_4; written 'Room of lamps' '%sblue' "1b-a-note" "Room of lamps blue"
+  keys KEYCODE_I; written 'an empty field' 'Half%sa%squestion' "1c-half-a-message" "Half a question"
   shot 1d-half-done; adb shell input keyevent KEYCODE_BACK; sleep 2; keys KEYCODE_1
   # Written down already, the deck would prove nothing.
   [ "$(deck)" = "Rehearsal deck" ] || fail "the deck was saved before the update was pressed: $(deck)"
