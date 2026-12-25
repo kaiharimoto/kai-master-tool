@@ -278,3 +278,11 @@ fn what_the_old_app_put_on_a_phone_is_known_by_its_own_words() {
     };
     assert_eq!(channels(ours, "String CHANNEL_"), channels(kotlin, "const val CHANNEL_"));
 }
+
+/// Nothing of the app runs after the person's yes to Android's prompt: what is unsaved is kept before it is asked for.
+#[test]
+fn an_update_is_handed_to_android_only_once_everything_is_kept() {
+    let asks = include_str!("../src/asks.rs").split_whitespace().collect::<Vec<_>>().join(" ");
+    assert_eq!(asks.matches("host.before_the_installer(); ask(app, what::INSTALL, &name, from);").count(), 1);
+    assert_eq!(asks.matches("ask(app, what::INSTALL").count(), 1, "by no other way");
+}

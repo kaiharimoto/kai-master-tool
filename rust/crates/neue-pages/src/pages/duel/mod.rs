@@ -614,6 +614,9 @@ impl Duel {
                 duels.inspected.and_then(|uid| chrome::verb_menu(app, duels, uid, scene::plays_both(app, duels)));
             if what == "read" {
                 duels.drawer = Some(Drawer::Card);
+                // Put away behind it: the drawer shut, the next tap would press one of its verbs (B1034).
+                duels.show_verbs(false);
+                app.scrolls.remove(rails::READ);
             } else if let Some((menu, at)) = menu.zip(what.parse().ok()) {
                 wiring::run_verb_item(app, duels, &menu, at);
             }
