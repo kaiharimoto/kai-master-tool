@@ -91,6 +91,7 @@ object BrowseGuard {
         "gift", "cart", "basket", "bag", "order", "orders", "follow", "unfollow", "like", "unlike", "upvote", "downvote", "share", "invite", "delete", "remove",
         "destroy", "cancel", "unsubscribe", "refund", "logout", "logoff", "signout", "signoff", "settings", "account", "accounts", "billing", "edit", "submit",
         "claim", "redeem", "enroll", "enrol", "join", "send", "publish", "upload", "confirm", "renew", "trial", "wishlist",
+        "purchases", "carts", "checkouts", "bookings", "deactivate", "revoke", "accept", "leave", "disconnect",
     )
 
     /** What is a thing to read as well: it does something only at the end of a path, or as what a query asks for. */
@@ -101,6 +102,9 @@ object BrowseGuard {
         "add", "to", "now", "my", "your", "the", "a", "an", "item", "new", "all", "place", "confirm", "complete", "one", "click", "this", "it", "me", "from", "in",
         "out", "up", "user", "process", "create", "do", "go", "button", "action", "request", "form", "ajax", "wc", "api",
     )
+
+    /** Those of [BY] that say so below the course's own start too, where "tip-3" and "follow-up" are chapters. */
+    private val DONE_BY = setOf("add", "to", "now", "place", "confirm", "complete", "item", "click", "process", "create", "button", "action", "request", "form", "ajax", "wc", "api")
 
     /** The keys of a query that say where somebody came from, and ask for nothing. */
     private val CAME_FROM = setOf("ref", "source", "src", "via")
@@ -123,13 +127,16 @@ object BrowseGuard {
     /** The parts of a path as a server may read them, what follows a `;` left off. */
     private fun parts(path: String): List<String> = plain(path).split('/', '\\').map { it.substringBefore(';') }.filter { it.isNotEmpty() }
 
-    /** Whether [part] of an address says that it does something; [last], at the end of its path or as what a query asks for. */
-    private fun does(part: String, last: Boolean): Boolean {
+    /**
+     * Whether [part] of an address says that it does something; [last], at the end of its path or as what a query asks for;
+     * [within], below the course's own start, where a chapter's name is likelier.
+     */
+    private fun does(part: String, last: Boolean, within: Boolean = false): Boolean {
         val words = HUMP.replace(withoutEnding(part.trim()), "$1-$2").split(JOINS).filter { it.isNotEmpty() }.map { it.lowercase() }
         if (words.isEmpty()) return false
         if (words.joinToString("") in ACTS) return true
         fun acts(w: String) = w in ACTS || (last && w in ENDS)
-        return words.any(::acts) && words.all { acts(it) || it in ENDS || it in BY || it.all { c -> c in '0'..'9' } }
+        return words.any(::acts) && words.all { acts(it) || it in ENDS || if (within) it in DONE_BY else it in BY || it.all { c -> c in '0'..'9' } }
     }
 
     /** What in the address [url] does something, or null: read off its site's first name, its path and its query. */
@@ -142,10 +149,13 @@ object BrowseGuard {
         val path = way(tail)
         path.firstOrNull { it.startsWith("..") }?.let { return it }
         // Where the person said that the course is stands for itself.
-        val given = if (own) path.zip(way(home)).takeWhile { (a, b) -> a == b }.size else 0
+        val start = way(home)
+        val given = if (own) path.zip(start).takeWhile { (a, b) -> a == b }.size else 0
+        val below = path.drop(given)
+        val within = own && start.isNotEmpty() && given == start.size
         val turned = tail.substringAfter('#', "").removePrefix("!").let { if (it.startsWith("/")) it else "" }
-        val ways = path.drop(given) + way(turned)
-        ways.withIndex().firstOrNull { (i, part) -> does(part, last = i == ways.lastIndex) }?.let { return it.value }
+        val ways = below + way(turned)
+        ways.withIndex().firstOrNull { (i, part) -> if (within && i < below.size) does(part, last = false, within = true) else does(part, last = i == ways.lastIndex) }?.let { return it.value }
         for (pair in listOf(tail.substringBefore('#'), turned).flatMap { it.substringAfter('?', "").split('&', ';') }) {
             val key = plain(pair.substringBefore('='))
             if (key.lowercase().let { it.startsWith("utm_") || it in CAME_FROM }) continue
@@ -289,13 +299,15 @@ object BrowseGuard {
         val words = (e.text + " " + e.hints).trim()
         val tag = e.tag.lowercase()
         val type = e.type.lowercase()
+        // Its words are refused all the same; that its address may be opened is said, since "Review" names a chapter too.
+        val address = if (link && inGuide(e.href, course) && openRefusal(Chapters.absolute(e.href, course.start) ?: e.href, course) == null) " Its address may be opened with browser_open." else ""
         return when {
             tag == "input" && type != "button" -> "Fields are never typed in or pressed: the study only reads and follows links."
             tag == "textarea" || tag == "select" -> "Fields are never typed in or pressed."
             SECRET_FIELD.containsMatchIn(e.hints) && tag != "a" -> "That is a login or payment field: never touched."
             e.download -> "Downloads are never started."
             type == "submit" || (e.inForm && tag != "a") -> "Forms are never sent."
-            FORBIDDEN.containsMatchIn(words) -> "“${words.take(60)}” could buy, post, change or end something: the study never presses it."
+            FORBIDDEN.containsMatchIn(words) -> "“${words.take(60)}” could buy, post, change or end something: the study never presses it.$address"
             leads && openRefusal(Chapters.absolute(e.href, course.start) ?: e.href, course) != null -> openRefusal(Chapters.absolute(e.href, course.start) ?: e.href, course)
             // Reading, whatever its title says ("Ordering your end board"), since it is opened and not pressed.
             link && (DbReplays.isReplay(e.href) || inGuide(e.href, course)) -> null

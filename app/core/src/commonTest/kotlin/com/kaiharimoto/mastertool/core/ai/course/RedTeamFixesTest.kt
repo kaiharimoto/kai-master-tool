@@ -95,7 +95,7 @@ class RedTeamFixesTest {
         listOf(
             "$at/logout", "$at/users/sign_out", "$at/cart/add?id=1", "$at/x?add-to-cart=12", "$at/x?wc-ajax=add_to_cart", "$at/checkout.php", "$at/Order-Now", "$at/buyNow", "$at/x?action=delete",
             "$at/x?do=log-out", "$at/%6cogout", "$at/%256cogout", "$at/x%2fcart", "$at/cart;x=1/2", "$at/#/checkout", "$at/#!/x?do=buy", "$at/posts/3/like", "$at/thread/3/post", "$at/u/joe/follow",
-            "$start/buy", "$start/..;/x", "$start/..%2f..%2fx", "$start/%252e%252e/x", "https://checkout.metafy.gg/x", "$at/login", "$at/subscribe/monthly", "$at/cancel-subscription",
+            "$start/buy", "$start/order-now", "$start/add-to-cart", "$start/3/delete-comment", "$start/3?do=post", "$start/leave", "$at/tip-3", "$at/x/review", "$at/bookings", "$start/..;/x", "$start/..%2f..%2fx", "$start/%252e%252e/x", "https://checkout.metafy.gg/x", "$at/login", "$at/subscribe/monthly", "$at/cancel-subscription",
         ).forEach {
             val why = assertNotNull(BrowseGuard.openRefusal(it, course), it)
             assertEquals(why, BrowseGuard.clickRefusal(PageElement(1, "a", "Next chapter", it), course), it)
@@ -103,8 +103,12 @@ class RedTeamFixesTest {
         // A title is not what it holds, nor where somebody came from what they ask for.
         listOf(
             "$start/chapter-3", "$start/how-to-order-your-lines", "$start/ordering-your-end-board", "$start/follow-up-plays", "$at/post/123-a-plan", "$start/2?utm_source=share&ref=order", "$start/2?lesson=2&t=90",
-            "$start/3#order", "$start/tips", "https://www.duelingbook.com/replay?id=1-11",
+            "$start/3#order", "$start/tips", "$start/tip-3", "$start/follow-up", "$start/the-order", "$start/review", "$start/3/report", "$start/schedule", "https://www.duelingbook.com/replay?id=1-11",
         ).forEach { assertNull(BrowseGuard.openRefusal(it, course), it) }
+        // A chapter's own title may say what is never pressed: its address is what is opened.
+        assertTrue(BrowseGuard.clickRefusal(PageElement(1, "a", "Review", "$start/review"), course)!!.endsWith("Its address may be opened with browser_open."))
+        assertFalse("browser_open" in BrowseGuard.clickRefusal(PageElement(1, "a", "Review", "$start/buy"), course)!!)
+        assertFalse("browser_open" in BrowseGuard.clickRefusal(PageElement(1, "a", "Review", "$at/other"), course)!!)
         // Where the person said that the course is stands for itself.
         val orders = Course("o", "$at/orders/guide")
         assertNull(BrowseGuard.openRefusal("$at/orders/guide/2", orders))
