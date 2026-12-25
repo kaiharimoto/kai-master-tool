@@ -520,10 +520,10 @@ const PINS: &[(&str, &[&str])] = &[
     (
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiSleep.kt",
         &[
-            "val n = (sleeps(deck).maxOfOrNull { it.n } ?: 0) + 1",
+            "val n = lastSleep(deck) + 1",
             "Sleep never verifies a line",
             "val exam = ExamLog.read(files.read(ExamLog.path(deck))).filter { !it.control }.maxByOrNull { it.at }",
-            "if (n != sleeps(deck).maxOfOrNull { it.n }) error(",
+            "if (n != lastSleep(deck)) error(",
             "if (keep) Sleeper.keep(v, items, o, record.probes, n, now, read).getOrThrow()",
             "if (after.guide != view.guide) {",
             "if (after.ledger != view.ledger) files.write(Ledger.path(deck), Ledger.write(after.ledger))",

@@ -185,7 +185,7 @@ impl Sleep {
     }
 
     /// `lastSleep(deck)`: the highest number a sleep of it has, by its file's name too: one that cannot be read, or not by this
-    /// version, is a sleep all the same, and the next one never takes its number and its file (B1120). Zero before the first.
+    /// version, is a sleep all the same, and the next one never takes its number and its file (B1141). Zero before the first.
     fn last(&self, deck: &str) -> i32 {
         let named = self.0.files.list(&sleep::sleeps_path(deck));
         let named = named.iter().filter_map(|name| name.strip_suffix(".json")?.parse::<i32>().ok()).max();
@@ -209,6 +209,10 @@ impl Sleep {
     fn light_now(&self, deck: &str) -> Result<SleepRecord, String> {
         let sight = self.sight(deck).ok_or(UNREAD)?;
         let n = self.last(deck).wrapping_add(1);
+        // Where the folder could not be listed for a moment, none is seen in it: never written where one stands.
+        if self.0.files.size(&sleep::record_path(deck, n)).is_some() {
+            return Err("This deck's sleeps could not be read just now, so none was made. Try again.".to_string());
+        }
         let print = self.0.home.open_print(deck);
         let (view, items) = sight.read(&sight.view);
         // The stale ones run again by the app's own checks: their records proposed, never written until the person keeps them.

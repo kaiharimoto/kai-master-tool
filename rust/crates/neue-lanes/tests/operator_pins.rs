@@ -188,7 +188,7 @@ const PINS: &[(&str, &[&str])] = &[
             "because.read(messages.map { it.id })",
             "val line = if (call.tool in OperatorTools.operateNames && call.ok && acts) call.copy(because = synchronized(deliveries) { because.take() }) else call",
             "delay(1_000)",
-            "writeWhole(f, ClaudeSettings.write(kept, changes, System.currentTimeMillis()))",
+            "writeWhole(f, ClaudeSettings.write(kept, unkept, System.currentTimeMillis()))",
             "ClaudeSettings::known).orEmpty()",
             "if (prefs.on && loadToken() == null) {",
             "ByteArray(32).also(SecureRandom()::nextBytes)",

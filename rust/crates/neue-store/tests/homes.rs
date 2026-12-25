@@ -450,7 +450,7 @@ fn on_a_disk_too_full_for_sqlite() {
     let root = DataRoot::open_taken_at(&folder).expect("a folder taken over");
     start::opens(&root).expect("the first start says it");
     let why = neue_store::open(&root).expect_err("no room").to_string();
-    assert!(why.contains("too little free space") && !why.contains("I/O"), "{why}");
+    assert!(why.contains(neue_store::ROOM_ON) && !why.contains("I/O"), "{why}");
     let made = adopt::keep(&folder, "1.3.1", NOW).expect_err("no room");
     assert!(matches!(made, Stops::NoRoom(bytes) if bytes >= 2 * library), "{made:?}");
     let back = adopt::put_back(&folder, "backups/before-1.3.0", NOW).expect_err("no room");
@@ -1013,11 +1013,13 @@ fn whether_the_library_opens_is_asked_with_nothing_written() {
     Connection::open(&library).expect("done").pragma_update(None, "user_version", 99).expect("done");
     let other = Connection::open(&library).expect("done");
     other.execute_batch("BEGIN EXCLUSIVE").expect("held");
-    assert!(start::busy(&start::opens(&root).expect_err("another program has it")));
+    let why = start::opens(&root).expect_err("another program has it");
+    assert!(start::busy(&why) && start::not_opened(&why).ends_with("Close that program, then open Neue again."));
     drop(other);
     let before = everything(dir.path());
     let why = start::opens(&root).expect_err("a newer app's");
     assert!(why.to_string().contains("written by a newer app") && !start::busy(&why), "{why}");
+    assert!(start::not_opened(&why).contains("nothing was changed. ") && start::not_opened(&why).contains("newer"));
     assert_eq!(everything(dir.path()), before);
     start::ask_back(&root, &kept.place).expect("done");
     start::opens(&root).expect("what is put back is what opens");
