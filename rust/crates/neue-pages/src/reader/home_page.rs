@@ -157,6 +157,10 @@ pub fn render(source: &GuideBook, with: &Home<'_>) -> Result<String, String> {
     };
     let own = |css: &str| if links.is_some() { css.to_string() } else { String::new() };
     let idea = if kotlin::is_blank(&book.big_idea) { &book.subtitle } else { &book.big_idea };
+    // The cover's own mentions are the first the index counts, in the order Kotlin asks for them.
+    let line =
+        |text: &str| guide_reading_html::line(&book, text, &with.reading).map_err(|_| "The guide could not be opened.");
+    let (idea, title, tag) = (line(idea)?, words(&book.title), line(&of_tag(|t| &t.text))?);
     let guide = guide_reading_html::render(&book, &with.reading).map_err(|_| "The guide could not be opened.")?;
     let art = if image.is_empty() { "no-art".to_string() } else { format!("art-{}", home.artwork) };
     let sized = facts.deck_size == 0 || book.key_tagline.template == key_tagline::DECK_SIZE;
@@ -172,14 +176,14 @@ pub fn render(source: &GuideBook, with: &Home<'_>) -> Result<String, String> {
         ("MOBILE_SIZE", home.mobile_size.clone()),
         ("HOME_CSS", home.css.clone()),
         ("EXTRAS", extras),
-        ("IDEA", words(idea)),
-        ("COVER_TITLE", words(&book.title)),
+        ("IDEA", idea),
+        ("COVER_TITLE", title),
         ("MAIN_DECK_COUNT", facts.deck_size.to_string()),
         ("DECK_HIDDEN", hidden(sized)),
         ("TAG_HIDDEN", hidden(tagline.is_none())),
         ("VALUE_HIDDEN", hidden(kotlin::is_blank(&of_tag(|t| &t.value)))),
         ("TAGLINE_VALUE", esc(&of_tag(|t| &t.value))),
-        ("TAGLINE_TEXT", words(&of_tag(|t| &t.text))),
+        ("TAGLINE_TEXT", tag),
         ("CARD_CSS", own(CARD_CSS)),
         ("CARD_JS", own(CARD_JS)),
         ("NAV_CSS", part!("navigation.css").to_string()),

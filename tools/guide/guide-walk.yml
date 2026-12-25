@@ -1,0 +1,107 @@
+# A DRAFT, which nothing runs from here: copy it to .github/workflows/ to turn it on.
+# The Rust app's page of a guide in Chromium, Firefox and WebKit (docs/guide/FORMAT.md §13). While the Kotlin app is in the tree the
+# job `kotlin` hands its own pages over, and both are held to one another; the day it goes, that job and `GUIDE_KOTLIN` go with it.
+name: The guide in a browser
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**', 'rust-work/**']
+    paths:
+      - 'rust/crates/neue-core/src/ai/report/**'
+      - 'rust/crates/neue-pages/src/reader/**'
+      - 'rust/crates/neue-pages/tests/guide_walk.rs'
+      - 'app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/report/**'
+      - 'app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/GuideHomePage.kt'
+      - 'app/neue/src/commonMain/composeResources/files/guide/**'
+      - 'fixtures/ui/reader/browser.json'
+      - 'fixtures/ui/reader/guide.json'
+      - 'tools/guide/**'
+      - 'tools/harness/guide.cjs'
+      - '.github/workflows/guide-walk.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guide-walk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kotlin:
+    name: Kotlin's pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: ''
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - name: Write them
+        working-directory: app
+        run: ./gradlew :neue:jvmTest --tests '*GuideBrowserTest' --rerun -Pmastertool.android=true --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guide-kotlin
+          path: app/neue/build/guide-browser
+          if-no-files-found: error
+          retention-days: 7
+
+  walk:
+    name: ${{ matrix.browser }}
+    needs: kotlin
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain
+        working-directory: rust
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          rustup toolchain install "$channel" --profile minimal --no-self-update
+
+      - name: What Skia is built with, and what reads a print
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake poppler-utils
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Playwright's ${{ matrix.browser }}
+        working-directory: tools/lounge
+        run: npm install --no-save --no-package-lock playwright@1 && npx playwright install --with-deps ${{ matrix.browser }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: guide-kotlin
+          path: guide-kotlin
+
+      - name: Walk
+        env:
+          GUIDE_KOTLIN: guide-kotlin
+        run: NODE_PATH="$PWD/tools/lounge/node_modules" tools/guide/walk.sh ${{ matrix.browser }}
+
+      - name: Upload the pictures and the prints
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guide-rust-${{ matrix.browser }}
+          path: shots/guide-rust
+          if-no-files-found: ignore
+          retention-days: 7

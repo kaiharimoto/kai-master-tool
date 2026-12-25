@@ -88,7 +88,21 @@ impl<'a> Reading<'a> {
 ///
 /// A block kept as it was that kotlinx cannot write.
 pub fn render(book: &GuideBook, with: &Reading) -> Result<String, Failure> {
-    let book = &book.with_ids();
+    reader(&book.with_ids(), with, |reader| reader.render())
+}
+
+/// `GuideReadingHtml.line(book, text, marks, links)`: a home's own words as the reading sets a line, names and references
+/// read and emphasis kept; with no pictures, whose library is the reading's.
+///
+/// # Errors
+///
+/// A block kept as it was that kotlinx cannot write.
+pub fn line(book: &GuideBook, text: &str, with: &Reading) -> Result<String, Failure> {
+    let bare = Reading { marks: with.marks, links: with.links, ..Reading::plain(with.notes) };
+    reader(&book.with_ids(), &bare, |reader| reader.inline(text, false))
+}
+
+fn reader(book: &GuideBook, with: &Reading, made: impl FnOnce(&Reader) -> String) -> Result<String, Failure> {
     let known = Known::of(book, with.decks, None, with.marks);
     let stats = |name: &str| with.marks.stats_of(name);
     let guess: CardKind = Known::of(book, Decks::default(), None, with.marks).kind;
@@ -102,7 +116,7 @@ pub fn render(book: &GuideBook, with: &Reading) -> Result<String, Failure> {
         room: Cell::new(IMAGE_BYTES),
         with,
     };
-    Ok(reader.render())
+    Ok(made(&reader))
 }
 
 struct Reader<'a> {
