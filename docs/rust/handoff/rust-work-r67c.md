@@ -225,3 +225,37 @@ The whole of `neue-pages`, `neue-ai`, `neue-kit` and `neue-lanes`; clippy on the
 - **B844's *Keep* and B843's other dialogs**, after the readers' answers: `SuggestionKeptTest`, `LowDialogTest`; `tests/reader.rs`, and
   `Hands::low` for a dialog over a phone's keyboard, asked of the card picker, the replays, Memory, the Review Center and Shootout's
   substitute. The other dialogs with lists of their own were read, not asked. `:table` was not compiled for the browser here.
+
+# The first stranger to `docs/rust/start/` (25 December)
+
+**What was built**, on a branch of this machine alone, after `tools/rewrite/after-the-switch.sh`: no. 112 of `docs/IMPROVEMENTS.md`, a cover
+between turns for two people at one computer. Two stored settings, the cover on the Duel page, two rows of its Table menu, `hot_seat` in Ai's
+`duel_setup`, four tests, three pictures, the kept answers. It worked by the pages alone; the release notes were not written. About an hour and
+a half, most of it waiting, on four cores:
+
+| Step | Took |
+| --- | --- |
+| The script that takes Kotlin out | 45 s |
+| Reading the first page and three areas, and finding the places in the code | 3 min |
+| `parity --words --lane stored-docs`, with xtask's first release build | 9 min |
+| The change and its own tests, passing | 7 min |
+| Every `duel_*` test (`duel_shots` is 2 to 3 of it) | 7 min |
+| The whole of `parity`, built and asked | 12 min, and twice for nothing: a time limit of mine, and a `git stash` under it |
+| `--write` of the five lanes it named | seconds |
+| The new pictures | 3 min a run, four runs |
+| `tools`, `tools_law`, `settings`, `sync`, `ai_tools` | 4 min |
+| Five of `neue-lanes`' laws; clippy over the workspace; the pages' laws | 1, 3 and 5 min |
+
+The build grew by about 3 GB.
+
+**What stopped me**
+
+- A new line in `shots.json` could not be drawn: a scene that reads its own kept words stopped where there are none. Mended in
+  `neue-pages/tests/common/mod.rs`.
+- `NEUE_ANSWERS_WRITE=1` writes every picture that differs, and one was red before I began (`spot-wrong` of `duel_shots`): it would have been
+  accepted with mine. The pages do not say to run the test first.
+- A setting inside another (`DuelPrefs`) takes neither step 2 nor 3 of "Add a setting", and its row was in the page's own menu.
+- **Clippy over the whole workspace found that `neue-app` had not built since my B168.** I had named the crates I thought I touched. The page
+  is right to ask for all of it.
+
+The whole list went to r713, whose pages they are.
