@@ -292,7 +292,7 @@ No emulator has run it yet.
 Android twice, every turn made, Android's picture never seen to turn from white (the day says so only where it does; its pictures are white), 169 MB at rest once warm and 170 MB after, no frame drawn at rest, 5 wakes in a minute
 out of sight and nothing holding the phone awake. The three things that were red in 51793233106 were the script's, and are gone.
 
-**What Android keeps of the Kotlin app when the Rust one goes over it** (the lead's five questions, 25 December; B1089 the shortcut, B1090 "Always", B1091 the channel; the lines in `R8.md` to come).
+**What Android keeps of the Kotlin app when the Rust one goes over it** (the lead's five questions, 25 December; B1089 the shortcut, B1090 "Always", B1091 the channel; the lines are in [R8.md](../R8.md)'s day 5).
 
 | | Read in the code | On the emulator |
 | --- | --- | --- |
@@ -318,9 +318,9 @@ Red on the lead's own 67f6facd0 and mended here: `how_an_export_ended_is_the_hos
 lines of which held words `asks.rs` no longer has.
 
 **The switch on the emulator, first time** (run 51838869589, Android 14, Kotlin 1.5.12 to the Rust app 1.90.0). *Held:* the icon; the camera, the microphone and
-notifications allowed still; one door for a deck's file; the old shortcut's word opens the companion; pressed in the recent apps, where the old one stood, the
-new one opens; on a full phone the window says how much room it needs, the library is as it was, and with room again it opens. *Not tried*, since Android's own
-"Pixel Launcher isn't responding" lay over the old app while it was set up: "Always", the shortcut put on the home screen, the folder lent to sync. Nor did the old
+notifications allowed still; one door for a deck's file; the old shortcut's word opens the companion; on a full phone the window says how much room it needs, the library is as it was, and with room again it opens. *Not tried*, since Android's own
+"Pixel Launcher isn't responding" lay over the old app while it was set up: "Always", the shortcut put on the home screen, the folder lent to sync. *Not proved*: that the recent apps open the new
+one, since nothing looked whether the home screen had come before. Nor did the old
 APK's installer open. The script waits that box out now, and opens the old APK from the Files app.
 
 **An update pressed with work half done** (reviewer A's hand test): `tools/android/rehearse-update.sh`, from `today-unsaved` and `mended-unsaved`. Auto save off, a deck
