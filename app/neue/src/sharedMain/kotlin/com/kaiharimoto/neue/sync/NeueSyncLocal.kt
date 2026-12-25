@@ -216,8 +216,6 @@ class NeueSyncLocal internal constructor(
             // A guide of it on this device's site is not taken down by a sync: the person is told that it is up (B678).
             h.site.deletedElsewhere(id)
             stands(path, null)
-            // A guide of it on this device's site is not taken down by a sync: the person is told that it is up (B678).
-            h.site.deletedElsewhere(id)
             return true
         }
         val stored = h.deps.deckRepository.save(id, d.name, d.deck, d.extended, d.notes)
