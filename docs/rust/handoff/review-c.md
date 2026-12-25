@@ -134,6 +134,10 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`release-prep/installs`' `7b882b6ff`** (what each device runs): read, its tests and the engine's lane run, yes. A device put back to the
   Kotlin app reads as the Rust app until something on it changes.
 - Fourteen cases for `rust-work/r62-book`'s part of the same were sent before it was built.
-- **Next**: what the lead gives.
+- **`release-prep/security`'s `b4fe52a2d`** (read) and **`eb458e118`** (B1081: read, its tests and 600 shaken histories run): yes.
+- **`rust-work/r710a-sync`'s `7bd3c4d5d` and `089d2de19`** (a stripped field read from its ancestors): read, played, not yet. 67 of 300 plays lose
+  the last word on a new setting, none where no app strips; what both began from is not filled as what came is. The play and a trial that
+  leaves 6 are `docs/rust/handoff/tests/shaken_beside.patch`, over `089d2de19`. The wrong ports of `sync-engine` and `sync-plan`: 58 of 58 caught.
+- **Next**: that mend again, and what the lead gives.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.

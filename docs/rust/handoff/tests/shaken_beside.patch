@@ -1,0 +1,202 @@
+diff --git a/rust/crates/neue-core/src/sync/sync_engine.rs b/rust/crates/neue-core/src/sync/sync_engine.rs
+index c460a43df..096402695 100644
+--- a/rust/crates/neue-core/src/sync/sync_engine.rs
++++ b/rust/crates/neue-core/src/sync/sync_engine.rs
+@@ -504,6 +504,14 @@ impl Pass<'_> {
+             }
+             _ => {
+                 let began = if apart { self.beginning(path, rule, remote)? } else { self.began(base)? };
++                let from = if apart { self.base.get(path).cloned() } else { base.cloned() };
++                let began = match (began, from) {
++                    (Some(began), Some(from)) => {
++                        let whole = self.completed(path, &began, &from)?;
++                        Some(whole.unwrap_or(began))
++                    }
++                    (began, _) => began,
++                };
+                 // Where both devices settle the same two, each makes the same of them, whichever side it stands on.
+                 let turned = apart && !local_wins;
+                 let whole = self.completed(path, &theirs, remote)?.unwrap_or_else(|| theirs.clone());
+diff --git a/rust/crates/neue-pages/src/sync/items.rs b/rust/crates/neue-pages/src/sync/items.rs
+index 12a14b80e..3b09e1a56 100644
+--- a/rust/crates/neue-pages/src/sync/items.rs
++++ b/rust/crates/neue-pages/src/sync/items.rs
+@@ -28,6 +28,10 @@ use super::window::{self, Came, FORMAT, Here, PREP, Put, SETTINGS, WEBS};
+ 
+ /// What the sync's thread asks of the window. Each waits for its answer.
+ pub(super) trait Window {
++    /// Scratch: a build of before this.
++    fn before(&self) -> bool {
++        false
++    }
+     fn here(&self) -> Result<Here, SyncError>;
+     fn put(&self, came: Came, was: Option<&str>) -> Result<Put, SyncError>;
+     fn copy(&self, deck: synced_deck::SyncedDeck, from: &str) -> Result<(), SyncError>;
+@@ -204,7 +208,8 @@ impl<'a> Items<'a> {
+         let made = kept.made(item).as_deref().and_then(read);
+         let (Some(made), Some(mine), Some(theirs)) = (made, read(mine), read(&came)) else { return Ok(None) };
+         let sent = theirs.clone();
+-        let theirs = window::made_alone(path, &came)?.map_or(theirs, |whole| filled(&whole, &mine, sent.clone()));
++        let alone = if self.window.before() { None } else { window::made_alone(path, &came)? };
++        let theirs = alone.map_or(theirs, |whole| filled(&whole, &mine, sent.clone()));
+         let both = json_merge::three_way(Some(&made), &mine, &theirs, mine_newer, DEEP);
+         if both == sent {
+             return Ok(Some(came));
+@@ -297,6 +302,9 @@ impl<'a> Items<'a> {
+ 
+     /// `came` with the fields its sender does not know as this device has them.
+     fn known(&self, path: &str, came: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
++        if self.window.before() {
++            return Ok(None);
++        }
+         let here = self.window.here()?;
+         let mut ours = match path {
+             SETTINGS => Some(here.settings),
+@@ -507,7 +515,7 @@ impl SyncLocal for Items<'_> {
+     }
+ 
+     fn has_fields(&self, path: &str) -> bool {
+-        [SETTINGS, PREP].contains(&path) || path.starts_with(WEBS)
++        !self.window.before() && ([SETTINGS, PREP].contains(&path) || path.starts_with(WEBS))
+     }
+ 
+     fn completed(&self, path: &str, bytes: &[u8], ancestors: Ancestors<'_>) -> Result<Option<Vec<u8>>, SyncError> {
+diff --git a/rust/crates/neue-pages/src/sync/tests.rs b/rust/crates/neue-pages/src/sync/tests.rs
+index c32995cf4..603190d1c 100644
+--- a/rust/crates/neue-pages/src/sync/tests.rs
++++ b/rust/crates/neue-pages/src/sync/tests.rs
+@@ -53,6 +53,7 @@ struct Device {
+     version: String,
+     /// Whether it is the app itself, after the switch.
+     switched: bool,
++    before: bool,
+     /// What happens here once the sync has looked at what is here.
+     meanwhile: RefCell<Option<Doing>>,
+     /// Its library cannot be marked, or the app is ended before it is.
+@@ -62,6 +63,9 @@ struct Device {
+ }
+ 
+ impl Window for Device {
++    fn before(&self) -> bool {
++        self.before
++    }
+     fn here(&self) -> Result<Here, SyncError> {
+         let here = window::here(&mut self.app.borrow_mut());
+         if let Some(meanwhile) = self.meanwhile.borrow_mut().take() {
+@@ -112,6 +116,7 @@ impl Device {
+             app,
+             version: "1".into(),
+             switched: false,
++            before: false,
+             meanwhile: RefCell::default(),
+             unmarkable: std::cell::Cell::new(false),
+             marked_alone: std::cell::Cell::new(false),
+diff --git a/rust/crates/neue-pages/src/sync/tests/over_the_switch.rs b/rust/crates/neue-pages/src/sync/tests/over_the_switch.rs
+index 726039632..f9db30346 100644
+--- a/rust/crates/neue-pages/src/sync/tests/over_the_switch.rs
++++ b/rust/crates/neue-pages/src/sync/tests/over_the_switch.rs
+@@ -75,6 +75,7 @@ fn a_desk_the_kotlin_app_synced_goes_on_syncing() {
+         switched: false,
+         meanwhile: None.into(),
+         unmarkable: false.into(),
++        before: false,
+         marked_alone: false.into(),
+     };
+     let kept = desk.app.borrow().settings().sync.clone();
+diff --git a/rust/crates/neue-pages/src/sync/tests/three_versions.rs b/rust/crates/neue-pages/src/sync/tests/three_versions.rs
+index 9bf106e07..11fa31691 100644
+--- a/rust/crates/neue-pages/src/sync/tests/three_versions.rs
++++ b/rust/crates/neue-pages/src/sync/tests/three_versions.rs
+@@ -388,3 +388,92 @@ fn what_was_stripped_on_its_way_is_not_turned_back_by_the_next_edit() {
+     round(true);
+     assert_eq!([knows(&pair.desk), knows(&pair.phone)].map(|k| k[0].clone()), ["cap 70", "cap 70"]);
+ }
++
++/// The desk alone sets the new field, in the settings, Prep and a web; all three edit everything else, and sync in no order.
++#[test]
++fn shaken_beside_an_older_app() {
++    for (before, strips) in [(false, true), (true, true)] {
++        let mut notes = 0;
++        let (mut bad, mut restless, mut stray, mut errors) = (Vec::new(), 0, 0, 0);
++        for seed in 0..300u64 {
++            let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
++            let mut dice = |n: u64| {
++                x ^= x << 13;
++                x ^= x >> 7;
++                x ^= x << 17;
++                (x >> 20) % n
++            };
++            let mut pair = Pair::new();
++            (pair.desk.switched, pair.phone.switched) = (true, true);
++            pair.phone.before = before;
++            let place = pair.place();
++            let old = Old {
++                files: RefCell::default(),
++                state: RefCell::new(SyncState::new("old")),
++                lists: RefCell::default(),
++                less: strips,
++            };
++            newer(&pair, &[(WEB, r#"{"id":"w","name":"A field","notes":"n0","entries":[],"updatedAtEpochMs":5}"#)]);
++            for _ in 0..4 {
++                NOW.set(NOW.get() + 1_000);
++                _ = pair.sync(&pair.desk);
++                old.sync(&place);
++                _ = pair.sync(&pair.phone);
++            }
++            let mut cap = 100;
++            let mut story = String::new();
++            for step in 0..12 {
++                NOW.set(NOW.get() + 1_000);
++                match dice(7) {
++                    0 | 1 => {
++                        cap = 10 + step;
++                        story += &format!("D={cap} ");
++                        let app = &mut *pair.desk.app.borrow_mut();
++                        app.update_settings(|s| s.genesys_cap = cap);
++                        app.with(|w: &mut Webs, app| {
++                            let web = w.library().by_id(Some("w")).expect("a web").clone();
++                            w.adopt(app, neue_core::stored::generated::DeckWeb { notes: format!("n{cap}"), updated_at_epoch_ms: now(), ..web });
++                        });
++                    }
++                    2 => {
++                        story += "p ";
++                        let app = &mut *pair.phone.app.borrow_mut();
++                        app.update_settings(|s| s.limit_marks = !s.limit_marks);
++                        app.with(|webs: &mut Webs, app| webs.rename(app, "w", &format!("Name {step}")));
++                    }
++                    3 => {
++                        story += "o ";
++                        old.edit(SETTINGS, "autoSaveOn", if step % 2 == 0 { "false" } else { "true" });
++                        old.edit(WEB, "name", &format!("\"Old {step}\""));
++                    }
++                    4 => { story += "sD "; errors += u32::from(pair.desk.sync(&place).is_err()); }
++                    5 => { story += "sP "; errors += u32::from(pair.phone.sync(&place).is_err()); }
++                    _ => { story += "sO "; old.sync(&place); }
++                }
++            }
++            for _ in 0..6 {
++                NOW.set(NOW.get() + 1_000);
++                errors += u32::from(pair.desk.sync(&place).is_err());
++                old.sync(&place);
++                errors += u32::from(pair.phone.sync(&place).is_err());
++            }
++            let held = pair.everything();
++            for _ in 0..3 {
++                NOW.set(NOW.get() + 1_000);
++                _ = pair.desk.sync(&place);
++                old.sync(&place);
++                _ = pair.phone.sync(&place);
++            }
++            restless += u32::from(held != pair.everything());
++            let (d, p) = (knows(&pair.desk), knows(&pair.phone));
++            stray += u32::from(d[0] != p[0]);
++            let want = (format!("cap {cap}"), if cap == 100 { "notes n0".to_string() } else { format!("notes n{cap}") });
++            notes += u32::from(d[3] != want.1 || p[3] != want.1);
++            if d[0] != want.0 || p[0] != want.0 {
++                bad.push(format!("{seed}: want {want:?}, desk {} {}, phone {} {} | {story}", d[0], d[3], p[0], p[3]));
++            }
++        }
++        println!("PLAY before={before} strips={strips}: cap lost {} of 300, notes {notes}, apart {stray}, restless {restless}, errors {errors}", bad.len());
++        bad.iter().take(3).for_each(|b| println!("PLAY   {b}"));
++    }
++}
