@@ -128,3 +128,6 @@ opt-level = 3
 # The World's script engine is C: unoptimised, a test's script takes ten times as long.
 [profile.dev.package.rquickjs-sys]
 opt-level = 3
+
+[profile.dev.package.rquickjs-core]
+opt-level = 3
