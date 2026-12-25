@@ -11,6 +11,7 @@ use neue_core::duel::matches::match_door::MatchDoor;
 use neue_core::duel::matches::match_referee::{self, Cued, MatchMemo, MatchRules, Next};
 use neue_core::duel::matches::match_table::{MatchTable, Reaches};
 use neue_core::duel::search::ladder::bench;
+use neue_core::duel::search::ladder::greedy_player::GreedyPlayer;
 use neue_core::duel::search::search_player::{SearchPlayer, Strength};
 use neue_core::duel::search::search_version;
 use neue_core::duel::search::seat_door::{CueKind, DoorPlayer, FirstChoice, SeatDoor};
@@ -196,4 +197,21 @@ fn a_search_out_of_time_resolves_its_own_link_all_the_same() {
     cued_to_resolve(&mut t, &mut search(true));
     assert!(t.state().chain.is_empty());
     assert_eq!(t.state().seats[1].lp, 8100);
+}
+
+/// B233, and the same of the search: the chain is resolving, and its next link is resolved and not passed on.
+#[test]
+fn the_link_under_one_that_has_resolved_is_resolved_too() {
+    let players: [&mut dyn DoorPlayer; 2] = [&mut GreedyPlayer, &mut search(true)];
+    for player in players {
+        let mut sat = Sat::with([[KNIGHT_2100; 5], [MILL, SNARE, FLASH, COLOSSUS, COLOSSUS]]);
+        sat.monster(0, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
+        let mut t = sat.table(CueKind::Play);
+        activated(&mut t, MILL, CueKind::Play);
+        activated(&mut t, FLASH, CueKind::Resolve);
+        cued_to_resolve(&mut t, player);
+        assert_eq!((t.state().chain.len(), t.state().seats[0].monsters.iter().flatten().count()), (1, 0));
+        cued_to_resolve(&mut t, player);
+        assert_eq!((t.state().chain.len(), t.state().seats[1].lp), (0, 8100));
+    }
 }
