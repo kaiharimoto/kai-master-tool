@@ -1040,3 +1040,42 @@ fn a_message_made_to_hurt_stops_nothing() {
     }
     assert!(heard > hurt::cases(3_000) / 10, "only {heard} were messages at all");
 }
+
+/// The largest a friend may send, of every kind that holds words or a list: each is answered, or refused, within a moment.
+#[test]
+fn the_largest_message_is_answered_within_a_moment() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.deals(&decks);
+    l.opens();
+    let long = "a ".repeat(4_000_000);
+    let list = |of: &str| vec![of; 8_000_000 / (of.len() + 1)].join(",");
+    let ids = list("10001001");
+    for text in [
+        format!(r#"{{"t":"say","text":"{long}"}}"#),
+        format!(r#"{{"t":"create","name":"{long}"}}"#),
+        format!(r#"{{"t":"ask-ai","text":"{long}"}}"#),
+        format!(r##"{{"t":"deck-save","name":"{long}","text":"#main\\n1"}}"##),
+        format!(r##"{{"t":"deck-save","name":"One","text":"#main\\n{}"}}"##, ids.replace(',', "\\n")),
+        format!(r##"{{"t":"check","text":"#main\\n{}"}}"##, ids.replace(',', "\\n")),
+        format!(r#"{{"t":"side","main":[{ids}],"extra":[],"side":[]}}"#),
+        format!(r#"{{"t":"table","wire":{{"t":"intent","seq":1,"actions":[{}]}}}}"#, list(r#"{"t":"draw","seat":0}"#)),
+        format!(
+            r#"{{"t":"table","wire":{{"t":"intent","seq":1,"actions":[{{"t":"chat","seat":0,"text":"{long}"}}]}}}}"#
+        ),
+        format!(r#"{{"t":"table","wire":{{"t":"hello","name":"{long}","main":[{ids}]}}}}"#),
+    ] {
+        let begun = std::time::Instant::now();
+        let head = text[..60].to_string();
+        for who in [ASH, KIM] {
+            if let Some(wire) = lounge_wire::decode(&text) {
+                l.with(|host, around| host.hear(who, wire, around));
+            }
+        }
+        assert!(begun.elapsed().as_secs() < 8, "{head} took {:?}", begun.elapsed());
+        let sent: usize = l.heard.values().flatten().map(|wire| lounge_wire::encode(wire).unwrap().len()).sum();
+        assert!(sent < 4_000_000, "{head}: {sent} bytes were sent for it");
+        l.heard.clear();
+    }
+    l.game();
+}

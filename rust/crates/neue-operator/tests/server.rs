@@ -11,6 +11,7 @@ use neue_core::operator::operator_tools as names;
 use neue_core::ydk::deck_exports::base64;
 use neue_operator::desk::Desk;
 use neue_operator::server::{self, MAX_BODY, MAX_SESSION, Server};
+use neue_parity::hurt::{self, Dice};
 use skia_safe::{Color, Data, EncodedImageFormat, Image, surfaces};
 
 const SESSION: &str = "Mcp-Session-Id";
@@ -529,4 +530,53 @@ fn the_probe_answers_its_own_nonce_through_the_tunnel_only() {
     assert_eq!((ok.status, ok.body), (200, operator_probe::answer("abc123")));
     assert_eq!(probe("POST", "abc123", through).status, 404);
     assert!(open.desk.logged().is_empty() && open.desk.knocks(None) == 0, "none of it is a call, or a knock refused");
+}
+
+/// Whoever holds the token may still send anything at all, up to the largest: each is answered, however
+/// many calls it holds, and the next one after it too.
+#[test]
+fn a_broken_or_a_vast_message_is_answered_and_the_next_one_too() {
+    let mut dice = Dice(hurt::seed());
+    let calls = [
+        (names::STATUS, "{}"),
+        (names::FILES, r#"{"path":"logs","page":1}"#),
+        (names::READ, r#"{"path":"logs/neue.log","offset":0,"limit":20}"#),
+        (names::LOG, r#"{"lines":50,"contains":"opened"}"#),
+        (names::RUNS, r#"{"id":"none","page":2}"#),
+        (names::PREFS, r#"{"page":1}"#),
+    ];
+    let mut good: Vec<String> = calls
+        .iter()
+        .map(|(tool, given)| rpc("tools/call", &format!(r#"{{"name":"{tool}","arguments":{given}}}"#)))
+        .collect();
+    good.push(rpc("initialize", r#"{"protocolVersion":"2025-03-26","clientInfo":{"name":"made-up","version":"1"}}"#));
+    good.push(format!("[{},{}]", rpc("tools/list", "{}"), rpc("ping", "{}")));
+    let mut open = Open::new();
+    for n in 0..hurt::cases(120) {
+        let body = match n % 30 {
+            0 => format!("[{}]", vec!["1"; 500_000].join(",")),
+            1 => format!("[{}]", vec![rpc("ping", "{}"); 12_000].join(",")),
+            2 => rpc(
+                "tools/call",
+                &format!(r#"{{"name":"{}","arguments":{{"path":"{}"}}}}"#, names::READ, "a/".repeat(500_000)),
+            ),
+            _ => hurt::spoilt(&mut dice, &good),
+        };
+        if body.len() > MAX_BODY {
+            continue;
+        }
+        let begun = std::time::Instant::now();
+        let came = open.post(&body, &[]);
+        assert!(
+            begun.elapsed().as_secs() < 8,
+            "{n} took {:?}: {:?}",
+            begun.elapsed(),
+            body.chars().take(200).collect::<String>()
+        );
+        assert!(came.status < 500, "{n}: {} to {:?}", came.status, body.chars().take(200).collect::<String>());
+        if came.status == 429 {
+            open = Open::new();
+        }
+    }
+    assert_eq!(Open::new().ping(&[]), 200);
 }

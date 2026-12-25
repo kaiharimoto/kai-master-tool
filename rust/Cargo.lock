@@ -2084,6 +2084,7 @@ dependencies = [
  "neue-kit",
  "neue-net",
  "neue-pages",
+ "neue-parity",
  "neue-profile",
  "neue-store",
  "sha2",
