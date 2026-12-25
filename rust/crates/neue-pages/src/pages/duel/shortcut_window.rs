@@ -791,13 +791,13 @@ fn declare_body(v: &View<'_>, c: &Choosing) -> Vec<Node> {
     let kit = v.kit;
     let query = c.typed.as_deref().unwrap_or_default();
     if !c.declares_name() {
-        let shown = |w: &&(usize, &String)| kotlin::is_blank(query) || kotlin::contains_ignore_case(w.1, query);
-        let word = |(i, w): (usize, &String)| {
-            let style = ActionStyle { primary: i == c.cursor, ..ActionStyle::default() };
+        let on = shortcut_window::declared(among, c.typed.as_deref(), c.cursor);
+        let word = |i: usize| {
+            let w = &among[i];
+            let style = ActionStyle { primary: Some(i) == on, ..ActionStyle::default() };
             action(kit, &name(ANSWER, i), w, style, Some(&format!("Declare {w}")))
         };
-        let list: Vec<(usize, &String)> = among.iter().enumerate().collect();
-        let words = list.iter().filter(shown).map(|w| word(*w)).collect();
+        let words = shortcut_window::offered(among, c.typed.as_deref()).into_iter().map(word).collect();
         return vec![Node::flow_across(0, Bias::START, 0, words).outside(vec![kit.flush_start()])];
     }
     let rows = v.duels.declared(v.app);

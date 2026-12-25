@@ -1678,6 +1678,20 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "kotlinx-typed",
+        file: "crates/neue-core/src/kotlinx.rs",
+        from: "Element::Object(object) if object.is_broken() => Err",
+        to: "Element::Object(object) if object.is_broken() && false => Err",
+        what: "an object that is no JSON read as one with nothing in it",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
+        file: "crates/neue-core/src/json.rs",
+        from: "if self.skip().is_ok() {",
+        to: "if false {",
+        what: "a document refused for a part no class knows that is no JSON",
+    },
+    Mutant {
+        lane: "kotlinx-typed",
         file: "crates/neue-core/src/json.rs",
         from: "Some(c) if self.stream && !matches!(c, ']' | ':') => object.loose = true,",
         to: "Some(_) if false => object.loose = true,",
@@ -1700,8 +1714,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "kotlinx-typed",
         file: KOTLINX,
-        from: "json::parse_stream_quoted(text) };",
-        to: "json::parse_stream(text) };",
+        from: "json::parse_skipping(text, !config.is_lenient);",
+        to: "json::parse_skipping(text, false);",
         what: "an unquoted key read when not lenient",
     },
     Mutant {

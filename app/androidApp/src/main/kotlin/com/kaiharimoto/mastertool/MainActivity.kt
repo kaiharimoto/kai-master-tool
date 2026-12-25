@@ -53,6 +53,7 @@ import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.kaiharimoto.mastertool.core.files.HandedOver
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.update.Device
 import com.kaiharimoto.mastertool.core.update.GitHubReleaseApi
@@ -184,6 +185,9 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
 
     /** A deck file handed to the app from another (VIEW), waiting for the builder to ask for it. */
     private var incoming: ImportedFile? = null
+
+    /** The companion's shortcut, waiting for the app to be there to open it. */
+    private var companionAsked = false
 
     private val openDocument =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -329,7 +333,13 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         // preview of going home — plays, rather than the app vanishing.
         onBackPressedDispatcher.addCallback(this, backCallback)
 
-        incoming = intent?.data?.let(::readDeckFile)
+        // Taken once: Android opens the app again with the intent it was first opened with (B9).
+        val taken = savedInstanceState?.getBoolean(TAKEN, true)
+        val fromRecents = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (HandedOver.waits(taken, fromRecents)) {
+            incoming = intent?.data?.let(::readDeckFile)
+            companionAsked = intent?.action == com.kaiharimoto.neue.companion.OPEN_COMPANION
+        }
 
         setContent {
             var showCrash by remember { mutableStateOf(pendingCrash != null) }
@@ -383,10 +393,9 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
                     }
                 }
                 LaunchedEffect(h) {
-                    val launch = intent
-                    if (launch?.action == com.kaiharimoto.neue.companion.OPEN_COMPANION) {
+                    if (companionAsked) {
+                        companionAsked = false
                         h.neue.openCompanion()
-                        launch.action = Intent.ACTION_MAIN
                     }
                 }
                 SideEffect {
@@ -534,6 +543,12 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
         super.onDestroy()
     }
 
+    /** Whether what the app was opened with has been taken, for the activity made again in this one's place (B9). */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(TAKEN, incoming == null && !companionAsked)
+    }
+
     override fun onStop() {
         super.onStop()
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -548,12 +563,17 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == com.kaiharimoto.neue.companion.OPEN_COMPANION) {
-            holders?.neue?.openCompanion() ?: setIntent(intent)
+            holders?.neue?.openCompanion() ?: run {
+                setIntent(intent)
+                companionAsked = true
+            }
             return
         }
         // Back from signing in to a cloud (sync, 1.0.68): the app is in front again, and that is all.
         if (intent.data?.scheme == "neuemastertool") return
         val file = intent.data?.let(::readDeckFile) ?: return
+        // The one to be read again, should the app be put away before the builder takes it.
+        setIntent(intent)
         incoming = file
         holders?.let { h ->
             h.neue.page = Page.BUILDER
@@ -824,5 +844,8 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
 
     private companion object {
         const val MIME_TYPE = "text/plain"
+
+        /** What the app was opened with has been taken. */
+        const val TAKEN = "opened-with-taken"
     }
 }

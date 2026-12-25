@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -70,6 +71,7 @@ fun DuelPlayArea(
                 wantRails = prefs.logShown,
             )
         }
+        SideEffect { duels.logPlace = layout.logPlace }
         // The same eyes as the last frame are the same set (1.0.92): a new one equal to it each time made every
         // part of the table that takes it draw itself again.
         val eyes = duels.viewers(prefs)
@@ -79,10 +81,9 @@ fun DuelPlayArea(
         layout.inspector?.let { r ->
             Box(Modifier.offset(r.left.dp, r.top.dp).size(r.width.dp, r.height.dp)) {
                 if (layout.logInInspector) {
-                    var tab by remember { mutableStateOf("Card") }
                     Column(Modifier.fillMaxSize()) {
-                        Choice.row(tab, listOf("Card", "Log"), { it }, { tab = it }, Modifier.padding(start = 4.dp, top = 8.dp), role = Role.Tab)
-                        if (tab == "Card") DuelInspector(h, duels, game, viewers, Modifier.weight(1f))
+                        Choice.row(duels.logTab, listOf(false, true), { if (it) "Log" else "Card" }, { duels.logTab = it }, Modifier.padding(start = 4.dp, top = 8.dp), role = Role.Tab)
+                        if (!duels.logTab) DuelInspector(h, duels, game, viewers, Modifier.weight(1f))
                         else DuelLogRail(h, duels, game, viewer, Modifier.weight(1f), head = logHead)
                     }
                 } else {
