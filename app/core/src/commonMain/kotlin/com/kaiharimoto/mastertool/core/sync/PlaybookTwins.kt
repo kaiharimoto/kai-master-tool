@@ -49,8 +49,8 @@ internal object PlaybookTwins {
      */
     private fun follow(base: Playbook?, mine: Playbook, theirs: Playbook): Pair<Sides, Set<String>> {
         var b = base ?: return Sides(null, mine, theirs) to emptySet()
-        var m = mine
-        var t = theirs
+        var m = base.strangers(theirs, mine)
+        var t = base.strangers(mine, theirs)
         val follows = HashSet<String>()
         for (was in base.entries.filter { PlaybookIds.shared(it.id) }) {
             val id = was.id
@@ -68,6 +68,14 @@ internal object PlaybookTwins {
         }
         return Sides(b, m, t) to follows
     }
+
+    /**
+     * [other] with an id of its own for each entry [one] cannot mean by its forwards: Sleep merged away there what never left
+     * that device, or into it, and what has its old id here is another's. Told of the base both started from.
+     */
+    private fun Playbook.strangers(one: Playbook, other: Playbook): Playbook =
+        (one.forwards.keys + one.forwards.values).filter { PlaybookIds.shared(it) && at(it) == null && it !in forwards && one.at(it) == null && it !in other.forwards }
+            .fold(other) { o, id -> o.at(id)?.let { o.renamed(id, PlaybookIds.apart(it)) } ?: o }
 
     /** Whether [own], what one side has under the id of [was], is that entry still and not the [other] side's; or is none at all. */
     private fun its(was: Play, own: Play?, other: Play?) =
