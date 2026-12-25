@@ -132,6 +132,16 @@ fn size(kept: &WindowBounds, least: (f64, f64)) -> (f64, f64) {
     (within(kept.width, least.0), within(kept.height, least.1))
 }
 
+/// `window` with its corner at the pixel `at` of a screen of this `scale`. In pixels, which winit would count by the scale of the
+/// screen the window is made on, and not of the one it goes to. A Mac's screens share one space, in points.
+fn stands(window: WindowAttributes, at: (f64, f64), scale: f64) -> WindowAttributes {
+    if cfg!(target_os = "macos") {
+        window.with_position(LogicalPosition::new(at.0 / scale, at.1 / scale))
+    } else {
+        window.with_position(PhysicalPosition::new(at.0, at.1))
+    }
+}
+
 /// `window` opened where the last one was left while that is on one of `screens`, or where the system puts it. The first time it
 /// is as large as usual, in the middle of the system's `first` screen, and over all of one that has not the room
 /// (`WindowPlace.opening`): a window that hangs off its screen has *Next* where nobody sees it.
@@ -158,10 +168,9 @@ pub fn placed(
             let (least, room) = (least(Some(screen)), screen.room());
             let middle = |corner: i32, spare: f64| f64::from(corner) + (spare / 2.0 * screen.scale).round();
             let at = (middle(screen.at.0, room.0 - least.0), middle(screen.at.1, room.1 - BARS - least.1));
-            opens(least).with_position(PhysicalPosition::new(at.0, at.1)).with_maximized(true)
+            stands(opens(least), at, screen.scale).with_maximized(true)
         }
-        // In pixels, which winit would count by the scale of the screen the window is made on, and not of the one it goes to. A
-        // Mac's screens share one space, in points.
+        // In pixels of the screen it goes to, and a Mac's in the points it was kept in ([`stands`]).
         (Some(screen), _) if !cfg!(target_os = "macos") => {
             let pixels = |at: f32| (f64::from(at) * screen.scale).round();
             own.with_position(PhysicalPosition::new(pixels(kept.x), pixels(kept.y)))
@@ -289,17 +298,23 @@ mod tests {
             let opened = placed(Window::default_attributes(), Some(kept), (screens.first().copied(), screens));
             (opened.inner_size, opened.position, opened.maximized)
         };
-        let over = |size: (f64, f64), at: (f64, f64)| {
-            let size = Size::Logical(LogicalSize::new(size.0, size.1));
-            (Some(size), Some(Position::Physical(PhysicalPosition::new(at.0 as i32, at.1 as i32))), true)
+        // A Mac's are points, by that screen's own scale: winit would count pixels by the main screen's.
+        let over_at = |size: (f64, f64), at: (f64, f64), scale: f64| {
+            let at = if cfg!(target_os = "macos") {
+                Position::Logical(LogicalPosition::new(at.0 / scale, at.1 / scale))
+            } else {
+                Position::Physical(PhysicalPosition::new(at.0 as i32, at.1 as i32))
+            };
+            (Some(Size::Logical(LogicalSize::new(size.0, size.1))), Some(at), true)
         };
+        let over = |size: (f64, f64), at: (f64, f64)| over_at(size, at, 1.0);
         for (x, y) in [(0.0, 0.0), (-37.0, -12.0), (26.0, 26.0), (600.0, 300.0)] {
             assert_eq!(opens(&at(x, y, 1440.0, 900.0), &[laptop]), over(LEAST, (171.0, 4.0)), "{x}, {y}");
         }
         let whole = WindowBounds { maximised: true, ..at(26.0, 26.0, 1440.0, 900.0) };
         assert_eq!(opens(&whole, &[laptop]), over(LEAST, (171.0, 4.0)), "and what it is made smaller to");
         let beside = opens(&at(-1200.0, 0.0, 1440.0, 900.0), &[left]);
-        assert_eq!(beside, over((1024.0, 640.0), (-1728.0, 0.0)), "on the screen it is on");
+        assert_eq!(beside, over_at((1024.0, 640.0), (-1728.0, 0.0), 1.5), "on the screen it is on");
         // As they were left: one that fits, wherever it stands; one half of the screen, its frame past the edge; and one over two.
         let second = Screen { at: (1920, 0), ..main };
         for (kept, screens) in [
