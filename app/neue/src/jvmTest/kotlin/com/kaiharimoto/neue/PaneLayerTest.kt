@@ -89,19 +89,31 @@ class PaneLayerTest {
         }
         // The keys that add and walk bring it before they do anything to a card nobody sees.
         runOnIdle { h.neue.showList(null) }
-        for (action in listOf(DeskAction.POOL_ADD, DeskAction.POOL_ADD_TO_SIDE, DeskAction.POOL_NEXT, DeskAction.POOL_PREVIOUS)) {
+        val keys = listOf(DeskAction.POOL_ADD, DeskAction.POOL_ADD_TO_SIDE, DeskAction.POOL_NEXT, DeskAction.POOL_PREVIOUS, DeskAction.LIST_CARD)
+        for (action in keys) for (from in listOf(Page.BUILDER, Page.DECKS)) {
             val before = runOnIdle {
+                h.neue.go(from)
                 h.neue.poolOut = false
                 h.neue.selection = null
+                h.neue.hovered = null
                 h.neue.poolCursor = 1
-                h.builder.deck
+                h.builder.deck to h.neue.prefs.cardLists
             }
             waitForIdle()
             runOnIdle { h.run(action) }
             waitForIdle()
-            assertTrue(h.neue.poolOut && h.neue.searchFocused, "$action")
-            assertEquals(before to 1, h.builder.deck to h.neue.poolCursor, "$action")
+            assertTrue(h.neue.poolOut && h.neue.searchFocused && h.neue.page == Page.BUILDER, "$action from $from")
+            assertEquals(before to 1, (h.builder.deck to h.neue.prefs.cardLists) to h.neue.poolCursor, "$action from $from")
         }
+        // Nor do the arrows walk on from a card chosen in it once it is away.
+        waitUntil(timeoutMillis = 5_000) { h.builder.results.size > 2 }
+        val chosen = runOnIdle { Selection.InPool(h.builder.results[1], 1).also { h.neue.selection = it; h.neue.poolOut = false } }
+        waitForIdle()
+        runOnIdle { h.run(DeskAction.POOL_NEXT) }
+        waitForIdle()
+        assertTrue(h.neue.poolOut)
+        assertEquals<Any?>(chosen, h.neue.selection)
+        runOnIdle { h.neue.selection = null }
         // The filters' key opens them with the pool however they were left, and turns them once it is there.
         for (left in listOf(true, false)) {
             runOnIdle {

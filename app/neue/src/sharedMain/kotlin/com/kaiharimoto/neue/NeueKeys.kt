@@ -251,8 +251,8 @@ fun NeueHolders.run(action: DeskAction) {
         DeskAction.FOCUS_SEARCH -> neue.focusSearch()
         // ↑ and ↓ are one pair of keys with two jobs (1.0.18): in the search field, or with
         // nothing selected, they walk the results; with a card selected, the selection.
-        DeskAction.POOL_PREVIOUS -> moveSelection(StepDirection.UP)
-        DeskAction.POOL_NEXT -> moveSelection(StepDirection.DOWN)
+        DeskAction.POOL_PREVIOUS -> if (neue.page != Page.BUILDER) neue.focusSearch() else moveSelection(StepDirection.UP)
+        DeskAction.POOL_NEXT -> if (neue.page != Page.BUILDER) neue.focusSearch() else moveSelection(StepDirection.DOWN)
         // Never a card nobody sees: where the pool is away it comes, with its search (B575).
         DeskAction.POOL_ADD, DeskAction.POOL_ADD_TO_SIDE -> if (neue.poolAway) neue.focusSearch() else state.results.getOrNull(neue.poolCursor)?.let { card ->
             CardActions.add(state, card, toSide = (action == DeskAction.POOL_ADD_TO_SIDE) != neue.prefs.poolToSide)
@@ -306,7 +306,7 @@ fun NeueHolders.run(action: DeskAction) {
             neue.page = Page.BUILDER
             neue.studio = com.kaiharimoto.neue.Studio()
         }
-        DeskAction.LIST_CARD -> (neue.inspected ?: state.results.getOrNull(neue.poolCursor))?.let { neue.toggleOnList(it) }
+        DeskAction.LIST_CARD -> if (neue.inspected == null && neue.poolAway) neue.focusSearch() else (neue.inspected ?: state.results.getOrNull(neue.poolCursor))?.let { neue.toggleOnList(it) }
         DeskAction.SHOW_LIST -> if (neue.prefs.poolList != null) {
             neue.showList(null)
         } else {
@@ -388,7 +388,7 @@ private fun NeueHolders.moveSelection(direction: StepDirection) {
                 state.index.byId(there[index])?.let { neue.selection = Selection.InDeck(it, target, index) }
             }
         }
-        is Selection.InPool -> {
+        is Selection.InPool -> if (neue.poolAway) neue.focusSearch() else {
             GridStep.move(sel.row, state.results.size, neue.poolColumns.coerceAtLeast(1), direction)?.let { next ->
                 neue.selection = Selection.InPool(state.results[next], next)
                 neue.poolCursor = next
