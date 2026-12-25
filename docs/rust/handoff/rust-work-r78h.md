@@ -283,7 +283,7 @@ turns, and the paper after each step. r712 has B1060, B1061 and B1067; its Rust 
 
 **Walk 20n: a card's name asked for over the keyboard (B1060).** On a phone, with Android's letters at 2.0, lying down, typed in, and then upright: the
 field and the way back are whole over the keyboard. The duel and the effect that asks are made up and put in the app's folder (`walk-question`, held by
-`tests/question.rs`; `NEUE_WALK_WRITE=1` writes them again). *It goes with r712's 6837e6b3b and is red without it.* Tried on the stand-in only, whose
+`tests/question.rs`; `NEUE_WALK_WRITE=1` writes them again). *It goes with r712's 6837e6b3b and 5037ec58d and is red without them*, and until the Rust app no longer asks for the keyboard as such a question opens (r712 has it). Tried on the stand-in only, whose
 `letters` and `keyboard` are new: with r712's the field ends at 372 and Back at 509 under a keyboard from 520; without, the field ends at 778.
 No emulator has run it yet.
 
