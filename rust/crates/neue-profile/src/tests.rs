@@ -1540,3 +1540,21 @@ fn a_refusal_says_the_systems_words_alone() {
     assert!(!refused(2).is_full() && !Refusal::Unsupported.is_full());
     assert!(refused(2).to_string().starts_with("\"ai/a.md\" cannot be used: "));
 }
+
+/// What was worked out from a file takes its place only if the file is still what it was once the new one is whole beside it.
+#[test]
+fn a_file_changed_while_the_next_was_written_is_not_written_over() {
+    let scratch = tempfile::tempdir().expect("a scratch folder");
+    let root = DataRoot::open_at(&scratch.path().join("data")).expect("a data folder");
+    root.create_dir("made").expect("a folder");
+    root.write("made/a.json", b"as it was").expect("written");
+    let meanwhile = || {
+        root.write("made/a.json", b"the person's own").expect("saved");
+        false
+    };
+    assert!(!root.write_if("made/a.json", b"what came", meanwhile).expect("nothing refused it"));
+    assert_eq!(root.read("made/a.json").expect("there"), b"the person's own");
+    assert_eq!(root.files("made").expect("listed"), ["made/a.json"], "nothing half written is left");
+    assert!(root.write_if("made/a.json", b"what came", || true).expect("written"));
+    assert_eq!(root.read("made/a.json").expect("there"), b"what came");
+}

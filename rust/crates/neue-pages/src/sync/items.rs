@@ -26,6 +26,7 @@ use super::seen::{self, Clock, SeenTimes};
 use super::shelf::{Shelf, Shelved};
 use super::stores::Stores;
 use super::window::{self, Came, FORMAT, Here, PREP, Put, SETTINGS, WEBS};
+use crate::shell::BookLock;
 
 /// What the sync's thread asks of the window. Each waits for its answer.
 pub(super) trait Window {
@@ -110,11 +111,19 @@ pub(super) struct Items<'a> {
     /// Each item's hash as the sync found it.
     found: RefCell<HashMap<String, String>>,
     clock: Clock,
+    /// Held while a guide or a file beside it is looked at and written: the person may be saving one.
+    books: BookLock,
 }
 
 impl<'a> Items<'a> {
     /// This device's side, its files in `root`.
-    pub fn new(window: &'a dyn Window, root: &DataRoot, version: &str, clock: Clock) -> Result<Self, SyncError> {
+    pub fn new(
+        window: &'a dyn Window,
+        root: &DataRoot,
+        version: &str,
+        clock: Clock,
+        books: &BookLock,
+    ) -> Result<Self, SyncError> {
         Ok(Self {
             window,
             root: root.clone(),
@@ -129,6 +138,7 @@ impl<'a> Items<'a> {
             names: window.names(),
             found: RefCell::default(),
             clock,
+            books: books.clone(),
         })
     }
 
@@ -440,18 +450,28 @@ impl<'a> Items<'a> {
         let unwritten = |why: neue_profile::Refusal| SyncError::Said(format!("A file could not be saved here: {why}"));
         let there = self.root.size(at).is_ok();
         let now = if there { Some(sha256::hex(&seen::read(&self.root, at)?)) } else { None };
-        if now.as_deref() != was {
+        let gone_on = || {
             // One rewritten with the length and the time it had is read again by the next, or it would stop each.
             let mut seen = self.seen.borrow_mut();
             seen.forget(path);
             seen.save();
-            return Err(SyncError::said(moved));
+            SyncError::said(moved)
+        };
+        if now.as_deref() != was {
+            return Err(gone_on());
         }
         if let Some(bytes) = bytes {
             if let Some((folder, _)) = at.rsplit_once('/') {
                 self.root.create_dir(folder).map_err(unwritten)?;
             }
-            self.root.write(at, bytes).map_err(unwritten)?;
+            // Asked again once the new one is on the disk, which takes a moment: what is written here meanwhile stays.
+            let same = || {
+                let now = self.root.read(at).ok().map(|now| sha256::hex(&now));
+                now.as_deref() == was && (now.is_some() || self.root.size(at).is_err())
+            };
+            if !self.root.write_if(at, bytes, same).map_err(unwritten)? {
+                return Err(gone_on());
+            }
             self.names.made(at);
         } else if there {
             self.root.remove_file(at).map_err(unwritten)?;
@@ -631,7 +651,7 @@ impl SyncLocal for Items<'_> {
 
     fn apply_guide(&self, path: &str, bytes: Option<&[u8]>, expected: Option<&str>) -> Result<(), SyncError> {
         let at = place(path, self.window.windows()).ok_or_else(|| SyncError::Fault(format!("{path} is no guide's")))?;
-        self.file(path, &at, bytes, expected, GUIDE_MOVED)?;
+        self.books.with(|| self.file(path, &at, bytes, expected, GUIDE_MOVED))?;
         self.change("guides");
         Ok(())
     }
