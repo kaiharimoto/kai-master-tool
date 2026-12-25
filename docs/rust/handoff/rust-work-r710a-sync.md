@@ -263,3 +263,17 @@ A cloud worker ported how Ai is connected, what it is allowed, and the dialogs o
 
 `neue-core/tests/fields_left_out.rs` holds what B117's mend rests on: no field of the settings, a web or Prep is left out at its default, and
 none that is not written when empty reads as something else. `start/areas/storage.md` says it where a field is added.
+
+## What a sync with nothing to say costs (B905)
+
+Release builds, 200 decks and 5,796 files (118 MB, made up), nothing changed, a plain disk, the median of 20:
+
+| | time | paths looked at | files opened |
+| --- | --- | --- | --- |
+| Kotlin at `362944cac` | 0.62 s | 35,000 | 1,940, of which 1,702 conversations |
+| Rust at `362944cac` | 0.98 s | 488,000 | 1,976, of which 1,703 conversations |
+| Rust now | 0.42 s | 30,000 | 276, of which 167 of the guides, whose bytes are read on purpose |
+
+- `DataRoot::files_seen` gives each file with its size and time. The wall still asks each folder whole, and each file whole when it is
+  read or written; a listing asks a file by its name, its folder and how many names it has. `a_listing_refuses_what_the_wall_does`.
+- Kotlin's device is made anew for each sync there, as in the app, so its own memory of the conversations does not last.

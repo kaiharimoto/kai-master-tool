@@ -932,6 +932,51 @@ mod links {
         root.inside("own.md").expect("a file with one name");
         assert_eq!(fs::read(kotlin.join("ai/MEMORY.md")).expect("read"), b"what Ai knows");
     }
+
+    /// A folder's listing asks of each file by what it was listed with; what it says is what the wall says of the path.
+    #[test]
+    fn a_listing_refuses_what_the_wall_does() {
+        let (_keep, base) = scratch();
+        let chosen = base.join("data");
+        let root = DataRoot::open_in(&here(&base, &chosen)).expect("opened");
+        let kotlin = kotlin_folder(&base);
+        fs::create_dir_all(kotlin.join("ai")).expect("made");
+        fs::write(kotlin.join("ai/x.md"), b"theirs").expect("written");
+        let odd = [
+            "own.md",
+            "a b.md",
+            "back\\slash",
+            "neue-master-tool.txt",
+            "neue.lock",
+            "Aux",
+            "c:",
+            "é.md",
+            "x.tmp",
+            "end. ",
+        ];
+        for (n, name) in odd.into_iter().enumerate() {
+            let folder = format!("ai/{n}");
+            fs::create_dir_all(chosen.join(&folder)).expect("made");
+            fs::write(chosen.join(&folder).join(name), b"x").expect("written");
+            let (wall, listed) = (root.inside(&format!("{folder}/{name}")), root.files_seen(&folder));
+            match (wall, listed) {
+                (Ok(_), Ok((files, _))) => assert_eq!(files.len(), usize::from(name != "x.tmp"), "{name}"),
+                (Err(wall), Err(listed)) => assert_eq!(wall.to_string(), listed.to_string(), "{name}"),
+                (wall, listed) => {
+                    panic!("{name}: {wall:?} by the wall, {:?} by the listing", listed.map(|l| l.0.len()))
+                }
+            }
+        }
+        // A second name of a file of Kotlin's; and what lies in a folder that is a link is not reached at all.
+        fs::create_dir_all(chosen.join("two")).expect("made");
+        fs::hard_link(kotlin.join("ai/x.md"), chosen.join("two/x.md")).expect("linked");
+        assert!(matches!(root.files_seen("two"), Err(Refusal::Outside { .. })));
+        fs::create_dir_all(chosen.join("three")).expect("made");
+        symlink(kotlin.join("ai"), chosen.join("three/ai")).expect("linked");
+        let (files, links) = root.files_seen("three").expect("listed");
+        assert_eq!((files.len(), links), (0, vec!["three/ai".to_string()]));
+        assert!(root.files_seen("three/ai").is_err());
+    }
 }
 
 // ---- This machine, read and never written ----

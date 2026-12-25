@@ -162,7 +162,7 @@ impl<'a> Items<'a> {
             let said = |why: neue_profile::Refusal| SyncError::Said(why.to_string());
             // What lies behind a link, or where a file stands in a folder's place, is not looked at: it would be told as deleted.
             let there = std::fs::symlink_metadata(self.root.file_path(folder).map_err(said)?);
-            let (files, links) = self.root.files_and_links(folder).map_err(said)?;
+            let (files, links) = self.root.files_seen(folder).map_err(said)?;
             let odd = links.into_iter().find(|link| {
                 let rel = &link[folder.len() + 1..];
                 // A folder's link goes by what may be in it.
@@ -174,18 +174,22 @@ impl<'a> Items<'a> {
                      would be deleted on your other devices. Put the folder itself back there."
                 )));
             }
-            for at in files {
+            for (at, meta) in files {
                 let Some(rel) = at.strip_prefix(folder).and_then(|rel| rel.strip_prefix('/')) else { continue };
-                if !travels(folder, rel) || (folder == "ai" && self.seat(&at, rel)) {
+                let path = format!("{name}{rel}");
+                let conversation = folder == "ai" && rel.starts_with("sessions/") && rel.ends_with(".json");
+                if !travels(folder, rel) || conversation && !seen.open(&path, &meta) && self.seat(&at) {
                     continue;
                 }
-                let path = format!("{name}{rel}");
                 let item = if paths::guide_deck(&path).is_some() {
                     // Neither its time nor its size says a guide was edited: these are the very bytes that go.
-                    LocalItem::of(seen::read(&self.root, &at)?, seen::stat(&self.root, &at)?.1)
+                    LocalItem::of(seen::read(&self.root, &at)?, seen::changed(&meta))
                 } else {
-                    seen.file(&path, &at)?
+                    seen.file(&path, &at, &meta)?
                 };
+                if conversation {
+                    seen.opened(&path);
+                }
                 out.insert(path, item);
             }
         }
@@ -197,9 +201,8 @@ impl<'a> Items<'a> {
 
     /// Whether a conversation is a seat's at an Ai duel, by its mode whatever its name: it never leaves the device that
     /// played it.
-    fn seat(&self, at: &str, rel: &str) -> bool {
-        let conversation = rel.starts_with("sessions/") && rel.ends_with(".json");
-        conversation && self.root.read(at).is_ok_and(|bytes| is_seat_text(&String::from_utf8_lossy(&bytes)))
+    fn seat(&self, at: &str) -> bool {
+        self.root.read(at).is_ok_and(|bytes| is_seat_text(&String::from_utf8_lossy(&bytes)))
     }
 
     /// What this device holds as `mine` where another's, newer in kind, came and was not kept whole: with it goes all of `item`
