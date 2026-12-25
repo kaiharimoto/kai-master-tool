@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.parity
 
 import com.kaiharimoto.mastertool.core.sync.ConflictRule
+import com.kaiharimoto.mastertool.core.sync.GuideHistory
 import com.kaiharimoto.mastertool.core.sync.GuideMerge
 import com.kaiharimoto.mastertool.core.sync.LocalItem
 import com.kaiharimoto.mastertool.core.sync.Manifest
@@ -218,8 +219,11 @@ internal object ParitySyncEngine {
         // Bytes that are no text: half a surrogate (whole, cut short, broken off), a cut letter and emoji, an overlong one.
         val spoilt = "hex:" + listOf("2d20eda08078", "2d20eda02078", "2d20e28278", "2d20f09f9878", "2d20c08078", "2d20f580ff78", "2d20f0808080f490808078", "2d2078eda0").joinToString("0a")
         ask("memory that is not all text, learnt on both", shared("ai/MEMORY.md" to memory, "prefs/neue.json" to prefs), listOf(put("desk", "ai/MEMORY.md", spoilt), put("phone", "ai/MEMORY.md", "$memory- There\n"), put("desk", "prefs/neue.json", "hex:7b2261223a22eda08022" + "7d"), put("phone", "prefs/neue.json", prefs.replace("holo", "none")), sync("desk"), sync("phone")), rounds("desk", "phone"))
-        // The one before is not all text, and both sides are: what stood in it is still known where one side took it out.
-        ask("memory that was not all text, learnt on both", shared("ai/MEMORY.md" to "hex:2d20eda080780a2d20eda02078"), listOf(put("desk", "ai/MEMORY.md", "- \uFFFDx\n- \uFFFD x\n- Here\n"), put("phone", "ai/MEMORY.md", "- There\n"), sync("desk"), sync("phone")), rounds("desk", "phone"))
+        // An older app put up what is not all text, and two made something of it unseen of each other: what stood in it is known.
+        val torn = "hex:2d20eda080780a2d20eda02078"
+        val made = { by: String, at: Long, what: String -> plant("devices/$by.json", text(Manifest(by, by, at, mapOf("ai/MEMORY.md" to Version(sha(what), at, by, guide = GuideHistory(bases = listOf(sha(torn).take(12)))))))) }
+        val (first, second) = "- \uFFFDx\n- \uFFFD x\n- One\n" to "- Two\n"
+        ask("memory made of what was not all text, on two devices", listOf(plant("blobs/${sha(torn)}", torn), plant("blobs/${sha(first)}", first), made("tab", 900, first), sync("desk"), put("desk", "ai/MEMORY.md", "$first- Here\n"), plant("blobs/${sha(second)}", second), made("pad", 901, second), sync("desk")), rounds("desk", "phone"))
         ask("what each other rule makes of two edits", shared("ai/reports/d.json" to "[]", "ai/feedback.jsonl" to "", "ai/predictions.json" to "[]", "ai/playbooks/d.json" to "{\"deckId\":\"d\"}", "ai/evidence/d.json" to "[]", "ai/schedules.json" to "[]", "ai/brain/d/items.json" to "{}", "ai/brain/d/archive.json" to "[]", NOTED to "{\"passes\":[]}", "webs/w.json" to "{}", "ai/SOUL.md" to "calm"),
             listOf(
                 put("desk", "ai/reports/d.json", "[${report(1, 1)}]"), put("phone", "ai/reports/d.json", "[${report(2, 2)}]"), put("desk", "ai/playbooks/d.json", "{\"deckId\":\"d\",\"next\":4}"), put("phone", "ai/playbooks/d.json", "{\"deckId\":\"d\",\"next\":6}"),
