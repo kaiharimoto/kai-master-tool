@@ -1212,7 +1212,7 @@ decisions are at the top of each section, each with its date (UTC).
   and `packaging.rs` holds both to that.
 - **What the app asks of the network before anybody agrees** (rel-security, watched in a closed network): the list of cards and small pictures, the printings and the
   banned lists, and whether there is a newer version. Saying so in the setup and in Settings waits until after the switch, as those pages are Kotlin's. The
-  published privacy page is wrong in three places; the one that should stand is `docs/release/privacy-page.html`, and only kai puts it up.
+  published privacy page was wrong in three places; only kai puts another up (it is: below).
 - **The base after `a39433d82` is out before its whole tests have ended** (25 December, 19:55 UTC, `[skip ci]`): clippy, Android's lint and Kotlin's build for the desktop
   and for Android are clean on it. Its tests run on the lead's machine, and its GitHub runs begin once the sync release has its machines back.
 - **A key that asks for the pool answers in a small window too** (B575, both apps, hunt/platform): under 1,200 dp the pool had given way, Ctrl F did nothing one could see,
@@ -1239,3 +1239,11 @@ decisions are at the top of each section, each with its date (UTC).
   nothing worse, so it does not hold the sync release up.
 - **One hand-over at a time** (B1114): a restart asked for while an update's script is at work is refused, in both apps.
 - **A Mac must be able to shut down with Neue open** (B1115), and *Keep Neue running* starts it again after that (B1116): both are for the Kotlin release after tonight's.
+- **Every fault of the Kotlin app alone was gone through for what it can lose or show** (25 December, r72a, by reading). Mended before the switch, for the release after tonight's:
+  a Prep changed before it was read or while a write waits (B995 with B502, B1056), a table left while it was looked for that is joined all the same (B153), a face-down card found
+  by its name at one shared screen (B154), and a swarm's brief lost as Ai begins to answer (B674). Left to the switch: B204, B514, B550, B716 and B991.
+- **An app ended by the system's signal closes as it does by a person** (B1127, Kotlin alone): 7 s at most, and the log says "closed" only where that was done.
+- **Both patches for the new Android key go in as one commit**, `release-yml.patch` and `rust-release-sign.patch`, whichever app's release comes first, with kai's print in both: a
+  release signed with the old key alone would be refused by everybody who has the new one. A check fails where one is in without the other.
+- **Shootout on a phone lying down is B105's page** (B1055, r72a and r67c): the hands on the left, the answers beside them, the reasons and notes scroll. *Begin a session* comes with it (B1057).
+- **A take keeps no camera picture past its end in Rust alone**: Kotlin's file may hold one that no video ever shows.
