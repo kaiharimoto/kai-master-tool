@@ -99,14 +99,32 @@ fn nothing(refs: Vec<String>) -> impl Iterator<Item = String> {
 /// first, since its title may be the new one, and another's.
 pub(super) fn chapter_at(book: &GuideBook, id: &str, title: &str) -> Option<usize> {
     let known = book.chapters.iter().position(|c| !blank(id) && c.id == id);
-    known.or_else(|| book.chapters.iter().position(|c| !blank(title) && c.titled(title)))
+    known.or_else(|| book.chapters.iter().position(|c| !blank(title) && same_title(&c.title, title)))
 }
 
-/// `BookWriter.titleTaken(book, title, of)`: what stops `title` on the chapter at `of`: chapters are found by their titles
-/// too, so two never share one.
+fn same_title(a: &str, b: &str) -> bool {
+    kotlin::equals_ignore_case(kotlin::trim(a), kotlin::trim(b))
+}
+
+/// `BookWriter.titleTaken(book, title, of)`: what stops a new `title` on the chapter at `of`: chapters are found by their
+/// titles and ids too, so none takes another's. The title it has already is let stand: a guide may have two of one title
+/// from before.
 fn title_taken(book: &GuideBook, title: &str, of: Option<usize>) -> Vec<String> {
-    let others = book.chapters.iter().enumerate().filter(|(i, c)| Some(*i) != of && c.titled(title));
-    others.map(|(_, c)| format!("another chapter is titled \"{}\".", c.title)).collect()
+    if of.and_then(|at| book.chapters.get(at)).is_some_and(|c| same_title(&c.title, title)) {
+        return Vec::new();
+    }
+    let others = book.chapters.iter().enumerate().filter(|(i, _)| Some(*i) != of);
+    others
+        .filter_map(|(_, c)| {
+            if same_title(&c.title, title) {
+                Some(format!("another chapter is titled \"{}\".", c.title))
+            } else if same_title(&c.id, title) {
+                Some(format!("\"{}\" is the id of another chapter, \"{}\".", kotlin::trim(title), c.title))
+            } else {
+                None
+            }
+        })
+        .collect()
 }
 
 /// `BookWriter.outline(book, ctx)`: the book's plan for Ai.
@@ -526,10 +544,11 @@ pub(crate) fn write_chapter(book: &GuideBook, chapter: Option<&Element>, ctx: &C
     let needs =
         "write_chapter needs chapter: {\"title\", \"summary\", \"sections\": [{\"title\", \"blocks\": [...]}]}.";
     let tail = format!(" Each block needs \"type\": one of {}.", TYPES.join(", "));
-    let (read, said_part) = match chapter_of(chapter, needs, &tail) {
+    let (mut read, said_part) = match chapter_of(chapter, needs, &tail) {
         Ok(read) => read,
         Err(why) => return Ok(refused(book, why)),
     };
+    read.title = kotlin::trim(&read.title).to_string();
     let at = chapter_at(book, &read.id, &read.title);
     let had = at.and_then(|at| book.chapters.get(at));
     let mut problems = version_guard(&read, ctx)?;
@@ -544,7 +563,6 @@ pub(crate) fn write_chapter(book: &GuideBook, chapter: Option<&Element>, ctx: &C
     let mut c = stamped(&read, ctx);
     c.part =
         if said_part { kotlin::trim(&read.part).to_string() } else { had.map(|h| h.part.clone()).unwrap_or_default() };
-    let title = c.title.clone();
     let mut next = book.clone();
     match at.and_then(|at| next.chapters.get_mut(at)) {
         Some(place) => {
@@ -555,7 +573,9 @@ pub(crate) fn write_chapter(book: &GuideBook, chapter: Option<&Element>, ctx: &C
     }
     next.updated_at = ctx.now;
     let next = next.with_ids();
-    let written = next.chapters.iter().find(|x| x.titled(&title)).ok_or_else(|| Failure::new("no such chapter"))?;
+    let written = at
+        .map_or_else(|| next.chapters.last(), |at| next.chapters.get(at))
+        .ok_or_else(|| Failure::new("no such chapter"))?;
     let left = titles(next.chapters.iter().filter(|x| !x.written()));
     let more = if left.is_empty() && next.chapters.iter().all(Chapter::written) {
         " Every chapter in the outline is written.".to_string()
@@ -574,10 +594,11 @@ pub(crate) fn write_chapter(book: &GuideBook, chapter: Option<&Element>, ctx: &C
 /// As [`write_chapter`].
 pub(crate) fn revise_prose(book: &GuideBook, chapter: Option<&Element>, ctx: &Context) -> Answer {
     let needs = "revise_prose needs chapter: the whole chapter as read_chapter gave it, its words rewritten.";
-    let (read, _) = match chapter_of(chapter, needs, "") {
+    let (mut read, _) = match chapter_of(chapter, needs, "") {
         Ok(read) => read,
         Err(why) => return Ok(refused(book, why)),
     };
+    read.title = kotlin::trim(&read.title).to_string();
     let at = chapter_at(book, &read.id, &read.title);
     let Some((at, was)) = at.and_then(|at| book.chapters.get(at).map(|c| (at, c))).filter(|(_, c)| c.written()) else {
         return Ok(refused(
@@ -861,7 +882,7 @@ pub(crate) fn add_section(
 /// `BookWriter.removeChapter(book, id)`.
 #[must_use]
 pub(crate) fn remove_chapter(book: &GuideBook, id: &str) -> Written {
-    let Some(at) = book.chapters.iter().position(|c| c.id == id || c.titled(id)) else {
+    let Some(at) = chapter_at(book, id, id) else {
         return refused(book, format!("No chapter {id}."));
     };
     let mut next = book.clone();
