@@ -647,7 +647,7 @@ internal object ParityShootoutBench {
             val answers = List(14) { mix.below(5) }
             add(case("versus/$name", "versus", { put("setup", s.json(whole = false)); put("log", logJson(ShootoutLog(deck = "d", trials = trials))); put("pin", pin?.name); put("seed", 31L + n); put("answers", ints(answers)) }, buildJsonObject {
                 put("pinned", run.pinned?.name); put("strata", strings(run.strata.map { it.name })); put("fitted", run.fitted); put("held", ints(run.held().toList())); put("before", side(run.progress()))
-                // A session pinned to what its decks cannot deal keeps that stratum all the same, and fails at its first hand.
+                // A pin the decks cannot deal is carried (B78), so a session always deals.
                 put("steps", list(if (run.strata.all { it in b.strata }) answers.withIndex() else emptyList()) { (i, a) ->
                     val d = run.next()
                     val t = run.answer(d, Answer.entries[a], "n$i", 9000L + i, 60, "s", SeenDraws(turnDraw = c(2)))

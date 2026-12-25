@@ -559,6 +559,20 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "lounge-auth",
         file: AUTH,
+        from: "&salt, iterations, HASH_BYTES)",
+        to: "&salt, iterations, want.len())",
+        what: "a hash of any length taken, none among them",
+    },
+    Mutant {
+        lane: "lounge-auth",
+        file: AUTH,
+        from: ".filter(|_| plain)",
+        to: "",
+        what: "a sign before the count of rounds",
+    },
+    Mutant {
+        lane: "lounge-auth",
+        file: AUTH,
         from: "(1..=MOST_ITERATIONS).contains(n)",
         to: "(1..MOST_ITERATIONS + 1).contains(n) && *n >= 1000",
         what: "a record of few rounds refused",
@@ -566,8 +580,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "lounge-auth",
         file: AUTH,
-        from: "same(&want, &pbkdf2(passcode.as_bytes(), &salt, iterations, want.len()))",
-        to: "same(&want, &pbkdf2(passcode.as_bytes(), &want, iterations, want.len()))",
+        from: "same(&want, &pbkdf2(passcode.as_bytes(), &salt, iterations, HASH_BYTES))",
+        to: "same(&want, &pbkdf2(passcode.as_bytes(), &want, iterations, HASH_BYTES))",
         what: "a passcode checked with no salt",
     },
     Mutant {

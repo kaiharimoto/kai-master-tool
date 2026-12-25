@@ -85,6 +85,7 @@ internal object ParityAiWords {
         "",
         "main\nMade-up\nZzz qqq\nPrime\nup\nade\n",
         "Side\n3 Made-up Fusion Gamma\nMain\n3 Made-up Fusion Gamma\n(40)\n3 Made-up Beta\nmainly\nsideboard: 1 Made-up Beta\n",
+        "3 Made-up Alpha\n-\n\u2022\n- \n2 Made-up Beta\n\u2014\n",
         "spells (10)\n2 Made-up Beta\ntraps:\n\u2022 Upward Kappa\nMain (\u0664\u0660)\n1 Made-up Iota\n",
     )
 

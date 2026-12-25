@@ -28,7 +28,7 @@ object CardWords {
     fun split(raw: String): CardWord {
         val t = raw.trim().removePrefix("-").removePrefix("•").trim()
         // A passcode alone is a card, not a count: "14558127".
-        if (t.all { it.isDigit() }) return CardWord(1, t)
+        if (t.isNotEmpty() && t.all { it.isDigit() }) return CardWord(1, t)
         leading.find(t)?.let { m -> return CardWord(m.groupValues[1].toInt(), m.groupValues[2].trim(), explicit = true) }
         trailing.find(t)?.let { m -> return CardWord(m.groupValues[2].toInt(), m.groupValues[1].trim(), explicit = true) }
         return CardWord(1, t)
@@ -41,6 +41,8 @@ object CardWords {
         val count = word.count
         val explicit = word.explicit
         val text = word.text.removeSurrounding("[[", "]]").removeSurrounding("\"").trim()
+        // A bullet with nothing after it names no card: a search for nothing finds whichever comes first (B49).
+        if (text.isEmpty()) return Resolved.Unknown(text, emptyList())
         text.toIntOrNull()?.let { code -> index.byId(CardId(code))?.let { return Resolved.Found(it, count, explicit = explicit) } }
         index.byName(text)?.let { return Resolved.Found(it, count, explicit = explicit) }
         val hits = index.search(text, scope = SearchScope.NAMES, limit = 5).cards
@@ -48,7 +50,7 @@ object CardWords {
         if (exactish != null) return Resolved.Found(exactish, count, explicit = explicit)
         // One hit, or a first hit that starts with what was written: sure enough, and said so.
         val first = hits.firstOrNull()
-        if (first != null && (hits.size == 1 || normal(first.name).startsWith(normal(text)))) {
+        if (first != null && (hits.size == 1 || normal(text).isNotEmpty() && normal(first.name).startsWith(normal(text)))) {
             return Resolved.Found(first, count, guessed = true, explicit = explicit)
         }
         return Resolved.Unknown(text, hits.map { it.name })
@@ -75,6 +77,7 @@ object CardWords {
                 head.startsWith("side") || head == "!side" -> { section = DeckSection.SIDE; return@forEach }
                 head in setOf("monsters", "spells", "traps", "monster", "spell", "trap") || head.startsWith("#") || head.startsWith("//") -> return@forEach
             }
+            if (split(line).text.isEmpty()) return@forEach
             when (val r = resolve(line, index)) {
                 is Resolved.Found -> {
                     val target = when (section) {

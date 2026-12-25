@@ -2660,13 +2660,28 @@ fn a_comparison_that_cannot_begin_says_why_and_one_stopped_is_over() {
     window.click("versus:substitute");
     let take = called(&window, "chooser:take:")[0].clone();
     window.click(&take);
-    // A situation its bench does not hold: the page offers none.
+    // A situation its bench does not hold, a siding plan deleted say: the pin is carried to what it deals, and shown so (B78).
     window.hands.app.with(|s: &mut Shootouts, _| s.versus.pinned = Some(Stratum::AloneFirst));
     key(&mut window, "enter");
-    assert!(note(&window).starts_with("The comparison could not begin: "), "{}", note(&window));
+    assert!(s(&window).compares());
+    assert_eq!(s(&window).versus.pinned, Some(Stratum::G1First));
+    key(&mut window, "3");
+    press(&mut window, "versus:stop");
+    // Its hands cut off by a power cut: they are left as they are, and that is said.
+    let folder = file(&window, Some(1)).parent().expect("a folder").join("versus");
+    let kept = fs::read_dir(&folder).expect("kept").next().expect("one").expect("read").path();
+    let whole = fs::read_to_string(&kept).expect("the hands");
+    let cut = &whole[..whole.len() / 2];
+    fs::write(&kept, cut).expect("cut");
+    window.hands.app.with(|s: &mut Shootouts, _| {
+        (s.versus.phase, s.versus.pinned) = (Phase::Setup, None);
+    });
+    key(&mut window, "enter");
+    assert!(note(&window).contains("cannot read"), "{}", note(&window));
     assert!(!s(&window).versus.thinking && !s(&window).compares());
     assert_eq!(s(&window).versus.phase, Phase::Setup);
-    window.hands.app.with(|s: &mut Shootouts, _| s.versus.pinned = None);
+    assert_eq!(fs::read_to_string(&kept).expect("still there"), cut);
+    fs::write(&kept, whole).expect("put back");
     key(&mut window, "enter");
     assert!(s(&window).compares());
     key(&mut window, "3");
