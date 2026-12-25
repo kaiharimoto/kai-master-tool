@@ -341,6 +341,11 @@ fn a_friend_comes_in_makes_a_deck_and_duels_from_the_page() {
     b.hands.dispatch(Input::Key("m", false, false, false));
     b.hands.lay_out();
     assert!(b.says("is not on the Lounge's page") && !b.says("The app you have"), "{:?}", b.said());
+    b.hands.dispatch(Input::Key("/", false, false, false));
+    b.hands.lay_out();
+    assert!(b.says("Type a move, or ask") && !b.hands.has("hold:duel:speak"), "the box is there, and no microphone in it");
+    b.hands.dispatch(Input::Key("Escape", false, false, false));
+    b.hands.lay_out();
     // Pressing anything else is a no to the question.
     b.click("guest:concede");
     b.click("guest:screen:0");
