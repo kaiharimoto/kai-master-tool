@@ -10,12 +10,21 @@ use neue_core::duel::matches::match_door::MatchDoor;
 use neue_core::duel::matches::match_referee::MatchRules;
 use neue_core::duel::matches::match_table::{MatchTable, Reaches};
 use neue_core::duel::search::ladder::bench;
-use neue_core::duel::search::seat_door::{CueKind, SeatDoor};
+use neue_core::duel::search::search_player::{SearchPlayer, Strength};
+use neue_core::duel::search::search_version;
+use neue_core::duel::search::seat_door::{CueKind, DoorPlayer, SeatDoor};
+use neue_core::duel::search::worlds::Prior;
 use neue_core::duel::state::{PileKind, ZoneKind};
 
 /// Made-up monsters of the reference cards, with the ATK printed on them.
 const KNIGHT_2100: i32 = 900_000_004;
 const PAWN_1500: i32 = 900_000_006;
+/// One no hand can Summon, for want of Tributes.
+const COLOSSUS: i32 = 900_000_003;
+/// A Quick-Play Spell that destroys a monster, a Counter Trap, a Normal Trap, and a Spell that mills and gains 100 LP.
+const FLASH: i32 = 900_000_032;
+const DENIAL: i32 = 900_000_033;
+const SNARE: i32 = 900_000_039;
 
 /// A table of two at the second turn, which is seat 1's, each seat dealt these five cards.
 struct Sat {
@@ -106,4 +115,28 @@ fn two_monsters_of_equal_atk_both_leave() {
     // What battle does not send away is still the other player's.
     assert!(door.ops(&["g om4"]).1);
     assert!(in_gy(&t, attacker) && in_gy(&t, target) && !in_gy(&t, other));
+}
+
+/// The app's search, or one that is told to stop before it has weighed anything.
+fn search(cancelled: bool) -> SearchPlayer {
+    SearchPlayer::new(
+        Rc::new(|_| Prior::Blank),
+        Strength::Fast,
+        Rc::new(move || cancelled),
+        search_version::v0(),
+        Box::new(|_, _| {}),
+    )
+}
+
+/// B232: each card was named by its place before the first was Set, and the hand had closed up by then.
+#[test]
+fn the_cards_a_search_chose_are_the_cards_it_sets() {
+    let mut t = Sat::with([[COLOSSUS; 5], [DENIAL, SNARE, FLASH, COLOSSUS, COLOSSUS]]).table(CueKind::Play);
+    search(false).cue(&mut MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()));
+    let s = t.state();
+    let code = |u: &i32| s.card(*u).expect("a card").code;
+    let mut set: Vec<i32> = s.seats[1].spells.iter().flatten().map(code).collect();
+    set.sort_unstable();
+    assert_eq!(set, [FLASH, DENIAL, SNARE]);
+    assert_eq!(s.seats[1].monsters.iter().flatten().count(), 0);
 }
