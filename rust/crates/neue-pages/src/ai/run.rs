@@ -168,6 +168,12 @@ pub trait Run {
     /// nothing ran. [`Run::next`] gives nothing more of it, and what it asked is withdrawn.
     fn stop(&mut self) -> Option<AiSession>;
 
+    /// The app closes: the answer under way let go of as it stands, and whatever is still on its way to the disk waited for, a
+    /// moment at most. The conversation as it was left, as by [`Run::stop`].
+    fn closes(&mut self) -> Option<AiSession> {
+        self.stop()
+    }
+
     /// Forget everything (`forgetSaves`): once this returns, no conversation still waiting to be kept is written any more.
     fn forget(&mut self);
 

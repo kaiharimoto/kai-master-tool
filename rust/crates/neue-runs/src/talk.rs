@@ -8,7 +8,7 @@
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use neue_ai::crews::running::runs_as_cli;
 use neue_ai::helper::{self, Checked as Found, Helper};
@@ -289,6 +289,15 @@ impl Run for Desktop {
         })
     }
 
+    fn closes(&mut self) -> Option<AiSession> {
+        let left = self.talk.take().and_then(|talk| talk.leave());
+        self.served = None;
+        if !self.talker.talks().settle_within(CLOSING) {
+            crate::event("closing: a conversation was not kept in time");
+        }
+        left
+    }
+
     /// What waits is let go, and what is being written now is waited for: its file is there to be deleted then.
     fn forget(&mut self) {
         let talks = self.talker.talks();
@@ -451,6 +460,8 @@ pub(crate) fn claude_line(session: &AiSession, work: &Work, tools: &[ToolSpec]) 
 
 /// `AiState.PHASE`: the release phase of the tools and skills offered.
 const PHASE: i32 = 3;
+/// `CLOSING_MS`: how long the app that closes waits for what is not on the disk.
+const CLOSING: Duration = Duration::from_secs(5);
 
 /// In a conversation that was told it has no tools, the message now being answered says that it has them, once.
 fn told_of_tools(session: &mut AiSession) {
