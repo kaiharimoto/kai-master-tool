@@ -236,6 +236,20 @@ class OperatorDecisionsTest {
         assertTrue(CrewReview.read(asked.readText()).single().pending, "it waits still")
     }
 
+    /** B1102: held at the moment it is written down, a change is known to the law all the same, and goes with the next. */
+    @Test
+    fun aChangeThatCouldNotBeWrittenDownIsKnownAndGoesWithTheNext() = runBlocking {
+        val h = fresh()
+        val at = "${OperatorLog.FOLDER}/${ClaudeSettings.FILE}"
+        val store = File(Platform.dataDir, at).also { it.deleteRecursively(); assertTrue(it.mkdirs()) }
+        h.operator.keepSettings(listOf(SettingChange(now, "made.first", "1", "2")))
+        assertTrue(store.isDirectory && store.delete())
+        assertEquals(listOf("made.first"), h.operator.settingDecisions().all.map { it.what }.filter { it.startsWith("made.") })
+        h.operator.keepSettings(listOf(SettingChange(now, "made.second", "1", "2")))
+        assertEquals(listOf("made.first", "made.second"), ClaudeSettings.known(store.readText())!!.map { it.path })
+        assertEquals(2, h.operator.settingDecisions().all.count { it.what.startsWith("made.") }, "each once")
+    }
+
     private companion object {
         /** One read, asked again as often as a file to be changed is. */
         const val FAILS = 3

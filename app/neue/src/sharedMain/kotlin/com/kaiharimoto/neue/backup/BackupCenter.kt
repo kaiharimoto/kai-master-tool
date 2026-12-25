@@ -301,7 +301,7 @@ class BackupCenter(private val h: NeueHolders) {
                         h.setSearchEffects(restored.searchEffects)
                     }
                     webs?.let { h.webs.restore(it) }
-                    prep?.let { h.prep.commit(it) }
+                    prep?.let { h.prep.putBack(it) }
                 }
                 // However it ended, what is here now is read again.
                 h.decksReload++
