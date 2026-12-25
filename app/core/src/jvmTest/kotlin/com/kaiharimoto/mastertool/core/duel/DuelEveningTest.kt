@@ -167,7 +167,7 @@ private class Wanderer(private val dice: Dice) : DoorPlayer {
         val hand = s.seats[door.seat].hand
         val some = hand.indices.filter { i -> Evening.kit.facts[s.cards.getValue(hand[i]).code]?.let { !it.monster } == true }
         if (some.isEmpty() || s.freeZones(door.seat, ZoneKind.SPELL).isEmpty() || dice.below(3) > 0) return false
-        door.ops("s h${some[dice.below(some.size)] + 1}")
+        door.ops("e h${some[dice.below(some.size)] + 1}")
         return true
     }
 
@@ -285,10 +285,12 @@ internal object Evening {
         g.played.filter { it.by?.by == Provenance.TABLE }.mapNotNull { (it.action as? DuelAction.Note)?.text }.forEach { t ->
             if (listOf("did not", "could not", "failed", "made no move", "stopped", "cues").any { it in t }) heard += "table: $t"
         }
-        if (g.state.chain.isNotEmpty()) heard += "a chain of ${g.state.chain.size} left standing"
+        // A cost can take a player's last life points, and the duel is over with the chain as it stands.
+        if (g.state.chain.isNotEmpty() && g.state.seats.all { it.lp > 0 }) heard += "a chain of ${g.state.chain.size} left standing"
         val record = g.record()
         val read = DuelGame.of(DuelCodec.decode(DuelCodec.encode(record))!!)
-        if (read.state != g.state) heard += "the log tells another duel"
+        // What is being waited for is the table's own, and no log holds it.
+        if (read.state.copy(window = null) != g.state.copy(window = null)) heard += "the log tells another duel"
         fun engine(of: DuelGame) = FxFold.fold(of.header, of.played, kit.book, kit.facts, of.state)
         if (engine(read) != engine(g)) heard += "the log tells another engine"
         val room = RoomEvening(record.header, kit.catalog, Dice(n.toLong())) { heard += it }.again(record)
