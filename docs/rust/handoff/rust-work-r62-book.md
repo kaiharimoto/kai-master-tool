@@ -2,13 +2,15 @@
 
 - **What it is.** `tools/rewrite/fortnight.sh` (`fortnight.py`, `rename_cut.c`), Kotlin's `FortnightDevice` and `neue-pages/src/sync/tests/fortnight.rs`.
   What is asked of every round is at the top of `fortnight.py`.
-- **Under way**: the long run. Its counts go in `docs/rust/R8.md` when it ends.
+- **The counts** are in `docs/rust/R8.md`, "One device switched, the other not".
+- **Asked of the lead**: whether B807 and B808 are mended in Kotlin, and B808 in Rust with it, before the last Kotlin release.
 
 For `BUGS.md`:
 
 | | What | Where | State |
 | --- | --- | --- | --- |
 | B807 | Two Kotlin apps that hold the same settings in another order (the same art choices made in another order on each) send them back and forth at every sync, without end. Nothing is lost. With a Rust app on either side it ends after one pass | `SyncedPrefs.kt`: `bytes` puts only the top keys in order, and what arrives equal is not taken in place of what is there | Open, Kotlin's: the lead is to be asked |
+| B808 | An entry of a playbook that one device alone changed loses to the other's untouched copy where that has the later `updatedAt`, as one written by a device whose clock was ahead has. The edit is gone. Seed 518 | `SyncMerges.kt:166` (`pick` with no look at the base), and `sync_merges.rs` as ported | Open in both: the lead is to be asked |
 
 # rust-work/r62-book: the data's move in a power cut (R8)
 
