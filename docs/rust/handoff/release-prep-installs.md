@@ -24,13 +24,13 @@ Nothing here is released, and no workflow was started.
   disk. More than 24 are read away from it, "Reading the replays kept…" meanwhile.
 - **B832.** Decks and the reader of a deck with no guide read every guide's book whole to count its chapters, at each opening. Counted
   once until its file changes, and more than four away from the window.
-- **B833.** The APK was 173 MB, its two libraries laid in whole. Packed (`90ff63793`), it should be about 76. Android unpacks them as it installs, so a start should cost
-  the same. No build has shown either.
+- **B833.** The APK was 173 MB, its two libraries laid in whole. Packed (`90ff63793`), it is 84 (CI, `bb350779e`). Android unpacks them as it installs, so a start should cost
+  the same. That is not measured.
 - **The first start's window** (the lead's order): `neue_store::watch`, `neue_host::waiting`, `neue-app`'s `waiting.rs`, and `Copying` in
   `neue-android`'s `shell.rs`. winit's loop runs twice, the copy's window first. `ends.rs` closes it at every file of the copy and of a way back
   and finds the folder as it was. **Android's page is compiled by CI alone and nobody has seen it.** Decided there: no way to stop it, since a
   phone's activity may go and come by itself while the copy runs.
-- Past about 9,000 files on a slow disk the operator's update, which waits 120 seconds, puts the old app back: day 1's is kai's own press.
+- Past about 6,000 files on a slow disk the operator's update, which waits 120 seconds, puts the old app back: day 1's is kai's own press.
 
 **CI should also** hold the newest Kotlin release of each track to the port, in `rust.yml`'s Linux job and in `rust-release.yml`'s
 `version` job. It passes for `neue-v1.3.3` and `v1.5.9`:

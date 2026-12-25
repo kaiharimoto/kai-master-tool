@@ -60,7 +60,7 @@ file: what was copied is removed, the folder is as it was to the last byte, and 
 place, is not stopped. On Android nothing on the page stops it.
 
 Each file's SHA-256 is kept in `sums.txt` beside the copy, and nothing is put back from a copy that no longer matches it. 1.2 GB in 10,100 files
-was kept in 2.5 seconds on a fast disk here; on a slow one every thousand files take 12 seconds ([a slow disk](SLOW.md#a-slow-disk)). The operator's update waits 120 seconds for
+was kept in 2.5 seconds on a fast disk here; on a slow one every thousand files take 25 seconds ([a slow disk](SLOW.md#a-slow-disk)). The operator's update waits 120 seconds for
 the new app.
 
 **When it is made.** `backups/taken-by.txt` lists the versions of this app that opened the folder. When `last-version.txt` names one that is
