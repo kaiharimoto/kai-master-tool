@@ -308,6 +308,7 @@ fn back_is_asked_for_where_no_key_says_it() {
         "getOnBackPressedDispatcher().addCallback(this, takesBack);",
         "new OnBackPressedCallback(false) { @Override public void handleOnBackPressed() { backPressed(); } };",
         "case BACK: takesBack.setEnabled(\"on\".equals(first)); break;",
+        "event.getKeyCode() == KeyEvent.KEYCODE_BACK && Build.VERSION.SDK_INT >= 36) { return true; }",
         "if (wantsBack()) { backPressed(); } else { takesBack.setEnabled(false); getOnBackPressedDispatcher().onBackPressed(); }",
     ] {
         assert_eq!(java.matches(line).count(), 1, "{line}");
@@ -324,4 +325,25 @@ fn back_is_asked_for_where_no_key_says_it() {
         shell.matches("asks::ask(&self.app, what::BACK, if takes { \"on\" } else { \"off\" }, \"\");").count(),
         1
     );
+}
+
+/// The window is shown once the page is drawn on its surface: Android waits to be told, a second at most, and no longer shows the
+/// surface black at every return.
+#[test]
+fn android_is_told_when_the_page_is_drawn() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let java = java.split_whitespace().collect::<Vec<_>>().join(" ");
+    for line in [
+        "waiting.add(finished); surfaceRedrawNeeded(holder);",
+        "main.postDelayed(late, 1000);",
+        "case DRAWN: drawn(); break;",
+    ] {
+        assert_eq!(java.matches(line).count(), 1, "{line}");
+    }
+    let shell = shell();
+    let draw = shell.split("fn draw(&mut self) {").nth(1).expect("it draws");
+    let at = |line: &str| draw.find(line).expect(line);
+    // Shown first, then said; and said on a device nobody watches as on the walk's.
+    assert!(at("gl.present(target)") < at("if platform::REDRAW.swap(false, Ordering::SeqCst)"));
+    assert!(at("asks::ask(&self.app, what::DRAWN, \"\", \"\")") < at("if !log::is_watched()"));
 }

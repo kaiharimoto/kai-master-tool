@@ -362,7 +362,7 @@ release-prep/installs joined at 7f52aa051. Git joins the two without a conflict 
 surface, the page between the bars, Back by its key and by a swipe, a field over the keyboard, Settings, the duel and its dialog, lying down, the
 picker, Ai out of sight with its notification, the app ended and opened, the scanner, a file handed over and a crash told; and it puts the Kotlin
 app's pictures beside. Not looked at: a take's recording, sync's folder, the update through Android's installer. Tried on the stand-in, as far as that
-goes; no emulator has run it.
+goes, before it ran.
 
 *Found by reading, before it ran, and mended: Back on Android 16 (B1158).* The app is built for API 36, where Android sends an app no key for Back and calls no
 `onBackPressed`: it asks beforehand who takes it. Nobody had asked, so Back would have left the app with a card, a dialog or a panel open. The activity
@@ -370,3 +370,18 @@ asks now while there is something to close (`takesBack`), as Kotlin's always did
 own lint finds this and what a call needs of a version: `gradle -p apk lintDebug` has no error left but twelve in `PhoneKeys.java`, which stand
 behind a look at the version two methods up.
 The key and that asking have one road since (`backPressed`), so that no press closes two things, and the walk counts what the app heard of each.
+
+**The first run, read** (51858506650 on aa38aa20f, every picture looked at). The phones on Android 13 and 15 passed whole. Where the others got to, these
+held: the surface and its GL, the page between the bars, Back by key and by swipe (Android 16 too), a field over the keyboard, the picker, the
+notifications, a file handed over, a crash told, and the system's own letters. What it showed, mended since and **not seen on an emulator yet**:
+
+| Fault | Where | Kotlin's app |
+| --- | --- | --- |
+| Back with the keyboard up put away the keyboard and closed the page under it: Android 16 still sends the end of that press as a key | Phone and tablet, 16 | The same by reading `MainActivity`; mended in a commit of its own, compiled, not run |
+| The words of a crash stood against the edge of the screen, and the guide's page would lie under the clock | 15 and 16 (the guide by reading) | Not its fault: its own page |
+| Black for up to half a second at each return to the app: the window was shown before a frame was drawn on it | Tablet on 9; phones on 11, 15 and 16; tablet on 16 | Not looked at |
+
+The rest that failed was the walk's own: a tablet has no ⋯ for the duel, its Ai panel is not Back's to close, `am start -W` does not end on Android 8,
+ten seconds were too few on 11, and 8 writes its bars another way. On 9 the emulator itself died as the camera opened, so the scanner comes last now.
+*Left as it is:* on 16 the three navigation buttons were white on white after the walk changed the way of navigating under the open app, and dark again once it
+was started anew. *Not tried by any of it:* a take, sync's folder, the update through Android's installer.

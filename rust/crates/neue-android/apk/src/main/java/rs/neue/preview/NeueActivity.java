@@ -36,6 +36,7 @@ import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
+import android.view.SurfaceHolder;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityManager;
@@ -59,6 +60,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -144,6 +146,8 @@ public final class NeueActivity extends GameActivity {
     static final int STOPPED = 35;
     /** Whether Back has something of the app's to close, {@code on} or {@code off}. */
     static final int BACK = 36;
+    /** The page is drawn where Android asked for it ({@link #surfaceRedrawNeededAsync}). */
+    static final int DRAWN = 37;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -235,6 +239,11 @@ public final class NeueActivity extends GameActivity {
             backPressed();
         }
     };
+
+    /** What Android is told once the page is drawn ({@link #surfaceRedrawNeededAsync}), on the main thread alone. */
+    private final List<Runnable> waiting = new ArrayList<>();
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable late = this::drawn;
 
     private boolean debuggable() {
         return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
@@ -697,6 +706,9 @@ public final class NeueActivity extends GameActivity {
                         break;
                     case FEEL:
                         getWindow().getDecorView().performHapticFeedback(feel(first));
+                        break;
+                    case DRAWN:
+                        drawn();
                         break;
                     case BACK:
                         takesBack.setEnabled("on".equals(first));
@@ -1274,6 +1286,11 @@ public final class NeueActivity extends GameActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        // Android 16 asks for Back by `takesBack` and sends no key for it, but for the end of a press that put the keyboard away: that
+        // press is spent, and would close the page under it as well.
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && Build.VERSION.SDK_INT >= 36) {
+            return true;
+        }
         // Back is never a key of the game's: while Rust has something to close it is told, once a press, and else it is the
         // system's own, home with its predictive preview. Rust's word is newer than the callback's, which may not have come yet.
         if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
@@ -1288,6 +1305,27 @@ public final class NeueActivity extends GameActivity {
             return true;
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    /**
+     * The window is shown once Rust has drawn on its surface, and not before: until then the surface is black, for a moment at every
+     * return to the app. Android is kept waiting a second at most, whatever becomes of the drawing.
+     */
+    @Override
+    public void surfaceRedrawNeededAsync(SurfaceHolder holder, Runnable finished) {
+        waiting.add(finished);
+        surfaceRedrawNeeded(holder);
+        main.removeCallbacks(late);
+        main.postDelayed(late, 1000);
+    }
+
+    private void drawn() {
+        main.removeCallbacks(late);
+        List<Runnable> all = new ArrayList<>(waiting);
+        waiting.clear();
+        for (Runnable finished : all) {
+            finished.run();
+        }
     }
 
     @Override

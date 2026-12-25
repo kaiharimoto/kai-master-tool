@@ -431,6 +431,8 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Wai
                     waited.window = false;
                     page.ends(waited);
                 }
+                // Answered by the first frame there is.
+                MainEvent::RedrawNeeded { .. } => platform::REDRAW.store(true, Ordering::SeqCst),
                 MainEvent::GainedFocus => waited.focused = true,
                 MainEvent::LostFocus => waited.focused = false,
                 MainEvent::Start => waited.in_sight = true,
@@ -701,7 +703,10 @@ impl Shell {
                 say(SURFACE, &format!("insets now {:?}", insets()));
                 self.owed = true;
             }
-            MainEvent::RedrawNeeded { .. } => self.owed = true,
+            MainEvent::RedrawNeeded { .. } => {
+                platform::REDRAW.store(true, Ordering::SeqCst);
+                self.owed = true;
+            }
             MainEvent::InputAvailable => self.input(),
             MainEvent::GainedFocus => {
                 self.host.set_focused(true);
@@ -1422,6 +1427,9 @@ impl Shell {
         let Some(target) = self.target.as_ref() else { return };
         if let Err(why) = gl.present(target) {
             say(FRAME, &why);
+        }
+        if platform::REDRAW.swap(false, Ordering::SeqCst) {
+            asks::ask(&self.app, what::DRAWN, "", "");
         }
         // The walk's alone: it says what is searched for, and counting the results is work for every frame.
         if !log::is_watched() {

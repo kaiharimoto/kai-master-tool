@@ -61,6 +61,9 @@ pub static WANTS_BACK: AtomicBool = AtomicBool::new(false);
 /// own asking, which sends none. One road for both, so that no press closes two things.
 pub static BACK_PRESSED: AtomicI32 = AtomicI32::new(0);
 
+/// Android asked for the page to be drawn anew, and waits to hear that it is (`NeueActivity.surfaceRedrawNeededAsync`).
+pub static REDRAW: AtomicBool = AtomicBool::new(false);
+
 /// The system bars' and the cutout's insets, left, top, right and bottom, then the soft keyboard's height, in pixels.
 pub static INSETS: [AtomicI32; 5] =
     [AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0), AtomicI32::new(0)];
