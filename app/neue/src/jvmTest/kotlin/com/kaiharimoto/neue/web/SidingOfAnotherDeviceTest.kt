@@ -110,4 +110,22 @@ class SidingOfAnotherDeviceTest {
             scope.cancel()
         }
     }
+
+    /** A web's deck copied out took the plans the page had last read, and not those Ai had written since (B921). */
+    @Test
+    fun aDeckCopiedOutTakesItsPlansAsTheyAre() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val h = TestHolders.make(scope, library = Dispatchers.Unconfined)
+            val deck = Deck(main = List(3) { CardId(900000001) })
+            val shown = runBlocking { h.deps.deckRepository.save("fox", "Fox", deck, null) }
+            h.webs.saveSiding("fox", DeckSiding(listOf(Matchup(id = "m", name = "Lantern"))), h.builder)
+            var copy: String? = null
+            h.webs.copyToLibrary(shown) { copy = it }
+            val plans = SidingCodec.read(runBlocking { h.deps.deckRepository.byId(assertNotNull(copy)) }?.extended)
+            assertEquals(listOf("Lantern"), plans.matchups.map { it.name })
+        } finally {
+            scope.cancel()
+        }
+    }
 }
