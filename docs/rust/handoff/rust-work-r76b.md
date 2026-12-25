@@ -363,6 +363,10 @@ machine never steps down a rung (critic A).
 rest with one size and one frame has the same foil, and each was shaded by itself: sixty times for four different ones. Those last used are kept,
 6 MB at the most, and only for a card on whole pixels, where the arithmetic is exact wherever it stands, so the bytes are the same.
 
+**A notch over the pool lays the page out once** (`tests/notch.rs`), where it was twice. The card that comes under the still pointer is worked out from
+the grid as the wheel turns it, so the page's one layout reads it already; and the caption, which is painted over the page and never laid out,
+asks for no layout when it alone changed, on any page. A card raised over its neighbours may still ask for the second.
+
 **Zen in foil is left as it is.** A card at rest keeps its foil already; in deep zen none is at rest: each leans a little more every frame, and its
 light with it. Keeping its foil until the pointer or the tilt moves would hold still a light that moves, which is not the same picture.
 
