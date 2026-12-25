@@ -95,7 +95,7 @@ pub(crate) fn lines(ai: &AiState, thinking: bool, redact: &dyn Fn(&str) -> Redac
 }
 
 /// What is arriving now, under the log's last line.
-pub(crate) fn arriving(ai: &AiState, thinking: bool, redact: &dyn Fn(&str) -> Redacted) -> Vec<Said> {
+pub(crate) fn arriving(ai: &AiState, thinking: bool, redact: &dyn Fn(&str) -> String) -> Vec<Said> {
     let live = &ai.live;
     let mut out = Vec::new();
     if thinking {
@@ -108,7 +108,7 @@ pub(crate) fn arriving(ai: &AiState, thinking: bool, redact: &dyn Fn(&str) -> Re
         }));
     }
     if !live.written.is_empty() {
-        out.push(Said::Reply(Reply::new(redact(&live.written).text, None)));
+        out.push(Said::Reply(Reply::new(redact(&live.written), None)));
     }
     out
 }

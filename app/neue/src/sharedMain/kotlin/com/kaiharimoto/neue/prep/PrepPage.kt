@@ -340,7 +340,8 @@ private fun EventForm(prep: Prep, event: PrepEvent, webs: Webs, library: List<St
         Head("Decklist", hint = if (Policy.decklistRequired(event.tier)) "required" else "not required at Tier 1")
         Choice.row(event.decklist, METHODS, ::methodName, { put(event.copy(decklist = it)) })
         Head("Decklist due", hint = "as the organiser wrote it")
-        Field(event.deadline.orEmpty(), { put(event.copy(deadline = it.trim().ifBlank { null })) }, Modifier.fillMaxWidth(), placeholder = "2026-10-15")
+        // Trimmed at its start alone: a space at its end is a word about to be typed (B775).
+        Field(event.deadline.orEmpty(), { put(event.copy(deadline = it.trimStart().ifBlank { null })) }, Modifier.fillMaxWidth(), placeholder = "2026-10-15")
         Head("Check-in")
         Field(event.checkIn.orEmpty(), { put(event.copy(checkIn = it.ifBlank { null })) }, Modifier.fillMaxWidth(), placeholder = "Saturday 9:00, closes 9:45")
         Head("Notes")
@@ -440,13 +441,16 @@ private fun ReadyItems(event: PrepEvent, webs: Webs, mine: StoredDeck, state: De
         value = if (onTheDay != null) rulesOn?.invoke(onTheDay) else null
     }
     val deck = webs.deckOf(mine, state)
-    val items = remember(deck, state.index, state.format, webs.revision, event.tier, event.date, rules) {
+    // Its plans and its field as they stand: Ai may write either while this is open (B776).
+    val siding = webs.sidingOf(mine, state)
+    val field = webs.webOf(mine.entry.id)?.entries
+    val items = remember(deck, siding, state.index, state.format, webs.revision, event.tier, event.date, rules) {
         val validation = rules?.validate(deck, state.index::byId, onTheDay ?: state.today)
             ?: DeckValidator.validate(deck, state.index::byId, state.format, onTheDay)
-        EventCheck.check(deck, validation, webs.sidingOf(mine, state), event.tier) { id -> state.index.byId(id)?.isExtraDeck }
+        EventCheck.check(deck, validation, siding, event.tier) { id -> state.index.byId(id)?.isExtraDeck }
     }
     // The Side Deck across the field (Phase G, G.6): one line, a warning, when copies come in against nothing.
-    val coverage by produceState<EventCheck.Item?>(null, mine.entry.id, webs.revision, deck) {
+    val coverage by produceState<EventCheck.Item?>(null, mine.entry.id, webs.revision, deck, siding, field) {
         value = EventCheck.coverage(webs.coverage(mine, state)) { state.index.byId(it)?.name ?: "#${it.value}" }
     }
     (items + listOfNotNull(coverage)).forEach { item ->
@@ -506,7 +510,9 @@ private fun PracticeTab(prep: Prep, event: PrepEvent, webs: Webs, web: DeckWeb?,
         value = withContext(Dispatchers.IO) { h?.versions?.of(id).orEmpty() }
     }
     val current = remember(mine?.entry?.deck, state.index) { mine?.entry?.deck?.let { DeckVersions.print(it, state.index::byId.takeIf { state.index.cards.isNotEmpty() }) } }
-    val shown = ledger?.ofVersion(version)
+    // Made once for a version: made at every redraw it was another ledger each time, whose odds were worked out anew, whose
+    // answer redrew the page, without end (B777).
+    val shown = remember(ledger, version) { ledger?.ofVersion(version) }
     val counted = shown?.games?.filter { it.round == null } ?: games
     val odds by rememberEventOdds(shown, event, web, mine)
     // On a phone the answer comes first and the form waits behind "Log a game" (Phase G, G.5).

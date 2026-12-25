@@ -66,9 +66,15 @@ fn moment(app: &mut App, kit: &Kit, size: (i32, i32), t: f32) -> Picture {
 
 /// The same, she and Ai's face `steps` on from where they were.
 fn still(app: &mut App, kit: &Kit, size: (i32, i32), t: f32, steps: i64) -> Picture {
-    stage::hold_at(app, t);
     dressed(app);
     app.held::<Pictures>().and_then(Pictures::here).expect("her pictures").as_kotlin_asks();
+    painted(app, kit, size, t, steps)
+}
+
+/// The same from her pictures as a window draws them, or as they were asked for before.
+fn painted(app: &mut App, kit: &Kit, size: (i32, i32), t: f32, steps: i64) -> Picture {
+    stage::hold_at(app, t);
+    dressed(app);
     let placed = measure(&boxes(), Constraints::fixed(size.0, size.1));
     let drawn = Drawn { placed: &placed, size, density: kit.density };
     for step in 0..steps {
@@ -168,6 +174,20 @@ fn its_moments_are_kotlins() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Held in the corner she is drawn under half the size, and from pictures made for that: from those for the middle of the window
+/// her lines break up.
+#[test]
+fn in_her_corner_she_is_drawn_from_pictures_of_that_size() {
+    // Alone in the middle, and held.
+    let bytes = [30.0, 43.8].map(|t| {
+        let mut window = Window::desk(PageId::Builder);
+        let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), 1.0);
+        painted(&mut window.hands.app, &kit, (960, 600), t, 60);
+        window.hands.app.held::<Pictures>().and_then(Pictures::here).expect("her pictures").copies().1
+    });
+    assert!(bytes[1] > 0 && bytes[1] * 3 < bytes[0], "{bytes:?}");
 }
 
 /// The takeover begun over `window`, `ms` into it.

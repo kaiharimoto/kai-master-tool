@@ -40,5 +40,5 @@ object StartOrders {
         decides.mapNotNull { s -> connections.firstOrNull { it.id == s.connection }?.let { c -> KeeperPick.maker(c.provider, s.model.ifBlank { c.model }) } }.distinct().size <= 1
 
     /** Said on the card when [oneMaker]. */
-    const val ONE_MAKER = "Every advisor here is of one maker, so a draft written from outside sources waits for you: an outside-sourced draft needs two advisors of different makers."
+    const val ONE_MAKER = "Every advisor here is of one maker, so what reads from outside the app will wait for you: it takes two advisors of different makers to keep it."
 }

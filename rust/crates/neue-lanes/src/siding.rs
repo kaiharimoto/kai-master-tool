@@ -23,7 +23,9 @@ use neue_core::siding::side_coverage::{self, Moved};
 use neue_core::stored::generated::{DeckWeb, WebEntry, WebLibrary};
 use neue_core::sync::sha256::hex_text;
 use neue_core::web::deck_web;
+use neue_core::web::web_codec::{WebFile, WebFileDeck};
 use neue_core::world::goals;
+use neue_core::ydk::ydk_codec::YdkDocument;
 use serde_json::{Value, json};
 
 use crate::input::{field, text};
@@ -94,7 +96,7 @@ fn library_text(l: &WebLibrary) -> String {
     kotlinx::encode(l, &WHOLE).expect("it writes")
 }
 
-/// `deck-web`: `DeckWeb`, `WebLibrary` and `PlayChoice`.
+/// `deck-web`: `DeckWeb`, `WebLibrary`, `PlayChoice`, and the most a deck and a web opened may hold.
 pub fn deck_web(input: &Value) -> Value {
     match text(input, "op") {
         "web" => one_web(&web(text(input, "web")), &texts(input, "asked")),
@@ -109,6 +111,21 @@ pub fn deck_web(input: &Value) -> Value {
                 "put": put.iter().map(|w| library_text(&l.clone().with_web(web(w)))).collect::<Vec<_>>(),
                 "removed": (["w1", "w3", "gone"].map(|id| library_text(&l.clone().remove(id)))),
             })
+        }
+        "limit" => {
+            let n = |key: &str| usize::try_from(field(input, key).as_u64().expect("a count")).expect("a count");
+            let deck = Deck { main: vec![CardId(1); n("cards")], side: vec![CardId(2)], ..Deck::default() };
+            let one = |i| WebFileDeck {
+                id: format!("d{i}"),
+                name: "One".to_string(),
+                document: YdkDocument { deck: deck.clone(), ..YdkDocument::default() },
+                mine: false,
+                share: None,
+            };
+            let web =
+                WebFile { name: "One".to_string(), decks: (0..n("decks")).map(one).collect(), ..WebFile::default() };
+            let most = [Deck::MOST.to_string(), WebFile::MOST.to_string()];
+            json!({ "deck": deck.too_many(), "web": web.too_many(), "most": most })
         }
         "play" => json!({
             "choices": PlayChoice::ENTRIES

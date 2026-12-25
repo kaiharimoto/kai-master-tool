@@ -15,13 +15,13 @@ const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
 
 /// What was ported from it, a Kotlin file, and its sum.
 const PINS: &[(&str, &str, &str)] = &[
-    ("tools (policy, mod)", "AiHost.kt", "40c994ffc01f65e04b8f48bfd4cce48193ec940fc00ea21b88ac1a515eb54363"),
+    ("tools (policy, mod)", "AiHost.kt", "edd6d49f1c7df1916aeb99617045e5e243ba98612e318d1ce301cca62c6d94af"),
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
-        "45055262f71d8feb773adecfce155b08ef85a4630415e813f072be6f16e4c3ee",
+        "4d869d6b783a93bbcc77c64943a6d72908205cab46e061eca6e393687431d0d9",
     ),
-    ("tools::webs", "AiWebs.kt", "56486d6bb0ed635383639a84a30af4f54cf3cb2b50ab0a0cbdad279805e280cc"),
+    ("tools::webs", "AiWebs.kt", "95b88072931a198e6104aaa1164ab319934e58409cd682f114be526a8452c8e4"),
     ("study::shelf", "course/ReplayShelf.kt", "76646b7c58c7012b623d59074920ad03f36cc67a4a3836ec4ab28d61a53aafab"),
     (
         "study (engine, run, watch, tools, mod), tools::courses",
@@ -70,7 +70,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "AiMemoryTools.kt",
         "c602b9b72490a0dd59c28b97e3ef1405144dd79b8004c76025b57912f2f097c1",
     ),
-    ("tools::files", "AiFiles.kt", "5b061496b974c47fe03bae6f0a45ccf5cb53a86b178f5f139f7f1ab76ab1ee65"),
+    ("tools::files", "AiFiles.kt", "19ea47ea7055313944a1fbcc90c8ed40d12bcde2daf14ae4975c07386be10b1d"),
     (
         "tools::memory (what is in reach)",
         "AiMemoryRoom.kt",

@@ -14,6 +14,7 @@ mod crashes;
 mod icon;
 mod keys;
 mod launch;
+mod left_tunnel;
 mod lounge;
 mod memory;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // Only a Mac draws the bar; what it says is tested everywhere.
@@ -32,6 +33,7 @@ mod study;
 mod system;
 mod times;
 mod versions;
+mod waiting;
 mod ways;
 mod zone;
 
@@ -71,6 +73,7 @@ use winit::application::ApplicationHandler;
 use winit::event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::ModifiersState;
+use winit::platform::run_on_demand::EventLoopExtRunOnDemand;
 use winit::window::{CursorIcon, Fullscreen, Window, WindowId};
 
 use crate::beside::Slides;
@@ -872,7 +875,8 @@ fn hosted(
         crashes::event("the saved keys cannot be read: nothing is written over them");
     }
     // One tunnel for both doors that friends and Claude may come in by: neither stops it while the other wants it.
-    let tunnel = secrets.clone().filter(|_| own).map(lounge::tunnel);
+    let kept = host.app.folder.clone().filter(|_| own).zip(secrets.clone());
+    let tunnel = kept.map(|(root, secrets)| lounge::tunnel(root, secrets));
     neue_runs::logs_to(crashes::event);
     let reached = if own {
         keep_match(&mut host, proxy);
@@ -1044,7 +1048,7 @@ fn recording(app: &mut neue_pages::shell::App) {
 
 /// The `FFmpeg` the installers put beside the app (`rust/packaging/README.md`): in its own folder, and nowhere else.
 fn ffmpeg() -> Option<Program> {
-    let own = std::env::current_exe().ok()?;
+    let own = launch::program()?;
     let folder = own.parent()?;
     Program::at(&if cfg!(target_os = "macos") {
         folder.parent()?.join("Resources/ffmpeg")
@@ -1191,6 +1195,13 @@ fn stopped(why: &str) -> std::process::ExitCode {
     std::process::ExitCode::FAILURE
 }
 
+/// What is asked of the system before anything else: more files at once, and which program this is, while it is still the file it was
+/// started from.
+fn as_it_starts() {
+    neue_net::handles::ask_for_more();
+    launch::program();
+}
+
 fn main() -> std::process::ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // §3's check on a copy of a data folder (`docs/rust/R2.md`), carried by the installed preview so kai can run it
@@ -1206,7 +1217,7 @@ fn main() -> std::process::ExitCode {
     {
         return said(neue_store::trial::verdict(std::path::Path::new(folder)));
     }
-    neue_net::handles::ask_for_more();
+    as_it_starts();
     let source = match args.as_slice() {
         [] => builder::Source::Own,
         [flag, folder] if flag == "--scene" => builder::Source::Scene(folder.clone()),
@@ -1244,13 +1255,16 @@ fn main() -> std::process::ExitCode {
     }
     // The Kotlin app's data kept before a byte of it is written, or put back where that was asked for. What cannot be kept is not
     // opened: the program ends, so an update that waits to hear from it puts the old one back.
+    let mut early = None;
     let began = match before.as_ref().map_or(Ok(Began::AsEver), |root| {
         if root.taken() && !matches!(held, Some(Ok(Some(_)))) {
             return Err(Stops::Io("the folder could not be held for this app alone".to_string()));
         }
-        neue_store::start::begin(root, VERSION)
+        waiting::begin(root, VERSION, &mut early)
     }) {
         Ok(began) => began,
+        // The person closed its window: they know.
+        Err(Stops::Asked) => return std::process::ExitCode::SUCCESS,
         Err(why) => return stopped(&why.to_string()),
     };
     let own = before.clone();
@@ -1260,14 +1274,7 @@ fn main() -> std::process::ExitCode {
         crashes::closed();
         return std::process::ExitCode::SUCCESS;
     }
-    let mut building = EventLoop::<AppEvent>::with_user_event();
-    #[cfg(target_os = "macos")]
-    {
-        // The bar at the top of the screen is the app's own (`menu`).
-        use winit::platform::macos::EventLoopBuilderExtMacOS;
-        building.with_default_menu(false);
-    }
-    let Ok(event_loop) = building.build() else {
+    let Some(mut event_loop) = early.or_else(event_loop) else {
         eprintln!("{TITLE}: this system has no window to open");
         return std::process::ExitCode::FAILURE;
     };
@@ -1292,7 +1299,8 @@ fn main() -> std::process::ExitCode {
         failed: false,
         stopped: false,
     };
-    match event_loop.run_app(&mut preview) {
+    // Run as one that may have run before, for the window over a first start's copy: `run_app` would find that one's end and end too.
+    match event_loop.run_app_on_demand(&mut preview) {
         Ok(()) if preview.failed => std::process::ExitCode::FAILURE,
         Ok(()) => {
             if preview.app.is_some_and(|app| app.again) {
@@ -1307,10 +1315,22 @@ fn main() -> std::process::ExitCode {
     }
 }
 
+/// The windows' own loop, which a process makes once; none where the system has no windows.
+fn event_loop() -> Option<EventLoop<AppEvent>> {
+    let mut building = EventLoop::<AppEvent>::with_user_event();
+    #[cfg(target_os = "macos")]
+    {
+        // The bar at the top of the screen is the app's own (`menu`).
+        use winit::platform::macos::EventLoopBuilderExtMacOS;
+        building.with_default_menu(false);
+    }
+    building.build().ok()
+}
+
 /// The app started once more, as this one was, now that this one has kept everything and said it closed (`DeskLaunch.restart`).
 fn starts_again() {
-    let started =
-        std::env::current_exe().and_then(|me| std::process::Command::new(me).args(std::env::args_os().skip(1)).spawn());
+    let me = launch::program().ok_or_else(|| std::io::Error::other("its own program is not known"));
+    let started = me.and_then(|me| std::process::Command::new(me).args(std::env::args_os().skip(1)).spawn());
     if let Err(why) = started {
         crashes::event(&format!("the restart failed: {why}"));
     }
@@ -1467,9 +1487,12 @@ mod tests {
         let main = own().split("\nfn main() ").nth(1).expect("it starts");
         let at = |line: &str| main.find(line).unwrap_or_else(|| panic!("{line}"));
         let asked = at("refused(neue_core::edition::SWITCHED, root)");
-        for later in
-            ["root.hold(OTHER_WAIT)", "neue_store::start::begin(root, VERSION)", "crashes::begun(root", "run_app("]
-        {
+        for later in [
+            "root.hold(OTHER_WAIT)",
+            "waiting::begin(root, VERSION, &mut early)",
+            "crashes::begun(root",
+            "run_app_on_demand(",
+        ] {
             assert!(asked < at(later), "{later}");
         }
         let hosted = own().split("\nfn hosted(").nth(1).expect("it is hosted");

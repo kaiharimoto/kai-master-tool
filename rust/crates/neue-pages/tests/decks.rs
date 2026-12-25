@@ -419,6 +419,12 @@ fn a_long_library_is_measured_once() {
         shelf.hands.lay_out();
     }
     assert_eq!(heights(&shelf), once);
+    // However many searches find other cards to say, only so many are kept.
+    let library = shelf.hands.app.held::<Library>().expect("the library");
+    for n in 0..20_000 {
+        assert_eq!(library.tall(format!("made up {n}"), || n), n);
+    }
+    assert!(library.heights() <= 8_192, "{}", library.heights());
 }
 
 // ---- opening one -----------------------------------------------------------------------------------------------------

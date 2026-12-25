@@ -359,8 +359,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "phone-deck",
         file: PHONE,
-        from: "section_top(after, section) + rounded(",
-        to: "section_top(before, section) + rounded(",
+        from: "    section_top(after, section)\n",
+        to: "    section_top(before, section)\n",
         what: "the section's old place",
     },
     Mutant {

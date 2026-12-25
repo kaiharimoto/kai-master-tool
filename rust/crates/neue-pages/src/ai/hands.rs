@@ -589,7 +589,7 @@ fn written(app: &mut App) {
     });
 }
 
-fn look(ai: &mut AiState, app: &App) {
+pub(super) fn look(ai: &mut AiState, app: &App) {
     let on = ai.session().cloned();
     let listed = ai.listed.clone();
     ai.directory.look(app, on.as_ref(), &listed);
@@ -874,6 +874,7 @@ fn delete(ai: &mut AiState, app: &mut App) {
     if ai.session().is_some_and(|s| s.id == id) {
         ai.show(None);
     }
+    crews::does(app, "ai-crew-review", move |engine| engine.gone(&id).err());
     look(ai, app);
 }
 

@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use super::pdf_document::{FontId, Page, PdfDocument};
 use super::true_type::TrueType;
-use crate::ai::report::book::ink::drop_last;
+use crate::ai::report::book::ink::{drop_last, room_for};
 use crate::ai::units;
 
 /// `GuideFonts`: a sheet's three faces.
@@ -60,10 +60,10 @@ impl Typeset {
 
     /// `fit(text, font, size, width)`: cut with an ellipsis.
     pub(crate) fn fit(&self, text: &str, face: Face, size: f32, width: f32) -> String {
-        if self.width(face, text, size) <= width {
-            return text.to_string();
-        }
-        let (mut held, mut cut) = (units(text), text.to_string());
+        let mut held = units(text);
+        let Some(room) = room_for(&held, &|t| self.width(face, t, size), width) else { return text.to_string() };
+        held.truncate(room);
+        let mut cut = crate::ai::text_of(&held);
         while !held.is_empty() && self.width(face, &format!("{cut}\u{2026}"), size) > width {
             cut = drop_last(&mut held);
         }

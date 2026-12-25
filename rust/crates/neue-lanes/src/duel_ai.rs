@@ -309,8 +309,15 @@ pub fn duel_secrets(input: &Value) -> Value {
         "head" => json!(words(input, "names").iter().map(|n| secrets::head(n)).collect::<Vec<_>>()),
         "short" => json!(secrets::short_names(&words(input, "secret"), &words(input, "seen"), &words(input, "every"))),
         "common" => json!(secrets::COMMON),
+        "over" => json!(secrets::over(&words(input, "names"), &words(input, "seen"))),
+        "arriving" => {
+            let redactor = secrets::Redactor::new(words(input, "names"), words(input, "over"));
+            let text: Vec<char> = text(input, "text").chars().collect();
+            let so_far = |n: usize| redactor.arriving(&text[..n].iter().collect::<String>());
+            json!((0..=text.len()).map(so_far).collect::<Vec<_>>())
+        }
         _ => {
-            let r = secrets::Redactor::new(words(input, "names")).once(text(input, "text"));
+            let r = secrets::Redactor::new(words(input, "names"), words(input, "over")).once(text(input, "text"));
             json!({ "text": r.text, "hidden": r.hidden })
         }
     }

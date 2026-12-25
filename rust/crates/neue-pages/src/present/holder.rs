@@ -27,6 +27,7 @@ use super::pictures::{SHELF, SlidePictures};
 use super::service::Made;
 use super::show::Playing;
 use super::stand::Stands;
+use crate::faces;
 use crate::library::now;
 use crate::shell::{App, Held, Waker};
 use crate::work::{Came, Work};
@@ -848,7 +849,7 @@ pub fn drawable((wide, high): (i32, i32)) -> bool {
 
 /// A picture's pixels, whole.
 pub(super) fn decoded(bytes: &[u8]) -> Option<Image> {
-    Image::from_encoded(Data::new_copy(bytes))?.make_raster_image(None, None)
+    faces::pixels(bytes)
 }
 
 /// What Present's threads did, taken in: the window asks when one wakes it. Whether anything drawn changed.

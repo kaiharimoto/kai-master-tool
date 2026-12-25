@@ -41,6 +41,7 @@ pub mod reader;
 pub mod seed;
 pub mod session_end;
 pub mod system;
+pub mod waiting;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};

@@ -16,7 +16,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "pages/format, webs",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/pages/FormatPage.kt",
         &[
-            "webs.open(file.content) { made -> neue.note = Note(made?.let { \"Opened “${it.name}”: ${it.entries.size} decks\" } ?: \"That file holds no web\") }",
+            "webs.open(file.content, refused = { neue.note = Note(it) }) { made -> neue.note = Note(made?.let { \"Opened “${it.name}”: ${it.entries.size} decks\" } ?: \"That file holds no web\") }",
             "webs.add(into.id, file.name.substringBeforeLast('.'), parsed.document) { neue.note = Note(\"Added “${file.name.substringBeforeLast('.')}” to ${into.name}\") }",
             "neue.note = Note(\"That is a deck, not a web: open a web first, then Import deck\")",
             "neue.note = Note(\"That code holds no deck\")",
