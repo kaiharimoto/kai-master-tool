@@ -149,3 +149,7 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
 
   `cargo build --release --workspace` takes in neue-profile's `testing`, by which a data folder outside the temporary one is refused.
   neue-app and neue-android refuse to be built so for a release; `-p neue-app`, as every workflow builds it, is as it was.
+
+  **The lanes are answered four at once** (`neue_lanes::shared`), and the two tests that ask for all of them read one answer. `parity.rs`:
+  868 s before and 380 s after, on four cores, the processor's work 1,329 and 1,467 s, the most memory held 259 and 457 MB. The same
+  404 lanes, 68,229 cases, 1,210 folders and 2,294,914 changed answers. A lane made to panic on 8 of its cases failed alone, by name.
