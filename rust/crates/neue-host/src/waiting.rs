@@ -2,14 +2,18 @@
 //! moment: one page in the kit's words, on the desk in a window of its own and on Android in the app's. It is drawn before anything of
 //! theirs is read, so it is always the light look, and it is handed the count and nothing else.
 
+use accesskit::TreeUpdate;
 use neue_core::data::pool_sync::grouped;
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::{Kit, Role};
-use neue_kit::layout::{Bias, Constraints, Modifier, Node, measure};
+use neue_kit::layout::{Bias, Constraints, Modifier, Node, Placed, measure};
+use neue_kit::reader::{Is, What};
 use neue_kit::tokens::{Look, tokens};
 use neue_store::watch::Far;
 use skia_safe::Canvas;
 use skia_safe::textlayout::TextAlign;
+
+use crate::reader;
 
 /// How long a start may take before the page is shown.
 pub const SHOWN_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
@@ -48,17 +52,31 @@ pub fn words(far: Far, desk: bool) -> [String; 3] {
 pub fn paint(
     canvas: &Canvas,
     fonts: &Fonts,
-    (size, density): ((i32, i32), f32),
+    room: ((i32, i32), f32),
     insets: (i32, i32, i32, i32),
-    [title, progress, promise]: &[String; 3],
+    words: &[String; 3],
 ) {
+    canvas.clear(tokens().colors(Look::Light, false).paper);
+    laid(fonts, room, insets, words).paint(canvas);
+}
+
+/// The same for a screen reader, in a window called `window`: its heading and its two lines, where they stand.
+#[must_use]
+pub fn told(fonts: &Fonts, room: ((i32, i32), f32), words: &[String; 3], window: &str) -> TreeUpdate {
+    reader::tree(&laid(fonts, room, (0, 0, 0, 0), words).said(), None, window, None)
+}
+
+fn laid(
+    fonts: &Fonts,
+    (size, density): ((i32, i32), f32),
+    (left, top, right, bottom): (i32, i32, i32, i32),
+    [title, progress, promise]: &[String; 3],
+) -> Placed {
     let kit = Kit::new(fonts.clone(), *tokens().colors(Look::Light, false), density);
-    canvas.clear(kit.colors.paper);
-    let (left, top, right, bottom) = insets;
     let room = kit.px(PADDING);
     let said = vec![
         // On a phone the heading takes two lines.
-        kit.nu_text(title, Role::Title, kit.colors.ink, None, TextAlign::Left),
+        kit.nu_text(title, Role::Title, kit.colors.ink, None, TextAlign::Left).is(Is::a(What::Heading)),
         kit.words(progress, false, false),
         kit.words(promise, false, true),
     ];
@@ -68,7 +86,7 @@ pub fn paint(
         right + room,
         bottom + room,
     ));
-    measure(&page, Constraints::fixed(size.0.max(1), size.1.max(1))).paint(canvas);
+    measure(&page, Constraints::fixed(size.0.max(1), size.1.max(1)))
 }
 
 #[cfg(test)]
@@ -94,6 +112,20 @@ mod tests {
         assert!(words(far(1, 2), true)[2].contains("Close this window to stop"));
         assert!(!words(far(1, 2), false)[2].contains("window"));
         assert!(!words(Far { back: true, ..far(1, 2) }, true)[2].contains("Nothing of yours is changed"));
+    }
+
+    #[test]
+    fn a_screen_reader_hears_all_it_says() {
+        let fonts = Fonts::new().expect("the family");
+        let words = words(far(1_204, 5_988), true);
+        let told = told(&fonts, ((560, 220), 1.0), &words, "Neue");
+        let of = |role: accesskit::Role| {
+            let of = told.nodes.iter().filter(move |(_, node)| node.role() == role);
+            of.filter_map(|(_, node)| node.label().or(node.value()).map(String::from)).collect::<Vec<_>>()
+        };
+        assert_eq!(of(accesskit::Role::Window), ["Neue"]);
+        assert_eq!(of(accesskit::Role::Heading), words[..1]);
+        assert_eq!(of(accesskit::Role::Label), words[1..]);
     }
 
     /// Every word is inside the smallest window it is drawn in: a desk's own, and a phone's under its bars.

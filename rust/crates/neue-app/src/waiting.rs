@@ -16,12 +16,12 @@ use neue_store::watch::{Far, Watch};
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::WindowEvent;
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::platform::run_on_demand::EventLoopExtRunOnDemand;
 use winit::window::{Window, WindowId};
 
 use crate::shown::Shown;
-use crate::{AppEvent, TITLE, icon};
+use crate::{AppEvent, TITLE, crashes, icon};
 
 /// The start of `version` on `root`, which the caller holds. `event_loop` is left with the one the window ran on, since a process
 /// makes one only.
@@ -47,15 +47,31 @@ pub fn begin(root: &DataRoot, version: &str, event_loop: &mut Option<EventLoop<A
         Err(RecvTimeoutError::Disconnected) => return Err(died()),
         Err(RecvTimeoutError::Timeout) => {}
     }
-    let mut page = Page { watch, ended, began: None, fonts: Fonts::for_a_person().ok(), shown: None, drawn: None };
+    let mut page = Page {
+        watch,
+        ended,
+        began: None,
+        fonts: Fonts::for_a_person().ok(),
+        shown: None,
+        drawn: None,
+        reader: None,
+        listened: false,
+        proxy: None,
+    };
     *event_loop = crate::event_loop();
+    page.proxy = event_loop.as_ref().map(EventLoop::create_proxy);
     if let Some(event_loop) = event_loop
         && page.fonts.is_some()
         && let Err(why) = event_loop.run_app_on_demand(&mut page)
     {
         eprintln!("{TITLE}: {why}");
     }
-    page.ends()
+    let began = page.ends();
+    if matches!(began, Err(Stops::Asked)) {
+        // A quit as any other, or what keeps Neue running would begin the copy again.
+        crashes::quit(root);
+    }
+    began
 }
 
 /// The thread ended without a word.
@@ -71,6 +87,10 @@ struct Page {
     shown: Option<Shown>,
     /// How far the copy was as it was last drawn.
     drawn: Option<Far>,
+    /// The system's screen reader, and whether one listens.
+    reader: Option<accesskit_winit::Adapter>,
+    listened: bool,
+    proxy: Option<EventLoopProxy<AppEvent>>,
 }
 
 impl Page {
@@ -91,6 +111,19 @@ impl Page {
             waiting::paint(canvas, fonts, (size, density), (0, 0, 0, 0), &words);
         });
         self.drawn = Some(far);
+        self.tells(far);
+    }
+
+    /// The page told to a screen reader that listens.
+    fn tells(&mut self, far: Far) {
+        let (Some(reader), Some(shown), Some(fonts), true) =
+            (&mut self.reader, &self.shown, &self.fonts, self.listened)
+        else {
+            return;
+        };
+        let size = shown.window.inner_size();
+        let room = ((size.width as i32, size.height as i32), shown.window.scale_factor() as f32);
+        reader.update_if_active(|| waiting::told(fonts, room, &waiting::words(far, true), TITLE));
     }
 }
 
@@ -98,16 +131,36 @@ impl ApplicationHandler<AppEvent> for Page {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.shown.is_none() {
             let window = Window::default_attributes().with_title(TITLE).with_window_icon(icon::icon());
-            self.shown = Shown::open(event_loop, window.with_inner_size(LogicalSize::new(SIZE.0, SIZE.1)));
+            let window = window.with_inner_size(LogicalSize::new(SIZE.0, SIZE.1));
+            // Out of sight until the system's accessibility is told of it, as the app's own is.
+            self.shown = Shown::open(event_loop, window.with_visible(false));
+            if let (Some(shown), Some(proxy)) = (&self.shown, self.proxy.clone()) {
+                self.reader = Some(accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &shown.window, proxy));
+                shown.window.set_visible(true);
+            }
+        }
+    }
+
+    fn user_event(&mut self, _: &ActiveEventLoop, event: AppEvent) {
+        match event {
+            AppEvent::Reader(accesskit_winit::WindowEvent::InitialTreeRequested) => {
+                self.listened = true;
+                self.tells(self.watch.far());
+            }
+            AppEvent::Reader(accesskit_winit::WindowEvent::AccessibilityDeactivated) => self.listened = false,
+            _ => {}
         }
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+        if let (Some(reader), Some(shown)) = (&mut self.reader, &self.shown) {
+            reader.process_event(&shown.window, &event);
+        }
         match event {
             WindowEvent::CloseRequested => {
                 self.watch.stop();
                 // It goes at once; the half copy is removed behind it.
-                self.shown = None;
+                (self.reader, self.shown) = (None, None);
                 event_loop.exit();
             }
             WindowEvent::RedrawRequested => self.draw(),
@@ -152,7 +205,17 @@ mod tests {
         if closed {
             watch.stop();
         }
-        Page { watch, ended, began: None, fonts: None, shown: None, drawn: None }
+        Page {
+            watch,
+            ended,
+            began: None,
+            fonts: None,
+            shown: None,
+            drawn: None,
+            reader: None,
+            listened: false,
+            proxy: None,
+        }
     }
 
     #[test]
