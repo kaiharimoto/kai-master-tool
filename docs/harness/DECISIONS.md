@@ -1112,3 +1112,10 @@ decisions are at the top of each section, each with its date (UTC).
 - **Sleep's part of B400 was read by the lead**: an entry merged away before it ever synced no longer points at another device's of the same old id.
 - **A file whose name Windows cannot have** (B572) is left out of a restore there, and said, and the rest comes back.
 - **In a duel on a phone lying down the table is seen while a place on it is asked for** (B998), in both apps.
+- **Three rows of the bug list were deleted by their line numbers and put back within minutes**, and a fourth (B401) that an earlier join had lost was found
+  by the same look. A doubled row is taken out by its words from here on, and after every join each row the list ever had is looked for.
+- **A guide to a whole duel must judge without Kotlin.** The seeded duels are joined, since they tell two apps apart; before they become a gate they learn
+  the game's own rules (one Normal Summon, once per turn, tributes, speeds, attacks, what is drawn).
+- **Restoring a backup is mended in both apps** (B1000 to B1004), the two that lose something with the sync release if they are read by 17:00 UTC. One damaged
+  entry goes on refusing the whole backup until after the switch (IMPROVEMENTS, 113).
+- **The grey page on a phone is not the app's drawing**: the whole screen is darkened, Android's own clock with it (B999). It is looked for in Android's layers.
