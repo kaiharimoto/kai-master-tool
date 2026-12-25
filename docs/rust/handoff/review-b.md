@@ -61,7 +61,14 @@
 - **Passed on `hunt/pages`**: `a68e1fdb7`, `6d31d33fa`, `13fb39d7f`, `093e49054` (B111, B369, B75, B114, B115, B85, B35, B99, B112, B113, B61),
   all but B74: a duplicate's first version is still looked up by its print in `AiDeckTools.kt:334`, `tools/decks.rs:623` and `versions.rs:108`.
   What the branch holds between `a79278098` and these is not read.
-- **Next**: B74's rest; `seen.forget` on `release-prep/installs`; B470 on `hunt/ai`; and two more on `release-prep/security` (ReaderGuideSample's made-up words, `known_as`), as they are pushed.
+- **Passed after those**: `release-prep/installs` `3f87701c7` and `4d6c5279b`; `rust-work/r713` `4619640ae` but for B689; `rust-work/r67c`
+  `bab805bb2` (B842, B843, B845, B165, B168, `walk.js`) but for B844.
+- **Sent back**: B689 (a ruling's position is called checked on one hand decided of forty, and runs with no time limit); B844 (Keep on a
+  suggestion that was cleared, or opened again, while its words were written loses them with nothing said: the Editor's refusal reads as
+  kept); B901 at `c71b88a91` and `c3d977baf` (a setting switched there and back, then switched again, is lost: each parent's line in
+  `ancestors` wants to be made distinct; `r62-book` reads it on).
+- **Next**: B689, B844 and B74's rest as they are pushed, and two more on `release-prep/security` (ReaderGuideSample's made-up words,
+  `known_as`). B470 is reviewer C's.
 - **On this machine**: `rust/target` filled the disk at 38 GB. Its old test programs in `debug/deps` can go; the libraries stay.
 - **Two small mends of mine** are on the lead's base at `758caf0c2`: an em space after a name typed at the duel table, and where
   the crew's lane ends a stopped task. Random inputs 62250 to 62499 found both.
