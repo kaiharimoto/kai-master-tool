@@ -204,3 +204,20 @@ A cloud worker ported how Ai is connected, what it is allowed, and the dialogs o
 - **Found by the comparison.** The brain's document stood 8 dp too high, its rows were too narrow, and a key card was a pixel short.
 - **Left for later**: what needs the app's tools (the interview about you, asking Test scores' questions, `AiPermissionsTest`, the videos' box in the
   conversation), Sleep, talk mode, and Android's own store for keys.
+
+## Two devices that change one thing unseen of each other (25 December: B900, B143, B145, B146, B551 in Kotlin)
+
+- **What it is.** Every version in a device's list says what it was made from (`GuideHistory`, which guides always had): the last edit it
+  holds of each device, and up to 16 ancestors by 12 letters of their hash. Under the name `""` in `seen` stands the time of the last
+  ancestor that had no history: nothing is claimed of what came before it.
+- **Who settles.** The device that made the version that was passed (`SyncPlan`, `apart`). One that only took it takes the next. Both
+  may settle at once, so each makes the same of the two, and a deck's copy has an id made of its content.
+- **What both began from** is all their common ancestors made one (`beginning`), so that what was taken out stays out.
+- **What is one thing whole** (a voice, a presentation): the older version is put in `sync/kept` on that device, with a note.
+- **What does not read waits** (`SyncMerges.reads`, `waits`), and the rest syncs.
+- **How it is held**: `neue-core/tests/sync_apart.rs` and Kotlin's `SyncApartTest` (plays from a seed, with undo and syncs cut off), the
+  six sync lanes, and `tools/rewrite/two-years.sh`: a made-up year on two or three devices, their folders late and out of order.
+  It plays r62-book's own devices (`FortnightDevice` and its twin).
+- **Not mended**: beside an app of before, the newer of two such changes still stands alone. After long tangles a line taken out can
+  come back.
+
