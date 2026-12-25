@@ -541,4 +541,6 @@ Round two: yes to `d1e1ff362` with `e59e26f3c`, which mends both writers and a c
 
 B1066, r68a's `0f7879487` and `af6cdea04`: yes. A should: Kotlin's bound on what was written meanwhile (`it.first >= number`) is held by no test, and the row still reads open.
 
-Expected: usability's B1086, r68a's B34 and B401, improve-a's B888 and B1014.
+B1086, usability's `cfa224f02` and `a01e1efb1`: yes. The notes of 500 real releases read the same in both apps with no word lost. A should: no Rust test holds the headings' weight.
+
+Expected: r68a's B34 and B401, improve-a's B888 and B1014.
