@@ -203,7 +203,7 @@ the event's fields and choices, games and rounds logged and taken back, versions
 document after each step; its days are written by how far off they are, and its moments and new ids as none in particular. `format.json` is Format
 (`format_asked.rs`): webs and their decks, menus, files picked and handed out, the matchups and the event. `decks.json` is Decks (`decks_asked.rs`), and `shootout.json` Shootout (`shootout_asked.rs`): hands judged, one card against another, the results and the hands behind them, with every hand as it is kept. `present.json` is Present (`present_page_asked.rs`): presentations made, found, copied and deleted, and one made in the editor by its bar, list, panel, dialogs and keys, with the presentation as it stands. A step's `words` are where they differ from those before,
 how many went and what came; a card is `[its place in cards]`, a field's words stand after `=`. `PageFixtureTest` (`:neue`) holds
-and writes them as `builder/` is, with the same variables.
+and writes them as `builder/` is, with the same variables. A script of 1000 or more, with `"phone":true`, is played on a phone: upright, or lying down for Present.
 
 ### `ui/frame/`
 

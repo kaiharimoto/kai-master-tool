@@ -94,6 +94,11 @@ pub trait Dialog: Any {
         Stands::Middle
     }
 
+    /// Whether it stands in the place of the one it was opened from, which is out of sight until it closes.
+    fn replaces(&self) -> bool {
+        false
+    }
+
     /// Whether the window scrolls its body when it is too tall; not for one that scrolls itself.
     fn scrolls(&self) -> bool {
         true

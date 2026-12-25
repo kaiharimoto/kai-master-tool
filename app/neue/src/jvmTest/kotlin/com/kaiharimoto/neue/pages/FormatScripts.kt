@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,14 +35,9 @@ import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.builder.BuilderScripts
 import com.kaiharimoto.neue.builder.Draw
 import com.kaiharimoto.neue.builder.Step
-import com.kaiharimoto.neue.effects.LocalEffectsHolders
-import com.kaiharimoto.neue.kit.LocalOverlays
 import com.kaiharimoto.neue.kit.OverlayLayer
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.shell.BarSlot
-import com.kaiharimoto.neue.shell.LocalBarSlot
-import com.kaiharimoto.neue.theme.NuLook
-import com.kaiharimoto.neue.theme.NuTheme
 import com.kaiharimoto.neue.tools.card
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.minutes
@@ -62,7 +56,7 @@ import kotlinx.serialization.json.JsonPrimitive
  * its event pressed and written in, and after each step everything it says, with the webs and every deck as they are kept.
  */
 @OptIn(ExperimentalTestApi::class)
-internal class FormatScript(private val n: Int, h: NeueHolders, test: ComposeUiTest) : PageScript(h, test) {
+internal class FormatScript(private val n: Int, h: NeueHolders, test: ComposeUiTest) : PageScript(h, test, n) {
     private val d = Draw("FormatScript".hashCode() * 1_000_003L + n)
     private var shown by mutableStateOf(true)
 
@@ -99,12 +93,12 @@ internal class FormatScript(private val n: Int, h: NeueHolders, test: ComposeUiT
 
     private fun next(): Step {
         val others = others()
-        if (own(others.first()) == listOf("Cancel")) return listOf("press", d.below(2))
+        if (own(others.first()) == listOf("Cancel")) return pressing(d.below(2), d)
         val at = d.below(20)
         val views = others.indexOfFirst { own(it) == listOf("The field") }
         val tiles = tiles().size
         return when {
-            at < 3 && views >= 0 -> listOf("press", views + d.below(3))
+            at < 3 && views >= 0 -> pressing(views + d.below(3), d)
             at < 5 && fields().isNotEmpty() -> d.below(fields().size).let { k -> listOf("write", k, d.of(if (k == 0) said - TWO else said)) }
             at < 8 -> outside()
             at < 13 && tiles > 0 -> listOf("menu", d.below(tiles), d.below(8), d.below(10))
@@ -114,7 +108,7 @@ internal class FormatScript(private val n: Int, h: NeueHolders, test: ComposeUiT
                     val words = own(others[k])
                     !off(others[k]) && words.singleOrNull()?.contains("PDF") != true && words !in LEFT_OUT && (words != listOf("Delete web") || d.rarely(4)) && (words != listOf("New web") || h.webs.library.webs.size < 4)
                 }
-                if (rest.isEmpty()) listOf("away") else listOf("press", d.of(rest))
+                if (rest.isEmpty()) listOf("away") else pressing(d.of(rest), d)
             }
         }
     }
@@ -136,7 +130,7 @@ internal class FormatScript(private val n: Int, h: NeueHolders, test: ComposeUiT
                 val words = own(node)
                 val file = if (words == listOf("Export .ydkw")) runBlocking { h.webs.fileText(h.webs.selected!!) } else null
                 press(node)
-                return listOf(words) + listOfNotNull(file?.let(::told)) + went()
+                return listOf(words) + (if (phone) menus(int(2)) else emptyList()) + listOfNotNull(file?.let(::told)) + went()
             }
             "write" -> write(fields()[int(1)], step[2] as String)
             "menu" -> {
@@ -166,11 +160,11 @@ internal class FormatScript(private val n: Int, h: NeueHolders, test: ComposeUiT
         return null
     }
 
-    /** Its label stands over the whole of them and heads a column: once alone, they are not read yet. The event's odds are read off the frame thread, and till then stand as nothing known. */
+    /** Its label stands over the whole of them and heads a column a phone has not: the column's alone, they are not read yet. The event's odds are read off the frame thread, and till then stand as nothing known. */
     private fun read() {
         settled()
         val until = System.currentTimeMillis() + 40_000
-        while (named("Read the field") != null && words(page).let { w -> w.count { it == "Your match win" } < 2 && w.none { it.startsWith("Give the decks their shares") } }) {
+        while (named("Read the field") != null && words(page).let { w -> w.count { it == "Your match win" } < (if (phone) 1 else 2) && w.none { it.startsWith("Give the decks their shares") } }) {
             check(System.currentTimeMillis() < until) { "never read: ${words(page)}" }
             settled()
         }
@@ -197,16 +191,14 @@ internal class FormatScript(private val n: Int, h: NeueHolders, test: ComposeUiT
         val slot = BarSlot()
         test.setContent {
             LaunchedEffect(h.webs.sidingAsked) { if (h.webs.sidingAsked > 0) h.neue.go(Page.SIDING) }
-            NuTheme(NuLook.LIGHT) {
-                CompositionLocalProvider(LocalEffectsHolders provides h, LocalBarSlot provides slot, LocalOverlays provides h.overlays) {
-                    Box(Modifier.requiredSize(1920.dp, TALL.dp)) {
-                        // What the window's bar holds of the page, before it.
-                        Column {
-                            slot.shown?.let { bar -> Row { bar.subject?.let { Words(it) }; bar.after?.invoke(this); bar.actions?.invoke(this) } }
-                            if (shown) FormatPage(h.deps, h.webs, h.builder, h.neue, h.decksReload, onOpenDeck = h::openDeck)
-                        }
-                        OverlayLayer(h.overlays)
+            Held(slot) {
+                Box(Modifier.requiredSize(wide.dp, TALL.dp)) {
+                    // What the window's bar holds of the page, before it.
+                    Column {
+                        slot.shown?.let { bar -> Row { bar.subject?.let { Words(it) }; bar.after?.invoke(this); bar.actions?.invoke(this) } }
+                        if (shown) FormatPage(h.deps, h.webs, h.builder, h.neue, h.decksReload, onOpenDeck = h::openDeck)
                     }
+                    OverlayLayer(h.overlays)
                 }
             }
         }
@@ -221,7 +213,7 @@ internal class FormatScript(private val n: Int, h: NeueHolders, test: ComposeUiT
             lines += BuilderScripts.json(listOf(step, answer, said, changed(was, now))).toString()
             was = now
         }
-        return "{\"script\":$n,\"on\":$on,\"kept\":${PrepScripts.which(n)},\"webs\":${FormatScripts.which(n)},\"file\":${FormatScripts.file(n)},\"steps\":[\n" + lines.joinToString(",\n") + "\n]}"
+        return "{\"script\":$n${if (phone) ",\"phone\":true" else ""},\"on\":$on,\"kept\":${PrepScripts.which(n)},\"webs\":${FormatScripts.which(n)},\"file\":${FormatScripts.file(n)},\"steps\":[\n" + lines.joinToString(",\n") + "\n]}"
     }
 
     private companion object {
@@ -290,7 +282,7 @@ internal object FormatScripts {
             BuilderScripts.waited { h.prep.loaded && h.webs.loaded && h.builder.toast != null && !h.builder.isSyncing }
             lateinit var out: String
             // What the page reads off the frame thread comes back on it, as in the app: written from another, it can be lost.
-            runDesktopComposeUiTest(width = 1920, height = TALL, effectContext = StandardTestDispatcher(), testTimeout = 10.minutes) { out = FormatScript(n, h, this).played() }
+            runDesktopComposeUiTest(width = if (n >= PHONES) 412 else 1920, height = TALL, effectContext = StandardTestDispatcher(), testTimeout = 10.minutes) { out = FormatScript(n, h, this).played() }
             return out
         } finally {
             scope.cancel()

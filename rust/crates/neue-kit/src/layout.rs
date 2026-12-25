@@ -1080,6 +1080,11 @@ impl Placed {
         self.presses().into_iter().rev().find(|(_, r)| over(r)).filter(|(press, _)| !press.hands)
     }
 
+    /// The first box or press called `name`, with what it holds.
+    pub fn part(&self, name: &str) -> Option<&Placed> {
+        if self.called(name) { Some(self) } else { self.children.iter().find_map(|child| child.part(name)) }
+    }
+
     /// Where the thing to press called `name` is drawn.
     pub fn press_at(&self, name: &str) -> Option<[f32; 4]> {
         self.presses().into_iter().find(|(press, _)| press.name == name).map(|(_, r)| r)
