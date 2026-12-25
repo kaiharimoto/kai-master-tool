@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.builder
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
@@ -14,6 +15,7 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.builderMore
 import com.kaiharimoto.neue.Drawer
 import com.kaiharimoto.neue.shell.Drawers
 import com.kaiharimoto.neue.theme.NuLook
@@ -66,6 +68,7 @@ class UnjudgedDeckTest {
     fun withNoPoolItIsNeitherLegalNorFailed() = says(emptyList(), good) { h ->
         assertEquals("No card pool yet", h.builder.unjudged)
         assertEquals(2, mentions("No card pool yet"), "in the bar and in Legality")
+        assertEquals("No card pool yet", h.builderMore(Offset.Zero, minimal = true).single { it.label == "Legality" }.hint)
         assertEquals(0, mentions("issue") + mentions("Passcode") + mentions("Not legal") + mentions("Legal in"))
     }
 

@@ -147,12 +147,12 @@ jobs:
         run: |
           app=app/neue/build/compose/binaries/main/app
           case "$RUNNER_OS" in
-            Windows) python tools/rewrite/kotlin-window.py --program "$app/NeueMasterTool/NeueMasterTool.exe" --out "$RUNNER_TEMP/walk" ;;
-            macOS) python tools/rewrite/kotlin-window.py --program "$app/NeueMasterTool.app/Contents/MacOS/NeueMasterTool" --out "$RUNNER_TEMP/walk" ;;
+            Windows) python tools/rewrite/kotlin-window.py --damaged --program "$app/NeueMasterTool/NeueMasterTool.exe" --out "$RUNNER_TEMP/walk" ;;
+            macOS) python tools/rewrite/kotlin-window.py --damaged --program "$app/NeueMasterTool.app/Contents/MacOS/NeueMasterTool" --out "$RUNNER_TEMP/walk" ;;
             Linux)
               # A small screen, where the window has the least room.
               xvfb-run -a -s '-screen 0 1280x720x24' bash -c \
-                "openbox & sleep 1; python tools/rewrite/kotlin-window.py --program '$app/NeueMasterTool/bin/NeueMasterTool' --out '$RUNNER_TEMP/walk'" ;;
+                "openbox & sleep 1; python tools/rewrite/kotlin-window.py --damaged --program '$app/NeueMasterTool/bin/NeueMasterTool' --out '$RUNNER_TEMP/walk'" ;;
           esac
       - uses: actions/upload-artifact@v4
         if: always()

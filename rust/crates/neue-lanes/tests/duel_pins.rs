@@ -706,7 +706,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val inStrip = duels.strip?.let { (seat, kind) -> s.placeOf(uid).let { it is Place.Pile && it.seat == seat && it.kind == kind } } == true",
             "v == DuelVerb.TARGET && !menu.mine -> duels.verb(menu.uid, v, seat = duels.bottom)",
             "val f = frames.firstOrNull { it.uid == uid && it.shown } ?: return",
-            "if (touch && l.drawers) VerbChip(\"Read it\", modifier = Modifier.fillMaxWidth()) { duels.drawer = \"card\" }",
+            "if (touch && l.drawers) VerbChip(\"Read it\", modifier = Modifier.fillMaxWidth()) {",
             "VerbChip(verbWords(v, s), key, strong = if (cursor == null) i == 0 else i == cursor, modifier = Modifier.fillMaxWidth()) { runVerbItem(duels, menu, i) }",
             "if (cursor != null) Keys(\"↑ ↓ choose · Enter · Esc\", Modifier.padding(horizontal = 8.dp))",
             "wide.toFloat(), menuOf.maxIntrinsicHeight(wide).toFloat(), inHand, px,",

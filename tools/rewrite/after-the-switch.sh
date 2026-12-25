@@ -188,12 +188,12 @@ gone(*[f"{flows}/{name}.yml" for name in (
     "android-release-rehearsal", "android-key-rehearsal")])
 gone("tools/rust", "tools/shoot.sh", "tools/budgets.json", "tools/budgets.py", "tools/configs", "tools/lounge/smoke.sh", "tools/lounge/walk.js",
      "tools/perf/class_archive_proof.ps1", "tools/perf/memory-linux.sh", "tools/perf/soak-linux.sh", "tools/perf/soak_summary.py",
-     "tools/perf/starts-linux.sh", "tools/perf/proposals", "tools/neue-ui")
+     "tools/perf/starts-linux.sh", "tools/perf/proposals", "tools/neue-ui", "tools/sync-clocks", "tools/android/walk.sh")
 # Of what was made for the rewrite, what tries the app's packages stays, with the rest of the release's, and so does what walks the
 # app as it really runs; what needs both apps goes, and these scripts with it.
 WALKS = {"window-walk.py", "window-walk.ps1", "operator-walk.py", "operator-walk.sh", "operator-night.py", "walk_app.py", "walk_clock.c",
          "walk_pretends.py", "walk_systems.py", "update-walk.py", "update-walk-android.py", "pack-preview.sh", "power-cut.sh",
-         "power_cut.py", "ten-minutes.py", "long-use.py", "made-up-model.py", "hands.py"}
+         "power_cut.py", "ten-minutes.py", "long-use.py", "made-up-model.py", "hands.py", "first-start.sh", "forget.ps1"}
 for file in git("ls-files", "tools/rewrite").splitlines():
     name = Path(file).name
     to = "release" if name.startswith("switch-") or name in ("ffmpeg-linux.sh", "slow.sh") else "walk" if name in WALKS else None
