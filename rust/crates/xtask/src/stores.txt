@@ -156,7 +156,7 @@ browser/ | The course study's browser, with its logins | none
   neue/ai/course/CourseStudies.kt : @PROFILE
   neue/browser/WebSurfaces.jvm.kt : browser.log
 
-duel/current.json | The duel in play | opened | neue-pages/src/pages/duel/duels.rs :: store.read(CURRENT
+duel/current.json | The duel in play | opened | neue-pages/src/pages/duel/duels.rs :: read_or_aside(CURRENT
   neue/duel/Duels.kt : current.json
   neue/NeueHolders.kt : @"duel"
   neue/world/WorldSnapshot.kt : @"duel"
@@ -215,7 +215,7 @@ shootout/*/ | Hands judged, rubrics, readings and card against card | opened | n
   core/shootout/store/ShootoutLog.kt : */*.*.*.json .ablation.json .priors.json .rubric.md alone.json
   neue/shootout/ShootoutAblation.kt : @ShootoutPaths.ablation(deck, opponent
   neue/shootout/ShootoutReading.kt : @ShootoutPaths.priors(deck, opponent
-  neue/shootout/ShootoutVersus.kt : @ShootoutPaths.versusFolder(deck @file
+  neue/shootout/ShootoutVersus.kt : @ShootoutPaths.versusFolder(deck
   neue/shootout/Shootouts.kt : @ShootoutPaths.file(me.entry.id, them.entry.id @ShootoutPaths.folder(deck @ShootoutPaths.folder(id @ShootoutPaths.rubric(deck, opponent @ShootoutPaths.rubric(t.deck, t.opponent @path
   neue/versions/VersionsWiring.kt : @ShootoutPaths.folder(from @ShootoutPaths.folder(to
   neue/backup/BackupCenter.kt : @ShootoutPaths.FOLDER
@@ -264,7 +264,7 @@ lab/ | Trials of Ai's own workings | opened | neue-pages/src/lab/files.rs :: Lab
 backups/*.nmtbackup | Backups, the version last seen, and the one a backup is owed from | opened | neue-pages/src/backups.rs :: last-version.txt
   neue/backup/BackupCenter.kt : @"backups" last-version.txt owed.txt
 backups/unread/ | Stored documents that did not read, kept whole | opened | neue-pages/src/library.rs :: backups/unread
-  neue/platform/UnreadDocuments.kt : *-*.json @"backups/unread" told.txt
+  neue/platform/UnreadDocuments.kt : *-*.json duel-*.txt @"backups/unread" told.txt
 sync/state.json, seen.json, place.txt, copies.txt, folders.json | What this device last sent and took | opened | neue-pages/src/sync/memory.rs :: state.json
   neue/sync/SyncCenter.kt : *.json @"sync" seen.json
   neue/sync/SyncMemory.kt : aside.txt copies.txt library.txt lists.txt place.txt state.json taken.jsonl

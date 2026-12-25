@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.sync
 
+import com.kaiharimoto.mastertool.core.prefs.UiPreferences
+import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
@@ -91,11 +94,16 @@ class SyncRefusalTest {
     private inner class Here(val h: NeueHolders, val store: Store) {
         private val seen = SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { now++ }
         var state = SyncState("here")
-        suspend fun sync() { state = SyncEngine(store, NeueSyncLocal(h, seen), "here", "here", { now++ }).run(state).first }
+        /** As `SyncCenter` runs one: what was agreed is written down once it is all on the disk. */
+        suspend fun sync() {
+            val next = SyncEngine(store, NeueSyncLocal(h, seen), "here", "here", { now++ }).run(state).first
+            h.kept()
+            state = next
+        }
     }
 
-    private suspend fun holders(library: CoroutineDispatcher = Dispatchers.IO): NeueHolders {
-        val h = TestHolders.make(scope, library = library)
+    private suspend fun holders(library: CoroutineDispatcher = Dispatchers.IO, opened: (JdbcSqliteDriver) -> Unit = {}): NeueHolders {
+        val h = TestHolders.make(scope, library = library, opened = opened)
         h.prep.load()
         withTimeout(10_000) { while (!h.webs.loaded || !h.prep.loaded) delay(10) }
         return h
@@ -127,6 +135,41 @@ class SyncRefusalTest {
         newer.sync()
         unknown.forEach { stays(it, here, newer) }
         assertTrue(here.state.items.keys.none { it in unknown })
+    }
+
+    /** What came and is only in memory was not taken: after a restart the older one here would go out over it. */
+    @Test
+    fun whatTheDiskRefusesIsNotTaken() = runBlocking {
+        val store = Store()
+        lateinit var disk: JdbcSqliteDriver
+        val h = holders(opened = { disk = it })
+        val repository = h.deps.preferencesRepository
+        val newer = Newer(store)
+        val here = Here(h, store)
+        here.sync()
+        for (path in listOf("webs/w.json", NeueSyncLocal.PREP, SyncedPrefs.PATH, SyncedPrefs.FORMAT_PATH)) {
+            newer.sync()
+            val text = when (path) {
+                NeueSyncLocal.PREP -> PrepCodec.encode(PrepDoc(active = "theirs"))
+                SyncedPrefs.PATH -> SyncedPrefs.extract(NeuePreferences(foil = "off")).decodeToString()
+                SyncedPrefs.FORMAT_PATH -> SyncedPrefs.extractFormat(UiPreferences(searchEffects = false)).decodeToString()
+                else -> Sync.json.encodeToString(DeckWeb.serializer(), DeckWeb("w", "Theirs", updatedAtEpochMs = now))
+            }
+            newer.put(path, text)
+            newer.sync()
+            disk.execute(null, "PRAGMA query_only = ON", 0)
+            assertTrue(runCatching { here.sync() }.isFailure, path)
+            assertTrue(here.state.items[path]?.hash != newer.state.items[path]?.hash, path)
+            disk.execute(null, "PRAGMA query_only = OFF", 0)
+            here.sync()
+            // On the disk as the sync ends, not some seconds later.
+            when (path) {
+                NeueSyncLocal.PREP -> assertEquals("theirs", repository.loadPrep().active)
+                SyncedPrefs.PATH -> assertEquals("off", repository.loadNeue().foil)
+                SyncedPrefs.FORMAT_PATH -> assertEquals(false, repository.load().searchEffects)
+                else -> assertEquals("Theirs", repository.loadWebs().byId("w")?.name)
+            }
+        }
     }
 
     @Test

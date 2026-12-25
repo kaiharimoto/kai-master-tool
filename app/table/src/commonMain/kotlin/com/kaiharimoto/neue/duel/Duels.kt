@@ -450,7 +450,7 @@ class Duels(val store: DuelStore) {
             }
         }
         scope.launch {
-            val left = io.withLock { store.held(CURRENT, ::leftInPlay) }
+            val left = io.withLock { onDisk() }
             ours = ours || left is OnDisk.Is
             if (left == OnDisk.Unread) problem = UNREAD
             val (kept, record) = (left as? OnDisk.Is)?.it ?: return@launch
@@ -912,17 +912,27 @@ class Duels(val store: DuelStore) {
     private fun leftInPlay(text: String): Pair<DuelGame, DuelRecord>? =
         DuelCodec.decode(text)?.takeIf { it.header.id.isNotBlank() || it.entries.isNotEmpty() }?.let { r -> runCatching { DuelGame.of(r) }.getOrNull()?.let { it to r } }
 
+    /** What the file of the duel in play holds. One that does not read is set aside whole, and is then as none: that is said (B118). */
+    private suspend fun onDisk(): OnDisk<Pair<DuelGame, DuelRecord>> {
+        val there = store.held(CURRENT, ::leftInPlay)
+        if (there != OnDisk.Unread) return there
+        // Another program may have put one there since that does read.
+        if (!store.setAside(CURRENT) { leftInPlay(it) != null }) return store.held(CURRENT, ::leftInPlay)
+        problem = SET_ASIDE
+        return OnDisk.None
+    }
+
     /** The file of the duel in play was read or written by this table since the app was opened: it is this one's to write. */
     private var ours = false
 
     /** The duel this was last said of, as not kept. */
     private var unkept: String? = null
 
-    /** [g] written, unless the file holds a duel that does not read, which is left as it is (B118) and said once a duel. */
+    /** [g] written, unless the file holds a duel that neither reads nor can be set aside, which is left as it is and said once a duel. */
     private suspend fun write(g: DuelGame) {
         io.withLock {
             if (!ours) {
-                val there = store.held(CURRENT, ::leftInPlay)
+                val there = onDisk()
                 if (there == OnDisk.Unread || there == OnDisk.Busy) {
                     if (unkept != g.header.id) problem = if (there == OnDisk.Unread) NOT_KEPT else NOT_KEPT_NOW
                     unkept = g.header.id
@@ -1093,6 +1103,8 @@ class Duels(val store: DuelStore) {
         const val SHUFFLE_OFFER_MS = 6000L
         const val CURRENT = "current.json"
 
+        private const val SET_ASIDE = "The duel left in play could not be read, and the table goes on without it. Nothing was deleted: it is kept in backups/unread in the data folder. " +
+            "If a newer version wrote it, update Neue and put it back as duel/$CURRENT."
         private const val UNREAD = "The duel left in play cannot be read by this version. The file is left as it is, in duel/$CURRENT. " +
             "A newer version may have written it: update Neue. If it is damaged, put it back from a backup."
         private const val NOT_KEPT = "This duel is not kept: duel/$CURRENT holds one this version cannot read, and is left as it is."
