@@ -119,5 +119,9 @@ or takes. After each step the webs and every deck as they are kept. Left out: re
 a phone's page and its menus. Kotlin's page is composed there with a `StandardTestDispatcher`: without one, what it reads off the
 frame thread is written from another and is lost now and then.
 
+**Decks done.** `fixtures/pages/decks.json`, played by `neue-pages/tests/decks_asked.rs`: decks found and kept to by a tag, opened, copied,
+exported, given covers, made the default and deleted, a file imported, and the window's question before an unsaved deck goes. Left out:
+the clipboard, the QR code, what is on the versions' and the guide's own pages, a finger's row and a phone's.
+
 **Two worktrees must not share a build folder.** Cargo names a crate by its place in the workspace, so one tree's build can be taken
 for the other's. The planted mistakes run in a tree of their own, with a folder of its own, and begin with nothing planted.

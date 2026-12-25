@@ -201,7 +201,7 @@ step everything the page says, in the order it is read, what is kept of it, and 
 another deck sided, and plans that Ai or another device writes meanwhile. `prep.json` is Prep on its five tabs (`prep_asked.rs`):
 the event's fields and choices, games and rounds logged and taken back, versions and sources, siding plans drilled, with the whole
 document after each step; its days are written by how far off they are, and its moments and new ids as none in particular. `format.json` is Format
-(`format_asked.rs`): webs and their decks, menus, files picked and handed out, the matchups and the event. A step's `words` are where they differ from those before,
+(`format_asked.rs`): webs and their decks, menus, files picked and handed out, the matchups and the event. `decks.json` is Decks (`decks_asked.rs`). A step's `words` are where they differ from those before,
 how many went and what came; a card is `[its place in cards]`, a field's words stand after `=`. `PageFixtureTest` (`:neue`) holds
 and writes them as `builder/` is, with the same variables.
 

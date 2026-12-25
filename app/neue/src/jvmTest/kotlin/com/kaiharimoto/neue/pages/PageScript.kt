@@ -11,9 +11,12 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.text.AnnotatedString
+import com.kaiharimoto.mastertool.core.siding.SidingCodec
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.builder.BuilderScripts
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -107,6 +110,20 @@ internal abstract class PageScript(protected val h: NeueHolders, protected val t
         is JsonObject -> JsonObject(e.mapValues { renamed(it.value) })
     }
 
+    /** A file's words, the ids the app made in them named, and a payload's keys in the order of their letters: they are read into another's. */
+    protected fun told(text: String) = MADE.replace(text.lines().joinToString("\n") { if (it.startsWith("{")) sorted(Json.parseToJsonElement(it)).toString() else it }) { met(it.value) }
+
+    private fun sorted(e: JsonElement): JsonElement = when (e) {
+        is JsonPrimitive -> e
+        is JsonArray -> JsonArray(e.map(::sorted))
+        is JsonObject -> JsonObject(e.toSortedMap().mapValues { sorted(it.value) })
+    }
+
+    /** Every deck as it is kept: its name, how many cards, what is written of it and its plans. */
+    protected fun decks() = runBlocking { h.deps.deckRepository.all() }.map { s ->
+        listOf(met(s.entry.id), s.entry.name, s.entry.deck.run { listOf(main.size, extra.size, side.size) }, s.extended?.keys?.sorted(), s.extended?.get(SidingCodec.KEY)?.let(::renamed))
+    }.sortedBy { it[0] as String }
+
     /** What the step said, and whether it can be taken back. */
     protected fun said(): Any? {
         h.builder.toast?.let { toast -> h.builder.consumeToast(); return listOf(toast.message, false) }
@@ -127,6 +144,9 @@ internal abstract class PageScript(protected val h: NeueHolders, protected val t
     }
 
     private companion object {
+        /** A deck's or a web's, somewhere in a text. */
+        val MADE = Regex("[0-9a-f]{8}-[0-9a-f-]{27}")
+
         /** An id the app made: a matchup's, a deck's, an event's or a game's. */
         val MINTED = Regex("m-[0-9a-z]{6,}|[0-9a-f]{8}-[0-9a-f-]{27}|(ev|g|r)-[0-9a-z]{6,}-[0-9a-z]+")
     }

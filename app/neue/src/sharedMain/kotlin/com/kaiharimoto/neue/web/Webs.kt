@@ -224,9 +224,10 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
             then(id)
         }
 
-    /** A web's deck copied out to the library, as a deck of its own. */
-    fun copyToLibrary(stored: StoredDeck, then: (String) -> Unit = {}) {
+    /** A web's deck copied out to the library, as a deck of its own: as it is kept now, not as [shown] was read (B921). */
+    fun copyToLibrary(shown: StoredDeck, then: (String) -> Unit = {}) {
         scope.launch {
+            val stored = deps.deckRepository.byId(shown.entry.id) ?: shown
             val id = deps.newDeckId()
             deps.deckRepository.save(id, stored.entry.name, stored.entry.deck, stored.extended, stored.entry.notes)
             onCopied(stored.entry.id, id)

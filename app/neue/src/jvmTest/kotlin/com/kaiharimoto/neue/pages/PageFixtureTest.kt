@@ -5,7 +5,7 @@ import kotlin.test.Test
 
 /**
  * `fixtures/pages/` holds what a person's steps on a page do in Kotlin, the page itself composed and pressed, and the Rust rewrite is
- * held to it (`docs/rust/R3.md`; `siding_asked.rs`, `prep_asked.rs` and `format_asked.rs` in `rust/crates/neue-pages/tests/`). It is written and asked more as [Asked] says.
+ * held to it (`docs/rust/R3.md`; `siding_asked.rs`, `prep_asked.rs`, `format_asked.rs` and `decks_asked.rs` in `rust/crates/neue-pages/tests/`). It is written and asked more as [Asked] says.
  */
 class PageFixtureTest {
     private val asked = Asked("pages")
@@ -14,8 +14,11 @@ class PageFixtureTest {
     fun aDeckSided() = asked.held("siding") { SidingScripts.file(it) }
 
     @Test
-    fun anEventPreparedFor() = asked.held("prep", 43) { PrepScripts.file(it) }
+    fun anEventPreparedFor() = asked.held("prep", 43, 170, 179, 205) { PrepScripts.file(it) }
 
     @Test
-    fun aFieldKept() = asked.held("format") { FormatScripts.file(it) }
+    fun aFieldKept() = asked.held("format", 112) { FormatScripts.file(it) }
+
+    @Test
+    fun aLibraryKept() = asked.held("decks") { DecksScripts.file(it) }
 }

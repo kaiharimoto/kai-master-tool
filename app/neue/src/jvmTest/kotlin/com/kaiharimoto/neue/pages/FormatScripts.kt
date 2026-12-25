@@ -54,8 +54,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -131,15 +129,6 @@ internal class FormatScript(private val n: Int, h: NeueHolders, test: ComposeUiT
         return listOf(to.name) + asked
     }
 
-    /** A file's words, the ids the app made in them named, and a payload's keys in the order of their letters: they are read into another's. */
-    private fun told(text: String) = MADE.replace(text.lines().joinToString("\n") { if (it.startsWith("{")) sorted(Json.parseToJsonElement(it)).toString() else it }) { met(it.value) }
-
-    private fun sorted(e: JsonElement): JsonElement = when (e) {
-        is JsonPrimitive -> e
-        is JsonArray -> JsonArray(e.map(::sorted))
-        is JsonObject -> JsonObject(e.toSortedMap().mapValues { sorted(it.value) })
-    }
-
     private fun play(step: Step): Any? {
         fun int(at: Int) = step[at] as Int
         when (step[0]) {
@@ -190,9 +179,7 @@ internal class FormatScript(private val n: Int, h: NeueHolders, test: ComposeUiT
     private fun left(): Map<String, Any?> {
         read()
         val webs = h.webs.library.webs.map { w -> listOf(met(w.id), w.name, w.notes, w.entries.map { listOf(met(it.deckId), it.mine, it.share, it.shareSource) }) }
-        val decks = runBlocking { h.deps.deckRepository.all() }.map { s ->
-            listOf(met(s.entry.id), s.entry.name, s.entry.deck.run { listOf(main.size, extra.size, side.size) }, s.extended?.keys?.sorted(), s.extended?.get(SidingCodec.KEY)?.let(::renamed))
-        }.sortedBy { it[0] as String }
+        val decks = decks()
         return mapOf(
             "words" to words(page), "presses" to others().joinToString("") { if (off(it)) "0" else "1" }, "webs" to webs, "decks" to decks,
             "open" to h.webs.selected?.id?.let(::met), "view" to if (h.webs.showMatchups) 2 else if (h.webs.showEvent) 1 else 0,
@@ -246,7 +233,6 @@ internal class FormatScript(private val n: Int, h: NeueHolders, test: ComposeUiT
 
         /** Of two lines, as notes may be. */
         const val TWO = "One\nand two"
-        val MADE = Regex("[0-9a-f]{8}-[0-9a-f-]{27}")
     }
 }
 
