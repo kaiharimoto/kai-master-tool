@@ -132,11 +132,20 @@ pub fn unheard(history: &[ChatTurn]) -> Vec<&ChatTurn> {
     said
 }
 
-/// What was said in `turns` since Ai's last word, marked as taken up by the program.
-pub fn taken(turns: &mut [ChatTurn]) {
-    for turn in turns.iter_mut().rev().take_while(|t| t.role != Role::Assistant).filter(|t| !t.is_tool_results()) {
+/// What was said in `turns` since Ai's last word, marked as taken up by the program, but for the last `left` of it.
+pub fn taken(turns: &mut [ChatTurn], left: usize) {
+    let since = turns.iter_mut().rev().take_while(|t| t.role != Role::Assistant);
+    for turn in since.filter(|t| !t.is_tool_results()).skip(left) {
         turn.taken = true;
     }
+}
+
+/// Ai's `answer` put in its place in `turns`: before the queued words at the end that the program never took up, since it was
+/// said without them. After them, they would pass for heard, and nobody would ever tell the program.
+pub fn answered(turns: &mut Vec<ChatTurn>, answer: ChatTurn) {
+    let unread = |t: &&ChatTurn| t.role == Role::User && !t.is_tool_results() && t.has_queued() && !t.taken;
+    let waiting = turns.iter().rev().take_while(unread).count();
+    turns.insert(turns.len() - waiting, answer);
 }
 
 /// `summarise(input)`: a tool call's input in a few words, for its line in the chat.

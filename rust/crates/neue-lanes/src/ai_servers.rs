@@ -12,6 +12,7 @@ use neue_core::ai::library::library_search::{self, LibraryQuery};
 use neue_core::ai::library::library_sections::{self, Block};
 use neue_core::ai::library::{FileStat, LibraryFiles, LibraryReader};
 use neue_core::ai::mcp::mcp_server_core::{self as mcp, McpIcon, McpReply, McpServerCore, ServerWords, Step};
+use neue_core::ai::queued::{self, Queued};
 use neue_core::ai::tool_spec::{SchemaBuilder, ToolGroup, ToolSpec};
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
@@ -436,7 +437,7 @@ fn heard(e: &BackendEvent) -> String {
         }
         BackendEvent::Failed { message, auth, retryable } => format!("failed {auth} {retryable} {message}"),
         BackendEvent::Delivered(_) => "delivered".to_string(),
-        BackendEvent::Taken => "taken".to_string(),
+        BackendEvent::Taken(left) => format!("taken but {left}"),
         BackendEvent::Spent(u) => format!("spent {}", usage(u)),
     }
 }
@@ -450,10 +451,11 @@ fn turn(w: &[&str]) -> ChatTurn {
         "AA" => (Role::Assistant, vec![said(), said()]),
         "T" => (Role::User, vec![Part::ToolResult(ToolResult::new("t", "look", w[1]))]),
         "S" | "K" => (Role::User, vec![said()]),
+        "Q" | "QK" => (Role::User, queued::turn(&[Queued { text: w[1].to_string() }], 0).parts),
         _ => (Role::User, vec![seen(w[1])]),
     };
     let by = if w[0] == "S" { "app:crew" } else { "" }.to_string();
-    ChatTurn { by, taken: w[0] == "K", ..ChatTurn::new(role, parts, 0) }
+    ChatTurn { by, taken: w[0].ends_with('K'), ..ChatTurn::new(role, parts, 0) }
 }
 
 fn web(w: CliWeb) -> String {
@@ -477,9 +479,18 @@ fn carry(input: &Value) -> Value {
     let history: Vec<ChatTurn> = steps(input, "history").iter().map(|w| turn(w)).collect();
     let mut said = vec![cli::carried(&history, text(input, "message"), count(text(input, "cap")))];
     said.extend(cli::unheard(&history).iter().map(|t| t.text()));
-    let mut marked = history.clone();
-    cli::taken(&mut marked);
-    said.push(marked.iter().map(|t| if t.taken { 't' } else { '-' }).collect());
+    for left in 0..3 {
+        let mut marked = history.clone();
+        cli::taken(&mut marked, left);
+        said.push(marked.iter().map(|t| if t.taken { 't' } else { '-' }).collect());
+    }
+    let mut placed = history;
+    cli::answered(&mut placed, ChatTurn::new(Role::Assistant, vec![Part::of_text("so far")], 0));
+    let brief = |t: &ChatTurn| {
+        let first = |s: &str| s.chars().take(6).collect::<String>();
+        format!("{}/{}", first(kotlin::trim(&t.text())), first(&t.person_text()))
+    };
+    said.push(placed.iter().map(brief).collect::<Vec<_>>().join(" "));
     json!(said)
 }
 
@@ -533,10 +544,11 @@ pub fn ai_cli(input: &Value) -> Value {
             }
             let used = or_null(s.used().map(usage));
             out.push(format!(
-                "{} {} used {used} steps {}",
+                "{} {} used {used} steps {} turnings {}",
                 or_null(s.finished().map(heard)),
                 s.model_served(),
-                s.steps()
+                s.steps(),
+                s.turnings()
             ));
             json!(out)
         }

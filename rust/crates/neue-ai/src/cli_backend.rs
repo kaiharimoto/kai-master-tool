@@ -141,6 +141,11 @@ impl Stream {
     }
 
     /// Codex's queue is not looked at.
+    /// How often what it reads next was settled anew. Codex is handed its one message and no more.
+    fn turnings(&self) -> usize {
+        if let Self::Claude(stream) = self { stream.turnings() } else { 0 }
+    }
+
     fn begun(&self) -> bool {
         matches!(self, Self::Claude(stream) if stream.begun())
     }
@@ -249,8 +254,9 @@ impl CliBackend {
             CliApp::Codex => Stream::Codex(Box::default()),
         };
         let (mut spoke, mut named) = (false, false);
-        // Something it was sent that it has not begun on yet.
-        let mut owed = true;
+        // What it was sent and has not begun on yet, the oldest first: each by the turning after which a message that begins has
+        // read it. Its first message is read by whatever begins first; queued words never by the message under way.
+        let mut owed = vec![0];
         // Its queue is looked at once the model has begun to answer: its conversation is found then, and somebody is signed
         // in. What is written to one that ends before that is heard by nobody. And until its result: a message written in
         // that very moment is a turn of its own, whose result is read too. What is taken and cannot be written is not said
@@ -265,7 +271,7 @@ impl CliBackend {
                     if emit(BackendEvent::Delivered(queued::turn(&taken, (self.now)()))).is_break() {
                         return None;
                     }
-                    owed = true;
+                    owed.push(stream.turnings() + 1);
                 }
             }
             match lines.next(look.map(|at| at.saturating_duration_since(Instant::now()))) {
@@ -274,8 +280,12 @@ impl CliBackend {
                 Next::Line(line) => {
                     let steps = stream.steps();
                     let events = stream.line(&line);
-                    if stream.steps() > steps && std::mem::take(&mut owed) && emit(BackendEvent::Taken).is_break() {
-                        return None;
+                    if stream.steps() > steps {
+                        let had = owed.len();
+                        owed.retain(|after| *after > stream.turnings());
+                        if owed.len() < had && emit(BackendEvent::Taken(owed.len())).is_break() {
+                            return None;
+                        }
                     }
                     for event in events {
                         named |= matches!(event, BackendEvent::Session(_));

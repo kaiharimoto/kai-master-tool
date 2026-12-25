@@ -881,8 +881,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-cli",
         file: CLI,
-        from: "t.role == Role::User && !t.is_tool_results()",
-        to: "t.role == Role::User",
+        from: "rposition(|t| t.role == Role::User && !t.is_tool_results())",
+        to: "rposition(|t| t.role == Role::User)",
         what: "a tool's result the last message",
     },
     Mutant {
@@ -1432,5 +1432,40 @@ pub const MUTANTS: &[Mutant] = &[
         from: "Some(\"command_execution\") if !done",
         to: "Some(\"command_execution\") if done",
         what: "a command once it ran",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLAUDE,
+        from: "            if !self.begins {\n                self.steps += 1;\n            }\n",
+        to: "            self.steps += 1;\n",
+        what: "the end of a message taken for its beginning",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLAUDE,
+        from: "            Some(\"user\") => self.turnings += 1,\n",
+        to: "",
+        what: "a tool's answer that settles nothing",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLI,
+        from: ".skip(left)",
+        to: "",
+        what: "every queued word marked as read with the first",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLI,
+        from: "&& t.has_queued() && !t.taken;",
+        to: "&& t.has_queued();",
+        what: "an answer put before what it answers",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CLI,
+        from: "turns.insert(turns.len() - waiting, answer);",
+        to: "turns.push(answer);",
+        what: "words never read made to pass for heard",
     },
 ];

@@ -1117,7 +1117,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "is AgentEvent.Appended -> {",
             "if (turn.role == Role.ASSISTANT || turn.isToolResults) activity = emptyList()",
             "is AgentEvent.Failed -> problem = (",
-            "if (partial.isNotEmpty()) turns = turns + ChatTurn(Role.ASSISTANT, activity + Part.Text(\"$partial …\"), System.currentTimeMillis())",
+            "if (partial.isNotEmpty()) turns = CliCarry.answered(turns, ChatTurn(Role.ASSISTANT, activity + Part.Text(\"$partial …\"), System.currentTimeMillis()))",
         ],
     ),
     (

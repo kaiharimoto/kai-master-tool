@@ -157,6 +157,9 @@ pub struct ClaudeStream {
     spent: Option<Usage>,
     begun: bool,
     steps: usize,
+    /// Its messages are told as they begin: the whole of one, told as it ends, is no beginning then.
+    begins: bool,
+    turnings: usize,
     /// The plan said no more for now: its own word, never the model's.
     limited: bool,
 }
@@ -184,6 +187,13 @@ impl ClaudeStream {
     #[must_use]
     pub fn steps(&self) -> usize {
         self.steps
+    }
+
+    /// `turnings`: how often what it reads next was settled anew: a tool's answer, or the end of an answer. Words written to it
+    /// are read with the first message that begins after one of these, and never by the message under way.
+    #[must_use]
+    pub fn turnings(&self) -> usize {
+        self.turnings
     }
 
     /// `begun`: whether the model has begun to answer: somebody is signed in and the conversation is there. The app's own
@@ -223,7 +233,11 @@ impl ClaudeStream {
                 }
             }
             Some("assistant") => self.message(o.get("message").and_then(Element::as_object), &mut out),
-            Some("result") => self.ended(&o),
+            Some("user") => self.turnings += 1,
+            Some("result") => {
+                self.turnings += 1;
+                self.ended(&o);
+            }
             _ => {}
         }
         out
@@ -250,6 +264,7 @@ impl ClaudeStream {
         match str(event, "type") {
             Some("message_start") => {
                 self.streamed_this_message = false;
+                self.begins = true;
                 self.steps += 1;
             }
             Some("content_block_delta") => {
@@ -279,7 +294,9 @@ impl ClaudeStream {
         }
         if message.is_some() && model != Some(OWN_WORDS) {
             self.begun = true;
-            self.steps += 1;
+            if !self.begins {
+                self.steps += 1;
+            }
         }
         if let Some(Element::Array(content)) = message.and_then(|m| m.get("content")) {
             for block in content.iter().filter_map(Element::as_object) {

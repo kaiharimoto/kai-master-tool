@@ -1175,7 +1175,7 @@ impl AiState {
                 }
             }
             // The session is told whole, and what went wrong with the run's end.
-            AgentEvent::Session(_) | AgentEvent::Taken | AgentEvent::Failed { .. } => {}
+            AgentEvent::Session(_) | AgentEvent::Taken(_) | AgentEvent::Failed { .. } => {}
         }
     }
 

@@ -374,9 +374,10 @@ impl Shared {
         if !partial.is_empty() {
             let mut parts: Vec<Part> = heard.seen.drain(..).map(Part::Activity).collect();
             parts.push(Part::of_text(&format!("{partial} \u{2026}")));
-            turns.push(ChatTurn::new(Role::Assistant, parts, self.now()));
+            let said = ChatTurn::new(Role::Assistant, parts, self.now());
+            cli::answered(&mut heard.session.turns, said);
         }
-        let last = turns.last().or(heard.session.turns.last());
+        let last = heard.session.turns.last();
         let asked = last.filter(|t| t.role == Role::Assistant).map(|t| t.tool_uses()).unwrap_or_default();
         if !asked.is_empty() {
             let answered = asked.into_iter().map(|call| {
@@ -387,7 +388,7 @@ impl Shared {
             let answered = ChatTurn::new(Role::User, answered.collect(), 0);
             turns.push(answered);
         }
-        if !turns.is_empty() {
+        if !turns.is_empty() || !partial.is_empty() {
             heard.session.turns.extend(turns);
             self.commit(heard);
         }
@@ -414,8 +415,8 @@ impl Shared {
                     return;
                 }
                 // Kept at once: a Stop, or the app's end, a moment later must find it so.
-                AgentEvent::Taken => {
-                    cli::taken(&mut heard.session.turns);
+                AgentEvent::Taken(left) => {
+                    cli::taken(&mut heard.session.turns, *left);
                     this.commit(heard);
                     return;
                 }
@@ -434,7 +435,11 @@ impl Shared {
                     }
                     let turn = heard.appended(turn.clone());
                     heard.told.push_back(Told::Event(AgentEvent::Appended(turn.clone())));
-                    heard.session.turns.push(turn);
+                    if turn.role == Role::Assistant {
+                        cli::answered(&mut heard.session.turns, turn);
+                    } else {
+                        heard.session.turns.push(turn);
+                    }
                     heard.session.updated_at = now;
                     this.commit(heard);
                     return;
