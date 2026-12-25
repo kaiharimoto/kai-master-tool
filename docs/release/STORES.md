@@ -102,7 +102,7 @@ another thing's own id.
 | `companion/match.json` | The Duel Companion's match | `neue-host/src/companion.rs` |
 | `seminar-audio/*/` | The sound of a seminar, and one not finished | `neue-pages/src/seminars/files.rs` |
 | `lab/` | Trials of Ai's own workings | `neue-pages/src/lab/files.rs` |
-| `backups/*.nmtbackup` | Backups, and the version last seen | `neue-pages/src/backups.rs` |
+| `backups/*.nmtbackup` | Backups, the version last seen, and the one a backup is owed from | `neue-pages/src/backups.rs` |
 | `backups/unread/` | Stored documents that did not read, kept whole | `neue-pages/src/library.rs` |
 | `sync/state.json, seen.json, place.txt, copies.txt` | What this device last sent and took | `neue-pages/src/sync/memory.rs` |
 | `site/site.json` | Where the guide is published | `neue-pages/src/site.rs` |

@@ -1729,7 +1729,7 @@ private fun dependencies(data: File, deck: File): AppDependencies {
         preferencesRepository = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO),
         fileAccess = object : DeckFileAccess {
             override suspend fun importDeck(): ImportedFile? = runCatching { ImportedFile(deck.name, deck.readText()) }.getOrNull()
-            override suspend fun exportDeck(suggestedName: String, content: String) = false
+            override suspend fun exportDeck(suggestedName: String, content: String) = com.kaiharimoto.mastertool.ui.Exported.PutAway
             override suspend fun shareDeck(suggestedName: String, content: String) = Unit
         },
         updateChecker = UpdateChecker(GitHubReleaseApi(HttpClientFactory.create()), "studio"),

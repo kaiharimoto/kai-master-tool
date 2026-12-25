@@ -663,33 +663,29 @@ fn figure(v: f64) -> String {
 
 /// `BookWriter.keepsUnknownBlocks(version)`: whether a build keeps a block it cannot read; a version that is no version,
 /// a build from source, is taken to be this one.
-///
-/// # Errors
-///
-/// A number in it is more than an `Int` holds.
-pub(crate) fn keeps_unknown_blocks(version: &str) -> Result<bool, Failure> {
-    let v = AppVersion::parse(version).map_err(|e| Failure::new(e.to_string()))?;
-    Ok(match v.numbers[..] {
+pub(crate) fn keeps_unknown_blocks(version: &str) -> bool {
+    let v = AppVersion::parse(version);
+    match v.numbers[..] {
         [major, minor, patch, ..] => {
             major > 1 || minor > 4 || (minor == 4 && patch >= 92) || (minor == 2 && patch >= 15)
         }
         _ => true,
-    })
+    }
 }
 
 /// A chapter with one of the textbook's kinds, refused on a build that would not keep it.
-pub(crate) fn version_guard(c: &Chapter, ctx: &Context) -> Result<Vec<String>, Failure> {
-    if blank(ctx.app_version) || keeps_unknown_blocks(ctx.app_version)? {
-        return Ok(Vec::new());
+pub(crate) fn version_guard(c: &Chapter, ctx: &Context) -> Vec<String> {
+    if blank(ctx.app_version) || keeps_unknown_blocks(ctx.app_version) {
+        return Vec::new();
     }
     let mut kinds = reader_guide::distinct(c.blocks().map(Block::kind).collect());
     kinds.retain(|k| TEXTBOOK_KINDS.contains(&k.as_str()));
     if kinds.is_empty() {
-        return Ok(Vec::new());
+        return Vec::new();
     }
-    Ok(vec![format!(
+    vec![format!(
         "this version ({}) is older than {KEEPS_SINCE}, which an older device needs to keep {} blocks: write the chapter with the older blocks.",
         ctx.app_version,
         kinds.join(", ")
-    )])
+    )]
 }

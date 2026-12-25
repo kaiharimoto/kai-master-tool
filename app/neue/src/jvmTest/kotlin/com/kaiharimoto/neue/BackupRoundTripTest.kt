@@ -13,6 +13,7 @@ import com.kaiharimoto.mastertool.core.duel.lounge.LoungePrefs
 import com.kaiharimoto.mastertool.core.duel.mapper.train.MapperTrainPrefs
 import com.kaiharimoto.mastertool.core.backup.BackupManifest
 import com.kaiharimoto.mastertool.core.backup.BackupRoom
+import com.kaiharimoto.mastertool.core.backup.Backups
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.sync.SyncPrefs
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -38,6 +39,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 import java.util.zip.ZipFile
 import kotlin.test.Test
@@ -380,6 +384,41 @@ class BackupRoundTripTest {
         println("BackupRoundTripTest: $said")
         // For `tools/rewrite/backup.sh`, which must know that this ran.
         System.getenv("NEUE_BACKUP_SAID")?.let { File(it).writeText("backup: $said\n") }
+    }
+
+    /** B116: it failed without a word, and the version was marked as backed up, so it was never tried again. */
+    @Test
+    fun aBackupThatCannotBeMadeBeforeANewVersionSaysSoAndIsTriedAgain() {
+        if (!inTestsFolder()) return
+        // A day of its own, before every other backup in this folder, so it takes none of their places.
+        val at = 86_400_000L * 400
+        val h = TestHolders.make(scope, clock = { at })
+        val b = h.backups
+        runBlocking { h.deps.deckRepository.save("b116-" + UUID.randomUUID(), "Kept", Deck(listOf(14558127).map(::CardId), emptyList(), emptyList()), null, notes = "") }
+        b.dir.mkdirs()
+        val marker = File(b.dir, "last-version.txt").apply { writeText("0.0.1") }
+        val owed = File(b.dir, "owed.txt").apply { delete() }
+        val stamp = DateTimeFormatter.ofPattern("yyyy-MM-dd HHmm").format(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()))
+        // A folder with something in it stands where the backup goes, which no system lets a file replace.
+        val inTheWay = File(b.dir, Backups.fileName(stamp, "Before ${Platform.version} (from 0.0.1)"))
+        File(inTheWay, "held").apply { parentFile.mkdirs(); writeText("x") }
+        try {
+            b.onOpen()
+            waitFor("it said so") { h.neue.note?.message.orEmpty().startsWith("A backup could not be made: ") }
+            waitFor("it is done") { b.working == null }
+            assertTrue(h.neue.note?.message.orEmpty().endsWith(". Neue tries again when it next opens"), h.neue.note?.message)
+            // Who was here is written all the same, since the Rust app's start goes by it; what is owed is beside it.
+            assertEquals(Platform.version, marker.readText())
+            assertEquals("0.0.1", owed.readText())
+            assertTrue(b.dir.list().orEmpty().none { it.endsWith(".tmp") }, "nothing half made is left")
+
+            inTheWay.deleteRecursively()
+            b.onOpen()
+            waitFor("nothing is owed") { !owed.exists() }
+            assertTrue(inTheWay.isFile, "after the backup was made")
+        } finally {
+            inTheWay.deleteRecursively()
+        }
     }
 
     private fun File.readTextOrNull(): String? = takeIf { it.isFile }?.readText()

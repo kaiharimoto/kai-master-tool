@@ -40,8 +40,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import com.kaiharimoto.mastertool.core.sync.SyncPrefs
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import com.kaiharimoto.mastertool.core.text.Dates
 import java.time.Instant
 import java.time.ZoneId
@@ -60,6 +63,9 @@ import java.util.zip.ZipOutputStream
 class BackupCenter(private val h: NeueHolders) {
     val dir = File(Platform.dataDir, "backups")
     private val marker = File(dir, "last-version.txt")
+
+    /** The version a backup is owed from, for as long as one is: a first that could not be made, or was cut off. */
+    private val owed = File(dir, "owed.txt")
     private val lock = Mutex()
     private val scope = Background.scope("backups", Dispatchers.Default)
 
@@ -90,18 +96,28 @@ class BackupCenter(private val h: NeueHolders) {
         return Entry(f, manifest ?: BackupManifest(at = modified, reason = f.nameWithoutExtension.substringAfter(' ')))
     }
 
-    /** As the app opens: a backup first, when this is a new version over existing work, or a week has passed. */
+    /**
+     * As the app opens: which version is here, and then a backup, when this is a new version over existing work, or a week has
+     * passed. The version is written first and whatever comes of the backup: the Rust app's start tells by it whose data the
+     * folder holds. What is owed is kept beside it, and tried again at the next opening (B116).
+     */
     fun onOpen() {
         scope.launch {
             lock.withLock {
-                val last = runCatching { marker.readText().trim() }.getOrNull()?.takeIf { it.isNotBlank() }
-                val hasData = h.deps.deckRepository.hasAny() || File(h.ai.files.root, "MEMORY.md").isFile
-                // Only the newest is read: the others' manifests are not needed to decide.
-                val lastAt = files().firstOrNull()?.let(::entry)?.manifest?.at
-                val reason = Backups.due(last, Platform.version, lastAt, h.deps.now(), hasData)
-                if (reason != null) runCatching { write(reason) }
+                fun said(file: File) = runCatching { file.readText().trim() }.getOrNull()
+                val from = (said(owed) ?: said(marker))?.takeIf { it.isNotBlank() }
                 dir.mkdirs()
+                if (from != Platform.version) runCatching { owed.writeText(from.orEmpty()) }
                 runCatching { marker.writeText(Platform.version) }
+                runCatching {
+                    val hasData = h.deps.deckRepository.hasAny() || File(h.ai.files.root, "MEMORY.md").isFile
+                    // Only the newest is read: the others' manifests are not needed to decide.
+                    val lastAt = files().firstOrNull()?.let(::entry)?.manifest?.at
+                    Backups.due(from, Platform.version, lastAt, h.deps.now(), hasData)?.let { write(it) }
+                }.onSuccess { owed.delete() }.onFailure { e ->
+                    val why = e.message ?: e::class.simpleName
+                    h.neue.note = Note("A backup could not be made: $why. Neue tries again when it next opens", lastsMs = 30_000)
+                }
             }
         }
     }
@@ -321,7 +337,13 @@ class BackupCenter(private val h: NeueHolders) {
                 }
             }
             return withContext(Dispatchers.IO) {
-                temp.renameTo(target)
+                // A backup that never came to its place was not made, and a rename only says so by its answer.
+                try {
+                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                } catch (e: IOException) {
+                    temp.delete()
+                    throw e
+                }
                 Backups.toDelete(dir.listFiles { f -> f.isFile && f.extension == Backups.EXTENSION }.orEmpty().map { it.name }).forEach { File(dir, it).delete() }
                 revision++
                 target

@@ -156,7 +156,7 @@ fun DecksPage(
                 val groups = format == DeckExportFormat.YDKX
                 val text = YdkCodec.write(deck, createdBy = "kai's master tool", extended = if (groups) stored.extended else null)
                 val file = "$name.${if (groups) "ydkx" else "ydk"}"
-                if (deps.fileAccess.exportDeck(file, text)) neue.note = com.kaiharimoto.neue.Note("Exported $file")
+                deps.fileAccess.exportDeck(file, text).words(file)?.let { neue.note = com.kaiharimoto.neue.Note(it) }
             }
             DeckExportFormat.YDKE -> {
                 CardActions.copy(YdkeCodec.encode(deck))

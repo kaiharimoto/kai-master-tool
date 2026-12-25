@@ -184,8 +184,8 @@ fun FormatPage(
             val name = "${target.name.ifBlank { "web" }}.ydkw"
             if (share) {
                 deps.fileAccess.shareDeck(name, text)
-            } else if (deps.fileAccess.exportDeck(name, text)) {
-                neue.note = Note("Exported $name")
+            } else {
+                deps.fileAccess.exportDeck(name, text).words(name)?.let { neue.note = Note(it) }
             }
         }
     }

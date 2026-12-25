@@ -138,7 +138,7 @@ fn art_put_off(app: &mut App) {
 pub fn offer(app: &mut App, again: bool) {
     let (state, kept) = (state(app), if again { nothing_seen() } else { app.settings().start.clone() });
     // A version nobody could have written is no reason not to open.
-    let due = steps::pending_in(&app.version, &kept, &state, |step| Some(arrived(step))).unwrap_or_default();
+    let due = steps::pending_in(&app.version, &kept, &state, |step| Some(arrived(step)));
     if due.is_empty() {
         seen(app);
     } else {
@@ -200,10 +200,10 @@ pub(crate) fn follow(app: &mut App) -> bool {
     true
 }
 
-/// This version counts as seen from now on.
+/// This version counts as seen from now on, unless a newer one was here.
 fn seen(app: &mut App) {
-    if app.settings().start.seen != app.version {
-        let version = app.version.clone();
+    let version = steps::seen(&app.settings().start.seen, &app.version);
+    if app.settings().start.seen != version {
         app.update_settings(|s| s.start.seen = version);
     }
 }

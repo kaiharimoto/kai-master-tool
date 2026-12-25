@@ -1496,9 +1496,7 @@ class DeckBuilderState(
             val text = YdkCodec.write(deck, createdBy = "kai's master tool", extended = payload)
             val extension = if (payload != null) "ydkx" else "ydk"
             val name = "${deckName.ifBlank { "deck" }}.$extension"
-            if (deps.fileAccess.exportDeck(name, text)) {
-                showToast("Exported $name.")
-            }
+            deps.fileAccess.exportDeck(name, text).words(name)?.let { showToast("$it.") }
         }
     }
 
@@ -1511,7 +1509,7 @@ class DeckBuilderState(
             val payload = if (withGroups) extendedForWrite() else null
             val text = YdkCodec.write(deck, createdBy = "kai's master tool", extended = payload)
             val name = "${deckName.ifBlank { "deck" }}.${if (withGroups) "ydkx" else "ydk"}"
-            if (deps.fileAccess.exportDeck(name, text)) showToast("Exported $name.")
+            deps.fileAccess.exportDeck(name, text).words(name)?.let { showToast("$it.") }
         }
     }
 

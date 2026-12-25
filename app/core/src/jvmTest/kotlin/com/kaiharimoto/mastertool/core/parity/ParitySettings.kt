@@ -153,7 +153,7 @@ internal object ParitySettings {
     private val versionWords = listOf("neue-v", "neue-rs-v", "v", "V", ".", "..", "-", "+", "0", "10", "2147483647", "2147483648", "-1", "beta.1", " ", "\u0661", "\u00a0", "3ds-v")
 
     private fun startSteps(): ParityLane = ParityLane(
-        "start-steps", "com.kaiharimoto.mastertool.core.start: StartStep (its order, releases and of), StartState, StartSteps (pending, isNew)",
+        "start-steps", "com.kaiharimoto.mastertool.core.start: StartStep (its order, releases and of), StartState, StartSteps (pending, seen, isNew)",
         buildList {
             add(ParityCase("the steps", op("steps"), buildJsonArray {
                 StartStep.entries.forEach { s -> addJsonArray { add(s.name); add(s.id); add(s.desk); add(s.apk); add(s.newOnly) } }
@@ -198,6 +198,11 @@ internal object ParitySettings {
                 case("new, but not ${s.id}", "1.2.24", StartPrefs("", listOf(s.id)), bare, false)
                 case("old, but not ${s.id}", "1.2.24", StartPrefs("1.0.1", listOf(s.id, "gone")), decks, false)
             }
+            fun seen(kept: String, current: String) = add(
+                ParityCase("seen '$kept', opened as '$current'", op("seen", mapOf("kept" to JsonPrimitive(kept), "current" to JsonPrimitive(current))), JsonPrimitive(StartSteps.seen(kept, current))),
+            )
+            typedVersions.forEach { v -> seen(v, "1.2.24"); seen("1.0.0", v); seen(v, v) }
+            listOf("1.2.24" to "1.2.9", "1.2.9" to "1.2.24", "1.2" to "1.2.0", "1.2.0" to "1.2", "1.2.0-beta" to "1.2.0", "1.2.0" to "1.2.0-beta").forEach { (kept, now) -> seen(kept, now) }
             // Versions as they are typed, and those that say nothing.
             ParityStir.texts("versions seen", desk + apk + typedVersions, versionWords).forEachIndexed { i, seen ->
                 case("seen by nobody ${i + 1}", "1.2.24", StartPrefs(seen), if (i % 2 == 0) decks else bare, false)

@@ -557,7 +557,7 @@ pub(crate) fn write_chapter(book: &GuideBook, chapter: Option<&Element>, ctx: &C
     read.title = kotlin::trim(&read.title).to_string();
     let at = chapter_at(book, &read.id, &read.title);
     let had = at.and_then(|at| book.chapters.get(at));
-    let mut problems = version_guard(&read, ctx)?;
+    let mut problems = version_guard(&read, ctx);
     problems.extend(check(&read, ctx));
     problems.extend(title_taken(book, &read.title, at));
     // What the chapter it replaces already said twice passes again.
@@ -697,19 +697,15 @@ pub(crate) fn base_refusal(
 }
 
 /// `BookWriter.replaceBlock(book, chapterId, blockId, with, ctx)`: one block replaced, checked as a chapter write is.
-///
-/// # Errors
-///
-/// An app version whose number is no `Int`.
 pub(crate) fn replace_block(
     book: &GuideBook,
     chapter_id: &str,
     block_id: &str,
     with: Option<&Element>,
     ctx: &Context,
-) -> Answer {
+) -> Written {
     let Some(at) = guide_pages::find_at(book, chapter_id) else {
-        return Ok(refused(book, format!("No chapter {chapter_id}.")));
+        return refused(book, format!("No chapter {chapter_id}."));
     };
     let read = with
         .filter(|e| e.as_object().is_some())
@@ -718,29 +714,29 @@ pub(crate) fn replace_block(
     let block = match read {
         Ok(block) => block,
         Err(e) => {
-            return Ok(refused(
+            return refused(
                 book,
                 format!(
                     "The block did not read: {}. It needs \"type\": one of {}.",
                     take(&e.what, 300),
                     TYPES.join(", ")
                 ),
-            ));
+            );
         }
     };
     let c = &book.chapters[at];
     let (next, words) = guide_pages::replace_block(c, block_id, &block);
-    let Some(next) = next else { return Ok(refused(book, words)) };
-    let mut problems = version_guard(&next, ctx)?;
+    let Some(next) = next else { return refused(book, words) };
+    let mut problems = version_guard(&next, ctx);
     problems.extend(check(&next, ctx));
     if !problems.is_empty() {
-        return Ok(refused(book, format!("Not kept \u{2014} fix these and replace it again:\n{}", list(&problems))));
+        return refused(book, format!("Not kept \u{2014} fix these and replace it again:\n{}", list(&problems)));
     }
     let mut out = book.clone();
     out.chapters[at] = stamped(&next, ctx);
     out.updated_at = ctx.now;
     let words = words + &mismatch(book, ctx);
-    Ok(done(out.with_ids(), words))
+    done(out.with_ids(), words)
 }
 
 /// `BookWriter.addBaseRefusal(book, id, base)`: why a section is added only over the chapter as it was read, or none.
@@ -854,7 +850,7 @@ pub(crate) fn add_section(
     let mut next = c.clone();
     next.sections.insert(at, fresh);
     let (had_problems, had_dangling) = (check(c, ctx), dangling(book, c)?);
-    let mut problems = version_guard(&next, ctx)?;
+    let mut problems = version_guard(&next, ctx);
     problems.extend(check(&next, ctx).into_iter().filter(|p| !had_problems.contains(p)));
     problems.extend(twice(repeated(&next, Some(c))));
     let lost = dangling(book, &next)?.into_iter().filter(|d| !had_dangling.contains(d)).collect();

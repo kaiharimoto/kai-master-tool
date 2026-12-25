@@ -384,6 +384,10 @@ fn settings_are_patched_whole_or_not_at_all() {
     let said = h.ok(names::SET_PREFS, r#"{"patch":{"operator":{"keepRunning":true}}}"#);
     assert!(said.contains("not an installed build"), "{said}");
     assert_eq!(h.host.app.settings().operator, OperatorPrefs { keep_running: true, ..before.clone() });
+    // On the disk before it is answered: the app ended by force a moment later came back with the switch off, and took away what
+    // was to keep it running (B567).
+    let library = h.host.app.library.as_ref().expect("a library");
+    assert!(neue_store::prefs::neue_ui(library).expect("it reads").value.operator.keep_running);
     assert!(h.note().contains("Keep Neue running is now on"));
     h.ok(names::SET_PREFS, r#"{"patch":{"operator":{"keepRunning":false}}}"#);
     assert_eq!(h.host.app.settings().operator, before);

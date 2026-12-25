@@ -24,11 +24,29 @@ interface DeckFileAccess {
     /** Opens a picker. Returns null when the user cancels. */
     suspend fun importDeck(): ImportedFile?
 
-    /** Writes [content] out, letting the user choose where. */
-    suspend fun exportDeck(suggestedName: String, content: String): Boolean
+    /** Writes [content] out, letting the user choose where, and says how it went. */
+    suspend fun exportDeck(suggestedName: String, content: String): Exported
 
     /** Hands the file to the platform share sheet, where one exists. */
     suspend fun shareDeck(suggestedName: String, content: String)
+}
+
+/** How an export ended (B513): one that failed was told apart from one put away by nobody, so nothing was said of either. */
+sealed interface Exported {
+    data object Written : Exported
+
+    /** The dialog was closed, and there is nothing to say. */
+    data object PutAway : Exported
+
+    /** [why] in words, as far as the system says it. */
+    data class Failed(val why: String?) : Exported
+
+    /** What is said of [name]; null when the person put the dialog away. */
+    fun words(name: String): String? = when (this) {
+        Written -> "Exported $name"
+        PutAway -> null
+        is Failed -> "$name could not be saved" + (why?.let { ": $it" } ?: "")
+    }
 }
 
 /**
