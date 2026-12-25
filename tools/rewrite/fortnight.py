@@ -662,8 +662,10 @@ class Play:
             if path in now and path not in gone and path not in BY_PATH and path != MARKS:
                 want = [mine[-1] for mine in by.values()] if len(by) == 1 else [held for mine in by.values() for held in mine]
                 self.checks += 1
-                if len(by) > 1 and is_note(path):
-                    # Ai's notes are merged a line at a time: the last words of each are in it.
+                listed = all(mine[-1].rstrip().split(b"\n")[-1].startswith(b"- ") for mine in by.values()) if is_note(path) else False
+                if len(by) > 1 and listed:
+                    # Ai's notes are merged a line at a time: the last words of each are in it. What is said before the first line of a
+                    # list is one thing, and the newer's.
                     if any(mine[-1].rstrip().split(b"\n")[-1].removeprefix(b"- ") not in now[path] for mine in by.values()):
                         self.fault(f"{path} lacks what one of {' and '.join(by)} wrote last")
                 elif not any(holds(path, now[path], held) for held in want):
