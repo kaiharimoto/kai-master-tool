@@ -16,8 +16,10 @@ use neue_core::duel::action::{self, DuelAction, Move, Zone};
 use neue_core::duel::log::{DuelCodec, DuelGame};
 use neue_core::duel::net::duel_wire::{self, Hello, Intent, Rejected, SetWindows, TakeBack, Update, Welcome, Wire};
 use neue_core::duel::net::{duel_host, pair_code};
-use neue_core::duel::state::ZoneKind;
+use neue_core::duel::state::{Arrow, ZoneKind};
 use neue_core::duel::verbs::DuelVerb;
+use neue_core::duel::view::{DuelView, ViewCard};
+use neue_core::kotlinx::Map;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::mapper::puzzles;
@@ -783,11 +785,42 @@ fn a_table_that_cannot_be_drawn_is_said_and_one_that_turns_away_is_left() {
     let (Wire::Update(turned), Wire::Update(bad)) = (&mut turned, &mut bad) else { panic!("a table") };
     turned.view.turn = 4;
     say(&mut t, &Wire::Update(turned.clone()));
-    for deck in [-1, 2_001, i32::MAX] {
+    bad.view.turn = 6;
+    let card = bad.view.seats[1].hand[0].clone();
+    let mut piled = card.clone();
+    for _ in 0..5 {
+        piled.under = vec![piled.clone(); 6];
+    }
+    let many = vec![card.clone(); 2_300];
+    let some: Vec<_> = many.iter().cloned().map(Some).collect();
+    let counted = (0..2_300).map(|n| (n.to_string(), 1)).collect();
+    let worse: Vec<Box<dyn Fn(&mut DuelView)>> = vec![
+        Box::new(|v| v.seats[0].deck = -1),
+        Box::new(|v| v.seats[0].deck = 2_201),
+        Box::new(|v| v.seats[0].deck = i32::MAX),
+        Box::new(|v| v.seats.clear()),
+        Box::new(|v| v.seats.truncate(1)),
+        Box::new(|v| v.seats.push(v.seats[0].clone())),
+        Box::new(|v| v.seats[0].hand.clone_from(&many)),
+        Box::new(|v| v.seats[0].extra.clone_from(&many)),
+        Box::new(|v| v.seats[0].gy.clone_from(&many)),
+        Box::new(|v| v.seats[0].banished.clone_from(&many)),
+        Box::new(|v| v.seats[0].monsters.clone_from(&some)),
+        Box::new(|v| v.seats[0].spells = vec![None; 2_300]),
+        Box::new(|v| v.seats[0].field = Some(piled.clone())),
+        Box::new(|v| v.seats[0].field = Some(ViewCard { counters: Map(Vec::clone(&counted)), ..card.clone() })),
+        Box::new(|v| (v.seats[0].deck, v.seats[0].deck_known) = (1, Map(vec![(0, card.clone()), (1, card.clone())]))),
+        Box::new(|v| v.seats[0].deck_known = Map(vec![(0, piled.clone())])),
+        Box::new(|v| v.emz.clone_from(&some)),
+        Box::new(|v| v.resolved = vec![1; 2_300]),
+        Box::new(|v| v.arrows = vec![Arrow { seat: 0, from: None, to: vec![1; 2_300] }]),
+    ];
+    for (i, worse) in worse.iter().enumerate() {
+        let mut bad = bad.clone();
+        worse(&mut bad.view);
         t.duels(|d, _| d.problem = None);
-        (bad.view.turn, bad.view.seats[0].deck) = (6, deck);
-        say(&mut t, &Wire::Update(bad.clone()));
-        assert!(t.note().starts_with("The host sent a table that cannot be drawn: "), "{deck}: {}", t.note());
+        say(&mut t, &Wire::Update(bad));
+        assert!(t.note().starts_with("The host sent a table that cannot be drawn: "), "{i}: {}", t.note());
         assert_eq!(t.state().turn, 4, "the last that could be drawn stays");
     }
     // Turned away.

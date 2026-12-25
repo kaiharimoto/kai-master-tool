@@ -254,8 +254,8 @@ object DuelMirror {
     private const val DECK_BASE = 2_000_000
     private const val DECK_SPAN = 100_000
 
-    /** The most cards in the decks of one table: two of the largest that are opened. */
-    private const val MOST = 2L * Deck.MOST
+    /** The most of everything on one table: two of the largest decks that are opened, and room for tokens, counters and chains. */
+    private const val MOST = 2L * Deck.MOST + 200
 
     /** A deck's card by its place: the guest cannot see which card it is, only where. */
     fun deckRef(seat: Int, index: Int): Int = -(DECK_BASE + seat * DECK_SPAN + index)
@@ -266,10 +266,21 @@ object DuelMirror {
         return n / DECK_SPAN to n % DECK_SPAN
     }
 
-    /** Why [v] is no table to draw, or null for one that is: its decks are fewer than no cards, or more than decks hold. */
+    /** Why [v] is no table to draw, or null for one that is: it has two seats, and no more on it than a duel has. */
     fun refusal(v: DuelView): String? {
-        val whole = v.seats.all { it.deck >= 0 } && v.seats.sumOf { it.deck.toLong() } <= MOST
+        val whole = v.seats.size == 2 && v.seats.all { it.deck >= 0 && it.deckKnown.size <= it.deck } && things(v) <= MOST
         return if (whole) null else "The host sent a table that cannot be drawn."
+    }
+
+    /** How much there is on [v] to draw: every card and place, what lies under it and on it, and every link, arrow and lock. */
+    private fun things(v: DuelView): Long {
+        fun card(c: ViewCard): Long = 1L + c.counters.size + c.under.sumOf(::card)
+        fun places(all: List<ViewCard?>): Long = all.sumOf { it?.let(::card) ?: 1L }
+        return places(v.emz) + v.seats.sumOf { s ->
+            s.deck + s.deckKnown.values.sumOf { card(it) - 1 } + places(s.monsters) + places(s.spells) + places(listOfNotNull(s.field)) +
+                listOf(s.hand, s.extra, s.gy, s.banished).sumOf(::places)
+        } + v.chain.sumOf { 1L + it.targets.size } + v.arrows.sumOf { 1L + it.to.size } + v.locks.size + v.resolved.size + v.attacks.size +
+            v.chance.size + v.thinking.size
     }
 
     fun state(v: DuelView, names: List<String> = emptyList()): DuelState {

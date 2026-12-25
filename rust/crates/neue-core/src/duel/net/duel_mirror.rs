@@ -34,8 +34,29 @@ pub fn deck_of(reference: i32) -> Option<(i32, i32)> {
     (reference < 0 && (0..DECK_SPAN * 2).contains(&n)).then_some((n / DECK_SPAN, n % DECK_SPAN))
 }
 
-/// `MOST`: the most cards in the decks of one table, two of the largest that are opened.
-const MOST: usize = 2 * Deck::MOST;
+/// `MOST`: the most of everything on one table: two of the largest decks that are opened, and room for tokens, counters and
+/// chains.
+const MOST: usize = 2 * Deck::MOST + 200;
+
+/// Every card in these places, what lies under it and on it, and every empty place.
+fn places<'a>(all: impl IntoIterator<Item = Option<&'a ViewCard>>) -> usize {
+    all.into_iter().map(|c| c.map_or(1, |c| 1 + c.counters.0.len() + places(c.under.iter().map(Some)))).sum()
+}
+
+/// `things(v)`: how much there is on `v` to draw.
+fn things(v: &DuelView) -> usize {
+    let seat = |s: &SeatView| {
+        let decks = usize::try_from(s.deck).unwrap_or_default();
+        let known = places(s.deck_known.0.iter().map(|(_, c)| Some(c))) - s.deck_known.0.len();
+        let zones = places(s.monsters.iter().chain(&s.spells).map(Option::as_ref)) + places(s.field.iter().map(Some));
+        let piles = [&s.hand, &s.extra, &s.gy, &s.banished].into_iter().flatten().map(Some);
+        decks + known + zones + places(piles)
+    };
+    let links = v.chain.iter().map(|link| 1 + link.targets.len()).sum::<usize>();
+    let arrows = v.arrows.iter().map(|arrow| 1 + arrow.to.len()).sum::<usize>();
+    let rest = v.locks.len() + v.resolved.len() + v.attacks.len() + v.chance.len() + v.thinking.0.len();
+    places(v.emz.iter().map(Option::as_ref)) + v.seats.iter().map(seat).sum::<usize>() + links + arrows + rest
+}
 
 /// The mirror being built: its cards and what the viewer knows, in the order they came.
 struct Mirror {
@@ -131,11 +152,18 @@ fn table<V>(entries: Vec<(i32, V)>) -> Vec<(i32, V)> {
 ///
 /// # Errors
 ///
-/// A deck of fewer than no cards, or more in the decks than decks hold (`DuelMirror.refusal`, which Kotlin asks first).
+/// What is no table to draw (`DuelMirror.refusal`, which Kotlin asks first): it has not two seats, a deck is of fewer than no
+/// cards, or there is more on it than a duel has.
 pub fn state(v: &DuelView, names: &[String]) -> Result<DuelState, Thrown> {
-    let decks = v.seats.iter().map(|sv| usize::try_from(sv.deck).unwrap_or_default());
-    if decks.fold(0, usize::saturating_add) > MOST {
-        return Err(Thrown { what: "more cards than decks hold" });
+    if v.seats.len() != 2 {
+        return Err(Thrown { what: "a table is of two seats" });
+    }
+    let known = |sv: &SeatView| usize::try_from(sv.deck).is_ok_and(|deck| sv.deck_known.0.len() <= deck);
+    if !v.seats.iter().all(known) {
+        return Err(Thrown::COUNT);
+    }
+    if things(v) > MOST {
+        return Err(Thrown { what: "more on the table than a duel has" });
     }
     let mut m = Mirror { viewer: v.viewer, cards: Vec::new(), seen: Vec::new() };
     let mut seats = Vec::with_capacity(v.seats.len());
