@@ -1010,3 +1010,8 @@ decisions are at the top of each section, each with its date (UTC).
 - **A friend on the Lounge's page is told that it hears nobody**, and is offered no microphone, as Kotlin's page offers none.
 - **An installer that asks for a restart counts as installed in Rust**, and the update's log says that one is owed. Kotlin's script stays as it is.
 - **A pinned compiler that cannot be fetched is asked for three times in CI**, since one name not found cost a Mac its whole turn.
+- **Every slice is joined, so the bugs open in both apps that lose somebody's work are mended now**, the same way in both, each with a test that failed
+  first. Rust's go with the next base; Kotlin's with the release after the coming one, which holds sync's mend. The Rust app is so still held to Kotlin's
+  answers on the day it takes over. What is a matter of taste, or of a page drawn anew, stays on its branch until then.
+- **The soak fills its folder with the night's own folder as the temporary one**: a build for tests opens no other, and a Windows runner has its on
+  another drive.
