@@ -76,7 +76,7 @@ class RoomTableAsksTest {
 
     /** The room's table drawn for [seat] (null watching), once it has been told [what]. */
     private fun ComposeUiTest.shows(
-        seat: Int?, form: FormFactor, wide: Dp = 412.dp, letters: Float = 1f, gone: Triple<Int, String?, String>? = null, what: Wire.Update.() -> Wire.Update,
+        seat: Int?, form: FormFactor, wide: Dp = 412.dp, letters: Float = 1f, gone: String? = null, what: Wire.Update.() -> Wire.Update,
     ) {
         val browser = Browser()
         val net = LoungeTableNet(browser.duel, seat, { sent += it }) { gone }
@@ -113,7 +113,7 @@ class RoomTableAsksTest {
     @Test
     fun aPlayerWhoIsAwayIsSaidToBe() = listOf(FormFactor.DESK, FormFactor.PHONE).forEach { form ->
         for (waits in listOf(null, 0)) runComposeUiTest {
-            shows(1, form, gone = Triple(0, null, Room.AWAY)) { copy(waitingFor = waits) }
+            shows(1, form, gone = "Ash ${Room.AWAY}") { copy(waitingFor = waits) }
             onNodeWithText("Ash is away: the seat waits for them").assertIsDisplayed()
             assertEquals(0, count("Waiting for"))
             assertEquals(if (waits == null) 0 else 1, count("Go on anyway"))
@@ -143,6 +143,9 @@ class RoomTableAsksTest {
             rooms = listOf(room.copy(seats = listOf(Seat("lee", heldUntil = 9L), Seat("mira")))),
         )))
         assertEquals("Lee is away: the seat waits for them", client.tableNet?.absent)
+        // An empty seat has no name: the table's is of whoever it was dealt to, who may have changed seats since.
+        client.hear(LoungeWire.State(client.lounge.copy(rooms = listOf(room.copy(seats = listOf(Seat("mira"), Seat()))))))
+        assertEquals("The other player has left: the seat is free", client.tableNet?.absent)
         // One game of a match over is not the match: leaving still loses it.
         client.hear(LoungeWire.Table(on.copy(view = on.view.copy(conceded = 1))))
         client.hear(LoungeWire.State(client.lounge.copy(rooms = listOf(room.copy(match = MatchScore(bestOf = 3))))))

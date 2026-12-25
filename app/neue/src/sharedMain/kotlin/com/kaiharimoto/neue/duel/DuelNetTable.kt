@@ -292,7 +292,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
                 d.problem = "${peer ?: "They"} would rather you did not take it back"
             }
             is com.kaiharimoto.mastertool.core.duel.net.Wire.SetWindows -> guestWindows = w.windows
-            is com.kaiharimoto.mastertool.core.duel.net.Wire.Look -> { guestLooks = w.open; sendUpdate(takeBackFrom = if (hostAskedTakeBack) 0 else null) }
+            is com.kaiharimoto.mastertool.core.duel.net.Wire.Look -> if (w.open != guestLooks) { guestLooks = w.open; sendUpdate(takeBackFrom = if (hostAskedTakeBack) 0 else null) }
             com.kaiharimoto.mastertool.core.duel.net.Wire.Bye -> { says("${peer ?: "The other player"} left the table."); link?.close(); link = null }
             else -> Unit
         }
