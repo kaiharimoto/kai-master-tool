@@ -71,9 +71,12 @@
   back by may not be used again there. So a line of ours is asked whether it has something to read (`neue-net/src/ends.rs`, `waits`) and
   read only then. `neue-pages/tests/duel_net.rs` takes that file and `table.rs` in by path: what they need, its crate needs too.
 - **Windows signing out** (B562): asked of Windows' own log at the next start. Not tried on Windows.
-- **The window's walk** (`window-walk.py`, `.ps1`): whole here on Linux as an ordinary user (19 of 19). On Windows its first run typed into the
-  console that a debug build opens, not into the app, so it said nothing of the app, its "ok" for the whole screen included. It now gives the
-  program no console and presses no key unless the program is in front. **Not yet run so.**
+- **The window's walk** (`window-walk.py`, `.ps1`): whole on Linux, here and in CI. On Windows its second run had the app in front, and Alt+F4 did
+  not close it, nor the terminal of the run before it. Not known whether the key never came or the app stays: winit hands it on by reading. The
+  walk now proves the keys by Escape first, and closes the window by its cross where Alt+F4 fails, saying which. **To be read next.**
+- **B110 and B513** are mended in both, B30 and B42 were (by B108 and B544). **B566, B567**: found by the walks, Rust's alone. `neue-android` is linted
+  for Android and its `wiring` tests run in this container.
+- **After a killed run of Kotlin's `:neue` tests** delete `app/neue/build/test-home`: what it left makes `ToolsFixtureTest` fail.
 - **B107, B108, B116 and B509** are mended in both apps, in commits of their own, for the Kotlin release after the coming one. B108 took the error out
   of every signature that carried it, since reading a version cannot fail now. Kotlin's `:core` and `:neue` suites pass with them.
 - **A study's lost picture** (B563): the browser was receiving it once more. Kotlin is mended the same way, in a commit of its own.
