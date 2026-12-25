@@ -1,5 +1,10 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.web.WebLibrary
+import com.kaiharimoto.mastertool.core.web.DeckWeb
+import com.kaiharimoto.mastertool.core.prep.PrepDoc
+import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
+import com.kaiharimoto.mastertool.core.data.PreferencesRepository
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignLog
 import com.kaiharimoto.mastertool.core.operator.OperatorPrefs
@@ -154,6 +159,36 @@ class BackupRoundTripTest {
         listOf(secret, cli, oldKey, replay).forEach { it.delete() }
         if (memoryWas != null) memory.writeText(memoryWas) else memory.delete()
         trials.parentFile.deleteRecursively()
+        b.list().filter { it.file.lastModified() >= made.file.lastModified() }.forEach { it.file.delete() }
+    }
+
+    /** B514: a document this version cannot read went into a backup as an empty one, and an unreadable Prep was put back over a good one. */
+    @Test
+    fun aDocumentThatDoesNotReadGoesInAsItIsStoredAndTakesNobodysPlace() {
+        if (!inTestsFolder()) return
+        val keys = listOf(NeuePreferences.KEY to "prefs/neue.ui.json", WebLibrary.KEY to "prefs/neue.webs.json", PrepDoc.KEY to "prefs/neue.prep.json", PreferencesRepository.KEY to "prefs/deckbuilder.ui.json")
+        val stored = keys.associate { (key, _) -> key to """{"of":"$key","cut" """ }
+        val h = TestHolders.make(scope, stored = stored)
+        val b = h.backups
+        val before = b.list().size
+        b.backUpNow()
+        waitFor("a backup was made") { b.list().size > before && b.working == null }
+        val made = b.list().first()
+        ZipFile(made.file).use { zip -> keys.forEach { (key, name) -> assertEquals(stored[key], zip.getInputStream(zip.getEntry(name)).readBytes().decodeToString(), name) } }
+
+        // Put back over good ones, none of them takes their place, and that is said.
+        val good = TestHolders.make(scope)
+        good.neue.update { it.copy(foil = "mine") }
+        good.webs.restore(WebLibrary(listOf(DeckWeb("w", "Mine"))))
+        good.prep.commit(PrepDoc(active = "mine"))
+        waitFor("prep written") { runBlocking { good.deps.preferencesRepository.loadPrep() }.active == "mine" }
+        good.neue.note = null
+        good.backups.restore(made)
+        waitFor("restored") { good.neue.note?.message.orEmpty().startsWith("Restored ") }
+        assertEquals("mine", good.prep.doc.active)
+        assertEquals("mine", good.neue.prefs.foil)
+        assertEquals(listOf("w"), good.webs.library.webs.map { it.id })
+        assertTrue("Its settings and webs and events and games could not be read, so yours stay as they were" in good.neue.note?.message.orEmpty(), good.neue.note?.message)
         b.list().filter { it.file.lastModified() >= made.file.lastModified() }.forEach { it.file.delete() }
     }
 
