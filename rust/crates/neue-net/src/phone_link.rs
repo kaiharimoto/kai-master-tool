@@ -196,6 +196,7 @@ impl PhoneLink {
     ///
     /// It was not signed, or not answered: the line is to be opened again.
     pub fn send(&mut self, message: &RemoteMessage, now: i64, sign: Signer<'_>) -> Result<Reply, String> {
+        self.unanswered = false;
         // Never signed when the desk could read it in two ways: refused here, as the desk would.
         if let Some(why) = remote_messages::ambiguity(message) {
             return Ok(Reply { refused: Some(why.to_string()), ok: None });
