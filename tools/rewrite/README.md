@@ -25,6 +25,9 @@ For the sessions that port, review and merge ([the fleet](../../docs/harness/FLE
 - **`operator-night.py`**: twelve hours of Claude at your desk in twelve minutes, the Rust app's clock and waits hurried
   (`walk_clock.c`): crews and a Heavy Swarm campaign on a pretend model, clients that stop answering, a tunnel that ends, a restart
   and an end by force, and what the app held every half hour. Under `xvfb-run`, as `operator-walk.sh` calls the walk.
+- **`week-boxes.ps1`**: the grey boxes of kai's page (`docs/release/kais-week.md`), taken out of it as they stand and run on Windows by
+  somebody with a space and an accent in their name, on made-up data and a trial's files. `rust-week-boxes.yml`, which nothing starts but a
+  dispatch. A box that is new or changed says there what it is to print.
 - **`year.py <home> <out>`**: a made-up data folder the size of a year's use, from what `stores.sh --home` wrote.
 - **`hands.py`**: either app started and used through its window on one slow core, and how long each step took
   ([the numbers](../../docs/release/SLOW.md)). `made-up-model.py` is what Ai talks to there.
