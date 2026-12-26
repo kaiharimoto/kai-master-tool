@@ -58,7 +58,7 @@ fn does(g: &DuelGame, uid: i32, verb: DuelVerb, zone: Option<Zone>) -> DuelGame 
 
 fn played(on: &DuelGame, steps: &[&str]) -> Rc<DuelState> {
     let steps: Vec<String> = steps.iter().map(ToString::to_string).collect();
-    let with = Playing { catalog: &Paper, secret: 0, shortcuts: None, guess: None };
+    let with = Playing { catalog: &Paper, secret: 0, shortcuts: None, guess: None, over: false };
     let run = combos::plan(&on.state, 0, &steps, with).expect("read");
     assert!(run.ok(), "{:?}", run.problem);
     run.steps.iter().fold(on.state.clone(), |s, (_, made)| {

@@ -198,7 +198,7 @@ mod tests {
         let again = Far { again: true, ..far(988, 988) };
         for page in [new, back, again] {
             assert_eq!(over(&kept(), page), Some("The copy of your data is made. Neue opens."));
-            let put = Began::PutBack(Back { put: 988, aside: None, since: 0 });
+            let put = Began::PutBack(Back { place: "backups/kept".into(), put: 988, aside: None, since: 0 });
             assert_eq!(over(&put, page), Some("The data that was kept is back. Neue opens."));
             // The app's own note has why.
             assert_eq!(over(&Began::NotPutBack(Stops::Midway("made up".into())), page), None);
