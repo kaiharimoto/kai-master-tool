@@ -38,6 +38,9 @@ internal class DuelNet(private val d: Duels) : TableNet {
     override var remoteLines by mutableStateOf<List<Line>>(emptyList())
     /** Who a response window waits on, as the guest was told. */
     override var remoteWaiting by mutableStateOf<Int?>(null)
+    private var windowNo by mutableStateOf(0)
+    override val window: Int get() = if (role == NetRole.GUEST) windowNo else d.game?.state?.window?.entry ?: 0
+    override val asking: Boolean get() = role == NetRole.GUEST && asked.waiting
     /** A seat asking to take back its last move, for the other player to answer. */
     override var takeBackAsked by mutableStateOf<Int?>(null)
     /** The next move goes ahead though a response window waits ("Go on anyway"). */
@@ -374,6 +377,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
                 deck.hears(w)
                 val first = w.lines.firstOrNull()?.i ?: w.cursor
                 remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines
+                if (w.waitingFor != remoteWaiting || w.lines.any { !it.chat && it.seat != mySeat }) windowNo++
                 remoteWaiting = w.waitingFor
                 takeBackAsked = w.takeBackFrom
                 d.line.deckCame()
@@ -411,7 +415,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
     override fun askTakeBack() {
         if (left) { d.problem = NetReplay.LEFT; return }
         when (role) {
-            NetRole.GUEST -> link?.send(com.kaiharimoto.mastertool.core.duel.net.Wire.TakeBack(ask = true))
+            NetRole.GUEST -> if (asked.takesBack()) link?.send(com.kaiharimoto.mastertool.core.duel.net.Wire.TakeBack(ask = true))
             NetRole.HOST -> { hostAskedTakeBack = true; sendUpdate(takeBackFrom = 0) }
             null -> Unit
         }
@@ -432,14 +436,14 @@ internal class DuelNet(private val d: Duels) : TableNet {
     /** [seat]'s last move undone on the host's table, when it is that seat's. */
     private fun takeBack(seat: Int) {
         val g = d.game ?: return
-        if (g.lastMove?.seat != seat) {
+        val next = g.takenBack(seat)
+        if (next == null) {
             // Whoever asked hears why, as a guest of the Lounge does.
             val why = "The last move is not theirs to take back"
             if (seat == 0) d.problem = why else link?.send(com.kaiharimoto.mastertool.core.duel.net.Wire.Refused(0, why))
             return
         }
         // Words said since the move stay, before it now: the guest is sent the log from there again.
-        val next = g.undoMove()
         d.game = next
         sentTo = minOf(sentTo, next.sharedWith(g))
         d.save()

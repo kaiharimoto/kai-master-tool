@@ -461,6 +461,10 @@ internal object ParityLounge {
                 intent(0, DuelAction.Lp(0, -500)), intent(0, DuelAction.Chat(0, "a slip")), ask(0), answer(1, true), intent(0, DuelAction.Lp(0, -700)), intent(1, DuelAction.Chat(1, "sure?")), intent(0, DuelAction.Chat(0, "no")), ask(0), answer(1, true),
                 intent(1, DuelAction.Lp(1, -100)), intent(0, DuelAction.Chat(0, "mine?")), ask(0), answer(1, true), ask(1), answer(0, true), ask(0), answer(1, true),
             )))
+            add(session("moves asked back once the other had answered them", A.game(T.hands), listOf(
+                windows(1, "always"), windows(0, "always"), intent(0, DuelAction.Lp(0, -500)), intent(1, DuelAction.Answer(1, false)), ask(0), answer(1, true), intent(0, DuelAction.Lp(0, -700)), intent(1, DuelAction.Answer(1, true)), intent(1, DuelAction.Chat(1, "wait")), ask(0), answer(1, true),
+                intent(0, DuelAction.Lp(0, -100)), intent(1, DuelAction.Answer(1, true)), intent(1, DuelAction.Lp(1, -100)), intent(0, DuelAction.Answer(0, false)), ask(0), answer(1, true), ask(1), answer(0, true), ask(1), answer(0, true),
+            )))
             add(session("a table asked to take back the deal", DuelGame.start(T.header(hand = 5), 3L), listOf(ask(0), answer(1, true), intent(0, DuelAction.Draw(0)), ask(0), answer(1, true), ask(0), answer(1, true))))
             for ((k, log) in (A.logs.drop(5).take(9) + A.logs.drop(14)).withIndex()) {
                 val g = A.read(log.second)

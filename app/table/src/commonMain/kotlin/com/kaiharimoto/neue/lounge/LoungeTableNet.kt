@@ -41,6 +41,9 @@ class LoungeTableNet(
     override var remote by mutableStateOf<DuelGame?>(null)
     override var remoteLines by mutableStateOf<List<Line>>(emptyList())
     override var remoteWaiting by mutableStateOf<Int?>(null)
+    override var window by mutableStateOf(0)
+        private set
+    override val asking: Boolean get() = asked.waiting
     override var takeBackAsked by mutableStateOf<Int?>(null)
     override var forceNext = false
     override var myWindows: String = Windows.ACTIVATIONS
@@ -79,6 +82,7 @@ class LoungeTableNet(
                 deck.hears(w)
                 val first = w.lines.firstOrNull()?.i ?: w.cursor
                 remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines
+                if (w.waitingFor != remoteWaiting || w.lines.any { !it.chat && it.seat != seat }) window++
                 remoteWaiting = w.waitingFor
                 takeBackAsked = w.takeBackFrom?.takeIf { seat != null && it != seat }
                 d.line.deckCame()
@@ -101,7 +105,7 @@ class LoungeTableNet(
 
     override fun askTakeBack() {
         if (seat == null) return
-        send(LoungeWire.Table(Wire.TakeBack(ask = true)))
+        if (asked.takesBack()) send(LoungeWire.Table(Wire.TakeBack(ask = true)))
         d.problem = "Asked the other player to let you take it back"
     }
 

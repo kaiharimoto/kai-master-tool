@@ -310,7 +310,7 @@ internal object ParityDuelNet {
 
     /** What a guest asks, each step a word: its moves by number, an update (its cursor, what was heard), a refusal, another link. */
     private fun asked(name: String, steps: List<String>): ParityCase {
-        val moves = listOf(listOf(DuelAction.Draw(1)), listOf(DuelAction.Chat(1, "a word")), listOf(DuelAction.EndTurn), listOf(DuelAction.Chat(1, "a word"), DuelAction.Draw(1)), emptyList())
+        val moves = listOf(listOf(DuelAction.Draw(1)), listOf(DuelAction.Chat(1, "a word")), listOf(DuelAction.EndTurn), listOf(DuelAction.Chat(1, "a word"), DuelAction.Draw(1)), emptyList(), listOf(DuelAction.Answer(1, true)), listOf(DuelAction.Answer(1, false)))
         val view = DuelView.of(DuelState(), null, 0L)
         val a = Asked()
         return ParityCase(name, buildJsonObject { put("op", "asked"); put("moves", W.packed(moves.map { strings(it) })); put("steps", T.words(steps)) }, JsonArray(steps.map { step ->
@@ -323,6 +323,7 @@ internal object ParityDuelNet {
                 "back" -> { a.back(); JsonNull }
                 "lost" -> W.text(a.lost())
                 "waiting" -> JsonPrimitive("${a.waiting}")
+                "takesBack" -> JsonPrimitive("${a.takesBack()}")
                 else -> { a.hears(Wire.Bye); JsonNull }
             }
         }))
@@ -400,6 +401,9 @@ internal object ParityDuelNet {
             add(asked("asked twice over a slow line", listOf("waiting", "ask 0", "waiting", "ask 0", "update 5 0", "waiting", "ask 0", "ask 0", "ask 1", "ask 1", "update 6 1", "ask 0", "ask 2 force", "ask 2", "refused 0", "ask 2", "refused 7", "waiting", "ask 2", "waiting", "again", "waiting", "ask 2", "ask 2", "update 9 0", "ask 2", "bye", "ask 3", "ask 3", "ask 4", "ask 4")))
             add(asked("a line that came back, the last thing heard and not", listOf("lost", "back", "update 1 0", "lost", "ask 0", "back", "waiting", "update 1 1", "lost", "waiting", "ask 0", "ask 0", "back", "ask 0", "update 2 1", "lost", "lost", "ask 0", "ask 0", "waiting", "refused 4", "back", "refused 4", "lost", "update 2 0", "lost", "ask 0", "back", "update 3", "lost", "ask 0", "ask 0", "back", "again", "update 3 2", "lost")))
             add(asked("a page opened anew counts on", listOf("update 7 5", "waiting", "ask 0", "ask 0", "update 8 6", "ask 0", "back", "update 8 6", "lost", "update 8 2", "ask 0")))
+            add(asked("asked again after something else, over a slow line", listOf("update 1 0", "ask 0", "ask 2", "ask 0", "ask 1", "ask 0", "ask 2", "waiting", "update 2 1", "ask 0", "ask 2", "ask 4", "ask 4", "refused 5", "waiting", "ask 2", "ask 0", "back", "update 3 6", "lost", "ask 0", "ask 2")))
+            add(asked("a window answered once", listOf("update 1 0", "ask 5", "ask 6", "ask 5", "ask 0", "ask 6", "update 2 1", "ask 6", "ask 5", "update 3 3", "ask 5")))
+            add(asked("a move asked back once at a table", listOf("takesBack", "takesBack", "update 5 0", "takesBack", "takesBack", "update 5 0", "takesBack", "update 6 0", "takesBack", "takesBack", "refused 0", "takesBack", "takesBack", "back", "takesBack", "takesBack", "update 6 0", "takesBack", "again", "takesBack", "update 6 0", "takesBack", "takesBack")))
             add(asked("a refusal lost with the line, and one that was read", listOf("update 1 0", "ask 0", "back", "update 2 1 No", "lost", "lost", "waiting", "ask 0", "refused 2", "back", "back", "update 3 2 No", "lost", "ask 0", "back", "update 3 2 No", "lost", "ask 0", "back", "update 4 5 No", "lost", "ask 0", "update 5 6 No", "lost", "back", "update 5 6 No", "lost")))
             add(asked("a refusal, and a table sent as it stood before it", listOf("update 5 0", "ask 0", "refused 1", "update 5 0", "waiting", "ask 0", "update 5 1", "ask 0", "refused 1", "ask 0", "refused 2", "ask 0", "update 6", "ask 0", "ask 0")))
             add(asked("a host that does not say", listOf("update 5", "ask 0", "ask 0", "refused 1", "ask 0", "update 6 1", "ask 0", "ask 0")))
