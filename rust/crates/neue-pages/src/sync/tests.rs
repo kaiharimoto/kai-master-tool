@@ -997,6 +997,50 @@ fn a_file_left_empty_takes_nothing_away() {
     assert_eq!((pair.desk.read(at).as_deref(), pair.phone.read(at).as_deref()), (Some(marks), Some(marks)));
 }
 
+/// Noughts alone that an older app has sent already: as if they were not there, for what is merged and for what is one thing whole, and
+/// whether it was changed here meanwhile or not (B1265).
+#[test]
+fn noughts_another_device_sent_are_not_taken() {
+    let noughts = "\0".repeat(20);
+    let of = [
+        ("ai/MEMORY.md", "# Notes\n\n- One\n", "# Notes\n\n- One\n- Two\n"),
+        ("ai/SOUL.md", "calm\n", "calmer\n"),
+        ("duel/lines.txt", "s h1\n", "s h1\ns h2\n"),
+    ];
+    for (at, good, changed) in of {
+        for stands in [good, changed] {
+            let pair = Pair::new();
+            pair.desk.write(at, good);
+            pair.settle();
+            newer(&pair, &[(at, &noughts)]);
+            if stands != good {
+                pair.desk.write(at, stands);
+            }
+            pair.settle();
+            for device in [&pair.desk, &pair.phone] {
+                assert_eq!(device.read(at).as_deref(), Some(stands), "{at}");
+            }
+        }
+    }
+}
+
+/// What a person clears by hand is cleared on the other device, and never comes back for a file a power cut left (B1265).
+#[test]
+fn what_a_person_cleared_stays_cleared() {
+    for (at, held) in [("ai/SOUL.md", "calm\n"), ("ai/MEMORY.md", "# Notes\n\n- One\n"), ("ai/USER.md", "- One\n")] {
+        let pair = Pair::new();
+        pair.desk.write(at, held);
+        pair.settle();
+        let path = at.strip_prefix("ai/").expect("one of Ai's");
+        crate::ai::memory::save_by_hand(&pair.desk.root, path, Some(held), "").expect("saved");
+        pair.settle();
+        pair.settle();
+        for device in [&pair.desk, &pair.phone] {
+            assert_eq!(device.read(at).as_deref(), Some("\n"), "{at}");
+        }
+    }
+}
+
 /// The place written to as a device with a newer app would write.
 fn newer(pair: &Pair, items: &[(&str, &str)]) {
     use neue_core::kotlinx::Map;

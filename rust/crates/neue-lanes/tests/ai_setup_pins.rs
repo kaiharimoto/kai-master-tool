@@ -1122,7 +1122,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "fun AiState.saveByHand(path: String, loaded: String?, text: String) {",
             "val isMemory = path.endsWith(\".md\") && !Skills.isPath(path)",
             "val now = files.readToChange(path)",
-            "files.write(path, if (isMemory) MemoryReview.merge(loaded, now, text) else text)",
+            "files.write(path, (if (isMemory) MemoryReview.merge(loaded, now, text) else text).ifEmpty { \"\\n\" })",
             "val baseline = tuneBefore?.takeIf { it[path] != UNREAD } ?: return",
             "tuneBefore = baseline + (path to if (isMemory) MemoryReview.merge(loaded, baseline[path], text) else text)",
             "fun AiState.startProfile(intensity: TuneIntensity) {",

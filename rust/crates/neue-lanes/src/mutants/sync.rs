@@ -40,6 +40,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
+        from: "|| rule == ConflictRule::Merge || !none(theirs) {",
+        to: "|| rule == ConflictRule::Merge || none(theirs) {",
+        what: "noughts another device sent are taken over the good one here (B1265)",
+    },
+    Mutant {
+        lane: "sync-engine",
+        file: ENGINE,
         from: "|| self.local.rule(path) != ConflictRule::Entries",
         to: "|| true",
         what: "the last line taken out of notes with no heading is back at every sync (B1265)",

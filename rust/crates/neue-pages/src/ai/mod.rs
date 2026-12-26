@@ -27,7 +27,7 @@ pub mod ladder;
 mod lazy;
 mod lessons;
 mod living;
-mod memory;
+pub(crate) mod memory;
 pub mod notice;
 mod offered;
 pub mod panel;

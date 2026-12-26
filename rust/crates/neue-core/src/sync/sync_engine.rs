@@ -572,8 +572,27 @@ impl Pass<'_> {
         Ok(())
     }
 
+    /// Whether `theirs` is noughts alone, which some disks leave of a file cut off as it was written, where this device has a good one:
+    /// it is as if it were not there, and this one's went.
+    fn noughts(&mut self, path: &str, theirs: &[u8]) -> Result<bool, SyncError> {
+        let rule = self.engine.local.rule(path);
+        let none = |bytes: &[u8]| bytes.iter().all(|byte| *byte == 0);
+        if theirs.is_empty() || !sync_plan::judged(path) || rule == ConflictRule::Merge || !none(theirs) {
+            return Ok(false);
+        }
+        let at = self.snapshot.get(path).map(|item| item.at);
+        let mine = at.map(|at| self.current(path).map(|mine| (at, mine))).transpose()?;
+        let good = mine.filter(|(_, mine)| !none(mine) && sync_merges::reads(path, rule, mine));
+        good.map_or(Ok(false), |(at, mine)| self.send(path, &mine, at).map(|()| true))
+    }
+
     fn take(&mut self, path: &str, v: &Version, republish: bool) -> Result<(), SyncError> {
         let bytes = if v.content().is_some() { Some(self.fetch(v)?) } else { None };
+        if let Some(theirs) = bytes.as_deref()
+            && self.noughts(path, theirs)?
+        {
+            return Ok(());
+        }
         let rule = self.engine.local.rule(path);
         if let Some(theirs) = bytes.as_deref().filter(|b| rule.is_guide() && guide_merge::read(rule, b).is_none()) {
             // A guide that does not read never takes the place of one that does.
@@ -818,6 +837,9 @@ impl Pass<'_> {
     ) -> Result<(), SyncError> {
         let mine = self.own(path)?;
         let theirs = self.fetch(remote)?;
+        if self.noughts(path, &theirs)? {
+            return Ok(());
+        }
         let rule = self.engine.local.rule(path);
         let (here, there) = (sync_merges::reads(path, rule, &mine), sync_merges::reads(path, rule, &theirs));
         // A guide's other copy is kept beside the one that reads. Of anything else nothing is made.
