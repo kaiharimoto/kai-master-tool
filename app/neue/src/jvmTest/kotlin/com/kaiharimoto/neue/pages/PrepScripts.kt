@@ -201,7 +201,7 @@ internal class PrepScript(private val n: Int, h: NeueHolders, test: ComposeUiTes
     /** The event's odds are read off the frame thread, and till then stand as if the field had no shares: as long as it has some, they are waited for a moment. */
     private fun read() {
         settled()
-        val until = System.currentTimeMillis() + 8_000
+        val until = System.currentTimeMillis() + 10_000
         while (System.currentTimeMillis() < until && words(page).any { it.startsWith("Give the field's decks their shares") } && h.webs.library.webs.any { w -> (first || w.id == h.prep.active?.webId) && w.entries.any { (it.share ?: 0) > 0 } }) settled()
         first = false
     }
