@@ -9,7 +9,7 @@ use std::rc::Rc;
 use crate::ai::learn_tools;
 use crate::ai::playbook::playbook::Playbook;
 use crate::ai::tool_spec;
-use crate::board::board_card::DuelPhase;
+use crate::board::board_card::{CardPosition, DuelPhase};
 use crate::duel::Thrown;
 use crate::duel::action::{self, DuelAction};
 use crate::duel::ai::brief::{self, Told};
@@ -345,6 +345,7 @@ impl MatchTable {
         if made.actions.iter().any(|a| !a.social()) {
             self.cue.moves += 1;
         }
+        self.turn_up()?;
         if theirs > 0 {
             let who = seat_name(self.state(), 1_i32.wrapping_sub(seat));
             self.say(&format!("{who}'s choice inside that effect was the table's: the first the effect allows."))?;
@@ -390,7 +391,18 @@ impl MatchTable {
     /// A seat or a card the table does not hold.
     pub fn resolve_for(&mut self, seat: i32, note: Option<&str>) -> Result<bool, Thrown> {
         let actions = verbs::resolve(self.state(), &*self.catalog, false);
-        self.table(Some(seat), &actions, note)
+        let made = self.table(Some(seat), &actions, note)?;
+        self.turn_up()?;
+        Ok(made)
+    }
+
+    /// The monster an attack finds face-down turned up, once the other seat has had its say: the rules do it and neither
+    /// player, so the table does (B1035). An app's own player and a model that types its moves are given the same.
+    fn turn_up(&mut self) -> Result<(), Thrown> {
+        let Some(uid) = DuelBattle::unturned(&self.game) else { return Ok(()) };
+        let up = DuelAction::Position(action::Position { uid, pos: CardPosition::FaceUpDef });
+        let whose = self.state().card(uid).map(|c| c.controller);
+        self.table(whose, &[up], None).map(|_| ())
     }
 
     /// `adopt(g)`: a game changed elsewhere.
@@ -603,6 +615,7 @@ impl MatchTable {
                 return Ok(call.refuse(op, &problem));
             }
             self.put(r.game);
+            self.turn_up()?;
             call.out
                 .push(format!("\u{2713} {op} \u{2192} you passed. Stop here: you will be cued when it is your move."));
             return Ok(Step::Stop);
@@ -692,6 +705,7 @@ impl MatchTable {
             return Ok(call.refuse(text, &problem));
         }
         self.put(r.game);
+        self.turn_up()?;
         let said = self.said_since(before, seat)?;
         let said = if kotlin::is_blank(&said) { "no change on the table" } else { &said };
         call.out.push(format!("\u{2713} {text} \u{2192} {said}"));
