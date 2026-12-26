@@ -34,10 +34,12 @@ Said to the lead on 25 December, after `ead288a3a..3102bb16e` was read as one di
 `settings_remote`; the World's graph laid out by another cosine than Kotlin's, `world_shots`). The wrong ports of its 16 joined lanes: 766 of 766
 caught. **B1244** (`4adaf71c4`): yes, its test run.
 
-**In hand: r67c's staged flushes** (B1239), the store, the shelf and the restore; r710a has the sync's half. Read to `edc9c58f3`, right. Not yet a yes:
-two mends in tests are r67c's to push:
-`neue-host/tests/faults.rs` (`backups::at_once` returns before a restore's settings are in) and Kotlin's `FlushedTogetherTest` (`restores` takes the
-pause after a restore's own backup for the end; wait on `revision` instead). Then it is a yes. A test that plants or reruns wants an empty `rust/target`, or `a_test_can_open_only_a_scratch_folder` fails.
+**r67c's staged flushes** (B1239), the store, the shelf and the restore: yes at `cec101794`; r710a has the sync's half.
+
+**Waiting here: B907** (`rust-work/r710a-sync`, read to `635f132a17`): not yet. An older deletion met while the editor's list is away, in syncs that end
+early, still deletes the edit; `tests/b907-older.patch` holds it, with the mend that was tried, and r710a has both.
+
+A test that plants or reruns wants an empty `rust/target`, or `a_test_can_open_only_a_scratch_folder` fails.
 
 - **rust-work/r68a** at `c6c952b2b`, B1189 with B1181 and B576's Rust half, the close whole: yes. Four faults were mended on the way: the app ended itself
   before what lies in files was kept, with a library another program held (twice: with nothing under way, and with a write under way); a new deck saved
