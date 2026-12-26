@@ -102,6 +102,7 @@ fun GuestApp() {
         var reconnecting by remember { mutableStateOf(false) }
         var waited by remember { mutableStateOf(0L) }
         var tries by remember { mutableStateOf(0) }
+        var knocks by remember { mutableStateOf(0) }
         var turnedAway by remember { mutableStateOf(false) }
 
         // Why the passcode is asked for, where it was given before.
@@ -124,7 +125,7 @@ fun GuestApp() {
                         is LoungeWire.Seated -> away.back(client.lounge, w.seat, Duels.now())?.let { host.notice = it }
                         is LoungeWire.Welcome -> {
                             Kept.put(TOKEN, w.token); Kept.put(NICK, nick.ifBlank { Kept.get(NICK) })
-                            stage = Stage.In; reconnecting = false; waited = 0; tries = 0
+                            stage = Stage.In; reconnecting = false; waited = 0; tries = 0; knocks = 0
                             deck.away = false
                             client.ask(LoungeWire.Decks)
                         }
@@ -148,7 +149,14 @@ fun GuestApp() {
                         } else {
                             reconnecting = false
                             client.lost()
-                            if (stage !is Stage.Away) stage = Stage.Away(why)
+                            // kai's computer may only sleep, where no seat is lost: the page knocks on by itself for an hour, and
+                            // whoever is there can still ask.
+                            val on = knocks < KNOCKS
+                            stage = Stage.Away(if (on) why + KNOCKING else why)
+                            if (on) {
+                                knocks++
+                                scope.launch { delay(RECONNECT_STEPS_MS.last()); if (socket === mine && stage is Stage.Away) connect("", again = true) }
+                            }
                         }
                     }
                     // A socket this page replaced, or one turned away, says nothing more.
@@ -401,6 +409,9 @@ private suspend fun loadCards(host: GuestHost) {
 }
 
 /** How long a dropped page keeps trying (a seat is held this long, `LoungeRules.HOLD_MS`), and its pauses. */
+/** How often a page that gave up still knocks: every quarter of a minute, for an hour. */
+private const val KNOCKS = 240
+private const val KNOCKING = ". This page keeps trying."
 private val RECONNECT_FOR_MS = LoungeRules.HOLD_MS
 private val RECONNECT_STEPS_MS = listOf(1_000L, 2_000L, 4_000L, 8_000L, 15_000L)
 
