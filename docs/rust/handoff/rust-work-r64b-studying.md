@@ -435,3 +435,4 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
     screen off. Her whole pictures go a minute after she does; of the native heap's 102 MB at the end 30 were free, kept by the allocator. The line begins after it, and fewer than four looks are not judged in a night cut short.
   - The year's library on Linux: passed, 199 MB to 152. Only the upload failed: the app's log folder was root's alone.
   - The Mac: its window was not in front, and what was is not known. `hands.py` now asks it forward in two more ways and says what stands there.
+    The second half hour (51900554362) passed: 104 MB, 158 at most, 156 last; the app's own word 247 and `ps` 245 at the end.
