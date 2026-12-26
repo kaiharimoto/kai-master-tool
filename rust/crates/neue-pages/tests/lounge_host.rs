@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use neue_core::board::board_card::CardPosition;
 use neue_core::duel::action::{
-    Answer, Chat as Chats, Draw, DuelAction, GoFirst, Lp, Move, OpeningRoll, Place, Position,
+    Answer, Chat as Chats, Concede, Draw, DuelAction, GoFirst, Lp, Move, OpeningRoll, Place, Position,
 };
 use neue_core::duel::log::DuelGame;
 use neue_core::duel::lounge::lounge_wire::{
@@ -58,6 +58,7 @@ struct Lounge {
     /// What each came in with, to come back by.
     tokens: BTreeMap<u64, String>,
     legal: bool,
+    unread: bool,
     /// Another number for other rules, and how many decks were held to them.
     mark: u64,
     checked: Cell<usize>,
@@ -84,6 +85,7 @@ impl Lounge {
             shut,
             tokens: BTreeMap::new(),
             legal: false,
+            unread: false,
             mark: 0,
             checked: Cell::new(0),
             _dir: dir,
@@ -109,13 +111,20 @@ impl Lounge {
                 None => drop(self.shut.insert(to)),
             }
         }
-        assert_eq!(self.host.unsaid, Vec::<String>::new());
+        assert!(self.unread || self.host.unsaid.is_empty(), "{:?}", self.host.unsaid);
     }
 
     /// Said by a connection, as its browser writes it.
     fn say(&mut self, who: u64, wire: &LoungeWire) {
         let wire = lounge_wire::decode(&lounge_wire::encode(wire).unwrap()).unwrap();
         self.with(|host, around| host.hear(who, wire, around));
+    }
+
+    /// Said where kai may be told something of their own.
+    fn say_unread(&mut self, who: u64, wire: &LoungeWire) {
+        self.unread = true;
+        self.say(who, wire);
+        self.unread = false;
     }
 
     /// Time goes by, a tick every five seconds, as the app's clock ticks.
@@ -603,6 +612,48 @@ fn one_connection_is_one_member() {
     assert!(!online(&l, &second));
 }
 
+/// Full, the Lounge lets go of whoever is away without a seat, one who keeps no deck first; and new names are so many an hour.
+#[test]
+fn a_full_lounge_makes_room_and_takes_so_many_new_names_an_hour() {
+    let mut l = Lounge::new();
+    let gone = |l: &mut Lounge, who| l.with(|host, around| host.gone(who, around));
+    let here = |l: &Lounge, nick: &str| l.host.lounge.members.iter().any(|m| m.nick == nick);
+    let (_, keeps) = l.joins(1, "Keeps");
+    l.deck(1, &deck(1));
+    gone(&mut l, 1);
+    (2..17).for_each(|n| drop(l.joins(n, &format!("G{n}"))));
+    gone(&mut l, 2);
+    l.joins(20, "Ash");
+    assert!(here(&l, "Keeps") && !here(&l, "G2") && l.host.lounge.members.len() == 16);
+    l.joins(21, "Bo");
+    assert!(!here(&l, "Keeps"));
+    assert_eq!(l.refusal(22, &hi("Cy", None)), "The Lounge is full");
+    (3..17).for_each(|n| gone(&mut l, n));
+    l.joins(22, "Cy");
+    l.joins(23, "Di");
+    assert!(l.refusal(24, &hi("Eve", None)).starts_with("Many new guests came"));
+    // Whoever was here before comes in as ever.
+    assert!(l.back(25, "", Some(&keeps)).0.starts_with('m') && here(&l, "Keeps"));
+    l.wait(60 * 60);
+    l.joins(24, "Eve");
+}
+
+/// What is said is one plain line, and nobody speaks as the table; whoever was kept under its name has a number after it.
+#[test]
+fn a_line_is_one_plain_line_and_the_tables_name_is_its_own() {
+    let mut l = Lounge::new();
+    let (ash, token) = l.joins(ASH, "Ash");
+    l.say(ASH, &LoungeWire::Say(Say { text: "hello\nMira: \u{202e}bye".into() }));
+    assert_eq!(l.last(ASH, |w| if let LoungeWire::Said(s) = w { Some(s.text) } else { None }), "hello Mira: bye");
+    assert!(l.refusal(MIRA, &hi("the TABLE", None)).contains("table's own"));
+    let file = String::from_utf8(l.root.read("lounge/members.json").unwrap()).unwrap();
+    l.with(LoungeHost::close);
+    l.root.write("lounge/members.json", file.replace("Ash", "The table").as_bytes()).unwrap();
+    l.host = LoungeHost::new(Some(l.root.clone()), chance);
+    assert_eq!(l.back(ASH, "", Some(&token)).0, ash);
+    assert_eq!(l.host.lounge.members[0].nick, "The table 2");
+}
+
 #[test]
 fn a_stranger_and_another_version_are_told_so() {
     let mut l = Lounge::new();
@@ -652,6 +703,8 @@ fn guests_without_a_deck_make_room_and_the_list_never_grows_without_end() {
     let mut l = Lounge::new();
     l.joins(1, "Keeps");
     l.deck(1, &deck(1));
+    // So many new names are let in within an hour, and no more.
+    l.wait(185);
     for n in 0..230 {
         l.joins(2, &format!("G{n}"));
         l.wait(185);
@@ -761,6 +814,65 @@ fn a_room_of_legal_decks_takes_no_other_and_the_hosts_deck_keeps_its_name_in_the
     let ids: Vec<Option<String>> = l.game().header.seats.iter().map(|s| s.deck_id.clone()).collect();
     assert_eq!(ids, [Some("library-7".to_string()), None]);
     assert!(l.took(MIRA).iter().all(|w| !lounge_wire::encode(w).unwrap().contains("library-7")));
+}
+
+/// A deck is held to the room's rule as it is dealt, whatever it was when it was readied.
+#[test]
+fn a_deck_is_judged_as_it_is_dealt() {
+    let mut l = Lounge::new();
+    l.legal = true;
+    l.with(|host, around| host.host_joins(9, "kai", around));
+    let decks = l.table();
+    let room = l.room();
+    l.say(9, &LoungeWire::RoomSet(RoomSet { legal_only: Some(true), ..set(&room) }));
+    l.say(ASH, &LoungeWire::Ready(Ready { deck: decks[0].clone() }));
+    let save = |text: String| {
+        LoungeWire::DeckSave(DeckSave { id: Some(decks[0].clone()), name: "Mine".into(), text, library: None })
+    };
+    l.say(ASH, &save(deck(1).replace("#main\n", "#main\n13\n")));
+    l.took(MIRA);
+    let why = l.refusal(MIRA, &LoungeWire::Ready(Ready { deck: String::new() }));
+    assert_eq!(why, "That deck is gone");
+    l.took(ASH);
+    l.say(MIRA, &LoungeWire::Ready(Ready { deck: decks[1].clone() }));
+    assert!(l.host.duel(&room).is_none());
+    let mine = l.last(ASH, |w| if let LoungeWire::Refused(r) = w { Some(r.reason) } else { None });
+    assert_eq!(mine, "One: Locals takes only decks legal in TCG: Unlucky is Forbidden");
+    let theirs = l.took(MIRA);
+    assert!(!theirs.iter().any(|w| matches!(w, LoungeWire::Refused(_)) || format!("{w:?}").contains("Unlucky")));
+    assert!(theirs.iter().any(|w| matches!(w, LoungeWire::Said(s) if s.text.starts_with("Not dealt"))));
+    let seats = &l.host.lounge.rooms[0].seats;
+    assert!(seats.iter().all(|s| s.member.is_some()) && !seats[0].ready && seats[1].ready);
+    l.say(ASH, &save(deck(1)));
+    l.say(ASH, &LoungeWire::Ready(Ready { deck: decks[0].clone() }));
+    l.game();
+}
+
+/// So many duels are kept of an hour; past them they are played all the same, and it is said.
+#[test]
+fn so_many_duels_are_kept_of_an_hour() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    let duel = |l: &mut Lounge| {
+        l.host.unsaid.clear();
+        l.deals(&decks);
+        l.game();
+        l.does(ASH, vec![DuelAction::Concede(Concede { seat: 0 })]);
+        l.say_unread(ASH, &LoungeWire::End);
+    };
+    (0..60).for_each(|_| duel(&mut l));
+    assert_eq!((l.host.kept.len(), l.host.results.len(), l.host.unsaid.len()), (60, 60, 0));
+    l.took(MIRA);
+    duel(&mut l);
+    assert_eq!((l.host.kept.len(), l.host.results.len(), l.host.unsaid.len()), (60, 60, 1));
+    duel(&mut l);
+    assert_eq!((l.host.kept.len(), l.host.results.len(), l.host.unsaid.len()), (60, 60, 0), "said once");
+    let not = |w: &LoungeWire| matches!(w, LoungeWire::Said(s) if s.text.contains("not kept"));
+    assert_eq!(l.took(MIRA).iter().filter(|w| not(w)).count(), 2);
+    l.host.unsaid.clear();
+    l.wait(60 * 60);
+    duel(&mut l);
+    assert_eq!((l.host.kept.len(), l.host.results.len()), (61, 61));
 }
 
 // ---- words

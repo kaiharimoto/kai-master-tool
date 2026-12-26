@@ -48,6 +48,25 @@ class RoomTableTest {
         assertTrue(public.lines.none { l -> names.any { it in l.text } }, public.lines.joinToString { it.text })
     }
 
+    /** So many moves and no more: then words, for a while, and giving up always. */
+    @Test
+    fun aDuelTakesSoManyMovesAndNoMore() {
+        val lp = Wire.Intent(1, listOf(DuelAction.Lp(0, delta = -1)))
+        val said = Wire.Intent(1, listOf(DuelAction.Chat(0, "well met")))
+        val gives = Wire.Intent(1, listOf(DuelAction.Concede(0)))
+        val t = table()
+        fun at(cursor: Int): RoomTable {
+            val last = t.game.entries.last()
+            return t.copy(game = t.game.copy(entries = List(cursor) { t.game.entries.getOrElse(it) { last } }, cursor = cursor))
+        }
+        assertNull(at(RoomTable.MOST - 1).intent(0, lp, 1L, guest).refused)
+        assertEquals(RoomTable.TOO_LONG, at(RoomTable.MOST).intent(0, lp, 1L, guest).refused)
+        assertEquals(RoomTable.TOO_LONG, at(RoomTable.MOST).intent(0, lp.copy(actions = said.actions + lp.actions), 1L, guest).refused)
+        assertNull(at(RoomTable.MOST_SAID - 1).intent(0, said, 1L, guest).refused)
+        assertEquals(RoomTable.TOO_LONG, at(RoomTable.MOST_SAID).intent(0, said, 1L, guest).refused)
+        assertNull(at(RoomTable.MOST_SAID).intent(0, gives, 1L, guest).refused)
+    }
+
     @Test
     fun aSeatCannotNameACardItWasNeverShown() {
         val t = table()

@@ -3,8 +3,8 @@
 //!
 //! Parity lane: `lounge-rules`.
 
-use super::lounge_decks::single_spaced;
 use super::lounge_match::{self, BEST_OF, MatchScore};
+use super::lounge_words::{self, TABLE};
 use super::rooms::{FAST, Lounge, MAX, Member, Room, SEEN, STRONG, Seat};
 use crate::kotlin;
 
@@ -13,7 +13,7 @@ const HOLD_MS: i64 = 3 * 60_000;
 /// `MAX_ROOMS`.
 const MAX_ROOMS: usize = 8;
 /// `MAX_MEMBERS`.
-const MAX_MEMBERS: usize = 16;
+pub const MAX_MEMBERS: usize = 16;
 /// `NICK_MAX`.
 const NICK_MAX: usize = 20;
 /// `ROOM_NAME_MAX`.
@@ -147,10 +147,24 @@ fn no(why: impl Into<String>) -> Answer {
 /// `LoungeRules.nick(raw)`: a nickname, or none when it cannot be one.
 #[must_use]
 pub fn nick(raw: &str) -> Option<String> {
-    let n = single_spaced(kotlin::trim(raw));
+    let n = lounge_words::plain(raw);
     let plain = |u: u16| kotlin::is_letter_or_digit(u) || matches!(u8::try_from(u), Ok(b' ' | b'_' | b'-' | b'.'));
     let length = kotlin::length(&n);
     ((1..=NICK_MAX).contains(&length) && n.encode_utf16().all(plain)).then_some(n)
+}
+
+/// `LoungeRules.again(l, id, raw)`: the name a guest known here comes back under: `raw`, unless it is one that was let through
+/// before and is not now, the table's own or one that shows nothing. That one has a number after it, so nobody loses their seat
+/// or their decks by it.
+#[must_use]
+pub fn again(l: &Lounge, id: &str, raw: &str) -> String {
+    let shown = lounge_words::plain(raw);
+    if !shown.is_empty() && !kotlin::equals_ignore_case(&shown, TABLE) {
+        return raw.to_string();
+    }
+    let base = if shown.is_empty() { "Guest" } else { &shown };
+    let taken = |name: &str| l.members.iter().any(|m| m.id != id && kotlin::equals_ignore_case(&m.nick, name));
+    (2..).map(|n| format!("{base} {n}")).find(|name| !taken(name)).unwrap_or_default()
 }
 
 /// `LoungeRules.apply(l, ask)`: the lounge after it.
@@ -278,6 +292,10 @@ fn join(l: &Lounge, id: &str, raw: &str, host: bool) -> Answer {
     let Some(nick) = nick(raw) else {
         return no(format!("A nickname is up to {NICK_MAX} letters, digits, spaces, _ - or ."));
     };
+    // Its lines stand in a room's log beside everyone's, told apart by their name.
+    if kotlin::equals_ignore_case(&nick, TABLE) {
+        return no("That name is the table's own: choose another");
+    }
     if l.members.iter().any(|m| m.id != id && kotlin::equals_ignore_case(&m.nick, &nick)) {
         return no(format!("Someone here is already called {nick}"));
     }
@@ -317,7 +335,7 @@ fn dropped(l: &Lounge, id: &str, now: i64) -> Lounge {
 
 fn create(l: &Lounge, by: &str, id: &str, raw: &str) -> Answer {
     l.member(by).ok_or(JOIN_FIRST)?;
-    let name = single_spaced(kotlin::trim(raw));
+    let name = lounge_words::plain(raw);
     if name.is_empty() || kotlin::length(&name) > ROOM_NAME_MAX {
         return no(format!("A room's name is up to {ROOM_NAME_MAX} characters"));
     }
@@ -446,10 +464,20 @@ fn answer_swap(l: &Lounge, by: &str, yes: bool) -> Answer {
 }
 
 fn seat_ai(l: &Lounge, a: &SeatAi) -> Answer {
+    let m = l.member(&a.by).ok_or(JOIN_FIRST)?;
     let r = room_of(l, &a.by)?;
     let (at, s) = usize::try_from(a.seat).ok().and_then(|i| r.seats.get(i).map(|s| (i, s))).ok_or(NO_SEAT)?;
     if !a.on {
-        return if s.ai { in_room(l, &r.id, |r| r.seats[at] = Seat::default()) } else { Ok(l.clone()) };
+        if !s.ai {
+            return Ok(l.clone());
+        }
+        if r.playing {
+            return no("A duel is on: Ai stands up after it");
+        }
+        if r.siding() && !m.host && s.ai_deck_of.as_ref() != Some(&m.id) && r.seated(&m.id).is_none() {
+            return no("A match is on: its players, or whoever sat Ai down, stand it up");
+        }
+        return in_room(l, &r.id, |r| r.seats[at] = Seat::default());
     }
     if !r.ai {
         return no("Ai is not on in this room: kai turns it on");
