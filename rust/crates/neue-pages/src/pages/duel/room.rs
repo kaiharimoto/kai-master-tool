@@ -143,7 +143,7 @@ impl Duels {
         // One's own seat at the bottom; a watcher starts with the first there, and can turn the table.
         self.bottom = seat.unwrap_or(0);
         self.selection = Vec::new();
-        self.attacking = None;
+        (self.attacking, self.attaching, self.link_target) = (None, None, None);
         self.turned();
     }
 
@@ -153,7 +153,8 @@ impl Duels {
         self.net = room.away;
         self.bottom = 0;
         self.selection = Vec::new();
-        (self.attacking, self.lp_pad) = (None, None);
+        (self.attacking, self.attaching, self.link_target) = (None, None, None);
+        (self.strip, self.lp_pad) = (None, None);
         self.read_back();
         self.turned();
     }

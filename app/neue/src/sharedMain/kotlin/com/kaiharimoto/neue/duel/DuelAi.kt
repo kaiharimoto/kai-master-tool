@@ -220,6 +220,8 @@ internal fun aiAtTable(h: NeueHolders): Boolean = h.neue.prefs.ai.enabled && h.d
 internal fun cueAi(h: NeueHolders, cue: Cue, words: String = ""): Boolean {
     val duels = h.duel
     val g = duels.game ?: return false
+    // Ai sits at this screen's own table alone.
+    if (duels.role != null) return false
     // A cue given while Ai answers waits for it (1.0.85; before, it was dropped with a note).
     if (h.ai.running) {
         duels.queuedCue = cue.name to words

@@ -53,7 +53,7 @@ class DuelShortcuts constructor(private val d: Duels) {
      * game. None while a replay or Ai vs Ai is on the table; at a networked table they are listed, and refused in words.
      */
     fun now(): Shortcuts? {
-        if (d.replayer.replay != null || d.match.live != null) return null
+        if (d.replayer.replay != null || d.spectating) return null
         val base = written() ?: return null
         val g = d.shown ?: return null
         val net = d.network.role != null
@@ -263,7 +263,7 @@ class DuelShortcuts constructor(private val d: Duels) {
     fun start(a: ShortcutAsking): Boolean {
         val why = when {
             foreign != null -> "The window waits on your choice inside the other seat's move"
-            d.match.live != null -> LiveMatch.ON_THE_TABLE
+            d.spectating -> LiveMatch.ON_THE_TABLE
             d.replayer.replay != null -> "A replay is open: close it to use a Shortcut"
             d.network.role != null -> DuelHost.NO_SHORTCUTS
             d.insertAfter != null -> "Insert here takes moves made by hand: make it by hand, or let Insert here go"

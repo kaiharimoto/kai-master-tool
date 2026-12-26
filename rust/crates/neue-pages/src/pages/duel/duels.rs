@@ -49,7 +49,7 @@ use super::combos::PlayOut;
 use super::dice::{ChanceCarry, DiceCarry};
 use super::effects::Effects;
 use super::matches::{Matches, ON_THE_TABLE};
-use super::net::{Net, Role};
+use super::net::{Net, OTHERS, Role};
 use super::records::Records;
 use super::replays::{Library, Replay};
 use super::reviews::Reviews;
@@ -562,7 +562,7 @@ impl Duels {
     /// What the table shows (`shown`): the guest's view of the host's duel, a match of Ai's being watched, the replay open on
     /// it where it stands, or the duel in play.
     pub fn shown(&self) -> Option<&DuelGame> {
-        if let Some(live) = self.matches.live().filter(|_| !self.net.guest()) {
+        if let Some(live) = self.matches.live().filter(|_| self.spectating()) {
             return Some(live);
         }
         let played =
@@ -638,6 +638,10 @@ impl Duels {
 
     /// The same, dealt `by_ai`'s own answer, which goes on, or by anybody else's hand.
     pub(crate) fn deals(&mut self, app: &App, header: &DuelHeader, by_ai: bool) {
+        // It would lie unseen under the table of others, and turn that one round.
+        if self.net.guest() {
+            return self.refuse(OTHERS);
+        }
         let game = match DuelGame::start(header, self.now()) {
             Ok(game) => game,
             Err(thrown) => return self.refuse(thrown.what),
@@ -1502,7 +1506,7 @@ impl Duels {
     pub fn viewers(&self, app: &App) -> Vec<i32> {
         if self.watching() {
             room::SIGHTS[self.watch_sight()].1.to_vec()
-        } else if self.spectating() && !self.net.guest() {
+        } else if self.spectating() {
             // Whoever watches a match sees both hands; neither session is ever handed that view.
             vec![0, 1]
         } else if self.between_two() {

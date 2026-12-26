@@ -64,7 +64,8 @@ class DuelAiWatch(private val d: Duels) {
     suspend fun <T : Any> looks(line: String, seat: Int, sees: (DuelState) -> T): Pair<T?, String> {
         // The line would be the replay's, and a match of Ai's takes none.
         if (d.replay != null) return null to "A replay is open on the table; the person must close it first."
-        if (d.match.live != null) return null to LiveMatch.ON_THE_TABLE
+        if (d.spectating) return null to LiveMatch.ON_THE_TABLE
+        if (d.network.role != null) return null to "This table is two people's: you look at nobody's cards there."
         val was = d.game ?: return null to "There is no duel on the table."
         val acted = aiActing
         aiActing = true

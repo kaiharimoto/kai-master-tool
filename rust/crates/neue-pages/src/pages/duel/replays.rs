@@ -19,6 +19,7 @@ use neue_core::duel::rules::{self, DuelRandom};
 use neue_core::kotlin;
 
 use super::duels::Duels;
+use super::net::OTHERS;
 use super::store::{Found, Kept, Store};
 use super::{records, reviews};
 use crate::shell::{App, Waker};
@@ -602,6 +603,10 @@ impl Duels {
     /// `branch()`: "what if": the duel as it stood here is the duel in play, to play on from.
     pub fn branch(&mut self, app: &App) {
         let Some(r) = &self.replay else { return };
+        if self.net.guest() {
+            self.problem = Some(OTHERS.into());
+            return;
+        }
         let (id, at) = (r.id.clone(), i32::try_from(r.at).unwrap_or(i32::MAX));
         match replays::branch(&r.record, at) {
             Ok(game) => {

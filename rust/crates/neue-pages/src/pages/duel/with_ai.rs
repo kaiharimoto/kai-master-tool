@@ -212,6 +212,9 @@ impl Duels {
         if self.spectating() {
             return Err(ON_THE_TABLE.into());
         }
+        if self.networked() {
+            return Err("This table is two people's: you look at nobody's cards there.".into());
+        }
         let Some(was) = self.game.clone() else { return Err("There is no duel on the table.".into()) };
         let made = self.as_ai(true, |d| {
             d.act(app, &[DuelAction::Note(Note { text: line.to_string(), seat: Some(seat) })], Some(seat))

@@ -103,9 +103,11 @@ class DuelReplays(private val d: Duels) {
 
     /**
      * Why the duel in play may not be kept as a replay now, or null (the red team, R8): a networked duel still going is two
-     * people's, and the host's record holds the guest's hidden cards and choices, which the table never shows the host.
+     * people's, and the host's record holds the guest's hidden cards and choices, which the table never shows the host. A guest has
+     * no log of it to keep: the duel in play here is another, left under that table.
      */
-    val keepRefusal: String? get() = NetReplay.keepRefusal(d.network.role != null, live()?.state)
+    val keepRefusal: String?
+        get() = NetReplay.keepRefusal(d.network.role != null, live()?.state) ?: TableNet.THEIRS_TO_KEEP.takeIf { d.network.role == Duels.NetRole.GUEST }
 
     /** Why a replay of [record] may not be reviewed now: it is the networked duel still going (R8); else null. */
     fun reviewRefusal(record: DuelRecord): String? = NetReplay.reviewRefusal(d.network.role != null, live(), record.header)
@@ -127,10 +129,7 @@ class DuelReplays(private val d: Duels) {
         }
         val id = nextId()
         val record = g.record(name.ifBlank { "Duel of ${duelStamp(Duels.now())}" }, origin?.first, origin?.second, Duels.now())
-        d.scope.launch {
-            writeReplay(id, record)
-            loadReplays()
-        }
+        d.send(fileOf(id), DuelCodec.encode(record), ::loadReplays)
     }
 
     /**
@@ -156,10 +155,7 @@ class DuelReplays(private val d: Duels) {
     fun keepReplay(name: String, g: DuelGame) {
         val id = nextId()
         val record = g.record(name, saved = Duels.now())
-        d.scope.launch {
-            writeReplay(id, record)
-            loadReplays()
-        }
+        d.send(fileOf(id), DuelCodec.encode(record), ::loadReplays)
     }
 
     /** Opens replay [id], stood at step [at] (a drill's position, F.3) or else where its own moves begin. */
@@ -321,6 +317,7 @@ class DuelReplays(private val d: Duels) {
     /** "What if": the duel as it stood here, as the duel in play, to play on from. */
     fun branch() {
         val r = replay ?: return
+        if (d.network.role == Duels.NetRole.GUEST) { d.problem = TableNet.OTHERS; return }
         keepLeft()
         // Another duel than the one Ai was reading: its side of the log begins again, and reads this one whole.
         d.aiWatch.otherDuel()
@@ -334,7 +331,9 @@ class DuelReplays(private val d: Duels) {
         d.save()
     }
 
+    private fun fileOf(id: String) = "$replayDir/$id.json"
+
     private suspend fun writeReplay(id: String, record: DuelRecord) {
-        d.io.withLock { d.store.write("$replayDir/$id.json", DuelCodec.encode(record)) }
+        d.io.withLock { d.store.write(fileOf(id), DuelCodec.encode(record)) }
     }
 }

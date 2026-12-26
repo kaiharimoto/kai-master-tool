@@ -319,7 +319,8 @@ class NeueHolders(
     /** The duel table's view of the app (`TableHost`): what the table reaches, here and in the Lounge's browser. */
     val table: TableHost by lazy { NeueTableHost(this) }
     /** The Lounge (`docs/LOUNGE.md`): friends duel from a browser on this computer. Opened from Settings › Lounge. */
-    val lounge: LoungeCenter by lazy { LoungeCenter(this) }
+    private val loungeHolder = lazy { LoungeCenter(this) }
+    val lounge: LoungeCenter by loungeHolder
 
     /** kai's Cloudflare tunnel, one process while the Lounge's door or the operator's wants it (Phase K, `K.md` §1). */
     val tunnel: TunnelHolder by lazy {
@@ -429,6 +430,8 @@ class NeueHolders(
         // The deck first: it costs a person most. The others beside it, off this thread: one that fails ends itself alone, and one
         // whose drive never answers is waited for no longer than the rest (B576).
         val deck = builder.owed()?.let { it to closingScope.launch { it.write() } }
+        // Friends at this computer's tables are told, and what they played is kept, before the duel's files are asked for.
+        if (loungeHolder.isInitialized()) runCatching { lounge.closeLounge() }.onFailure { DiagnosticLog.event("closing: the Lounge: ${DiagnosticLog.fault(it)}") }
         val beside = listOf(
             "the duel" to ::flushDuel, "the World's editor" to ::flushWorld, "the slides" to ::flushPresent,
             "the seminar" to ::flushSeminar, "the words typed to Ai" to ::keepUnsent,
