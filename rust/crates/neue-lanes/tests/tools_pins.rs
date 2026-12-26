@@ -68,7 +68,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::memory, tools::guide",
         "AiMemoryTools.kt",
-        "7c83e585f34afb4acce96ac9fda650e41a6bac3131eff71f1823b4f9b9717792",
+        "07be712c87b474fcaaa0fa8ba227660acb4cb156c45e534af2fc6d337bf5f39f",
     ),
     ("tools::files", "AiFiles.kt", "927caf064b03e28bd2987c982271fc13dfce174c304f7ec9eef7c61f58047fb1"),
     (
@@ -140,7 +140,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::learn, playbooks (save)",
         "AiLearn.kt",
-        "2c9541df99ab3a98261f4e7cb517dacab4b0a8c65871913fda2a79424028f61d",
+        "52e7ecadbf21109e8a650e20c40912cdcc1bf5b61ab781bdebc399b702d1af88",
     ),
     (
         "tools::learn (replays)",
