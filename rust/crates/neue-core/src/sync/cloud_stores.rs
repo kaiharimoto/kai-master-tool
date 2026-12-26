@@ -120,6 +120,16 @@ impl<'a> GoogleDriveStore<'a> {
         if r.ok() { Ok(()) } else { Err(SyncError::Said(explain(self.cloud.label, r.status, &r.text(), doing))) }
     }
 
+    /// `json(r)`: what is no JSON is not Drive's: a network has put its own page in the way (B1168).
+    fn json(&self, r: &Answer) -> Result<Object, SyncError> {
+        json_object(&r.text()).map_err(|_| {
+            SyncError::Said(format!(
+                "{} answered with a page instead of your files: a network's sign-in page may be in the way.",
+                self.cloud.label
+            ))
+        })
+    }
+
     /// `deviceStamps()`: a stamp for each device's manifest, asked for alone between whole syncs; none when one has none.
     ///
     /// # Errors
@@ -166,7 +176,7 @@ impl<'a> GoogleDriveStore<'a> {
             );
             let r = self.call(Request::new("GET", url))?;
             self.check(&r, "list its files")?;
-            let o = json_object(&r.text())?;
+            let o = self.json(&r)?;
             for f in items(&o, "files")? {
                 let f = object(f)?;
                 let need = |key: &str| field(f, key)?.ok_or_else(|| SyncError::Fault(format!("a file with no {key}")));
@@ -250,7 +260,7 @@ impl SyncStore for GoogleDriveStore<'_> {
             .with(&format!("multipart/related; boundary={boundary}"), body);
         let r = self.call(request)?;
         self.check(&r, "save a file")?;
-        if let Some(id) = field(&json_object(&r.text())?, "id")? {
+        if let Some(id) = field(&self.json(&r)?, "id")? {
             self.index(|ids| ids.put(name.to_string(), id.to_string()))?;
         }
         Ok(())
