@@ -284,8 +284,9 @@ pub(super) fn draw(kit: &Kit, app: &App, dialog: &dyn Dialog, at: usize, (width,
             // Nothing under it hears a press, and there is no veil to press.
             let ground = [Modifier::FillMaxSize, Modifier::Press(Press::hold())];
             let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
-            return dialog
-                .whole(kit, app, (width, height))
+            // It ends where a soft keyboard begins, and its paper is over all of the window.
+            let whole = dialog.whole(kit, app, (width, height)).outside(vec![Modifier::Height(height)]);
+            return Node::stack((Bias::START, Bias::START), vec![whole])
                 .outside(ground.into_iter().chain([paper]).collect())
                 .is(is(app, dialog));
         }
