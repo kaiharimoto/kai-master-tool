@@ -9,25 +9,35 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - A backup with a file this computer can't write is restored all the same, and the note names what was left out. When the disk is full, it stops and says so.
 - The weekly backup is made again after a clock that ran ahead is put right.
 - What you change in Prep before Neue has read it goes with what was there.
+- When the duel you are playing can't be written, the table says so, and the next move tries again.
+- Neue ends by itself when a drive that no longer answers holds it as it closes.
 
 ## Sync
 
 - Before you delete a deck or a web, Neue says that sync deletes it on your other devices as well. A deck you have open that is deleted elsewhere stays open, and a note says so.
 - When Neue can't read what it synced last, it deletes nothing on your other devices because of it.
+- **A place you sync with that lost something heals by itself.** A file gone from it is sent again by a device that has it, and a device's list that was cut off is written anew. Before, sync stopped on every device.
+- When the server is busy, or a network's sign-in page answers in its place, Neue says so and nothing is taken for deleted.
+- With a phone paired, sync comes to rest. Before, every sync found something to send.
 
 ## Siding, Prep and Shootout
 
 - **One siding plan for one opponent.** Ai no longer makes a second plan for a deck that has one. A deck that already has two shows the one made later, and the other stays in the list beside it. If you changed the older one last, look at both.
 - The last siding plan of a deck from the old web tool can be deleted. It came back before.
 - Until the card pool is there, Neue says that a deck isn't checked yet, and no longer that it has forty issues.
+- A number in a deck that the card list doesn't know can be opened, moved and taken out. It may be a new card, or a wrong number in the file.
+- The Forbidden & Limited Lists are read again after your clock ran ahead. Before, an old one could stay in use without a word.
 - You can open another deck in Shootout while Ai sits its exam. Ai is asked about the right deck, and a hand you erase stays erased.
 
 ## The duel table
 
 - After *Undo* or *Redo*, Ai and *Search* wait until you have moved or asked them to go on. Before, they made the same move again at once.
 - An Extra Deck monster you send to the hand or the Deck goes back to the Extra Deck.
+- A Field Spell can be played over your own, which goes to the GY.
+- *Say the moves aloud* reads the other player's moves. It did nothing before.
 - A guest at a game for two, or in the Lounge, sees what is left in their own Deck when they open it, by name and never in its order. Both sides need this version.
 - In the Lounge you see when the other player is away or has left. A friend is asked before a deck is deleted, and can build one on a phone.
+- When your computer slept or the line broke, a friend's page comes back by itself and their seat is kept. If a move was lost on the way, the page says so.
 - *Copy* in the Lounge gives an address that works for a friend on your network.
 - A replay can be closed, and *Solve* reached, in a small window or with large letters.
 - *Test hand* says which deck it deals.
@@ -38,14 +48,19 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - A scheduled run's report comes even when Neue was closed under it.
 - When a swarm can't start because Ai is answering, the dialog stays open with your words in it.
 - When a conversation can't be saved, Neue says so.
+- When a provider is busy, breaks off or has no credit left, Neue says it in plain words and what to do. An answer that broke off after it had begun isn't asked for again by itself, since you would pay for it twice.
+- A sum for a swarm can be typed with a comma. One that can be read two ways is asked again.
 - A card set face down in a guide shows its back.
 - Present: what you change on a slide while Ai adds to it stays. A recorded take has all of the camera's pictures, and a finished video is kept when the one before is open in a player.
 
 ## The app itself
 
+- When your library can't be opened, Neue says why in a window. Before, it ended without a word.
 - On a small or enlarged screen Neue's window opens with all of it in sight, and a window too large for its screen fills it.
 - In a narrow window `Ctrl F`, `/` and the filters bring out the card pool. Before, you typed into a list you couldn't see.
 - *Update* shows a release's notes as plain words.
+- A folder the system doesn't open is named, and you can copy where it is.
+- When a phone is paired for the remote, the computer says so, so that you can unpair one that isn't yours.
 - **Windows**: updates and *Keep Neue running* work when your user name has an accent or is in another script.
 - **Mac**: Neue no longer stops the Mac from logging out or shutting down, and *Keep Neue running* starts it again after a shutdown.
 
@@ -56,6 +71,5 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 
 Many smaller faults are mended too. Stored settings, the database and deck files keep their format.
 
-<!-- A draft by rust-work/r67c, from 129f1fce3..c3e3ed9dd and 4b7993526, for the lead to finish. "Some notes of Ai's" needs B1156 (hunt/ai's
-73498bebf), which is not in c3e3ed9dd: take it out if that commit does not go in. Prep and the duel's last move under "Your work is kept" need
-4b7993526. Look again once the next base is there. -->
+<!-- A draft: written by rust-work/r67c from 129f1fce3..c3e3ed9dd, and read by rust-work/r713 against c93e80b3c, which has every commit it needs. Take this out
+before it is published, and read app/'s commits since c93e80b3c once more. -->
