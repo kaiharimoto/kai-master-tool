@@ -791,7 +791,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "(if (prefs.hdArt && neue.waitingForWifi) \"Waiting for Wi-Fi. \" else \"\") +",
             "\"${art.describe(prefs.hdArt)}. Every card's full-size picture, about 2 GB, downloaded while you work, the deck and the card you are reading first.\",",
             "if (!count.complete && !(prefs.hdArt && art.running && art.problem == null)) {",
-            "Action(\"Open folder\", { Platform.open(art.dir) })",
+            "Action(\"Open folder\", { art.dir.mkdirs(); neue.show(art.dir) })",
         ],
     ),
 ];
