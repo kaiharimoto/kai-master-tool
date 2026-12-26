@@ -110,7 +110,7 @@ impl Http for Dav {
             "PROPFIND" => {
                 let inside = kept.files.keys().filter(|name| name.starts_with(&path));
                 let list: Vec<String> = inside.map(|name| format!("<d:href>{name}</d:href>")).collect();
-                let list = list.concat();
+                let list = format!("<d:multistatus>{}</d:multistatus>", list.concat());
                 say(207, list.as_bytes())
             }
             _ => kept.files.get(&path).map_or_else(|| say(404, b""), |file| say(200, file)),
