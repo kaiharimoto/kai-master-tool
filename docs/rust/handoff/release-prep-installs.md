@@ -261,3 +261,11 @@ ports of `store-rows`. What came after is being checked whole.
   now, by its long name, so the next run shows it. A short name such as "Zoë" is not a case of its own there: no 8.3 name is handed in either way.
 - **A shortcut in letters the old code page has not**: `WScript.Shell` read its target as empty for 日本 太郎. `switch-windows.ps1` asks the shell itself then,
   and opens both apps by the icon their installer made. **Not run yet**; the runs come with the base after 1.3.7.
+
+### Read for others (26 December, from 02:00 UTC)
+
+- **hunt/ai's bad days of a provider** (dfb476415, 9f457af40, c6e3e1faf): not yet. An answer that broke off after thinking, and before a word, is asked for again up to twice, and what the lost ones cost is not counted; a
+  provider's own number of 500 or more (1113, 1008: no money left) is read as a server's bad moment; an account out of credit at OpenAI (`insufficient_quota`) is asked three times and told as busy. Sent to hunt/ai and the lead.
+- B1195: yes. The mend of the phone's remote is rel-security's 5bb47dd4c, so the patch that stood here is gone.
+- `docs/help/install.md`: the Linux part has what a newcomer missed (the hidden folder, the long list of packages, how to take Neue off).
+- The boxes of the week (`rust-week-boxes.yml`) take a switch trial's files or a release trial's. By default they take run 51838869589, which GitHub keeps until 26 December 20:14 UTC.
