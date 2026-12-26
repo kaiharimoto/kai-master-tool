@@ -22,21 +22,38 @@ pub fn wait(last: i64, now: i64, roll: f64) -> i64 {
     // `coerceIn` hands a NaN back as it is, as `clamp` does, and `toLong` makes it 0.
     let rolled = roll.clamp(0.0, 1.0);
     let gap = MIN_GAP_MS + double_to_long(long_to_double(JITTER_MS) * rolled);
-    last.wrapping_add(gap).wrapping_sub(now).max(0)
+    // No longer than the gap: with the clock set back it would be as long as it was set back (B1329).
+    last.wrapping_add(gap).wrapping_sub(now).max(0).min(gap)
 }
 
 /// `HumanPace.loaded(course, now)`: one more page loaded, the count starting again on a new day.
 #[must_use]
 pub fn loaded(course: &Course, now: i64) -> Course {
     let day = now / DAY_MS;
-    let loads = if course.loads_day == day { course.loads.wrapping_add(1) } else { 1 };
-    Course { loads_day: day, loads, ..course.clone() }
+    if counts(course.loads_day, day) {
+        Course { loads: course.loads.wrapping_add(1), ..course.clone() }
+    } else {
+        Course { loads_day: day, loads: 1, ..course.clone() }
+    }
 }
 
 /// `HumanPace.spent(course, now)`: whether today's pages are spent.
 #[must_use]
 pub fn spent(course: &Course, now: i64) -> bool {
-    course.loads_day == now / DAY_MS && course.loads >= DAILY
+    spent_on(course.loads_day, course.loads, now)
+}
+
+/// `HumanPace.spent(kept, loads, now)`: the same of `loads` pages counted on the day `kept`.
+#[must_use]
+pub fn spent_on(kept: i64, loads: i32, now: i64) -> bool {
+    counts(kept, now / DAY_MS) && loads >= DAILY
+}
+
+/// `HumanPace.counts(kept, day)`: whether pages counted on the day `kept` still count on `day`: where the clock is set back over
+/// midnight too (B1306).
+#[must_use]
+pub fn counts(kept: i64, day: i64) -> bool {
+    (0..=1).contains(&kept.wrapping_sub(day))
 }
 
 /// `HumanPace.untilTomorrow(now)`: how long until the next day begins.

@@ -7,6 +7,7 @@ use crate::ai::chat::Usage;
 use crate::ai::memory::memory_budget::grouped_long as grouped;
 use crate::ai::{double_to_long, long_to_double};
 use crate::kotlinx_class;
+use crate::prep::prep_plan;
 use crate::stored::generated::LabPrefs;
 
 /// `LabBudget.MAX_ROUNDS`: the most rounds any arm may take, whatever its variant says.
@@ -99,7 +100,7 @@ pub fn add(day: &Day, today: &str, spent: &Usage, cents: Option<f64>) -> Day {
 /// spend always.
 #[must_use]
 pub fn on(day: &Day, today: &str) -> Day {
-    if day.date == today {
+    if prep_plan::counts(&day.date, today) {
         day.clone()
     } else {
         Day { date: today.to_string(), all_tokens: day.all_tokens, all_cents: day.all_cents, ..Day::default() }

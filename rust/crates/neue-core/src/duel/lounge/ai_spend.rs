@@ -4,6 +4,7 @@
 //! Parity lane: `lounge-gate`.
 
 use crate::kotlinx_class;
+use crate::prep::prep_plan;
 
 kotlinx_class! {
     /// `AiSpend`.
@@ -20,7 +21,7 @@ impl AiSpend {
     /// `on(today)`: a new day starts at nothing.
     #[must_use]
     pub fn on(&self, today: &str) -> Self {
-        if self.day == today { self.clone() } else { Self { day: today.to_string(), tokens: 0 } }
+        if prep_plan::counts(&self.day, today) { self.clone() } else { Self { day: today.to_string(), tokens: 0 } }
     }
 
     /// `add(today, n)`.

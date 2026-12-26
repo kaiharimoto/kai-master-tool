@@ -54,6 +54,13 @@ pub fn days_between(today: Option<&str>, date: Option<&str>) -> Option<i64> {
     Some(epoch_day(date)? - from)
 }
 
+/// `IsoDate.counts(kept, today)`: whether what was counted on `kept` still counts: the same day, or the one before it where the clock was
+/// set back over midnight or a journey went west (B1306).
+#[must_use]
+pub fn counts(kept: &str, today: &str) -> bool {
+    kept == today || days_between(Some(today), Some(kept)) == Some(1)
+}
+
 /// `IsoDate.words(days)`: "today", "tomorrow", "in 12 days", "3 days ago".
 #[must_use]
 pub fn days_words(days: i64) -> String {

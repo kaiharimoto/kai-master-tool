@@ -709,7 +709,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "lounge-gate",
         file: SPEND,
-        from: "if self.day == today {",
+        from: "if prep_plan::counts(&self.day, today) {",
         to: "if true {",
         what: "yesterday's spending counted today",
     },
