@@ -583,6 +583,7 @@ class Duels(val store: DuelStore) {
             if (why != null) { problem = why; return false }
         }
         if (replayer.replay != null) return replayer.insert(actions, seat)
+        aiWatch.lateMove(actions)?.let { problem = it; return false }
         // Insert here takes the person's next move only — never a step of Ai's or a combo's play-out (1.0.85).
         insertAfter?.let { at -> if (network.role == null && !playing && !aiWatch.releasing && actions.any { !it.social }) { insertAfter = null; return replayer.insertPast(at, actions, seat) } }
         if (network.role == NetRole.GUEST) return network.ask(actions)
