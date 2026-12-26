@@ -105,6 +105,8 @@ to Kotlin's are not its business: `AFTER_THE_SWITCH` in `neue-lanes/tests/settin
 | What | Proposed |
 | --- | --- |
 | `tools/rewrite/`, `tools/rust/`, `tools/shoot.sh`, `tools/budgets.*`, `tools/perf/`, `tools/configs/`, `tools/mistakes/` | Go with `app/`, but for `ffmpeg-linux.sh`, `gradle-again.sh`, `slow.sh` and `switch-*`, which move to `tools/release/`, what walks the app, which moves to `tools/walk/`, and `tools/mistakes`, which needs no Kotlin |
+| `tools/release/kotlin-stores.sh` | Goes with `app/`: it held a Kotlin release to the Rust app before 2.0.0 opened its folder |
+| `cargo xtask older <tag>` | Stays, for a Kotlin release too, since a device may be on one: what it puts into that release's tests moves to `rust/crates/xtask/kotlin/` |
 | `tools/guide/`, `tools/soak/` | Stay |
 | `tools/sync-clocks/` | Goes with `app/`: it plays the two apps' sync against each other |
 | `tools/lounge/` | Stays: `page.sh`, `walk-rust.*`, `link/`. `smoke.sh` and `walk.js` were Kotlin's |
