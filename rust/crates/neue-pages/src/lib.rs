@@ -74,6 +74,7 @@ pub mod crop_marks;
 pub mod cursor;
 mod cuts;
 pub mod deck_files;
+mod deck_list;
 mod decklist_pdf;
 pub mod decode;
 pub mod desk;

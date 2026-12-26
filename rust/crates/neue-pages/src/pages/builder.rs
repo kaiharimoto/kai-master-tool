@@ -184,7 +184,7 @@ impl Page for Builder {
             HISTORY => app.menu = Some(menus::history_menu(app, drawn.below(HISTORY))),
             PLAYED => app.menu = Some(menus::play_menu(app, drawn.under_choice(PLAYED), false)),
             IMPORT if app.builder.form.touch() => app.menu = Some(menus::import_menu(drawn.below(IMPORT))),
-            IMPORT => app.run(DeskAction::Import),
+            IMPORT => app.menu = Some(menus::desk_import_menu(drawn.below(IMPORT))),
             EXPORT => app.run(DeskAction::Export),
             PICTURE => app.run(DeskAction::Screenshot),
             AUTO => app.update_settings(|s| s.auto_save_on = !s.auto_save_on),
@@ -688,7 +688,11 @@ fn bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node {
             action(kit, words, ActionStyle::default(), Press::new(name).tip(tip, keys(does).as_deref()))
         };
         // On a touch screen Import is a menu (`importMenu`).
-        let import = if touch { "Import a .ydk or .ydkx, or scan a deck's QR code" } else { "Import a .ydk or .ydkx" };
+        let import = if touch {
+            "Import a .ydk or .ydkx, or scan a deck's QR code"
+        } else {
+            "Open a deck file, or paste a code or a list"
+        };
         let export = "Export: a .ydk or .ydkx file, a YDKe code or a text list to paste, or a QR code to scan";
         let mut tools = vec![
             tool("Import", IMPORT, import, DeskAction::Import),
