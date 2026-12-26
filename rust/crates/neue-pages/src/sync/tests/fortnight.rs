@@ -4,6 +4,7 @@
 
 use std::io::BufRead as _;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
 use neue_core::stored::documents;
@@ -12,6 +13,7 @@ use neue_core::sync::synced_prefs;
 use serde_json::{Map, Value, json};
 
 use super::*;
+use crate::backups;
 use crate::prep::Prep;
 
 /// The device: its window's half of a sync by one clock, which moves only as it is told.
@@ -175,11 +177,35 @@ impl Switched {
                 let kept = neue_store::start::kept(&self.root);
                 neue_store::start::ask_back(&self.root, kept.last().expect("a kept copy")).expect("asked");
             }
+            // For a power cut in a restore (`tools/rewrite/power-cut-batch.sh`).
+            "backup" => {
+                NOW.store(self.now.get(), Ordering::Relaxed);
+                backups::at_once(&mut app, by_now);
+                backups::back_up(&mut app);
+                while backups::follow(&mut app) {}
+            }
+            "restore" => {
+                let name = word(said, "name");
+                let bytes = self.root.read(&format!("backups/{name}")).expect("the backup");
+                NOW.store(self.now.get(), Ordering::Relaxed);
+                backups::at_once(&mut app, by_now);
+                backups::restore(&mut app, name, bytes);
+                while backups::follow(&mut app) {}
+                let said = app.notes.said().map(|note| note.words().to_string());
+                return json!({"said": said});
+            }
             "close" => {}
             what => panic!("no such thing to do: {what}"),
         }
         json!({})
     }
+}
+
+/// The time a backup goes by, which its thread asks for.
+static NOW: AtomicI64 = AtomicI64::new(0);
+
+fn by_now() -> i64 {
+    NOW.load(Ordering::Relaxed)
 }
 
 fn word(said: &Value, key: &str) -> String {

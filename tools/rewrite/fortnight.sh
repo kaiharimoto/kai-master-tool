@@ -35,4 +35,6 @@ sed -n 's/^CLASSPATH //p' "$at/gradle.txt" >"$at/classpath"
 gcc -shared -fPIC -O1 -o "$at/cut.so" "$root/tools/rewrite/rename_cut.c" -ldl
 rust="$(cd "$root/rust" && cargo test -p neue-pages --lib --no-run --message-format=json 2>/dev/null |
     python3 -c 'import json,sys; print([e for l in sys.stdin for e in [json.loads(l).get("executable")] if e][-1])')"
+# What it takes and no more, for power-cut-batch.sh.
+if [ "${1:-}" = "--build" ]; then echo "$rust" >"$at/rust"; exit 0; fi
 python3 "$root/tools/rewrite/fortnight.py" "$at" --home "$at/kotlin/home-plain" --classpath "$at/classpath" --rust "$rust" --cut "$at/cut.so" "$@"
