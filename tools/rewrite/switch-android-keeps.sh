@@ -86,6 +86,7 @@ ANDROID_SERIAL=$("$(dirname "$0")/../android/emulator-only.sh") || exit 2
 export ANDROID_SERIAL
 adb shell settings put global hide_error_dialogs 1
 echo "### What Android keeps of the Kotlin app" >> "$report"
+"$(dirname "$0")/../android/no-network.sh" || { fail "the emulator could not be taken off its network"; exit 1; }
 adb uninstall "$id" > /dev/null 2>&1 || true
 adb install "$kotlin" > /dev/null || { fail "the Kotlin app was not installed"; exit 1; }
 

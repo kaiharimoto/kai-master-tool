@@ -409,10 +409,9 @@ class Six:
             phone.synced = synced
             return self.note("- the stand-in begins at line 5, on the folder as the old app left it")
         # With a network both apps would fetch every card there is: the pictures are to hold nothing but what is made up.
-        phone.shell("svc wifi disable; svc data disable")
-        phone.wait(3)
-        if "0% packet loss" in phone.shell("ping -c 1 -W 3 8.8.8.8"):
-            raise Gone("the emulator still reaches the network, so real cards would be on its pictures")
+        alone = subprocess.run(["bash", f"{ROOT}/tools/android/no-network.sh"], capture_output=True, text=True, timeout=120)
+        if alone.returncode:
+            raise Gone(alone.stderr.strip())
         phone.adb("uninstall", APP)
         put = phone.adb("install", self.args.kotlin)
         if "Success" not in put:
@@ -473,16 +472,22 @@ class Six:
     def two(self):
         phone = self.phone
         phone.topic("Backups & restore")
-        phone.press("Export", then=5)
+        phone.reaches("Export")
+        phone.press("Export", then=8)
         phone.picture("2-export")
-        phone.press("(?i)save", then=8)
-        found = phone.shell("find /sdcard -name '*.nmtbackup' 2> /dev/null").split()
-        held = phone.bytes(found[0]) if found else b""
+        # Android's own list of what can take a file, called by the file's name: who is in it is the device's.
+        name = phone.sees(r".*\.nmtbackup", 10)
+        self.held(bool(name), f"Android asks where \"{name[0]}\" goes" if name else "Android does not ask where the file goes")
+        found = phone.shell(f"find /data/data/{APP}/cache/shared -name '*.nmtbackup' 2> /dev/null").split("\n")[0].strip()
+        held = phone.bytes(found) if found else b""
+        phone.back()
+        phone.wait(2)
         try:
             inside = zipfile.ZipFile(io.BytesIO(held)).namelist()
         except zipfile.BadZipFile:
             inside = []
-        self.held(len(inside) > 5, f"the file is there, {len(held)} bytes with {len(inside)} things in it" if inside else f"no backup can be read where it was saved: {found}")
+        self.held(len(inside) > 5, f"what it hands over is a backup, {len(held)} bytes with {len(inside)} things in it" if inside else f"what it hands over is no backup: {found or 'nothing'}")
+        self.note("  that it can be seen from the PC is for a person")
 
     def four(self):
         phone = self.phone
