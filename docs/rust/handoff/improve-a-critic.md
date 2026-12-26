@@ -582,4 +582,8 @@ Left as a should: a budget typed "1,50" is read as 150.
 reach it, against 25 to 35 s before: the old unrest was also what carried it. Timed by a change put into the feed at ten quiet moments, in the
 harness of `an_hour_with_a_phone_paired_and_nothing_changed_is_quiet` (`neue-ai/tests/remote.rs`).
 
-Expected: B1190's second round; improve-a's B923, B1151 and LATER 35.
+**B1190, second round** (with `92d8d5cc2`, `a5048cb1c`): yes. A crew's end, a question and a Keep each reach an open phone in 20 to 30 s, with 22
+or 23 whole syncs an hour. Left as a should: a crew at work with the phone shut makes 180 an hour. For a row: two desks on one place, each with a
+phone paired, write over each other's feed without end.
+
+Expected: improve-a's B923, B1151 and LATER 35.
