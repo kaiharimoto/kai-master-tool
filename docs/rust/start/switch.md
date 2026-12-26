@@ -93,6 +93,9 @@ to Kotlin's are not its business: `AFTER_THE_SWITCH` in `neue-lanes/tests/settin
 app's any more, so nothing would notice one: `cargo xtask kept` compares what Rust declares, and `tools/release/kotlin-stores.sh` opens the stores
 that are on the list.
 
+**A run that stopped** is put back by the line each script gives, and is told by `fixtures/SWITCHED`: each writes its own line there as the last
+thing it does, so a tree without the line is half done. After a machine that went off, git may first want its `index.lock` deleted, and says so.
+
 ## What the script leaves to be done by hand
 
 - **Before `switched.sh`: `tools/rewrite/whole-games.sh`**, committed. It keeps the engine's trace, the ladder's games and the Mapper's maps as Kotlin's last run

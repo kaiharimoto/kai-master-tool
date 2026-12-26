@@ -218,7 +218,7 @@ if "EXPECTED_SHA256" in Path(key).read_text():  # gone once the new key is in (t
 # app as it really runs; what needs both apps goes, and these scripts with it.
 WALKS = {"window-walk.py", "window-walk.ps1", "operator-walk.py", "operator-walk.sh", "operator-night.py", "walk_app.py", "walk_clock.c",
          "walk_pretends.py", "walk_systems.py", "update-walk.py", "update-walk-android.py", "pack-preview.sh", "power-cut.sh",
-         "power_cut.py", "ten-minutes.py", "long-use.py", "made-up-model.py", "hands.py", "first-start.sh", "forget.ps1", "as-somebody.ps1", "letters-walk.ps1"}
+         "power_cut.py", "ten-minutes.py", "long-use.py", "made-up-model.py", "hands.py", "first-start.sh", "forget.ps1", "as-somebody.ps1", "letters-walk.ps1", "webdav-servers.sh"}
 for file in git("ls-files", "tools/rewrite").splitlines():
     name = Path(file).name
     to = "release" if name.startswith("switch-") or name in ("ffmpeg-linux.sh", "gradle-again.sh", "slow.sh") else "walk" if name in WALKS else None
@@ -361,5 +361,6 @@ if left:
     stop("these run what is gone; say above what each is to run instead\n  " + "\n  ".join(left))
 P
 (cd rust && cargo fmt --all)
+echo "The Kotlin app is out of the tree, whole (after-the-switch.sh)." >> fixtures/SWITCHED
 git add -A
 echo 'after-the-switch: the Kotlin app is out of the tree. Look at `git status`, then check it as the head of this script says.'
