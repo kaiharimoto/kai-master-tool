@@ -243,7 +243,8 @@ impl Library {
             (self.guides, self.counting) = shelf::chapters_so_far(app, ids);
             return;
         }
-        match shelf::chapters_within(app, ids.map(String::from).collect(), PATIENCE) {
+        let ids: Vec<String> = ids.map(String::from).collect();
+        match shelf::chapters_within(app, &ids, PATIENCE) {
             Ok(guides) => (self.guides, self.counting) = (guides, None),
             // Those known from before stand until then.
             Err(counting) => self.whole = Some(counting),

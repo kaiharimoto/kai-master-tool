@@ -1313,7 +1313,7 @@ fn main() -> std::process::ExitCode {
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
     if own.is_some_and(|root| versions::puts_back(&root, VERSION, &launch::Launches::new(root.clone()))) {
         // A script waits for this program to go, and starts the version before it.
-        crashes::closed();
+        crashes::closed(&Last::default());
         return std::process::ExitCode::SUCCESS;
     }
     let Some(mut event_loop) = early.or_else(event_loop) else {

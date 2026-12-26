@@ -212,11 +212,11 @@ pub(crate) fn chapters_so_far<'a>(
 /// counting that goes on, which tells them all at its end.
 pub(crate) fn chapters_within(
     app: &App,
-    ids: Vec<String>,
+    ids: &[String],
     patience: Duration,
 ) -> Result<HashMap<String, usize>, Work<HashMap<String, usize>>> {
     let Some(root) = app.folder.clone() else { return Ok(HashMap::new()) };
-    let (own, theirs) = (root.clone(), ids.clone());
+    let (own, theirs) = (root.clone(), ids.to_vec());
     let counts = move |_: &Asked, tell: &Tell<_>| tell.say(chapters_in(&own, theirs.iter().map(String::as_str)));
     match Work::begin("the guides", app.waker.clone(), counts) {
         Ok(work) => match work.within(patience) {
