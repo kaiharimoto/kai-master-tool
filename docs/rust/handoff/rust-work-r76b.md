@@ -745,7 +745,7 @@ The bound on what a crew leaves (`ef188f4de`) holds: 1.3 to 1.8 MB with nothing 
 ## Every dialog opened, and whether it has room (26 December)
 
 `DialogsHaveRoomTest` (Kotlin) opens dialogs in the app's own window at 1440 by 900, 412 by 915 and 915 by 412, and asks of every text in them
-whether it has a size and a place to be seen in. It finds B1188's two by itself, and found B1205. A window never falls idle there (something on some
+whether it has a size and a place to be seen in. It finds B1188's two by itself, and found B1214. A window never falls idle there (something on some
 page always asks for the next frame), so the test moves the clock by hand. Drawers, menus and anchored boxes are asked the same.
 
 **What it does not open**, each because of what has to be there first. Read in the code instead: none stands in a part that scrolls.
