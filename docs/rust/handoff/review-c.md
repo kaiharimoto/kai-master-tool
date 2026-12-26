@@ -201,3 +201,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **The referee's nineteen patches** (`692607819`, on `f4a595bb2` with B1192's four): not yet, three things, all in what counts as a battle
   still owed. Two have a test in [this patch](tests/referee_mends_missing_2.patch), over the nineteen. My five of before are mended.
   The 400 duels: 0 rules broken, print `75457285d93026f7`; 4,705 attacks in their logs, none left unfought and no Set monster left unturned.
+- **`f98a81a64` on `rust-work/r67b-apps`** (the first page told before its first frame): agreed to by reading; nothing in it can wait. Said
+  beside it: the page over a long first copy is told to no screen reader.
