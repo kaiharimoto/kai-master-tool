@@ -1104,6 +1104,11 @@ impl Shell {
                     does(app);
                 }
             }
+            notes::AWAY => {
+                if let Some(does) = app.notes.dismiss() {
+                    does(app);
+                }
+            }
             notes::UNDO => {
                 app.builder.take_back();
                 return Outcome { edited: true, ..Outcome::done() };

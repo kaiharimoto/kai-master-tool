@@ -16,6 +16,8 @@ const TOAST_MS: i64 = 4_000;
 
 /// The note's action pressed, and the builder's.
 pub(super) const NOTE: &str = "shell:note";
+/// The note put away.
+pub(super) const AWAY: &str = "shell:note-away";
 /// The toast's Undo.
 pub(super) const UNDO: &str = "shell:toast";
 
@@ -24,6 +26,7 @@ pub(super) const UNDO: &str = "shell:toast";
 pub struct Note {
     words: String,
     action: Option<(String, Deed)>,
+    dismiss: Option<Deed>,
     lasts: i64,
     stays: bool,
 }
@@ -31,13 +34,20 @@ pub struct Note {
 impl Note {
     /// A note that says `words` for six seconds.
     pub fn new(words: impl Into<String>) -> Self {
-        Note { words: words.into(), action: None, lasts: LASTS_MS, stays: false }
+        Note { words: words.into(), action: None, dismiss: None, lasts: LASTS_MS, stays: false }
     }
 
     /// With an action beside it, which does `does` and puts the note away.
     #[must_use]
     pub fn with(mut self, action: &str, does: impl Fn(&mut App) + 'static) -> Self {
         self.action = Some((action.to_string(), std::rc::Rc::new(does)));
+        self
+    }
+
+    /// With *Dismiss* before its action, which puts the note away and does `does`.
+    #[must_use]
+    pub fn dismissed(mut self, does: impl Fn(&mut App) + 'static) -> Self {
+        self.dismiss = Some(std::rc::Rc::new(does));
         self
     }
 
@@ -110,6 +120,12 @@ impl Notes {
         self.own.take()?.action.map(|(_, does)| does)
     }
 
+    /// Takes the window's own note away for the person, handing back what is to be done then.
+    pub(super) fn dismiss(&mut self) -> Option<Deed> {
+        self.own_until = None;
+        self.own.take()?.dismiss
+    }
+
     /// Whether a note stands.
     fn standing(&self, toast: Option<&Toast>) -> bool {
         self.own.is_some() || toast.is_some()
@@ -159,13 +175,19 @@ pub(super) fn draw(kit: &Kit, app: &App, under: f32) -> Option<Node> {
     }
     let mut column = Vec::new();
     if let Some(toast) = &app.builder.toast {
-        column.push(notice(kit, &toast.words, toast.undo().then_some("Undo"), UNDO));
+        let undo = toast.undo().then(|| ("Undo", Press::new(UNDO)));
+        let said = kit.notice_pressed("shell:the-builders", &toast.words, undo, None);
+        // The one with an action has its room first, and this what it leaves: letters may be large, and the window low.
+        let gives_way = app.notes.own.as_ref().is_some_and(Note::acts);
+        column.push(if gives_way { said.weighted(1.0, false) } else { said });
     }
     if let Some(note) = &app.notes.own {
         // The column stands on its foot, so whatever is under another moves it as it comes and as it goes: the note with an action,
         // which is about to be pressed, stands lowest.
         let at = if note.acts() { column.len() } else { 0 };
-        column.insert(at, notice(kit, &note.words, note.action.as_ref().map(|(words, _)| words.as_str()), NOTE));
+        let action = note.action.as_ref().map(|(words, _)| (words.as_str(), Press::new(NOTE)));
+        let away = note.dismiss.as_ref().map(|_| Press::new(AWAY));
+        column.insert(at, kit.notice_pressed("shell:own", &note.words, action, away));
     }
     let phone = app.builder.form.phone();
     // Clear of the tabs where they stand, on an upright phone.
@@ -175,8 +197,4 @@ pub(super) fn draw(kit: &Kit, app: &App, under: f32) -> Option<Node> {
             .with(Modifier::FillMaxSize)
             .with(Modifier::Padding(0, 0, kit.px(end), kit.px(bottom))),
     )
-}
-
-fn notice(kit: &Kit, words: &str, action: Option<&str>, name: &str) -> Node {
-    kit.notice_pressed(words, action, Press::new(name))
 }

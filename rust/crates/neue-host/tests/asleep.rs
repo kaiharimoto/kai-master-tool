@@ -403,6 +403,11 @@ fn a_held_library_holds_up_nothing_else_at_the_close() {
             let worlds = root.files("world").expect("listed");
             (worlds.iter().any(|at| text(at) == "print(2);"), root.files("recovered").unwrap_or_default().len())
         });
+        let earlier = under_way.then(|| b"Your unsaved deck was kept as Lake 1.ydkx in the recovered folder.".to_vec());
+        if let Some(words) = &earlier {
+            desk.root.create_dir("operator").expect("a folder");
+            desk.root.write("operator/guard-restart.txt", words).expect("written");
+        }
         let began = Instant::now();
         desk.host.keeps_slowly(Duration::from_millis(50));
         desk.host.keeps_first();
@@ -416,7 +421,8 @@ fn a_held_library_holds_up_nothing_else_at_the_close() {
         drop(held);
         desk.host.closing();
         assert_eq!((desk.host.last.words().as_str(), copies(&desk)), ("", 0));
-        assert!(!desk.root.file_path("operator/guard-restart.txt").expect("its path").exists());
+        // What nobody has answered of an earlier copy waits as before.
+        assert_eq!(desk.root.read("operator/guard-restart.txt").ok(), earlier);
     }
 }
 

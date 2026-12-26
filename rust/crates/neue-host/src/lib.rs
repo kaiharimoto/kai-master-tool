@@ -244,7 +244,7 @@ pub struct Host {
     /// The deck copied last because nobody had saved it ([`Host::copy_unsaved`]).
     copied: Option<guard::Copied>,
     /// Its file, where that was before the library had its say ([`Host::copy_early`]).
-    early: Option<String>,
+    early: Option<guard::Early>,
     /// What the last run left to be said ([`Host::restarted`]).
     left: Option<guard::Left>,
     /// The deck nobody saved, for a crash's hook, and which one was left there last ([`crash_copy`]).

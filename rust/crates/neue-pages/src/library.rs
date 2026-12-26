@@ -23,6 +23,7 @@ use neue_core::model::card::CardId;
 use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
 use neue_core::sync::sha256;
+use neue_core::ydk::{file_names, ydk_codec};
 use neue_profile::DataRoot;
 use neue_store::decks::{self, StoredDeck};
 use neue_store::shelf::{Answer, Asked, Shelf, waited};
@@ -539,12 +540,30 @@ pub fn is_kept(app: &App) -> bool {
     let stored = decks::by_id(library, id);
     let _ = library.busy_timeout(had);
     let Ok(Some(stored)) = stored else { return false };
-    let extended = stored.extended.as_ref();
     let now = deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups());
-    // As it is, or as this build would write it again.
-    let same =
-        || now == stored.extended || now == deck_groups_codec::write(extended, &deck_groups_codec::read(extended));
-    stored.entry.name == named(&state.name) && stored.entry.deck == state.deck && same()
+    stored.entry.name == named(&state.name) && stored.entry.deck == state.deck && lies_beside(&stored, now.as_ref())
+}
+
+/// Whether `extended` is what `stored` holds beside its cards, as it is or as this build would write it again.
+fn lies_beside(stored: &StoredDeck, extended: Option<&Object>) -> bool {
+    let had = stored.extended.as_ref();
+    extended == had || extended == deck_groups_codec::write(had, &deck_groups_codec::read(had)).as_ref()
+}
+
+/// Whether a deck of the library's is what `text`, a `.ydkx`, holds: called `name` as a file's name has it, with its cards and
+/// what lies beside them. One the library does not answer for within a moment is not.
+pub fn holds_copy(app: &App, name: &str, text: &str) -> bool {
+    let Some(library) = &app.library else { return false };
+    let copy = ydk_codec::parse(text).document;
+    let had = waited(library);
+    let _ = library.busy_timeout(had.min(ASKED).min(library.left()));
+    let all = decks::all(library);
+    let _ = library.busy_timeout(had);
+    let called = |stored: &StoredDeck| file_names::safe(&format!("{}.ydkx", stored.entry.name));
+    let name = format!("{name}.ydkx");
+    all.unwrap_or_default().iter().any(|stored| {
+        called(stored) == name && stored.entry.deck == copy.deck && lies_beside(stored, copy.extended.as_ref())
+    })
 }
 
 /// Where what does not read is kept (`UnreadDocuments`).
