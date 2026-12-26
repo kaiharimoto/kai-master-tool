@@ -1624,3 +1624,15 @@ decisions are at the top of each section, each with its date (UTC).
   - B1300 was said wrongly at first: Ai's words were already kept. Its row and its test say it right.
   - **The next Kotlin release (1.3.8) takes mends until 20:00 UTC today**, and after that only what loses work, costs money or shows a hidden card. What comes
     later is a row, or Rust's alone.
+- **26 December, 15:00 UTC. The hour's look.** No open pull request or issue; `main` stands at 3d3e84bed. The sync release's fourth whole run has no failure: its twelve
+  shares, the Lounge's page and the Linux tests are green; Windows and the Intel Mac are at their tests, and the Apple silicon Mac's job is asked again once they are done.
+  - Of the five readings of the Rust app's difference since the release's tree, stores and start (r78a), Android and takes (r67b) and the duel (hunt/duel) end in yes; the
+    pages are read whole and their mends are being read; Ai's part is still read.
+  - Kotlin at 394f7fce6: Android compiles, 124 page tests with the phone's bar alone red (r72a's mend is being read), 227 of the core. With hunt/duel's two mends of the Lounge:
+    170 page and table tests, all green; the web page of the Lounge is compiled on GitHub alone, with the next base.
+  - **B1285 is mended in both apps** and has gone to reviewer A and to the cut disks: the line of a deletion holds the sum and the time of what was about to go, so that a deck
+    put back from a backup in between is not deleted a second time.
+  - **B1301 with B1302.** What "the profile is let go" means after a swarm's end: the counting ends, and the run says that it has ended; the conversation keeps the profile's
+    tighter limits and its Keep, since it may have read from outside.
+  - **B1298, Rust alone, serious on a phone**: the builder's fields were typed under the soft keyboard. One test is being written over every page and form.
+  - Numbers: r713 has B1303, B1304 and B1320; r712 B1308 to B1310, B1321 and B1322. The next free number is B1323.
