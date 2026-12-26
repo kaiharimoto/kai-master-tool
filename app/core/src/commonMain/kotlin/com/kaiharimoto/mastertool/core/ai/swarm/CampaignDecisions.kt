@@ -107,7 +107,7 @@ object CampaignDecisions {
      * Whether a unit's end is no end of its work: Ai was turned off or its connection removed under it (B1335). It is queued again
      * with its draft, as one stopped with its campaign is. [failure] begins with the app's own words, never a model's.
      */
-    fun cutOff(failure: String): Boolean = failure.startsWith(HeldBackend.AI_OFF) || failure.startsWith(HeldBackend.REMOVED)
+    fun cutOff(failure: String): Boolean = HeldBackend.ends(failure)
 
     /** How a unit that could not start says so: what [pauses] reads, typed by the desk, never a model's words. */
     const val COULD_NOT_START = "The unit could not start"
