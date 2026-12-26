@@ -693,6 +693,17 @@ impl Presentations {
         all.into_iter().map(|(p, refused)| self.put_one_back(p, refused)).collect()
     }
 
+    /// Those of a backup's `entries` that a restore put back in their files, and that are open here or wait to be written.
+    fn came_back<'a>(&mut self, entries: impl Iterator<Item = (&'a str, &'a [u8])>) -> String {
+        self.turn += 1;
+        let here = |p: &Presentation| {
+            self.open.iter().chain(self.pending.iter().map(|pending| &pending.of)).any(|it| it.id == p.id)
+        };
+        let back = entries.filter_map(|(name, bytes)| self.files.is_back(name, bytes, self.turn));
+        let back: Vec<Presentation> = back.filter(here).collect();
+        self.put_back(back)
+    }
+
     fn put_one_back(&mut self, p: Presentation, refused: Option<Arc<Presentation>>) -> String {
         let (back, name) = (Arc::new(p), |p: &Presentation| format!("\u{201c}{}\u{201d}", p.name));
         if let Some(it) = self.library.iter_mut().find(|it| it.id == back.id) {
@@ -980,14 +991,7 @@ pub(crate) fn restored(app: &mut App, backup: &Backup) -> String {
     if app.held::<Presentations>().is_none() {
         return String::new();
     }
-    app.with(|present: &mut Presentations, _| {
-        let back = backup.entries().filter_map(|(name, bytes)| present.files.is_back(name, bytes));
-        let here = |p: &Presentation| {
-            present.open.iter().chain(present.pending.iter().map(|pending| &pending.of)).any(|it| it.id == p.id)
-        };
-        let back: Vec<Presentation> = back.filter(here).collect();
-        present.put_back(back)
-    })
+    app.with(|present: &mut Presentations, _| present.came_back(backup.entries()))
 }
 
 /// The app ends: the last edit is in its file before this returns.

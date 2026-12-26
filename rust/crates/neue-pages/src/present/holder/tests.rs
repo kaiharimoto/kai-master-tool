@@ -555,3 +555,22 @@ fn of_two_that_wait_neither_is_written_over_what_a_restore_put_back() {
         }
     }
 }
+
+/// A write that waits for its turn at the file as the restore ends landed on what came back (B1337).
+#[test]
+fn a_write_already_on_its_way_is_not_put_over_what_a_restore_put_back() {
+    let (_dir, root) = folder();
+    let mut present = holder(&root);
+    present.create(talk("p"));
+    present.flush_now();
+    let kept = root.read("present/p.json").expect("kept");
+    present.rename("Changed since");
+    let (late, turn) = (Arc::clone(&present.pending[0].of), present.pending[0].turn);
+    present.came_back([("present/p.json", kept.as_slice())].into_iter());
+    present.files.write(&late, turn).expect("passed over");
+    assert_eq!(root.read("present/p.json").expect("there"), kept);
+    // What is changed after is written as ever.
+    present.rename("Changed after");
+    present.flush_now();
+    assert_eq!(on_disk(&root, "p").expect("there").name, "Changed after");
+}
