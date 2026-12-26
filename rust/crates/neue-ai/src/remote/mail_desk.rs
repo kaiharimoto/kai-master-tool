@@ -143,9 +143,20 @@ pub fn take(
     // Where this is not written, what stands there says less, and is as true.
     let kept = if owed != before || !judged.is_empty() { write_owed(files, &owed) } else { Ok(()) };
     // What every phone is shown waits for no one phone's answers.
+    let shown = show(files, desk, &*who, now);
+    failed.map_or(Ok(()), Err).and(kept).and(shown)?;
+    Ok(answered)
+}
+
+/// `showPhones(now)`: what every phone is shown written, only where it says something else than what stands there sealed (B1190).
+///
+/// # Errors
+///
+/// The desk could not sign with its identity, or could not write. The others are written all the same.
+pub fn show(files: &dyn Files, desk: &mut dyn Desk, who: &dyn Signs, now: i64) -> Result<(), String> {
+    let own = identity::fingerprint(who.certificate());
     let mut shown = Ok(());
     for (path, words) in desk.shown() {
-        // Written only where it says something else than what stands there sealed (B1190).
         let there = synced(files, &path).unwrap_or_default();
         let there = identity::open_seal(there.as_deref(), &path, &own);
         let stands = if path == remote_mail::FEED {
@@ -156,11 +167,10 @@ pub fn take(
         if stands {
             continue;
         }
-        let one = identity::seal(&*who, &path, &words).and_then(|sealed| files.write(&path, Some(&sealed)));
+        let one = identity::seal(who, &path, &words).and_then(|sealed| files.write(&path, Some(&sealed)));
         shown = shown.and(one);
     }
-    failed.map_or(Ok(()), Err).and(kept).and(shown)?;
-    Ok(answered)
+    shown
 }
 
 /// `reply` owed to `phone`, in the place of what was owed for that letter.

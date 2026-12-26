@@ -648,6 +648,20 @@ fn google_drive_is_signed_in_to_in_the_browser_and_looked_at_cheaply() {
     sync::follow(desk.app());
     desk.rest();
     assert_eq!(desk.asked(), asked + 1, "{:?}", made.0.lock().expect("kept").asked.split_off(asked));
+    // What its phones are shown is another than it left there: that is sent at the next look, and it is at rest again (B1190).
+    let root = desk.app().folder.clone().expect("a folder");
+    root.create_dir("ai/mail/desk").and_then(|()| root.write("ai/mail/desk/feed.json", b"{}")).expect("written");
+    let looks = |desk: &mut Device| {
+        let before = desk.asked();
+        later(20_000);
+        sync::follow(desk.app());
+        desk.rest();
+        desk.asked() - before
+    };
+    assert!(looks(&mut desk) > 1);
+    let sent = neue_core::sync::sha256::hex(b"{}");
+    assert!(made.0.lock().expect("kept").files.contains_key(&format!("blobs/{sent}")));
+    assert_eq!(looks(&mut desk), 1);
     // Another device's list is new, and all of it is looked at; what this one wrote itself is no news.
     let mut phone = Device::new("Phone", &made);
     phone.reached(true);

@@ -42,6 +42,8 @@ struct Door {
     /// It answered a phone's letter as it took them in.
     answers: AtomicBool,
     left: AtomicI64,
+    /// How often it was asked to tell its phones what is new.
+    told: AtomicI64,
     chosen: Mutex<Option<String>>,
     addresses: Mutex<Vec<(String, String)>>,
     devices: Mutex<Vec<Paired>>,
@@ -108,6 +110,11 @@ impl Desk for Door {
     fn revoke(&self, fingerprint: &str) -> Result<(), String> {
         self.does(&format!("revoke {fingerprint}"))?;
         held(&self.devices).retain(|d| d.fingerprint != fingerprint);
+        Ok(())
+    }
+
+    fn tells(&self) -> Result<(), String> {
+        self.told.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }
 
@@ -1000,9 +1007,11 @@ fn a_desk_takes_its_phones_letters_in_after_a_sync_and_sends_its_answers_with_th
     syncs(&mut window, &place);
     assert!(sync::status(&window.hands.app).starts_with("Synced at"), "{}", sync::status(&window.hands.app));
     held(&door.did).clear();
-    // Nothing to answer: one sync, and no more.
+    // Nothing to answer: one sync, and no more. Its phones are told what is new before it, so that it carries that.
+    let told = door.told.load(Ordering::SeqCst);
     sync::sync_now(&mut window.hands.app);
     rests(&mut window);
+    assert_eq!(door.told.load(Ordering::SeqCst), told + 1);
     assert_eq!(door.done(), ["letters"]);
     // It answers once: the answers go with a sync of their own, after which there is nothing more to say.
     door.answers.store(true, Ordering::SeqCst);
