@@ -3444,3 +3444,20 @@ fn the_hands_of_a_phone_lying_down_start_from_their_top_with_each_new_hand() {
     let now = top(&window);
     assert!((now - stood).abs() < 1.0, "{now}, and the first stood at {stood}");
 }
+
+/// B1334: a rule put in on the page was put on the rubric as the page had last read it, and what was written in it since went.
+#[test]
+fn a_rule_added_leaves_what_was_written_in_the_rubric_meanwhile() {
+    let window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);
+    let mut window = judged(window, Some(1), &Ask { teach: Some("solo".into()), ..Ask::of(60, View::Setup) });
+    let path = data(&window, &shootout_paths::rubric(&window.ids()[0], Some(&window.ids()[1])));
+    window.click("shootout:rubric");
+    fs::create_dir_all(path.parent().expect("a folder")).expect("made");
+    fs::write(&path, "# Rubric\n\n- Written in the brain\n").expect("kept");
+    window.click("rubric:draft");
+    window.typed("The person's");
+    window.key("enter");
+    let text = fs::read_to_string(&path).expect("a rubric");
+    assert!(text.contains("- Written in the brain\n") && text.contains("- The person's"), "{text}");
+    says(&window, "Written in the brain");
+}

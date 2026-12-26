@@ -1422,10 +1422,11 @@ impl Shootouts {
     pub fn rule(&mut self, app: &mut App, entry: &str, add: bool) {
         let Some((deck, opponent)) = self.target() else { return };
         let path = shootout_paths::rubric(&deck, opponent.as_deref());
-        if to_change(app, &path).is_err() {
+        // As it is on the disk now, whoever wrote in it since the page read it (B1334).
+        let Ok(now) = to_change(app, &path) else {
             return app.note("The rubric could not be read, so nothing is written over it.");
-        }
-        let doc = rubric::read(self.teach.rubric.as_deref(), &self.deck_name, self.opponent_name());
+        };
+        let doc = rubric::read(now.as_deref(), &self.deck_name, self.opponent_name());
         let next = if add {
             match rubric::add(&doc, entry) {
                 MemoryWrite::Done(doc, _) => doc,
@@ -1441,7 +1442,7 @@ impl Shootouts {
             return app.note(format!("The rubric could not be written: {why}"));
         }
         // The person's own, whatever an interview that is under way wrote beside it: its review never takes this back.
-        review::by_hand(app, &format!("../{path}"), self.teach.rubric.as_deref(), &text);
+        review::by_hand(app, &format!("../{path}"), now.as_deref(), &text);
         self.teach.rubric = Some(text);
     }
 
