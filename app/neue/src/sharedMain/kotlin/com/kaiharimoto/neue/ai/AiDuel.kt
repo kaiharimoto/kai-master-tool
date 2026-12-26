@@ -231,7 +231,7 @@ internal class AiDuel(private val h: NeueHolders) {
             ?: return fail("Turn $turn's ${phase.label} Phase is now or still to come: play the moves without 'at'.")
         val before = g.stateAt(index)
         // The duel's secret for `oh2`, and Ai's words kept from naming its hidden cards (Phase C stage 2), as at the present.
-        val plan = ComboRunner.plan(before, seat, ops, duels.catalog, g.header.seed).let { if (it.ok) ComboRunner.redacted(before, seat, it, duels.catalog) else it }
+        val plan = ComboRunner.plan(before, seat, ops, duels.catalog, g.header.seed, over = true).let { if (it.ok) ComboRunner.redacted(before, seat, it, duels.catalog) else it }
         if (!plan.ok) return fail("Nothing was put in. ${plan.problem}")
         // Into the past as at the present: only what a player may do to cards it cannot see (Phase C, DuelReach).
         ComboRunner.reach(before, seat, plan)?.let { return fail("Nothing was put in. $it: a player does not do that to a card they cannot see.") }

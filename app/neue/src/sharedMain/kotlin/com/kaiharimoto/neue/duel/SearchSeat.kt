@@ -184,7 +184,7 @@ internal class TableDoor(
             return@withContext (why ?: "passed") to (why != null)
         }
         val viewer = DuelBrief.viewer(knows, seat)
-        val report = asSearch { duels.playOut(ops.toList(), seat, pace, viewer, guard = true) }
+        val report = asSearch { duels.playOut(ops.toList(), seat, pace, viewer, guard = true, over = false) }
         report.text to !report.played
     }
 
@@ -193,7 +193,7 @@ internal class TableDoor(
         val o = DuelBattle.owed(g, kit.catalog)?.takeIf { it.attack.seat == seat } ?: return@withContext false
         val line = com.kaiharimoto.mastertool.core.duel.text.Spotlight.battleLine(g.state, o, seat, g.header.seed) ?: return@withContext false
         val viewer = DuelBrief.viewer(knows, seat)
-        asSearch { duels.playOut(line.split(';').map { it.trim() }, seat, pace, viewer, guard = true) }.played
+        asSearch { duels.playOut(line.split(';').map { it.trim() }, seat, pace, viewer, guard = true, over = false) }.played
     }
 
     /** [block] as Ai's move, the search's version stamped on it. */
