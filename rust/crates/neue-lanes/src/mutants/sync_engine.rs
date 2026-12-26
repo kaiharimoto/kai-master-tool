@@ -100,8 +100,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
-        from: "if m.format != FORMAT || kotlin::is_blank(&m.device)",
-        to: "if kotlin::is_blank(&m.device)",
+        from: "m.format == FORMAT && !kotlin::is_blank(&m.device)",
+        to: "!kotlin::is_blank(&m.device)",
         what: "a manifest of a later format read as this one",
     },
     Mutant {
