@@ -65,6 +65,9 @@ const WRITING: &str = "scroll:dialog:memory:writing";
 
 /// How wide the files are beside the one read, and how tall that is at most, in dp.
 const LIST_WIDE: f32 = 260.0;
+/// The same on a phone lying down, and the width by which a phone does.
+const LIST_LYING: f32 = 200.0;
+const LYING: f32 = 480.0;
 const LIST_TALL: f32 = 520.0;
 const LIST_OVER: f32 = 180.0;
 const PANE: f32 = 460.0;
@@ -560,7 +563,9 @@ impl Dialog for Memory {
     }
 
     fn body_in(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
-        if app.builder.form.phone() || (width as f32 / kit.density) < BESIDE {
+        // On a phone lying down the files stand beside the one read: under them one line of it was left (B1251).
+        let lying = app.builder.form.phone() && width as f32 / kit.density >= LYING;
+        if !lying && (app.builder.form.phone() || (width as f32 / kit.density) < BESIDE) {
             let gap = kit.px(12.0);
             let most = (height * 3 / 10).min(kit.px(LIST_OVER));
             let list = self.files(kit, app, (width, most));
@@ -569,7 +574,7 @@ impl Dialog for Memory {
             let pane = self.pane(kit, app, (width, height - taken));
             return Node::column(gap, Bias::START, vec![list, pane]);
         }
-        let (gap, wide) = (kit.px(20.0), kit.px(LIST_WIDE));
+        let (gap, wide) = (kit.px(20.0), kit.px(if lying { LIST_LYING } else { LIST_WIDE }));
         let list = self.files(kit, app, (wide, height.min(kit.px(LIST_TALL))));
         let pane = self.pane(kit, app, (width - wide - gap, height));
         Node::row(gap, Bias::START, vec![list, pane])

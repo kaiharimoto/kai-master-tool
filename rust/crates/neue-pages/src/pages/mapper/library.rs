@@ -26,6 +26,7 @@ use super::{
     ASK, AT_LEAST, BOARD, BODY, BOUND, CHECK, DELETE, NAME, NAME_CANCEL, NAME_FIELD, NAME_SAVE, OFF, ONLY, ORDER, OWN,
     PLOT, PLOT_X, PLOT_Y, PRESET, QUERY_BODY, RUN, SHOW, SIDE_BODY, STALE, Sheet, TUNE, WEIGH,
 };
+use crate::builder::Form;
 use crate::cursor;
 use crate::mapper::Show;
 use crate::pages::sheet::{CHOSEN, OPENS, PLAIN, PRIMARY, tall, whole};
@@ -172,8 +173,14 @@ impl Sheet<'_> {
             if moment == Moment::Uncounted { self.uncounted_note() } else { self.depth_strip() },
         ];
         let taken: i32 = above.iter().map(|node| tall(node, width)).sum();
-        let list = self.boards(kept, &boards, (width, (room.height - taken).max(0)));
         let mut column = above;
+        if self.lying() {
+            // The page scrolls, and the boards are as high as it.
+            let list = self.boards(kept, &boards, (width, room.height));
+            column.push(list.outside(vec![Modifier::FillMaxWidth, Modifier::Height(room.height)]));
+            return Node::column(0, Bias::START, column).with(Modifier::FillMaxWidth);
+        }
+        let list = self.boards(kept, &boards, (width, (room.height - taken).max(0)));
         column.push(list.outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true));
         let column = Node::column(0, Bias::START, column).with(Modifier::FillMaxHeight);
         panes.push(column.with(Modifier::Width(width)));
@@ -190,6 +197,11 @@ impl Sheet<'_> {
             row.push(self.act("Map hands", PRIMARY, RUN));
         }
         self.padded(self.row(12.0, row), self.margin(), 10.0)
+    }
+
+    /// Whether it is a phone lying down, whose page scrolls (`lyingDown`).
+    pub(super) fn lying(&self) -> bool {
+        self.app.builder.form == (Form::Phone { tall: false })
     }
 
     fn margin(&self) -> f32 {

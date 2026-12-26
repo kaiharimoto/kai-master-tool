@@ -1,0 +1,123 @@
+//! On a phone lying down, 640 by 360 dp with the letters at their own size, every part of a page or a dialog that scrolls has a
+//! finger's height, once what stands over it is drawn up: its own lines never take all of it (B1059, B1250, B1251). And a field
+//! typed in is seen over the soft keyboard, whether or not its page scrolls (B1252).
+#![cfg(target_os = "linux")]
+
+use neue_pages_common as common;
+
+use common::decks::{Scene, settle, shots_of};
+use common::window::Window;
+use neue_kit::layout::Placed;
+use neue_pages::builder::Form;
+use neue_pages::shell::PageId;
+
+const LYING: Form = Form::Phone { tall: false };
+const SIZE: (i32, i32) = (640, 360);
+/// The least of a list a finger can use.
+const FINGER: f32 = 40.0;
+
+const SCENES: &[(&str, &[&str])] = &[
+    ("decks", &["decks-phone", "history", "versions-phone", "crop-phone"]),
+    ("format", &["format-phone", "event-phone", "matchups-phone"]),
+    ("siding", &["siding-phone", "siding-list", "coverage-phone", "choose-phone", "opponent-phone"]),
+    ("prep", &["plan-phone", "practice-phone", "drills-phone", "decklist-phone", "day-phone", "ledger-phone"]),
+    ("shootout", &["setup", "results-phone", "trust-phone", "versus-choose", "trial-phone", "hands-phone"]),
+    ("mapper", &["library-phone", "cards-phone", "starters-phone", "stress-phone", "puzzles-phone", "first-run-phone"]),
+    ("settings", &["display-phone", "sync-webdav-phone", "start-phone"]),
+    ("ai", &["words-phone", "course-watch-phone", "brain-phone", "notes-phone", "replays-phone"]),
+];
+
+/// The scene in that window, laid out with every box that scrolls down but `held` drawn up `by`.
+fn laid(scene: &mut Scene, held: Option<&str>, by: f32) -> Placed {
+    let window = &mut scene.framed;
+    if let Some(held) = held {
+        let names: Vec<String> = window.lay_out().targets("scroll:").into_iter().map(|(name, _)| name).collect();
+        for name in names.into_iter().filter(|name| name != held) {
+            window.app.scrolls.insert(name, by);
+        }
+    }
+    drop(window.lay_out());
+    settle(window);
+    settle(window);
+    window.lay_out()
+}
+
+/// The boxes that scroll down, and how much of each is seen: not the strip beside the page, a field's own or a note's.
+fn seen(placed: &Placed) -> Vec<(String, f32)> {
+    let own = |name: &str| {
+        ![
+            "scroll:strip",
+            "scroll:across:",
+            "scroll:wall:",
+            "scroll:prep:in:",
+            "scroll:format:notes",
+            "scroll:siding:note",
+        ]
+        .iter()
+        .chain(&["scroll:siding:why", "scroll:dialog:across:", "scroll:mapper:asks", "scroll:settings:sync:"])
+        .any(|not| name.starts_with(not))
+    };
+    let boxes = placed.targets("scroll:").into_iter().filter(|(name, _)| own(name));
+    boxes.map(|(name, r)| (name, r[3] - r[1])).collect()
+}
+
+#[test]
+fn every_list_has_a_finger_s_height_on_a_phone_lying_down() {
+    let mut short = Vec::new();
+    for (page, names) in SCENES {
+        let shots = shots_of(page);
+        for name in *names {
+            let shot = shots.iter().find(|shot| shot.name == *name).unwrap_or_else(|| panic!("no {page}/{name}"));
+            let mut scene = shot.scene();
+            neue_pages::places::as_the_studio(false);
+            (scene.framed.size, scene.framed.density) = (SIZE, 1.0);
+            scene.framed.app.builder.form = LYING;
+            // What a dialog stands over is not looked at.
+            let over = scene.framed.app.top_dialog().is_some();
+            let boxes = seen(&laid(&mut scene, None, 0.0));
+            for (list, tall) in boxes.into_iter().filter(|(list, _)| !over || list.starts_with("scroll:dialog:")) {
+                let mut most = tall;
+                for step in 1..10 {
+                    if most >= FINGER {
+                        break;
+                    }
+                    let placed = laid(&mut scene, Some(&list), step as f32 * 80.0);
+                    most = seen(&placed)
+                        .into_iter()
+                        .filter(|(own, _)| *own == list)
+                        .fold(most, |most, (_, t)| most.max(t));
+                }
+                if most < FINGER {
+                    short.push(format!("{page}/{name}: {list} has {most} dp"));
+                }
+            }
+        }
+    }
+    assert!(short.is_empty(), "{}", short.join("\n"));
+}
+
+#[test]
+fn a_field_typed_in_is_seen_over_the_keyboard_of_a_phone_lying_down() {
+    const KEYBOARD: i32 = 200;
+    let clear = (SIZE.1 - KEYBOARD) as f32;
+    for (page, field) in [(PageId::Decks, "decks:find"), (PageId::Settings, "settings:find")] {
+        let mut window = Window::over(LYING, SIZE, 1.0, page);
+        let stood = window.hands.page.whole(field).expect("the field");
+        window.tap(field);
+        window.hands.app.ime = KEYBOARD;
+        window.settled();
+        window.settled();
+        let [_, top, _, foot] = window.hands.page.whole(field).expect("the field");
+        assert!(foot <= clear && foot - top >= FINGER, "{field} from {top} to {foot} over {clear}");
+        assert_eq!((foot - top).round(), (stood[3] - stood[1]).round(), "{field} is as tall as it was");
+        window.typed("a");
+        window.settled();
+        let now = window.hands.page.whole(field).expect("the field");
+        assert_eq!((now[1], now[3]), (top, foot), "{field} stays there as it is typed in");
+        // And the page is back where it stood once the keyboard goes.
+        window.hands.app.ime = 0;
+        window.settled();
+        window.settled();
+        assert_eq!(window.hands.page.whole(field).expect("the field")[1], stood[1], "{field}, the keyboard gone");
+    }
+}

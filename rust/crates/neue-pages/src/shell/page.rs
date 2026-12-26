@@ -385,6 +385,12 @@ pub trait Page {
         None
     }
 
+    /// The field that has the keys and stands above what the page scrolls, on a phone lying down raised over the soft
+    /// keyboard with its page: the one typed in, for most.
+    fn raised_for(&self, _app: &App) -> Option<&str> {
+        self.typing()
+    }
+
     /// Whether a phone's bar gives its room to the page for now.
     fn takes_the_bar(&self, _app: &App) -> bool {
         false
