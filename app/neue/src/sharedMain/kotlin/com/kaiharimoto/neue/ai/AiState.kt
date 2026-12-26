@@ -1128,7 +1128,7 @@ class AiState(internal val h: NeueHolders) {
      * Conversations saved one at a time, each one's newest last (1.0.92): saves launched side by side
      * could land out of order, an older turn written over a newer one. A null is a deletion, in turn.
      */
-    private val saves = LatestWrites<String, AiSession?>(scope, Dispatchers.IO, wrote = ::told) { id, s -> if (s == null) crews.reviews.delete(id) else files.saveSession(s) }
+    private val saves = LatestWrites<String, AiSession?>(scope, Dispatchers.IO, wrote = ::told, lost = ::unkeptInLog) { id, s -> if (s == null) crews.reviews.delete(id) else files.saveSession(s) }
 
     /** The conversation whose last save failed: that is said once, until one of its saves is kept again (B1097). */
     private var unkept: String? = null
@@ -1138,10 +1138,13 @@ class AiState(internal val h: NeueHolders) {
         if (unkept == id) return
         unkept = id
         val words = if (why is kotlinx.serialization.SerializationException) "it holds a number that no file can hold" else why.message ?: "the file could not be written"
-        com.kaiharimoto.neue.platform.DiagnosticLog.event("a conversation could not be saved: ${why::class.simpleName}")
+        unkeptInLog(why)
         val title = saved?.title.orEmpty()
         h.neue.note = com.kaiharimoto.neue.Note("${if (title.isBlank()) "A conversation" else "The conversation “$title”"} could not be saved: $words")
     }
+
+    /** By its kind alone, as it fails: at a closing it is before the last line, and there is nobody to tell any more. */
+    private fun unkeptInLog(why: Throwable) = com.kaiharimoto.neue.platform.DiagnosticLog.event("a conversation could not be saved: ${why::class.simpleName}")
 
     /** Saves [s] behind whatever is being saved now. */
     internal fun save(s: AiSession) = saves.put(s.id, s)
