@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.StopReason
+import com.kaiharimoto.mastertool.core.ai.ToolRunner
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.duel.CardKind
@@ -18,12 +19,17 @@ import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.lounge.RoomTable
 import com.kaiharimoto.mastertool.core.duel.lounge.Viewer
 import com.kaiharimoto.mastertool.core.duel.match.CueKind
+import com.kaiharimoto.mastertool.core.duel.match.CueResult
+import com.kaiharimoto.mastertool.core.duel.match.MatchPlayer
+import com.kaiharimoto.mastertool.core.duel.match.MatchRules
+import com.kaiharimoto.mastertool.core.duel.match.MatchSeat
 import com.kaiharimoto.mastertool.core.duel.net.Wire
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.duel.Cue
 import com.kaiharimoto.neue.duel.Duels
+import com.kaiharimoto.neue.duel.MatchChoice
 import com.kaiharimoto.neue.duel.OfflineNet
 import com.kaiharimoto.neue.duel.TableDoor
 import com.kaiharimoto.neue.duel.TableNet
@@ -33,6 +39,7 @@ import com.kaiharimoto.neue.effects.goldfishKit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
@@ -107,6 +114,26 @@ class TableOfOthersTest {
         assertEquals(TableNet.THEIRS_TO_KEEP, h.duel.keepRefusal)
         client.lost()
         assertNull(h.duel.keepRefusal)
+    }
+
+    private object Waits : MatchPlayer {
+        override suspend fun cue(text: String, tools: ToolRunner): CueResult = awaitCancellation()
+    }
+
+    /** A match that goes on elsewhere on this screen is not on the table its player sits at. */
+    @Test
+    fun aMatchUnderWayHoldsNoMoveOfAPlayerElsewhere() = main {
+        val made = AiConnection("made", "openai-compatible", "A made-up server", "made-up-model")
+        val at = listOf("One", "Two").map { MatchSeat(it, null, "$it's deck", List(40) { 900000001 }, connection = "Made", model = "made") }
+        h.duel.matches.start(MatchChoice(at, listOf(made, made), 21, MatchRules(turnCap = 2, paceMs = 0)), listOf(Waits, Waits), h.duel.catalog, listOf("one", "two"))
+        assertTrue(h.duel.spectating)
+        sitsDown()
+        assertFalse(h.duel.spectating)
+        assertTrue(h.duel.act(DuelAction.Lp(1, delta = -100), 1), "${h.duel.problem}")
+        assertEquals(1, moves().size)
+        assertEquals(setOf(1), h.duel.viewers(h.neue.prefs.duel))
+        client.lost()
+        assertTrue(h.duel.spectating, "left, the match is on the table again")
     }
 
     /** A line made for this screen's duel, and a move thought out for it, go to no other table. */

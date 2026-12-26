@@ -453,8 +453,8 @@ class Duels(val store: DuelStore) {
 
     // ---- Ai vs Ai (`docs/phases/C.md` §6): DuelMatches ---------------------------------------------------------------
 
-    /** An Ai vs Ai match is on the table: watched, never played into. */
-    val spectating: Boolean get() = match.live != null
+    /** An Ai vs Ai match is on the table: watched, never played into. One under way while this player sits at others' table is not. */
+    val spectating: Boolean get() = match.live != null && network.role != NetRole.GUEST
 
     /** What is on the table is others' duel, a match of Ai's or a Lounge room's: read, and never played into. */
     val looksOn: Boolean get() = spectating || network.watching
@@ -606,7 +606,7 @@ class Duels(val store: DuelStore) {
      * once it is applied, or let go with its cross.
      */
     private fun leaves(actions: List<DuelAction>): String? {
-        if (aiWatch.aiActing || opener.autoActing || replayer.replay != null || match.live != null || insertAfter != null) return null
+        if (aiWatch.aiActing || opener.autoActing || replayer.replay != null || spectating || insertAfter != null) return null
         if (actions.none { it == DuelAction.EndTurn || it is DuelAction.Phase && it.phase != DuelPhase.BATTLE }) return null
         val g = game?.takeIf { it !== battleLetGo } ?: return null
         val outcome = DuelBattle.pending(g, catalog) ?: return null
@@ -620,7 +620,7 @@ class Duels(val store: DuelStore) {
 
     private fun commit(actions: List<DuelAction>, seat: Int?, peek: Boolean, fx: List<FxTag?>): Boolean {
         // An Ai vs Ai match on the table is watched, never played into (`docs/phases/C.md` §6).
-        if (match.live != null) { problem = LiveMatch.ON_THE_TABLE; return false }
+        if (spectating) { problem = LiveMatch.ON_THE_TABLE; return false }
         // A Shortcut's moves (Phase D §5½) are made on the live table on this device only, tagged: never into a replay or the
         // past, never over the network (refused there in words).
         if (fx.any { it != null }) {
@@ -856,7 +856,7 @@ class Duels(val store: DuelStore) {
      */
     fun replace(kind: ZoneKind, index: Int): Boolean {
         // The live table on this device only: never a networked one or a replay, nor under Ai's answer (1.0.85).
-        if (network.role != null || replayer.replay != null || aiWatch.waitingOnAi || match.live != null) return false
+        if (network.role != null || replayer.replay != null || aiWatch.waitingOnAi || spectating) return false
         val p = placed?.takeIf { now() < it.until } ?: return false
         val g = game ?: return false
         val last = g.entries.getOrNull(g.cursor - 1) ?: return false
@@ -891,7 +891,7 @@ class Duels(val store: DuelStore) {
     fun undo() {
         // The Shortcut window open (§5¾.10): Ctrl Z is Esc there, one choice back; nothing was committed to undo.
         if (shortcutPart.open) { shortcutPart.back(); return }
-        if (match.live != null) { problem = LiveMatch.ON_THE_TABLE; return }
+        if (spectating) { problem = LiveMatch.ON_THE_TABLE; return }
         if (replayer.replay != null) { replayer.step(ReplayUnit.GROUP, -1); return }
         if (network.role != null) { network.askTakeBack(); return }
         // A phase change held for Ai is not on the table yet: undo takes it back first.
@@ -923,7 +923,7 @@ class Duels(val store: DuelStore) {
     }
 
     fun redo() {
-        if (match.live != null) return
+        if (spectating) return
         if (replayer.replay != null) { replayer.step(ReplayUnit.GROUP, 1); return }
         if (network.role != null) return
         if (aiWatch.waitingOnAi) { problem = "Ai is answering your move — Don't wait first."; return }
@@ -942,7 +942,7 @@ class Duels(val store: DuelStore) {
     var aiEngaged = false
 
     fun swap() {
-        if (networked || match.live != null) return
+        if (networked || spectating) return
         val g = game ?: return
         if (g.state.solo) return
         if (aiEngaged) { problem = "Ai plays the other seat: sitting there would show you its hand."; return }
@@ -1203,7 +1203,7 @@ class Duels(val store: DuelStore) {
     /** What the knowledge setting lets the table show: both seats' eyes, or the bottom seat's alone. */
     fun viewers(prefs: DuelPrefs): Set<Int> = when {
         // The person watching Ai vs Ai is a spectator: both hands face-up, their view alone, never either session's.
-        match.live != null -> setOf(0, 1)
+        spectating -> setOf(0, 1)
         // A Lounge room watched (docs/LOUNGE.md): what the watcher chose to see of a table they were sent whole.
         network.watching -> network.watchSight
         // At a networked table each player sees through their own seat's eyes, whatever the hot-seat setting.
