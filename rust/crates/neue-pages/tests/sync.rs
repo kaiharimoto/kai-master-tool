@@ -32,6 +32,7 @@ use neue_pages::menus::Ask;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::prep::Prep;
 use neue_pages::present::holder::Presentations;
+use neue_pages::remote;
 use neue_pages::shell::{App, PageId};
 use neue_pages::shootout::Shootouts;
 use neue_pages::sync::{self, Drive, Ways};
@@ -723,6 +724,103 @@ fn google_drive_is_signed_in_to_in_the_browser_and_looked_at_cheaply() {
     sync::sign_out(desk.app());
     assert_eq!((desk.status(), &*desk.app().settings().sync.account), ("Off.".into(), ""));
     assert_eq!(secrets.get("sync:gdrive"), None);
+}
+
+/// A door that does nothing, and writes down each time it was asked to tell its phones what is new: whether of all there is.
+#[derive(Default)]
+struct Door(Mutex<Vec<bool>>);
+
+impl remote::Desk for Door {
+    fn told(&self, _: &remote::Now) {}
+    fn addresses(&self) -> Vec<(String, String)> {
+        Vec::new()
+    }
+    fn chosen(&self) -> Option<String> {
+        None
+    }
+    fn choose(&self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn is_open(&self) -> bool {
+        false
+    }
+    fn open(&self) -> Result<(), String> {
+        Ok(())
+    }
+    fn close(&self) {}
+    fn pairing_code(&self) -> Result<String, String> {
+        Err("None.".into())
+    }
+    fn window_left(&self) -> i64 {
+        0
+    }
+    fn devices(&self) -> Vec<remote::Paired> {
+        Vec::new()
+    }
+    fn revoke(&self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+    fn take_letters(&self) -> Result<bool, String> {
+        Ok(false)
+    }
+    fn tells(&self, whole: bool) -> Result<(), String> {
+        self.0.lock().expect("mine").push(whole);
+        Ok(())
+    }
+    fn through_door(&self) -> bool {
+        false
+    }
+    fn set_through_door(&self, _: bool) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// How far a crew has come is told before a sync that goes whole anyway, and before a look only where another device took what was told
+/// last (`tellPhones`, `phoneTook`).
+#[test]
+fn all_there_is_to_tell_is_told_before_a_whole_sync_and_where_a_phone_looks() {
+    let made = Made::default();
+    let mut desk = Device::new("Desk", &made);
+    let mut phone = Device::new("Phone", &made);
+    let door = Arc::new(Door::default());
+    remote::desk_by(desk.app(), door.clone());
+    for device in [&mut desk, &mut phone] {
+        let tokens =
+            r#"{"refresh":"refresh","access":"access-1","expiresAt":9000000000000,"account":"rowan@example.com"}"#;
+        let secrets = Secrets::new(device.app().folder.clone().expect("a folder"), None);
+        secrets.put("sync:gdrive", tokens).expect("kept");
+        device.app().update_settings(|settings| {
+            (settings.sync.service, settings.sync.account) = ("gdrive".into(), "rowan@example.com".into());
+        });
+        device.reached(true);
+        device.rest();
+    }
+    let feed = |desk: &mut Device, words: &[u8]| {
+        let root = desk.app().folder.clone().expect("a folder");
+        root.create_dir("ai/mail/desk").and_then(|()| root.write("ai/mail/desk/feed.json", words)).expect("written");
+    };
+    let looks = |device: &mut Device| {
+        later(20_000);
+        sync::follow(device.app());
+        device.rest();
+        std::mem::take(&mut *door.0.lock().expect("mine"))
+    };
+    let all = |device: &mut Device| {
+        sync::sync_now(device.app());
+        device.rest();
+        assert!(device.status().starts_with("Synced at"), "{}", device.status());
+        std::mem::take(&mut *door.0.lock().expect("mine"))
+    };
+    let _ = (all(&mut phone), all(&mut desk), looks(&mut desk));
+    feed(&mut desk, b"{}");
+    assert_eq!(all(&mut desk), [true], "the person asked");
+    assert_eq!(looks(&mut desk), [false], "nobody has it yet");
+    all(&mut phone);
+    assert_eq!(looks(&mut desk), [false, true], "the phone's list is another: it goes whole after all");
+    assert_eq!(looks(&mut desk), [true], "the phone took it");
+    feed(&mut desk, b"[]");
+    assert_eq!(looks(&mut desk), [true, true], "what waits calls a sync");
+    assert_eq!(looks(&mut desk), [false], "and the phone has not that one");
 }
 
 fn answer(status: i32, body: &str, retry_after: Option<&str>) -> Answer {
