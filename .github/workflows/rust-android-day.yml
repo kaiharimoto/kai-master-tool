@@ -13,6 +13,9 @@ name: Rust preview, a long day on a phone
 #
 # With `talks` it is a fourth (rust/crates/neue-android/talks.py): whether TalkBack, on an image that has it, says anything at the first page.
 #
+# With `night` it is a fifth (rust/crates/neue-android/night.py): so many minutes, five hours at most, used five in every fifteen and left alone
+# between, the screen off for the last fifth, and what the app held and drew read every minute. As tools/soak/night.py is for the desk.
+#
 # The day takes about an hour and a half, so it runs as its own files change or by hand, never with every push. Everything in it is made
 # up, and nothing is released.
 
@@ -47,18 +50,23 @@ on:
         description: 'Not the day: whether TalkBack speaks at the first page, on Android 15 and 16'
         type: boolean
         default: false
+      night:
+        description: 'Not the day: a night of so many minutes, 30 to 300, on Android 14'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: rust-android-${{ inputs.versions && 'versions' || inputs.takes && 'takes' || inputs.talks && 'talks' || 'day' }}-${{ github.ref }}
+  group: rust-android-${{ inputs.versions && 'versions' || inputs.takes && 'takes' || inputs.talks && 'talks' || inputs.night && 'night' || 'day' }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   day:
     name: A long day on a phone
-    if: ${{ !inputs.versions && !inputs.takes && !inputs.talks }}
+    if: ${{ !inputs.versions && !inputs.takes && !inputs.talks && !inputs.night }}
     runs-on: ubuntu-latest
     timeout-minutes: 200
     steps:
@@ -136,7 +144,7 @@ jobs:
 
   apk:
     name: The APK for every version
-    if: ${{ inputs.versions || inputs.takes || inputs.talks }}
+    if: ${{ inputs.versions || inputs.takes || inputs.talks || inputs.night }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     outputs:
@@ -359,4 +367,46 @@ jobs:
         with:
           name: rust-android-talks-${{ matrix.api }}
           path: talks/
+          if-no-files-found: warn
+
+  night:
+    name: A night on a phone (${{ inputs.night }} minutes)
+    needs: apk
+    if: ${{ inputs.night }}
+    runs-on: ubuntu-latest
+    # GitHub ends a job at 360. The night is 300 of them at the most, and the emulator has the rest to come up in.
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rust-android-versions-apk
+          path: rust-apk
+
+      # Hardware acceleration for the emulator; without it an x86_64 image does not boot in time.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: The night
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          MINUTES: ${{ inputs.night }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
+          script: python3 rust/crates/neue-android/night.py --apk rust-apk/neue-android-debug.apk night --minutes "$MINUTES"
+
+      - name: Keep the pictures, the minutes and the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-android-night
+          path: night/
           if-no-files-found: warn

@@ -587,7 +587,7 @@ fn duplicate_copies_the_cards_the_payload_the_notes_and_the_covers() {
 #[test]
 fn deleting_asks_first_and_takes_everything_kept_for_the_deck() {
     let mut shelf = Shelf::desk();
-    library::sweep_versions(&shelf.hands.app);
+    while library::sweep_versions(&mut shelf.hands.app) {}
     library::load(&mut shelf.hands.app, "a");
     library::set_covers(&mut shelf.hands.app, "a", Some(vec![1]));
     library::set_covers(&mut shelf.hands.app, "b", Some(vec![2]));
@@ -759,7 +759,7 @@ fn a_deck_of_many_cards_scrolls_in_the_picker_to_its_last() {
 #[test]
 fn versions_say_what_changed_and_one_put_back_is_one_step_of_undo() {
     let mut shelf = Shelf::desk();
-    library::sweep_versions(&shelf.hands.app);
+    while library::sweep_versions(&mut shelf.hands.app) {}
     library::load(&mut shelf.hands.app, "b");
     let more = ids(&shelf.hands, &[7])[0];
     shelf.hands.app.builder.deck.main.push(more);
@@ -980,7 +980,7 @@ fn a_still_page_asks_for_nothing() {
 /// The builder on `b` with three edits made to it.
 fn edited() -> Shelf {
     let mut shelf = Shelf::desk();
-    library::sweep_versions(&shelf.hands.app);
+    while library::sweep_versions(&mut shelf.hands.app) {}
     shelf.click("decks:row:b");
     for at in [7, 8, 9] {
         let card = shelf.hands.app.builder.cards.cards()[at].clone();

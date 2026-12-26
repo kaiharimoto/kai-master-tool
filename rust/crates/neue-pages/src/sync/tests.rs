@@ -928,6 +928,29 @@ fn what_does_not_read_waits_and_the_rest_goes_on() {
     assert_eq!(pair.phone.read("ai/reports/a.json").as_deref(), Some("[ ]"));
 }
 
+/// A deck's version that a power cut left short, empty or as noughts is not sent, whose good one another device has: it waits until the
+/// app has made it again.
+#[test]
+fn a_version_cut_short_is_not_sent_over_a_good_one() {
+    let pair = Pair::new();
+    let whole = r#"{"deckId":"a","print":"p1","name":"Moss","at":7,"main":[1,2,2],"extra":[],"side":[]}"#;
+    let (at, only_here) = ("deckversions/a/p1.json", "deckversions/a/p2.json");
+    pair.desk.write(at, whole);
+    pair.settle();
+    assert_eq!(pair.phone.read(at).as_deref(), Some(whole));
+    for left in [&whole[..whole.len() / 2], "", &"\0".repeat(whole.len())] {
+        pair.desk.write(at, left);
+        pair.desk.write(only_here, left);
+        assert_eq!(pair.sync(&pair.desk).unread, [at, only_here]);
+        pair.sync(&pair.phone);
+        assert_eq!((pair.phone.read(at).as_deref(), pair.phone.read(only_here)), (Some(whole), None), "{left:?}");
+    }
+    pair.desk.write(at, whole);
+    pair.desk.write(only_here, whole);
+    pair.settle();
+    assert_eq!((pair.phone.read(at).as_deref(), pair.phone.read(only_here).as_deref()), (Some(whole), Some(whole)));
+}
+
 /// The place written to as a device with a newer app would write.
 fn newer(pair: &Pair, items: &[(&str, &str)]) {
     use neue_core::kotlinx::Map;

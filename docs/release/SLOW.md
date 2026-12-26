@@ -206,7 +206,9 @@ and several times that on an old laptop.
 `rust/budgets.json`, about three times what was measured, since CI's machines differ by nearly that. **A bound is only ever made tighter.** The three
 of kai's window (`kaisMs`, `kaisP95Ms`, `kaisPeakMb`) come from this machine alone and are not proved yet: the first run of `rust.yml` on
 GitHub's Linux says its numbers in the step *On a slow computer*. Write them here, and bring the bounds down to three times those where
-that is less. `tools/rewrite/slow.sh`
+that is less. The three of a year's library (`year…`: two hundred decks opened for the first time, and the pool's wheel turned while
+each is given its first version, B1225) stood at 94 ms, 19 ms and 161 MB on this machine, and are three times that, the memory apart.
+`tools/rewrite/slow.sh`
 holds the app to it in under two minutes, and `rust.yml` runs it at every push, on Linux:
 
 ```

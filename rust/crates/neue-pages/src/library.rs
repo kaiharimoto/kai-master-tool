@@ -8,9 +8,10 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use neue_core::deck::deck_groups_codec;
 use neue_core::deck::deck_versions::{self, DeckVersion, Saved};
@@ -990,28 +991,143 @@ fn record_unless(
     saved: &Saved<'_>,
     cards: Option<deck_versions::Cards<'_, '_>>,
 ) -> bool {
-    if saved.deck.main.is_empty() || holds(root, saved, cards) {
-        return false;
-    }
-    let Some(all) = versions_unless(hurries, root, saved.deck_id) else { return false };
-    let Some(made) = deck_versions::next(&all, saved, cards) else { return false };
-    let Ok(text) = deck_versions::encode(&made) else { return false };
-    let written = root
-        .create_dir(&deck_versions::dir(&made.deck_id))
-        .and_then(|()| root.write(&deck_versions::path(&made.deck_id, &made.print), text.as_bytes()));
-    written.is_ok()
+    let Some((path, text)) = versioned(hurries, root, saved, cards) else { return false };
+    root.create_dir(&deck_versions::dir(saved.deck_id)).and_then(|()| root.write(&path, text.as_bytes())).is_ok()
 }
 
-/// Every deck given a version for the cards it holds now (`sweepVersions`): the deck as the person left it.
-pub fn sweep_versions(app: &App) {
-    let (Some(library), Some(root)) = (&app.library, &app.folder) else { return };
-    let cards = &app.builder.cards;
-    if cards.cards().is_empty() {
-        return;
+/// The version a save makes, where it goes and what it says; none where its cards are held already, or once `hurries`.
+fn versioned(
+    hurries: &AtomicBool,
+    root: &DataRoot,
+    saved: &Saved<'_>,
+    cards: Option<deck_versions::Cards<'_, '_>>,
+) -> Option<(String, String)> {
+    if saved.deck.main.is_empty() || holds(root, saved, cards) {
+        return None;
     }
-    for stored in decks::all(library).unwrap_or_default() {
-        record(root, &of_entry(&stored.entry), Some(&|id| cards.by_id(id)));
+    let made = deck_versions::next(&versions_unless(hurries, root, saved.deck_id)?, saved, cards)?;
+    Some((deck_versions::path(&made.deck_id, &made.print), deck_versions::encode(&made).ok()?))
+}
+
+/// Every deck given a version for the cards it holds now (`sweepVersions`), the deck as the person left it: the decks still to be
+/// looked at, and those on their way.
+///
+/// It goes the library's own ordered way, a deck at a time and each asked for only while nothing else is: what the person saves,
+/// renames or deletes meanwhile is done before the next, which is read as it then stands. A deck that is gone has none made, and
+/// an app closed half way goes on the next time it is opened, since a deck that has its version is passed by. One that does not
+/// read, or breaks it down, goes without one, and those after it are looked at all the same.
+pub(crate) struct Sweep {
+    /// None until the library was asked which there are.
+    left: Option<Vec<String>>,
+    asked: Option<Asked<Turned>>,
+    /// How many went without one, until that is said.
+    without: usize,
+}
+
+/// What a turn of it came to: the decks still left, and how many went without a version.
+#[derive(Default)]
+struct Turned {
+    left: Vec<String>,
+    without: usize,
+}
+
+impl Held for Sweep {
+    fn make(_: &App) -> Self {
+        Sweep { left: None, asked: None, without: 0 }
     }
+}
+
+/// How long the library is kept for decks that have their version, before it is let go of for whoever else asks. One that has a
+/// version made is the last of its turn.
+const A_TURN: Duration = Duration::from_millis(8);
+
+/// The next of them asked for, once there are cards. Whether any is still to be looked at.
+pub fn sweep_versions(app: &mut App) -> bool {
+    app.with(|sweep: &mut Sweep, app| {
+        match sweep.asked.as_ref().map(Asked::now) {
+            Some(Answer::Waits) => return true,
+            Some(Answer::Came(turned)) => {
+                sweep.left = Some(turned.left);
+                sweep.without += turned.without;
+            }
+            // One that broke it down would again: the next opening's.
+            Some(Answer::Never) => sweep.left = Some(Vec::new()),
+            None => {}
+        }
+        sweep.asked = None;
+        let cards = Arc::clone(&app.builder.cards);
+        let (Some(root), Some(library)) = (app.folder.clone(), &mut app.library) else { return false };
+        if cards.cards().is_empty() || sweep.left.as_ref().is_some_and(Vec::is_empty) {
+            return false;
+        }
+        if library.idle() {
+            let (left, open) = (sweep.left.take(), app.builder.deck_id.clone());
+            let hurries = Arc::clone(&app.every.hurries);
+            // Last: whatever the person asks for before it is begun goes ahead of it.
+            sweep.asked =
+                Some(library.ask_last(move |library| swept(library, &root, &cards, &hurries, left, open.as_deref())));
+        }
+        true
+    })
+}
+
+/// How many decks went without a version since that was last asked, once none is left to be looked at: for the log.
+pub fn without_versions(app: &mut App) -> Option<usize> {
+    app.with(|sweep: &mut Sweep, _| {
+        let over = sweep.asked.is_none() && sweep.left.as_ref().is_some_and(Vec::is_empty);
+        Some(if over { std::mem::take(&mut sweep.without) } else { 0 }).filter(|n| *n > 0)
+    })
+}
+
+/// One turn of it: the decks looked at until one had a version made, and those still left. The deck that is `open` goes first,
+/// before a save can put other cards in the place of those the person left. Once `hurries` the deck it is at is left for later.
+fn swept(
+    library: &Database,
+    root: &DataRoot,
+    cards: &CardIndex,
+    hurries: &AtomicBool,
+    left: Option<Vec<String>>,
+    open: Option<&str>,
+) -> Turned {
+    let began = Instant::now();
+    // The last is the next.
+    let left = left.unwrap_or_else(|| decks::ids(library).unwrap_or_default().into_iter().rev().collect());
+    let mut turned = Turned { left, without: 0 };
+    if let Some(at) = turned.left.iter().position(|id| Some(id.as_str()) == open) {
+        let open = turned.left.remove(at);
+        turned.left.push(open);
+    }
+    while let Some(id) = turned.left.pop() {
+        let made = catch_unwind(AssertUnwindSafe(|| {
+            decks::by_id(library, &id).map(|stored| {
+                let entry = stored?.entry;
+                versioned(hurries, root, &of_entry(&entry), Some(&|id| cards.by_id(id)))
+            })
+        }));
+        let made = match made {
+            Ok(Ok(made)) => made,
+            // A library that does not answer went with its drive, or another program has it: the next opening's.
+            Ok(Err(why)) if !decks::is_its_own_fault(&why) => return Turned { left: Vec::new(), ..turned },
+            Ok(Err(_)) | Err(_) => {
+                turned.without += 1;
+                continue;
+            }
+        };
+        if hurries.load(Ordering::SeqCst) {
+            turned.left.push(id);
+            break;
+        }
+        if let Some((path, text)) = made {
+            // Not waited for on the disk: the deck stands in the library, and a file that a power cut left short reads as none
+            // and is made again.
+            let _ = root.write_again(&path, text.as_bytes());
+            break;
+        }
+        if began.elapsed() >= A_TURN {
+            break;
+        }
+    }
+    turned
 }
 
 /// The names of the decks there are, by id.

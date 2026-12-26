@@ -334,7 +334,12 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-core/src/look/material/cadence.rs", 1, "where Material's own clock is woken, and no window"),
     ("wake(", "neue-host/src/background.rs", 1, "work behind the window broke down, and a note says it"),
     ("wake(", "neue-host/src/companion.rs", 1, "the match was kept, or could not be"),
-    ("wake(", "neue-host/src/lib.rs", 1, "the library's thread wrote something, or read it"),
+    (
+        "wake(",
+        "neue-host/src/lib.rs",
+        2,
+        "the library's thread wrote something, or read it, and once as the first frame was drawn",
+    ),
     (
         "wake(",
         "neue-operator/src/window.rs",
