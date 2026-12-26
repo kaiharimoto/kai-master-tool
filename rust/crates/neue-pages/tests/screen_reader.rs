@@ -337,3 +337,25 @@ fn deep_zen_tells_of_the_deck_and_nothing_that_has_faded() {
 /// A kind by its word, to be put in order.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct What2(String);
+
+/// A card opened large is read a thing at a time, headed by its name, and what lies behind it is no button that says all of it.
+#[test]
+fn a_card_shown_large_is_headed_by_its_name() {
+    let forms = [
+        (Form::Desk, (1920, 1080), 1.0),
+        (Form::Tablet, (2560, 1600), 2.0),
+        (Form::Phone { tall: true }, (1080, 2400), 2.625),
+    ];
+    for (form, size, density) in forms {
+        let mut at = Listener::at(form, size, density);
+        let id = at.hands.app.builder.deck.main[0];
+        let name = at.hands.app.builder.cards.by_id(id).expect("a card").name.clone();
+        at.hands.app.desk.viewing = Some(id);
+        at.hands.lay_out();
+        for s in at.page().all().iter().take(14) {}
+        at.thing(What::Heading, &name);
+        let page = at.page();
+        let veil = page.all().into_iter().find(|said| said.does == Does::Press("viewer:outside".into()));
+        assert!(veil.is_none(), "{}: {veil:?}", form.name());
+    }
+}

@@ -499,6 +499,8 @@ impl Placed {
             told.holds = true;
             return;
         }
+        // What only holds a press off stands before a veil, whose words these are not.
+        told.keeps |= self.press.as_ref().is_some_and(Press::holds);
         if let Some(is) = &self.is {
             told.keeps |= matches!(is.what, What::Dialog | What::Menu);
             told.holds |= is.hands.is_some();
