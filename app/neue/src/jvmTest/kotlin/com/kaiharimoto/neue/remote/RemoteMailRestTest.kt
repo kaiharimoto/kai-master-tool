@@ -222,6 +222,7 @@ class RemoteMailRestTest {
         for (other in listOf(forged, RemoteMail.writeSealed(assertNotNull(RemoteMail.readSealed(forged)).copy(cert = own.cert)))) {
             feed.writeText(other)
             h.ai.remoteMailDesk()
+            assertNotEquals(other, feed.readText(), "written over")
             assertEquals("Fern", shown().deckName)
         }
     }
