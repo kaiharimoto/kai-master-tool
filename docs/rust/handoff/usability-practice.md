@@ -1,6 +1,6 @@
 # usability/practice
 
-**The redesigns to choose from are `docs/usability/ready.md`** (26 December): twelve commits, each on the lead's base c5d547556 by itself, Rust alone. hand 56959d8e7, paste 04666387b, setup 07311d85d, event 20f10fa4d, duel b048ae6cb, ai 475c4f743, guide ed3a56804, index 5a66fbce0, empty 4567ba75b, whole 655559218, siding 561a19b90, name 0fb395c3e.
+**The redesigns to choose from are `docs/usability/ready.md`** (26 December): thirteen commits, each but the last on the lead's base c5d547556 by itself, Rust alone. hand 56959d8e7, paste 04666387b, setup 07311d85d, event 20f10fa4d, duel b048ae6cb, ai 475c4f743, guide ed3a56804, index 5a66fbce0, empty 4567ba75b, whole 655559218, siding 561a19b90, name 0fb395c3e, and two 0fd9dba8c on top of whole.
 They are joined at this branch's tip, which also says how the pasted deck and the shorter setup go together (`start.rs`, `imports.rs`).
 What stood here before (`51d58dfd9`, `usability/first-deck`, the event, Ai and the guide on this tip) is in them; take these and not those.
 

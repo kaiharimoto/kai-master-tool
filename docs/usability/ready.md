@@ -1,6 +1,6 @@
 # Redesigns that are ready, to choose from
 
-Twelve changes to how Neue is used, each built in the Rust app and each a commit that can be taken by itself, and one that is only drawn. None is in the app yet. They wait for the
+Thirteen changes to how Neue is used, each built in the Rust app and each a commit that can be taken by itself (but 14, which needs 10), and one that is only drawn. None is in the app yet. They wait for the
 first day after the switch, and for kai's word. Kotlin's app gets none of them. Nothing stored is new in any of them, so taking one out again loses nothing.
 
 **Who tried them.** *Strangers* are agents given only the picture of the screen, a hand to click and type with, and a goal in a player's words. They show where words
@@ -32,6 +32,7 @@ They stand in the order I would take them: most given for least changed first.
 | 11 | [The siding page keeps still](#11-the-siding-page-keeps-still) | the deck jumps | it stays | nothing |
 | 12 | [The pool says which cards are not legal](#12-the-pool-says-which-cards-are-not-legal) | 92 to a legal deck | not built | whether to build it |
 | 13 | [The card's name where one asks what it can do](#13-the-cards-name-where-one-asks-what-it-can-do) | 3 | 1 | nothing |
+| 14 | [A duel for two on a phone lying down](#14-a-duel-for-two-on-a-phone-lying-down) | a card in the hand 28 wide | 41 | **which of three** |
 
 **I would take the first four together, on the first day**: they are what a player does most, they were tried most, and together they move the fewest things under a hand that
 knows the app. Then the fifth, once kai has answered its question.
@@ -229,7 +230,7 @@ that is left over. Lying down, a table for one has its words in one row, and the
 
 - **Tried by:** two strangers named the fault, and critic A two more places of it: a duel for two, and a phone lying down. Both are mended. A stranger since saw all five cards of a hand upright and
   told them apart; each but the last has about a quarter of it under the next, and no name is on any.
-- **Known, and not mended:** lying down in a duel for two the cards are as small as they were, too small to play with, and "End turn" is cut in half. The lead has it as B1288.
+- **Known, and not mended:** lying down in a duel for two the cards are as small as they were, too small to play with. That is [14](#14-a-duel-for-two-on-a-phone-lying-down).
 - **Needs from kai:** nothing, but kai's own phone would say more than a window can.
 - **To take it in:** 8 files, about 125 lines. **Kept pictures it moves:** 28: a phone's table, upright and lying down, for in a duel for two the field stands 8 dp higher.
 - Commit 655559218. [More](phone.md)
@@ -281,6 +282,25 @@ Lying down the card is read beside the table, and its name was under the picture
 - **Needs from kai:** nothing.
 - **To take it in:** 2 files, about 25 lines. **Kept pictures it moves:** 1: a card asked what it can do on a phone.
 - Commit 0fb395c3e.
+
+## 14. A duel for two on a phone lying down
+
+"For the two of us on one phone the table is far too small." On a phone lying down the height is all the cards have, and two rows of words stood right across it, over a column that was half empty. They stand in that column
+now, over the card's words, and the table has their height. On a phone of 800 × 360 a card on the table is 33 wide where it was 22, and one in the hand 41 where it was 28: half as wide again, and a little over twice the picture. "End turn" is whole.
+
+| Before | Now |
+| --- | --- |
+| ![The table a stranger found too small](pictures/ready-two-before.png) | ![The same table](pictures/ready-two-lying.png) |
+
+- **Tried by:** nobody yet. A stranger and critic A named the fault, each by themselves; I have played a turn on it.
+- **For kai to choose from, for each gives something up:**
+  - **(a) as it is built, and what I would take.** On a wide phone (914 across) the log stood beside the table and is a tab beside the card's words now, a press away, with a line
+    of it in sight where there were three. The box for a typed command is half as long. On 800 across the log was a tab before, and had and has no line in sight.
+  - **(b) the page's own title row gone as well while a duel for two is played**: a card on the table about 40 wide, by the sum and not built. It gives up Ai's face, *More…* and the page's name, which would be a press away.
+  - **(c) as it was, with the log beside the table on a wide phone**: there a card on the table is 28 wide where (a) has 39. A phone 800 across gains nothing from it, and stays too small to play on.
+- **What it leaves alone:** a test hand, which has one row already; larger letters, which keep the rows across; a phone too narrow for the card's column.
+- **To take it in:** 3 files, about 90 lines, on top of 10. **Kept pictures it moves:** none that 10 does not move already.
+- Commit 0fd9dba8c. [More](phone.md)
 
 ## The strangers on the phone
 
