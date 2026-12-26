@@ -947,7 +947,7 @@ word on why, never deleted.
 - **Change**: say which entry is damaged and offer to put back everything else, named: "One deck in it is damaged: Lanterns. Put back the
   other 41 decks and everything else?" Nothing is put back before the yes, and a backup of what is here is made first, as always.
 - **Size**: S. `neue-store/src/backup.rs` reads every entry before it writes one, so it knows which do not read.
-- **Release**: after the switch (Rust).
+- **Release**: after the switch (Rust). Built on `improve/a`, with a file cut short too: `docs/improve/a-damaged-backup.md`.
 
 ### 115. A model of the provider's own family is recommended when no known name is there
 

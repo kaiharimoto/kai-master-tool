@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::UNIX_EPOCH;
 
+use neue_core::backup::paths::{self, Route};
 use neue_core::backup::{self as rules, BackupManifest};
 use neue_core::kotlin;
 use neue_core::prep::dates;
@@ -24,7 +25,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use neue_profile::{DataRoot, Refusal};
 use neue_store::adopt::Stops;
-use neue_store::backup::{self as store, Backup, Made, Newer, Restored};
+use neue_store::backup::{self as store, Backup, Made, Newer, Rest, Restored};
 use neue_store::prefs;
 use neue_store::start::{self, Began};
 
@@ -86,6 +87,8 @@ enum Told {
     Exported(String, Vec<u8>),
     /// A backup's decks and files put back: its settings documents are the window's to put in place, and what to say then.
     Restored(Box<Backup>, String),
+    /// A backup is damaged, and what still reads of it can be put back, once the person says so.
+    Hurt(String, Box<Rest>),
     /// It stopped before its end for want of room, with so many decks back: what did change is read again all the same.
     Full(usize),
 }
@@ -360,9 +363,32 @@ impl Work {
     /// `restore(name, bytes)`: everything `bytes` hold put back, after a backup of how things are now, which lets go of none, so
     /// that whoever looks for the good one still has them all. The settings documents are left to the window, which holds them
     /// and may change them meanwhile (Kotlin's `withContext(Dispatchers.Main)`).
+    ///
+    /// Of one that is damaged nothing is put back yet: the person is asked first about what still reads of it.
     fn restore(&self, name: &str, bytes: &[u8]) {
         self.say(Told::Working(Some(RESTORING)));
-        let done = self.put_back(name, bytes);
+        let refused = |why| match why {
+            store::ReadError::NotABackup => "That file is not a Neue Master Tool backup".to_string(),
+            store::ReadError::TooMuch => failed(TOO_MUCH),
+            store::ReadError::Zip(_) => failed(DAMAGED),
+        };
+        // One cut off between two entries reads to its end, and says nothing of itself.
+        let hurt = |why| match store::read_rest(bytes) {
+            Ok(rest) => Told::Hurt(name.to_string(), Box::new(rest)),
+            Err(_) => Told::Note(refused(why)),
+        };
+        match store::read(bytes) {
+            Ok(backup) => return self.restored(name, backup, None),
+            Err(why @ store::ReadError::TooMuch) => self.say(Told::Note(refused(why))),
+            Err(why) => self.say(hurt(why)),
+        }
+        self.say(Told::Working(None));
+    }
+
+    /// `backup` put back, of which some was `lost`, in words, where the file was damaged.
+    fn restored(&self, name: &str, backup: Backup, lost: Option<&str>) {
+        self.say(Told::Working(Some(RESTORING)));
+        let done = self.put_back(name, backup, lost);
         self.say(match done {
             Ok((_, done, _)) if done.full => Told::Full(done.decks),
             Ok((backup, _, said)) => Told::Restored(Box::new(backup), said),
@@ -372,14 +398,8 @@ impl Work {
         self.say(Told::Changed);
     }
 
-    /// The backup read and its work put back: what was, and what is said of it. The words of what stops it are a person's, never
-    /// a program's.
-    fn put_back(&self, name: &str, bytes: &[u8]) -> Result<(Backup, Restored, String), String> {
-        let backup = store::read(bytes).map_err(|why| match why {
-            store::ReadError::NotABackup => "That file is not a Neue Master Tool backup".to_string(),
-            store::ReadError::TooMuch => failed(TOO_MUCH),
-            store::ReadError::Zip(_) => failed(DAMAGED),
-        })?;
+    /// The backup's work put back: what was, and what is said of it. The words of what stops it are a person's, never a program's.
+    fn put_back(&self, name: &str, backup: Backup, lost: Option<&str>) -> Result<(Backup, Restored, String), String> {
         // Without one of how things are, nothing is put over them.
         *self.came_from.lock().unwrap_or_else(PoisonError::into_inner) = Some(name.to_string());
         let _ = self.root.create_dir(DIR).and_then(|()| self.root.write(LAST, name.as_bytes()));
@@ -389,11 +409,73 @@ impl Work {
         let connection = neue_store::open(&self.root).map_err(|_| failed(WENT_WRONG))?;
         let now = (self.clock)();
         let done = store::restore_work(&connection, &self.root, &backup, now);
-        let made = date(backup.manifest.at, self.zone, now);
-        let out = without(done.decks_left()) + &left_out(&done.unnamed(), &done.unwritten()) + &same(&done.folded());
+        // One cut short does not say when it was made.
+        let made = if backup.manifest.at == 0 { "the backup".into() } else { date(backup.manifest.at, self.zone, now) };
+        let out = lost.unwrap_or_default().to_string()
+            + &without(done.decks_left())
+            + &left_out(&done.unnamed(), &done.unwritten())
+            + &same(&done.folded());
         let said = format!("Restored {} decks from {made}{out}", done.decks);
         Ok((backup, done, said))
     }
+}
+
+/// What is said of a restore of a damaged backup, after how many decks came back.
+const LOST: &str = ". What was damaged in it was left out";
+
+/// What is damaged of `rest`, and what of it can be put back. A deck is called what the one of its id here is called (`known`), since
+/// its own name went with it.
+fn hurt_words(rest: &Rest, known: &HashMap<String, String>) -> String {
+    let id = |entry: &str| entry.strip_prefix("decks/")?.strip_suffix(".json").map(str::to_string);
+    let of = |route: Route| rest.damaged.iter().map(String::as_str).filter(move |entry| paths::route(entry) == route);
+    let mut said = Vec::new();
+    let decks = of(Route::Deck).count();
+    let called: Vec<String> = of(Route::Deck)
+        .filter_map(|entry| known.get(&id(entry)?))
+        .take(3)
+        .map(|name| format!("\u{201c}{}\u{201d}", crate::library::named(name)))
+        .collect();
+    if decks > 0 {
+        let many = if decks == 1 { "One of its decks is".to_string() } else { format!("{decks} of its decks are") };
+        let which = if called.is_empty() {
+            String::new()
+        } else if called.len() == decks {
+            format!(" ({})", called.join(", "))
+        } else {
+            format!(" ({} among them)", called.join(", "))
+        };
+        said.push(format!("{many} damaged{which}."));
+    }
+    let mut settings: Vec<&str> = rest.damaged.iter().filter_map(|entry| in_words(entry)).collect();
+    settings.sort_unstable();
+    settings.dedup();
+    if !settings.is_empty() {
+        said.push(format!("Its {} are damaged.", settings.join(" and ")));
+    }
+    let files: Vec<&str> = [Route::Ai, Route::AiCampaign, Route::File].into_iter().flat_map(of).collect();
+    if !files.is_empty() {
+        let many = if files.len() == 1 {
+            "One of its files is".to_string()
+        } else {
+            format!("{} of its files are", files.len())
+        };
+        said.push(format!("{many} damaged ({}).", names(&files)));
+    }
+    if rest.cut {
+        said.push("The file ends before it should, so what stood after that is not in it.".to_string());
+    }
+    if said.is_empty() {
+        said.push("Some of it is damaged.".to_string());
+    }
+    let left = match rest.decks() {
+        0 => "What else is in it".to_string(),
+        1 => "The one deck that reads, and what else is in it,".to_string(),
+        n => format!("The {n} decks that read, and what else is in it,"),
+    };
+    said.push(format!(
+        "{left} can be put back. What is damaged is left out, and what you have here of it stays. How things are now is backed up first."
+    ));
+    said.join(" ")
 }
 
 /// Why a backup could not be made, and whether for want of room.
@@ -846,6 +928,10 @@ pub fn follow(app: &mut App) -> bool {
             Told::Note(words) => app.note(words),
             Told::Lasting(words) => app.notes.beside(Note::new(words).lasting(READ_IN)),
             Told::Exported(name, bytes) => app.asked.push(Ask::KeepDocument { name, bytes, missing: 0 }),
+            Told::Hurt(name, rest) => {
+                let words = hurt_words(&rest, &library::names(app));
+                app.open_dialog(Hurt { name, rest: Some(rest), words });
+            }
             // The settings are left: they are written after, and would not fit.
             Told::Full(decks) => {
                 settle(app);
@@ -994,6 +1080,52 @@ impl Dialog for PuttingBack {
                 Ok(()) => "Close Neue and open it again to put everything back".to_string(),
                 Err(why) => format!("Nothing will be put back: {}", why_not(&why)),
             });
+        }
+        After::Closes
+    }
+}
+
+/// A damaged backup, and whether what still reads of it is put back. The Kotlin app refuses such a one whole.
+struct Hurt {
+    name: String,
+    rest: Option<Box<Rest>>,
+    words: String,
+}
+
+const HURT_CANCEL: &str = "hurt:cancel";
+const HURT_YES: &str = "hurt:yes";
+
+impl Dialog for Hurt {
+    fn title(&self, _app: &App) -> String {
+        "This backup is damaged".into()
+    }
+
+    fn describes(&self, _app: &App) -> Option<String> {
+        Some(self.words.clone())
+    }
+
+    fn width(&self) -> f32 {
+        560.0
+    }
+
+    fn body(&self, _kit: &Kit, _app: &App, _room: i32) -> Option<Node> {
+        None
+    }
+
+    fn footer(&self, kit: &Kit, _app: &App) -> Vec<Node> {
+        vec![
+            kit.action("Cancel", ActionStyle::default()).pressing(Press::new(HURT_CANCEL)),
+            kit.action("Put back the rest", ActionStyle::default()).pressing(Press::new(HURT_YES)),
+        ]
+    }
+
+    fn chose(&mut self, app: &mut App, name: &str) -> After {
+        if name == HURT_YES
+            && !at_a_table(app)
+            && let Some(rest) = self.rest.take()
+        {
+            let name = std::mem::take(&mut self.name);
+            begin(app, Some(RESTORING), move |work| work.restored(&name, rest.backup, Some(LOST)));
         }
         After::Closes
     }

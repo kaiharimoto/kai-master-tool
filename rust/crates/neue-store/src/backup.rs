@@ -158,6 +158,84 @@ fn read_within(bytes: &[u8], mut room: Room) -> Result<Backup, ReadError> {
     Ok(Backup { manifest, entries })
 }
 
+/// What still reads of a damaged backup.
+#[derive(Debug, Clone)]
+pub struct Rest {
+    /// All that reads of it. What it says of itself is empty where that is lost: it was made at no time.
+    pub backup: Backup,
+    /// The entries that do not read, by name.
+    pub damaged: Vec<String>,
+    /// Whether the file ends before it should, so that nobody can say what else was in it.
+    pub cut: bool,
+}
+
+impl Rest {
+    /// How many decks still read as decks.
+    #[must_use]
+    pub fn decks(&self) -> usize {
+        let decks = self.backup.entries().filter(|(name, _)| paths::route(name) == paths::Route::Deck);
+        decks.filter(|(_, data)| text(data).and_then(backup::deck).is_some()).count()
+    }
+}
+
+/// [`read`] of a backup that is damaged: all of it that reads, each entry held to its length and its sum as ever, and what does not
+/// by name. By the zip's own list one entry that does not read costs that entry alone. Without the list, as in a file cut short,
+/// nothing after the first that does not read can be found.
+///
+/// # Errors
+///
+/// Contents out of proportion, nothing in it that reads, or nothing that shows it is a backup.
+pub fn read_rest(bytes: &[u8]) -> Result<Rest, ReadError> {
+    let mut room = Room::of(bytes.len());
+    let (mut entries, mut damaged, mut cut) = (Entries::default(), Vec::new(), false);
+    if let Ok(mut archive) = zip::ZipArchive::new(Cursor::new(bytes)) {
+        for i in 0..archive.len() {
+            let called = archive.name_for_index(i).and_then(Result::ok).map(Cow::into_owned);
+            let mut data = Vec::new();
+            let read = archive.by_index(i).ok().and_then(|file| {
+                let folder = file.is_dir();
+                file.take(room.next() + 1).read_to_end(&mut data).ok().map(|_| folder)
+            });
+            // What a damaged one unpacked to counts too.
+            room.take(data.len())?;
+            match (read, called) {
+                (Some(true), _) => {}
+                (Some(false), Some(name)) => entries.met(name, data),
+                (_, name) => damaged.push(name.unwrap_or_default()),
+            }
+        }
+    } else {
+        match walked(bytes, &mut room, &mut |name, data| entries.met(name, data)) {
+            Err(ReadError::Zip(_)) => cut = true,
+            other => other?,
+        }
+    }
+    let mut entries = entries.all;
+    // A campaign without its log would run again, so it is damaged as a whole.
+    let logs: HashSet<String> = damaged.iter().filter_map(|name| log_of(name)).map(str::to_string).collect();
+    entries.retain(|(name, _)| {
+        let stays = campaign_of(name).is_none_or(|id| !logs.contains(id));
+        if !stays {
+            damaged.push(name.clone());
+        }
+        stays
+    });
+    let said = entries.iter().find(|(name, _)| name == backup::MANIFEST).and_then(|(_, data)| text(data));
+    let manifest = said.and_then(backup::manifest);
+    let says_itself = manifest.is_some();
+    // It is written last, so a file with none and nothing damaged was cut off between two entries.
+    cut |= !says_itself && damaged.is_empty();
+    let manifest = manifest.or_else(|| backup::manifest("{}")).ok_or(ReadError::NotABackup)?;
+    let rest = Rest { backup: Backup { manifest, entries }, damaged, cut };
+    if rest.backup.entries().all(|(name, _)| name == backup::MANIFEST) {
+        return Err(ReadError::Zip("nothing in it reads".to_string()));
+    }
+    // Any zip may be cut short: a backup shows itself by a deck or by settings that read.
+    let settings = || rest.backup.get(backup::NEUE_UI).and_then(text);
+    let settings = || settings().is_some_and(|t| kotlinx::decode::<NeuePreferences>(t, &backup::CONFIG).is_ok());
+    if says_itself || rest.decks() > 0 || settings() { Ok(rest) } else { Err(ReadError::NotABackup) }
+}
+
 /// Every entry of a zip handed to `met` from the first on, by what stands before and after each and not by the list at the end, as
 /// Kotlin's `ZipInputStream` reads one: until something else than an entry stands there. A folder is passed over.
 ///
@@ -1219,6 +1297,66 @@ mod tests {
             let room = Room { left: 30, entry: 10, entries: 9 };
             assert!(matches!(read_within(&whole[..list], room), Err(ReadError::TooMuch)));
         }
+    }
+
+    /// IMPROVEMENTS 113: what still reads of a damaged one, and what does not, by name.
+    #[test]
+    fn what_reads_of_a_damaged_backup_is_all_but_what_does_not() {
+        let log = "ai/swarm/night/log.jsonl";
+        let names: [(&str, &[u8]); 6] = [
+            ("decks/a.json", br#"{"id":"a","name":"Lanterns lanterns"}"#),
+            ("decks/b.json", br#"{"id":"b","name":"Herons and herons"}"#),
+            ("ai/MEMORY.md", b"kept kept kept"),
+            ("ai/swarm/night/campaign.json", b"{}"),
+            (log, b"one line one line"),
+            ("manifest.json", br#"{"format":1,"decks":2,"at":7}"#),
+        ];
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let plain = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        for (name, data) in names {
+            zip.start_file(name, plain).expect("an entry");
+            zip.write_all(data).expect("its bytes");
+        }
+        let whole = zip.finish().expect("a zip").into_inner();
+        let place = |of: &[u8]| whole.windows(of.len()).position(|at| at == of).expect("it is there");
+        let hurt = |at: usize| {
+            let mut hurt = whole.clone();
+            hurt[at] ^= 0x10;
+            assert!(matches!(read(&hurt), Err(ReadError::Zip(_))), "read as whole");
+            read_rest(&hurt).expect("the rest of it")
+        };
+        let said = |rest: &Rest| rest.backup.entries().map(|(name, _)| name.to_string()).collect::<Vec<_>>();
+        let all: Vec<String> = names.iter().map(|(name, _)| (*name).to_string()).collect();
+
+        let whole_again = read_rest(&whole).expect("all of it");
+        assert_eq!((said(&whole_again), whole_again.damaged.len(), whole_again.cut), (all.clone(), 0, false));
+
+        let one = hurt(place(b"Lanterns"));
+        assert_eq!((one.damaged.clone(), one.cut, one.decks()), (vec!["decks/a.json".to_string()], false, 1));
+        assert_eq!((said(&one), one.backup.manifest.at), (all[1..].to_vec(), 7));
+        // Its own head hurt, and not its bytes.
+        assert_eq!(hurt(place(b"decks/b.json") - 30).damaged, ["decks/b.json"]);
+        // A campaign without its log would run again: none of it comes back.
+        let night = hurt(place(b"one line"));
+        assert_eq!(night.damaged, [log, "ai/swarm/night/campaign.json"]);
+        assert!(said(&night).iter().all(|name| !name.contains("swarm")));
+        // What it says of itself hurt: its decks show what it is.
+        let nameless = hurt(place(br#"{"format""#) + 2);
+        assert_eq!(
+            (nameless.damaged.as_slice(), nameless.backup.manifest.at),
+            (["manifest.json".to_string()].as_slice(), 0)
+        );
+
+        // Cut short: what stands before the cut, which nobody can name the rest after, in an entry and between two.
+        for at in [place(b"kept kept") + 3, place(b"ai/MEMORY.md") - 30] {
+            assert!(read(&whole[..at]).is_err());
+            let rest = read_rest(&whole[..at]).expect("what stands before the cut");
+            assert_eq!((said(&rest), rest.damaged.len(), rest.cut, rest.decks()), (all[..2].to_vec(), 0, true, 2));
+        }
+        // Any other zip is none, cut or hurt; nor is one with nothing left that shows it.
+        assert!(matches!(read_rest(&whole[..place(b"Lanterns")]), Err(ReadError::Zip(_))));
+        assert!(matches!(read_rest(&zipped(&[("a.txt", b"made up")])), Err(ReadError::NotABackup)));
+        assert!(matches!(read_rest(b"not a zip"), Err(ReadError::Zip(_))));
     }
 
     /// As Windows refuses a file another program has open: it stays, and the rest comes back (B1085).

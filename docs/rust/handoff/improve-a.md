@@ -178,3 +178,6 @@ a run that failed. One that another device wrote last says nothing here, since t
 
 **26 December, 10:20.** Joined the lead's `6121d3437`, and held the notes of 1.3.8 and 1.5.14 to the code joined there. They have, beside the last ones, B483 to B487, B1245 to B1249, B1252 to B1255 (backups, plans, slides) and B1268. Not told, since Kotlin's half is not in the joined code: the Mapper's
 page and a course's watch on a phone lying down (the rows B1253 and B1251 of hunt/pages; those numbers and B1252 each stand on two rows). To follow as they are joined: B1261 to B1263, B907.
+
+**26 December, 11:30.** rel-installs' finding on LATER 36 is mended (`b4561febe`, `b78315697`) and waits for their second reading. Built since, for after the switch and in Rust alone: 113,
+[a damaged backup gives back the rest](../../improve/a-damaged-backup.md). It wants a reader, since it writes over a person's data.
