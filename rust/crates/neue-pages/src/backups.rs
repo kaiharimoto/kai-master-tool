@@ -877,6 +877,12 @@ pub fn follow(app: &mut App) -> bool {
                 } else {
                     let _ = tell.send(Told::Settled(backup, said, Ok(Vec::new()), stood, 0));
                 }
+                // A test's is done before it returns.
+                if app.with(|backups: &mut Backups, _| backups.at_once)
+                    && let Some(library) = &app.library
+                {
+                    library.settle();
+                }
             }
             Told::Settled(backup, said, settings, before, written) => {
                 // What was changed here since is written, or would be, over them.
@@ -1154,16 +1160,19 @@ mod tests {
             app.settings().scale
         };
         app.update_settings(|settings| settings.scale = 1.5);
+        let web = app.with(|webs: &mut Webs, app| webs.create(app, "Lake"));
         back_up(&mut app);
         let file = app.with(|backups: &mut Backups, _| backups.kept()[0].file.clone());
         let backup = store::read(&root.read(&format!("{DIR}/{file}")).expect("there")).expect("one");
-        for meanwhile in ["nothing", "changed", "changed and written"] {
+        for meanwhile in ["nothing", "changed", "changed and written", "a web renamed"] {
             app.update_settings(|settings| settings.scale = 1.25);
             settle(&mut app);
             let before = Box::new(stood(&app));
             let library = app.library.as_ref().expect("a library");
             let (put, written) = (settings(library, &backup), library.total_changes());
-            if meanwhile != "nothing" {
+            if meanwhile == "a web renamed" {
+                app.with(|webs: &mut Webs, app| webs.rename(app, &web, "Dune"));
+            } else if meanwhile != "nothing" {
                 app.update_settings(|settings| settings.scale = 2.0);
             }
             if meanwhile == "changed and written" {
@@ -1173,6 +1182,8 @@ mod tests {
             app.with(|backups: &mut Backups, _| backups.told.0.send(told)).expect("told");
             follow(&mut app);
             assert!((scale(&app) - 1.5).abs() < f32::EPSILON, "{meanwhile}: {}", scale(&app));
+            let webs = prefs::webs(app.library.as_ref().expect("a library")).expect("read").value.webs;
+            assert_eq!(webs.iter().map(|web| web.name.as_str()).collect::<Vec<_>>(), ["Lake"], "{meanwhile}");
             assert_eq!(app.notes.said().map(|note| note.words().to_string()).as_deref(), Some("Restored"));
         }
     }
