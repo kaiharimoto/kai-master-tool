@@ -1576,3 +1576,26 @@ fn an_edit_made_while_the_disk_is_slow_keeps_the_plans_that_came() {
     let copied = deck_siding::read(window.deck(&copy).extended.as_ref());
     assert!(copied.by_id(Some("m-theirs")).is_some(), "a copy out of its web");
 }
+
+/// The deck's first card came to stand elsewhere on another device, and the page still draws it first: what is pressed is what is
+/// sided out.
+#[test]
+fn the_card_pressed_is_the_one_sided_though_the_deck_came_anew() {
+    let mut window = siding(3);
+    window.hands.app.library.as_mut().expect("one").goes_away(|| ());
+    webs(&mut window, Webs::reread);
+    let id = window.ids()[0].clone();
+    let pressed = card(&window, "main", 0);
+    let stored = window.deck(&id);
+    let entry = &stored.entry;
+    let mut deck = entry.deck.clone();
+    let other = deck.main.iter().position(|c| *c != pressed).expect("another card");
+    deck.main.swap(0, other);
+    let library = window.hands.app.library.as_deref().expect("one");
+    decks::save(library, &id, &entry.name, &deck, stored.extended.as_ref(), &entry.notes, 2).expect("kept");
+    let library = window.hands.app.library.as_mut().expect("one");
+    library.ask_each(|_| std::thread::sleep(Duration::from_millis(150)));
+    webs(&mut window, Webs::reread);
+    window.click("siding:card:main:0");
+    assert_eq!(plan(&window, 3, Turn::First).out, [pressed]);
+}

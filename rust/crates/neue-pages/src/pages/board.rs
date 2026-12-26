@@ -167,6 +167,18 @@ fn copy(deck: &Deck, plan: &SidePlan, name: &str) -> Option<Copy> {
     })
 }
 
+/// The name of the copy that `name` was in `was`, in the deck as it is `now`: a card may stand elsewhere since it was drawn.
+pub(super) fn again(was: &Deck, now: &Deck, name: &str) -> Option<String> {
+    let (section, place) = name.strip_prefix(CARD)?.split_once(':')?;
+    let (of, _) = SECTIONS.into_iter().find(|(_, word)| *word == section)?;
+    let place: usize = place.parse().ok()?;
+    let (then, cards) = (was.section(of), now.section(of));
+    let card = *then.get(place)?;
+    let before = then[..place].iter().filter(|c| **c == card).count();
+    let at = cards.iter().enumerate().filter(|(_, c)| **c == card).nth(before)?.0;
+    Some(format!("{CARD}{section}:{at}"))
+}
+
 /// What a press on a copy makes of `plan`; none for a press on none, or on one that may not be moved.
 pub(super) fn pressed(deck: &Deck, plan: &SidePlan, name: &str) -> Option<SidePlan> {
     let copy = copy(deck, plan, name).filter(|copy| copy.marked || copy.may)?;

@@ -476,8 +476,9 @@ fn change_plan(app: &mut App, turn: Turn, edit: impl FnOnce(SidePlan) -> SidePla
 
 /// What `does` makes of the plan of the turn it is on, for the copy of the board called `name`.
 fn moved(app: &mut App, name: &str, does: fn(&Deck, &SidePlan, &str) -> Option<SidePlan>) -> Option<(Turn, SidePlan)> {
+    let was = read(app, |m| Some(m.deck.clone()))?;
     fresh(app);
-    read(app, |m| Some((m.turn, does(m.deck, &m.plan(m.turn), name)?)))
+    read(app, |m| Some((m.turn, does(m.deck, &m.plan(m.turn), &board::again(&was, m.deck, name)?)?)))
 }
 
 /// Shootout's "Side it out": the turn the card was called in, one copy of it marked out there.
