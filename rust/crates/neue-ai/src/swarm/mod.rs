@@ -60,6 +60,8 @@ pub(crate) fn held<T: ?Sized>(of: &Mutex<T>) -> MutexGuard<'_, T> {
     of.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
 /// A moment as this desk's calendar has it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Local {
@@ -69,6 +71,8 @@ pub struct Local {
     pub hour: i32,
     /// The ISO week, `2099-W05`.
     pub week: String,
+    /// The moment in words, as the app's lists say one: `31 Jan 2099, 07:05`.
+    pub words: String,
 }
 
 impl Local {
@@ -84,9 +88,12 @@ impl Local {
         let (of_year, _, _) = civil(thursday);
         let first = days_to(of_year);
         let hour = i32::try_from(here.rem_euclid(86_400_000) / 3_600_000).unwrap_or(0);
+        let minute = here.rem_euclid(3_600_000) / 60_000;
+        let of_month = usize::try_from(month - 1).ok().and_then(|m| MONTHS.get(m)).copied().unwrap_or_default();
         Self {
             day: format!("{year:04}-{month:02}-{day:02}"),
             hour,
+            words: format!("{day} {of_month} {year}, {hour:02}:{minute:02}"),
             week: format!("{of_year}-W{:02}", (thursday - first) / 7 + 1),
         }
     }

@@ -499,6 +499,27 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-journal",
         file: PROGRESS,
+        from: ".filter(|e| e.kind == kinds::UNIT_ENDED);",
+        to: ".filter(|e| !e.why.is_empty());",
+        what: "a step's failure counted as a unit's",
+    },
+    Mutant {
+        lane: "swarm-journal",
+        file: PROGRESS,
+        from: "if many(best) >= many(one)",
+        to: "if many(best) > many(one)",
+        what: "the last met of two reasons told as the commonest",
+    },
+    Mutant {
+        lane: "swarm-journal",
+        file: PROGRESS,
+        from: "kinds::CYCLE_BEGAN).map_or(0, |at| at + 1)",
+        to: "kinds::CYCLE_BEGAN).map_or(0, |_| 0)",
+        what: "a unit that failed in an older cycle counted again",
+    },
+    Mutant {
+        lane: "swarm-journal",
+        file: PROGRESS,
         from: "e.outcome == JournalOutcome::Kept && e.outside_sourced()",
         to: "e.outside_sourced()",
         what: "an undone entry counted as kept from outside",
