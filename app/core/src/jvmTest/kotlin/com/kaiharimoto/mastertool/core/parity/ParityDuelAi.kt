@@ -611,11 +611,31 @@ internal object ParityDuelAi {
         return at
     }
 
+    /** Two copies of each side's, one beside the other on the field, turned over in the banished pile, and both sides' zones named (B1234, B1235). */
+    private fun sideBySide(): DuelGame {
+        var g = game(T.hands)
+        val s = g.state
+        fun act(a: DuelAction, by: Int = 0) { g = g.act(listOf(a), by, 9L).game }
+        val up = CardPosition.FACE_UP_ATK; val down = CardPosition.FACE_DOWN_DEF
+        for (seat in 0..1) {
+            val (a, b) = (s.seats[seat].hand + s.seats[seat].deck).groupBy { s.cards.getValue(it).code }.values.first { it.size > 1 }
+            val m = { n: Int -> T.zone(seat, ZoneKind.MONSTER, n) }
+            val out = Place.Pile(seat, PileKind.BANISHED)
+            act(DuelAction.Move(a, m(0), up, "special")); act(DuelAction.Move(a, m(1), how = "move"))
+            act(DuelAction.Move(b, m(3), up, "special")); act(DuelAction.Move(b, m(4), how = "move")); act(DuelAction.ChainAdd(0, b)); act(DuelAction.ChainClear)
+            act(DuelAction.Position(b, down)); act(DuelAction.Position(b, up)); act(DuelAction.Move(b, T.zone(seat, ZoneKind.EMZ, seat), how = "move")); act(DuelAction.Move(b, T.zone(seat, ZoneKind.SPELL, 2), how = "move"))
+            act(DuelAction.Move(b, out, up, "banish")); act(DuelAction.Move(b, out, down, "flip")); act(DuelAction.Move(b, out, up, "flip"))
+            act(DuelAction.Move(a, out, up, "banish")); act(DuelAction.Move(a, out, down, "flip")); act(DuelAction.Move(b, out, down, "flip")); act(DuelAction.Move(b, out, down, "flip"))
+            act(DuelAction.Move(a, out, up, "flip")); act(DuelAction.Move(a, m(2), up, "special")); act(DuelAction.Lp(seat, -300)); act(DuelAction.Lp(seat, set = 6000), 1)
+        }
+        return g
+    }
+
     private fun combos(): ParityLane = ParityLane(
         "duel-combos",
         "ComboRecorder.steps, knew, command, needs; ComboRunner.redacted, reach",
         buildList {
-            for ((name, text) in logs + listOf("groups a Shortcut made" to recordText(tagged()), "moves of every kind" to recordText(everyKind()), "summons that say no kind" to recordText(unsaid()))) {
+            for ((name, text) in logs + listOf("groups a Shortcut made" to recordText(tagged()), "moves of every kind" to recordText(everyKind()), "summons that say no kind" to recordText(unsaid()), "copies side by side, and turned over in a pile" to recordText(sideBySide()))) {
                 val n = read(text).cursor
                 val spans = listOf(0 to n, n / 3 to n, n / 2 to n / 2 + 5).filter { it.first <= it.second && it.second <= n }.distinct()
                 val asks = spans.map { (a, b) -> line { put("from", a); put("to", b) } }
