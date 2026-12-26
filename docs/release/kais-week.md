@@ -229,7 +229,7 @@ First the tablet, lines 1 to 8. **Only when all of them are good, the same with 
 | 5 | Open Neue. Its icon is where it was | Your decks, all of them | If it asks for free space, nothing was changed: make room and open it again. Anything else: do not change anything, close it, and go on at the PC. Tell Claude |
 | 6 | Type in a search, scan a deck's code with the camera, and tilt a card shown large | It works as before, and asks for nothing you had allowed already (camera, microphone, notifications) | Go on, and tell Claude. If it asks for sync's folder again, choose the same one, and tell Claude that too |
 | 7 | *Sync now* here, and then on the PC | "Synced at". On the PC this device's name has "(1.90.n)" after it, and no longer "the older app" | Tell Claude |
-| 8 | Set Android's own letters to the largest, open Builder, Duel and Settings, and set them back | You can read and press everything. **One thing is known**: on the phone, the right edge of Duel is cut (the phases and the life points) | Tell Claude which page |
+| 8 | Set Android's own letters to the largest, open Builder, Duel and Settings, and set them back | You can read and press everything. With a phone lying down, *End turn* stays low beside the table | Tell Claude which page |
 
 On the phone, three more:
 
