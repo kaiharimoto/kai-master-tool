@@ -2,7 +2,7 @@
 # A night of the Rust app on a Mac (night.py): in a bundle of its own, as it is installed, and kept from every network but this
 # computer, so the app's made-up library is never replaced by the real one.
 #
-#   tools/soak/night-mac.sh <neue-preview> <night> <out> [minutes]
+#   tools/soak/night-mac.sh <neue-preview> <night> <out> [minutes] [library]
 #
 # Needs Python with tkinter and pyobjc-framework-Quartz, leave to press keys, and `sudo` without a question for `vmmap`.
 set -euo pipefail

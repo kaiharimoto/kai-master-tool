@@ -2,7 +2,7 @@
 # A night of the Rust app on Linux (night.py), on a screen of its own and with no network but this computer: a network of its
 # own holds nothing but itself, so the app's made-up library is never replaced by the real one.
 #
-#   tools/soak/night-linux.sh <neue-preview> <night> <out> [minutes]
+#   tools/soak/night-linux.sh <neue-preview> <night> <out> [minutes] [library]
 #
 # Needs Xvfb, openbox, xdotool, python3-tk, and root or sudo for the network.
 set -euo pipefail

@@ -4,12 +4,14 @@ its own with a made-up library of 14,000 cards, used for a while in every quarte
 Ai's at work for a fifth of the night, and at the last behind another window with nobody there. What it held in memory and drew
 is read from the app's own log.
 
-    tools/soak/night.py run <neue-preview> <night> <out> [minutes]     the night, then its reading
-    tools/soak/night.py read <out>                                     the reading alone, of a night kept
+    tools/soak/night.py run <neue-preview> <night> <out> [minutes] [library]   the night, then its reading
+    tools/soak/night.py read <out>                                             the reading alone, of a night kept
 
 <neue-preview> and <night> are the app and `cargo build --release -p neue-host --example night`. In a night of 300 minutes a
 round is 15, the crew has the third hour and the last hour is the one behind; a shorter one is the same made smaller. The app
 must be kept from the network by whoever runs this: its made-up library would be replaced by the real one.
+
+With a <library> (library.py makes one the size of a year's use) the app is opened on a copy of that, and not on one deck.
 
 A Mac's app can say only what of it is in memory, with all that it has let go of and nobody has needed yet. So there the memory that
 is judged is the system's own count, `vmmap`'s physical footprint, asked for every minute; what the app says stands beside it.
@@ -50,6 +52,9 @@ RISE, IDLE = 30, 10
 # And while it is used: through the last minute of each round's rest alone, before the crew and again after it, this many MB an hour
 # where that has come to more than USED_LEAST in all. The still last hour would flatten what only use lets go.
 USED, USED_LEAST = 12, 10
+# The bounds above were set from nights of one deck. What a year's library asks for is read off its first night, and written here
+# before its second: until then those lines are said, and nothing is held to them.
+YEARS_ARE_KNOWN = False
 # The most MB the crews' part may leave behind, from the last rest before it to the first after.
 CREWS = 36
 # The fewest frames in the busiest minute of a round, and the most seconds the model may be left unasked, by the average, while a
@@ -122,13 +127,15 @@ def free():
 class Run:
     """The app open for a night, and what was done to it."""
 
-    def __init__(self, app, night, out, minutes):
+    def __init__(self, app, night, out, minutes, library=None):
         self.out, self.plan = pathlib.Path(out), Night(minutes)
         self.out.mkdir(parents=True, exist_ok=True)
         # A runner's own folder first: Windows' usual one is told by a short name (RUNNER~1), which is another path to the app.
         self.home = pathlib.Path(tempfile.mkdtemp(prefix="neue-night-", dir=os.environ.get("RUNNER_TEMP")))
         self.data = self.home / "data"
-        self.did = {"minutes": minutes, "began": time.time(), "rests": [], "rounds": [], "crews": [], "refused": [],
+        if library:
+            shutil.copytree(library, self.data)
+        self.did = {"library": bool(library), "minutes": minutes, "began": time.time(), "rests": [], "rounds": [], "crews": [], "refused": [],
                     "words": []}
         door, model, token = free(), free(), secrets.token_urlsafe(32)
         self.env = {**os.environ, "NEUE_RS_DATA_DIR": str(self.data)}
@@ -503,13 +510,19 @@ def read(out):
         wrong.append(f"frames were drawn at rest: {'; '.join(drew[:12])}")
     if len(quiet) < 3 or not behind:
         wrong.append(f"only {len(quiet)} minutes were at rest: too few to say")
-    wrong += of_memory(used, second, behind)
+    judged = YEARS_ARE_KNOWN or not did.get("library")
+    memory = list(of_memory(used, second, behind))
+    wrong += memory if judged else []
     left = ends(after)[0][1] - ends(before)[-1][1] if ends(before) and ends(after) else None
     if left is not None and left > CREWS:
-        wrong.append(f"the crews left {left} MB behind, past {CREWS}")
+        (wrong if judged else memory).append(f"the crews left {left} MB behind, past {CREWS}")
 
-    text = [f"### A night of the Rust app: {did['minutes']} minutes on {sys.platform}", "",
+    on = " with a year's library" if did.get("library") else ""
+    text = [f"### A night of the Rust app: {did['minutes']} minutes on {sys.platform}{on}", "",
             "**Passed.**" if not wrong else "**Failed.** " + "; ".join(wrong) + ".", ""]
+    if not judged:
+        text += ["Its memory is held to nothing yet: what a year's library may ask for is read off this night. By the bounds of a night of "
+                 f"one deck {'; '.join(memory) if memory else 'it would pass'}.", ""]
     if did["minutes"] < 300:
         text += ["This was not a whole night: it shows that the night runs, and not that nothing leaks. A leak of 12 MB an hour is "
                  f"{did['minutes'] / 5:.0f} MB in it.", ""]
@@ -539,12 +552,12 @@ def read(out):
 
 
 def main(argv):
-    if len(argv) in (5, 6) and argv[1] == "run":
+    if len(argv) in (5, 6, 7) and argv[1] == "run":
         reach = system.hands()
         missing = reach.needs() if reach else ["a screen (DISPLAY)"]
         if missing:
             raise SystemExit(f"this needs {', '.join(missing)}")
-        night = Run(argv[2], argv[3], argv[4], int(argv[5]) if len(argv) == 6 else 300)
+        night = Run(argv[2], argv[3], argv[4], int(argv[5]) if len(argv) > 5 else 300, argv[6] if len(argv) == 7 else None)
         try:
             night.whole()
         except SystemExit as why:
