@@ -111,10 +111,13 @@ internal fun DuelPage(h: NeueHolders) {
     val replay = duels.replay
     val phone = LocalPhone.current
     duels.myWindows = prefs.windows
+    val review = replay?.let { reviewView(h, it) }
+    // Drawn over the page, below: in its column it took the table's whole room while it was open.
+    var teaching by remember(replay?.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         // On a desk or a tablet the duel's row is the window's bar (1.0.78), so it folds away in
         // immersive mode; a phone's bar is its own, so the row stays here.
-        if (replay != null) ReplayBar(duels, replay, solve = { h.solver.start() }, solveWhy = h.solver.refusal(), review = reviewView(h, replay))
+        if (replay != null) ReplayBar(duels, replay, solve = { h.solver.start() }, solveWhy = h.solver.refusal(), review = review, teach = { teaching = true })
         else if (phone) {
             // An answer typed on a phone lying down has the room these rows take: the soft keyboard leaves it nothing else (B1060).
             val lying = LocalWindowInfo.current.containerSize.let { it.width > it.height }
@@ -151,6 +154,7 @@ internal fun DuelPage(h: NeueHolders) {
     if (h.puzzles.saving) SavePuzzleDialog(h)
     if (duels.libraryOpen) ReplayLibrary(duels, h.ai.name, h.reviews)
     if (duels.combosOpen) DuelAiDialog(h)
+    if (teaching && review != null) LessonsDialog(review) { teaching = false }
     // Ai takes its seat's turns by itself when asked to (1.0.76): once a turn, when the turn passes to it.
     val live = duels.game
     // Search in Ai's seat (E.3b): every change to the table asks whether anything waits on it.

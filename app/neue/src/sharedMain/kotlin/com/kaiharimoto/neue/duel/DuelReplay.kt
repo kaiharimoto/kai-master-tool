@@ -88,11 +88,9 @@ internal class ReviewView(
  * numbered, notes marked, struck steps hatched — and a click or a drag anywhere on it goes there.
  */
 @Composable
-internal fun ReplayBar(duels: Duels, replay: Replay, solve: (() -> Unit)? = null, solveWhy: String? = null, review: ReviewView? = null) {
+internal fun ReplayBar(duels: Duels, replay: Replay, solve: (() -> Unit)? = null, solveWhy: String? = null, review: ReviewView? = null, teach: () -> Unit = {}) {
     val e = replay.record.entries
     var noting by remember { mutableStateOf(false) }
-    var teaching by remember { mutableStateOf(false) }
-    if (teaching && review != null) LessonsDialog(review) { teaching = false }
     var note by remember { mutableStateOf("") }
     // Playback: a step every 700 ms at 1×, either way, stopping at the end it is playing toward.
     LaunchedEffect(replay.playing, replay.speed) {
@@ -146,7 +144,7 @@ internal fun ReplayBar(duels: Duels, replay: Replay, solve: (() -> Unit)? = null
         // What the review found of Ai's own misplays, offered to its playbook (wave 1): kept only by the person.
         if (review != null && review.lessons.isNotEmpty() && review.progress == null) {
             Tip("${review.aiName}'s own mistakes in this duel, as lessons for its playbook: you keep the ones worth keeping") {
-                Action("Teach ${review.aiName} ${review.lessons.size}", { teaching = true }, opens = true)
+                Action("Teach ${review.aiName} ${review.lessons.size}", teach, opens = true)
             }
         }
         // Solve from here (Phase E, E.2): the best turn for the seat whose turn it is at this step, as an unsaved replay.
@@ -416,7 +414,7 @@ private const val MAX_MONTHS = 12
  * at the table when the same cards are in play; nothing is written without the person's click.
  */
 @Composable
-private fun LessonsDialog(review: ReviewView, onClose: () -> Unit) {
+internal fun LessonsDialog(review: ReviewView, onClose: () -> Unit) {
     var gone by remember { mutableStateOf(emptySet<String>()) }
     var said by remember { mutableStateOf<String?>(null) }
     val left = review.lessons.filter { it.ref !in gone }

@@ -101,6 +101,9 @@ import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import kotlin.math.max
 
+/** Before any board, there is nothing to map again. */
+private val UNMAPPED = setOf(Moment.NO_DECK, Moment.LOADING, Moment.UNREADABLE, Moment.FIRST_RUN)
+
 /** The page's width under which its tabs and its turns stand on the page and not in the bar. */
 private val BAR_ROOM = 1080.dp
 
@@ -155,6 +158,8 @@ fun MapperPage(h: NeueHolders) {
     }
     CompareDialog(h)
     RatioDialog(h)
+    // Over the page: in its column it had only what the page's head left, and on a phone lying down no room for its runs.
+    if (phone && m.runSettings && m.tab != MapperTab.PUZZLES && m.tab != MapperTab.TRAINING && moment !in UNMAPPED) MapAgain(h)
     if (phone && m.inspecting) {
         val e = m.selected?.let { m.side.library.byKey[it] }
         val row = m.starter?.let { s -> m.starterRows().firstOrNull { it.cards == s } }
@@ -241,7 +246,7 @@ private fun RunLine(h: NeueHolders, phone: Boolean, moment: Moment) {
     val m = h.mapper
     val pad = if (phone) 16.dp else 32.dp
     val running = m.running
-    val quiet = running == null && moment in setOf(Moment.NO_DECK, Moment.LOADING, Moment.UNREADABLE, Moment.FIRST_RUN)
+    val quiet = running == null && moment in UNMAPPED
     if (quiet && m.said == null) return
     Column(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (running != null) {
@@ -282,17 +287,20 @@ private fun RunLine(h: NeueHolders, phone: Boolean, moment: Moment) {
         }
     }
     Space(height = NuGrid.line / 2)
-    if (phone && m.runSettings) {
-        // A phone's way to map again (board 04): hands and seed in the form, the two runs in the footer, the primary last.
-        val why = remember(h.builder.deck, h.effects.loaded, h.effects.revision, m.loaded, m.first, m.side, m.running) { refusal(h) }
-        NuDialog(
-            "Map again", { m.runSettings = false },
-            footer = {
-                Action("Map the starters", { runStarters(h); m.runSettings = false }, enabled = why == null, reason = why)
-                Action("Map hands", { runHands(h); m.runSettings = false }, primary = true, enabled = why == null, reason = why)
-            },
-        ) { RunSettings(h, phone) }
-    }
+}
+
+/** A phone's way to map again (board 04): hands and seed in the form, the two runs in the footer, the primary last. */
+@Composable
+private fun MapAgain(h: NeueHolders) {
+    val m = h.mapper
+    val why = remember(h.builder.deck, h.effects.loaded, h.effects.revision, m.loaded, m.first, m.side, m.running) { refusal(h) }
+    NuDialog(
+        "Map again", { m.runSettings = false },
+        footer = {
+            Action("Map the starters", { runStarters(h); m.runSettings = false }, enabled = why == null, reason = why)
+            Action("Map hands", { runHands(h); m.runSettings = false }, primary = true, enabled = why == null, reason = why)
+        },
+    ) { RunSettings(h, phone = true) }
 }
 
 /** What the library on screen was counted from, in a line: "Counted from 500 hands dealt with seed 1". */
