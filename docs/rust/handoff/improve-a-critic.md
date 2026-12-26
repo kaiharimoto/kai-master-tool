@@ -638,4 +638,7 @@ ready; 1, 4, 8 and 9 have a change each.
 
 B1274 to B1277: yes, at `83f4c78aa` (Kotlin) and `5089d5c8c` (Rust). The keyboard's part has been on no device.
 
-Expected: usability's mends of those, to be tried again.
+Entry 113, a damaged backup (`7564523ffa`), round 1, not yet: a file cut between a campaign and its log puts the campaign back over one at
+work; a course without its notes; and the words do not say that what comes back replaces what is here.
+
+Expected: round 2 of entry 113, and usability's mends of the eleven, to be tried again.
