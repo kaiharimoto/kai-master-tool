@@ -563,3 +563,16 @@ fn a_set_monster_is_turned_up_where_the_referee_passes_for_its_player() {
     assert!(t.table(Some(0), &[pass], Some("Seat 1 passed.")).expect("a table that holds"));
     assert!(t.state().card(target).is_some_and(|c| c.face_up()));
 }
+
+/// Damage taken as life points set outright ("lp 5900") settles the battle as "lp -2100" does.
+#[test]
+fn a_battle_settled_by_life_points_set_is_not_fought_again() {
+    let mut sat = Sat::with([[PAWN_1500; 5], [KNIGHT_2100; 5]]);
+    let attacker = sat.monster(1, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
+    sat.battle();
+    sat.by(Some(1), &[DuelAction::Attack(action::Attack { seat: 1, attacker, target: None })]);
+    sat.by(Some(0), &[DuelAction::Lp(action::Lp { seat: 0, delta: 0, set: Some(5900) })]);
+    let mut t = sat.table(CueKind::Play);
+    assert!(!MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()).settle());
+    assert_eq!(t.state().seats[0].lp, 5900);
+}
