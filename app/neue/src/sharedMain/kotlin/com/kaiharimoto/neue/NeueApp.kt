@@ -642,7 +642,7 @@ private fun ShellIn(h: NeueHolders) {
                         title = "Delete deck",
                         onDismiss = { neue.confirmDelete = null },
                         width = 384.dp,
-                        description = "“$name” will be removed from this computer. This cannot be undone." + SyncPrefs.deletesToo(h.sync.on),
+                        description = "“$name” will be removed from this ${if (neue.touchFirst) "device" else "computer"}. This cannot be undone." + SyncPrefs.deletesToo(h.sync.on),
                         footer = {
                             Action("Cancel", { neue.confirmDelete = null })
                             Action("Delete the deck", {
