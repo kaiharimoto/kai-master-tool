@@ -77,3 +77,59 @@ fn what_is_painted_out_of_turn_is_read_in_its_place() {
     let names: Vec<&str> = said.iter().map(|said| said.name.as_str()).collect();
     assert_eq!(names, ["first", "second", "last"]);
 }
+
+#[test]
+fn a_row_that_is_one_switch_says_what_it_does_and_what_stands_in_it() {
+    let words = |words: &str| Node::space().with(Modifier::Describes(words.into())).outside(vec![Modifier::Height(20)]);
+    let controls = Node::row(0, Bias::CENTER, vec![thing("Sync now"), words("By itself"), thing("On")]);
+    let row = |inside: Vec<Node>| {
+        Node::column(0, Bias::START, inside).outside(vec![
+            Modifier::FillMaxWidth,
+            Modifier::Press(Press::new("auto")),
+            Modifier::Is(Box::new(Is::a(What::Switch).called("Status").on(true))),
+        ])
+    };
+    let page = |node: Node| said(&Node::stack((Bias::START, Bias::START), vec![node]));
+    let list = controls.is(Is::a(What::List).called("Status"));
+    let told = page(row(vec![words("Status"), words("Synced at 10:00."), words("With the tablet."), list]));
+    assert_eq!((told.len(), told[0].what, told[0].on), (1, What::Switch, Some(true)));
+    assert_eq!((told[0].name.as_str(), told[0].more.as_deref()), ("Status, Synced at 10:00., With the tablet.", None));
+    assert_eq!(told[0].does, Does::Press("auto".into()));
+    let inside: Vec<_> = told[0].all().iter().map(|s| (s.what, s.name.clone())).skip(1).collect();
+    let names = ["Status", "Sync now", "By itself", "On"];
+    assert_eq!(inside.iter().map(|(_, name)| name.as_str()).collect::<Vec<_>>(), names);
+    // With nothing in it to press it is its words alone.
+    let told = page(row(vec![words("Status"), words("Off.")]));
+    assert_eq!((told[0].name.as_str(), told[0].inside.len()), ("Status, Off.", 0));
+    assert_eq!(page(row(vec![words("Status")]))[0].name, "Status");
+}
+
+/// As the card viewer is: a list that scrolls, headed by a name, in something to press that is called by that name.
+#[test]
+fn a_heading_in_something_to_press_is_a_heading_still() {
+    let name = Node::space().with(Modifier::Describes("Made-up Abacus".into())).outside(vec![Modifier::Height(20)]);
+    let mut lines = vec![name.is(Is::a(What::Heading))];
+    lines.extend((0..12).map(|n| thing(&format!("line {n}"))));
+    let list =
+        Node::column(0, Bias::START, lines).outside(vec![Modifier::VerticalScrolled(0, 0)]).named("words".to_string());
+    let card = Node::column(0, Bias::START, vec![list]).outside(vec![Modifier::Press(Press::new("card"))]);
+    let told = said(&Node::stack((Bias::START, Bias::START), vec![card]));
+    assert_eq!((told.len(), told[0].what, told[0].name.as_str()), (1, What::Button, "Made-up Abacus"));
+    let all = told[0].all();
+    assert!(all.iter().any(|s| s.scrolled.is_some()), "it scrolls");
+    let headings: Vec<_> = all.iter().filter(|s| s.what == What::Heading).map(|s| s.name.as_str()).collect();
+    assert_eq!(headings, ["Made-up Abacus"]);
+}
+
+/// The veil under a dialog is nothing itself, also where the dialog stands in a list: `keeps` is carried out of it.
+#[test]
+fn a_veil_is_nothing_itself_wherever_what_it_lies_under_stands() {
+    let dialog = Node::column(0, Bias::START, vec![thing("Close")]).is(Is::a(What::Dialog).called("Made up"));
+    let words = Node::space().with(Modifier::Describes("behind".into())).outside(vec![Modifier::Height(20)]);
+    let list = Node::column(0, Bias::START, vec![dialog]).is(Is::a(What::List).called("Dialogs"));
+    let veil = Node::column(0, Bias::START, vec![words, list]).outside(vec![Modifier::Press(Press::new("veil"))]);
+    let told = said(&Node::stack((Bias::START, Bias::START), vec![veil]));
+    let all: Vec<_> = told.iter().flat_map(Said::all).collect();
+    assert!(all.iter().any(|s| s.does == Does::Press("Close".into())), "the dialog is told");
+    assert!(all.iter().all(|s| s.does != Does::Press("veil".into())), "and the veil is not");
+}

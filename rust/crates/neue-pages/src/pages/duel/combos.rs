@@ -40,6 +40,7 @@ const RUN: &str = "duel:combo:run:";
 const WRITE: &str = "duel:combo:write:";
 const DELETE: &str = "duel:combo:delete:";
 const DRAW: &str = "duel:combo:draw:";
+const DONE: &str = "duel:combos:done";
 /// The setting that has the table draw, as its row and its switch are called.
 const DRAWS: &str = "Draw for each turn's player";
 const DRAWS_ON: &str = "After End Turn the table draws one card for the next player \u{2014} never on the first turn \u{2014} and \
@@ -361,7 +362,7 @@ pub(super) fn switch(kit: &Kit, on: bool, name: &str, press: &str) -> Node {
         let press = if state == on { press } else { press.caption(does) };
         kit.chosen_word(word, state == on, state == on).pressing(press)
     });
-    let row = Node::row(0, Bias::CENTER, words.into());
+    let row = kit.across(0, words.into());
     row.outside(vec![Modifier::Describes(name.into()), kit.flush_start()])
 }
 
@@ -533,8 +534,17 @@ impl Dialog for Combos {
         Some(Node::column(gap, Bias::START, parts).with(Modifier::FillMaxWidth))
     }
 
+    /// On a phone it is as wide and as tall as the window, with no veil to press and no Esc (B1247).
+    fn footer(&self, kit: &Kit, app: &App) -> Vec<Node> {
+        let done = || kit.action("Done", ActionStyle::default()).pressing(Press::new(DONE));
+        app.builder.form.phone().then(done).into_iter().collect()
+    }
+
     fn chose(&mut self, app: &mut App, name: &str) -> After {
         self.writing = None;
+        if name == DONE {
+            return After::Closes;
+        }
         if let Some(after) = seat_dialog::chose(app, name) {
             return after;
         }

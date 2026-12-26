@@ -275,6 +275,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "if (event.type == PointerEventType.Press && neue.railHeld && at != null &&",
             "at.x > (if (neue.touchFirst) NuGrid.strip else NuGrid.rail).toPx() && at.y > measured.topOr(NuGrid.bar.toPx())",
+            "tapOver = h.deskContext()",
+            "gesture?.takeIf { g -> tapOver?.let { DeskTouch.windowAction(g, it) } != null }",
         ],
     ),
     (

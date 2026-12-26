@@ -14,7 +14,7 @@ use neue_core::ai::providers::prices;
 use neue_core::ai::swarm::campaign::{self, Campaign, RUNNING, RouteStep, STOPPED};
 use neue_core::ai::swarm::campaign_decisions::{self as decisions, AtLaunch};
 use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, CampaignView, kinds};
-use neue_core::ai::swarm::failover;
+use neue_core::ai::swarm::failover::{self, Out};
 use neue_core::ai::swarm::rate::competency::Rating;
 use neue_core::ai::swarm::rate::parts::Part;
 use neue_core::ai::swarm::swarm_feed::Target;
@@ -57,8 +57,8 @@ pub(crate) struct Campaigns {
     pub loops: Mutex<BTreeMap<String, Loop>>,
     /// The loops that have not ended yet, one told to stop among them.
     at_work: AtomicUsize,
-    /// Connections out, to when they may be tried again.
-    pub out_until: Mutex<BTreeMap<String, i64>>,
+    /// Connections out, to when they may be tried again, and why.
+    pub out_until: Mutex<BTreeMap<String, (i64, Out)>>,
     /// When each connection began to stay busy, until a unit on it ends otherwise.
     pub busy_since: Mutex<BTreeMap<String, i64>>,
     pub cycle: Mutex<BTreeMap<String, CycleRead>>,
@@ -232,7 +232,7 @@ impl Swarms {
         self.save_campaign(&c)?;
         let said = CampaignEntry { why: campaign::START_WORDS.to_string(), ..self.entry(kinds::MADE) };
         self.append(&c.id, said)?;
-        self.run(&c.id);
+        self.run(&c.id)?;
         Ok(c)
     }
 
@@ -259,7 +259,7 @@ impl Swarms {
             self.save_campaign(&Campaign { desk, ..c })?;
         }
         self.append(id, self.entry(kinds::RESUMED))?;
-        self.run(id);
+        self.run(id)?;
         self.awake();
         Ok(())
     }
@@ -390,6 +390,25 @@ impl Swarms {
 
     // ---- at launch ----
 
+    /// `queueAgain(id)`: each unit its log leaves running and not at work here queued again with its saved draft as its loop is begun: at launch, and
+    /// as a campaign that was paused when the app ended is gone on with, whose units no launch had looked at (B487). [`Self::run`]'s alone.
+    fn queue_again(&self, id: &str) -> Result<(), String> {
+        let at_work: Vec<String> =
+            held(&self.0.units).values().flat_map(|u| [u.unit.clone(), u.conversation.clone()]).collect();
+        let view = campaign_log::fold(&self.log_known(id)?, &|at| self.0.home.local(at).day);
+        self.0.home.moment(Moment::LoopBegins);
+        for u in decisions::requeue(&view.running().collect::<Vec<_>>(), &at_work) {
+            if u.kind != CHECK {
+                // What it spent died with the app: said, never guessed.
+                let why = "unpriced: the unit ended with the app".to_string();
+                self.append(id, CampaignEntry { connection: u.connection.clone(), why, ..self.entry(kinds::SPENT) })?;
+            }
+            let why = "the app restarted".to_string();
+            self.append(id, CampaignEntry { unit: u.unit.clone(), why, ..self.entry(kinds::REQUEUED) })?;
+        }
+        Ok(())
+    }
+
     /// `restore()`: every running campaign taken up at launch, once a run of the app and by one instance of it. One made on
     /// another desk is paused for the person; each unit the log leaves running and not at work here is queued again with its
     /// saved draft, never run twice.
@@ -402,47 +421,28 @@ impl Swarms {
             *held(&self.0.campaigns.awake_why) = Some(SECOND.to_string());
             self.0.home.note("another copy of the app holds this desk's campaigns: none is run here");
         }
-        let at_work: Vec<String> =
-            held(&self.0.units).values().flat_map(|u| [u.unit.clone(), u.conversation.clone()]).collect();
         let desk = self.desk_id();
         for c in self.all_campaigns() {
             // What was at work cannot be queued again from a log that does not read: it waits for the next launch.
-            let v = match self.log_known(&c.id) {
-                Ok(log) => campaign_log::fold(&log, &|at| self.0.home.local(at).day),
+            let log = match self.log_known(&c.id) {
+                Ok(log) => log,
                 Err(why) => {
                     self.0.home.note(&format!("{} was not taken up: {why}", c.id));
                     continue;
                 }
             };
+            let state = campaign_log::fold(&log, &|at| self.0.home.local(at).day).state;
             let made = if c.desk == LEGACY_DESK { "" } else { &c.desk };
-            match decisions::at_launch(v.state, made, &desk, holds) {
+            match decisions::at_launch(state, made, &desk, holds) {
                 AtLaunch::Leave => {}
                 AtLaunch::Pause => {
                     let why = "made on another desk: press Go on to run it here".to_string();
                     self.say_unwritten(self.append(&c.id, CampaignEntry { why, ..self.entry(kinds::PAUSED) }));
                 }
                 AtLaunch::Run => {
-                    let running: Vec<_> = v.running().collect();
-                    let mut written = Ok(());
-                    for u in decisions::requeue(&running, &at_work) {
-                        if written.is_err() {
-                            break;
-                        }
-                        if u.kind != CHECK {
-                            // What it spent died with the app: said, never guessed.
-                            let why = "unpriced: the unit ended with the app".to_string();
-                            let connection = u.connection.clone();
-                            let line = CampaignEntry { connection, why, ..self.entry(kinds::SPENT) };
-                            written = self.append(&c.id, line).map(|_| ());
-                        }
-                        let (unit, why) = (u.unit.clone(), "the app restarted".to_string());
-                        let line = CampaignEntry { unit, why, ..self.entry(kinds::REQUEUED) };
-                        written = written.and_then(|()| self.append(&c.id, line).map(|_| ()));
-                    }
                     // Its units not queued again would be left running for ever: it is taken up at the next launch.
-                    match written {
-                        Ok(()) => self.run(&c.id),
-                        Err(why) => self.0.home.note(&format!("{} was not taken up: {why}", c.id)),
+                    if let Err(why) = self.run(&c.id) {
+                        self.0.home.note(&format!("{} was not taken up: {why}", c.id));
                     }
                 }
             }
@@ -457,22 +457,31 @@ impl Swarms {
     // ---- the loop ----
 
     /// `run(id)`: its loop begun, unless it goes on already or another copy of the app holds the desk.
-    fn run(&self, id: &str) {
+    ///
+    /// # Errors
+    ///
+    /// What an app that ended left under way could not be queued again: no loop is begun, and it is as it was.
+    fn run(&self, id: &str) -> Result<(), String> {
         if held(&self.0.campaigns.loops).contains_key(id) {
-            return;
+            return Ok(());
         }
         if !lock_desk(&self.0.root) {
             *held(&self.0.campaigns.awake_why) = Some(SECOND.to_string());
-            return;
+            return Ok(());
         }
         let (stop, its) = (Stop::new(), Arc::new(()));
         {
             // Looked at again as it is put in: a phone's Go on and the desk's come at once.
             let mut loops = held(&self.0.campaigns.loops);
             if loops.contains_key(id) {
-                return;
+                return Ok(());
             }
             loops.insert(id.to_string(), (stop.clone(), its.clone()));
+        }
+        // Inside the claim, by whoever won it: of two Go ons at once one queues again what was cut off (B487).
+        if let Err(why) = self.queue_again(id) {
+            self.leaves(id, &its);
+            return Err(why);
         }
         let (own, id) = (self.clone(), id.to_string());
         let at_work = AtWork::new(self);
@@ -482,15 +491,19 @@ impl Swarms {
             let also = stop.clone();
             let _ends = own.0.closing.also(move || also.stop());
             own.repeat(&id, &stop);
-            let mut loops = held(&own.0.campaigns.loops);
-            // Another may have begun in its place.
-            if loops.get(&id).is_some_and(|(_, there)| Arc::ptr_eq(there, &its)) {
-                loops.remove(&id);
-            }
-            drop(loops);
+            own.leaves(&id, &its);
             own.awake();
         });
         self.awake();
+        Ok(())
+    }
+
+    /// The loop that `its` is leaves the list, and no other: another may have begun in its place.
+    fn leaves(&self, id: &str, its: &Arc<()>) {
+        let mut loops = held(&self.0.campaigns.loops);
+        if loops.get(id).is_some_and(|(_, there)| Arc::ptr_eq(there, its)) {
+            loops.remove(id);
+        }
     }
 
     /// `loop(id)`: every unit and judge it starts is its child, and ends with it. Each step reads both switches; one that fails is
@@ -525,7 +538,7 @@ impl Swarms {
                         self.say_unwritten(self.append(id, line));
                     }
                 }
-                let wait = decisions::backoff_ms(failures, TICK_MS);
+                let wait = decisions::backoff_ms(failures, self.0.home.tick_ms());
                 if stop.wait(Duration::from_millis(u64::try_from(wait).unwrap_or(0))) {
                     break;
                 }

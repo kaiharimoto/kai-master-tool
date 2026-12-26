@@ -13,13 +13,12 @@
 use std::collections::HashMap;
 use std::ops::ControlFlow;
 
-use crate::ai::wire::provider_trouble;
-
 use super::chat::{ChatTurn, Part, Role, StopReason, ToolResult, ToolUse, Usage};
 use super::compaction;
 use super::kept_numbers;
 use super::queued::{self, Queued};
 use super::tool_spec::ToolSpec;
+use super::wire::provider_trouble;
 
 /// `TurnRequest`: what one call to a model is asked.
 #[derive(Debug, Clone, PartialEq)]

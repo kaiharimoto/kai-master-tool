@@ -119,6 +119,12 @@ pub trait Dialog: Any {
         Node::space()
     }
 
+    /// The least height, in dp, in which a body that scrolls parts of itself can be used, `room` pixels wide. Where the window
+    /// leaves less, the whole dialog scrolls round a body a third as tall again.
+    fn least(&self, _kit: &Kit, _room: i32) -> f32 {
+        LEAST_BODY
+    }
+
     /// Whether its cards hear the pointer though a dialog is open.
     fn shows_cards(&self) -> bool {
         false
@@ -267,7 +273,7 @@ pub(super) fn scroll(at: usize) -> String {
 pub(super) fn draw(kit: &Kit, app: &App, dialog: &dyn Dialog, at: usize, (width, height): (i32, i32)) -> Node {
     let (over, across) = match dialog.stands() {
         Stands::Middle | Stands::Page => (middle(kit, app, dialog, &scroll(at), (width, height)), Bias::CENTER),
-        Stands::Right => (right(kit, app, dialog, &scroll(at), width), Bias::END),
+        Stands::Right => (right(kit, app, dialog, &scroll(at), (width, height)), Bias::END),
         Stands::Over => {
             let whole = dialog.whole(kit, app, (width, height));
             return whole.outside(vec![Modifier::FillMaxSize]).is(is(app, dialog));
@@ -343,6 +349,9 @@ const LOW: f32 = 260.0;
 /// What a body that scrolls itself is given there, in dp, about what a phone lying down gives it with no keyboard.
 const LOW_BODY: f32 = 240.0;
 
+/// The least such a body stands in unscrolled, in dp, unless it says another ([`Dialog::least`]).
+const LEAST_BODY: f32 = 180.0;
+
 /// `NuDialog`: its field a margin wider than its words, its body scrolling between its title and its actions.
 fn middle(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, (width, height): (i32, i32)) -> Node {
     let grid = tokens().grid;
@@ -370,20 +379,21 @@ fn middle(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, (width, heigh
             .with(Modifier::Padding(0, kit.px(24.0), 0, 0))
     });
     // Where a soft keyboard leaves too little of the window, the title and the actions go with what they stand round.
-    let low = tall < LOW;
-    let content = if low && dialog.fitted() {
-        dialog.body_in(kit, app, (room, kit.px(LOW_BODY)))
-    } else if dialog.fitted() {
-        let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::up_to(room, 0) };
-        let taken = children.iter().chain(&body).chain(&footer).map(|part| measure(part, within).bounds.height);
-        let left = kit.px(most) - 2 * kit.px(field) - kit.px(24.0) - taken.sum::<i32>();
-        dialog.body_in(kit, app, (room, left.max(0)))
+    // So they do where what is left would be no body: a phone on its side leaves one that scrolls itself a line or none.
+    let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::up_to(room, 0) };
+    let taken = children.iter().chain(&body).chain(&footer).map(|part| measure(part, within).bounds.height);
+    let left = kit.px(most) - 2 * kit.px(field) - kit.px(24.0) - taken.sum::<i32>();
+    let least = dialog.least(kit, room);
+    let low = tall < LOW || !dialog.scrolls() && left < kit.px(least);
+    let low_body = kit.px(LOW_BODY.max(least * LOW_BODY / LEAST_BODY));
+    let content = if dialog.fitted() {
+        dialog.body_in(kit, app, (room, if low { low_body } else { left }))
     } else {
         dialog.body(kit, app, room).unwrap_or_else(Node::space)
     };
     let mut above = vec![Modifier::Padding(0, kit.px(24.0), 0, 0)];
     if low && !dialog.scrolls() {
-        above.push(Modifier::HeightIn(0, kit.px(LOW_BODY)));
+        above.push(Modifier::HeightIn(0, low_body));
     }
     body.push(Node::column(0, Bias::START, vec![content]).outside(above));
     let mut body = Node::column(0, Bias::START, body);
@@ -407,8 +417,11 @@ fn middle(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, (width, heigh
     ])
 }
 
+/// The least of a drawer's words, in dp, that scroll under what it is.
+const LEAST_DRAWN: f32 = 96.0;
+
 /// `NuDrawer`: 85 % of the window and at most 800 dp, from its right edge, its words on the veil.
-fn right(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, width: i32) -> Node {
+fn right(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, (width, height): (i32, i32)) -> Node {
     let grid = tokens().grid;
     let px = |dp: i32| kit.px(dp as f32);
     let wide = neue_kit::layout::kotlin_round(width as f32 * 0.85).min(px(800));
@@ -420,7 +433,12 @@ fn right(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, width: i32) ->
     let header = Node::row(0, Bias::START, vec![Node::column(0, Bias::START, said).weighted(1.0, true), close])
         .with(Modifier::FillMaxWidth)
         .with(Modifier::Padding(px(grid.margin), px(grid.margin), px(grid.unit * 2), px(grid.line)));
-    let mut content = dialog.body(kit, app, wide).unwrap_or_else(Node::space).with(Modifier::FillMaxWidth);
+    let content = dialog.body(kit, app, wide).unwrap_or_else(Node::space).with(Modifier::FillMaxWidth);
+    let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::up_to(wide, 0) };
+    // What it is goes with its words where a keyboard, on a phone lying down, leaves them no line under it.
+    let low = dialog.scrolls() && height - measure(&header, within).bounds.height < kit.px(LEAST_DRAWN);
+    let (header, mut content) =
+        if low { (None, Node::column(0, Bias::START, vec![header, content])) } else { (Some(header), content) };
     if dialog.scrolls() {
         content = content.outside(vec![
             Modifier::Named(scroll.into()),
@@ -428,7 +446,8 @@ fn right(kit: &Kit, app: &App, dialog: &dyn Dialog, scroll: &str, width: i32) ->
             Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(scroll)),
         ]);
     }
-    Node::column(0, Bias::START, vec![header, content.weighted(1.0, true)]).outside(vec![
+    let parts = header.into_iter().chain([content.weighted(1.0, true)]).collect();
+    Node::column(0, Bias::START, parts).outside(vec![
         Modifier::Press(Press::hold()),
         Modifier::Width(wide),
         Modifier::FillMaxHeight,
