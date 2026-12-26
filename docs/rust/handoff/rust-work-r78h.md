@@ -542,3 +542,6 @@ is left and as it closes, and a copy at a crash with a second activity.
 the thread that draws, so a cloud's slow file holds the window; and Kotlin loses a photo or a chosen file without a word where Android remakes the activity under the camera or the picker. Read and found right: several files dropped together, a
 second file before the first is answered, an export under a remade activity, a web's file and who asked for it, the first start, the crash screen and the recent apps with a file, a second start on the desk with one, a starting deck and an import, a
 restore settling, Drive's return, and a permission granted late.
+
+**The keyboard over the builder in the walk** (B1298). `versions.py` types a number into the filters and a group's name, held upright and lying down, and holds that each is seen above the keyboard and that no card of the deck moves. Tried on the
+stand-in, which has no keyboard. It needs B1298 in the base: without it those lines are red.

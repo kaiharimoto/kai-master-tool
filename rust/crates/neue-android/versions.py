@@ -223,6 +223,20 @@ class Device(day.Emulator):
         return None
 
 
+class StandIn(day.StandIn):
+    """The app on this computer, which has no soft keyboard, asked as a device is."""
+
+    keyboard = 0
+
+    def comes(self, asks, seconds):
+        """Its clock is moved by the walk alone."""
+        for _ in range(seconds):
+            if asks():
+                return True
+            self.wait(1)
+        return False
+
+
 class Versions(day.Day):
     """One version of Android, a step at a time."""
 
@@ -461,6 +475,85 @@ class Versions(day.Day):
             self.held(phone.keyboard == 0 and phone.in_front(), "Back puts the keyboard away, and the app stays")
         self.comes_home()
 
+    def clear_of_the_keyboard(self, name, picture):
+        """The field `name`, just tapped: enough of it to read its words stands above the soft keyboard."""
+        phone = self.phone
+        if self.here:
+            return
+        up = phone.comes(lambda: phone.keyboard > 0, 15)
+        phone.wait(1.5)
+        # As much of it as is seen: a field a list cuts is as short as what is left.
+        _, top, _, foot = phone.page()["boxes"].get(name, (0, 0, 0, 0))
+        edge = phone.at[1] + phone.page()["size"][1] - phone.keyboard
+        self.held(up and foot <= edge and foot - top >= 60, f"{name} is seen from {top} to {foot}, and the keyboard, {phone.keyboard} high, begins at {edge}")
+        phone.picture(picture)
+
+    def writes_on_the_builder(self, how):
+        """A number of the filters and a group's name, seen as they are typed, and the deck's cards where they were (B1298)."""
+        phone = self.phone
+        self.comes_home()
+        low = "pool:filter:atk:low"
+        phone.tap("pool:filters", 2)
+        if phone.stands("dock:FULL", 1):
+            # Beside the deck the filters have a line or two, which a finger draws by a few pixels at a time.
+            phone.tap("dock:FULL", 2)
+        lists = ("scroll:pool-filters", "scroll:pool-head")
+        for _ in range(40):
+            boxes = phone.page()["boxes"]
+            at = boxes.get(low)
+            if at and at[3] - at[1] >= 60:
+                break
+            l, t, r, b = next((boxes[name] for name in lists if name in boxes), None) or phone.named(lists[0])
+            phone.swipe(l + 8, b - (b - t) // 6, l + 8, t + (b - t) // 6)
+            phone.wait(0.4)
+        phone.still(low)
+        phone.tap(low, 2)
+        self.clear_of_the_keyboard(low, f"4-a-number-{how}")
+        # More than any card has: what was typed is known by the pool that it empties.
+        phone.types("9999")
+        phone.wait(1.5)
+        if not self.here:
+            phone.back()
+            phone.wait(1.5)
+        self.held(phone.stands(low, 5) and not phone.stands("card:pool:0", 1), "the number is typed, Back leaves the filters open, and no card is as strong")
+        phone.tap(low, 2)
+        phone.erases(4)
+        phone.wait(1)
+        phone.back()
+        phone.wait(1.5)
+        for _ in range(40):
+            # Lying down the pool's own lines scroll with the filters, and went with them.
+            at = phone.page()["boxes"].get("pool:filters")
+            if at and at[3] - at[1] >= 60:
+                break
+            l, t, r, b = phone.named("scroll:pool-head")
+            phone.swipe(l + 8, t + (b - t) // 6, l + 8, b - (b - t) // 6)
+            phone.wait(0.4)
+        phone.still("pool:filters")
+        phone.tap("pool:filters", 2)
+        self.held(phone.stands("card:pool:0", 5), "the number taken out, the pool has its cards")
+        if phone.stands("dock:HALF", 1):
+            phone.tap("dock:HALF", 2)
+        phone.tap("deck:groups", 2)
+        phone.drawn_to("groups:new", "scroll:column-groups")
+        phone.tap("groups:new", 2)
+        phone.still("draft:name")
+        page, stood = phone.page(), phone.named("card:main:0")
+        phone.tap("draft:name", 2)
+        self.clear_of_the_keyboard("draft:name", f"4-a-group-{how}")
+        wide, tall = page["size"]
+        if page["form"] != "phone upright" or tall >= 2 * wide:
+            # On a short phone the page's tabs go as a field is typed in, and the deck takes their room, as Kotlin's does.
+            self.held(phone.named("card:main:0") == stood, "no card of the deck moves as the keyboard comes")
+        phone.types("lamp")
+        phone.wait(1)
+        phone.back()
+        phone.wait(1.5)
+        self.held(phone.stands("draft:name", 5), "Back leaves the group that is being drawn up")
+        phone.tap("draft:cancel", 2)
+        phone.tap("deck:groups", 2)
+        self.comes_home()
+
     def looks(self):
         """Settings, and the duel's dialog, for their pictures."""
         phone = self.phone
@@ -492,6 +585,7 @@ class Versions(day.Day):
         self.held(form == "phone lying down", f"Rotate laid it down: it is a {form}")
         phone.picture("7-lying-down")
         self.between("lying down")
+        self.step("the keyboard over the builder, lying down", lambda: self.writes_on_the_builder("lying"))
         phone.more("rotate")
         phone.wait(5)
         form = phone.page()["form"]
@@ -813,6 +907,7 @@ class Versions(day.Day):
         self.step("Back, twice", lambda: self.one_at_a_time("the key", phone.back))
         self.step("Back by a swipe", self.swiped)
         self.step("the keyboard", self.writes)
+        self.step("the keyboard over the builder", lambda: self.writes_on_the_builder("upright"))
         self.step("Settings and the duel", self.looks)
         self.step("lying down", self.lies)
         if self.here:
@@ -866,7 +961,7 @@ def main():
         return not walk.failed and not walk.untried
 
     right = day.walks(given.out, 2 if given.here else ANSWERS,
-                      lambda: day.StandIn(given.out, None) if given.here else Device(given.out, given.apk),
+                      lambda: StandIn(given.out, None) if given.here else Device(given.out, given.apk),
                       lambda phone: Versions(phone, given.out, given.here, given.kotlin), title, last)
     sys.exit(0 if right else 1)
 
