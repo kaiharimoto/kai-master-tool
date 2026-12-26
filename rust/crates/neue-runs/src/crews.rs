@@ -492,6 +492,14 @@ impl page::Engine for Runs {
         self.crews.stop(conversation);
     }
 
+    fn studying(&self, deck: &str) -> Vec<String> {
+        self.crews.studying(deck)
+    }
+
+    fn unscheduled(&self, deck: &str) -> Result<bool, String> {
+        self.crews.schedules().loses_deck(deck)
+    }
+
     fn cancel(&self, conversation: &str, task: &str) {
         self.crews.cancel(conversation, task);
     }

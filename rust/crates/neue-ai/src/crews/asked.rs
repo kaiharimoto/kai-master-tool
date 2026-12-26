@@ -132,6 +132,19 @@ impl Crews {
         self.opened(conversation)?.profile
     }
 
+    /// `studying(deck)`: the conversations whose crews the person started on that deck and no other, and that have not ended.
+    #[must_use]
+    pub fn studying(&self, deck: &str) -> Vec<String> {
+        let ids: Vec<String> = held(&self.0.open).keys().cloned().collect();
+        ids.into_iter()
+            .filter(|id| {
+                self.opened(id).is_some_and(|open| {
+                    open.profile.as_ref().is_some_and(|p| p.studies(deck)) && !open.crew.snapshot().over
+                })
+            })
+            .collect()
+    }
+
     /// `heldToKeep(conversation)`: whether what it writes waits for the person's Keep, now or by what is kept of it: its root read
     /// from outside, or a crew of it ran under a profile. A record or a log that cannot be read says so too.
     #[must_use]
