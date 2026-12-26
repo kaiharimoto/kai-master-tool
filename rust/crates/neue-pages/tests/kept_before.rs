@@ -38,7 +38,7 @@ fn main(window: &Window, id: &str) -> usize {
 
 /// The library refusing every write, or taking them again.
 fn refuses(window: &Window, on: &str) {
-    let library = window.hands.app.library.as_ref().expect("a library");
+    let library = window.hands.app.library.as_deref().expect("a library");
     library.execute_batch(&format!("PRAGMA query_only = {on}")).expect("set");
 }
 
@@ -72,7 +72,7 @@ fn the_deck_on_the_builder_opened_again_is_as_it_stands() {
 fn a_deck_somebody_named_is_kept_before_it_has_a_card() {
     let mut window = changed(true);
     let names = |window: &Window| -> Vec<String> {
-        let library = window.hands.app.library.as_ref().expect("a library");
+        let library = window.hands.app.library.as_deref().expect("a library");
         let mut names: Vec<_> =
             neue_store::decks::all(library).expect("read").into_iter().map(|d| d.entry.name).collect();
         names.sort();
@@ -134,7 +134,7 @@ fn an_edit_that_cannot_be_saved_stays_on_the_builder() {
         let mut window = changed(true);
         // Groups that neither read nor could be set aside: nothing is written over them.
         let sql = "UPDATE deckEntity SET extendedJson = '{' WHERE id = 'a'";
-        window.hands.app.library.as_ref().expect("a library").execute(sql, []).expect("written");
+        window.hands.app.library.as_deref().expect("a library").execute(sql, []).expect("written");
         does(&mut window);
         window.settled();
         let builder = &window.hands.app.builder;

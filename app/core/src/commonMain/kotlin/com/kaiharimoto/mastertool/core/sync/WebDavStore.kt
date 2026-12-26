@@ -47,18 +47,27 @@ class WebDavStore(
         check(r, "list the folder")
         val self = path(url)
         val said = r.bodyAsText()
-        // 207 is a list's answer. A page to sign in on answers 200, and is no empty folder: nothing would be kept, and nobody told (B1165).
-        if (r.status.value != 207 && "multistatus" !in said) throw SyncException(PAGE)
+        // A page to sign in on is no empty folder: nothing would be kept, and nobody told (B1165). Nor is a list cut off on its way, whatever
+        // the server's word for it: the other device's news would be missed, and the sync said to have gone well (B1230).
+        if ("multistatus" !in said) throw SyncException(PAGE)
+        if (!WHOLE.containsMatchIn(said)) throw SyncException(UNREAD)
         val hrefs = HREF.findAll(said).toList()
         val out = ArrayList<String>()
         val long = HashMap<String, Long>()
         hrefs.forEachIndexed { i, m ->
             val of = path(m.groupValues[1].trim())
-            if (of == self || of.trimEnd('/') == self.trimEnd('/') || of.endsWith("/")) return@forEachIndexed
+            // What is said of a file stands between its address and the next one's.
+            val about = said.substring(m.range.last + 1, hrefs.getOrNull(i + 1)?.range?.first ?: said.length)
+            if (of.trimEnd('/') == self.trimEnd('/')) {
+                // An answer about the folder has a status of its own, or one for each kind of its properties: what it lacks of those is no matter.
+                val code = STATUS.find(about)?.takeIf { "propstat" !in about }?.groupValues?.get(1)?.toInt() ?: 200
+                if (code == 404) return emptyList()
+                if (code >= 400) throw refused(code, "list the folder")
+            }
+            if (of.trimEnd('/') == self.trimEnd('/') || of.endsWith("/")) return@forEachIndexed
             val name = of.substringAfterLast('/').ifEmpty { return@forEachIndexed }
             out += name
-            // What is said of a file stands between its address and the next one's.
-            LENGTH.find(said.substring(m.range.last + 1, hrefs.getOrNull(i + 1)?.range?.first ?: said.length))?.groupValues?.get(1)?.toLongOrNull()?.let { long[name] = it }
+            LENGTH.find(about)?.groupValues?.get(1)?.toLongOrNull()?.let { long[name] = it }
         }
         lengths[folder.trim('/')] = long
         return out
@@ -141,20 +150,21 @@ class WebDavStore(
         if (code in 300..399 && r.headers["Location"]?.trim().orEmpty().let { it.startsWith("http://", ignoreCase = true) && !Providers.plainHttpAllowed(it) }) {
             throw SyncException(SENT_ON)
         }
-        val waitMs = if (code == 429 || code == 503) waitMs(r.headers["Retry-After"]) else null
-        throw SyncException(
-            when (code) {
-                401 -> "The server refused the sign-in. Check the user name, and use an app password where the service has them."
-                403 -> "The server would not let this account $doing. Check its permissions."
-                404 -> "The address was not found. It should be the WebDAV address of a folder."
-                429 -> "The server asked the app to slow down.$AGAIN"
-                503 -> "The server is busy, or being looked after.$AGAIN"
-                507 -> "The server is out of space."
-                else -> "The server could not $doing ($code)."
-            },
-            waitMs = waitMs,
-        )
+        throw refused(code, doing, r.headers["Retry-After"])
     }
+
+    private fun refused(code: Int, doing: String, wait: String? = null) = SyncException(
+        when (code) {
+            401 -> "The server refused the sign-in. Check the user name, and use an app password where the service has them."
+            403 -> "The server would not let this account $doing. Check its permissions."
+            404 -> "The address was not found. It should be the WebDAV address of a folder."
+            429 -> "The server asked the app to slow down.$AGAIN"
+            503 -> "The server is busy, or being looked after.$AGAIN"
+            507 -> "The server is out of space."
+            else -> "The server could not $doing ($code)."
+        },
+        waitMs = if (code == 429 || code == 503) waitMs(wait) else null,
+    )
 
     /** A href as a decoded path, without scheme and host. */
     private fun path(href: String): String {
@@ -192,7 +202,10 @@ class WebDavStore(
         private const val SENT_ON = "The server sends this device on to an address that is not encrypted, so it was not followed. Check the server's own https setting."
         private val PROPFIND = HttpMethod("PROPFIND")
         private val MKCOL = HttpMethod("MKCOL")
-        private val HREF = Regex("""<(?:[A-Za-z0-9]+:)?href>([^<]+)</(?:[A-Za-z0-9]+:)?href>""")
+        /** The mark may name its own namespace (B1230). */
+        private val HREF = Regex("""<(?:[A-Za-z0-9]+:)?href(?:\s[^>]*)?>([^<]+)</(?:[A-Za-z0-9]+:)?href\s*>""")
+        private val WHOLE = Regex("""</(?:[A-Za-z0-9]+:)?multistatus\s*>|<(?:[A-Za-z0-9]+:)?multistatus(?:\s[^>]*)?/>""")
+        private val STATUS = Regex("""<(?:[A-Za-z0-9]+:)?status[^>]*>\s*HTTP/[0-9.]+\s+([0-9]{3})""")
         private val LENGTH = Regex("""<(?:[A-Za-z0-9]+:)?getcontentlength[^>]*>\s*([0-9]+)\s*</""")
         private const val PROPFIND_BODY = """<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/></d:prop></d:propfind>"""
 

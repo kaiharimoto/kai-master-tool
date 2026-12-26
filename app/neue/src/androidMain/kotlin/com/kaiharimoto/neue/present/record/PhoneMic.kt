@@ -48,7 +48,7 @@ internal class PhoneMic(override val name: String, private val record: AudioReco
         } catch (e: Exception) {
             // A recorder stopped under its read is the microphone let go of; anything else is said, and written down.
             if (running) {
-                errorState.value = "The microphone stopped: ${e.message ?: e::class.simpleName}"
+                errorState.value = TakeFault.of("The microphone stopped", e)
                 throw e
             }
         }
@@ -112,7 +112,7 @@ internal class PhoneMic(override val name: String, private val record: AudioReco
             try {
                 write(w)
             } catch (e: Exception) {
-                errorState.value = "The sound's file: ${e.message ?: e::class.simpleName}"
+                errorState.value = TakeFault.of("The sound's file", e)
                 writer = null
                 w.close()
             }

@@ -29,7 +29,7 @@ use neue_store::secrets::Secrets;
 use neue_store::{decks, prefs};
 
 use super::items::{Items, Window};
-use super::window::{self, Came, Here, Put};
+use super::window::{self, Came, DeckCame, Here, Put};
 use super::{Drive, Ways, Who, memory, reached_by, run_once, seen};
 use crate::builder::BuilderState;
 use crate::faces::Faces;
@@ -86,6 +86,9 @@ impl Window for Device {
     fn put(&self, came: Came, was: Option<&str>) -> Result<Put, SyncError> {
         window::put(&mut self.app.borrow_mut(), came, was, now())
     }
+    fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
+        Ok(window::put_decks(&self.app.borrow(), &decks, now()))
+    }
     fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
         window::copy(&self.app.borrow(), &deck, from, now())
     }
@@ -105,11 +108,11 @@ fn builder() -> BuilderState {
     BuilderState::new(Vec::new(), Deck::default(), "", StoredGroups::default(), "2026-12-15")
 }
 
-fn app(root: &DataRoot) -> App {
+pub(crate) fn app(root: &DataRoot) -> App {
     let library = neue_store::open(root).expect("a library");
     let settings = prefs::neue_ui(&library).expect("settings").value;
     let mut app = App::new(builder(), Faces::new()).with_settings(settings);
-    (app.library, app.folder) = (Some(library), Some(root.clone()));
+    (app.library, app.folder) = (Some(neue_store::shelf::Shelf::new(library)), Some(root.clone()));
     crate::library::set_aside(&mut app);
     app
 }
@@ -166,7 +169,7 @@ impl Device {
     fn deck(&self, id: &str, name: &str, cards: &[i32]) {
         let deck = Deck { main: cards.iter().copied().map(CardId).collect(), ..Deck::default() };
         let app = self.app.borrow();
-        decks::save(app.library.as_ref().expect("a library"), id, name, &deck, None, "", now()).expect("saved");
+        decks::save(app.library.as_deref().expect("a library"), id, name, &deck, None, "", now()).expect("saved");
     }
 
     fn drop_deck(&self, id: &str) {
@@ -190,7 +193,7 @@ impl Device {
     /// The names of its decks, in order.
     fn decks(&self) -> Vec<String> {
         let app = self.app.borrow();
-        let all = decks::all(app.library.as_ref().expect("a library")).expect("read");
+        let all = decks::all(app.library.as_deref().expect("a library")).expect("read");
         let mut names: Vec<String> = all.into_iter().map(|d| d.entry.name).collect();
         names.sort();
         names
@@ -388,7 +391,7 @@ fn every_order_of_edits_settles_and_loses_nothing() {
                 let decks = pair.desk.decks();
                 let has = |cards: &[i32]| {
                     let app = pair.desk.app.borrow();
-                    let all = decks::all(app.library.as_ref().expect("a library")).expect("read");
+                    let all = decks::all(app.library.as_deref().expect("a library")).expect("read");
                     all.iter().any(|d| d.entry.deck.main.iter().map(|c| c.0).eq(cards.iter().copied()))
                 };
                 for (of, name, cards) in [(mine, "Desk", 7), (theirs, "Phone", 8)] {
@@ -734,7 +737,8 @@ fn a_device_put_back_to_an_older_copy_takes_nothing_out() {
     }
 }
 
-/// A line is a word on the library whose mark it says, and on no other; and one older than the state is no word on it.
+/// A line is a word on the library whose mark it says, and on no other; and on the state it was laid over it is the last word, though it be
+/// the older. Of another state's it says only what is newer.
 #[test]
 fn a_line_under_another_librarys_mark_is_passed_over() {
     let pair = Pair::new();
@@ -744,16 +748,23 @@ fn a_line_under_another_librarys_mark_is_passed_over() {
     let kept = memory::on_disk(root).expect("a state");
     let was = kept.items.0.iter().find(|(path, _)| path == "decks/a.json").expect("agreed").1.clone();
     let version = |at: i64| Version { hash: "f".repeat(64), at, ..was.clone() };
-    memory::took(root, "another", "decks/a.json", &version(was.at + 9));
-    memory::took(root, &mark, "decks/a.json", &version(was.at - 1));
+    let (now, before) = ((mark.clone(), kept.last_sync), (mark.clone(), kept.last_sync - 1));
+    memory::took(root, &("another".into(), kept.last_sync), vec![("decks/a.json".to_string(), version(was.at + 9))]);
+    memory::took(root, &before, vec![("decks/a.json".to_string(), version(was.at - 1))]);
     let resumed = |state: &SyncState| {
         let mut state = state.clone();
         assert!(memory::resume(root, &mut state, "here", &mark));
         state.items.0
     };
     assert_eq!(resumed(&kept), kept.items.0);
-    memory::took(root, &mark, "decks/a.json", &version(was.at + 1));
-    assert!(resumed(&kept).contains(&("decks/a.json".to_string(), version(was.at + 1))));
+    let holds = |version: Version| resumed(&kept).contains(&("decks/a.json".to_string(), version));
+    memory::took(root, &before, vec![("decks/a.json".to_string(), version(was.at + 1))]);
+    assert!(holds(version(was.at + 1)));
+    for (over, at) in [(&now, was.at + 20), (&now, was.at + 10), (&now, was.at - 5)] {
+        let gone = Version { hash: String::new(), at, deleted: true, ..was.clone() };
+        memory::deletes(root, over, "decks/a.json", &gone).expect("written");
+        assert!(holds(gone), "the last word, at {at}");
+    }
 }
 
 /// A journal says nothing to a library it was not written for, nor to one that meets its place afresh.
@@ -928,6 +939,116 @@ fn what_does_not_read_waits_and_the_rest_goes_on() {
     assert_eq!(pair.phone.read("ai/reports/a.json").as_deref(), Some("[ ]"));
 }
 
+/// A deck's version that a power cut left short, empty or as noughts is not sent, whose good one another device has: cut short it waits
+/// until the app has made it again, and one with nothing in it comes back (B1265).
+#[test]
+fn a_version_cut_short_is_not_sent_over_a_good_one() {
+    let pair = Pair::new();
+    let whole = r#"{"deckId":"a","print":"p1","name":"Moss","at":7,"main":[1,2,2],"extra":[],"side":[]}"#;
+    let (at, only_here) = ("deckversions/a/p1.json", "deckversions/a/p2.json");
+    pair.desk.write(at, whole);
+    pair.settle();
+    assert_eq!(pair.phone.read(at).as_deref(), Some(whole));
+    for left in [&whole[..whole.len() / 2], "", &"\0".repeat(whole.len())] {
+        pair.desk.write(at, left);
+        pair.desk.write(only_here, left);
+        let nothing = left.chars().all(|c| c == '\0');
+        let waits = if nothing { vec![only_here] } else { vec![at, only_here] };
+        assert_eq!(pair.sync(&pair.desk).unread, waits);
+        assert_eq!(pair.desk.read(at).as_deref(), Some(if nothing { whole } else { left }));
+        pair.sync(&pair.phone);
+        assert_eq!((pair.phone.read(at).as_deref(), pair.phone.read(only_here)), (Some(whole), None), "{left:?}");
+    }
+    pair.desk.write(at, whole);
+    pair.desk.write(only_here, whole);
+    pair.settle();
+    assert_eq!((pair.phone.read(at).as_deref(), pair.phone.read(only_here).as_deref()), (Some(whole), Some(whole)));
+}
+
+/// What a person wrote on a guide, and Ai's notes: a file that a power cut left with nothing in it is damaged, and never one whose
+/// every entry was taken out (B1265). Whichever device has it, both have the good one after.
+#[test]
+fn a_file_left_empty_takes_nothing_away() {
+    let marks = r#"{"version":1,"passes":[{"id":"p","name":"First","at":1}],"items":[{"id":"s","pass":"p","kind":"note","text":"Made up","at":2}]}"#;
+    let held = [
+        ("ai/guides/a.suggestions.json", marks),
+        ("ai/MEMORY.md", "# Notes\n\n- Made up\n"),
+        ("ai/other.txt", "made up"),
+    ];
+    for left in [String::new(), "\0".repeat(20)] {
+        let pair = Pair::new();
+        for (at, text) in held {
+            pair.desk.write(at, text);
+        }
+        pair.settle();
+        for (at, _) in held {
+            pair.desk.write(at, &left);
+        }
+        // The other device writes something of its own meanwhile, or does not.
+        let (memory, more) = (held[1].0, "# Notes\n\n- Made up\n- And more\n");
+        pair.phone.write(memory, more);
+        pair.sync(&pair.phone);
+        pair.settle();
+        for device in [&pair.desk, &pair.phone] {
+            assert_eq!(device.read(held[0].0).as_deref(), Some(marks), "{left:?}");
+            assert_eq!(device.read(memory).as_deref(), Some(more), "{left:?}");
+            assert_eq!(device.read(held[2].0).as_deref(), Some("made up"), "{left:?}");
+        }
+    }
+    // One that an older app sent so already: the good one here goes over it.
+    let pair = Pair::new();
+    let at = held[0].0;
+    pair.desk.write(at, marks);
+    pair.settle();
+    newer(&pair, &[(at, "")]);
+    pair.settle();
+    assert_eq!((pair.desk.read(at).as_deref(), pair.phone.read(at).as_deref()), (Some(marks), Some(marks)));
+}
+
+/// Noughts alone that an older app has sent already: as if they were not there, for what is merged and for what is one thing whole, and
+/// whether it was changed here meanwhile or not (B1265).
+#[test]
+fn noughts_another_device_sent_are_not_taken() {
+    let noughts = "\0".repeat(20);
+    let of = [
+        ("ai/MEMORY.md", "# Notes\n\n- One\n", "# Notes\n\n- One\n- Two\n"),
+        ("ai/SOUL.md", "calm\n", "calmer\n"),
+        ("duel/lines.txt", "s h1\n", "s h1\ns h2\n"),
+    ];
+    for (at, good, changed) in of {
+        for stands in [good, changed] {
+            let pair = Pair::new();
+            pair.desk.write(at, good);
+            pair.settle();
+            newer(&pair, &[(at, &noughts)]);
+            if stands != good {
+                pair.desk.write(at, stands);
+            }
+            pair.settle();
+            for device in [&pair.desk, &pair.phone] {
+                assert_eq!(device.read(at).as_deref(), Some(stands), "{at}");
+            }
+        }
+    }
+}
+
+/// What a person clears by hand is cleared on the other device, and never comes back for a file a power cut left (B1265).
+#[test]
+fn what_a_person_cleared_stays_cleared() {
+    for (at, held) in [("ai/SOUL.md", "calm\n"), ("ai/MEMORY.md", "# Notes\n\n- One\n"), ("ai/USER.md", "- One\n")] {
+        let pair = Pair::new();
+        pair.desk.write(at, held);
+        pair.settle();
+        let path = at.strip_prefix("ai/").expect("one of Ai's");
+        crate::ai::memory::save_by_hand(&pair.desk.root, path, Some(held), "").expect("saved");
+        pair.settle();
+        pair.settle();
+        for device in [&pair.desk, &pair.phone] {
+            assert_eq!(device.read(at).as_deref(), Some("\n"), "{at}");
+        }
+    }
+}
+
 /// The place written to as a device with a newer app would write.
 fn newer(pair: &Pair, items: &[(&str, &str)]) {
     use neue_core::kotlinx::Map;
@@ -1088,6 +1209,31 @@ fn a_file_windows_has_no_name_for_stops_nothing_there_and_is_not_deleted_on_the_
     }
     assert_eq!(pair.desk.read("ai/MEMORY.md").as_deref(), Some("- kept"));
     assert!(pair.sync(&pair.desk).nothing());
+}
+
+/// The same deleted on the Mac, and the PC's syncs end early: what waits there unread is not sent out again as made on it (B907).
+#[test]
+fn what_waits_unread_and_was_deleted_elsewhere_stays_deleted_wherever_a_sync_ends() {
+    let odd = "world/w/files/con.js";
+    let mut ended = 0;
+    for left in (0..24).filter(|_| !cfg!(windows)) {
+        let mut pair = Pair::new();
+        pair.desk.windows = true;
+        for (path, text) in [(odd, "made up"), ("world/w/files/one.js", "one"), ("ai/MEMORY.md", "- kept")] {
+            pair.phone.write(path, text);
+        }
+        pair.settle();
+        std::fs::remove_file(pair.phone.dir.path().join("data").join(odd)).expect("deleted");
+        // Something of its own goes out after it.
+        pair.desk.write("ai/MEMORY.md", "- kept\n- more");
+        pair.sync(&pair.phone);
+        let place = pair.place();
+        ended += u32::from(pair.desk.sync(&Fails { place: &place, left: Cell::new(left), after: false }).is_err());
+        pair.settle();
+        assert!(pair.phone.read(odd).is_none(), "cut at {left}");
+        assert!(said(&pair, odd).values().all(Option::is_none), "cut at {left}");
+    }
+    assert!(ended > 3 || cfg!(windows), "{ended}");
 }
 
 /// The files of the world `w` on `device`, by the names its disk has.
@@ -1618,7 +1764,7 @@ fn settings_that_cannot_be_kept_here_are_said_and_nothing_older_goes_out_over_th
     pair.sync(&pair.phone);
     // The desk's row was written by a newer app: it is read, and never written over.
     let app = pair.desk.app.borrow();
-    let library = app.library.as_ref().expect("a library");
+    let library = app.library.as_deref().expect("a library");
     prefs::upsert(library, "neue.ui", r#"{"from a later year":1}"#).expect("written");
     drop(app);
     pair.desk.restart();
@@ -1690,7 +1836,7 @@ fn a_settings_document_that_does_not_read_is_not_sent_for_the_persons() {
     ] {
         let kept = {
             let app = pair.desk.app.borrow();
-            let library = app.library.as_ref().expect("a library");
+            let library = app.library.as_deref().expect("a library");
             let kept = prefs::get(library, key).expect("read");
             prefs::upsert(library, key, "{").expect("written");
             kept
@@ -1698,7 +1844,7 @@ fn a_settings_document_that_does_not_read_is_not_sent_for_the_persons() {
         let why = pair.desk.sync(&pair.place()).expect_err("stopped").to_string();
         assert!(why.starts_with(&format!("{what} this device cannot be read")), "{why}");
         let app = pair.desk.app.borrow();
-        let library = app.library.as_ref().expect("a library");
+        let library = app.library.as_deref().expect("a library");
         assert_eq!(prefs::get(library, key).expect("read").as_deref(), Some("{"), "nor written over");
         prefs::upsert(library, key, kept.as_deref().unwrap_or("{}")).expect("put back");
     }
@@ -1726,7 +1872,7 @@ fn groups_that_do_not_read_are_kept_and_brought_back() {
     };
     let groups = |device: &Device| {
         let app = device.app.borrow();
-        let all = decks::all(app.library.as_ref().expect("a library")).expect("the decks");
+        let all = decks::all(app.library.as_deref().expect("a library")).expect("the decks");
         all.iter().filter(|d| d.extended.as_ref().is_some_and(|x| x.get("notes").is_some())).count()
     };
     let pair = Pair::new();
@@ -1749,7 +1895,7 @@ fn groups_that_do_not_read_are_kept_and_brought_back() {
     full.desk.root.write("backups", b"in the way").expect("written");
     broken(&full);
     let app = full.desk.app.borrow();
-    assert_eq!(decks::unread(app.library.as_ref().expect("a library")).expect("read").len(), 1);
+    assert_eq!(decks::unread(app.library.as_deref().expect("a library")).expect("read").len(), 1);
 }
 
 #[test]
@@ -2136,4 +2282,60 @@ fn a_guide_saved_here_as_another_devices_comes_is_not_written_over() {
         assert!(came.is_err_and(|why| why.to_string().contains("Your edits are safe")), "{file}");
         assert_eq!(desk.read(&at).as_deref(), Some("the person's own"), "{file}");
     }
+}
+
+/// The library's own count of the steps written to it, which a slow disk is waited for one by one.
+fn steps(device: &Device) -> u32 {
+    let library = std::fs::read(device.dir.path().join("data").join(neue_store::FILE)).expect("a library");
+    u32::from_be_bytes(library[24..28].try_into().expect("four bytes"))
+}
+
+#[test]
+fn decks_that_come_together_are_one_step_of_the_library_and_the_persons_own_is_never_under_them() {
+    let pair = Pair::new();
+    let ids: Vec<String> = (0..40).map(|n| format!("d{n:02}")).collect();
+    for id in &ids {
+        pair.desk.deck(id, &format!("Lantern {id}"), &[1]);
+    }
+    pair.sync(&pair.desk);
+    let before = steps(&pair.phone);
+    assert_eq!(pair.sync(&pair.phone).received, 40);
+    let took = steps(&pair.phone) - before;
+    assert!(took < 10, "{took} steps for forty decks");
+    pair.settle();
+    // Each is changed there, and one here too, after the sync has looked at it.
+    for id in &ids {
+        pair.desk.deck(id, &format!("Kite {id}"), &[2]);
+    }
+    pair.sync(&pair.desk);
+    pair.phone.meanwhile.replace(Some(Box::new(|phone: &Device| phone.deck("d03", "Mine", &[3]))));
+    let why = pair.phone.sync(&pair.place()).expect_err("it changed as it was synced");
+    assert!(why.to_string().contains("Sync again"), "{why}");
+    let held = pair.phone.decks();
+    assert!(held.contains(&"Mine".to_string()) && !held.contains(&"Kite d03".to_string()), "{held:?}");
+    pair.settle();
+    let held = pair.phone.decks();
+    assert_eq!((held.len(), held.iter().filter(|name| name.starts_with("Kite")).count()), (41, 40), "{held:?}");
+    assert!(held.iter().any(|name| name.starts_with("Mine")), "{held:?}");
+}
+
+/// B907: what another device deleted goes from here only once it is written down that it was another that did.
+#[test]
+fn what_cannot_be_written_down_as_deleted_is_not_deleted() {
+    let pair = Pair::new();
+    for (id, name) in [("a", "Moss"), ("b", "Fern")] {
+        pair.desk.deck(id, name, &[1]);
+    }
+    pair.settle();
+    pair.desk.drop_deck("a");
+    pair.sync(&pair.desk);
+    // As on a full disk, where a file can go and no word be written.
+    let taken = pair.phone.dir.path().join("data/sync/taken.jsonl");
+    std::fs::create_dir(&taken).expect("in the way");
+    let why = pair.phone.sync(&pair.place()).expect_err("not written down").to_string();
+    assert!(why.starts_with("What was synced could not be written down"), "{why}");
+    assert_eq!(pair.phone.decks(), ["Fern", "Moss"]);
+    std::fs::remove_dir(&taken).expect("away");
+    pair.settle();
+    assert_eq!((pair.phone.decks(), pair.desk.decks()), (vec!["Fern".to_string()], vec!["Fern".to_string()]));
 }

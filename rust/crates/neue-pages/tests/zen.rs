@@ -981,3 +981,63 @@ fn the_whole_deck_floats_over_a_phone_s_dock() {
         assert!(gone.is_empty(), "{of}: {gone:?} are not back");
     }
 }
+
+/// B1058: as a phone left deep zen its deck went under the dock's paper at once, in the middle of the window, and under a dock at
+/// Pool it was there and gone from one frame to the next. It stands over the dock until it is back at its place, and with no place to
+/// come back to it goes as the pool comes.
+#[test]
+fn a_phone_s_deck_comes_back_from_zen_over_the_dock() {
+    let size = (411, 914);
+    let seen = |hands: &mut Hands| {
+        let info = skia_safe::ImageInfo::new_n32_premul(size, None);
+        let mut surface = skia_safe::surfaces::raster(&info, None, None).expect("a surface");
+        hands.page.paint(surface.canvas());
+        let image = surface.image_snapshot();
+        let pixels = image.peek_pixels().expect("pixels");
+        // One pixel of every three, each way.
+        let all = (0..size.1 / 3).flat_map(|y| (0..size.0 / 3).map(move |x| (x * 3, y * 3)));
+        all.map(|at| pixels.get_color(at)).collect::<Vec<_>>()
+    };
+    let far = |a: &skia_safe::Color, b: &skia_safe::Color| {
+        [(a.r(), b.r()), (a.g(), b.g()), (a.b(), b.b())].iter().any(|(a, b)| a.abs_diff(*b) > 40)
+    };
+    for stop in [PoolStop::Peek, PoolStop::Half, PoolStop::Full] {
+        let mut hands = Hands::on(common::scene(), Form::Phone { tall: true }, size, 1.0);
+        hands.app.builder.prefs.dock = stop;
+        hands.lay_out();
+        key(&mut hands, "f11");
+        painted(&mut hands);
+        hands.wait(1_000);
+        let rest = seen(&mut hands);
+        let moved = |now: &[skia_safe::Color]| now.iter().zip(&rest).filter(|(a, b)| far(a, b)).count();
+        let press = |hands: &mut Hands, key: &str, ms: i64| {
+            hands.dispatch(Input::Key(key, false, false, false));
+            hands.wait(ms);
+            hands.lay_out();
+        };
+        press(&mut hands, "z", 32);
+        let begun = moved(&seen(&mut hands));
+        assert!(begun < rest.len() / 50, "{stop:?}: {begun} pixels at once, of {}", rest.len());
+        hands.wait(3_000);
+        // On its way back, its foot as much as its head.
+        press(&mut hands, "escape", 200);
+        let zen = hands.app.zen.layer.clone();
+        let deep = zen.deep();
+        assert!((0.5..0.98).contains(&deep), "{deep}");
+        let now = seen(&mut hands);
+        // The Side Deck's row stands past the top of the dock at Split and at Pool; the pool's own cards are faint yet.
+        let row = &now[525 / 3 * (size.0 / 3) as usize..550 / 3 * (size.0 / 3) as usize];
+        let dark = row.iter().filter(|c| c.a() > 0 && c.r().min(c.g()).min(c.b()) < 100).count();
+        assert!(dark > row.len() / 4, "{stop:?}: {dark} of {} of its last row are to be seen", row.len());
+        if stop != PoolStop::Full {
+            continue;
+        }
+        // And where it has no place to come back to, nothing of it goes at once as it ends.
+        while zen.deep() > 0.03 {
+            hands.wait(16);
+        }
+        hands.lay_out();
+        let left = moved(&seen(&mut hands));
+        assert!(zen.deep() > 0.0 && left < rest.len() / 50, "{stop:?}: {left} pixels at the end, of {}", rest.len());
+    }
+}

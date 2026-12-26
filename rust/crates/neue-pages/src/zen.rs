@@ -52,6 +52,9 @@ const GAP_MOST: f32 = 5.0;
 /// What a notch of it does.
 const GAP_STEP: f32 = 0.15;
 
+/// How far toward the middle a deck with no place of its own is whole (`POOL_FADE`).
+const POOL_FADE: f32 = 0.5;
+
 /// How much higher a card being carried floats than its neighbours (`HELD_LIFT`).
 const HELD_LIFT: f32 = 0.1;
 
@@ -295,7 +298,7 @@ impl ZenLayer {
     }
 
     /// How far the deck has come to the middle.
-    pub(crate) fn deep(&self) -> f32 {
+    pub fn deep(&self) -> f32 {
         self.deep.get()
     }
 
@@ -471,6 +474,13 @@ impl ZenLayer {
     /// Whether the deck is on its way to the middle, there, or on its way back.
     pub(crate) fn floats(&self) -> bool {
         self.asleep.get() || self.deep.get() > 0.0
+    }
+
+    /// A deck under a phone's dock at Pool, which has no place to come back to: it goes as the pool comes, and comes as the pool
+    /// goes.
+    pub(crate) fn homeless(self: &Rc<Self>) -> Modifier {
+        let zen = self.clone();
+        Modifier::Fade(Fade(Rc::new(move || Seen::Drawn((zen.deep.get() / POOL_FADE).clamp(0.0, 1.0)))))
     }
 
     /// The cut at the top and the bottom of a deck that scrolls, `past` pixels of which are out of its box: it goes as the deck

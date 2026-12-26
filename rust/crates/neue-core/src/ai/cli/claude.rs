@@ -161,6 +161,7 @@ pub struct ClaudeStream {
     /// Its messages are told as they begin: the whole of one, told as it ends, is no beginning then.
     begins: bool,
     turnings: usize,
+    calls: usize,
     /// The plan said no more for now: its own word, never the model's.
     limited: bool,
 }
@@ -195,6 +196,12 @@ impl ClaudeStream {
     #[must_use]
     pub fn turnings(&self) -> usize {
         self.turnings
+    }
+
+    /// `calls`: how often it called a tool, the app's own among them, which no [`BackendEvent::ToolSeen`] tells of (B1216).
+    #[must_use]
+    pub fn calls(&self) -> usize {
+        self.calls
     }
 
     /// `begun`: whether the model has begun to answer: somebody is signed in and the conversation is there. The app's own
@@ -314,6 +321,7 @@ impl ClaudeStream {
                         }
                     }
                     Some("tool_use") => {
+                        self.calls += 1;
                         let name = str(block, "name").unwrap_or("");
                         // The app's own tools are shown by the app as it runs them.
                         if !name.starts_with(CLAUDE_PREFIX) {

@@ -12,6 +12,7 @@
 
 kai_master_tool.db | Decks, the card pool and the settings documents | opened | neue-store/src/schema.rs :: user_version
   core/data/DatabaseFactory.kt : kai_master_tool.db
+  neue/sync/NeueSyncLocal.kt : @"kai_master_tool.db" kai_master_tool.db
   neue/Main.kt : @DatabaseFactory.DATABASE_NAME
 neue.lock | Held while the app is open | none
   neue/platform/InstanceLock.kt : @FILE neue.lock
@@ -64,6 +65,7 @@ ai/guides/*.suggestions.json | The person's suggestions to a guide's writer | op
 ai/sessions/*.json | Conversations with Ai | opened | neue-ai/src/talks.rs :: sessions
   neue/ai/AiFiles.kt : *.json sessions/*.json
   neue/ai/AiClaudeTurns.kt : ai/sessions/*.json
+  neue/ai/AiChat.kt : ai/sessions/*.json
   neue/ai/crew/CrewReviews.kt : sessions/*.json
 ai/images/ | Pictures shown to Ai in a conversation | opened | neue-ai/src/talks.rs :: images/
 ai/skills/*/SKILL.md | Skills written for Ai | opened | neue-pages/src/tools/memory.rs :: fn skill_manage
@@ -272,7 +274,8 @@ backups/*.nmtbackup | Backups, the version last seen, and the one a backup is ow
 backups/unread/ | Stored documents that did not read, kept whole | opened | neue-pages/src/library.rs :: backups/unread
   neue/platform/UnreadDocuments.kt : *-*.json duel-*.txt @"backups/unread" told.txt
 sync/state.json, seen.json, place.txt, copies.txt, folders.json | What this device last sent and took | opened | neue-pages/src/sync/memory.rs :: state.json
-  neue/sync/SyncCenter.kt : *.json @"sync" seen.json
+  neue/ai/AiChat.kt : @"sync"
+  neue/sync/SyncCenter.kt : *.json @"ai" @"sync" seen.json
   neue/sync/SyncMemory.kt : aside.txt copies.txt library.txt lists.txt place.txt state.json taken.jsonl
   neue/sync/SyncStores.kt : **/x.json @folder @root folders.json
 sync/kept/ | The older of two versions of a file that two devices changed | opened | neue-pages/src/sync/items.rs :: sync/kept
@@ -358,7 +361,7 @@ operator/keep-running.*, the Startup folder's .vbs, LaunchAgents/*.plist | Keep 
 
 - Inside a file already placed above: a backup's or a sync's own entries, by the names they have there
   core/backup/Backups.kt : manifest.json
-  core/sync/SyncEngine.kt : */*.json */*/*.json /*.json
+  core/sync/SyncEngine.kt : *.json */*.json */*/*.json /*.json
   core/sync/SyncedDeck.kt : **.json
   core/sync/SyncedPrefs.kt : prefs/format.json prefs/neue.json
   neue/backup/BackupCenter.kt : @name decks/*.json prefs/deckbuilder.ui.json prefs/neue.prep.json prefs/neue.ui.json prefs/neue.webs.json

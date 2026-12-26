@@ -15,6 +15,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.LineCheck
 import com.kaiharimoto.mastertool.core.ai.course.DbReplays
 import com.kaiharimoto.mastertool.core.ai.course.ReplayExam
 import com.kaiharimoto.mastertool.core.ai.crew.Claim
+import com.kaiharimoto.mastertool.core.ai.crew.CrewClock
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
@@ -207,7 +208,7 @@ class Swarms(private val h: NeueHolders) {
                     DiagnosticLog.note("heavy-swarm", "a look at the waiting drafts failed: ${DiagnosticLog.fault(t)}")
                     continue
                 }
-                handLoopEnds()
+                moment(Moment.HAND_LOOP_ENDS)
                 if (handLooks.isOver()) break
             }
         }
@@ -215,8 +216,23 @@ class Swarms(private val h: NeueHolders) {
 
     private val handLooks = Looks()
 
-    /** A test's seam: what happens between that loop's last look, which found none waiting, and its end. */
-    internal var handLoopEnds: () -> Unit = {}
+    /** The moments another hand could fall into: a test holds them open ([moment]). */
+    internal enum class Moment {
+        /** The last look of the loop over waiting drafts found none, and it has not ended. */
+        HAND_LOOP_ENDS,
+
+        /** A campaign was found with no loop, and none has begun. */
+        LOOP_BEGINS,
+
+        /** A campaign's loop has ended, and is about to leave the list. */
+        LOOP_LEAVES,
+
+        /** No campaign was seen to run, and the computer is still held awake. */
+        NONE_RUNS,
+    }
+
+    /** A test's seam: called in each [Moment]. */
+    internal var moment: (Moment) -> Unit = {}
 
     private suspend fun judgeHandOnce(): Int {
         var left = 0
@@ -292,6 +308,8 @@ class Swarms(private val h: NeueHolders) {
         val connection: AiConnection,
         /** The unit's own budget (its clock) ended it: the crew's typed stop, the unit's limit — never the connection's. */
         val budgetSpent: Boolean = false,
+        /** How long its crew worked: a night the computer slept through is none of it (B485). */
+        val workedMs: Long = 0,
     )
 
     /**
@@ -386,8 +404,9 @@ class Swarms(private val h: NeueHolders) {
             units.remove(conversation)
         }
         val snap = crews.of(conversation).snapshot()
+        val worked = CrewClock.worked(crews.of(conversation).entries.value, System.currentTimeMillis(), live = true)
         crews.forgetCrew(conversation)
-        return UnitResult(unit.draft, state, failure, snap.spent, snap.unpriced, conversation, task, on, budgetSpent = snap.limit != null)
+        return UnitResult(unit.draft, state, failure, snap.spent, snap.unpriced, conversation, task, on, budgetSpent = snap.limit != null, workedMs = worked)
     }
 
     /** A unit's profile (`X.md` §6): its deck, writing drafts, the web for reading, destructive Off, never asking, no resume. */

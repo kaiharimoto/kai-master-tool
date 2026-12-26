@@ -10,7 +10,7 @@
 # is then: `git reset --hard && git clean -fd fixtures rust docs tools .github` puts everything back. Run it on a branch of its own, and after it:
 #
 #   cd rust && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings
-#   cargo test --workspace && cargo xtask parity && cargo xtask notices --check && cargo xtask deps
+#   ../tools/release/every-test.py && cargo xtask parity && cargo xtask notices --check && cargo xtask deps
 #   gradle -p crates/neue-android/apk lint          (needs an SDK, whose licence is kai's)
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -127,6 +127,12 @@ edit(wiring,
     ];
 """),
      ('    assert!(kotlin.len() > 10, "{kotlin:?}");\n    assert_eq!(ours, kotlin);\n', "    assert_eq!(ours, never);\n"))
+# A take's words were held to Kotlin's own beside the test's: they stay as the test has them.
+edit(wiring,
+     ('    // Kotlin\'s own sentences, and nowhere the name of an error\'s class.\n    let kotlin = include_str!(\n        "../../../../app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/present/record/TakePaths.kt"\n    );\n',
+      "    // Sentences, and nowhere the name of an error's class.\n"),
+     ('assert!(java.contains(said) && kotlin.contains(said), "{said}");', 'assert!(java.contains(said), "{said}");'),
+     ('assert!(takes.contains("\\"it gave no reason\\"") && kotlin.contains("\\"it gave no reason\\""));', 'assert!(takes.contains("\\"it gave no reason\\""));'))
 # A deck's file is offered to the app by the lines Kotlin's manifest had, written out while it is there.
 def plain(text):
     return " ".join(re.sub(r"<!--.*?-->", "", text, flags=re.S).split())
@@ -216,18 +222,32 @@ if "EXPECTED_SHA256" in Path(key).read_text():  # gone once the new key is in (t
 
 # Of what was made for the rewrite, what tries the app's packages stays, with the rest of the release's, and so does what walks the
 # app as it really runs; what needs both apps goes, and these scripts with it.
-WALKS = {"window-walk.py", "window-walk.ps1", "operator-walk.py", "operator-walk.sh", "operator-night.py", "walk_app.py", "walk_clock.c",
+WALKS = {"window-walk.py", "window-walk.ps1", "window-duel.py", "operator-walk.py", "operator-walk.sh", "operator-night.py", "walk_app.py", "walk_clock.c",
          "walk_pretends.py", "walk_systems.py", "update-walk.py", "update-walk-android.py", "pack-preview.sh", "power-cut.sh",
-         "power_cut.py", "ten-minutes.py", "long-use.py", "made-up-model.py", "hands.py", "first-start.sh", "forget.ps1", "as-somebody.ps1", "letters-walk.ps1"}
+         "power_cut.py", "ten-minutes.py", "long-use.py", "made-up-model.py", "hands.py", "first-start.sh", "forget.ps1", "as-somebody.ps1", "letters-walk.ps1", "webdav-servers.sh"}
+# What makes a year's library of the one folder that is kept, for a night of the app on it.
+LIBRARY = {"year.py", "two_years.py", "fortnight.py"}
 for file in git("ls-files", "tools/rewrite").splitlines():
     name = Path(file).name
-    to = "release" if name.startswith("switch-") or name in ("ffmpeg-linux.sh", "gradle-again.sh", "slow.sh") else "walk" if name in WALKS else None
+    to = "release" if name.startswith("switch-") or name in ("ffmpeg-linux.sh", "gradle-again.sh", "maven.sh", "maven-files.tsv", "slow.sh") else "walk" if name in WALKS else "soak" if name in LIBRARY else None
     if to:
         move(file, f"tools/{to}/{name}")
         PATHS.append((file, f"tools/{to}/{name}"))
     else:
         gone(file)
 gone(f"{crates}/neue-net/tests/remote_kotlin.rs")
+for name, runs in (("fortnight", "fortnight.sh"), ("two_years", "two-years.sh")):
+    edit(f"tools/soak/{name}.py", (f"tools/rewrite/{runs} builds what this needs and runs it.", "It played the two apps against each other. What is asked of it now is what a year leaves (library.py)."))
+edit("tools/soak/library.py",
+     ("    tools/rewrite/stores.sh --home <folder>             the Kotlin app writes one of everything, at <folder>/home\n",
+      "    tar -xzf fixtures/whole/home.tar.gz -C <folder>     one of everything, as the Kotlin app last wrote it, at <folder>/home\n"),
+     ('sys.path.insert(0, str(HERE.parent / "rewrite"))', "sys.path.insert(0, str(HERE))"))
+edit(f"{flows}/rust-soak.yml",
+     ("  # A folder the Kotlin app writes, with one of everything, made a year's. The runner has an Android SDK, and nothing here may use it.\n",
+      "  # The folder with one of everything that the Kotlin app last wrote, made a year's.\n"),
+     ("      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: '21'\n\n      - name: The folder\n", "      - name: The folder\n"),
+     ('env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT tools/rewrite/stores.sh --home "$RUNNER_TEMP/kotlin"',
+      'mkdir "$RUNNER_TEMP/kotlin" && tar -xzf fixtures/whole/home.tar.gz -C "$RUNNER_TEMP/kotlin"'))
 PATHS.append(("tools/rewrite/window-walk.*", "tools/walk/window-walk.*"))
 PATHS.append(("tools/rewrite/update-walk*", "tools/walk/update-walk*"))
 PATHS.append(("tools/rewrite/switch-*", "tools/release/switch-*"))
@@ -293,7 +313,7 @@ edit(release,
 # The trial of the switch stays for as long as somebody may still have the Kotlin app: this is the only thing that puts the newest
 # app over it. The app's last release is asked of GitHub, and its scripts of the core, whose words are the same.
 trial = f"{flows}/rust-switch-trial.yml"
-cut(trial, "      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: '21'\n      - uses: gradle/actions/setup-gradle@v4\n      - name: The update scripts", "  desk:\n")
+cut(trial, "      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: '21'\n      - uses: gradle/actions/setup-gradle@v4\n      # Maven Central", "  desk:\n")
 edit(trial,
      ("    name: The Kotlin app's newest installers and its scripts\n", "    name: The Kotlin app's last installers\n"),
      ("      - uses: actions/checkout@v4\n      - id: newest\n", "      - id: last\n"),
@@ -361,5 +381,6 @@ if left:
     stop("these run what is gone; say above what each is to run instead\n  " + "\n  ".join(left))
 P
 (cd rust && cargo fmt --all)
+echo "The Kotlin app is out of the tree, whole (after-the-switch.sh)." >> fixtures/SWITCHED
 git add -A
 echo 'after-the-switch: the Kotlin app is out of the tree. Look at `git status`, then check it as the head of this script says.'

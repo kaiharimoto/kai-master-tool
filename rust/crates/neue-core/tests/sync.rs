@@ -14,6 +14,7 @@ use neue_core::sync::http::{Answer, Http, Request, Unreached};
 use neue_core::sync::sync::{self, LocalItem, SyncError, SyncState, SyncStore};
 use neue_core::sync::sync_merges;
 use neue_core::sync::synced_prefs::{self, AI_DEVICE, AI_SYNCED, DEVICE, SYNCED};
+use neue_core::sync::web_dav_store::WebDavStore;
 
 const WHOLE: Config = Config { encode_defaults: true, ignore_unknown_keys: true, ..Config::DEFAULT };
 
@@ -117,6 +118,41 @@ fn a_page_in_drives_place_is_said_in_words() {
             "Google Drive answered with a page instead of your files: a network's sign-in page may be in the way.";
         assert_eq!(why, SyncError::Said(words.into()));
     }
+}
+
+/// B1230: 207 said of what is no whole list was an empty folder too, and the other device's news was missed by a sync that went well.
+#[test]
+fn a_list_that_is_not_whole_is_no_empty_folder() {
+    struct Lists(String);
+    impl Http for Lists {
+        fn send(&self, _: &Request) -> Result<Answer, Unreached> {
+            Ok(Answer { status: 207, body: self.0.clone().into_bytes(), retry_after: None })
+        }
+    }
+    let list = |said: &str| {
+        WebDavStore::new(&Lists(said.into()), "https://cloud.example/dav", "kai", "word", "WebDAV").list("devices")
+    };
+    let own = "/dav/NeueMasterTool/devices/";
+    let of = |at: &str, more: &str| format!("<d:response><d:href>{at}</d:href>{more}</d:response>");
+    let all = |inside: &str| format!(r#"<d:multistatus xmlns:d="DAV:">{inside}</d:multistatus>"#);
+    let whole = all(&[of(own, ""), of(&format!("{own}a.json"), ""), of(&format!("{own}b.json"), "")].concat());
+    assert_eq!(list(&whole), Ok(vec!["a.json".to_string(), "b.json".to_string()]));
+    let cut: Vec<usize> = (0..whole.len()).filter(|n| list(&whole[..*n]).is_ok()).collect();
+    assert!(cut.is_empty(), "cut off after so many characters it is taken for a list: {cut:?}");
+    assert!(list("<html>multistatus</html>").is_err());
+    let itself = |status: &str| list(&all(&of(own, status)));
+    for (code, words) in [(403, "permissions"), (507, "out of space"), (503, "will try again"), (500, "(500)")] {
+        let why = itself(&format!("<d:status>HTTP/1.1 {code} No</d:status>")).expect_err("no list").to_string();
+        assert!(why.contains(words), "{why}");
+    }
+    let none =
+        "<d:propstat><d:prop><d:getcontentlength/></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat>";
+    assert_eq!((itself(none), itself("<d:status>HTTP/1.1 404 Not Found</d:status>")), (Ok(vec![]), Ok(vec![])));
+    assert_eq!(list(r#"<multistatus xmlns="DAV:"/>"#), Ok(vec![]));
+    let named = format!(
+        r#"<D:multistatus xmlns:D="DAV:"><D:response><D:href xmlns:D="DAV:">{own}a.json</D:href></D:response></D:multistatus>"#
+    );
+    assert_eq!(list(&named), Ok(vec!["a.json".to_string()]));
 }
 
 #[test]

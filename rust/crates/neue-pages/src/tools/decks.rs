@@ -66,7 +66,7 @@ impl Group for Decks {
 
 /// The deck called `id` as it is kept.
 pub(crate) fn stored(app: &App, id: &str) -> Result<Option<StoredDeck>, String> {
-    let read = app.library.as_ref().map(|library| decks::by_id(library, id)).transpose();
+    let read = app.library.as_deref().map(|library| decks::by_id(library, id)).transpose();
     Ok(read.map_err(|why| why.to_string())?.flatten())
 }
 
@@ -109,7 +109,8 @@ fn app_state(app: &mut App) -> Answer {
 }
 
 fn list_decks(app: &mut App, query: Option<&str>) -> Said {
-    let mut all = app.library.as_ref().map(decks::all).transpose().map_err(|why| why.to_string())?.unwrap_or_default();
+    let mut all =
+        app.library.as_deref().map(decks::all).transpose().map_err(|why| why.to_string())?.unwrap_or_default();
     all.sort_by_key(|d| std::cmp::Reverse(d.entry.updated_at));
     let q = query.map(kotlin::lowercase);
     let cards = &app.builder.cards;

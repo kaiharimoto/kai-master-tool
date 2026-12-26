@@ -139,6 +139,7 @@ internal object ParityDuelLog {
         put("drew", TurnStart.drewThisTurn(g))
         put("pending", DuelBattle.pending(g, catalog)?.let { battleJson(g.state, it) } ?: JsonNull)
         put("owed", DuelBattle.owed(g, catalog)?.let { battleJson(g.state, it) } ?: JsonNull)
+        put("arrow", DuelBattle.arrow(g)?.let { JsonPrimitive("${it.seat} ${it.attacker} ${it.target}") } ?: JsonNull)
         put("tally", buildJsonArray { for (viewer in listOf(null, 0, 1)) add(DuelTally.of(g, catalog, viewer).words(g.state).joinToString("\n")) })
     }
 

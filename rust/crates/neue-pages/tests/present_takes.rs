@@ -431,8 +431,8 @@ fn a_phone_put_away_keeps_its_take_and_says_so_when_it_is_seen_again() {
 /// B993: a call answered while a take records. Android gives the app silence for as long, and the take went on without a word.
 #[test]
 fn a_take_says_where_another_app_had_the_microphone() {
-    const TAKEN: &str = "Another app has the microphone: this part of the take has no sound.";
-    const LIGHT: &str = "Recording without sound \u{b7} another app has the microphone";
+    const TAKEN: &str = "The microphone is off, or another app has it: this part of the take has no sound.";
+    const LIGHT: &str = "Recording without sound \u{b7} the microphone is off or taken";
     let mut t = table(false);
     t.window.key("f5");
     t.record();
@@ -458,7 +458,8 @@ fn a_take_says_where_another_app_had_the_microphone() {
     assert_eq!(events.collect::<Vec<_>>(), [(off, 1), (on, 21), (off, 23)]);
     assert_eq!((take.finished, take.audio.as_deref()), (true, Some(Take::AUDIO)));
     // The list says so, and the note went with the take.
-    let said = "Another app had the microphone, so there is no sound from 0:01 to 0:21 and from 0:23 to 0:24.";
+    let said =
+        "The microphone was off, or another app had it, so there is no sound from 0:01 to 0:21 and from 0:23 to 0:24.";
     t.until("shown", |t| t.says(said));
     assert!(!t.says(TAKEN), "{:?}", t.window.said());
 }

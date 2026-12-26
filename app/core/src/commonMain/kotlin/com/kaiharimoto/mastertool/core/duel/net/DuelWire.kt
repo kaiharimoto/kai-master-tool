@@ -137,7 +137,8 @@ object Windows {
     /** Whether a group of moves opens a window for a player whose setting is [setting]. */
     fun opens(actions: List<DuelAction>, setting: String): Boolean {
         if (setting == OFF) return false
-        val table = actions.filterNot { it.social }
+        // An answer is no move at the table: with two players on [ALWAYS] each Pass asked the other one again, without end (B1258).
+        val table = actions.filterNot { it.social || it is DuelAction.Answer }
         if (table.isEmpty()) return false
         if (setting == ALWAYS) return true
         val activation = table.any { it is DuelAction.ChainAdd }

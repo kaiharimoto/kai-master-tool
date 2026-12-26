@@ -17,7 +17,9 @@ use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_core::ydk::deck_file;
 use neue_kit::tokens::Look;
 use neue_profile::DataRoot;
-use neue_store::Database;
+use neue_store::shelf::Shelf;
+
+use crate::library::{Every, Saving};
 
 use super::ambient::Ambient;
 use super::choosing;
@@ -108,7 +110,11 @@ pub struct App {
     /// The cards' pictures.
     pub faces: Faces,
     /// The preview's own library, its settings and its other documents; none for a scene, which is never written.
-    pub library: Option<Database>,
+    pub library: Option<Shelf>,
+    /// The builder's deck on its way to the library ([`crate::library::save_away`]).
+    pub saving: Option<Saving>,
+    /// The saved decks as they were last read, for the pages that show them ([`crate::library::every`]).
+    pub(crate) every: Every,
     /// Whoever can reach a model for a page; none where the data folder could not be used as the window opened, and for a scene.
     pub models: Option<Arc<dyn Models>>,
     /// The preview's own folder, for what a page keeps in files; none for a scene.
@@ -137,6 +143,8 @@ pub struct App {
     pub unmetered: fn() -> bool,
     /// What it last said, and when ([`App::on_free_network`]).
     pub(super) network: Cell<Option<(i64, bool)>>,
+    /// Whether Ai's panel had the page's whole room when the window was last laid out, as a small tablet gives it.
+    pub(super) all_ai: Cell<bool>,
     /// How many times their size the device itself sets words (Android's font size); 1 on a desk.
     pub font_scale: f32,
     /// The app's version, as the index says it.
@@ -291,6 +299,8 @@ impl App {
             desk: Desk::new(),
             faces,
             library: None,
+            saving: None,
+            every: Every::default(),
             models: None,
             folder: None,
             unread: RefCell::default(),
@@ -305,6 +315,7 @@ impl App {
             zone: |_| 0,
             unmetered: || true,
             network: Cell::new(None),
+            all_ai: Cell::new(false),
             font_scale: 1.0,
             version: String::new(),
             syncing: false,
@@ -521,7 +532,7 @@ impl App {
             return false;
         }
         self.builder.still = self.look().0 == Look::Material && !self.settings.material_motion;
-        cuts::follow(self);
+        let cut = cuts::follow(self);
         let ruled = rules::follow(self);
         let read = field::follow(self);
         let judged = shootout::follow(self);
@@ -534,7 +545,7 @@ impl App {
         let paired = remote::follow(self);
         let listed = lists::follow(self);
         let found = self.builder.seek() || listed;
-        field::beside(self) || ruled || read || judged || written || presented || taken || paired || found
+        field::beside(self) || cut || ruled || read || judged || written || presented || taken || paired || found
     }
 
     /// The day the deck is checked for made the day it is where the person is, which an app left open goes past (`today`, B142):
@@ -786,9 +797,10 @@ impl App {
         self.with_dialog(|dialog, app| (After::Stays, dialog.back(app))) == Some(true) || self.close_dialog()
     }
 
-    /// Whether a phone's page is under Ai, which has the whole screen there (`aiSheet`).
-    pub(super) fn under_ai(&self) -> bool {
-        (self.builder.form.phone() && crate::ai::hands::open(self)) || crate::ai::hands::setting_up(self)
+    /// Whether the page is under Ai, which has the whole screen of a phone (`aiSheet`) and the whole page of a small tablet.
+    pub(crate) fn under_ai(&self) -> bool {
+        let whole = self.builder.form.phone() || self.all_ai.get();
+        whole && crate::ai::hands::open(self) || crate::ai::hands::setting_up(self)
     }
 
     /// The page asked for since this was last asked.

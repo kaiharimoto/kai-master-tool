@@ -31,7 +31,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
+import com.kaiharimoto.mastertool.core.async.Awake
 
 /** One seat's player in a match: given a cue's words and its seat's tools, it plays until it stops. */
 interface MatchPlayer {
@@ -245,7 +245,7 @@ class AiMatch(
                     status("${DuelWords.seatName(g.state, seat)} is ${words(n.kind)}")
                     val player = players[seat]
                     val r = try {
-                        withTimeoutOrNull(rules.cueMillis) {
+                        Awake.within(rules.cueMillis) {
                             if (player is DoorPlayer && kit != null) player.cue(table.door(seat, n.kind, kit)) else player.cue(text, table.runner(seat))
                         }
                             // What it spent before its time ran out still counts, against the budget and in its bill.

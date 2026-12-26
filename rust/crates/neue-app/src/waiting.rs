@@ -207,6 +207,10 @@ impl<T> ApplicationHandler<AppEvent> for Page<T> {
                 self.reader = Some(accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &shown.window, proxy));
                 shown.window.set_visible(true);
             }
+            if self.shown.is_none() {
+                // No window to be had: nothing would be on screen, nor anything to close. Who waits for it is told so.
+                event_loop.exit();
+            }
         }
     }
 

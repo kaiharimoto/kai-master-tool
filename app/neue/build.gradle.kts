@@ -420,6 +420,7 @@ val heldToKotlin = listOf(
     "WorldDeskFixtureTest",
     "SlideKindsPicturesTest",
     "UiTokensFixtureTest",
+    "BadDaysTest.aProvidersBadDays",
 )
 tasks.withType<Test>().configureEach {
     inputs.property("switched", switched.isFile)
