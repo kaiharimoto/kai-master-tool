@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.sync
 
 import com.kaiharimoto.neue.remote.remoteMailDesk
 import com.kaiharimoto.neue.remote.remoteTells
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMail
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.async.Background
@@ -250,14 +251,14 @@ class SyncCenter(private val h: NeueHolders) {
             val now = h.deps.now()
             val store = store(p) ?: return
             if (request == SyncQueue.Request.CHECK && !checks.ready(now)) return
-            // One that cannot be written is written after the next sync, or before the one after.
-            try { h.ai.remoteTells() } catch (e: CancellationException) { throw e } catch (e: Exception) { DiagnosticLog.note("remote", DiagnosticLog.fault(e)) }
-            if (request == SyncQueue.Request.CHECK) {
-                if (store is GoogleDriveStore && checks.canProbe(now) && guideArt.failed == 0 && !mailWaits()) {
+            if (request == SyncQueue.Request.CHECK && store is GoogleDriveStore && checks.canProbe(now) && guideArt.failed == 0) {
+                tellPhones(whole = phoneTook())
+                if (!mailWaits()) {
                     val mine = memory.onDisk?.device + ".json"
                     if (checks.unchanged(store.deviceStamps()?.minus(mine))) return
                 }
             }
+            tellPhones(whole = true)
             running = true
             // "Sync that device again", another device says of a file the place lost.
             if (request == SyncQueue.Request.MANUAL) manifests.lookAgain()
@@ -318,6 +319,16 @@ class SyncCenter(private val h: NeueHolders) {
             if (!reloaded) local?.let { withContext(Dispatchers.Main) { reload(it.changed) } }
         }
     }
+
+    /** One that cannot be written is written after the next sync, or before the one after. */
+    private suspend fun tellPhones(whole: Boolean) {
+        try { h.ai.remoteTells(whole) } catch (e: CancellationException) { throw e } catch (e: Exception) { DiagnosticLog.note("remote", DiagnosticLog.fault(e)) }
+    }
+
+    /** Whether another device took what the phones were last shown, so that one is open: how far a crew has come is then sent as it goes. */
+    private fun phoneTook(): Boolean = memory.onDisk?.let { on ->
+        on.items["ai/${RemoteMail.FEED}"]?.content?.let { manifests.tookElsewhere(on.device, "ai/${RemoteMail.FEED}", it) }
+    } ?: false
 
     /** Whether what the phones are shown is other than what the last sync left at the place. */
     private suspend fun mailWaits(): Boolean = withContext(Dispatchers.IO) {

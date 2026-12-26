@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue.remote
 
+import com.kaiharimoto.mastertool.core.ai.crew.CrewSnapshot
+import com.kaiharimoto.mastertool.core.ai.crew.TaskState
+import com.kaiharimoto.mastertool.core.ai.crew.TaskView
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevices
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
@@ -61,11 +64,18 @@ class RemoteMailRestTest {
             return true
         }
 
-        /** Whether it synced whole. */
-        suspend fun looks(now: Long): Boolean {
+        /** Whether another took what this one last sent of the feed. */
+        private fun took() = state.items["ai/${RemoteMail.FEED}"]?.content?.let { known.tookElsewhere(id, "ai/${RemoteMail.FEED}", it) } ?: false
+
+        /** Whether it synced whole. A desk [tells] its phones before a look, and before a sync all it has to say. */
+        suspend fun looks(now: Long, tells: suspend (Boolean) -> Unit = {}): Boolean {
             suspend fun others() = place.stamps(Sync.DEVICES) - "$id.json"
-            val waits = snapshot().any { (path, item) -> state.items[path]?.content != item.hash }
-            if (!waits && checks.canProbe(now) && checks.unchanged(others())) return false
+            if (checks.canProbe(now)) {
+                tells(took())
+                val waits = snapshot().any { (path, item) -> state.items[path]?.content != item.hash }
+                if (!waits && checks.unchanged(others())) return false
+            }
+            tells(true)
             state = SyncEngine(place, this, id, id, { now }, known).run(state).first
             syncs++
             checks.complete(now, others())
@@ -85,6 +95,57 @@ class RemoteMailRestTest {
         withTimeout(10_000) { while (h.builder.deckId != "b1190") delay(20) }
     }
 
+    /**
+     * An hour of a crew that says something else every ten seconds: with its phone shut that calls no sync, though an end does at once;
+     * with the phone open it is shown as it goes. It was 180 whole syncs with the phone shut.
+     */
+    @Test
+    fun aCrewAtWorkCallsNoSyncUnlessAPhoneLooks() = runBlocking {
+        val print = pair()
+        val place = Place()
+        val desk = Device("d1desk", files.file("mail"), place)
+        val phone = Device("d2phone", kotlin.io.path.createTempDirectory("mail").toFile(), place)
+        val began = System.currentTimeMillis()
+        fun said(folder: File) = MailSeal.open(File(folder, "desk/feed.json").takeIf { it.isFile }?.readText(), RemoteMail.FEED, print)
+            ?.let(RemoteFeed::decode)?.crews?.firstOrNull()?.tasks?.firstOrNull()
+        suspend fun hour(first: Int, open: Boolean, each: (Int, Boolean) -> Unit): Int {
+            val before = desk.syncs
+            for (tick in first until first + 180) {
+                val now = began + tick * 20_000L
+                val state = if (tick % 100 < 50) TaskState.RUNNING else TaskState.DONE
+                h.ai.crews.shown["s1"] = CrewSnapshot(listOf(TaskView("t1", "", "worker", "A brief", 5, state, progress = "Step $tick")))
+                if (desk.looks(now) { h.ai.remoteTells(it, now) }) h.ai.remoteMailDesk(now)
+                if (open) phone.looks(now + 10_000)
+                each(tick, tick % 50 == 0)
+            }
+            return desk.syncs - before
+        }
+        try {
+            // The phone took the desk's feed once, and was shut.
+            h.ai.remoteTells(true, began)
+            desk.looks(began); phone.looks(began); desk.looks(began + 1)
+            val kept = Place()
+            val shut = hour(1, open = false) { tick, news ->
+                if (news) {
+                    kept.files.putAll(place.files)
+                    val there = kotlin.io.path.createTempDirectory("mail").toFile()
+                    runBlocking { Device("d3look", there, kept).looks(began) }
+                    assertEquals(if (tick % 100 < 50) "running" else "done", said(there)?.state, "$tick: at once")
+                    there.deleteRecursively()
+                }
+            }
+            assertTrue(shut in 18..28, "$shut whole syncs with the phone shut")
+            var late = 0
+            val open = hour(181, open = true) { tick, _ -> if (tick > 185 && said(phone.folder)?.progress != "Step $tick") late++ }
+            assertEquals(0, late, "looks at which an open phone was behind")
+            println("whole syncs in an hour of a crew: $shut with the phone shut, $open with it open")
+        } finally {
+            h.ai.crews.shown.remove("s1")
+            phone.folder.deleteRecursively()
+        }
+        Unit
+    }
+
     @AfterTest
     fun unpaired() {
         files.file("mail").deleteRecursively()
@@ -100,8 +161,7 @@ class RemoteMailRestTest {
         val began = System.currentTimeMillis()
         for (tick in 0 until 180) {
             val now = began + tick * 20_000L
-            h.ai.remoteTells(now)
-            if (desk.looks(now)) h.ai.remoteMailDesk(now)
+            if (desk.looks(now) { h.ai.remoteTells(it, now) }) h.ai.remoteMailDesk(now)
             phone.looks(now + 10_000)
         }
         assertTrue(desk.syncs in 20..25 && phone.syncs in 20..25, "${desk.syncs} and ${phone.syncs} whole syncs")
@@ -125,8 +185,7 @@ class RemoteMailRestTest {
             val now = began + tick * 20_000L
             val deck = "Deck ${tick / 9}"
             if (tick % 9 == 7) h.builder.rename(deck)
-            h.ai.remoteTells(now)
-            if (desk.looks(now)) h.ai.remoteMailDesk(now)
+            if (desk.looks(now) { h.ai.remoteTells(it, now) }) h.ai.remoteMailDesk(now)
             phone.looks(now + 10_000)
             val there = File(phone.folder, "desk/feed.json").takeIf { it.isFile }?.readText()
             val said = MailSeal.open(there, RemoteMail.FEED, print)?.let(RemoteFeed::decode)?.deckName
@@ -152,6 +211,15 @@ class RemoteMailRestTest {
         val second = feed.readText()
         for (other in listOf("{}", second.take(second.length / 2), second.replace("Fern", "Moss"))) {
             assertNotEquals(second, other)
+            feed.writeText(other)
+            h.ai.remoteMailDesk()
+            assertEquals("Fern", shown().deckName)
+        }
+        // The very words the desk would write, sealed by another's key, and under the desk's own certificate: its phones refuse both.
+        val words = assertNotNull(MailSeal.open(feed.readText(), RemoteMail.FEED, print))
+        val own = assertNotNull(RemoteMail.readSealed(feed.readText()))
+        val forged = MailSeal.seal(DeskCertificate.make("Another"), RemoteMail.FEED, words)
+        for (other in listOf(forged, RemoteMail.writeSealed(assertNotNull(RemoteMail.readSealed(forged)).copy(cert = own.cert)))) {
             feed.writeText(other)
             h.ai.remoteMailDesk()
             assertEquals("Fern", shown().deckName)

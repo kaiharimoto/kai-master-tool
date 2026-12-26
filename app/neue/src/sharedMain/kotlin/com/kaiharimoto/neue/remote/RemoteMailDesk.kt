@@ -58,24 +58,26 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
             if (h.sync.prefs.auto) h.sync.syncNow(quiet = true)
         }
     }
-    showPhones(desk, identity, now)
+    // How far the work has come goes with the next sync there is, and calls none.
+    showPhones(desk, identity, now, whole = false)
 }
 
 /**
  * Before each sync, and each look whether one is needed: where the desk is another than it was at the last, what its phones are shown is
- * written, so that this sync carries it. At rest nothing else would say so (B1190). It asks no network.
+ * written, so that this sync carries it. At rest nothing else would say so (B1190). It asks no network. Unless [whole], how far the work
+ * has come is no news ([RemoteMail.feedRests]): it would call a sync of its own.
  */
-internal suspend fun AiState.remoteTells(now: Long = System.currentTimeMillis()) {
+internal suspend fun AiState.remoteTells(whole: Boolean, now: Long = System.currentTimeMillis()) {
     if (!crews.here || !h.neue.prefs.ai.enabled || RemoteDevices.read(files.read(RemoteDevices.PATH)).isEmpty()) return
     val desk = RemoteDesk(this)
     val words = RemoteFeed.encode(withContext(Dispatchers.Main) { desk.feed() })
-    if (RemoteMail.feedStands(remoteSaid, words, now)) return
-    showPhones(desk, withContext(Dispatchers.IO) { RemoteServer.identity(SecretStore::get, SecretStore::put, "Neue Master Tool") }, now)
+    if (!whole && RemoteMail.feedRests(remoteSaid, words, now)) return
+    showPhones(desk, withContext(Dispatchers.IO) { RemoteServer.identity(SecretStore::get, SecretStore::put, "Neue Master Tool") }, now, whole)
     remoteSaid = words
 }
 
 /** What every phone is shown, written only where it says something else than what stands there sealed (B1190). */
-private suspend fun AiState.showPhones(desk: RemoteDesk, identity: DeskCertificate.Made, now: Long) {
+private suspend fun AiState.showPhones(desk: RemoteDesk, identity: DeskCertificate.Made, now: Long, whole: Boolean) {
     // The feed is written only while Ai is on: off, the phone is shown nothing of it.
     if (!h.neue.prefs.ai.enabled) return
     // Heavy Swarm's part of the sealed feed is read fresh, off the frame thread (the X.4 review): never the last one the
@@ -87,7 +89,7 @@ private suspend fun AiState.showPhones(desk: RemoteDesk, identity: DeskCertifica
         val there = if (files.file(path).length() > PhoneRemote.SYNCED_MOST) null else MailSeal.open(files.read(path), path, identity.fingerprint)
         if (!stands(there)) files.write(path, MailSeal.seal(identity, path, words), whole = true)
     }
-    RemoteFeed.encode(feed).let { words -> put(RemoteMail.FEED, words) { RemoteMail.feedStands(it, words, now) } }
+    RemoteFeed.encode(feed).let { words -> put(RemoteMail.FEED, words) { if (whole) RemoteMail.feedStands(it, words, now) else RemoteMail.feedRests(it, words, now) } }
     // Heavy Swarm's journal in sealed pages (Phase X, X.md §5.7): 50 entries a page, the newest 400; each file one writer.
     if (h.neue.prefs.ai.heavySwarm && h.swarmStarted) {
         val swarm = h.swarm
