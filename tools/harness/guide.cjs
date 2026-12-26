@@ -52,6 +52,41 @@ async function checkUpdateNavigation(browser) {
     assert.ok(await page.locator('#contents').isVisible())
     await page.keyboard.press('Escape')
   }
+  // Too narrow for three in a row (a phone's page at 200 %), it is at the end of the guide alone, and never over the words beside it.
+  await page.setViewportSize({ width: 195, height: 400 })
+  assert.equal(await updates.isVisible(), false, 'no room in the header')
+  assert.ok(await page.locator('.reader-end .guide-updates').isVisible())
+  // The way back from a reference keeps its room.
+  for (const width of [195, 320]) {
+    await page.setViewportSize({ width, height: 670 })
+    const back = await page.locator('#passage-return').evaluate(el => {
+      el.hidden = false
+      el.textContent = '← Back to a chapter with a long name'
+      const width = el.getBoundingClientRect().width
+      el.hidden = true
+      return width
+    })
+    assert.ok(back >= 48, 'the way back is ' + back + ' wide at ' + width)
+  }
+  await page.emulateMedia({ media: 'print' })
+  assert.equal(await page.locator('.guide-updates:visible').count(), 0, 'nothing of it on paper')
+  await page.emulateMedia({ media: 'screen' })
+  // A page saved to a computer keeps the plain link and no more.
+  const saved = path.join(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'guide-')), 'guide.html')
+  fs.writeFileSync(saved, html)
+  await page.goto(pathToFileURL(saved).href)
+  assert.equal(await page.locator('.guide-updates').count(), 0, 'a saved page')
+  // A site with an edition: the first visit marks nothing, a later edition is marked, and nothing is said where nothing can be kept.
+  const dated = edition => withLink(url + 'updates/').replace('</head>', '<meta name="guide-edition" content="' + edition + '"></head>')
+  for (const [edition, marked] of [['2026-12-01/a', false], ['2026-12-01/a', false], ['2026-12-20/b', true]]) {
+    html = dated(edition)
+    await page.goto(url)
+    assert.equal(await updates.evaluate(el => el.hasAttribute('data-new')), marked, edition)
+  }
+  await page.addInitScript(() => Object.defineProperty(window, 'localStorage', { get() { throw new Error('refused') } }))
+  await page.goto(url)
+  assert.equal(await updates.getAttribute('href'), '/updates/')
+  assert.equal(await updates.evaluate(el => el.hasAttribute('data-new')), false)
   assert.deepEqual(errors, [])
   await page.close()
 }
