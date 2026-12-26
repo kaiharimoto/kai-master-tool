@@ -335,6 +335,23 @@ fn a_plan_kept_while_its_deck_is_on_the_builder_is_in_the_builder_s_payload_too(
     assert_eq!(plan(&window, 3, Turn::First).out.len(), 1);
 }
 
+/// A plan written while its deck was left for a new one is not taken away by the Undo that brings the deck back (B1314).
+#[test]
+fn a_plan_written_since_a_new_deck_was_begun_is_kept_when_undo_brings_its_deck_back() {
+    let mut window = siding(3);
+    let ids = window.ids();
+    neue_pages::library::step_to(&mut window.hands.app, &ids[0]);
+    window.hands.app.builder.new_deck();
+    window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &ids[0], Some(&ids[3])));
+    window.settled();
+    window.click("siding:card:main:0");
+    assert_eq!(plan(&window, 3, Turn::First).out.len(), 1);
+    window.hands.app.builder.undo();
+    assert_eq!(window.hands.app.builder.deck_id.as_ref(), Some(&ids[0]));
+    neue_pages::library::save_builder(&mut window.hands.app).expect("saved");
+    assert_eq!(plan(&window, 3, Turn::First).out.len(), 1);
+}
+
 #[test]
 fn the_board_s_groups_arrangement_and_extra_deck_are_the_settings() {
     let mut window = siding(1);

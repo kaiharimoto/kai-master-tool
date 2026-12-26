@@ -195,9 +195,10 @@ fn held(text: &str) -> Put {
 }
 
 /// Decks that came put in the library in one step (`Window::put_decks`).
-pub(super) fn put_decks(app: &App, came: &[DeckCame], now: i64) -> Vec<Option<Put>> {
+pub(super) fn put_decks(app: &mut App, came: &[DeckCame], now: i64) -> Vec<Option<Put>> {
     let none = || came.iter().map(|_| None).collect();
     let Some(library) = &app.library else { return none() };
+    let mut arrived = Vec::new();
     let one = |came: &DeckCame| -> Result<Option<Put>, SyncError> {
         let DeckCame { id, deck, was } = came;
         let here = decks::by_id(library, id).map_err(fault)?;
@@ -206,14 +207,22 @@ pub(super) fn put_decks(app: &App, came: &[DeckCame], now: i64) -> Vec<Option<Pu
             return Ok(None);
         }
         let saved = decks::save(library, id, &deck.name, &deck.deck(), deck.extended.as_ref(), &deck.notes, now);
-        Ok(Some(held(&deck_text(&saved.map_err(unwritten)?)?)))
+        let saved = saved.map_err(unwritten)?;
+        let put = held(&deck_text(&saved)?);
+        arrived.push(saved);
+        Ok(Some(put))
     };
     let Ok(step) = library.unchecked_transaction() else { return none() };
     let put: Result<Vec<_>, _> = came.iter().map(one).collect();
-    match put {
-        Ok(put) if step.commit().is_ok() => put,
-        _ => none(),
+    let committed = put.is_ok() && step.commit().is_ok();
+    let Ok(put) = put else { return none() };
+    if !committed {
+        return none();
     }
+    for saved in &arrived {
+        app.builder.came_elsewhere(saved);
+    }
+    put
 }
 
 fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str>, now: i64) -> Result<Put, SyncError> {
@@ -253,6 +262,7 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
     let saved = decks::save(library, id, &deck.name, &deck.deck(), deck.extended.as_ref(), &deck.notes, now);
     let saved = saved.map_err(unwritten)?;
     let put = held(&deck_text(&saved)?);
+    app.builder.came_elsewhere(&saved);
     // The one open here is on the builder from this moment (`B330`): an edit made before the sync has ended is of what came.
     if app.builder.deck_id.as_deref() == Some(id) {
         app.builder.load(saved);

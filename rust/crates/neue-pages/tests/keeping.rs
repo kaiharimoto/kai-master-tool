@@ -384,6 +384,25 @@ fn three(window: &mut Window) {
     window.hands.app.update_settings(|s| s.scale = 2.0);
 }
 
+/// A deck left for a new one and restored meanwhile comes back by Undo as it was restored (B1314).
+#[test]
+fn undo_brings_back_a_deck_as_it_was_restored() {
+    let mut window = desk();
+    window.keep("d1", "Marsh Choir", &[0, 1], None);
+    backups::back_up(&mut window.hands.app);
+    later(60_000);
+    window.keep("d1", "Quiet Harbour", &[2], None);
+    assert!(neue_pages::library::load(&mut window.hands.app, "d1"));
+    window.hands.app.builder.new_deck();
+    backups::ask(&mut window.hands.app);
+    window.settled();
+    window.click("restore:0");
+    assert_eq!(window.deck("d1").entry.name, "Marsh Choir");
+    window.hands.app.builder.undo();
+    neue_pages::library::save_builder(&mut window.hands.app).expect("saved");
+    assert_eq!((window.deck("d1").entry.name, window.deck("d1").entry.deck.main.len()), ("Marsh Choir".into(), 2));
+}
+
 #[test]
 fn the_one_chosen_is_restored_over_a_backup_of_how_things_were() {
     let mut window = desk();

@@ -988,6 +988,13 @@ fn read_back(app: &mut App, from: kept_pages::From) {
     if let Some(id) = app.builder.deck_id.clone().filter(|_| !app.builder.dirty) {
         library::load(app, &id);
     }
+    // One that Undo would bring back comes as it is kept now, or the next save would put what it was over what was restored.
+    for id in app.builder.decks_behind() {
+        let stored = app.library.as_deref().and_then(|library| neue_store::decks::by_id(library, &id).ok().flatten());
+        if let Some(stored) = stored {
+            app.builder.came_elsewhere(&stored);
+        }
+    }
     app.follow_rules();
 }
 

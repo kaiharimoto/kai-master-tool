@@ -87,7 +87,7 @@ impl Window for Device {
         window::put(&mut self.app.borrow_mut(), came, was, now())
     }
     fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
-        Ok(window::put_decks(&self.app.borrow(), &decks, now()))
+        Ok(window::put_decks(&mut self.app.borrow_mut(), &decks, now()))
     }
     fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
         window::copy(&self.app.borrow(), &deck, from, now())
@@ -2338,4 +2338,41 @@ fn what_cannot_be_written_down_as_deleted_is_not_deleted() {
     std::fs::remove_dir(&taken).expect("away");
     pair.settle();
     assert_eq!((pair.phone.decks(), pair.desk.decks()), (vec!["Fern".to_string()], vec!["Fern".to_string()]));
+}
+
+/// A deck left for a new one, changed on the other device meanwhile, and brought back by Undo: it comes as it is now, or the next
+/// save would write the older one over the other device's work (B1314).
+#[test]
+fn undo_brings_back_a_deck_that_came_meanwhile_as_it_came() {
+    for at_once in [false, true] {
+        let pair = Pair::new();
+        pair.desk.deck("a", "Moss", &[1, 2]);
+        pair.settle();
+        {
+            let app = &mut *pair.phone.app.borrow_mut();
+            assert!(crate::library::load(app, "a"));
+            let next = Deck { main: vec![CardId(2)], ..Deck::default() };
+            app.builder.set_cards(next, "One out.");
+            app.builder.take_back();
+            app.builder.dirty = false;
+            app.builder.new_deck();
+        }
+        pair.desk.deck("a", "Moss, longer", &[1, 2, 3]);
+        if at_once {
+            // More than one comes, in one step of the library.
+            pair.desk.deck("b", "Reed", &[4]);
+        }
+        pair.sync(&pair.desk);
+        pair.sync(&pair.phone);
+        let app = &mut *pair.phone.app.borrow_mut();
+        app.builder.undo();
+        assert_eq!((app.builder.name.as_str(), app.builder.deck.main.len()), ("Moss, longer", 3));
+        crate::library::save_builder(app).expect("saved");
+        let kept = decks::by_id(app.library.as_deref().expect("a library"), "a").expect("read").expect("there");
+        assert_eq!((kept.entry.name.as_str(), kept.entry.deck.main.len()), ("Moss, longer", 3));
+        // Its steps of before are of a deck that is no more, and Redo still goes to the new one.
+        assert!(!app.builder.history.can_undo());
+        app.builder.redo();
+        assert_eq!(app.builder.deck_id, None);
+    }
 }
