@@ -13,10 +13,13 @@ import com.kaiharimoto.mastertool.core.sync.Sha256
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.install
+import io.ktor.server.application.serverConfig
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
+import io.ktor.server.engine.connector
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.request.header
 import io.ktor.server.request.host
@@ -123,118 +126,126 @@ class LoungeServer(
     fun start(port: Int, lan: Boolean) {
         stop()
         shut = false
-        server = embeddedServer(CIO, port = port, host = if (lan) "0.0.0.0" else "127.0.0.1") {
-            install(WebSockets) {
-                maxFrameSize = LoungeCodec.MAX_IN.toLong()
-                pingPeriodMillis = 20_000
-                timeoutMillis = 40_000
+        val at = if (lan) "0.0.0.0" else "127.0.0.1"
+        // On threads of its own: whatever else this computer works out at once, a friend's move is heard and answered.
+        val whole = serverConfig {
+            parentCoroutineContext = OWN
+            module { serves() }
+        }
+        server = embeddedServer(CIO, whole) { connector { this.port = port; host = at } }.start(wait = false)
+    }
+
+    private fun Application.serves() {
+        install(WebSockets) {
+            maxFrameSize = LoungeCodec.MAX_IN.toLong()
+            pingPeriodMillis = 20_000
+            timeoutMillis = 40_000
+        }
+        routing {
+            post("/api/enter") { enter(call) }
+            get(LoungeProbe.PATH) { ping(call) }
+            get("/api/me") { call.respond(if (signedIn(call)) HttpStatusCode.NoContent else HttpStatusCode.Unauthorized) }
+            get("/cards.json") {
+                if (!signedIn(call)) return@get call.respond(HttpStatusCode.Unauthorized)
+                val p = withContext(OWN) { cardsBody() }
+                // Asked again at every visit, and answered "unchanged" by its tag: the cards are megabytes (B881).
+                call.response.header(HttpHeaders.CacheControl, "private, no-cache")
+                call.response.header(HttpHeaders.ETag, p.tag)
+                if (has(call, p.tag)) return@get call.respond(HttpStatusCode.NotModified)
+                call.response.header(HttpHeaders.ContentEncoding, "gzip")
+                call.respondBytes(p.gzip, ContentType.Application.Json)
             }
-            routing {
-                post("/api/enter") { enter(call) }
-                get(LoungeProbe.PATH) { ping(call) }
-                get("/api/me") { call.respond(if (signedIn(call)) HttpStatusCode.NoContent else HttpStatusCode.Unauthorized) }
-                get("/cards.json") {
-                    if (!signedIn(call)) return@get call.respond(HttpStatusCode.Unauthorized)
-                    val p = withContext(Dispatchers.Default) { cardsBody() }
-                    // Asked again at every visit, and answered "unchanged" by its tag: the cards are megabytes (B881).
-                    call.response.header(HttpHeaders.CacheControl, "private, no-cache")
-                    call.response.header(HttpHeaders.ETag, p.tag)
-                    if (has(call, p.tag)) return@get call.respond(HttpStatusCode.NotModified)
-                    call.response.header(HttpHeaders.ContentEncoding, "gzip")
-                    call.respondBytes(p.gzip, ContentType.Application.Json)
+            get("/art/{size}/{name}") { art(call) }
+            webSocket("/ws") {
+                if (shut) { close(CloseReason(CloseReason.Codes.GOING_AWAY, "The Lounge is closed")); return@webSocket }
+                if (!signedIn(call) || !sameOrigin(call)) {
+                    // A page that asks for the passcode itself needs the code alone. One of before knows no more than the door says.
+                    if (sameOrigin(call) && LoungeAuth.ASKS !in call.request.queryParameters) send(Frame.Text(LoungeCodec.encode(LoungeWire.Rejected(LoungeAuth.RELOAD))))
+                    close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Enter the passcode first"))
+                    return@webSocket
                 }
-                get("/art/{size}/{name}") { art(call) }
-                webSocket("/ws") {
-                    if (shut) { close(CloseReason(CloseReason.Codes.GOING_AWAY, "The Lounge is closed")); return@webSocket }
-                    if (!signedIn(call) || !sameOrigin(call)) {
-                        // A page that asks for the passcode itself needs the code alone. One of before knows no more than the door says.
-                        if (sameOrigin(call) && LoungeAuth.ASKS !in call.request.queryParameters) send(Frame.Text(LoungeCodec.encode(LoungeWire.Rejected(LoungeAuth.RELOAD))))
-                        close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Enter the passcode first"))
-                        return@webSocket
+                // Nothing that waits is dropped, or their table would miss a move without a word. A page too far behind is let
+                // go of instead, and comes back by itself with the whole table.
+                val out = Channel<String>(Channel.UNLIMITED)
+                val owed = AtomicLong()
+                val line = this
+                val session = withContext(Dispatchers.Main) {
+                    if (shut) null else host.open(out = { w ->
+                        val text = LoungeCodec.encode(w)
+                        if (owed.addAndGet(text.length.toLong()) > behind) line.cancel() else out.trySend(text)
+                    }, close = { out.close() })
+                } ?: return@webSocket
+                val writer = launch {
+                    for (text in out) {
+                        // The passcode was changed meanwhile: the browser is let go of, and asks for the new one.
+                        if (!signedIn(call)) break
+                        send(Frame.Text(text))
+                        owed.addAndGet(-text.length.toLong())
                     }
-                    // Nothing that waits is dropped, or their table would miss a move without a word. A page too far behind is let
-                    // go of instead, and comes back by itself with the whole table.
-                    val out = Channel<String>(Channel.UNLIMITED)
-                    val owed = AtomicLong()
-                    val line = this
-                    val session = withContext(Dispatchers.Main) {
-                        if (shut) null else host.open(out = { w ->
-                            val text = LoungeCodec.encode(w)
-                            if (owed.addAndGet(text.length.toLong()) > behind) line.cancel() else out.trySend(text)
-                        }, close = { out.close() })
-                    } ?: return@webSocket
-                    val writer = launch {
-                        for (text in out) {
-                            // The passcode was changed meanwhile: the browser is let go of, and asks for the new one.
-                            if (!signedIn(call)) break
-                            send(Frame.Text(text))
-                            owed.addAndGet(-text.length.toLong())
+                    close()
+                }
+                var budget = BURST
+                var since = System.currentTimeMillis()
+                try {
+                    for (frame in incoming) {
+                        if (frame !is Frame.Text) continue
+                        // A token bucket: BURST at once, RATE a second after.
+                        val now = System.currentTimeMillis()
+                        budget = minOf(BURST.toDouble(), budget + (now - since) * RATE / 1000.0).toInt().also { since = now }
+                        if (budget <= 0) continue
+                        budget--
+                        if (!signedIn(call)) break
+                        val w = LoungeCodec.decode(frame.readText()) ?: continue
+                        withContext(Dispatchers.Main) { if (!shut) session.hear(w) }
+                    }
+                } finally {
+                    withContext(NonCancellable + Dispatchers.Main) { session.gone() }
+                    out.close()
+                    writer.cancel()
+                }
+            }
+            // The remote through kai's door (2026-12): a phone's bytes relayed to the desk's door end on this computer's
+            // loopback and back — the mutual TLS pinned both ways runs inside, end to end, so this door and the tunnel see
+            // only ciphertext. Never the Lounge's passcode or cookie, never a browser's (no Origin), throttled.
+            webSocket(DoorThrottle.PATH) {
+                val end = remote() ?: run { close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Not open")); return@webSocket }
+                if (call.request.header(HttpHeaders.Origin) != null) { close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Not for a page")); return@webSocket }
+                val who = from(call)
+                val refused = synchronized(remoteGate) { remoteGate.admit(who, System.currentTimeMillis()) }
+                if (refused != null) { close(CloseReason(CloseReason.Codes.TRY_AGAIN_LATER, refused)); return@webSocket }
+                try {
+                    val socket = withContext(Dispatchers.IO) { Socket(InetAddress.getLoopbackAddress(), end) }
+                    socket.use { sock ->
+                        val back = launch(Dispatchers.IO) {
+                            val buf = ByteArray(RELAY_CHUNK)
+                            val input = sock.getInputStream()
+                            while (true) {
+                                val n = runCatching { input.read(buf) }.getOrDefault(-1)
+                                if (n < 0) break
+                                send(Frame.Binary(true, buf.copyOf(n)))
+                            }
+                            close()
                         }
-                        close()
-                    }
-                    var budget = BURST
-                    var since = System.currentTimeMillis()
-                    try {
+                        val out = sock.getOutputStream()
                         for (frame in incoming) {
-                            if (frame !is Frame.Text) continue
-                            // A token bucket: BURST at once, RATE a second after.
-                            val now = System.currentTimeMillis()
-                            budget = minOf(BURST.toDouble(), budget + (now - since) * RATE / 1000.0).toInt().also { since = now }
-                            if (budget <= 0) continue
-                            budget--
-                            if (!signedIn(call)) break
-                            val w = LoungeCodec.decode(frame.readText()) ?: continue
-                            withContext(Dispatchers.Main) { if (!shut) session.hear(w) }
+                            if (frame !is Frame.Binary) continue
+                            withContext(Dispatchers.IO) { out.write(frame.data); out.flush() }
                         }
-                    } finally {
-                        withContext(NonCancellable + Dispatchers.Main) { session.gone() }
-                        out.close()
-                        writer.cancel()
+                        back.cancel()
                     }
+                } catch (_: Exception) {
+                    // The desk's end closed or refused: the phone hears the socket close.
+                } finally {
+                    synchronized(remoteGate) { remoteGate.release(who) }
                 }
-                // The remote through kai's door (2026-12): a phone's bytes relayed to the desk's door end on this computer's
-                // loopback and back — the mutual TLS pinned both ways runs inside, end to end, so this door and the tunnel see
-                // only ciphertext. Never the Lounge's passcode or cookie, never a browser's (no Origin), throttled.
-                webSocket(DoorThrottle.PATH) {
-                    val end = remote() ?: run { close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Not open")); return@webSocket }
-                    if (call.request.header(HttpHeaders.Origin) != null) { close(CloseReason(CloseReason.Codes.VIOLATED_POLICY, "Not for a page")); return@webSocket }
-                    val who = from(call)
-                    val refused = synchronized(remoteGate) { remoteGate.admit(who, System.currentTimeMillis()) }
-                    if (refused != null) { close(CloseReason(CloseReason.Codes.TRY_AGAIN_LATER, refused)); return@webSocket }
-                    try {
-                        val socket = withContext(Dispatchers.IO) { Socket(InetAddress.getLoopbackAddress(), end) }
-                        socket.use { sock ->
-                            val back = launch(Dispatchers.IO) {
-                                val buf = ByteArray(RELAY_CHUNK)
-                                val input = sock.getInputStream()
-                                while (true) {
-                                    val n = runCatching { input.read(buf) }.getOrDefault(-1)
-                                    if (n < 0) break
-                                    send(Frame.Binary(true, buf.copyOf(n)))
-                                }
-                                close()
-                            }
-                            val out = sock.getOutputStream()
-                            for (frame in incoming) {
-                                if (frame !is Frame.Binary) continue
-                                withContext(Dispatchers.IO) { out.write(frame.data); out.flush() }
-                            }
-                            back.cancel()
-                        }
-                    } catch (_: Exception) {
-                        // The desk's end closed or refused: the phone hears the socket close.
-                    } finally {
-                        synchronized(remoteGate) { remoteGate.release(who) }
-                    }
-                }
-                get("/") {
-                    // A build without the page (an everyday build, not a release) says so rather than a bare 404.
-                    if (page("index.html") == null) return@get call.respondText(NO_PAGE, ContentType.Text.Plain, HttpStatusCode.ServiceUnavailable)
-                    file(call, "index.html")
-                }
-                get("/{path...}") { file(call, call.parameters.getAll("path").orEmpty().joinToString("/")) }
             }
-        }.start(wait = false)
+            get("/") {
+                // A build without the page (an everyday build, not a release) says so rather than a bare 404.
+                if (page("index.html") == null) return@get call.respondText(NO_PAGE, ContentType.Text.Plain, HttpStatusCode.ServiceUnavailable)
+                file(call, "index.html")
+            }
+            get("/{path...}") { file(call, call.parameters.getAll("path").orEmpty().joinToString("/")) }
+        }
     }
 
     /** The door shut: at once, and waiting for nothing. [stop] ends what is left. */
@@ -285,7 +296,7 @@ class LoungeServer(
             verifying.withPermit {
                 waiting.decrementAndGet()
                 queued = false
-                if (waitMs(who, System.currentTimeMillis()) > 0) null else withContext(Dispatchers.Default) { LoungeAuth.verify(given, hash) }
+                if (waitMs(who, System.currentTimeMillis()) > 0) null else withContext(OWN) { LoungeAuth.verify(given, hash) }
             }
         } finally {
             // Let go while still queued (the browser gave up): it waits no more.
@@ -357,7 +368,7 @@ class LoungeServer(
         }
         // Asked again every time and answered "unchanged" by its tag: a new Neue's page is never mixed with an old
         // one's files in a friend's browser. The WebAssembly is megabytes, so it goes gzipped, packed once.
-        val p = withContext(Dispatchers.Default) {
+        val p = withContext(OWN) {
             val of = bytes.contentHashCode()
             packed[path]?.takeIf { it.of == of } ?: Packed(of, tagOf(bytes), gzipOf(bytes)).also { packed[path] = it }
         }
@@ -434,6 +445,8 @@ class LoungeServer(
         /** The most bytes read of a passcode sent. */
         private const val ENTER_MOST = 1024
         /** Messages a socket may send at once, and a second after that. */
+        /** The door's threads: apart from the pool the app's own work fills, core for core, while a Mapper and a goldfish run. */
+        private val OWN = Dispatchers.IO.limitedParallelism(16)
         private const val BURST = 40
         /** What a page may be behind: a long duel's whole table many times over. */
         private const val BEHIND = 24L * 1024 * 1024
