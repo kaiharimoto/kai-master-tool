@@ -2004,6 +2004,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "teach_back::reading, keeper_calibration::read and the exam's report take their ranges through it",
     ),
     ("ai/remote/remote_approval.rs", "plain", "signed refuses each field through it"),
+    ("motion/zen.rs", "at_least", "ZenStage::of asks it, with the least that zen holds a deck to"),
     ("ai/remote/remote_messages.rs", "feedback_words", "words says a tap through it"),
     (
         "ai/remote/remote_messages.rs",
