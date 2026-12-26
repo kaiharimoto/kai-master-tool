@@ -43,7 +43,7 @@ fn answer(input: &Value) -> Value {
             let all = predictions::read(maybe(input, "text"));
             json!([
                 written(&all),
-                predictions::write(&all),
+                predictions::write(&all).expect("it writes"),
                 all.iter().map(Prediction::open).collect::<Vec<_>>(),
                 predictions::read_or_none(maybe(input, "text")).is_some()
             ])

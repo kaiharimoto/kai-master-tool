@@ -381,14 +381,9 @@ fn tile(
     let kit = look.kit;
     let sized = |node: Node, w: i32, h: i32| node.outside(vec![Modifier::Width(w), Modifier::Height(h)]);
     let faded = |node: Node, alpha: f32| if alpha < 1.0 { node.outside(vec![Modifier::Alpha(alpha)]) } else { node };
-    let size = |clip: Points| [(0, 2), (1, 3)].map(|(from, to)| kit.px((clip[to] - clip[from]) * zoom).max(0));
-    // What stands in a cut box is no bigger than the box, wherever in it it is placed: Kotlin measures it there. So of a
-    // card set face down in a guide nothing of its back is seen (`Drawing.Back`, whose cuts are each a part of its height).
-    let held = |w: i32, h: i32| mark.clip.map(size).map_or((w, h), |[wide, high]| (w.min(wide), h.min(high)));
     let (area, node, mut place, mut alpha) = match &mark.op {
         Op::Card { name, area } => {
             let (at, (w, h)) = tile_bounds(kit, points(*area), zoom);
-            let (w, h) = held(w, h);
             let node = if let Some(card) = (look.cards)(name) {
                 let shown = Shown { corner: (look.corner)(&card), ..Shown::default() };
                 faces::face(kit, look.faces, slot, &card, w, h, shown)
@@ -408,9 +403,8 @@ fn tile(
         }
         Op::Back(area) => {
             let back = Node::space().with(Modifier::Draw(card_back::back(1.0)));
-            let (w, h) = held(kit.px(area.w * zoom), kit.px(area.h * zoom));
-            let node = sized(back, w, h);
-            (*area, node, (kit.px(area.x * zoom), kit.px(area.top * zoom)), mark.alpha)
+            let (at, (w, h)) = tile_bounds(kit, points(*area), zoom);
+            (*area, sized(back, w, h), at, mark.alpha)
         }
         _ => return ((0, 0), Node::space()),
     };
@@ -426,8 +420,8 @@ fn tile(
     }
     let node = faded(node, alpha);
     let Some(clip) = mark.clip else { return (place, node) };
-    let corner = (kit.px(clip[0] * zoom), kit.px(clip[1] * zoom));
-    let [wide, high] = size(clip);
+    // It keeps its size and its place, and the cut shows a part of it (`Cut`).
+    let (corner, (wide, high)) = tile_bounds(kit, clip, zoom);
     let inside = Node::place(vec![(place.0 - corner.0, place.1 - corner.1)], vec![node]);
     (corner, inside.outside(vec![Modifier::Width(wide), Modifier::Height(high), Modifier::Clip]))
 }
@@ -699,6 +693,39 @@ mod tests {
         assert_eq!((under[0].alpha, over[0].alpha), (0.5, 1.0));
         assert_eq!(cards.iter().map(|(_, id)| id.as_str()).collect::<Vec<_>>(), ["Lamp Moth#0", "Lamp Moth#1"]);
         assert_eq!(cards[1].0.clip, Some([30.0, 0.0, 50.0, 50.0]));
+    }
+
+    /// B641, as `CutCardTest`: a card in a cut box was made as small as the cut and stood outside it, so one set face down in a
+    /// guide showed its front.
+    #[test]
+    fn a_back_cut_in_parts_is_the_back_whole() {
+        let back = || Op::Back(Area::new(5.0, 5.0, 60.0, 87.0));
+        let cut = |top: f32, h: f32| Op::Clip { area: Area::new(5.0, 5.0 + top, 60.0, h), ops: vec![back()] };
+        // As a set card's back is drawn: bands of it one under another, and the rest.
+        let bands: Vec<Op> = (0..40u8).map(|y| cut(f32::from(y), 1.0)).chain([cut(40.0, 47.0)]).collect();
+        let colors = *neue_kit::tokens::tokens().colors(neue_kit::tokens::Look::Light, false);
+        let kit = Kit::new(Fonts::new().expect("the fonts"), colors, 1.0);
+        let faces = Faces::new();
+        let (cards, corner, opens) = (|_: &str| None, |_: &Card| None, |_: &str| None);
+        let look = Look { kit: &kit, faces: &faces, cards: &cards, corner: &corner, names: None, opens: &opens };
+        // At zooms whose points are no whole pixels, too: neighbouring cuts share an edge.
+        for zoom in [1.0, 1.3, 2.625] {
+            let pixels = |ops: Vec<Op>| {
+                let node = Pictures::default().view(look, &Rc::new(drawing(ops)), zoom, None, None);
+                let mut surface = skia_safe::surfaces::raster_n32_premul((600, 300)).expect("a surface");
+                surface.canvas().clear(skia_safe::Color::WHITE);
+                neue_kit::layout::measure(&node, neue_kit::layout::Constraints::up_to(600, 300))
+                    .paint(surface.canvas());
+                let shot = surface.image_snapshot();
+                shot.peek_pixels().expect("its pixels").pixels::<u32>().expect("whole").to_vec()
+            };
+            let whole = pixels(vec![back()]);
+            let inked = whole.iter().filter(|p| **p != u32::MAX).count();
+            // Its picture has white in it too.
+            assert!(inked as f32 > 60.0 * 87.0 * zoom * zoom * 0.75, "{inked} pixels of a back");
+            let apart = pixels(bands.clone()).iter().zip(&whole).filter(|(a, b)| a != b).count();
+            assert_eq!(apart, 0, "at {zoom}");
+        }
     }
 
     #[test]

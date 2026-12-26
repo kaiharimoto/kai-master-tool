@@ -10,15 +10,18 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, ThreadId};
 
 use neue_core::operator::{operator_log, unattended};
+use neue_host::background;
 use neue_host::crash::{self, Caught, CrashScene, SCENE_THREAD};
+use neue_host::crash_copy::Standing;
 use neue_host::guard::Guard;
 use neue_host::health::{HERE, Health, Memory};
+use neue_host::last::{self, Last};
 use neue_host::log::Log;
 use neue_host::panics;
 use neue_host::session_end;
 use neue_profile::DataRoot;
 
-use crate::{memory, versions};
+use crate::{last_resort, memory, versions};
 
 /// What the hook writes a crash with.
 struct Keeper {
@@ -36,6 +39,14 @@ static KEEPER: OnceLock<Keeper> = OnceLock::new();
 /// The page in view, for a crash's entry.
 static PAGE: Mutex<String> = Mutex::new(String::new());
 
+/// The window's deck that nobody saved, copied at a crash.
+static STANDING: OnceLock<Standing> = OnceLock::new();
+
+/// A crash copies what is left there.
+pub fn copies(standing: Standing) {
+    let _ = STANDING.set(standing);
+}
+
 /// What the run before this one left.
 #[derive(Default)]
 pub struct Before {
@@ -43,6 +54,8 @@ pub struct Before {
     pub trace: Option<String>,
     /// The trace to show in place of the app, when the last two runs each crashed as they started.
     pub closes: Option<String>,
+    /// It was closed, and not all of it could be kept in time.
+    pub cut_short: bool,
 }
 
 /// The run begun: its log, what the last one left, and every crash kept from here on. Called on the window's own thread
@@ -54,6 +67,10 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
     let about = format!("{system} \u{b7} process {} \u{b7} memory {}", std::process::id(), memory::read().words(HERE));
     let log = Log::started(Arc::clone(&root), &about);
     let health = Health::new(log.clone(), version, memory::read);
+    // One whose folder took no last line said elsewhere that it was closed: it did not crash.
+    let unsaid = log.previous.as_ref().filter(|last| !last.closed);
+    let stood = unsaid.is_some_and(|run| last::left_word(&std::env::temp_dir(), &run.session));
+    let cut_short = stood || log.previous.as_ref().is_some_and(last::was_cut_short);
     // The loop is read before the journal gains this launch's own entry for a run that never closed.
     let closes = crash::loop_trace(&root, log.previous.as_ref());
     let trace = crash::previous(&root);
@@ -68,7 +85,10 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
             if ended {
                 log.event("the last run never closed, and a Windows session ended then: not counted as a crash");
             }
-            crash::at_launch(&root, last.as_ref().filter(|_| !ended), &version, &system, &[]);
+            if stood {
+                log.event("the last run was closed while its folder did not answer: not counted as a crash");
+            }
+            crash::at_launch(&root, last.as_ref().filter(|_| !ended && !stood), &version, &system, &[]);
         };
         // Where it cannot be started, the journal waits for the next launch.
         if versions::new_here(&keeps, &own) {
@@ -93,7 +113,7 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
             panicked(info);
         }));
     }
-    Before { closes: closes.map(|newest| trace.clone().unwrap_or(newest)), trace }
+    Before { closes: closes.map(|newest| trace.clone().unwrap_or(newest)), trace, cut_short }
 }
 
 /// The file that says the person quit, which keeps whatever would start the app again from it (`Unattended.QUIT`).
@@ -106,6 +126,11 @@ pub fn quitting() {
     if let Some(keeper) = KEEPER.get() {
         quit(&keeper.root);
     }
+}
+
+/// The same of a person who was told why the app does not open: kept running, it would tell them again for ever.
+pub fn was_told() {
+    quitting();
 }
 
 /// The same of a run that ended before it had a log, on the folder `root`.
@@ -139,10 +164,33 @@ pub fn guard() -> Option<Guard> {
     KEEPER.get().map(|keeper| Guard::new(keeper.log.clone(), &keeper.version, &keeper.system))
 }
 
-/// The app closed as a program should.
-pub fn closed() {
+/// The app closed as a program should, but for what `last` could not keep.
+pub fn closed(last: &Last) {
+    last.at("the log's last line");
     if let Some(keeper) = KEEPER.get() {
-        keeper.health.closed();
+        keeper.health.closed(&last.words());
+    }
+    last.at("the program's end");
+}
+
+/// The close came to no end of its own, and `words` say what it leaves: a deck still nowhere copied as a crash's is, and the log's last
+/// line.
+pub fn left(words: &str) {
+    // For whoever started it from a terminal: the log lies in the folder that does not answer.
+    eprintln!("closed{words}");
+    if let Some(keeper) = KEEPER.get() {
+        // Not waited for either.
+        let session = keeper.log.session.clone();
+        let leaves = move || last::leaves_word(&std::env::temp_dir(), &session);
+        let _ = thread::Builder::new().name("the word elsewhere".into()).spawn(leaves);
+    }
+    if last_resort::last().owes_a_deck()
+        && let Some(standing) = STANDING.get()
+    {
+        standing.copy();
+    }
+    if let Some(keeper) = KEEPER.get() {
+        keeper.health.closed(words);
     }
 }
 
@@ -173,13 +221,12 @@ fn panicked(info: &PanicHookInfo<'_>) {
     if thread == SCENE_THREAD {
         return;
     }
-    let message = &panics::said(info);
-    let place = info.location().map(|l| (l.file(), l.line()));
     if current.id() != keeper.main {
-        let place = place.map_or_else(String::new, |(file, line)| format!(" \u{b7} at {}", panics::frame(file, line)));
-        keeper.log.event(&format!("failed in the background \u{b7} {thread} \u{b7} {message}{place}"));
+        keeper.log.event(&background::HERE.failed(info));
         return;
     }
+    let message = &panics::said(info);
+    let place = info.location().map(|l| (l.file(), l.line()));
     if neue_pages::tools::held::is_held() {
         // A tool of Ai's broke down: it is caught, and its last words are the tool's answer.
         let place = place.map_or_else(String::new, |(file, line)| format!(" \u{b7} at {}", panics::frame(file, line)));
@@ -197,6 +244,10 @@ fn panicked(info: &PanicHookInfo<'_>) {
     let caught = Caught { trace, headline, thread };
     let log = keeper.log.last_lines();
     crash::caught(&keeper.root, &caught, &keeper.version, &keeper.system, &keeper.log.session, &log, &scene);
+    // Last, once the crash is written down: this may take two seconds.
+    if let Some(standing) = STANDING.get() {
+        standing.copy();
+    }
     // As Kotlin's handler ends the process: nothing unwinds through the window system's own frames.
     std::process::exit(1);
 }
@@ -235,6 +286,17 @@ mod tests {
             assert!(!neue_pages::tools::held::is_held());
             std::process::exit(7);
         }
+        if kind == "deck" {
+            let root = DataRoot::open_at(folder.as_ref()).expect("the folder");
+            let fonts = neue_kit::fonts::Fonts::new().expect("the fonts");
+            let loaded = neue_host::builder::own(Ok(&root));
+            let mut host = neue_host::Host::new(fonts, loaded, None, Box::new(|_| {}));
+            host.set_window(1600, 900, 1.0);
+            copies(host.standing());
+            host.app.builder.name = "Lantern Parade".into();
+            host.app.builder.dirty = true;
+            host.tick();
+        }
         panic!("the app fell in");
     }
 
@@ -244,7 +306,7 @@ mod tests {
         if let Ok(kind) = std::env::var(CHILD) {
             return child(&kind);
         }
-        for (kind, code, crashed) in [("tool", 7, false), ("app", 1, true)] {
+        for (kind, code, crashed) in [("tool", 7, false), ("app", 1, true), ("deck", 1, true)] {
             let dir = tempfile::tempdir().expect("a folder");
             let ended = Command::new(std::env::current_exe().expect("this test"))
                 .args(["--exact", "crashes::tests::a_tools_break_down_is_not_the_apps", "--test-threads=1"])
@@ -254,6 +316,10 @@ mod tests {
                 .expect("a child");
             assert_eq!(ended.status.code(), Some(code), "{kind}: {}", String::from_utf8_lossy(&ended.stderr));
             assert_eq!(dir.path().join(neue_host::crash::CRASH_FILE).exists(), crashed, "{kind}");
+            // What nobody had saved is beside the library, and the next start is told.
+            let copies = DataRoot::open_at(dir.path()).expect("the folder").files("recovered").expect("listed");
+            assert_eq!(copies.len(), usize::from(kind == "deck"), "{kind}: {copies:?}");
+            assert_eq!(dir.path().join("operator/guard-restart.txt").exists(), kind == "deck", "{kind}");
         }
     }
 }

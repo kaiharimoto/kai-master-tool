@@ -121,6 +121,13 @@ sealed class LoungeWire {
     @Serializable @SerialName("bye")
     data object Bye : LoungeWire()
 
+    /**
+     * Both ways: a page asks whether its line still carries anything ([LineAlive]), and the host says the same back at once. A host
+     * of before says nothing to it.
+     */
+    @Serializable @SerialName("beat")
+    data object Beat : LoungeWire()
+
     // ---- host to guest ------------------------------------------------------------------------------
 
     /** Who the member is here, and the token to come back with. */

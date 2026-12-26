@@ -204,7 +204,7 @@ impl<A: Around> Life<A> {
         self.tokenless = !self.around.has_tunnel_token();
         if self.tokenless {
             self.tunnel_words = Some(
-                "No tunnel token yet: paste it in Settings \u{203a} Lounge \u{203a} Cloudflare tunnel".to_string(),
+                "No tunnel token yet: paste it in Settings \u{203a} Sharing & integrations \u{203a} Lounge hosting \u{203a} Cloudflare tunnel".to_string(),
             );
             return;
         }

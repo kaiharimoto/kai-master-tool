@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.world.desk
 
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.world.desk.DeskGrid
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -175,16 +176,7 @@ class WorldDeskState(private val worlds: Worlds) {
 
     private suspend fun write(dir: File, text: String) = withContext(Dispatchers.IO) { runCatching { writeNow(dir, text) } }
 
-    private fun writeNow(dir: File, text: String) {
-        dir.mkdirs()
-        val tmp = File(dir, DeskCodec.FILE + ".tmp")
-        tmp.writeText(text)
-        val f = File(dir, DeskCodec.FILE)
-        if (!tmp.renameTo(f)) {
-            f.writeText(text)
-            tmp.delete()
-        }
-    }
+    private fun writeNow(dir: File, text: String) = File(dir, DeskCodec.FILE).writeWhole(text)
 
     // ---- Moving the desk ---------------------------------------------------------------------------------------
 

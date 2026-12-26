@@ -56,7 +56,7 @@ internal class BuilderHands : Part {
 
     private fun card(app: Played, step: Step, from: Int): Card? =
         if (step[from] is Int) app.state.results.getOrNull(step[from] as Int)
-        else app.state.deck[DeckSection.valueOf(step[from] as String)].getOrNull(step[from + 1] as Int)?.let(app.state.index::byId)
+        else app.state.deck[DeckSection.valueOf(step[from] as String)].getOrNull(step[from + 1] as Int)?.let(app.state::cardOf)
 
     private fun menu(app: Played, step: Step, from: Int): List<MenuEntry>? {
         val card = card(app, step, from) ?: return null

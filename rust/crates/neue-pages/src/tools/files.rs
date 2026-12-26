@@ -17,7 +17,7 @@ use crate::shell::App;
 pub(super) const FOLDER: &str = "ai";
 
 /// What a file of the app's own says, a byte that is no text's put as Java puts it; none when it is not there.
-fn said(root: &DataRoot, path: &str) -> Option<String> {
+pub(super) fn said(root: &DataRoot, path: &str) -> Option<String> {
     Some(String::from_utf8_lossy(&root.read(path).ok()?).into_owned())
 }
 

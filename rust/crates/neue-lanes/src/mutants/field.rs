@@ -275,8 +275,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "field-strategies",
         file: BUILDER,
-        from: ".ln().max(0.01)",
-        to: ".ln().max(0.0)",
+        from: "out.put(*card, ln((n + 1.0) / (f64::from(*k) + 0.5)).max(0.01));",
+        to: "out.put(*card, ln((n + 1.0) / (f64::from(*k) + 0.5)).max(0.0));",
         what: "a card in every list counted for nothing",
     },
     Mutant {

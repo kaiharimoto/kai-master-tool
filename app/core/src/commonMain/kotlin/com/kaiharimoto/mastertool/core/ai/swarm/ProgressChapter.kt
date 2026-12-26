@@ -17,6 +17,10 @@ object ProgressChapter {
     const val ID = "swarm-progress"
     const val SOURCE = "Source"
 
+    /** How a unit that failed says so, first in its line. */
+    private const val FAILED = "failed"
+    private const val REASON_CHARS = 160
+
     data class Input(
         val campaign: Campaign,
         val view: CampaignView,
@@ -29,7 +33,16 @@ object ProgressChapter {
         val providers: List<String> = emptyList(),
         /** Sleep's own suggestion, when the brain passes its thresholds (§12): the swarm never starts one. */
         val sleepSuggestion: String = "",
+        /** The campaign's log as it stands before this cycle's end is in it: which units failed is read from it. */
+        val log: List<CampaignEntry> = emptyList(),
+        /** When it is written, as this desk says a time: "26 Dec 2026, 07:14". */
+        val written: String = "",
     )
+
+    /** Why each unit that failed since the last cycle did, in the provider's or the app's words, one line each. */
+    fun failures(log: List<CampaignEntry>): List<String> = log.drop(log.indexOfLast { it.kind == CampaignKinds.CYCLE_BEGAN } + 1)
+        .filter { it.kind == CampaignKinds.UNIT_ENDED && it.why.startsWith(FAILED) }
+        .map { it.why.removePrefix(FAILED).removePrefix(":").trim().take(REASON_CHARS).ifBlank { "no reason was given" } }
 
     fun build(i: Input): GuideBook.Chapter {
         val standing = KeepJournal.standing(i.journal)
@@ -48,11 +61,14 @@ object ProgressChapter {
         val outsideKept = standing.values.count { it.outcome == JournalOutcome.KEPT && it.outsideSourced }
         val sameModel = standing.values.count { it.sameModel }
         val queue = i.view.queued.take(10).map { u -> listOf(u.unit, u.kind, u.part.ifBlank { "—" }, "the campaign's log") }
+        val failed = failures(i.log)
+        val commonest = failed.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+        val failing = if (commonest == null) emptyList() else listOf(Block.Table(listOf("Units that failed", "The commonest reason", SOURCE), listOf(listOf(failed.size.toString(), commonest, "the campaign's log")), "$ID/since/failed"))
         val sections = buildList {
             add(GuideBook.Section(
                 "$ID/since", "Since the last cycle",
                 listOf(Block.Table(listOf("Outcome", "Drafts", SOURCE), counts, "$ID/since/counts")) +
-                    if (kinds.isNotEmpty()) listOf(Block.Table(listOf("Kind", "Kept", "Undone", "Held", "Refused", SOURCE), kinds, "$ID/since/kinds")) else emptyList(),
+                    (if (kinds.isNotEmpty()) listOf(Block.Table(listOf("Kind", "Kept", "Undone", "Held", "Refused", SOURCE), kinds, "$ID/since/kinds")) else emptyList()) + failing,
             ))
             if (refusedBy.isNotEmpty()) add(GuideBook.Section("$ID/refused", "What the gates refused", listOf(Block.Table(listOf("Gate", "Drafts", SOURCE), refusedBy, "$ID/refused/t"))))
             add(GuideBook.Section(
@@ -81,7 +97,7 @@ object ProgressChapter {
             if (queue.isNotEmpty()) add(GuideBook.Section("$ID/queue", "Next in the queue", listOf(Block.Table(listOf("Unit", "Kind", "Part", SOURCE), queue, "$ID/queue/t"))))
             if (i.sleepSuggestion.isNotBlank()) add(GuideBook.Section("$ID/sleep", "A sleep, suggested", listOf(Block.Text(i.sleepSuggestion + " $SLEEP_SOURCE", id = "$ID/sleep/t"))))
         }
-        return GuideBook.Chapter(ID, "Progress: ${i.campaign.name.ifBlank { "the campaign" }}", "What the swarm did, written by the app from its journal and log.", sections)
+        return GuideBook.Chapter(ID, "Progress: ${i.campaign.name.ifBlank { "the campaign" }}", "What the swarm did, written by the app from its journal and log${if (i.written.isBlank()) "" else " on ${i.written}"}.", sections)
     }
 
     /**

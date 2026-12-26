@@ -1,0 +1,48 @@
+diff --git a/.github/workflows/release-neue.yml b/.github/workflows/release-neue.yml
+index 1eba07cfb..4f2e2d131 100644
+--- a/.github/workflows/release-neue.yml
++++ b/.github/workflows/release-neue.yml
+@@ -261,32 +261,18 @@ jobs:
+             test -f "neue-master-tool-$file" || { echo "::error::missing neue-master-tool-$file"; exit 1; }
+           done
+ 
++          # What is new first and how to install it last: a person who updates reads this in the update window.
+           NOTES=$(mktemp)
+-          {
+-            echo "Neue Master Tool $NAME — the deck builder for the desktop."
+-            echo
+-            echo "- **Windows:** \`neue-master-tool-$NAME.msi\`. Installs for your user, no administrator needed. Windows may warn that the publisher is unknown; the installer is not code-signed yet."
+-            echo "- **macOS:** \`neue-master-tool-$NAME-arm64.dmg\` for Apple silicon (M1 and later), \`neue-master-tool-$NAME-x64.dmg\` for an Intel Mac. Drag it into Applications. It is not notarised, so macOS stops it the first time. Open it once, choose Done, then go to System Settings, Privacy & Security, and press Open Anyway (on macOS 14 or older: right-click the app and choose Open). After that, updates install themselves."
+-            echo "- **Linux:** \`neue-master-tool-$NAME.deb\`."
+-            echo
+-            echo "Once installed, Neue checks here on launch and offers the next version itself."
+-            echo
+-            echo "This is the Neue track (\`neue-v*\`). It is separate from the Android \`v*\` releases."
+-            echo "**It is marked a pre-release on purpose.** GitHub's \`/releases/latest\` returns the newest non-pre-release of any tag, and the Android app's updater reads exactly that; the flag keeps this release from hiding the next APK. Neue reads its own track and is not affected."
+-            # This release's own notes, when the dispatch names a file: only one under docs/releases/, which must exist.
+-            if [ -n "$NOTES_FILE" ]; then
+-              case "$NOTES_FILE" in
+-                docs/releases/*.md) ;;
+-                *) echo "::error::notes_file must be a .md file under docs/releases/" >&2; exit 1 ;;
+-              esac
+-              case "$NOTES_FILE" in *..*) echo "::error::notes_file may not contain .." >&2; exit 1 ;; esac
+-              test -f "$NOTES_FILE" || { echo "::error::no such notes file: $NOTES_FILE" >&2; exit 1; }
+-              echo
+-              echo "---"
+-              echo
+-              cat "$NOTES_FILE"
+-            fi
+-          } > "$NOTES"
++          # This release's own notes, when the dispatch names a file: only one under docs/releases/, which must exist.
++          if [ -n "$NOTES_FILE" ]; then
++            case "$NOTES_FILE" in
++              docs/releases/*.md) ;;
++              *) echo "::error::notes_file must be a .md file under docs/releases/" >&2; exit 1 ;;
++            esac
++            case "$NOTES_FILE" in *..*) echo "::error::notes_file may not contain .." >&2; exit 1 ;; esac
++            test -f "$NOTES_FILE" || { echo "::error::no such notes file: $NOTES_FILE" >&2; exit 1; }
++          fi
++          tools/release/notes.sh desk "$NAME" "$NOTES_FILE" > "$NOTES"
+ 
+           if gh release view "$TAG" >/dev/null 2>&1; then
+             gh release edit "$TAG" --prerelease --notes-file "$NOTES"

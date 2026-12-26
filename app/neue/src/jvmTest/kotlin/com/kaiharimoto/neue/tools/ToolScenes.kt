@@ -248,14 +248,14 @@ private fun played(cards: List<Card>, scene: Scene, whole: File?): String {
     try {
         return runBlocking {
             withContext(Dispatchers.Main) {
-                // No region's lists are asked for from here: one that a scene was not given is held with nothing in it.
-                Format.entries.forEach { h.banlists.use(it, BanlistDoc(region = it, checked = 4_000_000_000_000L)) }
+                // A region's lists that a scene was not given are held with nothing in them; the ones it was are read just now.
+                Format.entries.forEach { h.banlists.use(it, BanlistDoc(region = it)) }
                 h.neue.update { scene.settings }
                 h.builder.onFormatChange(scene.format)
                 h.prep.load()
                 h.prep.stamp = { h.withOpponentCards(it) }
                 scene.open?.let(h.builder::load)
-                scene.banlists.forEach { h.banlists.use(it.region, it) }
+                scene.banlists.forEach { h.banlists.use(it.region, it.copy(checked = System.currentTimeMillis())) }
                 h.builder.rules = h.legalityRules(h.neue.prefs, scene.format)
                 h.neue.go(scene.page)
                 h.ai.session = scene.session

@@ -1,6 +1,6 @@
 //! The caret and what is chosen in a field, by the hands and by the keys, on a page, in a dialog and in the palette (B309).
 
-mod common;
+use neue_pages_common as common;
 
 use common::hands::by_words;
 use common::window::Window;

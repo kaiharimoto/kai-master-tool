@@ -1,7 +1,7 @@
 //! `swarmWritesOnDesk`: on a phone, a guide the person's desk writes in a Heavy Swarm campaign is read and not written.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-mod common;
+use neue_pages_common as common;
 
 use std::time::{Duration, Instant};
 

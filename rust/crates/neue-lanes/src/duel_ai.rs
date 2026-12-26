@@ -409,7 +409,7 @@ pub fn duel_combos(input: &Value) -> Value {
         }
         let steps: Vec<String> =
             l.as_array().expect("steps").iter().map(|x| x.as_str().expect("a step").to_string()).collect();
-        let playing = Playing { catalog: eyes.catalog, secret: eyes.secret, shortcuts: None, guess: None };
+        let playing = Playing { catalog: eyes.catalog, secret: eyes.secret, shortcuts: None, guess: None, over: false };
         let run = combos::plan(s, eyes.seat, &steps, playing)?;
         let shown = combos::redacted(s, eyes.seat, &run, eyes.catalog)?;
         Ok(json!({ "ok": run.ok(), "steps": steps_json(&shown), "reach": combos::reach(s, eyes.seat, &run)? }))

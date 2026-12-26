@@ -1,7 +1,7 @@
 //! The window's hands and keys where two things happen at once: a second button mid-drag, the palette over a dialog, a
 //! press that starts on the page and ends on the chrome.
 
-mod common;
+use neue_pages_common as common;
 
 use std::rc::Rc;
 

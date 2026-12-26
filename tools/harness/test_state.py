@@ -22,7 +22,7 @@ FACTS = {
     "candidates": [{"name": "checkpoint 2", "branch": "claude/perf", "sha": "a" * 40, "releases": ["neue-v1.2.21"], "waits": "the soak"}],
     "monitor": {"script": "/tmp/claude-0/s/1/scratchpad/watch.sh", "start": "bash /tmp/claude-0/s/1/scratchpad/watch.sh &", "watches": "sessions and runs"},
     "questions": [{"asked": "2026-12-08", "text": "Keep the foil off in shots?", "default": "off"},
-                  {"asked": "2026-12-08", "text": "Mail kaihuang.business@gmail.com?", "private": True}],
+                  {"asked": "2026-12-08", "text": "Mail someone@example.com?", "private": True}],
     "owed": [{"who": "perf", "what": "MinimisedStopTest on main", "since": "2026-12-08"}],
 }
 
@@ -83,7 +83,7 @@ class StateTest(unittest.TestCase):
             self.check_in(d, Fake())
             for name in ("state.json", "STATE.md"):
                 text = (d / "docs" / name).read_text()
-                for private in ("session_01", "kaihuang", "for kai only", "Mail ", "/tmp/claude-0"):
+                for private in ("session_01", "someone@", "for kai only", "Mail ", "/tmp/claude-0"):
                     self.assertNotIn(private, text, f"{name} carries {private!r}")
             public = json.loads((d / "docs/state.json").read_text())
             self.assertEqual(["perf"], [s["name"] for s in public["facts"]["sessions"]])

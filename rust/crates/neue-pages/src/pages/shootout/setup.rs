@@ -97,6 +97,12 @@ impl Sheet<'_> {
              sided hands borrow from many game 1 ones."
         };
         let mut page = vec![self.held(READ, 10.0, vec![self.title(&self.against(), 1), self.words(about)])];
+        // Lying down, a phone shows this much and no more: how to begin is in sight, not two screens under it.
+        let teaching = self.ai && s.teach_shown();
+        let begins_here = self.lying() && !teaching;
+        if begins_here {
+            page.push(self.setup_actions(false));
+        }
         // A first visit sees what it is about to do.
         if s.log.as_ref().is_none_or(|log| log.trials.is_empty()) && !stand.sample.is_empty() {
             page.push(self.preview(&stand.sample, alone));
@@ -123,11 +129,12 @@ impl Sheet<'_> {
         }
         page.extend(self.reading_block(stand));
         // Teaching Ai is offered once a session's hands are judged, or once it was taught: a first visit only rates hands.
-        let teaching = self.ai && s.teach_shown();
         if teaching {
             page.push(self.teach_steps());
         }
-        page.push(self.setup_actions(teaching));
+        if !begins_here {
+            page.push(self.setup_actions(teaching));
+        }
         page.push(self.compare_entry());
         page.push(self.quiet(
             "About ten minutes is a session. Stop whenever you like: every answer is kept, and the ratings carry over to \

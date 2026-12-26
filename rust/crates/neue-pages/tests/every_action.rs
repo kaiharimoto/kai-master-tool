@@ -2,7 +2,7 @@
 //! in Kotlin: those are the list below, so that one nobody joined is told from them. Asked from the builder, which holds no other
 //! page's keys, and from the two pages that hold most.
 
-mod common;
+use neue_pages_common as common;
 
 use common::takes::table;
 use common::window::Window;

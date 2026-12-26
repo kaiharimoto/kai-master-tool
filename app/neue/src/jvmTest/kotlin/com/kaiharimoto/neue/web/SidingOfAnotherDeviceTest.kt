@@ -25,7 +25,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -48,6 +52,28 @@ class SidingOfAnotherDeviceTest {
             waitUntil(timeoutMillis = 10_000) { plans().matchups.any { it.name == "Lantern" } }
         }
         return plans().matchups.map { it.name }
+    }
+
+    /** B1096: the last plan of a deck that still has the old tool's is taken out in the library, and on the builder where it is open. */
+    @Test
+    fun theLastPlanTakenOutStaysOut() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        try {
+            val h = TestHolders.make(scope)
+            val old = Json.parseToJsonElement("""{"sidingPatterns":{"Marsh":{"out":["900000001"],"in":["900000002"]}}}""").jsonObject
+            runBlocking {
+                h.deps.deckRepository.save("fox", "Fox", Deck(main = List(3) { CardId(900000001) }), old)
+                h.builder.load("fox")
+                withTimeout(10_000) { while (h.builder.deckId != "fox") delay(10) }
+                assertEquals(listOf("Marsh"), SidingCodec.read(h.builder.extendedNow()).matchups.map { it.name })
+                h.webs.saveSiding("fox", DeckSiding.EMPTY, h.builder)
+                assertEquals(DeckSiding.EMPTY, SidingCodec.read(h.builder.extendedNow()))
+                withTimeout(10_000) { while (SidingCodec.read(h.deps.deckRepository.byId("fox")?.extended) != DeckSiding.EMPTY) delay(10) }
+                assertEquals(old["sidingPatterns"], h.deps.deckRepository.byId("fox")?.extended?.get("sidingPatterns"))
+            }
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test

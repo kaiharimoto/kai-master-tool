@@ -181,7 +181,12 @@ fun DecksPage(
      * rec 5): the builder saves them first, or asks. The one there already is never read again over changes not saved yet.
      */
     fun openDeck(id: String) {
-        if (id == state.deckId) neue.go(Page.BUILDER) else state.load(id) { neue.go(Page.BUILDER) }
+        if (id == state.deckId) {
+            state.stay()
+            neue.go(Page.BUILDER)
+        } else {
+            state.load(id) { neue.go(Page.BUILDER) }
+        }
     }
 
     fun exportMenu(stored: StoredDeck, at: Offset) {
@@ -492,16 +497,17 @@ private fun DeckRow(
             Box(Modifier.onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
                 Action("More", { onMenu(moreAt) }, opens = true)
             }
+        } else if (touch) Row(Modifier.weight(1f)) {
+            // A finger filters by tag from the page's own tag strip; here they are words. More holds the actions on a tablet too,
+            // beside them: over them neither could be read (B968).
+            Box(Modifier.weight(1f)) { TagWords(tags, tagFilter, null) }
+            var moreAt by remember { mutableStateOf(Offset.Zero) }
+            Box(Modifier.onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
+                Action("More", { onMenu(moreAt) }, opens = true)
+            }
         } else Box(Modifier.weight(1f)) {
-            // A finger filters by tag from the page's own tag strip; here they are words.
-            TagWords(tags, tagFilter, if (touch) null else ({ tag -> onTag(tag) }))
-            // On a tablet More holds the actions too.
-            if (touch) {
-                var moreAt by remember { mutableStateOf(Offset.Zero) }
-                Box(Modifier.align(Alignment.TopEnd).onGloballyPositioned { moreAt = it.boundsInWindow().bottomLeft + Offset(0f, 4f) }) {
-                    Action("More", { onMenu(moreAt) }, opens = true)
-                }
-            } else if (hovered) {
+            TagWords(tags, tagFilter) { tag -> onTag(tag) }
+            if (hovered) {
                 // In a window with no room for all of them, More holds them, or the last had no width (B312).
                 WholeOrElse(
                     Modifier.align(Alignment.TopEnd),

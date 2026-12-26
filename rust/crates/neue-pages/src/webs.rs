@@ -22,6 +22,7 @@ use neue_core::ydk::deck_qr::Miniz;
 use neue_core::ydk::ydk_codec::{self, YdkDocument};
 use neue_store::decks::{self, StoredDeck};
 use neue_store::prefs;
+use neue_store::shelf::{self, Answer};
 
 use crate::builder::BuilderState;
 use crate::library::{self, Stamp, new_id, now};
@@ -109,6 +110,8 @@ pub struct Webs {
     unread: bool,
     /// The last write failed, and the person was told.
     failed: bool,
+    /// The last write, until it is heard of.
+    writing: Option<shelf::Asked<Result<(), prefs::SaveError>>>,
     /// A web's typed name or notes are still to be written, and whether the window was told since they were.
     typed: bool,
     told: bool,
@@ -117,12 +120,16 @@ pub struct Webs {
 impl Held for Webs {
     fn make(app: &App) -> Self {
         let mut webs = Webs::default();
-        match app.library.as_ref().map(prefs::webs) {
+        match app.library.as_deref().map(prefs::webs) {
             Some(Ok(read)) => webs.library = read.value,
             Some(Err(_)) => webs.unread = true,
             None => {}
         }
-        webs.reread(app);
+        webs.from = Some(Stamp::of(app));
+        webs.revision += 1;
+        if let Some(Ok(all)) = app.library.as_deref().map(decks::all) {
+            webs.decks = all;
+        }
         webs
     }
 }
@@ -149,7 +156,7 @@ impl Webs {
     }
 
     /// The saved decks read again when what they were read from has changed since. Whether it had.
-    pub fn follow(&mut self, app: &App) -> bool {
+    pub fn follow(&mut self, app: &mut App) -> bool {
         let stale = self.from.as_ref() != Some(&Stamp::of(app));
         if stale {
             self.reread(app);
@@ -158,12 +165,14 @@ impl Webs {
     }
 
     /// The saved decks read again.
-    pub fn reread(&mut self, app: &App) {
-        self.from = Some(Stamp::of(app));
+    pub fn reread(&mut self, app: &mut App) {
+        let stamp = Stamp::of(app);
+        let known = stamp.only_came(self.from.as_ref());
+        self.from = Some(stamp);
         self.revision += 1;
         // Decks that cannot be read are shown as they were read before.
-        if let Some(library) = &app.library
-            && let Ok(all) = decks::all(library)
+        if app.library.is_some()
+            && let Some(all) = crate::library::every(app, known)
         {
             self.decks = all;
         }
@@ -177,6 +186,29 @@ impl Webs {
     /// The saved deck called `id`.
     pub fn deck(&self, id: &str) -> Option<&StoredDeck> {
         self.decks.iter().find(|d| d.entry.id == id)
+    }
+
+    /// The saved deck called `id` as the library has it, once all is done that it was asked before: what an edit is made on, or a
+    /// copy. Those shown may be the ones read before, where the disk is slow (B1251).
+    ///
+    /// # Errors
+    ///
+    /// The deck is gone, or the library cannot be read.
+    pub fn as_kept(&mut self, app: &App, id: &str) -> Kept<StoredDeck> {
+        let library = app.library.as_deref().ok_or(NO_LIBRARY)?;
+        let stored = decks::by_id(library, id).map_err(|why| why.to_string())?.ok_or("the deck is gone")?;
+        match self.decks.iter_mut().find(|d| d.entry.id == id) {
+            Some(shown) if *shown == stored => {}
+            Some(shown) => {
+                *shown = stored.clone();
+                self.revision += 1;
+            }
+            None => {
+                self.decks.insert(0, stored.clone());
+                self.revision += 1;
+            }
+        }
+        Ok(stored)
     }
 
     /// A web's decks in its order; one that is gone from the library is left out.
@@ -206,9 +238,24 @@ impl Webs {
         true
     }
 
+    /// The webs as they stand written, after all that the library was asked before.
     fn write(&mut self, app: &mut App) {
         self.typed = false;
-        if let Some(Err(why)) = app.library.as_ref().map(|library| prefs::save_webs(library, &self.library)) {
+        let webs = self.library.clone();
+        let asked = app.library.as_mut().map(|library| library.ask("the webs", move |l| prefs::save_webs(l, &webs)));
+        self.writing = asked;
+        self.hear(app);
+    }
+
+    /// What came of the last write, once it is known.
+    fn hear(&mut self, app: &mut App) {
+        let came = match self.writing.as_ref().map(shelf::Asked::now) {
+            None | Some(Answer::Waits) => return,
+            Some(Answer::Came(came)) => came,
+            Some(Answer::Never) => Err(prefs::SaveError::broke_down()),
+        };
+        self.writing = None;
+        if let Err(why) = came {
             // As Prep's: said once, and still owed where only the disk refused it.
             if !std::mem::replace(&mut self.failed, true) {
                 app.note(format!("The webs were not saved: {why}"));
@@ -317,7 +364,7 @@ impl Webs {
     ///
     /// The deck is gone, or the library cannot be written.
     pub fn add_from_library(&mut self, app: &mut App, web: &str, deck: &str) -> Kept<String> {
-        let stored = self.deck(deck).ok_or("the deck is gone")?.clone();
+        let stored = self.as_kept(app, deck)?;
         let document = YdkDocument { deck: stored.entry.deck, extended: stored.extended, ..YdkDocument::default() };
         let id = self.add(app, web, &stored.entry.name, &document)?;
         // Ai's notes on it follow: in a web they are read from the web's own (`onJoined`).
@@ -337,7 +384,7 @@ impl Webs {
     ///
     /// The deck is gone, or the library cannot be written.
     pub fn copy_to_library(&mut self, app: &mut App, deck: &str) -> Kept<String> {
-        let stored = self.deck(deck).ok_or("the deck is gone")?.clone();
+        let stored = self.as_kept(app, deck)?;
         let entry = &stored.entry;
         let id = keep(app, &entry.name, &entry.deck, stored.extended.as_ref(), &entry.notes)?;
         library::carry(app, deck, &id);
@@ -429,16 +476,19 @@ impl Webs {
     /// The library cannot be written.
     pub fn save_siding(&mut self, app: &mut App, deck: &str, siding: &DeckSiding) -> Kept<()> {
         if app.builder.deck_id.as_deref() == Some(deck) {
-            let value = (!siding.matchups.is_empty()).then(|| deck_siding::node(siding));
+            let written = deck_siding::write(app.builder.extended.as_ref(), siding);
+            let value = written.and_then(|of| of.get(deck_siding::KEY).cloned());
             put_extended(&mut app.builder, deck_siding::KEY, value);
         }
-        let library = app.library.as_ref().ok_or(NO_LIBRARY)?;
+        let library = app.library.as_deref().ok_or(NO_LIBRARY)?;
         let stored = decks::by_id(library, deck).map_err(|why| why.to_string())?.ok_or("the deck is gone")?;
         let entry = &stored.entry;
         let extended = deck_siding::write(stored.extended.as_ref(), siding);
         decks::save(library, deck, &entry.name, &entry.deck, extended.as_ref(), &entry.notes, now())
             .map_err(|why| why.to_string())?;
         self.reread(app);
+        // It is kept, whatever comes of showing it.
+        let _ = self.as_kept(app, deck);
         Ok(())
     }
 
@@ -475,7 +525,11 @@ impl Webs {
     /// # Errors
     ///
     /// A deck's payload holds a number that is not finite.
-    pub fn file_text(&self, web: &DeckWeb) -> Kept<String> {
+    pub fn file_text(&mut self, app: &App, web: &DeckWeb) -> Kept<String> {
+        // As they are kept: a deck saved a moment ago is in the file as it was saved.
+        for entry in &web.entries {
+            let _ = self.as_kept(app, &entry.deck_id);
+        }
         let decks = self.decks_of(web).into_iter().map(|stored| {
             let entry = web.entry(&stored.entry.id);
             WebFileDeck {
@@ -508,7 +562,7 @@ impl Webs {
         }
         let made: Vec<String> = file.decks.iter().map(|_| new_id()).collect();
         let ids: Vec<(&str, &str)> = file.decks.iter().zip(&made).map(|(d, to)| (d.id.as_str(), to.as_str())).collect();
-        let library = app.library.as_ref().ok_or(NO_LIBRARY)?;
+        let library = app.library.as_deref().ok_or(NO_LIBRARY)?;
         let mut entries = Vec::new();
         for (deck, (_, id)) in file.decks.iter().zip(&ids) {
             let extended = deck_siding::remap(deck.document.extended.as_ref(), &ids);
@@ -531,6 +585,32 @@ pub fn typed(app: &mut App) -> bool {
         app.with(|webs: &mut Webs, _| webs.told = true);
     }
     fresh
+}
+
+/// Whether something the disk refused is still to be written.
+pub fn owes(app: &App) -> bool {
+    app.held::<Webs>().is_some_and(|of| of.typed && of.failed)
+}
+
+/// Whether anything typed is not in the library yet, for whatever reason.
+pub fn owed(app: &App) -> bool {
+    app.held::<Webs>().is_some_and(|of| of.typed || of.writing.is_some())
+}
+
+/// Whether a write is under way.
+pub fn writes(app: &App) -> bool {
+    app.held::<Webs>().is_some_and(|of| of.writing.is_some())
+}
+
+/// What came of a write that was under way, and whether any is still.
+pub fn hear(app: &mut App) -> bool {
+    if app.held::<Webs>().is_none_or(|webs| webs.writing.is_none()) {
+        return false;
+    }
+    app.with(|webs: &mut Webs, app| {
+        webs.hear(app);
+        webs.writing.is_some()
+    })
 }
 
 /// What was typed written now: a moment after the last key, and as the window closes.
@@ -565,14 +645,14 @@ fn empty_web() -> DeckWeb {
 
 /// A deck saved as a new one. Its id.
 fn keep(app: &App, name: &str, deck: &Deck, extended: Option<&Object>, notes: &str) -> Kept<String> {
-    let library = app.library.as_ref().ok_or(NO_LIBRARY)?;
+    let library = app.library.as_deref().ok_or(NO_LIBRARY)?;
     let id = new_id();
     decks::save(library, &id, name, deck, extended, notes, now()).map_err(|why| why.to_string())?;
     Ok(id)
 }
 
 fn forget(app: &App, deck: &str) -> Kept<()> {
-    let library = app.library.as_ref().ok_or(NO_LIBRARY)?;
+    let library = app.library.as_deref().ok_or(NO_LIBRARY)?;
     decks::delete(library, deck).map_err(|why| why.to_string())
 }
 

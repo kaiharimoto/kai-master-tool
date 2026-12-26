@@ -2,7 +2,7 @@
 //! meanwhile, what it knows of a deck, and everything forgotten.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-mod common;
+use neue_pages_common as common;
 
 use common::ai::{ai, window};
 use common::window::Window;
@@ -455,8 +455,9 @@ fn on_a_phone_lying_down_the_line_written_on_is_in_sight() {
     w.tap("ai:memory:edit");
     w.settled();
     let words = w.hands.page.press_at("ai:memory:text").expect("the words");
-    let foot = w.hands.page.press_at("ai:memory:close").expect("its foot");
-    assert!(words[3] - words[1] >= 40.0 && words[3] <= foot[1], "{words:?} over {foot:?}");
+    // Some lines of it, and not the one there was room for over the foot.
+    assert!(words[3] - words[1] >= 160.0, "{words:?}");
     let caret = w.hands.page.caret_place().expect("a caret");
     assert!(caret[1] >= words[1] && caret[1] + caret[3] <= words[3] + 1.0, "{caret:?} in {words:?}");
+    w.hands.brings(lying.0, lying.1, 1.0, "ai:memory:close");
 }

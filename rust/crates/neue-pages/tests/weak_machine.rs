@@ -4,7 +4,7 @@
 //! `NEUE_ONLY=<words>` measures the states with those words in their names.
 #![cfg(target_os = "linux")]
 
-mod common;
+use neue_pages_common as common;
 
 use std::time::{Duration, Instant};
 

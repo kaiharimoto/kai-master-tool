@@ -2,7 +2,7 @@
 //! `MapperPuzzles.kt`, `MapperCompare.kt`, `RatioPanel.kt`, `SeriesPanel.kt`): the suite and what is kept through it, puzzles
 //! saved from the duel's page and solved, a change compared, the ratios searched, and a series begun and stopped.
 
-mod common;
+use neue_pages_common as common;
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -10,12 +10,13 @@ use std::time::{Duration, Instant};
 use common::ai::called;
 use common::mapper::{
     CALL, KNIGHT, SCOUT, WARD, WRITTEN, app, asked, desk, folder, mapped, mapper, never, on, opened, over, over_with,
-    phone, said, says, until,
+    page, phone, said, says, until,
 };
 use common::window::Window;
-use neue_core::duel::action::DuelAction;
+use neue_core::duel::action::{Concede, DuelAction};
 use neue_core::duel::effects::fx_ref;
 use neue_core::duel::effects::goldfish::kit::GoldfishKit;
+use neue_core::duel::log::DuelCodec;
 use neue_core::duel::mapper::puzzle::map_puzzle;
 use neue_core::duel::mapper::stress::stress_suite::{self, StressSet};
 use neue_core::duel::matches::series::match_series::SeriesDeck;
@@ -194,6 +195,41 @@ fn on_a_phone_a_starters_line_opens_over_the_list() {
     assert_eq!(mapper(&w).shown_set().map(StressSet::key), Some(key(&[WARD, SCOUT])));
 }
 
+/// A tablet held upright has no room for a pane: a starter opens over the list, and a line open beside it as the tablet is
+/// turned is over it, unless what was found of it is gone (B956).
+#[test]
+fn a_starter_and_a_stress_line_open_over_the_list_on_an_upright_tablet() {
+    let mut w = page(Form::Tablet, (800, 1280), 1.0, |_| ());
+    w.click("mapper:tab:1");
+    let named = |cards: &[i32]| cards.iter().map(i32::to_string).collect::<Vec<_>>().join(",");
+    let row = mapper(&w).starter_rows()[0].cards.clone();
+    w.tap(&format!("mapper:starter:{}", named(&row)));
+    assert!(w.hands.app.dialog_open());
+    says(&w, "The starter");
+    w.key("escape");
+    let set = StressSet::new(vec![WARD]);
+    on(&mut w, |m, app, deck| {
+        m.tab = Tab::Stress;
+        m.demo_stress(app, deck, std::slice::from_ref(&set), 2_000);
+        m.stress_starter = m.stress_report(&set.key()).map(|report| report.hands[0].starter.clone());
+    });
+    let turn = |w: &mut Window, size: (i32, i32)| {
+        w.hands.size = size;
+        w.settled();
+    };
+    turn(&mut w, (1280, 800));
+    assert!(!w.hands.app.dialog_open());
+    says(&w, "The line");
+    turn(&mut w, (800, 1280));
+    assert!(w.hands.app.dialog_open());
+    says(&w, "The line");
+    turn(&mut w, (1280, 800));
+    // A starter the last run has nothing of: there is no line to bring over.
+    on(&mut w, |m, _, _| m.stress_starter = Some(vec![-1]));
+    turn(&mut w, (800, 1280));
+    assert!(!w.hands.app.dialog_open(), "{:?}", w.said());
+}
+
 // ---- puzzles --------------------------------------------------------------------------------------------------------
 
 /// The duel's page over the bench's first deck, its cards written.
@@ -360,6 +396,40 @@ fn a_seat_that_is_not_the_person_s_is_not_saved_from() {
     assert!(puzzle_files(&w).is_empty());
     app(&mut w).update_settings(|s| s.duel.ai_seat = 0);
     assert!(refusal(&w).is_none_or(|why| !why.contains(&ai)), "the seat across is the person's now");
+}
+
+/// A review of a replay kept of the duel still in play names what the person holds and has Set, and so does a drill made of it.
+#[test]
+fn a_review_of_the_duel_ai_sits_at_is_not_read_to_it() {
+    let mut w = at_the_table();
+    let root = w.hands.app.folder.clone().expect("a folder");
+    let (id, kept) = app(&mut w).with(|d: &mut Duels, _| {
+        let g = d.shown().expect("a duel");
+        (g.header.id.clone(), DuelCodec::encode(&g.record("Kept", None, None, 0)).expect("a replay"))
+    });
+    for dir in ["duel", "duel/replays", "duel/coach"] {
+        let _there_already = root.create_dir(dir);
+    }
+    root.write("duel/replays/r9.json", kept.as_bytes()).expect("kept");
+    let way = |words: &str, drop: f64| format!(r#"{{"words":"{words}","drop":{drop:?}}}"#);
+    let book = format!(
+        r#"{{"replay":"r9","duel":"{id}","version":"search-v0","decisions":[{{"at":4,"seat":0,"by":"person","played":"Set the Kettle","best":"Attack","drop":22.0,"mark":"BLUNDER","turn":1,"phase":"Main 1","line":["Attack"],"ways":[{},{}]}}]}}"#,
+        way("Attack", 0.0),
+        way("Set the Kettle", 22.0)
+    );
+    root.write("duel/coach/r9.json", book.as_bytes()).expect("kept");
+    app(&mut w).update_settings(|s| (s.ai.enabled, s.duel.ai_plays, s.duel.ai_seat) = (true, true, 1));
+    let review = |w: &mut Window| asked(w, "duel_review", r#"{"replay":"r9"}"#);
+    let drill = |w: &mut Window| asked(w, "drill", r#"{"kind":"mistake","action":"next"}"#);
+    for (failed, words) in [review(&mut w), drill(&mut w)] {
+        assert!(failed && !words.contains("Kettle"), "{words}");
+    }
+    app(&mut w).with(|d: &mut Duels, app| {
+        assert!(d.act(app, &[DuelAction::Concede(Concede { seat: 0 })], Some(0)));
+    });
+    for (failed, words) in [review(&mut w), drill(&mut w)] {
+        assert!(!failed && words.contains("Kettle"), "{words}");
+    }
 }
 
 /// Its line could name the person's hidden cards: turned off in the middle of the duel, Ai held its seat all the same.

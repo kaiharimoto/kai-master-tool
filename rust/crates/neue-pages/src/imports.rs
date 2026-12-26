@@ -78,6 +78,20 @@ pub fn document(app: &mut App, name: &str, text: &str) -> String {
     })
 }
 
+/// A copy of a deck nobody had saved, made as the app closed, put on the builder as a deck of its own called `name`. One with a
+/// name and no card yet is taken too: it was somebody's.
+pub fn recovered(app: &mut App, name: &str, text: &str) -> String {
+    let (parsed, name) = (ydk_codec::parse(text), name.to_string());
+    if let Some(why) = parsed.document.deck.too_many() {
+        app.builder.say(why.clone());
+        return why;
+    }
+    taken(app, true, move |app| {
+        to_builder(app);
+        adopt(&mut app.builder, parsed, &name)
+    })
+}
+
 /// A code read from a picture or by the camera made the builder's deck, what stood there kept first. What was said, for the log.
 pub fn scanned(app: &mut App, text: &str) -> String {
     // A code with no deck in it takes nobody's place.

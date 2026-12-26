@@ -398,6 +398,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
                     }
                 }
                 LaunchedEffect(h) {
+                    h.updates.beforeInstaller = h::keepAll
                     if (companionAsked) {
                         companionAsked = false
                         h.neue.openCompanion()
@@ -558,12 +559,7 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     override fun onStop() {
         super.onStop()
         window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        val h = holders ?: return
-        val state = h.builder
-        if (state.unkept()) state.save(quiet = true)
-        // A slide's last edit (B12), and every other debounced save, before the tablet is put away and the app killed
-        // in the background.
-        h.flushOutOfSight()
+        holders?.keepAll()
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -1,17 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The APK in the Kotlin one's place (docs/rust/R8.md): its name, and the launcher entry an icon on somebody's home screen
-     names. Android takes such an icon away when the entry it names is gone. -->
+<!-- The APK in the Kotlin one's place (docs/rust/R8.md): its name, and the door it was opened by. Android keeps a person's own
+     settings by that door's name: the icon on a home screen, the companion's shortcut, and "always" for a deck's file. It lets go
+     of each when the name is gone, or no longer opens what it was chosen for. So everything the Kotlin app's door opens is opened
+     by one of its name, and by nothing else: two would be two Neues to choose between. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <!-- The app updates itself, as the Kotlin APK does. The preview looks for no APK, and may install none. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application android:icon="@mipmap/ic_launcher" android:label="Neue Master Tool" tools:replace="android:label">
         <activity android:name=".StartActivity">
-            <intent-filter tools:node="remove">
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+            <intent-filter tools:node="removeAll" />
         </activity>
+        <!-- What it opens is held to the Kotlin app's manifest by tests/wiring.rs, which says there why each is asked for. -->
         <activity-alias
             android:name="com.kaiharimoto.mastertool.MainActivity"
             android:targetActivity=".StartActivity"
@@ -20,6 +20,40 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathPattern=".*\\.ydk" />
+                <data android:pathPattern=".*\\.ydkx" />
+                <data android:pathPattern=".*\\.ydkw" />
+                <data android:pathPattern=".*\\..*\\.ydk" />
+                <data android:pathPattern=".*\\..*\\.ydkx" />
+                <data android:pathPattern=".*\\..*\\.ydkw" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="binary/octet-stream" />
+                <data android:mimeType="application/x-download" />
+                <data android:mimeType="application/force-download" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/ydk" />
+                <data android:mimeType="application/x-ydk" />
+                <data android:mimeType="text/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="neuemastertool" android:host="signed-in" />
             </intent-filter>
         </activity-alias>
     </application>

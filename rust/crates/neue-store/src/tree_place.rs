@@ -17,7 +17,7 @@ use neue_core::sync::web_dav_store::ROOT;
 
 use crate::folder_place::{MOST, plain};
 
-const GONE: &str = "The sync folder can no longer be read. Choose it again in Settings › Sync.";
+const GONE: &str = "The sync folder can no longer be read. Choose it again in Settings › Data & offline › Device sync.";
 const RENAMED: &str = "The sync folder keeps files by other names than the app gives them. Choose another folder.";
 
 /// A document of the folder's.

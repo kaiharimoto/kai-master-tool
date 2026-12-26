@@ -2,7 +2,7 @@
 //! memory than its size warrants, writes nothing but where it should, and changes nothing where it is refused. The long run
 //! is by hand (`neue_parity::hurt`).
 
-mod common;
+use neue_pages_common as common;
 
 use std::collections::BTreeMap;
 use std::io::{Cursor, Write as _};

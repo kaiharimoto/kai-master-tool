@@ -2,7 +2,9 @@ package com.kaiharimoto.mastertool
 
 import com.kaiharimoto.mastertool.core.files.KeyScrub
 import com.kaiharimoto.neue.platform.CrashJournalWriter
+import com.kaiharimoto.neue.platform.EnglishFormats
 import android.app.Application
+import android.content.res.Configuration
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.data.CardRepository
 import com.kaiharimoto.mastertool.core.data.DatabaseFactory
@@ -15,6 +17,7 @@ import com.kaiharimoto.mastertool.core.update.GitHubReleaseApi
 import com.kaiharimoto.mastertool.core.update.UpdateChecker
 import com.kaiharimoto.mastertool.ui.AppDependencies
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.perf.copyAtCrash
 import io.ktor.client.HttpClient
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -48,8 +51,15 @@ class MasterToolApplication : Application() {
     lateinit var updateChecker: UpdateChecker
         private set
 
+    /** Android puts the system's language back over [EnglishFormats] each time anything of its settings changes. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        EnglishFormats.keep()
+    }
+
     override fun onCreate() {
         super.onCreate()
+        EnglishFormats.keep()
 
         // A crash on a tablet with no adb is a crash nobody can read: any uncaught exception is kept, and the next launch
         // shows it (MainActivity) with a share button. Installed once, here, for the process — never per activity: each
@@ -65,6 +75,8 @@ class MasterToolApplication : Application() {
                 val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "0.0.0-dev"
                 CrashJournalWriter.caught(filesDir, error, version, systemLine(), "", emptyList())
             }
+            // The deck nobody saved, beside the library (B996): the next start offers it. Two seconds at most, and nothing thrown.
+            holders?.copyAtCrash()
             previousHandler?.uncaughtException(thread, error)
         }
 

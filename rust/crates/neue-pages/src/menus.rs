@@ -288,6 +288,7 @@ pub(crate) fn played(app: &App, at: (f32, f32)) -> Row {
 pub(crate) fn legality(app: &App) -> Row {
     let state = &app.builder;
     let hint = match state.failing() {
+        _ if state.unjudged().is_some() => state.unjudged().unwrap_or_default().to_string(),
         (1, _) => "1 issue".to_string(),
         (0, 0) => state.rules().short(None),
         (0, 1) => "1 note".to_string(),

@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.present.record
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaCodec
 import android.os.SystemClock
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -35,9 +36,11 @@ import com.kaiharimoto.mastertool.core.present.record.EncoderPick
 import com.kaiharimoto.mastertool.core.present.record.RenderPlan
 import com.kaiharimoto.mastertool.core.present.record.Take
 import com.kaiharimoto.mastertool.core.present.record.TakeEvent
+import com.kaiharimoto.mastertool.core.present.record.TakeNames
 import com.kaiharimoto.mastertool.core.present.record.WavReader
 import com.kaiharimoto.neue.cards.ArtWaits
 import com.kaiharimoto.neue.cards.LocalArtWaits
+import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.RenderProgress
 import com.kaiharimoto.neue.platform.RenderRequest
 import com.kaiharimoto.neue.platform.RenderResult
@@ -156,10 +159,17 @@ internal object PhoneTakeRenderer {
         } catch (e: CancellationException) {
             RenderResult.Cancelled
         } catch (e: Throwable) {
-            RenderResult.Failed(e.message ?: e::class.simpleName.orEmpty())
+            DiagnosticLog.event("a take's video ended: $e")
+            RenderResult.Failed(why(e))
         } finally {
             encoding.close()
         }
+    }
+
+    /** Why there is no video, for the person: never the name of an exception. */
+    private fun why(e: Throwable): String = when {
+        e is MediaCodec.CodecException || e is IllegalStateException && TakeNames.words(e) == null -> TakeNames.ENCODER_STOPPED
+        else -> TakeNames.words(e) ?: TakeNames.NOT_MADE
     }
 
     /** The picture last made, for the dialog: read and written from the drawing's thread and the encoder's. */

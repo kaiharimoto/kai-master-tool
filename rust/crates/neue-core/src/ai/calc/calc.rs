@@ -13,6 +13,7 @@
 
 use std::f64::consts::{E, PI};
 
+use crate::everywhere;
 use crate::kotlin;
 use crate::layout::double_to_int;
 
@@ -72,7 +73,7 @@ pub fn format(x: f64) -> String {
     if a < 1e15 && a == a.floor() {
         return format!("{sign}{}", double_to_long(a));
     }
-    let exp = double_to_int(a.log10().floor());
+    let exp = double_to_int(everywhere::log10(a).floor());
     if (-5..=14).contains(&exp) {
         let decimals = (5 - exp).max(0);
         let scaled = double_to_long((a * pow10(f64::from(decimals))).round_ties_even());
@@ -90,7 +91,7 @@ pub fn format(x: f64) -> String {
 }
 
 /// `10.0.pow(n)`: Java's `Math.pow` gives a power of ten exactly whenever the power is a double, which is up to 10^22;
-/// those are made by multiplying, which is exact, and the rest are the platform's.
+/// those are made by multiplying, which is exact, and the rest are [`everywhere`]'s.
 #[allow(clippy::float_cmp)] // Whether the power is whole, exactly.
 fn pow10(n: f64) -> f64 {
     if (0.0..=22.0).contains(&n) && n == n.floor() {
@@ -102,7 +103,7 @@ fn pow10(n: f64) -> f64 {
         }
         out
     } else {
-        10f64.powf(n)
+        everywhere::pow(10.0, n)
     }
 }
 
@@ -348,7 +349,7 @@ impl Parser {
             if base == 0.0 && exponent < 0.0 {
                 return Err("Division by zero".to_string());
             }
-            return Ok(base.powf(exponent));
+            return Ok(everywhere::pow(base, exponent));
         }
         Ok(base)
     }
@@ -535,14 +536,14 @@ fn apply(name: &str, key: &str, a: &[f64]) -> Step {
             if a[0] <= 0.0 {
                 return Err("ln needs a positive number".to_string());
             }
-            Ok(a[0].ln())
+            Ok(everywhere::ln(a[0]))
         }
         "log10" => {
             arity(name, a, 1)?;
             if a[0] <= 0.0 {
                 return Err("log10 needs a positive number".to_string());
             }
-            Ok(a[0].log10())
+            Ok(everywhere::log10(a[0]))
         }
         _ => Err(format!("Unknown function {name}")),
     }

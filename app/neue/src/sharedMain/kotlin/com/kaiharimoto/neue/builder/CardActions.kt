@@ -9,6 +9,7 @@ import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardArt
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.DeckSection
+import com.kaiharimoto.mastertool.core.model.UnknownCard
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.Drawer
@@ -371,9 +372,13 @@ object CardActions {
             add(MenuEntry("Manage groups", hint = "G") { state.useLens(Lens.ROLES) })
             artEntry(card, neue)?.let(::add)
             removeArtEntry(card, neue)?.let(::add)
-            add(coverEntry(section, index, state, neue))
-            addAll(listEntries(card, neue))
-            add(MenuEntry("Copy name", separatorBefore = true) { copyName(card) })
+            val unknown = UnknownCard.holds(card)
+            // A number has no picture for a cover, and no list can show it.
+            if (!unknown) {
+                add(coverEntry(section, index, state, neue))
+                addAll(listEntries(card, neue))
+            }
+            add(MenuEntry(if (unknown) "Copy number" else "Copy name", separatorBefore = true) { copyName(card) })
             add(MenuEntry("Remove this copy", hint = hint(MouseTarget.DECK, MouseAction.REMOVE), danger = true, separatorBefore = true) { state.removeAt(card, section, index) })
             if (state.copiesIn(card.id, section) > 1) {
                 add(MenuEntry("Remove all copies", danger = true) { state.removeAllCopies(card, section) })

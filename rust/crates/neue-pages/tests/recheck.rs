@@ -1,7 +1,7 @@
 //! A guide's numbers held to the deck (`ai/recheck.rs`): the ones worked out on another list are asked again out of sight, and
 //! nothing else is touched.
 
-mod common;
+use neue_pages_common as common;
 
 use common::ai::{Made, window};
 use common::window::Window;
@@ -170,7 +170,7 @@ fn odds_of_another_deck_are_asked_of_it_again() {
     let mut deck = w.hands.app.builder.deck.clone();
     let first = deck.main[0];
     deck.main.fill(first);
-    let library = w.hands.app.library.as_ref().expect("a library");
+    let library = w.hands.app.library.as_deref().expect("a library");
     neue_store::decks::save(library, "other", "Other", &deck, None, "", 1).expect("kept");
     recheck::read(&mut w.hands.app, DECK);
     settled(&mut w);
@@ -189,7 +189,7 @@ fn what_was_worked_out_for_a_list_that_changed_meanwhile_is_not_written_down() {
     settled(&mut w);
     assert_eq!(of(&w, entry).status, Status::Stale);
     // Nor for another deck opened meanwhile, though its list is the same.
-    let library = w.hands.app.library.as_ref().expect("a library");
+    let library = w.hands.app.library.as_deref().expect("a library");
     neue_store::decks::save(library, DECK, "Lanterns", &w.hands.app.builder.deck, None, "", 1).expect("kept");
     recheck::read(&mut w.hands.app, DECK);
     w.hands.app.builder.deck_id = Some("another".into());
