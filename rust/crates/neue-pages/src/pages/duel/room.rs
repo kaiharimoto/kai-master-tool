@@ -242,7 +242,12 @@ impl Duels {
                 let seat = self.net.room.as_ref().and_then(|room| room.seat);
                 self.net.asked = self.net.asked.filter(|asker| seat.is_some_and(|seat| seat != *asker));
             }
-            Wire::Refused(refused) => self.problem = Some(refused.reason),
+            Wire::Refused(refused) => {
+                if refused.seq == 0 {
+                    self.not_told();
+                }
+                self.problem = Some(refused.reason);
+            }
             Wire::Rejected(rejected) => self.problem = Some(rejected.reason),
             _ => {}
         }

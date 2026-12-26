@@ -1016,10 +1016,15 @@ impl LoungeHost {
             }
             return self.asks_as_chosen();
         }
+        // A Deck shut where no duel is on is nothing to refuse.
+        let shut = matches!(wire, Wire::Look(look) if !look.open);
         let Some((room, seat)) = self.lounge.seat_of(me).map(|(room, seat)| (room.id.clone(), seat)) else {
-            return self.send(session, no_move(0, "Sit down to play"));
+            return if shut { drop(self.looks.remove(me)) } else { self.send(session, no_move(0, "Sit down to play")) };
         };
         let Some(t) = self.tables.get(&room) else {
+            if shut {
+                return drop(self.looks.remove(me));
+            }
             let why = "No duel is on at this table yet: both players get ready";
             return self.send(session, no_move(0, why));
         };
