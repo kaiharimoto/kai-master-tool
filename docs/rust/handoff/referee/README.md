@@ -78,6 +78,8 @@ import re, hashlib
    that base). Before steps 2 and 3 it says 69 differing, in those twelve lanes and in no other.
 4. **The evening and the hands**: `cargo run --release -p xtask -- duel-gate --out r.txt`, read, then `duel-gate --write` (12 minutes on four threads),
    and `duel-gate --hands --write`. The evening's print here was `1981cb6951a4e245`; the hands' was `3d65c122e156b3fe`, 100 of the 1,000 tables not as kept (patches 14 and 16).
+   **Both runs without `--write` end red here, and are meant to**: "the duel gate failed: … of 1000 duels are not as kept" (731 of the evening's with the first
+   nineteen patches). Read what moved; the `--write` after each is what makes them green.
 5. **Kotlin's players, call by call**, which nothing writes in Rust, go:
    - `fixtures/whole/ladder` (three files);
    - in `.github/workflows/rust.yml`, as `switched.sh` leaves it, the step *The ladder's players against Kotlin's at Fast and Strong* (`ladder-gate`), and in
