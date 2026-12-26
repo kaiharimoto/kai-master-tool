@@ -14,7 +14,9 @@ use common::hands::Hands;
 use common::lounge::{Door, Friend};
 use common::table::Table;
 use neue_core::board::board_card::CardPosition;
-use neue_core::duel::action::{Concede, DuelAction, GoFirst, Move, OpeningRoll, Place, Propose, Reveal, Zone};
+use neue_core::duel::action::{
+    ChainAdd, Chat, Concede, DuelAction, GoFirst, Lp, Move, OpeningRoll, Place, Propose, Reveal, Zone,
+};
 use neue_core::duel::lounge::lounge_match::MatchScore;
 use neue_core::duel::lounge::lounge_wire::{
     self, Create, Enter, Hi, LoungeWire, Ready, RoomSet, Said, Seated, Side, Sit, State, Welcome,
@@ -627,6 +629,100 @@ fn a_move_into_a_dead_line_is_said_to_be_lost_and_can_be_made_again() {
     draws(&mut again, &mut t);
     back(&mut again, &mut t);
     assert_eq!(held(&again), was + 4, "{:?}", again.said());
+}
+
+/// Over a slow line nothing happens for a second or three, and whoever presses on in the dark does nothing twice: a draw, then another
+/// key, then the draw again; Respond, then Pass; the asking for a move back, whose yes is on its way.
+#[test]
+fn what_is_pressed_again_over_a_slow_line_is_done_once() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    let hears = |b: &mut Browser, t: &mut Table| {
+        // What came meanwhile is sent again whole, as if it had been late.
+        b.hears_nothing = false;
+        b.cut(true);
+        b.runs(t);
+        b.told(Answer::Time);
+        b.runs(t);
+    };
+    let held = |b: &Browser| b.duels().state().unwrap().seats[1].hand.len();
+    let was = held(&b);
+    b.hears_nothing = true;
+    for key in ["d", "n", "d"] {
+        b.hands.dispatch(Input::Key(key, false, false, false));
+        b.runs(&mut t);
+    }
+    assert!(b.says("on its way"), "{:?}", b.said());
+    mine(&mut b, DuelAction::Chat(Chat { seat: 1, text: "it is slow".into() }));
+    b.runs(&mut t);
+    b.hands.dispatch(Input::Key("d", false, false, false));
+    b.runs(&mut t);
+    hears(&mut b, &mut t);
+    assert_eq!(held(&b), was + 1, "{:?}", b.said());
+    // A window answered once.
+    intent(
+        &ash,
+        DuelAction::ChainAdd(ChainAdd { seat: 0, uid: None, note: "a made-up effect".into(), targets: Vec::new() }),
+    );
+    b.runs(&mut t);
+    assert!(b.has("duel:net:respond"), "{:?}", b.said());
+    b.hears_nothing = true;
+    b.click("duel:net:respond");
+    b.runs(&mut t);
+    b.click("duel:net:pass");
+    b.runs(&mut t);
+    assert_eq!((b.sent("\"respond\":true"), b.sent("\"answer\"")), (1, 1));
+    hears(&mut b, &mut t);
+    assert!(!b.has("duel:net:respond") && !b.says("Mira passes"), "{:?}", b.said());
+    // A move asked back once at a table as it stands.
+    mine(&mut b, DuelAction::Lp(Lp { seat: 1, delta: -500, set: None }));
+    b.runs(&mut t);
+    for _ in 0..3 {
+        b.hands.dispatch(Input::Key("z", true, false, false));
+        b.runs(&mut t);
+    }
+    assert_eq!(b.sent("takeback"), 1, "{:?}", b.asked);
+}
+
+/// A window that passes by itself: a Respond on its way is the answer, and a second window told of in the same moment as the first's
+/// end, as a line that caught up tells it, has all of its own time.
+#[test]
+fn a_slow_line_costs_nobody_their_time_to_respond() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    b.hands.app.update_settings(|s| s.duel.auto_pass = 5);
+    let link =
+        || DuelAction::ChainAdd(ChainAdd { seat: 0, uid: None, note: "a made-up effect".into(), targets: Vec::new() });
+    let waits = |b: &mut Browser, t: &mut Table, ms: i64| {
+        pass(ms);
+        b.hands.dispatch(Input::Tick);
+        b.runs(t);
+    };
+    intent(&ash, link());
+    b.runs(&mut t);
+    waits(&mut b, &mut t, 4_800);
+    b.hears_nothing = true;
+    b.click("duel:net:respond");
+    b.runs(&mut t);
+    waits(&mut b, &mut t, 3_000);
+    assert_eq!((b.sent("\"answer\""), b.sent("\"respond\":true")), (1, 1));
+    assert!(!b.says("on its way"), "{:?}", b.said());
+    b.hears_nothing = false;
+    b.cut(true);
+    b.runs(&mut t);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    // Ash goes on without an answer, and what it opened is another window.
+    intent(&ash, link());
+    b.runs(&mut t);
+    waits(&mut b, &mut t, 4_000);
+    let wire = Wire::Intent(neue_core::duel::net::duel_wire::Intent::new(2, vec![link()], true));
+    ash.says(&LoungeWire::Table(lounge_wire::Table { wire }));
+    b.runs(&mut t);
+    waits(&mut b, &mut t, 4_000);
+    assert_eq!(b.sent("\"answer\""), 1, "{:?}", b.said());
+    waits(&mut b, &mut t, 1_100);
+    assert_eq!(b.sent("\"answer\""), 2);
 }
 
 /// A phone's tab left alone for five minutes: nothing in it ran meanwhile, so it only finds out once it is looked at.

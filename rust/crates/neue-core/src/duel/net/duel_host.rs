@@ -94,7 +94,8 @@ pub const MOVED_ON: &str = "The table moved on while that was on its way. Look a
 
 /// `DuelHost.late(game, seat, actions, seen)`: why moves made by a seat at the table as it stood at entry `seen` are not made now,
 /// or none. Over a slow line the table a guest acts on is one that was: a Pass would answer a window they never saw, and a link
-/// resolved by both players at once would take the one under it too. Every other move names its cards, and is held to those.
+/// resolved by both players at once would take the one under it too. Nor is a window answered that has closed: whoever opened it
+/// has gone on. Every other move names its cards, and is held to those.
 ///
 /// # Errors
 ///
@@ -107,8 +108,8 @@ pub fn late(
 ) -> Result<Option<&'static str>, Thrown> {
     let cursor = i32::try_from(game.cursor).expect("a log");
     let Some(seen) = seen.filter(|seen| *seen != cursor) else { return Ok(None) };
-    let window = game.state.window.as_ref().filter(|w| w.responder == seat && w.entry >= seen);
-    if window.is_some() && actions.iter().any(|a| matches!(a, DuelAction::Answer(_))) {
+    let stands = game.state.window.as_ref().is_some_and(|w| w.responder == seat && w.entry < seen);
+    if !stands && actions.iter().any(|a| matches!(a, DuelAction::Answer(_))) {
         return Ok(Some(MOVED_ON));
     }
     let chain = |a: &DuelAction| matches!(a, DuelAction::ChainResolve | DuelAction::ChainClear | DuelAction::Negate(_));

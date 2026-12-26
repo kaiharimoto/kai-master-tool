@@ -524,8 +524,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-host",
         file: ASKED,
-        from: "*last > done && was == actions",
-        to: "*last >= done && was == actions",
+        from: ".filter(|(n, _)| *n > done)",
+        to: ".filter(|(n, _)| *n >= done)",
         what: "a move answered and never asked again",
     },
     Mutant {
@@ -709,6 +709,34 @@ pub const MUTANTS: &[Mutant] = &[
         from: "if !self.waiting() && self.heard.is_some() {",
         to: "if false {",
         what: "a refusal that was read said again when the line comes back",
+    },
+    Mutant {
+        lane: "duel-host",
+        file: ASKED,
+        from: "self.waits = on;",
+        to: "self.waits = Vec::new();",
+        what: "a move forgotten as another is asked for, and made twice",
+    },
+    Mutant {
+        lane: "duel-host",
+        file: ASKED,
+        from: "was == actions || answers(was) && answers(actions)",
+        to: "was == actions",
+        what: "a window passed on after a Respond on its way",
+    },
+    Mutant {
+        lane: "duel-host",
+        file: ASKED,
+        from: "self.back_at = self.seen;",
+        to: "self.back_at = None;",
+        what: "a move asked back twice for one press too many",
+    },
+    Mutant {
+        lane: "duel-host",
+        file: HOST,
+        from: "let stands = game.state.window.as_ref().is_some_and(|w| w.responder == seat && w.entry < seen);",
+        to: "let stands = game.state.window.as_ref().is_none_or(|w| w.responder == seat && w.entry < seen);",
+        what: "a window answered that has closed",
     },
     Mutant {
         lane: "duel-host",

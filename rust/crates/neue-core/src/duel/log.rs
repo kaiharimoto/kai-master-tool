@@ -532,6 +532,26 @@ impl DuelGame {
         self.entries.get(self.floor..self.cursor)?.iter().rev().find(|e| !Self::is_talk(&e.action))
     }
 
+    /// `takenBack(seat)`: a seat's last move taken back, and the other player's Respond or Pass to it with it; none when the last
+    /// move is not theirs. An answer to a window moves nothing on the table, and a move it was given to could never be taken back.
+    ///
+    /// # Errors
+    ///
+    /// Where Kotlin throws.
+    pub fn taken_back(&self, seat: i32) -> Result<Option<Self>, Thrown> {
+        let mut game = self.clone();
+        loop {
+            let Some(last) = game.last_move() else { return Ok(None) };
+            if last.seat == Some(seat) {
+                return game.undo_move().map(Some);
+            }
+            if !matches!(last.action, DuelAction::Answer(_)) {
+                return Ok(None);
+            }
+            game = game.undo_move()?;
+        }
+    }
+
     /// `sharedWith(other)`: how much of this log and another's is one: past it, whoever was sent the other's is sent this
     /// one's lines again.
     #[must_use]
