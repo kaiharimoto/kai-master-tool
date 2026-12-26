@@ -89,4 +89,23 @@ class WaysBackTest {
         assertTrue(h.builder.keepStanding())
         assertEquals(listOf("Lantern"), SidingCodec.read(saved(h).extended).matchups.map { it.name })
     }
+
+    @Test
+    fun theUndoOfACutTakesBackThatCutAlone() = on { h ->
+        val (whole, cut, more) = Triple(deck(0), deck(1), deck(2))
+        h.builder.setCards(cut)
+        h.builder.setCards(more)
+        h.builder.putBack(a, whole, cut)
+        assertEquals(more, h.builder.deck, "an edit made since stays")
+        assertTrue("has changed since" in h.builder.toast?.message.orEmpty())
+        h.builder.undo()
+        h.builder.putBack(a, whole, cut)
+        assertEquals(whole, h.builder.deck)
+        // A cut that was itself an undo is put back, and no other step is taken with it.
+        h.builder.setCards(cut)
+        h.builder.setCards(more)
+        h.builder.undo()
+        h.builder.putBack(a, more, cut)
+        assertEquals(more, h.builder.deck)
+    }
 }

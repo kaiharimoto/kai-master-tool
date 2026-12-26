@@ -1590,6 +1590,16 @@ class DeckBuilderState(
     }
 
     /**
+     * The one edit taken back that made [after] of [before], in deck [id], and nothing else (B1315): by undo where it is the
+     * last step, and as a step of its own where it was itself an undo. An edit made since stays, and why is said.
+     */
+    fun putBack(id: String?, before: Deck, after: Deck) = when {
+        deckId != id || deck != after -> showToast("The deck has changed since. Its History has every step.")
+        undoStack.lastOrNull().let { it != null && it.identity == null && it.deck == before } -> undo()
+        else -> setCards(before, "Put back.")
+    }
+
+    /**
      * A whole new deck, unsaved, as one step of undo — cards, name and payload, as an
      * import is (Ai's new deck, 1.0.43). Ai saves what stands here first ([keepStanding]), so nothing is asked in its place.
      */
