@@ -247,7 +247,7 @@ impl Host {
             Ask::DataFolder => {
                 let folder = self.app.folder.clone();
                 if let Some(folder) = folder.filter(|folder| system.reveal(folder).is_err()) {
-                    self.unopened(PathBuf::from(folder.describe()));
+                    self.unopened(Path::new(&folder.describe()));
                 }
             }
             Ask::OpenInstaller(name) => {
@@ -283,7 +283,7 @@ impl Host {
             }
             Ask::Show(path) => {
                 if system.open_own(&path).is_err() {
-                    self.unopened(path);
+                    self.unopened(&path);
                 }
             }
             Ask::Copy { text, said } => match system.copy(&text) {
@@ -384,7 +384,7 @@ impl Host {
 
     /// The system opened nothing at `path`: said with its place, to be copied, since it is the only way a person has to some of
     /// them (B1191).
-    fn unopened(&mut self, path: PathBuf) {
+    fn unopened(&mut self, path: &Path) {
         let place = path.display().to_string();
         let name = path.file_name().filter(|_| !path.is_dir()).map(|name| name.to_string_lossy().into_owned());
         let what = name.unwrap_or_else(|| "The folder".into());
@@ -428,7 +428,7 @@ impl Host {
     pub fn answered(&mut self, answer: Answer) {
         // No dialog's end: one may stand meanwhile.
         if let Answer::Unopened(path) = answer {
-            self.unopened(path);
+            self.unopened(&path);
             self.invalidate();
             return;
         }

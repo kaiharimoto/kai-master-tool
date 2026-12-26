@@ -19,6 +19,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
 **In the Rust app: 43.** The row of each says the rest, and why some wait on purpose.
 **In the Rust app: 41.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 40.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -954,6 +955,7 @@ These need odd input, or are only words.
 | B1193 | *Before this Neue › Put back* took the newest kept copy and said that everything was as before the new Neue. Each time the Kotlin app is used in between, it is kept anew, so after a second round the newest may be the spoilt one. | `neue-pages/src/backups.rs`; `neue-store/src/start.rs` | Mended, Rust alone: with more than one copy a menu names each by its number and when it was kept, the person chooses, and the row, the question and the note after it say which |
 | B1214 | On a phone, Gameplay Mapper's *Map again* was drawn inside the page's column and had only the room its head left; lying down, its two actions showed two pixels each, so no run could be begun from it. *Teach Ai* on a replay stood in the Duel page's column in the same way: it could be read, and the table went from behind it. Found by opening the app's dialogs in a test (`DialogsHaveRoomTest`). | `mapper/MapperPage.kt`; `duel/DuelPage.kt`, `DuelReplay.kt` | Mended in Kotlin, for the release after 25 December's. The Rust app draws every dialog over the page and never had it |
 | B1217 | A duel's last move, or an event just set on Prep, was lost where the app was closed while the write before it was still on its way to the disk, and the window stood for some seconds first: the close holds the window's thread, and a write begun there gave its turn back only there. In 1.3.7 and before. Shown by a test for each. | `neue/prep/Prep.kt` (`write`), `neue/duel/Duels.kt` (`io`) | Kotlin alone: Rust writes on the spot as it closes, by reading. Mended on `rust-work/r67c` (4b7993526, `core/async/OneAtATime`): the turn is taken and given back on a thread of its own, in order (`ClosingBehindAWriteTest`) |
+| B1194 | On a phone lying down with the system's own letters at 200 %, the hand to be judged in Shootout has 14 dp or nothing (at 360 dp high; with the app's own letters only the sixth card, drawn against an opponent, comes short: 13 dp at 130 %). It can still be answered. What is left of B105. | `shootout` pages of both apps | Mended in Kotlin and in Rust: lying down the hands keep a least room, which grows with the letters, and where the window has less that side is drawn up by a finger, from its top with each hand; there a swipe up draws them up and is no coin flip, which the words under them leave out. The cards' names under them can still be cut at their foot there. Tests: `withLargeLettersTheHandsKeepTheirRoom`, `with_large_letters_the_hands_keep_their_room_on_a_phone_lying_down` |
 
 ## In tests, CI and tools
 

@@ -173,3 +173,11 @@ B1065. The lead chose the number that battles alone, where both do not fit whole
 middle). It happens past a phone too: a plate on a 1280 by 800 tablet is 60.6 dp wide, and its letters ask 78 for *2650 / 1050*. A row
 may so hold one plate with both numbers beside one with one; the size of the words is the row's. Under 40 dp a card has no plate, as
 before (every table at 360 dp), and Kotlin now tells a screen reader its numbers there too, as Rust did.
+
+## B1191 and B1194
+
+B1191. What opens a folder is judged by how it ends, for ten seconds, off the window's thread; `explorer` ends in failure either way, so
+on Windows only one that cannot be started is told. In Rust Ai's folder opens the data folder. Android's `Platform.open` was not compiled here.
+
+B1194. The least room is 116 dp for one hand and 212 for more, times half of one more than the letters' scale, in both apps
+(`handsLeast`, `hands_least`): under it that side scrolls. At the letters' own size no picture moved.
