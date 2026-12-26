@@ -1695,3 +1695,8 @@ decisions are at the top of each section, each with its date (UTC).
   - **B909 is B1281, mended a second time** (improve-a and r67c, each by itself, and it holds: B1281's 5194871b90, 31a1eb0a39 and 14debb0a38 are on this line with r67c's yes). So cc856c7539 and
     f6bfe9a18a are NOT joined, B909's row points to B1281, and reviewer A need not read them; the one thing better in them (Kotlin tells of a deck only where it is held as it came) can wait. 1.3.8
     waits for B1357 and reviewer C's merge alone. Still to join on Monday: f0d627d380 (r67c, the guide's walk) and improve-a's commit on the drafts after c60e97e362 (B1357's line, with its mark).
+- **26 December, 20:45 UTC. The sync release's fifth whole run (51975223382) ended red on the Intel Mac alone**, 20 of 21 jobs green, by two tests of the Rust app; not a line of either app is at fault.
+  - `a_render_begun_as_another_stops_waits_for_it`: a render stopped between its file's beginning and its first picture is over at once, so the next is right to begin. With 60 ms put into that
+    gap the test as it was fell five times of five, and as it is now never. `a_videos_sound_is_recorded_as_it_plays` gave a film that takes seven seconds to make 40 seconds in all; it
+    now waits as long as the film plays. Why the Mac was late there was not seen, only that no sound had come yet.
+  - Decided: a sixth tree, **3ec339047**, the fifth and these two tests; whole run **52005455900**, about four hours. On green as written at 18:00. The two tests are on this line too.
