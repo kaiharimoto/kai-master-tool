@@ -628,4 +628,7 @@ whole; ordinary letters wait for B1257.
 Lists on a phone lying down (`c348f68ac`), round 1, not yet: the same to the pixel on tablets, the desk and ordinary tall phones, but a
 tall phone 540 dp wide gets Ai's two dialogs side by side, since the mend asks for a width and not for a phone lying down.
 
-Expected: round 2 of B1245 and of `c348f68ac`.
+B1245: yes, at `0d1e5b1cbb` (Kotlin) and `ba203a7a9d` (Rust). B1246 to B1250: yes, at `33347141e` and `7fa0cd4d7`; the words of
+B1248's note could say what was left and the way back.
+
+Expected: round 2 of `c348f68ac`.
