@@ -9,6 +9,7 @@ use common::ai::{DESK, ai, called, long, open, put_on, send, show, tell};
 use common::window::Window;
 use neue_core::ai::agent_loop::AgentEvent;
 use neue_core::ai::chat::{AiSession, SESSION_JSON};
+use neue_core::ai::unanswered::{BROKE_OFF, NONE};
 use neue_core::kotlinx;
 use neue_core::model::card::CardId;
 use neue_core::stored::generated::{PrepDoc, TestGame};
@@ -400,6 +401,58 @@ fn the_plan_stands_above_what_is_being_written() {
     assert!(top(&w, "Three") < top(&w, "So"));
     tell(&mut w, &made, [Told::Event(AgentEvent::Text(" be it".into()))]);
     assert!(w.says("So be it") || !ai(&w).running(), "{:?}", w.said());
+}
+
+/// LATER 36: a question the app ended before it was answered says that no answer comes, and nothing that is on its way does.
+#[test]
+fn a_question_the_app_ended_on_says_that_no_answer_comes() {
+    let (mut w, made) = open(DESK);
+    let calls = json!({"role": "ASSISTANT", "at": 0, "parts": [{"type": "tool_use", "id": "t", "name": "calculate", "input": {}}]});
+    put(&mut w, &json!([asked("How do I open?")]), &json!({}));
+    assert!(w.says(NONE) && !w.says(BROKE_OFF), "{:?}", w.said());
+    put(&mut w, &json!([asked("How do I open?"), calls]), &json!({}));
+    assert!(w.says(BROKE_OFF) && !w.says(NONE));
+    put(&mut w, &json!([asked("How do I open?"), calls, told("calculate", "2")]), &json!({}));
+    assert!(w.says(BROKE_OFF));
+    put(&mut w, &json!([asked("How do I open?"), said("Like this.")]), &json!({}));
+    let quiet = |w: &Window, at: &str| assert!(!w.says(NONE) && !w.says(BROKE_OFF), "{at}: {:?}", w.said());
+    quiet(&w, "answered");
+    // Asked again: steps, a card that asks first, a question of its own and a queued message, looked at at each.
+    put(&mut w, &json!([asked("How do I open?")]), &json!({}));
+    send(&mut w, "How do I open?");
+    quiet(&w, "sent");
+    let step = |w: &Window, more: &[Value]| {
+        let mut of = made.0.borrow().begun.last().expect("begun").session.clone();
+        of.turns.extend(session(&json!({"id": "a", "createdAt": 0, "updatedAt": 0, "turns": more})).turns);
+        quiet(w, "before a step");
+        Told::Session(Box::new(of))
+    };
+    let next = step(&w, std::slice::from_ref(&calls));
+    tell(&mut w, &made, [next]);
+    quiet(&w, "a call");
+    send(&mut w, "And then?");
+    quiet(&w, "queued");
+    let sure = Asked::Confirm { title: "Go?".into(), detail: String::new(), action: "Go".into() };
+    tell(&mut w, &made, [Told::Asks { id: 1, what: sure }]);
+    quiet(&w, "asks first");
+    w.click("ai:yes");
+    quiet(&w, "its yes");
+    let which = Asked::Question {
+        question: "Which?".into(),
+        options: vec!["Lantern".into(), "Heron".into()],
+        multiple: false,
+        cards: Vec::new(),
+        heard: Vec::new(),
+    };
+    tell(&mut w, &made, [Told::Asks { id: 2, what: which }]);
+    quiet(&w, "its own question");
+    w.click("ai:option:1");
+    let next = step(&w, &[calls.clone(), told("calculate", "2")]);
+    tell(&mut w, &made, [next]);
+    quiet(&w, "results");
+    // Stopped, the person knows that nothing comes.
+    w.click("ai:stop");
+    quiet(&w, "stopped");
 }
 
 #[test]
