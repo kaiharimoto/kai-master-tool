@@ -94,6 +94,7 @@ import com.kaiharimoto.mastertool.core.layout.SectionFit
 import com.kaiharimoto.mastertool.core.layout.SectionFitRequest
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.DeckSection
+import com.kaiharimoto.mastertool.core.model.UnknownCard
 import com.kaiharimoto.mastertool.core.motion.LeanPose
 import com.kaiharimoto.mastertool.core.motion.ZenArrangement
 import com.kaiharimoto.mastertool.core.motion.ZenFloat
@@ -1272,7 +1273,8 @@ private fun DeckCardSlot(
 ) {
     val density = LocalDensity.current
     val zen = LocalZen.current
-    val card = state.index.byId(id)
+    // A number the card list does not know keeps its place, quiet (NEUE-UI §1), and answers as a card does (B923).
+    val card = state.index.byId(id) ?: remember(id, section) { UnknownCard.of(id, section) }
     val held = drag.held?.let { it.from == section && it.index == position } == true
     val covered = state.isolatedKey != null && state.isolatedKey != keyId
     // Both edges snapped to the pixel, not the corner and the size apart:
@@ -1308,63 +1310,56 @@ private fun DeckCardSlot(
             // Keep a faint copy where the drag began.
             .alpha(if (held) 0.3f else if (covered) 0.3f else 1f),
     ) {
-        if (card == null) {
-            // A card the pool cannot draw keeps its place and its passcode, quiet: no grey box, no hatch (NEUE-UI §1).
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Label(id.value.toString(), quiet = true)
-            }
-        } else {
-            val selected = (neue.selection as? Selection.InDeck)?.let { it.section == section && it.index == position } == true
-            val press = rememberPress()
-            NeueCard(
-                card = card,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .cardPointer(
-                        card = card,
-                        neue = neue,
-                        drag = drag,
-                        from = section,
-                        index = position,
-                        target = MouseTarget.DECK,
-                        press = press,
-                        onAction = { action, at -> CardActions.onDeck(action, at, card, section, position, state, neue) },
-                        zenKey = zenKey,
-                        drafting = state.groupDraft != null,
-                        // Drawing up a group, each tap is its own card's vote: a quick tap on a
-                        // neighbour counted with the section's would un-vote the first (the red team, 2026-10).
-                        taps = if (state.groupDraft != null) null else taps,
-                        scrolls = scrolls,
-                    ),
-                motion = {
-                    // Where the card is at rest: zen's lean works out from there where it has gone.
-                    val o = laid.restOrigin ?: laid.grid?.origin ?: Offset.Zero
-                    val moved = zen.offsetOf(zenKey)
-                    val lean = if (held) LeanPose.REST else motion.poseAt(Offset(o.x + left + moved.x + cardWidth / 2f, o.y + top + moved.y + cardHeight / 2f))
-                    val pressed = press.pose()
-                    val deep = zen.deep
-                    val drift = if (deep > 0f) zenFloat(zen, section, position, rolePieces.value, keyId, roleKey, zen.time).times(deep) else LeanPose.REST
-                    val carried = if (zenKey in zen.carrying) HELD_LIFT * deep else 0f
-                    lean.copy(lift = lean.lift + pressed.lift + carried) + drift
-                },
-                format = state.format,
-                marks = state.marks,
-                section = section,
-                // No artwork chip on the card (kai, 1.0.89: "distracting and not necessary"): the
-                // inspector's arrows and A step the art.
-                artChip = false,
-                // In deep zen, the cards picked out to move together.
-                selected = selected && neue.zen != ZenPhase.DEEP || zen.isSelected(zenKey),
-                foil = neue.prefs.foil,
-                // The group's name is on its piece's tab now (1.0.18), not a mark on every card.
-                marker = null,
-            )
-            // Where a finger's add or drop landed (touch swarm, rec 15): a ring inside the
-            // card for a moment, then gone at once — nothing moves, nothing is re-fitted.
-            if (ring.value?.let { it.section == section && it.position == position } == true) {
-                // The selected card's line (NEUE-UI §12, `CardMarks`), where a ring inside the card was.
-                Box(Modifier.fillMaxSize().selectedLine(true))
-            }
+        val selected = (neue.selection as? Selection.InDeck)?.let { it.section == section && it.index == position } == true
+        val press = rememberPress()
+        NeueCard(
+            card = card,
+            modifier = Modifier
+                .fillMaxSize()
+                .cardPointer(
+                    card = card,
+                    neue = neue,
+                    drag = drag,
+                    from = section,
+                    index = position,
+                    target = MouseTarget.DECK,
+                    press = press,
+                    onAction = { action, at -> CardActions.onDeck(action, at, card, section, position, state, neue) },
+                    zenKey = zenKey,
+                    drafting = state.groupDraft != null,
+                    // Drawing up a group, each tap is its own card's vote: a quick tap on a
+                    // neighbour counted with the section's would un-vote the first (the red team, 2026-10).
+                    taps = if (state.groupDraft != null) null else taps,
+                    scrolls = scrolls,
+                ),
+            motion = {
+                // Where the card is at rest: zen's lean works out from there where it has gone.
+                val o = laid.restOrigin ?: laid.grid?.origin ?: Offset.Zero
+                val moved = zen.offsetOf(zenKey)
+                val lean = if (held) LeanPose.REST else motion.poseAt(Offset(o.x + left + moved.x + cardWidth / 2f, o.y + top + moved.y + cardHeight / 2f))
+                val pressed = press.pose()
+                val deep = zen.deep
+                val drift = if (deep > 0f) zenFloat(zen, section, position, rolePieces.value, keyId, roleKey, zen.time).times(deep) else LeanPose.REST
+                val carried = if (zenKey in zen.carrying) HELD_LIFT * deep else 0f
+                lean.copy(lift = lean.lift + pressed.lift + carried) + drift
+            },
+            format = state.format,
+            marks = state.marks,
+            section = section,
+            // No artwork chip on the card (kai, 1.0.89: "distracting and not necessary"): the
+            // inspector's arrows and A step the art.
+            artChip = false,
+            // In deep zen, the cards picked out to move together.
+            selected = selected && neue.zen != ZenPhase.DEEP || zen.isSelected(zenKey),
+            foil = neue.prefs.foil,
+            // The group's name is on its piece's tab now (1.0.18), not a mark on every card.
+            marker = null,
+        )
+        // Where a finger's add or drop landed (touch swarm, rec 15): a ring inside the
+        // card for a moment, then gone at once — nothing moves, nothing is re-fitted.
+        if (ring.value?.let { it.section == section && it.position == position } == true) {
+            // The selected card's line (NEUE-UI §12, `CardMarks`), where a ring inside the card was.
+            Box(Modifier.fillMaxSize().selectedLine(true))
         }
     }
 }

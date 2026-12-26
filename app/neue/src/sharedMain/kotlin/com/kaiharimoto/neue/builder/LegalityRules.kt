@@ -61,7 +61,7 @@ fun eventForRules(events: List<PrepEvent>, active: PrepEvent?, today: String): P
 internal fun showInDeck(state: DeckBuilderState, neue: NeueState, id: CardId, section: DeckSection? = null) {
     val at = section ?: DeckSection.entries.firstOrNull { id in state.deck[it] } ?: return
     val index = state.deck[at].indexOf(id)
-    val card = state.index.byId(id)
+    val card = state.cardOf(id)
     if (index >= 0 && card != null) neue.selection = Selection.InDeck(card, at, index)
     neue.drawer = null
 }
