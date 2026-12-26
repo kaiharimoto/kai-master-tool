@@ -279,6 +279,26 @@ fn own(t: &mut Table) -> DuelHeader {
     header
 }
 
+/// `TableOfOthersTest.theSeatHadBeforeARoomIsTheSeatComeBackTo`: whichever the room's was.
+#[test]
+fn the_seat_had_before_a_room_is_the_seat_come_back_to() {
+    let (mut t, door) = opened();
+    own(&mut t);
+    t.duels(|d, app| d.swap(app));
+    assert_eq!(t.bottom(), 1);
+    let ash = Friend::at(&door, 1, "Ash");
+    tick(&mut t);
+    ash.says(&LoungeWire::Create(Create { name: "Theirs".into() }));
+    tick(&mut t);
+    t.click("lounge:go:0");
+    tick(&mut t);
+    assert!(t.duel().in_room() && t.bottom() == 0);
+    t.duels(|d, _| d.leave_table());
+    tick(&mut t);
+    assert!(!t.duel().in_room());
+    assert_eq!(t.bottom(), 1);
+}
+
 /// `TableOfOthersTest.noDuelIsDealtAtATableOfOthers`, `.theDuelUnderATableOfOthersIsNotKeptInItsPlace`.
 #[test]
 fn no_duel_is_dealt_at_a_table_of_others_nor_the_one_under_it_kept_for_it() {
