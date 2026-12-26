@@ -21,6 +21,9 @@
     "peakMb": 300,
     "kaisMs": 75,
     "kaisP95Ms": 150,
-    "kaisPeakMb": 250
+    "kaisPeakMb": 250,
+    "yearFirstFrameMs": 290,
+    "yearScrollP95Ms": 60,
+    "yearPeakMb": 300
   }
 }

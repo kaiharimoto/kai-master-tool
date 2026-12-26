@@ -3,7 +3,8 @@
 //! desktop turned through, and hands mapped. One line of JSON of what each took, for `tools/rewrite/slow.sh`, which gives it
 //! one core and two gigabytes and holds it to `rust/budgets.json`.
 //!
-//! With the word `kais` it measures kai's own window instead, in a process of its own, so that the memory said is one window's.
+//! With the word `kais` it measures kai's own window instead, in a process of its own, so that the memory said is one window's;
+//! with `year`, the first opening on a year's library.
 //!
 //! `cargo run --release -p neue-host --example slow`
 
@@ -22,6 +23,7 @@ use neue_core::duel::search::ladder::bench;
 use neue_core::duel::state::PileKind;
 use neue_core::kotlinx::constant;
 use neue_core::model::card::CardId;
+use neue_core::model::deck::Deck;
 use neue_core::stored::generated::NeueTheme;
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_core::world::world::World;
@@ -214,8 +216,58 @@ fn kais(root: &DataRoot) {
     println!("{{\"kaisMs\":{:.1},\"kaisP95Ms\":{:.1},\"kaisPeakMb\":{}}}", took.0, took.1, peak());
 }
 
+/// The first opening on a year's library: two hundred decks, none with a version yet, each of which is given one as the window is
+/// used (`library::sweep_versions`). How long the first frame took, and each of sixty turns of the pool's wheel meanwhile.
+fn year(root: &DataRoot) {
+    const DECKS: i32 = 200;
+    let mut store = neue_store::open(root).expect("the store");
+    let all = store.transaction().expect("begun");
+    for i in 0..DECKS {
+        let card = |at: i32| CardId(910_000_000 + 1_000 + (i * 40 + at) % 12_000);
+        let deck = Deck { main: (0..40).map(card).collect(), ..Deck::default() };
+        neue_store::decks::save(&all, &format!("year-{i}"), &format!("Lantern {i}"), &deck, None, "", 1 + i64::from(i))
+            .expect("kept");
+    }
+    all.commit().expect("kept");
+    drop(store);
+    let info = ImageInfo::new(WINDOW, ColorType::BGRA8888, AlphaType::Premul, None);
+    let surface = surfaces::raster(&info, None, None).expect("a picture to draw in");
+    let (waiting, jpeg) = (Rc::new(RefCell::new(Vec::new())), jpeg());
+    let began = Instant::now();
+    let asked: Box<dyn Pictures> = Box::new(Waiting(Rc::clone(&waiting)));
+    let host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), Some(asked), Box::new(|_| {}));
+    let mut slow = Slow { host, surface, waiting, jpeg };
+    slow.host.set_window(WINDOW.0 as u32, WINDOW.1 as u32, 1.0);
+    slow.draw();
+    let first = began.elapsed();
+    let kept = || root.files("deckversions").unwrap_or_default().len();
+    let before = kept();
+    slow.whole();
+    let r = slow.host.lay_out().expect("the builder").placed.targets("wheel:pool").first().expect("the pool").1;
+    slow.host.dispatch(Input::Moved(f32::midpoint(r[0], r[2]), f32::midpoint(r[1], r[3])));
+    let took = slow.frames(60, |host, _| {
+        host.tick();
+        host.dispatch(Input::Wheel(Wheel { notches: 1.0, shift: false, system: WheelSystem::Windows, lines: 3.0 }));
+    });
+    let meanwhile = kept();
+    assert!(before < 5 && meanwhile > before, "it was under way: {before}, then {meanwhile}");
+    while kept() <= DECKS as usize {
+        assert!(began.elapsed() < Duration::from_mins(1), "{} have a version", kept());
+        slow.host.tick();
+    }
+    println!(
+        "{{\"yearFirstFrameMs\":{:.0},\"yearScrollP95Ms\":{:.1},\"yearPeakMb\":{}}}",
+        first.as_secs_f64() * 1000.0,
+        took.1,
+        peak()
+    );
+}
+
 fn main() {
     let (_dir, root) = folder();
+    if std::env::args().nth(1).as_deref() == Some("year") {
+        return year(&root);
+    }
     if std::env::args().nth(1).as_deref() == Some("kais") {
         return kais(&root);
     }

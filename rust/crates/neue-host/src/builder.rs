@@ -143,7 +143,6 @@ fn from_root(root: &DataRoot) -> Result<App, String> {
     app.folder = Some(root.clone());
     library::set_aside(&mut app);
     webs::start(&mut app);
-    library::sweep_versions(&app);
     Ok(app)
 }
 

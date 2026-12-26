@@ -261,6 +261,8 @@ pub struct Host {
     started: Instant,
     /// Whether something drawn changed since the window last asked.
     redraw: bool,
+    /// Whether a frame was drawn yet.
+    drawn: bool,
     /// What the host says when something goes wrong that the window should tell.
     say: Box<dyn Fn(&str)>,
     /// The Duel Companion while it is open, over the builder.
@@ -369,6 +371,7 @@ impl Host {
             guides: 0,
             started: Instant::now(),
             redraw: true,
+            drawn: false,
             say,
             companion: None,
             matches: Matches::in_memory(companion::UNREAD),
@@ -1133,6 +1136,11 @@ impl Host {
         self.app.faces.lights().settle();
         chessy::stage::painted(&self.app, self.now());
         self.shine();
+        if !self.drawn {
+            // What waited for the first frame is begun.
+            self.drawn = true;
+            self.app.waker.wake();
+        }
         let now = i64::try_from(self.started.elapsed().as_nanos()).unwrap_or(i64::MAX).max(1);
         if self.app.meter.as_mut().is_some_and(|meter| meter.drew(now)) {
             // Its line is set anew with the frame it asks for next.
@@ -1818,6 +1826,10 @@ impl Host {
             self.say_what_was_left();
         }
         self.leave_standing();
+        // After whatever the person asked of the library; its own thread wakes the window for the next.
+        if open && self.drawn {
+            neue_pages::library::sweep_versions(&mut self.app);
+        }
         // Asleep until something happens, but for a tick the page or a note asked for, a save that is owed or the round clock.
         let now = self.now();
         let tick = self
