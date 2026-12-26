@@ -102,6 +102,13 @@ pub trait Desk: Send + Sync {
     ///
     /// Why not, in words.
     fn take_letters(&self) -> Result<bool, String>;
+    /// `remoteTells()`: what its phones are shown written where the desk is another than it was, for the sync that is about to be. It
+    /// waits for the disk, and is not asked on the window's thread.
+    ///
+    /// # Errors
+    ///
+    /// Why not, in words.
+    fn tells(&self) -> Result<(), String>;
     /// `throughDoor(ai)`.
     fn through_door(&self) -> bool;
     /// `setThroughDoor(ai, on)`.

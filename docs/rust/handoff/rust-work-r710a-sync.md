@@ -389,3 +389,16 @@ r64b's `219cac4c4` (B1185, the books' lock during a sync's write): yes, by readi
   hour old; otherwise the hour is left. Nothing on the phone says that the desk is gone by it, in 1.3.7 either.
 - The counted hour is a test in both apps: 180 whole syncs each before, 20 to 25 now (a running campaign: at most 36), and 4 files in the place.
 - Not changed: a crew at work changes what the feed says as it goes, and is written at each sync, as before.
+
+## After the readings (hunt-platform on B1161 and B1162, critic A on B1190)
+
+- **A place put back to an earlier day**: where this device's own list is not the one it left there, it looks at once which files the place has,
+  whatever the hour, and sends what is gone. Held by a play in both apps, with a cache that is kept and without.
+- **Its own list is written anew at the second look**, not the first: an answer cut short on its way spoils one look, and the list may name what
+  nobody else does. The first look stops the sync and says that it is read again at the next.
+- **Where nothing was agreed here** (a library lost) the half is left, and the sync goes on without it until it has something to say.
+- **News at rest**: before each look the desk compares itself with what its phones were to be shown last, which asks no network, writes what is
+  new, and syncs where what it wrote is not yet at the place. A phone hears within a look of its own again (20 s on Drive). A crew at work
+  changes it at each look, so there is a whole sync a look while it works, as before, and never more.
+- For a row, not mended: a file that stands SHORT at the place is passed by when it is looked for (`sendMissing` goes by the name alone); and
+  where the place is full, a device that has a file to send again takes nothing in either.

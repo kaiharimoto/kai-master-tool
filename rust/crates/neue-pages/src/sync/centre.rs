@@ -26,6 +26,7 @@ use neue_core::sync::cloud_sign_in::{self as sign_in, Cloud, CloudClient, CloudT
 use neue_core::sync::cloud_stores::GoogleDriveStore;
 use neue_core::sync::http::Http;
 use neue_core::sync::own_place::OwnPlace;
+use neue_core::sync::sha256;
 use neue_core::sync::sync::{self as rules, DEVICES, GUIDE_RECOVERY, Runs, SyncError, SyncReport, SyncStore};
 use neue_core::sync::sync_engine::ManifestCache;
 use neue_core::sync::synced_deck::SyncedDeck;
@@ -329,6 +330,18 @@ struct Job {
     known: Arc<Mutex<ManifestCache>>,
     stamps: Option<std::collections::HashMap<String, String>>,
     writer: BookLock,
+    /// This window's door, whose phones are told of the desk by what a sync carries.
+    desk: Option<Arc<dyn remote::Desk>>,
+}
+
+/// `mailWaits()`: whether what the phones are shown is other than what the last sync left at the place.
+pub(super) fn mail_waits(root: &DataRoot) -> bool {
+    let agreed = memory::on_disk(root).map(|state| state.items).unwrap_or_default();
+    root.files("ai/mail/desk").unwrap_or_default().iter().any(|file| {
+        let there = root.read(file).ok().map(|bytes| sha256::hex(&bytes));
+        let left = agreed.0.iter().find(|(path, _)| path == file).and_then(|(_, v)| v.content());
+        there.is_some() && there.as_deref() != left
+    })
 }
 
 impl Job {
@@ -352,6 +365,10 @@ impl Job {
             originals: Vec::new(),
             passed: Vec::new(),
         };
+        if let Some(desk) = &self.desk {
+            // One that could not be written is written after the next sync, or before the one after.
+            let _ = desk.tells();
+        }
         out.done = match self.prefs.service.as_str() {
             FOLDER => {
                 let folder = self.ways.folder(self.prefs.folder.as_deref().unwrap_or_default());
@@ -438,6 +455,7 @@ impl Job {
         };
         let place = GoogleDriveStore::new(&*drive.http, &access, &self.prefs.account);
         if let Some(known) = &self.stamps
+            && !mail_waits(&self.root)
             && place.device_stamps()?.map(others).as_ref() == Some(known)
         {
             return Ok(None);
@@ -531,6 +549,7 @@ impl SyncCenter {
                 known: Arc::clone(&self.known),
                 stamps,
                 writer: app.books.clone(),
+                desk: remote::desk(app),
                 prefs: p,
             };
             let remote = self.remote(app);
@@ -675,7 +694,7 @@ fn watched(app: &mut App) -> String {
     let webs = app.with(|webs: &mut Webs, _| rules::encode(webs.library()).unwrap_or_default());
     let prep = app.with(|prep: &mut Prep, _| neue_core::stored::documents::prep_text(prep.doc()).unwrap_or_default());
     let all = [decks.unwrap_or_default(), settings, format, webs, prep].join("\u{0}");
-    neue_core::sync::sha256::hex(all.as_bytes())
+    sha256::hex(all.as_bytes())
 }
 
 /// `settleOpenDeck()`: the open deck's edits saved first, when the person saves automatically, so they travel too.

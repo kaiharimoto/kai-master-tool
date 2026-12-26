@@ -1184,7 +1184,9 @@ impl<'a> Looks<'a> {
             all.remove(&format!("{}.json", self.id));
             Some(all)
         };
-        if now < self.full && self.others == others() {
+        let left = |path: &str| self.state.items.0.iter().find(|(p, _)| p == path).and_then(|(_, v)| v.content());
+        let waits = self.folder.snapshot().expect("read").iter().any(|(path, item)| left(path) != Some(&*item.hash));
+        if !waits && now < self.full && self.others == others() {
             return false;
         }
         let clock = || now;
@@ -1217,7 +1219,7 @@ fn an_hour_with_a_phone_paired_and_nothing_changed_is_quiet() {
                     ..neue_core::kotlinx::constant(r#"{"id":"c1","name":"Study","deck":"d1","state":""}"#)
                 };
                 let swarm = SwarmFeed { at: now, campaigns: vec![card], ..SwarmFeed::default() };
-                let feed = RemoteFeed { swarm: Some(swarm).filter(|_| !state.is_empty()), ..RemoteFeed::default() };
+                let feed = RemoteFeed { swarm: (!state.is_empty()).then_some(swarm), ..RemoteFeed::default() };
                 let page = ("mail/desk/swarm/c1/page-0.json".to_string(), "[]".to_string());
                 seen.shown = vec![(remote_mail::FEED.into(), remote_feed::encode(&feed).expect("a feed")), page];
                 mail.take(&mut seen, now).expect("written");
@@ -1265,5 +1267,32 @@ fn a_feed_that_says_something_else_is_written() {
         mail.folder.put(remote_mail::FEED, other);
         says("Moss");
         assert_eq!(shown(), "Moss");
+    }
+}
+
+/// At rest nothing but the desk itself says that a question waits: its phone has it at its next look all the same.
+#[test]
+fn what_is_new_at_a_quiet_moment_is_on_the_phone_within_a_minute() {
+    let mail = Mail::new();
+    let place = Place::default();
+    let mut desk = Looks::new("d1desk", mail.folder.clone(), &place);
+    let mut phone = Looks::new("d2phone", Kept::default(), &place);
+    let mut shows = Mailed::default();
+    let began = now();
+    for tick in 0..90 {
+        let now = began + tick * 20_000;
+        let named = format!("Deck {}", (tick + 2) / 9);
+        let feed = RemoteFeed { deck_name: named.clone(), ..RemoteFeed::default() };
+        shows.shown = vec![(remote_mail::FEED.into(), remote_feed::encode(&feed).expect("a feed"))];
+        // As the door does before each look (`RemoteDoor::tells`).
+        mail_desk::show(&mail.folder, &mut shows, &*mail.one.who, now).expect("written");
+        if desk.looks(now) {
+            mail.take(&mut shows, now).expect("written");
+        }
+        phone.looks(now + 10_000);
+        let text = phone.folder.get(remote_mail::FEED).expect("there");
+        let print = identity::fingerprint(mail.one.who.certificate());
+        let words = identity::open_seal(Some(&text), remote_mail::FEED, &print).expect("the desk's");
+        assert_eq!(remote_feed::decode(&words).expect("a feed").deck_name, named, "{tick}");
     }
 }

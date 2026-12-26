@@ -194,6 +194,10 @@ impl Desk for Door {
         self.its.take_letters()
     }
 
+    fn tells(&self) -> Result<(), String> {
+        self.door.tells()
+    }
+
     fn through_door(&self) -> bool {
         self.its.through_door()
     }
