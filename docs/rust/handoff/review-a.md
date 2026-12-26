@@ -46,9 +46,10 @@ for the bytes of the lines they add. The lead has it.
 
 **B1286 and B1287** (`release-prep/installs`, `bdc4a15eae`): yes, both apps; the walk by reading alone.
 
-**B1285** (`rust-work/r710a-sync` to `574c534ecd`): not yet. A web put back from a backup keeps its time and its sum, and is deleted again;
-`tests/b1285-put-back.patch` shows it. A second line once the deletion is done mends it, but for an item that waits unread. In Kotlin nothing holds the
-wiring in `NeueSyncLocal` (`undone`, and the `was` it hands on).
+**B1285 with B1328** (`rust-work/r710a-sync`, `884ac20bf`): yes, for 1.3.8. No test holds that Kotlin's `SyncCenter.began` calls `memory.began`.
+`BackupRoundTripTest.aDocumentThatDoesNotRead...` wavers by itself: it takes the first backup of a folder that other tests write in.
+
+**Nothing waits here.**
 
 A test that plants or reruns wants an empty `rust/target`, or `a_test_can_open_only_a_scratch_folder` fails.
 
