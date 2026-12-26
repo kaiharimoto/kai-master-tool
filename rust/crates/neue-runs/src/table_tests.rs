@@ -7,9 +7,10 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use neue_core::ai::chat::ToolUse;
+use neue_core::ai::chat::{Role, ToolUse};
 use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{self, DuelAction, Place, Zone};
+use neue_core::duel::ai::cue;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::ZoneKind;
@@ -120,6 +121,13 @@ pub fn key(room: &mut Room, name: &str, shift: bool) {
 fn idle(room: &mut Room) {
     room.until("Ai to be done", |room| (!running(room)).then_some(()));
     room.host.dispatch(Input::Tick);
+}
+
+/// Whose each message to Ai is, and what of it the person said.
+fn spoken(room: &Room) -> Vec<(String, Vec<String>)> {
+    let talk = room.talk().expect("a conversation");
+    let said = talk.turns.iter().filter(|t| t.role == Role::User && !t.is_tool_results());
+    said.map(|t| (t.by.clone(), t.person_words().iter().map(ToString::to_string).collect())).collect()
 }
 
 fn running(room: &Room) -> bool {
@@ -245,6 +253,8 @@ fn a_watch_wakes_ai_and_the_persons_next_move_waits_on_it() {
     let bodies = asked.lock().expect("held").clone();
     let woken = bodies.iter().find(|body| body.contains("Your watches fired:")).expect("woken");
     assert!(last(woken).contains("stop it"), "{}", last(woken));
+    let spoken = spoken(&room);
+    assert!(spoken.len() == 2 && spoken.iter().all(|(by, own)| by == cue::BY && own.is_empty()), "{spoken:?}");
 }
 
 /// Don't wait: the person goes on at once whatever Ai is at, and what it answers late never lands.
@@ -393,6 +403,11 @@ fn words_said_while_it_answers_reach_it_when_it_has_answered() {
     let bodies = asked.lock().expect("held").clone();
     assert_eq!((bodies.len(), told(&bodies)), (2, 1));
     assert!(bodies[1].contains("They said this to you at the table."));
+    // The key's words are the app's, and only what the person said is theirs (B62).
+    assert_eq!(
+        spoken(&room),
+        [(cue::BY.to_string(), Vec::new()), (String::new(), vec!["Mind the lantern".to_string()])]
+    );
 }
 
 /// What Ai says stands in the log, but the name of a card it holds and has shown nobody is not in it; with its thinking shown

@@ -38,7 +38,7 @@ impl Schedules {
     }
 
     /// `desk`: this desk's own id, when it has one.
-    fn id(&self) -> Option<String> {
+    pub(super) fn id(&self) -> Option<String> {
         self.files.read(DESK_FILE).map(|id| kotlin::trim(&id).to_string()).filter(|id| !id.is_empty())
     }
 

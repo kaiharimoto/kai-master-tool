@@ -1,16 +1,29 @@
 package com.kaiharimoto.neue
 
+import kotlin.test.assertNotNull
+import kotlinx.coroutines.async
+import com.kaiharimoto.neue.pages.sideChoice
+import com.kaiharimoto.mastertool.core.web.WebEntry
+import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.data.StoredDeck
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.kaiharimoto.mastertool.core.data.DatabaseFactory
+import com.kaiharimoto.mastertool.core.data.KeepTrying
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
 import com.kaiharimoto.mastertool.core.db.MasterToolDatabase
 import com.kaiharimoto.mastertool.core.model.Format
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
 import com.kaiharimoto.mastertool.core.prefs.UiPreferences
 import com.kaiharimoto.mastertool.core.prefs.WindowBounds
+import com.kaiharimoto.mastertool.core.prep.DrillStat
+import com.kaiharimoto.mastertool.core.prep.PrepDoc
+import com.kaiharimoto.mastertool.core.prep.PrepEvent
+import com.kaiharimoto.mastertool.core.prep.TestGame
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.web.WebLibrary
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckLayoutState
+import com.kaiharimoto.neue.prep.Prep
 import com.kaiharimoto.neue.web.Webs
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +42,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 /**
@@ -62,7 +76,10 @@ class BeforeTheyAreReadTest {
 
     private val kept = NeuePreferences.DEFAULT.copy(scale = 1.25f, deckZoom = 0.8f)
 
+    private val every = KeepTrying.readEveryMs
+
     @AfterTest fun ends() {
+        KeepTrying.readEveryMs = every
         scope.cancel()
         window.close()
     }
@@ -166,5 +183,137 @@ class BeforeTheyAreReadTest {
         until("written") { h.deps.preferencesRepository.loadWebs().webs.size == 2 }
         assertEquals(setOf("Made up", "Made early"), h.deps.preferencesRepository.loadWebs().webs.map { it.name }.toSet())
         assertEquals(2, webs.library.webs.size)
+    }
+
+    private fun game(id: String, at: Long) = TestGame(id, at, null, "Example", "Example", TestGame.FIRST, result = TestGame.WIN)
+
+    /** The holders, and the disk under them: [fails] lets every read of a stored document fail, as of a drive that is away a moment. */
+    private fun kept(): Pair<NeueHolders, JdbcSqliteDriver> {
+        KeepTrying.readEveryMs = 30
+        lateinit var driver: JdbcSqliteDriver
+        val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default), opened = { driver = it }, fill = { _, preferences ->
+            preferences.savePrep(
+                PrepDoc(
+                    events = listOf(PrepEvent("e1", "Made up regional", "2027-01-09")), active = "e1",
+                    games = listOf(game("g1", 1)), drills = mapOf("one" to DrillStat(seen = 4, correct = 3, lastAt = 1, box = 2)),
+                ),
+            )
+            preferences.saveWebs(WebLibrary(listOf(DeckWeb("one", "Made up"))))
+        })
+        return h to driver
+    }
+
+    private fun JdbcSqliteDriver.fails(yes: Boolean) =
+        execute(null, if (yes) "ALTER TABLE preferenceEntity RENAME TO away" else "ALTER TABLE away RENAME TO preferenceEntity", 0)
+
+    /** B502. Prep stood empty after such a read, and the next game logged was written over every one there was. */
+    @Test
+    fun aFirstReadThatFailsIsMadeAgainAndNothingIsWrittenOverWhatItHolds() = runBlocking {
+        val (h, disk) = kept()
+        val prep = Prep(h.deps, scope)
+        val webs = Webs(h.deps, scope)
+        disk.fails(true)
+        withContext(window) {
+            prep.load()
+            webs.load()
+            prep.log(game("g2", 2))
+            // Answered from no box at all: what the stored one earned stays.
+            prep.commit(prep.doc.copy(drills = mapOf("one" to DrillStat(1, 1, 5, 1), "two" to DrillStat(1, 1, 5, 1))))
+            prep.putEvent(PrepEvent("e2", "Made early", "2027-01-16"), typing = true)
+            webs.create("Made early")
+        }
+        delay(300)
+        assertFalse(prep.loaded || webs.loaded, "an empty one is not taken for what is there")
+        disk.fails(false)
+        until("read") { prep.loaded && webs.loaded }
+        val repository = h.deps.preferencesRepository
+        until("written") { repository.loadPrep().games.size == 2 && repository.loadWebs().webs.size == 2 }
+        val now = repository.loadPrep()
+        assertEquals(setOf("g1", "g2"), now.games.map { it.id }.toSet())
+        assertEquals(setOf("e1", "e2"), now.events.map { it.id }.toSet())
+        assertEquals("e2", now.active, "what was chosen last")
+        assertEquals(mapOf("one" to DrillStat(4, 3, 1, 2), "two" to DrillStat(1, 1, 5, 1)), now.drills)
+        assertEquals(now, prep.doc)
+    }
+
+    /** A backup put back meanwhile stands in its place, with nothing of it left, as at any other time. */
+    @Test
+    fun aBackupPutBackBeforeTheyAreReadTakesTheirPlace() = runBlocking {
+        val (h, disk) = kept()
+        val prep = Prep(h.deps, scope)
+        val restored = PrepDoc(games = listOf(game("g9", 9)))
+        disk.fails(true)
+        withContext(window) {
+            prep.load()
+            prep.log(game("g2", 2))
+            prep.putBack(restored)
+            assertNull(prep.flush(), "nothing is written before they are read")
+        }
+        disk.fails(false)
+        until("read") { prep.loaded }
+        until("written") { h.deps.preferencesRepository.loadPrep() == restored }
+        assertEquals(restored, prep.doc)
+    }
+
+    @Test
+    fun aReadThatFailsAndNothingChangedLeavesPrepAsItWas() = runBlocking {
+        val (h, disk) = kept()
+        val was = h.deps.preferencesRepository.loadPrep()
+        val prep = Prep(h.deps, scope)
+        disk.fails(true)
+        withContext(window) { prep.load() }
+        delay(100)
+        disk.fails(false)
+        until("read") { prep.loaded }
+        assertEquals(was, prep.doc)
+        assertNull(withContext(window) { prep.flush() }, "nothing is owed")
+        assertEquals(was, h.deps.preferencesRepository.loadPrep())
+    }
+
+    /** B1056. Siding's "Choose for the field" read Prep from the disk again, and what had not reached it was written over. */
+    @Test
+    fun aSecondReadLosesNothingThatWaitsToBeWrittenAndBringsNothingBack() = runBlocking {
+        val again = KeepTrying.everyMs
+        KeepTrying.everyMs = 30
+        try {
+            val (h, disk) = kept()
+            val prep = Prep(h.deps, scope)
+            withContext(window) { prep.load() }
+            until("read") { prep.loaded }
+            disk.fails(true)
+            withContext(window) {
+                prep.log(game("g2", 2))
+                prep.load()
+                prep.removeGame("g1")
+            }
+            delay(100)
+            disk.fails(false)
+            until("written") { prep.flush() == null }
+            delay(200)
+            withContext(window) { prep.log(game("g3", 3)) }
+            until("written again") { prep.flush() == null }
+            delay(200)
+            assertEquals(listOf("g2", "g3"), prep.doc.games.map { it.id })
+            assertEquals(prep.doc, h.deps.preferencesRepository.loadPrep())
+        } finally {
+            KeepTrying.everyMs = again
+        }
+    }
+
+    /** B1056, the other half: the evidence was gathered before Prep's first read was over, from no games at all. */
+    @Test
+    fun aSideDeckIsChosenOnceTheGamesAreRead() = runBlocking {
+        val (h, disk) = kept()
+        withContext(window) { h.webs.load() }
+        until("the webs") { h.webs.loaded }
+        val mine = StoredDeck(h.deps.deckRepository.save("mine", "Mine", Deck(main = List(40) { CardId(900_000_001) })).entry)
+        withContext(window) { h.webs.adopt(DeckWeb("one", "Made up", entries = listOf(WebEntry("mine", mine = true)))) }
+        disk.fails(true)
+        val chosen = scope.async(window) { sideChoice(h, mine) }
+        delay(300)
+        assertFalse(chosen.isCompleted, "nothing is said of games nobody has read")
+        disk.fails(false)
+        assertNotNull(withTimeout(10_000) { chosen.await() })
+        assertEquals(listOf("g1"), h.prep.doc.games.map { it.id })
     }
 }

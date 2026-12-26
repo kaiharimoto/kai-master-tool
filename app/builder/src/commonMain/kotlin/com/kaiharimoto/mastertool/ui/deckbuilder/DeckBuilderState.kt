@@ -1524,6 +1524,16 @@ class DeckBuilderState(
     }
 
     /**
+     * The copy of a deck nobody had saved, made as the app closed ([text], its file's words), as a deck of its own called
+     * [name]. One with a name and no card yet is taken too: it was somebody's.
+     */
+    fun importCopy(name: String, text: String) {
+        val read = YdkCodec.parse(text)
+        read.document.deck.tooMany()?.let { return showToast(it) }
+        adopt(read, name)
+    }
+
+    /**
      * The deck's cards replaced by [next] as one step of undo, with the toast's Undo
      * (Ai's edits, 1.0.43: a request of many changes is taken back in one press).
      */
@@ -1593,6 +1603,22 @@ class DeckBuilderState(
             val text = YdkCodec.write(deck, createdBy = "kai's master tool", extended = payload)
             val extension = if (payload != null) "ydkx" else "ydk"
             deps.fileAccess.shareDeck("${deckName.ifBlank { "deck" }}.$extension", text)
+        }
+    }
+
+    /**
+     * Whether the library has the deck just as it stands here now: its cards, its name and what it holds beside them. A deck
+     * changed and changed back is, though it is [dirty]. Taken at once, and asked of the library on any thread.
+     */
+    fun asKept(): suspend () -> Boolean {
+        val id = deckId ?: return { false }
+        val (name, cards, payload) = Triple(deckName.ifBlank { UNTITLED }, deck, extendedForWrite())
+        return {
+            // The payload as it is, or as this build would write it again.
+            deps.deckRepository.byId(id)?.let { stored ->
+                stored.entry.name == name && stored.entry.deck == cards &&
+                    (stored.extended == payload || DeckGroupsCodec.write(stored.extended, DeckGroupsCodec.read(stored.extended)) == payload)
+            } ?: false
         }
     }
 

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use common::ai::called;
 use common::mapper::{
     CALL, KNIGHT, SCOUT, WARD, WRITTEN, app, asked, desk, folder, mapped, mapper, never, on, opened, over, over_with,
-    phone, said, says, until,
+    page, phone, said, says, until,
 };
 use common::window::Window;
 use neue_core::duel::action::{Concede, DuelAction};
@@ -193,6 +193,41 @@ fn on_a_phone_a_starters_line_opens_over_the_list() {
     assert!(!w.hands.app.dialog_open() && mapper(&w).stress_starter.is_none());
     w.tap(&format!("mapper:stress:set:{}", key(&[WARD, SCOUT])));
     assert_eq!(mapper(&w).shown_set().map(StressSet::key), Some(key(&[WARD, SCOUT])));
+}
+
+/// A tablet held upright has no room for a pane: a starter opens over the list, and a line open beside it as the tablet is
+/// turned is over it, unless what was found of it is gone (B956).
+#[test]
+fn a_starter_and_a_stress_line_open_over_the_list_on_an_upright_tablet() {
+    let mut w = page(Form::Tablet, (800, 1280), 1.0, |_| ());
+    w.click("mapper:tab:1");
+    let named = |cards: &[i32]| cards.iter().map(i32::to_string).collect::<Vec<_>>().join(",");
+    let row = mapper(&w).starter_rows()[0].cards.clone();
+    w.tap(&format!("mapper:starter:{}", named(&row)));
+    assert!(w.hands.app.dialog_open());
+    says(&w, "The starter");
+    w.key("escape");
+    let set = StressSet::new(vec![WARD]);
+    on(&mut w, |m, app, deck| {
+        m.tab = Tab::Stress;
+        m.demo_stress(app, deck, std::slice::from_ref(&set), 2_000);
+        m.stress_starter = m.stress_report(&set.key()).map(|report| report.hands[0].starter.clone());
+    });
+    let turn = |w: &mut Window, size: (i32, i32)| {
+        w.hands.size = size;
+        w.settled();
+    };
+    turn(&mut w, (1280, 800));
+    assert!(!w.hands.app.dialog_open());
+    says(&w, "The line");
+    turn(&mut w, (800, 1280));
+    assert!(w.hands.app.dialog_open());
+    says(&w, "The line");
+    turn(&mut w, (1280, 800));
+    // A starter the last run has nothing of: there is no line to bring over.
+    on(&mut w, |m, _, _| m.stress_starter = Some(vec![-1]));
+    turn(&mut w, (800, 1280));
+    assert!(!w.hands.app.dialog_open(), "{:?}", w.said());
 }
 
 // ---- puzzles --------------------------------------------------------------------------------------------------------

@@ -53,6 +53,7 @@ const LP_PAD_H: f32 = 92.0;
 /// A finger's pad: a line's × and changes a line high.
 const LP_PAD_H_TOUCH: f32 = 120.0;
 const LP_PAD_CONCEDE: f32 = 40.0;
+const LP_PAD_LINE: f32 = 36.0;
 /// `TouchMetrics.ICON`: the least a finger's glyph is, dp.
 const TOUCH_ICON: f32 = 40.0;
 /// `TouchMetrics.MENU_ROW`.
@@ -201,8 +202,8 @@ pub(super) fn score_column(v: &View<'_>, out: &mut Layers<'_>) {
             None => Modifier::Height(kit.px(slot.height + grow)),
         };
         let mut outside = vec![Modifier::Width(kit.px(slot.width)), tall];
-        // A match's life points are read, never changed.
-        if !v.duels.spectating() {
+        // The life points of others' duel are read, never changed.
+        if !v.duels.looks_on() {
             outside.push(Modifier::Press(Press::new(format!("{SCORE}{seat}")).caption(does)));
         }
         out.put(30.0, (slot.left, y), Node::column_along(0, along, Bias::START, said).outside(outside));
@@ -224,8 +225,8 @@ fn in_slot(kit: &Kit, slot: Slot, said: Vec<Node>) -> Node {
 /// column, the phase now with the turn, the phase next, and End turn.
 pub(super) fn phase_strip(v: &View<'_>, out: &mut Layers<'_>) {
     let (kit, s) = (v.kit, v.state());
-    // A match's phases are its players': quiet, and nothing to press.
-    let watching = v.duels.spectating();
+    // The phases of others' duel are its players': quiet, and nothing to press.
+    let watching = v.duels.looks_on();
     let line = |words: &str, medium: bool, quiet: bool| {
         let role = if medium { Role::TextMedium } else { Role::Text };
         let tone = if quiet { kit.colors.quiet } else { kit.colors.ink };
@@ -508,8 +509,11 @@ impl VerbMenu {
     }
 }
 
-/// One list for the pointer's strip and the keyboard's menu.
+/// One list for the pointer's strip and the keyboard's menu. None for a room's watcher, who has no moves there.
 pub(super) fn verb_menu(app: &App, duels: &Duels, uid: i32, both: bool) -> Option<VerbMenu> {
+    if duels.watching() {
+        return None;
+    }
     let s = duels.state()?;
     s.card(uid)?;
     let actor = duels.seat_for(uid);
@@ -532,20 +536,25 @@ pub(super) fn verb_strip(v: &View<'_>, out: &mut Layers<'_>) {
     let (kit, s, l) = (v.kit, v.state(), v.layout());
     let Some(uid) = v.duels.inspected.filter(|u| s.card(*u).is_some()) else { return };
     let Some(f) = v.scene.shown(uid) else { return };
-    let Some(menu) = verb_menu(v.app, v.duels, uid, v.scene.both) else { return };
-    let cursor = v.duels.verb_cursor.map(|i| i.min(menu.size() - 1));
+    let menu = verb_menu(v.app, v.duels, uid, v.scene.both);
+    let cursor = menu.as_ref().and_then(|menu| v.duels.verb_cursor.map(|i| i.min(menu.size() - 1)));
     let mut rows = Vec::new();
     // Upright on a phone the inspector is a drawer, and a finger has no other way to it from the card.
-    if kit.touch && l.drawers {
+    if kit.touch && l.drawers && (menu.is_some() || v.duels.watching()) {
         rows.push(chip(kit, format!("{VERB}read"), "Read it", None, false, true));
     }
-    for (i, verb) in menu.verbs.iter().enumerate() {
-        let strong = cursor.map_or(i == 0, |c| c == i);
-        let key = verb_key(*verb);
-        rows.push(chip(kit, format!("{VERB}{i}"), &verb_words(*verb, s, false), key.as_deref(), strong, true));
+    if let Some(menu) = &menu {
+        for (i, verb) in menu.verbs.iter().enumerate() {
+            let strong = cursor.map_or(i == 0, |c| c == i);
+            let key = verb_key(*verb);
+            rows.push(chip(kit, format!("{VERB}{i}"), &verb_words(*verb, s, false), key.as_deref(), strong, true));
+        }
+        let point = menu.verbs.len();
+        rows.push(chip(kit, format!("{VERB}{point}"), "Point at it", Some("Alt click"), cursor == Some(point), true));
     }
-    let point = menu.verbs.len();
-    rows.push(chip(kit, format!("{VERB}{point}"), "Point at it", Some("Alt click"), cursor == Some(point), true));
+    if rows.is_empty() {
+        return;
+    }
     if cursor.is_some() {
         let pad = kit.px(8.0);
         let does = keys(kit, "\u{2191} \u{2193} choose \u{b7} Enter \u{b7} Esc");
@@ -553,7 +562,7 @@ pub(super) fn verb_strip(v: &View<'_>, out: &mut Layers<'_>) {
     }
     let px = kit.density;
     let down = kit.px(4.0);
-    let name = "scroll:duel:verbs";
+    let name = v.duels.menu_scroll();
     let inside = Node::column(0, Bias::START, rows).with(Modifier::Padding(0, down, 0, down));
     let size = measure(&inside, Constraints::up_to(kit.px(VERB_STRIP_W), INFINITY)).bounds;
     let anchor = seen_box(f);
@@ -567,8 +576,8 @@ pub(super) fn verb_strip(v: &View<'_>, out: &mut Layers<'_>) {
         Modifier::HeightIn(0, slot.height as i32),
         Modifier::Width(kit.px(VERB_STRIP_W)),
         over(kit),
-        Modifier::Named(name.into()),
-        Modifier::VerticalScrolled(0, v.app.scrolled(name)),
+        Modifier::Named(name.clone()),
+        Modifier::VerticalScrolled(0, v.app.scrolled(&name)),
     ]);
     // It is read with the card it is of, not after the whole table.
     let nth = v.scene.frames.iter().position(|own| own.uid == uid);
@@ -578,19 +587,24 @@ pub(super) fn verb_strip(v: &View<'_>, out: &mut Layers<'_>) {
 
 /// `lpPadSlot`: where the life points' pad stands: beside the score it changes, level with its top for the far seat, its
 /// bottom for the near.
-pub(super) fn lp_pad_slot(l: &DuelLayout, seat: i32, touch: bool) -> Slot {
+/// `letters` is how many times their size words are: a third larger, the changes have the room they ask for, and a line more
+/// where the table is too narrow for it (B238).
+pub(super) fn lp_pad_slot(l: &DuelLayout, seat: i32, touch: bool, letters: f32) -> Slot {
     let anchor = l.score_of(seat).unwrap_or(l.turn);
     let base = if touch { LP_PAD_H_TOUCH } else { LP_PAD_H };
     // Your own seat's pad has a row more: Concede.
-    let height = if seat == l.bottom { base + LP_PAD_CONCEDE } else { base };
+    let asks = LP_PAD_W * letters.max(1.0);
+    let width = asks.min(l.width.max(LP_PAD_W));
+    let more = if asks > width { LP_PAD_LINE } else { 0.0 };
+    let height = if seat == l.bottom { base + LP_PAD_CONCEDE } else { base } + more;
     let top = if seat == l.bottom { anchor.bottom() - height } else { anchor.top };
-    Slot { left: (anchor.left - 8.0 - LP_PAD_W).max(0.0), top, width: LP_PAD_W, height }
+    Slot { left: (anchor.left - 8.0 - width).max(0.0), top, width, height }
 }
 
 /// `LpPad`: type a change to a seat's life points, or press one.
 pub(super) fn lp_pad(v: &View<'_>, out: &mut Layers<'_>, seat: i32) {
     let (kit, s) = (v.kit, v.state());
-    let at = lp_pad_slot(v.layout(), seat, kit.touch);
+    let at = lp_pad_slot(v.layout(), seat, kit.touch, kit.text_scale);
     let lp = s.seat(seat).map(|st| st.lp).unwrap_or_default();
     let (text, caret) = parts::written(v.writing, LP_FIELD, &v.duels.lp_typed);
     let field = kit
@@ -613,7 +627,7 @@ pub(super) fn lp_pad(v: &View<'_>, out: &mut Layers<'_>, seat: i32) {
         };
         action(kit, &format!("{LP}{change}"), label, ActionStyle::default(), Some(&caption))
     });
-    rows.push(Node::row_along(0, Along::Between, Bias::START, changes.into()).outside(vec![kit.flush_start()]));
+    rows.push(Node::flow(0, Along::Between, 0, changes.into()).outside(vec![kit.flush_start()]));
     // Where the life points are, the way out of the duel: your own seat's.
     if seat == v.layout().bottom && can_concede(v.duels) {
         rows.push(concede(kit, v.conceding));

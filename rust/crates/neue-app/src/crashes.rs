@@ -6,13 +6,13 @@
 //! `try_lock`, and the journal reads it on a thread of its own with a bound ([`CrashScene`]).
 
 use std::panic::PanicHookInfo;
-use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, ThreadId};
 
 use neue_core::operator::{operator_log, unattended};
 use neue_host::background;
-use neue_host::crash::{self, Caught, CrashScene, Repeat, SCENE_THREAD};
+use neue_host::crash::{self, Caught, CrashScene, SCENE_THREAD};
+use neue_host::crash_copy::Standing;
 use neue_host::guard::Guard;
 use neue_host::health::{HERE, Health, Memory};
 use neue_host::log::Log;
@@ -38,6 +38,14 @@ static KEEPER: OnceLock<Keeper> = OnceLock::new();
 /// The page in view, for a crash's entry.
 static PAGE: Mutex<String> = Mutex::new(String::new());
 
+/// The window's deck that nobody saved, copied at a crash.
+static STANDING: OnceLock<Standing> = OnceLock::new();
+
+/// A crash copies what is left there.
+pub fn copies(standing: Standing) {
+    let _ = STANDING.set(standing);
+}
+
 /// What the run before this one left.
 #[derive(Default)]
 pub struct Before {
@@ -45,8 +53,6 @@ pub struct Before {
     pub trace: Option<String>,
     /// The trace to show in place of the app, when the last two runs each crashed as they started.
     pub closes: Option<String>,
-    /// The crash that keeps coming back, if one is to be told: said once the journal is written, or never.
-    pub repeats: Option<Receiver<Repeat>>,
 }
 
 /// The run begun: its log, what the last one left, and every crash kept from here on. Called on the window's own thread
@@ -61,7 +67,6 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
     // The loop is read before the journal gains this launch's own entry for a run that never closed.
     let closes = crash::loop_trace(&root, log.previous.as_ref());
     let trace = crash::previous(&root);
-    let (say, repeats) = mpsc::channel();
     {
         let (root, last, log) = (Arc::clone(&root), log.previous.clone(), log.clone());
         let (version, system) = (version.to_string(), system.to_string());
@@ -74,9 +79,6 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
                 log.event("the last run never closed, and a Windows session ended then: not counted as a crash");
             }
             crash::at_launch(&root, last.as_ref().filter(|_| !ended), &version, &system, &[]);
-            if let Some(repeat) = crash::repeat(&root, &version) {
-                let _ = say.send(repeat);
-            }
         };
         // Where it cannot be started, the journal waits for the next launch.
         if versions::new_here(&keeps, &own) {
@@ -101,14 +103,7 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
             panicked(info);
         }));
     }
-    Before { closes: closes.map(|newest| trace.clone().unwrap_or(newest)), trace, repeats: Some(repeats) }
-}
-
-/// The crash of this fingerprint has been told, today.
-pub fn told(id: &str) {
-    if let Some(keeper) = KEEPER.get() {
-        crash::tell(&keeper.root, id);
-    }
+    Before { closes: closes.map(|newest| trace.clone().unwrap_or(newest)), trace }
 }
 
 /// The file that says the person quit, which keeps whatever would start the app again from it (`Unattended.QUIT`).
@@ -216,6 +211,10 @@ fn panicked(info: &PanicHookInfo<'_>) {
     let caught = Caught { trace, headline, thread };
     let log = keeper.log.last_lines();
     crash::caught(&keeper.root, &caught, &keeper.version, &keeper.system, &keeper.log.session, &log, &scene);
+    // Last, once the crash is written down: this may take two seconds.
+    if let Some(standing) = STANDING.get() {
+        standing.copy();
+    }
     // As Kotlin's handler ends the process: nothing unwinds through the window system's own frames.
     std::process::exit(1);
 }
@@ -254,6 +253,17 @@ mod tests {
             assert!(!neue_pages::tools::held::is_held());
             std::process::exit(7);
         }
+        if kind == "deck" {
+            let root = DataRoot::open_at(folder.as_ref()).expect("the folder");
+            let fonts = neue_kit::fonts::Fonts::new().expect("the fonts");
+            let loaded = neue_host::builder::own(Ok(&root));
+            let mut host = neue_host::Host::new(fonts, loaded, None, Box::new(|_| {}));
+            host.set_window(1600, 900, 1.0);
+            copies(host.standing());
+            host.app.builder.name = "Lantern Parade".into();
+            host.app.builder.dirty = true;
+            host.tick();
+        }
         panic!("the app fell in");
     }
 
@@ -263,7 +273,7 @@ mod tests {
         if let Ok(kind) = std::env::var(CHILD) {
             return child(&kind);
         }
-        for (kind, code, crashed) in [("tool", 7, false), ("app", 1, true)] {
+        for (kind, code, crashed) in [("tool", 7, false), ("app", 1, true), ("deck", 1, true)] {
             let dir = tempfile::tempdir().expect("a folder");
             let ended = Command::new(std::env::current_exe().expect("this test"))
                 .args(["--exact", "crashes::tests::a_tools_break_down_is_not_the_apps", "--test-threads=1"])
@@ -273,6 +283,10 @@ mod tests {
                 .expect("a child");
             assert_eq!(ended.status.code(), Some(code), "{kind}: {}", String::from_utf8_lossy(&ended.stderr));
             assert_eq!(dir.path().join(neue_host::crash::CRASH_FILE).exists(), crashed, "{kind}");
+            // What nobody had saved is beside the library, and the next start is told.
+            let copies = DataRoot::open_at(dir.path()).expect("the folder").files("recovered").expect("listed");
+            assert_eq!(copies.len(), usize::from(kind == "deck"), "{kind}: {copies:?}");
+            assert_eq!(dir.path().join("operator/guard-restart.txt").exists(), kind == "deck", "{kind}");
         }
     }
 }

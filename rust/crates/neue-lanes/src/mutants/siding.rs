@@ -90,6 +90,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "siding",
         file: SIDING,
+        from: "if !siding.matchups.is_empty() || !legacy.matchups.is_empty() {",
+        to: "if !siding.matchups.is_empty() || legacy.matchups.len() > 999 {",
+        what: "the old tool's plans read again once the last plan is taken out",
+    },
+    Mutant {
+        lane: "siding",
+        file: SIDING,
         from: "!self.first.is_empty() || !self.second.is_empty()",
         to: "self.first.sided() || self.second.sided()",
         what: "a reason alone no start",
@@ -125,15 +132,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "siding-edits",
         file: SIDING,
-        from: "find(|m| m.deck_id.is_none() && plain(&m.name) == name)",
-        to: "find(|m| plain(&m.name) == name)",
+        from: "|m: &&Matchup| m.deck_id.is_none() && name.as_ref()",
+        to: "|m: &&Matchup| name.as_ref()",
         what: "a matchup linked to another deck found by its name",
     },
     Mutant {
         lane: "siding-edits",
         file: SIDING,
-        from: "linked.or_else(|| {",
-        to: "linked.filter(|_| name.is_some() || deck_id.is_some()).or_else(|| {\n            if deck_id.is_some() {\n                return None;\n            }",
+        from: "|m: &&Matchup| m.deck_id.is_none() && name.as_ref()",
+        to: "|m: &&Matchup| m.deck_id.is_none() && deck_id.is_none() && name.as_ref()",
         what: "a plan written before the web shared the deck lost",
     },
     Mutant {

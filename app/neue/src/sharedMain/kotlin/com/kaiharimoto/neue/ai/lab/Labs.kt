@@ -36,6 +36,8 @@ import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.ai.skills.Skills
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.files.insist
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.NeueHolders
@@ -112,6 +114,9 @@ class Labs(
         else "A trial is running: ${at ?: "starting"}. One at a time."
     }
 
+    /** Whether all of the last run is written: one that was stopped is no longer running, and keeps what it has a moment after. */
+    internal val atRest: Boolean get() = job?.isCompleted != false
+
     // ---- files ----------------------------------------------------------------------------------------------------------
 
     internal fun file(rel: String) = File(root, rel)
@@ -120,14 +125,7 @@ class Labs(
 
     /** Written whole, through a temporary file: a run cut short never leaves half a record. */
     internal fun write(rel: String, text: String) {
-        val f = file(rel)
-        f.parentFile?.mkdirs()
-        val tmp = File(f.parentFile, ".${f.name}.tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(f)) {
-            f.delete()
-            tmp.renameTo(f)
-        }
+        file(rel).writeWhole(text)
     }
 
     private fun log(kind: String, trial: String = "", run: String = "", words: String = "") {
@@ -342,8 +340,11 @@ class Labs(
         val run = LabRun(
             h, plan, snap, variant, connection, h.neue.prefs.lab, pair, seq,
             save = { book, notes ->
-                write("$dir/book.json", GuideBook.write(book))
-                write("$dir/notes.md", notes)
+                // Paid for, so tried again where it is held, and written though the run is being stopped.
+                withContext(NonCancellable + Dispatchers.IO) {
+                    insist { write("$dir/book.json", GuideBook.write(book)) }
+                    insist { write("$dir/notes.md", notes) }
+                }
             },
             stillAlone = ::busyNow,
             make = make,
@@ -366,13 +367,14 @@ class Labs(
 
     /** The run's record, transcript and measures written; the day's spend counted. */
     private suspend fun finish(run: LabRun, dir: String, plan: TrialPlan, snap: LabSnapshot, record: RunRecord) = withContext(Dispatchers.IO) {
-        write("$dir/run.json", json.encodeToString(RunRecord.serializer(), record))
-        write("$dir/transcript.json", json.encodeToString(ListSerializer(ChatTurn.serializer()), run.turns.toList()))
+        // What it cost first: whatever is refused after it, the money is counted.
+        insist { write(LabPaths.SPEND, json.encodeToString(LabBudget.Day.serializer(), LabBudget.add(day(), today(), record.usage, record.cents))) }
+        insist { write("$dir/run.json", json.encodeToString(RunRecord.serializer(), record)) }
+        insist { write("$dir/transcript.json", json.encodeToString(ListSerializer(ChatTurn.serializer()), run.turns.toList())) }
         val book = runCatching { run.host.book }.getOrNull() ?: GuideBook(snap.deckName)
-        if (!file("$dir/book.json").isFile) write("$dir/book.json", GuideBook.write(book))
+        if (!file("$dir/book.json").isFile) insist { write("$dir/book.json", GuideBook.write(book)) }
         val m = measures(plan, snap, record, LabStart.own(startOf(snap), book), run.turns.toList(), runCatching { run.host.notes }.getOrDefault(snap.notes))
-        write("$dir/measures.json", json.encodeToString(GuideMeasures.serializer(), m))
-        write(LabPaths.SPEND, json.encodeToString(LabBudget.Day.serializer(), LabBudget.add(day(), today(), record.usage, record.cents)))
+        insist { write("$dir/measures.json", json.encodeToString(GuideMeasures.serializer(), m)) }
     }
 
     private fun measures(plan: TrialPlan, snap: LabSnapshot, record: RunRecord, book: GuideBook, turns: List<ChatTurn>, notes: String): GuideMeasures {
@@ -461,12 +463,12 @@ class Labs(
         val spent = r1.usage + r2.usage
         val cents = (Prices.of(judge)?.let { Prices.cost(it, spent) * 100 })
         withContext(Dispatchers.IO) {
-            write(LabPaths.SPEND, json.encodeToString(LabBudget.Day.serializer(), LabBudget.add(day(), today(), spent, cents)))
+            insist { write(LabPaths.SPEND, json.encodeToString(LabBudget.Day.serializer(), LabBudget.add(day(), today(), spent, cents))) }
             val all = judged(plan.id) + LabJudge.Judged(
                 pair, r1.teaches ?: "none", r2.teaches ?: "none", r1.why, r2.why, judge.model,
                 readsFirst = r1.reads ?: "none", readsSecond = r2.reads ?: "none", judge = LabJudge.API, weak = plan.judgeWeak,
             )
-            write(LabPaths.judged(plan.id), json.encodeToString(ListSerializer(LabJudge.Judged.serializer()), all))
+            insist { write(LabPaths.judged(plan.id), json.encodeToString(ListSerializer(LabJudge.Judged.serializer()), all)) }
         }
         log("judged", plan.id, "pair $pair", "${r1.teaches ?: "no verdict"} / ${r2.teaches ?: "no verdict"}${if (plan.judgeWeak) " (weak: the writer's own connection)" else ""}")
     }

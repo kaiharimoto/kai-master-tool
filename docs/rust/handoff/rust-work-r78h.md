@@ -155,8 +155,9 @@ time of the processor; the tablet kept the card added with no room left. What wa
 
 - *Kotlin*, two commits, for critic A: B791 and B793. The studio's `fixtures/ui/ai/course-phone.png` was drawn before the second; drawn
   again, `course-phone`'s aside in `neue-pages/tests/common/decks.rs` can go.
-- *B790.* `ai/run/unsent.json`, beside what else is this device's alone (`KEPT_IN_RUN`). A Kotlin app opened on the same folder deletes it
-  with the rest of `ai/run`. Written as the app is left, and as words are sent or a conversation is deleted, so sent words never come back.
+- *B790.* `ai/run/unsent.json`, beside what else is this device's alone (`KEPT_IN_RUN`). A Kotlin app before this mend
+  deletes it with the rest of `ai/run` as a plan's command-line app first starts; since 7c50eb522 Kotlin's own list names it too. "Forget
+  everything" leaves what stands in the box, which is in sight and which its dialog does not name (decided here, both apps). Written as the app is left, and as words are sent or a conversation is deleted, so sent words never come back.
 - *B792.* No timer of its own: `Host::asks_again` is one more time in the wake chain, there only while a card on the screen misses its
   picture and somebody will still be there. A network that returns wakes the thread only then (`handed::MISSES`).
 - *B794.* Java hands on the display's size, never the window's; what it makes of the device is `turns::Size::form`. `walk-life.sh` sets
@@ -291,7 +292,7 @@ No emulator has run it yet.
 Android twice, every turn made, Android's picture never seen to turn from white (the day says so only where it does; its pictures are white), 169 MB at rest once warm and 170 MB after, no frame drawn at rest, 5 wakes in a minute
 out of sight and nothing holding the phone awake. The three things that were red in 51793233106 were the script's, and are gone.
 
-**What Android keeps of the Kotlin app when the Rust one goes over it** (the lead's five questions, 25 December; B1089 the shortcut, B1090 "Always", B1091 the channel; the lines in `R8.md` to come).
+**What Android keeps of the Kotlin app when the Rust one goes over it** (the lead's five questions, 25 December; B1089 the shortcut, B1090 "Always", B1091 the channel; the lines are in [R8.md](../R8.md)'s day 5).
 
 | | Read in the code | On the emulator |
 | --- | --- | --- |
@@ -311,7 +312,43 @@ installer's prompt stands over the app, which is paused and never stopped, so no
   as the conversation is next sent. Nothing says that no answer will come: the question stands alone, and is sent again by the person.
 - *The library:* a journal SQLite left is taken over with it (`adopt.rs`).
 - *The deck:* **a fault, mended in both.** Auto save writes 1.5 seconds after an edit. With Auto save off nothing was written, and the last edits were gone, where Home would
-  have saved them. Everything is kept now before the installer is asked (`Host::before_the_installer`, `NeueUpdates.beforeInstaller`). The 1.5.13 that is out has the fault.
+  have saved them. Everything is kept now before the installer is asked (`Host::before_the_installer`, `NeueUpdates.beforeInstaller`). The releases before 1.5.13 have the fault.
 
 Red on the lead's own 67f6facd0 and mended here: `how_an_export_ended_is_the_hosts_to_say`, two
 lines of which held words `asks.rs` no longer has.
+
+**The switch on the emulator, first time** (run 51838869589, Android 14, Kotlin 1.5.12 to the Rust app 1.90.0). *Held:* the icon; the camera, the microphone and
+notifications allowed still; one door for a deck's file; the old shortcut's word opens the companion; on a full phone the window says how much room it needs, the library is as it was, and with room again it opens. *Not tried*, since Android's own
+"Pixel Launcher isn't responding" lay over the old app while it was set up: "Always", the shortcut put on the home screen, the folder lent to sync. *Not proved*: that the recent apps open the new
+one, since nothing looked whether the home screen had come before. Nor did the old
+APK's installer open. The script waits that box out now, and opens the old APK from the Files app.
+
+**An update pressed with work half done** (reviewer A's hand test): `tools/android/rehearse-update.sh`, from `today-unsaved` and `mended-unsaved`. Auto save off, a deck
+renamed, a web's note and a message to Ai written on, then the app's own Update, Download and Android's own button. From 1.5.12 it says what is gone; from this
+branch's build nothing may be. Its first run is told of at the end of this note.
+
+**The rehearsal with work unsaved, first run (51842856616).** Both jobs stopped in the script, before the update was pressed, so it says nothing
+of either app yet: Ai's box was looked for by the words an empty field shows, and an empty field gives the tree no words. It is known now by being
+an empty field, and every line written is looked for on the screen before the next step. What to expect of it: from 1.5.12 the deck and the message are
+gone, as before 1.5.13; from this branch's build all three are there.
+
+**The two emulator scripts read for a "kept" that nothing looked at** (eleven points, all taken). In `switch-android-keeps.sh`: the old APK counts as
+refused only when Android says so; a screen that could not be read is never the last one read again; a folder is lent when Android has the grant
+of this app's *persisted*; "Always" counts only where Android asked before; the recent apps count only from the home screen, and "ended" only by
+another process; on a full phone every file of the old app's is compared, its log and SQLite's scratch aside; and the report ends with how many
+were not tried. In `rehearse-update.sh`: the deck is compared with its cards; the version it begins with is 1.5.12 by its tag, which must lose the
+deck's new name or the walk fails; the note and the message are read before the press too; and the message is looked for in Ai's box. The readers
+were tried on made-up answers; neither script has run on an emulator since.
+
+**The rehearsal with work unsaved, read** (run 51847462019 on 510aed848, Android 14, both jobs green; Auto save off, the app's own Update, Download, and
+Android's own button):
+
+| Half done as the update was pressed | From 1.5.12, as before 1.5.13 | From this branch's Kotlin |
+| --- | --- | --- |
+| The deck, renamed and not saved | The new name is gone; the cards are as they were | There, with its cards |
+| A message half written to Ai | Gone | There, on the disk and in Ai's box |
+| A web's note | There | There |
+
+The deck and the message were not on the disk before the press, so what kept them is what is done before the installer is asked (B1092, B790). The note
+was written by itself before it, in both, and says nothing of the update. *Not shown by this:* the Rust app's own update with work half done
+(`Host::before_the_installer`), which is held by its tests alone.
