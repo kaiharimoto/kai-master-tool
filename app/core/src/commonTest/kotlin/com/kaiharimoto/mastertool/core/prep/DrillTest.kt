@@ -84,4 +84,19 @@ class DrillTest {
         // …but alone, it is asked again.
         assertEquals(a, Drill.next(listOf(a), justWrong, now))
     }
+
+    /** B1307: answered while the clock stood a year ahead, a drill was not asked for a year. A clock an hour out changes nothing. */
+    @Test
+    fun aDrillAnsweredInATimeStillToComeIsDue() {
+        val now = 1_800_000_000_000L
+        val day = 86_400_000L
+        val ahead = DrillStat(3, 3, now + 365 * day, 4)
+        assertEquals("due now", Drill.dueWords(ahead, now))
+        assertTrue(Drill.isDue(ahead, now))
+        val fresh = DrillStat(1, 1, now - day / 24, 3)
+        assertEquals("a", Drill.next(listOf("a", "b"), mapOf("a" to ahead, "b" to fresh), now))
+        val beside = DrillStat(3, 3, now + 60_000, 4)
+        assertTrue(!Drill.isDue(beside, now), "another device's clock, a minute on")
+        assertEquals("due in 8 days", Drill.dueWords(beside, now))
+    }
 }

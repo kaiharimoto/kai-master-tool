@@ -124,7 +124,7 @@ object Drill {
             val s = stat(key)
             if (s.seen == 0) return true
             val wait = DUE_AFTER[s.box.coerceIn(0, TOP_BOX)]
-            return now - s.lastAt >= wait
+            return now - s.lastAt >= wait || ahead(s, now)
         }
         val latest = keys.maxOfOrNull { stat(it).lastAt } ?: 0L
         return keys.distinct().minWithOrNull(
@@ -139,11 +139,17 @@ object Drill {
     /** When [stat]'s drill is due again (epoch milliseconds): at once for a new one, else its box's wait after the last try. */
     fun dueAt(stat: DrillStat?): Long = if (stat == null || stat.seen == 0) 0L else stat.lastAt + DUE_AFTER[stat.box.coerceIn(0, TOP_BOX)]
 
+    /** Whether [stat]'s drill is due at [now]. */
+    fun isDue(stat: DrillStat?, now: Long): Boolean = dueAt(stat) <= now || stat != null && ahead(stat, now)
+
+    /** Answered in a time still to come, while the clock stood ahead (B1307): its wait would be as long as that. Another device's may run on a little. */
+    private fun ahead(stat: DrillStat, now: Long): Boolean = stat.lastAt - now > HOUR
+
     /** "due now", "due in 5 hours", "due in 3 days" (Phase G, G.6: the drills say when each is due). */
     fun dueWords(stat: DrillStat?, now: Long): String {
         val wait = dueAt(stat) - now
         return when {
-            wait <= 0 -> "due now"
+            isDue(stat, now) -> "due now"
             wait < DAY -> "due in ${((wait + HOUR - 1) / HOUR).coerceAtLeast(1)} ${if (wait <= HOUR) "hour" else "hours"}"
             else -> "due in ${(wait + DAY - 1) / DAY} days"
         }

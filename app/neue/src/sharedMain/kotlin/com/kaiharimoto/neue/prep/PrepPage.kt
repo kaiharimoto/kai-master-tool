@@ -833,7 +833,7 @@ private fun SidingDrills(prep: Prep, webs: Webs, mine: StoredDeck?, state: DeckB
             val standing: @Composable () -> Unit = {
                 Label("box ${stat?.box ?: 0} of ${Drill.TOP_BOX}", Modifier.width(80.dp), quiet = true)
                 Label(stat?.let { "${it.correct}/${it.seen}" } ?: "new", Modifier.width(48.dp), quiet = true)
-                Words(Drill.dueWords(stat, now), Modifier.width(110.dp), quiet = Drill.dueAt(stat) > now, maxLines = 1)
+                Words(Drill.dueWords(stat, now), Modifier.width(110.dp), quiet = !Drill.isDue(stat, now), maxLines = 1)
             }
             if (narrowRows) {
                 // A phone: the fixed columns are wider than the row and left the name no width (the red team, 2026-10).
