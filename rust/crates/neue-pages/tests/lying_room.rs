@@ -9,6 +9,7 @@ use common::decks::{Scene, settle, shots_of};
 use common::window::Window;
 use neue_kit::layout::Placed;
 use neue_pages::builder::Form;
+use neue_pages::desk::Input;
 use neue_pages::shell::PageId;
 use neue_pages::world::Worlds;
 
@@ -144,29 +145,46 @@ fn two_parts_stand_side_by_side_only_on_a_phone_lying_down() {
     }
 }
 
+/// What `field` is scrolled in, drawn up until its foot is seen.
+fn draw_up_to(w: &mut Window, field: &str) {
+    for _ in 0..3 {
+        let round = w.hands.page.standing("scroll:", field).unwrap_or_default();
+        let cut = round.iter().rev().filter(|(list, ..)| !list.contains(":across:"));
+        let cut = cut.map(|(list, seen, at)| (list.clone(), (at[3] - seen[3]).max(0.0)));
+        let Some((list, by)) = cut.into_iter().find(|(_, by)| *by > 0.0) else { break };
+        *w.hands.app.scrolls.entry(list).or_default() += by;
+        w.settled();
+    }
+}
+
 /// The box a field is typed in, and what stands round it on the builder, whose deck keeps its room (B1298): the filters' numbers
 /// and a group's name were typed blind under the keyboard of every phone, and of a tablet lying down.
 #[test]
 fn what_is_typed_on_the_builder_is_seen_over_the_keyboard() {
     const LOW: &str = "pool:filter:atk:low";
     let shapes = [
-        (Form::Phone { tall: false }, (2100, 945), 200),
-        (Form::Phone { tall: false }, (1680, 945), 200),
-        (Form::Phone { tall: true }, (1080, 2400), 300),
-        (Form::Tablet, (3360, 2100), 350),
+        (Form::Phone { tall: false }, (2100, 945), 200, 1.0),
+        (Form::Phone { tall: false }, (1680, 945), 200, 1.0),
+        (Form::Phone { tall: true }, (1080, 2400), 300, 1.0),
+        (Form::Tablet, (3360, 2100), 350, 1.0),
+        // Where the keyboard leaves too little (B1342).
+        (Form::Tablet, (3360, 2100), 350, 2.0),
+        (Form::Phone { tall: true }, (945, 1680), 260, 1.0),
+        (Form::Phone { tall: true }, (945, 1680), 260, 2.0),
+        (Form::Phone { tall: true }, (1080, 2400), 300, 2.0),
+        (Form::Phone { tall: false }, (2100, 945), 230, 1.0),
+        (Form::Phone { tall: false }, (2100, 945), 230, 2.0),
     ];
-    for (form, size, keyboard) in shapes {
+    let mut wrong = Vec::new();
+    for (form, size, keyboard, letters) in shapes {
         for field in [LOW, "draft:name"] {
             let mut w = Window::over(form, size, 2.625, PageId::Builder);
+            w.hands.app.update_settings(|s| s.text_scale = Some(letters));
             if field == LOW {
                 w.hands.app.builder.prefs.filters_open = true;
                 w.settled();
                 w.settled();
-                let lists = ["scroll:pool-filters", "scroll:pool-head"];
-                let list = lists.into_iter().find(|list| w.hands.page.whole(list).is_some()).expect("the filters' box");
-                let (at, r) = (w.hands.page.whole(LOW).expect("the field"), w.hands.page.whole(list).expect("its box"));
-                let was = w.hands.app.scrolls.get(list).copied().unwrap_or_default();
-                w.hands.app.scrolls.insert(list.into(), was + at[3] - r[3]);
+                draw_up_to(&mut w, LOW);
             } else {
                 w.hands.app.builder.set_groups(true);
                 w.hands.app.builder.start_draft(None);
@@ -174,7 +192,14 @@ fn what_is_typed_on_the_builder_is_seen_over_the_keyboard() {
             w.settled();
             w.settled();
             w.tap(field);
-            assert!(w.hands.shell.field(&w.hands.app).is_some(), "{form:?}: {field} has the keys");
+            if w.hands.shell.field(&w.hands.app).is_none() {
+                let at = (w.hands.page.whole(field), w.hands.page.press_at(field));
+                wrong.push(format!(
+                    "{form:?} {size:?} {letters}: {field} takes no keys {at:?} {:?}",
+                    w.hands.page.standing("scroll:", field)
+                ));
+                continue;
+            }
             let deck = |w: &Window| w.hands.page.whole("card:main:0");
             let stood = deck(&w);
             w.hands.app.ime = (keyboard as f32 * 2.625) as i32;
@@ -185,17 +210,19 @@ fn what_is_typed_on_the_builder_is_seen_over_the_keyboard() {
             let seen = w.hands.page.press_at(field).expect("the field");
             let whole = w.hands.page.whole(field).expect("the field");
             // Its words, which stand in its middle.
-            let words = f32::midpoint(whole[1], whole[3]) + 8.0 * 2.625;
-            assert!(
-                seen[3] <= clear && seen[3] >= words && seen[1] <= whole[1] + 1.0,
-                "{form:?} {size:?}: {field} {whole:?}, seen {seen:?}, clear above {clear}"
-            );
+            let words = f32::midpoint(whole[1], whole[3]) + 8.0 * 2.625 * letters;
+            if !(seen[3] <= clear && seen[3] >= words && seen[1] <= whole[1] + 1.0) {
+                wrong.push(format!(
+                    "{form:?} {size:?} {letters}: {field} {whole:?}, seen {seen:?}, clear above {clear}"
+                ));
+            }
             assert_eq!(deck(&w), stood, "{form:?}: no card of the deck jumps");
             w.typed("7");
             w.settled();
             assert!(w.hands.shell.field(&w.hands.app).is_some_and(|said| said.ends_with('7')));
         }
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// Every field on show in `w`, but for those `done` already, tapped with a keyboard `ime` pixels high: those that are not seen.
@@ -210,14 +237,7 @@ fn blind(w: &mut Window, ime: i32, how: &str, done: &mut Vec<String>) -> Vec<Str
             continue;
         }
         // Drawn up to, where it is further down.
-        for _ in 0..3 {
-            let round = w.hands.page.standing("scroll:", &field).unwrap_or_default();
-            let cut = round.iter().rev().filter(|(list, ..)| !list.contains(":across:"));
-            let cut = cut.map(|(list, seen, at)| (list.clone(), (at[3] - seen[3]).max(0.0)));
-            let Some((list, by)) = cut.into_iter().find(|(_, by)| *by > 0.0) else { break };
-            *w.hands.app.scrolls.entry(list).or_default() += by;
-            w.settled();
-        }
+        draw_up_to(w, &field);
         if !w.hands.page.press_at(&field).is_some_and(|r| r[3] - r[1] > 20.0) {
             continue;
         }
@@ -244,41 +264,105 @@ fn blind(w: &mut Window, ime: i32, how: &str, done: &mut Vec<String>) -> Vec<Str
     hidden
 }
 
-/// The fields a page shows as it opens and those one tap away, on a phone held either way: each is seen as it is typed in,
-/// whatever makes the room for it (B1298).
-#[test]
-fn every_field_is_seen_over_the_keyboard() {
-    for (form, size, ime) in
-        [(Form::Phone { tall: true }, (1080, 2400), 790), (Form::Phone { tall: false }, (2100, 945), 525)]
-    {
-        let (mut done, mut hidden) = (Vec::new(), Vec::new());
-        for page in PageId::ALL {
-            let make = || {
-                let mut w = Window::over(form, size, 2.625, PageId::Builder);
-                if page == PageId::World {
-                    w.hands.app.with(|x: &mut Worlds, app| x.create(app, "Ponds", None, "user"));
-                }
-                w.go(page);
-                w
-            };
+/// The fields a page shows as it opens and those one tap away, in a window like this: each is seen as it is typed in, whatever
+/// makes the room for it (B1298).
+fn every_field((form, size, keyboard, letters): (Form, (i32, i32), i32, f32)) {
+    let ime = (keyboard as f32 * 2.625) as i32;
+    let (mut done, mut hidden) = (Vec::new(), Vec::new());
+    for page in PageId::ALL {
+        let make = || {
+            let mut w = Window::over(form, size, 2.625, PageId::Builder);
+            w.hands.app.update_settings(|s| s.text_scale = Some(letters));
+            if page == PageId::World {
+                w.hands.app.with(|x: &mut Worlds, app| x.create(app, "Ponds", None, "user"));
+            }
+            w.go(page);
+            w
+        };
+        let mut w = make();
+        let opens = w.hands.page.presses().into_iter();
+        let opens = opens.filter(|(p, r)| !p.off && !p.text && !p.holds() && r[2] > r[0]);
+        // What stands round every page is asked once.
+        let own = |name: &String| page == PageId::Builder || !["shell:", "ai:"].iter().any(|of| name.starts_with(of));
+        let opens: Vec<String> = opens.map(|(press, _)| press.name.clone()).filter(own).collect();
+        hidden.extend(blind(&mut w, ime, "opening", &mut done));
+        for name in opens {
             let mut w = make();
-            let opens = w.hands.page.presses().into_iter();
-            let opens = opens.filter(|(p, r)| !p.off && !p.text && !p.holds() && r[2] > r[0]);
-            // What stands round every page is asked once.
-            let own =
-                |name: &String| page == PageId::Builder || !["shell:", "ai:"].iter().any(|of| name.starts_with(of));
-            let opens: Vec<String> = opens.map(|(press, _)| press.name.clone()).filter(own).collect();
-            hidden.extend(blind(&mut w, ime, "opening", &mut done));
-            for name in opens {
-                let mut w = make();
-                if w.has(&name) {
-                    w.tap(&name);
-                    w.settled();
-                    hidden.extend(blind(&mut w, ime, &name, &mut done));
-                }
+            if w.has(&name) {
+                w.tap(&name);
+                w.settled();
+                hidden.extend(blind(&mut w, ime, &name, &mut done));
             }
         }
-        assert!(hidden.is_empty(), "{form:?}: {}", hidden.join("\n"));
-        assert!(done.len() > 25, "{form:?}: {done:?}");
+    }
+    assert!(hidden.is_empty(), "{form:?} {size:?} {letters}: {}", hidden.join("\n"));
+    assert!(done.len() > 25, "{form:?}: {done:?}");
+}
+
+#[test]
+fn every_field_is_seen_over_the_keyboard_of_a_phone_upright() {
+    every_field((Form::Phone { tall: true }, (1080, 2400), 300, 1.0));
+}
+
+#[test]
+fn every_field_is_seen_over_the_keyboard_of_a_phone_lying_down() {
+    every_field((LYING, (2100, 945), 200, 1.0));
+}
+
+#[test]
+fn every_field_is_seen_over_the_keyboard_of_a_small_phone() {
+    every_field((Form::Phone { tall: true }, (945, 1680), 260, 1.0));
+}
+
+#[test]
+fn every_field_is_seen_over_the_keyboard_with_the_largest_letters() {
+    every_field((Form::Phone { tall: true }, (1080, 2400), 300, 2.0));
+}
+
+/// The log's box, low in its column beside a table to test a deck on: two taps from the page, so no other of these comes to it
+/// (B1342).
+#[test]
+fn the_log_is_written_in_over_the_keyboard_of_a_phone_lying_down() {
+    let mut w = Window::over(LYING, (2100, 945), 2.625, PageId::Duel);
+    for name in ["duel:test", "duel:bar:log"] {
+        w.tap(name);
+        w.settled();
+    }
+    let mut done = Vec::new();
+    let hidden = blind(&mut w, 525, "the log", &mut done);
+    assert!(hidden.is_empty() && done.iter().any(|field| field.ends_with("duel:say")), "{hidden:?} of {done:?}");
+}
+
+/// And every field of the search pop-out, to the last number of its filters, with letters of either size.
+#[test]
+fn the_search_pop_out_is_typed_in_over_the_keyboard_of_a_phone_lying_down() {
+    for letters in [1.0, 2.0] {
+        let open = || {
+            let mut w = Window::over(LYING, (2100, 945), 2.625, PageId::Builder);
+            w.hands.app.update_settings(|s| s.text_scale = Some(letters));
+            w.hands.dispatch(Input::Key("f", true, true, false));
+            w.settled();
+            if !w.has("studio:filter:atk:low") {
+                draw_up_to(&mut w, "studio:filters");
+                w.tap("studio:filters");
+            }
+            (0..2).for_each(|_| w.settled());
+            w
+        };
+        let fields = open().hands.page.presses().into_iter().map(|(press, _)| press.clone()).collect::<Vec<_>>();
+        let fields: Vec<_> = fields.into_iter().filter(|p| p.text && p.name.starts_with("studio:")).collect();
+        assert!(fields.len() >= 5, "{letters}: {fields:?}");
+        for field in fields.iter().map(|press| press.name.as_str()) {
+            let mut w = open();
+            draw_up_to(&mut w, field);
+            w.tap(field);
+            w.hands.app.ime = 525;
+            (0..4).for_each(|_| w.settled());
+            w.typed("7");
+            (0..2).for_each(|_| w.settled());
+            assert!(w.hands.shell.field(&w.hands.app).is_some_and(|said| said.ends_with('7')), "{letters}: {field}");
+            let [_, top, _, foot] = w.hands.page.press_at(field).expect("the field");
+            assert!(foot - top > 60.0 && foot <= 420.0, "{letters}: {field} from {top} to {foot}");
+        }
     }
 }

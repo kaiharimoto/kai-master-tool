@@ -1,6 +1,8 @@
 //! What a page is to the window (`NeueApp.kt`'s `when (page)`, `BarSlot.kt`): one value the shell knows, and nothing the
 //! shell knows about it but what is here. The list of them is [`crate::pages::all`].
 
+use std::borrow::Cow;
+
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 use neue_core::input::key_chord::KeyChord;
@@ -397,8 +399,8 @@ pub trait Page {
     }
 
     /// The field of its own that is typed in, in a part of the page that makes room for the soft keyboard by itself: it is
-    /// brought into sight as [`Page::typing`]'s is, and the page keeps its size.
-    fn typing_over<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
+    /// brought into sight as [`Page::typing`]'s is, and the page keeps its size. By the name of its press.
+    fn typing_over<'a>(&'a self, _app: &'a App) -> Option<Cow<'a, str>> {
         None
     }
 

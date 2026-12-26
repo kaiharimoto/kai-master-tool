@@ -1,5 +1,7 @@
 //! A field that is typed in is brought over a soft keyboard, in every box that scrolls round it, and left alone after that.
 
+use std::borrow::Cow;
+
 use neue_pages_common as common;
 
 use common::hands::Hands;
@@ -41,8 +43,8 @@ impl Page for Nested {
         scrolls(kit, app, OUTER, 500.0, vec![space(kit, 400.0), inner, space(kit, 2_000.0)])
     }
 
-    fn typing_over<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
-        Some(FIELD)
+    fn typing_over<'a>(&'a self, _app: &'a App) -> Option<Cow<'a, str>> {
+        Some(FIELD.into())
     }
 }
 

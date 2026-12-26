@@ -6,6 +6,7 @@
 
 use crate::effects::asks;
 pub(crate) use library::ai_name;
+use std::borrow::Cow;
 use std::cell::RefCell;
 
 use neue_core::board::board_card::DuelPhase;
@@ -787,16 +788,21 @@ impl Page for Duel {
     }
 
     /// The line typed and a seat's life points stand over the table where they stand: on a phone lying down that is under the soft
-    /// keyboard, and the page is raised (B1298).
+    /// keyboard, and the page is raised (B1298); as it is for the log's box, where the log is low in its column (B1342).
     fn raised_for(&self, app: &App) -> Option<&str> {
         let duels = app.held::<Duels>()?;
         let line = duels.spot.open.is_some().then_some(spotlight::FIELD);
-        line.or(duels.lp_pad.is_some().then_some(chrome::LP_FIELD))
+        let says = || self.writing.as_ref().is_some_and(|w| w.name == log::SAY).then_some(log::SAY);
+        line.or(duels.lp_pad.is_some().then_some(chrome::LP_FIELD)).or_else(says)
     }
 
     /// The Shortcut window's own fields: it makes room for the keyboard by itself, and the table stays as it is.
-    fn typing_over<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
-        self.writing.as_ref().map(|w| w.name.as_str()).filter(|name| name.starts_with(shortcut_window::WINDOW))
+    fn typing_over<'a>(&'a self, _app: &'a App) -> Option<Cow<'a, str>> {
+        self.writing
+            .as_ref()
+            .map(|w| w.name.as_str())
+            .filter(|name| name.starts_with(shortcut_window::WINDOW))
+            .map(Cow::from)
     }
 
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {

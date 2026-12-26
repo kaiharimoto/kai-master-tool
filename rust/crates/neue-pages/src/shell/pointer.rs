@@ -1041,7 +1041,7 @@ impl Shell {
         self.shown().unwinds(app, &mut flags);
         // A field that Esc shuts together with its window ([`Page::typing_over`]) says no focus of its own, and is let go of too.
         let page = self.shown();
-        let typing = page.typing().or(page.typing_over(app)).is_some();
+        let typing = page.typing().is_some() || page.typing_over(app).is_some();
         let away = (flags.focus || typing) && !app.covered();
         if away {
             self.shown_mut().unwind(app, Unwind::Focus);

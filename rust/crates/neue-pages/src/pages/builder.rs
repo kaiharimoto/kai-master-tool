@@ -333,10 +333,11 @@ impl Page for Builder {
         name.or(state.filling.field()).or_else(|| state.search_focused.then_some(state.query.as_str()))
     }
 
-    fn typing_over<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+    fn typing_over<'a>(&'a self, app: &'a App) -> Option<Cow<'a, str>> {
         let state = &app.builder;
         let own = self.writing.as_ref().map(|writing| writing.name.as_str());
-        own.or(state.filling.written()).or(state.search_focused.then_some(SEARCH))
+        let filter = || state.filling.written().map(|name| Cow::from(format!("{FILTER}{name}")));
+        own.map(Cow::from).or_else(filter).or(state.search_focused.then_some(Cow::from(SEARCH)))
     }
 
     fn menu(&mut self, app: &mut App, drawn: &Drawn<'_>, name: &str, at: (f32, f32)) -> Outcome {
