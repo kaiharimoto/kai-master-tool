@@ -320,7 +320,7 @@ impl LoungeHost {
         self.away = HashMap::new();
     }
 
-    /// `wakes()`: this computer slept, its lid shut. Nobody could come back meanwhile, and the line through the tunnel is only now
+    /// `after_a_sleep()`: this computer slept, its lid shut. Nobody could come back meanwhile, and the line through the tunnel is only now
     /// being laid again: whoever was away is away from now on, their seat held as long as any, and a game's end stands anew.
     fn after_a_sleep(&mut self, around: &Around<'_>) {
         let slept = self.awake.is_some_and(|at| around.now.saturating_sub(at) >= SLEPT_MS);
