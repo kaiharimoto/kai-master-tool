@@ -73,7 +73,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -216,6 +218,8 @@ internal object TestHolders {
             prep = Prep(deps, scope),
         )
         h.banlistsFrom = { throw java.io.IOException("a test asks nobody") }
+        // The duel has a scope of its own, and writes 300 ms after a move: it ends with the test's, or it writes into the next one's.
+        scope.coroutineContext[Job]?.invokeOnCompletion { if (h.duelStarted) h.duel.scope.cancel() }
         builder.start()
         h.webs.load()
         // The webs too: one made before they were read is put away by what was read.

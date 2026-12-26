@@ -261,13 +261,15 @@ class TableOfOthersTest {
         var refuses = true
         val duels = Duels(object : DuelStore by files {
             override suspend fun write(path: String, text: String) {
-                if (refuses) { refuses = false; throw java.io.IOException("the disk is full") }
+                // As often as it is tried: each is written as it is kept, beside what the closing writes.
+                if (refuses && DuelCodec.decode(text)?.name == "One") throw java.io.IOException("the disk is full")
                 files.write(path, text)
             }
         })
         listOf("One", "Two").forEach { duels.replayer.keepReplay(it, theirs.game) }
         assertFalse(duels.saveSending())
         assertEquals(listOf("Two"), files.list("replays", ".json").map { DuelCodec.decode(it.text)!!.name })
+        refuses = false
         assertTrue(duels.saveSending(), "and it is tried again")
         assertEquals(2, files.list("replays", ".json").size)
     }
