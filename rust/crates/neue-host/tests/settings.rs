@@ -260,6 +260,23 @@ fn what_a_restore_puts_back_stands_over_what_was_still_to_be_kept() {
 /// Closed as a restore's settings go in, or as they are there and the window has not heard: they are what the next start finds.
 #[test]
 fn an_app_that_closes_as_a_restore_ends_leaves_what_was_restored() {
+    closes_as_a_restore_ends(|host| {
+        host.app.update_settings(|settings| settings.scale = 1.75);
+        host.dispatch(Input::Tick);
+    });
+}
+
+/// The same where what was changed meanwhile is written already, the settings by their own time and the rest at once.
+#[test]
+fn what_was_written_since_does_not_stay_over_what_was_restored() {
+    closes_as_a_restore_ends(|host| {
+        host.app.update_settings(|settings| settings.scale = 1.75);
+        host.keep_settings();
+    });
+    closes_as_a_restore_ends(|host| made(&mut host.app, 8));
+}
+
+fn closes_as_a_restore_ends(meanwhile: impl Fn(&mut Host)) {
     let (_dir, root) = root();
     let mut host = open(&root);
     made(&mut host.app, 3);
@@ -284,8 +301,7 @@ fn an_app_that_closes_as_a_restore_ends_leaves_what_was_restored() {
         std::thread::sleep(Duration::from_millis(1));
         backups::follow(&mut host.app);
     }
-    host.app.update_settings(|settings| settings.scale = 1.75);
-    host.dispatch(Input::Tick);
+    meanwhile(&mut host);
     host.closing();
     drop(host);
     assert_eq!(stored(&root), backed);
