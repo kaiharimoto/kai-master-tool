@@ -20,6 +20,7 @@ use neue_core::stored::generated::{PrepDoc, TestGame};
 use neue_pages::banlists::Banlists;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
+use neue_pages::faces::Faces;
 use neue_pages::menus::Ask;
 use neue_pages::shell::{App, PageId};
 use neue_pages::siding_guide;
@@ -1366,6 +1367,11 @@ fn printed(window: &mut Window, button: &str) -> (String, Vec<u8>) {
         says(window, "Making the guide\u{2026}");
         window.click(button);
     }
+    arrives(window)
+}
+
+/// The guide under way, its name and its file, once it is made.
+fn arrives(window: &mut Window) -> (String, Vec<u8>) {
     let end = std::time::Instant::now() + std::time::Duration::from_mins(1);
     while window.hands.app.asked.is_empty() {
         assert!(std::time::Instant::now() < end, "never made: {:?}", window.said());
@@ -1377,6 +1383,35 @@ fn printed(window: &mut Window, button: &str) -> (String, Vec<u8>) {
     let asked = window.asked();
     let [Ask::KeepDocument { name, bytes, .. }] = &asked[..] else { panic!("{asked:?}") };
     (name.clone(), bytes.clone())
+}
+
+const PICTURE: &[u8] = include_bytes!("../../../../fixtures/ui/builder/art/900000006.png");
+
+/// It said that it was being made for as long as the app stood open, where a picture was still to come as it was asked for.
+#[test]
+fn a_guide_that_waits_for_pictures_is_made_once_they_are_here_or_nowhere() {
+    for comes in [true, false] {
+        let mut window = siding(3);
+        window.click("siding:card:main:0");
+        window.click("siding:card:side:0");
+        window.asked();
+        window.hands.app.faces = Faces::new();
+        window.hands.app.faces.fetch(true);
+        window.click("siding:guide");
+        let owed = window.hands.app.faces.owed();
+        assert!(!owed.is_empty());
+        window.settled();
+        assert!(window.hands.app.asked.is_empty(), "it waits for them");
+        for passcode in owed {
+            if comes {
+                window.hands.app.faces.add(passcode, PICTURE).expect("a picture");
+            } else {
+                window.hands.app.faces.fail(passcode);
+            }
+        }
+        let (name, bytes) = arrives(&mut window);
+        assert!(name.ends_with("siding guide.pdf") && bytes.starts_with(b"%PDF"), "{name}");
+    }
 }
 
 fn guide(window: &Window, linked: bool) -> GuideContent {
