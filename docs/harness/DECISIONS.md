@@ -1535,7 +1535,7 @@ decisions are at the top of each section, each with its date (UTC).
   - B1125 joined after all: hunt/platform tried the mended close on a frozen disk, and says yes. B1272 is a line that ends the turn by
     typing and loses the words about a battle not applied (hunt/duel); B1273 a message queued while Ai works, lost where the app is ended
     (hunt/ai, both apps); B1274 to B1277 four small ones of a stranger's half hour on the phone (r72a).
-  - The next free number is B1278, and in `LATER.md` 53.
+  - The next free number was B1278 then, and in `LATER.md` 53.
 - **26 December, 10:58 UTC**, the hour's look. No pull request, no issue, `main` where it was; five runs at GitHub (the release's, four nights),
   none red.
   - **The power cuts' mends** (B1264 to B1267): r67c says yes to three and reviewer C to Kotlin's half with a patch of its own; left are a file
@@ -1558,3 +1558,13 @@ decisions are at the top of each section, each with its date (UTC).
   - a781956ad took a button from a screen reader (the Mapper's boards marked "Unbeaten"): r76b mends it by r713's line, before the base's own run.
   - Reviewer B stood the clock still and asked 86 files of tests: of things kept in one millisecond only B1268 made any fall, and that is mended here.
 
+- **26 December, 12:25 UTC**, before the next base goes out.
+  - Joined, each with a reader's yes: **B1273**, words that wait while Ai works outlive the app (r78a); **B1269 to B1271**, two things kept in one millisecond
+    (reviewer A), with a gap left in B1270 that r78a mends over it; r76b's word on a Mapper's board, a part of its button again (the lead, and r713 found
+    the same line by itself); the last scripts' three mends (r713).
+  - **Three nights of five hours** have passed: a year's library on Linux (193, 246, 229 MB) and on Windows (186, 186, 147), and Android (127, 229, 162; GitHub
+    calls that one red for the emulator's own Bluetooth, and a night is held to the app's own crashes since). A year's library is held to the desk's bounds.
+  - r710a's plays have ended: 179 rounds of a fleet with one device on 1.3.7, 79 with a full disk, and 258 with restores closed on the way: nothing lost.
+  - Two slips of my own joins, found by the checks: a test of Kotlin's called what came by its old shape, and two files that read a store were not named.
+  - The scripts of the switch stop at the power cut's workflow, which has a second job since: r713's, once this is out.
+  - The next free number is B1279, and in `LATER.md` 53.
