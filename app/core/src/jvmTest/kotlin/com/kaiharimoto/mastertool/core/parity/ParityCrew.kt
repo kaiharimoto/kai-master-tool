@@ -1,6 +1,7 @@
 package com.kaiharimoto.mastertool.core.parity
 
 import com.kaiharimoto.mastertool.core.ai.AiTools
+import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
@@ -460,7 +461,7 @@ internal object ParityCrew {
         val forms = listOf(
             at, at.copy(brief = " "), at.copy(preset = "gone"), at.copy(deck = null), at.copy(deck = " "), at.copy(deckWeb = null, insideOnly = true), at.copy(preset = RunProfile.OVERNIGHT, kind = RunBudget.DOLLARS), at.copy(preset = RunProfile.OVERNIGHT, deck = null), at.copy(preset = RunProfile.FREE_HAND, writeEffects = "allow", effectsCards = " 60 "),
             at.copy(writeEffects = "allow"), at.copy(writeEffects = "allow", effectsCards = "0"), at.copy(writeEffects = "allow", effectsCards = "61"), at.copy(writeEffects = "allow", effectsCards = "1"), at.copy(writeEffects = "odd", effectsCards = "9"), at.copy(writeEffects = "off", effectsCards = "x"),
-        ) + listOf("", "0", "-1", "1", "1440", "1441", "x", "1.5").map { at.copy(minutes = it) } + listOf("", "0", "0.001", "500", "500.01", "x", " 2.5 ", "NaN", "Infinity", "-1").map { at.copy(preset = RunProfile.LOOK_ONLY, kind = RunBudget.DOLLARS, dollars = it) } + listOf(at.copy(kind = RunBudget.PLAN), at.copy(kind = ""), at.copy(kind = RunBudget.NONE))
+        ) + listOf("", "0", "-1", "1", "1440", "1441", "x", "1.5").map { at.copy(minutes = it) } + listOf("", "0", "0.001", "0.01", "500", "500.01", "x", " 2.5 ", "NaN", "Infinity", "-1", "2,50", "2,500", "12,3456").map { at.copy(preset = RunProfile.LOOK_ONLY, kind = RunBudget.DOLLARS, dollars = it) } + listOf(at.copy(kind = RunBudget.PLAN), at.copy(kind = ""), at.copy(kind = RunBudget.NONE))
         for (f in forms) for ((priced, plan) in listOf(true to false) + if (f.kind == RunBudget.DOLLARS) listOf(false to false, true to true, false to true) else emptyList()) {
             val got = CrewForm.read(f, priced, plan)
             c.ask("form", { put("fields", strs(listOf(f.brief, f.preset, f.kind, f.minutes, f.dollars, f.writeEffects, f.effectsCards))); put("deck", opt(f.deck)); put("web", opt(f.deckWeb)); put("inside", f.insideOnly); put("priced", priced); put("plan", plan) }, buildJsonArray { add(opt(got.profile?.let(RunProfile::encode))); add(opt(got.refusal)) })
@@ -550,6 +551,20 @@ internal object ParityCrew {
                 put("forgotten", strs(listOf("d", " ", "").map { d -> Schedules.forget(listOf(s), d).joinToString(",") { it.id } })); put("righted", strs(listOf(0L, 9L, 1_764_720_000_000L).map { now -> Schedules.write(listOf(Schedules.righted(s, now))) })); put("ahead", strs(listOf(-9L, 0L, 99L, 1_764_720_000_000L).flatMap { now -> listOf("d", "5f0c-desk").map { d -> Schedules.ahead(listOf(s), now, d, mapOf("p" to 4, "q" to 59)).entries.joinToString(",") { (k, v) -> "$k $v" } } })); put("ran", Schedules.write(listOf(Schedules.ran(s, 9, "conv"))))
             }
         })
+        // What a run came to, read off its swarm's log, and where its report goes.
+        fun e(n: Int, kind: String, state: String = "", text: String = "", task: String = "t1", parent: String = "") = CrewEntry(n, 1_000L + n, task, to = CrewEntry.ROOT, kind = kind, state = state, text = text, parent = parent)
+        val began = listOf(e(1, CrewEntry.SPAWNED, text = "look", parent = CrewEntry.ROOT), e(2, CrewEntry.STARTED))
+        val over = e(9, CrewEntry.BUDGET, CrewEntry.OVER, task = CrewEntry.SUPERVISOR)
+        fun end(state: String, text: String) = e(3, CrewEntry.ENDED, state, text)
+        val crews = listOf(emptyList(), began, began + over, began.take(1), began + end(CrewEntry.DONE, "Three."), began + end(CrewEntry.DONE, " "), began + end(CrewEntry.FAILED, "It broke."), began + end(CrewEntry.STOPPED, "The app closed."), began + end(CrewEntry.STOPPED, "") + over,
+            began + e(4, CrewEntry.REPORT, text = "Two so far.") + end(CrewEntry.FAILED, "It broke."), began + e(4, CrewEntry.TRANSCRIPT_FULL) + end(CrewEntry.STOPPED, "The app closed."),
+            began + e(3, CrewEntry.SPAWNED, text = "sub", task = "t2", parent = "t1") + e(4, CrewEntry.ENDED, CrewEntry.DONE, "Its helper's.", task = "t2"))
+        for (log in crews) c.ask("report", { put("log", log.joinToString("\n") { CrewLog.line(it) }) }, buildJsonArray { for (live in listOf(true, false)) add(opt(Schedules.report(CrewFold.fold(CrewLog.read(log.joinToString("\n") { CrewLog.line(it) }), live)))) })
+        val brief = ChatTurn.user("look").copy(by = Schedules.BY)
+        for (turns in listOf(emptyList(), listOf(brief), listOf(brief, ChatTurn.user("Well?")), listOf(brief, ChatTurn.assistant("Three.")), listOf(ChatTurn.user("Hi")), listOf(brief, ChatTurn.user("a"), brief, ChatTurn.user("b")))) {
+            val run = AiSession("s", turns = turns)
+            c.ask("reported", { put("run", ParityAiSession.sessionJson.encodeToString(AiSession.serializer(), run)) }, buildJsonArray { add(JsonPrimitive(Schedules.owed(run))); add(JsonPrimitive(ParityAiSession.sessionJson.encodeToString(AiSession.serializer(), Schedules.reported(run, "Found.", 77)))) })
+        }
         return ParityLane("crew-schedules", "com.kaiharimoto.mastertool.core.ai.crew.Schedules, Schedule", c.all)
     }
 

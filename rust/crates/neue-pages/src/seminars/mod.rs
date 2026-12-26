@@ -56,7 +56,8 @@ const SAVE_MS: i64 = 20_000;
 const CLOSING: Duration = Duration::from_secs(1);
 
 const NOT_HERE: &str = "A seminar cannot be recorded here yet.";
-const DEAF: &str = "To write a seminar out, download the voice model first (Settings \u{203a} Voice)";
+const DEAF: &str =
+    "To write a seminar out, download the voice model first (Settings \u{203a} Assistant \u{203a} Voice & teaching)";
 
 /// What the person has before them, as it was last looked at.
 struct Seen {
@@ -167,10 +168,15 @@ pub(crate) fn hear(app: &mut App) -> bool {
 }
 
 /// `flushNow()`: the app is closing. What is recorded is written now, and its recording kept as it stands for the next start.
-pub fn shut(app: &mut App) {
-    if app.held::<Seminars>().is_some() {
-        app.with(|s: &mut Seminars, _| s.shuts());
-    }
+///
+/// Whether the disk took it.
+pub fn shut(app: &mut App) -> bool {
+    app.held::<Seminars>().is_none() || app.with(|s: &mut Seminars, _| s.shuts())
+}
+
+/// Whether one is being recorded, which is to be kept as the app closes.
+pub fn owes(app: &App) -> bool {
+    app.held::<Seminars>().is_some_and(|s| s.live.is_some())
 }
 
 /// `forgetDeck(deck)`: a deck is deleted: nothing writes a seminar of it again, and one being recorded goes, sound and all.
@@ -361,20 +367,21 @@ impl Seminars {
         }
     }
 
-    fn shuts(&mut self) {
+    fn shuts(&mut self) -> bool {
         if let Some((work, _)) = self.reading.take() {
             ends(&work);
         }
-        let (Some(live), Some(files)) = (self.live.take(), &self.files) else { return };
+        let (Some(live), Some(files)) = (self.live.take(), &self.files) else { return true };
         live.line.fate.store(record::LEFT, Ordering::SeqCst);
         let seminar = live.recorder.finish(Vec::new());
-        live.keep_duel(files);
+        let mut kept = live.keep_duel(files);
         // Both: the synced file as it stands, and the copy that says, next time, that the app closed on it.
-        files.keep_working(&seminar);
-        files.keep(&seminar, false);
+        kept &= files.keep_working(&seminar);
+        kept &= files.keep(&seminar, false);
         if let Some(sound) = &live.sound {
             ends(sound);
         }
+        kept
     }
 
     /// The seminar goes on without its sound, and says so.
@@ -608,13 +615,17 @@ fn picked(app: &App) -> Option<CardId> {
 
 impl Live {
     /// `keepDuel`: the duel on the table kept whole beside the sound, once anything was played.
-    fn keep_duel(&self, files: &Files) {
-        let Some(game) = self.watched.as_ref().filter(|game| game.played().len() > game.floor) else { return };
+    /// Whether the disk took it.
+    fn keep_duel(&self, files: &Files) -> bool {
+        let Some(game) = self.watched.as_ref().filter(|game| game.played().len() > game.floor) else { return true };
         let id = if kotlin::is_blank(&game.header.id) { "duel" } else { &game.header.id };
         let path = seminar::duel(&self.deck, &self.id, id);
         match DuelCodec::encode(&game.record("Seminar", None, None, files.ways.now())) {
             Ok(text) => files.write_here(&path, &text),
-            Err(why) => files.event(&format!("A seminar's duel could not be written: {why}")),
+            Err(why) => {
+                files.event(&format!("A seminar's duel could not be written: {why}"));
+                false
+            }
         }
     }
 

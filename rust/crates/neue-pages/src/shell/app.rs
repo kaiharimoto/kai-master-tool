@@ -2,6 +2,7 @@
 //! pictures, what stands over the page, and what one page keeps for another to read.
 
 use std::any::{Any, TypeId};
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -10,12 +11,15 @@ use neue_core::ai::helping::Models;
 use neue_core::data::pool_sync::PoolProgress;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
+use neue_core::model::unknown_card;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_core::ydk::deck_file;
 use neue_kit::tokens::Look;
 use neue_profile::DataRoot;
-use neue_store::Database;
+use neue_store::shelf::Shelf;
+
+use crate::library::{Every, Saving};
 
 use super::ambient::Ambient;
 use super::choosing;
@@ -106,7 +110,11 @@ pub struct App {
     /// The cards' pictures.
     pub faces: Faces,
     /// The preview's own library, its settings and its other documents; none for a scene, which is never written.
-    pub library: Option<Database>,
+    pub library: Option<Shelf>,
+    /// The builder's deck on its way to the library ([`crate::library::save_away`]).
+    pub saving: Option<Saving>,
+    /// The saved decks as they were last read, for the pages that show them ([`crate::library::every`]).
+    pub(crate) every: Every,
     /// Whoever can reach a model for a page; none where the data folder could not be used as the window opened, and for a scene.
     pub models: Option<Arc<dyn Models>>,
     /// The preview's own folder, for what a page keeps in files; none for a scene.
@@ -289,6 +297,8 @@ impl App {
             desk: Desk::new(),
             faces,
             library: None,
+            saving: None,
+            every: Every::default(),
             models: None,
             folder: None,
             unread: RefCell::default(),
@@ -519,7 +529,7 @@ impl App {
             return false;
         }
         self.builder.still = self.look().0 == Look::Material && !self.settings.material_motion;
-        cuts::follow(self);
+        let cut = cuts::follow(self);
         let ruled = rules::follow(self);
         let read = field::follow(self);
         let judged = shootout::follow(self);
@@ -529,10 +539,10 @@ impl App {
             | crate::pages::present::show_takes(self)
             | crate::pages::present::with_ai::watch(self);
         let taken = shot::follow(self);
-        remote::follow(self);
+        let paired = remote::follow(self);
         let listed = lists::follow(self);
         let found = self.builder.seek() || listed;
-        field::beside(self) || ruled || read || judged || written || presented || taken || found
+        field::beside(self) || cut || ruled || read || judged || written || presented || taken || paired || found
     }
 
     /// The day the deck is checked for made the day it is where the person is, which an app left open goes past (`today`, B142):
@@ -593,7 +603,7 @@ impl App {
             if took != Some(true) && self.takes(name, bytes) {
                 return;
             }
-            match (took, self.builder.inspected().cloned()) {
+            match (took, self.builder.inspected().filter(|card| !unknown_card::holds(card)).map(Cow::into_owned)) {
                 (Some(_), _) => {}
                 (None, Some(card)) => ArtCrop::open(self, &card, Some(bytes.to_vec())),
                 (None, None) => self.note("Point at a card, then drop the picture to make it its art"),

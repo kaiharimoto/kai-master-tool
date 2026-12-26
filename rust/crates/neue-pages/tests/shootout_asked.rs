@@ -4,7 +4,7 @@
 //!
 //! `NEUE_BUILDER_ASKED=<folder>` asks the scripts of that folder in place of the committed ones.
 
-mod common;
+use neue_pages_common as common;
 
 use std::cell::Cell;
 use std::fs;
@@ -12,7 +12,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-use common::steps::{Asked, Plays, Steps, difference, named_keys, number, place};
+use common::steps::{Asked, Plays, Steps, by_fingers, difference, named_keys, number, place};
 use neue_core::input::desk_shortcuts::{self, DeskAction};
 use neue_core::model::deck::DeckSection;
 use neue_pages::library;
@@ -82,7 +82,7 @@ impl<'a> Played<'a> {
         let began = asked.all["began"].as_i64().expect("a moment");
         NOW.set(began);
         let mut on = Steps::of(asked, script, 6048, ["09", "Shootout"], |app| {
-            let library = app.library.as_ref().expect("a library");
+            let library = app.library.as_deref().expect("a library");
             for (at, (name, deck, extended)) in asked.decks.iter().enumerate() {
                 passes(1);
                 decks::save(library, &format!("deck-{at}"), name, deck, extended.as_ref(), "", now()).expect("saved");
@@ -354,4 +354,10 @@ fn hands_are_judged_as_on_kotlin_s_page() {
         hands.into_iter().flat_map(|hand| hand.join().expect("a hand")).collect()
     });
     assert!(told.is_empty(), "{} of {} scripts differ\n{}", told.len(), asked.scripts.len(), told.join("\n"));
+}
+
+#[test]
+fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
+    let asked = Asked::read("shootout");
+    by_fingers(&asked, &[], |script| Played::of(&asked, script));
 }

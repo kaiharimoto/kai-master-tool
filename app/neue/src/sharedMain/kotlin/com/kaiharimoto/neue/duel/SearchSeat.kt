@@ -44,6 +44,9 @@ class SearchSeat internal constructor(private val h: NeueHolders) {
     private val scope = Background.scope("the search seat", Dispatchers.Main)
     private var job: Job? = null
 
+    /** Which cue is the one under way: one stopped meanwhile has nothing more to say. */
+    private var run = 0
+
     /** Where a cue made no move: not cued again until the table is another. */
     private var still: TableCue.Looked? = null
 
@@ -88,13 +91,14 @@ class SearchSeat internal constructor(private val h: NeueHolders) {
     fun poke(force: Boolean = false) {
         if (!on(force) || job?.isActive == true) return
         val d = h.duel
+        // A table put back by Undo or Redo waits for the person's move, or for them to ask (B1160).
+        if (force) d.aiWatch.goOn() else if (d.aiWatch.putBack) return
         val g = d.game ?: return
         // The opening roll is thrown and chosen for Ai's seat by the table's own hand.
         if (d.opening || g.state.beforeTurnOne || d.shortcutPart.open) return
         val kit = h.goldfishKit()
         val seat = prefs.aiSeat
-        val t = FxTable(g.state, FxFold.fold(g.header, g.played, kit.book, kit.facts, g.state), kit.book, kit.facts, g.header.seed).current()
-        val kind = TableCue.of(t, seat) ?: return
+        val kind = owed(g, kit) ?: return
         val at = TableCue.looked(g, kind)
         if (at == still && !force) return
         val knows = if (prefs.aiKnowledge == DuelBrief.FULL) DuelBrief.FULL else DuelBrief.SELF
@@ -103,27 +107,53 @@ class SearchSeat internal constructor(private val h: NeueHolders) {
         // The version in use (E.5b): the newest that passed the ladder's gate.
         h.ladder.versionsNow()
         val version = h.ladder.inUse
+        val mine = ++run
         job = scope.launch {
+            if (run != mine) return@launch
             thinking = true
+            var door: TableDoor? = null
             try {
                 // W.5d (the review of slice f): its deck's checked lines only with the person's "Use it at the table" on, beside
                 // a passed series on the deck as it is; otherwise exactly the seat it was.
                 val lines = g.header.seats.getOrNull(seat)?.deckId?.let { h.playbookSeries.tableLines(it, kit) }
                 val player = SearchPlayer({ prior }, SearchPlayer.Strength.of(prefs.aiStrength), version = version, lines = lines != null)
-                withContext(Dispatchers.Default) { player.cue(TableDoor(h, seat, kind, kit, knows, player.engine, lines.orEmpty())) }
+                withContext(Dispatchers.Default) { player.cue(TableDoor(h, seat, kind, kit, knows, player.engine, lines.orEmpty()).also { door = it }) }
             } finally {
-                // Nothing made: the same table is not cued again until it moves (the person's move, or undo).
-                still = at.takeIf { d.game?.let { now -> TableCue.looked(now, kind) } == at }
-                thinking = false
+                // Nothing made: the same table is not cued again until it moves (the person's move, or undo). One it could not
+                // reach, a replay over it or another duel in its place, made nothing of it: back at it, it is cued.
+                // One stopped says nothing of the table, nor of the search begun since.
+                if (run == mine) {
+                    still = at.takeIf { door?.left != true && d.game?.let { now -> TableCue.looked(now, kind) } == at }
+                    thinking = false
+                    d.shortcutPart.moveOver()
+                }
             }
         }
     }
 
+    /**
+     * Whether the search has something to do on a table put back, and waits for the person to move or to ask it (B1160): the
+     * log's foot says so.
+     */
+    fun waits(): Boolean {
+        if (!h.duel.aiWatch.putBack || !on() || thinking) return false
+        val g = h.duel.game ?: return false
+        return owed(g, h.goldfishKit()) != null
+    }
+
+    /** What waits on Ai's seat on [g], by the engine. */
+    private fun owed(g: DuelGame, kit: GoldfishKit): CueKind? {
+        val t = FxTable(g.state, FxFold.fold(g.header, g.played, kit.book, kit.facts, g.state), kit.book, kit.facts, g.header.seed).current()
+        return TableCue.of(t, prefs.aiSeat)
+    }
+
     /** Stops the search where it stands (the person's Stop, Esc, a new duel). */
     fun stop() {
+        run++
         job?.cancel()
         job = null
         thinking = false
+        h.duel.shortcutPart.moveOver()
     }
 }
 
@@ -145,6 +175,14 @@ internal class TableDoor(
     private val lines: List<LineHint> = emptyList(),
 ) : SeatDoor {
     private val duels get() = h.duel
+    /** The duel it was cued at: what it had begun is never made at another (B614). */
+    private val at = h.duel.game?.header?.id
+    /** Whether a move of its found that table away: it made nothing then because it could not. */
+    @Volatile
+    var left = false
+        private set
+    private fun gone(): String? = "Another duel is on the table.".takeIf { duels.game?.header?.id != at || duels.replay != null }?.also { left = true }
+
     private val pace: Long get() = h.neue.prefs.duel.aiPace.toLong()
 
     override val waitsOnOther: Boolean get() = duels.game?.state?.window?.opener == seat
@@ -156,9 +194,14 @@ internal class TableDoor(
     /** [move] made on the table, asking the person each choice of theirs it reaches; null when made, else why not. */
     private suspend fun make(move: FxMove, choose: SeatDoor.Choose): String? {
         val given = ArrayList<List<Int>>()
+        var asked = duels.game
         // not ambient: a search seat's move made again with each choice the person gives, then its pace once made
         while (true) {
             val g = duels.game ?: return "There is no duel on the table."
+            gone()?.let { return it }
+            // The person's answers are places in the lists of the table they were given on: on another it asks again.
+            if (asked == null || !g.goesOnFrom(asked)) given.clear()
+            asked = g
             val s = g.state
             val t = FxTable(s, FxFold.fold(g.header, g.played, kit.book, kit.facts, s), kit.book, kit.facts, g.header.seed).current()
             choose.rewind()
@@ -170,6 +213,7 @@ internal class TableDoor(
                 given += duels.shortcutPart.askFor(q, 1 - seat) ?: Deciders.first(q)
                 continue
             }
+            if (duels.game !== g) continue
             if (p !is FxPlay.Done) return (p as? FxPlay.Refused)?.why ?: "It was not made."
             if (!asSearch { duels.act(p.actions, seat, fx = p.tags) }) return duels.problem ?: "The table refused it."
             delay(pace)
@@ -178,22 +222,24 @@ internal class TableDoor(
     }
 
     override suspend fun ops(vararg ops: String): Pair<String, Boolean> = withContext(Dispatchers.Main) {
+        gone()?.let { return@withContext it to true }
         // At kai's table the engine keeps the chain's priority: a pass is the engine's.
         if (ops.singleOrNull() == "pass") {
             val why = engine(FxMove.Pass, SeatDoor.Choose { d, _ -> Deciders.first(d) })
             return@withContext (why ?: "passed") to (why != null)
         }
         val viewer = DuelBrief.viewer(knows, seat)
-        val report = asSearch { duels.playOut(ops.toList(), seat, pace, viewer, guard = true) }
+        val report = asSearch { duels.playOut(ops.toList(), seat, pace, viewer, guard = true, over = false) }
         report.text to !report.played
     }
 
     override suspend fun settle(): Boolean = withContext(Dispatchers.Main) {
+        if (gone() != null) return@withContext false
         val g = duels.game ?: return@withContext false
         val o = DuelBattle.owed(g, kit.catalog)?.takeIf { it.attack.seat == seat } ?: return@withContext false
         val line = com.kaiharimoto.mastertool.core.duel.text.Spotlight.battleLine(g.state, o, seat, g.header.seed) ?: return@withContext false
         val viewer = DuelBrief.viewer(knows, seat)
-        asSearch { duels.playOut(line.split(';').map { it.trim() }, seat, pace, viewer, guard = true) }.played
+        asSearch { duels.playOut(line.split(';').map { it.trim() }, seat, pace, viewer, guard = true, over = false) }.played
     }
 
     /** [block] as Ai's move, the search's version stamped on it. */

@@ -58,7 +58,7 @@ internal actual val downloadDir: File get() = File(Platform.context.cacheDir, "u
 /**
  * The package installer, with the APK. Android asks once, per app, whether it
  * may install others; until it has been allowed, the settings page for that is
- * opened instead and the person comes back to press Install again.
+ * opened instead and the person comes back to press [FETCH_UPDATE] again.
  */
 internal actual fun handOffInstaller(installer: File): String? {
     val context = Platform.context
@@ -67,7 +67,7 @@ internal actual fun handOffInstaller(installer: File): String? {
             Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
-        return "Allow installing updates for Neue Master Tool, then press Install again"
+        return "Allow installing updates for Neue Master Tool, then press $FETCH_UPDATE again"
     }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", installer)
     // Asked to install, not to view: only an installer answers this, where any app that opens files (this one too) answers

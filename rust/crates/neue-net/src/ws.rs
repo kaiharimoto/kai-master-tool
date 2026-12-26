@@ -74,6 +74,12 @@ pub(crate) const AGAINST: u16 = 1008;
 /// `CloseReason.Codes.TRY_AGAIN_LATER`.
 pub(crate) const LATER: u16 = 1013;
 
+/// A message to a browser that is not to stay, before it is [`refuse`]d.
+pub(crate) fn tell(mut to: &TcpStream, message: &str) -> io::Result<()> {
+    to.set_write_timeout(Some(LAST_WORDS))?;
+    to.write_all(&frame(TEXT, message.as_bytes()))
+}
+
 /// Told why by a goodbye of this `code`, and let go of.
 pub(crate) fn refuse(mut to: &TcpStream, code: u16, why: &str) -> io::Result<()> {
     let until = Instant::now() + LAST_WORDS;
@@ -315,17 +321,19 @@ mod tests {
         let mut browser = TcpStream::connect(door.local_addr().expect("an address")).expect("a browser");
         let says =
             asking(door.accept().expect("came").0, Box::new(|| true), Duration::from_millis(60)).expect("a line");
-        for _ in 0..40 {
+        // Told something all the while, until it was asked three times: how long that takes is the machine's matter.
+        browser.set_read_timeout(Some(Duration::from_millis(10))).expect("a limit");
+        let (began, mut told) = (Instant::now(), Vec::new());
+        // Each word is three bytes, and each time it was asked two.
+        while told.windows(2).filter(|two| *two == [0x80 | ASKS, 0]).count() < 3 {
+            assert!(began.elapsed() < Duration::from_secs(10), "never asked, and told {} bytes", told.len());
             says.say("x");
             thread::sleep(Duration::from_millis(10));
+            let mut some = [0; 512];
+            let many = browser.read(&mut some).unwrap_or(0);
+            told.extend_from_slice(&some[..many]);
         }
         says.close();
-        let mut told = Vec::new();
-        browser.read_to_end(&mut told).expect("told");
-        // Each word is three bytes, and each time it was asked two.
-        let asked = told.windows(2).filter(|two| *two == [0x80 | ASKS, 0]).count();
-        // How often at the most is the machine's matter: one that sleeps long is asked oftener.
-        assert!(asked >= 3, "asked {asked} times");
     }
 
     #[test]

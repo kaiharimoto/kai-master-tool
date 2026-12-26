@@ -72,6 +72,45 @@ fn closing_loses_nothing_not_even_what_is_on_its_way() {
 }
 
 #[test]
+fn one_put_away_is_written_at_once() {
+    let (_dir, root) = folder();
+    let mut present = holder(&root);
+    present.create(talk("p"));
+    present.rename("Put away");
+    present.close();
+    assert_eq!(settle(&mut present), Vec::<String>::new());
+    assert_eq!(on_disk(&root, "p").expect("written").name, "Put away");
+}
+
+#[test]
+fn a_new_one_and_a_copy_come_first_and_a_name_of_blanks_is_no_name() {
+    let mut present = Presentations::new(Files::default(), Waker::default());
+    present.create(talk("p"));
+    present.create(talk("q"));
+    let copy = present.duplicate(&talk("p"));
+    let listed: Vec<_> = present.library.iter().map(|p| (p.id.as_str(), p.name.as_str())).collect();
+    let name = "A made-up talk";
+    assert_eq!(listed, [(copy.id.as_str(), "A made-up talk (copy)"), ("q", name), ("p", name)]);
+    for blank in ["", "  ", "\u{a0}"] {
+        present.rename(blank);
+    }
+    assert_eq!((present.open().expect("open").name.as_str(), present.steps().0), (name, None));
+}
+
+#[test]
+fn a_look_chosen_ends_the_run_of_typing_before_it() {
+    let mut present = Presentations::new(Files::default(), Waker::default());
+    present.create(talk("p"));
+    let look = present.open().expect("open").theme.clone();
+    present.rename("First");
+    // The look it has already: no step of its own.
+    present.apply_theme(&look);
+    present.rename("Second");
+    assert!(present.undo());
+    assert_eq!(present.open().expect("open").name, "First");
+}
+
+#[test]
 fn a_write_that_fails_is_said_and_made_good_by_the_next() {
     let (_dir, root) = folder();
     root.create_dir("present").expect("made");
@@ -291,6 +330,31 @@ fn a_read_that_began_before_a_save_does_not_bring_the_older_back() {
     present.load();
     settle(&mut present);
     assert_eq!(names(&present), ["Saved since", "Put back"]);
+}
+
+/// An edit of one whose clock was ahead is the newer of the two, and a read that ends after a later one is let go of.
+#[test]
+fn an_edit_stands_over_a_clock_ahead_and_the_last_read_begun_is_taken() {
+    let (_dir, root) = folder();
+    let mut present = holder(&root);
+    let far = Presentation { updated_at: now() + 3_600_000, ..talk("p") };
+    present.files.write(&far, 1).expect("written");
+    present.ensure_loaded();
+    let far = present.library.first().cloned().expect("read");
+    present.open_it(&far);
+    let saw = present.files.read_all();
+    present.reads += 1;
+    let number = present.reads;
+    present.rename("Edited here");
+    present.flush_now();
+    present.took(number, Read { library: saw.library.clone(), unread: Vec::new() });
+    assert_eq!(present.library.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Edited here"]);
+    assert_eq!(present.open.as_ref().expect("open").name, "Edited here");
+    // The later first, which another device's deletion came before.
+    present.reads += 2;
+    present.took(present.reads, Read { library: Vec::new(), unread: Vec::new() });
+    present.took(present.reads - 1, saw);
+    assert!(present.library.is_empty());
 }
 
 #[test]

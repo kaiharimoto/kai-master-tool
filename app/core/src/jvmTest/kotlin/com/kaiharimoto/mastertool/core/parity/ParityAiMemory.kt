@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.parity
 
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.OperatorWords
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Recall
 import com.kaiharimoto.mastertool.core.ai.Role
@@ -20,6 +21,7 @@ import com.kaiharimoto.mastertool.core.ai.memory.MemoryWrite
 import com.kaiharimoto.mastertool.core.ai.memory.Persona
 import com.kaiharimoto.mastertool.core.ai.memory.ProfileCoverage
 import com.kaiharimoto.mastertool.core.ai.report.SessionReport
+import com.kaiharimoto.mastertool.core.duel.ai.AiCue
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.web.WebEntry
 import com.kaiharimoto.mastertool.core.web.WebLibrary
@@ -241,14 +243,22 @@ internal object ParityAiMemory {
                 ChatTurn(Role.USER, listOf(Part.ToolResult("t2", "card_info", "nothing", queued = listOf("queued graveyard words"))), 50),
                 ChatTurn(Role.USER, listOf(Part.Text("\u0130".repeat(200) + " " + "x".repeat(150) + " a lantern " + "y ".repeat(200))), 60),
             )),
+            AiSession("s3", title = "Third", turns = listOf(
+                ChatTurn(Role.USER, listOf(Part.Text("Over to you: the kite is up.")), 70, by = AiCue.BY),
+                ChatTurn(Role.USER, listOf(Part.Text(OperatorWords.led("look at the kite"))), 80, by = OperatorWords.BY),
+                ChatTurn(Role.USER, listOf(Part.Text(OperatorWords.led("an older kite"))), 90),
+                ChatTurn(Role.ASSISTANT, listOf(Part.Text("The kite is mine.")), 100),
+                ChatTurn(Role.USER, listOf(Part.Text("My kite.")), 110),
+                ChatTurn(Role.USER, listOf(Part.ToolResult("t3", "card_info", "a kite", queued = listOf("and a kite of mine"))), 120),
+            )),
         )
-        for ((q, limit) in listOf("graveyard going second" to 12, "graveyard" to 2, "zzz" to 12, "a" to 12, "GRAVEYARD going" to 12, "lantern" to 12)) {
+        for ((q, limit) in listOf("graveyard going second" to 12, "graveyard" to 2, "zzz" to 12, "a" to 12, "GRAVEYARD going" to 12, "lantern" to 12, "kite" to 12)) {
             cases += ParityCase("recall search \"$q\" $limit", buildJsonObject {
                 put("op", "recallSearch"); put("sessions", ParityAiSession.sessionJson.encodeToString(ListSerializer(AiSession.serializer()), sessions))
                 put("query", q); put("limit", limit)
             }, buildJsonArray {
                 Recall.search(sessions, q, limit).forEach { h ->
-                    add(buildJsonObject { put("session", h.session); put("title", h.title); put("at", h.at); put("who", h.who.name); put("excerpt", h.excerpt); put("score", h.score) })
+                    add(buildJsonObject { put("session", h.session); put("title", h.title); put("at", h.at); put("who", h.who.name); put("speaker", h.speaker); put("excerpt", h.excerpt); put("score", h.score) })
                 }
             })
         }

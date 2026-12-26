@@ -1,7 +1,7 @@
 //! Every card's full-size picture (`neue_pages::art_library`), fetched from a made-up server in this process: what is first,
 //! how fast, what is kept and what is not, what it says of itself, and where it is drawn.
 
-mod common;
+use neue_pages_common as common;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};

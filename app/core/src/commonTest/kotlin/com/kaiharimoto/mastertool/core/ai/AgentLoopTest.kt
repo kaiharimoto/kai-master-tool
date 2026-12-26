@@ -55,6 +55,39 @@ class AgentLoopTest {
         assertEquals(3, events.count { it is AgentEvent.Appended })
     }
 
+    /** B1097: `1e400` is JSON, and no document holds it: the call is refused, and the conversation can still be saved. */
+    @Test
+    fun aNumberNoDocumentCanHoldIsRefusedAndTheConversationIsSaved() = runTest {
+        val json = kotlinx.serialization.json.Json { encodeDefaults = true }
+        val odd = call("b", "edit_deck").copy(input = json.parseToJsonElement("""{"n":[1,1e400],"q":"x","m":NaN}""") as JsonObject)
+        val backend = Scripted(
+            listOf(
+                listOf(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(call("a", "app_state"), odd)))),
+                listOf(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Done."))),
+            ),
+        )
+        val ran = mutableListOf<String>()
+        val events = AgentLoop(backend, { c -> ran += c.id; Part.ToolResult(c.id, c.name, "ok") }).run(request).toList()
+        assertEquals(listOf("a"), ran)
+        val told = backend.sent[1].history.last().toolResults
+        assertEquals(listOf("a", "b"), told.map { it.id })
+        assertTrue(told[1].isError && "1e400" in told[1].content, told[1].content)
+        val turns = events.filterIsInstance<AgentEvent.Appended>().map { it.turn }
+        val saved = json.encodeToString(AiSession.serializer(), AiSession("s", createdAt = 1, updatedAt = 2, turns = turns))
+        assertTrue(""""n":[1,"1e400"]""" in saved && """"m":"NaN"""" in saved, saved)
+    }
+
+    /** A provider's own fields go back to it, and into the saved conversation: such a number in them is kept as text too (B1097). */
+    @Test
+    fun aProvidersOwnFieldWithSuchANumberIsKeptAsText() = runTest {
+        val json = kotlinx.serialization.json.Json { encodeDefaults = true }
+        val extra = json.parseToJsonElement("""{"mark":-1e400}""") as JsonObject
+        val turn = ChatTurn(Role.ASSISTANT, listOf(call("a", "app_state").copy(extra = extra, extraFrom = "made-up")), extra = extra)
+        val (kept, refused) = KeptNumbers.kept(turn)
+        assertTrue(refused.isEmpty(), "its call is run")
+        assertEquals(2, Regex(""""mark":"-1e400"""").findAll(json.encodeToString(ChatTurn.serializer(), kept)).count())
+    }
+
     @Test
     fun picturesAResultBringsFollowEveryResultInTheSameTurn() = runTest {
         // present_view's slide for a model that sees (1.1.x): an Image part after the results, never stored on one.
@@ -361,6 +394,22 @@ class AgentLoopTest {
         assertEquals(1, backend.sent.size)
     }
 
+    /** One that had thought or begun a call is paid for: counted, and never asked again by itself, however little was shown of it. */
+    @Test
+    fun anAnswerLostAfterItWasBegunOnIsCountedAndNotAskedAgain() = runTest {
+        val used = Usage(input = 10, output = 5)
+        for ((lost, words) in listOf(
+            BackendEvent.Lost(used, whole = true) to "It broke.",
+            BackendEvent.Lost(used, whole = false) to "It broke. Only part of what it cost is known.",
+            BackendEvent.Lost(null, whole = false) to "It broke. What it cost is not known.",
+        )) {
+            val backend = Scripted(listOf(listOf(BackendEvent.ReasoningDelta("Hm."), lost, BackendEvent.Failed("It broke.", retryable = true)), listOf(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Three.")))))
+            val events = AgentLoop(backend, { c -> Part.ToolResult(c.id, c.name, "ok") }).run(request).toList()
+            assertEquals(1, backend.sent.size)
+            assertEquals(listOfNotNull(lost.usage), events.filterIsInstance<AgentEvent.Round>().map { it.usage })
+            assertEquals(AgentEvent.Failed(words, auth = false, retryable = true), events.last())
+        }
+    }
 }
 
 class CompactionTest {

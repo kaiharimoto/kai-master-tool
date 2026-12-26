@@ -136,6 +136,15 @@ pub fn intent(
     let kind = if held.unseen { CardKind::Monster } else { verbs::kind_of(card, catalog) };
     let seat = if matches!(from, Place::Zone(_)) { card.controller } else { card.owner };
     let carried = Carried { s, uid, card, from, kind, seat, catalog, held };
+    // An Extra Deck monster let go over a hand or the Deck goes back to the Extra Deck, as the verbs send it.
+    let back = match spot {
+        DropSpot::Pile(_, kind, _) => matches!(kind, PileKind::Hand | PileKind::Deck),
+        DropSpot::Hand(to, _) => !carried.attacks(to),
+        _ => false,
+    };
+    if back && card.extra_deck && !held.unseen {
+        return Ok(carried.on_pile(PileKind::Extra, None));
+    }
     match spot {
         DropSpot::Chain => carried.on_chain(),
         DropSpot::Zone(z) => carried.on_zone(z),
@@ -195,7 +204,7 @@ impl Carried<'_> {
                 self.uid,
                 DuelVerb::Activate,
                 self.catalog,
-                &With::default(),
+                &With { over: true, ..With::default() },
                 &mut Cancels,
             )?;
             return Ok(if r.problem.is_some() || r.actions.is_empty() {
@@ -235,6 +244,12 @@ impl Carried<'_> {
         }
         let host = host.ok_or(Thrown::NO_SUCH_ELEMENT)?;
         let host_name = name(host);
+        // Another Field Spell over one's own, which goes to the GY first.
+        let another = self.kind == CardKind::FieldSpell && !matches!(self.from, Place::Zone(_));
+        if let Some(first) = verbs::replaced(self.s, self.seat, &z)?.filter(|_| another && !self.held.unseen) {
+            let on = self.on_empty(z);
+            return Ok(Intent { actions: std::iter::once(first).chain(on.actions).collect(), ..on });
+        }
         if !monster_zone(z.kind) || host.under.contains(&self.uid) {
             return Ok(Intent::default());
         }

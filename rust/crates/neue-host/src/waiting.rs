@@ -9,6 +9,7 @@ use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Bias, Constraints, Modifier, Node, Placed, measure};
 use neue_kit::reader::{Is, What};
 use neue_kit::tokens::{Look, tokens};
+use neue_store::start::Began;
 use neue_store::watch::Far;
 use skia_safe::Canvas;
 use skia_safe::textlayout::TextAlign;
@@ -19,8 +20,13 @@ use crate::reader;
 pub const SHOWN_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
 /// How often it looks how far the copy is.
 pub const LOOKS: std::time::Duration = std::time::Duration::from_millis(100);
+/// How long the page was there for its end to be said aloud too.
+pub const SAID_OVER_AFTER: std::time::Duration = std::time::Duration::from_secs(5);
 /// How large its window opens on a desk, in dp.
 pub const SIZE: (f64, f64) = (560.0, 220.0);
+
+/// The same for the window that waits for the library ([`held`]), whose words take more lines.
+pub const HELD_SIZE: (f64, f64) = (560.0, 260.0);
 
 /// The room round its words, in dp.
 const PADDING: f32 = 32.0;
@@ -52,6 +58,37 @@ pub fn words(far: Far, desk: bool) -> [String; 3] {
         (false, false) => "Nothing of yours is changed meanwhile. Keep Neue open until it is done.",
     };
     [title.to_string(), progress, promise.to_string()]
+}
+
+/// What the page says while another program has the library (`CrashReport.kt`'s `LibraryHeld`).
+#[must_use]
+pub fn held() -> [String; 3] {
+    [
+        "Another program is using your library",
+        "Neue opens by itself as soon as it lets go. It may be the Neue before this one, still closing, or a backup, a cloud folder \
+         or a virus scanner reading the file.",
+        "Nothing of yours is changed meanwhile. Close this window to stop waiting.",
+    ]
+    .map(String::from)
+}
+
+/// The page said aloud in one breath, where no reader is told the page itself: its heading and its promise.
+#[must_use]
+pub fn aloud([title, _, promise]: &[String; 3]) -> String {
+    format!("{title}. {promise}")
+}
+
+/// Said aloud once it is over: what the start did, as it answers it, and nothing where it did none of what the page said. A way back that
+/// could not be made has a note of the app's own, with why.
+#[must_use]
+pub fn over(began: &Began, far: Far) -> Option<&'static str> {
+    match began {
+        Began::Kept(_) => Some("The copy of your data is made. Neue opens."),
+        Began::PutBack(_) => Some("The data that was kept is back. Neue opens."),
+        // Looked at for as long as a start may wait, and not always to its end: that it is checked is not said.
+        Began::AsEver if far.again => Some("Neue opens."),
+        Began::AsEver | Began::Gone | Began::NotPutBack(_) => None,
+    }
 }
 
 /// The page drawn on `canvas`, `size` pixels large at `density` pixels a dp, clear of the system's `insets` (left, top, right, bottom).
@@ -97,6 +134,9 @@ fn laid(
 
 #[cfg(test)]
 mod tests {
+    use neue_store::adopt::{Back, Copied, Stops};
+    use neue_store::check::Snapshot;
+
     use super::*;
 
     fn far(done: usize, of: usize) -> Far {
@@ -131,6 +171,47 @@ mod tests {
         assert_eq!(words(Far { again: true, ..far(988, 988) }, true)[1], "Almost done");
     }
 
+    /// Said aloud on Android: what it does and what holds, with no count.
+    #[test]
+    fn it_is_said_aloud_as_it_begins() {
+        assert_eq!(
+            aloud(&words(far(12, 988), false)),
+            "Making a copy of your data before the first start. Nothing of yours is changed meanwhile. Keep Neue open until it is done."
+        );
+    }
+
+    /// What is said at the end is what the start did, never what the page set out to do.
+    #[test]
+    fn its_end_is_said_as_it_came_out() {
+        let kept = || {
+            Began::Kept(Copied {
+                place: "made-up".into(),
+                version: 4,
+                held: Snapshot { decks: Vec::new(), cards: Vec::new(), saved: None, prefs: Vec::new() },
+                files: 988,
+                links: 0,
+                recovered: 0,
+                unrecovered: 0,
+            })
+        };
+        let (new, back) = (far(988, 988), Far { back: true, ..far(988, 988) });
+        let again = Far { again: true, ..far(988, 988) };
+        for page in [new, back, again] {
+            assert_eq!(over(&kept(), page), Some("The copy of your data is made. Neue opens."));
+            let put = Began::PutBack(Back { place: "backups/kept".into(), put: 988, aside: None, since: 0 });
+            assert_eq!(over(&put, page), Some("The data that was kept is back. Neue opens."));
+            // The app's own note has why.
+            assert_eq!(over(&Began::NotPutBack(Stops::Midway("made up".into())), page), None);
+            assert_eq!(over(&Began::NotPutBack(Stops::Nothing), page), None);
+            assert_eq!(over(&Began::Gone, page), None);
+        }
+        assert_eq!(over(&Began::AsEver, again), Some("Neue opens."));
+        // An activity made anew in the middle, whose copy was another's.
+        assert_eq!(over(&Began::AsEver, new), None);
+        assert_eq!(over(&Began::AsEver, back), None);
+        assert_eq!(over(&Began::AsEver, Far::default()), None);
+    }
+
     #[test]
     fn a_screen_reader_hears_all_it_says() {
         let fonts = Fonts::new().expect("the family");
@@ -149,14 +230,18 @@ mod tests {
     #[test]
     fn its_words_stand_inside_the_window() {
         let fonts = Fonts::new().expect("the family");
-        for (size, density, insets, desk) in
-            [((560, 220), 1.0, (0, 0, 0, 0), true), ((720, 1_560), 2.0, (0, 96, 0, 48), false)]
-        {
+        let copy = |desk| words(far(1_204, 5_988), desk);
+        for (size, density, insets, said) in [
+            ((560, 220), 1.0, (0, 0, 0, 0), copy(true)),
+            ((720, 1_560), 2.0, (0, 96, 0, 48), copy(false)),
+            ((560, 260), 1.0, (0, 0, 0, 0), held()),
+        ] {
             let mut surface = skia_safe::surfaces::raster_n32_premul(size).expect("a surface");
-            paint(surface.canvas(), &fonts, (size, density), insets, &words(far(1_204, 5_988), desk));
+            paint(surface.canvas(), &fonts, (size, density), insets, &said);
             if let Ok(folder) = std::env::var("NEUE_WAITING_PICTURES") {
                 let picture = surface.image_snapshot().encode(None, skia_safe::EncodedImageFormat::PNG, None);
-                std::fs::write(format!("{folder}/{}.png", size.0), &*picture.expect("a picture")).expect("written");
+                std::fs::write(format!("{folder}/{}x{}.png", size.0, size.1), &*picture.expect("a picture"))
+                    .expect("written");
             }
             let pixels = surface.peek_pixels().expect("its pixels");
             let paper = pixels.get_color((0, 0));

@@ -116,10 +116,13 @@ fun SpotlightLayer(h: TableHost, game: DuelGame, phone: Boolean) {
         else DuelCommand.preview(marked, s, duels.bottom, duels.catalog, game.header.seed).let { SpotMarks(it.touched, it.dest) }
     }
     SideEffect { duels.spotlightMarks = marks }
+    // A guest's line that names a card of their own Deck: the host is asked what is in it, while the line stands.
+    LaunchedEffect(marked, game.cursor, duels.remoteLines) { duels.line.reads(marked) }
     val voice = h.voice
     DisposableEffect(Unit) {
         onDispose {
             duels.spotlightMarks = null
+            duels.line.reads(null)
             // Esc while speaking (or the box closed any other way): what was being said is dropped, never made (the red team).
             voice?.cancel()
         }

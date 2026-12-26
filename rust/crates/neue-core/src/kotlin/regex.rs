@@ -1103,9 +1103,9 @@ mod tests {
             (r"^(?:\w+\s?)+:$", long("a")),
             (r"(\d+)(?::\d+)?-", long("1")),
         ] {
-            let began = std::time::Instant::now();
+            let began = crate::own_time::Own::begin();
             assert!(Regex::new(pattern, false).find(&text).is_none(), "{pattern}");
-            assert!(began.elapsed().as_secs() < 5, "{pattern} took {:?}", began.elapsed());
+            assert!(began.spent().as_secs() < 5, "{pattern} took {:?}", began.spent());
         }
     }
 
@@ -1130,9 +1130,9 @@ mod tests {
     fn what_takes_as_few_as_it_may_looks_no_further() {
         let reference = Regex::new(r"<ref\b[^>]*>[\s\S]*?</ref\s*>", true);
         let page = "a<ref name=\"q\">s</ref>\n".repeat(20_000);
-        let from = std::time::Instant::now();
+        let from = crate::own_time::Own::begin();
         assert_eq!(reference.find_all(&page).len(), 20_000);
-        assert!(from.elapsed().as_secs() < 20, "{:?}", from.elapsed());
+        assert!(from.spent().as_secs() < 20, "{:?}", from.spent());
         let groups = |pattern: &str, text: &str| Regex::new(pattern, false).find(text).map(|f| f.groups.join("|"));
         assert_eq!(groups("(a+?)(a{2,3}?)b", "aaaaaab").as_deref(), Some("aaaaaab|aaa|aaa"));
         assert_eq!(groups("x(.??)(.{1,2}?)$", "xab").as_deref(), Some("xab||ab"));
