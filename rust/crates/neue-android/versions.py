@@ -217,7 +217,7 @@ class Versions(day.Day):
 
     def __init__(self, phone, out, here, kotlin):
         super().__init__(phone, out, 1, here)
-        self.kotlin, self.untried, self.short = kotlin, 0, []
+        self.kotlin, self.untried, self.known, self.short = kotlin, 0, 0, []
         self.api = 0 if here else phone.api
 
     def comes_home(self):
@@ -230,6 +230,11 @@ class Versions(day.Day):
     def skip(self, words):
         self.untried += 1
         self.note(f"- not tried: {words}")
+
+    def knows(self, words):
+        """Something not tried, or not right, whose cause is known and is none that a walk can mend: said and counted, and not red."""
+        self.known += 1
+        self.note(f"- known: {words}")
 
     def step(self, name, does):
         def told():
@@ -504,7 +509,7 @@ class Versions(day.Day):
         phone = self.phone
         if phone.api == 28:
             # Known, and why: so it is said by name and takes nothing from the rest. The emulator is started with no camera there.
-            self.note("- not tried: the scanner on Android 9: this emulator ends as its camera opens (runs 51865970254 and 51870876053)")
+            self.knows("not tried: the scanner on Android 9: this emulator ends as its camera opens (runs 51865970254 and 51870876053)")
             return
         self.comes_home()
         since = phone.mark()
@@ -578,7 +583,7 @@ class Versions(day.Day):
                     seen.append(phone.paper())
             if phone.api < 28 and "#000000" in seen and seen[-1] == "#ffffff":
                 # Android 8 shows the window before it has heard that a frame is drawn, and cannot be made to wait (B1184).
-                self.note("- known, and Android 8's own: brought back, it was black for a moment")
+                self.knows("Android 8's own (B1184): brought back, it was black for a moment")
                 continue
             self.held(bool(seen) and "#000000" not in seen and seen[-1] == "#ffffff", f"brought back, its paper was {', '.join(dict.fromkeys(seen)) or 'never looked at'}")
         phone.wait(1)
@@ -787,7 +792,7 @@ def main():
         return f"## The Rust app on {on}\n"
 
     def last(walk):
-        walk.note(f"\n{walk.failed} failed, {walk.untried} not tried."
+        walk.note(f"\n{walk.failed} failed, {walk.untried} not tried" + (f", {walk.known} known" if walk.known else "") + "."
                   + (f" Ended before their last check, so what follows in them was not looked at: {', '.join(walk.short)}." if walk.short else ""))
         if walk.untried:
             print(f"::warning::{walk.untried} things were not tried, and what was not looked at is not green", flush=True)

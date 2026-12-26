@@ -11,7 +11,8 @@
 # Writes into <out-folder>: one picture a step, the whole log, the crash buffer, the trial's own lines, the input
 # method's state after the tap, the app's memory, and summary.md (also added to the run's summary on GitHub).
 set -u
-"$(dirname "${BASH_SOURCE[0]}")/../../../tools/android/emulator-only.sh" || exit 2
+ANDROID_SERIAL=$("$(dirname "${BASH_SOURCE[0]}")/../../../tools/android/emulator-only.sh") || exit 2
+export ANDROID_SERIAL
 
 apk=${1:?apk}
 out=${2:?out folder}

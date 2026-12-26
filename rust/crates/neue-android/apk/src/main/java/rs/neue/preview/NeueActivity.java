@@ -1,5 +1,6 @@
 package rs.neue.preview;
 
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.annotation.SuppressLint;
 import android.Manifest;
 import android.app.AlertDialog;
@@ -226,7 +227,8 @@ public final class NeueActivity extends GameActivity {
     private Takes takes;
     /** Whether anything reads the screen, and what is told when that changes. */
     private AccessibilityManager readers;
-    private final AccessibilityManager.AccessibilityStateChangeListener reading = Rust::reading;
+    private final AccessibilityManager.AccessibilityStateChangeListener reading = on -> reads(on);
+    private final AccessibilityManager.TouchExplorationStateChangeListener exploring = on -> reads(readers.isEnabled());
     /** What hears that the device is on a network, while the app is in sight. */
     private ConnectivityManager.NetworkCallback online;
     /** Whether the screen stays on past the system's timeout, as Rust last said. */
@@ -287,7 +289,8 @@ public final class NeueActivity extends GameActivity {
         readers = getSystemService(AccessibilityManager.class);
         if (readers != null) {
             readers.addAccessibilityStateChangeListener(reading);
-            Rust.reading(readers.isEnabled());
+            readers.addTouchExplorationStateChangeListener(exploring);
+            reads(readers.isEnabled());
         }
         Rust.places(new Places(this));
         boolean ready = Rust.initNet(getApplicationContext());
@@ -468,6 +471,10 @@ public final class NeueActivity extends GameActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (readers != null) {
+            // One changed for another in the system's settings, over the app, is told to nobody.
+            reads(readers.isEnabled());
+        }
         if (tilt != null) {
             tilt.front(true);
             // Read again each time the app is looked at: it is changed in the system's settings, over the app.
@@ -502,6 +509,7 @@ public final class NeueActivity extends GameActivity {
         PhoneKeys.gone(this);
         if (readers != null) {
             readers.removeAccessibilityStateChangeListener(reading);
+            readers.removeTouchExplorationStateChangeListener(exploring);
         }
         if (hearing != null) {
             hearing.close();
@@ -510,6 +518,11 @@ public final class NeueActivity extends GameActivity {
             takes.close();
         }
         super.onDestroy();
+    }
+
+    private void reads(boolean on) {
+        int spoken = AccessibilityServiceInfo.FEEDBACK_SPOKEN | AccessibilityServiceInfo.FEEDBACK_BRAILLE;
+        Rust.reading(on, on && (readers.isTouchExplorationEnabled() || !readers.getEnabledAccessibilityServiceList(spoken).isEmpty()));
     }
 
     /** The page's words for a screen reader put on the view it is drawn in. Called on Rust's thread, which is called back on it. */

@@ -82,7 +82,8 @@ lent() {
 pinned() { adb shell dumpsys shortcut 2> /dev/null | tr -d '\r' | grep -E "ShortcutInfo \{id=duel-companion" | head -1; }
 
 adb wait-for-device
-"$(dirname "$0")/../android/emulator-only.sh" || exit 2
+ANDROID_SERIAL=$("$(dirname "$0")/../android/emulator-only.sh") || exit 2
+export ANDROID_SERIAL
 adb shell settings put global hide_error_dialogs 1
 echo "### What Android keeps of the Kotlin app" >> "$report"
 adb uninstall "$id" > /dev/null 2>&1 || true

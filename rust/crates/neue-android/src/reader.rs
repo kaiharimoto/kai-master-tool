@@ -26,9 +26,13 @@ static STANDS: Mutex<Option<TreeUpdate>> = Mutex::new(None);
 /// What was asked of the page since the app's thread last looked.
 static ASKED: Mutex<Vec<ActionRequest>> = Mutex::new(Vec::new());
 
-/// `Rust.reading(on)`.
-pub fn reading(on: bool) {
+/// Whether one of them speaks or has the finger explore, as `TalkBack` does: a person listens, and does not only look.
+static SPEAKS: AtomicBool = AtomicBool::new(false);
+
+/// `Rust.reading(on, speaks)`.
+pub fn reading(on: bool, speaks: bool) {
     ON.store(on, Ordering::SeqCst);
+    SPEAKS.store(on && speaks, Ordering::SeqCst);
     platform::wake();
 }
 
@@ -53,6 +57,11 @@ impl ActionHandler for Kept {
         ASKED.lock().unwrap_or_else(PoisonError::into_inner).push(request);
         platform::wake();
     }
+}
+
+/// Whether a person listens to the page.
+pub fn speaks() -> bool {
+    SPEAKS.load(Ordering::SeqCst)
 }
 
 /// What was asked of the page since this was last asked.

@@ -11,7 +11,8 @@
 # Kotlin app's own folder, which it writes down itself.
 # What each Android says is written to <folder>/said-<api>.txt, and a step that does not go as expected fails the run.
 set -uo pipefail
-"$(dirname "$0")/emulator-only.sh" || exit 2
+ANDROID_SERIAL=$("$(dirname "$0")/emulator-only.sh") || exit 2
+export ANDROID_SERIAL
 DIR="$1"; WHOSE="${2:-}"; APP=com.kaiharimoto.mastertool; DB=/data/data/$APP/databases/kai_master_tool.db
 API="$(adb shell getprop ro.build.version.sdk | tr -d '\r')"; SAID="$DIR/said-$API.txt"; WRONG=0
 say() { echo "$*" | tee -a "$SAID"; }

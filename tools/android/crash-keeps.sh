@@ -10,7 +10,8 @@ set -uo pipefail
 APK="$1"; OUT="$2"; APP=com.kaiharimoto.mastertool
 DB=/data/data/$APP/databases/kai_master_tool.db; FILES=/data/data/$APP/files; SAID="$OUT/said-crash.txt"; CARDS=900000001,900000001,900000002
 mkdir -p "$OUT"; : > "$SAID"
-"$(dirname "$0")/emulator-only.sh" || exit 2
+ANDROID_SERIAL=$("$(dirname "$0")/emulator-only.sh") || exit 2
+export ANDROID_SERIAL
 say() { echo "$*" | tee -a "$SAID"; }
 shot() { adb exec-out screencap -p > "$OUT/crash-$1.png"; }
 # What stands on the screen now. The last look is taken away first: one that fails is no look at an older screen.

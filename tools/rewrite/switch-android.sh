@@ -15,7 +15,8 @@ since() { adb shell dumpsys package "$id" | tr -d '\r' | sed -n 's/^ *firstInsta
 front() { adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$id" | tr -d '\r' | tail -1; }
 
 adb wait-for-device
-"$(dirname "$0")/../android/emulator-only.sh" || exit 2
+ANDROID_SERIAL=$("$(dirname "$0")/../android/emulator-only.sh") || exit 2
+export ANDROID_SERIAL
 adb uninstall "$id" > /dev/null 2>&1 || true
 adb install "$kotlin" > /dev/null
 door=$(front) first=$(since) code=$(of versionCode)

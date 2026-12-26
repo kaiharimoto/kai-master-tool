@@ -684,14 +684,15 @@ pub extern "system" fn Java_rs_neue_preview_Rust_trim<'local>(
     crate::handed::trim(level);
 }
 
-/// `Rust.reading(on)`: whether anything that reads the screen is on.
+/// `Rust.reading(on, speaks)`: whether anything that reads the screen is on, and whether a person listens to it.
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_Rust_reading<'local>(
     _env: EnvUnowned<'local>,
     _class: JClass<'local>,
     on: u8,
+    speaks: u8,
 ) {
-    crate::reader::reading(on != 0);
+    crate::reader::reading(on != 0, speaks != 0);
 }
 
 /// `Rust.pinnable(supported)`: whether the launcher can pin a shortcut.

@@ -7,7 +7,8 @@
 # branches). That is the emulator, so the walk is tried once more and the summary says so. A crash with a trace, or a
 # test that began and failed, fails at once.
 set -u
-"$(dirname "$0")/emulator-only.sh" || { touch smoke-failed; exit 2; }
+ANDROID_SERIAL=$("$(dirname "$0")/emulator-only.sh") || { touch smoke-failed; exit 2; }
+export ANDROID_SERIAL
 walk() {
   ./gradlew :androidApp:connectedDebugAndroidTest -Pmastertool.android=true \
     -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true "$@" --stacktrace 2>&1 | tee walk.log

@@ -433,3 +433,8 @@ stands ready now from when anything begins to read the screen (`reader.rs`, `STA
 - The walk's own: a double-tap on Android 8 to 11 was two taps too far apart (each `input` takes a third of a second to begin); and on Android 15 adb lost the phone for a moment and the
   walk went on deaf, sixteen failures of one. The log is taken up again now, and what never reached the phone is asked again.
 - On Android 9 the emulator ends as its camera is opened, phone and tablet, each time. Not tried there, and red with it.
+
+**Held to the one emulator** (reviewer C): the guard says the name it let through, and every script holds adb to it (`ANDROID_SERIAL`), so that a walk whose emulator ends goes on with
+nothing else that is there; `tests/walks.rs` plays that for all twelve. **Who listens**: the page is told to whatever reads the screen, a keeper of passwords too, but a person
+listens only where a service speaks, shows braille or has the finger explore (`Rust.reading(on, speaks)`), and only that keeps zen from coming by itself. *Not measured:* what
+making the page anew at each change costs whoever has a keeper of passwords on. The base bc39cd54b is joined.

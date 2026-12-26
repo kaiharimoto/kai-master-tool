@@ -1351,9 +1351,14 @@ impl Shell {
             Ok(None) => {}
             Ok(Some(listens)) => {
                 say(LIFE, if listens { "a screen reader listens" } else { "no screen reader listens" });
-                self.host.listens(listens);
+                self.host.tells(listens);
             }
             Err(why) => say(LIFE, &format!("the page cannot be read aloud: {why}")),
+        }
+        if self.host.app.listened != reader::speaks() {
+            self.host.app.listened = reader::speaks();
+            say(LIFE, if reader::speaks() { "a person listens to it" } else { "nobody listens to it" });
+            self.host.invalidate();
         }
         if let Some(things) = self.reader.first_asked() {
             say(LIFE, &format!("a screen reader asked for the page and was handed {things} things"));

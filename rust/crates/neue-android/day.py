@@ -47,8 +47,10 @@ def emulator_or_nothing():
     """Ends here unless what `adb` reaches is an emulator: the walks install over the app, type in it and change the system's settings,
     which is nobody's own phone's to have done to it. Nothing turns this off."""
     said = subprocess.run(["bash", EMULATOR_ONLY], capture_output=True, text=True, timeout=120)
-    if said.returncode != 0:
+    if said.returncode != 0 or not said.stdout.strip():
         raise SystemExit(said.stderr.strip() or "Refused: whether this is an emulator could not be asked.")
+    # To this one alone from here on, whatever else adb finds once it has ended.
+    os.environ["ANDROID_SERIAL"] = said.stdout.strip()
 
 
 class Gone(Exception):

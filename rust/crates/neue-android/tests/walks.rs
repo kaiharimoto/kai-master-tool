@@ -3,8 +3,10 @@
 #![cfg(unix)]
 
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::time::Duration;
 
 /// What `adb` reaches: its name, and what it says of itself.
 struct Reached {
@@ -62,11 +64,13 @@ fn only_an_emulator_by_name_and_by_its_own_word_is_let_through() {
         let (ended, _) = played(case, &reached, &["bash", guard.to_str().expect("a path")]);
         assert_eq!(ended.status.success(), through, "{case}");
         assert_eq!(String::from_utf8_lossy(&ended.stderr).contains("Refused: "), !through, "{case} says why");
+        let named = if through { "emulator-5554\n" } else { "" };
+        assert_eq!(String::from_utf8_lossy(&ended.stdout), named, "{case}: the name to hold to");
     }
 }
 
-#[test]
-fn every_walk_refuses_a_persons_phone_before_it_does_anything() {
+/// Every script that walks an Android device, as it is begun, by its short name.
+fn walks() -> Vec<(&'static str, Vec<String>)> {
     let at = |path: &str| repository().join(path).to_str().expect("a path").to_owned();
     let (day, versions) = (at("rust/crates/neue-android/day.py"), at("rust/crates/neue-android/versions.py"));
     let (walk, kotlins) = (at("rust/crates/neue-android/walk.sh"), at("tools/android/walk.sh"));
@@ -89,7 +93,13 @@ fn every_walk_refuses_a_persons_phone_before_it_does_anything() {
         ("trial", vec!["bash", &trial, "a.apk", "out"]),
         ("over", vec!["python3", "-B", &over, "--old", "a.apk", "--new", "b.apk"]),
     ];
-    for (case, words) in walks {
+    walks.into_iter().map(|(case, words)| (case, words.into_iter().map(str::to_owned).collect())).collect()
+}
+
+#[test]
+fn every_walk_refuses_a_persons_phone_before_it_does_anything() {
+    for (case, words) in walks() {
+        let words: Vec<&str> = words.iter().map(String::as_str).collect();
         let (ended, asked) = played(case, &PHONE, &words);
         assert!(!ended.status.success(), "{case} went on");
         assert!(String::from_utf8_lossy(&ended.stderr).contains("Refused: "), "{case} says why");
@@ -97,4 +107,66 @@ fn every_walk_refuses_a_persons_phone_before_it_does_anything() {
         let asked = asked.trim_start_matches("wait-for-device\n");
         assert_eq!(asked, "get-serialno\n", "{case} asked more of a person's phone than its name");
     }
+}
+
+/// An `adb` as it is when the emulator ends under a walk with a phone beside it: the first command that does anything is the emulator's
+/// last, and what follows goes to the phone, but where the emulator is asked for by its name.
+const ENDS: &str = r#"#!/bin/sh
+here=$(dirname "$0")
+if [ -e "$here/gone" ]; then
+  if [ -n "$ANDROID_SERIAL" ]; then echo "error: device '$ANDROID_SERIAL' not found" >&2; exit 1; fi
+  echo "$*" >> "$here/phone"; exit 0
+fi
+case "$*" in
+  get-serialno) echo emulator-5554 ;;
+  wait-for-device) ;;
+  *ro.kernel.qemu) echo 1 ;;
+  *) echo "$*" >> "$here/emulator"; : > "$here/gone" ;;
+esac
+"#;
+
+#[test]
+fn a_walk_whose_emulator_ends_goes_on_with_no_other_device() {
+    let all: Vec<_> = walks()
+        .into_iter()
+        .map(|(case, words)| {
+            std::thread::spawn(move || {
+                let folder = std::env::temp_dir().join(format!("neue-walks-{}-ends-{case}", std::process::id()));
+                std::fs::create_dir_all(&folder).expect("a folder");
+                let adb = folder.join("adb");
+                std::fs::write(&adb, ENDS).expect("adb");
+                std::fs::set_permissions(&adb, std::fs::Permissions::from_mode(0o755)).expect("adb runs");
+                let path = format!("{}:{}", folder.display(), std::env::var("PATH").expect("a path"));
+                let quiet = || std::process::Stdio::null();
+                let mut ran = Command::new(&words[0])
+                    .args(&words[1..])
+                    .current_dir(&folder)
+                    .env("PATH", path)
+                    .env("NEUE_THROWAWAY", "1")
+                    .env_remove("ANDROID_SERIAL")
+                    .stdin(quiet())
+                    .stdout(quiet())
+                    .stderr(quiet())
+                    .process_group(0)
+                    .spawn()
+                    .expect("it ran");
+                // Some go on asking for minutes; what they ask in the first moments says to whom.
+                std::thread::sleep(Duration::from_secs(6));
+                let _ = Command::new("kill").args(["-9", "--", &format!("-{}", ran.id())]).stderr(quiet()).status();
+                let _ = ran.wait();
+                let asked = |of: &str| std::fs::read_to_string(folder.join(of)).unwrap_or_default();
+                let (emulator, phone) = (asked("emulator"), asked("phone"));
+                let _ = std::fs::remove_dir_all(&folder);
+                (case, emulator, phone)
+            })
+        })
+        .collect();
+    let mut begun = 0;
+    for one in all {
+        let (case, emulator, phone) = one.join().expect("it was played");
+        begun += usize::from(!emulator.is_empty());
+        assert_eq!(phone, "", "{case} went on with a person's phone");
+    }
+    // One stops at an APK that is none, and one at a Gradle that is not there.
+    assert!(begun >= 9, "only {begun} of the walks got as far as a first command");
 }
