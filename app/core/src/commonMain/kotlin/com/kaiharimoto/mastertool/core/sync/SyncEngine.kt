@@ -242,6 +242,7 @@ class SyncEngine(
             fun plain(path: String) = InboundPath.guideDeck(path) == null
             val out = LinkedHashMap<String, ByteArray>()
             val into = LinkedHashMap<String, ByteArray>()
+            val versions = HashMap<String, Version>()
             var sends = 0L
             var comes = 0L
             for (step in steps) runCatching {
@@ -256,13 +257,14 @@ class SyncEngine(
                         val bytes = fetch(step.version)
                         comes += bytes.size
                         if (comes <= AHEAD_BYTES) into[step.path] = bytes
+                        versions[step.path] = step.version
                         readAhead[step.version.hash] = bytes
                     }
                     else -> Unit
                 }
             }.onFailure { if (it is CancellationException) throw it }
             if (out.isNotEmpty()) store.ahead(out)
-            if (into.isNotEmpty()) local.coming(into)
+            if (into.isNotEmpty()) local.coming(into, versions)
         }
 
         /**

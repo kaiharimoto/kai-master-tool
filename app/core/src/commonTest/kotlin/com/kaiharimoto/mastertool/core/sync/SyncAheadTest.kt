@@ -24,7 +24,7 @@ class SyncAheadTest {
             val coming = ArrayList<Int>()
             override suspend fun snapshot() = items.mapValues { (_, bytes) -> LocalItem.of(bytes, 500) }
             override suspend fun apply(path: String, bytes: ByteArray?): Boolean { items[path] = bytes!!; return true }
-            override suspend fun coming(files: Map<String, ByteArray>) {
+            override suspend fun coming(files: Map<String, ByteArray>, versions: Map<String, Version>) {
                 assertTrue(files.keys.none { it in items }, "none is in its place yet")
                 coming += files.values.sumOf { it.size }
             }

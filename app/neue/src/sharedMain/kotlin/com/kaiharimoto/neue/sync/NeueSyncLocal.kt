@@ -428,8 +428,8 @@ class NeueSyncLocal internal constructor(
 
     private val beside = WholeBatch()
 
-    override suspend fun coming(files: Map<String, ByteArray>) {
-        placeDecks(files)
+    override suspend fun coming(files: Map<String, ByteArray>, versions: Map<String, Version>) {
+        placeDecks(files, versions)
         beside.ahead(
             files.mapNotNull { (path, bytes) ->
                 val target = file(path)?.takeIf { InboundPath.safe(path) != null && takes(path, bytes) } ?: return@mapNotNull null
@@ -449,7 +449,7 @@ class NeueSyncLocal internal constructor(
      * The decks of [files] put in the library in one step. The one on the builder, and one that is not what the sync found, are [put]'s to
      * look at, and so is each where the step fails.
      */
-    private suspend fun placeDecks(files: Map<String, ByteArray>) {
+    private suspend fun placeDecks(files: Map<String, ByteArray>, versions: Map<String, Version>) {
         val found = stood ?: return
         val decks = files.mapNotNull { (path, bytes) ->
             val id = SyncedDeck.idOf(path)?.takeIf { it != h.builder.deckId && takes(path, bytes) } ?: return@mapNotNull null
@@ -465,7 +465,10 @@ class NeueSyncLocal internal constructor(
         withContext(Dispatchers.Main) {
             for (deck in saved.filterNotNull()) {
                 val path = SyncedDeck.path(deck.entry.id)
-                stands(path, Sha256.hex(SyncedDeck.of(deck).bytes()))
+                val hash = Sha256.hex(SyncedDeck.of(deck).bytes())
+                stands(path, hash)
+                // It is here from now on, whether or not this sync comes to its turn (B909).
+                versions[path]?.takeIf { it.hash == hash }?.let { took(path, it) }
                 h.webs.came(deck)
                 placed[path] = files.getValue(path)
                 // Opened as it was written: the builder has what came, or, edited already, the two are kept beside each other.

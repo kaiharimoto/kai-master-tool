@@ -15,6 +15,7 @@ import com.kaiharimoto.mastertool.core.siding.DeckSiding
 import com.kaiharimoto.mastertool.core.siding.Matchup
 import com.kaiharimoto.mastertool.core.siding.SidingCodec
 import com.kaiharimoto.mastertool.core.sync.LocalItem
+import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncEngine
 import com.kaiharimoto.mastertool.core.sync.SyncException
@@ -74,7 +75,7 @@ class SyncRefusalTest {
     private var now = 10_000_000_000_000L
 
     /** The newer device: it places everything. */
-    private inner class Newer(val store: Store) : SyncLocal {
+    private inner class Newer(val store: SyncStore) : SyncLocal {
         val items = mutableMapOf<String, Pair<ByteArray, Long>>()
         var state = SyncState("newer")
         fun put(path: String, text: String) { items[path] = text.encodeToByteArray() to now++ }
@@ -129,7 +130,7 @@ class SyncRefusalTest {
     private suspend fun stays(path: String, here: Here, newer: Newer) = stay(here, newer, path)
 
     /** This device with what it agreed on a disk of its own, and an app that may end as it deletes something: before that, or after. */
-    private inner class Kept(val h: NeueHolders, val store: Store) {
+    private inner class Kept(val h: NeueHolders, val store: SyncStore) {
         private val dir = Files.createTempDirectory("sync").toFile()
         private var mark: String? = null
         private val library = object : SyncMemory.Library {
@@ -149,13 +150,48 @@ class SyncRefusalTest {
                     return files.apply(path, bytes).also { if (now) error("the app ended") }
                 }
             }
-            val next = SyncEngine(store, local, "here", "here", { now++ }).run(state).first
+            val next = try { SyncEngine(store, local, "here", "here", { now++ }).run(state).first } finally { files.close() }
             h.kept()
             memory.write(next, "there")
         }
 
         /** As `SyncCenter.began`. */
         suspend fun opens() = SyncMemory(dir, library) { emptyList() }.let { memory -> memory.began { files(memory).isHere(it) } }
+    }
+
+    /**
+     * B909: decks go in the library some together, ahead of their turn. The sync ends before it, at a file that is missing from the place:
+     * what is here came from the other device all the same, and is no edit made here.
+     */
+    @Test
+    fun aDeckThatIsHereAheadOfItsTurnAsASyncEndsCameFromElsewhere() = runBlocking {
+        for (deleted in listOf(false, true)) {
+            val store = object : SyncStore by Store() { override val near = true }
+            val here = Kept(holders(), store)
+            val path = SyncedDeck.path("ahead-$deleted")
+            val newer = Newer(store)
+            fun deck(name: String) = SyncedDeck(name, listOf(900000001)).bytes().decodeToString()
+            suspend fun decks() = here.h.deps.deckRepository.all().map { it.entry.name }
+            newer.put(path, deck("Moss"))
+            newer.sync()
+            repeat(2) { here.sync(); newer.sync() }
+            val note = "- A note that is on its way, $deleted."
+            newer.put(path, deck("Fern"))
+            newer.put("ai/decks/ahead-$deleted.md", note)
+            newer.sync()
+            val missing = "${Sync.BLOBS}/${Sha256.hex(note.encodeToByteArray())}"
+            val bytes = assertNotNull(store.read(missing))
+            store.delete(missing)
+            assertTrue(runCatching { here.sync() }.isFailure)
+            assertEquals(listOf("Fern"), decks(), "in the library ahead of its turn")
+            store.write(missing, bytes)
+            if (deleted) newer.items -= path else newer.put(path, deck("Reed"))
+            newer.sync()
+            repeat(3) { here.sync(); newer.sync() }
+            assertEquals(if (deleted) emptyList() else listOf("Reed"), decks())
+            assertEquals(!deleted, newer.text(path) != null)
+            assertEquals(if (deleted) 0 else 1, newer.items.keys.count { it.startsWith(SyncedDeck.FOLDER) })
+        }
     }
 
     /**
