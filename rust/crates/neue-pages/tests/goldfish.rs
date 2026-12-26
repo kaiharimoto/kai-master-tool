@@ -630,7 +630,7 @@ fn a_board_keeps_what_the_editor_cannot_draw() {
     let kept = doc(&w).targets[0].clone();
     assert_eq!((kept.id.as_str(), kept.name.as_str()), ("t1", "Ai's own"));
     assert!(kept.all.contains(&deep), "{:?}", kept.all);
-    w.settled();
+    until(&mut w, "the board on show again", |w| w.has("goldfish:edit:t1"));
     w.click("goldfish:edit:t1");
     never(&w, "Saved here, it is yours.");
     w.click("goldfish:unkeep:0");
