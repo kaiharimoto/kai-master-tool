@@ -5,13 +5,14 @@
 use std::ops::ControlFlow;
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::offers::thrown;
 use crate::secrets;
 use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::queued::Queued;
 use neue_core::ai::wire::open_ai_chat::{self, OpenAiEndpoint, OpenAiStream};
+use neue_core::ai::wire::provider_trouble;
 use neue_core::ai::wire::unreachable::{self, Fault, NoList};
 use neue_core::json::{self, Element};
 use neue_core::kotlin;
@@ -19,6 +20,10 @@ use neue_net::live::{self, Ask, Got, Head, Live, Place, Stop};
 
 /// The most of an error's page, and of a list of models, that is read.
 const WORDS: usize = 4 * 1024 * 1024;
+
+/// The longest a whole answer may take, as long as it goes on (B1174): a slow model on the person's own computer writes a chapter
+/// for an hour.
+pub(crate) const LONGEST: Duration = Duration::from_hours(6);
 
 /// A provider that speaks `OpenAI`'s shape.
 pub struct OpenAiBackend {
@@ -69,6 +74,10 @@ impl OpenAiBackend {
     }
 
     fn ask(&self, what: &str, body: Option<String>) -> Live {
+        live::ask(self.asks(what, body), &self.stop)
+    }
+
+    fn asks(&self, what: &str, body: Option<String>) -> Ask {
         let base = self.endpoint.base_url.trim_end_matches('/');
         let mut ask = Ask::new(Place::Model, &format!("{base}/{what}"));
         if let Some(key) = self.key() {
@@ -76,11 +85,12 @@ impl OpenAiBackend {
         }
         ask.headers.extend(self.endpoint.headers.iter().cloned());
         if body.is_some() {
+            ask.whole = LONGEST;
             ask.headers.push(("Accept".to_string(), "text/event-stream".to_string()));
             ask.headers.push(("Content-Type".to_string(), "application/json".to_string()));
         }
         ask.body = body;
-        live::ask(ask, &self.stop)
+        ask
     }
 
     fn key(&self) -> Option<&str> {
@@ -142,9 +152,15 @@ impl OpenAiBackend {
                         // One that broke off still said what it is.
                         Err(_) => String::new(),
                     };
+                    if let Some(seconds) = provider_trouble::after(Some(&head.retry_after))
+                        && emit(BackendEvent::AsksToWait(seconds)).is_break()
+                    {
+                        return None;
+                    }
+                    let words = provider_trouble::said(&said);
                     return Some(BackendEvent::Failed {
                         message: self.error(&head, &said),
-                        auth: matches!(head.status, 401 | 403),
+                        auth: provider_trouble::of_the_key(i32::from(head.status), words.as_deref()),
                         retryable: head.status == 429 || head.status >= 500,
                     });
                 }
@@ -220,5 +236,22 @@ fn new_id() -> String {
         if n == 0 {
             return format!("call_{}", digits.iter().rev().collect::<String>());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Ten minutes of silence end an answer, and its length does not (B1174).
+    #[test]
+    fn an_answer_goes_on_for_as_long_as_its_words_come() {
+        let backend =
+            OpenAiBackend::new(OpenAiEndpoint::new("http://127.0.0.1:1/v1"), Stop::new(), Box::new(|| 0));
+        let of = |body: Option<String>| {
+            let ask = backend.asks("made-up", body);
+            (ask.silence.as_secs(), ask.whole.as_secs())
+        };
+        assert_eq!((of(Some("{}".into())), of(None)), ((600, 6 * 3_600), (600, 600)));
     }
 }
