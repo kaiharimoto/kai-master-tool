@@ -23,8 +23,9 @@ use neue_core::duel::lounge::lounge_wire::{
     self, Chat, Checked, Deck as DeckSent, DeckInfo, DeckList, DeckSave, Hi, LoungeWire, Refused, Rejected, Said,
     Seated, Side, Siding, State, Table, Welcome,
 };
-use neue_core::duel::lounge::room_table::{RoomTable, Viewer};
-use neue_core::duel::lounge::rooms::Lounge;
+use neue_core::duel::lounge::lounge_words;
+use neue_core::duel::lounge::room_table::{self, RoomTable, Viewer};
+use neue_core::duel::lounge::rooms::{Lounge, Room, Seat};
 use neue_core::duel::net::duel_host;
 use neue_core::duel::net::duel_wire::{self, Wire};
 use neue_core::duel::provenance::Provenance;
@@ -50,12 +51,20 @@ const MAX_SAY: usize = 500;
 const CHAT_KEEP: usize = 60;
 /// How long somebody away keeps their place: as long as a seat in a duel is held for them.
 const AWAY_MS: i64 = 3 * 60_000;
+/// `GONE_MS`: how long somebody is away before their place is given to another in a full Lounge: a page whose line blinked is back by
+/// then.
+const GONE_MS: i64 = 60_000;
 /// How long a game's end stands before it is written down.
 const ENDS_MS: i64 = 10_000;
 /// `SLEPT_MS`: how long without a tick of the door's clock is this computer asleep.
 const SLEPT_MS: i64 = 30_000;
 /// The most guests whose tokens are kept, for coming back to their decks.
 const KNOWN: usize = 200;
+const HOUR_MS: i64 = 60 * 60_000;
+/// `KEEPS`: the most duels kept of an hour, however fast they are dealt and ended.
+const KEEPS: usize = 60;
+/// `NEW`: the most guests never seen before let in within an hour.
+const NEW: usize = 20;
 /// How long the order they were last here in waits to be written.
 const STALE_MS: i64 = 60_000;
 /// Where they are kept.
@@ -157,6 +166,11 @@ pub struct LoungeHost {
     ended: HashMap<String, (String, i64)>,
     /// Since when each member has been away.
     away: HashMap<String, i64>,
+    /// When each guest never seen before was let in, for as long as an hour.
+    new_lately: VecDeque<i64>,
+    /// The duels kept within the hour, each with when; and whether it was said that no more are.
+    kept_lately: VecDeque<(i64, String)>,
+    keeps_none: bool,
     rooms_made: u32,
     told: Vec<Told>,
     ai: ai::RoomsAi,
@@ -245,6 +259,9 @@ impl LoungeHost {
             recorded: HashSet::new(),
             ended: HashMap::new(),
             away: HashMap::new(),
+            new_lately: VecDeque::new(),
+            kept_lately: VecDeque::new(),
+            keeps_none: false,
             rooms_made: 0,
             told: Vec::new(),
             ai: ai::RoomsAi::default(),
@@ -300,7 +317,7 @@ impl LoungeHost {
         self.close_ai(around);
         for room in rooms {
             self.note_ended(&room, around, true, false);
-            self.put_away(&room);
+            self.put_away(&room, around);
         }
         for (session, _) in std::mem::take(&mut self.sessions) {
             self.send(session, rejected("kai closed the Lounge"));
@@ -318,6 +335,8 @@ impl LoungeHost {
         self.decks = HashMap::new();
         self.ended = HashMap::new();
         self.away = HashMap::new();
+        // Opened anew, by another passcode perhaps, it counts from nothing.
+        self.new_lately.clear();
     }
 
     /// `after_a_sleep()`: this computer slept, its lid shut. Nobody could come back meanwhile, and the line through the tunnel is only now
@@ -469,11 +488,21 @@ impl LoungeHost {
         };
         let was = back.as_ref().map(|k| k.nick.clone()).unwrap_or_default();
         let nick = if kotlin::is_blank(&w.nick) { was } else { w.nick.clone() };
+        let nick = if back.is_some() { lounge_rules::again(&self.lounge, &id, &nick) } else { nick };
+        while self.new_lately.front().is_some_and(|at| around.now.saturating_sub(*at) >= HOUR_MS) {
+            self.new_lately.pop_front();
+        }
+        if back.is_none() && self.new_lately.len() >= NEW {
+            let why =
+                "Many new guests came within the hour: try again later. Whoever was here before comes in as ever.";
+            return self.send(session, refused(why));
+        }
         if back.is_none() && !self.room_for_another() {
             return self.send(session, refused("The Lounge keeps no more guests. Ask kai to let someone go."));
         }
         // A seat whose time ran out this moment is let go before anyone is back in it.
         self.change(&LoungeAsk::Tick { now: around.now });
+        self.makes_room(&id, around.now);
         if !self.act(session, &LoungeAsk::Join { id: id.clone(), nick, host: false }) {
             return;
         }
@@ -498,9 +527,31 @@ impl LoungeHost {
         if back.is_some() {
             self.stale = self.stale.or(Some(around.now));
         } else {
+            self.new_lately.push_back(around.now);
             self.write_known();
         }
         self.send(session, LoungeWire::Welcome(Welcome { you: id, token, proto: lounge_wire::PROTO }));
+    }
+
+    /// In a full Lounge, whoever holds no seat and has been away for longer than a line blinks makes room for `id`: one who keeps
+    /// no deck here first, then the longest away.
+    fn makes_room(&mut self, id: &str, now: i64) {
+        if self.lounge.member(id).is_some() || self.lounge.members.len() < lounge_rules::MAX_MEMBERS {
+            return;
+        }
+        let mut gone: Vec<(&String, &i64)> = self
+            .away
+            .iter()
+            .filter(|(id, since)| now.saturating_sub(**since) >= GONE_MS && self.lounge.seat_of(id).is_none())
+            .collect();
+        gone.sort_by_key(|(id, since)| (**since, (*id).clone()));
+        let none = gone.iter().find(|(id, _)| self.deck_ids(id).is_empty());
+        if let Some(id) = none.or(gone.first()).map(|(id, _)| (*id).clone()) {
+            self.away.remove(&id);
+            self.heard.remove(&id);
+            self.unmade.remove(&id);
+            self.change(&LoungeAsk::Leave { id });
+        }
     }
 
     /// `hostJoin(s, nick)`: the app's own window, let in as the host with no token or passcode: it is the person's computer.
@@ -579,7 +630,7 @@ impl LoungeHost {
         let without = std::mem::replace(&mut self.lounge, was);
         self.stop_ai(room);
         self.note_ended(room, around, true, false);
-        self.put_away(room);
+        self.put_away(room, around);
         self.stop_talk(room);
         self.lounge = without;
         self.chats.remove(room);
@@ -587,7 +638,7 @@ impl LoungeHost {
     }
 
     fn say(&mut self, me: &str, text: &str, around: &Around<'_>) {
-        let text: String = kotlin::trim(text).chars().take(MAX_SAY).collect();
+        let text: String = lounge_words::plain(text).chars().take(MAX_SAY).collect();
         let Some(m) = self.lounge.member(me).filter(|_| !text.is_empty()) else { return };
         self.post(&Said { from: me.into(), nick: m.nick.clone(), text, room: m.room.clone(), at: around.now });
     }
@@ -606,7 +657,7 @@ impl LoungeHost {
 
     /// `roomSay(roomId, text)`: a line from the table to everyone in a room.
     fn room_says(&mut self, room: &str, text: String, around: &Around<'_>) {
-        let (from, nick) = (TABLE.into(), "The table".into());
+        let (from, nick) = (TABLE.into(), lounge_words::TABLE.into());
         self.post(&Said { from, nick, text, room: Some(room.into()), at: around.now });
     }
 }
@@ -669,6 +720,9 @@ impl LoungeHost {
             });
             registered.push(deck);
         }
+        if score.is_none() && self.not_dealt(&room, &registered, around) {
+            return;
+        }
         let header = DuelHeader {
             id: format!("lounge-{}", around.now),
             seed: (self.chance)().cast_signed(),
@@ -705,6 +759,32 @@ impl LoungeHost {
         self.dirty.insert(room_id.into());
     }
 
+    /// The room's rule once more, on the very decks to be dealt: a deck may be another since it was readied, or the rule newer. Its
+    /// player keeps the seat, and is told alone which deck and why; Ai stands up from one it may not play. Whether any was not
+    /// one of the room's.
+    fn not_dealt(&mut self, room: &Room, decks: &[Deck], around: &Around<'_>) -> bool {
+        let not: Vec<_> = decks.iter().map(|deck| only_legal(room, deck, around)).collect();
+        if not.iter().all(Option::is_none) {
+            return false;
+        }
+        for (i, why) in not.into_iter().enumerate() {
+            let (Some(why), Some(seat)) = (why, room.seats.get(i)) else { continue };
+            if let Some(member) = seat.member.as_ref().or(seat.ai_deck_of.as_ref()) {
+                self.tell(member, refused(format!("{}: {why}", seat.deck_name)));
+            }
+            let theirs = self.lounge.rooms.iter_mut().find(|r| r.id == room.id).and_then(|r| r.seats.get_mut(i));
+            if let Some(theirs) = theirs {
+                *theirs = if seat.ai { Seat::default() } else { Seat { ready: false, ..seat.clone() } };
+            }
+        }
+        self.room_says(
+            &room.id,
+            "Not dealt: a deck is not one this room takes. Its player knows which.".into(),
+            around,
+        );
+        true
+    }
+
     fn end(&mut self, session: u64, me: &str, around: &Around<'_>) {
         let Some(m) = self.lounge.member(me).cloned() else { return };
         let Some(room) = self.lounge.room(m.room.as_deref()).cloned() else {
@@ -717,7 +797,7 @@ impl LoungeHost {
         }
         self.stop_ai(&room.id);
         self.note_ended(&room.id, around, true, false);
-        self.put_away(&room.id);
+        self.put_away(&room.id, around);
         // Ending is ending the match too, mid-game or between games.
         let score = room.score.as_ref();
         let in_match = room.siding() || score.is_some_and(|s| s.best_of > 1 && !s.over());
@@ -730,10 +810,7 @@ impl LoungeHost {
 
     /// `notLegalHere(member, deck)`: why a deck cannot be readied in a room that takes only legal ones.
     fn not_legal_here(&self, member: &str, deck: &Deck, around: &Around<'_>) -> Option<String> {
-        let room = self.lounge.room(self.lounge.member(member)?.room.as_deref()).filter(|r| r.legal_only)?;
-        let first = around.issues(deck).into_iter().next()?;
-        let words = Some(around.words()).filter(|w| !w.is_empty()).unwrap_or_else(|| "kai's rules".into());
-        Some(format!("{} takes only decks legal in {words}: {first}", room.name))
+        only_legal(self.lounge.room(self.lounge.member(member)?.room.as_deref())?, deck, around)
     }
 
     fn check(&mut self, session: u64, text: &str, around: &Around<'_>) {
@@ -759,7 +836,7 @@ impl LoungeHost {
             return self.room_says(room_id, words, around);
         }
         self.stop_ai(room_id);
-        self.put_away(room_id);
+        self.put_away(room_id, around);
         self.change(&LoungeAsk::Playing { room: room_id.into(), on: false });
         self.change(&LoungeAsk::AiSided { room: room_id.into() });
         let chooser = after.chooser.and_then(|c| usize::try_from(c).ok()).and_then(|c| names.get(c));
@@ -854,20 +931,47 @@ impl LoungeHost {
             Some(_) => {}
         }
         self.ended.remove(room_id);
-        self.recorded.insert(id);
+        self.recorded.insert(id.clone());
         let winner = result.winner;
-        self.results.push(DuelResult { kind: Some(duel_results::LOUNGE.into()), ..result });
+        if self.keeps(&id, around.now) {
+            self.results.push(DuelResult { kind: Some(duel_results::LOUNGE.into()), ..result });
+        }
         if move_on {
             self.game_over(room_id, winner, around);
         }
     }
 
+    /// `keeps(id)`: whether a duel is kept, as a record and as a replay: both or neither.
+    fn keeps(&mut self, id: &str, now: i64) -> bool {
+        if self.kept_lately.iter().any(|(_, kept)| kept == id) {
+            return true;
+        }
+        while self.kept_lately.front().is_some_and(|(at, _)| now.saturating_sub(*at) >= HOUR_MS) {
+            self.kept_lately.pop_front();
+        }
+        let kept = self.kept_lately.len() < KEEPS;
+        if kept {
+            self.kept_lately.push_back((now, id.to_string()));
+        } else if !self.keeps_none {
+            self.unsaid.push(format!(
+                "More than {KEEPS} duels were played in the Lounge within an hour: the rest of them are not kept among your \
+                 replays and records."
+            ));
+        }
+        self.keeps_none = !kept;
+        kept
+    }
+
     /// `keepGame(roomId, t)`: a room's table put away, and its duel kept when anything was done in it.
-    fn put_away(&mut self, room_id: &str) {
+    fn put_away(&mut self, room_id: &str, around: &Around<'_>) {
         self.ended.remove(room_id);
         let Some(RoomTable { game, .. }) = self.tables.remove(room_id) else { return };
         if game.cursor <= game.floor {
             return;
+        }
+        if !self.keeps(&game.header.id, around.now) {
+            let words = format!("This duel is not kept: more than {KEEPS} were played here within an hour.");
+            return self.room_says(room_id, words, around);
         }
         let names: Vec<&str> = game.header.seats.iter().map(|s| s.name.as_str()).collect();
         let room = self.lounge.room(Some(room_id)).map_or("room", |r| r.name.as_str());
@@ -921,6 +1025,7 @@ impl LoungeHost {
             let why = "No duel is on at this table yet: both players get ready";
             return self.no(session, me, number, why);
         };
+        let before = t.game.cursor;
         // Ai's move is being made on this table this moment: a person's waits for it, so neither is lost.
         if self.ai_moving(&room.id) {
             let name = around.ai.as_ref().map_or("Ai", |players| players.name());
@@ -963,7 +1068,11 @@ impl LoungeHost {
             }
             _ => return,
         };
+        let nearly = before < room_table::NEARLY && next.game.cursor >= room_table::NEARLY;
         self.tables.insert(room.id.clone(), next);
+        if nearly {
+            self.room_says(&room.id, room_table::NEARLY_WORDS.into(), around);
+        }
         self.dirty.insert(room.id);
     }
 
@@ -1058,6 +1167,13 @@ impl LoungeHost {
             }
         }
     }
+}
+
+/// `onlyLegal(room, why)`: why a deck is not one of a room's that takes only legal ones.
+fn only_legal(room: &Room, deck: &Deck, around: &Around<'_>) -> Option<String> {
+    let first = Some(room).filter(|r| r.legal_only).and_then(|_| around.issues(deck).into_iter().next())?;
+    let words = Some(around.words()).filter(|w| !w.is_empty()).unwrap_or_else(|| "kai's rules".into());
+    Some(format!("{} takes only decks legal in {words}: {first}", room.name))
 }
 
 /// `deckFile(member, id)`.

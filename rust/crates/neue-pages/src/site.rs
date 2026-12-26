@@ -164,7 +164,7 @@ fn stored(app: &App, deck: &str) -> Option<neue_store::decks::StoredDeck> {
 /// The deck as it is in the library, none where it is not in it; an error where the library could not be asked, which says
 /// nothing of the deck.
 fn found(app: &App, deck: &str) -> Result<Option<neue_store::decks::StoredDeck>, ()> {
-    neue_store::decks::by_id(app.library.as_ref().ok_or(())?, deck).map_err(|_| ())
+    neue_store::decks::by_id(app.library.as_deref().ok_or(())?, deck).map_err(|_| ())
 }
 
 impl Site {

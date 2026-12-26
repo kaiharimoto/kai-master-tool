@@ -157,8 +157,17 @@ pub trait Home: Send + Sync {
     fn tells(&self, words: &str);
     /// What is shown of Heavy Swarm is another.
     fn changed(&self);
-    /// A test's seam: called between the last look of the loop over waiting drafts, which found none, and its end.
-    fn hand_loop_ends(&self) {}
+    /// A test's seam: called in moments another hand could fall into, for the test to hold them open.
+    fn moment(&self, _: Moment) {}
+}
+
+/// The moments a test can hold open ([`Home::moment`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Moment {
+    /// The last look of the loop over waiting drafts found none, and it has not ended.
+    HandLoopEnds,
+    /// No campaign was seen to run, and the computer is still held awake.
+    NoneRuns,
 }
 
 /// Heavy Swarm, for the app's life.

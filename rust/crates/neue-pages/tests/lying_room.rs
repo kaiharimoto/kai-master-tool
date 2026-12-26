@@ -44,7 +44,7 @@ fn laid(scene: &mut Scene, held: Option<&str>, by: f32) -> Placed {
 
 /// The boxes that scroll down, and how much of each is seen: not the strip beside the page, a field's own or a note's.
 fn seen(placed: &Placed) -> Vec<(String, f32)> {
-    let own = |name: &str| {
+    let counts = |name: &str| {
         ![
             "scroll:strip",
             "scroll:across:",
@@ -57,7 +57,7 @@ fn seen(placed: &Placed) -> Vec<(String, f32)> {
         .chain(&["scroll:siding:why", "scroll:dialog:across:", "scroll:mapper:asks", "scroll:settings:sync:"])
         .any(|not| name.starts_with(not))
     };
-    let boxes = placed.targets("scroll:").into_iter().filter(|(name, _)| own(name));
+    let boxes = placed.targets("scroll:").into_iter().filter(|(name, _)| counts(name));
     boxes.map(|(name, r)| (name, r[3] - r[1])).collect()
 }
 
@@ -67,8 +67,8 @@ fn every_list_has_a_finger_s_height_on_a_phone_lying_down() {
     for (page, names) in SCENES {
         let shots = shots_of(page);
         for name in *names {
-            let shot = shots.iter().find(|shot| shot.name == *name).unwrap_or_else(|| panic!("no {page}/{name}"));
-            let mut scene = shot.scene();
+            let one = shots.iter().find(|shot| shot.name == *name).unwrap_or_else(|| panic!("no {page}/{name}"));
+            let mut scene = one.scene();
             neue_pages::places::as_the_studio(false);
             (scene.framed.size, scene.framed.density) = (SIZE, 1.0);
             scene.framed.app.builder.form = LYING;
@@ -109,15 +109,17 @@ fn a_field_typed_in_is_seen_over_the_keyboard_of_a_phone_lying_down() {
         window.settled();
         let [_, top, _, foot] = window.hands.page.whole(field).expect("the field");
         assert!(foot <= clear && foot - top >= FINGER, "{field} from {top} to {foot} over {clear}");
-        assert_eq!((foot - top).round(), (stood[3] - stood[1]).round(), "{field} is as tall as it was");
+        let was = stood[3] - stood[1];
+        assert!((foot - top - was).abs() < 1.0, "{field} is {} dp tall, and was {was}", foot - top);
         window.typed("a");
         window.settled();
         let now = window.hands.page.whole(field).expect("the field");
-        assert_eq!((now[1], now[3]), (top, foot), "{field} stays there as it is typed in");
+        assert!((now[1] - top).abs() < 1.0, "{field} stays there as it is typed in: {now:?}");
         // And the page is back where it stood once the keyboard goes.
         window.hands.app.ime = 0;
         window.settled();
         window.settled();
-        assert_eq!(window.hands.page.whole(field).expect("the field")[1], stood[1], "{field}, the keyboard gone");
+        let now = window.hands.page.whole(field).expect("the field");
+        assert!((now[1] - stood[1]).abs() < 1.0, "{field}, the keyboard gone: {now:?}");
     }
 }

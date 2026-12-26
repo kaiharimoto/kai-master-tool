@@ -53,5 +53,5 @@ object LoungeDecks {
         DeckInfo(id, name, deck.main.size, deck.extra.size, deck.side.size, legal = issues.isEmpty(), issues = issues)
 
     /** A deck's name: what was given, else the file's, never empty, never long. */
-    fun name(raw: String): String = raw.trim().replace(Regex("\\s+"), " ").take(60).ifEmpty { "Untitled deck" }
+    fun name(raw: String): String = LoungeWords.plain(raw).take(60).ifEmpty { "Untitled deck" }
 }

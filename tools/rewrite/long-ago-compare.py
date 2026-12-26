@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compares what two apps made of the same duels of long ago: long-ago-compare.py <folder> <as> <as>.
+"""Compares what two apps made of the same duels of long ago: long-ago-compare.py <folder> <as> <as> [how many kinds to show].
 
 Each duel is read a step at a time: whether the step was refused, the table after it, and its words for everyone, the first
 player and the second. What differs is counted by its kind, with the first place of each, and an ending of 1 when anything did.
@@ -76,6 +76,9 @@ for f in sorted(folder.glob("*.duel"), key=lambda p: int(p.stem)):
         k = next((k for k in range(min(len(p), len(q))) if p[k] != q[k]), 0)
         note("the combo played", f"{n} step {k + 1}: {p[k][:300]} | {q[k][:300]}")
 print(f"{folder.name}: {duels} duels, {steps} steps, {one} against {two}: {sum(kinds.values())} differences")
-for kind, many in kinds.most_common():
+shown = int(sys.argv[4]) if len(sys.argv) > 4 else None
+for kind, many in kinds.most_common(shown):
     print(f"  {many} × {kind}\n      first in {first[kind]}")
+if shown and len(kinds) > shown:
+    print(f"  and {len(kinds) - shown} kinds more")
 sys.exit(1 if kinds or not duels else 0)

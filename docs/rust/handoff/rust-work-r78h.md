@@ -490,3 +490,24 @@ came 0.4 seconds later, after the first frame. The first page is told before tha
 **The takes on the tablet** (the same run): all three were kept and made into a video by the phone, 797, 360 and 303 pictures for 26.6, 12.0 and 10.1 seconds, which is thirty a second. Put away, the take ends as the app is left; with 419 MB
 free none begins, and as the room goes one is stopped and kept, each said to the person. The walk did not listen to the takes' own lines, so it waited a quarter of an hour for each video and **looked at none of them**: it listens now.
 One thing for both apps: with the phone's own switch for the microphone off, the show says "another app has the microphone", which is not so (`TakePaths.TAKEN`).
+
+**The takes looked at** (run 51895186610, `f989989a6`). On the tablet (Android 14) all three videos are right by every frame: 24.30, 11.70 and 10.13 seconds for takes of 24.30, 11.69 and 10.12; each slide within 0.03 seconds of its moment;
+the camera in its zone from the first second on; no sound at all where the microphone was off. On the phones (13 and 16) a take was recorded and kept, and none looked at: the walk took Render's place by its words, which a phone lying down has
+from the page under the dialog. By its place in the dialog now. **Lips and voice** (reviewer A's seventh): a fourth take of 66 seconds, with the camera's picture and the microphone's sound made up in the app (`neue.beats`, a debug build
+alone): a flash and a click at one moment every two seconds, and how far apart they are in the video in the first ten and the last ten. What the camera and microphone themselves are late by is not in it. *Not run yet.*
+
+**The talks** (run 51895188475, `f98a81a64`'s app): the page is handed over whole at TalkBack's first look on 15 and 16 (113 things), it speaks, and each swipe goes on. Its green frame before the first swipe is there at one start and not
+at the next, on the Kotlin app's page too (missing on 15 this time, there the time before): it is said now and not held.
+
+**The first copy said aloud** (reviewer C, by the lead). The page over a first copy that takes long is painted and told to no reader. Where something reads the screen, Android says its heading and its promise once as the page is shown, and what
+the start did once it is over (never what the page set out to do), if that was five seconds later or more (`waiting::aloud`, `waiting::over`; `ANNOUNCE`, `announceForAccessibility`). The count is not said. *Heard by nobody:* no walk has a copy that long.
+
+**What stands still over 100 ms** (the lead, 26 December), read from the last long day that held (51814223203; 194 frames of 16,000). Frames in general are 71 ms apart there, and 110 for the slowest in twenty: that emulator draws on the
+processor. What stands out is the *first* of its kind: the app's first frame (890 to 1,230 ms after its page was laid out), the first duel dealt (727), Ai's panel opened first (687, and 92 the second time), the first turn of the phone (659). The
+app's own part is small: in a release build on a cloud machine a phone's first page is laid out in 7 to 8 ms and painted in 7 to 9, the second in 1 and 4 to 6, and Ai's in 0 and 6. So it is the graphics' part: programs made for what is
+drawn for the first time, or pictures handed over; the log of that day cannot say which. A debug build now says, of each frame over 100 ms, what its time went on (`Spent`: laid out, painted, handed over, shown). Skia's store for made programs
+is not reachable by `skia-safe` 0.93; whether a real phone keeps them by itself is not known here. **No mend before that is read.**
+
+**Kotlin's packages from the mirror.** Maven Central refused the APK's build three times in nine minutes (429, run 51900558186), so the Android walks run `maven.sh` first. The first try of it failed the long day (51903581014, and the takes
+beside it): the list had coroutines-android 1.8.1's description and not its jar, and a package that Gradle finds in the folder it asks for nowhere else. Six files are listed more, each held to Maven Central's own copy, and the debug APK and the one in
+the old app's place are built from an empty Gradle home by them. Where the list lacks a file again, `gradle-again.sh` says which, takes the folder away and asks Maven Central.
