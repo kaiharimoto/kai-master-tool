@@ -600,7 +600,7 @@ word on why, never deleted.
 
 - **Seen** in R0: it exits 0 when two shots differ in size or one is missing, so "what moved" can say nothing moved.
 - **Change**. Exit non-zero on a size mismatch or a missing shot, and say which.
-- **Size** S. **Release** None.
+- **Size** S. **Release** None. Built on `improve/a`, with `tools/test_compare.py`: a shot that is in the folder before alone is named and fails nothing, since CI holds one page to a whole folder.
 
 ### 85. Half a surrogate pair hashes differently in the browser
 
