@@ -813,7 +813,7 @@ impl Page for Duel {
         } else if (app.builder.form.phone() && !answering(app))
             || (!app.builder.form.phone() && bar::crowded(kit, duels, room.left + room.width))
         {
-            rows = bar::own_rows(kit, app, duels);
+            rows = bar::own_rows(kit, app, duels, room.width);
             used = rows.iter().map(|row| measure(row, Constraints::up_to(room.width, INFINITY)).bounds.height).sum();
         }
         let left = Room { top: room.top + used, height: (room.height - used).max(0), ..room };
