@@ -1,0 +1,62 @@
+Over the twenty-two referee patches of 6385d4f4e: a battle the person applied by hand is not asked for again (patch 22).
+
+diff --git a/rust/crates/neue-pages/src/pages/duel/search_seat.rs b/rust/crates/neue-pages/src/pages/duel/search_seat.rs
+index 49857a81db..662b8a9a4d 100644
+--- a/rust/crates/neue-pages/src/pages/duel/search_seat.rs
++++ b/rust/crates/neue-pages/src/pages/duel/search_seat.rs
+@@ -485,7 +485,10 @@ impl SeatDoor for Door<'_> {
+ 
+     fn settle(&mut self) -> bool {
+         let own = self.game.state.attacks.last().is_some_and(|a| a.seat == self.seat);
+-        let held = DuelBattle::held_back(&self.game, &self.kit.catalog, &self.kit.book).filter(|_| own);
++        // A battle already applied by hand is owed no more, and nobody is asked for it.
++        let owes = DuelBattle::unturned(&self.game).is_some()
++            || DuelBattle::owed(&self.game, &self.kit.catalog).is_some();
++        let held = DuelBattle::held_back(&self.game, &self.kit.catalog, &self.kit.book).filter(|_| own && owes);
+         if let Some((why, said)) = held {
+             let note = DuelAction::Note(action::Note { text: why, seat: None });
+             if !said {
+diff --git a/rust/crates/neue-pages/tests/duel_search.rs b/rust/crates/neue-pages/tests/duel_search.rs
+index 7c551f3ed7..adeaf1a120 100644
+--- a/rust/crates/neue-pages/tests/duel_search.rs
++++ b/rust/crates/neue-pages/tests/duel_search.rs
+@@ -912,3 +912,39 @@ fn an_attack_answered_by_an_unwritten_card_is_left_to_the_person() {
+         assert!(!matches!(t.state().place_of(uid), Some(action::Place::Pile(p)) if p.kind == PileKind::Gy), "{uid}");
+     }
+ }
++
++/// A direct attack answered by a card that has no written effect, whose damage the person has already taken by hand: nothing is owed,
++/// so nobody is asked to apply that battle.
++#[test]
++fn a_battle_the_person_already_applied_is_not_asked_for_again() {
++    let mut t = bench::desk(5);
++    settled(&mut t, false);
++    t.duels(|d, app| assert!(d.act(app, &[DuelAction::EndTurn], Some(0))));
++    let written = t.duel().effects.written().expect("the bench's effects").book.clone();
++    let s = t.state().clone();
++    let atk = |code: i32| fx_ref::cards().iter().find(|c| c.id.0 == code).and_then(|c| c.atk).filter(|n| *n > 0);
++    let main = |u: &&i32| s.card(**u).is_some_and(|c| atk(c.code).is_some());
++    let mine = s.seats[1].hand.iter().chain(s.seats[1].deck.iter()).find(main).copied().expect("a monster");
++    let damage = s.card(mine).and_then(|c| atk(c.code)).expect("its ATK");
++    let up = Some(neue_core::board::board_card::CardPosition::FaceUpAtk);
++    let to = zone(1, ZoneKind::Monster, 2);
++    let put = DuelAction::Move(action::Move { uid: mine, to, pos: up, how: None, over: false });
++    t.duels(|d, app| assert!(d.act(app, &[put], Some(1))));
++    bench::phase(&mut t, DuelPhase::Battle);
++    let attack = DuelAction::Attack(action::Attack { seat: 1, attacker: mine, target: None });
++    t.duels(|d, app| assert!(d.act(app, &[attack], Some(1))));
++    let blank = |u: &&i32| s.card(**u).is_some_and(|c| !written.has(c.code));
++    let hand = s.seats[0].hand.iter().chain(s.seats[0].deck.iter()).find(blank).copied();
++    let link = action::ChainAdd { seat: 0, uid: hand, note: "I draw".into(), targets: Vec::new() };
++    let lp = DuelAction::Lp(action::Lp { seat: 0, delta: -damage, set: None });
++    for a in [DuelAction::ChainAdd(link), DuelAction::ChainResolve, lp] {
++        t.duels(|d, app| assert!(d.act(app, &[a], Some(0)), "{:?}", d.problem));
++    }
++    let left = t.state().seats[0].lp;
++    settled(&mut t, true);
++    until(&mut t, "the turn handed back", |t| t.state().active == 0 && idle(t));
++    let g = t.duel().game.as_ref().expect("a duel");
++    let held = |a: &DuelAction| matches!(a, DuelAction::Note(n) if n.text.contains("is not written here"));
++    assert_eq!(g.played().iter().filter(|e| held(&e.action)).count(), 0);
++    assert_eq!(t.state().seats[0].lp, left);
++}

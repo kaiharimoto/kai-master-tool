@@ -232,3 +232,10 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   mended on the lead's branch already. Neither is hunt/pages'.
 - **B1238 mended** (`4831e0319` on rust-work/r67b-apps): yes. The end is worded from `Began`; the 7 waiting tests passed. `bb80f74d7` (a debug
   build's line on a slow frame): yes, by reading. Neither was compiled for Android here.
+
+## The referee's patches 20 to 22 (r62-book, `6385d4f4e`; the whole set is reviewer B's)
+
+- **20** and **21**: yes. My three findings of before are mended.
+- **22**: not yet, for one small thing: on the Duel page the note about a card with no written effect is said before it is asked whether the
+  battle is still owed, so a person who has taken a direct attack's damage by hand is asked to apply it again. The match's door asks in
+  the right order. [A test and the mend](tests/referee_mends_missing_3.patch): with it `duel_search` passes, and `match_mends` 23 before it.
