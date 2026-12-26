@@ -15,7 +15,7 @@ use std::rc::Rc;
 use neue_core::board::board_card::CardPosition;
 use neue_core::duel::action::{DuelAction, Place, Zone};
 use neue_core::duel::effects::card_script::{DeclareKind, FxTag};
-use neue_core::duel::effects::fx_engine::{Cards, Decision};
+use neue_core::duel::effects::fx_engine::{Cards, Decision, FxSource};
 use neue_core::duel::effects::fx_state::Pending;
 use neue_core::duel::effects::fx_trust::{self, FxPlayedUse};
 use neue_core::duel::log::DuelGame;
@@ -187,8 +187,8 @@ pub struct Part {
     /// The position a zone was answered with, which answers the position question that follows it.
     settles: Option<CardPosition>,
     /// `carried`: a card put in a zone inside the other seat's move, in the position its chip said, which answers the
-    /// question after it.
-    carried: Option<(i32, CardPosition)>,
+    /// same effect's question after it.
+    carried: Option<(i32, Option<FxSource>, CardPosition)>,
     uses: Vec<Use>,
     memo: RefCell<Option<Folded>>,
     /// The options last asked for: at which table, of which card, for whom.
@@ -369,9 +369,9 @@ impl Duels {
 
     /// What the zone just chosen inside the other seat's move answers `question` with: its card's position.
     pub(super) fn carried_to(&mut self, question: &Decision) -> Option<Vec<i32>> {
-        let (put, chosen) = self.choice.carried.take()?;
-        let Decision::Position { card, among, .. } = question else { return None };
-        among.iter().position(|p| *card == put && *p == chosen).map(|i| vec![index(i)])
+        let (put, by, chosen) = self.choice.carried.take()?;
+        let Decision::Position { card, among, effect } = question else { return None };
+        among.iter().position(|p| *card == put && *effect == by && *p == chosen).map(|i| vec![index(i)])
     }
 
     /// `answerForeign(a)`: the other seat's move answered, or its choice let go, when one of its stands.
@@ -380,7 +380,9 @@ impl Duels {
             return false;
         }
         self.choice.carried = match (self.choosing().map(|c| &c.question), self.choice.settles, a) {
-            (Some(Decision::Zone { card: Some(card), .. }), Some(position), Some(_)) => Some((*card, position)),
+            (Some(Decision::Zone { card: Some(card), effect, .. }), Some(position), Some(_)) => {
+                Some((*card, effect.clone(), position))
+            }
             _ => None,
         };
         self.close_choice();
@@ -439,13 +441,15 @@ impl Duels {
     /// meanwhile (B614). Its answers are places in that one's lists. A choice inside the other seat's move is told so by
     /// [`Duels::poke_the_search`], and that move is made again on the table as it is.
     pub(super) fn follow_the_table(&mut self, was: Option<&DuelGame>) {
+        if was.zip(self.game.as_ref()).is_some_and(|(was, now)| now.goes_on_from(was)) {
+            return;
+        }
+        // Nor is a position chosen there the answer to a question asked here.
+        self.choice.carried = None;
         if self.choice.open.is_none() {
             return;
         }
         let (Some(was), Some(now)) = (was, &self.game) else { return self.close_choice() };
-        if now.goes_on_from(was) {
-            return;
-        }
         let same = now.header.id == was.header.id;
         let own = self.choosing().is_some_and(|c| !c.another);
         self.close_choice();

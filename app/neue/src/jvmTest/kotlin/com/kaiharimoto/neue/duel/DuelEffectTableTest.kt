@@ -3,6 +3,9 @@ package com.kaiharimoto.neue.duel
 import com.kaiharimoto.neue.effects.goldfishKit
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
+import kotlinx.coroutines.delay
+import com.kaiharimoto.mastertool.core.duel.DuelPrefs
+import com.kaiharimoto.mastertool.core.duel.effects.FxSource
 import kotlinx.coroutines.async
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CoroutineScope
@@ -335,6 +338,38 @@ class DuelEffectTableTest {
             assertTrue(part.open, "once")
             part.back()
             assertNull(alone.await())
+            // Nor is it the answer to another effect's question of that card, nor to one asked once the table has moved.
+            for (moved in listOf(false, true)) {
+                val again = asks(Decision.Zone(listOf(to), U.VELL_HAND, listOf(atk, def)))
+                assertTrue(part.choosePosition(def) && part.placeIn(0))
+                assertEquals(listOf(0), again.await())
+                if (moved) assertTrue(d.act(DuelAction.Lp(1, delta = -100), 1))
+                val other = asks(Decision.Position(U.VELL_HAND, listOf(atk, def), if (moved) null else FxSource(U.VELL_HAND, "e2")))
+                assertTrue(part.open, "the table moved: $moved")
+                part.back()
+                assertNull(other.await())
+            }
+        }
+    }
+
+    /** A replay opened while the app's own player thinks ends its move, and closed, that move is waited for no longer: it is cued. */
+    @Test
+    fun aReplayOpenedWhileItThinksDoesNotLeaveItsTurnWaiting() = runBlocking {
+        withContext(Dispatchers.Main) {
+            val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+            h.neue.update { it.copy(ai = it.ai.copy(enabled = true), duel = it.duel.copy(aiPlayer = DuelPrefs.SEARCH, aiPlays = true, aiSeat = 0, aiPace = 0, aiStrength = "fast")) }
+            h.duel.game = FxSamples.game(solo = false)
+            val was = h.duel.game!!.cursor
+            suspend fun rests() = withTimeout(60_000) { delay(50); while (h.searchSeat.thinking) delay(20) }
+            h.searchSeat.poke()
+            h.duel.openGame("a made-up one", FxSamples.game(solo = false))
+            rests()
+            assertEquals(was, h.duel.game!!.cursor, "nothing is made under a replay")
+            h.duel.closeReplay()
+            h.searchSeat.poke()
+            rests()
+            assertTrue(h.duel.game!!.cursor > was, "back at the table it plays on: ${h.duel.problem}")
+            h.searchSeat.stop()
         }
     }
 

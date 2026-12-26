@@ -1024,6 +1024,18 @@ mod tests {
             assert_eq!(duels.carried_to(&position(asked, among)), settled);
         }
         assert_eq!(duels.carried_to(&position(card, vec![FaceUpDef])), None, "once");
+        // Nor another effect's question of that card, nor one asked once the table has moved.
+        let places = |duels: &mut Duels| {
+            duels.ask_for(zone(card), 0);
+            assert!(duels.choose_position(&app, FaceUpDef) && duels.place_in(&app, 0));
+        };
+        places(&mut duels);
+        let effect =
+            Some(neue_core::duel::effects::fx_engine::FxSource { uid: card, effect: "e2".into(), label: "".into() });
+        assert_eq!(duels.carried_to(&Decision::Position { card, among: vec![FaceUpDef], effect }), None);
+        places(&mut duels);
+        assert!(duels.act(&app, &[DuelAction::Lp(action::Lp { seat: 0, delta: -100, set: None })], Some(0)));
+        assert_eq!(duels.carried_to(&position(card, vec![FaceUpDef])), None, "on the table it was chosen on");
     }
 
     #[test]
