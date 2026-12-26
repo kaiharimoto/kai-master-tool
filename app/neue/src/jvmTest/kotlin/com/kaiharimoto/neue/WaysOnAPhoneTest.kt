@@ -149,7 +149,10 @@ class WaysOnAPhoneTest {
                 }
                 if (!says) d.goPhase(null, end = true)
                 assertTrue(d.game!!.state.let { it.turn > turn || it.phase == DuelPhase.END }, "$way: it goes on")
-                assertEquals(says, d.problem.orEmpty().startsWith(left) && "Apply " in d.problem!!, "$way: ${d.problem}")
+                assertEquals(says, d.problem.orEmpty().startsWith(left) && " damage to Seat 2. Undo goes back to it." in d.problem!!, "$way: ${d.problem}")
+                if (!says) return@withContext
+                repeat(3) { if (DuelBattle.pending(d.game!!, d.catalog) == null) d.undo() }
+                assertTrue(DuelBattle.pending(d.game!!, d.catalog) != null, "$way: Undo goes back to it")
             }
         }
     }

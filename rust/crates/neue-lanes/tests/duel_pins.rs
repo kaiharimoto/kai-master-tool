@@ -504,7 +504,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (opener.autoActing && opener.autoGroup == null) opener.autoGroup = r.game.entries.getOrNull(r.game.cursor - 1)?.group",
             "if (actions.any { it is DuelAction.Phase || it is DuelAction.EndTurn }) attacking = null",
             "if (done && left != null && game !== was) problem = left",
-            "return \"The last attack’s battle was not applied: ${DuelBattle.words(g.state, outcome, catalog).joinToString()}\"",
+            "return \"The last attack’s battle was not applied: ${what.joinToString()}. Undo goes back to it.\"",
             "if (actions.any { !it.social && it !is DuelAction.Counter }) {",
             "if (actions.none { it is DuelAction.Move && it.to is Place.Under }) attaching = null",
             "if (DuelAction.EndTurn in actions || actions.any { it is DuelAction.GoFirst }) opener.beginTurn()",

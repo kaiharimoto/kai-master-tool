@@ -49,6 +49,7 @@ import com.kaiharimoto.mastertool.core.duel.record.DuelResult
 import com.kaiharimoto.mastertool.core.duel.replay.ReplayUnit
 import com.kaiharimoto.mastertool.core.duel.text.DuelCommand
 import com.kaiharimoto.mastertool.core.duel.nameOf
+import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import com.kaiharimoto.mastertool.core.layout.DuelFocus
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.search.CardIndex
@@ -607,7 +608,12 @@ class Duels(val store: DuelStore) {
         if (actions.none { it == DuelAction.EndTurn || it is DuelAction.Phase && it.phase != DuelPhase.BATTLE }) return null
         val g = game?.takeIf { it !== battleLetGo } ?: return null
         val outcome = DuelBattle.pending(g, catalog) ?: return null
-        return "The last attack’s battle was not applied: ${DuelBattle.words(g.state, outcome, catalog).joinToString()}"
+        // What it comes to, not the chip's words: those say to do it, and its time is past.
+        val what = buildList {
+            outcome.damaged?.takeIf { outcome.damage > 0 }?.let { add("${outcome.damage} damage to ${DuelWords.seatName(g.state, it)}") }
+            outcome.destroyed.forEach { uid -> g.state.cards[uid]?.let { add("${catalog.nameOf(it)} destroyed") } }
+        }
+        return "The last attack’s battle was not applied: ${what.joinToString()}. Undo goes back to it."
     }
 
     private fun commit(actions: List<DuelAction>, seat: Int?, peek: Boolean, fx: List<FxTag?>): Boolean {
