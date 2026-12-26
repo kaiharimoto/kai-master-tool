@@ -522,4 +522,9 @@ The lead's hunt after B1244, in both apps. Begins after `c5d547556`.
   - Kotlin's copy of a deck out of a web in the milliseconds after its plan was changed can miss that change; the deck itself has it.
   - Shootout's log, written by a worker in Rust, can lack the last answer in a backup made in that same moment.
 - **The copy before an update** (`keepAll`, `before_the_installer`), a deck's versions, Ai's siding and guide tools and sync's own reading were read and are sound.
+- **Reviewer C's two, mended**: Rust's board names a copy by its place, and the deck is read anew at the press, so the copy pressed is looked for by its card
+  (`board::again`); and `BackupCenter.write` writes what waits on the window's thread.
+- **Kotlin's Siding was asked the same**: it has no such fault. A click hands over the card and which copy of it (`SidingBoard.kt`, `Copy`), never a place, and
+  the deck is not read between. Only a deck that comes in another order between the button's down and its up sides what stands there as it is let go, which is
+  what the screen then shows. By reading, not by a test.
 - **Not run**: anything of this on a Mac or on Windows, and Kotlin's APK build.
