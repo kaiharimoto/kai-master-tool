@@ -644,4 +644,6 @@ work; a course without its notes; and the words do not say that what comes back 
 Entry 113: yes, at `58f3019e64`. Entry 118 (`30911ac4ef`), round 1, not yet: after ten hands the sentence names a card that three others
 beat on the same page.
 
-Expected: round 2 of entry 118, and usability's mends of the eleven, to be tried again.
+Entry 118: yes, at `6d8dc0a0ee`.
+
+Expected: usability's mends of the eleven, to be tried again.
