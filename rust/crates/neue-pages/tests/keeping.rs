@@ -943,6 +943,48 @@ fn what_is_not_kept_is_said_as_the_app_opens() {
     assert_eq!(opens(&[], true), "");
 }
 
+/// The page Decks leaves a web's decks to Format: told of five decks and shown two, somebody took the other three for lost.
+#[test]
+fn the_first_start_says_which_decks_the_page_does_not_show() {
+    let says = |decks: usize, on_format: &[&str]| {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        {
+            let library =
+                neue_store::open(&DataRoot::open_taken_at(dir.path()).expect("a made-up one")).expect("a database");
+            for n in 1..=decks {
+                neue_store::decks::save(&library, &format!("d{n}"), "Paper Boats", &Deck::default(), None, "", 5)
+                    .expect("a deck");
+            }
+            // One the web names and nobody has is no deck of theirs.
+            let entries: Vec<String> =
+                on_format.iter().chain(&["gone"]).map(|id| format!(r#"{{"deckId":"{id}"}}"#)).collect();
+            let webs = format!(r#"{{"webs":[{{"id":"w","name":"Spring","entries":[{}]}}]}}"#, entries.join(","));
+            neue_store::prefs::upsert(&library, "neue.webs", &webs).expect("written");
+        }
+        std::fs::create_dir_all(dir.path().join("backups")).expect("made");
+        std::fs::write(dir.path().join("backups/last-version.txt"), b"1.3.3").expect("written");
+        let mut window = on_a_taken_folder(dir.path(), Form::Desk, (1920, 1080), 1.0);
+        let words = note(&window);
+        // The window was made before its library, which it is not in the app.
+        window.hands.app.with(|webs: &mut Webs, app| *webs = Webs::make(app));
+        neue_pages::webs::reread(&mut window.hands.app);
+        window.go(PageId::Decks);
+        let shown = decks - on_format.len();
+        if shown > 0 {
+            let many = if shown == 1 { "1 deck".to_string() } else { format!("{shown} decks") };
+            assert!(window.says(&many), "{many}: {:?}", window.said());
+        }
+        let said =
+            words.strip_prefix("This is the new Neue. ").and_then(|words| words.split_once(" Everything as it was"));
+        said.unwrap_or_else(|| panic!("{words}")).0.to_string()
+    };
+    assert_eq!(says(5, &["d1", "d3", "d4"]), "Your 5 decks are here, 3 of them on Format.");
+    assert_eq!(says(2, &[]), "Your 2 decks are here.");
+    assert_eq!(says(2, &["d1", "d2"]), "Your 2 decks are here, all of them on Format.");
+    assert_eq!((says(1, &["d1"]), says(1, &[])), ("Your deck is here, on Format.".into(), "Your deck is here.".into()));
+    assert_eq!(says(0, &[]), "Your settings are here.");
+}
+
 /// The first start on the Kotlin app's data, what it says, and the way back as a person presses it, at a desk and on a phone.
 #[test]
 fn what_the_kotlin_app_left_is_kept_said_and_put_back_from_settings() {

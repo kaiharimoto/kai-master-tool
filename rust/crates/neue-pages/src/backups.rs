@@ -551,6 +551,18 @@ pub fn opened(app: &mut App) {
     }
 }
 
+/// How many decks the new Neue found, and how many of them the page Decks does not show, since they are in a web.
+fn decks_here(all: usize, on_format: usize) -> String {
+    match (all, on_format) {
+        (0, _) => "Your settings are here.".to_string(),
+        (1, 0) => "Your deck is here.".to_string(),
+        (1, _) => "Your deck is here, on Format.".to_string(),
+        (all, 0) => format!("Your {all} decks are here."),
+        (all, some) if some == all => format!("Your {all} decks are here, all of them on Format."),
+        (all, some) => format!("Your {all} decks are here, {some} of them on Format."),
+    }
+}
+
 /// What this start did with the Kotlin app's data before anything was read ([`neue_store::start`]), said once the window is open.
 /// After a first start every file is looked at too, away from the window, and what does not read is said.
 pub fn began(app: &mut App, began: &Began) {
@@ -570,11 +582,11 @@ pub fn began(app: &mut App, began: &Began) {
             };
             let cut_off = cut_off_words(kept.recovered, kept.unrecovered);
             let is_kept = format!("Everything as it was is kept too, in {KEPT_IN}.{links}{cut_off}{newer}");
-            let decks = match kept.held.decks.len() {
-                0 => "Your settings are here.".to_string(),
-                1 => "Your deck is here.".to_string(),
-                many => format!("Your {many} decks are here."),
-            };
+            // The page Decks leaves a web's decks to Format: a count of both alone looks there as if some were gone.
+            let held = &kept.held.decks;
+            let webs = app.library.as_ref().and_then(|library| prefs::webs(library).ok());
+            let on_format = webs.map_or(0, |webs| held.iter().filter(|deck| webs.value.holds(&deck.entry.id)).count());
+            let decks = decks_here(held.len(), on_format);
             app.notes.say(Note::new(format!("This is the new Neue. {decks} {is_kept}")).lasting(READ_IN));
             // One note takes the place of another, so this one says again where the copy is.
             begin(app, None, move |work| {
