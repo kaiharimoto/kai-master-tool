@@ -18,6 +18,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
 **In the Rust app: 42.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 44.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -26,7 +27,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
 *Middling*
 
-- **B873** A `.ydk` saved in UTF-16, which Windows' Notepad calls "Unicode", was read as no cards and every line skipped
 - **B966** On a phone, zen's corner has no room for all of its words
 - **B904** A mark in a guide that is taken out just after it was sent can come back, when the other device changes marks of that guide in the same moments (once in 158 rounds of…
 - **B1005** A device put back to an older copy of itself, whose clock is also far behind (a year, in the plays), can lose a setting it changes afterwards
