@@ -455,3 +455,26 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   hold that a shutdown left is passed by the same way.
 - **An update's script says that it waits** before it does, in `operator/update.log`, on Windows and the Mac: where nothing follows, it was cut off there. The line is
   no outcome, so `desk_status` goes on saying the last one.
+
+## The library on a thread of its own (B1189), and a close with an end (B1181, B576's Rust half)
+
+- **What it was**: every save of the deck and of the settings, and the look at the library's file after it, was made between two frames. With 6,000 cards a
+  changed deck held the window for 92 ms on a stick and 130 on a laptop's disk, 240 at the worst, and for as long as a sleeping drive slept.
+- **What it is**: `neue_store::shelf::Shelf` holds the one connection. While something is written, a thread has it; it comes back once nothing waits. What is
+  asked is done in order. The same asked again before it was begun takes the first's place, so of two saves the last is written.
+  **Whoever reads the library waits for it**, by reading, so sync, a backup, the operator and Export find every save that was asked for before.
+  Until `Host::waits_for_no_disk` is called, all of it is done at once on the thread that asks, as before; the desk's app and Android's call it, tests need not.
+- **What goes that way**: Auto save, Ctrl S, the version kept with a save, the settings, Prep and the webs, the look at the file, the shelf's chapters as Decks
+  opens, the field, and what a cut would break. A deck is said to be saved only when that was heard of, and one changed meanwhile is still owed.
+- **What does not**: a save that something waits for (before an update, a restart, another deck, a phone going out of sight) is made and waited for.
+- **The close**: the deck and the settings first, before the note that the app was closed; then the rest, and those two once more. Another thread looks on
+  (`neue_host::last`): where one step takes more than 15 s (45 for a take), it writes the log's last line and ends the process.
+  The line names what was refused and what was still to be written: `closed · not kept in time: the deck · ended while it waited for the deck · memory …`.
+  15 s and not Kotlin's five, because a drive that slept may need ten to turn, and the deck is worth them. Until then the window stands, and does not answer:
+  one that is gone would tell the person to pull the stick out.
+- **How it is held**: `neue-host/tests/asleep.rs`, on a disk that waits because another connection holds the file; `last.rs` on its own; and the real app over a
+  folder that was stopped under it (`bindfs`, `SIGSTOP`), on Linux alone. Seven pages went on drawing. Closed there by its cross and by SIGTERM it ended after 17 s,
+  where it had never ended before; with the drive back after 6 s and after 11, the card taken out was in the library.
+- **Still so**: where the whole folder is dead, its log takes no last line either, and the next start counts an end without a word. The first opening of Duel,
+  World, Shootout and Present, opening another deck, and a person's *Duplicate* still read or write on the window's thread. Nobody is told that a drive sleeps.
+  On a phone the close and going out of sight wait without an end, as they did; the system ends such an app by itself. Neither a Mac nor Windows was tried.
