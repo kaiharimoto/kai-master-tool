@@ -18,6 +18,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
 **In the Rust app: 38.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 44.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -65,6 +66,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1164** A deck deleted on one device while the place seems empty to another (a server's disk not mounted, a list that came short) comes back on every device
 - **B1169** A WebDAV server that lists names in capitals
 - **B1194** On a phone lying down with the system's own letters at 200 %, the hand to be judged in Shootout has 14 dp or nothing (at 360 dp high; with the app's own letters only the…
+- **B1236** A deck changed on two devices that settle it in the same moment
 
 **In the Kotlin app alone, or in its tests: 64.** They go when it does: B514, B352, B963, B964, B965, B967, B969, B1104, B1105, B1106, B1109, B1110, B1111, B204, B550, B558, B574, B26, B27, B28, B610, B814, B1127, B86, B56, B77, B80, B98, B101, B155, B991, B175, B188, B191, B192, B605, B615, B642, B650, B652, B653, B662, B675, B676, B677, B690, B691, B692, B694, B716, B874, B755, B940, B861, B862, B882, B1103, B63, B64, B65, B66, B67, B90, B619.
 
@@ -942,6 +944,7 @@ These need odd input, or are only words.
 | B1214 | On a phone, Gameplay Mapper's *Map again* was drawn inside the page's column and had only the room its head left; lying down, its two actions showed two pixels each, so no run could be begun from it. *Teach Ai* on a replay stood in the Duel page's column in the same way: it could be read, and the table went from behind it. Found by opening the app's dialogs in a test (`DialogsHaveRoomTest`). | `mapper/MapperPage.kt`; `duel/DuelPage.kt`, `DuelReplay.kt` | Mended in Kotlin, for the release after 25 December's. The Rust app draws every dialog over the page and never had it |
 | B1217 | A duel's last move, or an event just set on Prep, was lost where the app was closed while the write before it was still on its way to the disk, and the window stood for some seconds first: the close holds the window's thread, and a write begun there gave its turn back only there. In 1.3.7 and before. Shown by a test for each. | `neue/prep/Prep.kt` (`write`), `neue/duel/Duels.kt` (`io`) | Kotlin alone: Rust writes on the spot as it closes, by reading. Mended on `rust-work/r67c` (4b7993526, `core/async/OneAtATime`): the turn is taken and given back on a thread of its own, in order (`ClosingBehindAWriteTest`) |
 | B1194 | On a phone lying down with the system's own letters at 200 %, the hand to be judged in Shootout has 14 dp or nothing (at 360 dp high; with the app's own letters only the sixth card, drawn against an opponent, comes short: 13 dp at 130 %). It can still be answered. What is left of B105. | `shootout` pages of both apps | Open in both |
+| B1236 | A deck changed on two devices that settle it in the same moment: each makes the copy "Moss (from Desk)" by itself. Delete that copy, or change it, before the other device has synced again, and it is back once: as it was, or beside the changed one as "Moss (from Desk) (from Tablet)". Nothing is lost, and deleted again it stays away. With the devices synced in turn it does not happen. Found by walking day 5 with three devices (`tools/rewrite/day_five.py`). | `core/sync/SyncEngine.kt`, `SyncPlan.kt`; `neue-core/src/sync` | Open in both, small, left until after the week. The other device's copy is taken for a change made without knowing of the deletion, though its content is the one that was deleted |
 
 ## In tests, CI and tools
 
