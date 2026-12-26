@@ -104,7 +104,7 @@ pub fn next<'k>(keys: &[&'k str], stats: &[(String, DrillStat)], now: i64) -> Op
         .enumerate()
         .min_by_key(|(at, key)| {
             let (seen, last, box_) = stat(key);
-            let due = seen == 0 || now.wrapping_sub(last) >= wait(box_);
+            let due = seen == 0 || now.wrapping_sub(last) >= wait(box_) || ahead(last, now);
             let just = keys.len() > 1 && seen > 0 && last == latest;
             (!due, just, box_, last, *at)
         })
@@ -117,11 +117,23 @@ pub fn due_at(stat: Option<&DrillStat>) -> i64 {
     stat.filter(|s| s.seen != 0).map_or(0, |s| s.last_at.wrapping_add(wait(s.box_)))
 }
 
+/// `isDue(stat, now)`.
+#[must_use]
+pub fn is_due(stat: Option<&DrillStat>, now: i64) -> bool {
+    due_at(stat) <= now || stat.is_some_and(|s| ahead(s.last_at, now))
+}
+
+/// Answered in a time still to come, while the clock stood ahead (B1307): its wait would be as long as that. Another device's may run
+/// on a little.
+fn ahead(last: i64, now: i64) -> bool {
+    last.wrapping_sub(now) > HOUR
+}
+
 /// `dueWords(stat, now)`: "due now", "due in 5 hours", "due in 3 days".
 #[must_use]
 pub fn due_words(stat: Option<&DrillStat>, now: i64) -> String {
     let wait = due_at(stat).wrapping_sub(now);
-    if wait <= 0 {
+    if is_due(stat, now) {
         "due now".to_string()
     } else if wait < DAY {
         format!("due in {} {}", ((wait + HOUR - 1) / HOUR).max(1), if wait <= HOUR { "hour" } else { "hours" })

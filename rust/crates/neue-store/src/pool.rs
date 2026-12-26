@@ -102,6 +102,9 @@ pub fn check(connection: &Connection, source: &dyn PoolSource, now: i64) -> Resu
     }
 }
 
+/// How far another device's clock may run on, or this one be put right.
+const AN_HOUR_MS: i64 = 60 * 60 * 1000;
+
 /// `CardRepository.sync`: the pool fetched again unless it is younger than `max_age_ms` (or `force`), whole or not at
 /// all, with the record beside it. A pool stored without release data is fetched again whatever its age.
 ///
@@ -118,8 +121,9 @@ pub fn sync(
     on_progress: &mut dyn FnMut(PoolProgress),
 ) -> Result<SyncResult, PoolError> {
     let (count, synced) = cards::status(connection)?;
-    // A pool stored without release data is fetched again once, whatever its age.
-    let young = synced.is_some_and(|synced| now.wrapping_sub(synced) < max_age_ms);
+    // A pool stored without release data is fetched again once, whatever its age. One fetched in a time still to come, while the clock
+    // stood ahead, is not young (B1307); where the clock was put right by a little it is.
+    let young = synced.is_some_and(|synced| (-AN_HOUR_MS..max_age_ms).contains(&now.wrapping_sub(synced)));
     if !force && count != 0 && young && prefs::pool_record(connection)?.is_some_and(|record| record.misc) {
         return Ok(SyncResult::UpToDate(count));
     }
@@ -248,6 +252,20 @@ mod tests {
         let old = young + 1 + pool_sync::DEFAULT_MAX_AGE_MS;
         assert!(matches!(run(&mut connection, &source, old, false).0, SyncResult::Updated { .. }));
         assert_eq!(source.fetched.get(), 3);
+    }
+
+    /// B1307: a pool fetched while the clock stood a year ahead was not fetched again for that year.
+    #[test]
+    fn a_pool_fetched_in_a_time_still_to_come_is_fetched_again() {
+        let mut connection = database();
+        let source = MadeUp::new("147.20", 3);
+        run(&mut connection, &source, 1_365 * DAY, false);
+        assert!(matches!(run(&mut connection, &source, 1_000 * DAY, false).0, SyncResult::Updated { .. }));
+        assert_eq!(
+            run(&mut connection, &source, 1_000 * DAY - 60_000, false).0,
+            SyncResult::UpToDate(3),
+            "a minute put right"
+        );
     }
 
     #[test]
