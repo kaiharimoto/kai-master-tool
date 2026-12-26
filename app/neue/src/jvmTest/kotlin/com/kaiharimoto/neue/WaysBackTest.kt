@@ -17,6 +17,7 @@ import com.kaiharimoto.mastertool.core.siding.DeckSiding
 import com.kaiharimoto.mastertool.core.siding.Matchup
 import com.kaiharimoto.mastertool.core.siding.SidingCodec
 import com.kaiharimoto.mastertool.core.sync.SyncedDeck
+import com.kaiharimoto.mastertool.core.ydk.JvmZlib
 import com.kaiharimoto.neue.shootout.Shootouts
 import com.kaiharimoto.neue.sync.NeueSyncLocal
 import com.kaiharimoto.neue.sync.SeenTimes
@@ -160,6 +161,24 @@ class WaysBackTest {
         assertTrue(h.builder.deck.isEmpty)
         h.builder.toast!!.undo!!()
         assertEquals(null to deck(0), h.builder.deckId to h.builder.deck)
+    }
+
+    /** What a scanned deck owes once it has an id, its covers, is its own: undone it is not the next deck's, and put back it is there. */
+    @Test
+    fun whatAScannedDeckOwesOnItsFirstSaveIsNoOtherDecks() = on { h ->
+        val told = mutableListOf<String>()
+        h.builder.importFrom("Scanned", JvmZlib, { id, _ -> told += id }) { "#main\n${pool[0].id.value}\n#extra\n!side\n" }
+        until("the scanned deck") { h.builder.deckName == "Scanned" }
+        h.deps.deckRepository.delete(a)
+        h.deckGone(a)
+        h.builder.undo()
+        assertEquals("First", h.builder.deckName)
+        assertTrue(h.builder.keepStanding())
+        assertEquals(emptyList(), told)
+        h.builder.redo()
+        assertEquals("Scanned", h.builder.deckName)
+        assertTrue(h.builder.keepStanding())
+        assertEquals(listOf(h.builder.deckId!!), told)
     }
 
     @Test
