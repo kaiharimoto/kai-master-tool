@@ -1293,7 +1293,7 @@ decisions are at the top of each section, each with its date (UTC).
   - **It also takes one mend of Kotlin's own: B1188.** Settings' *Restore* opened with an empty list, and `R8.md` makes that list the way back in the week of the switch. Since `app/` has
     changed, all four workflows run again on its tree.
   - **No kept answer holds a real day.** Two recordings held one and went red at midnight; they say how far off a day is, and a run under other dates looks for the rest.
-  - **A phone's plate shows both numbers wherever there is room; else the one that battles** (B1065), every plate at one height; the opened card and a screen reader always say both.
+  - **A phone's plate shows both numbers wherever there is room; else the one that battles** (B1065), every plate in a row at one height; the opened card and a screen reader always say both.
   - **A question in the Shortcut window goes with the table it was asked on** (B614). **A Lounge page older than the door is told to load again** (B1149).
   - **The window never waits for a disk** (B1189): saves on one thread, in order, in the Rust app. Before the switch if a library of 6,000 cards is felt on an ordinary drive or if it is read
     and quiet by 27 December, 18:00 UTC; else first after it.
@@ -1342,3 +1342,29 @@ decisions are at the top of each section, each with its date (UTC).
   - **What telling an Android service the page costs is left as it is** (r67b's measure: 2 to 4 % of a frame, 1 % more where a service asks for the page).
   - **B1190's mend waits for its second reading**: sync came to rest, but a phone away from home heard of a crew's end after 185 to 355 seconds, where it was 25 to 35.
   - Joined: B577, B1195, B1197, B1198. Given out: B1202 (on a phone, Undo leaves Search waiting and only a shut log says so).
+- **26 December, 02:05 to 02:45 UTC.**
+  - **Sync comes to rest beside a phone** (B1190), a device whose own list was cut off writes it anew (B1161), and a file the place lost is sent again by whoever still has it (B1162): all joined, both apps. **A crew's progress alone** calls a whole sync every three minutes at most; an end, a question and a Keep at once (r710a-sync builds it).
+  - **The release's build-app had one job refused its downloads** (214 of them, 429 from Maven Central, no test run). It was started again once the rest of the run was over (attempt 2 of 51878156017), as the rule allows.
+  - **B1192 for a person** (a Field Spell over one's own) goes before the switch; the players' road waits for the referee's mends.
+  - Rows B1205 to B1210 are given out, and written with their release.
+  - **B1112 is mended in both apps before the switch** (two fingers on a dialog undid the deck behind it); B1109 and B1110 in Kotlin too, B1111 there not.
+  - **One session draws the pictures B1052 to B1054 moved** (r64b); r713 only runs what is there.
+  - **The source laws are asked after every join without a build** (coverage, rest_law, log_law and the pins compiled alone): five new names had come in unasked on three branches.
+  - **B614 joins when reviewer A's Rust tests are green**; Kotlin has its yes.
+  - Joined: B1065, B1187, B1161, B1162, B1190, B1153, B1154 (Rust), B1200, the sample guide's move, r78a's eight tests and r64b's.
+- **26 December, 02:45 to 03:40 UTC.**
+  - **The sync release's `rust.yml` (51876577709) was red on Windows by two of the tests' own timings**: an agent had 250 ms to begin in before a stall watch might end it, and a Sleep was looked for before its
+    thread had begun. Linux and the Mac with Apple's processor were green. Both tests are mended, the other timing mends made since are laid on the release's tree with them, and the whole run is made again:
+    a red run is never sent out, though nothing of what a person installs had failed.
+  - **A step's own conclusion is watched, not the job's**: that job stood as "running" for a quarter of an hour after its tests had failed.
+  - **Whole clippy with `--keep-going` after every few joins**: five places of changes read apart did not fit each other, and stood so for two hours. A release's tree is asked the same before its run begins.
+  - **No test asks Yugipedia**: the banlists a test holds are dated now, and a list centre in a test is given a line that fails.
+  - **Combos kept from the log with moves a line cannot say (B1078, B1079) are mended before the switch**, in both apps; every step written from now on is in words that 1.3.6 plays rightly.
+  - **B1216** (on Claude Code, words Ai had read and acted on are told again after a Stop) and **B1217** (a duel's last move, or an event in Prep, lost where the app closes while the one before is being
+    written) are mended in both apps before the switch. Neither holds the sync release.
+  - **B1218** (Rust alone): the Stop of a Sleep is to be made at the press, not on the thread it is to stop.
+  - **At four fifths of its budget a swarm asks whether to go on, the Overnight preset too.** That is a decision about kai's money, so it was put to kai; nothing is built before the answer.
+  - **The mail's own progress calls no whole sync** (r710a's work, reviewer A reads it): an end, a question, a report and a Keep still do at once.
+  - The nights of a Mac and of Android begin with half an hour each, started by the lead once machines are free.
+  - Joined: B62 whole, B614, B617, B1112 (Kotlin), B1117, B1156, B1157, B1179, B1192 for a person, B1193, B1201, B1202, B1204, B1211 to B1215, r67b's Android whole, the old duels' test, r713's pictures, and
+    the greeting that says how many decks are on Format.
