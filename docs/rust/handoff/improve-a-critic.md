@@ -636,4 +636,6 @@ Lists on a phone lying down (B1261 to B1263): yes, at `8b2ca52c1` (Kotlin) and `
 The eleven redesigns of `usability/practice` (`5b883885f`), tried together: `docs/improve/eleven-redesigns.md`. 10 and 11 are not
 ready; 1, 4, 8 and 9 have a change each.
 
+B1274 to B1277: yes, at `83f4c78aa` (Kotlin) and `5089d5c8c` (Rust). The keyboard's part has been on no device.
+
 Expected: usability's mends of those, to be tried again.
