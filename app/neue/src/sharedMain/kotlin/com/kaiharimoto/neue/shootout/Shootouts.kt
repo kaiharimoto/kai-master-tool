@@ -1059,9 +1059,24 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
         rewrite("The hand could not be erased", after = {
             val e = gone ?: return@rewrite
             h.neue.note = Note("Hand erased.", action = "Undo", lastsMs = 10_000) {
-                rewrite("The hand could not be put back") { it.restored(e) }
+                val failed = "The hand could not be put back"
+                val now = log
+                if (now != null && now.deck == e.log.deck && now.opponent == e.log.opponent) rewrite(failed) { it.restored(e) } else backInItsFile(failed, e)
             }
         }) { l -> l.erased(setOf(t.id)).also { gone = it }.log }
+    }
+
+    /** What was erased of hands the page is on no more put back among them, where they are kept: never among another deck's (B1316). */
+    private fun backInItsFile(failed: String, e: Erasure) {
+        val path = ShootoutPaths.file(e.log.deck, e.log.opponent)
+        scope.launch {
+            try {
+                val there = withContext(Dispatchers.IO) { handsIn(File(dataDir, path)) } ?: return@launch
+                write(path, there.restored(e), there)
+            } catch (why: Exception) {
+                h.neue.note = Note("$failed: ${why.message ?: why::class.simpleName}")
+            }
+        }
     }
 
     /**

@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
+import com.kaiharimoto.mastertool.core.ai.memory.MemoryReview
 import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutWriteUp
 import com.kaiharimoto.mastertool.core.shootout.bench.WriteUpEntry
@@ -154,7 +155,7 @@ class ShootoutReading internal constructor(private val s: Shootouts, private val
         val guidePath = AiMemory.path(MemoryKind.GUIDE, deck)
         val ledgerPath = Ledger.path(deck)
         s.scope.launch {
-            val (oldGuide, oldLedger) = saying { withContext(Dispatchers.IO) {
+            val (old, wrote) = saying { withContext(Dispatchers.IO) {
                 // Both read before either is written; one that cannot be read is not an empty one (B523).
                 val guide = files.readToChange(guidePath)
                 val ledger = files.readToChange(ledgerPath)
@@ -167,19 +168,30 @@ class ShootoutReading internal constructor(private val s: Shootouts, private val
                 var proven = Ledger.prune(was, next.entries)
                 chosen.forEach { proven = Ledger.put(proven, it.proven(now)) }
                 files.write(ledgerPath, Ledger.write(proven))
-                guide to ledger
+                (guide to ledger) to (next.render() to Ledger.write(proven))
             } } ?: return@launch
             h.neue.note = Note("${chosen.size} line${if (chosen.size == 1) "" else "s"} written into the guide of ${s.deckName}, each with its proof.", action = "Undo", lastsMs = 10_000) {
                 s.scope.launch {
-                    saying {
+                    val said = saying {
                         withContext(Dispatchers.IO) {
-                            files.readToChange(guidePath)
-                            files.readToChange(ledgerPath)
-                            files.putBack(guidePath, oldGuide)
-                            files.putBack(ledgerPath, oldLedger)
+                            val guide = files.readToChange(guidePath)
+                            val ledger = files.readToChange(ledgerPath)
+                            if (guide == wrote.first && ledger == wrote.second) {
+                                files.putBack(guidePath, old.first)
+                                files.putBack(ledgerPath, old.second)
+                                return@withContext "The guide is as it was."
+                            }
+                            // Somebody has written in it since, and that stays: these lines alone go, and those they replaced come back (B1316).
+                            val change = MemoryReview.diff(mapOf(guidePath to old.first), mapOf(guidePath to wrote.first)).firstOrNull()
+                            val left = if (change == null) guide else MemoryReview.revert(guide, change)
+                            val kept = files.readToChange(ledgerPath, Ledger::readOrNull)
+                            val lost = Ledger.read(old.second).filter { p -> kept.none { it.entry == p.entry } }
+                            files.putBack(guidePath, left)
+                            files.putBack(ledgerPath, Ledger.write(Ledger.prune(kept + lost, left?.let { AiMemory.parse(it).entries }.orEmpty())))
+                            "Those lines are out of the guide again. What was written in it since stays."
                         }
                     } ?: return@launch
-                    h.neue.note = Note("The guide is as it was.")
+                    h.neue.note = Note(said)
                 }
             }
         }
