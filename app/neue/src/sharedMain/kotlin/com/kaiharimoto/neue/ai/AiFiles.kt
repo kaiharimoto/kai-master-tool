@@ -257,9 +257,9 @@ class AiFiles(val root: File) {
 
     /** [all] of it written, its owner's alone to read; no file where there is none. */
     @Synchronized
-    fun keepUnsent(all: Map<String, String>) {
+    fun keepUnsent(all: Unsent.Kept) {
         val target = file(Unsent.PATH)
-        if (all.isEmpty()) return delete(Unsent.PATH)
+        if (all.isEmpty) return delete(Unsent.PATH)
         val temp = File(target.parentFile, "." + target.name + ".tmp")
         OwnerOnly.writeText(temp, Unsent.write(all))
         WholeFiles.place(temp, target)
