@@ -98,7 +98,7 @@ final class TakeMicrophone {
         try {
             record.startRecording();
             if (record.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
-                Takes.tell(number, Takes.FAILED, 0, "Another app is using the microphone");
+                Takes.tell(number, Takes.FAILED, 0, "The microphone would not start");
                 return;
             }
             Takes.tell(number, Takes.OPEN, rate, name);
