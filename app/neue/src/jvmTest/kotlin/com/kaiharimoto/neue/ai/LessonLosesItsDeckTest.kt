@@ -8,6 +8,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.Roles
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
 import com.kaiharimoto.mastertool.core.ai.crew.Schedule
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
+import com.kaiharimoto.mastertool.core.ai.memory.MemoryChange
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookPaths
 import com.kaiharimoto.mastertool.core.model.CardId
@@ -157,6 +158,24 @@ class LessonLosesItsDeckTest {
         assertFalse(guide in h.ai.review.orEmpty().map { it.path })
         withContext(Dispatchers.Main) { if (h.ai.review != null) h.ai.undoReview() }
         assertNull(h.ai.files.read(guide))
+    }
+
+    /** A review of that deck's files and of another together keeps the other alone (B1356): its Undo wrote the guide again. */
+    @Test
+    fun aReviewKeepsWhatIsOfOthers() = app { h, _ ->
+        val lamps = h.kept("Lamps")
+        val guide = AiMemory.path(MemoryKind.GUIDE, lamps)
+        val change = { path: String -> MemoryChange(path, listOf("Go second."), emptyList()) }
+        h.ai.files.write("USER.md", "- Plays on Fridays\n- Go second.\n")
+        withContext(Dispatchers.Main) {
+            h.ai.offerCourseReview(mapOf(guide to "# Guide\n\n- As it was.\n", "USER.md" to "- Plays on Fridays\n"), listOf(change(guide), change("USER.md")))
+            h.deps.deckRepository.delete(lamps)
+            h.deckGone(lamps)
+        }
+        assertEquals(listOf("USER.md"), h.ai.review.orEmpty().map { it.path })
+        withContext(Dispatchers.Main) { h.ai.undoReview() }
+        assertNull(h.ai.files.read(guide))
+        assertFalse("Go second." in h.ai.files.read("USER.md").orEmpty())
     }
 
     /** The run that deletes the deck is the one that ends with it (B1303): the rest of what goes with the deck still goes. */
