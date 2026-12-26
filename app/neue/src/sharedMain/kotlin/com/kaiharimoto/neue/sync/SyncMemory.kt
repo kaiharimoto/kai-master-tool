@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.sync
 
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
+import com.kaiharimoto.mastertool.core.files.WholeFiles
 import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncState
@@ -115,9 +116,13 @@ internal class SyncMemory(
         val finished = finished()
         if (held) files.write(markFile.name, "$was\n$next") else files.write(placeFile.name, "")
         if (held) carryOver(next)
+        // The names are waited for before each word that is built on them (B1266): these before the library is another, the state before
+        // the mark that says it is this one's, and that before what tells of the rest is let go.
+        WholeFiles.settle(dir)
         // Another library than the sync was made with keeps its own mark, and so what was agreed is not its.
         if (library.mark() == was) library.mark(next)
         files.write(stateFile.name, Sync.json.encodeToString(SyncState.serializer(), state))
+        WholeFiles.settle(dir)
         if (known.isNotEmpty()) files.write(asideFile.name, known.joinToString("\n"))
         if (!held) {
             files.write(markFile.name, "$was\n$next")
@@ -126,6 +131,7 @@ internal class SyncMemory(
         stores?.write(onDisk?.items.orEmpty(), state.items, every = !finished)
         files.write(markFile.name, next)
         onDisk = state
+        WholeFiles.settle(dir)
         ended()
     }
 
@@ -136,7 +142,11 @@ internal class SyncMemory(
     }
 
     /** This device's list that says [at] is about to be put into the store. Where that cannot be written down, it is not put there. */
-    fun publishes(at: Long) = AiFiles(dir).write(listsFile.name, "${listsFile.readTextOrNull().orEmpty()}$at\n")
+    fun publishes(at: Long) {
+        AiFiles(dir).write(listsFile.name, "${listsFile.readTextOrNull().orEmpty()}$at\n")
+        // Its name too: the list at the place would else be taken for that of a device put back to an older copy.
+        WholeFiles.settle(dir)
+    }
 
     /** Whether the list that says [at] was put there by a sync that ended before [write]. */
     fun published(at: Long): Boolean = at.toString() in listsFile.readTextOrNull().orEmpty().lines()
@@ -163,8 +173,8 @@ internal class SyncMemory(
 
     private fun line(taken: SyncState) = "\n" + Sync.json.encodeToString(SyncState.serializer(), taken) + "\n"
 
-    /** That [path] is as [version] says, laid over the state as it is kept. */
-    private fun line(path: String, version: Version) = line(SyncState(was, mapOf(path to version), onDisk?.lastSync ?: 0))
+    /** That each of [came] is as its version says, laid over the state as it is kept. */
+    private fun line(came: Map<String, Version>) = line(SyncState(was, came, onDisk?.lastSync ?: 0))
 
     /**
      * What came for the library marked [was] written down for the mark it is to have too, before it has it: ended with the one and
@@ -175,11 +185,11 @@ internal class SyncMemory(
         if (again.isNotEmpty()) takenFile.appendText(again.joinToString("") { line(it.copy(device = next)) })
     }
 
-    /** [path] came as [version] in the sync that [read] began. Not before something was agreed with its place: until then it is met afresh. */
-    fun took(path: String, version: Version) {
-        if (!goesOn) return
+    /** Each of [came] came as its version in the sync that [read] began. Not before something was agreed with its place: until then it is met afresh. */
+    fun took(came: Map<String, Version>) {
+        if (!goesOn || came.isEmpty()) return
         // One that cannot be written down is only as it was before.
-        runCatching { takenFile.appendText(line(path, version)) }
+        runCatching { takenFile.appendText(line(came)) }
     }
 
     /** [path] is about to go, as [version] says: on the disk before it does (B907). */
@@ -187,9 +197,11 @@ internal class SyncMemory(
         if (!goesOn) return
         try {
             FileOutputStream(takenFile, true).use { out ->
-                out.write(line(path, version).encodeToByteArray())
+                out.write(line(mapOf(path to version)).encodeToByteArray())
                 out.fd.sync()
             }
+            // Its name too, where it is the first line there is.
+            WholeFiles.settle(dir)
         } catch (e: IOException) {
             throw SyncException("What was synced could not be written down on this device: ${e.message}", e)
         }

@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.sync
 
+import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -53,7 +54,23 @@ class SyncEngine(
         if (mine != null && mine.items != baseItems) older = true
         val lacks = mine?.let { m -> baseItems.filterKeys { it !in m.items } }.orEmpty()
         val remote = GuideHistory.peers(if (lacks.isEmpty()) manifests else manifests + Manifest(device, items = lacks), baseItems, device)
-        val steps = SyncPlan.plan(baseItems, snapshot.mapValues { (_, v) -> SyncPlan.LocalMeta(v.hash, v.at) }, remote, device)
+        // A file with nothing in it where the other side has something was cut off as it was written, and is no word that all of it was
+        // taken out (B1265). One here is as if it were not, and the other's comes; one there is as if it were not, and this one goes.
+        val hollowHere = HashSet<String>()
+        val hollowThere = HashSet<String>()
+        for ((path, item) in snapshot) {
+            val there = remote[path]?.content
+            if (there == null || there == item.hash || !SyncPlan.judged(path)) continue
+            val mine = try { item.bytes() } catch (e: CancellationException) { throw e } catch (e: Exception) { continue }
+            val empty = mine.all { it == 0.toByte() }
+            if (!empty && there != NOTHING) continue
+            // The app leaves a heading above Ai's notes: a file that had none is empty once its last line is taken out.
+            val whole = if (mine.isNotEmpty() && empty || local.rule(path) != ConflictRule.ENTRIES) true
+                else headed(if (empty) optional { store.read("${Sync.BLOBS}/$there") } else mine)
+            if (whole) (if (empty) hollowHere else hollowThere) += path
+        }
+        val metas = (snapshot - hollowHere).mapValues { (_, v) -> SyncPlan.LocalMeta(v.hash, v.at) }
+        val steps = SyncPlan.plan(baseItems - hollowHere, metas, remote - hollowThere, device)
 
         // One inventory per pass, shared by sends, merges, active guide repairs and artwork.
         var listed: HashSet<String>? = null
@@ -141,10 +158,24 @@ class SyncEngine(
             recoveries += copy
         }
 
+        /**
+         * Whether [theirs] is noughts alone, which some disks leave of a file cut off as it was written, where this device has a good one:
+         * it is as if it were not there, and this one's went.
+         */
+        suspend fun noughts(path: String, theirs: ByteArray): Boolean {
+            val rule = local.rule(path)
+            if (theirs.isEmpty() || !SyncPlan.judged(path) || rule == ConflictRule.MERGE || theirs.any { it != 0.toByte() }) return false
+            val mine = if (path in snapshot) current(path) else null
+            if (mine == null || mine.all { it == 0.toByte() } || !SyncMerges.reads(path, rule, mine)) return false
+            agreed[path] = send(path, mine, snapshot.getValue(path).at)
+            return true
+        }
+
         suspend fun take(path: String, v: Version, republish: Boolean = false) {
             // Refused by its path alone, it is never downloaded.
             if (!local.takes(path)) return refuse(path)
             val bytes = if (v.content == null) null else fetch(v)
+            if (bytes != null && noughts(path, bytes)) return
             if (bytes != null && !local.takes(path, bytes)) return refuse(path)
             val rule = local.rule(path)
             if (bytes != null && rule.isGuide && GuideMerge.read(rule, bytes) == null) {
@@ -256,7 +287,11 @@ class SyncEngine(
 
         sendMissing()
         for ((n, step) in steps.withIndex()) {
-            if (n % AHEAD == 0) ahead(steps.subList(n, minOf(n + AHEAD, steps.size)))
+            // A place across the net is slow enough: what came is written down as it comes.
+            if (n % AHEAD == 0 || !store.near) local.settle()
+            if (n % AHEAD == 0) {
+                ahead(steps.subList(n, minOf(n + AHEAD, steps.size)))
+            }
             when (step) {
                 is SyncPlan.Step.Agree -> if (step.path in snapshot || local.takes(step.path)) agreed[step.path] = step.version else refuse(step.path)
                 is SyncPlan.Step.Send -> {
@@ -277,6 +312,7 @@ class SyncEngine(
                 is SyncPlan.Step.Conflict -> {
                     val mine = current(step.path)
                     val theirs = fetch(step.remote)
+                    if (noughts(step.path, theirs)) continue
                     // Neither side is settled over one this device cannot read: both stay as they are.
                     if (!local.takes(step.path, theirs)) {
                         refuse(step.path)
@@ -348,11 +384,15 @@ class SyncEngine(
             sent++
         }
         local.syncGuideArt(store, agreed, listed)
+        local.settle()
         val now = clock()
         val manifest = Manifest(device, deviceName, now, agreed)
         if (mine == null || mine.items != agreed || mine.name != deviceName) {
+            store.settle()
             local.publishes(now)
             store.write("${Sync.DEVICES}/$device.json", Sync.json.encodeToString(Manifest.serializer(), manifest).encodeToByteArray())
+            // Its own name too, before this device writes down what the list says it agreed.
+            store.settle()
         }
         val others = manifests.filter { it.device != device }
         val books = agreed.filter { (path, v) -> v.content != null && path.endsWith(".book.json") && InboundPath.guideDeck(path) != null }
@@ -410,6 +450,16 @@ class SyncEngine(
 
         /** And no more bytes of them, each way: what is larger goes by itself, as its step comes. */
         private const val AHEAD_BYTES = 16L * 1024 * 1024
+
+        /** The hash of no bytes at all. */
+        private const val NOTHING = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+        /** Whether [notes] have words above their entries. */
+        private fun headed(notes: ByteArray?): Boolean = notes != null && AiMemory.parse(notes.decodeToString()).preamble.any { it.isNotBlank() }
+
+        /** What [read] gives, or nothing where the store does not answer: the sync itself meets that. */
+        private suspend fun optional(read: suspend () -> ByteArray?): ByteArray? =
+            try { read() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
 
         private fun validHash(hash: String) = hash.length == 64 && hash.all { it in 'a'..'f' || it in '0'..'9' }
 

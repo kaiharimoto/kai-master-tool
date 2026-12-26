@@ -120,10 +120,11 @@ pub(super) fn is_entries(path: &str) -> bool {
 /// # Errors
 ///
 /// It could not be read or written, and why. Nothing has been written then.
-pub(super) fn save_by_hand(root: &DataRoot, path: &str, loaded: Option<&str>, text: &str) -> Result<(), String> {
+pub(crate) fn save_by_hand(root: &DataRoot, path: &str, loaded: Option<&str>, text: &str) -> Result<(), String> {
     let now = on_disk(root, path)?;
     let next = if is_entries(path) { merged(loaded, now.as_deref(), text) } else { text.to_string() };
-    to_disk(root, path, &next)
+    // One the person cleared is a line break and not nothing: sync takes a file with nothing in it for one a power cut left (B1265).
+    to_disk(root, path, if next.is_empty() { "\n" } else { &next })
 }
 
 /// `MemoryReview.merge`, and what the person changed above the first entry with it: a change there alone is no entry's, and

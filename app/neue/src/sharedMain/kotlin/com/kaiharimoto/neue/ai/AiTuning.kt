@@ -96,7 +96,8 @@ private fun bothRead(before: Map<String, String?>, after: Map<String, String?>):
 fun AiState.saveByHand(path: String, loaded: String?, text: String) {
     val isMemory = path.endsWith(".md") && !Skills.isPath(path)
     val now = files.readToChange(path)
-    files.write(path, if (isMemory) MemoryReview.merge(loaded, now, text) else text)
+    // One the person cleared is a line break and not nothing: sync takes a file with nothing in it for one a power cut left (B1265).
+    files.write(path, (if (isMemory) MemoryReview.merge(loaded, now, text) else text).ifEmpty { "\n" })
     val baseline = tuneBefore?.takeIf { it[path] != UNREAD } ?: return
     tuneBefore = baseline + (path to if (isMemory) MemoryReview.merge(loaded, baseline[path], text) else text)
 }

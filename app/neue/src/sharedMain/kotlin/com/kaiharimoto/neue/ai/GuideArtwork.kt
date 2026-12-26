@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.files.WholeFiles
 import com.kaiharimoto.neue.platform.Platform
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -107,7 +108,10 @@ internal class GuideArtworkStore(private val directory: File) {
         Files.createDirectories(root)
         val temporary = Files.createTempFile(root, ".pack-", ".tmp")
         try {
-            Files.write(temporary, pack)
+            temporary.toFile().outputStream().use {
+                it.write(pack)
+                WholeFiles.flush(it, file.toFile())
+            }
             validatePack(temporary, pack)
             Files.move(temporary, file, ATOMIC_MOVE)
         } finally {

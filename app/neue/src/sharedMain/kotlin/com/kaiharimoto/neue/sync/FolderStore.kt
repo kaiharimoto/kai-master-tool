@@ -46,6 +46,8 @@ class FileFolderStore(private val folder: File) : SyncStore {
         if (folder.isDirectory) beside.ahead(files.mapKeys { File(root, it.key) })
     }
 
+    override suspend fun settle() = withContext(Dispatchers.IO) { beside.settle() }
+
     /** What was written ahead and never put in its place, taken away: the sync is over. */
     fun close() = beside.close()
 

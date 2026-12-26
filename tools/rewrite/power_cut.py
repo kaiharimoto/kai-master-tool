@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The disks a power cut can leave, made by hand from what a program really asked of the system (tools/rewrite/power-cut.sh).
 
-    power_cut.py <trace> <folder as it was> <folder's path in the trace> <out> [--few]
+    power_cut.py <trace> <folder as it was> <folder's path in the trace> <out> [--few [N]] [--after N] [--mixed N] [--most N] [--seed N]
     power_cut.py --left <out>        the folders in <out>/left as disks of their own, for a disk that filled
 
 The trace is strace's (-f -y -xx -s 99999999), of a program at work in the folder. Every call that made, wrote, named, removed or
@@ -17,12 +17,19 @@ waited for something is gone through in order, and after each the disk is writte
   file-n     what one file was given since its last sync is lost, all else is there
   torn-n     half of what one file was given since then is there
 
-It never loses two names together with others kept: lost-n takes one away, alone-n leaves one, names and least take them all.
+  mixed-n    by chance, with --mixed: each name nobody waited for is lost or there, and of each file what it was given is there,
+             lost, or cut off anywhere, as a disk that writes in an order of its own would have it
+
+But for mixed-n it never loses two names together with others kept: lost-n takes one away, alone-n leaves one, names and least take
+them all. --few takes the first and the last N (3) of the names
+for lost and alone, and the last N of the files for file and torn. --after begins the cuts once the program has said N lines
+with @@ in them (fortnight.py). Of more disks than --most, that many are taken by chance.
 
 Into <out>: blobs/<sum>, states/<n> (a line each: sum, path), states.tsv (state, step, kind, the call) and rules.txt: every name given
 to a file whose bytes had not been waited for, and every name whose folder never was."""
 import hashlib
 import os
+import random
 import re
 import sys
 
@@ -84,8 +91,8 @@ class Disk:
         self.names = {self.top: {}}  # Now.
         self.kept = {self.top: {}}  # On the disk.
         self.waiting = []  # (the folders to be synced, [(folder, name, what)], the call): names nobody waited for.
-        self.fds, self.off, self.states, self.rules = {}, {}, {}, []
-        self.values = {}
+        self.fds, self.off, self.states, self.rules = {}, {}, [], []
+        self.seen, self.most, self.mixed, self.chance = set(), None, 0, random.Random(1)
         for here, folders, files in os.walk(start):
             at = self.at(os.path.relpath(here, start))[2]
             for name in folders:
@@ -251,16 +258,21 @@ class Disk:
 
     def keep(self, step, kind, call, names, held):
         files = sorted((path, held(what)) for what, path in self.below(names, self.top))
-        lines = []
-        for path, bytes_ in files:
-            if path == "neue.lock":
-                continue
-            path = re.sub(r"\.writing-\d+-\d+", ".writing-1-1", path)
-            got = self.values.get(bytes_)
-            if got is None:
-                got = self.values[bytes_] = hashlib.sha256(bytes_).hexdigest()
-            lines.append(f"{got}\t{path}\n")
-        self.states.setdefault("".join(lines), (step, kind, call))
+        files = tuple(
+            (re.sub(r"\.writing-\d+-\d+", ".writing-1-1", path), bytes_)
+            for path, bytes_ in files if path.split("/")[-1] != "neue.lock")
+        which = hash(files)
+        if which in self.seen:
+            return
+        self.seen.add(which)
+        if self.most is not None and len(self.states) >= self.most:
+            # Each of all there were is as likely to be among those kept.
+            place = self.chance.randrange(len(self.seen))
+            if place >= self.most:
+                return
+            self.states[place] = (step, kind, call, files)
+            return
+        self.states.append((step, kind, call, files))
 
     def cut(self, step, call):
         whole, nothing = (lambda file: file.now), (lambda file: file.kept)
@@ -271,7 +283,8 @@ class Disk:
         self.keep(step, "least", call, self.kept, nothing)
         self.keep(step, "names", call, self.kept, whole)
         every = range(len(self.waiting))
-        for n in every[-self.few:]:
+        # The first and the last of them: what was given long ago and never waited for is what a later promise is built on.
+        for n in every if len(every) <= 2 * self.few else [*every[: self.few], *every[-self.few:]]:
             for kind, some in (("lost", [i for i in every if i != n]), ("alone", [n])):
                 names = {folder: dict(held) for folder, held in self.kept.items()}
                 for i in some:
@@ -284,6 +297,24 @@ class Disk:
             for op in one.ops[: len(one.ops) // 2]:
                 half = apply(half, op)
             self.keep(step, f"torn-{n}", call, self.names, lambda file: half if file is one else file.now)
+        for n in range(self.mixed if self.waiting or dirty else 0):
+            names = {folder: dict(held) for folder, held in self.kept.items()}
+            for _, changes, _ in self.waiting:
+                if self.chance.random() < 0.5:
+                    put(names, changes)
+            held = {file: self.some(file) for file in dirty}
+            self.keep(step, f"mixed-{n}", call, names, lambda file: held.get(file, file.now))
+
+
+    def some(self, file):
+        """What a disk with an order of its own may hold of a file: any of its writes, the last of them perhaps not to its end."""
+        held = file.kept
+        for op in file.ops:
+            if self.chance.random() < 0.6:
+                if op[0] == "w" and self.chance.random() < 0.3:
+                    op = (op[0], op[1], op[2][: self.chance.randrange(len(op[2]) + 1)])
+                held = apply(held, op)
+        return held
 
 
 def put(names, changes):
@@ -297,14 +328,18 @@ def put(names, changes):
 def written(disk, out):
     os.makedirs(f"{out}/blobs", exist_ok=True)
     os.makedirs(f"{out}/states", exist_ok=True)
-    for bytes_, name in disk.values.items():
-        with open(f"{out}/blobs/{name}", "wb") as file:
-            file.write(bytes_)
+    sums = {}
+    disk.states.sort(key=lambda state: int(state[0]))
     with open(f"{out}/states.tsv", "w") as said:
-        for n, (lines, (at, kind, call)) in enumerate(disk.states.items(), 1):
+        for n, (at, kind, call, files) in enumerate(disk.states, 1):
             said.write(f"{n}\t{at}\t{kind}\t{call}\n")
-            with open(f"{out}/states/{n}", "w") as file:
-                file.write(lines)
+            with open(f"{out}/states/{n}", "w") as state:
+                for path, bytes_ in files:
+                    if bytes_ not in sums:
+                        sums[bytes_] = hashlib.sha256(bytes_).hexdigest()
+                        with open(f"{out}/blobs/{sums[bytes_]}", "wb") as file:
+                            file.write(bytes_)
+                    state.write(f"{sums[bytes_]}\t{path}\n")
 
 
 def left(out):
@@ -312,7 +347,7 @@ def left(out):
     every = Disk(f"{out}/was", "/none", 0)
     for n in sorted(os.listdir(f"{out}/left"), key=int):
         one = Disk(f"{out}/left/{n}", "/none", 0)
-        one.values, one.states = every.values, every.states
+        one.seen, one.states = every.seen, every.states
         one.keep(n, "full", f"{n} pages to spare", one.names, lambda file: file.now)
     written(every, out)
     print(f"{len(os.listdir(f'{out}/left'))} runs, {len(every.states)} disks")
@@ -322,8 +357,15 @@ def main():
     if sys.argv[1] == "--left":
         return left(sys.argv[2])
     trace, start, root, out = sys.argv[1:5]
-    disk = Disk(start, os.path.realpath(root), 3 if "--few" in sys.argv else 10**9)
-    begun, step = {}, 0
+
+    def given(name, without, bare):
+        after = sys.argv[sys.argv.index(name) + 1:] if name in sys.argv else None
+        return without if after is None else int(after[0]) if after and after[0].isdigit() else bare
+
+    disk = Disk(start, os.path.realpath(root), given("--few", 10**9, 3))
+    disk.most, disk.mixed, disk.chance = given("--most", None, None), given("--mixed", 0, 3), random.Random(given("--seed", 1, 1))
+    after = given("--after", 0, 0)
+    begun, early, step = {}, set(), 0
     with open(trace, "rb") as lines:
         for line in lines:
             line = line.rstrip(b"\n")
@@ -344,21 +386,38 @@ def main():
             if not found or found.group(4) in (b"?",) or int(found.group(4)) < 0:
                 continue
             call = found.group(2).decode()
+            if call == "mkdir":
+                path = words(args(found.group(3))[0]).decode()
+                if path in early:
+                    early.discard(path)
+                    continue
+                # Another thread may be in a folder before the one that made it is told that it is there.
+                making = [words(args(one[one.index(b"(") + 1:])[0]).decode() for one in begun.values() if b" mkdir(" in one]
+                for above in sorted(one for one in making if path.startswith(one + "/")):
+                    there = disk.at(above)
+                    if there and there[2] is None and above not in early:
+                        disk.do("mkdir", [b'"' + b"".join(b"\\x%02x" % c for c in above.encode()) + b'"'], 0, b"")
+                        early.add(above)
+            if after and call == "write" and args(found.group(3))[0].startswith(b"1<") and b"\\x40\\x40" in found.group(3):
+                after -= 1
             if disk.do(call, args(found.group(3)), int(found.group(4)), found.group(5)):
                 step += 1
                 says = disk.waiting[-1][2] if disk.waiting else call
-                disk.cut(step, f"{call}: {says}".replace(root, ""))
+                if not after:
+                    disk.cut(step, f"{call}: {says}".replace(root, ""))
     # What this made of the calls is what the system made of them, or nothing here means anything.
     real = Disk(f"{out}/is", root, 0)
     holds = lambda disk: {path: what.now for what, path in disk.below(disk.names, disk.top)}
-    if holds(real) != holds(disk):
-        sys.exit("power_cut: the folder is not what the trace says it is")
+    one, other = holds(real), holds(disk)
+    if one != other:
+        amiss = sorted(path for path in one.keys() | other.keys() if one.get(path) != other.get(path))
+        sys.exit(f"power_cut: the folder is not what the trace says it is: {', '.join(amiss[:5])}")
     written(disk, out)
     for folders, changes, call in disk.waiting:
         disk.rules.append(f"folder\t{re.sub(r'.writing-[0-9]+-[0-9]+', '.writing-n', call).replace(root, '')}\tnever waited for")
     with open(f"{out}/rules.txt", "w") as said:
         said.write("".join(line + "\n" for line in disk.rules))
-    print(f"{step} calls, {len(disk.states)} disks, {len(disk.rules)} names not waited for")
+    print(f"{step} calls, {len(disk.seen)} disks, {len(disk.states)} of them made, {len(disk.rules)} names not waited for")
 
 
 if __name__ == "__main__":

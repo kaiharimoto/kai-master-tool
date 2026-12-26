@@ -32,6 +32,7 @@ import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.mastertool.core.present.record.TakePaths
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.serializer
 import java.io.File
@@ -383,9 +384,24 @@ class NeueSyncLocal internal constructor(
         return true
     }
 
-    override fun took(path: String, version: Version) { memory?.took(path, version) }
+    /** What came since [settle] last was, and is not written down yet. */
+    private val told = LinkedHashMap<String, Version>()
 
-    override fun deletes(path: String, version: Version) { memory?.deletes(path, version) }
+    override fun took(path: String, version: Version) { told[path] = version }
+
+    override suspend fun settle() = withContext(Dispatchers.IO) {
+        // The library's folder too: its journal is gone from it once the decks are there, and is played again where the disk still has it.
+        if (changed.isNotEmpty() || told.isNotEmpty()) beside.named(File(Platform.dataDir, "kai_master_tool.db"))
+        beside.settle()
+        memory?.took(told.toMap())
+        told.clear()
+    }
+
+    override suspend fun deletes(path: String, version: Version) {
+        // What this sync took of it before is written down first: of two lines on a thing the last one stands (B907).
+        if (path in told) settle()
+        withContext(Dispatchers.IO) { memory?.deletes(path, version) }
+    }
 
     override fun publishes(at: Long) { memory?.publishes(at) }
 
@@ -452,7 +468,11 @@ class NeueSyncLocal internal constructor(
     private val arrived = HashSet<String>()
 
     /** The sync is over, well or not: what was written ahead and never put in its place is taken away. */
-    fun close() = beside.close()
+    suspend fun close() {
+        // One that ended early has put files here all the same.
+        withContext(NonCancellable) { settle() }
+        beside.close()
+    }
 
     /**
      * [target] written with [bytes], or deleted. False where it could not be: another program holds it, a folder with files in it has
@@ -462,9 +482,12 @@ class NeueSyncLocal internal constructor(
     private suspend fun write(target: File, bytes: ByteArray?): Boolean = withContext(Dispatchers.IO) {
         // Belt and braces: whatever the path said, the file stays inside the data folder.
         require(target.canonicalPath.startsWith(Platform.dataDir.canonicalPath + File.separator)) { "A path that leaves the data folder: $target" }
-        if (bytes == null) return@withContext target.delete() || !target.isFile
+        if (bytes == null) {
+            beside.named(target)
+            return@withContext target.delete() || !target.isFile
+        }
         val folder = target.parentFile
-        folder.mkdirs()
+        beside.make(folder)
         if (!folder.isDirectory) return@withContext false
         // A folder whose files are gone is in nobody's way: from the deepest up, none but an empty one is deleted. One that holds a
         // file, or a link that may lead out of the data folder, is not touched at all.

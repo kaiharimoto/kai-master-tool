@@ -73,7 +73,7 @@ impl Switched {
             now: Rc::clone(now),
             _held: held,
         };
-        backups::timed(&mut device.app.borrow_mut(), || NOW.load(Ordering::Relaxed));
+        backups::timed(&mut device.app.borrow_mut(), by_now);
         device.settings(|settings| {
             settings.sync.service = "folder".into();
             settings.sync.folder = Some(word(said, "place"));
@@ -226,6 +226,16 @@ impl Switched {
                 assert!(Self::waits_for_backups(&mut app, Duration::from_mins(1)), "it takes too long");
             }
             "restore" => {
+                if said["name"].is_string() {
+                    // For a power cut in a restore (`tools/rewrite/power-cut-batch.sh`).
+                    let name = word(said, "name");
+                    let bytes = self.root.read(&format!("backups/{name}")).expect("the backup");
+                    backups::at_once(&mut app, by_now);
+                    backups::restore(&mut app, name, bytes);
+                    while backups::follow(&mut app) {}
+                    let said = app.notes.said().map(|note| note.words().to_string());
+                    return json!({ "said": said });
+                }
                 drop(app);
                 return self.restores(said["after"].as_u64());
             }
@@ -234,6 +244,11 @@ impl Switched {
         }
         json!({})
     }
+}
+
+/// The time a backup goes by, which its thread asks for.
+fn by_now() -> i64 {
+    NOW.load(Ordering::Relaxed)
 }
 
 fn word(said: &Value, key: &str) -> String {

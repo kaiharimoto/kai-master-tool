@@ -334,7 +334,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val copy = d.copy(name = \"${d.name} (from $from)\")",
             "if (id == h.builder.deckId) {",
             "require(target.canonicalPath.startsWith(Platform.dataDir.canonicalPath + File.separator)) { \"A path that leaves the data folder: $target\" }",
-            "if (bytes == null) return@withContext target.delete() || !target.isFile",
+            "return@withContext target.delete() || !target.isFile",
             "if (!folder.isDirectory) return@withContext false",
             "target.walkBottomUp().filter { it.isDirectory }.forEach { it.delete() }",
             "beside.put(target, bytes)",

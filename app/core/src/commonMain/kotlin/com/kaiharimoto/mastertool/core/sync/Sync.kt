@@ -104,6 +104,9 @@ interface SyncStore {
      */
     suspend fun ahead(files: Map<String, ByteArray>) {}
 
+    /** What was written so far is waited for by its names too, before this device's list tells of it. */
+    suspend fun settle() {}
+
     /** Whether [ahead] is any help, and a file is read here at no cost: a folder on this computer. */
     val near: Boolean get() = false
     suspend fun delete(name: String)
@@ -207,7 +210,13 @@ interface SyncLocal {
      * Gone with nothing said, it would be taken for deleted by this device, and what another made of it before with it (B907). Where it
      * cannot be written down it throws, and nothing is deleted.
      */
-    fun deletes(path: String, version: Version) = took(path, version)
+    suspend fun deletes(path: String, version: Version) = took(path, version)
+
+    /**
+     * What was placed so far, some files together, is waited for by its names too, and only then is what [took] was told written
+     * down: written down first, a file whose name the disk lost would read as deleted here (B1266).
+     */
+    suspend fun settle() {}
 
     /**
      * This device's list is about to be put into the store, saying [at]. Written down, and let go once what was agreed is saved, it

@@ -939,8 +939,8 @@ fn what_does_not_read_waits_and_the_rest_goes_on() {
     assert_eq!(pair.phone.read("ai/reports/a.json").as_deref(), Some("[ ]"));
 }
 
-/// A deck's version that a power cut left short, empty or as noughts is not sent, whose good one another device has: it waits until the
-/// app has made it again.
+/// A deck's version that a power cut left short, empty or as noughts is not sent, whose good one another device has: cut short it waits
+/// until the app has made it again, and one with nothing in it comes back (B1265).
 #[test]
 fn a_version_cut_short_is_not_sent_over_a_good_one() {
     let pair = Pair::new();
@@ -952,7 +952,10 @@ fn a_version_cut_short_is_not_sent_over_a_good_one() {
     for left in [&whole[..whole.len() / 2], "", &"\0".repeat(whole.len())] {
         pair.desk.write(at, left);
         pair.desk.write(only_here, left);
-        assert_eq!(pair.sync(&pair.desk).unread, [at, only_here]);
+        let nothing = left.chars().all(|c| c == '\0');
+        let waits = if nothing { vec![only_here] } else { vec![at, only_here] };
+        assert_eq!(pair.sync(&pair.desk).unread, waits);
+        assert_eq!(pair.desk.read(at).as_deref(), Some(if nothing { whole } else { left }));
         pair.sync(&pair.phone);
         assert_eq!((pair.phone.read(at).as_deref(), pair.phone.read(only_here)), (Some(whole), None), "{left:?}");
     }
@@ -960,6 +963,90 @@ fn a_version_cut_short_is_not_sent_over_a_good_one() {
     pair.desk.write(only_here, whole);
     pair.settle();
     assert_eq!((pair.phone.read(at).as_deref(), pair.phone.read(only_here).as_deref()), (Some(whole), Some(whole)));
+}
+
+/// What a person wrote on a guide, and Ai's notes: a file that a power cut left with nothing in it is damaged, and never one whose
+/// every entry was taken out (B1265). Whichever device has it, both have the good one after.
+#[test]
+fn a_file_left_empty_takes_nothing_away() {
+    let marks = r#"{"version":1,"passes":[{"id":"p","name":"First","at":1}],"items":[{"id":"s","pass":"p","kind":"note","text":"Made up","at":2}]}"#;
+    let held = [
+        ("ai/guides/a.suggestions.json", marks),
+        ("ai/MEMORY.md", "# Notes\n\n- Made up\n"),
+        ("ai/other.txt", "made up"),
+    ];
+    for left in [String::new(), "\0".repeat(20)] {
+        let pair = Pair::new();
+        for (at, text) in held {
+            pair.desk.write(at, text);
+        }
+        pair.settle();
+        for (at, _) in held {
+            pair.desk.write(at, &left);
+        }
+        // The other device writes something of its own meanwhile, or does not.
+        let (memory, more) = (held[1].0, "# Notes\n\n- Made up\n- And more\n");
+        pair.phone.write(memory, more);
+        pair.sync(&pair.phone);
+        pair.settle();
+        for device in [&pair.desk, &pair.phone] {
+            assert_eq!(device.read(held[0].0).as_deref(), Some(marks), "{left:?}");
+            assert_eq!(device.read(memory).as_deref(), Some(more), "{left:?}");
+            assert_eq!(device.read(held[2].0).as_deref(), Some("made up"), "{left:?}");
+        }
+    }
+    // One that an older app sent so already: the good one here goes over it.
+    let pair = Pair::new();
+    let at = held[0].0;
+    pair.desk.write(at, marks);
+    pair.settle();
+    newer(&pair, &[(at, "")]);
+    pair.settle();
+    assert_eq!((pair.desk.read(at).as_deref(), pair.phone.read(at).as_deref()), (Some(marks), Some(marks)));
+}
+
+/// Noughts alone that an older app has sent already: as if they were not there, for what is merged and for what is one thing whole, and
+/// whether it was changed here meanwhile or not (B1265).
+#[test]
+fn noughts_another_device_sent_are_not_taken() {
+    let noughts = "\0".repeat(20);
+    let of = [
+        ("ai/MEMORY.md", "# Notes\n\n- One\n", "# Notes\n\n- One\n- Two\n"),
+        ("ai/SOUL.md", "calm\n", "calmer\n"),
+        ("duel/lines.txt", "s h1\n", "s h1\ns h2\n"),
+    ];
+    for (at, good, changed) in of {
+        for stands in [good, changed] {
+            let pair = Pair::new();
+            pair.desk.write(at, good);
+            pair.settle();
+            newer(&pair, &[(at, &noughts)]);
+            if stands != good {
+                pair.desk.write(at, stands);
+            }
+            pair.settle();
+            for device in [&pair.desk, &pair.phone] {
+                assert_eq!(device.read(at).as_deref(), Some(stands), "{at}");
+            }
+        }
+    }
+}
+
+/// What a person clears by hand is cleared on the other device, and never comes back for a file a power cut left (B1265).
+#[test]
+fn what_a_person_cleared_stays_cleared() {
+    for (at, held) in [("ai/SOUL.md", "calm\n"), ("ai/MEMORY.md", "# Notes\n\n- One\n"), ("ai/USER.md", "- One\n")] {
+        let pair = Pair::new();
+        pair.desk.write(at, held);
+        pair.settle();
+        let path = at.strip_prefix("ai/").expect("one of Ai's");
+        crate::ai::memory::save_by_hand(&pair.desk.root, path, Some(held), "").expect("saved");
+        pair.settle();
+        pair.settle();
+        for device in [&pair.desk, &pair.phone] {
+            assert_eq!(device.read(at).as_deref(), Some("\n"), "{at}");
+        }
+    }
 }
 
 /// The place written to as a device with a newer app would write.

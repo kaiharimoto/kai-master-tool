@@ -4,9 +4,11 @@ import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.channels.FileChannel
 import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -29,6 +31,13 @@ object WholeFiles {
     /** What waits until a written file is on the disk: a test's own, which counts them. */
     @Volatile
     var flush: (FileOutputStream, File) -> Unit = { out, _ -> out.fd.sync() }
+
+    /**
+     * What waits until the names given in a folder are on the disk: a test's own, which counts them. Windows lets nobody wait for a
+     * folder, and is as it was.
+     */
+    @Volatile
+    var settle: (File) -> Unit = { folder -> runCatching { FileChannel.open(folder.toPath(), StandardOpenOption.READ).use { it.force(true) } } }
 
     /** Between two tries of [insist]: a test's own where it must not wait. */
     @Volatile
@@ -102,6 +111,9 @@ class WholeBatch : Closeable {
     /** A word no other device has: two at the same content in one folder, on a share, write each their own. */
     private val own = java.util.UUID.randomUUID().toString().take(8)
 
+    /** The folders that gave or lost a name since they were last waited for. */
+    private val folders = LinkedHashSet<File>()
+
     private fun beside(file: File) = File(file.parentFile, ".${file.name}.$own$LEFT")
 
     /**
@@ -118,7 +130,7 @@ class WholeBatch : Closeable {
                 launch(Dispatchers.IO) {
                     turns.withPermit {
                         try {
-                            file.parentFile?.mkdirs()
+                            file.parentFile?.let(::make)
                             beside(file).outputStream().use {
                                 it.write(bytes)
                                 WholeFiles.flush(it, file)
@@ -133,8 +145,28 @@ class WholeBatch : Closeable {
         }
     }
 
+    /** [folder] made, with those above it that are not there: each new one is a name in the one above. */
+    fun make(folder: File): Boolean {
+        val new = generateSequence(folder) { it.parentFile }.takeWhile { !it.exists() }.toList()
+        synchronized(folders) { new.mapNotNullTo(folders) { it.parentFile } }
+        return folder.mkdirs() || folder.isDirectory
+    }
+
+    /** [file] was given its name, or lost it, by somebody else. */
+    fun named(file: File) {
+        file.parentFile?.let { synchronized(folders) { folders += it } }
+    }
+
+    /** What was [put] so far is waited for by its names, a folder once: until then nothing may say that it is here (B1266). */
+    fun settle() {
+        val all = synchronized(folders) { folders.toList().also { folders.clear() } }
+        all.forEach { WholeFiles.settle(it) }
+    }
+
     /** [bytes] in [file], as [writeWhole] says. */
     fun put(file: File, bytes: ByteArray) {
+        file.parentFile?.let(::make)
+        named(file)
         val half = beside(file)
         val stands = ready.remove(file)?.contentEquals(bytes) == true
         try {
