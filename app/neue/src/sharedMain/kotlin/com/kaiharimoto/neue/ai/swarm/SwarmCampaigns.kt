@@ -422,6 +422,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         }
         val chapter = ProgressChapter.build(ProgressChapter.Input(
             c, v, journal, since, swarms.classReadings(c.id), WarnLine.read(v, day(now), c.warnAt), providers,
+            log = log, written = WRITTEN.format(Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())),
         ))
         SwarmFiles.intoBook(ai, c.deck, c.name, "the progress chapter") { b -> ProgressChapter.into(b, chapter, c.name) }
         if (!cycleEnds) return
@@ -809,6 +810,9 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         /** The part kinds whose units work against another deck: their drafts carry it. */
         val AGAINST = setOf(Parts.FIELD, Parts.MATCHUP, Parts.SIDING)
         const val TICK_MS = 30_000L
+
+        /** A time as the app's lists say it, in the guide's own language. */
+        private val WRITTEN = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", java.util.Locale.ENGLISH)
 
         /** Said in Settings on a second copy of the app: the first holds the desk's campaigns. */
         const val SECOND = "Another copy of Neue on this computer runs the campaigns: this one runs none."
