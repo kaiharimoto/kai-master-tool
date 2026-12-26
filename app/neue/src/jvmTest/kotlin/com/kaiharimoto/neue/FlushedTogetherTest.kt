@@ -79,9 +79,10 @@ class FlushedTogetherTest {
     }
 
     private suspend fun restores(h: NeueHolders) {
+        // It says that it is at nothing for a moment between the backup it makes first and the restore.
+        val was = h.backups.revision
         h.backups.restore(h.backups.list().first { it.file == backup })
-        until { h.backups.working != null }
-        until { h.backups.working == null }
+        until { h.backups.revision >= was + 2 && h.backups.working == null }
         made += h.backups.list().filter { it.file.lastModified() >= backup.lastModified() && it.file !in made }.map { it.file }
     }
 
