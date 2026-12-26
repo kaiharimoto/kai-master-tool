@@ -216,3 +216,6 @@ comes back; in Rust any field's.
 
 B1276. What the heading needs is Kotlin's `minIntrinsicWidth`; Rust adds it up in `inspector::heading_least`. B1277: a menu leaves out a
 hint that is written as one of the shortcuts is (`CHORDS`, `menu::entry`), on a tablet with no keyboard as on a phone.
+
+B1276, the bar. The name's least room grows with the letters (`NAME_LEAST`, 34 dp at their own size, for "Unt…"): at a fixed 48 dp one letter
+of it stood at 200 %, or none. At 320 dp with an update the guide is there, as `BuilderBarTest` asks.
