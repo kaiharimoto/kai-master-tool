@@ -84,10 +84,10 @@ impl SyncLocal for Scene {
     fn took(&self, _: &str, _: &Version) {
         self.does("took");
     }
-    fn coming(&self, files: Vec<(String, Vec<u8>)>) {
+    fn coming(&self, files: Vec<(String, Version, Vec<u8>)>) {
         let here = self.here.borrow();
-        assert!(files.iter().all(|(path, _)| !here.contains_key(path)), "none is in its place yet");
-        self.most.set(self.most.get().max(files.iter().map(|(_, bytes)| bytes.len()).sum()));
+        assert!(files.iter().all(|(path, ..)| !here.contains_key(path)), "none is in its place yet");
+        self.most.set(self.most.get().max(files.iter().map(|(.., bytes)| bytes.len()).sum()));
         self.does(format!("{} coming", files.len()));
     }
     fn settle(&self) {

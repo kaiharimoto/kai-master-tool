@@ -497,3 +497,7 @@ A batch is worth no more than a moment's work: its lines wait for its last flush
 - Merged with r67c, `Items::deletes` calls `settle()` first where `told` holds the same path: the last line on a thing is what stands.
 - Played so: rkr 71 rounds with 47 restores, kr 97 with 62: no loss. One was put down as wrong, a list that was empty in the backup and is
   empty again once put back, which the play took for half there; it knows better now.
+- **B909**, found by the same play: decks go in the library ahead of their turn, so `coming` is given each one's version and tells of it at
+  once. One wrong round of that play is not explained by it: a line added to `ai/MEMORY.md`, sent, and taken out again before the others had
+  synced was back (seed 71, round 3; not seen again in 180 rounds). My reading, not proven: the file was then just as before the line, and
+  its hash is all that tells two versions apart.

@@ -371,7 +371,8 @@ pub trait SyncLocal {
     fn took(&self, _path: &str, _version: &Version) {}
 
     /// `coming(files)`: what is about to be [`SyncLocal::apply`]'d, by path: a help as [`SyncStore::ahead`] is.
-    fn coming(&self, _files: Vec<(String, Vec<u8>)>) {}
+    /// What it puts in its place at once is agreed from then on, as its version says: this sync may end before its turn (B909).
+    fn coming(&self, _files: Vec<(String, Version, Vec<u8>)>) {}
 
     /// Everything applied so far has its name on the disk, and only then is what [`SyncLocal::took`] said written down.
     fn settle(&self) {}

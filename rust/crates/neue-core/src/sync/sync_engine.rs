@@ -772,7 +772,7 @@ impl Pass<'_> {
                     if fits(&mut came, &bytes)
                         && (rule == ConflictRule::Merge || sync_merges::reads(path, rule, &bytes))
                     {
-                        into.push((path.clone(), bytes.clone()));
+                        into.push((path.clone(), version.clone(), bytes.clone()));
                     }
                     self.read.borrow_mut().insert(version.hash.clone(), bytes);
                 }

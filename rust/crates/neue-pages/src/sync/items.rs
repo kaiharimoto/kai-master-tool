@@ -461,23 +461,26 @@ impl<'a> Items<'a> {
     }
 
     /// Those of `files` that are decks put in the library in one step: each is looked at as its turn comes, and is there then.
-    fn place_decks(&self, files: &[(String, Vec<u8>)]) {
-        let decks = files.iter().filter_map(|(path, bytes)| {
+    fn place_decks(&self, files: &[(String, Version, Vec<u8>)]) {
+        let decks = files.iter().filter_map(|(path, version, bytes)| {
             let id = paths::safe(path).and_then(synced_deck::id_of)?;
             Some((
-                path,
-                sha256::hex(bytes),
+                (path, version, sha256::hex(bytes)),
                 DeckCame { id: id.to_string(), deck: window::deck_of(bytes)?, was: self.was(path) },
             ))
         });
-        let (came, decks): (Vec<_>, Vec<_>) = decks.map(|(path, hash, deck)| ((path, hash), deck)).unzip();
+        let (came, decks): (Vec<_>, Vec<_>) = decks.unzip();
         if decks.is_empty() {
             return;
         }
         // What went wrong is met as each has its turn.
-        for ((path, hash), put) in came.into_iter().zip(self.window.put_decks(decks).unwrap_or_default()) {
+        for ((path, version, hash), put) in came.into_iter().zip(self.window.put_decks(decks).unwrap_or_default()) {
             if let Some(put) = put {
                 self.change("decks");
+                // It is here from now on, whether or not this sync comes to its turn (B909).
+                if !put.beside && put.held.as_ref() == Some(&hash) {
+                    self.took(path, version);
+                }
                 self.decks.borrow_mut().insert(path.clone(), (hash, put));
             }
         }
@@ -755,10 +758,10 @@ impl SyncLocal for Items<'_> {
         }
     }
 
-    fn coming(&self, files: Vec<(String, Vec<u8>)>) {
+    fn coming(&self, files: Vec<(String, Version, Vec<u8>)>) {
         self.place_decks(&files);
         // Only what has a place here, with nothing in its way; the rest is looked at as its turn comes.
-        let files = files.into_iter().filter_map(|(path, bytes)| {
+        let files = files.into_iter().filter_map(|(path, _, bytes)| {
             let at = place(&path, self.window.windows())?;
             let free = matches!(self.root.no_place(&at, false), Ok(false));
             (free && matches!(self.names.other(&self.root, &at, false), Ok(false))).then_some((at, bytes))

@@ -2430,6 +2430,37 @@ fn what_was_put_back_after_the_app_opened_stays_whatever_its_time() {
     }
 }
 
+/// B909: decks go in the library some together, ahead of their turn. The sync ends before it, at a file that is missing from the place: what
+/// is here came from the other device all the same, and is no edit made here.
+#[test]
+fn a_deck_that_is_here_ahead_of_its_turn_as_a_sync_ends_came_from_elsewhere() {
+    for then in ["edited", "deleted"] {
+        let pair = Pair::new();
+        pair.desk.deck("a", "Moss", &[1]);
+        pair.settle();
+        pair.desk.deck("a", "Fern", &[2]);
+        pair.desk.write("ai/decks/n.md", "- A note that is on its way.");
+        pair.sync(&pair.desk);
+        let missing = format!("blobs/{}", neue_core::sync::sha256::hex(b"- A note that is on its way."));
+        let place = pair.place();
+        let bytes = place.read(&missing).expect("read").expect("sent");
+        place.delete(&missing).expect("on its way");
+        pair.phone.sync(&place).expect_err("it is missing");
+        assert_eq!(pair.phone.decks(), ["Fern"], "in the library ahead of its turn");
+        place.write(&missing, &bytes).expect("there");
+        if then == "edited" {
+            pair.desk.deck("a", "Reed", &[3]);
+        } else {
+            pair.desk.drop_deck("a");
+        }
+        pair.settle();
+        let left: &[&str] = if then == "edited" { &["Reed"] } else { &[] };
+        for device in [&pair.desk, &pair.phone] {
+            assert_eq!(device.decks(), left, "{then}, on {}", device.name);
+        }
+    }
+}
+
 /// Deleted elsewhere and here too, the sync ending early after that; and then put back by the person as it was, its own time with it: a web
 /// from a backup, and a note from a copy of the folder (B1285).
 #[test]
