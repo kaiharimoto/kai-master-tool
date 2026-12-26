@@ -1421,7 +1421,7 @@ decisions are at the top of each section, each with its date (UTC).
     fixtures' own among them; Android compiles.
   - Joined: the maths that is the same on every system, with the drafts of the next Kotlin release's notes; B1058, B1216, B1218, B1226, B1230,
     B1237; the switch's scripts keep the duel played by mouse.
-- **26 December, 06:35 UTC.** The base is the commit this stands in.
+- **26 December, 06:50 UTC.** The base is the commit this stands in.
   - **The nights go now that the release's run has its machines**: a tablet for five hours, and Windows and Linux for five with a year's
     library. The Mac's half hour is read before its five hours begin.
   - **The mirror's list lacked one of Kotlin's packages, so two walks ended before an emulator was up.** The list is whole, a build that finds
@@ -1436,4 +1436,4 @@ decisions are at the top of each section, each with its date (UTC).
   - Mended in the Kotlin app alone: a backup made just after a web was changed had the old webs (B1244). r68a's look for its kin follows.
   - Read by the lead: a returning guest is shown no arrow of a battle that may be over; the walks' network; ten tests that a slow machine
     outran.
-  - The drafts of the next Kotlin release's notes are improve-a's. The next free number is B1245.
+  - The drafts of the next Kotlin release's notes are improve-a's. The next free number is B1251.
