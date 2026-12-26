@@ -2,6 +2,7 @@
 //! and `showColumn`), and what is pressed on the deck's row and in the pool's head: a pane the width hid comes out over
 //! the deck as a layer, on paper at its own edge, and the deck is not fitted again under it.
 
+use neue_core::layout::pane_budget::Holds;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Modifier, Node, Placed};
@@ -72,9 +73,15 @@ impl BuilderState {
         }
     }
 
+    /// Whether the side column is a layer that may come out: with the card's column hidden, only as Ai stands in it.
+    fn layers_column(&self) -> bool {
+        let ai = self.frame().is_some_and(|frame| frame.budget.holds == Holds::Ai);
+        self.made_layers().1 && (self.prefs.inspector_visible || ai)
+    }
+
     /// The side column back, as [`BuilderState::show_pool`] brings the pool (`showColumn`).
     pub fn show_column(&mut self) {
-        if self.made_layers().1 && self.prefs.inspector_visible {
+        if self.layers_column() {
             self.column_out = !self.column_out;
         } else {
             self.prefs.inspector_visible = true;
@@ -94,7 +101,7 @@ impl BuilderState {
 
     /// The side column's key (`TOGGLE_INSPECTOR`).
     pub fn toggle_column(&mut self) {
-        if self.made_layers().1 && self.prefs.inspector_visible {
+        if self.layers_column() {
             self.column_out = !self.column_out;
         } else {
             self.prefs.inspector_visible = !self.prefs.inspector_visible;

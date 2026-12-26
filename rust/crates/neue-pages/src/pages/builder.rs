@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use crate::effects::asks;
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
+use neue_core::layout::pane_budget::{Holds, Panes};
 use neue_core::model::unknown_card;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
@@ -420,6 +421,7 @@ impl Page for Builder {
                 app.builder.bring_pool();
                 return Outcome::done();
             }
+            DeskAction::ToggleInspector if card_for_ai(app) => return Outcome::done(),
             DeskAction::AdvancedSearch => {
                 app.go(PageId::Builder, Some(STUDIO.into()));
                 return Outcome::done();
@@ -804,4 +806,18 @@ fn to_the_search(app: &mut App) {
         app.go(PageId::Builder, None);
     }
     app.builder.focus_search();
+}
+
+/// The side column's key where Ai has its place beside the deck: Ai is put away and the card's column comes
+/// (`TOGGLE_INSPECTOR`). Whether it was so.
+fn card_for_ai(app: &mut App) -> bool {
+    let beside = |budget: &Panes| budget.holds == Holds::Ai && !budget.column_layer;
+    let there = app.page() == PageId::Builder
+        && ai::hands::open(app)
+        && app.builder.frame().is_some_and(|frame| beside(&frame.budget));
+    if there {
+        ai::hands::set_open(app, false);
+        app.builder.prefs.inspector_visible = true;
+    }
+    there
 }
