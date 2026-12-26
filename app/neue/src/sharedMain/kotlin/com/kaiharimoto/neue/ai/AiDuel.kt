@@ -173,11 +173,11 @@ internal class AiDuel(private val h: NeueHolders) {
         val text = buildString {
             append("Your best turn as ${DuelWords.seatLabel(g.state, seat)}")
             append(if (knows == DuelBrief.FULL) ", on the table as it is:\n" else ", on the table as your seat sees it:\n")
-            if (words.isEmpty()) append("Nothing is worth doing: end the turn as it stands.\n")
+            if (words.isEmpty()) append(TurnSolve.nothing(r.complete)).append('\n')
             else words.forEachIndexed { k, w -> append("${k + 1}. $w\n") }
             append("It comes to: ${r.parts?.let(TurnValue::words) ?: "nothing to measure"}.\n")
             s.problem?.let { append("It could not be played out to the end on the search's table: $it\n") }
-            append(if (r.complete) "Every line was searched" else "The search was cut short: this is the best line it found")
+            append(if (r.complete) "Every line was searched" else if (words.isEmpty()) "Not every line was searched" else "The search was cut short: this is the best line it found")
             append(" (${r.moves} engine moves, ${r.positions} tables).\n")
             // What the search could not weigh: with full knowledge their cards are seen, but they still use none.
             append(if (knows == DuelBrief.FULL) TurnSolve.ASSUMES_SEEN else TurnSolve.ASSUMES).append('\n')

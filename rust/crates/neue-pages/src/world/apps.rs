@@ -307,6 +307,14 @@ impl Worlds {
             return;
         };
         (host.manifest, host.code) = (Some(manifest), Some(code));
+        let state = match state {
+            Ok(state) => state,
+            // It is left where it is: begun afresh, the app would write over it.
+            Err(why) => {
+                let error = format!("the saved state could not be read or set aside: {why}");
+                return host.went_wrong(Failed { call: "init".into(), error, line: None, ms: 0, stopped: false });
+            }
+        };
         host.next = Some(match state {
             StateRead::Ok(state) => {
                 host.state = state;
@@ -564,7 +572,12 @@ impl Worlds {
             return;
         }
         self.apps.runner.stop(slug);
-        let _ = self.in_store(|s| s.start_fresh(slug));
+        if let Err(why) = self.in_store(|s| s.start_fresh(slug)).unwrap_or(Ok(())) {
+            if let Some(host) = self.apps.live_mut(slug) {
+                host.note = Some(format!("It could not be started afresh, and its state is as it was: {why}"));
+            }
+            return;
+        }
         if let Some(host) = self.apps.live_mut(slug) {
             (host.call, host.newer, host.save_at) = (None, None, None);
             (host.failure, host.offer_fresh, host.stale) = (None, false, false);
@@ -741,7 +754,7 @@ impl Worlds {
         let m = self.desk.apps.iter().find(|a| a.slug == slug)?;
         let live = self.apps.live(slug).filter(|h| !h.missing).map(|h| h.state.clone());
         let kept = || match self.in_store(|s| s.read_state(slug)) {
-            Some(StateRead::Ok(state)) => state,
+            Some(Ok(StateRead::Ok(state))) => state,
             _ => "(no state yet: the app has not been opened)".to_string(),
         };
         Some(app_codec::for_ai(m, &live.unwrap_or_else(kept)))

@@ -63,7 +63,8 @@ impl Duels {
         if self.replay.is_some() || self.spectating() || self.ais_turns(app) == Some(seat) {
             false
         } else if self.networked() {
-            seat == self.my_seat()
+            // The dice of a room that is watched are its players', though the table is drawn from a seat.
+            !self.watching() && seat == self.my_seat()
         } else {
             seat == self.bottom || plays_both
         }

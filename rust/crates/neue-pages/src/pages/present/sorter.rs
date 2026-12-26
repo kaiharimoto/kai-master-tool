@@ -146,7 +146,11 @@ fn section(kit: &Kit, present: &Presentations, slide: &Slide, writing: Option<&W
     }
     let words = if kotlin::is_blank(name) { "Untitled section" } else { name };
     let press = Press::new(format!("{SECTION}{}", slide.id)).caption("Rename");
-    let words = kit.label(words, false).pressing(press);
+    let mut words = kit.label(words, false);
+    if kit.touch {
+        words = Node::stack((Bias::START, Bias::CENTER), vec![words]).with(Modifier::HeightIn(kit.line(), INFINITY));
+    }
+    let words = words.pressing(press);
     Some(words.outside(vec![Modifier::Padding(0, kit.px(6.0), 0, kit.px(2.0))]))
 }
 

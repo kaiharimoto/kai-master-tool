@@ -38,6 +38,7 @@ import com.kaiharimoto.mastertool.core.duel.mapper.MapperPaths
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishDoc
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishResult
 import com.kaiharimoto.mastertool.core.duel.effects.ScriptBook
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.search.CardIndex
@@ -212,7 +213,8 @@ class Effects(val dir: File, val cacheDir: File) {
         if (source != null && (FxShelf.needsCompile(sourceHash, compiled) || (force && compiled !is FxRead.Newer))) {
             when (val o = FxCompile.compile(card, source, host(index), index.byId(CardId(card)))) {
                 is FxCompile.Outcome.Compiled -> {
-                    write(compiledFile, o.json)
+                    // It can be made again, and is at the next reading: one that cannot be kept never ends this one, with every other card's.
+                    runCatching { write(compiledFile, o.json) }
                     compiled = FxRead.Script(o.script)
                 }
                 is FxCompile.Outcome.Failed -> compileError = o.why
@@ -603,18 +605,7 @@ class Effects(val dir: File, val cacheDir: File) {
 
     private fun file(name: String) = File(dir, name)
 
-    private fun write(f: File, text: String) {
-        f.parentFile?.mkdirs()
-        val tmp = File(f.parentFile, ".${f.name}.tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(f)) {
-            f.delete()
-            if (!tmp.renameTo(f)) {
-                f.writeText(text)
-                tmp.delete()
-            }
-        }
-    }
+    private fun write(f: File, text: String) = f.writeWhole(text)
 
     private fun host(index: CardIndex) = FxHost(
         byId = { index.byId(CardId(it)) },

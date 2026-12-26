@@ -210,6 +210,15 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
         crate::study::deck_gone(app, id);
         crate::ai::playbook_series::deck_gone(app, id);
         crate::site::deleted_elsewhere(app, id);
+        // Open here, it stays: what the person sees is not taken from under them, and a change to it keeps it (B1038).
+        // Said last: what is up on the site is said in Settings as well.
+        if app.builder.deck_id.as_deref() == Some(id) {
+            app.note(format!(
+                "\u{201c}{}\u{201d} was deleted on another device. It is still open here: change it, and the \
+                 deck is kept, though not its guide or its playbook.",
+                app.builder.name
+            ));
+        }
         return Ok(Put::default());
     };
     let saved = decks::save(library, id, &deck.name, &deck.deck(), deck.extended.as_ref(), &deck.notes, now);

@@ -939,8 +939,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-compaction",
         file: COMPACTION,
-        from: "let who = if t.by == operator_words::BY { \"Claude\" } else { \"Its starter\" };",
-        to: "let who = \"Its starter\";",
+        from: "operator_words::BY => \"Claude\",",
+        to: "operator_words::BY => \"Its starter\",",
         what: "Claude said to be the starter",
     },
     Mutant {

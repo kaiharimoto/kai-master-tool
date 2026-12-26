@@ -18,6 +18,7 @@ import com.kaiharimoto.mastertool.core.duel.Place
 import com.kaiharimoto.mastertool.core.duel.ZoneKind
 import com.kaiharimoto.mastertool.core.duel.ai.AiCue
 import com.kaiharimoto.mastertool.core.duel.nameOf
+import com.kaiharimoto.mastertool.core.duel.net.DuelMirror
 
 /**
  * The duel's command line — what DuelingBook's menus and Omega's slash commands are for, in the words
@@ -92,6 +93,9 @@ object DuelCommand {
     enum class QueryKind { HAND, FIELD, BOARD, GY, BANISHED, EXTRA, DECK, LP, CHAIN, CARD, TURN }
 
     enum class UiKind { OPEN, CLOSE, READ, CUE, SWAP, UNDO, REDO }
+
+    /** What a line that names a card nobody finds is refused with, before whose. */
+    const val NO_CARD = "No card "
 
     /** [Parsed.Ui.arg] of the cues that are not an [AiCue]. */
     const val CUE_CATCH_UP = "catch up"
@@ -374,6 +378,7 @@ object DuelCommand {
                     counted -> {
                         val k = (n ?: 1).coerceAtLeast(1)
                         val top = s.seats[seat].deck.take(k)
+                        if (top.any { DuelMirror.nameOf(it) != null }) return Parsed.Problem(DuelMirror.OPEN)
                         if (top.size < k) return Parsed.Problem("The deck holds only ${top.size}")
                         return Parsed.Actions(top.map { DuelAction.Move(it, Place.Pile(seat, PileKind.GY), how = "send") }, "Mill $k")
                     }
@@ -492,6 +497,7 @@ object DuelCommand {
                 "look", "peek", "top", "excavate" -> if (counted) {
                     val k = (n ?: 1).coerceAtLeast(1)
                     val top = s.seats[seat].deck.take(k)
+                    if (top.any { DuelMirror.nameOf(it) != null }) return Parsed.Problem(DuelMirror.OPEN)
                     if (top.isEmpty()) return Parsed.Problem("The deck is empty")
                     return one(DuelAction.Reveal(seat, top, to = if (head == "excavate") null else seat), "${head.replaceFirstChar { it.uppercase() }} $k")
                 }
@@ -1308,7 +1314,7 @@ object DuelCommand {
             other -> "of theirs "
             else -> ""
         }
-        val why = "No card ${whose}you can see matches “$q”" + if (side == seat && want != Want.TARGET) " (theirs: “their $q”)" else ""
+        val why = "$NO_CARD${whose}you can see matches “$q”" + if (side == seat && want != Want.TARGET) " (theirs: “their $q”)" else ""
         val near = mutableListOf<Pair<String, Double>>()
         for (tier in tiers) {
             val scored = tier.map { it to maxOf(NameMatch.score(q, name(it)), Phonetic.score(q, name(it))) }

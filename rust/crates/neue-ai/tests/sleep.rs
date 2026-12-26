@@ -4,9 +4,12 @@
 use std::sync::{Arc, Mutex};
 use std::thread;
 
+use neue_ai::crews::running::Crews;
 use neue_ai::remote::Files;
+use neue_ai::remote::ai_files::AiFiles;
 use neue_ai::sleep::batches::{self, Batches};
 use neue_ai::sleep::{Learning, Sleep};
+use neue_ai::traces::Traces;
 use neue_core::ai::agent_loop::BackendEvent;
 use neue_core::ai::blind_work;
 use neue_core::ai::brain::sleep::sleep::{self, AI, COOL, DEEP, DISTIL, KEPT, MERGE, PROPOSED, REFUSED};
@@ -135,6 +138,26 @@ fn a_light_sleep_is_kept_as_its_record_and_each_change_is_the_persons() {
     assert_eq!(bed.sleep.light(deck).expect("another").n, 2);
     let why = bed.sleep.decide(deck, 1, merge.n, true).expect_err("folded in");
     assert!(why.starts_with("Only the latest sleep's changes"), "{why}");
+}
+
+/// `aSleepThatCannotBeReadKeepsItsNumberAndItsFile`: a later version's, with a word this one does not know.
+#[test]
+fn a_sleep_that_cannot_be_read_keeps_its_number_and_its_file() {
+    let (bed, deck) = (bed(), "sleep-deck");
+    let a = principle("principle-1", "Go second into floodgates", "chapter 1");
+    bed.book(deck, vec![a.clone(), Play { id: "principle-2".into(), sources: of_source("replay 2"), ..a }]);
+    let first = bed.sleep.light(deck).expect("a sleep");
+    let merge = first.ops.iter().find(|o| o.kind == MERGE).expect("a merge").n;
+    let (path, files) = (sleep::record_path(deck, 2), &bed.brains.files);
+    let later = files.read(&sleep::record_path(deck, 1)).expect("kept").replace("PRINCIPLE", "A_LATER_BUILDS_WORD");
+    assert_eq!(sleep::read_record(Some(&later)), None);
+    files.write(&path, Some(&later)).expect("written");
+
+    // It is the latest sleep, though nobody here can read it: what the one before proposed is folded in.
+    let why = bed.sleep.decide(deck, 1, merge, true).expect_err("folded in");
+    assert!(why.starts_with("Only the latest sleep's changes"), "{why}");
+    assert_eq!(bed.sleep.light(deck).expect("another").n, 3);
+    assert_eq!(files.read(&path), Some(later), "and nothing is written over it");
 }
 
 /// `oneSleepADeckAtATime`, and what else learns about the deck.
@@ -634,4 +657,38 @@ fn a_brain_that_cannot_be_read_whole_is_not_slept_on() {
     assert_eq!(bed.read(deck), book, "nothing was written");
     assert_eq!(bed.sleep.sleeps(deck), std::slice::from_ref(&r), "nothing was decided");
     bed.sleep.decide(deck, r.n, op, true).expect("kept");
+}
+
+/// B1141: the folder of a deck's sleeps does not list, though they stand in it. None is written over one.
+#[test]
+fn no_sleep_is_written_where_one_stands_that_was_not_listed() {
+    struct Unlisted(AiFiles);
+    impl Files for Unlisted {
+        fn read(&self, path: &str) -> Option<String> {
+            self.0.read(path)
+        }
+
+        fn write(&self, path: &str, text: Option<&str>) -> Result<(), String> {
+            self.0.write(path, text)
+        }
+
+        fn size(&self, path: &str) -> Option<u64> {
+            self.0.size(path)
+        }
+
+        fn list(&self, _: &str) -> Vec<String> {
+            Vec::new()
+        }
+    }
+    let (bed, deck) = (bed(), "sleep-deck");
+    let a = principle("principle-1", "Go second into floodgates", "chapter 1");
+    bed.book(deck, vec![a.clone(), Play { id: "principle-2".into(), sources: of_source("replay 2"), ..a }]);
+    bed.sleep.light(deck).expect("a sleep");
+    let stood = bed.brains.files.read(&sleep::record_path(deck, 1)).expect("its record");
+    let room = &bed.room;
+    let files = Arc::new(Unlisted(AiFiles::new(room.root.clone())));
+    let crews = Crews::new(room.desk.clone(), files, Traces::new(room.root.clone(), room.time.clone()), "1.0.0");
+    let why = Sleep::new(crews, bed.brains.clone(), true).light(deck);
+    assert_eq!(why, Err("This deck's sleeps could not be read just now, so none was made. Try again.".to_string()));
+    assert_eq!(bed.brains.files.read(&sleep::record_path(deck, 1)), Some(stood));
 }

@@ -305,23 +305,3 @@ this device. `stripped` with `PLAYS=300` and the long play above pass on the two
 and B117's mend, which stops that, would be some 300 lines in an engine that ships and is soon retired. The lanes do not make that worse:
 `applied` is Kotlin's to the letter and is asked by `sync-items`; the clearing is a step before it (`synced_prefs::taken`), held by
 `neue-core/tests/cleared.rs`. The wrong ports of the joined engine have not been run whole here.
-
-## B1100 read (r76b's `b48b7e4ad` and `a6273e358`, on `e00a76c82`): not yet
-
-- Marks that do not read hold for no folder there, so with nothing else wrong what was changed here since the last sync goes: an edited
-  file gives way to the older one of the place, with nothing put aside, and what was deleted on either side stays. Before it, none of that.
-- **A narrower rule keeps both**: where the marks do not read, a folder is lost only if it has no mark of its own inside (one made anew has
-  none). Their tests pass with it, and damaged marks alone change nothing in 42 cases (`handoff/tests/damaged_marks_alone.rs`).
-- What it leaves: marks damaged and a folder put back from an older copy, both at once. That was so before.
-
-## B1096, B1097 and B1098 read (r62-book, `3ef7c3869`): yes to all three
-
-- Played: a prediction no document can hold, on one of two devices that both changed the file: it waits, and the rest syncs.
-- Seven mistakes planted in Rust, three caught. Not caught: the note that says a conversation could not be saved, the wake that brings it,
-  a call's provider fields left with such a number, and an empty goldfish file written where the new one cannot be.
-
-## B1100 again (`e51b1a1fd`) and B1141 (`a0648bc0a`), read on r76b: yes to both
-
-- B1100: damaged marks alone do what whole ones do in all 42 cases of `handoff/tests/damaged_marks_alone.rs`; its tests pass in both apps.
-- B1141: a Sleep that cannot be read keeps its number and its file. Left: a folder that cannot be listed counts as having none, so the next is
-  number 1 and goes over the first; and the brain's window offers Keep on the sleep before an unreadable one, which is refused.

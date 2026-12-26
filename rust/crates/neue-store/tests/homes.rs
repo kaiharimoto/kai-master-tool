@@ -13,6 +13,7 @@ use std::time::Duration;
 use neue_core::json;
 use neue_core::model::deck::Deck;
 use neue_profile::DataRoot;
+use neue_store::OpenError;
 use neue_store::adopt::{self, Stops};
 use neue_store::files::{self, Reading};
 use neue_store::start::{self, Began};
@@ -58,6 +59,14 @@ fn every_shape_an_older_build_wrote_reads_and_what_it_held_comes_back() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
     // The test they are read from may be written another way one day: then this says so, and does not pass on nothing.
     assert!(shapes.len() >= 55 && kinds.len() >= 25, "{} shapes of {} kinds", shapes.len(), kinds.len());
+}
+
+#[test]
+fn a_file_of_a_kind_is_written_again_by_the_reader_of_that_kind() {
+    let taps = r#"{"id":"d-1","at":1,"target":"crew:c/1","kind":"good"}"#;
+    assert_eq!(files::again("ai/feedback.jsonl", taps).as_deref().map(json::parse), Some(json::parse(taps)));
+    assert_eq!(files::again("duel/replays/*.json", "{"), None, "one that does not read");
+    assert_eq!(files::again("ai/feedback.jsonl.old", taps), None, "no such kind");
 }
 
 /// What a disk leaves of a file: cut short, emptied, filled with nothing after a power cut, or with a letter changed.
@@ -450,7 +459,7 @@ fn on_a_disk_too_full_for_sqlite() {
     let root = DataRoot::open_taken_at(&folder).expect("a folder taken over");
     start::opens(&root).expect("the first start says it");
     let why = neue_store::open(&root).expect_err("no room").to_string();
-    assert!(why.contains("too little free space") && !why.contains("I/O"), "{why}");
+    assert!(why.contains(neue_store::ROOM_ON) && !why.contains("I/O"), "{why}");
     let made = adopt::keep(&folder, "1.3.1", NOW).expect_err("no room");
     assert!(matches!(made, Stops::NoRoom(bytes) if bytes >= 2 * library), "{made:?}");
     let back = adopt::put_back(&folder, "backups/before-1.3.0", NOW).expect_err("no room");
@@ -489,6 +498,47 @@ fn a_disk_too_full_for_sqlite_says_the_room_that_is_needed() {
     assert!(more.iter().all(|(path, bytes)| beside(path) && bytes.iter().all(|byte| *byte == 0)), "left: {names:?}");
     // With room again it is kept as ever.
     adopt::keep(dir.path(), "1.3.1", NOW).expect("there is room");
+}
+
+/// Why a library did not open, as the person reads it: what they can do about it, or the library's own words.
+#[test]
+fn a_library_that_does_not_open_says_why_and_what_to_do() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let path = home(dir.path(), schema::VERSION);
+    let library = Connection::open(&path).expect("opened");
+    library.pragma_update(None, "user_version", schema::VERSION + 1).expect("a newer app's");
+    drop(library);
+    let root = DataRoot::open_taken_at(dir.path()).expect("a folder taken over");
+    let newer = start::opens(&root).expect_err("a newer app wrote it");
+    let first = "Your library could not be opened, and nothing was changed. ";
+    assert_eq!(start::not_opened(&newer), format!("{first}{}", Stops::Newer(schema::VERSION + 1)));
+
+    let held = neue_store::OpenError::Sqlite(rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(5), None));
+    assert!(start::busy(&held));
+    let close = "Another program has it open. Close that program, then open Neue again.";
+    assert_eq!(start::not_opened(&held), format!("{first}{close}"));
+
+    let other = neue_store::OpenError::Unsettled { journal: "made-up-journal".to_string() };
+    assert_eq!(start::not_opened(&other), format!("{first}It says: {other}."));
+}
+
+/// Where not even a new file can be made, SQLite says of a whole library that it cannot open it. What stops the log's index here is
+/// a folder in its place.
+#[test]
+fn a_library_whose_logs_index_cannot_be_made_is_left_to_what_comes_next() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    home(dir.path(), schema::VERSION);
+    let path = dir.path().join(check::DATABASE);
+    let library = Connection::open(&path).expect("opened");
+    library.execute_batch("PRAGMA journal_mode = WAL;").expect("a log");
+    drop(library);
+    fs::create_dir(dir.path().join(format!("{}-shm", check::DATABASE))).expect("in its way");
+    let root = DataRoot::open_taken_at(dir.path()).expect("a folder taken over");
+    start::opens(&root).expect("the library itself is whole");
+    assert!(!neue_store::damaged(&root), "and is not set aside");
+    fs::remove_file(&path).expect("gone");
+    fs::create_dir(&path).expect("what is no file");
+    start::opens(&root).expect_err("no library to open");
 }
 
 /// Not a test of its own: a process the next one starts with a made-up home of the person's, and so with the Kotlin app's folder
@@ -601,6 +651,69 @@ fn every_store() -> Vec<(String, String)> {
     out.sort();
     out.dedup();
     out
+}
+
+/// B1082: on Windows the Kotlin app deleted a file before it gave the new one its name, so what a person wrote last can lie beside
+/// where it should be, under a name nothing reads.
+#[test]
+fn what_was_cut_off_in_its_saving_is_copied_to_where_the_person_can_look() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let folder = dir.path();
+    home(folder, schema::VERSION);
+    let all: [(&str, &[u8]); 13] = [
+        ("ai/decks/.gone.md.tmp", b"the newest"),
+        ("duel/current.json.tmp", b"the newest"),
+        ("lab/trials/t/.trial.json.tmp", b"the newest"),
+        // Its file is there, so this one may be a half.
+        ("ai/decks/here.md", b"here"),
+        ("ai/decks/.here.md.tmp", b"ha"),
+        // Of nothing, of no file's name, the machine's own, and what is never copied.
+        ("ai/decks/.empty.md.tmp", b""),
+        ("present/pending-123.tmp", b"made up"),
+        ("banlists/tcg.json.tmp", b"made up"),
+        ("secrets/.credentials.json.tmp", b"planted"),
+        ("ai/.credentials.tmp", b"planted"),
+        ("lounge/.members.json.tmp", b"planted"),
+        // One of another start lies there already.
+        ("recovered/cut-off/duel/current.json", b"another"),
+        ("recovered/deck.ydkx", b"a deck"),
+    ];
+    for (path, bytes) in all {
+        put(folder, path, bytes);
+    }
+    let root = DataRoot::open_taken_at(folder).expect("a folder taken over");
+    let Began::Kept(kept) = start::begin(&root, "2.0.0").expect("begun") else { panic!("the first start") };
+    assert_eq!((kept.recovered, kept.unrecovered), (3, 0));
+    let mut there = root.files("recovered").expect("listed");
+    there.sort();
+    // The note says this place, so a person finds it there by hand.
+    assert_eq!(adopt::RECOVERED, "recovered/cut-off");
+    let at = |name: &str| format!("{}/{name}", adopt::RECOVERED);
+    let expected =
+        [at("ai/decks/gone.md"), at("duel/current (2).json"), at("duel/current.json"), at("lab/trials/t/trial.json")];
+    assert_eq!(there, [&expected[..], &["recovered/deck.ydkx".to_string()]].concat());
+    assert_eq!(root.read(&there[0]).expect("read"), b"the newest");
+    assert_eq!(root.read(&there[2]).expect("read"), b"another", "never written over");
+    // Nothing is deleted, and nothing put in its place.
+    assert!(all.iter().all(|(path, bytes)| fs::read(folder.join(path)).expect("there") == *bytes));
+    assert!(!folder.join("ai/decks/gone.md").exists());
+    let copy = fs::read(folder.join(&kept.place).join("files/ai/decks/.gone.md.tmp"));
+    assert_eq!(copy.expect("in the kept copy"), b"the newest");
+    root.write("backups/last-version.txt", b"2.0.0").expect("used here");
+    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)), "and no start after it looks again");
+}
+
+/// One that cannot be copied is counted, and the start goes on.
+#[test]
+fn what_cannot_be_recovered_stops_no_start() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    home(dir.path(), schema::VERSION);
+    put(dir.path(), "ai/decks/.gone.md.tmp", b"the newest");
+    // A file where its folder would be.
+    put(dir.path(), "recovered/cut-off/ai", b"a file");
+    let root = DataRoot::open_taken_at(dir.path()).expect("a folder taken over");
+    let Began::Kept(kept) = start::begin(&root, "2.0.0").expect("begun") else { panic!("the first start") };
+    assert_eq!((kept.recovered, kept.unrecovered), (0, 1));
 }
 
 /// A home with a file in every store there is, none of them a plain word that would read as another's.
@@ -994,12 +1107,29 @@ fn whether_the_library_opens_is_asked_with_nothing_written() {
     Connection::open(&library).expect("done").pragma_update(None, "user_version", 99).expect("done");
     let other = Connection::open(&library).expect("done");
     other.execute_batch("BEGIN EXCLUSIVE").expect("held");
-    assert!(start::busy(&start::opens(&root).expect_err("another program has it")));
+    let why = start::opens(&root).expect_err("another program has it");
+    assert!(start::busy(&why) && start::not_opened(&why).ends_with("Close that program, then open Neue again."));
     drop(other);
     let before = everything(dir.path());
     let why = start::opens(&root).expect_err("a newer app's");
     assert!(why.to_string().contains("written by a newer app") && !start::busy(&why), "{why}");
+    assert!(start::not_opened(&why).contains("nothing was changed. ") && start::not_opened(&why).contains("newer"));
     assert_eq!(everything(dir.path()), before);
     start::ask_back(&root, &kept.place).expect("done");
     start::opens(&root).expect("what is put back is what opens");
+}
+
+/// Each reason a library does not open is said in words a person can act on, and that nothing was changed.
+#[test]
+fn why_a_library_did_not_open_is_said() {
+    let held = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY), None);
+    for (why, words) in [
+        (OpenError::Sqlite(held), "Another program has it open. Close that program, then open Neue again."),
+        (OpenError::Newer { version: 9 }, "newer"),
+        (OpenError::Unsettled { journal: "made-up.db-wal".into() }, "It says: "),
+    ] {
+        let said = start::not_opened(&why);
+        assert!(said.starts_with("Your library could not be opened, and nothing was changed. "), "{said}");
+        assert!(said.contains(words), "{said}");
+    }
 }

@@ -5,6 +5,8 @@
 #   tools/rewrite/stores.sh <folder>    <folder>/home as Kotlin wrote it, <folder>/back as the Rust app left it, and
 #                                       <folder>/back.said.tsv: what became of each store, a line each
 #   tools/rewrite/stores.sh --home <folder>    the first step alone: a made-up Kotlin folder at <folder>/home, for an installer
+#   tools/rewrite/stores.sh --words <folder>   a word a later version may write put in each place of each store in turn, and what
+#                                       the Rust app does with it: <folder>/words.said.tsv (tools/rewrite/later_words.py), some 15 minutes
 #   tools/rewrite/stores.sh --sync <folder>    a made-up desk and a tablet sync in Kotlin, the Rust app goes on with the desk, and
 #                                       Kotlin syncs the tablet again and then the desk, put back
 #
@@ -12,10 +14,12 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 only=no
+words=no
 sync=no
 if [ "${1:-}" = "--home" ]; then only=yes; shift; fi
+if [ "${1:-}" = "--words" ]; then only=yes; words=yes; shift; fi
 if [ "${1:-}" = "--sync" ]; then sync=yes; shift; fi
-[ $# = 1 ] || { sed -n '2,12p' "$0"; exit 2; }
+[ $# = 1 ] || { sed -n '2,14p' "$0"; exit 2; }
 mkdir -p "$1"
 at="$(cd "$1" && pwd)"
 
@@ -32,6 +36,7 @@ fi
 
 export NEUE_STORES_HOME="$at/home"
 "$root/tools/rewrite/neue-tests.sh" '*EveryStoreTest'
+[ $words = no ] || exec python3 -I "$root/tools/rewrite/later_words.py" "$at"
 [ "$only" = no ] || exit 0
 export NEUE_STORES_BACK="$at/back"
 (cd "$root/rust" && cargo test -p neue-app --test every_store)
