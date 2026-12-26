@@ -1546,7 +1546,10 @@ fn phone_pool(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame, wid
     }
     shown.push((tab("details"), "Details", None, on == DockPane::Details));
     let row = tabs(kit, shown, kit.px(12.0), kit.px(8.0)).outside(vec![state.zen.quiet()]);
-    let tall = height - kit.px(phone::ROW_DP as f32);
+    let under = height - kit.px(phone::ROW_DP as f32);
+    // Over a soft keyboard that leaves less than a field under them, the tabs give their room to what is typed (B1342).
+    let gives = state.covered.get() > 0 && under < kit.px(HEAD_LEAST);
+    let tall = if gives { height } else { under };
     let pane = match on {
         DockPane::Cards => pool(kit, state, faces, frame, frame.pool_card(), width, tall).named(POOL),
         DockPane::Groups => panel::groups_tab(kit, state, width, tall).outside(vec![state.zen.quiet()]),
@@ -1556,7 +1559,8 @@ fn phone_pool(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame, wid
                 .outside(vec![Modifier::FillMaxSize, Modifier::Padding(across, down, across, down)])
         }
     };
-    Node::column(0, Bias::START, vec![row, pane.weighted(1.0, true)])
+    let row = (!gives).then_some(row);
+    Node::column(0, Bias::START, row.into_iter().chain([pane.weighted(1.0, true)]).collect())
         .with(Modifier::Width(width))
         .with(Modifier::FillMaxHeight)
 }
@@ -1645,9 +1649,20 @@ fn pool(
     if lying {
         state.pool_header.set(header_height as f32 / kit.density);
     }
-    // With the largest letters on a small phone held upright it took all there is, and no card was in sight. Lying down it
-    // scrolls with the filters, further down.
-    let header = if phone && !lying && kit.large() && height - header_height < px(LEAST_CARDS) {
+    // A phone's filters have a share of what is under the header, so a line of results stays; and none has more than there is,
+    // as a soft keyboard may leave little.
+    let most = |header: i32| {
+        let left = height - header;
+        px(FILTERS_MOST).min(if phone { (left as f32 * PHONE_FILTER_SHARE) as i32 } else { left })
+    };
+    let advanced = (state.prefs.filters_open && frame.form == Form::Tablet).then(|| advanced(kit));
+    let advanced_height =
+        advanced.as_ref().map_or(0, |node| measure(node, Constraints::up_to(width - gutter, INFINITY)).bounds.height);
+    // Where that is not a line, the filters scroll with the header as one: none could be reached, or was typed in unseen
+    // (B1342). Lying down they always do.
+    let one = lying || state.prefs.filters_open && most(header_height + advanced_height) < px(HEAD_LEAST);
+    // With the largest letters on a small phone held upright it took all there is, and no card was in sight.
+    let header = if phone && !one && kit.large() && height - header_height < px(LEAST_CARDS) {
         header_height = header_height.min((height - px(LEAST_CARDS)).max(height / 2));
         header
             .outside(vec![
@@ -1661,16 +1676,8 @@ fn pool(
     };
     let mut parts = vec![header];
     if state.prefs.filters_open {
-        if frame.form == Form::Tablet {
-            // The search pop-out, with every filter and the card read large.
-            let opens = ActionStyle { opens: true, ..ActionStyle::default() };
-            let action = kit.clone().for_touch(true).action("Advanced", opens);
-            let advanced = action
-                .pressing(Press::new(ADVANCED).caption("Advanced search"))
-                .outside(vec![Modifier::Padding(px(16.0), 0, 0, 0)]);
-            header_height += measure(&advanced, Constraints::up_to(width - gutter, INFINITY)).bounds.height;
-            parts.push(advanced);
-        }
+        parts.extend(advanced);
+        header_height += advanced_height;
         let rules = state.rules();
         let panel = Panel {
             kit,
@@ -1682,31 +1689,24 @@ fn pool(
             prefix: FILTER,
         };
         let pad = px(16.0);
-        // On a phone at most a share of what is under the header, so a line of results stays.
-        let most = if phone {
-            px(FILTERS_MOST).min(((height - header_height) as f32 * PHONE_FILTER_SHARE) as i32)
-        } else {
-            // And never more than there is, as a soft keyboard may leave little.
-            px(FILTERS_MOST).min(height - header_height)
-        };
         let filters = panel.draw().with(Modifier::Padding(pad, pad, pad, pad));
-        let filters = if lying {
+        let filters = if one {
             filters.outside(vec![Modifier::FillMaxWidth])
         } else {
             filters.outside(vec![
                 Modifier::Named(FILTERS_SCROLL.into()),
                 Modifier::FillMaxWidth,
-                Modifier::HeightIn(0, most.max(0)),
+                Modifier::HeightIn(0, most(header_height).max(0)),
                 Modifier::VerticalScrolled(px(SCROLL_REACH), state.scrolled.get().filters),
             ])
         };
         header_height += measure(&filters, Constraints::up_to(width - gutter, INFINITY)).bounds.height;
         parts.push(filters);
     }
-    if lying {
+    if one {
         // Lying down its lines are most of a phone's height, and all of it with larger letters: a row of cards stays, and
         // they scroll over it, the filters with them (B1059).
-        header_height = header_height.min((height - px(ROW_STAYS)).max(px(HEAD_LEAST)));
+        header_height = header_height.min((height - px(ROW_STAYS)).max(px(HEAD_LEAST))).min(height);
         parts = vec![Node::column(0, Bias::START, parts).outside(vec![
             Modifier::Named(HEAD_SCROLL.into()),
             Modifier::FillMaxWidth,
@@ -1744,13 +1744,25 @@ fn pool(
         .outside(vec![state.zen.away()])
 }
 
+/// A tablet's way to the search pop-out, with every filter and the card read large.
+fn advanced(kit: &Kit) -> Node {
+    let opens = ActionStyle { opens: true, ..ActionStyle::default() };
+    let action = kit.clone().for_touch(true).action("Advanced", opens);
+    action.pressing(Press::new(ADVANCED).caption("Advanced search")).outside(vec![Modifier::Padding(
+        kit.px(16.0),
+        0,
+        0,
+        0,
+    )])
+}
+
 /// The least of a phone's pool its cards have, in dp.
 const LEAST_CARDS: f32 = 72.0;
 /// The most of the pool's height its filters take (`FILTERS_MOST`), and the most of a phone's (`PHONE_FILTER_SHARE`).
 const FILTERS_MOST: f32 = 380.0;
 const PHONE_FILTER_SHARE: f32 = 0.45;
 /// The least of a row of cards that stays under the pool's own lines on a phone lying down, with the paper over it
-/// (`ROW_STAYS`), and the least of the lines: the search (`HEAD_LEAST`).
+/// (`ROW_STAYS`), and the least of the lines: the search, or a field (`HEAD_LEAST`).
 const ROW_STAYS: f32 = 64.0;
 const HEAD_LEAST: f32 = 56.0;
 /// How far down the boxes that scroll on the builder's page are, in whole pixels.

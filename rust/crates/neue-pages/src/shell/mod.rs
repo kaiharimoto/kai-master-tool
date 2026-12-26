@@ -27,6 +27,7 @@ mod rail;
 mod resting;
 mod waker;
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::HashMap;
 
@@ -770,9 +771,10 @@ impl Shell {
         let page = self.shown();
         let typing = page
             .typing()
+            .map(Cow::from)
             .or_else(|| page.typing_over(app))
             .filter(|_| app.builder.form.touch() && !app.covered())
-            .map(str::to_string);
+            .map(Cow::into_owned);
         // Every box round it that scrolls down, whole: one inside another is cut as the other is scrolled, and has not changed.
         let round = typing.as_ref().and_then(|name| drawn.placed.standing("scroll:", name)).unwrap_or_default();
         let lists: Vec<_> = round.into_iter().filter(|(list, ..)| !pointer::flat(list)).collect();
