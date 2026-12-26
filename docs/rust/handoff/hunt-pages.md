@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Next free: B956, B960 to B969.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Free: B1109 to B1113, B1117 to B1126.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -145,3 +145,21 @@
   test that names each line or control narrower than its words, and then by eye. B951 to B955, B957 and B958 are mended, and
   the duel table's (the replay's bar, a finished match's) are told to hunt/duel. Not looked at so: a tablet's scenes, Material, dark.
 - **A control that must never be cut** at the end of a row: `EndsOrLines` (Kotlin), `parts::ends` (Rust). A page's `barRoom` grows with the letters.
+- **B950** is mended in Rust alone, its list in `docs/rust/bugs/B950.md`. A sentence that sends to Settings names the family, the topic and
+  the row; `settings_places` (neue-lanes) reads them all. One that stands in a studio's picture is made by `places::to`.
+- **The Lounge's first minute on a phone** was drawn from the empty page to the first turn, upright (360 dp): B961 to B965. Lying down only to the
+  deck's editor. Kotlin's `:guest` does not compile here (its browser libraries are not on the machine): a copy of `DecksPage.kt` in
+  `:neue`'s tests, with `chooseText` and `saveText` stubbed, compiles and draws it.
+- **Phones at 130 %** were scanned, every scene of the studio's: B960 is mended. Log in the table's bar and Solve in
+  the replay's are told to hunt/duel. Training on the Mapper is cut only in the phone preview: a phone has no such tab.
+- **Tablets at 130 %**, 1280 by 800 and 800 by 1280, every scene of the studio's, dark and Material with them: B968. The table's bar and a
+  watched match's lose all their presses upright, told to hunt/duel. A scan for cut words does not see one thing on another: B968 was by eye.
+- **`shootout`'s test of a finger's hands** failed since B957 made a group's name as tall as its letters: its test looked for a shorter one.
+- **By eye, upright**: every scene again on sheets, and then every press measured at 600, 800 and 1,280 dp by a throwaway test (what has no
+  width, what is off the edge): B956 and B969. B1104 is what was left of it at 600 dp.
+  Training on the Mapper is a desk's, and is not counted.
+- **The Lounge's page on a phone on its side**, 840 by 340 dp, with the keyboard up and without, from the passcode to the table: B1105 and
+  B1106. Not tried in a browser.
+- **Dialogs on tablets by touch**: every dialog of the studio's scenes at 800 by 1,280, 1,280 by 800 and 600 by 960 dp, letters as they are and
+  at 130 %: each control's room and place, each field tapped, written in and looked for over a keyboard. B1107 and B1108 came of it. Scenes with no
+  dialog open, and dialogs no scene opens, were not in it.

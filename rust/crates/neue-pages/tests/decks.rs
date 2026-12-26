@@ -1,7 +1,7 @@
 //! The Decks page pressed as a window presses it, over a library of its own in a folder of its own: every action, menu row,
 //! key and gesture it has does what Kotlin's does (`DecksPage.kt`, `VersionsDialog.kt`, `CardActions.kt`).
 
-mod common;
+use neue_pages_common as common;
 
 use common::hands::Hands;
 use neue_core::json;
@@ -601,6 +601,20 @@ fn deleting_asks_first_and_takes_everything_kept_for_the_deck() {
     assert!(shelf.says(asks), "{:?}", shelf.said());
     shelf.click("confirm:cancel");
     assert_eq!(shelf.kept().len(), 3, "Cancel deletes nothing");
+    // With sync on, the other devices delete it too, and it is said (B1036).
+    // A service chosen and no place in it yet syncs nothing.
+    shelf.hands.app.update_settings(|s| s.sync.service = "folder".into());
+    shelf.act("delete", "a");
+    assert!(shelf.says(asks), "{:?}", shelf.said());
+    shelf.click("confirm:cancel");
+    let place = tempfile::tempdir().expect("a folder");
+    common::place::meets(&mut shelf.hands.app, "Desk", place.path());
+    shelf.hands.lay_out();
+    shelf.act("delete", "a");
+    let asks = format!("{asks} Sync is on: it is deleted on your other devices too.");
+    assert!(shelf.says(&asks), "{:?}", shelf.said());
+    shelf.click("confirm:cancel");
+    shelf.hands.app.update_settings(|s| s.sync.service = "off".into());
     shelf.act("delete", "a");
     shelf.click("confirm:do");
     assert_eq!(shelf.names(), ["Marsh Choir", "Tin Orchard"]);
@@ -1706,6 +1720,7 @@ fn a_row_stands_where_it_stands_however_far_the_list_is_scrolled() {
         (Form::Phone { tall: true }, (720, 1560), 2.0),
         (Form::Phone { tall: false }, (1560, 720), 2.0),
         (Form::Tablet, (2560, 1600), 2.0),
+        (Form::Tablet, (1600, 2560), 2.0),
         (Form::Desk, (1000, 720), 1.0),
         (Form::Desk, (1300, 900), 1.0),
         (Form::Desk, (1920, 1080), 1.0),
@@ -1735,4 +1750,22 @@ fn a_row_stands_where_it_stands_however_far_the_list_is_scrolled() {
         }
     }
     assert!(bad.is_empty(), "{bad:?}");
+}
+
+/// On an upright tablet More stood on the tags, and neither could be read (B968).
+#[test]
+fn a_tablet_s_more_stands_beside_the_tags() {
+    for letters in [1.0_f32, 1.3] {
+        let shelf = sixty(Form::Tablet, (1600, 2560), 2.0, letters);
+        let more = shelf.hands.page.press_at("decks:more:d0").expect("More");
+        let tags = ["Made-up archetype", "Made-up others", "Fusion", "Xyz", "Monster-heavy"];
+        let texts = shelf.hands.page.readings();
+        let on = |r: &[f32; 4]| r[0] < more[2] && more[0] < r[2] && r[1] < more[3] && more[1] < r[3];
+        let under: Vec<&str> = texts
+            .iter()
+            .filter(|r| tags.contains(&r.value.as_str()) && on(&r.exact))
+            .map(|r| r.value.as_str())
+            .collect();
+        assert!(under.is_empty(), "letters {letters}: {under:?} under {more:?}");
+    }
 }

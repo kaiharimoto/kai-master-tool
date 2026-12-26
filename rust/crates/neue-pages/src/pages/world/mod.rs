@@ -718,26 +718,9 @@ impl World {
         let went: Vec<String> = self.framed.iter().filter(|app| !framed.contains(app)).cloned().collect();
         for gone in &went {
             avatar.targets.forget(gone);
-            // A window put away and brought back is read from its top again.
-            for list in lists_of(gone) {
-                app.scrolls.remove(*list);
-            }
-            if gone == BuiltInApp::Instruments.id() {
-                // A form put away is at its defaults when it is opened again.
-                self.study = studies::Study::default();
-            }
-            if gone == BuiltInApp::Browser.id() {
-                self.forget_browser();
-            }
-            if gone == BuiltInApp::Thoughts.id() {
-                self.stream = thoughts::Stream::default();
-                self.drafts.remove(thoughts::ASK_HERE);
-            }
-            if let Some(AppRef::Made(slug)) = AppRef::parse(gone) {
-                app.scrolls.remove(&app_window::scroll(&slug));
-                self.held.forget(&slug);
-            }
+            self.put_away(app, gone);
         }
+        w.picked = w.picked.take().filter(|_| !went.iter().any(|app| app == BuiltInApp::Files.id()));
         self.framed = framed;
         if let Some(r) = one(CODE) {
             let line = 20.0 * d;
@@ -754,6 +737,32 @@ impl World {
         if let Some(r) = one(DESKTOP) {
             let size = ((r[2] - r[0]).round() as i32, (r[3] - r[1]).round() as i32);
             w.desk.area = view::area(size, d, w.desk.apps.len());
+        }
+    }
+
+    /// What the window of `gone` held of its own let go of, as the window is: put away, or the page turned from.
+    fn put_away(&mut self, app: &mut App, gone: &str) {
+        // A window put away and brought back is read from its top again.
+        for list in lists_of(gone) {
+            app.scrolls.remove(*list);
+        }
+        if gone == BuiltInApp::Instruments.id() {
+            // A form put away is at its defaults when it is opened again.
+            self.study = studies::Study::default();
+        }
+        if gone == BuiltInApp::Browser.id() {
+            self.forget_browser();
+        }
+        if gone == BuiltInApp::Terminal.id() {
+            self.drafts.remove(PROMPT);
+        }
+        if gone == BuiltInApp::Thoughts.id() {
+            self.stream = thoughts::Stream::default();
+            self.drafts.remove(thoughts::ASK_HERE);
+        }
+        if let Some(AppRef::Made(slug)) = AppRef::parse(gone) {
+            app.scrolls.remove(&app_window::scroll(&slug));
+            self.held.forget(&slug);
         }
     }
 
@@ -1323,6 +1332,13 @@ impl Page for World {
                 w.save_editor(app);
             }
             page.write(app, w, None);
+            // What the page and its windows held of their own goes with them (B948).
+            for gone in std::mem::take(&mut page.framed) {
+                page.put_away(app, &gone);
+            }
+            page.drafts.clear();
+            page.all_worlds = false;
+            w.picked = None;
             page.effects.writing = None;
             page.hands.cancel(w);
             w.desk.avatar.shown = false;

@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use neue_core::duel::lounge::lounge_wire::{DeckSave, LoungeWire};
 use neue_core::duel::record::duel_scores;
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::ydk::ydk_codec;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
@@ -114,9 +115,9 @@ fn labelled(kit: &Kit, label: &str, parts: Vec<Node>) -> Node {
 impl Desk {
     /// Where friends come in, and how its tunnel stands.
     fn address(kit: &Kit, app: &App, center: &Center) -> Node {
-        let prefs = &app.settings().lounge;
-        let set = !neue_core::kotlin::is_blank(&prefs.address);
-        let at = if set { prefs.address.clone() } else { format!("http://localhost:{}", prefs.port) };
+        let share = center.to_share(app);
+        let set = share.is_some();
+        let at = share.unwrap_or_else(|| format!("http://localhost:{}", app.settings().lounge.port));
         let unit = kit.px(neue_kit::tokens::tokens().grid.unit as f32);
         let mut row = vec![kit.words(&at, false, false).outside(vec![Modifier::Padding(unit, 0, unit, 0)])];
         row.extend(set.then(|| act(kit, COPY, "Copy", ActionStyle::default())));
@@ -184,11 +185,11 @@ impl Dialog for Desk {
         parts.extend(center.problem.as_deref().map(|why| kit.words(why, true, false)));
         let Some(client) = app.held::<Client>().filter(|_| center.is_open()) else {
             if !center.has_passcode {
-                let words =
-                    "A passcode, the address and Cloudflare's tunnel are set in Settings \u{203a} Lounge hosting.";
+                let place = crate::places::to(SettingsTopic::Lounge, None, "Lounge hosting");
+                let words = format!("A passcode, the address and Cloudflare's tunnel are set in {place}.");
                 let goes = ActionStyle { goes: true, ..ActionStyle::default() };
                 let goes = act(kit, SETTINGS, "Settings", goes).outside(vec![kit.flush_start()]);
-                parts.push(Node::column(0, Bias::START, vec![kit.words(words, false, true), goes]));
+                parts.push(Node::column(0, Bias::START, vec![kit.words(&words, false, true), goes]));
             }
             return Some(Node::column(gap, Bias::START, parts).with(Modifier::FillMaxWidth));
         };
@@ -244,8 +245,9 @@ impl Dialog for Desk {
                 return After::Closes;
             }
             COPY => {
-                let text = app.settings().lounge.address.clone();
-                app.asked.push(Ask::Copy { text, said: "The address is copied".into() });
+                if let Some(text) = app.held::<Center>().and_then(|center| center.to_share(app)) {
+                    app.asked.push(Ask::Copy { text, said: "The address is copied".into() });
+                }
             }
             BRING => self.brings(app),
             _ => {

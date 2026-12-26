@@ -37,6 +37,7 @@ use raw_window_handle::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplay
 // android-activity declares it `extern "Rust"` and calls it by this name, handing the app over.
 #[allow(clippy::no_mangle_with_rust_abi, clippy::needless_pass_by_value)]
 fn android_main(app: AndroidApp) {
+    crate::crashes::app_thread();
     // android-activity would catch a panic here, finish the activity and leave the process, whose next activity would
     // start on what the panic left behind. The hook has kept the crash by now, so the process ends, as Kotlin's does.
     if catch_unwind(AssertUnwindSafe(|| crate::shell::run(&app))).is_err() {
@@ -55,6 +56,10 @@ unsafe extern "C" {
 /// Whether Back has something of the app's to close (`BackChain.back`): Java hands it to the app only then, and leaves
 /// the system's own back (home, with its preview) otherwise, as Kotlin's `MainActivity` enables its callback.
 pub static WANTS_BACK: AtomicBool = AtomicBool::new(false);
+
+/// How often Back was pressed while it was the app's, and the app has not closed anything for it yet: by its key, or by Android 16's
+/// own asking, which sends none. One road for both, so that no press closes two things.
+pub static BACK_PRESSED: AtomicI32 = AtomicI32::new(0);
 
 /// The system bars' and the cutout's insets, left, top, right and bottom, then the soft keyboard's height, in pixels.
 pub static INSETS: [AtomicI32; 5] =
@@ -82,6 +87,13 @@ pub fn wake() {
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_rs_neue_preview_NeueActivity_wantsBack(_env: *mut c_void, _class: *mut c_void) -> u8 {
     u8::from(WANTS_BACK.load(Ordering::SeqCst))
+}
+
+/// `NeueActivity.backPressed()`.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_rs_neue_preview_NeueActivity_backPressed(_env: *mut c_void, _class: *mut c_void) {
+    BACK_PRESSED.fetch_add(1, Ordering::SeqCst);
+    wake();
 }
 
 /// `NeueActivity.insetsChanged(left, top, right, bottom, ime)`.

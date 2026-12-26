@@ -329,6 +329,14 @@ impl Matchup {
     }
 }
 
+/// A thread the page has left with something going on there, and what its bench was built from.
+struct Left {
+    line: Line,
+    of: (String, Option<String>),
+    input: Input,
+    dealt_from: Option<DealtFrom>,
+}
+
 /// `Shootouts`.
 pub struct Shootouts {
     /// The time, in epoch milliseconds: what a session's seed, its id and every answer's stamp are.
@@ -412,12 +420,16 @@ pub struct Shootouts {
     /// Its part of the session.
     judging: judging::Judging,
     line: Option<Line>,
+    /// The threads the page has left with Ai's exam or "Is it better?" still on them (B1150).
+    left: Vec<Left>,
     /// The deck's other matchups: their hands, and whether any of them has a rubric.
     elsewhere: (Tally, bool),
     /// Where Siding finds the matchup on the page.
     siding_target: Option<String>,
     /// The builder's deck the page was last read for.
     follows: (Option<String>, Pool),
+    /// It was to be read again while Ai sat its exam, and is once that is over.
+    pub(crate) owes_look: bool,
     /// What the hands are dealt from, as it was read.
     dealt_from: Option<DealtFrom>,
     /// What of a sync or a restore is still to be read.
@@ -468,9 +480,11 @@ impl Held for Shootouts {
             ablation: ablation::Ablation::default(),
             judging: judging::Judging::default(),
             line: None,
+            left: Vec::new(),
             elsewhere: (Tally::default(), false),
             siding_target: None,
             follows: Default::default(),
+            owes_look: false,
             dealt_from: None,
             came: Came::Nothing,
         }
@@ -648,6 +662,17 @@ impl Shootouts {
         self.log.as_ref().map(|log| &*log.deck)
     }
 
+    /// `onSetup`: the next hands are chosen, and nothing on the page is of hands already dealt.
+    pub fn on_setup(&self) -> bool {
+        self.view == View::Setup || self.view == View::Versus && self.versus.phase == versus::Phase::Setup
+    }
+
+    /// `deckNamed`: the deck the page's button names, the one its hands and results are of till the page is back on its setup
+    /// and Ai sits no exam (B1080).
+    pub fn deck_named<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        self.read_deck().filter(|_| !self.on_setup() || self.is_sitting()).or_else(|| self.deck(app))
+    }
+
     /// The deck and the opponent what is kept is kept for (`target`); none before the deck is read.
     fn target(&self) -> Option<(String, Option<String>)> {
         let stand = self.stand.as_ref()?;
@@ -680,9 +705,11 @@ impl Shootouts {
 
     /// The page is turned to, or the builder's deck changed under it (`follow`): the deck, the builder's or one chosen by hand,
     /// is read afresh when it is another, or its cards, its groups, its plans or the pool are no longer the ones read (B128). When
-    /// nothing has changed nothing is put away, the results on the page least of all (B129). Never under a session's feet.
+    /// nothing has changed nothing is put away, the results on the page least of all (B129). Never under a session's feet, nor under
+    /// Ai's exam: the page asks again once it is over and the page on its setup (B1080).
     pub fn look(&mut self, app: &mut App) {
-        if self.running() || self.compares() {
+        self.owes_look = self.is_sitting();
+        if self.running() || self.compares() || self.owes_look {
             return;
         }
         let deck = self.deck(app).filter(|deck| self.read_deck() == Some(*deck)).map(String::from);
@@ -699,14 +726,13 @@ impl Shootouts {
     }
 
     /// Whether a session goes on, or something of one is being worked out: nothing is then read afresh.
-    fn busy(&self) -> bool {
+    pub(crate) fn busy(&self) -> bool {
         self.session.is_some()
             || self.compares()
             || self.thinking
             || self.versus.thinking
             || self.is_sitting()
             || self.owes_answers()
-            || self.is_comparing()
     }
 
     /// Whether the builder's deck is another than the page was read for, or the pool is; it is then read.
@@ -767,10 +793,9 @@ impl Shootouts {
             self.end();
         }
         self.follows = (app.builder.deck_id.clone(), Pool::of(app));
-        self.leave_exam();
+        self.leaves_line();
         self.judging_forgets();
-        self.ablation = ablation::Ablation::default();
-        self.line = None;
+        self.ablation.leaves();
         self.thinking = false;
         // Another deck or target: the classes were of the hands read before.
         if (&deck, &opponent) != (&self.deck_id, &self.opponent_id) {
@@ -809,8 +834,14 @@ impl Shootouts {
         let log = kept(app, &path)?.unwrap_or(begun);
         let log = ShootoutLog { opponent_name: from.opponent.as_ref().map(|(_, name, _)| name.clone()), ..log };
         self.priors = reading::read(app, deck, against);
-        let input = input(app, &from, &log, self.priors.clone());
+        let mut input = input(app, &from, &log, self.priors.clone());
+        let back = self.comes_back(deck, against);
         self.problem = input.read(&log.trials, Bench::problem);
+        if let Some(back) = &back {
+            // Changed meanwhile, it is read again once the exam is over, as it is where the page never left.
+            (self.owes_look, self.problem) = (true, None);
+            (self.dealt_from, input) = (back.dealt_from.clone(), back.input.clone());
+        }
         self.teach.rubric = text(app, &shootout_paths::rubric(deck, against));
         self.elsewhere = elsewhere(app, deck, &path);
         self.results = None;
@@ -818,12 +849,18 @@ impl Shootouts {
         self.versus.forget(app, self.view == View::Versus, self.input.as_ref(), deck, against);
         self.teach.forget();
         let Some(root) = app.folder.clone().filter(|_| self.problem.is_none()) else { return Ok(()) };
-        self.line = Line::open((root, app.waker.clone()), input, (log, path), self.pinned);
+        let pinned = self.pinned;
+        self.line = match back {
+            Some(back) => Some(back.line),
+            None => Line::open((root, app.waker.clone()), input, (log, path), pinned),
+        };
         let name = app.assistant().to_string();
         self.ask(Box::new(move |t| {
             let stand = Stand::of(t.bench);
-            let progress = teach_steps::of(t.bench, t.kept(), &name);
+            t.pinned = pinned;
+            let (progress, log) = (teach_steps::of(t.bench, t.kept(), &name), t.kept().clone());
             Box::new(move |s: &mut Shootouts, app: &mut App| {
+                s.log = Some(log);
                 // A pin the new bench cannot deal keeps its turn where it can, and says so.
                 let (pin, said) = shootout_pin::carry(s.pinned, &stand.strata, &stand.waiting);
                 s.pinned = pin;
@@ -842,6 +879,43 @@ impl Shootouts {
         self.stand = None;
         self.thinking = false;
         self.problem = Some(format!("The deck could not be read: {why}"));
+    }
+
+    /// The page's thread.
+    fn line_now(&self) -> Option<u64> {
+        self.line.as_ref().map(|line| line.id)
+    }
+
+    /// Asked of the thread `line`, wherever the page is now.
+    fn ask_on(&mut self, line: u64, job: Job) {
+        let left = self.left.iter_mut().map(|left| &mut left.line);
+        if let Some(line) = self.line.iter_mut().chain(left).find(|one| one.id == line) {
+            line.ask_kept(job);
+        }
+    }
+
+    /// The page goes to another deck or opponent. What goes on goes on, on the thread it began on.
+    fn leaves_line(&mut self) {
+        if let (Some(mut line), Some(of), Some(input)) = (self.line.take(), self.page_of(), self.input.clone()) {
+            line.leaves();
+            self.left.push(Left { line, of, input, dealt_from: self.dealt_from.clone() });
+        }
+        self.left_lines();
+    }
+
+    /// The thread Ai's exam is on, when the page comes back to its deck and opponent: with a second one, each would write the hands
+    /// the other had changed. "Is it better?" writes none, and the page has a thread of its own beside it.
+    fn comes_back(&mut self, deck: &str, opponent: Option<&str>) -> Option<Left> {
+        let exam = self.exam_line()?;
+        let same = |left: &Left| left.line.id == exam && (&*left.of.0, left.of.1.as_deref()) == (deck, opponent);
+        let at = self.left.iter().position(same)?;
+        Some(self.left.remove(at))
+    }
+
+    /// The threads left are let go of once nothing goes on there.
+    fn left_lines(&mut self) {
+        let on = [self.exam_line(), self.comparing_line()];
+        self.left.retain(|left| on.contains(&Some(left.line.id)));
     }
 
     fn ask(&mut self, job: Job) -> bool {
@@ -1042,9 +1116,9 @@ impl Shootouts {
         *deciding = (*deciding != Some(card)).then_some(card);
     }
 
-    /// The keys' way to it: the next card of the hand, then none.
+    /// The keys' way to it: the next card of the hand, each once however many copies it holds, then none.
     pub fn cycle_deciding(&mut self) {
-        let hand = match (&self.asking, &self.dealt) {
+        let held = match (&self.asking, &self.dealt) {
             (Some(asking), _) if asking.trial.kind == RATE => asking.trial.hand.clone(),
             (None, Some(dealt)) if dealt.rates() => {
                 let shown = dealt.mine(self.drawn.0);
@@ -1052,6 +1126,12 @@ impl Shootouts {
             }
             _ => return,
         };
+        let mut hand: Vec<i32> = Vec::new();
+        for card in held {
+            if !hand.contains(&card) {
+                hand.push(card);
+            }
+        }
         let deciding = self.asking.as_mut().map_or(&mut self.marks.decisive, |asking| &mut asking.decisive);
         *deciding = match *deciding {
             None => hand.first().copied(),
@@ -1416,6 +1496,11 @@ impl Shootouts {
             then(self, app);
             any = true;
         }
+        self.left_lines();
+        while let Some(then) = self.left.iter_mut().find_map(|left| left.line.take()) {
+            then(self, app);
+            any = true;
+        }
         any
     }
 
@@ -1475,8 +1560,9 @@ impl Shootouts {
     /// Everything asked for waited for and taken in: what a picture and a test have in place of a window to be woken.
     pub fn settle(&mut self, app: &mut App) {
         loop {
-            let then =
+            let own =
                 self.line.as_mut().and_then(Line::wait).or_else(|| self.versus.line.as_mut().and_then(Line::wait));
+            let then = own.or_else(|| self.left.iter_mut().find_map(|left| left.line.wait()));
             let Some(then) = then else { return };
             then(self, app);
         }
@@ -1484,8 +1570,17 @@ impl Shootouts {
 
     /// A deck deleted: its hands go with it.
     pub fn forget_deck(&mut self, app: &App, id: &str) {
+        self.forget_exam(id);
+        self.forget_comparing(id);
         if self.deck(app) == Some(id) || self.read_deck() == Some(id) {
-            *self = Shootouts { clock: self.clock, rates: std::mem::take(&mut self.rates), ..Shootouts::make(app) };
+            // What Ai does on another deck's hands goes on, on the page's own thread too: it may follow the builder to the deck that
+            // is gone, and have read nothing of it yet under the exam.
+            self.leaves_line();
+            let (asks, ablation) = (std::mem::take(&mut self.asks).goes_on(), std::mem::take(&mut self.ablation));
+            let exam = self.teach.exam.take().filter(|exam| exam.running);
+            let (rates, left) = (std::mem::take(&mut self.rates), std::mem::take(&mut self.left));
+            *self = Shootouts { clock: self.clock, rates, asks, ablation, left, ..Shootouts::make(app) };
+            self.teach.exam = exam;
         }
     }
 }

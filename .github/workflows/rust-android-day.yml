@@ -69,8 +69,7 @@ jobs:
         working-directory: rust/crates/neue-android
         shell: bash
         run: |
-          gradle -p apk assembleDebug --console=plain 2>&1 | tee build.log
-          grep -q 'BUILD SUCCESSFUL' build.log
+          "$GITHUB_WORKSPACE/tools/rewrite/gradle-again.sh" build.log -p apk assembleDebug
           # Skia came from its prebuilt archive for each ABI, never built here.
           cat ../../target/*-linux-android/release/build/skia-bindings-*/output | grep -E 'TRYING|SUCCEEDED' | tee skia.txt
           test "$(grep -c 'DOWNLOAD AND INSTALL SUCCEEDED' skia.txt)" -ge 2

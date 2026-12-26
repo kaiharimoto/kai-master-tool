@@ -295,6 +295,11 @@ impl Health {
         memory
     }
 
+    /// One thing that happened, in the log.
+    pub fn event(&self, words: &str) {
+        self.log.event(words);
+    }
+
     /// The app closed as a program should.
     pub fn closed(&self) {
         self.log.event(&format!("closed \u{b7} memory {}", self.now()));

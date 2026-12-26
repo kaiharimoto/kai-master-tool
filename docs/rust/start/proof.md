@@ -21,3 +21,24 @@ and `neue-pages`' `tools_law`, `window_ways` and `decks` passed without a second
 | Setting, key | A picture moves (`settings_shots`, `frame`) and nothing could draw the new one | Built: `NEUE_ANSWERS_WRITE=1` |
 | Tool, setting | Four conversations in `--test tools` move (`agent_roles`, `context_status` twice, `get_settings`) | Said, and written the same way |
 | Tests to run | "The tests of the crates you touched" takes tens of minutes in `neue-pages` and `neue-lanes` | The area's page names them |
+
+## A second stranger
+
+Another session stored something new, the history of a guide's review, by the pages alone (`rust-work/r67c`, 25 December 2026). It worked, and every
+kept answer agreed at the end with no Kotlin. What it had to guess (which files are read strictly, how an older build joins a new key, how a
+lane's new question is written) is in the pages now. Still nowhere: a way to try a new document on an older build, since `cargo xtask kept`
+asks the other way round.
+
+## What needs no Kotlin and holds the most
+
+- **Whole duels**: `cargo run --release -p xtask -- duel-gate` plays 1,000 duels between the app's own players, each again at a Lounge table, and has to
+  come to the print Kotlin did (`fixtures/duel-evening/prints.txt`): 19 minutes on four threads, `--to 400` for about 8. Each log is
+  held to the game's own rules too, read from the log alone: Normal Summons, Tributes, once a turn, Spell Speeds, attacks, battle, draws and
+  phases. What breaks one and is known stands in `known` in `xtask/src/duel.rs`, by its bug's number; anything else is red. With `--hands`, 1,000
+  tables of any verb on any card, undone, made again and replayed: half a minute.
+
+## What a loaded machine does
+
+- Kotlin's drawing tests, run again and again with six busy loops on four cores: `PageWidthTest`'s
+  `everyDeckOfALargeLibraryCanBeBroughtIntoAWeb` failed 23 of 61 and `everyWebOfALongListCanBeOpened` 4 of 61, because the webs were read a second
+  time after the test had made its own; 0 of 174 each once they are read once (25 December).

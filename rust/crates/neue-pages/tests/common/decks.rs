@@ -126,10 +126,10 @@ impl Shot {
         self.arg(name) == Some(value)
     }
 
-    /// Whether the studio's picture says `words` anywhere.
+    /// Whether the studio's picture says `words` anywhere: one it never drew says none.
     pub fn reads(&self, words: &str) -> bool {
         let file = folder_of(&self.page).join(format!("{}.semantics.jsonl", self.name));
-        super::semantics_at(&file).iter().any(|r| r.1 == words)
+        file.exists() && super::semantics_at(&file).iter().any(|r| r.1 == words)
     }
 
     pub fn number(&self, name: &str, or: f32) -> f32 {
@@ -462,6 +462,7 @@ impl Shot {
     }
 
     /// The same without what `flag` puts over it.
+    #[must_use]
     pub fn without(&self, flag: &str) -> Shot {
         let flag = format!("--{flag}=");
         let args = self.args.iter().filter(|arg| !arg.starts_with(&flag)).cloned().collect();
@@ -471,6 +472,8 @@ impl Shot {
     /// The window in the shot's state.
     #[allow(clippy::too_many_lines)] // The studio's flags, one after another.
     pub fn scene(&self) -> Scene {
+        // Places in Settings as Kotlin says them, for the picture it is held to (B950).
+        neue_pages::places::as_the_studio(true);
         let dir = tempfile::tempdir().expect("a folder");
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let size = (self.number("width", 1920.0) as i32, self.number("height", 1080.0) as i32);
@@ -929,6 +932,9 @@ impl Shot {
     fn built(&self, framed: &mut Framed) {
         let app = &mut framed.app;
         let number = |name: &str| self.arg(name).map(|n| n.parse::<usize>().expect("a number"));
+        if let Some(query) = self.arg("query") {
+            app.builder.query = query.to_string();
+        }
         if self.says("questions", "demo") {
             demo::questions(app);
             // Auto save has written the deck by the time the picture is made.

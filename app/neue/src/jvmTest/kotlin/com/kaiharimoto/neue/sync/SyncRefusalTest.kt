@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.sync
 
+import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.model.Format
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.mastertool.core.prefs.UiPreferences
@@ -16,6 +17,7 @@ import com.kaiharimoto.mastertool.core.siding.SidingCodec
 import com.kaiharimoto.mastertool.core.sync.LocalItem
 import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncEngine
+import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncLocal
 import com.kaiharimoto.mastertool.core.sync.SyncState
 import com.kaiharimoto.mastertool.core.sync.SyncStore
@@ -39,6 +41,7 @@ import kotlin.coroutines.CoroutineContext
 import org.junit.Assume.assumeTrue
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -494,6 +497,44 @@ class SyncRefusalTest {
         Unit
     }
 
+    /** B1064: whatever both do to one name before either hears of it, they come to rest, and what stood last on either is on one of them. */
+    @Test
+    fun whateverBothDoToOneNameNothingGoes() = runBlocking {
+        for (folds in disks) for (hereFirst in listOf(true, false)) for (mine in listOf("Other.md", "README.md", "readme.md", "edit", "delete", "nothing")) for (theirs in listOf("README.md", "readme.md", "edit", "delete")) {
+            val id = world()
+            val what = "folds $folds, here first $hereFirst, here $mine, there $theirs"
+            val store = Store()
+            val here = Here(holders(), store, folds = folds)
+            val newer = Newer(store)
+            suspend fun both() = if (hereFirst) { here.sync(); newer.sync() } else { newer.sync(); here.sync() }
+            val at = "world/$id/files"
+            newer.put("$at/Readme.md", "made up")
+            repeat(3) { both() }
+            val file = File(Platform.dataDir, "$at/Readme.md")
+            when (mine) {
+                "edit" -> file.writeText("edited here")
+                "delete" -> assertTrue(file.delete())
+                "nothing" -> Unit
+                else -> assertTrue(file.renameTo(File(file.parentFile, mine)))
+            }
+            when (theirs) {
+                "edit" -> newer.put("$at/Readme.md", "edited there")
+                "delete" -> newer.items.remove("$at/Readme.md")
+                else -> { newer.items.remove("$at/Readme.md"); newer.put("$at/$theirs", "made up") }
+            }
+            repeat(4) { both() }
+            val held = files(id) to newer.files(id)
+            both()
+            assertEquals(held, files(id) to newer.files(id), "$what: there is always more to say")
+            fun last(does: String, where: String) = when (does) { "edit" -> "edited $where"; "delete", "nothing" -> null; else -> "made up" }
+            val all = held.first.values + held.second.values
+            // Of two edits of one file the later stands, and the other is put aside.
+            if (mine == "edit" && theirs == "edit") assertTrue(all.any { it in listOf("edited here", "edited there") }, what)
+            else for (text in listOfNotNull(last(mine, "here"), last(theirs, "there"))) assertTrue(text in all, "$what: $text is gone, $held")
+            File(Platform.dataDir, "world/$id").deleteRecursively()
+        }
+    }
+
     @Test
     fun aDeckThatDoesNotReadIsNeitherAgreedNorDeleted() = runBlocking {
         val store = Store()
@@ -717,5 +758,24 @@ class SyncRefusalTest {
         withTimeout(10_000) { while (h.builder.dirty) delay(10) }
         repeat(3) { here.sync(); newer.sync() }
         assertEquals(2, h.deps.deckRepository.all().size, "${h.deps.deckRepository.all().map { it.entry.name }}")
+    }
+
+    /** B1094: a seat's conversation that would not read just then was taken for a chat, and sent. */
+    @Test
+    fun aConversationThatDoesNotReadEndsTheSyncAndIsAskedAgain() = runBlocking<Unit> {
+        val h = holders()
+        val file = File(h.ai.files.root, "sessions/made-up-seat.json")
+        file.parentFile.mkdirs()
+        file.writeText("""{"id":"made-up-seat","mode":"${AiSession.MODE_MATCH}","turns":[]}""")
+        val seen = SeenTimes(File(Files.createTempDirectory("seen").toFile(), "seen.json")) { now++ }
+        var fails = 1
+        val local = NeueSyncLocal(h, seen, words = { f ->
+            if (f.name == file.name && fails-- > 0) throw java.io.IOException("made up") else f.readText()
+        })
+        val said = assertFailsWith<SyncException> { local.snapshot() }
+        assertTrue("made-up-seat.json" in said.message.orEmpty(), said.message)
+        assertFalse(seen.knows("ai/sessions/made-up-seat.json"))
+        assertFalse("ai/sessions/made-up-seat.json" in local.snapshot(), "a seat's own stays here")
+        file.delete()
     }
 }
