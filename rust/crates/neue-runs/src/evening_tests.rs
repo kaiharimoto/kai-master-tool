@@ -483,10 +483,12 @@ impl App {
 
     /// Every crew's log reads, and no agent of it works that nobody works on.
     fn nobody_is_left_at_work(&mut self) {
-        self.runs.crews().settle();
-        for crew in self.crew_logs("") {
-            assert!(crew.active().count() == 0, "{:?}", crew.tasks);
-        }
+        // A conversation may have its last words while an agent of its has its own still to say: a report from before the app was
+        // ended is all it waited for.
+        self.until("nobody at work", |app| {
+            app.runs.crews().settle();
+            app.crew_logs("").iter().all(|crew| crew.active().count() == 0).then_some(())
+        });
     }
 
     /// What the traces hold: the conversations' own runs, and their agents'.
