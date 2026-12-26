@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.backup
 
+import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.files.WholeBatch
 import com.kaiharimoto.mastertool.core.files.WholeFiles
 import com.kaiharimoto.mastertool.core.update.DesktopOs
@@ -87,6 +88,10 @@ class BackupCenter(private val h: NeueHolders) {
     private val scope = Background.scope("backups", Dispatchers.Default)
 
     var working by mutableStateOf<String?>(null)
+        private set
+
+    /** Whether a backup is being put back: Auto save waits, or what it saves would go over a deck just restored (B1357). */
+    var restoring by mutableStateOf(false)
         private set
 
     /** Bumped when the list changes, so Settings reads it again. */
@@ -214,6 +219,11 @@ class BackupCenter(private val h: NeueHolders) {
                 h.neue.note = Note("That file is not a Neue Master Tool backup")
                 return@withLock
             }
+            // Edits of the open deck not saved yet: over the restored one at the next save, and in no backup. Saved now, they are in
+            // the one made below. One that will not save stops the restore, which the builder says.
+            if (!withContext(Dispatchers.Main) { h.builder.keepStanding() }) return@withLock
+            restoring = true
+            val stood = h.builder.deckId?.let { h.deps.deckRepository.byId(it) }
             why = Restores.NOT_KEPT
             cameFrom = named
             runCatching {
@@ -325,7 +335,9 @@ class BackupCenter(private val h: NeueHolders) {
                 }
                 // However it ended, what is here now is read again.
                 h.decksReload++
-                h.builder.deckId?.let(h.builder::offer)
+                val over = h.builder.deckId?.let { id -> stood?.takeIf { it.entry.id == id } }
+                    ?.let { was -> h.deps.deckRepository.byId(was.entry.id)?.takeIf { it.saysOther(was) } }?.takeIf { h.builder.restoredOver(it) }
+                if (over == null) h.builder.deckId?.let(h.builder::offer)
                 h.ai.bookChanged()
                 h.customArt.reload()
                 h.world.reload()
@@ -345,7 +357,8 @@ class BackupCenter(private val h: NeueHolders) {
                     1 -> ". “${folded[0]}” was left out: a file here differs from it only in capitals"
                     else -> ". ${folded.size} files were left out, each differing from one here only in capitals: ${folded.take(3).joinToString()}" + if (folded.size > 3) " and ${folded.size - 3} more" else ""
                 }
-                h.neue.note = Note(if (full) Restores.full(decks) else "Restored $decks decks from ${date(manifest.at)}$out$same$stays$connect")
+                val undo = if (over == null) "" else ". “${over.entry.name}” was changed here meanwhile: Undo brings that back"
+                h.neue.note = Note(if (full) Restores.full(decks) + undo else "Restored $decks decks from ${date(manifest.at)}$out$same$undo$stays$connect")
             }
         } catch (e: CancellationException) {
             throw e
@@ -356,6 +369,7 @@ class BackupCenter(private val h: NeueHolders) {
         } finally {
             beside.close()
             working = null
+            restoring = false
             revision++
         }
     }
@@ -579,3 +593,7 @@ class BackupCenter(private val h: NeueHolders) {
             Dates.short(at, ZoneId.systemDefault().rules.getOffset(Instant.ofEpochMilli(at)).totalSeconds / 60, System.currentTimeMillis())
     }
 }
+
+/** Whether this is [was] with another name, cards or payload. */
+private fun StoredDeck.saysOther(was: StoredDeck): Boolean =
+    entry.name != was.entry.name || entry.deck != was.entry.deck || extended != was.extended

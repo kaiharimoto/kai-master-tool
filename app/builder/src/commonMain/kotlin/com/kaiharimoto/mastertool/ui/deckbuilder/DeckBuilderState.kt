@@ -1447,6 +1447,19 @@ class DeckBuilderState(
         }
     }
 
+    /**
+     * [stored], the deck here as a backup had it, put in the place of edits made here while it was restored: they are a step of
+     * Undo (B1357). False, and nothing done, where there are none, or another deck stands here.
+     */
+    fun restoredOver(stored: StoredDeck): Boolean {
+        if (deckId != stored.entry.id || !unkept()) return false
+        val was = HistoryEntry(deck, currentIdentity(), currentStoredGroups())
+        show(stored)
+        undoStack.addLast(was)
+        canUndo = true
+        return true
+    }
+
     /** The deck here was deleted, and is never saved again: [next] takes its place, or an empty one until the deck somebody asked for has come. */
     fun gone(next: String?) = when {
         latest.jobs > 0 -> begin()
