@@ -482,6 +482,29 @@ fn a_cue_waits_for_a_summary_and_for_claudes_turn_and_never_goes_past_a_stop() {
     assert_eq!((why.as_deref(), cued(&room)), (Some(crew_carry_on::STOPPED), 0));
 }
 
+/// A swarm taken up again while somebody is at work in its conversation is told of, and no look waits through that: a stop of its
+/// agents then never ends the run of a root that answers (B1301).
+#[test]
+fn a_root_taken_up_under_an_answer_is_not_looked_at() {
+    let mut room = Room::new();
+    let hold = holding(&room);
+    room.crews.begin("s", &RunProfile { resume: true, ..preset(run_profile::OVERNIGHT) }).expect("begun");
+    spawned(&room, "s", r#"{"role":"scout","brief":"look"}"#);
+    until("asked", || !held(&room.desk.made).is_empty());
+    held(&room.desk.sessions).push(asked("s"));
+    *held(&room.desk.panel_shows) = Some(("s".into(), true));
+    let old = room.crews.clone();
+    room.again();
+    room.crews.restore("s");
+    room.crews.root_busy("s");
+    room.crews.stop("s");
+    thread::sleep(Duration::from_millis(1_900));
+    assert!(room.crews.budgeted("s").is_some(), "its root answers");
+    assert!(held(&room.desk.cues).is_empty());
+    old.stop("s");
+    hold.stop();
+}
+
 /// Only a write kept counts as kept work: one that still waits is not a decision.
 #[test]
 fn kept_work_is_what_was_kept() {

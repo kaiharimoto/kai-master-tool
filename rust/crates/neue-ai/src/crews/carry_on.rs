@@ -235,7 +235,8 @@ impl Crews {
         if self.root_cut_off(conversation) != Some(true) {
             return;
         }
-        if self.0.app.panel_is(conversation) == Panel::Elsewhere {
+        // An answer or a summary under way there is somebody at work: no look waits through it.
+        if self.0.app.panel_is(conversation) != Panel::Idle {
             return self.root_waits(conversation);
         }
         self.looks(conversation, Then::Resume);
