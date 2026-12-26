@@ -251,7 +251,7 @@ impl BuilderState {
         self.say_undo(said);
     }
 
-    /// `putBack`: the one edit taken back that made `after` of `before`, in deck `id`, and nothing else (B1315): by undo where it is
+    /// `putBack`: the one edit taken back that made `after` of `before`, in deck `id`, and nothing else (B1332): by undo where it is
     /// the last step, and as a step of its own where it was itself an undo. An edit made since stays, and why is said.
     pub(crate) fn put_back(&mut self, id: Option<&str>, before: &Deck, after: &Deck) {
         if self.deck_id.as_deref() != id || self.deck != *after {

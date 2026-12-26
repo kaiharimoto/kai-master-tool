@@ -384,7 +384,7 @@ fn three(window: &mut Window) {
     window.hands.app.update_settings(|s| s.scale = 2.0);
 }
 
-/// A deck left for a new one and restored meanwhile comes back by Undo as it was restored (B1314).
+/// A deck left for a new one and restored meanwhile comes back by Undo as it was restored (B1331).
 #[test]
 fn undo_brings_back_a_deck_as_it_was_restored() {
     let mut window = desk();

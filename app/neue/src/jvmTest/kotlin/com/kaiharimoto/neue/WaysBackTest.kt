@@ -38,7 +38,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
-/** A way back takes back what it says, whatever happened since, and never something newer (B1314, B1315, B1316). */
+/** A way back takes back what it says, whatever happened since, and never something newer (B1316, B1331, B1332). */
 class WaysBackTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val a = "a-" + UUID.randomUUID()

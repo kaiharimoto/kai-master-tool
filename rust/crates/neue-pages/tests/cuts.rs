@@ -73,7 +73,7 @@ fn a_notes_action_stands_still_as_another_note_comes_and_goes() {
 }
 
 /// The note's Undo is of the cut it speaks of: what was edited since stays, and a cut that was itself an undo is put back and not
-/// followed by another step taken back (B1315).
+/// followed by another step taken back (B1332).
 #[test]
 fn the_undo_of_a_cut_takes_back_that_cut_alone() {
     let (mut w, card) = desk();

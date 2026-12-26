@@ -1175,7 +1175,7 @@ class DeckBuilderState(
 
     /**
      * [stored] was put in the library where the builder did not do it, by sync or from a backup. Where Undo or Redo would bring
-     * that deck back, it is this one they bring, and not what it was, which the next save would put over it (B1314). Its steps
+     * that deck back, it is this one they bring, and not what it was, which the next save would put over it (B1331). Its steps
      * from before are of a deck that is no more.
      */
     fun cameElsewhere(stored: StoredDeck) {
@@ -1199,7 +1199,7 @@ class DeckBuilderState(
         canRedo = redoStack.isNotEmpty()
     }
 
-    /** What deck [id] holds beside its cards, changed the same in every step that would bring it back (B1314). */
+    /** What deck [id] holds beside its cards, changed the same in every step that would bring it back (B1331). */
     fun changeBehind(id: String, change: (JsonObject?) -> JsonObject?) {
         for (stack in listOf(undoStack, redoStack)) {
             stack.forEachIndexed { i, entry ->
@@ -1590,7 +1590,7 @@ class DeckBuilderState(
     }
 
     /**
-     * The one edit taken back that made [after] of [before], in deck [id], and nothing else (B1315): by undo where it is the
+     * The one edit taken back that made [after] of [before], in deck [id], and nothing else (B1332): by undo where it is the
      * last step, and as a step of its own where it was itself an undo. An edit made since stays, and why is said.
      */
     fun putBack(id: String?, before: Deck, after: Deck) = when {
