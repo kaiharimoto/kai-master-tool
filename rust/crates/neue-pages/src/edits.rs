@@ -184,6 +184,19 @@ impl BuilderState {
         self.dirty = false;
     }
 
+    /// `restoredOver`: this deck as a backup had it, put in the place of edits made here while it was restored, which are a step of
+    /// Undo (B1357). Nothing where there are none, or another deck stands here. Whether it was.
+    pub(crate) fn restored_over(&mut self, stored: StoredDeck) -> bool {
+        if self.deck_id.as_ref() != Some(&stored.entry.id) || !self.unkept() {
+            return false;
+        }
+        let was =
+            Entry { deck: self.deck.clone(), identity: Some(self.identity()), groups: Some(self.stored_groups()) };
+        self.load(stored);
+        self.history.undo.push(was);
+        true
+    }
+
     /// `setCards`: another deck's cards in place of this one's, as one step of undo, `said` as it is done. The same cards
     /// are nothing at all.
     pub fn set_cards(&mut self, next: Deck, said: &str) {

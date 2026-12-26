@@ -411,23 +411,74 @@ fn the_one_chosen_is_restored_over_a_backup_of_how_things_were() {
     assert_eq!((window.deck("d1").entry.name.as_str(), window.hands.app.settings().scale), ("Quiet Harbour", 2.0));
 }
 
+/// The deck on the builder is the one restored, unsaved edits or none. The edits stayed there and went over it at the next save,
+/// while it was said to be restored, and no backup had them: they are saved first now, for the one made before.
 #[test]
-fn the_deck_on_the_builder_is_read_again_unless_it_is_being_changed() {
+fn the_deck_on_the_builder_is_the_one_restored_and_its_edits_are_in_the_backup_before() {
     for dirty in [false, true] {
         let mut window = desk();
         backups::back_up(&mut window.hands.app);
         later(60_000);
         window.keep("d1", "Marsh Choir", &[4, 5, 6, 7], None);
         neue_pages::library::load(&mut window.hands.app, "d1");
-        window.hands.app.builder.dirty = dirty;
-        backups::ask(&mut window.hands.app);
-        window.settled();
-        window.click("restore:0");
-        let main = window.hands.app.builder.deck.main.len();
-        assert_eq!(
-            (main, window.hands.app.builder.name.as_str()),
-            if dirty { (4, "Marsh Choir") } else { (3, "Lantern Parade") }
-        );
+        if dirty {
+            window.hands.app.builder.deck.main.pop();
+            window.hands.app.builder.dirty = true;
+        }
+        for (at, len, name) in [(0, 3, "Lantern Parade"), (0, if dirty { 3 } else { 4 }, "Marsh Choir")] {
+            backups::ask(&mut window.hands.app);
+            window.settled();
+            window.click(&format!("restore:{at}"));
+            let builder = &window.hands.app.builder;
+            assert_eq!((builder.deck.main.len(), builder.name.as_str(), builder.dirty), (len, name, false));
+            assert_eq!(window.deck("d1").entry.name, name);
+            later(60_000);
+        }
+    }
+}
+
+/// An edit made while the backup is put back: the restored deck is what stands there, and the edit is a step of Undo.
+#[test]
+fn an_edit_made_while_a_backup_is_put_back_is_a_step_of_undo() {
+    for restored in [true, false] {
+        // On threads of their own, as in the app.
+        let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
+        window.hands.app.zone = |_| 0;
+        window.keep("d1", "Lantern Parade", &[0, 0, 1], None);
+        let until = |window: &mut Window, done: &dyn Fn(&Window) -> bool| {
+            for _ in 0..4_000 {
+                backups::follow(&mut window.hands.app);
+                if done(window) {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            panic!("never: {:?}", window.said());
+        };
+        backups::export(&mut window.hands.app);
+        until(&mut window, &|w| !w.hands.app.asked.is_empty());
+        let asked = window.asked();
+        let [Ask::KeepDocument { bytes, .. }] = &asked[..] else { panic!("{asked:?}") };
+        until(&mut window, &|w| backups::working(&w.hands.app).is_none());
+        // The other is not in the backup: it is not put back, and its edits stay as they are.
+        let id = if restored { "d1" } else { "d9" };
+        window.keep(id, "Marsh Choir", &[4, 5, 6, 7], None);
+        neue_pages::library::load(&mut window.hands.app, id);
+        backups::restore(&mut window.hands.app, "one.nmtbackup".into(), bytes.clone());
+        assert!(backups::restoring(&window.hands.app));
+        window.hands.app.builder.deck.main.pop();
+        window.hands.app.builder.dirty = true;
+        until(&mut window, &|w| !backups::restoring(&w.hands.app));
+        let stands = |w: &Window| {
+            let builder = &w.hands.app.builder;
+            (builder.deck.main.len(), builder.name.clone(), builder.dirty)
+        };
+        assert_eq!(note(&window).contains("Undo brings that back"), restored, "{}", note(&window));
+        if restored {
+            assert_eq!(stands(&window), (3, "Lantern Parade".to_string(), false));
+            window.hands.app.builder.undo();
+        }
+        assert_eq!(stands(&window), (3, "Marsh Choir".to_string(), true));
     }
 }
 

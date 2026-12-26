@@ -1996,8 +1996,9 @@ impl Host {
 
     /// The deck saved by the library's own thread where Auto save owes it; [`Host::hears`] is told.
     fn save_away(&mut self) {
-        self.save_at = None;
-        if owes_deck(&self.app) && !neue_pages::library::being_saved(&self.app) {
+        // Not over a deck that is being put back from a backup.
+        self.save_at = backups::restoring(&self.app).then(|| Instant::now() + AUTO_SAVE);
+        if self.save_at.is_none() && owes_deck(&self.app) && !neue_pages::library::being_saved(&self.app) {
             neue_pages::library::save_away(&mut self.app, false);
             self.hears();
         }
