@@ -1661,8 +1661,9 @@ decisions are at the top of each section, each with its date (UTC).
   - **The sync release's fifth whole run (51975223382)** waits for machines beside the pull request's: after three quarters of an hour its Kotlin part had not begun. On its tree here:
     whole clippy, the pins and planted mistakes, and every test that was mended, green.
   - Reviewer B's round beside six busy loops is done for every crate but the kit's, the foil's and the lanes', and for 86 files of the pages: four tests fell once in a while and are
-    mended. The last, an evening's campaign ended in the middle of a Keep, had been seen once in two hundred runs and not understood. Decided: 1.3.7's run goes on without that
-    one; it is taken along if there is a sixth tree.
+    mended. The last, an evening's campaign ended in the middle of a Keep, had been seen once in two hundred runs and not understood: it is
+    B481, which 1.3.7's tree still has (such a Keep waits for its line once its campaign is stopped) and this line has mended. Decided: 1.3.7's run goes on; its test is loosened only if there is
+    a sixth tree, and here it stays strict, so that B481 cannot come back unseen.
   - Joined since 16:20, each read by somebody else: the rest of the soft keyboard (B1298, B1342, B1343); two hands on the rubric, the playbook and an event (B1345, B1346, B1350, the
     rest of B1313); a write under way as a restore ends (B1337, whole now); B1126's third form; Effects' asked list (B1347).
   - **Kotlin on this line at 16:13**: Android compiles, the core's 24 minutes green, 471 of 474 of the pages' tests. One is a stored answer that has moved, looked into now; two hang on
@@ -1675,4 +1676,4 @@ decisions are at the top of each section, each with its date (UTC).
   - Decided: Undo after a deck was deleted brings its cards back as a deck of its own, not saved, and no longer under its old id (B1348). A deck comes back under its id only from a
     backup or a sync.
   - Of the redesigns: a table for two on a phone lying down is number 14 (a card 28 to 39 dp at 914 by 411), and one more stranger tries 13 and 14.
-  - Numbers: B1349 (hunt/pages), B1350 (r68a), B1351 (reviewer B, a row), B1352 and B1353 (r713). The next free are B1354, LATER 63 and IMPROVEMENTS 122.
+  - Numbers: B1349 (hunt/pages), B1350 (r68a), B1352 and B1353 (r713). The next free are B1351, B1354, LATER 63 and IMPROVEMENTS 122.
