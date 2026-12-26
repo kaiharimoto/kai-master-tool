@@ -139,4 +139,21 @@ Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mi
 
 **26 December.** kai's page after critic A's three musts: e3a4b2605, its boxes now 6 and 10 to 14 and 16; none has been pasted into PowerShell yet. R8 and DATA say nothing of kai's part: 3f873fe55. The notes of 2.0.0 are a draft, 6bfbf8e0f
 (`docs/releases/drafts/2.0.0.md`); what is still to fill in stands in its last lines. Written from the documents and the code: no Mac and no phone was at hand.
-The faults a person will meet with the new app are in `docs/release/what-is-left.md`: 14 of the 44 open rows are mended on branches not joined yet, and seven that matter were on no list of the base. Critic A said yes to `kais-week.md` at e3a4b2605.
+The faults a person will meet with the new app are in `docs/release/what-is-left.md`: 14 of the 44 open rows are mended on branches not joined yet, and six that matter are not in the base's list. Critic A said yes to `kais-week.md` at e3a4b2605.
+
+**26 December, 04:00.** B923 (841e6c715c with 6f9f434014, Rust c00e2e0a91), B1151 (add82dfe48, Rust f21ad381d6) and LATER 35 (1f84bce880, Rust alone) are built on the base c3e3ed9ddc and wait for critic A. Kotlin's whole desktop suite: 1,518 tests, two red, both green since (the hold in
+`UnknownNumberTest` pressed the wrong place; `AfterUndoTest` timed out under the load and passes alone). All of neue-pages' tests ran on the base before it, and what they showed red was mended or the old base's own. Not run: Android, the web build, the whole Rust suite on the new base.
+With kai: whether an Overnight swarm goes on unasked past four fifths of its budget.
+
+**26 December, 04:30.** B1159 is mended in both apps. The other loops of the swarm and the crews, asked the same question (can a request fall between a loop's last look and its end?), by reading:
+- *Mended.* B1227 and B1228, whose rows say what they were, each with a test that failed on the code before it.
+- *Not a fault, though I wrote here that it was:* a campaign stopped by one hand and gone on with by another in the same moment never says Running with nothing at work. Stop is for good in both apps' logs: a Go on after it changes nothing, and the loop it begins
+  reads that and ends. A test written for it showed it.
+- *Open, and seldom, by reading; no number yet.* Kotlin alone: two agents that start another at the very same moment could be given the same name (`CrewEngine.spawn` counts under its lock and writes after it). Rust does both under one.
+- *No such gap.* Kotlin's schedules and the clearing of old crews never end; Rust's schedule clock looks again after it lets go; Rust's crew clock and its writer of files end under their one lock; a crew's telling lets go before it reads; Kotlin's budget clock ends
+  only once nothing more may start; the feed a phone is shown is read again at its next ask.
+
+`docs/release/what-is-left.md` is read again at the lead's base `21d00d10e`: all 40 open rows are on it; eight that a person meets are mended on branches not joined yet, and their commits stand there. Waiting: numbers from the lead for the two loops that are open, and critic A's reading.
+
+**`:core`'s own tests where Maven refuses okhttp (429).** They compile, and only Gradle's run asks for it. They run from the compiled classes: `java -cp build/classes/kotlin/jvm/test:build/classes/kotlin/jvm/main:build/processedResources/jvm/main:<the jars of
+/root/.neue-maven, the newest of each> org.junit.runner.JUnitCore <classes>`, in `app/core`. So 69 passed on B1228's engine: the crew's, and `ParityFixturesTest` whole, which finds no answer changed.
