@@ -1512,3 +1512,20 @@ decisions are at the top of each section, each with its date (UTC).
   - Joined, each with a reader's yes: B1245 (critic A), B1246 to B1250 (critic A), the test of a search ended by Undo (the lead). B1261 to
     B1263 have critic A's yes and are joined next.
   - The next free number is B1269, and in `LATER.md` 50.
+- **26 December, 10:20 UTC**, over that base.
+  - **The sync release's whole run began a third time** on its mended tree (e35784002, 51932161491). It differs from the tree whose builds
+    and walks are green (129f1fce3) in 23 files of the Rust app's tests alone. On the tree before it the Apple silicon Mac was green whole
+    and Windows had passed its tests, so the one red was the World's scene (B1268, read by r76b).
+  - Joined, each with a reader's yes: the last three rooms too low on a phone lying down (B1261 to B1263, critic A), and the staged
+    flushes of a restore and a first sync, both apps (B1239, reviewer A).
+  - **Things of Ai's kept under an id of their millisecond** (r78a): combos, goldfish targets, Mapper presets, house rulings and a written
+    effect's ask (B1269, the second of two in one answer takes the first's place), the traces' ids (B1270, spend reads low) and the
+    Lounge's record of a duel (B1271). Mended in both apps before the switch; an id stays as it is where its moment is free, so nothing
+    stored changes its shape.
+  - **B1125** waits for one line: the file that says where the open app listens goes only after the deck and the settings are kept, or a
+    drive that does not answer holds the close before a word of it is said (hunt/platform). Its step of the window walk is green on Linux
+    and on Windows in both builds (51930312097). That run's red ones are other steps: *backed-up*, never green before, finds no
+    "Backups" on Settings' first page; a word of PowerShell's own in the debug build; and Kotlin's window on a Mac whose screen is as
+    wide as the window. hunt/pages has the first two, hunt/platform the third.
+  - **LATER 36** waits for one thing: a conversation another device is still answering must not be said to have no answer coming.
+  - The next free number is B1272, and in `LATER.md` 50.
