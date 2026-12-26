@@ -1414,7 +1414,7 @@ fn stops_when_asked(proxy: EventLoopProxy<AppEvent>) {
 fn said(verdict: Result<Vec<String>, Vec<String>>) -> std::process::ExitCode {
     let ended = if verdict.is_ok() { std::process::ExitCode::SUCCESS } else { std::process::ExitCode::FAILURE };
     // All of it where a pipe reads it, a loss too: on Windows a released app has no window of words of its own, and what it said of
-    // a loss went nowhere (`docs/rust/R8.md`, "Trying it on kai's own computer").
+    // a loss went nowhere (`docs/release/kais-week.md`).
     for line in verdict.unwrap_or_else(|said| said) {
         println!("{line}");
     }
