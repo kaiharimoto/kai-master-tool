@@ -23,8 +23,8 @@ since a release cannot be taken back.
 **First the release, then the tree.** 2.0.0 is built from what kai used for a week, and `switched.sh` changes the tests, so it comes after.
 
 1. ☁ **Find the commit kai's week ran on**: the last run of `rust-release.yml` whose number kai had installed names it. `git diff --stat <it> origin/main -- rust app
-   tools/mapper-train .github/workflows/rust-release.yml` says what has come since. Documents and tests may have. Anything else was not in the week: read each,
-   and where it is more than a line anybody can judge, release from the week's own commit on a branch, or give kai a newer 1.90.
+   tools/mapper-train .github/workflows/rust-release.yml` says what has come since. **Only documents and tests may have.** A fault found in the
+   week was mended in a newer 1.90, which kai installed, and the days it touches were walked again: that one's commit is the one meant.
 2. **Everybody's open branches are joined, or told** that `main` changes under them: 24,000 lines go in step 9.
 3. **The newest Kotlin release's stores**: `tools/release/kotlin-stores.sh <the newest neue-v1.* tag> <an empty folder>`. It has to end green.
 4. **The words of 2.0.0**: `docs/releases/drafts/2.0.0.md` becomes `docs/releases/2.0.0.md`. The comment at its foot says what to put in and take out.
