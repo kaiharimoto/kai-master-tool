@@ -1242,6 +1242,10 @@ fn an_answer_stands_though_the_line_ends_after_it() {
             (said.ok().and_then(|reply| reply.ok), link.unanswered()),
             if answers { (Some("Stopping.".into()), false) } else { (None, true) }
         );
+        // One that never left says so, whatever became of the one before.
+        let two_ways = remote_messages::decode(r#"{"type":"schedule","id":"a/b","op":"pause","print":"p"}"#);
+        let said = link.send(&two_ways.expect("a message"), now(), &mut |_| Err("never asked".into()));
+        assert!(said.expect("refused here").refused.is_some() && !link.unanswered());
     }
 }
 
