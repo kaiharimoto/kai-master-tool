@@ -137,6 +137,17 @@ class WholeBatchTest {
 
     private fun left() = dir.walkTopDown().filter { it.isFile && it.name.endsWith(".tmp") }.map { it.name }.toList()
 
+    /** A disk that has one place for both would have the one's bytes under the other's name. */
+    @Test
+    fun ofTwoThatDifferInCapitalsAloneOneIsWrittenAhead() = runBlocking {
+        val ahead = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        WholeFiles.flush = { _, file -> ahead += file.relativeTo(dir).invariantSeparatorsPath }
+        WholeBatch().use { batch ->
+            batch.ahead(listOf("Notes/a.md", "notes/b.md", "Notes/A.md", "Notes/c.md").associate { File(dir, it) to it.encodeToByteArray() })
+            assertEquals(setOf("Notes/a.md", "Notes/c.md"), ahead.toSet())
+        }
+    }
+
     @Test
     fun nothingTakesAPlaceThatIsNotOnTheDiskAndFourAreWaitedForAtOnce() = runBlocking {
         val flushed = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()

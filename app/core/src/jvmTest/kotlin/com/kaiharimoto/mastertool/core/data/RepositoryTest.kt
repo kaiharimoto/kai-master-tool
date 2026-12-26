@@ -76,6 +76,10 @@ class RepositoryTest {
         ends = now + 3
         assertTrue(runCatching { decks.saveAll(some("Kite")) }.isFailure)
         assertEquals(was, decks.all(), "the two before the end are not there either")
+        ends = -1
+        val some = decks.saveAll(some("Bell")) { d, here -> here!!.entry.name == "Lantern ${d.id.drop(1)}" && d.id != "d2" }
+        assertEquals(listOf("Bell 1", null, "Bell 3", "Bell 4", "Bell 5"), some.map { it?.entry?.name })
+        assertEquals("Lantern 2", decks.byId("d2")!!.entry.name)
     }
 
     @Test

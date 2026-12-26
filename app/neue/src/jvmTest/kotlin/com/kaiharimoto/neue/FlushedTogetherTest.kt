@@ -9,6 +9,7 @@ import com.kaiharimoto.mastertool.core.sync.Manifest
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncPrefs
+import com.kaiharimoto.mastertool.core.sync.SyncedDeck
 import com.kaiharimoto.mastertool.core.sync.Version
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CoroutineScope
@@ -155,6 +156,10 @@ class FlushedTogetherTest {
             val hash = Sha256.hex(text.encodeToByteArray())
             File(root, "blobs/$hash").apply { parentFile.mkdirs() }.writeText(text)
             "ai/sessions/$id.json" to Version(hash, 10, "tablet")
+        } + (0 until 12).associate { n ->
+            val bytes = SyncedDeck("Sent $n", main = listOf(14558127, 27204311 + n)).bytes()
+            File(root, "blobs/${Sha256.hex(bytes)}").writeBytes(bytes)
+            SyncedDeck.path("$stamp-$n") to Version(Sha256.hex(bytes), 10, "tablet")
         }
         File(root, "devices/tablet.json").apply { parentFile.mkdirs() }.writeText(Sync.json.encodeToString(Manifest.serializer(), Manifest("tablet", "Tablet", 10, items)))
         talks.forEach { file("ai/sessions/$it.json"); file("ai/crews/$it") }
@@ -180,6 +185,9 @@ class FlushedTogetherTest {
         assertEquals(null, h.sync.problem)
         assertEquals(emptyList<String>(), wrong.toList())
         assertTrue(talks.all { file("ai/sessions/$it.json").isFile })
+        val decks = h.deps.deckRepository.all().filter { it.entry.id.startsWith(stamp) }
+        assertEquals((0 until 12).map { "Sent $it" }.toSet(), decks.map { it.entry.name }.toSet())
+        assertEquals(12, decks.size)
         assertEquals(listOf("devices"), order.dropWhile { it == "blobs" }, "this device's list goes last")
         assertTrue(order.size > 40)
         assertEquals(emptyList(), left())

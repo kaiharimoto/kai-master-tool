@@ -61,8 +61,18 @@ class DeckRepository(
     class ToSave(val id: String, val name: String, val deck: Deck, val extended: JsonObject?, val notes: String)
 
     /** [decks] saved in one step of the library, all of them or none: a disk that is slow is waited for once, and not for each. */
-    suspend fun saveAll(decks: List<ToSave>): List<StoredDeck> = withContext(ioDispatcher) {
-        patience.write { database.transactionWithResult { decks.map { put(it.id, it.name, it.deck, it.extended, it.notes) } } }
+    suspend fun saveAll(decks: List<ToSave>): List<StoredDeck> = saveAll(decks) { _, _ -> true }.filterNotNull()
+
+    /** The same, but for those that [stands] no longer says so of as they are written, asked with what is here: null for each. */
+    suspend fun saveAll(decks: List<ToSave>, stands: (ToSave, StoredDeck?) -> Boolean): List<StoredDeck?> = withContext(ioDispatcher) {
+        patience.write {
+            database.transactionWithResult {
+                decks.map { d ->
+                    val here = database.deckQueries.selectById(d.id).executeAsOneOrNull()?.let(::toStored)
+                    if (stands(d, here)) put(d.id, d.name, d.deck, d.extended, d.notes) else null
+                }
+            }
+        }
     }
 
     private fun put(id: String, name: String, deck: Deck, extended: JsonObject?, notes: String): StoredDeck {

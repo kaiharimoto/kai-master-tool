@@ -99,13 +99,22 @@ fun File.writeWhole(bytes: ByteArray) {
 class WholeBatch : Closeable {
     private val ready = ConcurrentHashMap<File, ByteArray>()
 
-    private fun beside(file: File) = File(file.parentFile, ".${file.name}$LEFT")
+    /** A word no other device has: two at the same content in one folder, on a share, write each their own. */
+    private val own = java.util.UUID.randomUUID().toString().take(8)
 
+    private fun beside(file: File) = File(file.parentFile, ".${file.name}.$own$LEFT")
+
+    /**
+     * One that differs from another of [files] in capitals alone, by its name or a folder's, is passed over: a disk may have one place
+     * for both.
+     */
     suspend fun ahead(files: Map<File, ByteArray>) {
         close()
+        val spelt = HashMap<String, String>()
+        fun alone(file: File) = generateSequence(file) { it.parentFile }.all { spelt.getOrPut(it.path.lowercase()) { it.path } == it.path }
         val turns = Semaphore(TOGETHER)
         coroutineScope {
-            files.forEach { (file, bytes) ->
+            files.filterKeys(::alone).forEach { (file, bytes) ->
                 launch(Dispatchers.IO) {
                     turns.withPermit {
                         try {
