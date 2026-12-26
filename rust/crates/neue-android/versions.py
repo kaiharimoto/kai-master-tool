@@ -34,7 +34,7 @@ NOTICES = "android.permission.POST_NOTIFICATIONS"
 class Device(day.Emulator):
     """The emulator, with what only this walk asks of it."""
 
-    tags = [*day.Emulator.tags, "NeueIme"]
+    tags = [*day.Emulator.tags, "NeueIme", "NeueTakes"]
 
     def __init__(self, out, apk):
         self.keyboard, self.at = 0, (0, 0)
