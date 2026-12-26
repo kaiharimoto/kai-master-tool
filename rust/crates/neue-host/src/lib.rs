@@ -801,8 +801,14 @@ impl Host {
     /// A screen reader began to listen to the window, or no longer does. While one does, the page is told as it changes
     /// ([`Host::telling`]), and zen comes only when it is asked for: a page that fades is a page that says nothing.
     pub fn listens(&mut self, on: bool) {
-        (self.read, self.heard_whole) = (on, false);
         self.app.listened = on;
+        self.tells(on);
+    }
+
+    /// The page told as it changes, or no longer, whether or not a person listens to it: on Android a keeper of passwords asks for it as
+    /// a screen reader does, and whoever has one goes on by eye.
+    pub fn tells(&mut self, on: bool) {
+        (self.read, self.heard_whole) = (on, false);
         self.invalidate();
     }
 

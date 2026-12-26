@@ -1,0 +1,69 @@
+name: Try the installers on Windows on ARM
+
+# Whether Neue's installers, which are made for Intel and AMD, go in on Windows on an ARM processor and open there
+# (tools/rewrite/windows-arm.ps1): the newest Kotlin release, and the Rust app. It releases, commits and changes nothing: what it leaves
+# are the pictures and the installers' logs. Started by hand alone.
+on:
+  workflow_dispatch:
+    inputs:
+      switch_run:
+        description: 'A run of the switch trial less than a day old, for its Rust app (empty: the newest preview released)'
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: windows-arm-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  arm:
+    name: ${{ matrix.app }}
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [kotlin, rust]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NEUE_THROWAWAY: '1'
+      SWITCH_RUN: ${{ inputs.switch_run }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the installer
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $to = "$env:RUNNER_TEMP\msi"; New-Item -ItemType Directory -Force $to | Out-Null
+          if ('${{ matrix.app }}' -eq 'rust' -and $env:SWITCH_RUN) {
+            if ($env:SWITCH_RUN -notmatch '^\d+$') { throw 'switch_run is the number of a run' }
+            gh run download $env:SWITCH_RUN --repo $env:GITHUB_REPOSITORY --name rust-app-windows --dir $to
+          } else {
+            $begins = if ('${{ matrix.app }}' -eq 'rust') { 'neue-rs-v' } else { 'neue-v' }
+            $all = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" | ConvertFrom-Json
+            $tag = ($all | Where-Object { $_.tag_name.StartsWith($begins) -and -not $_.draft } | Select-Object -First 1).tag_name
+            if (-not $tag) { throw "no release begins with $begins" }
+            gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern '*.msi' --dir $to
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'the installer was not fetched' }
+          $found = @(Get-ChildItem $to -Recurse -Filter *.msi)
+          if ($found.Count -ne 1) { throw "$($found.Count) installers" }
+          "MSI=$($found[0].FullName)" >> $env:GITHUB_ENV
+          "- ${{ matrix.app }}: ``$($found[0].Name)``" >> "$env:RUNNER_TEMP\said.md"
+      - name: Install, open, close and remove it
+        run: ./tools/rewrite/windows-arm.ps1 -Msi $env:MSI -Name ${{ matrix.app }} -Report "$env:RUNNER_TEMP\said.md" -Pictures "$env:RUNNER_TEMP\pictures"
+      - name: Say it on the run's page
+        if: always()
+        run: if (Test-Path "$env:RUNNER_TEMP\said.md") { Get-Content "$env:RUNNER_TEMP\said.md" >> $env:GITHUB_STEP_SUMMARY }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-arm-${{ matrix.app }}
+          path: ${{ runner.temp }}/pictures
+          if-no-files-found: warn
+          retention-days: 7

@@ -310,7 +310,11 @@ fn back_is_asked_for_where_no_key_says_it() {
         "getOnBackPressedDispatcher().addCallback(this, takesBack);",
         "new OnBackPressedCallback(false) { @Override public void handleOnBackPressed() { backPressed(); } };",
         "case BACK: takesBack.setEnabled(\"on\".equals(first)); break;",
-        "if (wantsBack()) { backPressed(); } else { takesBack.setEnabled(false); getOnBackPressedDispatcher().onBackPressed(); }",
+        // The end of a press that began over the keyboard is none of the app's; and with nothing to close the activity is kept.
+        "if (event.getAction() == KeyEvent.ACTION_DOWN) { backDown = true; return true; }",
+        "boolean whole = backDown; backDown = false; if (whole && !event.isCanceled()) {",
+        "if (wantsBack()) { backPressed(); } else { moveTaskToBack(true); }",
+        "OnBackInvokedDispatcher.PRIORITY_DEFAULT, SystemOnBackInvokedCallbacks.moveTaskToBackCallback(this));",
     ] {
         assert_eq!(java.matches(line).count(), 1, "{line}");
     }
@@ -326,4 +330,46 @@ fn back_is_asked_for_where_no_key_says_it() {
         shell.matches("asks::ask(&self.app, what::BACK, if takes { \"on\" } else { \"off\" }, \"\");").count(),
         1
     );
+}
+
+/// The window is shown once the page is drawn on its surface: Android waits to be told, a second at most, and no longer shows the
+/// surface black at every return.
+#[test]
+fn android_is_told_when_the_page_is_drawn() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let java = java.split_whitespace().collect::<Vec<_>>().join(" ");
+    for line in [
+        "waiting.add(finished); surfaceRedrawNeeded(holder);",
+        "if (waiting.size() == 1) { main.postDelayed(late, 1000); }",
+        "case DRAWN: drawn(); break;",
+    ] {
+        assert_eq!(java.matches(line).count(), 1, "{line}");
+    }
+    let shell = shell();
+    let draw = shell.split("fn draw(&mut self) {").nth(1).expect("it draws");
+    let at = |line: &str| draw.find(line).expect(line);
+    // Said of a frame that was shown, by both pages, and on a device nobody watches as on the walk's.
+    assert!(at("match gl.present(target) { Ok(()) => tells_drawn(&self.app),") < at("if !log::is_watched()"));
+    assert_eq!(shell.matches("gl.present(target)?; tells_drawn(app);").count(), 1);
+    assert!(
+        shell
+            .contains("if platform::REDRAW.swap(false, Ordering::SeqCst) { asks::ask(app, what::DRAWN, \"\", \"\"); }")
+    );
+}
+
+/// AccessKit's Java class is the APK's own, found from inside a call of Java's. The one the crate carries does not load on Android 8 and
+/// 9, where the app ended as soon as anything read the screen. A new version of the crate brings a new class: copied again, and this
+/// with it.
+#[test]
+fn the_reader_of_the_screen_has_its_class_in_the_apk() {
+    let manifest = include_str!("../Cargo.toml");
+    assert!(manifest.contains("\naccesskit_android = \"0.10.0\"\n") && !manifest.contains("embedded-dex"));
+    assert!(include_str!("../../../Cargo.lock").contains("name = \"accesskit_android\"\nversion = \"0.10.0\"\n"));
+    let class = include_str!("../apk/src/main/java/dev/accesskit/android/Delegate.java");
+    assert!(class.contains("package dev.accesskit.android;") && class.contains("public final class Delegate"));
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    assert_eq!(java.matches("Rust.reads(mSurfaceView);").count(), 1);
+    let platform = include_str!("../src/platform.rs");
+    assert_eq!(platform.matches("InjectingAdapter::new(").count(), 1);
+    assert!(platform.contains("jni_str!(\"reads\")"));
 }
