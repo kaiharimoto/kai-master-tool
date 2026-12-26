@@ -109,6 +109,12 @@
   itself until the disk is back, and its lock on the folder with it. Windows and a Mac are not tried. In Rust the trainer has 5 seconds more of its own.
 - **Other languages in Kotlin** (B578, B579): play a whole suite in one with `-Duser.language=ar -Duser.country=EG -Duser.timezone=Africa/Cairo` as `jvmArgs`
   of the tests, by an init script. `:core` passes whole. In `:neue` two fixtures fail by the time zone alone, since their "today" is UTC's.
+- **What a person writes in Arabic or Hebrew** (B578): Kotlin by `TextDirection.Content` in `NuType`'s styles and a slide's, Rust by
+  `neue_kit::text::read_from_its_side`, each paragraph by its first letter that has a side. A new `TextStyle(` or `ParagraphStyle` for words
+  of a person's own asks for the same. Not done: the reader's guide (its drawings are laid line by line, in the PDF and the page too).
+- **The Rust app in Turkish and the like, by reading**: no case, number or date goes by the system's language, only the clock's zone does;
+  what the system's programs are asked is read by numbers and names that no language changes (`tasklist`, `wevtutil`'s XML, `icacls` by SID).
+  The scripts for a folder in other letters are B730 (r68a).
 - **The next free number** is B580; B570 was given back.
 - **After a killed run of Kotlin's `:neue` tests** delete `app/neue/build/test-home`: what it left makes `ToolsFixtureTest` fail.
 - **B107, B108, B116 and B509** are mended in both apps, in commits of their own, for the Kotlin release after the coming one. B108 took the error out
