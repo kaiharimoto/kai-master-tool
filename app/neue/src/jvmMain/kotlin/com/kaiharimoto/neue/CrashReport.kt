@@ -90,7 +90,7 @@ internal fun LibraryHeld(folder: String) = FromTheLeft {
  * lost. The app does nothing to the file, and this window stays until they close it. [backed] is whether a backup lies in [backups].
  */
 @Composable
-internal fun LibraryUnopened(file: File, backups: String, backed: Boolean, damaged: Boolean, why: String) {
+internal fun LibraryUnopened(file: File, backups: String, backed: Boolean, damaged: Boolean, why: String) = FromTheLeft {
     val sans = TextStyle(fontSize = 14.sp, color = Color.Black)
     val mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Color.Black)
     SelectionContainer {
