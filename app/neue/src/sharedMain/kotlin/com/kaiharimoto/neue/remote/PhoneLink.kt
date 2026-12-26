@@ -164,10 +164,22 @@ class PhoneLink private constructor(
         fun open(address: String, port: Int, tls: SSLContext, onFeed: (RemoteFeed) -> Unit = {}): PhoneLink = PhoneLink(connect(address, port, tls), onFeed)
 
         /** A line to [address], its handshake done; one that fails is cut, never left open. */
-        private fun connect(address: String, port: Int, tls: SSLContext): TlsLine {
+        private fun connect(address: String, port: Int, tls: SSLContext): TlsLine = shaken(reached(address, port), address, tls)
+
+        /** Somebody listening at [address]; nobody there is an [IOException]. */
+        private fun reached(address: String, port: Int): Socket {
             val plain = Socket()
             try {
                 plain.connect(InetSocketAddress(address, port), TIMEOUT_MS)
+                return plain
+            } catch (e: Exception) {
+                runCatching { plain.close() }
+                throw e
+            }
+        }
+
+        private fun shaken(plain: Socket, address: String, tls: SSLContext): TlsLine {
+            try {
                 val line = TlsLine.over(plain, tls, address)
                 // A desk that never answers the handshake is given up on; after it, silence is what a quiet desk sounds like.
                 line.tls.soTimeout = TIMEOUT_MS
@@ -183,10 +195,16 @@ class PhoneLink private constructor(
         /**
          * Pairs with the desk [code] names: proves the QR was read, over this phone's own [certFingerprint], and gives the
          * approval key's public half; null when paired, else the desk's words why not, or [RemotePairing.NOT_TAKEN] where it
-         * hung up: it does that to a phone it does not know once a code is used or its time is up. Blocking.
+         * hung up, in the handshake or after it: it does that to a phone it does not know once a code is used or its time is
+         * up. Nobody listening there is an [IOException]. Blocking.
          */
         fun pair(code: RemotePairing.Code, tls: SSLContext, name: String, certFingerprint: String, approvalPublic: String): String? {
-            val line = connect(code.address, code.port, tls)
+            val there = reached(code.address, code.port)
+            val line = try {
+                shaken(there, code.address, tls)
+            } catch (e: IOException) {
+                return RemotePairing.NOT_TAKEN
+            }
             return try {
                 val it = line.tls
                 it.soTimeout = TIMEOUT_MS
