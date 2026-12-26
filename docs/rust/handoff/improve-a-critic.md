@@ -607,4 +607,6 @@ or an accent typed apart, where Skia has no box for the last sign alone. On a sl
 
 **B578, third round in Rust** (`a952a59a8`), and **B581** (`51ad5326e`, `99685ff51`): yes to both.
 
-Expected: the two sentences of kai's week.
+**kai's week** (improve/a `0e5f599c4`): yes.
+
+Expected: nothing.
