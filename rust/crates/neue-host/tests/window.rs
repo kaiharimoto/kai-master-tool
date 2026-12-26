@@ -677,6 +677,14 @@ fn on_android_a_copy_the_library_holds_is_not_offered() {
     let mut same = open(&root);
     same.app.builder.deck = copied;
     same.app.builder.dirty = true;
+    let beside = same.app.builder.extended.clone();
+    let mut other = beside.clone().unwrap_or_default();
+    other.put("notes", neue_core::json::Element::string("Side the lake"));
+    same.app.builder.extended = Some(other);
+    same.save();
+    assert!(offered(&started(&root, true)).is_some(), "its cards alone are the same");
+    same.app.builder.extended = beside;
+    same.app.builder.dirty = true;
     same.save();
     assert!(offered(&started(&root, true)).is_none());
     assert!(root.read(MARKER).is_err(), "nothing to say any more");
