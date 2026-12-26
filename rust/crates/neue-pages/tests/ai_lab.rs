@@ -129,7 +129,7 @@ fn the_budget_is_kept_as_enter_is_pressed_or_the_field_is_left() {
     w.click(RUN_DOLLARS);
     assert_eq!(lab(&w).run_tokens, 1_234_000_000, "four figures, kept as the next is pressed");
     wipe(&mut w, 4);
-    w.typed("a3.5");
+    w.typed("3,5");
     w.click("settings:lab:allow:on");
     assert_eq!((lab(&w).run_cents, lab(&w).allowed), (350, true), "one press never costs the other");
     w.hands.lay_out();
@@ -146,6 +146,33 @@ fn the_budget_is_kept_as_enter_is_pressed_or_the_field_is_left() {
     w.typed("5");
     w.go(PageId::Builder);
     assert_eq!(lab(&w).total_cents, 500, "a page left keeps what was typed");
+}
+
+/// B1195: "2,50" was 250 dollars.
+#[test]
+fn a_sum_that_can_be_read_two_ways_is_refused_in_words_and_not_kept() {
+    let (mut w, _) = shown();
+    let why = "That is not a plain sum. Write it like 2.50 or 1,250.";
+    for (typed, cents, refused) in [
+        ("12,3456", 200, Some(why)),
+        ("1.250,50", 125_050, None),
+        ("two", 125_050, Some(why)),
+        ("10000000", 125_050, Some("At most $9,999,999.99.")),
+        ("2,50", 250, None),
+    ] {
+        w.click(RUN_DOLLARS);
+        // A press puts the caret where the finger is.
+        w.key("end");
+        wipe(&mut w, 16);
+        w.typed(typed);
+        w.key("enter");
+        w.hands.lay_out();
+        assert_eq!(lab(&w).run_cents, cents, "{typed}");
+        for said in [why, "At most $9,999,999.99."] {
+            assert_eq!(w.says(said), refused == Some(said), "{typed}: {:?}", w.said());
+        }
+    }
+    assert!(w.says("2.50"), "said as it was understood: {:?}", w.said());
 }
 
 #[test]

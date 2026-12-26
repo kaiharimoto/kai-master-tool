@@ -884,6 +884,7 @@ These need odd input, or are only words.
 
 | What happened | Where | Fixed in |
 | --- | --- | --- |
+| "2,50" typed as a swarm's budget in dollars, or one of the harness lab's, was 250 dollars (B1195): the fields let go of the comma as it was typed, and a swarm takes up to 500. Every field for a sum keeps what is typed and is read by one function. A comma or a point with one or two figures after it is the decimal mark, "1,000" is a thousand, and what can be read two ways ("2.500", "12,3456") is refused in words and never guessed. The swarm's dialog says what it understood ("$2.50") before Start. | `core/ai/usage/Dollars.kt`, `ai/crew/CrewStart.kt`, `ai/lab/LabSettings.kt`; `ai/usage/dollars.rs`, `ai/crew/start.rs`, `settings/lab.rs` | 26 December, both |
 | The phone walk said the card viewer had opened the wrong card. The walk was wrong, not the viewer. | entry 87 | The walk, 22 December |
 | Eleven of thirteen holes in the wall between the preview and the real app's folder (the other two are B40). | [R0](R0.md), W1 to W13 | R0 and R2 |
 | Two maps with the same things in another order were unequal in Rust, so its search made other moves than Kotlin's. | `neue-core`, `kotlinx` | R4 |
