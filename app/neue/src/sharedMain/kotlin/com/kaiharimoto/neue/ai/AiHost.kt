@@ -794,7 +794,8 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         if (!secret) neue.selection?.let { add("Selected card: ${it.card.name}") }
         if (neue.page == Page.FORMAT || neue.page == Page.SIDING) webs.selected?.let { add("Web on screen: “${it.name}” (id ${it.id}), ${it.entries.size} decks") }
         if (neue.page == Page.PREP) h.prep.active?.let { e -> add("Event being prepared for: “${e.name}” (id ${e.id}) on ${e.date}, tab ${h.prep.tab.title}; prep_state has the rest") }
-        if (neue.page == Page.DUEL) h.duel.game?.let { g ->
+        // At a table of two people it neither reads nor sits: the duel in play here is not the one shown, or not its own.
+        if (neue.page == Page.DUEL && h.duel.role == null) h.duel.game?.let { g ->
             val d = neue.prefs.duel
             add("Duel on the table: turn ${g.state.turn}, ${g.state.phase.label} Phase, ${if (g.state.solo) "one player's table" else "two seats"}; you play seat ${d.aiSeat} with ${d.aiKnowledge} knowledge; duel_state reads it")
         }

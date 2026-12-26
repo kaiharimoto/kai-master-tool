@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.ToolRunner
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.board.DuelPhase
 import com.kaiharimoto.mastertool.core.duel.CardKind
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelCardInfo
@@ -15,6 +16,10 @@ import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.ai.DuelBrief
+import com.kaiharimoto.mastertool.core.duel.ai.Happening
+import com.kaiharimoto.mastertool.core.duel.ai.Hit
+import com.kaiharimoto.mastertool.core.duel.ai.Trigger
+import com.kaiharimoto.mastertool.core.duel.ai.Watch
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.lounge.RoomTable
 import com.kaiharimoto.mastertool.core.duel.lounge.Viewer
@@ -26,6 +31,7 @@ import com.kaiharimoto.mastertool.core.duel.match.MatchSeat
 import com.kaiharimoto.mastertool.core.duel.net.Wire
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.duel.Cue
 import com.kaiharimoto.neue.duel.Duels
@@ -34,6 +40,7 @@ import com.kaiharimoto.neue.duel.OfflineNet
 import com.kaiharimoto.neue.duel.TableDoor
 import com.kaiharimoto.neue.duel.TableNet
 import com.kaiharimoto.neue.duel.cueAi
+import com.kaiharimoto.neue.duel.cueTriggered
 import com.kaiharimoto.neue.duel.matches
 import com.kaiharimoto.neue.effects.goldfishKit
 import kotlinx.coroutines.CoroutineScope
@@ -186,7 +193,12 @@ class TableOfOthersTest {
         own()
         h.duel.network = OfflineNet().also { it.role = Duels.NetRole.HOST }
         assertFalse(cueAi(h, Cue.YOUR_MOVE))
+        // Nor by a watch it left at a duel before.
+        h.duel.fired = listOf(Hit(h.duel.watch(Watch(on = listOf("activate"))), Happening(Trigger.ACTIVATE, 0, phase = DuelPhase.MAIN1, words = "made up")))
+        h.neue.go(Page.DUEL)
+        cueTriggered(h)
         assertFalse(h.ai.running)
+        assertTrue(h.ai.host.situation().none { "Duel on the table" in it })
         assertNull(h.duel.aiSession)
         h.duel.network = lan
     }
