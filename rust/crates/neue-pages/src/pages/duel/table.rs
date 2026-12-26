@@ -3,7 +3,6 @@
 
 use std::cell::RefCell;
 
-use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{PING_NO, PING_OK, PING_WAIT, Place, Zone};
 use neue_core::duel::drop::{self, DeckPart, DropSpot, Held};
 use neue_core::duel::seats::DuelSeats;
@@ -556,7 +555,7 @@ pub(super) fn caption(app: &App, duels: &Duels, scene: &Scene, f: &CardFrame) ->
     Some(if in_deck { "Draw" } else { "Open" }.to_string())
 }
 
-/// The target arrows, and an attack's while the Battle Phase lasts.
+/// The target arrows, and the last attack's until its battle is applied.
 fn arrows(v: &View<'_>) -> Vec<Shaft> {
     let (s, l, px) = (v.state(), v.layout(), v.kit.density);
     let at = |slot: Slot| (slot.center_x() * px, slot.center_y() * px);
@@ -568,7 +567,8 @@ fn arrows(v: &View<'_>) -> Vec<Shaft> {
             out.push(Shaft { from, to, under: 5.0, line: 2.0, head: 12.0, half: 0.45 });
         }
     }
-    if let Some(attack) = s.attacks.last().filter(|_| s.phase == DuelPhase::Battle) {
+    // Until its battle is applied (B1077).
+    if let Some(attack) = v.duels.attack_shown() {
         let to = match attack.target {
             Some(t) => centre(t).filter(|_| matches!(s.place_of(t), Some(Place::Zone(_)))),
             None => l.score_of(1 - attack.seat).or_else(|| l.pile(1 - attack.seat, PileKind::Hand)).map(at),
@@ -637,7 +637,14 @@ fn drop_hint(v: &View<'_>, out: &mut Layers<'_>) {
             out.put(90.0, (at.left, at.top), boxed(kit, at, vec![tagged(kit, word, !on, 4.0, 0.0)]).with(edge));
         }
     }
-    out.put(91.0, (slot.left, slot.top - 22.0), tagged(kit, &c.intent.label, false, 6.0, 2.0));
+    // Where they can be read whole, clear of the card and the hand that carry them there (B1076).
+    let words = tagged(kit, &c.intent.label, false, 6.0, 2.0);
+    let room = Constraints::up_to(kit.px(l.width), kit.px(l.height));
+    let size = measure(&words, room).bounds;
+    let size = (size.width as f32 / kit.density, size.height as f32 / kit.density);
+    let card = Slot { left: c.x - c.grab.0, top: c.y - c.grab.1, width: l.card, height: l.card_height };
+    let at = l.drop_words(&slot, size, (!c.over_deck()).then_some(card), (c.x, c.y));
+    out.put(91.0, (at.left, at.top), words);
 }
 
 /// `FocusRing`: where the arrows stand: a mark at the card's corner and its tag above it: the coordinate, the card's name when

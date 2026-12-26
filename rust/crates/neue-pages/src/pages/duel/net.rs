@@ -13,6 +13,7 @@ use std::thread;
 use std::time::Duration;
 
 use neue_core::duel::action::{self, DuelAction};
+use neue_core::duel::battle::DuelBattle;
 use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::net::asked::{self, Asked};
 use neue_core::duel::net::duel_host::{self, How, LOOKS};
@@ -24,7 +25,7 @@ use neue_core::duel::net::hello_gate::HelloGate;
 use neue_core::duel::net::net_replay;
 use neue_core::duel::net::pair_code::{self, Table};
 use neue_core::duel::provenance::Provenance;
-use neue_core::duel::state::PileKind;
+use neue_core::duel::state::{Attack, PileKind};
 use neue_core::kotlin;
 
 use super::duels::Duels;
@@ -124,6 +125,8 @@ pub struct Net {
     pub remote: Option<DuelGame>,
     /// This guest's own Deck, when it lies open here.
     pub(super) deck: OpenDeck,
+    /// The attack whose arrow stands on the host's table (`OpenDeck.attack`).
+    pub(super) attack: Option<Attack>,
     /// The guest has theirs open on their screen, and is told what is in it.
     guest_looks: bool,
     /// The log as the guest was sent it.
@@ -194,6 +197,7 @@ impl Default for Net {
             peer: None,
             remote: None,
             deck: OpenDeck::default(),
+            attack: None,
             guest_looks: false,
             lines: Vec::new(),
             remote_waiting: None,
@@ -929,7 +933,11 @@ impl Duels {
     pub(super) fn shown_by_the_host(&mut self, w: Update) {
         let header = DuelHeader { id: REMOTE.into(), ..DuelHeader::default() };
         match duel_mirror::game(&w.view, &header) {
-            Ok(game) => self.net.remote = Some(game),
+            Ok(game) => {
+                let before = self.net.remote.as_ref().map(|g| &*g.state);
+                self.net.attack = DuelBattle::arrow_sent(before, &game.state, self.net.attack.as_ref());
+                self.net.remote = Some(game);
+            }
             Err(thrown) => {
                 self.problem = Some(format!("The host sent a table that cannot be drawn: {}", thrown.what));
                 return;
@@ -1041,6 +1049,7 @@ impl Duels {
         self.net.joining = None;
         if self.net.guest() {
             self.net.remote = None;
+            self.net.attack = None;
             self.net.deck = OpenDeck::default();
             self.net.lines = Vec::new();
             self.bottom = 0;
