@@ -95,7 +95,11 @@ class LoungeTableNet(
                 takeBackAsked = w.takeBackFrom?.takeIf { seat != null && it != seat }
                 d.line.deckCame()
             }
-            is Wire.Refused -> d.problem = w.reason
+            is Wire.Refused -> {
+                // A line that waited to be told goes with it: it would be made in the next duel.
+                if (w.seq == 0 && deck.notTold()) d.line.left()
+                d.problem = w.reason
+            }
             is Wire.Rejected -> d.problem = w.reason
             else -> Unit
         }
