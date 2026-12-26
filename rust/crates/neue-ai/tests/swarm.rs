@@ -85,6 +85,8 @@ struct Desk {
     then: Mutex<Option<(Moment, Then)>>,
     /// How often the loop over waiting drafts was about to end.
     ends: AtomicUsize,
+    /// How often it was told that something it shows is another.
+    changes: AtomicUsize,
 }
 
 impl Home for Desk {
@@ -186,7 +188,9 @@ impl Home for Desk {
         held(&self.told).push(words.to_string());
     }
 
-    fn changed(&self) {}
+    fn changed(&self) {
+        self.changes.fetch_add(1, Ordering::SeqCst);
+    }
 
     fn moment(&self, at: Moment) {
         let then = held(&self.then).take_if(|(moment, _)| *moment == at);
@@ -290,6 +294,7 @@ fn bed() -> Bed {
         series: Mutex::default(),
         then: Mutex::default(),
         ends: AtomicUsize::new(0),
+        changes: AtomicUsize::new(0),
     });
     let swarms = made(&room, &brains, &desk);
     Bed { room, brains, desk, swarms }
@@ -1538,10 +1543,12 @@ fn what_is_said_of_staying_awake_never_waits_for_the_system() {
     let swarms = bed.swarms.clone();
     thread::spawn(move || told.send(swarms.awake_why()));
     let shown = hears.recv_timeout(Duration::from_secs(5));
+    let before = bed.desk.changes.load(Ordering::SeqCst);
     answers.send("Made-up: it was not taken.".to_string()).expect("heard");
     going.join().expect("gone on with");
     assert_eq!(shown, Ok(None), "at once, and nothing known yet");
     until("why", || bed.swarms.awake_why().as_deref() == Some("Made-up: it was not taken."));
+    until("and the window is told that it has come", || bed.desk.changes.load(Ordering::SeqCst) > before);
 }
 
 /// A campaign with `many` drafts held for the person, one that waits for the advisor and a unit queued before a restart, over

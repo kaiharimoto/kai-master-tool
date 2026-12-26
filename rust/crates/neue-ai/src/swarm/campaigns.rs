@@ -374,6 +374,9 @@ impl Swarms {
             let why = self.0.home.hold_awake();
             awake.held = why.is_none();
             *held(&self.0.campaigns.awake_why) = why;
+            drop(awake);
+            // Whoever shows it had drawn what was known before.
+            self.0.home.changed();
         }
     }
 
