@@ -713,7 +713,7 @@ impl Duel {
             }
             bar::SEAT => duels.swap(app),
             bar::UNDO => duels.undo(app),
-            bar::REDO => duels.redo(),
+            bar::REDO => duels.redo(app),
             bar::COMMAND => duels.open_spotlight("", Mode::Typing),
             bar::LOG if app.builder.form.phone() => {
                 duels.toggle_log();
@@ -1044,7 +1044,7 @@ impl Page for Duel {
         }
         match action {
             DeskAction::Undo => self.on_table(app, |_, app, duels| duels.undo(app)),
-            DeskAction::Redo => self.on_table(app, |_, _, duels| duels.redo()),
+            DeskAction::Redo => self.on_table(app, |_, app, duels| duels.redo(app)),
             action if wiring::answers(action) => {
                 let asked = self.on_table(app, |_, app, duels| wiring::run(app, duels, action));
                 match asked {

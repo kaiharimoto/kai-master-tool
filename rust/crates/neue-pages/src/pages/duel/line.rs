@@ -161,7 +161,7 @@ impl Duels {
             }
             UiKind::Swap => self.swap(app),
             UiKind::Undo => self.undo(app),
-            UiKind::Redo => self.redo(),
+            UiKind::Redo => self.redo(app),
         }
         None
     }
