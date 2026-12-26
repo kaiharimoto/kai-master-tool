@@ -110,7 +110,7 @@ impl SyncEngine<'_> {
             Some(lacks) => {
                 let mut all = manifests.clone();
                 let device = self.device.to_string();
-                all.push(Manifest { device, name: String::new(), at: 0, items: lacks, format: FORMAT });
+                all.push(Manifest { device, name: String::new(), at: 0, items: lacks, format: FORMAT, app: None });
                 guide_history::peers(&all, &base, self.device)
             }
             None => guide_history::peers(&manifests, &base, self.device),
@@ -232,6 +232,7 @@ impl SyncEngine<'_> {
             at: state.last_sync,
             items: state.items.clone(),
             format: FORMAT,
+            app: self.local.app().map(str::to_string),
         };
         if !state.items.0.is_empty() {
             self.store.write(&format!("{DEVICES}/{}.json", self.device), encode(&list)?.as_bytes())?;
