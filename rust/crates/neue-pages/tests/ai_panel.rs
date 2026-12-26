@@ -650,6 +650,13 @@ fn a_conversation_read_behind_more_is_opened_as_it_is_by_then() {
     kept(&w, "b", "Paper boats", "How many boats, all told?");
     w.click("ai:directory:open");
     assert!(w.says("How many boats, all told?"), "{:?}", w.said());
+    // Gone meanwhile, it is said so, and the one on screen stays behind the rows.
+    kept(&w, "c", "Paper kites", "How many kites?");
+    read(&mut w, "Paper kites");
+    w.hands.app.folder.as_ref().expect("a folder").remove_file("ai/sessions/c.json").expect("gone");
+    w.click("ai:directory:open");
+    assert!(w.says("This conversation is no longer available.") && w.has("ai:directory:find"), "{:?}", w.said());
+    assert_eq!(ai(&w).session().map(|s| s.id.as_str()), Some("b"));
 }
 
 #[test]

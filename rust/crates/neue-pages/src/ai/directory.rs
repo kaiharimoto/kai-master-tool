@@ -46,6 +46,8 @@ pub(super) const REALLY: &str = "ai:directory:really";
 pub(super) const LIST: &str = "scroll:ai:directory";
 pub(super) const READING: &str = "scroll:ai:reading";
 
+pub(super) const GONE: &str = "This conversation is no longer available.";
+
 /// Where the conversations are kept, under the data folder (`AiFiles`).
 const SESSIONS: &str = "ai/sessions";
 
@@ -548,7 +550,7 @@ pub(super) fn draw(kit: &Kit, app: &App, ai: &AiState, (width, height): (i32, i3
     let on = Drawing { kit, app, ai, size: (width - 2 * gutter, height) };
     match &directory.preview {
         Some((_, Read::Here(reading))) => on.conversation(reading, &mut parts),
-        Some((_, Read::Gone)) => parts.push(kit.words("This conversation is no longer available.", false, true)),
+        Some((_, Read::Gone)) => parts.push(kit.words(GONE, false, true)),
         Some((_, Read::Opening(_))) => parts.push(kit.words("Opening conversation\u{2026}", false, true)),
         None => on.list(&mut parts),
     }
