@@ -36,6 +36,7 @@ use crate::desk::{Input, Outcome};
 use crate::groups::pct_bare;
 use crate::library;
 use crate::pages::board;
+use crate::pages::decks::open_deck;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{App, Bar, Claim, Drawn, Field, Menu, Note, Page, PageId, Room, Row};
 use crate::siding_guide;
@@ -288,6 +289,10 @@ impl Siding {
             change_plan(app, turn, |plan| plan.minus_out(card, None));
         } else if let Some((turn, card)) = of(IN).and_then(copy_at) {
             change_plan(app, turn, |plan| plan.minus_in(card, None));
+        } else if name == board::BUILDER {
+            if let Some(id) = read(app, |m| Some(m.me.entry.id.clone())) {
+                open_deck(app, &id);
+            }
         } else if name.starts_with(board::CARD) {
             if let Some(plan) = moved(app, name, board::pressed) {
                 keep_plan(app, plan);
@@ -999,6 +1004,7 @@ impl<'a> Sheet<'a> {
             groups: model.groups(),
             hovered: self.page.hovered.as_deref(),
             known: self.known(),
+            to_builder: true,
         }
     }
 }

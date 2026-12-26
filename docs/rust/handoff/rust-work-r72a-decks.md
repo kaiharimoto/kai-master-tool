@@ -192,3 +192,15 @@ and five letters. None of the five rows leaves a person with no way: the page's 
 the button itself, short of its word (32), the screen reader and the sections (33), the menu (34). What did was not in the list: B1059, the pool of
 a phone lying down with no card in it. Upright, the dock at Pool has a row of cards at every size but 320 by 640 and 360 by 640 at the
 very largest, where the phone lying down now has one.
+
+B1251 to B1253. Every page's scenes were laid out at 640 by 360 dp, lying down, and each box that scrolls was asked for its height:
+`tests/lying_room.rs` keeps the question. The Mapper's page scrolls there and its lists are as high as the page (`high`, `Sheet::lying`).
+A page's field that is in no such box is raised with the whole page over the keyboard (`Shell::raise_page`, `Page::raised_for`).
+
+## B1246 to B1250, what a half hour on a phone met
+
+All five were as critic A said, in both apps, and none was meant. B1248 is the desk's as well: `Duels.act` asks what the Battle Phase
+leaves (`leaves`), so a press, a key and a typed line all say it, and Ai's own moves do not. The chip's cross is kept on `Duels`
+(`battleLetGo`, `battle_let_go`) for that. The desk's board beside its Side Deck says "Empty" in a column with no room for an action, and
+is as it was. B1247 mends that dialog alone. Other dialogs with no action of their own, left by Back or by the veil over or under them:
+the reader's references, the palette's two, Shootout's results, versus and trust, the Mapper's stress and three of its page's, Replays.

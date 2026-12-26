@@ -1599,3 +1599,16 @@ fn the_card_pressed_is_the_one_sided_though_the_deck_came_anew() {
     window.click("siding:card:main:0");
     assert_eq!(plan(&window, 3, Turn::First).out, [pressed]);
 }
+
+/// B1249: a board stacked for a phone that says the Side Deck is empty has the way to the deck, which is where one is put in.
+#[test]
+fn an_empty_side_deck_has_the_way_to_its_deck_on_the_builder() {
+    let (phone, long) = (Form::Phone { tall: true }, (1080, 6000));
+    assert!(!over(phone, long, 2.625, 1).has("siding:builder"), "a Side Deck with cards says nothing of it");
+    let mut window = with_no_side(phone, long, 2.625);
+    says(&window, "The Side Deck is empty.");
+    window.tap("siding:builder");
+    window.settled();
+    assert_eq!(window.hands.shell.page(), PageId::Builder);
+    assert_eq!(window.hands.app.builder.deck_id.as_deref(), Some(window.ids()[0].as_str()));
+}
