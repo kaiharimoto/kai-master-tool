@@ -261,3 +261,19 @@ ports of `store-rows`. What came after is being checked whole.
   now, by its long name, so the next run shows it. A short name such as "Zoë" is not a case of its own there: no 8.3 name is handed in either way.
 - **A shortcut in letters the old code page has not**: `WScript.Shell` read its target as empty for 日本 太郎. `switch-windows.ps1` asks the shell itself then,
   and opens both apps by the icon their installer made. **Not run yet**; the runs come with the base after 1.3.7.
+
+### Read for others (26 December, from 02:00 UTC)
+
+- **hunt/ai's bad days of a provider** (dfb476415, 9f457af40, c6e3e1faf): not yet. An answer that broke off after thinking, and before a word, is asked for again up to twice, and what the lost ones cost is not counted; a
+  provider's own number of 500 or more (1113, 1008: no money left) is read as a server's bad moment; an account out of credit at OpenAI (`insufficient_quota`) is asked three times and told as busy. Sent to hunt/ai and the lead.
+- B1195: yes. The mend of the phone's remote is rel-security's 5bb47dd4c, so the patch that stood here is gone.
+- `docs/help/install.md`: the Linux part has what a newcomer missed (the hidden folder, the long list of packages, how to take Neue off).
+- The boxes of the week (`rust-week-boxes.yml`) take a switch trial's files or a release trial's. By default they take run 51838869589, which GitHub keeps until 26 December 20:14 UTC.
+- rel-security's 4600495ca and eb9d0a2f7: yes. ba7e00f8a (`tools/release/operator-try.py`): not yet, a copied folder or a copied mark still lets it reach an app in use; nobody runs it on a computer with a Neue in use until that is mended.
+- The boxes of the week are green on Windows 2022 and 2025, box 13 too (run 51878677937, by the lead).
+- hunt/ai's bad days, second reading (7c8e6259f on dfb476415): yes for Kotlin. The Rust half 24f649eb7 was not read here.
+- `tools/release/operator-try.py`, second reading (8f2b31d0f on `release-prep/security`): yes. The ways in are shut, tried against stand-in servers.
+- **r713's scripts for the switch** (9478edf6c): not yet. After `switched.sh` Kotlin's `EveryStoreTest` is red, as the script moves the `stores.txt` it reads; and a `switched.sh` that stopped half-way passes for one that
+  has run, even after `git reset --hard`, as `fixtures/SWITCHED` stays behind. What the APK's update needs is all there after `after-the-switch.sh` (no APK was built). To read again when r713 has mended both.
+- improve-a's B1159 (2ce34bcad, 0f760c55c): yes to both. Beside it, older: in Rust on Windows an open Settings page can stand still while a campaign's Start waits for the system's word to stay awake; improve-a has it.
+- r710a's 427eb34aa and a2557e15c (WebDAV and Drive): yes. Kotlin's store tried against wsgidav, rclone, Apache's mod_dav and SabreDAV. Some odd 207 answers are still read as an empty folder; r710a has the list and the mend. The servers are `tools/rewrite/webdav-servers.sh` now, and Rust's store passes on all four (`neue-net --test webdav_servers`, at a2557e15c too).
