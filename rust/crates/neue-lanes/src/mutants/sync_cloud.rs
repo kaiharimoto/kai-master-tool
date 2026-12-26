@@ -151,4 +151,32 @@ pub const MUTANTS: &[Mutant] = &[
         to: "",
         what: "a request sent again with the token that was refused",
     },
+    Mutant {
+        lane: "sync-cloud",
+        file: DAV,
+        from: r#"if r.status != 207 && !said.contains("multistatus") {"#,
+        to: "if false {",
+        what: "a page to sign in on taken for an empty folder",
+    },
+    Mutant {
+        lane: "sync-cloud",
+        file: DAV,
+        from: r#"if r.status != 207 && !said.contains("multistatus") {"#,
+        to: "if r.status != 207 {",
+        what: "a list refused that a server answered with 200",
+    },
+    Mutant {
+        lane: "sync-cloud",
+        file: DAV,
+        from: "s.min(WAIT_MOST_MS / 1000) * 1000",
+        to: "s * 1000",
+        what: "a server left alone for as long as it likes",
+    },
+    Mutant {
+        lane: "sync-cloud",
+        file: DAV,
+        from: "{}{SOON}",
+        to: "{}{AGAIN}",
+        what: "a server that is not kept said to be tried again",
+    },
 ];

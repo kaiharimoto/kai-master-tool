@@ -3534,6 +3534,8 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ),
     ("sync/cloud_sign_in.rs", "DRIVE", "sync-cloud asks of it by its bare name"),
     ("sync/guide_history.rs", "includes", "diverge, resume and peers decide by it"),
+    ("sync/web_dav_store.rs", "WAIT_MOST_MS", "wait_ms answers no longer than it, which sync-cloud asks"),
+    ("sync/web_dav_store.rs", "untried", "test says a busy server's words with it, which sync-cloud asks"),
     ("sync/http.rs", "new", "each store makes every request with it, which sync-cloud holds whole"),
     ("sync/http.rs", "url_parameter", "every query's value is written with it, which sync-cloud's addresses hold"),
     ("sync/http.rs", "path_part", "a server's address is written with it, which sync-cloud's addresses hold"),

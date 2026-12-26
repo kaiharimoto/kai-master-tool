@@ -31,7 +31,7 @@ use neue_core::sync::sha256;
 use neue_core::sync::sync::{self as rules, DEVICES, GUIDE_RECOVERY, Runs, SyncError, SyncReport, SyncStore};
 use neue_core::sync::sync_engine::ManifestCache;
 use neue_core::sync::synced_deck::SyncedDeck;
-use neue_core::sync::web_dav_store::WebDavStore;
+use neue_core::sync::web_dav_store::{WebDavStore, untried};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
@@ -641,9 +641,10 @@ impl SyncCenter {
 
     /// A sync that could not be, or came to nothing.
     fn failed(&mut self, app: &mut App, why: SyncError, request: Request) {
-        self.checks.failed((self.clock)());
+        let asked = if let SyncError::Busy(_, asked) = &why { *asked } else { None };
+        self.checks.failed((self.clock)(), asked);
         let words = match why {
-            SyncError::Said(words) => words,
+            SyncError::Said(words) | SyncError::Busy(words, _) => words,
             SyncError::Fault(why) => format!("Sync could not finish: {why}"),
         };
         // An address saved by an older app, which the password no longer goes to: sync stops until it is changed, so it is said
@@ -862,7 +863,7 @@ impl SyncCenter {
                 return true;
             }
             Told::Died => {
-                self.checks.failed(now);
+                self.checks.failed(now, None);
                 (self.connecting, self.waiting) = (false, None);
                 self.problem = Some("Sync could not finish. Try again.".to_string());
                 if self.running {
@@ -905,7 +906,7 @@ impl SyncCenter {
         });
         match kept {
             Ok(found) => self.choose(app, found),
-            Err(SyncError::Said(words)) => self.problem = Some(words),
+            Err(SyncError::Said(words) | SyncError::Busy(words, _)) => self.problem = Some(words),
             Err(SyncError::Fault(why)) => {
                 self.problem = Some(format!("Signing in to {} did not finish: {why}", DRIVE.label));
             }
@@ -973,7 +974,7 @@ pub fn connect(app: &mut App, url: &str, user: &str, word: &str) {
                 let http = ways.web_dav(&url)?;
                 let store = WebDavStore::new(&*http, &url, &user, &word, "WebDAV");
                 // Looked at before anything is made there.
-                OwnPlace::met(&store).and_then(|_| store.test()).map_err(|why| why.to_string())
+                OwnPlace::met(&store).and_then(|_| store.test()).map_err(|why| untried(why).to_string())
             };
             let done = tried();
             let found = move |sync: &mut SyncPrefs| {

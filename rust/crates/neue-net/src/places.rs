@@ -97,7 +97,7 @@ impl Carrier {
         url: &Uri,
         request: &Request,
         trusted: bool,
-    ) -> Result<(u16, Option<String>, Vec<u8>), Unreached> {
+    ) -> Result<(Option<String>, Answer), Unreached> {
         let mut asked = ureq::http::Request::builder().method(method).uri(url);
         for (name, value) in headers(request, trusted) {
             asked = asked.header(name, value);
@@ -106,13 +106,14 @@ impl Carrier {
         let asked = asked.body(&request.body[..]).map_err(|_| Unreached)?;
         let asked = agent.configure_request(asked).timeout_global(Some(self.time)).build();
         let answer = agent.run(asked).map_err(|_| Unreached)?;
-        let status = answer.status().as_u16();
-        let on = answer.headers().get("location").and_then(|to| to.to_str().ok()).map(str::to_string);
+        let status = i32::from(answer.status().as_u16());
+        let header = |name| answer.headers().get(name).and_then(|to| to.to_str().ok()).map(str::to_string);
+        let (on, retry_after) = (header("location"), header("retry-after"));
         let mut body = Vec::new();
         let mut from = answer.into_body().into_with_config().limit(MOST + 1).reader();
         // One that is longer is not cut and taken for whole.
         from.read_to_end(&mut body).map_err(|_| Unreached)?;
-        if body.len() as u64 > MOST { Err(Unreached) } else { Ok((status, on, body)) }
+        if body.len() as u64 > MOST { Err(Unreached) } else { Ok((on, Answer { status, body, retry_after })) }
     }
 }
 
@@ -125,9 +126,9 @@ impl Http for Carrier {
         }
         let mut trusted = true;
         for _ in 0..=HOPS {
-            let (status, on, body) = self.once(&method, &url, request, trusted)?;
-            let next = on.filter(|_| method == Method::GET && matches!(status, 301 | 302 | 303 | 307 | 308));
-            let Some(next) = next else { return Ok(Answer { status: i32::from(status), body }) };
+            let (on, answer) = self.once(&method, &url, request, trusted)?;
+            let next = on.filter(|_| method == Method::GET && matches!(answer.status, 301 | 302 | 303 | 307 | 308));
+            let Some(next) = next else { return Ok(answer) };
             url = sent_on(&url, &next).ok_or(Unreached)?;
             // Once it has left the place, what is the place's is not given back to it.
             trusted &= self.may(&url);
@@ -254,7 +255,11 @@ mod tests {
         impl Http for Hears {
             fn send(&self, request: &Request) -> Result<Answer, Unreached> {
                 self.0.borrow_mut().push(request.url.clone());
-                Ok(Answer { status: 200, body: br#"{"files":[{"id":"i","name":"blobs/a"}]}"#.to_vec() })
+                Ok(Answer {
+                    status: 200,
+                    body: br#"{"files":[{"id":"i","name":"blobs/a"}]}"#.to_vec(),
+                    retry_after: None,
+                })
             }
         }
         let http = Hears(RefCell::default());

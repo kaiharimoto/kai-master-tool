@@ -66,6 +66,8 @@ struct Kept {
     asked: Vec<String>,
     down: bool,
     refuses: bool,
+    /// What it says to everything asked of it: a page of the network's, or that it is busy.
+    says: Option<Answer>,
     /// Drive's: how often a new token was asked for, and whether the old ones are let go of.
     tokens: u32,
     signed_out: bool,
@@ -91,7 +93,10 @@ impl Http for Dav {
         if kept.down {
             return Err(Unreached);
         }
-        let say = |status, body: &[u8]| Ok(Answer { status, body: body.to_vec() });
+        let say = |status, body: &[u8]| Ok(Answer { status, body: body.to_vec(), retry_after: None });
+        if let Some(says) = &kept.says {
+            return Ok(says.clone());
+        }
         if kept.refuses || !request.headers.iter().any(|(name, _)| *name == "Authorization") {
             return say(401, b"");
         }
@@ -122,7 +127,7 @@ impl Http for Google {
         if kept.down {
             return Err(Unreached);
         }
-        let say = |status, body: String| Ok(Answer { status, body: body.into_bytes() });
+        let say = |status, body: String| Ok(Answer { status, body: body.into_bytes(), retry_after: None });
         if request.url == "https://oauth2.googleapis.com/token" {
             if kept.signed_out {
                 return say(400, r#"{"error":"invalid_grant"}"#.into());
@@ -139,6 +144,9 @@ impl Http for Google {
         if kept.taken.as_ref().is_some_and(|taken| bearer == Some(&*format!("Bearer {taken}"))) {
             return say(401, "{}".into());
         }
+        if let Some(says) = &kept.says {
+            return Ok(says.clone());
+        }
         if url.contains("/about?") {
             let whose = if kept.nameless { "{}" } else { r#"{"user":{"emailAddress":"rowan@example.com"}}"# };
             return say(200, whose.into());
@@ -150,7 +158,7 @@ impl Http for Google {
                 let file = kept.files.iter().find(|(name, _)| sum(name.as_bytes()) == id);
                 file.map_or_else(
                     || say(404, String::new()),
-                    |(_, bytes)| Ok(Answer { status: 200, body: bytes.clone() }),
+                    |(_, bytes)| Ok(Answer { status: 200, body: bytes.clone(), retry_after: None }),
                 )
             }
             "GET" => {
@@ -715,6 +723,62 @@ fn google_drive_is_signed_in_to_in_the_browser_and_looked_at_cheaply() {
     sync::sign_out(desk.app());
     assert_eq!((desk.status(), &*desk.app().settings().sync.account), ("Off.".into(), ""));
     assert_eq!(secrets.get("sync:gdrive"), None);
+}
+
+fn answer(status: i32, body: &str, retry_after: Option<&str>) -> Answer {
+    Answer { status, body: body.into(), retry_after: retry_after.map(str::to_string) }
+}
+
+/// B1165: a network's page to sign in on is no empty folder, that a sync would end well with. B1167: a busy server is said to be tried
+/// again, and is left alone for as long as it asks.
+#[test]
+fn a_page_and_a_busy_server_in_a_web_dav_folders_place_are_said_for_what_they_are() {
+    let made = Made::default();
+    let mut desk = Device::new("Desk", &made);
+    let page = Some(answer(200, "<html><a href=\"/in\">Sign in to our network</a></html>", None));
+    let connect = |desk: &mut Device| {
+        sync::connect(desk.app(), "https://dav.example/files/", "rowan", WORD);
+        desk.rest();
+        sync::connecting(desk.app()).1.map(str::to_string)
+    };
+    made.0.lock().expect("kept").says.clone_from(&page);
+    let why = connect(&mut desk).expect("no server to keep");
+    assert!(why.contains("sign-in page"), "{why}");
+    made.0.lock().expect("kept").says = Some(answer(503, "", None));
+    let why = connect(&mut desk).expect("not now");
+    assert!(why.ends_with(" Try again in a few minutes.") && !why.contains("Sync will"), "{why}");
+    made.0.lock().expect("kept").says = None;
+    assert_eq!(connect(&mut desk), None);
+    assert!(desk.status().starts_with("Synced at"), "{}", desk.status());
+
+    made.0.lock().expect("kept").says = page;
+    sync::sync_now(desk.app());
+    desk.rest();
+    assert!(desk.status().contains("sign-in page"), "{}", desk.status());
+    made.0.lock().expect("kept").says = None;
+    sync::sync_now(desk.app());
+    desk.rest();
+    assert!(desk.status().starts_with("Synced at"), "{}", desk.status());
+
+    // With a guide open in the reader it is looked at every ten seconds.
+    sync::open_guide(desk.app(), "d1");
+    desk.rest();
+    made.0.lock().expect("kept").says = Some(answer(429, "", Some("60")));
+    sync::sync_now(desk.app());
+    desk.rest();
+    assert!(desk.status().ends_with("Sync will try again in a few minutes."), "{}", desk.status());
+    made.0.lock().expect("kept").says = None;
+    let asked = desk.asked();
+    for _ in 0..5 {
+        later(11_000);
+        sync::follow(desk.app());
+        desk.rest();
+        assert_eq!(desk.asked(), asked, "it asked for a minute");
+    }
+    later(11_000);
+    sync::follow(desk.app());
+    desk.rest();
+    assert!(desk.asked() > asked && desk.status().starts_with("Synced at"), "{}", desk.status());
 }
 
 #[test]
