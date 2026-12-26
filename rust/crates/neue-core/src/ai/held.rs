@@ -17,6 +17,14 @@ pub const REMOVED: &str = "The connection it ran on was removed.";
 pub const WEB_CLOSED: &str =
     "It reached for the web by itself, which the settings no longer allow, so it was stopped there.";
 
+/// `stopped(name, work)`: what is said as `name` is turned off with `work` going on: one sentence, or none when nothing was.
+#[must_use]
+pub fn stopped(name: &str, work: &[String]) -> Option<String> {
+    let (last, before) = work.split_last()?;
+    let and = if before.is_empty() { String::new() } else { format!("{} and ", before.join(", ")) };
+    Some(format!("{name} is off, which stopped {and}{last}."))
+}
+
 /// Ai's settings as they stand now, for whoever works beside the window: told anew at every change of them.
 #[derive(Debug, Clone, Default)]
 pub struct Standing(Arc<Mutex<Option<Arc<AiPrefs>>>>);

@@ -670,7 +670,11 @@ fn an_agent_in_another_conversation_is_asked_nothing_more_once_ai_is_off() {
         let asked = rounds.load(Ordering::SeqCst);
         room.until("it ended", |room| (room.runs.shown("elsewhere")?.active().count() == 0).then_some(()));
         let task = room.crew("elsewhere").tasks.remove(0);
-        assert_eq!((task.state, task.why.as_str()), (TaskState::Failed, why));
+        // Ai off stops it, unless its model was refused a moment before.
+        let stopped = !removed && task.state == TaskState::Cancelled;
+        assert!(stopped || (task.state, task.why.as_str()) == (TaskState::Failed, why), "{task:?}");
+        let said = room.host.app.notes.said().is_some_and(|n| n.words().ends_with(" is off, which stopped an agent."));
+        assert_eq!(said, !removed);
         assert!(rounds.load(Ordering::SeqCst) <= asked + 1, "one under way, and no more");
     }
 }

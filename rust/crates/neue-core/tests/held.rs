@@ -126,6 +126,15 @@ fn a_limit_only_ever_tightens() {
     assert_eq!((limited.write.as_str(), limited.outward.as_str()), ("ask", "off"));
 }
 
+#[test]
+fn what_was_stopped_is_said_in_one_sentence() {
+    let said = |work: &[&str]| held::stopped("Ai", &work.iter().map(ToString::to_string).collect::<Vec<_>>());
+    assert_eq!(said(&[]), None);
+    assert_eq!(said(&["its answer"]).as_deref(), Some("Ai is off, which stopped its answer."));
+    let three = said(&["its answer", "2 agents", "a match"]);
+    assert_eq!(three.as_deref(), Some("Ai is off, which stopped its answer, 2 agents and a match."));
+}
+
 /// The settings as they were last told, everywhere they are read.
 #[test]
 fn what_is_told_once_is_known_everywhere() {
