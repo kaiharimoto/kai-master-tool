@@ -49,9 +49,12 @@ class PhoneLink private constructor(
     private val inbox = Channel<JsonObject>(Channel.UNLIMITED)
     private var nonce: String? = null
 
-    /** A message was sent and not answered: whether the desk did it is not known. */
+    /** The last message was sent and not answered: whether the desk did it is not known. */
     var unanswered = false
         private set
+
+    /** How long each of the desk's answers is waited for. */
+    internal var patience = TIMEOUT_MS.toLong()
 
     /** Told once when the line is over, and at once where it is already (B538): the desk ended it, or the network did. */
     private val over = CompletableDeferred<Unit>()
@@ -82,6 +85,7 @@ class PhoneLink private constructor(
 
     /** Sends [m], signed by [sign] when it grants something; the desk's reply. */
     suspend fun send(m: RemoteMessage, now: Long, sign: suspend (ByteArray) -> ByteArray): Reply {
+        unanswered = false
         // Never signed when the desk could read it two ways: refused here, as the desk would.
         RemoteMessages.ambiguity(m)?.let { return Reply(null, it) }
         val n = nonce ?: next()
@@ -112,16 +116,16 @@ class PhoneLink private constructor(
             }
         }
         val reply = receive()
-        unanswered = false
         // The desk issues the next nonce after each answer; what it answered stands though none comes.
         nonce = runCatching { receive() }.onFailure { if (it is CancellationException && it !is TimeoutCancellationException) throw it }
             .getOrNull()?.get("nonce")?.jsonPrimitive?.content
+        unanswered = false
         return Reply(reply["ok"]?.jsonPrimitive?.content, reply["refused"]?.jsonPrimitive?.content)
     }
 
     private suspend fun next(): String = receive()["nonce"]?.jsonPrimitive?.content?.also { nonce = it } ?: error("The desk issued no nonce.")
 
-    private suspend fun receive(): JsonObject = withTimeout(TIMEOUT_MS.toLong()) { inbox.receiveCatching().getOrNull() } ?: error("The desk closed the connection.")
+    private suspend fun receive(): JsonObject = withTimeout(patience) { inbox.receiveCatching().getOrNull() } ?: error("The desk closed the connection.")
 
     override fun close() {
         scope.cancel()
