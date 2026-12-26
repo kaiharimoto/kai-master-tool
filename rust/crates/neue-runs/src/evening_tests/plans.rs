@@ -35,7 +35,9 @@ impl Plans {
                 own.display()
             );
             let at = base.path().join(name);
-            fs::write(&at, script).expect("written");
+            // By another process: a file this one holds open to write as another test starts a program cannot be run then.
+            let written = Command::new("sh").args(["-c", "printf '%s' \"$1\" > \"$0\""]).arg(&at).arg(script).status();
+            assert!(written.expect("a shell").success());
             fs::set_permissions(&at, fs::Permissions::from_mode(0o755)).expect("its owner's to run");
         }
         Self { base }
