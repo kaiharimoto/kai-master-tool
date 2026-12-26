@@ -953,3 +953,64 @@ fn what_a_sync_that_ended_early_joined_is_not_taken_for_this_devices_own() {
     }
     assert!(back.is_empty(), "back, by how many requests were answered: {back:?}");
 }
+
+/// B907: one device changes a file while another deletes it, and a third hears of the two in either order, its syncs ending early: the change is
+/// there on all of them, as where nothing ends early.
+#[test]
+fn a_change_beats_a_deletion_on_a_device_whose_syncs_end_early() {
+    let mut gone = Vec::new();
+    let book = |words: &str| {
+        format!(
+            r#"{{"title":"T","chapters":[{{"title":"One","id":"c1","summary":"{words}","sections":[{{"title":"S","id":"s1","blocks":[]}}]}}]}}"#
+        )
+    };
+    let kinds = [
+        (MEMORY, "- a\n".to_string(), "- a\n- b\n".to_string()),
+        (
+            DECK,
+            r#"{"name":"Lanterns","main":[900000001]}"#.into(),
+            r#"{"name":"Lanterns b","main":[900000001]}"#.into(),
+        ),
+        ("ai/guides/d1.book.json", book("as it was"), book("changed b")),
+    ];
+    for (path, was, is) in &kinds {
+        for first in 0..3 {
+            for second in 0..3 {
+                for (one, two_) in (4..7).flat_map(|one| (4..7).map(move |two_| (one, two_))) {
+                    for edit_later in [false, true] {
+                        let (desk, tablet, phone) = (Device::new("Desk"), Device::new("Tablet"), Device::new("Phone"));
+                        let all = [&desk, &tablet, &phone];
+                        desk.put(path, Some(was));
+                        desk.put(VOICE, Some("a voice"));
+                        settled(&all);
+                        if edit_later {
+                            desk.now.set(desk.now.get() + 500);
+                        } else {
+                            phone.now.set(phone.now.get() + 500);
+                        }
+                        desk.put(path, Some(is));
+                        phone.put(path, None);
+                        desk.sync().expect("sent");
+                        phone.sync().expect("sent");
+                        for (from, left) in [(first, one), (second, two_)] {
+                            if from != 1 {
+                                carry(&desk, &tablet, |_| true);
+                            }
+                            if from != 0 {
+                                carry(&phone, &tablet, |_| true);
+                            }
+                            tablet.left.set(left);
+                            let _ = tablet.sync();
+                            tablet.left.set(u32::MAX);
+                        }
+                        settled(&all);
+                        if desk.holds(path).is_none_or(|held| !held.contains(" b")) {
+                            gone.push((*path, first, second, one, two_, edit_later));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(gone.is_empty(), "{} times gone: {:?}", gone.len(), &gone[..gone.len().min(12)]);
+}

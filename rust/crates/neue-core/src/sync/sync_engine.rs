@@ -555,7 +555,8 @@ impl Pass<'_> {
             }
             _ => {
                 self.agreed.put(path.to_string(), v.clone());
-                if v.content().is_some() && guide_deck(path).is_none() {
+                // A deletion too: what another device made of it before is not this one's to delete (B907).
+                if guide_deck(path).is_none() {
                     self.engine.local.took(path, v);
                 }
                 Ok(())

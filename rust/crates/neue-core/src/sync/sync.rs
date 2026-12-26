@@ -353,7 +353,7 @@ pub trait SyncLocal {
         Ok(false)
     }
 
-    /// `path` is here as `version`, which another device published: agreed, whatever becomes of the rest of this sync. Not
+    /// `path` is here as `version`, or gone as it says, which another device published: agreed, whatever becomes of the rest of this sync. Not
     /// Kotlin's, which agrees nothing of a sync that ends early (`docs/rust/BUGS.md`, B551). A guide is not told of.
     fn took(&self, _path: &str, _version: &Version) {}
 
