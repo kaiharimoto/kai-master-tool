@@ -78,6 +78,13 @@ elif MAC:
         at = Quartz.CGDisplayBounds(Quartz.CGMainDisplayID())
         return round(at.size.width), round(at.size.height)
 
+    def usable():
+        """What the menu bar and the Dock leave of the screen: where it begins and where it ends, from the top."""
+        from AppKit import NSScreen
+        all_, left = NSScreen.mainScreen().frame(), NSScreen.mainScreen().visibleFrame()
+        top = all_.size.height - left.origin.y - left.size.height
+        return round(top), round(top + left.size.height)
+
     def family():
         out = subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True).stdout
         pairs = [tuple(map(int, line.split())) for line in out.splitlines()]
@@ -138,6 +145,8 @@ class Walk:
         self.env = {**os.environ, "JAVA_TOOL_OPTIONS": java, "APPDATA": str(self.home), "XDG_DATA_HOME": str(self.home)}
         self.env.pop("_JAVA_OPTIONS", None)
         self.wrong, self.said = [], []
+        # The least window takes all the room there is, and the system calls it maximised whatever it was left as.
+        self.filled = False
 
     @property
     def library(self):
@@ -249,7 +258,7 @@ class Walk:
             return
         have = tuple(kept[k] for k in ("x", "y", "width", "height"))
         near = all(abs(a - b) <= 2 for a, b in zip(have, want))
-        self.told(name, near and not kept["maximised"], f"it was left at {want}, and is kept at {have}, maximised: {kept['maximised']}")
+        self.told(name, near and (self.filled or not kept["maximised"]), f"it was left at {want}, and is kept at {have}, maximised: {kept['maximised']}")
 
     def walk(self, damaged):
         wide, high = screen()
@@ -262,6 +271,14 @@ class Walk:
         least = min(LEAST[0], wide), min(LEAST[1], high - BARS)
         # The bar of a Mac's screen is in the way of a window put right under its edge.
         place = (min(60, wide - least[0]), 40, max(least[0], min(1100, wide - 60)), least[1])
+        if MAC:
+            # Nor does a Mac leave one that reaches under its Dock where it was put.
+            top, foot = usable()
+            place = (place[0], max(top, min(place[1], foot - place[3])), *place[2:])
+            self.filled = place[2] >= wide and place[3] >= foot - top - NEAR
+            if self.filled:
+                self.say(f"  between its bar and its Dock, {top} to {foot}, there is room for the least window alone: whether it is kept "
+                         "as maximised is not judged here, where and how large is")
         self.keep(place)
         for name in ("3-kept", "4-kept-again"):
             at, _, kept = self.start(name)

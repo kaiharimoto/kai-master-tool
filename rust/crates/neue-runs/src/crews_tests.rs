@@ -167,6 +167,32 @@ impl Room {
         (Room { host, runs, root, _folder: folder }, asked)
     }
 
+    /// The app ended by force as it stands, and another opened over what was on the disk at that moment. The first goes on where
+    /// nobody sees it, over a folder that is no longer the person's.
+    pub fn cut(&self) -> Self {
+        let folder = DataRoot::scratch().expect("a folder");
+        let root = folder.root().clone();
+        for of in ["ai", "duel", "logs", "operator"] {
+            for file in self.root.files(of).unwrap_or_default() {
+                // One that was there a moment ago may be gone.
+                let Ok(kept) = self.root.read(&file) else { continue };
+                if let Some((at, _)) = file.rsplit_once('/') {
+                    root.create_dir(at).expect("made");
+                }
+                root.write(&file, &kept).expect("kept");
+            }
+        }
+        let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(&root)), None, Box::new(|_| {}));
+        host.set_window(1400, 900, 1.0);
+        let settings = self.host.app.settings().clone();
+        host.app.update_settings(|s| *s = settings);
+        let secrets = Secrets::new(root.clone(), None);
+        secrets.put(&secret_name("c"), KEY).expect("kept");
+        let runs = talk::answers(&mut host.app, root.clone(), secrets, &crate::Place::desk());
+        runs.launch(host.app.settings().ai.heavy_swarm);
+        Self { host, runs, root, _folder: folder }
+    }
+
     /// Ticks until `has` says what it waited for.
     pub fn until<T>(&mut self, what: &str, mut has: impl FnMut(&mut Self) -> Option<T>) -> T {
         let over = Instant::now() + Duration::from_secs(30);

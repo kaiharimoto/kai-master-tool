@@ -11,7 +11,7 @@
 # puts everything back. `fixtures/SWITCHED`, by which the rest knows that it was run, is the last thing it writes. Run it on a branch of its own, and after it:
 #
 #   cd rust && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings
-#   cargo test --workspace && cargo xtask parity && cargo xtask notices --check && cargo xtask deps
+#   ../tools/release/every-test.py && cargo xtask parity && cargo xtask notices --check && cargo xtask deps
 #
 # Then, committed and green: `tools/rewrite/true-words.sh --do-it`, which draws again what was drawn with Kotlin's words.
 #
@@ -37,7 +37,7 @@ from pathlib import Path
 sys.path.insert(0, "tools/rewrite")
 from tree import *
 
-WHOLE = ("trace/trace.jsonl", "trace/kotlin.txt", "ladder/games.jsonl", "ladder/cues.jsonl", "ladder/kotlin.txt", "mapper/cases.jsonl", "mapper/kotlin.txt")
+WHOLE = ("trace/trace.jsonl", "trace/kotlin.txt", "ladder/games.jsonl", "ladder/cues.jsonl", "ladder/kotlin.txt", "mapper/cases.jsonl", "mapper/kotlin.txt", "home.tar")
 missing = [file for file in WHOLE if not Path(f"fixtures/whole/{file}.gz").is_file()]
 if missing:
     stop(f"fixtures/whole/ has no {', '.join(missing)}: Kotlin's last run writes it (tools/rewrite/whole-games.sh). Commit it first")
@@ -190,7 +190,11 @@ cut(f"{crates}/xtask/src/packaging.rs", "    #[test]\n    fn the_preview_release
 # ---- the pages ----------------------------------------------------------------------------------------------------------
 
 START = "docs/rust/start"
-gone("CLAUDE.md")
+# The old one is the only place where all of what kai asked for stands together.
+move("CLAUDE.md", "docs/classic/CLAUDE-kotlin.md")
+old = Path("docs/classic/CLAUDE-kotlin.md")
+old.write_text("> The Kotlin app's `CLAUDE.md`, as it was on the day of the switch. **Nobody works by it**: [`CLAUDE.md`](../../CLAUDE.md) took its place.\n\n"
+               + old.read_text().replace("](docs/", "](../"))
 move(f"{START}/CLAUDE.md", "CLAUDE.md")
 for page in sorted(Path(START, "areas").iterdir()):
     move(str(page), f"docs/areas/{page.name}")
@@ -200,6 +204,10 @@ for page in Path("docs/areas").iterdir():
     page.write_text(page.read_text().replace("](../CLAUDE.md", "](../../CLAUDE.md").replace("](../../../", "](../"))
 for page in Path(START).glob("*.md"):
     page.write_text(page.read_text().replace("](CLAUDE.md", "](../../../CLAUDE.md").replace("](areas/", "](../../areas/"))
+# Both are written anew once `app/` goes. Until then whoever comes to change something is told where the app is.
+NOW = "**The app is Rust since 2.0.0, in `rust/`, and [`CLAUDE.md`](CLAUDE.md) says how to change it.** What follows is the Kotlin app before it, in `app/`, which stays as the way back and takes no changes.\n"
+edit("README.md", ("\n# How it is built\n", f"\n# How it is built\n\n{NOW}"))
+edit("CONTRIBUTING.md", ("# Contributing\n", f"# Contributing\n\n{NOW}"))
 P
 (cd rust && cargo fmt --all)
 cat > fixtures/SWITCHED <<'E'

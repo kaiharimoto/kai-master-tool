@@ -71,11 +71,16 @@ pub(crate) fn last_synced(root: &DataRoot) -> Option<SyncState> {
     Some(state)
 }
 
-/// What came in `taken` laid over `state`, the newer of two.
+/// What came in `taken` laid over `state`. The last word on a thing is what is here, though it be the older: an older deletion, met
+/// while the list with the newer edit was away. One left behind once the state was written, or of an app that did not say which it was
+/// laid over, says only what is newer.
 fn lay_over(state: &mut SyncState, taken: impl Iterator<Item = SyncState>) {
-    for (path, version) in taken.flat_map(|taken| taken.items.0) {
+    let over = state.last_sync;
+    for (at, (path, version)) in
+        taken.flat_map(|taken| taken.items.0.into_iter().map(move |item| (taken.last_sync, item)))
+    {
         match state.items.0.iter_mut().find(|(known, _)| *known == path) {
-            Some(known) if version.newer_than(&known.1) => known.1 = version,
+            Some(known) if at == over || version.newer_than(&known.1) => known.1 = version,
             Some(_) => {}
             None => state.items.0.push((path, version)),
         }
@@ -159,20 +164,31 @@ pub(crate) fn resume(root: &DataRoot, state: &mut SyncState, place: &str, mark: 
         return false;
     }
     let lines = text(root, TAKEN).unwrap_or_default();
-    // A line cut off in the middle is passed over, and so are those of another agreement. One left behind once the state was written
-    // says nothing newer than it does.
+    // A line cut off in the middle is passed over, and so are those of another agreement.
     let ours =
         lines.lines().filter_map(|line| sync::decode::<SyncState>(line).ok()).filter(|taken| taken.device == mark);
     lay_over(state, ours);
     true
 }
 
-/// `path` came as `version`, for the library marked `mark`. One that cannot be written down is only as it was before.
-pub(crate) fn took(root: &DataRoot, mark: &str, path: &str, version: &Version) {
-    let items = Map(vec![(path.to_string(), version.clone())]);
-    if let Ok(line) = sync::encode(&SyncState { items, ..SyncState::new(mark) }) {
-        let _ = root.append(TAKEN, format!("\n{line}\n").as_bytes());
+/// What a line of what came is laid over: the library by its mark, and when its state was agreed.
+pub(crate) type Over = (Mark, i64);
+
+/// Each of `came` came as its version: a line of all of them. What cannot be written down is only as it was before.
+pub(crate) fn took(root: &DataRoot, over: &Over, came: Vec<(String, Version)>) {
+    if let Ok(line) = line(over, came) {
+        let _ = root.append(TAKEN, line.as_bytes());
     }
+}
+
+/// `path` is about to go, as `version` says: on the disk before it does (B907).
+pub(crate) fn deletes(root: &DataRoot, over: &Over, path: &str, version: &Version) -> Result<(), SyncError> {
+    root.append_line(TAKEN, line(over, vec![(path.to_string(), version.clone())])?.as_bytes()).map_err(unwritten)
+}
+
+fn line((mark, last_sync): &Over, came: Vec<(String, Version)>) -> Result<String, SyncError> {
+    let line = sync::encode(&SyncState { device: mark.clone(), items: Map(came), last_sync: *last_sync })?;
+    Ok(format!("\n{line}\n"))
 }
 
 /// This device's list that says `at` is about to be put into the store. Where that cannot be written down, it is not put there.

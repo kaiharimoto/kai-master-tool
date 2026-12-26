@@ -102,6 +102,10 @@ impl Page for Decks {
         });
     }
 
+    fn raised_for(&self, app: &App) -> Option<&str> {
+        app.held::<Library>().filter(|library| library.finding).map(|_| FIND)
+    }
+
     fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
         app.with(|library: &mut Library, _| {
             if library.finding {

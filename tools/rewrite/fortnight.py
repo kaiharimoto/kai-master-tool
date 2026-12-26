@@ -136,8 +136,11 @@ class Device:
         for here, _, files in os.walk(self.data):
             for name in files:
                 at = f"{here}/{name}"
-                if os.stat(at).st_mtime_ns < REAL * 1_000_000:
-                    self.stamp(at, now)
+                try:
+                    if os.stat(at).st_mtime_ns < REAL * 1_000_000:
+                        self.stamp(at, now)
+                except FileNotFoundError:
+                    pass  # The library's own journal, gone as it ended a step.
 
     def holds(self, now):
         """Everything that travels, by path, as it is."""

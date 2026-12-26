@@ -2139,6 +2139,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "write_with",
         "write is this with nothing newer; faults.rs holds a backup of what the library refused",
     ),
+    (
+        "store/backup.rs",
+        "read_rest",
+        "a damaged backup's rest, which Kotlin refuses whole; its own tests, keeping.rs and hurt.rs hold it",
+    ),
     ("store/backup.rs", "decks_left", "what a restore says of the decks it left; keeping.rs holds its words"),
     ("store/backup.rs", "unnamed", "what a restore says of the names Windows has none of; keeping.rs holds its words"),
     (
