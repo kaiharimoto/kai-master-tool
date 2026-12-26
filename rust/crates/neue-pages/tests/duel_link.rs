@@ -149,6 +149,7 @@ fn hosted() -> Table {
 
 fn hosts(t: &mut Table) {
     t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:1");
     t.click("duel:setup:open");
 }
@@ -612,6 +613,7 @@ fn code() -> String {
 fn joins(t: &mut Table) {
     let links = links();
     t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:2");
     t.click("duel:setup:code");
     t.window.hands.typed(&code());
@@ -1035,8 +1037,10 @@ fn the_row_says_what_there_is_to_say() {
     // What is said of joining is not said of hosting.
     let mut t = app();
     joins(&mut t);
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:1");
     assert!(!t.window.says("Joining\u{2026}") && t.window.has("duel:setup:open"));
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:2");
     assert!(t.window.says("Joining\u{2026}"));
 }

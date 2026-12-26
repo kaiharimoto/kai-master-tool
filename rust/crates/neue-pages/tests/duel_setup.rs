@@ -2,9 +2,13 @@
 
 use neue_pages_common as common;
 
+use std::sync::Arc;
+
+use common::bench::until;
 use common::table::Table;
-use neue_core::model::card::CardId;
+use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::{Deck, DeckEntry};
+use neue_core::search::card_index::CardIndex;
 use neue_pages::builder::Form;
 use neue_store::decks::{self, StoredDeck};
 
@@ -43,9 +47,9 @@ fn seats(t: &Table) -> Vec<neue_core::duel::log::SeatSetup> {
 fn each_seat_has_a_deck_of_the_library_and_the_builders_first() {
     let mut t = stocked();
     t.click("duel:bar:new");
+    t.click("duel:setup:who:1");
     assert_eq!(menu(&mut t, "duel:setup:mine"), ["Paper Comet (the builder)", "Tin Harbour"], "each once");
-    let theirs = menu(&mut t, "duel:setup:theirs");
-    assert_eq!(theirs, ["Paper Comet (the builder)", "Tin Harbour", "No one: one player's table"]);
+    assert_eq!(menu(&mut t, "duel:setup:theirs"), ["Paper Comet (the builder)", "Tin Harbour"]);
     t.click("duel:setup:theirs");
     t.choose("Tin Harbour");
     t.click("duel:setup:theirs");
@@ -76,17 +80,13 @@ fn each_seat_has_a_deck_of_the_library_and_the_builders_first() {
     // One player's table is kept too.
     t.click("duel:setup:mine");
     t.choose("Tin Harbour");
-    t.click("duel:setup:theirs");
-    t.choose("No one: one player's table");
-    t.click("duel:setup:theirs");
-    assert_eq!(t.window.chosen(), ["No one: one player's table"]);
-    t.key("escape");
+    t.click("duel:setup:who:0");
     t.click("duel:setup:deal");
     let header = t.duel().game.as_ref().expect("a duel").header.clone();
     assert!(header.solo && !header.opening_roll && header.seats[1].main.is_empty());
     assert_eq!((header.seats[0].deck_name.as_str(), header.seats[1].name.as_str()), ("Tin Harbour", "Player 2"));
     t.click("duel:bar:new");
-    assert!(t.window.mentions("No one: one player's table"), "{:?}", t.window.said());
+    assert!(t.window.mentions("No one is across the table."), "{:?}", t.window.said());
 }
 
 #[test]
@@ -94,6 +94,7 @@ fn names_are_typed_kept_and_never_the_old_ones() {
     let mut t = app();
     t.window.hands.app.update_settings(|s| s.duel.names = vec!["You".into(), " ".into()]);
     t.click("duel:bar:new");
+    t.click("duel:setup:who:1");
     assert!(t.window.says("Player 1") && t.window.says("Player 2"), "{:?}", t.window.said());
     let keys = |t: &mut Table, words: &str| {
         for _ in 0..8 {
@@ -127,6 +128,7 @@ fn a_test_hand_says_which_deck_it_deals() {
     t.click("duel:test");
     assert!(t.window.says("Paper Comet") && !t.window.says("Player 1"), "{:?}", t.window.said());
     t.click("duel:bar:new");
+    t.click("duel:setup:who:1");
     t.click("duel:setup:theirs");
     t.choose("Tin Harbour");
     t.click("duel:setup:deal");
@@ -155,6 +157,7 @@ fn each_deal_is_its_own() {
     let mut t = app();
     let deal = |t: &mut Table| {
         t.click("duel:bar:new");
+        t.click("duel:setup:who:1");
         t.click("duel:setup:deal");
         t.duel().game.as_ref().expect("a duel").header.clone()
     };
@@ -187,18 +190,13 @@ fn a_deck_with_nothing_to_draw_is_not_dealt() {
 fn the_places_and_the_code() {
     let mut t = app();
     t.click("duel:bar:new");
-    t.window.is_set(&[
-        ("tm", "On this screen"),
-        ("tq", "Host on the network"),
-        ("tm", "Shuffle and draw"),
-        ("l", "Where"),
-    ]);
+    t.window.is_set(&[("tm", "Test hand"), ("tq", "A friend"), ("tm", "Shuffle and draw"), ("l", "Who you play")]);
+    t.click("duel:setup:who:3");
     assert!(!t.window.has("duel:setup:where:3"), "no Lounge where no door can be opened");
-    t.window.is_set(&[("tm", "On this screen")]);
-    t.click("duel:setup:where:1");
     t.window.is_set(&[
-        ("tm", "Host on the network"),
-        ("tq", "On this screen"),
+        ("l", "Where"),
+        ("tm", "Open a table here"),
+        ("tq", "Join their table"),
         ("tm", "Their activations wait"),
         ("tm", "Never"),
     ]);
@@ -246,7 +244,8 @@ fn the_places_and_the_code() {
 fn a_press_elsewhere_takes_the_keys_from_a_name() {
     let mut t = app();
     t.click("duel:bar:new");
-    for elsewhere in ["duel:setup:mine", "duel:setup:where:0"] {
+    t.click("duel:setup:who:1");
+    for elsewhere in ["duel:setup:mine", "duel:setup:who:1"] {
         t.click("duel:setup:me");
         t.click(elsewhere);
         if t.window.hands.app.menu.is_some() {
@@ -255,14 +254,14 @@ fn a_press_elsewhere_takes_the_keys_from_a_name() {
         t.window.typed("zz");
         assert!(!t.window.mentions("zz"), "{elsewhere}: {:?}", t.window.said());
     }
-    // A deck kept from the last time is the one that opens.
+    // The deck across the table is the one it was the last time, and the person's own is the builder's.
     let mut t = stocked();
     t.window.hands.app.update_settings(|s| {
         s.duel.deck_id = Some("other".into());
         s.duel.opponent_deck_id = Some("own".into());
     });
     t.click("duel:bar:new");
-    for (menu, kept) in [("mine", "Tin Harbour"), ("theirs", "Paper Comet (the builder)")] {
+    for (menu, kept) in [("mine", "Paper Comet (the builder)"), ("theirs", "Paper Comet (the builder)")] {
         t.click(&format!("duel:setup:{menu}"));
         assert_eq!(t.window.chosen(), [kept]);
         t.key("escape");
@@ -283,21 +282,96 @@ fn a_duel_for_two_dealt_while_ai_still_plays_says_so() {
     t.window.hands.app.update_settings(|s| s.ai.enabled = true);
     let deal = |t: &mut Table, across: &str| {
         t.click("duel:bar:new");
-        t.click("duel:setup:theirs");
-        t.choose(across);
+        t.click(if across.is_empty() { "duel:setup:who:0" } else { "duel:setup:who:1" });
+        if !across.is_empty() {
+            t.click("duel:setup:theirs");
+            t.choose(across);
+        }
         t.click("duel:setup:deal");
         t.window.hands.app.notes.said().map(|n| n.words().to_string())
     };
     assert_eq!(deal(&mut t, "Tin Harbour"), None, "both seats are the person's");
     let ai = t.window.hands.app.assistant().to_string();
-    for (player, who) in [("model", ai.as_str()), ("search", "Search")] {
-        t.window.hands.app.update_settings(|s| (s.duel.ai_player, s.duel.ai_plays) = (player.into(), true));
-        assert_eq!(deal(&mut t, "No one: one player's table"), None, "one player's table has no seat for it");
-        assert_eq!(deal(&mut t, "Tin Harbour"), Some(format!("{who} plays Player 2 in this duel.")));
-        assert!(t.window.says("Play both seats"), "{:?}", t.window.said());
-        t.click("shell:note");
-        assert!(!t.window.hands.app.settings().duel.ai_plays, "{who}");
-    }
+    t.window.hands.app.update_settings(|s| (s.duel.ai_player, s.duel.ai_plays) = ("model".into(), true));
+    assert_eq!(deal(&mut t, ""), None, "one player's table has no seat for it");
+    assert_eq!(deal(&mut t, "Tin Harbour"), Some(format!("{ai} plays Player 2 in this duel.")));
+    assert!(t.window.says("Play both seats"), "{:?}", t.window.said());
+    t.click("shell:note");
+    assert!(!t.window.hands.app.settings().duel.ai_plays);
+    // The app's own player is chosen by its name, and goes where both sides are chosen.
+    t.window.hands.app.update_settings(|s| (s.duel.ai_player, s.duel.ai_plays) = ("search".into(), true));
+    assert_eq!(deal(&mut t, "Tin Harbour"), None);
+    assert!(!t.window.hands.app.settings().duel.ai_plays);
     t.window.hands.app.update_settings(|s| (s.ai.enabled, s.duel.ai_plays) = (false, true));
     assert_eq!(deal(&mut t, "Tin Harbour"), None, "Ai is off");
+}
+
+/// A pool with monsters that need no effect, beside the ones it had.
+fn with_plain_monsters(t: &mut Table) {
+    let builder = &mut t.window.hands.app.builder;
+    let plain = (1..=14).map(|i| Card {
+        id: CardId(900_000_500 + i),
+        name: format!("Plain Lamp {i}"),
+        type_name: "Normal Monster".into(),
+        frame_type: "normal".into(),
+        atk: Some(1_000 + i * 50),
+        def: Some(1_000),
+        level: Some(if i > 12 { 5 } else { 4 }),
+        ..Card::default()
+    });
+    builder.cards = Arc::new(CardIndex::build(builder.cards.cards().iter().cloned().chain(plain).collect()));
+}
+
+/// The app across the table is one of the four, with a deck it can play, and nothing has to be found on the table: it takes its
+/// turns, its hand is not seen, and it plays a card.
+#[test]
+fn the_app_is_somebody_to_play() {
+    let mut t = stocked();
+    with_plain_monsters(&mut t);
+    neue_pages::effects::start(&mut t.window.hands.app);
+    t.window.hands.app.update_settings(|s| (s.ai.enabled, s.duel.opening_roll) = (true, false));
+    t.click("duel:bar:new");
+    t.click("duel:setup:who:2");
+    assert!(t.window.mentions("It needs no account and no network."), "{:?}", t.window.said());
+    assert!(t.window.says("Plain monsters\u{2026}") && t.window.says("The app can play every card of this deck."));
+    // A deck of effects nobody has written is said to be one.
+    t.click("duel:setup:theirs");
+    t.choose("Tin Harbour");
+    assert!(t.window.mentions("The app can play no card of this deck"), "{:?}", t.window.said());
+    t.click("duel:setup:theirs");
+    t.choose("Plain monsters");
+    t.click("duel:setup:deal");
+    assert_eq!(t.note(), "", "whom one plays was just chosen");
+    assert_eq!(t.window.hands.app.settings().duel.ai_pace, 900, "its moves can be watched");
+    t.window.hands.app.update_settings(|s| s.duel.ai_pace = 0);
+    let across = seats(&t).remove(1);
+    assert_eq!((across.name.as_str(), across.deck_id, across.main.len()), ("The app", None, 40));
+    assert_eq!(t.duel().viewers(&t.window.hands.app), [0], "its hand is its own");
+    t.key("shift n");
+    until(&mut t, "its turn", |t| t.state().turn == 3);
+    assert!(t.state().seats[1].monsters.iter().any(Option::is_some), "{:?}", t.log());
+    // It is there again the next time, and gone once both sides are the person's.
+    t.click("duel:bar:new");
+    assert!(t.window.says("Its deck") && t.window.says("Plain monsters\u{2026}"));
+    t.click("duel:setup:who:1");
+    assert!(!menu(&mut t, "duel:setup:theirs").contains(&"Plain monsters".to_string()));
+    t.click("duel:setup:deal");
+    let duel = &t.window.hands.app.settings().duel;
+    assert!(!duel.ai_plays && duel.knowledge == "all" && seats(&t)[1].name == "Player 2");
+}
+
+/// A turn it can do nothing in is said, not passed without a word; and with Ai turned off, it is not offered.
+#[test]
+fn the_app_says_when_it_can_play_nothing_and_is_not_there_with_ai_off() {
+    let mut t = stocked();
+    t.window.hands.app.update_settings(|s| (s.ai.enabled, s.duel.opening_roll) = (true, false));
+    t.click("duel:bar:new");
+    t.click("duel:setup:who:2");
+    t.click("duel:setup:deal");
+    t.key("shift n");
+    until(&mut t, "its turn", |t| t.state().turn == 3);
+    assert_eq!(t.note(), "The app has nothing it can play, and ends its turn.");
+    t.window.hands.app.update_settings(|s| s.ai.enabled = false);
+    t.click("duel:bar:new");
+    assert!(!t.window.has("duel:setup:who:2") && t.window.has("duel:setup:who:3"));
 }

@@ -1402,6 +1402,10 @@ impl Duels {
         if !solo && seat != active {
             return self.act(app, &[DuelAction::Propose(action::Propose { seat, phase, end })], Some(seat));
         }
+        if let Some(why) = self.not_theirs_to_end(app).filter(|_| end) {
+            self.refuse(why);
+            return false;
+        }
         match phase {
             _ if end => self.act(app, &[DuelAction::EndTurn], Some(seat)),
             Some(phase) => self.act(app, &[DuelAction::Phase(action::Phase { phase })], Some(seat)),

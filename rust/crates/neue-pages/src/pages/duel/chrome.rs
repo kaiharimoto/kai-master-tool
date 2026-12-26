@@ -333,6 +333,9 @@ pub(super) fn battle_chip(v: &View<'_>, out: &mut Layers<'_>) {
     };
     let pool = v.pool();
     let Some(outcome) = DuelBattle::pending(game, &pool) else { return };
+    if v.duels.applies_its_own(v.app, outcome.attack.seat) {
+        return;
+    }
     // Beside the life points it changes, in the column's middle when it changes none.
     let anchor = outcome.damaged.and_then(|seat| l.score_of(seat)).unwrap_or(l.turn);
     let words = DuelBattle::words(s, &outcome, &pool)

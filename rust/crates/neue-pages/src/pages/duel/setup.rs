@@ -1,24 +1,31 @@
 //! Who sits where, with which deck (`SetupDialog`, `testHand`, `seatNames`): the builder's, any in the library or, for the
 //! second seat, no one; or a table over the network ([`super::online`]). The Lounge's own dialog is
-//! opened from here. Ai against Ai is not here yet.
+//! opened from here, and so is a match of Ai against Ai.
 
 use std::cell::RefCell;
+use std::cmp::Reverse;
+use std::ops::RangeInclusive;
 use std::rc::Rc;
 
+use neue_core::duel::ai::brief;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::text::words::seat_name;
 use neue_core::kotlin;
+use neue_core::model::card::{BanStatus, Card, CardId};
 use neue_core::model::deck::Deck;
+use neue_core::search::card_index::CardIndex;
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
+use neue_kit::layout::{Along, Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 
+use super::bar::{KNOW_ALL, KNOW_SEAT};
 use super::duels::Duels;
 use super::net::Role;
 use super::online;
 use super::search_seat::SEARCH;
 use crate::desk::Input;
+use crate::effects::Effects;
 use crate::library::now;
 use crate::lounge;
 use crate::parts::{self, Writing, Wrote};
@@ -27,11 +34,21 @@ use neue_store::decks;
 
 /// What no one across the table is kept as.
 const NOBODY: &str = "-";
-const WHERE: [&str; 4] = ["On this screen", "Host on the network", "Join a table", "The Lounge"];
+/// Who the person plays, asked first (`docs/usability/test-hand.md`).
+const WHO: [&str; 4] = ["Test hand", "Both sides", THE_APP, "A friend"];
+/// What the app's own player is called, wherever it sits: it needs no account, and is not Ai.
+const THE_APP: &str = "The app";
+const TEST_HAND: usize = 0;
+const BOTH: usize = 1;
+const APP: usize = 2;
+const FRIEND: usize = 3;
+/// Where a friend is, from [`HOST`] on; nought is this screen.
+const WHERE: [&str; 4] = ["", "Open a table here", "Join their table", "The Lounge"];
 const HOST: usize = 1;
 const JOIN: usize = 2;
 const MINE: &str = "duel:setup:mine";
 const THEIRS: &str = "duel:setup:theirs";
+const PLAYS: &str = "duel:setup:who:";
 const PLACE: &str = "duel:setup:where:";
 const NAMES: [&str; 2] = ["duel:setup:me", "duel:setup:them"];
 const CANCEL: &str = "duel:setup:cancel";
@@ -124,6 +141,38 @@ fn say_seated(app: &mut App) {
     app.notes.say(note.with("Play both seats", |app| app.update_settings(|s| s.duel.ai_plays = false)));
 }
 
+/// How long each of the app's moves is left to be seen, ms: *Slow* in Ai and combos.
+const WATCHED: i32 = 900;
+/// What a deck of Normal Monsters made for the app is kept as where the deck across the table is.
+const PLAIN: &str = "app:plain";
+
+/// A deck the app can play whole, from the pool the person has: the strongest Normal Monsters that need no Tribute, three of
+/// each, and a few that need one. None where the pool has too few of them.
+fn plain(cards: &CardIndex) -> Option<DeckChoice> {
+    let mut normal: Vec<&Card> = cards
+        .cards()
+        .iter()
+        .filter(|c| c.frame_type == "normal" && c.tcg_ban_status == BanStatus::Unlimited)
+        .filter(|c| c.formats.is_empty() || c.formats.iter().any(|f| f == "TCG"))
+        .collect();
+    normal.sort_by_key(|c| (Reverse(c.atk), c.id));
+    let of = |levels: RangeInclusive<i32>, most: usize| {
+        let each = normal.iter().filter(move |c| c.level.is_some_and(|level| levels.contains(&level))).take(most);
+        each.flat_map(|c| [c.id; 3])
+    };
+    let main: Vec<CardId> = of(1..=4, 12).chain(of(5..=6, 2)).take(40).collect();
+    let deck = Deck { main, ..Deck::default() };
+    (deck.main.len() == 40).then(|| DeckChoice { id: Some(PLAIN.into()), name: "Plain monsters".into(), deck })
+}
+
+/// How many cards of a deck the app can play, and how many it has: the rest stay where they are drawn
+/// ([`GoldfishKit::inert`]).
+fn played(app: &App, deck: &Deck) -> (usize, usize) {
+    let Some(kit) = app.held::<Effects>().map(|e| e.kit(app)) else { return (0, 0) };
+    let all = || deck.main.iter().chain(&deck.extra);
+    (all().filter(|id| kit.known(kit.canonical(id.0))).count(), all().count())
+}
+
 /// Something done to the table from the dialog, and what it has to say said over it.
 fn said(app: &mut App, does: impl FnOnce(&mut Duels, &App)) {
     app.with(|duels: &mut Duels, app| {
@@ -138,6 +187,10 @@ fn said(app: &mut App, does: impl FnOnce(&mut Duels, &App)) {
 struct Seated {
     mine: usize,
     theirs: Option<usize>,
+    /// The deck across the table when both sides were last chosen, for the way back from a test hand.
+    last: usize,
+    /// The app sits across the table.
+    app: bool,
 }
 
 /// "New duel".
@@ -147,6 +200,8 @@ pub(super) struct Setup {
     names: [String; 2],
     /// Where the duel is: a place in [`WHERE`].
     place: usize,
+    /// Where the deck made for the app is, among the choices.
+    plain: Option<usize>,
     /// The code of a table to join, as it is typed.
     code: String,
     writing: Option<Writing>,
@@ -161,15 +216,21 @@ pub(super) fn open(app: &mut App) {
     if app.top_dialog().is_some_and(titled) {
         return;
     }
-    let choices = choices(app);
+    let mut choices = choices(app);
+    let plain = plain(&app.builder.cards).map(|made| {
+        choices.push(made);
+        choices.len() - 1
+    });
     let find = |id: Option<&String>| id.and_then(|id| choices.iter().position(|c| c.id.as_ref() == Some(id)));
     let prefs = &app.settings().duel;
-    let mine = find(prefs.deck_id.as_ref()).unwrap_or(0);
-    let theirs = if prefs.opponent_deck_id.as_deref() == Some(NOBODY) {
-        None
-    } else {
-        Some(find(prefs.opponent_deck_id.as_ref()).unwrap_or(mine))
-    };
+    // The deck in the builder, which is the one being worked on, never the one last played. Someone who has set up no
+    // duel yet is offered a test hand.
+    let mine = 0;
+    let across = prefs.opponent_deck_id.as_ref();
+    let theirs = across.filter(|id| *id != NOBODY).map(|id| find(Some(id)).unwrap_or(mine));
+    let sits = prefs.ai_player == SEARCH && prefs.ai_plays && theirs.is_some() && app.settings().ai.enabled;
+    // The deck made for the app is the app's alone.
+    let theirs = theirs.map(|i| if Some(i) == plain && !sits { mine } else { i });
     let names = seat_names(app);
     let place = match app.held::<Duels>().filter(|d| !d.left()).and_then(|d| d.net.role) {
         None => 0,
@@ -178,9 +239,10 @@ pub(super) fn open(app: &mut App) {
     };
     app.open_dialog(Setup {
         choices: Rc::new(choices),
-        seated: Rc::new(RefCell::new(Seated { mine, theirs })),
+        seated: Rc::new(RefCell::new(Seated { mine, theirs, last: theirs.unwrap_or(mine), app: sits })),
         names,
         place,
+        plain,
         code: String::new(),
         writing: None,
     });
@@ -220,22 +282,22 @@ impl Setup {
     fn menu(&self, theirs: bool, at: (f32, f32)) -> Menu {
         let seated = self.seated.borrow();
         let now = if theirs { seated.theirs } else { Some(seated.mine) };
-        let row = |i: Option<usize>, words: &str| {
+        let row = |i: usize, words: &str| {
             let to = Rc::clone(&self.seated);
-            let key = i.map_or(NOBODY.to_string(), |i| i.to_string());
-            Row::new(key, words, move |_: &mut App| {
+            Row::new(i.to_string(), words, move |_: &mut App| {
                 let mut seated = to.borrow_mut();
-                match i {
-                    Some(i) if !theirs => seated.mine = i,
-                    i => seated.theirs = i,
+                if theirs {
+                    seated.theirs = Some(i);
+                    seated.last = i;
+                } else {
+                    seated.mine = i;
                 }
             })
-            .chosen(now == i)
+            .chosen(now == Some(i))
         };
-        let mut rows: Vec<Row> = self.choices.iter().enumerate().map(|(i, c)| row(Some(i), &c.name)).collect();
-        if theirs {
-            rows.push(row(None, NO_ONE));
-        }
+        let its = theirs && seated.app;
+        let rows = self.choices.iter().enumerate().filter(|(i, _)| its || Some(*i) != self.plain);
+        let rows: Vec<Row> = rows.map(|(i, c)| row(i, &c.name)).collect();
         Menu::new(if theirs { "dueltheirs" } else { "duelmine" }, at, rows)
     }
 
@@ -248,22 +310,70 @@ impl Setup {
             app.note("That deck has no Main Deck to draw from.");
             return After::Stays;
         }
+        let its = self.who() == APP;
         let [me, them] = self.names.clone();
         app.update_settings(|s| {
             s.duel.deck_id.clone_from(&mine.id);
-            s.duel.opponent_deck_id = theirs.as_ref().map_or(Some(NOBODY.to_string()), |t| t.id.clone());
+            s.duel.opponent_deck_id = Some(theirs.as_ref().map_or(NOBODY.to_string(), |t| {
+                // The builder's, before it is saved, has no id: said as such, so that both sides are both sides again.
+                t.id.clone().unwrap_or_default()
+            }));
             s.duel.names = vec![me.clone(), them.clone()];
+            if its {
+                // Across the table, on its own turns, seeing what its seat sees, as the person sees what theirs does.
+                (s.duel.ai_player, s.duel.ai_plays, s.duel.ai_seat) = (SEARCH.into(), true, 1);
+                s.duel.ai_knowledge = brief::SELF.into();
+                s.duel.knowledge = KNOW_SEAT.into();
+                // Slow enough for its turn to be watched: at Quick it is over before it is seen.
+                s.duel.ai_pace = s.duel.ai_pace.max(WATCHED);
+            } else if s.duel.ai_player == SEARCH && s.duel.ai_plays && theirs.is_some() {
+                s.duel.ai_plays = false;
+                s.duel.knowledge = KNOW_ALL.into();
+            }
         });
+        let them = if its { THE_APP.to_string() } else { them };
         let solo = theirs.is_none();
         let opening_roll = !solo && app.settings().duel.opening_roll;
         let across = theirs.map_or_else(
             || SeatSetup { name: them.clone(), ..SeatSetup::default() },
-            |t| seat(&them, &t.deck, t.id.clone(), &t.name),
+            |t| seat(&them, &t.deck, t.id.clone().filter(|id| id != PLAIN), &t.name),
         );
         let near = seat(&me, &mine.deck, mine.id.clone(), &mine.name);
         app.with(|duels: &mut Duels, app| duels.start(app, &header(vec![near, across], solo, opening_roll)));
-        say_seated(app);
+        if !its {
+            say_seated(app);
+        }
         After::Closes
+    }
+
+    /// Who is across the table: a place in [`WHO`].
+    fn who(&self) -> usize {
+        let seated = self.seated.borrow();
+        match (self.place, seated.theirs) {
+            (0, None) => TEST_HAND,
+            (0, Some(_)) if seated.app => APP,
+            (0, Some(_)) => BOTH,
+            _ => FRIEND,
+        }
+    }
+
+    fn plays(&mut self, app: &App, who: usize) {
+        let mut seated = self.seated.borrow_mut();
+        match who {
+            FRIEND => self.place = self.place.max(HOST),
+            who => {
+                self.place = 0;
+                seated.app = who == APP;
+                // The app is given a deck it can play, unless it can play most of the one last chosen.
+                let (played, all) = played(app, &self.choices[seated.last].deck);
+                let last = match self.plain {
+                    Some(plain) if seated.app && played * 2 < all => plain,
+                    Some(plain) if !seated.app && seated.last == plain => seated.mine,
+                    _ => seated.last,
+                };
+                seated.theirs = matches!(who, BOTH | APP).then_some(last);
+            }
+        }
     }
 
     /// The person's own seat at a table over the network.
@@ -278,14 +388,19 @@ impl Setup {
         said(app, |duels, app| duels.join(app, &code, mine));
     }
 
-    /// A seat's line: its deck and its name, side by side on a gutter.
-    fn seat_line(&self, kit: &Kit, label: &str, name: &str, deck: &str, i: usize) -> Node {
-        let gap = kit.px(tokens().grid.gutter as f32);
+    /// A seat's deck, under what it is called.
+    fn deck_choice(kit: &Kit, label: &str, name: &str, deck: &str) -> Node {
         let value = kit.choice_menu(deck).outside(vec![
             Modifier::Describes(label.to_string()),
             Modifier::Press(Press::new(name).caption(format!("Choose the {}", kotlin::lowercase(label)))),
         ]);
-        let held = Node::column(0, Bias::START, vec![kit.label(label, false), value]);
+        Node::column(0, Bias::START, vec![kit.label(label, false), value])
+    }
+
+    /// A seat's line: its deck and its name, side by side on a gutter.
+    fn seat_line(&self, kit: &Kit, label: &str, name: &str, deck: &str, i: usize) -> Node {
+        let gap = kit.px(tokens().grid.gutter as f32);
+        let held = Self::deck_choice(kit, label, name, deck);
         let (said, caret) = parts::written(self.writing.as_ref(), NAMES[i], &self.names[i]);
         let words = if i == 0 { "Your name" } else { "Their name" };
         let field = kit
@@ -297,48 +412,79 @@ impl Setup {
     }
 }
 
-const NO_ONE: &str = "No one: one player's table";
-
 impl Dialog for Setup {
     fn title(&self, _: &App) -> String {
         TITLE.into()
     }
 
-    fn describes(&self, _: &App) -> Option<String> {
-        let words = "Both decks are shuffled and five cards drawn each. The duel is kept as you play, so closing the \
-                     window loses nothing. The one on the table now goes to Replays.";
+    fn describes(&self, app: &App) -> Option<String> {
+        let words = match (self.who(), app.builder.form.touch()) {
+            (TEST_HAND, _) => "Your deck, shuffled, and five cards drawn. No one is across the table.",
+            (BOTH, false) => {
+                "You play both seats on this screen. Both decks are shuffled and five cards drawn each. Tab sits you at \
+                 the other seat."
+            }
+            (BOTH, true) => {
+                "You play both seats on this screen. Both decks are shuffled and five cards drawn each. Sit at the other \
+                 seat from Table."
+            }
+            (APP, _) => "The app sits across from you and plays its own turns. It needs no account and no network.",
+            _ => "A duel on two devices. One of you opens a table and gives the other its code.",
+        };
         Some(words.into())
     }
 
     fn body(&self, kit: &Kit, app: &App, room: i32) -> Option<Node> {
-        let places =
-            WHERE.iter().enumerate().filter(|(i, _)| *i <= JOIN || lounge::center::available(app)).map(|(i, words)| {
-                kit.chosen_word(words, i == self.place, i == self.place).pressing(Press::new(format!("{PLACE}{i}")))
+        let row = |label: &str, words: &[(usize, &str)], name: &str, now: usize| {
+            let each = words.iter().map(|(i, words)| {
+                kit.chosen_word(words, *i == now, *i == now).pressing(Press::new(format!("{name}{i}")))
             });
-        let places = Node::row(0, Bias::CENTER, places.collect()).outside(vec![kit.flush_start()]);
-        let place = Node::column(0, Bias::START, vec![kit.label("Where", false), places]);
+            let each = Node::flow(0, Along::Start, 0, each.collect()).outside(vec![kit.flush_start()]);
+            Node::column(0, Bias::START, vec![kit.label(label, false), each])
+        };
+        let who = self.who();
+        // With Ai turned off, nothing of the app's plays.
+        let whom = WHO.iter().enumerate().filter(|(i, _)| *i != APP || app.settings().ai.enabled);
+        let who_row = row("Who you play", &whom.map(|(i, words)| (i, *words)).collect::<Vec<_>>(), PLAYS, who);
+        let places = WHERE.iter().enumerate().skip(HOST).filter(|(i, _)| *i <= JOIN || lounge::center::available(app));
+        let places: Vec<(usize, &str)> = places.map(|(i, words)| (i, *words)).collect();
         let seated = self.seated.borrow();
-        let across = seated.theirs.map_or(NO_ONE, |i| self.choices[i].name.as_str());
-        let mine = self.seat_line(kit, "Your deck", MINE, &self.choices[seated.mine].name, 0);
-        let mut parts = vec![place, mine];
-        if self.place == 0 {
-            parts.push(Node::column(
-                0,
-                Bias::START,
-                vec![
-                    self.seat_line(kit, "Across the table", THEIRS, across, 1),
-                    kit.words("Two seats on one screen is a hot-seat: Tab sits you at the other.", false, true),
-                ],
-            ));
-            // The quiet way to a match of two of Ai's instead.
-            if app.settings().ai.enabled && app.held::<Duels>().is_none_or(|d| !d.matches.running()) {
-                let goes = ActionStyle { goes: true, ..ActionStyle::default() };
-                let watch = kit.action("Or watch Ai play Ai", goes).pressing(Press::new(WATCH));
-                parts.push(watch.outside(vec![kit.flush_start()]));
+        let mine = &self.choices[seated.mine].name;
+        let mut parts = vec![who_row];
+        match (who, seated.theirs) {
+            (TEST_HAND, _) => parts.push(Self::deck_choice(kit, "Your deck", MINE, mine)),
+            (BOTH, Some(theirs)) => {
+                parts.push(self.seat_line(kit, "Your deck", MINE, mine, 0));
+                parts.push(self.seat_line(kit, "Across the table", THEIRS, &self.choices[theirs].name, 1));
+                // The quiet way to a match of two of Ai's instead.
+                if app.settings().ai.enabled && app.held::<Duels>().is_none_or(|d| !d.matches.running()) {
+                    let goes = ActionStyle { goes: true, ..ActionStyle::default() };
+                    let watch = kit.action("Or watch Ai play Ai", goes).pressing(Press::new(WATCH));
+                    parts.push(watch.outside(vec![kit.flush_start()]));
+                }
             }
-        } else {
-            let with = online::Setup { hosting: self.place == HOST, code: &self.code, writing: self.writing.as_ref() };
-            parts.extend(online::setup(kit, app, &with));
+            (APP, Some(theirs)) => {
+                parts.push(Self::deck_choice(kit, "Your deck", MINE, mine));
+                let across = &self.choices[theirs];
+                let plays = match played(app, &across.deck) {
+                    (0, _) => {
+                        "The app can play no card of this deck, so it would draw and pass. Choose another.".into()
+                    }
+                    (some, all) if some == all => "The app can play every card of this deck.".to_string(),
+                    (some, all) => {
+                        format!("The app can play {some} of this deck's {all} cards. The others stay in its hand.")
+                    }
+                };
+                let held = Self::deck_choice(kit, "Its deck", THEIRS, &across.name);
+                parts.push(Node::column(0, Bias::START, vec![held, kit.words(&plays, false, true)]));
+            }
+            _ => {
+                parts.push(row("Where", &places, PLACE, self.place));
+                parts.push(self.seat_line(kit, "Your deck", MINE, mine, 0));
+                let hosting = self.place == HOST;
+                let with = online::Setup { hosting, code: &self.code, writing: self.writing.as_ref() };
+                parts.extend(online::setup(kit, app, &with));
+            }
         }
         let gap = kit.px(tokens().grid.line as f32);
         Some(Node::column(gap, Bias::START, parts).with(Modifier::WidthIn(room, INFINITY)))
@@ -370,6 +516,8 @@ impl Dialog for Setup {
         self.writing = None;
         if let Some(i) = NAMES.iter().position(|n| *n == name) {
             self.writing = Some(Writing::new(NAMES[i], &self.names[i], false));
+        } else if let Some(who) = name.strip_prefix(PLAYS).and_then(|i| i.parse::<usize>().ok()) {
+            self.plays(app, who);
         } else if let Some(i) = name.strip_prefix(PLACE).and_then(|i| i.parse::<usize>().ok()) {
             if i <= JOIN {
                 self.place = i;

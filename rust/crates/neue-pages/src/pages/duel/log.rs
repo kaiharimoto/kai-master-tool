@@ -587,8 +587,9 @@ fn foot(v: &View<'_>, width: i32) -> Option<Node> {
     let row = match duels.cue_now(app) {
         // A table put back by Undo or Redo: the search does nothing on it by itself, and says that it waits.
         _ if duels.search_waits(app) => {
-            let tip = "Search goes on from the table as it stands";
-            vec![says("Search waits for you", false), button(CUE, "Go on", true, tip, answer)]
+            let (who, _) = duels.the_apps_seat(app).unwrap_or_default();
+            let tip = format!("{who} goes on from the table as it stands");
+            vec![says(&format!("{who} waits for you"), false), button(CUE, "Go on", true, &tip, answer)]
         }
         // Woken by a watch: the person's moves wait on its answer, unless they go on.
         AiCue::DontWait => {
@@ -618,6 +619,19 @@ fn foot(v: &View<'_>, width: i32) -> Option<Node> {
         AiCue::Pass => {
             let tip = format!("Pass priority to {ai}");
             vec![button(CUE, "Over to you", true, &tip, answer), says("or keep acting: you hold priority", true)]
+        }
+        // The app takes its turns by itself: whose it is, and nothing to hand over.
+        AiCue::YourMove if duels.the_apps_seat(app).is_some() => {
+            let (who, its) = duels.the_apps_seat(app).unwrap_or_default();
+            let rolls = duels.state().and_then(|s| s.opening.as_ref()).is_some_and(|o| !o.decided());
+            let whose = if rolls {
+                String::new()
+            } else if its {
+                format!("{who}'s turn")
+            } else {
+                "Your turn".to_string()
+            };
+            vec![says(&whose, false)]
         }
         AiCue::YourMove => {
             let tip = format!("{ai} responds, or plays its turn");

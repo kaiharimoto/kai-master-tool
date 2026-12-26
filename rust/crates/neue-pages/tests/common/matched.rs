@@ -178,6 +178,8 @@ pub fn stand_at(framed: &mut Framed, how: &str) {
         settle(framed);
         framed.press("duel:bar:new");
         settle(framed);
+        framed.press("duel:setup:who:1");
+        settle(framed);
         framed.press("duel:setup:watch");
         settle(framed);
         return;

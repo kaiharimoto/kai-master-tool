@@ -410,5 +410,5 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
 }
 
 /// `DuelPrefs.KNOW_ALL`, `KNOW_SEAT`.
-const KNOW_ALL: &str = "all";
-const KNOW_SEAT: &str = neue_core::duel::seats::KNOW_SEAT;
+pub(super) const KNOW_ALL: &str = "all";
+pub(super) const KNOW_SEAT: &str = neue_core::duel::seats::KNOW_SEAT;

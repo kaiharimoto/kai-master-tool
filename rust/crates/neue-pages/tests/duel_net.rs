@@ -80,6 +80,7 @@ fn until(two: &mut [&mut Table], what: &str, done: impl Fn(&[&mut Table]) -> boo
 /// A table opened from New duel, and its code.
 fn hosted(host: &mut Table) -> String {
     host.click("duel:bar:new");
+    host.click("duel:setup:who:3");
     host.click("duel:setup:where:1");
     host.click("duel:setup:open");
     host.duel().net.code.clone().expect("a code")
@@ -88,6 +89,7 @@ fn hosted(host: &mut Table) -> String {
 /// The code typed in New duel on the other device, and the table joined.
 fn joins(guest: &mut Table, code: &str) {
     guest.click("duel:bar:new");
+    guest.click("duel:setup:who:3");
     guest.click("duel:setup:where:2");
     guest.click("duel:setup:code");
     guest.window.hands.typed(code);
@@ -988,6 +990,7 @@ fn a_duel_of_two_is_neither_kept_nor_solved_nor_swapped_while_it_goes_on() {
 fn how_long_the_table_waits_is_chosen_where_it_is_opened() {
     let mut host = app();
     host.click("duel:bar:new");
+    host.click("duel:setup:who:3");
     host.click("duel:setup:where:1");
     for words in ["Response windows", "Pass by myself after", "Your deck", "Your name", "Close"] {
         assert!(host.window.says(words), "{words}: {:?}", host.window.said());
@@ -1023,6 +1026,7 @@ fn how_long_the_table_waits_is_chosen_where_it_is_opened() {
 fn with_no_way_to_a_network_that_is_said() {
     let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
     t.click("duel:bar:new");
+    t.click("duel:setup:who:3");
     t.click("duel:setup:where:1");
     t.click("duel:setup:open");
     assert_eq!(t.note(), "There is no network here to open a table on");

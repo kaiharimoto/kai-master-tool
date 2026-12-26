@@ -5,7 +5,7 @@ use neue_pages_common as common;
 
 use common::ai::{Made, connected};
 use common::bench::{self, until};
-use common::table::Table;
+use common::table::{NAMES, Table};
 use neue_core::ai::chat::{ChatTurn, ToolUse};
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::log::DuelGame;
@@ -14,7 +14,8 @@ use neue_pages::builder::Form;
 use neue_pages::tools::{Caller, Host};
 
 const CUE: &str = "duel:log:cue";
-const WAITS: &str = "Search waits for you";
+/// After the seat's own name.
+const WAITS: &str = " waits for you";
 
 fn seated(player: &str) -> Table {
     plays(bench::desk(7), player)
@@ -89,10 +90,10 @@ fn undo_goes_back_past_the_search_s_turn() {
         t.duels(|d, app| d.undo(app));
         assert!(game(&t).cursor < was);
         rests(&mut t);
-        owed += usize::from(t.window.says(WAITS));
+        owed += usize::from(t.window.mentions(WAITS));
     }
     assert!(owed > 0, "the log's foot says that it waits");
-    assert!(!t.window.says(WAITS), "and nothing waits on it in the person's own turn");
+    assert!(!t.window.mentions(WAITS), "and nothing waits on it in the person's own turn");
     end(&mut t);
     played_out(&mut t);
 }
@@ -105,14 +106,14 @@ fn the_search_goes_on_when_the_person_moves_or_asks_it() {
     // The step back into its turn is the one that ended it: the turn is its to go on with.
     back_to(&mut t, 2);
     rests(&mut t);
-    assert!(t.window.says(WAITS), "{:?}", t.window.said());
+    assert!(t.window.mentions(WAITS), "{:?}", t.window.said());
     t.click(CUE);
     played_out(&mut t);
 
     back_to(&mut t, 2);
     t.duels(|d, app| d.say(app, "A moment"));
     rests(&mut t);
-    assert!(t.window.says(WAITS), "a word is no move");
+    assert!(t.window.mentions(WAITS), "a word is no move");
     loses(&mut t, -100);
     played_out(&mut t);
 
@@ -122,7 +123,7 @@ fn the_search_goes_on_when_the_person_moves_or_asks_it() {
         t.duels(|d, app| d.redo(app));
     }
     rests(&mut t);
-    assert!(t.window.says(WAITS));
+    assert!(t.window.mentions(WAITS));
 }
 
 /// A move of the search's still to come when Undo is pressed is not made on the table put back.
@@ -298,7 +299,11 @@ fn a_phone_is_told_once_that_ai_s_seat_waits() {
     let phone = |player: &str| plays(bench::dealt(7, Form::Phone { tall: true }, (1080, 2400), 2.625), player);
     for (on_a_phone, log) in [(true, false), (true, true), (false, false)] {
         let mut t = if on_a_phone { phone("search") } else { seated("search") };
-        let told = if on_a_phone && !log { "Search waits for you: move, or press Go on in the Log." } else { "" };
+        let told = if on_a_phone && !log {
+            format!("{}{WAITS}: move, or press Go on in the Log.", NAMES[1])
+        } else {
+            String::new()
+        };
         end(&mut t);
         played_out(&mut t);
         if log {
