@@ -297,6 +297,8 @@ pub struct Duels {
     known: RefCell<(Pooled, Known)>,
     /// Where a what-if branched from: carried from the file to the file.
     pub(super) origin: Option<(String, i32)>,
+    /// The test hands before the one on the table, the latest last, and those after it, the next last. Not Kotlin's.
+    pub(super) hands: (Vec<DuelGame>, Vec<DuelGame>),
     pub(super) store: Store,
     /// The duel in play on its way to its file.
     saves: Saves,
@@ -363,6 +365,9 @@ impl Held for Duels {
         duels
     }
 }
+
+/// How many test hands are kept to go back to.
+const HANDS_KEPT: usize = 50;
 
 /// The log and the card's words, wherever the table has them.
 impl Duels {
@@ -511,6 +516,7 @@ impl Duels {
             tally: RefCell::default(),
             known: RefCell::default(),
             origin: None,
+            hands: (Vec::new(), Vec::new()),
             store,
             saves: Saves::default(),
             unread: Vec::new(),
@@ -659,11 +665,20 @@ impl Duels {
         self.new_topic();
         self.changed(game);
         self.origin = None;
-        self.dealt();
+        self.cleared();
         // Across from Ai, where it deals for its own seat or plays there.
         let its = app.settings().duel.ai_seat;
         self.bottom = i32::from(by_ai && its == 0 && !header.solo);
         self.sits_across(app);
+        self.warn_unkept();
+        self.save();
+        // Turn 1 opens by itself too.
+        self.begin_turn(app);
+    }
+
+    /// Nothing of the last table's in hand, chosen or laid open: another stands there.
+    fn cleared(&mut self) {
+        self.dealt();
         self.close_spotlight();
         self.close_choice();
         self.choice.resolve_strip = false;
@@ -678,10 +693,43 @@ impl Duels {
         self.inspected = None;
         self.log_pick = Vec::new();
         self.insert_after = None;
-        self.warn_unkept();
-        self.save();
-        // Turn 1 opens by itself too.
-        self.begin_turn(app);
+    }
+
+    /// Another test hand from `header`, the one on the table and those round it kept as they were left, until another duel is
+    /// begun or the app closes.
+    pub(super) fn next_hand(&mut self, app: &App, header: &DuelHeader) {
+        let (mut before, after) = std::mem::take(&mut self.hands);
+        before.extend(self.game.clone());
+        before.extend(after.into_iter().rev());
+        let over = before.len().saturating_sub(HANDS_KEPT);
+        before.drain(..over);
+        self.start(app, header);
+        self.hands = (before, Vec::new());
+    }
+
+    /// Whether there is a hand before the one on the table, and one after it.
+    pub fn other_hands(&self) -> (bool, bool) {
+        (!self.hands.0.is_empty(), !self.hands.1.is_empty())
+    }
+
+    /// "Hand 2 of 3", once there is more than one.
+    pub(super) fn which_hand(&self) -> Option<String> {
+        let (before, after) = (self.hands.0.len(), self.hands.1.len());
+        (before + after > 0).then(|| format!("Hand {} of {}", before + 1, before + after + 1))
+    }
+
+    /// The hand before the one on the table, or the one after it, as it was left.
+    pub(super) fn turn_to_hand(&mut self, back: bool) {
+        let mut hands = std::mem::take(&mut self.hands);
+        let (from, to) = if back { (&mut hands.0, &mut hands.1) } else { (&mut hands.1, &mut hands.0) };
+        if let Some(game) = from.pop() {
+            to.extend(self.game.take());
+            self.other_duel(false);
+            self.changed(game);
+            self.cleared();
+            self.save();
+        }
+        self.hands = hands;
     }
 
     /// The duel put on the table is not kept, where the file holds one that cannot be read: that is said.
