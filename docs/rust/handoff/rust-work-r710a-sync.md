@@ -497,3 +497,19 @@ A batch is worth no more than a moment's work: its lines wait for its last flush
 - Merged with r67c, `Items::deletes` calls `settle()` first where `told` holds the same path: the last line on a thing is what stands.
 - Played so: rkr 71 rounds with 47 restores, kr 97 with 62: no loss. One was put down as wrong, a list that was empty in the backup and is
   empty again once put back, which the play took for half there; it knows better now.
+- **B909**, found by the same play: decks go in the library ahead of their turn, so `coming` is given each one's version and tells of it at
+  once. One wrong round of that play is not explained by it: a line added to `ai/MEMORY.md`, sent, and taken out again before the others had
+  synced was back (seed 71, round 3; not seen again in 180 rounds). My reading, not proven: the file was then just as before the line, and
+  its hash is all that tells two versions apart.
+
+## Where it stands at the pause (26 December, 18:05 UTC)
+
+- **B1285 and B1328** are read and joined by the lead. Added since: `SyncBeganTest` and `as_sync_is_opened_what_was_deleted_is_said`, which
+  hold the call at the app's start; each fails with the call taken out. The accepted case is in B1285's row.
+- **B909** (cc856c7539 Kotlin, f6bfe9a18a Rust) is mended in both, and nobody has read it yet. Without it for 1.3.8: take the call
+  `placeDecks(files, versions)` out of `NeueSyncLocal.coming`, one line; each deck is then put at its own turn, as in 1.3.7. B1239's files,
+  B1285 and B1328 do not lean on it. Tried in Kotlin: all but B909's own test is green. In Rust the same call is in `Items::coming` (read only).
+- **Run on that head**: Kotlin core.sync and neue.sync; Rust pages' sync::, four lanes, pins, clippy; cut disks `again` and `back`, 150 each in
+  Rust, 0 wrong. The two fleet plays (rkr and krk) were stopped at the pause, with 0 wrong in the rounds they had played.
+  Not run: the whole suites, Android.
+- **Next**: reviewer A's word on B909; a long fleet play on this head; the line that came back once in `ai/MEMORY.md`; B908.
