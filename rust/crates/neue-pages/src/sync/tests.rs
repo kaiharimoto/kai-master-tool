@@ -2101,13 +2101,14 @@ fn a_guide_saved_here_as_another_devices_comes_is_not_written_over() {
         let items = Items::new(desk, &desk.root, &desk.version, Rc::new(now), &books).expect("read");
         let (root, writer, path) = (desk.root.clone(), books.clone(), at.clone());
         let (began, begins) = std::sync::mpsc::channel();
-        let person = std::thread::spawn(move || {
+        let saves = move || {
             writer.with(|| {
                 began.send(()).expect("told");
                 std::thread::sleep(std::time::Duration::from_millis(60));
                 root.write(&path, b"the person's own").expect("saved");
             });
-        });
+        };
+        let person = std::thread::Builder::new().name("the person's".into()).spawn(saves).expect("a thread");
         begins.recv().expect("under way");
         let came = items.apply_guide(&at, Some(b"another device's"), Some(&was));
         person.join().expect("saved");
