@@ -489,3 +489,5 @@ A batch is worth no more than a moment's work: its lines wait for its last flush
 - In r67c's tree a restore's settings go in by the library's thread. Merged with it, `restores` in `tests/fortnight.rs` closes as
   `Host::asks_to_keep` does: while `backups::settling`, `library.settled_within(library.left())` and then `follow`. Played so.
 - Merged with r67c, `Items::deletes` calls `settle()` first where `told` holds the same path: the last line on a thing is what stands.
+- Played so: rkr 71 rounds with 47 restores, kr 97 with 62: no loss. One was put down as wrong, a list that was empty in the backup and is
+  empty again once put back, which the play took for half there; it knows better now.

@@ -881,7 +881,8 @@ class Years:
             if path.startswith(OWN):
                 continue
             is_, was, back = (parts(path, held.get(path)) for held in (d.book, before, then))
-            back = back or was
+            # What the backup does not have stays; a list that is empty in it is had.
+            back = was if then.get(path) is None else back
             if ended and is_ != back:
                 self.fault(f"{path} is not as in the backup on {d.name} ({d.engine}): {told(is_, back)}")
             elif is_ not in (was, back):
