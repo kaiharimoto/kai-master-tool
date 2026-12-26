@@ -6,6 +6,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::window::Window;
+use neue_core::present::edit::present_edits;
 use neue_core::present::present_model::{Element, Para, Presentation, RunStyle, Slide};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Holding, Input};
@@ -1032,4 +1033,40 @@ fn a_picture_dropped_is_added_and_a_detail_of_it_framed() {
     for (a, b) in crop.iter().zip([0.25, 0.25, 0.75, 0.5]) {
         assert!((a - b).abs() < 0.01, "{crop:?}");
     }
+}
+
+/// B1315: a picture framed while Ai wrote on another slide was left as it was, with nothing said.
+#[test]
+fn a_picture_is_framed_though_the_presentation_changed_meanwhile() {
+    let framed = |here: bool| {
+        let mut window = blank(Form::Desk, (1920, 1080), 1.0);
+        window.hands.app.given("made-up.png", &picture(800, 400));
+        window.settled();
+        let id = present(&window).selection[0].clone();
+        let name = element(&window, &id).media.clone().expect("its picture");
+        let end = Instant::now() + Duration::from_mins(1);
+        while !present(&window).settled([name.as_str()]) {
+            assert!(Instant::now() < end, "it never came");
+            window.settled();
+        }
+        window.settled();
+        window.click(&prop(&window, "Frame picture"));
+        let r = window.hands.page.press_at("grip:frame").expect("the picture");
+        let at = |x: f32, y: f32| (r[0] + (r[2] - r[0]) * x, r[1] + (r[3] - r[1]) * y);
+        pull(&mut window, at(0.25, 0.25), at(0.75, 0.5));
+        let of = slide(&window).id.clone();
+        window.hands.app.with(|present: &mut Presentations, _| {
+            present.edit("Ai's", None, |p, _| {
+                let p = Presentation { creator: "Ai's".into(), ..p };
+                if here { present_edits::update_slide(p, &of, |s| Slide { notes: "Ai's".into(), ..s }) } else { p }
+            });
+        });
+        window.settled();
+        window.click("present:frame:apply");
+        window.settled();
+        let cropped = !element(&window, &id).crop.is_empty();
+        (cropped, window.mentions("The slide changed meanwhile"))
+    };
+    assert_eq!(framed(false), (true, false), "a change elsewhere is no matter");
+    assert_eq!(framed(true), (false, true), "one of the slide itself is, and it is said");
 }
