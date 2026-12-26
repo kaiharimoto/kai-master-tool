@@ -226,9 +226,8 @@ fn a_failure_says_what_it_is_and_never_the_key() {
     let slow = "Anthropic is rate-limiting this key; try again in a moment.";
     assert_eq!(failure(&at), (slow.to_string(), false, true));
     assert_eq!(failure(&at), (format!("Anthropic answered 529. {LATER}"), false, true));
-    let broken = "127.0.0.1 closed the connection before it had answered. Try again in a moment.";
-    assert_eq!(failure(&at), (broken.to_string(), false, true));
     let early = "The connection broke off before the answer was whole. Say \u{201c}go on\u{201d} for the rest.";
+    assert_eq!(failure(&at), (early.to_string(), false, true), "the line lost in the middle of its words");
     assert_eq!(failure(&at), (early.to_string(), false, true));
     let unknown = "The app could not read Anthropic's answer: Unknown RawMessageStreamEvent: {type=[a key, withheld]}";
     assert_eq!(failure(&at), (unknown.to_string(), false, false));

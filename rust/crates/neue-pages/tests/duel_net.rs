@@ -640,7 +640,7 @@ fn a_move_is_taken_back_only_when_the_other_player_gives_it_back() {
     until(&mut [&mut host, &mut guest], "the move back", |two| two[1].zone(1, ZoneKind::Monster, 1).is_none());
     // Ctrl Y puts nothing back at a table of two.
     let was = host.log();
-    host.duels(|d, _| d.redo());
+    host.duels(|d, app| d.redo(app));
     assert_eq!(host.log(), was);
 }
 

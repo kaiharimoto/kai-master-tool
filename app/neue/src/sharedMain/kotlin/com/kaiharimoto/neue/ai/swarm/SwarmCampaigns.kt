@@ -59,7 +59,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
 /**
@@ -284,23 +286,27 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             awakeWhy = SECOND
             return
         }
-        loops[id] = work.launch { loop(id) }
+        // Looked at and begun as one: a phone's Go on and the desk's at once begin one loop, never two.
+        loops.compute(id) { _, was -> was?.takeIf { it.isActive } ?: work.launch { loop(id) } }
         awake()
     }
 
     /** Hold the desk awake while any campaign runs, if the person asked (§11); let go when none does. Why not, said. */
     private fun awake() {
-        // A paused campaign's loop waits, and holds nothing (the independent review): only a running one keeps the desk up.
-        val running = loops.filterValues { it.isActive }.keys.any { runCatching { view(it).state == Campaign.RUNNING }.getOrDefault(false) }
-        if (running && ai.prefs.swarmKeepAwake) {
-            // Off the frame thread (Windows waits up to 20 s for its word), and asked once a run of the app: a failure is said,
-            // not tried again on every Start (the X.1–X.3 review). Turning the switch off and on asks again.
-            if (!KeepAwake.held && awakeAsked.compareAndSet(false, true)) work.launch(osCalls) { awakeWhy = KeepAwake.hold() }
-        } else if (!running) {
-            // The OS's own call off the caller's thread, in order with every other (the independent review); held before, a
-            // later run asks again.
-            if (KeepAwake.held) awakeAsked.set(false)
-            work.launch(osCalls) { KeepAwake.release() }
+        // Looked at and done as one, off the caller's thread (Windows waits up to 20 s for its word) and in order with every other:
+        // one that saw none run never lets go behind one that began meanwhile.
+        work.launch(osCalls) {
+            // A paused campaign's loop waits, and holds nothing (the independent review): only a running one keeps the desk up.
+            val running = loops.filterValues { it.isActive }.keys.any { runCatching { view(it).state == Campaign.RUNNING }.getOrDefault(false) }
+            if (running && ai.prefs.swarmKeepAwake) {
+                // Asked once a run of the app: a failure is said, not tried again on every Start (the X.1–X.3 review). Turning the
+                // switch off and on asks again.
+                if (!KeepAwake.held && awakeAsked.compareAndSet(false, true)) awakeWhy = KeepAwake.hold()
+            } else if (!running) {
+                // Held before, a later run asks again.
+                if (KeepAwake.held) awakeAsked.set(false)
+                KeepAwake.release()
+            }
         }
     }
 
@@ -348,7 +354,8 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
                 coroutineContext.cancelChildren()
             }
         } finally {
-            loops.remove(id)
+            // Itself alone: stopped and gone on with before it had ended, another stands in its place.
+            loops.remove(id, currentCoroutineContext().job)
             awake()
         }
     }

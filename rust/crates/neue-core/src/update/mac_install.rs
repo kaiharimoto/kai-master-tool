@@ -40,6 +40,12 @@ pub fn hold_sh(quit: &str) -> String {
 /// `REHOLD`: the hold written again, unless the person's own quit is there.
 pub const REHOLD: &str = "[ -e \"$QUIT\" ] || printf '%s\\n' update >\"$QUIT\"";
 
+/// `waitingLine(version, from)`: an update script's first word in the report, before it waits. No outcome's word.
+#[must_use]
+pub fn waiting_line(version: &str, from: &str) -> String {
+    format!("waiting for {from} to close, then {version} goes in")
+}
+
 /// `Check`: what the new build has to say, how soon, and what goes back when it does not.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Check {
@@ -83,6 +89,7 @@ pub fn script(dmg: &str, bundle: &str, pid: i64, log: &str, check: Option<&Check
     } else {
         String::new()
     };
+    let waiting = quote(&waiting_line(version, from));
     let installing = quote(&format!("installing {version} over {from}"));
     let stays = quote(&format!("failed {version}: the new bundle could not be put in place, so {from} stays"));
     let said = quote(&format!("alive {version}"));
@@ -100,6 +107,7 @@ pub fn script(dmg: &str, bundle: &str, pid: i64, log: &str, check: Option<&Check
 |REPORT={report}
 |exec >>{log} 2>&1
 {hold}|say() {{ echo "$(date '+%Y-%m-%d %H:%M:%S') $1" >>"$REPORT"; }}
+|say {waiting}
 |while kill -0 "$PID" 2>/dev/null; do sleep 0.2; done
 |say {installing}
 |SWAPPED=

@@ -12,6 +12,7 @@ const RULES: &str = "crates/neue-core/src/duel/lounge/lounge_rules.rs";
 const SCORE: &str = "crates/neue-core/src/duel/lounge/lounge_match.rs";
 const SPEND: &str = "crates/neue-core/src/duel/lounge/ai_spend.rs";
 const TABLE: &str = "crates/neue-core/src/duel/lounge/room_table.rs";
+const LOG: &str = "crates/neue-core/src/duel/log.rs";
 const TALK: &str = "crates/neue-core/src/duel/lounge/lounge_talk.rs";
 const TOKEN: &str = "crates/neue-core/src/duel/lounge/tunnel_token.rs";
 
@@ -706,10 +707,17 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "lounge-table",
-        file: TABLE,
-        from: "if self.game.last_move().and_then(|e| e.seat) != Some(asker) {",
-        to: "if self.game.last_move().is_none() {",
+        file: LOG,
+        from: "if !matches!(last.action, DuelAction::Answer(_)) {",
+        to: "if false {",
         what: "the other player's own move taken back",
+    },
+    Mutant {
+        lane: "lounge-table",
+        file: LOG,
+        from: "if !matches!(last.action, DuelAction::Answer(_)) {",
+        to: "if true {",
+        what: "a move never taken back once the other has answered it",
     },
     Mutant {
         lane: "lounge-table",
@@ -903,8 +911,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-evening",
         file: TABLE,
-        from: "game: self.game.undo_move()?,",
-        to: "game: self.game.clone(),",
+        from: "let table = Self { game, take_back_from: None, ..self.clone() };",
+        to: "let table = Self { take_back_from: None, ..self.clone() };",
         what: "a move said to be taken back and left as it was",
     },
     Mutant {

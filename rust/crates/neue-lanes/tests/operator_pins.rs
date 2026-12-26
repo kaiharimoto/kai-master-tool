@@ -384,6 +384,7 @@ const TESTS: &[(&str, &[&str])] = &[
             "aFirstStartAfterAnUpdateIsWrittenOnce",
             "threeCrashesWithNothingKeptAreSaidNotRolledBack",
             "desk_updateSaysWhyWhenGitHubCannotBeAsked",
+            "oneScriptAtATimeWaitsForThisProcess",
         ],
     ),
     (

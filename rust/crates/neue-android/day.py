@@ -3,7 +3,7 @@
 the system twice while it is out of sight. Said at the end, and held to: what it holds in memory at rest, before and after; that it
 draws nothing with nobody there; that nothing done, typed or half written is lost; and that out of sight it wakes for nothing.
 
-    day.py --apk <apk> <out-folder> [--rounds 20]     on the emulator or phone `adb` reaches
+    day.py --apk <apk> <out-folder> [--rounds 20]     on the emulator `adb` reaches, and on nothing else
     day.py --here <out-folder> [--rounds 4]           on the stand-in (examples/stand_in.rs): the script tried, nothing measured
 
 Everything in it is made up: the scene the app carries, the guide of the studio's, and a model this computer serves
@@ -19,6 +19,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -27,6 +28,7 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+EMULATOR_ONLY = os.path.join(HERE, "..", "..", "..", "tools", "android", "emulator-only.sh")
 FIXTURES = os.path.join(HERE, "..", "..", "..", "fixtures", "ui")
 GUIDE = "ai/guides/made-up-scene.book.json"
 STORE = "neue-rs-store.db"
@@ -39,6 +41,16 @@ GROWS_MB = 15  # at rest at the end, over what it held at rest once it was warm:
 DRAWS = 0  # frames in a minute at rest
 WAKES = 12  # times a thread of the app's woke in a minute out of sight: one that looks every five seconds is one too many
 TICKS = 5  # hundredths of a second of the processor in a minute out of sight: a phone in a pocket for a day gives it a minute at most
+
+
+def emulator_or_nothing():
+    """Ends here unless what `adb` reaches is an emulator: the walks install over the app, type in it and change the system's settings,
+    which is nobody's own phone's to have done to it. Nothing turns this off."""
+    said = subprocess.run(["bash", EMULATOR_ONLY], capture_output=True, text=True, timeout=120)
+    if said.returncode != 0 or not said.stdout.strip():
+        raise SystemExit(said.stderr.strip() or "Refused: whether this is an emulator could not be asked.")
+    # To this one alone from here on, whatever else adb finds once it has ended.
+    os.environ["ANDROID_SERIAL"] = said.stdout.strip()
 
 
 class Gone(Exception):
@@ -136,7 +148,39 @@ class Emulator(Phone):
     tags = ("NeueStart NeueLife NeueSurface NeueFrame NeueLayout NeueTouch NeueKey NeueBack NeueSave NeuePanic NeueCrash "
             "NeueAsk NeueNet NeueScan NeueScreen NeueAi").split()
 
+    # What the walks change of the system's, put back as it was at the end.
+    changed = (("secure", "show_ime_with_hard_keyboard"), ("global", "hide_error_dialogs"), ("system", "accelerometer_rotation"),
+               ("system", "user_rotation"), ("system", "screen_off_timeout"))
+
     def __init__(self, out, apk):
+        emulator_or_nothing()
+        self.cat, self.log, self.done, self.lost = None, None, False, False
+        self.was = {(of, name): self.shell(f"settings get {of} {name}").strip() for of, name in self.changed}
+        try:
+            self.made_ready(out, apk)
+        except BaseException:
+            self.puts_back()
+            raise
+
+    def puts_back(self):
+        """The system's settings as they were, and nothing left listening. A phone that no longer answers is left as it is."""
+        self.done = True
+        for heard in (self.cat, getattr(self, "all", None)):
+            if heard:
+                heard.terminate()
+        try:
+            for (of, name), was in self.was.items():
+                if was in ("null", ""):
+                    self.adb("shell", f"settings delete {of} {name}", seconds=20)
+                elif re.fullmatch(r"-?[\w.]+", was):
+                    self.adb("shell", f"settings put {of} {name} {was}", seconds=20)
+            self.adb("shell", "dumpsys battery reset", seconds=20)
+        except (OSError, subprocess.TimeoutExpired) as why:
+            print(f"the phone's settings are not put back: {why}", flush=True)
+        if self.log:
+            self.log.flush()
+
+    def made_ready(self, out, apk):
         self.out, self.lock = out, threading.Lock()
         self.now = {"boxes": {}, "size": (1, 1), "form": "", "addable": [], "frames": 0, "total": 0, "viewing": ""}
         self.part, self.said, self.model = {}, [], "http://10.0.2.2:%d/v1" % PORT
@@ -151,8 +195,7 @@ class Emulator(Phone):
         self.adb("logcat", "-G", "8M")
         self.adb("logcat", "-b", "all", "-c")
         self.log = open(os.path.join(out, "neue.txt"), "w", encoding="utf-8")
-        self.cat = subprocess.Popen(["adb", "logcat", "-v", "tag", "-s", *self.tags], stdout=subprocess.PIPE, text=True,
-                                    encoding="utf-8", errors="replace")
+        self.cat = self.listens()
         threading.Thread(target=self.hears, daemon=True).start()
         # Refused for good: Android asks no more, and what needs the camera has to say so.
         self.shell(f"pm revoke {self.pkg} android.permission.CAMERA")
@@ -160,18 +203,36 @@ class Emulator(Phone):
 
     def adb(self, *words, text=True, seconds=120):
         done = subprocess.run(["adb", *words], capture_output=True, timeout=seconds)
+        if done.returncode and not self.lost and re.search(rb"device '[^']*' not found|device offline|no devices/emulators found", done.stderr):
+            # What was asked never reached it. It is waited for once, and asked again.
+            try:
+                subprocess.run(["adb", "wait-for-device"], timeout=30)
+                done = subprocess.run(["adb", *words], capture_output=True, timeout=seconds)
+            except subprocess.TimeoutExpired:
+                self.lost = True
         return (done.stdout + done.stderr).decode("utf-8", "replace") if text else done.stdout
 
     def shell(self, words, **more):
         return self.adb("shell", words, **more).replace("\r", "")
 
+    def listens(self, *since):
+        return subprocess.Popen(["adb", "logcat", *since, "-v", "tag", "-s", *self.tags], stdout=subprocess.PIPE, text=True,
+                                encoding="utf-8", errors="replace")
+
     def hears(self):
-        for line in self.cat.stdout:
-            self.log.write(line)
-            found = re.match(r"\w/(\w+)\s*: (?:#\d+ \S+ )?(.*)", line)
-            if found:
-                with self.lock:
-                    self.heard(found[1], found[2].rstrip())
+        while True:
+            for line in self.cat.stdout:
+                self.log.write(line)
+                found = re.match(r"\w/(\w+)\s*: (?:#\d+ \S+ )?(.*)", line)
+                if found:
+                    with self.lock:
+                        self.heard(found[1], found[2].rstrip())
+            if self.done:
+                return
+            # adb lost the phone for a moment, as it did on Android 15 (run 51870876053): the walk went on deaf, and all it asked failed.
+            print("the app's log was cut off, and is read on", flush=True)
+            time.sleep(1)
+            self.cat = self.listens("-T", "1")
 
     def heard(self, tag, words):
         if tag == "NeueStart" and "android_main:" in words:
@@ -222,7 +283,8 @@ class Emulator(Phone):
         self.shell(f"input tap {x} {y}")
 
     def double(self, x, y):
-        self.shell(f"input tap {x} {y}; sleep 0.05; input tap {x} {y}")
+        # The second begun before the first is done: on Android 11 and before, each takes a third of a second to begin at all.
+        self.shell(f"input tap {x} {y} & sleep 0.12; input tap {x} {y}; wait")
 
     def swipe(self, x, y, to_x, to_y, ms=350):
         self.shell(f"input swipe {x} {y} {to_x} {to_y} {ms}")
@@ -291,7 +353,8 @@ class Emulator(Phone):
         """Ended as Android ends an app out of sight for its memory. Whether it was."""
         # Android ends only what it calls out of sight, which an app just put away is after a moment and not at once.
         for _ in range(3):
-            self.shell(f"am kill {self.pkg}")
+            # Android 8 knows no app by that name unless it is told whose.
+            self.shell(f"am kill --user 0 {self.pkg}")
             time.sleep(3)
             if not self.pid():
                 return True
@@ -365,6 +428,7 @@ class Emulator(Phone):
         crashes = self.adb("logcat", "-d", "-b", "crash")
         with open(os.path.join(self.out, "logcat.txt"), "w", encoding="utf-8") as to:
             to.write(self.adb("logcat", "-d"))
+        self.done = True
         self.cat.terminate()
         self.log.flush()
         return crashes.strip()
@@ -423,6 +487,9 @@ class StandIn(Phone):
     def met(self, _):
         met = self.does("met")
         return None if met == "nothing" else met
+
+    def puts_back(self):
+        """There is no system here to have changed."""
 
     def ends_early(self):
         """Nothing more to keep: what it said is in neue.txt already."""
@@ -555,8 +622,8 @@ class Day:
         """One thing done; one that cannot be is said, and the day goes on from the builder."""
         try:
             does()
-        except (Gone, subprocess.TimeoutExpired) as why:
-            self.held(False, f"{name}: {why}")
+        except Exception as why:  # whatever it is, a store that cannot be read among them, the day goes on and says so
+            self.held(False, f"{name}: {why if isinstance(why, (Gone, subprocess.TimeoutExpired)) else repr(why)}")
             self.reds += 1
             if self.reds >= 12:
                 raise Gone("twelve steps could not be done")
@@ -678,8 +745,9 @@ class Day:
             else:
                 raise Gone("the dice were not thrown")
             phone.tap("duel:opening:first")
-        phone.tap("duel:phase:next")
-        phone.tap("duel:phase:next")
+        # A tablet's table has every phase to press, and a phone's the next one alone.
+        for named in ("duel:phase:1", "duel:phase:2"):
+            phone.tap(named if named in phone.page()["boxes"] else "duel:phase:next")
         phone.tap("duel:bar:command")
         phone.types(f"say day {n} at the table")
         phone.wait(1)
@@ -957,6 +1025,66 @@ class Day:
         self.held(not crashes, "nothing crashed" if not crashes else f"the crash buffer: {crashes[:600]}")
 
 
+def hears_at_the_port():
+    try:
+        socket.create_connection(("127.0.0.1", PORT), 1).close()
+        return True
+    except OSError:
+        return False
+
+
+def serves(out, seconds):
+    """The made-up model, once it answers. Another's at its port, left from a walk before, would be asked in its place: refused."""
+    if hears_at_the_port():
+        raise SystemExit(f"something else answers at port {PORT} already, where the made-up model is to")
+    model = subprocess.Popen([sys.executable, os.path.join(HERE, "walk-model.py"), str(PORT), str(seconds), os.path.join(out, "model.txt")])
+    end = time.time() + 30
+    while not hears_at_the_port():
+        if model.poll() is not None or time.time() > end:
+            model.kill()
+            raise SystemExit(f"the made-up model does not answer at port {PORT}")
+        time.sleep(0.2)
+    return model
+
+
+def walks(out, seconds, makes, day_of, title, last):
+    """A whole walk on the phone `makes` gives: what it does and says is `day_of`'s. Whatever ends it, its last line is said, what the
+    phone said is kept, and the phone's settings are as they were."""
+    os.makedirs(out, exist_ok=True)
+    model = serves(out, seconds)
+    phone, right = None, False
+    summary = os.path.join(out, "summary.md")
+    try:
+        try:
+            phone = makes()
+        except (Gone, OSError, ValueError, subprocess.TimeoutExpired) as why:
+            print(f"the phone was not made ready: {why}", flush=True)
+            with open(summary, "w", encoding="utf-8") as to:
+                to.write(f"- **failed: the phone was not made ready: {why}**\n")
+        else:
+            day = day_of(phone)
+            day.note(title(phone))
+            try:
+                day.lives()
+            except Exception as why:
+                day.held(False, f"it ends here: {why if isinstance(why, (Gone, subprocess.TimeoutExpired)) else repr(why)}")
+                # What the app said is wanted most of a walk that ended early.
+                try:
+                    phone.ends_early()
+                except (OSError, subprocess.TimeoutExpired) as why:
+                    print(f"nothing more to keep: {why}", flush=True)
+            right = last(day)
+            day.summary.close()
+    finally:
+        if phone:
+            phone.puts_back()
+        model.kill()
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(summary, encoding="utf-8") as of, open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as to:
+            to.write(of.read())
+    return right
+
+
 def main():
     asked = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     asked.add_argument("out")
@@ -966,29 +1094,17 @@ def main():
     given = asked.parse_args()
     if given.here == bool(given.apk):
         asked.error("one of --apk and --here")
-    os.makedirs(given.out, exist_ok=True)
-    heard = os.path.join(given.out, "model.txt")
-    seconds = "2" if given.here else "8"
-    model = subprocess.Popen([sys.executable, os.path.join(HERE, "walk-model.py"), str(PORT), seconds, heard])
-    try:
-        phone = (StandIn if given.here else Emulator)(given.out, given.apk)
-        day = Day(phone, given.out, given.rounds, given.here)
-        day.note("## A long day on a phone, in the Rust app\n")
-        try:
-            day.lives()
-        except Gone as why:
-            day.held(False, f"the day ends here: {why}")
-            # What the app said is wanted most of a day that ended early.
-            phone.ends_early()
-    finally:
-        model.kill()
-    day.note(f"\n{day.failed} failed." if day.failed else "\nAll of it held.")
-    day.summary.close()
-    if os.environ.get("GITHUB_STEP_SUMMARY"):
-        with open(os.path.join(given.out, "summary.md"), encoding="utf-8") as of, \
-                open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as to:
-            to.write(of.read())
-    sys.exit(1 if day.failed else 0)
+    if not given.here:
+        emulator_or_nothing()
+
+    def last(day):
+        day.note(f"\n{day.failed} failed." if day.failed else "\nAll of it held.")
+        return not day.failed
+
+    right = walks(given.out, 2 if given.here else 8, lambda: (StandIn if given.here else Emulator)(given.out, given.apk),
+                  lambda phone: Day(phone, given.out, given.rounds, given.here),
+                  lambda _: "## A long day on a phone, in the Rust app\n", last)
+    sys.exit(0 if right else 1)
 
 
 if __name__ == "__main__":

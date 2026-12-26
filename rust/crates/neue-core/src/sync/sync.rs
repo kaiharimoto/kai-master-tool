@@ -139,6 +139,8 @@ pub fn encode<T: kotlinx::Typed>(of: &T) -> Result<String, Failure> {
 pub enum SyncError {
     /// `SyncException`: worded for the person.
     Said(String),
+    /// `SyncException(message, waitMs = …)`: the same, of a server that is busy, and how long it asked to be left alone.
+    Busy(String, Option<i64>),
     /// Anything else Kotlin would have thrown there.
     Fault(String),
 }
@@ -152,7 +154,7 @@ impl SyncError {
 
 impl fmt::Display for SyncError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (Self::Said(what) | Self::Fault(what)) = self;
+        let (Self::Said(what) | Self::Busy(what, _) | Self::Fault(what)) = self;
         f.write_str(what)
     }
 }
@@ -237,6 +239,9 @@ pub trait SyncStore {
     fn delete(&self, name: &str) -> Result<(), SyncError>;
 }
 
+/// What an item was before what came, the newest first; none once there is no more of it in the store.
+pub type Ancestors<'a> = &'a mut dyn FnMut() -> Result<Option<Vec<u8>>, SyncError>;
+
 /// `SyncLocal`: this device's side of a sync.
 pub trait SyncLocal {
     /// Which version of the app this is, for the other devices to show; none where nobody is told.
@@ -257,6 +262,50 @@ pub trait SyncLocal {
     ///
     /// It could not be written.
     fn apply(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError>;
+
+    /// Whether `path` is a document of which an app writes the fields it knows, and leaves out those of a newer one: only of these is
+    /// [`Self::completed`] asked.
+    fn has_fields(&self, _path: &str) -> bool {
+        false
+    }
+
+    /// `bytes`, which stand here for `path` as an app that knows less sent them, with what this device has of the rest; none where that
+    /// is nothing. What this device sends for its own says all it knows of the item.
+    ///
+    /// # Errors
+    ///
+    /// The item could not be read.
+    fn own(&self, _path: &str, _bytes: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
+        Ok(None)
+    }
+
+    /// `bytes` were sent as this device's word for `path`: they stand for it now, and nothing that came before them.
+    ///
+    /// # Errors
+    ///
+    /// It could not be written down.
+    fn sent(&self, _path: &str, _bytes: &[u8]) -> Result<(), SyncError> {
+        Ok(())
+    }
+
+    /// `bytes`, which came for `path`, with what its sender does not know of the item as the newest of its `ancestors` has it; none
+    /// where there is no such thing. Not Kotlin's, which knows no more than what came (`docs/rust/BUGS.md`, B117).
+    ///
+    /// # Errors
+    ///
+    /// The item, or an ancestor, could not be read.
+    fn completed(&self, _path: &str, _bytes: &[u8], _ancestors: Ancestors<'_>) -> Result<Option<Vec<u8>>, SyncError> {
+        Ok(None)
+    }
+
+    /// [`Self::apply`] of `bytes`, which came, where [`Self::completed`] made `whole` of them.
+    ///
+    /// # Errors
+    ///
+    /// It could not be written.
+    fn apply_whole(&self, path: &str, _bytes: &[u8], whole: &[u8]) -> Result<(), SyncError> {
+        self.apply(path, Some(whole))
+    }
 
     /// `applyGuide(path, bytes, expectedHash)`: [`SyncLocal::apply`], unless the person edited the guide since the sync
     /// began. Who owns the files looks again under its own lock.

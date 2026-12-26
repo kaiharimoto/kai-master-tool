@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.ai
 
 import com.anthropic.helpers.BetaMessageAccumulator
+import com.anthropic.errors.AnthropicServiceException
 import com.anthropic.models.beta.messages.BetaUsage
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.node.ArrayNode
@@ -15,7 +16,9 @@ import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.advisor.Advisor
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
+import com.kaiharimoto.mastertool.core.ai.wire.AnswerSoFar
 import com.kaiharimoto.mastertool.core.ai.wire.ProviderTrouble
+import com.kaiharimoto.mastertool.core.ai.wire.Unreachable
 import com.kaiharimoto.mastertool.core.ai.wire.AnthropicModels
 import com.kaiharimoto.mastertool.core.ai.wire.FallbackBlocks
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +42,7 @@ internal fun AnthropicBackend.advisorTurn(request: TurnRequest): Flow<BackendEve
     val model = request.model.ifBlank { AnthropicModels.DEFAULT }
     val advisor = request.advisor ?: error("no advisor")
     val params = advisorParams(request, model, advisor)
+    val soFar = AnswerSoFar()
     try {
         val response = client.beta().messages().createStreaming(params)
         val handle = currentCoroutineContext().job.invokeOnCompletion { runCatching { response.close() } }
@@ -51,6 +55,9 @@ internal fun AnthropicBackend.advisorTurn(request: TurnRequest): Flow<BackendEve
                 val event = events.next()
                 accumulator.accumulate(event)
                 whole = whole || event.isMessageStop()
+                soFar.begun = soFar.begun || event.isContentBlockStart()
+                event.messageStart().ifPresent { runCatching { soFar.usage = usageOf(model, it.message().usage()) } }
+                event.messageDelta().ifPresent { d -> runCatching { soFar.usage = soFar.usage?.copy(output = d.usage().outputTokens()); soFar.whole = true } }
                 val delta = event.contentBlockDelta()
                 val thought = delta.flatMap { it.delta().thinking() }.map { it.thinking() }.orElse("")
                 if (thought.isNotEmpty()) emit(BackendEvent.ReasoningDelta(thought))
@@ -59,6 +66,7 @@ internal fun AnthropicBackend.advisorTurn(request: TurnRequest): Flow<BackendEve
                     val block = delta.get().index()
                     if (lastBlock >= 0 && block != lastBlock) emit(BackendEvent.TextDelta("\n\n"))
                     lastBlock = block
+                    soFar.said = true
                     emit(BackendEvent.TextDelta(words.get().text()))
                 }
             }
@@ -67,7 +75,8 @@ internal fun AnthropicBackend.advisorTurn(request: TurnRequest): Flow<BackendEve
             runCatching { response.close() }
         }
         if (!whole) {
-            emit(brokeOff(said = lastBlock >= 0))
+            soFar.lost()?.let { emit(it) }
+            emit(soFar.brokeOff())
             return@flow
         }
         val message = accumulator.message()
@@ -98,6 +107,7 @@ internal fun AnthropicBackend.advisorTurn(request: TurnRequest): Flow<BackendEve
         parts += Part.Opaque(Advisor.PROVIDER, JsonArray(FallbackBlocks.sentBack(content.filter { it.isNotEmpty() })).toString())
         val reason = message.stopReason().map { it.asString() }.orElse("end_turn")
         if (reason == "model_context_window_exceeded" && parts.none { it is Part.Text || it is Part.ToolUse }) {
+            emit(BackendEvent.Spent(usageOf(model, message.usage())))
             emit(BackendEvent.Failed("The conversation is over the model's context window."))
             return@flow
         }
@@ -108,7 +118,8 @@ internal fun AnthropicBackend.advisorTurn(request: TurnRequest): Flow<BackendEve
         throw c
     } catch (t: Throwable) {
         asksToWait(t)?.let { emit(it) }
-        emit(failed(t, model))
+        soFar.lost()?.let { emit(it) }
+        emit(if (soFar.begun && t !is AnthropicServiceException && Unreachable.isNetwork(t)) soFar.brokeOff() else failed(t, model))
     }
 }.flowOn(Dispatchers.IO)
 

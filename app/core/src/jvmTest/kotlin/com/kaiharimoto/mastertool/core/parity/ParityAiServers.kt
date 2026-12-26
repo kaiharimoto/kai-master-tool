@@ -242,7 +242,7 @@ internal object ParityAiServers {
         ask("1", "initialize", """{"protocolVersion":"2025-03-26","capabilities":{}}"""), ask("\"a\"", "initialize", """{"protocolVersion":"2099-01-01"}"""), ask("2", "initialize"), ask("3", "initialize", """{"protocolVersion":20250618}"""), ask("3", "initialize", """{"protocolVersion":null}"""), ask("3", "initialize", """{"protocolVersion":["2024-11-05"]}"""), ask("3", "initialize", "[]"), """{"method":"initialize"}""",
         ask("null", "ping"), ask("1.50", "ping"), ask("-0", "ping"), ask("12345678901234567890", "ping"), ask("true", "ping"), ask("[1, 2]", "ping"), ask("""{"b":1,"a":2}""", "ping"), ask("\"\\u00e9\\n\\\"\"", "ping"), """{"method":"ping","id":1}""", """{"id":1}""", """{"id":1,"method":null}""", """{"id":1,"method":7}""", """{"id":1,"method":["ping"]}""", """{"id":1,"result":{}}""", """{"id":1,"id":2,"method":"ping"}""",
         ask("4", "tools/list"), ask("4", "tools/list", """{"cursor":"2"}"""), ask("5", "resources/list"), ask("6", "prompts/list"), ask("7", "tools/other"), ask("8", "Ping"), ask("8", ""), ask("8", "a \\\"b\\\" \\u00e9"), """{"jsonrpc":"2.0","method":"notifications/initialized"}""", """{"jsonrpc":"2.0","method":"tools/list"}""",
-        call("9", "look"), call("9", "look", null), call("9", "look", "null"), call("9", "look", "[1]"), call("\"9\"", "look", """{"deck_id":"x","n":"3"}"""), call("9", "look", """{"n":40}"""), call("9", "look", """{"n":9000}"""), call("9", "drop", """{"deck_id":"x"}"""), call("9", "nope"), call("9", ""), ask("9", "tools/call"), ask("9", "tools/call", """{"name":null}"""), ask("9", "tools/call", """{"name":7}"""), ask("9", "tools/call", """{"name":{}}"""), call("9", "show"), call("9", "read", """{"n":2}"""),
+        call("9", "look"), call("9", "look", null), call("9", "look", "null"), call("9", "look", "[1]"), call("\"9\"", "look", """{"deck_id":"x","n":"3"}"""), call("9", "look", """{"n":40}"""), call("9", "look", """{"n":9000}"""), call("9", "look", """{"deck_id":"x","of":[{"n":-1e400}]}"""), call("9", "look", """{"n":NaN}"""), call("9", "drop", """{"deck_id":"x"}"""), call("9", "nope"), call("9", ""), ask("9", "tools/call"), ask("9", "tools/call", """{"name":null}"""), ask("9", "tools/call", """{"name":7}"""), ask("9", "tools/call", """{"name":{}}"""), call("9", "show"), call("9", "read", """{"n":2}"""),
         "[]", "[1,\"x\",null,[]]", "[${ask("7", "ping")},{\"method\":\"notifications/cancelled\"}]", "[${call("1", "look")},${ask("2", "ping")},${call("\"3\"", "drop")},${ask("4", "none")},7,${call("5", "look")}]", "[${ask("1", "tools/list")},${call("2", "swap", """{"n":1}""")},${ask("3", "tools/list")},${call("4", "drop")},${call("5", "read")}]", "[${ask("1", "initialize")}]", "[{\"method\":\"ping\"}]",
         "not json", "", " ", "{", "null", "7", "\"ping\"", "true", "{\"id\":1,\"method\":\"ping\"} x", "{'id':1}", "{\"id\":1,}", "[1,]", "nul", " {\"id\":1,\"method\":\"ping\"}\n", "\ufeff{\"id\":1,\"method\":\"ping\"}",
     )
@@ -296,6 +296,7 @@ internal object ParityAiServers {
         is BackendEvent.AsksToWait -> "asks for ${e.seconds}"
         is BackendEvent.Taken -> "taken but ${e.left}"
         is BackendEvent.Spent -> "spent ${e.usage}"
+        is BackendEvent.Lost -> "lost ${e.usage}"
     }
 
     /** Each line's events, how it stands at the end, and none when a line made Kotlin throw. */

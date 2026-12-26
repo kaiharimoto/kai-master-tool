@@ -170,8 +170,10 @@ const PINS: &[(&str, &[&str])] = &[
             "?.takeIf { it.phone == d.fingerprint }",
             "files.write(RemoteMail.SEEN, RemoteMail.writeSeen(next))",
             "val replies = if (big) emptyList() else RemoteMail.readReplies(MailSeal.open(files.read(path), path, identity.fingerprint))",
-            "val fresh = mine.filter { it.letter.seq !in answered }.map { j ->",
-            "if (m == null) \"Refused: ${j.refusal}\" else",
+            "val fresh = lettersDone(device, mine.filter { it.letter.seq !in answered }, now, { RemoteDevices.read(files.read(RemoteDevices.PATH)) }) { m ->",
+            "val here = m == null || paired().any { it.fingerprint == device.fingerprint && it.approvalKey == device.approvalKey }",
+            "m == null -> \"Refused: ${j.refusal}\"",
+            "!here -> \"Refused: this phone is not paired with the desk\"",
             "if (!h.neue.prefs.ai.enabled) return",
             "f.copy(swarm = SwarmFeed.decode(SwarmFeed.encode(h.swarm.feed()))) else f",
             "val reversed = all.mapNotNull { it.reverses }.toSet()",
@@ -522,6 +524,7 @@ const PINS: &[(&str, &[&str])] = &[
     (
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiSleep.kt",
         &[
+            "return (named + sleeps(deck).map { it.n }).maxOrNull() ?: 0",
             "val n = lastSleep(deck) + 1",
             "Sleep never verifies a line",
             "val exam = ExamLog.read(files.read(ExamLog.path(deck))).filter { !it.control }.maxByOrNull { it.at }",

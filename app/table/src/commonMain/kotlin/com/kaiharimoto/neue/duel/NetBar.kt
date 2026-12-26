@@ -40,14 +40,16 @@ fun NetBar(h: TableHost, duels: Duels, overlay: Boolean = false) {
     val room = duels.network as? LoungeTableNet
     val peer = room?.let { duels.shown?.state?.seats?.getOrNull(1 - me)?.name } ?: duels.peer ?: "The other player"
     // Auto-pass, when this player asked for it: the window answers itself after so many seconds.
-    LaunchedEffect(waiting, prefs.autoPass) {
+    LaunchedEffect(waiting, duels.network.window, prefs.autoPass) {
         if (waiting == me && prefs.autoPass > 0) {
             delay(prefs.autoPass * 1000L)
+            // An answer of their own on its way over a slow line is the answer.
+            while (duels.network.asking) delay(250)
             if (duels.waitingFor == me) duels.answerWindow(respond = false)
         }
     }
     // Over the table (1.0.78), the row stands only while something waits; who it is with is in the bar.
-    val waits = (duels.takeBackAsked != null && duels.takeBackAsked != me) || waiting != null
+    val waits = (duels.takeBackAsked != null && duels.takeBackAsked != me) || waiting != null || duels.network.absent != null
     val leaving = duels.network.leaving
     if (leaving != null) {
         // Asked of this player themselves, so before what the other waits on: the words on lines of their own, for a phone,
@@ -75,6 +77,8 @@ fun NetBar(h: TableHost, duels: Duels, overlay: Boolean = false) {
             when {
                 asked -> Words("$peer asks to take back their last move", medium = true)
                 waiting == me -> Words("$peer waits: respond, or pass", medium = true)
+                // Nobody responds who is not there.
+                duels.network.absent != null -> Words(duels.network.absent.orEmpty())
                 waiting != null -> Words("Waiting for $peer to respond")
             }
         },

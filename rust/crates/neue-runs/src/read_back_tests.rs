@@ -2,7 +2,8 @@
 
 use std::sync::{Arc, Mutex};
 
-use neue_core::ai::chat::{Activity, AiSession, ChatTurn, Part, Role, SESSION_JSON, ToolUse};
+use neue_core::ai::chat::{Activity, AiSession, ChatTurn, Context, Part, Role, SESSION_JSON, ToolUse};
+use neue_core::ai::check::fact_check::{self, Check};
 use neue_core::ai::crew::crew_log::{self, CrewEntry, PROFILE, ROOT, SPAWNED, SUPERVISOR};
 use neue_core::json::Object;
 use neue_core::kotlinx;
@@ -88,6 +89,14 @@ fn a_conversation_that_read_from_outside_the_app_is_not_read_back_by_itself() {
         let on = AiSession { carried_from: Some(came.id.clone()), ..talk(&format!("{tool}-on"), Vec::new()) };
         reads(&mut room, &on, false, &format!("{tool}, carried on from"));
     }
+    // A check that found it wrong, which may have read rulings.
+    let put_right = |id: &str| {
+        let of = Check { turn: 1, claims: Vec::new(), complete: true };
+        talk(id, vec![Part::Context(Context { text: fact_check::correction(&of, false) })])
+    };
+    room.runs.crews().reviews().outside().begun_here("right").expect("written");
+    reads(&mut room, &put_right("right"), true, "put right, watched here");
+    reads(&mut room, &put_right("right-x"), false, "put right, begun nobody knows where");
     // Its record cannot be read.
     put(&room, "ai/crews/unread/outside.json", "{ cut sh");
     reads(&mut room, &talk("unread", Vec::new()), false, "a record that does not read");

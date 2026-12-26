@@ -269,7 +269,11 @@ fn keep(root: &DataRoot, version: &str, watch: &Watch) -> Result<Began, Stops> {
     let began = if ours && !gone {
         Began::AsEver
     } else {
-        Began::Kept(adopt::keep_held(Home { folder: &folder, library: &database }, &plain(&from), watch)?)
+        let home = Home { folder: &folder, library: &database };
+        let mut kept = adopt::keep_held(home, &plain(&from), watch)?;
+        // Before the folder is taken over, so that a start cut off in it does it again.
+        (kept.recovered, kept.unrecovered) = adopt::recover(home);
+        Began::Kept(kept)
     };
     if !by.iter().any(|one| one == version) {
         by.push(version.to_string());

@@ -55,7 +55,8 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, across: i32, over_table: bool) -> Op
     if let Some(words) = duels.leaving() {
         return Some(leaving(kit, words, across, over_table));
     }
-    if over_table && !asked && waiting.is_none() {
+    let absent = duels.absent();
+    if over_table && !asked && waiting.is_none() && absent.is_none() {
         return None;
     }
     // In a Lounge room the table is named for the room, and whoever asks is the other seat's player.
@@ -75,9 +76,11 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, across: i32, over_table: bool) -> Op
         said.push(kit.words(&format!("{them} waits: respond, or pass"), true, false));
         answers.push(action(kit, RESPOND, "Respond", plain(), None));
         answers.push(action(kit, PASS, "Pass", plain(), None));
-    } else if waiting.is_some() {
-        said.push(kit.words(&format!("Waiting for {them} to respond"), false, false));
-        answers.push(action(kit, ANYWAY, "Go on anyway", plain(), None));
+    } else if waiting.is_some() || absent.is_some() {
+        // Nobody responds who is not there.
+        let words = absent.unwrap_or_else(|| format!("Waiting for {them} to respond"));
+        said.push(kit.words(&words, false, false));
+        answers.extend(waiting.map(|_| action(kit, ANYWAY, "Go on anyway", plain(), None)));
     }
     let mut room = vec![Modifier::Width(across), Modifier::HeightIn(kit.px(ROW), INFINITY)];
     if over_table {
@@ -89,7 +92,7 @@ pub(super) fn bar(kit: &Kit, duels: &Duels, across: i32, over_table: bool) -> Op
     room.push(Modifier::Padding(before, 0, after, 0));
     let label = (!duels.net.gone).then(|| kit.label("Online", waiting != Some(me)));
     let status = duels.net.status.as_deref().unwrap_or_default();
-    let status = line_of(kit, status, false, false, 1).with(Modifier::FillMaxWidth);
+    let status = line_of(kit, status, false, false, 1);
     Some(line_or_two(kit, across - before - after, label, status, said, answers).outside(room))
 }
 
@@ -101,6 +104,8 @@ fn line_or_two(kit: &Kit, width: i32, label: Option<Node>, rest: Node, said: Vec
     let across = |node: &Node| measure(node, Constraints::up_to(INFINITY, INFINITY)).bounds.width + gap;
     let taken: i32 = label.iter().chain(&said).chain(&answers).map(across).sum();
     if taken <= width {
+        // No wider than its words, in all the room there is.
+        let rest = Node::stack((Bias::START, Bias::CENTER), vec![rest]);
         let parts = label.into_iter().chain([rest.weighted(1.0, true)]).chain(said).chain(answers);
         return Node::row(gap, Bias::CENTER, parts.collect());
     }

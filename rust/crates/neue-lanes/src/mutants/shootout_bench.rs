@@ -441,8 +441,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "shootout-run",
         file: RUN,
-        from: "(2.0 * (self.precision(judge) - self.precision(PERSON))).exp()",
-        to: "(self.precision(judge) - self.precision(PERSON)).exp()",
+        from: "exp(2.0 * (self.precision(judge) - self.precision(PERSON)))",
+        to: "exp(self.precision(judge) - self.precision(PERSON))",
         what: "a judge weighed by its noise, not its square",
     },
     Mutant {
@@ -469,7 +469,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "shootout-run",
         file: RUN,
-        from: "theta[l.compare_precision(person)].exp() * difference",
+        from: "exp(theta[l.compare_precision(person)]) * difference",
         to: "difference",
         what: "a comparison read with no noise",
     },
@@ -1198,8 +1198,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "shootout-sim",
         file: DECK,
-        from: "(-2.0 * u.ln()).sqrt() * (2.0 * PI * v).cos()",
-        to: "(-2.0 * u.ln()).sqrt() * (2.0 * PI * v).sin()",
+        from: "(-2.0 * ln(u)).sqrt() * cos(2.0 * PI * v)",
+        to: "(-2.0 * ln(u)).sqrt() * cos(2.0 * PI * v - PI / 2.0)",
         what: "the other half of a normal draw",
     },
     Mutant {
@@ -1359,8 +1359,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "shootout-sim",
         file: GATE,
-        from: "0.6 + 0.38 * (1.0 - (-margin / 0.25).exp())",
-        to: "0.6 + 0.38 * (-margin / 0.25).exp()",
+        from: "0.6 + 0.38 * (1.0 - exp(-margin / 0.25))",
+        to: "0.6 + 0.38 * exp(-margin / 0.25)",
         what: "Ai surest at a cut-off",
     },
     Mutant {

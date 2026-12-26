@@ -14,7 +14,7 @@ use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
 use crate::ai::crews::{self, Sleeps};
-use crate::parts::Writing;
+use crate::parts::{Writing, figures};
 use crate::shell::{App, Waker};
 use crate::work::{Came, Work};
 
@@ -137,7 +137,7 @@ impl Sleeping {
 
     /// What was typed for the minutes: digits, three at most.
     pub fn typed(&mut self, words: &str) -> &str {
-        self.minutes = words.chars().filter(char::is_ascii_digit).take(3).collect();
+        self.minutes = figures(words, 3);
         &self.minutes
     }
 
@@ -147,7 +147,7 @@ impl Sleeping {
     }
 
     fn minutes(&self) -> i32 {
-        self.minutes.parse().unwrap_or(10)
+        kotlin::to_int_or_null(&self.minutes).unwrap_or(10)
     }
 
     pub fn chose(&mut self, name: &str) {

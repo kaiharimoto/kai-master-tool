@@ -1,5 +1,12 @@
 package com.kaiharimoto.neue
 
+import kotlin.test.assertNotNull
+import kotlinx.coroutines.async
+import com.kaiharimoto.neue.pages.sideChoice
+import com.kaiharimoto.mastertool.core.web.WebEntry
+import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.data.StoredDeck
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.kaiharimoto.mastertool.core.data.DatabaseFactory
 import com.kaiharimoto.mastertool.core.data.KeepTrying
@@ -261,5 +268,52 @@ class BeforeTheyAreReadTest {
         assertEquals(was, prep.doc)
         assertNull(withContext(window) { prep.flush() }, "nothing is owed")
         assertEquals(was, h.deps.preferencesRepository.loadPrep())
+    }
+
+    /** B1056. Siding's "Choose for the field" read Prep from the disk again, and what had not reached it was written over. */
+    @Test
+    fun aSecondReadLosesNothingThatWaitsToBeWrittenAndBringsNothingBack() = runBlocking {
+        val again = KeepTrying.everyMs
+        KeepTrying.everyMs = 30
+        try {
+            val (h, disk) = kept()
+            val prep = Prep(h.deps, scope)
+            withContext(window) { prep.load() }
+            until("read") { prep.loaded }
+            disk.fails(true)
+            withContext(window) {
+                prep.log(game("g2", 2))
+                prep.load()
+                prep.removeGame("g1")
+            }
+            delay(100)
+            disk.fails(false)
+            until("written") { prep.flush() == null }
+            delay(200)
+            withContext(window) { prep.log(game("g3", 3)) }
+            until("written again") { prep.flush() == null }
+            delay(200)
+            assertEquals(listOf("g2", "g3"), prep.doc.games.map { it.id })
+            assertEquals(prep.doc, h.deps.preferencesRepository.loadPrep())
+        } finally {
+            KeepTrying.everyMs = again
+        }
+    }
+
+    /** B1056, the other half: the evidence was gathered before Prep's first read was over, from no games at all. */
+    @Test
+    fun aSideDeckIsChosenOnceTheGamesAreRead() = runBlocking {
+        val (h, disk) = kept()
+        withContext(window) { h.webs.load() }
+        until("the webs") { h.webs.loaded }
+        val mine = StoredDeck(h.deps.deckRepository.save("mine", "Mine", Deck(main = List(40) { CardId(900_000_001) })).entry)
+        withContext(window) { h.webs.adopt(DeckWeb("one", "Made up", entries = listOf(WebEntry("mine", mine = true)))) }
+        disk.fails(true)
+        val chosen = scope.async(window) { sideChoice(h, mine) }
+        delay(300)
+        assertFalse(chosen.isCompleted, "nothing is said of games nobody has read")
+        disk.fails(false)
+        assertNotNull(withTimeout(10_000) { chosen.await() })
+        assertEquals(listOf("g1"), h.prep.doc.games.map { it.id })
     }
 }

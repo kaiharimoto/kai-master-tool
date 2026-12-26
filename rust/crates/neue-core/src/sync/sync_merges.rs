@@ -69,7 +69,7 @@ pub fn brain_marks(base: Option<&str>, mine: &str, theirs: &str) -> Option<Strin
     let keys = [&b, &m, &t].into_iter().flat_map(|s| s.guide_forwards.0.iter().map(|(k, _)| k.clone()));
     let mut forwards: Vec<(String, String)> = crate::ai::distinct(keys).iter().filter_map(forward).collect();
     forwards.sort_by(|a, b| kotlin::compare(&a.0, &b.0));
-    Some(sleep::write_marks(&BrainMarks { cold: sorted(cold), pinned: sorted(pinned), guide_forwards: Map(forwards) }))
+    sleep::write_marks(&BrainMarks { cold: sorted(cold), pinned: sorted(pinned), guide_forwards: Map(forwards) }).ok()
 }
 
 /// `brainArchive(base, mine, theirs)`: sleep's archive of a deck, by an entry's id and the sleep that archived it, in the
@@ -93,7 +93,7 @@ pub fn brain_archive(base: Option<&str>, mine: &str, theirs: &str) -> Option<Str
     all.sort_by(|a, b| {
         a.at.cmp(&b.at).then_with(|| kotlin::compare(&a.play.id, &b.play.id)).then_with(|| a.sleep.cmp(&b.sleep))
     });
-    Some(sleep::write_archive(&all))
+    sleep::write_archive(&all).ok()
 }
 
 /// `takesTheirs(base, mine, theirs)`: whose copy of one entry stands, by the version both started from: true for theirs, false for
@@ -158,8 +158,11 @@ pub fn reads(path: &str, rule: ConflictRule, bytes: &[u8]) -> bool {
 
 /// `predictions(base, mine, theirs)`: every one either side said, once each by its id, a settled copy over an open one, in the
 /// order they were said. Where both are settled or both open, the one changed since `base` stands.
-#[must_use]
-pub fn predictions(base: Option<&str>, mine: &str, theirs: &str) -> String {
+///
+/// # Errors
+///
+/// One holds a number that no document can hold.
+pub fn predictions(base: Option<&str>, mine: &str, theirs: &str) -> Result<String, Failure> {
     let b = base.map(|b| predictions::read(Some(b))).unwrap_or_default();
     let (m, t) = (predictions::read(Some(mine)), predictions::read(Some(theirs)));
     let one = |of: &[Prediction], id: &str| of.iter().filter(|p| p.id == id).count() == 1;

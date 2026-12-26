@@ -29,6 +29,7 @@ import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
+import com.kaiharimoto.mastertool.core.ai.wire.AnswerSoFar
 import com.kaiharimoto.mastertool.core.ai.wire.ProviderTrouble
 import com.kaiharimoto.mastertool.core.ai.wire.AnthropicModels
 import com.kaiharimoto.mastertool.core.ai.wire.FallbackBlocks
@@ -100,6 +101,7 @@ class AnthropicBackend(
     private fun plainTurn(request: TurnRequest): Flow<BackendEvent> = flow {
         val model = request.model.ifBlank { AnthropicModels.DEFAULT }
         val params = params(request, model)
+        val soFar = AnswerSoFar()
         try {
             val response = client.messages().createStreaming(params)
             // Stop pressed: closing the stream is what ends the blocking read below.
@@ -116,6 +118,9 @@ class AnthropicBackend(
                     val event = events.next()
                     accumulator.accumulate(event)
                     whole = whole || event.isMessageStop()
+                    soFar.begun = soFar.begun || event.isContentBlockStart()
+                    event.messageStart().ifPresent { runCatching { soFar.usage = usageOf(it.message().usage()) } }
+                    event.messageDelta().ifPresent { d -> runCatching { soFar.usage = soFar.usage?.copy(output = d.usage().outputTokens()); soFar.whole = true } }
                     val delta = event.contentBlockDelta()
                     // Its thinking, summarised, as it thinks (1.0.47): for the person to follow along.
                     delta.flatMap { it.delta().thinking() }.ifPresent { t -> t.thinking().takeIf { it.isNotEmpty() }?.let { thought.append(it) } }
@@ -128,6 +133,7 @@ class AnthropicBackend(
                         val block = delta.get().index()
                         if (lastBlock >= 0 && block != lastBlock) emit(BackendEvent.TextDelta("\n\n"))
                         lastBlock = block
+                        soFar.said = true
                         emit(BackendEvent.TextDelta(words.get().text()))
                     }
                 }
@@ -136,7 +142,8 @@ class AnthropicBackend(
                 runCatching { response.close() }
             }
             if (!whole) {
-                emit(brokeOff(said = lastBlock >= 0))
+                soFar.lost()?.let { emit(it) }
+                emit(soFar.brokeOff())
                 return@flow
             }
             val message = accumulator.message()
@@ -163,6 +170,7 @@ class AnthropicBackend(
             parts += Part.Opaque(PROVIDER, JsonArray(FallbackBlocks.sentBack(content.filter { it.isNotEmpty() })).toString())
             val reason = message.stopReason().map { it.asString() }.orElse("end_turn")
             if (reason == "model_context_window_exceeded" && parts.none { it is Part.Text || it is Part.ToolUse }) {
+                emit(BackendEvent.Spent(usageOf(message.usage())))
                 emit(BackendEvent.Failed("The conversation is over the model's context window."))
                 return@flow
             }
@@ -170,12 +178,11 @@ class AnthropicBackend(
             if (stop == StopReason.REFUSAL && parts.none { it is Part.Text }) {
                 parts.add(0, Part.Text(ProviderTrouble.REFUSED))
             }
-            val u = message.usage()
             emit(
                 BackendEvent.Finished(
                     stop,
                     ChatTurn(Role.ASSISTANT, parts, now()),
-                    Usage(u.inputTokens(), u.outputTokens(), u.cacheReadInputTokens().orElse(0L), u.cacheCreationInputTokens().orElse(0L)),
+                    usageOf(message.usage()),
                     // The model Anthropic says answered (2026-12), never the setting.
                     served = FallbackBlocks.servedBy(content) ?: runCatching { message.model().asString() }.getOrDefault(""),
                 ),
@@ -184,12 +191,12 @@ class AnthropicBackend(
             throw c
         } catch (t: Throwable) {
             asksToWait(t)?.let { emit(it) }
-            emit(failed(t, model))
+            soFar.lost()?.let { emit(it) }
+            emit(if (soFar.begun && t !is AnthropicServiceException && Unreachable.isNetwork(t)) soFar.brokeOff() else failed(t, model))
         }
     }.flowOn(Dispatchers.IO)
 
-    /** An answer that ended before its end (B1173). */
-    internal fun brokeOff(said: Boolean) = BackendEvent.Failed(if (said) ProviderTrouble.BROKE_AFTER else ProviderTrouble.BROKE_BEFORE, retryable = true)
+    private fun usageOf(u: com.anthropic.models.messages.Usage) = Usage(u.inputTokens(), u.outputTokens(), u.cacheReadInputTokens().orElse(0L), u.cacheCreationInputTokens().orElse(0L))
 
     /** For how long the provider asks to be left alone, where it says (B1175). */
     internal fun asksToWait(t: Throwable): BackendEvent.AsksToWait? =

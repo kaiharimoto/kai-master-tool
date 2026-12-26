@@ -62,6 +62,21 @@ class LatestWritesTest {
     }
 
     @Test
+    fun howEachSaveWentIsToldAndTheNextIsStillWritten() = runTest {
+        val told = mutableListOf<Pair<String, String?>>()
+        val written = mutableListOf<Int?>()
+        val saves = LatestWrites<String, Int?>(this, EmptyCoroutineContext, wrote = { k, _, why -> told += k to why?.message }) { _, v ->
+            if (v == 1) error("full")
+            written += v
+        }
+        saves.put("a", 1)
+        saves.put("b", 2)
+        saves.settle()
+        assertEquals(listOf("a" to "full", "b" to null), told)
+        assertEquals(listOf<Int?>(2), written)
+    }
+
+    @Test
     fun aDeletionIsAValueAndADropForgets() = runTest {
         val written = mutableListOf<Pair<String, Int?>>()
         val saves = LatestWrites<String, Int?>(this, EmptyCoroutineContext) { k, v -> written += k to v }
@@ -107,6 +122,30 @@ class LatestWritesTest {
         slow.put("a", 6)
         slow.settle()
         assertEquals("a" to 6 as Int?, written.last(), "and one put after is written")
+    }
+
+    /** What the closing's own write could not keep is told where it failed, and the worker's older one, passed by, is not called kept. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aSaveThatFailsAsTheAppClosesIsToldThereAndOnePassedByIsNot() = runTest {
+        val told = mutableListOf<Pair<String, String?>>()
+        val lost = mutableListOf<String?>()
+        val held = CompletableDeferred<Unit>()
+        val saves = LatestWrites<String, Int?>(this, HeldOnce(held), { k, _, why -> told += k to why?.message }, { lost += it.message }) { _, v ->
+            if (v == 2) error("full")
+        }
+        saves.put("a", 1)
+        testScheduler.runCurrent()
+        saves.put("a", 2)
+        saves.put("b", 3)
+        saves.flush(CoroutineScope(coroutineContext)).join()
+        assertEquals(listOf<String?>("full"), lost)
+        held.complete(Unit)
+        saves.settle()
+        assertEquals(emptyList(), told, "the older one was neither written nor refused")
+        saves.put("a", 4)
+        saves.settle()
+        assertEquals(listOf<Pair<String, String?>>("a" to null), told)
     }
 
     @Test

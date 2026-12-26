@@ -21,7 +21,7 @@ use crate::kotlin;
 use super::super::agent_loop::{BackendEvent, TurnRequest};
 use super::super::chat::{ChatTurn, Part, Role, StopReason, ToolUse, Usage};
 use super::super::queued;
-use super::provider_trouble;
+use super::provider_trouble::{self, AnswerSoFar};
 use super::wire_dialect;
 
 /// `OpenAiEndpoint`: where an OpenAI-compatible Chat Completions endpoint is.
@@ -321,7 +321,9 @@ pub fn model_ids(body: &str) -> Vec<String> {
 /// list of one.
 #[must_use]
 pub fn error_message(status: i32, body: &str) -> String {
-    provider_trouble::worded(&format!("HTTP {status}"), status, provider_trouble::said(body).as_deref())
+    let said = provider_trouble::said(body);
+    let no_credit = provider_trouble::no_credit_in(status, body);
+    provider_trouble::worded_when(&format!("HTTP {status}"), status, said.as_deref(), no_credit)
 }
 
 /// One call as its pieces arrive.
@@ -468,11 +470,12 @@ pub struct OpenAiStream {
     /// The calls in the order they began, each under the index it came with; the last of an index is the one it stands for.
     calls: Vec<(i32, Call)>,
     finish: Option<String>,
-    usage: Option<Usage>,
+    so_far: AnswerSoFar,
     served: String,
     done: bool,
     error: Option<String>,
     passing: Option<i32>,
+    no_credit: bool,
     pending: String,
     think: ThinkSplitter,
     said: Joiner,
@@ -491,11 +494,12 @@ impl OpenAiStream {
             message_extra: None,
             calls: Vec::new(),
             finish: None,
-            usage: None,
+            so_far: AnswerSoFar::default(),
             served: String::new(),
             done: false,
             error: None,
             passing: None,
+            no_credit: false,
             pending: String::new(),
             think: ThinkSplitter::default(),
             said: Joiner::default(),
@@ -508,6 +512,12 @@ impl OpenAiStream {
     #[must_use]
     pub fn done(&self) -> bool {
         self.done
+    }
+
+    /// `soFar`: how far it has come: what a failure says it had cost.
+    #[must_use]
+    pub fn so_far(&self) -> &AnswerSoFar {
+        &self.so_far
     }
 
     /// `line(raw)`: what one line of the stream adds, as events to pass on.
@@ -560,7 +570,9 @@ impl OpenAiStream {
                 _ => None,
             };
             self.passing = e.as_object().and_then(provider_trouble::passing);
-            self.error = Some(whole(&message.map_or_else(|| json::to_text(e), str::to_string)));
+            self.no_credit = provider_trouble::no_credit(0, e.as_object());
+            let words = message.map_or_else(|| json::to_text(e), str::to_string);
+            self.error = Some(provider_trouble::flat(&whole(&words)));
             return Ok(Some(Vec::new()));
         }
         if let Some(model) = chunk.get("model").and_then(content_or_null).filter(|m| !kotlin::is_blank(m)) {
@@ -577,7 +589,7 @@ impl OpenAiStream {
             let prompt = read(u.get("prompt_tokens"))?;
             let cache_read = read(cached)?;
             // OpenAI counts the cached tokens inside the prompt's; kept apart here, as Anthropic does.
-            self.usage = Some(Usage {
+            self.so_far.usage = Some(Usage {
                 input: prompt.wrapping_sub(cache_read),
                 output: read(u.get("completion_tokens"))?,
                 cache_read,
@@ -590,6 +602,7 @@ impl OpenAiStream {
             let Element::Object(choice) = choice else { continue };
             if let Some(finish) = choice.get("finish_reason").and_then(content_or_null) {
                 self.finish = Some(finish.to_string());
+                self.so_far.whole = true;
             }
             let Some(Element::Object(delta)) = choice.get("delta").or_else(|| choice.get("message")) else { continue };
             // A reasoning model's thinking, where the server sends it apart: shown, not said.
@@ -599,6 +612,7 @@ impl OpenAiStream {
                 .and_then(content_or_null)
                 .filter(|t| !t.is_empty())
             {
+                self.so_far.begun = true;
                 let piece = self.thought.feed(thought);
                 if self.dialect == wire_dialect::DEEPSEEK && delta.get("reasoning_content").is_some() {
                     self.reasoning.push_str(&piece);
@@ -615,18 +629,21 @@ impl OpenAiStream {
                 }
             }
             if let Some(content) = delta.get("content").and_then(content_or_null).filter(|c| !c.is_empty()) {
+                self.so_far.begun = true;
                 let (words, thought) = self.think.feed(&self.said.feed(content));
                 if !thought.is_empty() {
                     out.push(BackendEvent::ReasoningDelta(thought));
                 }
                 if !words.is_empty() {
                     self.text.push_str(&words);
+                    self.so_far.said = true;
                     out.push(BackendEvent::TextDelta(words));
                 }
             }
             if let Some(Element::Array(calls)) = delta.get("tool_calls") {
                 for (position, call) in calls.iter().enumerate() {
                     let Element::Object(call) = call else { continue };
+                    self.so_far.begun = true;
                     let given = call.get("index").map(primitive).transpose()?.and_then(Element::int_or_null);
                     let index = given.unwrap_or_else(|| i32::try_from(position).unwrap_or(i32::MAX));
                     let id = call.get("id").and_then(content_or_null).filter(|id| !kotlin::is_blank(id)).map(whole);
@@ -671,7 +688,7 @@ impl OpenAiStream {
     pub fn finish(&mut self, at: i64) -> BackendEvent {
         if let Some(error) = &self.error {
             let message = self.passing.map_or_else(
-                || error.clone(),
+                || provider_trouble::worded_when(error, 0, None, self.no_credit),
                 |status| provider_trouble::worded(&format!("The provider answered {status}"), status, Some(error)),
             );
             return BackendEvent::Failed { message, auth: false, retryable: self.passing.is_some() };
@@ -705,11 +722,7 @@ impl OpenAiStream {
         let silent = kotlin::is_blank(&self.text);
         // Closed before a word of the answer: nothing to keep, and nothing said twice if it is asked again (B1173).
         if broke && silent && uses.is_empty() {
-            return BackendEvent::Failed {
-                message: provider_trouble::BROKE_BEFORE.to_string(),
-                auth: false,
-                retryable: true,
-            };
+            return self.so_far.broke_off();
         }
         if refused && silent {
             self.text = provider_trouble::REFUSED.to_string();
@@ -744,7 +757,7 @@ impl OpenAiStream {
         BackendEvent::Finished {
             stop,
             turn: Some(turn),
-            usage: self.usage.clone(),
+            usage: self.so_far.usage.clone(),
             text: String::new(),
             served: self.served.clone(),
         }

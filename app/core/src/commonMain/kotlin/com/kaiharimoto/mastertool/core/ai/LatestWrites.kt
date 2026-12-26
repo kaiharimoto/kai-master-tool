@@ -15,11 +15,15 @@ import kotlin.coroutines.CoroutineContext
  * newest value only (older ones waiting behind it are dropped, never written after it).
  *
  * [scope] must run on one thread (the app's main one): the waiting saves are kept there, and only
- * [write] goes to [io].
+ * [write] goes to [io]. How each save went is told to [wrote], on [scope]'s thread: null, or why it failed (B1097). One a
+ * newer save got before is not told of: it was neither written nor refused. Why a save of [flush] failed is told to [lost]
+ * alone, there and then on the thread that wrote it: the app that closes holds [scope]'s.
  */
 class LatestWrites<K, V>(
     private val scope: CoroutineScope,
     private val io: CoroutineContext,
+    private val wrote: (K, V, Throwable?) -> Unit = { _, _, _ -> },
+    private val lost: (Throwable) -> Unit = {},
     private val write: (K, V) -> Unit,
 ) {
     private val waiting = LinkedHashMap<K, V>()
@@ -66,13 +70,13 @@ class LatestWrites<K, V>(
         val left = listOfNotNull(writing?.takeIf { it.first !in waiting }) + waiting.toList()
         waiting.clear()
         val put = ++puts
-        return off.launch(io) { left.forEach { (key, value) -> once(key, value, put) } }
+        return off.launch(io) { left.forEach { (key, value) -> once(key, value, put)?.exceptionOrNull()?.let(lost) } }
     }
 
-    private suspend fun once(key: K, value: V, put: Long) = one.withLock {
-        if ((written[key] ?: 0L) >= put) return@withLock
-        runCatching { write(key, value) }
-        written[key] = put
+    /** Writes [value]: whether it could be, and why not; null when a newer one is written, and it is passed by. */
+    private suspend fun once(key: K, value: V, put: Long): Result<Unit>? = one.withLock {
+        if ((written[key] ?: 0L) >= put) return@withLock null
+        runCatching { write(key, value) }.also { written[key] = put }
     }
 
     private suspend fun drain() {
@@ -85,7 +89,7 @@ class LatestWrites<K, V>(
                 writing = key to value
                 val put = ++puts
                 try {
-                    withContext(io) { once(key, value, put) }
+                    withContext(io) { once(key, value, put) }?.let { wrote(key, value, it.exceptionOrNull()) }
                 } finally {
                     writing = null
                 }

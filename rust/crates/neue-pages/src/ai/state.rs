@@ -81,6 +81,8 @@ pub(crate) struct Cued<'a> {
     pub fresh: bool,
     /// The person's own words, whose answer is coaching and is checked.
     pub asked: bool,
+    /// It hands Ai the move, so that its answer is that and no more.
+    pub handed: bool,
     /// How its decks play, told once a conversation.
     pub guide: Option<Guide>,
 }
@@ -304,6 +306,10 @@ pub struct AiState {
     checking: bool,
     /// The last thing sent at the duel's table was the person's own words, and not a cue (`duelAsked`).
     duel_asked: bool,
+    /// How many answers have begun, so that one can be told from the next.
+    runs: u64,
+    /// The answer under way was handed the move at the duel's table, by a cue or by its seat's turn; not asked in words.
+    handed: bool,
     /// The way from the run under way to the tools.
     calls: Option<Calls>,
     /// How many turns that hold queued words the conversation had when it was last told.
@@ -534,6 +540,11 @@ impl AiState {
     /// What went wrong, in the panel's words.
     pub fn wrong(&self) -> Option<&str> {
         self.problem.as_ref().map(|problem| problem.message.as_str())
+    }
+
+    /// The answer under way, wherever it was asked: which it is, and whether it was handed the move at the duel's table.
+    pub(crate) fn under_way(&self) -> Option<(u64, bool)> {
+        self.running().then_some((self.runs, self.handed))
     }
 
     /// Whether what went wrong is the connection's key or login.
@@ -782,6 +793,7 @@ impl AiState {
         let id = session.id.clone();
         self.show(Some(session.clone()));
         self.begin(app, session, connection, Work::Answer);
+        self.handed = cued.handed;
         self.running().then_some(id)
     }
 
@@ -933,6 +945,7 @@ impl AiState {
             Ok(()) => {
                 self.queue.reads(true);
                 self.answering = Some(id);
+                (self.runs, self.handed) = (self.runs + 1, false);
                 self.calls = Some(its_calls);
             }
             Err(message) => {
@@ -1066,6 +1079,15 @@ impl AiState {
             while let Some(told) = ai.run.as_mut().filter(|_| ai.answering.is_some()).and_then(|run| run.next()) {
                 heard = true;
                 ai.take(app, told);
+            }
+            if let Some((title, why)) = ai.run.as_mut().and_then(|run| run.unkept()) {
+                heard = true;
+                let which = if kotlin::is_blank(&title) {
+                    "A conversation".to_string()
+                } else {
+                    format!("The conversation \u{201c}{title}\u{201d}")
+                };
+                app.note(format!("{which} could not be saved: {why}"));
             }
             if ai.history_open && ai.directory.is_behind(app) {
                 super::hands::look(ai, app);

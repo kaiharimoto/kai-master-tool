@@ -328,4 +328,48 @@ makes the whole run refuse at its start, since the manifest no longer fits; `--w
 - **`bugs-below-500.tsv`**, a line for each of the 367. 157 say plainly that they are mended in both and were not looked into: their note says
   "The row's own word". The other 210 were each looked for in the code of both apps, and no test was run again for them.
 - **"Its mend was not followed line by line"**: the function the row names is there, and the row's word for the rest was taken.
-- **States the lead did not name**: *Open in Rust alone*, *Mended. Rust alone had it*, and a few that need a sentence.
+- **B23, mended in both**: `against` is the matchup used for an opponent wherever one is asked for. Which of two was made last is told by
+  their order in the file, the only thing kept of it. A name that two decks of a web share means neither, and is kept as a name.
+- **States the lead did not name**: *Mended. Rust alone had it*, and a few that need a sentence.
+
+## Shootout on a phone lying down (25 December)
+
+- **B105, B1057, B23** are mended in both, on r72a's 65d1ec12f. Upright is r72a's (B1054), lying down is `ShootoutLying.kt` and `beside`.
+- **What is asked begins at its top with each hand.** A card read moves no answer: its words stand under the one hand, under a pair's
+  question, and over the title for theirs over yours, where a press puts them away.
+- **Left on `usability/first-deck`**: a card's whole words on an upright phone.
+- **Not done**: after Stop and another opponent, *No results yet* offers no way on but finding Setup. No row yet.
+- **Not tried** on an emulator or a phone.
+
+## The same maths on every system (26 December)
+
+- **`neue_core::everywhere`** is `exp`, `ln`, `log10`, `pow`, `sin` and `cos` that give the same bits on every system. What picks, rates,
+  groups, orders or calls a thing takes them from there. `what_decides_never_asks_the_system` reads the core for the rest; `LEFT` names
+  what only draws, moves, sounds or works out what a person typed.
+- **Read, and left as they were**: the Mapper's boards, *Cards like this*, the side chooser, `MatchupLedger` and the instruments' lists
+  use only + − × ÷ and a square root, so an equal pair falls alike everywhere.
+- **Left**: Kotlin keeps the JVM's maths, and a script's own `Math` in the World is the system's.
+
+## The release after 1.3.7, read as one difference (26 December)
+
+- **One fault**, in 1.3.7 as well: a write begun on the window's thread gave its turn back only there, and the close holds that thread.
+  A duel's last move and an event on Prep were lost behind a write under way. `core/async/OneAtATime` (4b7993526, Kotlin); `ClosingBehindAWriteTest`.
+- **The drafts of its notes** are `docs/releases/drafts/neue-v1.3.8.md` and `v1.5.14.md`. What each still waits for is at its end.
+
+## What a flush costs a restore and a first sync (26 December)
+
+A made-up year (`year.py`: 988 files, 200 decks), one run each on a cloud server's fast disk, each flush made to wait 0, 10 or 150 ms by a
+preloaded library that also counts them. Kotlin by each release's own holders without a window, Rust by its own sync and restore as an
+optimised build. Seconds; flushes in brackets. A real disk joins some flushes together, so a fixed wait for each is the worst of it.
+
+| | 1.3.6 | 1.3.7 | Kotlin c3e3ed9dd | Rust c3e3ed9dd |
+| --- | --- | --- | --- | --- |
+| A backup restored over the folder | 2.3, 10.9, 123 (800) | 2.4, 10.7, 123 (800) | 2.7, 21.8, 272 (1,786) | 2.5, 32.1, 425 (2,808) |
+| First sync, all of it sent | 2.1, 1.6, – (4) | 1.8, 1.9, 3.9 (12) | 2.2, 15.5, 187 (1,224) | 1.2, 14.4, 189 (1,244) |
+| First sync, all of it received | 2.3, 10.7, 125 (808) | 3.1, 11.6, 127 (820) | 3.6, 27.4, 348 (2,283) | 5.3, 34.9, 433 (2,838) |
+| First start after the update, the window drawn | 3.7, 2.6, 2.8 (8) | 3.0, 2.8, 2.9 (12) | not run | its data alone: 0.3, 1.2, 13.8 (1,015) |
+
+- **Where they come from**: a deck costs the library four in every app. Kotlin since `File.writeWhole` flushes each file once, and
+  `.outside.json` once for each of 500 conversations received; Rust each file, and its folder too where the system is no Windows.
+- **The window's thread** was held 0.11 s at most in Kotlin. In Rust, as a restore ends, 0.28 s at 10 ms and 3.6 s at 150: `put_settings`.
+- **Rust's first start flushes a thousand files side by side**, so they cost a tenth: the way for the others too.

@@ -222,7 +222,7 @@ fn keeping_a_distil_writes_the_guide_and_undo_puts_it_back() {
         by: AI.into(),
         ..SleepOp::new(n, DISTIL, Vec::new())
     });
-    let record = sleep::write_record(&r);
+    let record = sleep::write_record(&r).expect("written");
     bed.brains.files.write(&sleep::record_path(deck, r.n), Some(&record)).expect("kept");
     let kept = bed.sleep.decide(deck, r.n, n, true).expect("kept");
     let distil = kept.ops.iter().find(|o| o.n == n).expect("it");

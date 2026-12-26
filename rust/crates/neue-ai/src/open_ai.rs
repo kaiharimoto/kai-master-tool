@@ -123,14 +123,35 @@ impl OpenAiBackend {
         BackendEvent::Failed { message: self.kept_back(&said), auth: false, retryable: network }
     }
 
-    /// The stream's end.
-    fn whole(&self, stream: &mut OpenAiStream) -> BackendEvent {
+    /// The stream's end; none when whoever takes it stopped.
+    fn whole(
+        &self,
+        stream: &mut OpenAiStream,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> Option<BackendEvent> {
         match stream.finish((self.now)()) {
             BackendEvent::Failed { message, auth, retryable } => {
-                BackendEvent::Failed { message: self.kept_back(&message), auth, retryable }
+                if stream.so_far().lost().is_some_and(|lost| emit(lost).is_break()) {
+                    return None;
+                }
+                Some(BackendEvent::Failed { message: self.kept_back(&message), auth, retryable })
             }
-            whole => whole,
+            whole => Some(whole),
         }
+    }
+
+    /// Why the stream failed before its end, what it had cost told first.
+    fn lost(
+        &self,
+        stream: &OpenAiStream,
+        why: &Fault,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> Option<BackendEvent> {
+        let so_far = stream.so_far();
+        if so_far.lost().is_some_and(|lost| emit(lost).is_break()) {
+            return None;
+        }
+        Some(if so_far.begun && unreachable::is_network(why) { so_far.broke_off() } else { self.failed(why) })
     }
 
     /// The answer, to its last event; none when it was stopped, here or by whoever takes the events.
@@ -161,7 +182,8 @@ impl OpenAiBackend {
                     return Some(BackendEvent::Failed {
                         message: self.error(&head, &said),
                         auth: provider_trouble::of_the_key(i32::from(head.status), words.as_deref()),
-                        retryable: head.status == 429 || head.status >= 500,
+                        retryable: provider_trouble::passes(i32::from(head.status))
+                            && !provider_trouble::no_credit_in(i32::from(head.status), &said),
                     });
                 }
                 Got::Line(line) => match stream.line(&line) {
@@ -173,7 +195,7 @@ impl OpenAiBackend {
                         }
                         // Nothing comes after it, and a server that holds the line open has said all it has to say.
                         if stream.done() {
-                            return Some(self.whole(&mut stream));
+                            return self.whole(&mut stream, emit);
                         }
                     }
                     Err(why) => {
@@ -183,11 +205,11 @@ impl OpenAiBackend {
                             illegal_state: false,
                             cause: None,
                         };
-                        return Some(self.failed(&why));
+                        return self.lost(&stream, &why, emit);
                     }
                 },
-                Got::End => return Some(self.whole(&mut stream)),
-                Got::Failed(why) => return Some(self.failed(&why)),
+                Got::End => return self.whole(&mut stream, emit),
+                Got::Failed(why) => return self.lost(&stream, &why, emit),
                 Got::Bytes(_) | Got::Stopped => return None,
             }
         }

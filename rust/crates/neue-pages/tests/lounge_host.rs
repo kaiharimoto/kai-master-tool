@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use neue_core::board::board_card::CardPosition;
 use neue_core::duel::action::{
-    Answer, Chat as Chats, Draw, DuelAction, GoFirst, Lp, Move, OpeningRoll, Place, Position,
+    Answer, ChainAdd, Chat as Chats, Draw, DuelAction, GoFirst, Lp, Move, OpeningRoll, Place, Position, Reveal,
 };
 use neue_core::duel::log::DuelGame;
 use neue_core::duel::lounge::lounge_wire::{
@@ -18,7 +18,7 @@ use neue_core::duel::lounge::lounge_wire::{
     RoomSet, Said, Say, Side, Siding, Sit, Swap, Table,
 };
 use neue_core::duel::lounge::rooms::SEEN;
-use neue_core::duel::net::duel_wire::{Intent, TakeBack, Update, Wire};
+use neue_core::duel::net::duel_wire::{ALWAYS, Intent, Look, SetWindows, TakeBack, Update, Wire};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::verbs::{CardKind, DuelCardInfo, DuelCatalog};
 use neue_core::duel::view::ViewCard;
@@ -449,7 +449,7 @@ fn an_end_stands_a_while_before_it_is_written_down_and_a_slip_is_taken_back() {
     l.opens();
     l.does(ASH, vec![life(0, 0)]);
     let words = |l: &mut Lounge| l.took(KIM).into_iter().filter_map(said).map(|s| s.text).collect::<Vec<_>>();
-    assert!(words(&mut l).iter().any(|w| w.starts_with("The game is over. If that was a slip")));
+    assert!(words(&mut l).iter().any(|w| w.contains("take it back within 10 seconds: Ctrl Z, or /undo in the log")));
     l.wait(5);
     assert!(l.host.results.is_empty());
     l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: true, yes: false }) }));
@@ -578,6 +578,108 @@ fn a_seat_in_a_duel_is_kept_as_long_as_it_is_held() {
     assert_eq!(l.back(5, "", Some(&token)).0, ash);
     l.wait(600);
     assert_eq!(l.host.lounge.seat_of(&ash).map(|(_, seat)| seat), Some(0), "and once back it is theirs");
+}
+
+/// The lid shut with a friend away: the ten minutes it was shut were counted, and their seat was free before they could come back.
+#[test]
+fn what_this_computer_slept_through_costs_nobody_a_seat() {
+    let mut l = Lounge::new();
+    let (_, token) = l.joins(ASH, "Ash");
+    let decks = l.table_with_ash_here();
+    l.deals(&decks);
+    let sleeps = |l: &Lounge| l.now.set(l.now.get() + 600_000);
+    let held = |l: &Lounge| l.host.lounge.rooms[0].seats[0].held_until.is_some();
+    l.with(|host, around| host.gone(ASH, around));
+    l.wait(170);
+    sleeps(&l);
+    l.wait(170);
+    assert!(held(&l) && l.host.lounge.members.iter().any(|m| m.nick == "Ash"));
+    // Whatever comes first as the lid opens: somebody who takes a free seat, a line that died, a word.
+    sleeps(&l);
+    l.joins(KIM, "Kim");
+    assert!(held(&l));
+    sleeps(&l);
+    l.with(|host, around| host.gone(KIM, around));
+    assert!(held(&l));
+    sleeps(&l);
+    l.say(MIRA, &LoungeWire::Say(Say { text: "back".into() }));
+    assert!(held(&l));
+    sleeps(&l);
+    l.back(5, "", Some(&token));
+    assert!(!held(&l) && !l.host.lounge.rooms[0].seats[0].empty(), "and they are back in it");
+    l.with(|host, around| host.gone(5, around));
+    sleeps(&l);
+    l.wait(190);
+    assert!(l.host.lounge.rooms[0].seats[0].empty(), "no longer than any");
+}
+
+/// A move that arrived, whose answer alone went with the line: told apart by its number, whatever became of it since.
+#[test]
+fn a_move_whose_answer_was_lost_is_known_by_its_number() {
+    let mut l = Lounge::new();
+    let (_, token) = l.joins(ASH, "Ash");
+    let decks = l.table_with_ash_here();
+    l.deals(&decks);
+    l.opens();
+    let asks = |l: &mut Lounge, seq: i32, action: DuelAction| {
+        l.say(ASH, &LoungeWire::Table(Table { wire: Wire::Intent(Intent::new(seq, vec![action], false)) }));
+    };
+    let again = |l: &mut Lounge| {
+        l.with(|host, around| host.gone(ASH, around));
+        l.took(ASH);
+        l.say(ASH, &hi("", Some(&token)));
+        let u = l.last(ASH, update);
+        (u.heard, u.unmade)
+    };
+    asks(&mut l, 2, life(0, 7000));
+    // Undone while they were away.
+    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: true, yes: false }) }));
+    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: false, yes: true }) }));
+    assert_eq!(l.game().state.seats[0].lp, 8000);
+    assert_eq!(again(&mut l), (Some(2), None));
+    // Refused, and nobody read why.
+    asks(&mut l, 3, DuelAction::Reveal(Reveal { seat: 0, uids: vec![99_999], to: None }));
+    let (heard, unmade) = again(&mut l);
+    assert!(heard == Some(3) && unmade.is_some_and(|why| !why.is_empty()));
+    asks(&mut l, 4, life(0, 7000));
+    assert_eq!(again(&mut l), (Some(4), None));
+}
+
+/// Every activation is answered, so none could be taken back: the other player's Pass was the last move, and not theirs who asked.
+#[test]
+fn a_move_the_other_has_passed_on_is_taken_back_with_the_pass() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.deals(&decks);
+    l.opens();
+    let link = ChainAdd { seat: 0, uid: None, note: "a made-up effect".into(), targets: Vec::new() };
+    l.does(ASH, vec![DuelAction::ChainAdd(link)]);
+    l.does(MIRA, vec![DuelAction::Answer(Answer { seat: 1, respond: false })]);
+    assert_eq!(l.game().state.chain.len(), 1);
+    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: true, yes: false }) }));
+    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: false, yes: true }) }));
+    assert!(l.game().state.chain.is_empty());
+    // Not past a move of theirs, though they answered too.
+    l.does(ASH, vec![life(0, 7000)]);
+    l.does(MIRA, vec![life(1, 7000)]);
+    l.say(ASH, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: true, yes: false }) }));
+    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::TakeBack(TakeBack { ask: false, yes: true }) }));
+    assert_eq!(l.game().state.seats[0].lp, 7000);
+}
+
+/// A game's end stands ten seconds to be taken back, and none of them while the lid is shut.
+#[test]
+fn an_end_slept_through_stands_anew() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.deals(&decks);
+    l.opens();
+    l.does(ASH, vec![life(0, 0)]);
+    l.now.set(l.now.get() + 600_000);
+    l.with(LoungeHost::tick);
+    assert!(l.host.results.is_empty());
+    l.wait(15);
+    assert_eq!(l.host.results.len(), 1);
 }
 
 impl Lounge {
@@ -1283,4 +1385,30 @@ fn the_largest_message_is_answered_within_a_moment() {
         l.heard.clear();
     }
     l.game();
+}
+
+/// A Deck laid open is answered to whoever opened it and to nobody else, and said again it is answered to nobody: it cost
+/// everybody at the table the whole table each time. How much waits for a player is theirs alone.
+#[test]
+fn what_a_player_sets_for_their_own_screen_is_sent_to_nobody_else() {
+    let mut l = Lounge::new();
+    let decks = l.table();
+    l.deals(&decks);
+    l.opens();
+    let look = |open| LoungeWire::Table(Table { wire: Wire::Look(Look { open }) });
+    for who in [ASH, MIRA, KIM] {
+        l.took(who);
+    }
+    for (open, answers) in [(true, 1), (true, 0), (false, 1), (false, 0)] {
+        l.say(MIRA, &look(open));
+        let told: Vec<_> = l.took(MIRA).into_iter().filter_map(update).collect();
+        assert_eq!(told.len(), answers, "{open}");
+        assert!(told.iter().all(|u| u.deck.is_some() == open));
+        assert!(l.took(ASH).is_empty() && l.took(KIM).is_empty());
+    }
+    let windows = SetWindows { windows: ALWAYS.into() };
+    l.say(MIRA, &LoungeWire::Table(Table { wire: Wire::SetWindows(windows) }));
+    assert!([ASH, MIRA, KIM].into_iter().all(|who| l.took(who).is_empty()));
+    l.does(ASH, vec![life(0, 7000)]);
+    assert_eq!(l.last(ASH, update).waiting_for, Some(1), "and it holds");
 }

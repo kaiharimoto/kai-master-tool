@@ -73,7 +73,7 @@ pub fn answers(app: &mut App, root: DataRoot, secrets: Secrets, place: &Place) -
         }
     }
     let clock = Arc::new(Here { ahead: app.zone });
-    let (talks, traces) = (Talks::new(root.clone()), Traces::new(root.clone(), clock));
+    let (talks, traces) = (Talks::new(root.clone()).logged(event), Traces::new(root.clone(), clock));
     let models = Models::new(root.clone(), secrets.clone(), desk);
     let reaching = helps(app, &models, &traces);
     let calls = app.with(|host: &mut Host, _| host.calls());
@@ -394,6 +394,10 @@ impl Run for Desktop {
 
     fn stored(&self, id: &str) -> Option<AiSession> {
         self.talker.talks().stored(id)
+    }
+
+    fn unkept(&mut self) -> Option<(String, String)> {
+        self.talker.talks().unkept()
     }
 
     fn keeps(&self, session: &AiSession) -> bool {

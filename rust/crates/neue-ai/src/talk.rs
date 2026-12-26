@@ -223,6 +223,7 @@ impl Talker {
     ///
     /// No thread could be begun.
     pub fn begin(&self, begin: Begin) -> Result<Talk, String> {
+        self.talks.wakes(begin.wake.clone());
         let shared = Arc::new(Shared {
             talks: self.talks.clone(),
             traces: self.traces.clone(),
@@ -923,8 +924,16 @@ impl Running {
                     if let Some(trace) = &heard.trace {
                         trace.turn_event(&event);
                     }
-                    let BackendEvent::Finished { turn, usage, text, .. } = event else { return };
-                    said = turn.map(|t| t.text()).filter(|t| !kotlin::is_blank(t)).unwrap_or(text);
+                    // One that was lost is paid for too.
+                    let usage = match event {
+                        BackendEvent::Finished { turn, usage, text, .. } => {
+                            said = turn.map(|t| t.text()).filter(|t| !kotlin::is_blank(t)).unwrap_or(text);
+                            usage
+                        }
+                        BackendEvent::Spent(usage) => Some(usage),
+                        BackendEvent::Lost { usage, .. } => usage,
+                        _ => None,
+                    };
                     if let Some(usage) = usage {
                         spent = Some(usage.clone());
                         heard.session.usage = heard.session.usage.plus(&priced(usage, &heard.session, connection));

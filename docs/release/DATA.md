@@ -40,6 +40,13 @@ The kept copy holds the database and every file, each read back after it is writ
 | Recorded takes, a seminar's sound, `updates/` | Too large to have twice. **The app that takes over must not write over them** |
 | `logs/`, `cli-run/`, the locks, `operator/alive.json`, `quit` and `update.log` | Of this moment. An `alive.json` put back would speak for an app that is not running |
 | `backups/` | They are the other copies |
+| `lounge/members.json`, and `lounge/.members.json.tmp` where one was cut off | What lets a guest in again: as with keys, in one place only |
+| `recovered/cut-off/` | Copied there out of the folder itself (below) |
+
+**What the Kotlin app was cut off in the saving of.** On Windows it deleted a file before it gave the new one its name, so the newest a person
+wrote can lie in `.x.json.tmp` with no `x.json` beside it. The first start copies each of these to `recovered/cut-off/` under its own path, once
+the kept copy is whole. Nothing is deleted or put in its place, since a file can be gone because the person deleted it. The first start's note says how
+many there are and where. One that could not be copied is counted in the note, and is in the kept copy.
 
 A link in the folder is passed by, and the note at the first start says how many there are. A file that cannot be read stops the first start,
 and is named. A file that may only be read is copied, and its copy may be written.
@@ -48,7 +55,7 @@ A store Kotlin gains is kept without anybody asking, and a test fails for one th
 
 `adopt::put_back` is the way back. What it will write over is copied to `backups/replaced/` first, a file made since stays, and a file keeps the
 time it was changed, by which sync tells the newer. `--move-check` tries both on a copy
-([the steps](../rust/R8.md#trying-it-on-kais-own-computer)).
+([how](../rust/R8.md#the-same-on-a-copy-of-a-real-folder)).
 
 Everything it writes is on the disk before the first file takes its place, and the database goes last. Ended half way, it is done again at the
 next start. Refused half way, it is undone. Where it cannot be undone either, the next two starts try again, and then the app opens and says
@@ -173,6 +180,10 @@ And with one device on the Kotlin release before until the middle of the time, t
 other's: a file of a deck another device deleted, a line of Ai's memory, a list of Prep's games. An app from before says nothing of what
 its change was made from, so the newer stands alone, as it did between two of those apps (`docs/rust/BUGS.md`, B900).
 
+**A setting cleared in the Rust app can come back while a Kotlin app syncs in the same place**: Material turned off, no default deck, no
+active list. That app keeps its own where nothing came, and sends it with its next change: 22 of 300 made-up plays beside 1.3.6 or 1.3.7.
+It ends when that device has the Rust app (B1088).
+
 The Kotlin, Rust play counted one file as changed by nobody. It was a card's effect, which the app makes again when its script
 is changed; the play had changed the script. So did the Rust, Kotlin play above, once.
 
@@ -248,9 +259,8 @@ Nothing here opens an installer, Windows or a Mac: `rust-switch-trial.yml` does.
 
 ## Still open
 
-- **The files the core cannot read yet**, the first table of [the list](STORES.md). Four belong to slices already marked
-  done: the ladder's book, saved puzzles, and the Mapper's boards and stress suites have their logic ported and not their
-  file's reader. R7.5 needs them.
+- **Seven kinds of files that nothing in the Rust app reads**, the first table of [the list](STORES.md): locks, scripts and installers, the keys' old places, the course study's browser, and a deck saved as memory ran out. They stay in the
+  folder and are kept or left out as said above.
 - **Keys on Android.** The Rust app reads Kotlin's file on a desk, and on Android asks the Keystore for the same key by its name. No device has
   shown that an app installed over the old one is given it.
-- **The door itself**, and the start on Android ([what is missing](../rust/R8.md#what-a-folder-must-pass)).
+- **A real person's folder.** None has been through any of this ([kai's week](kais-week.md)).

@@ -288,7 +288,9 @@ impl Work {
         wrote.map_err(|why| Unmade {
             full: why.is_full(),
             why: match why {
-                Refusal::Io { error, .. } => neue_profile::system_words(&error).to_string(),
+                Refusal::Io { error, .. } | Refusal::Held { error, .. } => {
+                    neue_profile::system_words(&error).to_string()
+                }
                 other => other.to_string(),
             },
         })?;
@@ -549,6 +551,18 @@ pub fn opened(app: &mut App) {
     }
 }
 
+/// How many decks the new Neue found, and how many of them the page Decks does not show, since they are in a web.
+fn decks_here(all: usize, on_format: usize) -> String {
+    match (all, on_format) {
+        (0, _) => "Your settings are here.".to_string(),
+        (1, 0) => "Your deck is here.".to_string(),
+        (1, _) => "Your deck is here, on Format.".to_string(),
+        (all, 0) => format!("Your {all} decks are here."),
+        (all, some) if some == all => format!("Your {all} decks are here, all of them on Format."),
+        (all, some) => format!("Your {all} decks are here, {some} of them on Format."),
+    }
+}
+
 /// What this start did with the Kotlin app's data before anything was read ([`neue_store::start`]), said once the window is open.
 /// After a first start every file is looked at too, away from the window, and what does not read is said.
 pub fn began(app: &mut App, began: &Began) {
@@ -566,12 +580,13 @@ pub fn began(app: &mut App, began: &Began) {
                 1 => " What one link in the data folder leads to is not in the copy.".to_string(),
                 links => format!(" What {links} links in the data folder lead to is not in the copy."),
             };
-            let is_kept = format!("Everything as it was is kept too, in {KEPT_IN}.{links}{newer}");
-            let decks = match kept.held.decks.len() {
-                0 => "Your settings are here.".to_string(),
-                1 => "Your deck is here.".to_string(),
-                many => format!("Your {many} decks are here."),
-            };
+            let cut_off = cut_off_words(kept.recovered, kept.unrecovered);
+            let is_kept = format!("Everything as it was is kept too, in {KEPT_IN}.{links}{cut_off}{newer}");
+            // The page Decks leaves a web's decks to Format: a count of both alone looks there as if some were gone.
+            let held = &kept.held.decks;
+            let webs = app.library.as_ref().and_then(|library| prefs::webs(library).ok());
+            let on_format = webs.map_or(0, |webs| held.iter().filter(|deck| webs.value.holds(&deck.entry.id)).count());
+            let decks = decks_here(held.len(), on_format);
             app.notes.say(Note::new(format!("This is the new Neue. {decks} {is_kept}")).lasting(READ_IN));
             // One note takes the place of another, so this one says again where the copy is.
             begin(app, None, move |work| {
@@ -616,6 +631,30 @@ fn not_kept_words(app: &App) -> String {
     )
 }
 
+/// The files that were being saved as the Kotlin app was cut off, of which only what was to be saved is left (B1082).
+fn cut_off_words(recovered: usize, unrecovered: usize) -> String {
+    let at = neue_store::adopt::RECOVERED;
+    let there = match recovered {
+        0 => String::new(),
+        1 => format!(
+            " One file was cut off while it was being saved and is not in its place: what was written of it is in the {at} folder."
+        ),
+        many => format!(
+            " {many} files were cut off while they were being saved and are not in their places: what was written of them is in the \
+             {at} folder."
+        ),
+    };
+    match unrecovered {
+        0 => there,
+        1 => format!(
+            "{there} One file cut off while it was being saved could not be copied out, and is in the kept copy alone."
+        ),
+        many => format!(
+            "{there} {many} files cut off while they were being saved could not be copied out, and are in the kept copy alone."
+        ),
+    }
+}
+
 /// Why what was kept could not be put back, as it is said.
 fn why_not(why: &Stops) -> String {
     match why {
@@ -624,7 +663,7 @@ fn why_not(why: &Stops) -> String {
         Stops::Io(why) => format!("{why}."),
         // Its own words are of the first start's copy, and this start has opened as ever.
         Stops::NoRoom(bytes) => format!(
-            "it needs {} MB of free space {}. Make room, then ask for it again in Settings \u{203a} Backups.",
+            "it needs {} MB of free space {}. Make room, then ask for it again in {KEPT_IN}.",
             bytes.div_ceil(1_000_000),
             neue_store::ROOM_ON
         ),
@@ -1021,6 +1060,24 @@ impl Dialog for Restoring {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// How many files were cut off in their saving, and where they are, are in the note of the first start.
+    #[test]
+    fn what_was_cut_off_is_said_with_its_place() {
+        assert_eq!(cut_off_words(0, 0), "");
+        assert_eq!(
+            cut_off_words(1, 0),
+            " One file was cut off while it was being saved and is not in its place: what was written of it is in the \
+             recovered/cut-off folder."
+        );
+        let three = cut_off_words(3, 0);
+        assert!(three.starts_with(" 3 files were cut off") && !three.contains("kept copy"));
+        assert_eq!(
+            cut_off_words(0, 1),
+            " One file cut off while it was being saved could not be copied out, and is in the kept copy alone."
+        );
+        assert!(cut_off_words(2, 2).ends_with(" could not be copied out, and are in the kept copy alone."));
+    }
 
     /// It said that room was needed to keep a copy before an update, which was not what was being done.
     #[test]

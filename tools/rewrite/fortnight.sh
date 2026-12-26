@@ -5,21 +5,17 @@
 #
 #   tools/rewrite/fortnight.sh <empty folder> [fortnight.py's own: --seeds 1-10 --rounds 15 --pairs kk,rk,mid,rr --cuts]
 #
-# WALK=day_five.py plays day 5 of kai's week instead, with three devices (that file says how, and what it takes). KOTLIN=<a checkout of the
-# repository> has the Kotlin devices from there, as a release was.
-#
 # A seed of 15 rounds takes about eight seconds a pair, after two minutes of building.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-[ $# -ge 1 ] && [ -z "$(ls -A "$1" 2>/dev/null)" ] || { sed -n '2,12p' "$0"; exit 2; }
-kotlin="${KOTLIN:-$root}"
+[ $# -ge 1 ] && [ -z "$(ls -A "$1" 2>/dev/null)" ] || { sed -n '2,9p' "$0"; exit 2; }
 mkdir -p "$1"
 at="$(cd "$1" && pwd -P)"; shift
 for name in ANDROID_HOME ANDROID_SDK_ROOT ANDROID_NDK_HOME ANDROID_NDK_ROOT; do
     [ -z "${!name:-}" ] || { echo "fortnight: $name is set, so Gradle would use that SDK. Without it: env -u $name $0 ..." >&2; exit 1; }
 done
 
-"$kotlin/tools/rewrite/stores.sh" --home "$at/kotlin"
+"$root/tools/rewrite/stores.sh" --home "$at/kotlin"
 # The test program's own class path, so that a device is one Java and no Gradle.
 cat >"$at/path.init.gradle.kts" <<'K'
 allprojects {
@@ -32,11 +28,11 @@ allprojects {
     }
 }
 K
-(cd "$kotlin/app" && ./gradlew --no-daemon --max-workers="${WORKERS:-2}" -Pmastertool.android=true -Pmastertool.web=false \
+(cd "$root/app" && ./gradlew --no-daemon --max-workers="${WORKERS:-2}" -Pmastertool.android=true -Pmastertool.web=false \
     -I "$at/path.init.gradle.kts" :neue:printTestClasspath) >"$at/gradle.txt" 2>&1 || { tail -40 "$at/gradle.txt" >&2; exit 1; }
 sed -n 's/^CLASSPATH //p' "$at/gradle.txt" >"$at/classpath"
 [ -s "$at/classpath" ] || { echo "fortnight: Gradle did not say the class path" >&2; exit 1; }
 gcc -shared -fPIC -O1 -o "$at/cut.so" "$root/tools/rewrite/rename_cut.c" -ldl
 rust="$(cd "$root/rust" && cargo test -p neue-pages --lib --no-run --message-format=json 2>/dev/null |
     python3 -c 'import json,sys; print([e for l in sys.stdin for e in [json.loads(l).get("executable")] if e][-1])')"
-python3 "$root/tools/rewrite/${WALK:-fortnight.py}" "$at" --home "$at/kotlin/home-plain" --classpath "$at/classpath" --rust "$rust" --cut "$at/cut.so" "$@"
+python3 "$root/tools/rewrite/fortnight.py" "$at" --home "$at/kotlin/home-plain" --classpath "$at/classpath" --rust "$rust" --cut "$at/cut.so" "$@"

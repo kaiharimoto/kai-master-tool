@@ -182,6 +182,21 @@ impl AnthropicBackend {
         }
     }
 
+    /// `told`, but for the last of it, which is given back; none when whoever takes it stopped.
+    fn told(
+        &self,
+        mut told: Vec<BackendEvent>,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> Option<BackendEvent> {
+        let last = told.pop()?;
+        for event in told {
+            if emit(event).is_break() {
+                return None;
+            }
+        }
+        Some(self.safe(last))
+    }
+
     /// The answer, its last event given back; none when it was stopped, here or by whoever takes the events.
     fn answer(
         &self,
@@ -218,21 +233,22 @@ impl AnthropicBackend {
                             }
                         }
                     }
-                    Err(why) => return Some(self.safe(anthropic_stream::failed(&why, model, self.base.as_deref()))),
+                    Err(why) => {
+                        let failure = anthropic_stream::failed(&why, model, self.base.as_deref());
+                        return self.told(stream.lost(&why, failure), emit);
+                    }
                 },
                 Got::End => {
-                    let mut told = stream.finish((self.now)());
-                    let last = told.pop()?;
-                    for event in told {
-                        if emit(event).is_break() {
-                            return None;
-                        }
-                    }
-                    return Some(self.safe(last));
+                    let told = stream.finish((self.now)());
+                    return self.told(told, emit);
                 }
-                Got::Failed(why) if why.illegal_state => return Some(self.failed(&Wrong::Thrown(why), model)),
                 Got::Failed(why) => {
-                    return Some(self.failed(&anthropic_stream::broken_off_by("Stream failed", why), model));
+                    let why = if why.illegal_state {
+                        Wrong::Thrown(why)
+                    } else {
+                        anthropic_stream::broken_off_by("Stream failed", why)
+                    };
+                    return self.told(stream.lost(&why, self.failed(&why, model)), emit);
                 }
                 Got::Head(_) | Got::Bytes(_) | Got::Stopped => return None,
             }

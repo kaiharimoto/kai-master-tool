@@ -518,9 +518,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "anthropic-stream",
         file: READ,
-        from: "if self.last_block >= 0 { provider_trouble::BROKE_AFTER }",
-        to: "if self.last_block > 0 { provider_trouble::BROKE_AFTER }",
+        from: "                self.so_far.said = true;\n",
+        to: "",
         what: "an answer that broke off after its first words said to have had none",
+    },
+    Mutant {
+        lane: "anthropic-stream",
+        file: READ,
+        from: "\"content_block_start\" => self.so_far.begun = true,",
+        to: "\"content_block_start\" => {}",
+        what: "an answer lost while it thinks said not to have begun",
     },
     Mutant {
         lane: "anthropic-stream",

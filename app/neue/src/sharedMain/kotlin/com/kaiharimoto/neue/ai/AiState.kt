@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
@@ -299,6 +300,25 @@ class AiState(internal val h: NeueHolders) {
             if (value != composerField.text) composerField = TextFieldValue(value, TextRange(value.length))
         }
 
+    /** What was half written when the app was last left, until its conversation is opened (B790). */
+    internal val unsent = files.unsent()
+
+    /** The words that waited for the conversation [id] back in the box. Where that holds others now, they go on waiting. */
+    internal fun givesBack(id: String?) {
+        if (draft.isBlank()) unsent.take(id)?.let { draft = it }
+    }
+
+    /** The app is out of sight on a phone, or closing: what is half written is kept until it is back (B790). False where it could not be. */
+    fun keepUnsent(): Boolean {
+        // The phone's preview on the desk shares these files, and the file is the desk's own.
+        if (h.desktop != null) return true
+        // One with nothing said in it is kept nowhere, and is not there to be opened again.
+        val id = session?.takeIf { it.turns.isNotEmpty() }?.id
+        val all = unsent.toKeep(id, draft) ?: return true
+        return runCatching { files.keepUnsent(all) }.onSuccess { unsent.kept(all) }
+            .onFailure { DiagnosticLog.event("what was half written to Ai was not kept (${it::class.simpleName})") }.isSuccess
+    }
+
     /** Messages sent while Ai worked (2026-12), in order, until the run reads them or the answer lands (`AiQueue.kt`). */
     var queued by mutableStateOf<List<QueuedMessage>>(emptyList())
         internal set
@@ -490,6 +510,9 @@ class AiState(internal val h: NeueHolders) {
     /** The duel answer being written is to the person's own words, not a cue (F.2): coaching, checked when it lands. */
     internal var duelAsked = false
 
+    /** The answer under way was handed the move at the duel table, by a cue or by its seat's turn; not asked in words. */
+    internal var handed = false
+
     // ---- voice (1.0.57) ---------------------------------------------------------
 
     /** The microphone is open. */
@@ -659,6 +682,8 @@ class AiState(internal val h: NeueHolders) {
         if (by.isEmpty()) {
             draft = ""
             attached = emptyList()
+            // Sent, it is not to come back as half written should the app be ended before it is next out of sight.
+            keepUnsent()
             if (MoodTracker.isThanks(words)) mood.thanked(clock())
         }
         // A seat's conversation of an Ai vs Ai match is read, never carried on: a message starts a new one.
@@ -728,6 +753,8 @@ class AiState(internal val h: NeueHolders) {
         guide: Pair<String, () -> String>? = null,
         /** The person's own words, not a cue, which is the app's ([AiCue.BY]): the answer is coaching, and is checked (F.2). */
         asked: Boolean = false,
+        /** Handed the move, so that its answer is that and no more. */
+        handed: Boolean = false,
     ): String? {
         val text = words.trim()
         if (text.isEmpty() || running) return null
@@ -749,6 +776,7 @@ class AiState(internal val h: NeueHolders) {
         commit(next)
         // An answer that never started is no cue (1.0.85): the turn is asked again once the connection works.
         if (!respond(next, connection)) return null
+        this.handed = handed
         return next.id
     }
 
@@ -764,6 +792,9 @@ class AiState(internal val h: NeueHolders) {
     /** The person's crew start dialog (Phase O, O.2), and Ai's proposal filling it in (`profile_propose`). */
     var crewStartOpen by mutableStateOf(false)
     var crewProposal by mutableStateOf<CrewProposal?>(null)
+
+    /** The desk as its phones were to be shown it when that was last looked at (`remoteTells`). */
+    @Volatile internal var remoteSaid: String? = null
 
     /**
      * The remote (O.3e): this device's side of it where it can be one (a phone or a tablet; null on the desk, which opens
@@ -873,6 +904,7 @@ class AiState(internal val h: NeueHolders) {
         problem = null
         val connection = prefs.connection
         session = if (connection != null) begin(connection, mode) else null
+        givesBack(null)
         historyOpen = false
     }
 
@@ -1002,6 +1034,7 @@ class AiState(internal val h: NeueHolders) {
         session?.takeIf { it.id != id }?.let(::reflect)
         stored(id)?.let {
             session = it
+            givesBack(it.id)
             problem = null
             // Its crew as the app left it (O.2b): agents the app closed under, stopped, each with Go on.
             crews.restore(it.id)
@@ -1017,6 +1050,8 @@ class AiState(internal val h: NeueHolders) {
         // Nobody works on for a conversation that is gone, and nobody would see what it spends (B458).
         if (crews.here) crews.stop(id)
         if (session?.id == id) session = null
+        unsent.forget(id)
+        keepUnsent()
         sessionsRevision++
     }
 
@@ -1102,7 +1137,23 @@ class AiState(internal val h: NeueHolders) {
      * Conversations saved one at a time, each one's newest last (1.0.92): saves launched side by side
      * could land out of order, an older turn written over a newer one. A null is a deletion, in turn.
      */
-    private val saves = LatestWrites<String, AiSession?>(scope, Dispatchers.IO) { id, s -> if (s == null) crews.reviews.delete(id) else files.saveSession(s) }
+    private val saves = LatestWrites<String, AiSession?>(scope, Dispatchers.IO, wrote = ::told, lost = ::unkeptInLog) { id, s -> if (s == null) crews.reviews.delete(id) else files.saveSession(s) }
+
+    /** The conversation whose last save failed: that is said once, until one of its saves is kept again (B1097). */
+    private var unkept: String? = null
+
+    private fun told(id: String, saved: AiSession?, why: Throwable?) {
+        if (why == null) { if (unkept == id) unkept = null; return }
+        if (unkept == id) return
+        unkept = id
+        val words = if (why is kotlinx.serialization.SerializationException) "it holds a number that no file can hold" else why.message ?: "the file could not be written"
+        unkeptInLog(why)
+        val title = saved?.title.orEmpty()
+        h.neue.note = com.kaiharimoto.neue.Note("${if (title.isBlank()) "A conversation" else "The conversation “$title”"} could not be saved: $words")
+    }
+
+    /** By its kind alone, as it fails: at a closing it is before the last line, and there is nobody to tell any more. */
+    private fun unkeptInLog(why: Throwable) = com.kaiharimoto.neue.platform.DiagnosticLog.event("a conversation could not be saved: ${why::class.simpleName}")
 
     /** Saves [s] behind whatever is being saved now. */
     internal fun save(s: AiSession) = saves.put(s.id, s)
@@ -1188,6 +1239,8 @@ class AiState(internal val h: NeueHolders) {
     internal var renamedTo: String? = null
 
     init {
+        // What was written to no conversation yet.
+        givesBack(null)
         // While it works, on a phone or a tablet, a foreground service keeps the app's process and
         // its connection alive out of sight (1.0.61): Android freezes a background app within
         // seconds, and some phones cut its network, which ended the answer mid-sentence.

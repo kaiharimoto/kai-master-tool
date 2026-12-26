@@ -353,23 +353,21 @@ impl Swarms {
 
     /// `awake()`: the desk held awake while any campaign runs, if the person asked; let go when none does.
     pub(super) fn awake(&self) {
+        // Looked at under the lock it is done under: one that saw none run never lets go behind one that began meanwhile.
+        let mut awake = held(&self.0.campaigns.awake);
         let loops: Vec<String> = held(&self.0.campaigns.loops).keys().cloned().collect();
         // A paused campaign's loop waits, and holds nothing.
         let running = loops.iter().any(|id| self.view(id).state == RUNNING);
         if !running {
-            let mut awake = held(&self.0.campaigns.awake);
             if awake.held {
                 self.0.home.release_awake();
                 awake.held = false;
                 awake.asked = false;
             }
-        } else if self.0.app.prefs().swarm_keep_awake {
-            let mut awake = held(&self.0.campaigns.awake);
-            if !awake.held && !awake.asked {
-                awake.asked = true;
-                awake.why = self.0.home.hold_awake();
-                awake.held = awake.why.is_none();
-            }
+        } else if self.0.app.prefs().swarm_keep_awake && !awake.held && !awake.asked {
+            awake.asked = true;
+            awake.why = self.0.home.hold_awake();
+            awake.held = awake.why.is_none();
         }
     }
 

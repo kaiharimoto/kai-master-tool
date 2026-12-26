@@ -53,7 +53,7 @@ class UnattendedTest {
         assertTrue("PID eq 42" in s, "waits for the old build to end")
         assertTrue("msiexec /i \"%NEW%\" /passive" in s)
         assertTrue("for /L %%i in (1,1,24)" in s, "120 s in steps of 5")
-        assertTrue("findstr /C:\"\\\"1.2.18\\\"\" \"%ALIVE%\"" in s, "the version in quotes, so 1.2.1 never matches 1.2.18")
+        assertTrue("findstr /C:\"\\\"1.2.18\\\"\" <\"%ALIVE%\"" in s, "the version in quotes, so 1.2.1 never matches 1.2.18")
         assertTrue("taskkill /IM \"Neue Master Tool.exe\" /F" in s)
         val un = s.indexOf("msiexec /x \"%NEW%\""); val re = s.indexOf("msiexec /i \"%KEPT%\"")
         assertTrue(un in 0 until re, "the new one is uninstalled before the kept one goes back (an MSI refuses a downgrade)")
@@ -166,7 +166,7 @@ class UnattendedTest {
     fun kaisOwnUpdateWaitsForTheAppToCloseBeforeItInstalls() {
         val s = Unattended.windowsManual("C:\\Users\\kai\\Temp\\neue 100%.msi", "C:\\Program Files\\Neue Master Tool\\Neue Master Tool.exe", 4242,
             "C:\\D\\operator\\update.log", "C:\\D\\operator\\quit")
-        val wait = s.indexOf("tasklist /FI \"PID eq 4242\" /FI \"IMAGENAME eq Neue Master Tool.exe\" /NH | find /I \"Neue Master Tool.exe\" >nul || goto gone")
+        val wait = s.indexOf("tasklist /FI \"PID eq 4242\" /FI \"IMAGENAME eq Neue Master Tool.exe\" /NH | findstr /R /C:\" 4242 \" >nul || goto gone")
         val install = s.indexOf("start \"\" /wait msiexec /i \"%NEW%\" /passive /norestart")
         val start = s.indexOf("start \"\" \"%EXE%\"")
         assertTrue(wait in 0 until install && install < start, s)
@@ -185,7 +185,7 @@ class UnattendedTest {
     @Test
     fun everyScriptHoldsTheKeeperOffAndLetsGoAtItsEnd() {
         val hold = "if not exist \"%QUIT%\" (>\"%QUIT%\" echo update)"
-        val release = "findstr /X /C:\"update\" \"%QUIT%\" >nul 2>&1 && del /q \"%QUIT%\""
+        val release = "findstr /X /C:\"update\" <\"%QUIT%\" >nul 2>&1 && del /q \"%QUIT%\""
         val scripts = mapOf(
             "update" to Unattended.windows("n.msi", "o.msi", "N.exe", "a", "1.2.19", "1.2.18", "l", 7, "C:\\D\\operator\\quit"),
             "rollback" to Unattended.windowsRollback("n.msi", "o.msi", "N.exe", "1.2.19", "1.2.18", "l", 7, "why", "C:\\D\\operator\\quit"),
@@ -230,7 +230,7 @@ class UnattendedTest {
         // The plist carries the check XML-escaped; read as launchd hands it to sh.
         val m = Unattended.macAgent("/Applications/Neue Master Tool.app", "/D/operator/quit")
             .replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
-        assertTrue("[ \"\$(head -n 1 '/D/operator/quit')\" = update ] && [ -n \"\$(find '/D/operator/quit' -mmin +30)\" ] || exit 0" in m, m)
+        assertTrue("[ \"\$(head -n 1 '/D/operator/quit')\" = update ] && [ -n \"\$(find '/D/operator/quit' -mmin +30)\" ]; } || { ago=" in m, m)
         assertEquals(30, Unattended.HOLD_MINUTES)
         assertEquals("update", Unattended.HOLD)
     }
@@ -253,7 +253,7 @@ class UnattendedTest {
             assertTrue(s.indexOf(">>\"%LOG%\" echo %DATE% %TIME% waited 60 s for the old process 4242 to end: ended it by force") in force until gone, s)
             // By its id and its program's name together (G12): an id given again to another program is never ended.
             assertTrue(s.indexOf("taskkill /F /FI \"PID eq 4242\" /FI \"IMAGENAME eq N.exe\"") in force until gone, s)
-            assertTrue(s.indexOf("tasklist /FI \"PID eq 4242\" /FI \"IMAGENAME eq N.exe\" /NH | find /I \"N.exe\" >nul || goto gone") in wait until force, s)
+            assertTrue(s.indexOf("tasklist /FI \"PID eq 4242\" /FI \"IMAGENAME eq N.exe\" /NH | findstr /R /C:\" 4242 \" >nul || goto gone") in wait until force, s)
             assertTrue(s.indexOf("msiexec").let { it < 0 || it > gone } && s.indexOf("start \"\" \"%EXE%\"") > gone, "it carries on after the wait")
             assertTrue("set \"LOG=l\"" in s, "the line has a log to go to")
         }
@@ -269,7 +269,7 @@ class UnattendedTest {
         val served = Unattended.windows("n.msi", "o.msi", "N.exe", "a", "1.2.19", "1.2.18", "l", 1, "q", server = true)
         assertTrue("for /L %%i in (1,1,24)" in plain && "serverAt" !in plain, "the version alone, 120 s, as before")
         assertTrue("for /L %%i in (1,1,36)" in served, "180 s for a slow start")
-        assertTrue("findstr /C:\"\\\"1.2.19\\\"\" \"%ALIVE%\" >nul 2>&1 && findstr /R /C:\"\\\"serverAt\\\":[1-9]\" \"%ALIVE%\" >nul 2>&1 && goto ok" in served, served)
+        assertTrue("findstr /C:\"\\\"1.2.19\\\"\" <\"%ALIVE%\" >nul 2>&1 && findstr /R /C:\"\\\"serverAt\\\":[1-9]\" <\"%ALIVE%\" >nul 2>&1 && goto ok" in served, served)
         assertTrue("rolled back 1.2.19 to 1.2.18: its server did not open within 180 s" in served)
         val mac = MacInstall.script("/tmp/n.dmg", "/Applications/Neue Master Tool.app", 7, "/tmp/l",
             MacInstall.Check("/D/operator/alive.json", "1.2.19", "1.2.18", "/D/operator/update.log", Unattended.aliveSeconds(true), server = true))
@@ -282,5 +282,55 @@ class UnattendedTest {
         assertFalse(Unattended.needsServer(false, open))
         assertFalse(Unattended.needsServer(true, null))
         assertEquals("{\"version\":\"1.2.19\",\"at\":1,\"port\":47617,\"serverAt\":0}", OperatorAlive.encode(OperatorAlive("1.2.19", 1, 47617)), "a stamp before the server opens says 0")
+    }
+
+    /**
+     * B730: a person's folder may hold an accent, another script or the shell's own letters. The scripts say what they are written
+     * in before the first path, hand no program a file's name it may not know, and are written as the shell and the script host read.
+     */
+    @Test
+    fun aFolderInAnyLettersIsReadAsItIsWritten() {
+        listOf("C:\\Users\\Zo\u00eb & M\u00fcller\\Neue", "C:\\Users\\\u65e5\u672c \u592a\u90ce\\Neue", "C:\\Users\\\ud83c\udccf\\Neue").forEach { dir ->
+            val scripts = listOf(
+                Unattended.windows("$dir\\n.msi", "$dir\\o.msi", "$dir\\N.exe", "$dir\\alive.json", "1.2.19", "1.2.18", "$dir\\l", 7, "$dir\\quit", server = true),
+                Unattended.windowsRollback("$dir\\n.msi", "$dir\\o.msi", "$dir\\N.exe", "1.2.19", "1.2.18", "$dir\\l", 7, "why", "$dir\\quit"),
+                Unattended.windowsRestart("$dir\\N.exe", 7, "$dir\\l", "$dir\\quit"),
+                Unattended.windowsManual("$dir\\n.msi", "$dir\\N.exe", 7, "$dir\\l", "$dir\\quit"),
+            )
+            scripts.forEach { s ->
+                val lines = s.lines()
+                assertEquals(listOf("@echo off", "cd /d \"%SystemRoot%\"", "chcp 65001 >nul", "setlocal"), lines.take(4))
+                lines.forEachIndexed { i, line -> if (dir in line) assertTrue(i > 3 && line.startsWith("set \""), line) }
+                lines.filter { "findstr" in it && "%" in it }.forEach { assertTrue(Regex("""<"%(QUIT|ALIVE)%"""").containsMatchIn(it) && Regex("""[^<]"%(QUIT|ALIVE)%" >nul""").find(it) == null, it) }
+                val bytes = Unattended.cmdFile(s)
+                assertEquals("@echo off\r\n", bytes.copyOf(11).decodeToString(), "no mark before the first line")
+                assertEquals(s.replace("\n", "\r\n"), bytes.decodeToString())
+                assertTrue(bytes.contentEquals(Unattended.cmdFile(bytes.decodeToString())), "its lines are ended once")
+            }
+            val keeper = Unattended.windowsKeeper("$dir\\N.exe", "$dir\\quit")
+            val wide = Unattended.vbsFile(keeper)
+            assertEquals(listOf(0xFF, 0xFE), wide.take(2).map { it.toInt() and 0xFF })
+            assertEquals(keeper, wide.drop(2).chunked(2).map { (lo, hi) -> ((hi.toInt() and 0xFF shl 8) or (lo.toInt() and 0xFF)).toChar() }.joinToString(""))
+        }
+    }
+
+    /** B730, the review: by its name where the shell can stand in its folder, by its whole path on a server, where it cannot. */
+    @Test
+    fun aScriptIsBegunWhereTheShellFindsIt() {
+        assertEquals(listOf("cmd", "/d", "/c", ".\\neue-update.cmd") to "C:\\Users\\Tom & Ann\\updates\\", Unattended.windowsBegins("C:\\Users\\Tom & Ann\\updates\\neue-update.cmd"))
+        val roaming = "\\\\server\\people\\Ann\\updates\\neue-update.cmd"
+        assertEquals(listOf("cmd", "/d", "/c", roaming) to null, Unattended.windowsBegins(roaming))
+    }
+
+    /** An update that a shutdown cut off while it waited left nothing in the log: its first line comes before the wait, and is no outcome. */
+    @Test
+    fun anUpdateSaysThatItWaitsBeforeItDoes() {
+        val waits = "waiting for 1.2.18 to close, then 1.2.19 goes in"
+        val windows = Unattended.windows("n.msi", "o.msi", "N.exe", "a", "1.2.19", "1.2.18", "l", 7, "q")
+        assertTrue(windows.indexOf(waits) in windows.indexOf("set \"LOG=") until windows.indexOf(":wait"), windows)
+        val mac = MacInstall.script("/tmp/n.dmg", "/A/N.app", 7, "/tmp/l", MacInstall.Check("/D/a", "1.2.19", "1.2.18", "/D/update.log"), quit = "/D/quit")
+        assertTrue(mac.indexOf(waits) in mac.indexOf("say() {") until mac.indexOf("while kill -0"), mac)
+        assertEquals("alive", Unattended.last("x installing 1.2.17 over 1.2.16\nx alive 1.2.17\n12/25 $waits\n")?.word)
+        assertFalse(Unattended.firstStart("12/25 $waits\n", "1.2.19"))
     }
 }

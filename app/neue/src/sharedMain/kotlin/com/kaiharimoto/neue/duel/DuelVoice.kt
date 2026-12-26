@@ -289,6 +289,7 @@ class DuelVoice(private val h: NeueHolders) : TableVoice {
             delay(DuelAloud.SETTLE_MS)
             // Nor what a die or a coin in the air comes to, which the log holds back too.
             fun rolls() = d.chanceRolling.isNotEmpty() || d.diceRolling.isNotEmpty()
+            // not ambient: a move waiting to be read aloud until nobody speaks and nothing rolls, begun by that move alone; it draws nothing
             while (held || busy || Mic.owner != null || h.ai.aloud || speakJob?.isActive == true || rolls()) delay(LOOK_MS)
             val fresh = DuelAloud.fresh(moves(from), said)
             low = at()

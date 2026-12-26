@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.async.OneAtATime
 import com.kaiharimoto.mastertool.core.prep.Drill
 import com.kaiharimoto.mastertool.core.prep.DrillStat
 import com.kaiharimoto.mastertool.core.prep.PrepCodec
@@ -14,12 +15,11 @@ import com.kaiharimoto.mastertool.core.prep.PrepProfile
 import com.kaiharimoto.mastertool.core.prep.TestGame
 import com.kaiharimoto.mastertool.ui.AppDependencies
 import com.kaiharimoto.neue.platform.DiagnosticLog
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /**
  * Tournament prep for the app's lifetime (1.0.50, `NEUE.md` §4l): the one [PrepDoc] —
@@ -34,7 +34,7 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
     var loaded by mutableStateOf(false)
         private set
 
-    private val lock = Mutex()
+    private val lock = OneAtATime()
 
     /** The page's tab, kept for the app's lifetime (and set by the studio's `--prep-tab`). */
     var tab by mutableStateOf(PrepTab.PLAN)
@@ -42,11 +42,14 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
     /** Whether the stored document is being read, and what was changed meanwhile: put with it, never in its place (B502). */
     private var reading = false
     private var early: PrepDoc? = null
+    private val first = CompletableDeferred<Unit>()
 
     /** Whether [early] is a backup's, or was made on one: it stands in the stored document's place, as anywhere else. */
     private var putBack = false
 
+    /** The stored document read, once: what is here from then on is the newer, and may still wait to be written (B1056). */
     fun load() {
+        if (loaded || reading) return
         reading = true
         scope.launch {
             val stored = KeepTrying.read("events and games") { deps.preferencesRepository.loadPrep() }
@@ -57,7 +60,14 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
             doc = stored
             loaded = true
             if (made != null) commit(if (whole) made else PrepCodec.over(stored, made))
+            first.complete(Unit)
         }
+    }
+
+    /** The stored document read, and waited for: for whoever counts what is in it. */
+    suspend fun read() {
+        load()
+        first.await()
     }
 
     private var saveJob: Job? = null
