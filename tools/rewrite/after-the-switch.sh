@@ -7,7 +7,7 @@
 #
 # When: the way back to the Kotlin app is closed (docs/rust/R8.md), which only kai says. Why each thing goes or stays:
 # docs/rust/start/switch.md. It stops at the first thing that is not as it was when this was written, with the tree as it
-# is then: `git reset --hard` puts everything back. Run it on a branch of its own, and after it:
+# is then: `git reset --hard && git clean -fd fixtures rust docs tools .github` puts everything back. Run it on a branch of its own, and after it:
 #
 #   cd rust && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings
 #   cargo test --workspace && cargo xtask parity && cargo xtask notices --check && cargo xtask deps
@@ -16,12 +16,12 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"
 
-[ -d app ] || { echo "after-the-switch: there is no app/ here: it has been run" >&2; exit 1; }
 if [ "${1:-}" != "--do-it" ]; then
     sed -n '2,17p' "$0"
     exit 2
 fi
-[ -z "$(git status --porcelain)" ] || { echo "after-the-switch: the tree has changes of its own. Commit them first" >&2; exit 1; }
+[ -z "$(git status --porcelain)" ] || { echo "after-the-switch: the tree has changes of its own. Commit them first; if they are a run's that stopped: git reset --hard && git clean -fd fixtures rust docs tools .github" >&2; exit 1; }
+[ -d app ] || { echo "after-the-switch: there is no app/ here: it has been run" >&2; exit 1; }
 case "$(git branch --show-current)" in
     main) echo "after-the-switch: not on main: on a branch, to be checked" >&2; exit 1 ;;
 esac
@@ -35,7 +35,7 @@ from tree import *
 
 if not Path("fixtures/SWITCHED").is_file():
     stop("fixtures/SWITCHED is not there: tools/rewrite/switched.sh comes first")
-if "as_the_studio" in Path("rust/crates/neue-pages/src/places.rs").read_text():
+if "true-words" not in Path("fixtures/SWITCHED").read_text() or "as_the_studio" in Path("rust/crates/neue-pages/src/places.rs").read_text():
     stop("the pages' tests still say Kotlin's names of places: tools/rewrite/true-words.sh comes first")
 
 # ---- what the Rust app carries ------------------------------------------------------------------------------------------
@@ -311,7 +311,7 @@ edit(".gitattributes", *[(line + "\n", "") for line in Path(".gitattributes").re
 
 # ---- the app, and the paths ----------------------------------------------------------------------------------------------------
 
-gone("app")
+gone("app", f"{crates}/xtask/src/stores.txt")
 subprocess.run(["rm", "-rf", "app"], check=True)
 for file in git("ls-files", "rust", "tools", ".github", "docs/fonts", "docs/release").splitlines():
     if not Path(file).is_file():
@@ -359,7 +359,7 @@ for file in git("ls-files", ".github", "tools", "rust/packaging", APK).splitline
             left.append(f"{file}:{n}: {line.strip()[:150]}")
 if left:
     stop("these run what is gone; say above what each is to run instead\n  " + "\n  ".join(left))
-print("after-the-switch: the Kotlin app is out of the tree. Look at `git status`, then check it as the head of this script says.")
 P
 (cd rust && cargo fmt --all)
 git add -A
+echo 'after-the-switch: the Kotlin app is out of the tree. Look at `git status`, then check it as the head of this script says.'

@@ -17,16 +17,20 @@
 #   3. have it written again: `NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test <its test>`, and the same once more without it.
 # Never commit one that looks wrong to have the test green: from then on it is what every later version is held to.
 #
-# `after-the-switch.sh` stops where this has not been run.
+# Its last line in `fixtures/SWITCHED` says that it went through, and `after-the-switch.sh` stops where that is not there.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"
-[ -e fixtures/SWITCHED ] || { echo "true-words: fixtures/SWITCHED is not there: tools/rewrite/switched.sh comes first" >&2; exit 1; }
 case "${1:-}" in
     --do-it | --words-only) ;;
     *) sed -n '2,22p' "$0"; exit 2 ;;
 esac
-[ -z "$(git status --porcelain)" ] || { echo "true-words: the tree has changes of its own. Commit them first" >&2; exit 1; }
+[ -z "$(git status --porcelain)" ] || { echo "true-words: the tree has changes of its own. Commit them first; if they are a run's that stopped: git reset --hard && git clean -fd fixtures rust" >&2; exit 1; }
+[ -e fixtures/SWITCHED ] || { echo "true-words: fixtures/SWITCHED is not there: tools/rewrite/switched.sh comes first" >&2; exit 1; }
+! grep -q "true-words" fixtures/SWITCHED || { echo "true-words: fixtures/SWITCHED says that it has been run" >&2; exit 1; }
+case "$(git branch --show-current)" in
+    main) echo "true-words: not on main: on a branch, to be checked" >&2; exit 1 ;;
+esac
 # Every test that holds what is kept with Kotlin's words in it.
 tests=(--test ai_shots --test duel_shots --test reader_shots --test settings_shots --test chessy_takeover --test present_asked --test present_page_asked)
 asked() { (cd rust && cargo test --locked -p neue-pages --no-fail-fast "${tests[@]}"); }
@@ -83,5 +87,7 @@ P
 
 (cd rust && NEUE_ANSWERS_WRITE=1 NEUE_ASKED_WRITE=1 cargo test --locked -p neue-pages --no-fail-fast "${tests[@]}") || true
 asked
+# What after-the-switch.sh asks for, written once every test above is green and not before.
+echo "The app has drawn again what said Kotlin's names of places in Settings (true-words.sh)." >> fixtures/SWITCHED
 echo "true-words: these were drawn or written again. Look at each beside the one before it; the head of this script says what to do where one is wrong:"
 git status --short fixtures rust/crates/neue-pages/tests

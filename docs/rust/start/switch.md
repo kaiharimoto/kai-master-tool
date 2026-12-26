@@ -60,7 +60,7 @@ Not in `app/`, and just as needed: `tools/mapper-train/` is built into `neue-pri
 | `fixtures/old/documents.json`: `OldDataTest`'s documents | **Yes: every shape an older build stored** | Stay for good. Kotlin's own test goes with `app/` |
 | `waits.rs`, `duel_words.rs`, `builder_words.rs`, `packaging.rs`: lists and names read from Kotlin's sources | The lists, yes; Kotlin's copy, no | `waits.rs` keeps its list, `packaging.rs` the permanent names, as constants. The two of words go: they only ask whether a sentence is Kotlin's |
 | `neue-specimen`, `cargo xtask specimen`, `kit-page`, `builder-page` | The look, yes | One of them is enough: the page tests |
-| `cargo xtask stores`, which finds Kotlin's files in its source | The list, yes | The command goes. The list moves to `neue-store/tests/stores.txt`, where a new store is a row by hand |
+| `cargo xtask stores`, which finds Kotlin's files in its source | The list, yes | The command goes. The list is `neue-store/tests/stores.txt` from then on, where a new store is a row by hand. The old one stays beside it until `app/` goes: a test of Kotlin's reads it |
 
 ## Workflows
 
@@ -89,6 +89,10 @@ that are not there, and its pictures say them, so the tests say them too (`place
 again each picture that said one, and asks the same tests once more. `after-the-switch.sh` stops where it has not been run. The words that lanes hold
 to Kotlin's are not its business: `AFTER_THE_SWITCH` in `neue-lanes/tests/settings_places.rs` counts them, `docs/rust/bugs/B950.md` says what each should be.
 
+**A Kotlin release made in need, while the way back is open, adds no stored field and no store.** Nothing writes Kotlin's declarations into the Rust
+app's any more, so nothing would notice one: `cargo xtask kept` compares what Rust declares, and `tools/release/kotlin-stores.sh` opens the stores
+that are on the list.
+
 ## What the script leaves to be done by hand
 
 - **Before `switched.sh`: `tools/rewrite/whole-games.sh`**, committed. It keeps the engine's trace, the ladder's games and the Mapper's maps as Kotlin's last run
@@ -105,7 +109,7 @@ to Kotlin's are not its business: `AFTER_THE_SWITCH` in `neue-lanes/tests/settin
 | What | Proposed |
 | --- | --- |
 | `tools/rewrite/`, `tools/rust/`, `tools/shoot.sh`, `tools/budgets.*`, `tools/perf/`, `tools/configs/`, `tools/mistakes/` | Go with `app/`, but for `ffmpeg-linux.sh`, `gradle-again.sh`, `slow.sh` and `switch-*`, which move to `tools/release/`, what walks the app, which moves to `tools/walk/`, and `tools/mistakes`, which needs no Kotlin |
-| `tools/release/kotlin-stores.sh` | Goes with `app/`: it held a Kotlin release to the Rust app before 2.0.0 opened its folder |
+| `tools/release/kotlin-stores.sh` | Stays through the way back, for a Kotlin release made in need, and goes with `app/` |
 | `cargo xtask older <tag>` | Stays, for a Kotlin release too, since a device may be on one: what it puts into that release's tests moves to `rust/crates/xtask/kotlin/` |
 | `tools/guide/`, `tools/soak/` | Stay |
 | `tools/sync-clocks/` | Goes with `app/`: it plays the two apps' sync against each other |
