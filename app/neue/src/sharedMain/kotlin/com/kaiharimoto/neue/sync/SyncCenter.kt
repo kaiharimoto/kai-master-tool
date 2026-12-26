@@ -255,6 +255,8 @@ class SyncCenter(private val h: NeueHolders) {
                 }
             }
             running = true
+            // "Sync that device again", another device says of a file the place lost.
+            if (request == SyncQueue.Request.MANUAL) manifests.lookAgain()
             settleOpenDeck()
             val presentVersion = withContext(Dispatchers.Main) {
                 h.flushPresent()
