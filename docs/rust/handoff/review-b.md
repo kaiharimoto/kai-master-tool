@@ -111,13 +111,11 @@
 - **Passed on `rust-work/r72a-decks`**: `dd22f0db5` (B966), `4ed84d106`, `820b9b56c`, `ee495f466` (B1187), `3ff97b4fa` (B1065), run, with every
   lane at `8a63f80ca`. B614's Rust half too; its Kotlin half left Search waiting after a replay, mended in `203e1d2fc`, on which reviewer A
   gives the word. By reading only, and older: in zen a deck just under the window's height, with very wide gaps, can pass the window.
-- **`rust-work/r62-book`'s patches for the referee** (`38a2dbebf`): not yet, for the page alone. They go in on `hunt/duel`'s tip, before and after
-  `switched.sh`. The page forgets the lanes `search-ratings` and `duel-stores`, and that `rust.yml` also unpacks the ladder's games.
-- **`hunt/platform`'s B576**: `0b1f45183` passed, run. `f2598bbf8` not yet, for the duel alone: the log's last line says "closed" where the duel's
-  file could not be read, or an earlier save of it had failed.
-- **`rust-work/r67c`'s one maths for every system** (`5a1c9b0c7`): right and no slower. Not yet for its list: `ai/calc`, `present/themes.rs` and
-  `json.rs` still ask the system. A sweep of 58,000 ladders, marks, memories and fields against Kotlin had no difference. The sign test's last
-  digits moved, which `PlayerSeries` prints whole: 294 of 1,225 results. Its thrown die was not swept.
+- **`rust-work/r62-book`'s patches for the referee**: yes to the page and the wrong ports, played through on `15657aa4e` after `switched.sh`; the
+  rules are reviewer C's. 245 of 245 planted mistakes of the twelve lanes are caught. The page's base wants looking at again on the day.
+- **Passed on `hunt/platform`**: B576, `f2598bbf8` with `6fd94a43c` and `9ef8d729b`, and `0b1f45183`, run.
+- **Passed on `rust-work/r67c`**: one maths for every system, `5a1c9b0c7`, swept against Kotlin on 58,000 random inputs with no difference;
+  `acd332907` and `eba41b697` by reading. A series' chance in four decimals can read as on the other side of its bar, from a second attempt on.
 - **Passed on `rust-work/r76b`**: B752 (`5f54589c8b`), run.
 - **Passed on `rust-work/r712`**: `120b19c32`, `5fa95bfa1`, `066ca2bcf`, `d38b98afd`, run; the browser's page is CI's to compile.
 - **Passed on `rust-work/r67b-apps`**: B790 in Kotlin, `451ce9a38` with `7c50eb522`.
