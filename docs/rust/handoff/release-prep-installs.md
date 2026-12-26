@@ -193,8 +193,87 @@ ports of `store-rows`. What came after is being checked whole.
   took winit's unseen window for the app's.
 - **Walked by nobody**: "Windows protected your PC" (no runner shows it); `msiexec /a` without an administrator's rights; the row "Before this
   Neue" seen on Windows; a deck *changed* and one *deleted* over the Kotlin app's own data; Windows shut down with Neue open.
-- **Left before the Rust release**: a release trial green on all five, and a switch trial with the new steps, an installer over the open app among them.
-- **Who asks the app to close** is a table in [INSTALLERS.md](../../release/INSTALLERS.md#who-asks-the-app-to-close-on-windows): by reading, nobody waits
-  for winit's second window. Open: which of the two Restart Manager sends `WM_CLOSE` to. The switch trial closes the open app by `taskkill` and by an
-  installer; if the app stays there, that is B996.
+- **Day 1's steps walked on Windows**, switch trial 51829048264 (f1cfa0e10), green: both checks from the program taken out of the installer, the
+  installer alone, Neue opened from its icon with every deck and closed by its window, by `taskkill`, and by an installer run over it. Nobody waits
+  for winit's second window ([the table](../../release/INSTALLERS.md#who-asks-the-app-to-close-on-windows)), so that fear was none, and B996 is another.
+- **The switch trial is green on all five** (51838869589 on 16035003d), the arm64 Mac and Android among them. On Android three things were not tried
+  there, being the launcher's own: "Always" for a deck's file, the companion's shortcut, and the folder lent to sync.
+- **Done: a change nobody saved is kept at a close (B996)**, in both apps: 85d3780da, and Kotlin's 59581905d for the release after 1.3.7, its pin cf02b46e7.
+  A copy in `recovered`, named and offered by the next start; none of a deck the library has as it stands. hunt/platform is asked to read it.
+- **Done: a signal closes the Kotlin app as its window does (B1127)**, for the release after 1.3.7, with B996. `LastCloseTest` ends a program of its own by
+  the signal. Windows' own shutdown is not tried: by reading Java runs the same hooks there, but gives them less time.
+- **Done: `docs/help/install.md`**, how a stranger gets Neue, for the app as it is (1.3.6 and 1.5.12). For who changes it:
+  - **At the switch, these lines change**: the Linux row (the Rust package goes in on Ubuntu 22.04 and Debian 12 too), the sizes (61 to 82 MB, 84 on Android), Android
+    without 32-bit phones, and *New versions* on a computer, by what the Rust app's Update does then ([UPDATES.md](../../release/UPDATES.md)).
+  - **Read from the shipped files**: the names and sizes of the releases; the 1.3.6 `.deb` asks for `libasound2t64` and `libpng16-16t64`, so Ubuntu 24.04 or Debian 13.
+  - **Seen on GitHub's emulators**: the two pictures, Android 16, cut from run 51443034319's `said-update-36-mended`. The release in them is made up.
+  - **Seen by nobody of ours**: "Windows protected your PC"; what a browser says of the download; the Mac's message and Open Anyway; a double click on the `.msi`; Android's
+    leave for a browser to install apps, and Play Protect. Those words are the makers' own, or left general where I found none of theirs: [Microsoft on
+    SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation) and [its buttons](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/publish-first-app),
+    [Microsoft on removing an app](https://support.microsoft.com/en-us/windows/uninstall-or-remove-apps-and-programs-in-windows-4b55f974-2cc6-2d2b-d092-5905080eaf98),
+    [Apple](https://support.apple.com/guide/mac-help/mh40616/mac) and [Apple again](https://support.apple.com/en-us/102445), [which Mac](https://support.apple.com/en-us/116943),
+    [Google](https://support.google.com/googleplay/answer/2812853), [Ubuntu](https://ubuntu.com/server/docs/tutorial/managing-software/). They were read through a search, not page by page.
+    From memory or from usability's, and in no maker's page I found: the place on macOS 12 and older, Windows 10's name for the list of apps, Edge's second question, the Mac's
+    **Done** and which of its last two questions comes first, Android's search for "unknown apps", Ubuntu's **Open in Terminal**. The three warnings to stop at are Apple's and Google's own words, and
+    Windows' by its users' accounts. The page sends people to the repository's public issues, as the app's *Report an issue* does: **kai's to say whether there is a better place.**
+  - **Not said on the page, for it is not known**: whether it runs on Windows on an ARM processor. `windows-arm.yml` asks a machine of GitHub's, for both apps. It
+    has not run. It is started by hand alone, once it is on `main`. It says that a window came and stood; what the window shows is a picture somebody has to look at.
+- **A crash with an unsaved deck, on an emulator (B996)**: the Kotlin APK by `tools/android/crash-keeps.sh`, the last step of `android-smoke.yml`; the Rust one by step 21 of
+  the preview's walk (`neue.crash=unsaved`, a debug build's word). The APK's is green on a tablet and a phone (run 51854079475 on
+  13b6acb93, Android 14); the Rust one on both too (rust-android.yml 51853846171, on
+  7f52aa051): the copy named at the next start, opened whole, and the word let go of. Again on c08e5255a: Kotlin's (51860480591)
+  green on both; Rust's (51860478598) green on the phone, and on the tablet one line red, the walk's own: it asked for the note of the import at
+  once after the press, where the picture and the log have it a moment later. It waits for the note now.
+- **Left before the Rust release**: a release trial green on all five, the first with B1071's mend (the Macs' camera test) and the first whose
+  packages start on a desk; and the switch trial on an arm64 Mac and on Android, on one commit with the rest (that run lost Android to a 503 of
+  GitHub's and arm64 to a cancel).
 - PowerShell can be had here to read a script before Windows does: `apt-get install dotnet-sdk-8.0`, then `dotnet tool install powershell --version 7.4.6`.
+
+## The words of the releases (25 December)
+
+- **`rust/packaging/notes/0.4.0.md`** gone through at `a39433d82`: its Linux commands run as they stand on a made-up folder, its Windows ones are the
+  switch trial's own. Taken out: Android (the preview has no APK) and "right-click" as the only way on a Mac.
+- **`docs/release/draft-2.0.0.md`** is the draft of the switch's notes. The comment at its top says what to look at before it goes to `docs/releases/2.0.0.md`;
+  `notes.sh` refuses it while that comment is there.
+- **What is new first, installing last**: `tools/release/notes.sh` writes both. `rust-release.yml` uses it. For `release-neue.yml` it is
+  `docs/release/release-neue-yml.patch` (`git apply`), for a Kotlin release after 1.3.7. One line a paragraph in every notes file: GitHub breaks a
+  release's lines where the file does.
+
+## Settings pressed by hand, and kai's boxes (26 December)
+
+- **What the switch week asks of a person, pressed in a window** (Xvfb, made-up data, no network), in the released 1.3.6 and in 1.3.7's tree
+  (fcaddb26b): Back up now, Export, Restore from a file (a deleted deck came back), a synced folder chosen, Sync now, *By itself* off, Updates with no
+  network, Diagnostics' file. All drawn, all work. **Two dialogs were empty**, Restore's list and the lab's Compare, the only two of the app that stood in
+  what scrolls (B1188). Mended by improve-a in 2797da86d: read, built and pressed here at a desk's size and a phone's.
+- **B1190** (with a phone paired two open devices on Drive wake each other without end; r710a-sync has it) and **B1191** (a folder that does not open says
+  nothing) are rows in BUGS.md, open in both apps.
+- **kai's boxes**: `rust-week-boxes.yml` runs the PowerShell of `docs/release/kais-week.md` as it stands there, by a person with a space and an accent in
+  their name and no administrator's rights (`week-boxes.ps1`, `as-somebody.ps1 -Plain`). By hand, and at a change of the page. Two runs
+  ended before the first box, by the workflow's own faults. **The third (51875213624, trial 51803459557, Windows 2022 and 2025 alike) ran them all**: every line
+  the page says is so, but for box 13. `neue-check.txt` was empty, since that trial's program says anything short of a plain pass where no file catches it.
+  8f3f592b41 mended that, by reading, after the trial was built: **the boxes are to be run once more on the next release trial**, its number put in the
+  workflow. Seen there for the first time: `msiexec /a` by somebody who is no administrator asks for nothing, and box 16 takes away what it laid. With Neue open
+  box 10 ends too, and FAILED is 0: the table does not say that Neue was open.
+- **Next**: the update from 1.3.6 by the app's own updater, the moment 1.3.7 is out; r713's three scripts for the switch, when it says they are whole.
+- **An update under a person's own letters (B730).** Settled by reading: the mended script (`chcp 65001` before the first path) hands the installer's path to
+  `start` as it hands the program's, and the program's was found in `é` and in Japanese on GitHub's Windows (51831600002). **Not seen**: a real `msiexec` with a
+  real installer in such a folder, since the harness's stand-in notes a file's name and no path. `letters-walk.ps1` puts both installers in the account's own Temp
+  now, by its long name, so the next run shows it. A short name such as "Zoë" is not a case of its own there: no 8.3 name is handed in either way.
+- **A shortcut in letters the old code page has not**: `WScript.Shell` read its target as empty for 日本 太郎. `switch-windows.ps1` asks the shell itself then,
+  and opens both apps by the icon their installer made. **Not run yet**; the runs come with the base after 1.3.7.
+
+### Read for others (26 December, from 02:00 UTC)
+
+- **hunt/ai's bad days of a provider** (dfb476415, 9f457af40, c6e3e1faf): not yet. An answer that broke off after thinking, and before a word, is asked for again up to twice, and what the lost ones cost is not counted; a
+  provider's own number of 500 or more (1113, 1008: no money left) is read as a server's bad moment; an account out of credit at OpenAI (`insufficient_quota`) is asked three times and told as busy. Sent to hunt/ai and the lead.
+- B1195: yes. The mend of the phone's remote is rel-security's 5bb47dd4c, so the patch that stood here is gone.
+- `docs/help/install.md`: the Linux part has what a newcomer missed (the hidden folder, the long list of packages, how to take Neue off).
+- The boxes of the week (`rust-week-boxes.yml`) take a switch trial's files or a release trial's. By default they take run 51838869589, which GitHub keeps until 26 December 20:14 UTC.
+- rel-security's 4600495ca and eb9d0a2f7: yes. ba7e00f8a (`tools/release/operator-try.py`): not yet, a copied folder or a copied mark still lets it reach an app in use; nobody runs it on a computer with a Neue in use until that is mended.
+- The boxes of the week are green on Windows 2022 and 2025, box 13 too (run 51878677937, by the lead).
+- hunt/ai's bad days, second reading (7c8e6259f on dfb476415): yes for Kotlin. The Rust half 24f649eb7 was not read here.
+- `tools/release/operator-try.py`, second reading (8f2b31d0f on `release-prep/security`): yes. The ways in are shut, tried against stand-in servers.
+- **r713's scripts for the switch** (9478edf6c): not yet. After `switched.sh` Kotlin's `EveryStoreTest` is red, as the script moves the `stores.txt` it reads; and a `switched.sh` that stopped half-way passes for one that
+  has run, even after `git reset --hard`, as `fixtures/SWITCHED` stays behind. What the APK's update needs is all there after `after-the-switch.sh` (no APK was built). To read again when r713 has mended both.
+- improve-a's B1159 (2ce34bcad, 0f760c55c): yes to both. Beside it, older: in Rust on Windows an open Settings page can stand still while a campaign's Start waits for the system's word to stay awake; improve-a has it.
+- r710a's 427eb34aa and a2557e15c (WebDAV and Drive): yes. Kotlin's store tried against wsgidav, rclone, Apache's mod_dav and SabreDAV. Some odd 207 answers are still read as an empty folder; r710a has the list and the mend. The servers are `tools/rewrite/webdav-servers.sh` now, and Rust's store passes on all four (`neue-net --test webdav_servers`, at a2557e15c too).

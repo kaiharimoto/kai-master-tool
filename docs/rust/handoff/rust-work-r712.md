@@ -382,3 +382,135 @@ real browsers. It needs xvfb, openbox, xdotool, imagemagick, a C compiler and Pl
   be written in unseen. In Rust the two ways on are `letting_go`.
 - **Left as they are**: B26, B27 and B28 need an Android device or its emulator's log, and this machine has neither. B173 and B187 are r713's,
   mended there (0ce5f407c).
+
+# A question at any size of letters, and over the keyboard (B1060, B1061, B1067)
+
+- **On a phone only the buttons stand still**: the question and what it asks scroll as one. Held at 640 and 740 by 360 dp, letters 1 to 2.6.
+- **A column is made** where the cards leave none (`column` of the layout), lying down alone. It is asked in `duel-layout`.
+- **The keyboard**: `Page::typing` makes a page shorter, and the table would be laid out again. A part that makes room by itself says so in
+  `typing_over`: its field is brought into sight and the page keeps its size. The shell follows the field again when its box changes size.
+- **Kotlin's half on the emulator** is `QuestionWalkTest` beside `NeueSmokeTest`: Declare with Android's letters at 2.0 and the keyboard up, lying
+  down, typed in, then upright, photographed as `question-*.png`. Its first run (c32ef5a17) found
+  the field with no room: Android's keyboard takes 686 of 1080 pixels lying down, and the Rust test had taken half. A test of a keyboard on
+  a phone lying down takes that much.
+
+# A friend's first evening in the Lounge, and searching one's own Deck (B1095)
+
+- **Walked** in Chromium with two friends, a phone of 360 by 640 and a desk of 1366 by 768. From the first press to the table: 8 presses on
+  the phone and 7 at the desk; 30 and 16 for the evening. Where they stopped is mended, each with its row in BUGS.
+- **`Wire.Look` and `Update.deck`** (`OpenDeck`): a guest's Deck is told while it lies open on their screen, or while a line that names a
+  card in it stands. On the guest's table those cards are `DuelMirror.nameRef`s in the order of their names, so nothing may read the top of
+  that Deck off it (`OPEN`). `Intent.deck` goes with a move, since a name is read by the list its player saw. A card named is moved
+  before anything else is done with it: a reveal where it lies would send its place.
+- **A message that names a card does nothing else inside that Deck** (`ONE_AT_A_TIME`), but for its top and its bottom: a card put at a place, or
+  another moved or shown by its place, would tell where the named one lay. A new way of naming a card in a Deck keeps to that.
+- **Another build**: a message it does not know is passed by. A host says `looks` in its Welcome; a guest of one that does not say it asks
+  nothing, and tells its player why the cards are backs.
+- **The log says nothing** of a guest who opens their Deck, as at one computer: they are shown no order. The host's own look is still said,
+  and the Deck shuffled after it.
+- **Kotlin's browser page was not compiled here** (one of its libraries cannot be fetched): `GuestApp.kt` and `DecksPage.kt` want CI's `web` job.
+- **Not mended**: a guest never has the chip that applies a battle's damage, in either app. Their table has no log to read the attack from,
+  so the host would have to send it: a new part of the table, for after the switch.
+- **Taste, for after the switch**: ready alone, nothing says that the duel starts once both are. A deck brought while seated takes two presses to
+  use. On a phone no Undo is drawn, whose turn it is is only a name in Medium, and a monster shows no ATK or DEF. Delete wraps to a line of
+  its own under a deck. The row that says a player is away has "Online" beside it. A line of one letter in the log (`/e`) is read as a card's name, and with
+  the Deck searched it takes the first card that begins so out of it; Ctrl Z takes it back. A match's last game says "wins the duel", and
+  the match's score only in the log.
+- **Walked on 25 December** in Chromium, the Rust page, three friends (a phone, a desk, and a phone that only watches): two decks built by
+  hand on the page and played, a best of three with siding on both, the loser's choice, and a watcher from the door to the match's end.
+  Its faults are B1144 to B1149, mended. A watcher's page that was reloaded comes back to the table.
+- **Not walked**: WebKit and Firefox; Kotlin's page, which cannot be built here.
+
+## The week of the switch, as a friend in the Lounge sees it (26 December)
+
+Walked in Chromium at one address and one data folder: Kotlin's host with the page out of neue-v1.3.6's own installer, then the Rust host, then
+Kotlin's again. The Kotlin host was this branch's, not 1.3.6's own.
+
+| | Kotlin's page, the Rust app opens | The Rust page, Kotlin's app opens |
+|---|---|---|
+| kai's app closes | "kai closed the Lounge" and *Join again*, nothing of a hand left on the screen; ended by force, "Reconnecting…" | The same words; not ended by force there |
+| It opens again | *Join again* now says to reload and type the passcode | *Join again* asks for the passcode in the page |
+| Name and decks kept | There, under the token the browser kept | There |
+| A duel under way | Over for its players; the host keeps it, as at any closing | The same |
+| A deck half built | Lost as the Lounge closes: 1.3.6's page lets go of it. Kotlin's page since then holds it | Still open, as it was left |
+| A reload | Always brings the page of the app that is there, and cures all of it | The same |
+
+- **For kai to know before the switch**: a friend building a deck saves it first; everybody types the passcode once more.
+- Nothing hidden was shown and nobody came in without the passcode. An old page that is let in, by the passcode typed in another tab, plays.
+- `LOUNGE_DIR` and `LOUNGE_STOP` (`neue-app/src/lounge/browser.rs`) let another walk go on from a folder. Kotlin's side was a throwaway copy of
+  `LoungeBrowserHarness` with the same two, not kept.
+- **Not walked**: through Cloudflare's tunnel; a page asleep over the switch itself; WebKit and Firefox.
+- `Web.kt` can be compiled here after all, alone, with `kotlin-compiler-embeddable`'s `K2JSCompiler -Xwasm` against the browser library in
+  Gradle's cache: its file chooser was run so in Chromium. `DecksPage.kt` and `GuestApp.kt` need Compose's and wait for CI.
+
+## A phone that sleeps in a Lounge duel (26 December)
+
+Walked in Chromium at both hosts, with the Rust page and the page of neue-v1.3.6: the page's script stopped (the debugger's pause) and its line
+carrying nothing, for 20 seconds, 2 minutes and 4; then awake, *D* pressed at once, and the line back a second and a half later.
+`Page.setWebLifecycleState` does not stop a page's timers in this Chromium, so it is no sleep. Both hosts gave the same in every case.
+
+| Asleep | The other player reads | The sleeper, on the Rust page | On 1.3.6's page | The draw |
+|---|---|---|---|---|
+| 20 s | Nothing: the line is not known to be down | The table goes on | The same | Made once |
+| 2 min | "Ben is away: the seat waits for them" | "Reconnecting…", the seat, "What you did last did not reach kai's computer" | The seat, and nothing said | Never made; can be made again (on 1.3.6's page only after another move, or a reload) |
+| 4 min | "The other player has left: the seat is free" | The Lobby: "You were away longer than a seat is kept…" | The Lobby, and "That is on its way" | Never made |
+
+- A host lets go of a dead line after 40 seconds and keeps the seat three minutes from then, so a phone has between three and four.
+- A lost move is told and never sent again by itself: after minutes the table may be another.
+- 1.3.6's page showed most of a hand's pictures blank here, at both hosts and before any sleep; the Rust page did not. Not looked into: made-up
+  pictures of 700 bytes, in a browser with no graphics card.
+- **Not walked**: a real phone, whose system may end the page altogether; that is a reload, which comes back to the seat.
+
+**A move that arrived, whose answer alone was lost** (the lead's question): told apart by the number the host keeps of each member, never
+by the table, so an undo or an ended turn since changes nothing. One that was *refused* was silent till now: the table carries why
+(`Wire.Update.unmade`, which 1.3.6 passes over), and the page says it once.
+
+## kai's lid shut with friends at the table (26 December)
+
+Walked in Chromium at both hosts with four friends at two tables, three on the Rust page and one on 1.3.6's: the host's process stopped
+(`SIGSTOP`), every line cut at the page and answered 530 as an edge does, the host's own ends of them closed as it goes on.
+
+| The lid shut | Before (Rust's host alone) | Now (both hosts) |
+|---|---|---|
+| 20 s | Everyone back in their seat by themselves | The same |
+| 3 min, a friend away a minute before | That friend's seat was free as the lid opened | It is held three minutes from then, and they are in it again |
+| 10 min | Every page stood at "Join again"; unpressed for three minutes, the seat was lost | The Rust page says that it keeps trying and is back within 15 seconds; 1.3.6's must be pressed |
+
+- The host reads its own clock: 30 seconds without a tick (Rust ticks every 5, Kotlin every 15) and it slept. Whoever was away is away from
+  now on, and a game's end that stands to be taken back stands anew. A window that hangs for as long is taken for a sleep too, which only
+  holds a seat longer.
+- Less than those 30 seconds is counted as ever: at most half a minute of three.
+- The page knocks every 15 seconds for an hour after it gave up. *Join again* stays beside it.
+- **Not walked**: a real lid, Windows' own sleep, and cloudflared laying its line again, which adds to the time it takes to be back.
+  `GuestApp.kt` is not compiled here: the web job has to run on it.
+
+## The Lounge on a phone's line (26 December)
+
+Two whole games at once, four friends on the Rust page, at both hosts, through a proxy of mine: 400 ms each way, and one packet in ten
+comes only after TCP's own wait of a second, doubled for each further loss, with what follows held up behind it (no `tc` here). Every
+key and button was pressed again a quarter of a second later. 82 moves were answered: half within 0.8 seconds, nine in ten within 1.8, the
+longest after 4.6.
+
+- **While nothing comes** a friend sees nothing at all: the table stands as it was, and *Online* beside it. Pressing again says "That is on
+  its way: the table has not answered yet". Left as it is: a sign of its own is a page drawn anew, and the lead's to decide. My pick would be
+  those same words by themselves once something has waited for two seconds.
+- **Pressed twice, made once**, now after anything pressed between too. *Respond* and *Pass* are one answer: the first.
+- **The time to respond** is counted on the page of whoever responds, from the moment they are told, so a slow line takes none of it, and
+  no friend in a browser has any (*Pass by myself after* is set in the app alone). What did run out is mended.
+- **An undo** asked over it comes back; with it the other player's *Respond* or *Pass*, which stood in the way of every one.
+- An app or a page of before still sends both answers; a host of now refuses the second ("The table moved on while that was on its way").
+
+## One house, and an address that changes (26 December)
+
+Walked at both hosts through a proxy that names each visitor's address as the tunnel does.
+
+- **Two friends behind one address** play as any two do. The seat goes by the token in each browser and the door by its cookie, never by
+  the address, and a line that is open is throttled by nobody else's.
+- What they do share is the passcode's wait: five wrong tries are free, the sixth makes everyone at that address who is not yet in wait
+  half a minute, with the right passcode too ("Too many wrong passcodes: wait a little and try again"). Another address comes in
+  meanwhile, and whoever is in already notices nothing. Meant so, and left. One IPv6 house is one address (its /64).
+- Rust's door holds 64 lines of one address that are let in, and 64 that are not; a browser needs one, and a few more as pictures come.
+- **An address that changes** asks for no passcode and no name: the same cookie, the same token, the same seat. Most browsers end the line
+  as the network changes. One that does not left the page at a dead table: mended, see BUGS.md. The page finds out within 35 seconds, and
+  the host lets go of the old line after 40, so the other player may read nothing of it at all.
+- **Not walked**: a real phone leaving a real Wi-Fi, and Safari, which is said to keep such a line open the longest.

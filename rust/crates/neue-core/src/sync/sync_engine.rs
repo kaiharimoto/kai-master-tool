@@ -14,8 +14,8 @@ use super::hash_order::HashOrdered;
 use super::json_merge;
 use super::sha256;
 use super::sync::{
-    BLOBS, ConflictRule, DEVICES, FORMAT, GUIDE_CHANGED, GUIDE_RECOVERY, LocalItem, Manifest, SyncError, SyncLocal,
-    SyncReport, SyncState, SyncStore, Version, decode, encode,
+    BLOBS, ConflictRule, DEVICES, FORMAT, GUIDE_CHANGED, GUIDE_RECOVERY, LocalItem, Manifest, Runs, SyncError,
+    SyncLocal, SyncReport, SyncState, SyncStore, Version, decode, encode,
 };
 use super::sync_merges;
 use super::sync_plan::{self, LocalMeta, Step};
@@ -122,7 +122,7 @@ impl SyncEngine<'_> {
             Some(lacks) => {
                 let mut all = manifests.clone();
                 let device = self.device.to_string();
-                all.push(Manifest { device, name: String::new(), at: 0, items: lacks, format: FORMAT });
+                all.push(Manifest { device, name: String::new(), at: 0, items: lacks, format: FORMAT, app: None });
                 guide_history::peers(&all, &base, self.device)
             }
             None => guide_history::peers(&manifests, &base, self.device),
@@ -157,13 +157,16 @@ impl SyncEngine<'_> {
         let now = (self.clock)();
         let agreed: Vec<(&str, &Version)> = pass.agreed.entries();
         let items = Map(agreed.iter().map(|(p, v)| ((*p).to_string(), (*v).clone())).collect());
-        if mine.is_none_or(|m| m.name != self.device_name || !same(&m.items, &pass.agreed)) {
+        let app = self.local.app();
+        let said = |m: &Manifest| m.name == self.device_name && m.app.as_deref() == app;
+        if mine.is_none_or(|m| !said(m) || !same(&m.items, &pass.agreed)) {
             let manifest = Manifest {
                 device: self.device.to_string(),
                 name: self.device_name.to_string(),
                 at: now,
                 items: items.clone(),
                 format: FORMAT,
+                app: app.map(str::to_string),
             };
             let list = encode(&manifest)?;
             self.local.publishes(manifest.at)?;
@@ -173,6 +176,7 @@ impl SyncEngine<'_> {
         let mut report = std::mem::take(&mut pass.report);
         report.at = now;
         report.devices = others.iter().map(|m| m.called().to_string()).collect();
+        report.runs = runs(&others);
         report.guide_peers = guide_peers(&pass.agreed, &others);
         report.presentation_peers = presentation_peers(&pass.agreed, &others);
         report.peer_names = peer_names(&others);
@@ -240,6 +244,7 @@ impl SyncEngine<'_> {
             at: state.last_sync,
             items: state.items.clone(),
             format: FORMAT,
+            app: self.local.app().map(str::to_string),
         };
         if !state.items.0.is_empty() {
             self.store.write(&format!("{DEVICES}/{}.json", self.device), encode(&list)?.as_bytes())?;
@@ -325,6 +330,16 @@ fn presentation_peers(agreed: &HashOrdered<Version>, others: &[&Manifest]) -> Ve
         out.push((path.to_string(), held));
     }
     out
+}
+
+/// What each other device runs, by its newest list where a folder's own program left an older one beside it.
+fn runs(others: &[&Manifest]) -> Vec<Runs> {
+    let newest = |m: &&&Manifest| {
+        let all = others.iter().enumerate().filter(|(_, o)| o.device == m.device);
+        all.max_by_key(|(i, o)| (o.at, *i)).is_some_and(|(_, o)| std::ptr::eq(*o, **m))
+    };
+    let named = |m: &&Manifest| Runs { name: m.called().to_string(), app: m.app.clone(), at: m.at };
+    others.iter().filter(newest).map(named).collect()
 }
 
 /// Each other device's name by its id, the last of two that say they are one.
@@ -880,7 +895,7 @@ pub fn joined(
     let out = match rule {
         ConflictRule::Entries => Some(sync_merges::entries(b, &m, &t, mine_newer)),
         ConflictRule::Reports => Some(sync_merges::reports(&m, &t)?),
-        ConflictRule::Predictions => Some(sync_merges::predictions(b, &m, &t)),
+        ConflictRule::Predictions => Some(sync_merges::predictions(b, &m, &t)?),
         ConflictRule::Playbook => sync_merges::playbook(b, &m, &t),
         ConflictRule::Ledger => sync_merges::ledger(b, &m, &t),
         ConflictRule::Schedules => sync_merges::schedules(b, &m, &t)?,

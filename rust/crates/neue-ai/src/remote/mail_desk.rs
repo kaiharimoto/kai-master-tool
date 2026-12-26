@@ -108,7 +108,13 @@ pub fn take(
             if replies.iter().any(|r| r.seq == one.letter.seq) {
                 continue;
             }
+            // One unpaired while the desk went through the letters: asked again before each, as the line asks before each
+            // message.
+            let paired = remote_devices::read(files.read(remote_devices::PATH).as_deref())
+                .iter()
+                .any(|d| d.fingerprint == *phone && d.approval_key == device.approval_key);
             let (done, said) = match &one.came {
+                Ok(_) if !paired => (false, "Refused: this phone is not paired with the desk".to_string()),
                 Err(why) => (false, format!("Refused: {why}")),
                 Ok(message) => match desk.apply(device, message) {
                     Ok(said) => (!said.starts_with("Not done"), said),

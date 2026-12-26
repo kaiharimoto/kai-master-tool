@@ -157,20 +157,6 @@ pub const FORMAT_SYNCED: &[&str] = &["format", "searchEffects"];
 pub const MAY_BE_EMPTY: &[(&str, &str)] =
     &[("look", "logo"), ("defaultDeckId", "cardLists"), ("activeList", "cardLists")];
 
-/// `synced` with those of `ours` that may be empty and that its sender never knew.
-#[must_use]
-pub fn with_unknown(mut synced: Object, ours: &Object) -> Object {
-    for (key, beside) in MAY_BE_EMPTY {
-        if synced.get(key).is_none()
-            && synced.get(beside).is_none()
-            && let Some(mine) = ours.get(key)
-        {
-            synced.put(*key, mine.clone());
-        }
-    }
-    synced
-}
-
 /// `SyncedPrefs.extract(prefs)`: what travels of the settings.
 ///
 /// # Errors

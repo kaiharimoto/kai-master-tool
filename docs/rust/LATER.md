@@ -11,7 +11,7 @@ code or its test is there, not that I saw it work. Faults have [their own list](
 
 ## Open: nobody has it, or nobody has said so
 
-Most serious first, by the numbers they were first given. Closed since: 1 to 12, 14, 16, 17 and 19 to 21.
+Most serious first, by the numbers they were first given. Closed since: 1 to 12, 14, 16, 17, 19 to 21, and 35 (a window waits for the library and opens by itself, `neue-app/src/waiting.rs`).
 On 24 December the lead gave 13 to `hunt/platform`.
 
 | | What | Said in | What it would take | Week? |
@@ -22,13 +22,44 @@ On 24 December the lead gave 13 to `hunt/platform`.
 | 22 | An item that changed here while its newer version was on its way stops the whole sync: "Something changed here during the sync. Nothing was lost." What came before it is known (`sync/taken.jsonl`), and the next sync settles it as two edits. Something that changed at every sync would hold up all the rest; by reading, nothing that travels does. Kotlin passes that one by and goes on (B144, `NeueSyncLocal.replaced`). | R7.10b | Middling: `SyncLocal::apply` answers written or failed. It needs a third answer, not placed, and Kotlin's `refuse` in `neue-core/src/sync/sync_engine.rs`, with cases in the lane `sync-engine` and its wrong ports; then `window::MOVED` and `GUIDE_MOVED` in `neue-pages/src/sync/` go by it, a guide as Kotlin has it. Decided 25 December: not before the switch | Yes |
 | 24 | Every drawing paints the whole window, also where one card's light or the words by the pointer are all that changed: 7 to 20 ms at 3840 by 2160, of which one or two are needed. The largest gain left in drawing. | R7.6b's sessions, [the table](handoff/rust-work-r76b.md) | Middling to large: a kept face must know which part of it is seen (`faces.rs`, `Key::part`), and a window's own buffer must be known to hold the frame before | Yes |
 | 25 | In Kotlin a `desk_wait` whose client is gone keeps its place for up to four minutes. Rust gives it back within a second. | [B991](BUGS.md) | Not worth it: Java's own server cannot tell, and the switch ends it | Yes |
-| 26 | Three devices that change one settings document unseen of each other can end with the earlier of two values of one setting (48 of 3,000 made-up plays with numbers, 74 with switches). Kotlin's too. | [B901](BUGS.md) | Middling: a manifest's entry keeps, beside the list of what a version came from, which of them was made of which; an older app passes the new field over. The seven plays that both mends got wrong are r62-book's (`handoff/rust-work-r62-book.md`) and come first as tests. With it B1006: what only an older shared version held is taken out of the shared base, so that a thing put back as it was comes back rather than goes, at the price that something taken out on both may now and then come back too. And B1009, one line in `SyncPlan` | Yes |
+| 26 | Three devices that change one settings document unseen of each other can end with the earlier of two values of one setting (48 of 3,000 made-up plays with numbers, 74 with switches). Kotlin's too. | [B901](BUGS.md) | Middling: a manifest's entry keeps, beside the list of what a version came from, which of them was made of which; an older app passes the new field over. The seven plays that both mends got wrong are r62-book's (`handoff/rust-work-r62-book.md`) and come first as tests. With it B1006: what only an older shared version held is taken out of the shared base, so that a thing put back as it was comes back rather than goes, at the price that something taken out on both may now and then come back too. And B1009, one line in `SyncPlan` that needs no new stored field and so can come first; the row has its price. `tools/sync-clocks` plays any commit's engine, in both apps, on clocks that do not agree | Yes |
 | 27 | The first start on a slow disk with many files. Measured on Linux with a disk made slow, 1,000, 6,000 and 20,000 files: 40, 131 and 362 s at 80 requests a second; 23, 92 and 231 on a laptop's drive; 5, 25 and 68 on cheap flash. The time is one read a file, one after another, and the wait for each. **A gap beside it**: the files are waited for 45 s at most and the copy is then called whole; a power cut in the moments after could leave a file of it empty, and the way back would refuse that whole copy, while the person's own data stays as it was. Mended since (B1062): the next start looks at such a copy and makes a spoilt file again from the person's own, where that is unchanged. | `handoff/rust-work-r76b.md` | Decided on 25 December: not now. (1) Eight files read at once and (2) on Linux the system told to write everything first: together 23, 114 and 354 s; 15, 72 and 217; 1.7, 6.6 and 19. Written, tested through the power cut's script and taken back (`a616478af`). (3) All files in one, waited for once: the wait for 1,000 goes from 19.8 s to 0.4, but the kept copy has another shape. It was to be spoken of again only if Windows needed more than 60 s for 6,000 files: on GitHub's it takes 25, and 58 for 20,000 (`tools/rewrite/first-start.sh`) | Yes |
 | 30 | At Android's largest font and display, with the app's own Text size at its largest over them, a page's title is cut to a letter or gone beside More on an upright phone. Its number and the tabs still say which page it is. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: More gives way first, to its word alone | Yes: only at the very largest |
 | 31 | At the same size the deck's name and whether it is legal leave the bar of an upright phone. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: a line of its own under the bar, which takes height from the deck | Yes: only at the very largest |
 | 32 | At the same size "Fitted" is cut to dots on its button over the main deck. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: the button wraps under the counts | Yes: only at the very largest |
 | 33 | At the same size the main deck's own count gives way beside it. A screen reader still says it. Kotlin's too. | `handoff/rust-work-r78h.md` | Small, with 32 | Yes: only at the very largest |
 | 34 | At the same size the Mapper's bar on a tablet pushes off Ai's badge and full window. Both are in the menu. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: the bar in two rows, as on a phone | Yes: only at the very largest |
+| 35 | A library another program holds as the app starts. Kotlin puts up a window, waits, and opens by itself once it is let go. Rust says so in a dialog after 5 s and ends: the other program is closed and Neue opened again by hand. Nothing is lost either way. | `handoff/rust-work-r76b.md` | Small to middling: a window before there is a library, as the first start's copy has one (`neue-app/src/waiting.rs`), that asks again every quarter of a second. Left as it is on 25 December, by the lead | Yes, said |
+| 36 | An update, or anything else that ends the app, while Ai answers: the question stands in the conversation with no answer, and nothing says that none will come. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: a line under the question, and *Ask again* | Yes |
+| 37 | The app asks YGOPRODeck, Yugipedia and GitHub by itself from the first start, and nowhere says so ([what it asks](../release/privacy.md#what-the-app-asks-for-by-itself)). Kotlin's too. **After the switch**: the lines change two pages that Kotlin's answers hold. [The words are ready](#37-what-the-app-says-of-the-network). | The network watched, 25 December | Small: two lines, a link, their pictures. A switch for the update check, if kai wants one, is a setting more | Yes. Before the public release |
+| 38 | At a table in the Lounge nothing says what an attack comes to. Both players, the host too, see the arrow from the attacker and its line in the log, and that is all: whoever loses a monster puts it in their GY, and whoever loses life points clicks them and types the loss. At a table of one's own a box beside the life points says it, "Apply 1400 to Robin" or "Destroy Made-up Kettle", and one press does it all. A stranger with the guide open looked for the box after both of their attacks. Read in the code, not tried: at a table of two devices the host has the box and the guest has not, and Kotlin is the same in both, since a table that is only seen has no moves in it (`DuelMirror.game`, `DuelBattle.pending`). | [the Lounge's guide](../help/lounge.md) | Middling: a player at another device sets only their own life points (`DuelHost`), so each side's box must do that side's part | Yes, the guide says it |
+| 39 | A call to a model that is cut off, by Stop, by closing or by an agent called off, is paid for and counted nowhere, so a swarm may pass its budget by one call an agent each time the app ends under it. Kotlin's too. | [B1152](BUGS.md) | Small, in Rust alone, after the switch: count what the provider says as its answer begins (Anthropic's `message_start`); elsewhere the run says "a call was cut off, its cost is not known", and a budget counts that call at the size of the one before it, to err on the safe side | Yes |
+| 40 | What Ai does by itself after a chat (it reads the chat back and writes to memory) is hard to see and to judge. It is not named as itself where its tools are judged: it goes by whatever conversation is on the panel by then. In deciding whether a chat is long enough it counts messages that Claude or the app wrote there as the person's. What it costs is on the usage page and not in the chat's own usage. Its note, with Undo, stands for 10 seconds, and nothing marks later what it wrote. Kotlin's too. | [B1156](BUGS.md) | Small to middling, in Rust alone, after the switch: the pass is judged by a name of its own; only the person's messages count; its cost is added to its conversation's. For the last: an entry is a line of text with no place for where it came from, so either the line ends in a mark that Ai is told to leave alone, or a file beside the notes keeps each entry's print, its chat and its day, as the guide's ledger does for numbers. The second is better: the words stay the person's to edit, and *Read … memory* could show "from a chat on 25 December" with Undo beside it | Yes |
+| 41 | A provider that is busy for some minutes, and does not say for how long, ends a run after two more tries, one second and four seconds on. At the panel the person reads why and sends it again; an agent of the night's swarm has failed (Heavy Swarm and a course's study wait it out, a swarm does not). And a line that has gone dead without closing is noticed after ten minutes, fifteen on Anthropic, with nothing said until then but that Ai works. Kotlin's too. | `fixtures/ai/bad-days.json`, `handoff/hunt-ai.md` | Small, in Rust alone, after the switch: a swarm's agent goes on trying for a quarter of an hour, each wait twice the last; and after a minute with nothing heard the panel says so, with Stop beside it | Yes |
+| 42 | A run started from the phone through sync is taken up to three days after it was signed. By then the person may have forgotten it. Kotlin's too. | `neue-core/src/ai/remote/remote_mail.rs` | Small, in Rust alone, after the switch: a Start is good for a day, and one that comes later is refused in words the phone shows. The other messages stay as they are: each is held to what stands on the desk by then | Yes |
+| 43 | A swarm started from the phone twice: the first press may have reached the desk though its answer was lost, and the second is another message with a yes of its own. It takes typing the brief again, after "Look at your desk before you send it again". Every other message is held to what stands on the desk. Kotlin's too. | `neue-pages/src/remote.rs`, `neue-ai/src/remote/` | Small, in Rust alone, after the switch: the desk refuses the same brief under the same profile for ten minutes, and says which swarm it began | Yes |
+| 44 | Over a slow line, a friend in the Lounge sees nothing for the second or three before their move is made, and *Online* beside it. Pressing again says "That is on its way". Kotlin's page too. | `handoff/rust-work-r712.md` | Small: those words by themselves, once something has waited for two seconds | Yes |
+
+### 37: what the app says of the network
+
+In the setup, under "A few choices before you start. Each one can be changed later in Settings.", in quiet ink:
+
+> Neue gets its cards and their pictures from YGOPRODeck, card dates and banlists from Yugipedia, and news of updates from GitHub. These requests
+> don't include your name or your deck lists, but YGOPRODeck can tell which cards you looked at. **Privacy →**
+
+In Settings, a row of its own above *Version*:
+
+> **What Neue asks for by itself**
+> The card list and the pictures of cards you look at, from YGOPRODeck. Card dates and banlists, from Yugipedia. Whether there is a newer version, from GitHub,
+> each time it opens. These requests don't include your name or your deck lists, but
+> YGOPRODeck can tell which cards you looked at. **Privacy →**
+
+*Privacy* opens the public page in the browser. It is up ([its text](../../site/privacy.html)). `tools/release/network-watch.py`
+holds what is asked before a yes to its list at every release; what is added there is added to these lines.
+
+**For kai: should the update check have a switch?** With one, "Look for updates by itself", on, in the same row; off, only *Check now* asks. For it: some people want no
+program to call out by itself. Against it: someone who turns it off stays on a version with a known fault and is not told.
+Proposed: yes, on unless turned off, and the setup says nothing of it. The card list and the banlists need none: without them the app cannot do its work.
 
 **Tests that are owed**, none of which stops the week:
 
@@ -41,20 +72,25 @@ On 24 December the lead gave 13 to `hunt/platform`.
 
 ## Mended together after the switch: how the app's own players are cued and play
 
-B13, B57's "who chooses", B58's unknown places, B97, B174 and B230 to B233 each make a player of ours play another way, or the
-referee cue it another way. So they are one new player and one new rule, and the ladder is played once anew. `BUGS.md` has each one's
-mend. What judges them is an evening of whole duels, which both apps play alike:
+B13, B57's "who chooses", B58's unknown places, B97, B174, B230 to B233 and B1069 each make a player of ours play another way, or
+the referee cue it another way. So they are one new player and one new rule, and the ladder is played once anew. `BUGS.md` has each
+one's mend. **The order:** B1069 first, since two fifths of the duels hold it; then B232 and B230 to B233 with the rest of these;
+then B1068's count beside a match's result; and only then the ladder played anew and version 1 of the search asked again. Until then no
+one should conclude anything fine from a ladder rating, a match of Ai against Ai or a simulated series: B1069's row says which rest
+on such games. What judges them is an evening of whole duels, which both apps play alike:
 
 ```bash
 cd app && NEUE_EVENING=1-1000 NEUE_EVENING_OUT=/tmp/k.txt ./gradlew -Pmastertool.android=false :core:jvmTest --tests '*DuelEveningTest'
-cd rust && NEUE_EVENING=1-1000 NEUE_EVENING_OUT=/tmp/r.txt cargo test --release -p neue-core --test duel_evening -- --ignored
+cd rust && cargo run --release -p xtask -- duel-gate --out /tmp/r.txt
 diff <(sort -n /tmp/k.txt) <(sort -n /tmp/r.txt)
 ```
 
-Take an old file away first: each run adds to it. A line is a duel: its number, its players (S the search, G the greedy one, W one
+Take `k.txt` away first: Kotlin adds to it. The gate holds Rust's to `fixtures/duel-evening/prints.txt`, Kotlin's thousand by their
+prints, so once Kotlin is gone it is the judge alone. It holds each log to the game's rules too, and lets by B232 and B1069 (`known` in
+`xtask/src/duel.rs`), whose words come out of there with their mends. A line is a duel: its number, its players (S the search, G the greedy one, W one
 that makes any move it is offered), how it ended, the print of its log, and after the last bar what it was refused. Before the mends some
-sixth of the duels between S and G say "did not resolve its link"; after them none should. `NEUE_EVENING_LOGS=<folder>`, in Rust,
-keeps the logs. Twelve duels are played at every commit against `fixtures/duel-evening/`, written again with `NEUE_PARITY_WRITE=1`.
+sixth of the duels between S and G say "did not resolve its link"; after them none should. Read the lines first, then `duel-gate --write`
+keeps the new prints. `--logs <folder>` keeps the logs. Two of the duels are the lane `duel-evening`, asked at every commit.
 
 ## Being built
 

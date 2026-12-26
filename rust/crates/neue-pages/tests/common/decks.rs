@@ -126,10 +126,10 @@ impl Shot {
         self.arg(name) == Some(value)
     }
 
-    /// Whether the studio's picture says `words` anywhere.
+    /// Whether the studio's picture says `words` anywhere: one it never drew says none.
     pub fn reads(&self, words: &str) -> bool {
         let file = folder_of(&self.page).join(format!("{}.semantics.jsonl", self.name));
-        super::semantics_at(&file).iter().any(|r| r.1 == words)
+        file.exists() && super::semantics_at(&file).iter().any(|r| r.1 == words)
     }
 
     pub fn number(&self, name: &str, or: f32) -> f32 {
@@ -204,12 +204,6 @@ impl Shot {
             "menu" => Some(vec![still([0, 0, 1360, 780])]),
             // The duel's own dialog stands in its page's column too, half a bar lower, and leaves the bar as it is.
             "setup" if self.page == "duel" => moved([624, 368, 1296, 762], -24),
-            // Kotlin's list ends a pixel short of its last line there: the log is judged a pixel lower than it stands here.
-            "tablet" | "tablet-verbs" if self.page == "duel" => Some(vec![
-                still([0, 0, 2008, 1600]),
-                still([2008, 0, 2560, 640]),
-                Part { at: [2008, 660, 2536, 1478], moved: (0, -1) },
-            ]),
             // The card just drawn has the last half of a pixel to go in
             // Kotlin's picture, and each hand closes round it: they are other shots'.
             "search" if self.page == "duel" => {
@@ -244,8 +238,8 @@ impl Shot {
             // As [`setup`]: New duel at a table of two devices.
             "host" if self.page == "duel" => dialog(&[[644, 248, 1276, 880]], -24),
             "join" if self.page == "duel" => dialog(&[[644, 300, 1276, 830]], -24),
-            "host-phone" if self.page == "duel" => dialog(&[[0, 240, 1080, 2130]], 0),
-            "join-phone" if self.page == "duel" => dialog(&[[0, 270, 1080, 2110]], -1),
+            "host-phone" if self.page == "duel" => dialog(&[[0, 240, 1080, 2130]], -1),
+            "join-phone" if self.page == "duel" => dialog(&[[0, 270, 1080, 2110]], 0),
             "lessons" if self.page == "duel" => dialog(&[[616, 160, 1304, 960]], -24),
             "records-phone" if self.page == "duel" => dialog(&[[0, 212, 1080, 850], [0, 930, 1080, 2150]], -1),
             // Present's own dialogs stand in its page's column as well.
@@ -462,6 +456,7 @@ impl Shot {
     }
 
     /// The same without what `flag` puts over it.
+    #[must_use]
     pub fn without(&self, flag: &str) -> Shot {
         let flag = format!("--{flag}=");
         let args = self.args.iter().filter(|arg| !arg.starts_with(&flag)).cloned().collect();
@@ -471,6 +466,8 @@ impl Shot {
     /// The window in the shot's state.
     #[allow(clippy::too_many_lines)] // The studio's flags, one after another.
     pub fn scene(&self) -> Scene {
+        // Places in Settings as Kotlin says them, for the picture it is held to (B950).
+        neue_pages::places::as_the_studio(true);
         let dir = tempfile::tempdir().expect("a folder");
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let size = (self.number("width", 1920.0) as i32, self.number("height", 1080.0) as i32);
@@ -602,8 +599,8 @@ impl Shot {
         super::mapper::over_page(&mut framed.app, self);
         super::effects::over_page(&mut framed, self);
         settle(&mut framed);
-        if self.name.starts_with("scores") {
-            scored(&mut framed);
+        if self.page == "ai" || self.name.starts_with("scores") {
+            all_read(&mut framed);
         }
         let pointer = self.rested(&mut framed).or_else(|| self.played(&mut framed));
         settle(&mut framed);
@@ -929,6 +926,9 @@ impl Shot {
     fn built(&self, framed: &mut Framed) {
         let app = &mut framed.app;
         let number = |name: &str| self.arg(name).map(|n| n.parse::<usize>().expect("a number"));
+        if let Some(query) = self.arg("query") {
+            app.builder.query = query.to_string();
+        }
         if self.says("questions", "demo") {
             demo::questions(app);
             // Auto save has written the deck by the time the picture is made.
@@ -1145,15 +1145,19 @@ fn looked(framed: &mut Framed) {
     panic!("it never looked");
 }
 
-/// Test scores, once its sets and what is measured beside them have been read on their own thread.
-fn scored(framed: &mut Framed) {
+/// What is open once it is read, on a thread of its own: Test scores with its sets, the notes, the seminars, what the advisor decided.
+fn all_read(framed: &mut Framed) {
     for _ in 0..4_000 {
         let said = super::ours(&framed.lay_out());
-        if !said.iter().any(|r| r.1.starts_with("Reading the")) {
+        // The replays say that there is none until they are read, and every shot of them has some.
+        let waits = |words: &str| {
+            (words.starts_with("Reading") && words.ends_with('\u{2026}')) || words.starts_with("No replay yet.")
+        };
+        if !said.iter().any(|r| waits(&r.1)) {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(5));
         framed.dispatch(Input::Tick);
     }
-    panic!("the questions were never read");
+    panic!("it was never read");
 }

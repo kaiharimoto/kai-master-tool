@@ -101,7 +101,14 @@ fn the_place_is_asked_as_the_app_starts_once_an_hour_and_when_the_person_asks() 
     let asked = |known: &mut ManifestCache, later: i64| {
         NOW.with(|now| now.set(now.get() + later));
         let device = &pair.desk;
-        let who = Who { switched: false, name: device.name, root: &device.root, version: "1", clock: Rc::new(now) };
+        let who = Who {
+            switched: false,
+            name: device.name,
+            root: &device.root,
+            version: "1",
+            clock: Rc::new(now),
+            books: &BookLock::default(),
+        };
         let before = place.1.get();
         run_once(&place, "here", &who, device, Some(known)).0.expect("synced");
         place.1.get() - before

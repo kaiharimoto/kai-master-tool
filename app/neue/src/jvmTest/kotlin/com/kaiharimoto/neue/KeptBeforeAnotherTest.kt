@@ -121,7 +121,8 @@ class KeptBeforeAnotherTest {
         until { h.builder.deckId == null }
         h.builder.rename("Herons")
         h.builder.newDeck()
-        until { "Herons" in names() }
+        // The new deck there too, and not only this one in the library: what is typed before that is still this one's.
+        until { "Herons" in names() && h.builder.deckId == null }
         // One nobody named, or only looked at the name of, leaves nothing behind.
         h.builder.rename(" ")
         h.builder.newDeck()
@@ -219,6 +220,211 @@ class KeptBeforeAnotherTest {
         }
     }
 
+    /** A library that keeps one errand of its own, the next one asked of it, back until it is let go. */
+    private class SlowOnce : CoroutineDispatcher() {
+        private val late = mutableListOf<Runnable>()
+        private var next = false
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) = synchronized(late) {
+            if (next) {
+                next = false
+                late += block
+            } else {
+                Dispatchers.IO.dispatch(context, block)
+            }
+        }
+
+        fun keepNext() = synchronized(late) { next = true }
+
+        fun kept() = synchronized(late) { late.isNotEmpty() }
+
+        fun letGo() = synchronized(late) {
+            assertEquals(1, late.size, "one errand was kept back")
+            Dispatchers.IO.dispatch(kotlin.coroutines.EmptyCoroutineContext, late.removeAt(0))
+        }
+    }
+
+    /** B1099: the first errand of [first] ends after all of [last]'s; [there] once the last one stands here, and still when the first has ended too. */
+    private fun lastAskedStands(auto: Boolean, first: (NeueHolders) -> Unit, last: (NeueHolders) -> Unit, there: (NeueHolders) -> Boolean): NeueHolders {
+        val library = SlowOnce()
+        val h = changed(auto, library)
+        runBlocking {
+            withContext(window) {
+                library.keepNext()
+                first(h)
+                last(h)
+            }
+        }
+        until { there(h) }
+        library.letGo()
+        runBlocking { delay(300) }
+        assertTrue(runBlocking { withContext(window) { there(h) } }, "on the builder: ${h.builder.deckName}")
+        assertEquals(1, main(h, a), "what stood there is kept")
+        assertEquals(1, main(h, b))
+        return h
+    }
+
+    @Test
+    fun theDeckAskedForLastStandsHoweverLateTheOnesBeforeItAre() {
+        for (auto in listOf(true, false)) {
+            val second = { h: NeueHolders -> h.builder.deckId == b && size(h) == 1 }
+            lastAskedStands(auto, { it.builder.newDeck() }, { it.builder.load(b) }, second)
+            lastAskedStands(auto, { it.builder.adoptDeck(cards(REED, REED), "Imported") }, { it.openDeck(b) }, second)
+            // The other way about: the deck that is slow to be read is not put over the new one.
+            lastAskedStands(auto, { it.builder.load(b) }, { it.builder.newDeck() }) { h -> h.builder.deckId == null && size(h) == 0 }
+        }
+    }
+
+    /** The deck is saved and the other one is still being read when a third is asked for. */
+    @Test
+    fun aDeckStillBeingReadIsNotPutOverTheOneAskedForAfterIt() {
+        val library = Library()
+        val h = changed(auto = true, library)
+        val read = whileRead(h, library, b) { h.builder.newDeck() }
+        until { h.builder.deckId == null }
+        runBlocking { delay(300) }
+        assertEquals(null to 0, h.builder.deckId to size(h))
+        assertFalse(read.isCompleted, "nobody is told that it is there")
+    }
+
+    private fun onWindow(does: () -> Unit) = runBlocking { withContext(window) { does() } }
+
+    /** The errand kept back is let go, and what comes of it has come. */
+    private fun SlowOnce.ends() {
+        letGo()
+        runBlocking { delay(300) }
+    }
+
+    /** The question's answer saves the deck late, and the deck opened since stays. */
+    @Test
+    fun anAnswerThatEndsLatePutsNothingOverTheDeckOpenedSince() {
+        val library = SlowOnce()
+        val h = asked(library)
+        onWindow {
+            library.keepNext()
+            h.builder.answer(save = true)
+        }
+        until { library.kept() }
+        h.openDeck(b)
+        until { h.builder.deckId == b }
+        library.ends()
+        assertEquals(b to 1, h.builder.deckId to size(h))
+        assertEquals(4, runBlocking { h.deps.deckRepository.all() }.single { it.entry.name == "Never saved" }.entry.deck.main.size)
+    }
+
+    /** The deck was read, what was edited meanwhile is being saved, and a third is asked for: the third stands. */
+    @Test
+    fun aDeckReadBeforeAThirdWasAskedForIsNotPutOverIt() {
+        val library = SlowOnce()
+        val h = changed(auto = false, library)
+        runBlocking { assertTrue(h.builder.keepStanding()) }
+        onWindow {
+            library.keepNext()
+            h.builder.load(b)
+        }
+        until { library.kept() }
+        onWindow {
+            h.builder.setCards(cards(LANTERN, MARSH, REED, REED))
+            library.keepNext()
+        }
+        library.letGo()
+        until { library.kept() }
+        h.builder.newDeck()
+        until { h.builder.deckId == null }
+        library.ends()
+        assertEquals(null to 0, h.builder.deckId to size(h))
+        assertEquals(4, main(h, a))
+    }
+
+    /** B1143: asked back to the deck that still stands, the one being read does not come, from the web's step or from Decks. */
+    @Test
+    fun askedBackToTheOpenDeckTheOneOnItsWayDoesNotCome() {
+        val library = Library()
+        val h = changed(auto = true, library)
+        val read = whileRead(h, library, b) { h.openDeck(a) }
+        runBlocking { delay(300) }
+        assertEquals(a to 1, h.builder.deckId to size(h))
+        assertFalse(read.isCompleted)
+    }
+
+    /** What the app puts here of its own accord takes no place that somebody asked for, before it or after it. */
+    @Test
+    fun theAppsOwnLoadGivesWayToADeckSomebodyAskedFor() {
+        for (own in listOf<(NeueHolders) -> Unit>({ it.builder.offer(a) }, { it.builder.gone("nowhere") }, { it.builder.gone(null) })) {
+            val library = SlowOnce()
+            val h = changed(auto = false, library)
+            runBlocking { assertTrue(h.builder.keepStanding()) }
+            onWindow {
+                library.keepNext()
+                h.openDeck(b)
+                own(h)
+            }
+            until { library.kept() }
+            runBlocking { delay(100) }
+            library.ends()
+            assertEquals(b to 1, h.builder.deckId to size(h))
+        }
+        // Asked for while the app's own is being read, and an edit made meanwhile.
+        for (since in listOf<(NeueHolders) -> Unit>({ it.builder.newDeck() }, { it.builder.setCards(cards(REED, REED)) })) {
+            val library = SlowOnce()
+            val h = changed(auto = false, library)
+            runBlocking { assertTrue(h.builder.keepStanding()) }
+            onWindow {
+                library.keepNext()
+                h.builder.offer(b)
+                since(h)
+            }
+            until { library.kept() }
+            library.ends()
+            assertTrue(h.builder.deckId != b)
+        }
+    }
+
+    /** Nobody asked for another: what the app offers comes, and a deck gone gives its place. */
+    @Test
+    fun theAppsOwnLoadComesWhenNobodyAsked() {
+        val h = changed(auto = false)
+        onWindow { h.builder.offer(b) }
+        runBlocking { delay(300) }
+        assertEquals(a to true, h.builder.deckId to h.builder.dirty, "not over what is not saved")
+        runBlocking { assertTrue(h.builder.keepStanding()) }
+        onWindow { h.builder.offer(b) }
+        until { h.builder.deckId == b }
+        onWindow { h.builder.gone(a) }
+        until { h.builder.deckId == a }
+        onWindow { h.builder.gone(null) }
+        until { h.builder.deckId == null }
+    }
+
+    /** B1143: with Auto save off a save that ended late went on to write the deck that had come since. */
+    @Test
+    fun aLateSaveWritesNoDeckButTheOneItWasAskedFor() {
+        val library = SlowOnce()
+        val h = changed(auto = false, library)
+        onWindow {
+            library.keepNext()
+            h.builder.newDeck()
+            h.builder.adoptDeck(cards(REED, REED), "Imported")
+        }
+        until { h.builder.deckName == "Imported" }
+        library.ends()
+        assertEquals(setOf("First", "Second"), runBlocking { h.deps.deckRepository.all() }.map { it.entry.name }.toSet())
+        assertEquals(Triple(null, 2, true), Triple(h.builder.deckId, size(h), h.builder.dirty))
+
+        val other = SlowOnce()
+        val edited = changed(auto = false, other)
+        onWindow {
+            other.keepNext()
+            edited.builder.newDeck()
+            edited.builder.load(b)
+        }
+        until { edited.builder.deckId == b && size(edited) == 1 }
+        edited.builder.setCards(cards(REED, REED, REED))
+        other.ends()
+        assertEquals(1, main(edited, b), "the edit is the person's to save")
+        assertEquals(Triple(b, 3, true), Triple(edited.builder.deckId, size(edited), edited.builder.dirty))
+    }
+
     /** [a] saved as it stands, and [id] asked of a library that is busy; what [meanwhile] does is done before it answers. What is given ends once [id] stands here whole. */
     private fun whileRead(h: NeueHolders, library: Library, id: String, meanwhile: () -> Unit): Deferred<Unit> {
         val there = CompletableDeferred<Unit>()
@@ -276,7 +482,7 @@ class KeptBeforeAnotherTest {
     }
 
     /** A deck never saved, with the question about it up: "Discard it" would let it go. */
-    private fun asked(library: Library = Library()): NeueHolders {
+    private fun asked(library: CoroutineDispatcher = Library()): NeueHolders {
         val h = changed(auto = false, library)
         h.builder.newDeck()
         until { h.builder.deckId == null }
@@ -467,6 +673,28 @@ class KeptBeforeAnotherTest {
         const val REED = 900000003
         const val CODE = "#main\n900000003\n900000003\n900000003\n#extra\n!side\n"
         const val BACK = "Put it back on the builder"
+    }
+
+    /** B1143, from Decks: the row of the open deck pressed while another is being read. */
+    @Test
+    fun theOpenDeckPressedOnDecksKeepsAnotherFromComing() = inWindow {
+        val library = Library()
+        val h = changed(auto = false, library)
+        assertTrue(runBlocking { h.builder.keepStanding() })
+        h.neue.go(Page.DECKS)
+        setContent {
+            NuTheme(NuLook.LIGHT) { DecksPage(h.deps, h.builder, h.neue, 0, h.ai) }
+        }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("First").fetchSemanticsNodes().isNotEmpty() }
+        waitForIdle()
+        library.hold()
+        h.builder.load(b)
+        waitUntil(timeoutMillis = 10_000) { library.asked() }
+        onAllNodesWithText("First").onFirst().performClick()
+        waitUntil(timeoutMillis = 10_000) { h.neue.page == Page.BUILDER }
+        library.release()
+        runBlocking { delay(300) }
+        assertEquals(a, h.builder.deckId)
     }
 
     /** B185: the deck already on the builder is not read again over its changes; its row only goes back to it. */

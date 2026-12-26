@@ -1,7 +1,7 @@
 //! A guide's reviews, by Kotlin's tests' own names (`ReviewCenterTest`, `GuideTextEditTest`), and the Review Center and
 //! Update guide pressed as a window presses them. Every guide here is made up.
 
-mod common;
+use neue_pages_common as common;
 
 use common::far_desk::{FarDesk, says};
 use common::hands::Hands;
@@ -586,4 +586,52 @@ fn decisions_a_newer_version_wrote_are_said_and_kept() {
     desk.click(page::TOOLS);
     desk.click("reader:reviews");
     assert!(!desk.said().iter().any(|said| said.contains("cannot be read")));
+}
+
+/// Heavy Swarm writes a deck's guide on a thread of its own, and another device's notes come on another: each reads the file, and
+/// writes it a moment later. What the person saves in between was gone with that write, or took it away.
+#[test]
+fn a_save_waits_for_whoever_is_writing_the_guide() {
+    let desk = Desk::wide();
+    let app = &desk.hands.app;
+    let root = app.folder.clone().expect("a folder");
+    // `path` read, held for a moment, and written with one field more, by another thread that began before `saves`.
+    let beside = |path: &str, saves: &dyn Fn()| {
+        let (root, writer, at) = (root.clone(), app.books.clone(), format!("ai/{path}"));
+        let (began, begins) = std::sync::mpsc::channel();
+        let other = std::thread::spawn(move || {
+            writer.with(|| {
+                let text = String::from_utf8(root.read(&at).expect("there")).expect("text");
+                began.send(()).expect("told");
+                std::thread::sleep(std::time::Duration::from_millis(60));
+                let more = text.replacen("{\"madeUpElsewhere\": true,", "{", 1);
+                let more = more.replacen('{', "{\"madeUpElsewhere\": true,", 1);
+                root.write(&at, more.as_bytes()).expect("written");
+            });
+        });
+        begins.recv().expect("under way");
+        saves();
+        other.join().expect("written");
+        let kept = shelf::read(app, path).expect("there");
+        assert!(kept.contains("madeUpElsewhere"), "the other writer's stays: {path}");
+    };
+    let chapter = desk.book().chapters.into_iter().find(|c| c.deck_print != "newer").expect("a chapter");
+    let of = |book: GuideBook| book.chapters.into_iter().find(|c| c.id == chapter.id).expect("the chapter").deck_print;
+    beside(&guide_book::path(&desk.deck), &|| {
+        reviewing::mark_reviewed(app, &desk.deck, &chapter, "newer").expect("saved");
+    });
+    assert_eq!(of(desk.book()), "newer");
+    let notes = scoped();
+    let base = desk.notes();
+    desk.save(&base, &Change::Scope("made up")).expect("saved");
+    let base = desk.notes();
+    beside(&book_notes::path(&desk.deck), &|| {
+        shelf::save_marks(app, &desk.deck, &base, &base.note("a", "Keep this note", 1)).expect("saved");
+    });
+    assert_eq!(desk.notes().of("a").map(|m| m.note.clone()).as_deref(), Some("Keep this note"));
+    let base = desk.notes();
+    beside(&book_notes::path(&desk.deck), &|| {
+        desk.save(&base, &Change::Scope(&notes.review_scope)).expect("saved");
+    });
+    assert_eq!(desk.notes().review_scope, notes.review_scope);
 }

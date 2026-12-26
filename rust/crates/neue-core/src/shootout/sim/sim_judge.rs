@@ -3,6 +3,7 @@
 
 use super::synthetic_deck::SyntheticDeck;
 use crate::kotlin::random::Random;
+use crate::shootout::math::everywhere::ln;
 use crate::shootout::model::hand::Hand;
 use crate::shootout::model::hand_value::HandValue;
 use crate::shootout::model::model_spec::ModelSpec;
@@ -150,6 +151,6 @@ impl<'w> SimJudge<'w> {
     /// A standard logistic draw.
     fn logistic(&mut self) -> f64 {
         let u = self.random.next_double().clamp(1e-12, 1.0 - 1e-12);
-        (u / (1.0 - u)).ln()
+        ln(u / (1.0 - u))
     }
 }

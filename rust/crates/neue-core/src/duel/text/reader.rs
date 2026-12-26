@@ -13,6 +13,7 @@ use crate::board::board_card::{CardPosition, DuelPhase};
 use crate::duel::Thrown;
 use crate::duel::action::{self, DuelAction, Pile, Place, Zone};
 use crate::duel::ai::cue::AiCue;
+use crate::duel::net::duel_mirror;
 use crate::duel::rules::{self, Outcome};
 use crate::duel::selection;
 use crate::duel::state::{DuelState, PileKind, UNTIL_TURN, ZoneKind};
@@ -189,6 +190,7 @@ pub(super) struct Reader<'a> {
     pub catalog: &'a dyn DuelCatalog,
     pub secret: i64,
     pub any_copy: bool,
+    pub over: bool,
 }
 
 impl Reader<'_> {
@@ -272,9 +274,13 @@ impl Reader<'_> {
     }
 
     /// `label`'s own: "3" of a pile of the seat's Deck, top first.
-    fn top(&self, n: i32) -> Result<Vec<i32>, Thrown> {
+    fn top(&self, n: i32) -> Read<Vec<i32>> {
         let deck = &self.s.seat(self.seat)?.deck;
-        Ok(deck[..usize::try_from(n).unwrap_or(0).min(deck.len())].to_vec())
+        let top = deck[..usize::try_from(n).unwrap_or(0).min(deck.len())].to_vec();
+        if top.iter().any(|u| duel_mirror::name_of(*u).is_some()) {
+            return problem(duel_mirror::OPEN);
+        }
+        Ok(top)
     }
 
     fn single(&self, line: &str) -> Read<Parsed> {
@@ -1405,7 +1411,7 @@ impl Reader<'_> {
         {
             return problem(why);
         }
-        let how = With { zone: place_zone, host, ..With::default() };
+        let how = With { zone: place_zone, host, over: self.over, ..With::default() };
         let r = verbs::actions(s, seat, uid, verb, self.catalog, &how, &mut Cancels)?;
         if r.needs_host {
             return problem(format!("Attach {name} to which card? \u{201c}attach {query} to <card>\u{201d}"));

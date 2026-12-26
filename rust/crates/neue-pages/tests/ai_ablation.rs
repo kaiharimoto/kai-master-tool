@@ -1,7 +1,7 @@
 //! Test scores' Shootout section: it reads what was kept for the deck and target Shootout is on, says what a run costs before
 //! one, and begins none but by the person's own two presses.
 
-mod common;
+use neue_pages_common as common;
 
 use common::ai::{DESK, connection, open};
 use common::shootout::{Ask, demo};

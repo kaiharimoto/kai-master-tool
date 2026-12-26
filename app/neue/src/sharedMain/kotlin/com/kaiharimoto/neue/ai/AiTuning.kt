@@ -587,8 +587,9 @@ internal inline fun <T : Any> AiState.orSaid(does: () -> T): T? = try {
  * says how many things were remembered, with Undo. No skills: the pass runs with no
  * one watching, and a skill changes how Ai does a whole kind of task, so skills are
  * written in a conversation, where the person sees it (and is asked over one of the
- * app's). Only for conversations long enough to teach something, and only on an API
- * connection (a CLI would run a whole session for it).
+ * app's). Only for conversations long enough to teach something, only on an API
+ * connection (a CLI would run a whole session for it), and never one that read from
+ * outside the app ([mayReadBack]).
  */
 internal fun AiState.reflect(finished: AiSession) {
     if (AiState.PHASE < 3 || finished.mode != AiSession.MODE_CHAT) return
@@ -619,7 +620,9 @@ internal fun AiState.reflect(finished: AiSession) {
         "low",
     )
     backgroundJobs.removeAll { it.isCompleted }
-    backgroundJobs += scope.launch {
+    val about = stood?.takeIf { it.first == finished.id }?.second
+    backgroundJobs += scope.launch(ReadBack(about)) {
+        if (!withContext(Dispatchers.IO) { mayReadBack(finished) }) return@launch
         // Only what it was offered answers: a tool it names anyway is refused, not run.
         val names = allowed.map { it.name }.toSet()
         // Only what its own calls changed is its (1.0.98, the red team): each memory write measured on its own, so a
@@ -706,6 +709,7 @@ fun AiState.forgetEverything() {
     // Every crew stopped and let go, this desk's schedules out of the synced list, before the folders are emptied.
     if (crews.here) crews.forget()
     files.forgetEverything()
+    unsent.forgetAll()
     session = null
 }
 

@@ -26,6 +26,7 @@ use super::seen::{self, Clock, SeenTimes};
 use super::shelf::{Shelf, Shelved};
 use super::stores::Stores;
 use super::window::{self, Came, FORMAT, Here, PREP, Put, SETTINGS, WEBS};
+use crate::shell::BookLock;
 
 /// What the sync's thread asks of the window. Each waits for its answer.
 pub(super) trait Window {
@@ -110,11 +111,19 @@ pub(super) struct Items<'a> {
     /// Each item's hash as the sync found it.
     found: RefCell<HashMap<String, String>>,
     clock: Clock,
+    /// Held while a guide or a file beside it is looked at and written: the person may be saving one.
+    books: BookLock,
 }
 
 impl<'a> Items<'a> {
     /// This device's side, its files in `root`.
-    pub fn new(window: &'a dyn Window, root: &DataRoot, version: &str, clock: Clock) -> Result<Self, SyncError> {
+    pub fn new(
+        window: &'a dyn Window,
+        root: &DataRoot,
+        version: &str,
+        clock: Clock,
+        books: &BookLock,
+    ) -> Result<Self, SyncError> {
         Ok(Self {
             window,
             root: root.clone(),
@@ -129,6 +138,7 @@ impl<'a> Items<'a> {
             names: window.names(),
             found: RefCell::default(),
             clock,
+            books: books.clone(),
         })
     }
 
@@ -404,8 +414,8 @@ impl<'a> Items<'a> {
             return Ok(out);
         }
         match place(path, self.window.windows()) {
-            // One whose name differs only in capitals from a file here, on a disk that has one file for both, is kept aside: that file
-            // is neither written over nor taken away.
+            // One whose name differs only in capitals from a file here, on a disk that has one file for both, or is a folder's with
+            // files in it, is kept aside: what is here is neither written over nor taken away.
             Some(at) if self.other(&at, bytes.is_some())? => Ok(Routed::unless(bytes)),
             Some(at) => self.file(path, &at, bytes, was, window::MOVED).map(Routed::Put),
             None => Ok(Routed::unless(bytes)),
@@ -413,11 +423,13 @@ impl<'a> Items<'a> {
     }
 
     fn other(&self, at: &str, clear: bool) -> Result<bool, SyncError> {
-        self.names.other(&self.root, at, clear).map_err(|why| SyncError::Fault(why.to_string()))
+        let no_place = self.root.no_place(at, clear);
+        let other = no_place.and_then(|no_place| Ok(no_place || self.names.other(&self.root, at, clear)?));
+        other.map_err(|why| SyncError::Fault(why.to_string()))
     }
 
     /// Whether `item`, which could not be put at `path`, may be now: another version of the app may read it, and what had its name
-    /// but for capitals may be gone.
+    /// or its place may be gone.
     fn may_now(&self, path: &str, item: &Shelved) -> Result<bool, SyncError> {
         if !item.unread || item.by != self.version {
             return Ok(item.unread);
@@ -438,18 +450,28 @@ impl<'a> Items<'a> {
         let unwritten = |why: neue_profile::Refusal| SyncError::Said(format!("A file could not be saved here: {why}"));
         let there = self.root.size(at).is_ok();
         let now = if there { Some(sha256::hex(&seen::read(&self.root, at)?)) } else { None };
-        if now.as_deref() != was {
+        let gone_on = || {
             // One rewritten with the length and the time it had is read again by the next, or it would stop each.
             let mut seen = self.seen.borrow_mut();
             seen.forget(path);
             seen.save();
-            return Err(SyncError::said(moved));
+            SyncError::said(moved)
+        };
+        if now.as_deref() != was {
+            return Err(gone_on());
         }
         if let Some(bytes) = bytes {
             if let Some((folder, _)) = at.rsplit_once('/') {
                 self.root.create_dir(folder).map_err(unwritten)?;
             }
-            self.root.write(at, bytes).map_err(unwritten)?;
+            // Asked again once the new one is on the disk, which takes a moment: what is written here meanwhile stays.
+            let same = || {
+                let now = self.root.read(at).ok().map(|now| sha256::hex(&now));
+                now.as_deref() == was && (now.is_some() || self.root.size(at).is_err())
+            };
+            if !self.root.write_if(at, bytes, same).map_err(unwritten)? {
+                return Err(gone_on());
+            }
             self.names.made(at);
         } else if there {
             self.root.remove_file(at).map_err(unwritten)?;
@@ -486,10 +508,23 @@ fn completed(path: &str, came: &[u8], from: Ancestors<'_>) -> Result<Option<Vec<
     Ok(Some(text.into_bytes()))
 }
 
+/// `sent` with those of `ours` that may be empty and that its sender never knew.
+fn with_unknown(mut sent: Object, ours: &Object) -> Object {
+    for (key, beside) in synced_prefs::MAY_BE_EMPTY {
+        if sent.get(key).is_none()
+            && sent.get(beside).is_none()
+            && let Some(mine) = ours.get(key)
+        {
+            sent.put(*key, mine.clone());
+        }
+    }
+    sent
+}
+
 /// `sent` with what its sender does not know as `ours` has it. A setting that may be empty is looked at first, while it can still be
 /// told from one cleared.
 fn known_of(path: &str, whole: &Object, ours: &Object, sent: Object) -> Object {
-    let sent = if path == SETTINGS { synced_prefs::with_unknown(sent, ours) } else { sent };
+    let sent = if path == SETTINGS { with_unknown(sent, ours) } else { sent };
     filled(whole, ours, sent)
 }
 
@@ -541,6 +576,10 @@ impl Routed {
 const GUIDE_MOVED: &str = "A guide changed while syncing. Your edits are safe. Sync again to include them.";
 
 impl SyncLocal for Items<'_> {
+    fn app(&self) -> Option<&str> {
+        Some(&self.version)
+    }
+
     fn snapshot(&self) -> Result<HashMap<String, LocalItem>, SyncError> {
         let hashes = |all: &HashMap<String, LocalItem>| all.iter().map(|(p, i)| (p.clone(), i.hash.clone())).collect();
         let mut all = self.everything()?;
@@ -612,7 +651,7 @@ impl SyncLocal for Items<'_> {
 
     fn apply_guide(&self, path: &str, bytes: Option<&[u8]>, expected: Option<&str>) -> Result<(), SyncError> {
         let at = place(path, self.window.windows()).ok_or_else(|| SyncError::Fault(format!("{path} is no guide's")))?;
-        self.file(path, &at, bytes, expected, GUIDE_MOVED)?;
+        self.books.with(|| self.file(path, &at, bytes, expected, GUIDE_MOVED))?;
         self.change("guides");
         Ok(())
     }

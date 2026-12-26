@@ -2,7 +2,7 @@
 //! changes: a line a press in `present_panel.txt`, read against `PropsPanel.kt` as it was written. `NEUE_PANEL_WRITE=1`
 //! writes it again; a line that moved is to be read against Kotlin before it is kept.
 
-mod common;
+use neue_pages_common as common;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;

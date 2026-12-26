@@ -33,7 +33,7 @@ use super::window::{self, Came, Here, Put};
 use super::{Drive, Ways, Who, memory, reached_by, run_once, seen};
 use crate::builder::BuilderState;
 use crate::faces::Faces;
-use crate::shell::App;
+use crate::shell::{App, BookLock};
 use crate::webs::Webs;
 
 /// The time, which every device's clock reads and a test moves.
@@ -158,6 +158,7 @@ impl Device {
             root: &self.root,
             version: &self.version,
             clock: Rc::new(now),
+            books: &self.app.borrow().books.clone(),
         };
         run_once(place, "here", &who, self, None).0
     }
@@ -198,7 +199,7 @@ impl Device {
     /// Everything that travels, by path.
     fn holds(&self) -> BTreeMap<String, String> {
         use neue_core::sync::sync::SyncLocal;
-        let items = Items::new(self, &self.root, &self.version, Rc::new(now)).expect("read");
+        let items = Items::new(self, &self.root, &self.version, Rc::new(now), &BookLock::default()).expect("read");
         items.snapshot().expect("read").into_iter().map(|(path, item)| (path, item.hash)).collect()
     }
 }
@@ -507,7 +508,14 @@ fn a_broken_copy_of_a_list_stops_three_syncs_and_no_more() {
         }
         let first = |device: &Device| {
             let clock = Rc::new(now);
-            let who = Who { switched: false, name: device.name, root: &device.root, version: "1", clock };
+            let who = Who {
+                switched: false,
+                name: device.name,
+                root: &device.root,
+                version: "1",
+                clock,
+                books: &BookLock::default(),
+            };
             run_once(&pair.place(), "here", &who, device, None)
         };
         let (done, .., passed) = first(&pair.desk);
@@ -552,8 +560,14 @@ fn a_broken_copy_of_a_kotlin_devices_list_is_passed_by_too() {
         let mut pair = Pair::new();
         // As the app itself after the switch: a preview touches no place of Kotlin's.
         pair.desk.switched = true;
-        let list =
-            Manifest { device: id.into(), name: "Tablet".into(), at: now(), items: Map::default(), format: FORMAT };
+        let list = Manifest {
+            device: id.into(),
+            name: "Tablet".into(),
+            at: now(),
+            items: Map::default(),
+            format: FORMAT,
+            app: None,
+        };
         let place = pair.place();
         let whole = encode(&list).expect("words");
         place.write(&format!("devices/{id}.json"), whole.as_bytes()).expect("sent");
@@ -926,7 +940,8 @@ fn newer(pair: &Pair, items: &[(&str, &str)]) {
         Version { hash, at: now(), device: "rs-newer".into(), deleted: false, guide: None }
     };
     let held = items.iter().map(|(path, text)| ((*path).to_string(), version(text))).collect();
-    let manifest = Manifest { device: "rs-newer".into(), name: "Newer".into(), at: now(), items: Map(held), format: 1 };
+    let manifest =
+        Manifest { device: "rs-newer".into(), name: "Newer".into(), at: now(), items: Map(held), format: 1, app: None };
     place.write("devices/rs-newer.json", encode(&manifest).expect("words").as_bytes()).expect("sent");
 }
 
@@ -942,6 +957,68 @@ fn said(pair: &Pair, path: &str) -> HashMap<String, Option<String>> {
         held.map(|held| (m.device, held))
     };
     names.iter().filter_map(of).collect()
+}
+
+/// Kotlin's list says no version and this app's does, so the line under Sync now tells which device still runs the older app.
+#[test]
+fn the_page_says_what_every_other_device_runs() {
+    use neue_core::kotlinx::Map;
+    use neue_core::sync::sync::{FORMAT, Manifest, encode};
+    let mut pair = Pair::new();
+    // As the apps themselves after the switch: a preview touches no place of Kotlin's.
+    (pair.desk.switched, pair.phone.switched) = (true, true);
+    let place = pair.place();
+    let list = |id: &str, name: &str, at: i64, app: Option<&str>| {
+        let app = app.map(str::to_string);
+        let list = Manifest { device: id.into(), name: name.into(), at, items: Map::default(), format: FORMAT, app };
+        encode(&list).expect("words")
+    };
+    // 3 December 2026, 12:00 UTC; and a day of the year before.
+    let (then, long_ago) = (1_796_299_200_000, 1_764_763_200_000);
+    let kotlin = list("dkotlin0001", "Old phone", then, None);
+    assert!(!kotlin.contains("app"), "as the Kotlin app writes it: {kotlin}");
+    place.write("devices/dkotlin0001.json", kotlin.as_bytes()).expect("sent");
+    // An older list of the same device a folder's program left, and one that names no version but something else.
+    place
+        .write("devices/dkotlin0001 (1).json", list("dkotlin0001", "Its old name", long_ago, None).as_bytes())
+        .expect("left");
+    let strange = list("dstrange001", "Shelf", long_ago, Some("press here\nto win"));
+    place.write("devices/dstrange001.json", strange.as_bytes()).expect("sent");
+    pair.settle();
+    let line = |device: &Device| {
+        let done = pair_sync(device, &place);
+        super::centre::describe(&device.app.borrow(), &done)
+    };
+    let said = line(&pair.desk);
+    let end = format!(
+        "With Old phone (the older app, last changed 3 Dec), Shelf (the older app, last changed 3 Dec 2025), {} ({}).",
+        pair.phone.name, pair.phone.version
+    );
+    let others = |line: &str| {
+        let list = line.split_once(" With ").expect("others").1.trim_end_matches('.').to_string();
+        let mut all: Vec<String> = list.split("), ").map(|one| one.trim_end_matches(')').to_string()).collect();
+        all.sort();
+        all
+    };
+    assert_eq!(others(&said), others(&format!(" {end}")), "{said}");
+    // Brought up to date, it says so though nothing else changed, once.
+    pair.phone.version = "9.9.9".into();
+    pair_sync(&pair.phone, &place);
+    let was = place.read("devices/dkotlin0001.json").expect("read");
+    let said = line(&pair.desk);
+    assert!(said.contains(&format!("{} (9.9.9)", pair.phone.name)), "{said}");
+    assert_eq!(was.as_deref(), Some(kotlin.as_bytes()), "another device's list is its own");
+    let stamp = |place: &FolderPlace| {
+        let of = |name: &String| place.read(&format!("devices/{name}")).expect("read");
+        place.list("devices").expect("listed").iter().map(of).collect::<Vec<_>>()
+    };
+    let before = stamp(&place);
+    pair_sync(&pair.phone, &place);
+    assert_eq!(stamp(&place), before, "the list is written once and not at every sync");
+}
+
+fn pair_sync(device: &Device, place: &FolderPlace) -> SyncReport {
+    device.sync(place).expect("synced")
 }
 
 #[test]
@@ -1152,6 +1229,63 @@ fn two_files_that_differ_in_capitals_alone_stay_where_both_are() {
     }
 }
 
+/// A file takes the name of a folder whose files are gone, or a folder that of a file: it is on both devices, whoever is first (B1081).
+#[test]
+fn a_file_may_take_a_folders_name_and_a_folder_a_files() {
+    let ways = [
+        ("notes/a.md", "notes"),
+        ("notes/deep/a.md", "notes"),
+        ("notes/deep/a.md", "notes/deep"),
+        ("notes", "notes/a.md"),
+        ("notes", "notes/deep/a.md"),
+    ];
+    for desk_first in [true, false] {
+        for (was, now) in ways {
+            let what = format!("{was} to {now}, desk first {desk_first}");
+            let pair = Pair::new();
+            let both = |pair: &Pair| {
+                let order = if desk_first { [&pair.desk, &pair.phone] } else { [&pair.phone, &pair.desk] };
+                order.map(|device| pair.sync(device).nothing()) == [true, true]
+            };
+            let at = |name: &str| format!("world/w/files/{name}");
+            pair.phone.write(&at(was), "made up");
+            (0..3).for_each(|_| _ = both(&pair));
+            assert_eq!(world(&pair.desk), as_told(&[(was, "made up")]), "{what}");
+            pair.phone.root.remove_file(&at(was)).expect("gone");
+            let empty = pair.phone.root.file_path(&at("notes")).expect("inside");
+            _ = std::fs::remove_dir(empty.join("deep"));
+            _ = std::fs::remove_dir(&empty);
+            pair.phone.write(&at(now), "of another kind");
+            // One more than any other change: a file waits where the folder's own files go in the same sync.
+            (0..3).for_each(|_| _ = both(&pair));
+            for device in [&pair.desk, &pair.phone] {
+                assert_eq!(world(device), as_told(&[(now, "of another kind")]), "{} {what}", device.name);
+            }
+            assert!(both(&pair), "{what}");
+        }
+    }
+}
+
+/// Where the folder holds a file made here since, neither is lost: the other waits, and the rest goes on (B1081).
+#[test]
+fn a_file_whose_name_is_a_folders_with_files_waits() {
+    let pair = Pair::new();
+    pair.desk.write("world/w/files/notes/mine.md", "made here");
+    pair.phone.write("world/w/files/notes", "a file");
+    pair.phone.write("world/w/files/z.md", "after it");
+    let both = |pair: &Pair| [&pair.phone, &pair.desk].map(|device| pair.sync(device).nothing());
+    // The phone, which has a file of that name, waits for the desk's in the same way.
+    (0..4).for_each(|_| _ = both(&pair));
+    assert_eq!(world(&pair.desk), as_told(&[("notes/mine.md", "made here"), ("z.md", "after it")]));
+    assert_eq!(world(&pair.phone), as_told(&[("notes", "a file"), ("z.md", "after it")]));
+    pair.desk.root.remove_file("world/w/files/notes/mine.md").expect("gone");
+    (0..3).for_each(|_| _ = both(&pair));
+    for device in [&pair.desk, &pair.phone] {
+        assert_eq!(world(device), as_told(&[("notes", "a file"), ("z.md", "after it")]), "{}", device.name);
+    }
+    assert_eq!(both(&pair), [true, true]);
+}
+
 #[test]
 fn an_older_app_sends_a_newer_ones_document_back_whole() {
     let pair = Pair::new();
@@ -1329,6 +1463,27 @@ fn a_deletion_that_arrives_says_that_the_decks_guide_is_still_up() {
     assert_eq!(pair.phone.read("site/site.json").as_deref(), Some(up));
 }
 
+/// B1038: a deck open here that another device deletes stays on the builder, and that it was deleted is said.
+#[test]
+fn a_deletion_of_the_deck_open_here_is_said() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.desk.deck("b", "Fern", &[1]);
+    pair.settle();
+    assert!(crate::library::load(&mut pair.phone.app.borrow_mut(), "a"));
+    pair.desk.drop_deck("b");
+    pair.settle();
+    let said = || pair.phone.app.borrow().notes.said().map(|note| note.words().to_string()).unwrap_or_default();
+    assert!(!said().contains("deleted on another device"), "{}", said());
+    // Its guide is up on this device's site too: that stays said in Settings, and does not take this one's place.
+    pair.phone.write("site/site.json", r#"{"repo":"rowan/reeds","deck":"a","title":"On moss"}"#);
+    pair.desk.drop_deck("a");
+    pair.settle();
+    assert!(pair.phone.decks().is_empty());
+    assert!(said().contains("Moss\u{201d} was deleted on another device. It is still open here: change it, and the deck is kept, though not its guide"), "{}", said());
+    assert_eq!(pair.phone.app.borrow().builder.deck_id.as_deref(), Some("a"));
+}
+
 #[test]
 fn an_app_brought_up_to_date_reads_what_it_could_not() {
     let mut pair = Pair::new();
@@ -1385,8 +1540,14 @@ fn read_later(pair: &mut Pair, path: &str, theirs: &str, edit: impl FnOnce(&Devi
     let item = format!(r#"{{"{path}":{{"hash":"{hash}","held":"{held}","at":5,"unread":true,"by":"1"}}}}"#);
     pair.desk.write("sync/shelf.json", &item);
     let waiting = |desk: &Device, place: &dyn SyncStore| {
-        let who =
-            Who { switched: false, name: desk.name, root: &desk.root, version: &desk.version, clock: Rc::new(now) };
+        let who = Who {
+            switched: false,
+            name: desk.name,
+            root: &desk.root,
+            version: &desk.version,
+            clock: Rc::new(now),
+            books: &BookLock::default(),
+        };
         let (done, _, waiting, ..) = run_once(place, "here", &who, desk, None);
         done.expect("synced");
         waiting
@@ -1645,7 +1806,7 @@ fn a_conversation_that_does_not_read_ends_the_sync_and_is_asked_again() {
     let seat = r#"{"mode":"ai-vs-ai","x":1}"#;
     pair.desk.write(AT, seat);
     let meta = listed(root, AT);
-    let items = Items::new(&pair.desk, root, "1", Rc::new(now)).expect("read");
+    let items = Items::new(&pair.desk, root, "1", Rc::new(now), &BookLock::default()).expect("read");
     let mut seen = seen::SeenTimes::read(root, Rc::new(now));
     root.remove_file(AT).expect("away for a moment");
     let said = items.conversation(&mut seen, AT, AT, &meta).err().expect("refused").to_string();
@@ -1869,13 +2030,27 @@ fn a_file_rewritten_with_its_length_and_time_stops_one_sync_alone() {
 }
 
 /// Writes and deletions in no order over names that differ in capitals alone, on a disk that has one file for both and one that
-/// has two: nothing that nobody deleted is gone from the phone, no sync stops, and it comes to rest.
+/// has two: nothing that nobody deleted is gone from the phone, no sync stops, and it comes to rest. Among them are
+/// files and folders that take each other's names (B1081).
 #[test]
 fn names_that_fold_shaken() {
     if cfg!(any(windows, target_os = "macos")) {
         return;
     }
-    let names = ["Notes.md", "notes.md", "NOTES.md", "Dir/a.md", "dir/a.md", "dir/B.md", "DIR/b.md", "k.md"];
+    let names = [
+        "Notes.md",
+        "notes.md",
+        "NOTES.md",
+        "Dir/a.md",
+        "dir/a.md",
+        "dir/B.md",
+        "DIR/b.md",
+        "k.md",
+        "dir",
+        "Dir/z",
+        "dir/B.md/q",
+        "k.md/x",
+    ];
     for seed in 0..150u64 {
         let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
         let mut dice = |n: usize| {
@@ -1901,12 +2076,14 @@ fn names_that_fold_shaken() {
                 }
                 2 if held.remove(name).is_some() => {
                     pair.phone.root.remove_file(&at).expect("removed");
-                    // An empty folder is no file's: taken away, so that a file may have its name.
-                    if let Some((folder, _)) = at.rsplit_once('/')
+                    // An empty folder is no file's: taken away with those it was alone in, so that a file may have its name.
+                    let mut inside = at.as_str();
+                    while let Some((folder, _)) = inside.rsplit_once('/')
                         && folder != "world/w/files"
                         && pair.phone.root.list(folder).expect("listed").is_empty()
                     {
                         std::fs::remove_dir(pair.phone.root.file_path(folder).expect("inside")).expect("empty");
+                        inside = folder;
                     }
                 }
                 _ => {}
@@ -1927,5 +2104,36 @@ fn names_that_fold_shaken() {
         let desk = world(&pair.desk);
         assert!(desk.iter().all(|(name, text)| held.get(name) == Some(text)), "{seed}: {desk:?} of {held:?}");
         assert!(pair.sync(&pair.phone).nothing() && pair.sync(&pair.desk).nothing(), "{seed} rests");
+    }
+}
+
+/// The guide's one writer has it, and the person's save is under way as another device's guide comes: it was looked at, then written
+/// over once the new one was on the disk, and the save between the two was gone with no word.
+#[test]
+fn a_guide_saved_here_as_another_devices_comes_is_not_written_over() {
+    use neue_core::sync::sync::SyncLocal;
+    let pair = Pair::new();
+    let desk = &pair.desk;
+    for file in ["book.json", "notes.json", "suggestions.json"] {
+        let at = format!("ai/guides/a.{file}");
+        desk.write(&at, "as it was");
+        let was = neue_core::sync::sha256::hex(b"as it was");
+        let books = BookLock::default();
+        let items = Items::new(desk, &desk.root, &desk.version, Rc::new(now), &books).expect("read");
+        let (root, writer, path) = (desk.root.clone(), books.clone(), at.clone());
+        let (began, begins) = std::sync::mpsc::channel();
+        let saves = move || {
+            writer.with(|| {
+                began.send(()).expect("told");
+                std::thread::sleep(std::time::Duration::from_millis(60));
+                root.write(&path, b"the person's own").expect("saved");
+            });
+        };
+        let person = std::thread::Builder::new().name("the person's".into()).spawn(saves).expect("a thread");
+        begins.recv().expect("under way");
+        let came = items.apply_guide(&at, Some(b"another device's"), Some(&was));
+        person.join().expect("saved");
+        assert!(came.is_err_and(|why| why.to_string().contains("Your edits are safe")), "{file}");
+        assert_eq!(desk.read(&at).as_deref(), Some("the person's own"), "{file}");
     }
 }

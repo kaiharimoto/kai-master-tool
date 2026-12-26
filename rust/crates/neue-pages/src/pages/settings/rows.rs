@@ -312,7 +312,7 @@ impl Sheet<'_> {
 
     /// Whether a setting's control stands under its words.
     fn stacked(&self) -> bool {
-        (self.width as f32 / self.kit.density) < BESIDE
+        crate::parts::under(self.kit, self.width, BESIDE)
     }
 
     /// One setting, with a line of its own under its help (`detail`).
@@ -779,7 +779,7 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
             ART_FOLDER => art_library::shows_folder(app),
             BACK_UP => backups::back_up(app),
             EXPORT => backups::export(app),
-            BEFORE => backups::ask_before(app),
+            BEFORE => backups::ask_before(app, drawn.under_choice(BEFORE)),
             NOT_BEFORE => backups::not_before(app),
             DIAGNOSTICS => diagnostics::save(app),
             RESTORE => backups::ask(app),

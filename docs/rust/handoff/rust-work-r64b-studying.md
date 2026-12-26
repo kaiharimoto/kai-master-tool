@@ -361,3 +361,52 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   - To see it again: a test's folders on a small `tmpfs` (`unshare -rm`, `TMPDIR`), filled by the test; `unshare -rn` for no network, with
     the loopback brought up for Gradle and `--offline`.
   - Not run so: a restore (reviewer A's), a phone, Windows and a Mac, whose systems say these things in words of their own.
+- **The keys file held by another program on Windows** (B1012). The old keys stay whole, both apps say "The keys file could not be
+  written.", and the step is tried again for some 120 ms first, in Rust too (`write_private`). What to know:
+  - Windows's rules can be run here under Wine: `cargo test --no-run --target x86_64-pc-windows-gnu`, then the test program itself with
+    `env -i` and a `WINEPREFIX` of its own (under cargo's variables Wine aborts).
+  - A Windows Java runs a test of `:neue` the same way through JUnit's `JUnitCore`, with `security.provider.1=SunMSCAPI`: Java's own
+    seed asks Wine for something it has not. No workflow runs `:neue`'s tests on Windows, so `SecretFileHeldTest`'s part of it is
+    passed over elsewhere.
+- **One way for a file to take another's place in Kotlin** (B1082, B1083), and Rust's tries again (B1084). What to know:
+  - A file is written with `File.writeWhole` (`core/files/WholeFiles.kt`), or put in place by `WholeFiles.place`; `WholeFilesLawTest`
+    names, with its count, each file that may move one otherwise. `RefusedStoresTest` calls each store's own writer with the step
+    refused: a new store of files gets a line there.
+  - The half-written one is always `.<name>.tmp` beside the file. It is on the disk before it takes the place, so a write takes some
+    milliseconds longer: a test that looks right after a stop has to wait for the work's own end (`Labs.atRest`).
+  - Java's `renameTo` answers false over a file that is there on Windows, and Wine 9 does the same; a rename in capitals alone is the
+    one thing Wine says it did and did not.
+- **The seven dialogs a new person meets first are read through** (B1010 to B1016). B1014 (forty issues before the pool has come) is
+  improve-a's.
+- **What waiting for the disk costs** (`fd.sync`, B1082). Here a file of 2 kB takes 0.23 ms in place of 0.11, one of 200 kB 0.47 in
+  place of 0.39: that is this machine's disk, which answers before anything is on it. On a phone's flash it has not been measured.
+  What writes often is off the window's thread: the duel at each move, Shootout's hands, the World's files, sync, the companion's
+  match, crews, takes and the Mapper. Prep and the settings are the database's and are not touched by it. On the window's thread are
+  single writes that follow a press: a mark or an edit in the reader, a proposal answered, a variant of the lab, the site's
+  repository, a guest who joins the Lounge, the World's desk as the app closes, and most of what Ai's tools keep. Where another
+  program holds such a file on Windows, those wait for up to 120 ms.
+  - A write that is refused now throws in Kotlin, `NotReplaced`, where `renameTo` answered false and nobody heard: whoever calls one asks
+    what a refusal ends (B1085). `insist` tries for half a minute, for what took hours; in Rust it is `neue_profile::insist`, and
+    `Refusal::Held` tells a file that is held from a full disk.
+- **The pages' pictures drawn again from Kotlin at a541e168f**: setup, rules, format, siding, decks, prep, zen, frame, building,
+  settings and effects show nothing new but Siding's Choose, whose names are as wide as their words (Rust has it so). Prep's and Decks' differ by the day
+  they were drawn on. Foil, takes, mapper and reader, drawn at 4e72ac436 and later, show nothing new either (the notes "Saved", dates and the
+  made-up camera apart). Still to be drawn: ai, present, ways, world, and the phone's and tablet's of settings, once r72a's B1052 to B1054 are in.
+- **What the Kotlin app was cut off in the saving of** (B1082's old harm): the first start over its folder copies each `.x.tmp` with no
+  `x` beside it to `recovered/cut-off/` (`neue-store`'s `adopt::recover`, called by `start::keep` once the kept copy is whole). Nothing is
+  deleted or put in place, and both notes of that start say how many and where.
+  - It does not heed a window that closes: a file or two are soon done, and a folder left half-way would not be "as it was".
+  - `recovered/cut-off` is left out of the kept copy (`LEFT`), so a start cut off after it does not keep the data a second time.
+- **What costs an hour or money outlives a held file** (B1085, critic A's second reading): a rendered video takes a free name "(2)" and
+  the note says so, in both apps; a book saved inside a lab's run, and the judge's reading and its spend, are tried again.
+- **The camera's last picture** (after B1071): the second of two that came together at a take's end was put 33 ms past it. No frame of a video
+  asks for one there, in either app, so nothing is wrong in what a person sees; Rust's file lets it go (`Writer::close_at`), and Kotlin's
+  keeps it.
+- **A guide saved while a note of Ai's is judged is not lost** (B1155, so no row): a note's judging never writes the book. `reader_guide`,
+  the lab and Heavy Swarm read the book again under its lock and write only over what they read. A note's own file is written only while it
+  still says what the note was made from, and is worked out again else (`AiFiles.writeOver`, B429; `NotesAtOnceTest` tries it 200 times). In
+  Rust a note is judged and written in one go on the window's thread.
+- **What Rust lacked beside it**: sync, on its own thread, looked at a guide, wrote the new one to the disk and only then put it in place, with
+  no lock: a save of the person's in between was gone with no word. Sync now holds the book's lock for the guide and the two files beside it
+  (`Items.books`), as do a chapter marked reviewed, marks and notes, review decisions and suggestions. `DataRoot::write_if` asks once more
+  when the new file is whole beside the old, and sync uses it for every kind of file.

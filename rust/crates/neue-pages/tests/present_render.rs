@@ -1,7 +1,7 @@
 //! A take's video: what is drawn for it is what the presenter showed, and what is not whole is never left looking so.
 #![cfg(unix)]
 
-mod common;
+use neue_pages_common as common;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -123,10 +123,6 @@ fn picture(t: &Table) -> Vec<u8> {
     pixels
 }
 
-fn rendered(t: &mut Table) {
-    t.until("whole", |t| t.takes().rendering.is_none() && !t.takes().busy());
-}
-
 #[test]
 fn the_video_is_what_the_presenter_showed_to_the_pixel() {
     const WIDE: usize = 1_920 * 4;
@@ -167,7 +163,7 @@ fn the_video_is_what_the_presenter_showed_to_the_pixel() {
     let take = t.kept().remove(0);
     t.until("shown", |t| t.says("Takes of "));
     t.press("Render");
-    rendered(&mut t);
+    t.rendered();
     let frames = own.frames.lock().expect("free").clone();
     let (shape, sound) = own.shape.lock().expect("free").expect("a video");
     assert_eq!(shape, Shape { size: (1_920, 1_080), fps: 30, frames: frames.len() as i32 });
@@ -239,7 +235,7 @@ fn a_decks_cards_are_in_the_video_as_the_presenter_had_them() {
     t.kept();
     t.until("shown", |t| t.says("Takes of "));
     t.press("Render");
-    rendered(&mut t);
+    t.rendered();
     let frames = own.frames.lock().expect("free").clone();
     for (n, window) in [(15, rests), (27, glides)] {
         let bar = |at: usize| at / 1_920 < 60 && at % 1_920 < 700;
@@ -296,7 +292,7 @@ fn a_video_waits_for_its_cards_pictures_until_the_last_is_here() {
     assert!(own.shape.lock().expect("free").is_none(), "not a frame before");
     // One that is nowhere is not waited for.
     t.window.hands.app.faces.fail(last);
-    rendered(&mut t);
+    t.rendered();
     let frames = own.frames.lock().expect("free").clone();
     let colours = frames.last().expect("a frame").chunks_exact(4).filter(|p| p[0].abs_diff(p[1]) > 60).count();
     assert!(colours > 5_000, "{colours}");
@@ -324,12 +320,12 @@ fn a_video_stopped_leaves_nothing_and_the_window_goes_on_meanwhile() {
     t.until("shown", |t| t.says("Stop rendering"));
     t.press("Stop rendering");
     assert!(t.says("Rendering Take 1 stopped") && !t.says("Stop rendering"));
-    rendered(&mut t);
+    t.rendered();
     assert!(videos(&t, &take).is_empty() && t.says("not rendered yet"));
     // And it may be made after all.
     own.stalls.store(false, Ordering::SeqCst);
     t.press("Render");
-    rendered(&mut t);
+    t.rendered();
     assert_eq!(videos(&t, &take), ["Take 1.mp4"]);
 }
 
@@ -339,14 +335,14 @@ fn a_full_disk_is_said_and_the_video_before_stays() {
     let own = bench(&t);
     let take = t.taken(2_000, &[]);
     t.press("Render");
-    rendered(&mut t);
+    t.rendered();
     t.window.hands.app.with(|takes: &mut Takes, app| takes.rename(app, &take.id, "Another"));
     for unfinished in [false, true] {
         own.unfinished.store(unfinished, Ordering::SeqCst);
         own.refuses.store(if unfinished { 0 } else { 20 }, Ordering::SeqCst);
         t.press("Render again");
         t.until("said", |t| t.says("Another could not be rendered: No space left on device"));
-        rendered(&mut t);
+        t.rendered();
         assert_eq!(videos(&t, &take), ["Take 1.mp4"]);
         assert!(t.window.says("Play"));
         t.pass(13_000);
@@ -358,7 +354,7 @@ fn a_full_disk_is_said_and_the_video_before_stays() {
     t.press("Render again");
     t.window.hands.app.with(|takes: &mut Takes, app| takes.rename(app, &take.id, "A third"));
     own.stalls.store(false, Ordering::SeqCst);
-    rendered(&mut t);
+    t.rendered();
     assert_eq!(videos(&t, &take), ["Another.mp4"]);
     let kept = t.store().of(&take.presentation_id).remove(0);
     assert_eq!((kept.name.as_str(), kept.rendered.as_deref()), ("A third", Some("Another.mp4")));
@@ -379,7 +375,7 @@ fn a_take_deleted_or_an_app_closed_ends_its_video() {
     t.press("Delete");
     t.press("Delete the take");
     assert!(t.takes().rendering.is_none());
-    rendered(&mut t);
+    t.rendered();
     assert!(!folder.exists());
     let mut t = table(false);
     let own = bench(&t);
@@ -400,7 +396,7 @@ fn a_video_that_does_not_fit_is_not_begun_and_a_full_disk_is_said() {
     let left = Arc::clone(&room);
     takes::roomed_by(&mut t.window.hands.app, Arc::new(move || Some(left.load(Ordering::SeqCst))));
     t.press("Render");
-    rendered(&mut t);
+    t.rendered();
     assert!(t.says("only 1 MB are free on this disk, and the video may take"), "{:?}", t.window.said());
     assert!(own.shape.lock().expect("free").is_none() && videos(&t, &take).is_empty());
     // It fills as the video is written, and the encoder says something else.
@@ -411,7 +407,7 @@ fn a_video_that_does_not_fit_is_not_begun_and_a_full_disk_is_said() {
     t.until("begun", |_| own.shape.lock().expect("free").is_some());
     room.store(0, Ordering::SeqCst);
     own.stalls.store(false, Ordering::SeqCst);
-    rendered(&mut t);
+    t.rendered();
     assert!(t.says("could not be rendered: the disk is full ("), "{:?}", t.window.said());
 }
 
@@ -447,7 +443,7 @@ fn a_video_goes_on_while_a_phone_is_put_away() {
     assert!(t.takes().rendering.is_some());
     neue_pages::present::takes::in_sight(&mut t.window.hands.app);
     own.stalls.store(false, Ordering::SeqCst);
-    rendered(&mut t);
+    t.rendered();
     assert_eq!(videos(&t, &take), ["Take 1.mp4"]);
 }
 
@@ -472,7 +468,7 @@ fn a_take_called_rendering_keeps_its_video() {
     let take = t.taken(2_000, &[]);
     t.window.hands.app.with(|takes: &mut Takes, app| takes.rename(app, &take.id, "rendering"));
     t.press("Render");
-    rendered(&mut t);
+    t.rendered();
     assert_eq!(videos(&t, &take), ["rendering.mp4"]);
     let devices = Arc::clone(&t.devices);
     takes::recorded_with(&mut t.window.hands.app, devices);
@@ -488,7 +484,7 @@ fn a_video_that_cannot_take_its_name_is_kept_by_another() {
     let take = t.taken(2_000, &[]);
     std::fs::create_dir_all(t.place(&take, "Take 1.mp4").join("held")).expect("made");
     t.press("Render");
-    rendered(&mut t);
+    t.rendered();
     assert_eq!(videos(&t, &take), ["Take 1 (2).mp4", "Take 1.mp4"]);
     assert_eq!(t.store().of(&take.presentation_id)[0].rendered.as_deref(), Some("Take 1 (2).mp4"));
 }
@@ -516,7 +512,7 @@ fn a_render_begun_as_another_stops_waits_for_it() {
     assert!(own.shape.lock().expect("free").is_none(), "the second has not begun its file");
     own.stalls.store(false, Ordering::SeqCst);
     own.lingers.store(false, Ordering::SeqCst);
-    rendered(&mut t);
+    t.rendered();
     assert_eq!(videos(&t, &take), ["Take 1.mp4"]);
 }
 
@@ -540,7 +536,7 @@ fn a_take_that_says_what_no_build_of_ours_does_is_drawn_all_the_same() {
     t.window.hands.app.with(|takes: &mut Takes, app| takes.load(app, &take.presentation_id));
     t.until("read", |t| !t.takes().busy());
     t.press("Render");
-    rendered(&mut t);
+    t.rendered();
     let frames = own.frames.lock().expect("free").len();
     assert_eq!(frames, 60, "{:?}", t.window.said());
 }

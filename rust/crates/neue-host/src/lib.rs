@@ -21,10 +21,12 @@
 //! - [`system`]: a desk's file dialogs and its clipboard, asked for as a page asks for them.
 
 pub mod awake;
+pub mod background;
 pub mod builder;
 pub mod companion;
 mod compose;
 pub mod crash;
+pub mod crash_copy;
 pub mod crash_report;
 pub mod crash_screen;
 pub mod frames;
@@ -229,6 +231,13 @@ pub struct Host {
     looked: Instant,
     /// The data folder held again, where the drive it was held on went away.
     hold: Option<neue_profile::lock::Hold>,
+    /// The deck copied last because nobody had saved it ([`Host::copy_unsaved`]).
+    copied: Option<guard::Copied>,
+    /// What the last run left to be said ([`Host::restarted`]).
+    left: Option<guard::Left>,
+    /// The deck nobody saved, for a crash's hook, and which one was left there last ([`crash_copy`]).
+    standing: crash_copy::Standing,
+    stood: Option<(Option<String>, u64, String)>,
     /// What is owed then: the settings' own document, and the two choices the classic row keeps.
     owed: (bool, bool),
     /// Whether the person was told that the deck, and that the settings, could not be written, since either last was: a
@@ -330,6 +339,10 @@ impl Host {
             seen: None,
             looked: Instant::now(),
             hold: None,
+            copied: None,
+            left: None,
+            standing: crash_copy::Standing::default(),
+            stood: None,
             owed: (false, false),
             told: (false, false),
             classic,
@@ -788,8 +801,14 @@ impl Host {
     /// A screen reader began to listen to the window, or no longer does. While one does, the page is told as it changes
     /// ([`Host::telling`]), and zen comes only when it is asked for: a page that fades is a page that says nothing.
     pub fn listens(&mut self, on: bool) {
-        (self.read, self.heard_whole) = (on, false);
         self.app.listened = on;
+        self.tells(on);
+    }
+
+    /// The page told as it changes, or no longer, whether or not a person listens to it: on Android a keeper of passwords asks for it as
+    /// a screen reader does, and whoever has one goes on by eye.
+    pub fn tells(&mut self, on: bool) {
+        (self.read, self.heard_whole) = (on, false);
         self.invalidate();
     }
 
@@ -1255,6 +1274,7 @@ impl Host {
                 self.invalidate();
             }
         }
+        self.leave_standing();
         let state = &self.app.builder;
         // One with changes when Auto save is turned on is owed a save, whatever is changed next (B358).
         if self.save_at.is_none() && state.prefs.auto_save && self.app.library.is_some() && owes_deck(&self.app) {
@@ -1312,12 +1332,13 @@ impl Host {
     }
 
     /// The app is closing, or leaving the screen of a phone or tablet, which may end it there: what waits is written, the
-    /// World's editor and desktop with it, a take under way is kept, and the deck is saved where Auto save owes it. Kotlin's
-    /// desktop loses a deck changed within Auto save's second and a half of the close.
+    /// World's editor and desktop with it, a take under way is kept, and the deck is saved where Auto save owes it. One it does
+    /// not, or that could not be saved, is copied beside the library.
     pub fn closing(&mut self) {
         if self.app.builder.prefs.auto_save {
             self.save();
         }
+        self.copy_unsaved();
         self.keep_duel();
         world::keep(&mut self.app);
         present::holder::closing(&mut self.app);
@@ -1340,6 +1361,13 @@ impl Host {
         // What changed since the last input is owed with the rest.
         self.follow();
         self.keep_settings();
+    }
+
+    /// An update handed to Android's installer (`NeueUpdates.beforeInstaller`): its prompt only pauses the app, and ends it with no
+    /// word once the person says yes, so everything is kept as it is on leaving, the deck whatever Auto save says.
+    pub fn before_the_installer(&mut self) {
+        self.save();
+        self.out_of_sight();
     }
 
     /// The duel's last move in its file, waited for.
@@ -1558,6 +1586,9 @@ impl Host {
                 self.invalidate();
             }
         }
+        if open && background::HERE.follow(&mut self.app) {
+            self.invalidate();
+        }
         if open && sync::follow(&mut self.app) {
             self.follow();
             self.invalidate();
@@ -1579,6 +1610,11 @@ impl Host {
         }
         let companion = self.companion_tick();
         let again = self.asks_again();
+        // Last, since a note may have gone and a deck been saved by all this, and nothing may happen for an hour after.
+        if open {
+            self.say_what_was_left();
+        }
+        self.leave_standing();
         // Asleep until something happens, but for a tick the page or a note asked for, a save that is owed or the round clock.
         let now = self.now();
         let tick = self
@@ -1653,6 +1689,8 @@ impl Host {
             Ok(()) => {
                 self.told.0 = false;
                 self.sees();
+                // Saved, it is nothing for a crash to copy.
+                self.leave_standing();
                 self.invalidate();
             }
             Err(why) => {

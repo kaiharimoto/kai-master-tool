@@ -36,6 +36,9 @@ pub trait Around: Send + Sync {
     /// `DiagnosticLog.event`.
     fn log(&self, line: &str);
 
+    /// Told of each phone as it is paired, off the window's thread.
+    fn paired(&self, _: &RemoteDevice) {}
+
     /// The clock.
     fn now(&self) -> i64;
 }
@@ -78,6 +81,10 @@ impl remote_server::Desk for Its {
 
     fn log(&self, line: &str) {
         self.around.log(line);
+    }
+
+    fn paired(&self, device: &RemoteDevice) {
+        self.around.paired(device);
     }
 
     fn feed(&self) -> String {

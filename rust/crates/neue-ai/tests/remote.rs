@@ -1,9 +1,11 @@
 //! `PhoneRemoteTest`, transcribed by name, against the desk's real door on this device; and the mail between a desk and a
 //! phone with no line, which Kotlin tests in part (`RemoteMailTest`, `MailSealTest`). Every name and key is made up.
 
+#![allow(clippy::disallowed_types)] // Whether a closed door still listens is asked by knocking.
+
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -207,6 +209,10 @@ struct Told {
     devices: Mutex<Vec<RemoteDevice>>,
     applied: Mutex<Vec<RemoteMessage>>,
     feed: Mutex<RemoteFeed>,
+    /// The phones it was told were paired, by name.
+    paired: Mutex<Vec<String>>,
+    /// While there is one, the desk does not come back from what it does.
+    hangs: Mutex<Option<Receiver<()>>>,
 }
 
 struct TheDesk(Arc<Told>);
@@ -227,7 +233,14 @@ impl remote_server::Desk for TheDesk {
 
     fn apply(&self, _: &RemoteDevice, message: &RemoteMessage) -> Result<String, String> {
         held(&self.0.applied).push(message.clone());
+        if let Some(hangs) = held(&self.0.hangs).take() {
+            let _ = hangs.recv_timeout(Duration::from_secs(20));
+        }
         Ok("done".into())
+    }
+
+    fn paired(&self, device: &RemoteDevice) {
+        held(&self.0.paired).push(device.name.clone());
     }
 
     fn log(&self, _: &str) {}
@@ -381,7 +394,9 @@ fn a_no_at_the_prompt_sends_nothing() {
     // The desk gone: said so, and the line is no more.
     one.server.close();
     // What the message came to and that the line ended are both said, by a thread each: either may be last, as in Kotlin.
-    let said = |note: String| note.starts_with("The desk did not answer (") || note == ENDED;
+    // Sent into a line that had just ended, what came of it is not known.
+    let said =
+        |note: String| [remote_messages::NOT_KNOWN, ENDED].contains(&&*note) || note.starts_with("The desk did not");
     assert!(!one.phone.send(&stop(), now(), "") && said(one.note()), "{}", one.note());
     assert!(!one.phone.seen().connected);
     // Nor can it be called again, which the page says too.
@@ -408,6 +423,54 @@ fn a_wrong_code_or_an_unpaired_phone_keeps_nothing() {
     assert_eq!(one.phone.refusal(), None);
     one.keys.0.locked.store(false, Ordering::SeqCst);
     assert_eq!(one.phone.refusal(), Some(approval_key_plan::NO_LOCK));
+}
+
+/// `aCodeAnotherPhoneUsedIsSaidToBeUsed`.
+#[test]
+fn a_code_another_phone_used_is_said_to_be_used() {
+    let one = One::new();
+    let code = one.code();
+    let (_, _, other) = a_phone(&Kept::default());
+    other.pair(&code, "Somebody's\nphone", 1).expect("paired");
+    assert_eq!(*held(&one.told.paired), ["Somebody's\nphone"]);
+    let said = "A phone was paired just now: \u{201c}Somebodys phone\u{201d}. If it is not yours, unpair it.";
+    assert_eq!(remote_devices::paired("Somebody's\nphone"), said);
+    let shown = ["My\nlantern\u{202e} (old), 2", "\u{200b}"].map(remote_devices::shown);
+    assert_eq!(shown, ["My lantern (old), 2", "A phone"]);
+    assert_eq!(one.phone.pair(&code, "x", 1), Err(remote_pairing::NOT_TAKEN.into()));
+    assert!(one.files.names().is_empty() && one.phone.seen().desk.is_none());
+    one.phone.pair(&one.code(), "x", 1).expect("paired");
+    assert_eq!(held(&one.told.paired).len(), 2);
+    // Nobody there at all is another thing, once the closing desk has let go of its door.
+    let gone = one.code();
+    let at = remote_pairing::read(&gone).expect("a code").port;
+    let at = (HERE, u16::try_from(at).expect("a port"));
+    one.server.close();
+    // Its end goes with the thread that listens, a moment after the word; one knocked on before that is one hung up on.
+    let until = Instant::now() + Duration::from_secs(20);
+    while TcpStream::connect(at).is_ok() {
+        assert!(Instant::now() < until, "still listening");
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(one.phone.pair(&gone, "x", 1).expect_err("nobody").starts_with("The desk did not answer ("));
+}
+
+/// `aMessageSentAndNotAnsweredIsNotKnown`.
+#[test]
+fn a_message_sent_and_not_answered_is_not_known() {
+    let one = One::paired();
+    one.phone.connect().expect("a line");
+    let (to, hangs) = channel();
+    *held(&one.told.hangs) = Some(hangs);
+    let sent = thread::scope(|all| {
+        let sent = all.spawn(|| one.phone.send(&start(), now(), ""));
+        eventually("done at the desk", || one.applied() == 1);
+        one.server.close();
+        sent.join().expect("over")
+    });
+    drop(to);
+    assert!(!sent && !one.phone.seen().connected);
+    assert_eq!(one.note(), remote_messages::NOT_KNOWN);
 }
 
 /// `aClosedRemoteFollowsARunAndSaysItsQuestionAndItsEnd`.
@@ -512,15 +575,19 @@ fn a_line_that_ends_by_itself_is_let_go_of() {
 /// Asked for twice at once, one line stands, and it is the one that is used.
 #[test]
 fn two_lines_opened_at_once_leave_one_that_works() {
-    let one = One::paired();
+    // A desk of its own each time: it answers no more than two of one address that it has not yet read who they are, and one let
+    // go of as fast as here is among them until it has.
     for _ in 0..10 {
+        let one = One::paired();
+        one.phone.connect().expect("a line");
+        assert!(one.phone.send(&stop(), now(), ""), "{}", one.note());
         let opening = [one.phone.clone(), one.phone.clone()].map(|phone| thread::spawn(move || phone.connect()));
         for opened in opening {
             assert_eq!(opened.join().expect("answered"), Ok(()));
         }
         assert!(one.phone.seen().connected && one.phone.send(&stop(), now(), ""), "{}", one.note());
+        assert_eq!(one.applied(), 2, "the one that stood, and the one that took its place");
     }
-    assert_eq!(one.applied(), 10);
 }
 
 /// The desk lets go of the oldest of more than two that have not shown who they are, so lines are opened one at a time; and how
@@ -796,6 +863,35 @@ fn a_letter_is_seen_before_it_is_done() {
     assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(true), 1));
     mail.folder.write(&remote_mail::replies(&print(&mail)), None).expect("written");
     assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(false), 1));
+}
+
+/// A phone unpaired while the desk does its letters: the one under way is done, and none after it.
+#[test]
+fn a_phone_unpaired_meanwhile_has_no_more_of_its_letters_done() {
+    struct Unpairs(Kept, usize);
+    impl mail_desk::Desk for Unpairs {
+        fn profiles(&self) -> Vec<String> {
+            vec!["study".into()]
+        }
+
+        fn apply(&mut self, _: &RemoteDevice, _: &RemoteMessage) -> Result<String, String> {
+            self.1 += 1;
+            self.0.put(remote_devices::PATH, &remote_devices::write(&[]).expect("written"));
+            Ok("Started.".into())
+        }
+
+        fn shown(&mut self) -> Vec<(String, String)> {
+            Vec::new()
+        }
+    }
+    let mail = Mail::new();
+    assert!(mail.one.phone.send_by_sync(&start(), now(), "") && mail.one.phone.send_by_sync(&stop(), now(), ""));
+    let who = mail.one.who.clone();
+    let mut desk = Unpairs(mail.folder.clone(), 0);
+    let took = mail_desk::take(&mail.folder, &mut desk, move || Ok(Arc::new(Own(who))), now());
+    assert_eq!((took, desk.1), (Ok(true), 1));
+    let refused = "Refused: this phone is not paired with the desk".to_string();
+    assert_eq!(answers(&mail), [(1, true, "Started.".into()), (2, false, refused)]);
 }
 
 /// Each answer of `mail`'s phone: its letter, whether it was done, and the words.

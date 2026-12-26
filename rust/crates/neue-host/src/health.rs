@@ -295,6 +295,11 @@ impl Health {
         memory
     }
 
+    /// One thing that happened, in the log.
+    pub fn event(&self, words: &str) {
+        self.log.event(words);
+    }
+
     /// The app closed as a program should.
     pub fn closed(&self) {
         self.log.event(&format!("closed \u{b7} memory {}", self.now()));
@@ -351,11 +356,19 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn the_process_is_seen_to_grow() {
-        let before = Memory::read_proc();
-        let held = std::hint::black_box(vec![1_u8; 100 * MB as usize]);
-        let after = Memory::read_proc();
-        let grew = after.own.expect("read") - before.own.expect("read");
-        assert!((90..200).contains(&grew), "{grew} MB for {}", held.len());
+        // The other tests' threads are this process too, and may let go of some of theirs between the two readings: then it is
+        // read again.
+        let mut seen = Vec::new();
+        let after = loop {
+            let before = Memory::read_proc();
+            let held = std::hint::black_box(vec![1_u8; 100 * MB as usize]);
+            let after = Memory::read_proc();
+            seen.push(after.own.expect("read") - before.own.expect("read"));
+            if seen.last().is_some_and(|grew| (90..200).contains(grew)) {
+                break after;
+            }
+            assert!(seen.len() < 20, "{seen:?} MB for {}", held.len());
+        };
         assert!(after.total >= after.free);
     }
 

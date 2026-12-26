@@ -1,6 +1,7 @@
 //! What several pages are made of (`kit/Parts.kt`, `pages/PageHeader.kt`): a page with nothing on it, its head where no bar
 //! has it, a deck's faces, a grid as wide as it can be, and a line being written.
 
+use neue_core::kotlin;
 use neue_core::library::deck_library::deck_covers;
 use neue_core::model::card::{Card, CardId};
 use neue_core::siding::deck_siding::counted;
@@ -18,6 +19,16 @@ use crate::faces::{self, Shown, Slot};
 use crate::library;
 use crate::shell::{App, Field, Room};
 
+/// Whether `c` is a figure, of whatever script (`Char::isDigit`): a person types the figures their keyboard has.
+pub(crate) fn is_figure(c: char) -> bool {
+    u16::try_from(u32::from(c)).is_ok_and(kotlin::is_digit)
+}
+
+/// What a field for a whole number keeps of what is typed in it: the figures, `most` of them at most.
+pub(crate) fn figures(said: &str, most: usize) -> String {
+    said.chars().filter(|c| is_figure(*c)).take(most).collect()
+}
+
 /// Under this many dp a page's head stands on the page and not in the bar (`PageHeader`).
 const HEADED: f32 = 600.0;
 
@@ -28,7 +39,12 @@ pub(crate) fn headed(kit: &Kit, app: &App, room: Room) -> bool {
 
 /// The same for a page whose actions need more of the bar: on the page under `least` dp, and more as the letters are larger.
 pub(crate) fn headed_under(kit: &Kit, app: &App, room: Room, least: f32) -> bool {
-    app.builder.form.phone() || (room.width as f32 / kit.density) < least * kit.text_scale
+    app.builder.form.phone() || under(kit, room.width, least)
+}
+
+/// Whether `width` pixels are under `least` dp, which is more as the letters are larger.
+pub(crate) fn under(kit: &Kit, width: i32, least: f32) -> bool {
+    (width as f32 / kit.density) < least * kit.text_scale
 }
 
 /// `EndsOrLines`: `start` at one end of a line `width` pixels wide and `end` at the other, `middle` in what they leave; where

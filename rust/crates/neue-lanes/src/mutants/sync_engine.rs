@@ -79,8 +79,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
-        from: "if mine.is_none_or(|m| m.name != self.device_name || !same(&m.items, &pass.agreed)) {",
-        to: "if mine.is_none_or(|m| !same(&m.items, &pass.agreed)) {",
+        from: "if mine.is_none_or(|m| !said(m) || !same(&m.items, &pass.agreed)) {",
+        to: "if mine.is_none_or(|m| said(m) && false || !same(&m.items, &pass.agreed)) {",
         what: "a device's new name never told",
     },
     Mutant {
@@ -100,8 +100,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-engine",
         file: ENGINE,
-        from: "    m.format == FORMAT && !kotlin::is_blank(&m.device)",
-        to: "    !kotlin::is_blank(&m.device)",
+        from: "m.format == FORMAT && !kotlin::is_blank(&m.device)",
+        to: "!kotlin::is_blank(&m.device)",
         what: "a manifest of a later format read as this one",
     },
     Mutant {

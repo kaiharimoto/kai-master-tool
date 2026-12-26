@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.async.OneAtATime
 import com.kaiharimoto.mastertool.core.board.DuelPhase
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.dice.Toss
@@ -49,12 +50,12 @@ import com.kaiharimoto.mastertool.core.duel.nameOf
 import com.kaiharimoto.mastertool.core.layout.DuelFocus
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.search.CardIndex
+import kotlin.concurrent.Volatile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /** A saved replay, as the library lists it. */
 data class ReplayInfo(val id: String, val name: String, val saved: Long, val entries: Int, val decks: String, val parent: String?, /** Every step of its log, the deal's own included: what a review counts. */ val steps: Int = entries, /** The print of those steps ([DuelCodec.print]). */ val print: String = "")
@@ -90,7 +91,7 @@ data class Placed(val uid: Int, val kind: ZoneKind, val seat: Int, val until: Lo
  */
 class Duels(val store: DuelStore) {
     val scope = Background.scope("the duel", Dispatchers.Main)
-    val io = Mutex()
+    val io = OneAtATime()
 
     // The parts (each its own file beside this one). Every member they hold stays reachable here under its own name.
     /**
@@ -112,7 +113,14 @@ class Duels(val store: DuelStore) {
     /** Shortcut at the table (Phase D §5½, §5¾): public, as [match] is, so the studio and the tests drive the window. */
     val shortcutPart = DuelShortcuts(this)
 
-    var game by mutableStateOf<DuelGame?>(null)
+    private var inPlay by mutableStateOf<DuelGame?>(null)
+    /** The duel in play. A question in the Shortcut window goes with the table it was asked on (B614). */
+    var game: DuelGame?
+        get() = inPlay
+        set(value) {
+            inPlay = value
+            shortcutPart.follow()
+        }
     /** The seat drawn at the bottom of the table: the one acting, in a hot-seat. */
     var bottom by mutableStateOf(0)
     var selection by mutableStateOf<Set<Int>>(emptySet())
@@ -121,7 +129,19 @@ class Duels(val store: DuelStore) {
     /** The card the inspector reads: the last clicked, or the hovered. */
     var inspected by mutableStateOf<Int?>(null)
     /** The pile laid open over the field. */
-    var strip by mutableStateOf<Pair<Int, PileKind>?>(null)
+    var strip: Pair<Int, PileKind>?
+        get() = stripOpen
+        set(v) { stripOpen = v; looksInDeck() }
+    private var stripOpen by mutableStateOf<Pair<Int, PileKind>?>(null)
+    /** A line being typed names a card that only the guest's own Deck may hold ([DuelLine.reads]). */
+    var lineAsks = false
+        set(v) { if (v != field) { field = v; looksInDeck() } }
+
+    /** The host is told whether this guest's own Deck lies open, by its pile or for a line that names a card in it. */
+    private fun looksInDeck() {
+        val pile = stripOpen == network.mySeat to PileKind.DECK
+        if (!network.looks(pile || lineAsks) && pile && !network.watching) problem = NOT_TOLD
+    }
     /** The first row of a long open pile in view, when it scrolls. */
     var stripRow by mutableStateOf(0)
     /** A card is being carried across the table: the window's bars stay folded (1.0.78). */
@@ -424,6 +444,9 @@ class Duels(val store: DuelStore) {
     /** An Ai vs Ai match is on the table: watched, never played into. */
     val spectating: Boolean get() = match.live != null
 
+    /** What is on the table is others' duel, a match of Ai's or a Lounge room's: read, and never played into. */
+    val looksOn: Boolean get() = spectating || network.watching
+
     // ---- replays (1.0.75): DuelReplays -------------------------------------------------------------------
 
     var replay by replayer::replay
@@ -482,6 +505,7 @@ class Duels(val store: DuelStore) {
             if (game == null) {
                 game = kept
                 // A what-if keeps where it branched from across a restart (1.0.85).
+                aiWatch.readBack()
                 if (game != null) replayer.origin = record.parent?.let { it to (record.parentAt ?: 0) }
                 network.readBack()
             }
@@ -493,6 +517,8 @@ class Duels(val store: DuelStore) {
         aiWatch.otherDuel()
         loaded = false
         ours = false
+        saveJob?.cancel()
+        owed = null
         game = null
         network.dealt()
         load()
@@ -567,6 +593,7 @@ class Duels(val store: DuelStore) {
             if (why != null) { problem = why; return false }
         }
         if (replayer.replay != null) return replayer.insert(actions, seat)
+        aiWatch.lateMove(actions)?.let { problem = it; return false }
         // Insert here takes the person's next move only — never a step of Ai's or a combo's play-out (1.0.85).
         insertAfter?.let { at -> if (network.role == null && !playing && !aiWatch.releasing && actions.any { !it.social }) { insertAfter = null; return replayer.insertPast(at, actions, seat) } }
         if (network.role == NetRole.GUEST) return network.ask(actions)
@@ -617,8 +644,10 @@ class Duels(val store: DuelStore) {
             problem = r.problem
             return false
         }
-        game = r.game
         problem = null
+        game = r.game
+        // Whatever moves the table but Ai's seat is the person's; a word is no move.
+        if (!aiWatch.aiActing && !opener.autoActing && actions.any { !it.social }) aiWatch.personMoved(g)
         if (opener.autoActing && opener.autoGroup == null) opener.autoGroup = r.game.entries.getOrNull(r.game.cursor - 1)?.group
         // Something moved: a pending Attach and the verbs beside the last card are done with (1.0.85).
         // An attack armed and never made ends with its phase (1.0.86, the red team).
@@ -670,7 +699,7 @@ class Duels(val store: DuelStore) {
         if (uid in selection && selection.size > 1 && verb != DuelVerb.ATTACK) return picking.verbAll(verb, host)
         // A card that plays itself (§5½ 4): its default gesture uses its Shortcut, asked in the window like any other.
         if (!blind && verb == DuelVerb.DEFAULT && autoPlays() != null && defaultVerb(uid, actor) == DuelVerb.SHORTCUT) return shortcutPart.use(uid)
-        val r = DuelVerbs.actions(g.state, actor, uid, verb, catalog, zone, host, direct)
+        val r = DuelVerbs.actions(g.state, actor, uid, verb, catalog, zone, host, direct, over = true)
         if (r.needsHost) {
             attaching = uid
             problem = null
@@ -849,6 +878,7 @@ class Duels(val store: DuelStore) {
         attacking = null
         // A Shortcut the person made, undone: it is no longer "played by you" (Phase D step 4).
         shortcutPart.settle()
+        aiWatch.tablePutBack()
         save()
     }
 
@@ -863,6 +893,7 @@ class Duels(val store: DuelStore) {
         placed = null
         attacking = null
         shortcutPart.settle()
+        aiWatch.tablePutBack()
         save()
     }
 
@@ -904,8 +935,13 @@ class Duels(val store: DuelStore) {
 
     private var saveJob: Job? = null
 
+    /** The duel as it is to be written, until a write of it has gone well: one that failed is tried again by the next move, and as the app closes. */
+    @Volatile
+    private var owed: DuelGame? = null
+
     fun save() {
         val g = game ?: return
+        owed = g
         saveJob?.cancel()
         saveJob = scope.launch {
             delay(300)
@@ -915,23 +951,23 @@ class Duels(val store: DuelStore) {
 
     /**
      * The duel's unsaved change, taken to be written now, or null when nothing waits: the app is closing, and the
-     * caller writes it and waits ([saveNow]; the desk's `flushNow`).
+     * caller writes it and waits ([saveNow]; the desk's `flushNow`). One whose write failed waits too.
      */
     fun takeUnsaved(): DuelGame? {
-        val g = game ?: return null
-        if (saveJob?.isActive != true) return null
+        val g = owed ?: return null
         saveJob?.cancel()
         return g
     }
 
-    /** [g] written now, waited for. */
-    suspend fun saveNow(g: DuelGame) = write(g)
+    /** [g] written now, waited for. Whether it is in its file. */
+    suspend fun saveNow(g: DuelGame): Boolean = write(g)
 
     /** The duel written now: the window closing. */
     fun flush() {
-        val g = game ?: return
+        if (owed == null) return
         saveJob?.cancel()
-        scope.launch { write(g) }
+        // As it stands once it is its turn: a later one may be in its file by then.
+        scope.launch { owed?.let { write(it) } }
     }
 
     /** The duel in [text] and its record, or null for what is none to this version: one with no name and no move is no duel. */
@@ -954,20 +990,33 @@ class Duels(val store: DuelStore) {
     /** The duel this was last said of, as not kept. */
     private var unkept: String? = null
 
-    /** [g] written, unless the file holds a duel that neither reads nor can be set aside, which is left as it is and said once a duel. */
-    private suspend fun write(g: DuelGame) {
+    /** [g] written, unless the file holds a duel that neither reads nor can be set aside, which is left as it is. Whether it was; that it was not is said once a duel. */
+    private suspend fun write(g: DuelGame): Boolean =
         io.withLock {
             if (!ours) {
                 val there = onDisk()
                 if (there == OnDisk.Unread || there == OnDisk.Busy) {
-                    if (unkept != g.header.id) problem = if (there == OnDisk.Unread) NOT_KEPT else NOT_KEPT_NOW
-                    unkept = g.header.id
-                    return
+                    notKept(g, if (there == OnDisk.Unread) NOT_KEPT else NOT_KEPT_NOW)
+                    return@withLock false
                 }
                 ours = true
             }
-            store.write(CURRENT, DuelCodec.encode(g.record(parent = replayer.origin?.first, parentAt = replayer.origin?.second)))
+            try {
+                store.write(CURRENT, DuelCodec.encode(g.record(parent = replayer.origin?.first, parentAt = replayer.origin?.second)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notKept(g, NOT_WRITTEN)
+                return@withLock false
+            }
+            unkept = null
+            if (owed === g) owed = null
+            true
         }
+
+    private fun notKept(g: DuelGame, why: String) {
+        if (unkept != g.header.id) problem = why
+        unkept = g.header.id
     }
 
     // ---- two players over the network (1.0.77): DuelNet ------------------------------------------------
@@ -1017,8 +1066,8 @@ class Duels(val store: DuelStore) {
     suspend fun combos(deckId: String): ComboBook = combosPart.combos(deckId)
     fun combosNow(deckId: String): ComboBook = combosPart.combosNow(deckId)
     suspend fun changeCombos(deckId: String, change: (ComboBook) -> ComboBook): ComboBook? = combosPart.changeCombos(deckId, change)
-    suspend fun playOut(steps: List<String>, seat: Int, paceMs: Long, viewer: Int? = seat, guard: Boolean = false): PlayReport =
-        combosPart.playOut(steps, seat, paceMs, viewer, guard)
+    suspend fun playOut(steps: List<String>, seat: Int, paceMs: Long, viewer: Int? = seat, guard: Boolean = false, over: Boolean = true): PlayReport =
+        combosPart.playOut(steps, seat, paceMs, viewer, guard, over)
 
     /** What playing a batch out came to: each step's real effect, how many were played, whether any was. */
     data class PlayReport(val text: String, val done: Int, val played: Boolean) {
@@ -1128,6 +1177,7 @@ class Duels(val store: DuelStore) {
         /** How long "Shuffle Deck" stands by a deck after it was looked through. */
         const val SHUFFLE_OFFER_MS = 6000L
         const val CURRENT = "current.json"
+        private const val NOT_TOLD = "The other player's app is older and does not tell what is in your Deck. It will once it is updated."
 
         private const val SET_ASIDE = "The duel left in play could not be read, and the table goes on without it. Nothing was deleted: it is kept in backups/unread in the data folder. " +
             "If a newer version wrote it, update Neue and put it back as duel/$CURRENT."
@@ -1135,6 +1185,7 @@ class Duels(val store: DuelStore) {
             "A newer version may have written it: update Neue. If it is damaged, put it back from a backup."
         private const val NOT_KEPT = "This duel is not kept: duel/$CURRENT holds one this version cannot read, and is left as it is."
         private const val NOT_KEPT_NOW = "This duel is not kept just now: another program is holding duel/$CURRENT. The next move tries again."
+        private const val NOT_WRITTEN = "This duel is not kept just now: duel/$CURRENT could not be written. The next move tries again."
         /** The Spotlight's history (1.0.87): one line made per line of text. */
         const val LINES = "lines.txt"
 
