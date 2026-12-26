@@ -230,6 +230,7 @@ fn joins(two: &mut [Table]) {
     let links = LINE.with_borrow(|line| line.links.len());
     let guest = &mut two[1];
     guest.click("duel:bar:new");
+    guest.click("duel:setup:who:3");
     guest.click("duel:setup:where:2");
     guest.click("duel:setup:code");
     guest.window.hands.typed(&code);
@@ -249,6 +250,7 @@ fn seated(delay: (i64, usize)) -> Vec<Table> {
     LINE.with_borrow_mut(|line| *line = Line::default());
     let mut two = vec![app(0), app(1)];
     two[0].click("duel:bar:new");
+    two[0].click("duel:setup:who:3");
     two[0].click("duel:setup:where:1");
     two[0].click("duel:setup:open");
     joins(&mut two);
