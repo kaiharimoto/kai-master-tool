@@ -219,13 +219,12 @@ impl Page for Siding {
                 });
             }
             BACK => {
-                // To the web of the deck sided, whichever was last open there.
-                app.with(|webs: &mut Webs, app| {
-                    if let Some(web) = webs.library().web_of(target(app, webs)).map(|web| web.id.clone()) {
-                        webs.select(&web);
-                    }
+                // To the web of the deck sided, whichever was last open there; the event, for a deck of none that is taken to it.
+                let web = app.with(|webs: &mut Webs, app| {
+                    let web = webs.library().web_of(target(app, webs)).map(|web| web.id.clone());
+                    web.inspect(|web| webs.select(web))
                 });
-                app.go(PageId::Format, None);
+                app.go(if web.is_some() { PageId::Format } else { PageId::Prep }, None);
             }
             AS => app.menu = as_menu(app, drawn.below(AS)),
             GUIDE => {
@@ -335,7 +334,7 @@ struct Model<'a> {
 impl<'a> Model<'a> {
     fn of(app: &'a App, webs: &'a Webs) -> Option<Self> {
         let me = webs.deck(target(app, webs)?)?;
-        let web = webs.library().web_of(Some(&me.entry.id));
+        let web = webs.field_of(app, &me.entry.id);
         let mut opponents = web.map(|w| webs.decks_of(w)).unwrap_or_default();
         opponents.retain(|d| d.entry.id != me.entry.id);
         let siding = webs::siding_of(app, me);

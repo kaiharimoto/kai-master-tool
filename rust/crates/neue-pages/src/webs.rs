@@ -467,10 +467,19 @@ impl Webs {
         Ok(())
     }
 
+    /// The field a deck is sided against: the web it is in, else that of the event it is taken to.
+    pub fn field_of(&self, app: &App, deck: &str) -> Option<&DeckWeb> {
+        self.library.web_of(Some(deck)).or_else(|| {
+            let event = app.held::<crate::prep::Prep>()?.active()?;
+            let taken = event.deck_id.as_deref() == Some(deck);
+            self.library.by_id(event.web_id.as_deref()).filter(|_| taken)
+        })
+    }
+
     /// `coverage`: a deck's Side Deck across its field: its web's other decks at their shares, then the opponents made by
     /// name, with no share, each with its saved plans.
     pub fn coverage(&self, app: &App, me: &StoredDeck) -> SideCoverage {
-        let web = self.library.web_of(Some(&me.entry.id));
+        let web = self.field_of(app, &me.entry.id);
         let siding = siding_of(app, me);
         let mut found: Vec<&str> = Vec::new();
         let mut field = Vec::new();

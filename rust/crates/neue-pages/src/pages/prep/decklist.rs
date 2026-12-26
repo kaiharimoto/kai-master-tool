@@ -9,9 +9,10 @@ use neue_kit::kit::Role;
 use neue_kit::layout::{Bias, Modifier, Node};
 use skia_safe::textlayout::TextAlign;
 
-use super::{PLAIN, PRIMARY, Sheet, plan, stands};
+use super::{GOES, PLAIN, PRIMARY, Sheet, plan, stands};
 use crate::decklist_pdf;
 use crate::menus::Ask;
+use crate::pages::decks::open_deck;
 use crate::parts::figures;
 use crate::prep::Prep as Kept;
 use crate::shell::App;
@@ -22,6 +23,7 @@ const GAME_ID: &str = "prep:in:game-id";
 const COUNTRY: &str = "prep:in:country";
 const COPY: &str = "prep:copy";
 const PDF: &str = "prep:pdf";
+const MEND: &str = "prep:mend-deck";
 
 pub(super) fn kept(doc: &PrepDoc, name: &str) -> Option<String> {
     let p = &doc.profile;
@@ -77,6 +79,12 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
                 None => app.note("The decklist could not be made"),
             }
         }
+        MEND => {
+            let mine = app.held::<Kept>().zip(app.held::<Webs>()).and_then(|(prep, webs)| stands(prep, webs)?.2);
+            if let Some(id) = mine.map(|deck| deck.entry.id.clone()) {
+                open_deck(app, &id);
+            }
+        }
         _ => return false,
     }
     true
@@ -111,8 +119,11 @@ pub(super) fn tab(sheet: &Sheet<'_>, width: i32) -> Node {
     }
     // Said where the list is handed in from, and not on Plan alone: a judge finds it out at the deck check.
     if let Some(why) = sheet.mine.and_then(|mine| plan::not_legal(sheet.app, sheet.event, mine)) {
-        let said = vec![sheet.kit.words(&why.title, true, false), sheet.words(&why.detail)];
+        let mend = sheet.act("Mend it in the Builder", GOES, MEND).outside(vec![sheet.kit.flush_start()]);
+        let said = vec![sheet.kit.words(&why.title, true, false), sheet.words(&why.detail), mend];
         lines.push(sheet.column(0.0, said));
+    } else {
+        lines.push(sheet.words("The deck is legal on the day."));
     }
     lines.push(preview(sheet, &content, width));
     sheet.column(12.0, lines)
