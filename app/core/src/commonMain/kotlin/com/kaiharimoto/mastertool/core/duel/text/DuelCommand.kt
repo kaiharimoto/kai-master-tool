@@ -905,7 +905,8 @@ object DuelCommand {
                 }
             }
             // "s h2 m3", "o h4 m3", "move m3 m4": a verb, a card, then a coordinate is where it goes (1.0.87).
-            if (dest.isEmpty() && verb != null && body.size >= 2 && DuelNotation.parse(body.last()) != null) {
+            // Not the pile it comes from: "bfd ash from gy" (B1078).
+            if (dest.isEmpty() && verb != null && body.size >= 2 && body[body.size - 2] != "from" && DuelNotation.parse(body.last()) != null) {
                 dest = listOf(body.last())
                 body = body.dropLast(1)
             }
@@ -914,11 +915,15 @@ object DuelCommand {
             var fromField = false
             for (i in body.indices.reversed()) {
                 if (body[i] != "from" || i == 0) continue
-                val w = body.drop(i + 1).joinToString(" ")
+                // "from hand def", as the log's combos were written until B1078: the position stands after the pile.
+                val said = body.drop(i + 1)
+                val up = said.size > 1 && said.last() in setOf("def", "defense")
+                val w = (if (up) said.dropLast(1) else said).joinToString(" ")
                 val pile = pileWords[w] ?: pileWords[w.removePrefix("the ")]
                 if (pile != null || w == "field") {
                     from = pile
                     fromField = w == "field"
+                    if (up) defense = true
                     body = body.take(i)
                     break
                 }
