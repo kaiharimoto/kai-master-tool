@@ -1,6 +1,6 @@
 # hunt/pages: bugs in the pages
 
-- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Free: B1109 to B1113, B1117 to B1126.
+- **Brief**: [hunt-pages](../../harness/briefs/hunt-pages.md). Numbers B300 to B399. Free: B1118 to B1126.
 - **Mended here, each with its test**: B303, B304, B307, B308, B316, for reviewer A. B300's lock is out again: B500 on
   `hunt/platform` is kept. B162 (B314) is one commit of its own, Kotlin and Rust, for reviewer B and the Kotlin patch.
 - **Also mended here**: B185 (with B162), B186, B318 (Kotlin and Rust), and B319, brought over from `usability/practice`: a page's
@@ -163,3 +163,13 @@
 - **Dialogs on tablets by touch**: every dialog of the studio's scenes at 800 by 1,280, 1,280 by 800 and 600 by 960 dp, letters as they are and
   at 130 %: each control's room and place, each field tapped, written in and looked for over a keyboard. B1107 and B1108 came of it. Scenes with no
   dialog open, and dialogs no scene opens, were not in it.
+- **Every kind of dialog** (the lead's ask, 25 December): all 82 `impl Dialog` were opened, by the pages' own tests, and each time laid out
+  at 1,280 by 800, 800 by 1,280 and 600 by 960 dp and on a phone upright and on its side, letters as they are and at 130 %, with a keyboard and
+  without: what has no height or width, what is out of its window, where the caret is. B1109, B1110, B1111, B1113 and B1117 came of it.
+  They were measured, and not read by eye but for Ai's brain, Replays and the rubric. Menus and the Lounge's page were not in it.
+- **What a finger does with a dialog open**, on every dialog of the studio's scenes, tablets and phones both ways: a press beside it closes it
+  and nothing else; a swipe through it, or begun beside it, a pinch and a press held move nothing under it; Back closes one of two. Two fingers undid
+  the deck behind it: B1112. On Android the system takes the first Back for its keyboard: read, not tried.
+- **What a dialog is about deleted under it**, as sync and Ai delete it: every deck, web and presentation gone with it open, then each thing in it
+  pressed or written in, and Back. Nothing failed and nothing
+  deleted came back. A World's files and the Mapper's boards were not deleted so.
