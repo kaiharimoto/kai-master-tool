@@ -175,9 +175,9 @@ impl Steps {
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let mut window = Window { hands: Hands::new(form, wide, tall, 1.0), dir };
         let app = &mut window.hands.app;
-        app.library = Some(neue_store::open(&root).expect("the database"));
+        app.library = Some(neue_store::shelf::Shelf::new(neue_store::open(&root).expect("the database")));
         app.folder = Some(root);
-        let library = app.library.as_ref().expect("a library");
+        let library = app.library.as_deref().expect("a library");
         for (n, (name, deck, extended)) in asked.decks.iter().enumerate() {
             decks::save(library, &format!("deck-{n}"), name, deck, extended.as_ref(), "", 1).expect("saved");
         }
@@ -327,10 +327,7 @@ impl Steps {
             // Kotlin's names three decks that are played; there it is `a name` as well.
             Property::Text if r.value == "The deck\u{2019}s name" => Some("a name".into()),
             Property::Text if cfg!(target_os = "macos") => Some(named_keys(&r.value)),
-            // Rust's Settings has its places under other names, and its sentences say so (B950).
-            Property::Text => {
-                Some(r.value.replace("Settings \u{203a} Data & offline \u{203a} Device sync", "Settings \u{203a} Sync"))
-            }
+            Property::Text => Some(r.value),
         });
         let said: Vec<String> = said.filter(|words| !words.is_empty()).collect();
         said

@@ -6,6 +6,7 @@ use super::{CLAUDE_PREFIX, CliLaunch, CliWeb, MCP_NAME, event, long, put, str, s
 use crate::ai::agent_loop::BackendEvent;
 use crate::ai::chat::{Image, StopReason, Usage};
 use crate::ai::tool_spec::content_or_null;
+use crate::ai::wire::provider_trouble;
 use crate::json::{self, Element, Object};
 use crate::kotlin;
 
@@ -160,6 +161,7 @@ pub struct ClaudeStream {
     /// Its messages are told as they begin: the whole of one, told as it ends, is no beginning then.
     begins: bool,
     turnings: usize,
+    calls: usize,
     /// The plan said no more for now: its own word, never the model's.
     limited: bool,
 }
@@ -194,6 +196,12 @@ impl ClaudeStream {
     #[must_use]
     pub fn turnings(&self) -> usize {
         self.turnings
+    }
+
+    /// `calls`: how often it called a tool, the app's own among them, which no [`BackendEvent::ToolSeen`] tells of (B1216).
+    #[must_use]
+    pub fn calls(&self) -> usize {
+        self.calls
     }
 
     /// `begun`: whether the model has begun to answer: somebody is signed in and the conversation is there. The app's own
@@ -313,6 +321,7 @@ impl ClaudeStream {
                         }
                     }
                     Some("tool_use") => {
+                        self.calls += 1;
                         let name = str(block, "name").unwrap_or("");
                         // The app's own tools are shown by the app as it runs them.
                         if !name.starts_with(CLAUDE_PREFIX) {
@@ -361,7 +370,8 @@ impl ClaudeStream {
             let kind = why.or(subtype).unwrap_or("Claude Code stopped with an error.");
             let message = if kotlin::is_blank(said) { kind } else { said };
             let auth = looks_like_auth(message);
-            BackendEvent::Failed { message: message.to_string(), auth, retryable: self.limited }
+            let (message, passes) = provider_trouble::of_a_program(message);
+            BackendEvent::Failed { message, auth, retryable: self.limited || passes }
         } else {
             BackendEvent::Finished {
                 stop: if cut { StopReason::MaxTokens } else { StopReason::End },

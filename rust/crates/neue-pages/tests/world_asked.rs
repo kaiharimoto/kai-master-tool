@@ -75,8 +75,13 @@ impl Played {
     fn worked(&mut self) {
         let until = Instant::now() + Duration::from_secs(20);
         self.on.window.settled();
-        while self.world(|world| world.running().is_some()) {
-            assert!(Instant::now() < until, "the run never ended");
+        // A run, or the catalogue and a document of the Library's, each read on a thread of its own.
+        let works = |own: &mut Self| {
+            own.world(|world| world.running().is_some() || world.library.reading.is_some())
+                || own.on.window.says("Reading the catalogue\u{2026}")
+        };
+        while works(self) {
+            assert!(Instant::now() < until, "it never ended: {:?}", self.on.window.said());
             std::thread::sleep(Duration::from_millis(2));
             self.on.window.settled();
         }
@@ -174,8 +179,7 @@ impl Played {
                     self.ids.push(id.to_string());
                     self.ids.len() - 1
                 });
-                let of: String = id.chars().take_while(|c| !c.is_ascii_digit()).collect();
-                out += &format!("{of}<{}>", at + 1);
+                out += &format!("{letter}<{}>", at + 1);
                 before = 'a';
                 rest = &rest[len..];
             } else if edge && let Some(len) = clock(rest) {
@@ -273,7 +277,8 @@ fn plain(c: char) -> bool {
     c.is_ascii_digit() || c.is_ascii_lowercase()
 }
 
-/// `b\d+-[0-9a-z]{3,}|\bw[a-z]*\d[0-9a-z]{4,}\b|[/@]\d{10,}`.
+/// `b\d+-[0-9a-z]{3,}|\bw[mn][0-9a-z]{7}\b|[/@]\d{10,}`. A world's name is `w` and its moment in base 36, which begins with an m or an
+/// n until 2029 and may have no figure in it.
 fn moment(of: &str, edge: bool) -> Option<usize> {
     if let Some(rest) = of.strip_prefix('b') {
         let n = run(rest, figure);
@@ -282,11 +287,10 @@ fn moment(of: &str, edge: bool) -> Option<usize> {
             return Some(1 + n + 1 + id);
         }
     }
-    if edge && of.starts_with('w') {
+    if edge && (of.starts_with("wm") || of.starts_with("wn")) {
         let len = run(of, plain);
         let after = of[len..].chars().next().is_none_or(|c| !c.is_alphanumeric() && c != '_');
-        let first = of.find(figure);
-        if after && first.is_some_and(|at| at < len && len - at > 4) {
+        if after && len == 9 {
             return Some(len);
         }
     }

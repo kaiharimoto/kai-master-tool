@@ -60,7 +60,7 @@ Not in `app/`, and just as needed: `tools/mapper-train/` is built into `neue-pri
 | `fixtures/old/documents.json`: `OldDataTest`'s documents | **Yes: every shape an older build stored** | Stay for good. Kotlin's own test goes with `app/` |
 | `waits.rs`, `duel_words.rs`, `builder_words.rs`, `packaging.rs`: lists and names read from Kotlin's sources | The lists, yes; Kotlin's copy, no | `waits.rs` keeps its list, `packaging.rs` the permanent names, as constants. The two of words go: they only ask whether a sentence is Kotlin's |
 | `neue-specimen`, `cargo xtask specimen`, `kit-page`, `builder-page` | The look, yes | One of them is enough: the page tests |
-| `cargo xtask stores`, which finds Kotlin's files in its source | The list, yes | The command goes. The list moves to `neue-store/tests/stores.txt`, where a new store is a row by hand |
+| `cargo xtask stores`, which finds Kotlin's files in its source | The list, yes | The command goes. The list is `neue-store/tests/stores.txt` from then on, where a new store is a row by hand. The old one stays beside it until `app/` goes: a test of Kotlin's reads it |
 
 ## Workflows
 
@@ -84,10 +84,26 @@ The script ends with a look for what would break: a line that runs, in the workf
 file that went with it. It stops there and lists them, so a workflow added since says so. `switch-scripts.yml` runs both
 scripts on a copy at every push that could break them (`tools/rewrite/try-the-switch.sh`, half a minute), and goes with them.
 
+**Between the two comes `tools/rewrite/true-words.sh --do-it`**, once `switched.sh` is committed and green. Kotlin's sentences name places in Settings
+that are not there, and its pictures say them, so the tests say them too (`places::as_the_studio`, B950). The script takes that away, has the app draw
+again each picture that said one, and asks the same tests once more. `after-the-switch.sh` stops where it has not been run. The words that lanes hold
+to Kotlin's are not its business: `AFTER_THE_SWITCH` in `neue-lanes/tests/settings_places.rs` counts them, `docs/rust/bugs/B950.md` says what each should be.
+
+**A Kotlin release made in need, while the way back is open, adds no stored field and no store.** Nothing writes Kotlin's declarations into the Rust
+app's any more, so nothing would notice one: `cargo xtask kept` compares what Rust declares, and `tools/release/kotlin-stores.sh` opens the stores
+that are on the list.
+
+**A run that stopped** is put back by the line each script gives, and is told by `fixtures/SWITCHED`: each writes its own line there as the last
+thing it does, so a tree without the line is half done. After a machine that went off, git may first want its `index.lock` deleted, and says so.
+
 ## What the script leaves to be done by hand
 
 - **Before `switched.sh`: `tools/rewrite/whole-games.sh`**, committed. It keeps the engine's trace, the ladder's games and the Mapper's maps as Kotlin's last run
   plays them (24.8 MB, 2 MB packed), and `switched.sh` stops without them.
+- **Two patches are made anew on the last tree before the switch**, since neither goes on by itself any more (tried on `c93e80b3c`):
+  `docs/rust/handoff/cover-between-turns.patch` (no. 112 of `docs/IMPROVEMENTS.md`, whole; three files of the duel's page have moved) and
+  `docs/rust/handoff/review-history.patch` (the stored half of no. 80; one place in `coverage.rs`). Both were written on `rust-work/r67c` on 25
+  December, as trials of these pages by somebody new to them, and the first lines of each say what it leaves out. Neither is needed for the switch.
 - What is owed in [workflows](workflows.md).
 - `cargo xtask traced`, `tables` and `exchange` still build and have nothing to compare with.
 - `tools/chessy/ears.py` and `tools/avatar/gen.py` write Kotlin files: they have to write the Rust ones.
@@ -99,7 +115,9 @@ scripts on a copy at every push that could break them (`tools/rewrite/try-the-sw
 
 | What | Proposed |
 | --- | --- |
-| `tools/rewrite/`, `tools/rust/`, `tools/shoot.sh`, `tools/budgets.*`, `tools/perf/`, `tools/configs/`, `tools/mistakes/` | Go with `app/`, but for `ffmpeg-linux.sh`, `gradle-again.sh`, `slow.sh` and `switch-*`, which move to `tools/release/`, what walks the app, which moves to `tools/walk/`, and `tools/mistakes`, which needs no Kotlin |
+| `tools/rewrite/`, `tools/rust/`, `tools/shoot.sh`, `tools/budgets.*`, `tools/perf/`, `tools/configs/`, `tools/mistakes/` | Go with `app/`, but for `ffmpeg-linux.sh`, `gradle-again.sh`, `slow.sh` and `switch-*`, which move to `tools/release/`, what walks the app and `webdav-servers.sh`, which move to `tools/walk/`, and `tools/mistakes`, which needs no Kotlin |
+| `tools/release/kotlin-stores.sh` | Stays through the way back, for a Kotlin release made in need, and goes with `app/` |
+| `cargo xtask older <tag>` | Stays, for a Kotlin release too, since a device may be on one: what it puts into that release's tests moves to `rust/crates/xtask/kotlin/` |
 | `tools/guide/`, `tools/soak/` | Stay |
 | `tools/sync-clocks/` | Goes with `app/`: it plays the two apps' sync against each other |
 | `tools/lounge/` | Stays: `page.sh`, `walk-rust.*`, `link/`. `smoke.sh` and `walk.js` were Kotlin's |

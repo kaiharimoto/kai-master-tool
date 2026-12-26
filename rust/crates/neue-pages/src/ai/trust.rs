@@ -442,8 +442,7 @@ impl Trust {
             let mut words = chat_markdown::inline(&miss.question);
             let lead = if words.is_empty() { "" } else { " \u{2014} " };
             words.push(chat_markdown::Inline::Text(format!("{lead}{}", miss.verdict)));
-            words.push(chat_markdown::Inline::Text(format!("  \u{b7}  {}", miss.id)));
-            sheet.text(&words)
+            sheet.tailed(&words, &format!("  \u{b7}  {}", miss.id))
         };
         let mut lines: Vec<Node> = missed.iter().take(NAMED).map(line).collect();
         if missed.len() > NAMED {

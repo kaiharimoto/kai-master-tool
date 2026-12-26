@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.lounge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.kaiharimoto.mastertool.core.duel.Attack
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
@@ -41,6 +42,9 @@ class LoungeTableNet(
     override var remote by mutableStateOf<DuelGame?>(null)
     override var remoteLines by mutableStateOf<List<Line>>(emptyList())
     override var remoteWaiting by mutableStateOf<Int?>(null)
+    override var window by mutableStateOf(0)
+        private set
+    override val asking: Boolean get() = asked.waiting
     override var takeBackAsked by mutableStateOf<Int?>(null)
     override var forceNext = false
     override var myWindows: String = Windows.ACTIVATIONS
@@ -52,10 +56,14 @@ class LoungeTableNet(
     private val deck = OpenDeck(DuelHeader(id = "lounge"), { remote = it }) { send(LoungeWire.Table(Wire.Look(it))) }
     override val closed: DuelGame? get() = deck.closed
     override val deckTold: Boolean get() = deck.names != null
+    override val attack: Attack? get() = deck.attack
     override fun looks(open: Boolean): Boolean = (seat != null).also { if (it) deck.looks(open) }
 
     /** The host has forgotten this page's side of the table: a connection that came back. */
-    fun again() = deck.again()
+    fun again() {
+        asked.back()
+        deck.again()
+    }
 
     override val mySeat: Int get() = seat ?: 0
     override val watching: Boolean get() = seat == null
@@ -69,12 +77,14 @@ class LoungeTableNet(
     /** What the room's table sent: the view, new lines, a refusal. */
     fun hear(w: Wire) {
         asked.hears(w)
+        asked.lost()?.let { d.problem = it }
         when (w) {
             is Wire.Update -> {
                 DuelMirror.refusal(w.view)?.let { d.problem = it; return }
                 deck.hears(w)
                 val first = w.lines.firstOrNull()?.i ?: w.cursor
                 remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines
+                if (w.waitingFor != remoteWaiting || w.lines.any { !it.chat && it.seat != seat }) window++
                 remoteWaiting = w.waitingFor
                 takeBackAsked = w.takeBackFrom?.takeIf { seat != null && it != seat }
                 d.line.deckCame()
@@ -97,7 +107,7 @@ class LoungeTableNet(
 
     override fun askTakeBack() {
         if (seat == null) return
-        send(LoungeWire.Table(Wire.TakeBack(ask = true)))
+        if (asked.takesBack()) send(LoungeWire.Table(Wire.TakeBack(ask = true)))
         d.problem = "Asked the other player to let you take it back"
     }
 

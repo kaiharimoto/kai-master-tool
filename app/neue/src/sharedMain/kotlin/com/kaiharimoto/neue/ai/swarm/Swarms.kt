@@ -70,7 +70,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -188,20 +187,51 @@ class Swarms(private val h: NeueHolders) {
     /**
      * Drafts of units started by hand left waiting (the advisor out, a claim, a sitting) judged again once what each waited on
      * changed, as a campaign's tick does (the on-path review), and the Keeps of campaigns that do not run finished where the app
-     * ended in the middle (B481): one loop, ending when none waits or Heavy Swarm is off.
+     * ended in the middle (B481): one loop, ending when none waits or Heavy Swarm is off, and never while a look
+     * is asked for that it has not had (B1159).
      */
     fun judgeHandWaiting() {
-        if (handLoop?.isActive == true) return
-        handLoop = work.launch {
+        if (!handLooks.ask()) return
+        work.launch {
             // not ambient: off the frame thread: the hand's judgment retried while a draft waits, ending when none does
-            while (on()) {
-                if (judgeHandOnce() == 0) break
-                delay(WaitFor.RETRY_MS)
+            while (true) {
+                handLooks.begins()
+                try {
+                    if (on() && judgeHandOnce() > 0) {
+                        delay(WaitFor.RETRY_MS)
+                        continue
+                    }
+                } catch (t: Throwable) {
+                    // It ends with what broke it, as it did, unless a look was asked for meanwhile.
+                    if (handLooks.isOver()) throw t
+                    DiagnosticLog.note("heavy-swarm", "a look at the waiting drafts failed: ${DiagnosticLog.fault(t)}")
+                    continue
+                }
+                moment(Moment.HAND_LOOP_ENDS)
+                if (handLooks.isOver()) break
             }
         }
     }
 
-    @Volatile private var handLoop: Job? = null
+    private val handLooks = Looks()
+
+    /** The moments another hand could fall into: a test holds them open ([moment]). */
+    internal enum class Moment {
+        /** The last look of the loop over waiting drafts found none, and it has not ended. */
+        HAND_LOOP_ENDS,
+
+        /** A campaign was found with no loop, and none has begun. */
+        LOOP_BEGINS,
+
+        /** A campaign's loop has ended, and is about to leave the list. */
+        LOOP_LEAVES,
+
+        /** No campaign was seen to run, and the computer is still held awake. */
+        NONE_RUNS,
+    }
+
+    /** A test's seam: called in each [Moment]. */
+    internal var moment: (Moment) -> Unit = {}
 
     private suspend fun judgeHandOnce(): Int {
         var left = 0
@@ -1145,9 +1175,9 @@ class Swarms(private val h: NeueHolders) {
 
         private val WAITS = setOf(DraftState.WAITING, DraftState.AWAITING_KEEPER)
 
-        /** Said when a campaign's own file cannot be read: its drafts are held, never refused by G8. */
         /** Why a draft is held whose Keep the app ended in, where what stands under its entry's id reads otherwise. */
         const val NOT_AS_KEPT = "the app ended while this was being kept, and the playbook's entry under its id does not read as it was kept: it may be your own. Held for you"
+        /** Said when a campaign's own file cannot be read: its drafts are held, never refused by G8. */
         const val CAMPAIGN_UNREADABLE = "its campaign's file could not be read, so its scope cannot be checked: its drafts are held for you"
 
         /** A unit that did not run because its draft was already settled. */

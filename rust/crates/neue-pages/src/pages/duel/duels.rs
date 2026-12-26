@@ -31,7 +31,7 @@ use neue_core::duel::replay::{past, replays};
 use neue_core::duel::rules;
 use neue_core::duel::seats::{DuelSeats, KNOW_SEAT};
 use neue_core::duel::selection;
-use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
+use neue_core::duel::state::{Attack, DuelState, PileKind, ZoneKind};
 use neue_core::duel::tally::{DuelTally, Tally};
 use neue_core::duel::verbs::{self, Cancels, DuelCardInfo, DuelCatalog, DuelVerb, With};
 use neue_core::kotlin;
@@ -565,6 +565,12 @@ impl Duels {
         self.replay.as_ref().map(Replay::game).or(played)
     }
 
+    /// The attack whose arrow stands on what is [`Self::shown`]: a guest has no log to read it from, and keeps it (B1077).
+    pub(super) fn attack_shown(&self) -> Option<Attack> {
+        let guests = self.net.guest() && self.replay.is_none();
+        if guests { self.net.attack.clone() } else { DuelBattle::arrow(self.shown()?) }
+    }
+
     /// What the deck `seat` sat down with is called, where it has a name.
     pub(super) fn deck_at(&self, seat: i32) -> Option<String> {
         let name = &self.shown()?.header.seats.get(usize::try_from(seat).ok()?)?.deck_name;
@@ -593,8 +599,9 @@ impl Duels {
 
     /// The table's duel is this one now: another put there, or the same a move on.
     pub fn changed(&mut self, game: DuelGame) {
-        self.game = Some(game);
+        let was = self.game.replace(game);
         self.turned();
+        self.follow_the_table(was.as_ref());
     }
 
     /// The table shows something else: what was worked out of it is worked out again.
@@ -736,6 +743,10 @@ impl Duels {
         if self.replay.is_some() {
             return self.insert(app, actions, seat);
         }
+        if let Some(why) = self.late_move(app, actions) {
+            self.refuse(why);
+            return false;
+        }
         // Insert here takes the person's next move only, never a step of a combo.
         if let Some(at) = self.insert_after
             && !self.networked()
@@ -781,8 +792,8 @@ impl Duels {
             self.refuse(why);
             return false;
         }
-        self.changed(acted.game);
         self.problem = None;
+        self.changed(acted.game);
         // Whatever moves the table but Ai's seat is the person's; a word is no move.
         if self.acting.is_none() && !self.auto_acting && actions.iter().any(|a| !a.social()) {
             self.person_moved(&before);
@@ -821,11 +832,15 @@ impl Duels {
 
     /// `DuelReplays.insertPast(at, actions, seat)`: a move put into a phase gone by. It never re-deals what was dealt since.
     pub fn insert_past(&mut self, app: &App, at: i32, actions: &[DuelAction], seat: Option<i32>) -> bool {
+        if let Some(why) = self.late_move(app, actions) {
+            self.refuse(why);
+            return false;
+        }
         let before = self.game.clone();
         match self.past(app, at, actions, seat) {
             Ok(Ok(game)) => {
-                self.changed(game);
                 self.problem = None;
+                self.changed(game);
                 if let Some(before) = before.filter(|_| self.acting.is_none()) {
                     self.person_moved(&before);
                 }
@@ -902,7 +917,7 @@ impl Duels {
             return self.use_shortcut(app, uid, None);
         }
         let pool = self.pool(app);
-        let with = With { zone: aim.zone, host: aim.host, direct: aim.direct, ..With::default() };
+        let with = With { zone: aim.zone, host: aim.host, direct: aim.direct, over: true, ..With::default() };
         let r = match verbs::actions(&before, actor, uid, verb, &pool, &with, &mut Cancels) {
             Ok(r) => r,
             Err(thrown) => {
@@ -1202,6 +1217,7 @@ impl Duels {
         went |= self.pass_by_itself(app);
         went |= self.play_on(app);
         went |= self.hear_the_voice(app);
+        self.read_their_moves(app);
         went |= self.hear_the_search(app) | self.roll_for_the_search(app);
         went | self.replay_tick(now) | self.hear_the_solver() | self.hear_the_review() | self.hear_the_library()
     }
@@ -1214,6 +1230,7 @@ impl Duels {
             self.replay_due(),
             self.step_due(),
             self.voice_due(),
+            self.aloud_due(app),
         ];
         next.into_iter()
             .flatten()
@@ -1289,6 +1306,11 @@ impl Duels {
             self.saves.settle(LONGEST);
         }
         !self.saves.owed()
+    }
+
+    /// Whether a move of the duel's is not in its file yet.
+    pub fn unsaved(&self) -> bool {
+        self.saves.owed() || !self.saves.settle(std::time::Duration::ZERO)
     }
 
     /// `keepRuling(code, card, text)`: a ruling agreed at the table.

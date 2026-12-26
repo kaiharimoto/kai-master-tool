@@ -25,6 +25,9 @@ pub const SAID_OVER_AFTER: std::time::Duration = std::time::Duration::from_secs(
 /// How large its window opens on a desk, in dp.
 pub const SIZE: (f64, f64) = (560.0, 220.0);
 
+/// The same for the window that waits for the library ([`held`]), whose words take more lines.
+pub const HELD_SIZE: (f64, f64) = (560.0, 260.0);
+
 /// The room round its words, in dp.
 const PADDING: f32 = 32.0;
 
@@ -55,6 +58,18 @@ pub fn words(far: Far, desk: bool) -> [String; 3] {
         (false, false) => "Nothing of yours is changed meanwhile. Keep Neue open until it is done.",
     };
     [title.to_string(), progress, promise.to_string()]
+}
+
+/// What the page says while another program has the library (`CrashReport.kt`'s `LibraryHeld`).
+#[must_use]
+pub fn held() -> [String; 3] {
+    [
+        "Another program is using your library",
+        "Neue opens by itself as soon as it lets go. It may be the Neue before this one, still closing, or a backup, a cloud folder \
+         or a virus scanner reading the file.",
+        "Nothing of yours is changed meanwhile. Close this window to stop waiting.",
+    ]
+    .map(String::from)
 }
 
 /// The page said aloud in one breath, where no reader is told the page itself: its heading and its promise.
@@ -183,7 +198,7 @@ mod tests {
         let again = Far { again: true, ..far(988, 988) };
         for page in [new, back, again] {
             assert_eq!(over(&kept(), page), Some("The copy of your data is made. Neue opens."));
-            let put = Began::PutBack(Back { put: 988, aside: None, since: 0 });
+            let put = Began::PutBack(Back { place: "backups/kept".into(), put: 988, aside: None, since: 0 });
             assert_eq!(over(&put, page), Some("The data that was kept is back. Neue opens."));
             // The app's own note has why.
             assert_eq!(over(&Began::NotPutBack(Stops::Midway("made up".into())), page), None);
@@ -215,14 +230,18 @@ mod tests {
     #[test]
     fn its_words_stand_inside_the_window() {
         let fonts = Fonts::new().expect("the family");
-        for (size, density, insets, desk) in
-            [((560, 220), 1.0, (0, 0, 0, 0), true), ((720, 1_560), 2.0, (0, 96, 0, 48), false)]
-        {
+        let copy = |desk| words(far(1_204, 5_988), desk);
+        for (size, density, insets, said) in [
+            ((560, 220), 1.0, (0, 0, 0, 0), copy(true)),
+            ((720, 1_560), 2.0, (0, 96, 0, 48), copy(false)),
+            ((560, 260), 1.0, (0, 0, 0, 0), held()),
+        ] {
             let mut surface = skia_safe::surfaces::raster_n32_premul(size).expect("a surface");
-            paint(surface.canvas(), &fonts, (size, density), insets, &words(far(1_204, 5_988), desk));
+            paint(surface.canvas(), &fonts, (size, density), insets, &said);
             if let Ok(folder) = std::env::var("NEUE_WAITING_PICTURES") {
                 let picture = surface.image_snapshot().encode(None, skia_safe::EncodedImageFormat::PNG, None);
-                std::fs::write(format!("{folder}/{}.png", size.0), &*picture.expect("a picture")).expect("written");
+                std::fs::write(format!("{folder}/{}x{}.png", size.0, size.1), &*picture.expect("a picture"))
+                    .expect("written");
             }
             let pixels = surface.peek_pixels().expect("its pixels");
             let paper = pixels.get_color((0, 0));

@@ -182,6 +182,11 @@ data class DuelGame(
     /** The entries in play. */
     val played: List<DuelEntry> get() = entries.subList(0, cursor)
 
+    /** Whether this is [was] with nothing but words said since: whatever was asked of that table holds of this one. */
+    fun goesOnFrom(was: DuelGame): Boolean = this === was || header.id == was.header.id && cursor >= was.cursor &&
+        entries.getOrNull(was.cursor - 1) == was.entries.getOrNull(was.cursor - 1) &&
+        (was.cursor until cursor).all { entries[it].action.social }
+
     /**
      * Commits [actions] as one group by [seat], all or nothing. What they leave to chance is stamped
      * here. Anything undone is dropped: acting after an undo starts a new future. [fx]: the engine's tags, one per
@@ -243,6 +248,20 @@ data class DuelGame(
 
     /** The newest entry in play that is a move and not talk, or null: whose move a take-back would take. */
     val lastMove: DuelEntry? get() = (cursor - 1 downTo floor).firstOrNull { !isTalk(entries[it].action) }?.let(entries::get)
+
+    /**
+     * [seat]'s last move taken back, and the other player's Respond or Pass to it with it; null when the last move is not theirs:
+     * an answer to a window moves nothing on the table, and a move it was given to could never be taken back.
+     */
+    fun takenBack(seat: Int): DuelGame? {
+        var g = this
+        while (true) {
+            val last = g.lastMove ?: return null
+            if (last.seat == seat) return g.undoMove()
+            if (last.action !is DuelAction.Answer) return null
+            g = g.undoMove()
+        }
+    }
 
     /** How much of this log and [other]'s is one: past it, whoever was sent [other]'s is sent this one's lines again. */
     fun sharedWith(other: DuelGame): Int {

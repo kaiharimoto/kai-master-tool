@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookIds
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignKinds
+import com.kaiharimoto.mastertool.core.ai.swarm.QuietHours
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmPaths
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.Draft
@@ -25,6 +26,7 @@ import com.kaiharimoto.mastertool.core.ai.seminar.SpeechSegment
 import com.kaiharimoto.mastertool.core.ai.seminar.Transcription
 import com.kaiharimoto.neue.ai.AiLearn
 import com.kaiharimoto.neue.ai.playbookStored
+import com.kaiharimoto.neue.ai.swarm.SwarmCampaigns
 import com.kaiharimoto.neue.ai.swarm.SwarmFiles
 import com.kaiharimoto.neue.ai.swarm.SwarmScheduler
 import com.kaiharimoto.neue.ai.swarm.Swarms
@@ -40,9 +42,16 @@ import kotlinx.serialization.json.jsonObject
 import com.kaiharimoto.mastertool.core.model.Deck
 import kotlinx.serialization.json.JsonObject
 import java.io.File
+import java.time.LocalTime
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
@@ -51,6 +60,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /** The on-path review of Heavy Swarm, held on the real app: a restart never writes over a settled draft, and the rest. */
@@ -201,6 +211,128 @@ class SwarmOnPathTest {
             assertEquals(d.state, h.swarm.draft(c.id, "d2")!!.state, "nobody is asked")
             assertTrue(h.swarm.journal(c.id).none { it.draft == "d2" })
         }
+    }
+
+    /**
+     * A campaign stopped, or paused, in the very moment the loop that looks at waiting drafts is ending: its last look found none,
+     * and it has not ended yet. The Keep that landed is written down all the same (B1159).
+     */
+    @Test
+    fun aStopAsTheWaitingDraftsLoopEndsIsLookedAt() = runBlocking {
+        for (kind in listOf(CampaignKinds.STOPPED, CampaignKinds.PAUSED)) {
+            val h = TestHolders.make(scope)
+            on(h)
+            val deck = "deck-ending-" + UUID.randomUUID().toString().take(6)
+            val c = campaign(h, deck)
+            val d = principleDraft(c, deck)
+            val applied = KeepApply.apply(Playbook(deck), d, 5L).getOrThrow()
+            AiLearn(h = h, ai = h.ai).save(applied.book)
+            val by = DecidedBy(keepers = listOf(Who("a", "openai", "g")))
+            h.swarm.saveDraft(d.copy(decided = JournalEntry(0, 0, c.id, "d1", deck = deck, outcome = JournalOutcome.KEPT, by = by)))
+            line(h, c, JournalEntry(1, 5, c.id, "d1", deck = deck, outcome = JournalOutcome.WAITING, reasons = listOf(KeepJournal.KEEPING), by = by, undo = applied.undo, items = applied.items))
+            val ends = AtomicInteger()
+            h.swarm.moment = { at ->
+                // It runs, so the look passed it by: a campaign that runs looks at its own.
+                if (at == Swarms.Moment.HAND_LOOP_ENDS && ends.getAndIncrement() == 0) h.swarm.campaigns.run { if (kind == CampaignKinds.STOPPED) stop(c.id) else pause(c.id) }
+            }
+            h.swarm.judgeHandWaiting()
+            withTimeout(20_000) { while (h.swarm.draft(c.id, "d1")!!.state != DraftState.KEPT) delay(20) }
+            assertEquals(1, h.swarm.journal(c.id).count { it.outcome == JournalOutcome.KEPT }, kind)
+            // And it ends then: one look for what was asked, and no more.
+            withTimeout(20_000) { while (ends.get() < 2) delay(20) }
+            h.swarm.judgeHandWaiting()
+            withTimeout(20_000) { while (ends.get() < 3) delay(20) }
+        }
+    }
+
+    /** A campaign that runs and, in its quiet hours, asks nobody. */
+    private fun atRest(h: NeueHolders, deck: String): Campaign {
+        val hour = LocalTime.now().hour
+        val c = campaign(h, deck).copy(quiet = QuietHours(hour, (hour + 12) % 24))
+        h.swarm.campaigns.save(c)
+        h.swarm.campaigns.resume(c.id)
+        return c
+    }
+
+    /** In the next moment [at], which is held open until [then] is done by another hand, or has had long enough and waits. */
+    private fun beside(h: NeueHolders, at: Swarms.Moment, then: () -> Unit): () -> Thread? {
+        val once = AtomicBoolean()
+        var hand: Thread? = null
+        h.swarm.moment = { if (it == at && once.compareAndSet(false, true)) hand = thread { then() }.also { t -> t.join(500) } }
+        return { hand }
+    }
+
+    /**
+     * Heavy Swarm switched off and on again before a campaign's loop had ended: its end leaves the list to the loop that began
+     * meanwhile, so a later Go on begins no second one beside it, each of them paid for.
+     */
+    @Test
+    fun aLoopThatEndsLateLeavesTheOneAfterItOnTheList() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val c = atRest(h, "deck-late")
+        val first = h.swarm.campaigns.loopOf(c.id)!!
+        val once = AtomicBoolean()
+        val switched = CompletableDeferred<Unit>()
+        h.swarm.moment = { at ->
+            if (at == Swarms.Moment.LOOP_LEAVES && once.compareAndSet(false, true)) {
+                runBlocking { switched.await() }
+                h.swarm.campaigns.resume(c.id)
+            }
+        }
+        // Begun, so that its end is its own.
+        delay(100)
+        h.swarm.campaigns.switchedOff()
+        switched.complete(Unit)
+        withTimeout(20_000) { first.join() }
+        val second = h.swarm.campaigns.loopOf(c.id)
+        assertTrue(second != null && second !== first && second.isActive, "the one that began meanwhile")
+        h.swarm.campaigns.resume(c.id)
+        assertSame(second, h.swarm.campaigns.loopOf(c.id))
+        h.swarm.campaigns.stop(c.id)
+    }
+
+    /** A phone's Go on and the desk's in the same moment begin one loop. */
+    @Test
+    fun twoGoOnsAtOnceBeginOneLoop() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        val c = campaign(h, "deck-twice")
+        val hour = LocalTime.now().hour
+        h.swarm.campaigns.save(c.copy(quiet = QuietHours(hour, (hour + 12) % 24)))
+        var others: Job? = null
+        val hand = beside(h, Swarms.Moment.LOOP_BEGINS) {
+            h.swarm.campaigns.resume(c.id)
+            others = h.swarm.campaigns.loopOf(c.id)
+        }
+        h.swarm.campaigns.resume(c.id)
+        hand()!!.join()
+        assertSame(others, h.swarm.campaigns.loopOf(c.id))
+        h.swarm.campaigns.stop(c.id)
+    }
+
+    /** A campaign gone on with just as none was seen to run: the computer stays awake for it. */
+    @Test
+    fun theComputerStaysAwakeForACampaignGoneOnWithAsItWasLetGo() = runBlocking {
+        val h = TestHolders.make(scope)
+        on(h)
+        h.neue.update { it.copy(ai = it.ai.copy(swarmKeepAwake = true)) }
+        val said = CopyOnWriteArrayList<Boolean>()
+        h.swarm.campaigns.computer = object : SwarmCampaigns.Computer {
+            override val held get() = said.lastOrNull() == true
+            override fun hold(): String? = null.also { said += true }
+            override fun release() {
+                if (held) said += false
+            }
+        }
+        val c = atRest(h, "deck-awake")
+        withTimeout(20_000) { while (said.toList() != listOf(true)) delay(20) }
+        val hand = beside(h, Swarms.Moment.NONE_RUNS) { h.swarm.campaigns.resume(c.id) }
+        h.swarm.campaigns.pause(c.id)
+        withTimeout(20_000) { while (said.toList() != listOf(true, false, true)) delay(20) }
+        hand()!!.join()
+        assertEquals(Campaign.RUNNING, h.swarm.campaigns.view(c.id).state)
+        h.swarm.campaigns.stop(c.id)
     }
 
     /**

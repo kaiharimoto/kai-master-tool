@@ -228,6 +228,13 @@ fn say_opened(state: &BuilderState) {
     }
 }
 
+/// What is done beside the window wakes it.
+fn woken(host: &mut Host) {
+    host.app.waker.bind(platform::wake);
+    neue_host::background::HERE.wakes(host.app.waker.clone());
+    host.app.builder.away = Some(host.app.waker.clone());
+}
+
 /// The app's thread, from `android_main` to the activity's end.
 pub fn run(app: &AndroidApp) {
     log::start();
@@ -264,9 +271,7 @@ pub fn run(app: &AndroidApp) {
     });
     let mut host = Host::new(fonts, loaded, pictures, Box::new(|words: &str| say(SAVE, words)));
     host.app.version = VERSION.to_string();
-    host.app.waker.bind(platform::wake);
-    neue_host::background::HERE.wakes(host.app.waker.clone());
-    host.app.builder.away = Some(host.app.waker.clone());
+    woken(&mut host);
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
     picks_up(&mut host, root.as_deref(), &began);

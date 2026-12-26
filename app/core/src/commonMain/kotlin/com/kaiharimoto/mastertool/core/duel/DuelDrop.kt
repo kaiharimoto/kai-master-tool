@@ -71,7 +71,7 @@ object DuelDrop {
             // A card from the hand dropped on the chain is activated as the verb would: a hand trap goes to
             // the GY and onto the chain (1.0.79, Ai: "your two Fuwalos went straight to the GY").
             DropSpot.Chain -> if (from is Place.Pile && from.kind == PileKind.HAND && !unseen) {
-                val r = DuelVerbs.actions(s, seat, uid, DuelVerb.ACTIVATE, catalog)
+                val r = DuelVerbs.actions(s, seat, uid, DuelVerb.ACTIVATE, catalog, over = true)
                 if (r.problem != null || r.actions.isEmpty()) NONE else Intent(r.actions, "Activate")
             } else if (from is Place.Zone && !card.faceUp && from.kind != ZoneKind.MONSTER && from.kind != ZoneKind.EMZ && (actor == null || actor == card.controller)) {
                 // A Set card is activated face-up, as the verb does: never a chain link with a hidden name (1.0.85).
@@ -89,6 +89,12 @@ object DuelDrop {
                         (z.kind == ZoneKind.MONSTER || z.kind == ZoneKind.EMZ) -> {
                         val target = s.cards.getValue(there)
                         Intent(listOf(DuelAction.Attack(seat, uid, there)), "Attack ${if (target.faceUp) catalog.nameOf(target) else "the set monster"}")
+                    }
+                    // Another Field Spell over one's own, which goes to the GY first (B1192).
+                    kind == CardKind.FIELD_SPELL && from !is Place.Zone && !unseen && DuelVerbs.replaced(s, seat, z) != null -> {
+                        val first = DuelVerbs.replaced(s, seat, z)!!
+                        val next = (DuelRules.apply(s, first, seat) as? Outcome.Ok)?.state ?: return NONE
+                        intent(next, uid, spot, catalog, alt, shift, actor).let { it.copy(actions = listOf(first) + it.actions) }
                     }
                     there != null -> {
                         val host = s.cards.getValue(there)

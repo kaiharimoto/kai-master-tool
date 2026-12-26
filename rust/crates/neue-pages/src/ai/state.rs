@@ -53,7 +53,7 @@ use super::unsent::Unsent;
 use super::video_key::Card;
 use crate::library::now;
 use crate::shell::{App, Field, Held, UNREACHED, Waker};
-use crate::tools::{Calls, Host, helpers, told};
+use crate::tools::{Calls, Host, Stood, helpers, told};
 
 /// The cards whose effects the person has asked for (`Effects.asked`).
 const ASKED: &str = "effects/asked.json";
@@ -81,6 +81,8 @@ pub(crate) struct Cued<'a> {
     pub fresh: bool,
     /// The person's own words, whose answer is coaching and is checked.
     pub asked: bool,
+    /// It hands Ai the move, so that its answer is that and no more.
+    pub handed: bool,
     /// How its decks play, told once a conversation.
     pub guide: Option<Guide>,
 }
@@ -264,6 +266,8 @@ pub struct AiState {
     pub(super) in_world: InWorld,
     /// The conversations left that are read back for what to remember.
     pub(super) reflections: Reflections,
+    /// The conversation last written in, and what it was about then: of this run of the app, as a conversation keeps none of it.
+    stood: Option<(String, Stood)>,
     /// The lesson under way, when the conversation on screen is one.
     pub(super) lesson: Option<Lesson>,
     /// The reviews a later one came before the person over, the newest last (`reviewsUnder`).
@@ -302,6 +306,10 @@ pub struct AiState {
     checking: bool,
     /// The last thing sent at the duel's table was the person's own words, and not a cue (`duelAsked`).
     duel_asked: bool,
+    /// How many answers have begun, so that one can be told from the next.
+    runs: u64,
+    /// The answer under way was handed the move at the duel's table, by a cue or by its seat's turn; not asked in words.
+    handed: bool,
     /// The way from the run under way to the tools.
     calls: Option<Calls>,
     /// How many turns that hold queued words the conversation had when it was last told.
@@ -456,7 +464,8 @@ impl AiState {
     /// begun leaves it too, and never comes here: what a chat taught is no part of what the lesson learned.
     pub(super) fn leaves_for(&mut self, next: Option<&str>) {
         if let Some(left) = self.session.as_ref().filter(|s| Some(s.id.as_str()) != next) {
-            self.reflections.left(left);
+            let about = self.stood.as_ref().filter(|(id, _)| *id == left.id).map(|(_, stood)| stood.clone());
+            self.reflections.left(left, about);
         }
     }
 
@@ -531,6 +540,26 @@ impl AiState {
     /// What went wrong, in the panel's words.
     pub fn wrong(&self) -> Option<&str> {
         self.problem.as_ref().map(|problem| problem.message.as_str())
+    }
+
+    /// The answer under way, wherever it was asked: which it is, and whether it was handed the move at the duel's table.
+    pub(crate) fn under_way(&self) -> Option<(u64, bool)> {
+        self.running().then_some((self.runs, self.handed))
+    }
+
+    /// Whether what went wrong is the connection's key or login.
+    pub fn wrong_key(&self) -> bool {
+        self.problem.as_ref().is_some_and(|problem| problem.auth)
+    }
+
+    /// What it says at the end of an answer.
+    pub fn notice(&self) -> Option<&str> {
+        self.notice.as_deref()
+    }
+
+    /// What stands in the message box.
+    pub fn in_the_box(&self) -> &str {
+        self.draft.text()
     }
 
     /// Whether an answer is on its way.
@@ -672,6 +701,7 @@ impl AiState {
         self.passed.push(Passed::Asked { thanks: own_words && is_thanks(&words) });
         let renamed = self.renamed.take();
         let mut given = Vec::new();
+        self.stood = Some((session.id.clone(), told::stood(app, &session)));
         let context = told::message(app, &mut session, &connection, &words, renamed.as_deref(), &mut given);
         self.given.extend(given.into_iter().map(|reach| (session.id.clone(), reach)));
         // Claude's are led by Claude's lead, so that the model sees who spoke; any other's come led by whoever says them.
@@ -763,6 +793,7 @@ impl AiState {
         let id = session.id.clone();
         self.show(Some(session.clone()));
         self.begin(app, session, connection, Work::Answer);
+        self.handed = cued.handed;
         self.running().then_some(id)
     }
 
@@ -914,6 +945,7 @@ impl AiState {
             Ok(()) => {
                 self.queue.reads(true);
                 self.answering = Some(id);
+                (self.runs, self.handed) = (self.runs + 1, false);
                 self.calls = Some(its_calls);
             }
             Err(message) => {

@@ -26,7 +26,7 @@ pub struct GitHub(pub Arc<Mutex<Vec<String>>>);
 impl Http for GitHub {
     fn send(&self, request: &Request) -> Result<Answer, Unreached> {
         self.0.lock().expect("asked").push(format!("{} {}", request.method, request.url));
-        Ok(Answer { status: if request.method == "GET" { 404 } else { 201 }, body: b"{}".to_vec() })
+        Ok(Answer { status: if request.method == "GET" { 404 } else { 201 }, body: b"{}".to_vec(), retry_after: None })
     }
 }
 

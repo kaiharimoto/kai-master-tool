@@ -126,7 +126,7 @@ pub fn retry_later(e: &Ended) -> bool {
 
 static STATUS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
-        "(?i)(?:\\bhttp(?:/[0-9.]+)?\\s*|\\bstatus(?:\\s*code)?[:= ]\\s*)([1-5][0-9]{2})\\b|^\\s*([1-5][0-9]{2})\\s+[A-Z][a-z]|\\b(?:Anthropic|OpenAI|The provider) answered ([1-5][0-9]{2})\\b",
+        "(?i)(?:\\bhttp(?:/[0-9.]+)?\\s*|\\bstatus(?:\\s*code)?[:= ]\\s*)([1-5][0-9]{2})\\b|^\\s*([1-5][0-9]{2})\\s+[A-Z][a-z]|\\b(?:Anthropic|OpenAI|The provider) answered ([1-5][0-9]{2})\\b|\\bAPI Error[: (]{1,3}([1-5][0-9]{2})\\b",
         false,
     )
 });
