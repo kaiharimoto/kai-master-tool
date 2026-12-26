@@ -128,6 +128,8 @@ Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mi
 - `KeptBeforeAnotherTest` failed on GitHub by its own fault: it typed before the new deck stood there. Mended alone in `453d6b04d`: 25 failures in 10,997 runs under load before it, none in 11,000 after.
 - **B1099** (Kotlin alone): the deck asked for last stands on the builder, however late the save or the reading of one before it ends. Its two tests force the order and fail without the mend.
 - On critic A's reading: what the app opens by itself (`offer`: the deck at the start, the open deck after a restore; `gone`: the next after a deletion) is no request, and gives way to somebody's.
+- **B189**: a table for one says which deck it deals, in both apps; a long name goes on under itself.
+- **kai's week walked** with the real programs on made-up data: [what it found](improve-a-switch.md). **B1188** came of it, mended alone in `2797da86d` on `fcaddb26b` for 1.3.7.
 - **B1143** (Kotlin alone): a late save writes only the deck it was asked for, and asking for the open deck again lets go of one on its way. Reviewer A's four planted mistakes each have a test that catches them.
 - **B1142** (the lab's Stop): Kotlin's busy lasts until the stopped job has ended, and a start asks again before it begins. Rust had neither fault and says the same words now.
 - **At rest, 25 December, on the lead's word.** Nothing here is half done. Read and joined: all but B888, B1014, this last piece and `goal_count.rs`'s join, which critic A reads. Waiting for a later start: entry 48's second round with a critic, `look::HOW` and
