@@ -197,9 +197,12 @@ at, to = text.index("# How it is built\n"), text.index("## License\n")
 text = text[:at] + Path("tools/rewrite/after/README-built.md").read_text() + "\n" + text[to:]
 Path("README.md").write_text(text.replace("actions/workflows/build-app.yml", "actions/workflows/rust.yml"))
 Path("CONTRIBUTING.md").write_text(Path("tools/rewrite/after/CONTRIBUTING.md").read_text())
-edit(f"{APK}/keystore/README.md", ("| File | `androidApp/keystore/kai-master-tool.jks`", "| File | `kai-master-tool.jks`, beside this page"),
-     ("and `EXPECTED_SHA256` in\n`.github/workflows/release.yml`:", "and the digest\n`.github/workflows/rust-release.yml` asks of the APK:"),
-     ("password is in `app/gradle.properties`", "password is in `../signing.properties`"), ("the password in `app/gradle.properties`", "the password in `../signing.properties`"))
+key = f"{APK}/keystore/README.md"
+edit(key, ("| File | `androidApp/keystore/kai-master-tool.jks`", "| File | `kai-master-tool.jks`, beside this page"),
+     ("password is in `app/gradle.properties`", "password is in `../signing.properties`"))
+if "EXPECTED_SHA256" in Path(key).read_text():  # gone once the new key is in (tools/android/take-new-key.sh)
+    edit(key, ("and `EXPECTED_SHA256` in\n`.github/workflows/release.yml`:", "and the digest\n`.github/workflows/rust-release.yml` asks of the APK:"),
+         ("the password in `app/gradle.properties`", "the password in `../signing.properties`"))
 
 # Of what was made for the rewrite, what tries the app's packages stays, with the rest of the release's, and so does what walks the
 # app as it really runs; what needs both apps goes, and these scripts with it.
@@ -292,8 +295,6 @@ edit(trial,
      ("inputs.version || '1.90.0'", "inputs.version || '89.0.0'"), ("default: '1.90.0'", "default: '89.0.0'"),
      ('          cargo xtask exchange --write "$RUNNER_TEMP/exchange"\n', '          cargo xtask exchange --write "$RUNNER_TEMP/exchange"\n          cargo xtask update-scripts "$RUNNER_TEMP/scripts"\n'),
      ("      - uses: actions/download-artifact@v4\n        with:\n          name: kotlin-update-scripts\n          path: ${{ runner.temp }}/scripts\n\n", ""),
-     ("          # The certificate release.yml holds every published APK to.\n          expected=$(sed -n 's/^ *EXPECTED_SHA256: //p' \"$GITHUB_WORKSPACE/.github/workflows/release.yml\")\n",
-      "          # The certificate rust-release.yml holds every published APK to.\n          expected=$(sed -nE \"s/.*SHA-256 digest: ([0-9a-f]{64}).*/\\1/p\" \"$GITHUB_WORKSPACE/.github/workflows/rust-release.yml\")\n"),
      ("the newest Kotlin release installed, the Rust\n# app put over it under the same names by the Kotlin app's own update scripts",
       "the Kotlin app's last release installed, the Rust\n# app put over it under the same names by the scripts an update runs"))
 edit(".gitattributes", *[(line + "\n", "") for line in Path(".gitattributes").read_text().splitlines() if line.startswith("/app/") or "Kotlin's own lines" in line])

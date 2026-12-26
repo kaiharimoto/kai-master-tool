@@ -296,6 +296,13 @@ pub enum Refusal {
         /// The system's words.
         error: String,
     },
+    /// A file was written and could not take its place, as where another program has the one there open: that one is as it was.
+    Held {
+        /// The one there.
+        path: String,
+        /// The system's words.
+        error: String,
+    },
 }
 
 /// Whose folder a refusal speaks of.
@@ -330,6 +337,7 @@ impl fmt::Display for Refusal {
             }
             Self::Outside { path } => write!(f, "{path:?} would leave {WHOSE}'s data folder"),
             Self::Io { path, error } => write!(f, "{path:?} cannot be used: {}", system_words(error)),
+            Self::Held { path, error } => write!(f, "{path:?} could not be replaced: {}", system_words(error)),
         }
     }
 }
@@ -724,8 +732,36 @@ impl Refusal {
 }
 
 /// `inItsPlace`: `from` put where `to` is in one step, or refused with `to` as it was. Another program that holds the file on Windows
-/// refuses the step: it is tried again for a moment, as a virus scanner lets go of it.
-fn in_its_place(from: &Path, to: &Path, mut wait: impl FnMut()) -> io::Result<()> {
+/// refuses the step: it is tried again for a moment, as a virus scanner lets go of it. Nothing is deleted to make room (B1082).
+///
+/// # Errors
+///
+/// The system's, of the last try.
+pub fn in_its_place(from: &Path, to: &Path) -> io::Result<()> {
+    placed(from, to, || std::thread::sleep(std::time::Duration::from_millis(40)))
+}
+
+/// `insist`: `write`, tried again for half a minute where another program holds the file: for work that took hours or money, which must
+/// not end at one refusal. Any other fault, a full disk among them, is given at once. Never on the window's thread.
+///
+/// # Errors
+///
+/// The last try's.
+pub fn insist(write: impl FnMut() -> Result<(), Refusal>) -> Result<(), Refusal> {
+    insisted(write, || std::thread::sleep(std::time::Duration::from_secs(1)))
+}
+
+fn insisted(mut write: impl FnMut() -> Result<(), Refusal>, mut wait: impl FnMut()) -> Result<(), Refusal> {
+    for _ in 0..29 {
+        match write() {
+            Err(Refusal::Held { .. }) => wait(),
+            went => return went,
+        }
+    }
+    write()
+}
+
+fn placed(from: &Path, to: &Path, mut wait: impl FnMut()) -> io::Result<()> {
     for _ in 0..3 {
         if fs::rename(from, to).is_ok() {
             return Ok(());
@@ -1443,16 +1479,28 @@ impl DataRoot {
     /// Writes a file inside the folder whole: to a file of its own beside it first, then put in its place, so a file
     /// is never seen half written. The folder it is in must be there ([`DataRoot::create_dir`]).
     pub fn write(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
-        self.write_as(relative, bytes, false)
+        self.write_as(relative, bytes, false, || true).map(|_| ())
+    }
+
+    /// [`DataRoot::write`], if `stands` still says so when the new file is whole on the disk, just before it takes the other's
+    /// place; whether it did. For what was worked out from the file there, which somebody else may have written meanwhile.
+    pub fn write_if(&self, relative: &str, bytes: &[u8], stands: impl FnOnce() -> bool) -> Result<bool, Refusal> {
+        self.write_as(relative, bytes, false, stands)
     }
 
     /// The same for what only the person may read (`OwnerOnly`): the file is its owner's alone before the first byte goes in,
     /// where the system keeps such a thing by the file. On Windows it has the access of the person's own folder it is in.
     pub fn write_private(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
-        self.write_as(relative, bytes, true)
+        self.write_as(relative, bytes, true, || true).map(|_| ())
     }
 
-    fn write_as(&self, relative: &str, bytes: &[u8], private: bool) -> Result<(), Refusal> {
+    fn write_as(
+        &self,
+        relative: &str,
+        bytes: &[u8],
+        private: bool,
+        stands: impl FnOnce() -> bool,
+    ) -> Result<bool, Refusal> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let target = self.inside(relative)?;
         // A name no other write of this process has, so two threads never write into one. Its ending is the one the Kotlin app's sync
@@ -1485,17 +1533,16 @@ impl DataRoot {
             let _ = fs::remove_file(&temporary);
             return Err(Refusal::Outside { path: relative.to_string() });
         }
-        let placed = if private {
-            in_its_place(&temporary, &target, || std::thread::sleep(std::time::Duration::from_millis(40)))
-        } else {
-            fs::rename(&temporary, &target)
-        };
-        placed.map_err(|error| {
+        if !stands() {
             let _ = fs::remove_file(&temporary);
-            io(&target, &error)
+            return Ok(false);
+        }
+        in_its_place(&temporary, &target).map_err(|error| {
+            let _ = fs::remove_file(&temporary);
+            Refusal::Held { path: target.display().to_string(), error: error.to_string() }
         })?;
         let _ = names_settled(&target);
-        Ok(())
+        Ok(true)
     }
 
     /// Adds `bytes` to the end of a file inside the folder, made when it is not there: for a log, which gains a line at a
@@ -1518,7 +1565,7 @@ impl DataRoot {
     pub fn put_in_place(&self, from: &str, to: &str) -> Result<(), Refusal> {
         let (from, to) = (self.inside(from)?, self.inside(to)?);
         let whole = fs::OpenOptions::new().write(true).open(&from).and_then(|file| file.sync_all());
-        whole.and_then(|()| fs::rename(&from, &to)).map_err(|error| io(&to, &error))?;
+        whole.and_then(|()| in_its_place(&from, &to)).map_err(|error| io(&to, &error))?;
         let _ = names_settled(&to);
         Ok(())
     }

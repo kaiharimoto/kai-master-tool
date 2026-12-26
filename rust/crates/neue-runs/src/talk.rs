@@ -8,7 +8,7 @@
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use neue_ai::crews::running::runs_as_cli;
 use neue_ai::helper::{self, Checked as Found, Helper};
@@ -26,6 +26,7 @@ use neue_core::ai::ai_modes;
 use neue_core::ai::chat::{AiSession, ChatTurn, MODE_DUEL, Part, Role};
 use neue_core::ai::chessy::chessy_voice;
 use neue_core::ai::claude_tools;
+use neue_core::ai::crew::schedules;
 use neue_core::ai::memory::ai_memory::{self, MemoryKind};
 use neue_core::ai::memory::memory_budget::{self, Focus};
 use neue_core::ai::memory::persona;
@@ -288,6 +289,20 @@ impl Run for Desktop {
         })
     }
 
+    fn closes(&mut self) -> Option<AiSession> {
+        let left = self.talk.take().and_then(|talk| talk.leave());
+        self.served = None;
+        let until = Instant::now() + CLOSING;
+        if !self.talker.talks().settle_within(CLOSING) {
+            crate::event("closing: a conversation was not kept in time");
+        }
+        let rest = until.saturating_duration_since(Instant::now());
+        if self.runs.as_ref().is_some_and(|runs| !runs.crews().settle_within(rest)) {
+            crate::event("closing: a swarm's log was not kept in time");
+        }
+        left
+    }
+
     /// What waits is let go, and what is being written now is waited for: its file is there to be deleted then.
     fn forget(&mut self) {
         let talks = self.talker.talks();
@@ -305,6 +320,12 @@ impl Run for Desktop {
                 session.context = 0;
             })
         })
+    }
+
+    fn reported(&mut self, words: &str, now: i64) -> bool {
+        self.talk
+            .as_ref()
+            .is_some_and(|talk| talk.change(|session| *session = schedules::reported(session, words, now)))
     }
 
     fn reads_queue(&self) -> bool {
@@ -450,6 +471,8 @@ pub(crate) fn claude_line(session: &AiSession, work: &Work, tools: &[ToolSpec]) 
 
 /// `AiState.PHASE`: the release phase of the tools and skills offered.
 const PHASE: i32 = 3;
+/// `CLOSING_MS`: how long the app that closes waits for what is not on the disk.
+const CLOSING: Duration = Duration::from_secs(5);
 
 /// In a conversation that was told it has no tools, the message now being answered says that it has them, once.
 fn told_of_tools(session: &mut AiSession) {

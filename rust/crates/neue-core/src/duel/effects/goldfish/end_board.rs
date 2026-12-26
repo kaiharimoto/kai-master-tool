@@ -129,6 +129,20 @@ impl Typed for BoardCond {
     fn same(&self, other: &Self) -> bool {
         self == other
     }
+
+    fn samples<M: crate::kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
+        use board_cond as b;
+        crate::kotlinx_kinds!(
+            maker,
+            "controls": b::Matched,
+            "set": b::Count,
+            "holds": b::Matched,
+            "gy": b::Matched,
+            "banished": b::Matched,
+            "interruptions": b::Count,
+            "any-of": b::AnyOf,
+        )
+    }
 }
 
 /// `BoardCheck.meets(t, seat, target)`: every condition holds.

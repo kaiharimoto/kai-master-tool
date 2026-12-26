@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -178,18 +179,19 @@ internal fun ReplayBar(duels: Duels, replay: Replay, solve: (() -> Unit)? = null
                 Box(Modifier.weight(1f))
                 Label("${replay.at} of ${e.size}", quiet = true)
             }
-            Row(
-                Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (noting) {
+            if (noting) {
+                Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Field(note, { note = it }, Modifier.weight(1f), placeholder = "A note at this moment", dense = true, onSubmit = {
                         duels.note(note); note = ""; noting = false
                     })
-                } else {
-                    Action("Note", { noting = true })
-                    edits()
+                }
+            } else {
+                // Solve was the last of a row that held too much (B237): what does not fit goes on the next line.
+                Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                        Action("Note", { noting = true })
+                        edits()
+                    }
                 }
             }
         } else {

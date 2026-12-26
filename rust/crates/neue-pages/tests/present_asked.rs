@@ -462,6 +462,8 @@ fn swept(window: &mut Window, (p, prefs): (&Arc<Presentation>, &PresentPrefs), s
 }
 
 fn begun() -> (Window, Arc<Presentation>) {
+    // Places in Settings as Kotlin says them (B950).
+    neue_pages::places::as_the_studio(true);
     let mut window = Window::over(Form::Desk, (1920, 3000), 1.0, PageId::Present);
     neue_pages::present::takes::recorded_with(&mut window.hands.app, Arc::new(common::present::NoDevices));
     // An Extra Deck that pays: three of Rank 4, and a Fusion of Level 4 beside those there are.

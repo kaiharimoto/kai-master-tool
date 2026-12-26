@@ -17,6 +17,7 @@ use std::time::UNIX_EPOCH;
 use neue_core::backup::{self as rules, BackupManifest};
 use neue_core::kotlin;
 use neue_core::prep::dates;
+use neue_core::stored::documents;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -287,7 +288,9 @@ impl Work {
         wrote.map_err(|why| Unmade {
             full: why.is_full(),
             why: match why {
-                Refusal::Io { error, .. } => neue_profile::system_words(&error).to_string(),
+                Refusal::Io { error, .. } | Refusal::Held { error, .. } => {
+                    neue_profile::system_words(&error).to_string()
+                }
                 other => other.to_string(),
             },
         })?;
@@ -551,8 +554,10 @@ pub fn opened(app: &mut App) {
 /// What this start did with the Kotlin app's data before anything was read ([`neue_store::start`]), said once the window is open.
 /// After a first start every file is looked at too, away from the window, and what does not read is said.
 pub fn began(app: &mut App, began: &Began) {
+    let newer = not_kept_words(app);
     let said = match began {
-        Began::AsEver => return,
+        Began::AsEver if newer.is_empty() => return,
+        Began::AsEver => String::new(),
         Began::Gone => "The file with your decks is not in the data folder, though Neue was used here, so this is an empty Neue. If the \
                         file may come back, close Neue and wait for it. If not, \
                         Settings \u{203a} Data & offline \u{203a} Backups & restore can restore your decks."
@@ -563,7 +568,8 @@ pub fn began(app: &mut App, began: &Began) {
                 1 => " What one link in the data folder leads to is not in the copy.".to_string(),
                 links => format!(" What {links} links in the data folder lead to is not in the copy."),
             };
-            let is_kept = format!("Everything as it was is kept too, in {KEPT_IN}.{links}");
+            let cut_off = cut_off_words(kept.recovered, kept.unrecovered);
+            let is_kept = format!("Everything as it was is kept too, in {KEPT_IN}.{links}{cut_off}{newer}");
             let decks = match kept.held.decks.len() {
                 0 => "Your settings are here.".to_string(),
                 1 => "Your deck is here.".to_string(),
@@ -590,7 +596,49 @@ pub fn began(app: &mut App, began: &Began) {
         ),
         Began::NotPutBack(why) => format!("Nothing was put back, and everything is as it was: {}", why_not(why)),
     };
-    app.notes.say(Note::new(said).lasting(READ_IN));
+    app.notes.say(Note::new(kotlin::trim_start(&format!("{said}{newer}"))).lasting(READ_IN));
+}
+
+/// The settings, the webs and Prep where they hold something this version does not know: it never saves over them ([`prefs::kept_as_it_is`]),
+/// so the person is told as the app opens, before anything is changed. Nothing where all is known.
+fn not_kept_words(app: &App) -> String {
+    let documents =
+        [(documents::NEUE_UI, "settings"), (documents::WEBS, "webs"), (documents::PREP, "events and games")];
+    let held = |key| {
+        let text = app.library.as_ref().and_then(|library| prefs::get(library, key).ok().flatten());
+        text.is_some_and(|text| prefs::kept_as_it_is(key, &text).is_some())
+    };
+    let names: Vec<&str> = documents.into_iter().filter(|(key, _)| held(key)).map(|(_, name)| name).collect();
+    let Some((last, before)) = names.split_last() else { return String::new() };
+    let what = if before.is_empty() { (*last).to_string() } else { format!("{} and {last}", before.join(", ")) };
+    format!(
+        " Your {what} hold something this version cannot read, as a newer Neue writes it. They are left as they are, and what you \
+         change in them is not kept once Neue closes."
+    )
+}
+
+/// The files that were being saved as the Kotlin app was cut off, of which only what was to be saved is left (B1082).
+fn cut_off_words(recovered: usize, unrecovered: usize) -> String {
+    let at = neue_store::adopt::RECOVERED;
+    let there = match recovered {
+        0 => String::new(),
+        1 => format!(
+            " One file was cut off while it was being saved and is not in its place: what was written of it is in the {at} folder."
+        ),
+        many => format!(
+            " {many} files were cut off while they were being saved and are not in their places: what was written of them is in the \
+             {at} folder."
+        ),
+    };
+    match unrecovered {
+        0 => there,
+        1 => format!(
+            "{there} One file cut off while it was being saved could not be copied out, and is in the kept copy alone."
+        ),
+        many => format!(
+            "{there} {many} files cut off while they were being saved could not be copied out, and are in the kept copy alone."
+        ),
+    }
 }
 
 /// Why what was kept could not be put back, as it is said.
@@ -962,6 +1010,24 @@ impl Dialog for Restoring {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// How many files were cut off in their saving, and where they are, are in the note of the first start.
+    #[test]
+    fn what_was_cut_off_is_said_with_its_place() {
+        assert_eq!(cut_off_words(0, 0), "");
+        assert_eq!(
+            cut_off_words(1, 0),
+            " One file was cut off while it was being saved and is not in its place: what was written of it is in the \
+             recovered/cut-off folder."
+        );
+        let three = cut_off_words(3, 0);
+        assert!(three.starts_with(" 3 files were cut off") && !three.contains("kept copy"));
+        assert_eq!(
+            cut_off_words(0, 1),
+            " One file cut off while it was being saved could not be copied out, and is in the kept copy alone."
+        );
+        assert!(cut_off_words(2, 2).ends_with(" could not be copied out, and are in the kept copy alone."));
+    }
 
     /// It said that room was needed to keep a copy before an update, which was not what was being done.
     #[test]

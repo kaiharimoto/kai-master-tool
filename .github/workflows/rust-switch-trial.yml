@@ -207,8 +207,8 @@ jobs:
           grep -q 'BUILD SUCCESSFUL' build.log
           mkdir -p "$RUNNER_TEMP/out"
           cp apk/build/outputs/apk/takesOver/*.apk "$RUNNER_TEMP/out/kai-master-tool-$VERSION.apk"
-          # The certificate release.yml holds every published APK to.
-          expected=$(sed -n 's/^ *EXPECTED_SHA256: //p' "$GITHUB_WORKSPACE/.github/workflows/release.yml")
+          # The old key's certificate, which rust-release.yml holds what it builds to.
+          expected=$(sed -nE "s/.*SHA-256 digest: ([0-9a-f]{64}).*/\1/p" "$GITHUB_WORKSPACE/.github/workflows/rust-release.yml")
           test -n "$expected"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/out/kai-master-tool-$VERSION.apk" | grep "$expected" > /dev/null
 
@@ -219,8 +219,21 @@ jobs:
           # Signed with the app's own key: no longer than the trial needs it.
           retention-days: 1
 
+      # The newest that this emulator holds to the old key alone: what is built here has no other, and does not go over a release that
+      # has the new one (docs/release/android-key.md). That is tried with a throwaway key, by rust-android-sign-rehearsal.yml.
       - name: The Kotlin APK
-        run: gh release download "${{ needs.kotlin.outputs.apk }}" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --output kotlin.apk
+        run: |
+          set -euo pipefail
+          old=$(sed -nE "s/.*SHA-256 digest: ([0-9a-f]{64}).*/\1/p" .github/workflows/rust-release.yml)
+          test -n "$old"
+          tags=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq '.[].tagName' | grep -E '^v1\.[0-9]+\.[0-9]+$' | sort -rV)
+          for tag in $tags; do
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --output kotlin.apk --clobber
+            certs=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 34 --max-sdk-version 34 --print-certs kotlin.apk)
+            if grep -q "$old" <<< "$certs"; then echo "$tag" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+            echo "$tag has the new key"
+          done
+          echo "::error::no release of the old key alone"; exit 1
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

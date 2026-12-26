@@ -54,6 +54,7 @@ mod match_dialog;
 pub mod matches;
 pub mod net;
 mod online;
+mod open_deck;
 mod opening;
 mod picking;
 mod picks;
@@ -241,6 +242,7 @@ impl Duel {
     /// What the table has to say is said, and the pad's field follows the pad.
     fn after(&mut self, app: &mut App, duels: &mut Duels) {
         duels.keep_look(app);
+        duels.looks_in_the_deck(app);
         duels.look_at_the_end(app);
         if self.on {
             duels.poke_the_search(app, false);
@@ -708,12 +710,18 @@ impl Duel {
             bar::REPLAYS => library::open(app, duels),
             bar::TABLE => {
                 if let Some(s) = duels.state().cloned() {
-                    app.menu = Some(bar::table_menu(app, duels, &s, drawn.below(name)));
+                    app.menu = Some(bar::table_menu(
+                        app,
+                        duels,
+                        &s,
+                        drawn.below(name),
+                        drawn.placed.press_at(bar::REPLAYS).is_none(),
+                    ));
                 }
             }
             bar::SEAT => duels.swap(app),
             bar::UNDO => duels.undo(app),
-            bar::REDO => duels.redo(),
+            bar::REDO => duels.redo(app),
             bar::COMMAND => duels.open_spotlight("", Mode::Typing),
             bar::LOG if app.builder.form.phone() => {
                 duels.toggle_log();
@@ -798,8 +806,10 @@ impl Page for Duel {
             let bar = replay_bar::bar(kit, replay, &around);
             used = measure(&bar, Constraints::up_to(room.width, INFINITY)).bounds.height;
             rows.push(bar);
-        } else if app.builder.form.phone() && !answering(app) {
-            rows = bar::phone_rows(kit, app, duels);
+        } else if (app.builder.form.phone() && !answering(app))
+            || (!app.builder.form.phone() && bar::crowded(kit, duels, room.left + room.width))
+        {
+            rows = bar::own_rows(kit, app, duels);
             used = rows.iter().map(|row| measure(row, Constraints::up_to(room.width, INFINITY)).bounds.height).sum();
         }
         let left = Room { top: room.top + used, height: (room.height - used).max(0), ..room };
@@ -809,7 +819,9 @@ impl Page for Duel {
 
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
         let narrow = ((room.left + room.width) as f32) / kit.density < NARROW;
-        let items = Box::new(move |_: f32| bar::bar(kit, app, app.held::<Duels>(), narrow));
+        let crowded = bar::crowded(kit, app.held::<Duels>(), room.left + room.width);
+        let fit = bar::Fit { narrow, phone: false, crowded };
+        let items = Box::new(move |_: f32| bar::bar(kit, app, app.held::<Duels>(), fit));
         Bar::Own { edge: None, items, switches: false }
     }
 
@@ -1044,7 +1056,7 @@ impl Page for Duel {
         }
         match action {
             DeskAction::Undo => self.on_table(app, |_, app, duels| duels.undo(app)),
-            DeskAction::Redo => self.on_table(app, |_, _, duels| duels.redo()),
+            DeskAction::Redo => self.on_table(app, |_, app, duels| duels.redo(app)),
             action if wiring::answers(action) => {
                 let asked = self.on_table(app, |_, app, duels| wiring::run(app, duels, action));
                 match asked {

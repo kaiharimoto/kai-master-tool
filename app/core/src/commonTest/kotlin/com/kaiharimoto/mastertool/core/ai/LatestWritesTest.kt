@@ -1,6 +1,12 @@
 package com.kaiharimoto.mastertool.core.ai
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.test.runTest
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -10,6 +16,16 @@ import kotlin.test.assertTrue
 
 /** A conversation's saves land in order, the newest last (1.0.92). */
 class LatestWritesTest {
+    /** What it is handed first waits for [held]; all else runs at once. */
+    private class HeldOnce(private val held: CompletableDeferred<Unit>) : CoroutineDispatcher() {
+        private var first = true
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (first) held.invokeOnCompletion { block.run() } else block.run()
+            first = false
+        }
+    }
+
     @Test
     fun onlyTheNewestWaitingSaveIsWritten() = runTest {
         val written = mutableListOf<Pair<String, Int?>>()
@@ -72,6 +88,40 @@ class LatestWritesTest {
         saves.drop("b")
         saves.settle()
         assertEquals(listOf<Pair<String, Int?>>("a" to null), written)
+    }
+
+    /** B478: the app that closes holds the thread the worker is on, and the newest of each is written all the same, once. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun whatWaitsIsWrittenWithoutItsOwnThread() = runTest {
+        val written = mutableListOf<Pair<String, Int?>>()
+        val held = CompletableDeferred<Unit>()
+        val saves = LatestWrites<String, Int?>(this, EmptyCoroutineContext) { k, v -> written += k to v }
+        val off = CoroutineScope(coroutineContext)
+        saves.put("a", 1)
+        saves.put("a", 2)
+        saves.put("b", 1)
+        saves.flush(off).join()
+        assertEquals(listOf<Pair<String, Int?>>("a" to 2, "b" to 1), written)
+        saves.settle()
+        assertEquals(2, written.size, "the worker finds nothing left")
+        // One the worker had in its hand is written by the flush, and not once more, older, after it.
+        val slow = LatestWrites<String, Int?>(this, HeldOnce(held)) { k, v -> written += k to v }
+        written.clear()
+        slow.put("a", 3)
+        testScheduler.runCurrent()
+        slow.put("a", 4)
+        slow.put("b", 5)
+        val done = slow.flush(off)
+        testScheduler.runCurrent()
+        assertEquals(listOf<Pair<String, Int?>>("a" to 4, "b" to 5), written)
+        held.complete(Unit)
+        done.join()
+        slow.settle()
+        assertEquals(listOf<Pair<String, Int?>>("a" to 4, "b" to 5), written, "never an older one after it")
+        slow.put("a", 6)
+        slow.settle()
+        assertEquals("a" to 6 as Int?, written.last(), "and one put after is written")
     }
 
     @Test

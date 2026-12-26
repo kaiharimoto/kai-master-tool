@@ -7,29 +7,29 @@
 
 | Part | Work | Branch | Session |
 | --- | --- | --- | --- |
-| Reviewer A | Yes to the crash's copy of a deck (B996) in both apps, and to the notes on a newer app's data. Reads Android's Back from 8 to 16, then the whole close | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
-| Reviewer C, and builder | Yes to the stricter judge of whole duels: joined. Then the Lounge's guest page played as a friend | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
-| Reviewer B | Ai's exam in Shootout: the Rust half again, and an erased hand that comes back (B1150, B1180); a Stop looked at late (B1159) | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
-| Reads for others | A phone's plate, field and pile (B614, B966, B1065) in both apps | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
-| Builder | A guide's save beside Ai's judging (B1155), a card face down in the board's words (B641): with critic A | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
-| Builder | The walk over Android 8 to 16: two of eight green, the walk mended, to be run again. Then the switch trial's three Android checks | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
-| Builder | Shootout lying down, one plan for one opponent and *Begin a session* (B105, B23, B1057) with r72a's phone work, in one hash: its last two faults | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
-| Builder | Drive's and WebDAV's bad days played against both apps: nothing lost; a device's own list half written stops sync (B1161), being mended | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
-| Builder | The referee's and the search's mends (B1069 first) are written as patches for the day after the switch | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
-| Builder | Yes to seven mends of wavering tests; froze a disk under both apps as they closed (B1181). Reads the Android walk's scripts | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
-| Builder | Its mends of tests that failed once without a fault: joined. What draws a frame at rest, and a stray record of a match | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
-| Builder | A swarm's lead asked again (B752), and the round trip of the stores as one command: joined. Reads two mends of Ai's notes (B1156, B1157) | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
-| Builder | The closed tree built and tested whole; `switched.sh` against the new `duels` job | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
-| Builder | Three friends' evening in a real browser (B1144 to B1149), with critic A. Then a friend's page kept over the switch | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
-| Builder and hunter | The two apps at one table for two, over a real connection | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
-| Bug hunter | Two faults of the Legality drawer on a tablet (B1107, B1108): joined. Then the dialogs no picture shows | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
-| Bug hunter | Ai's notes read back from the wrong place (B1156) and from outside (B1157), with their reader. Then the providers' bad days | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
-| Bug hunter | The deck saved first as the app closes (B576): joined. Its Rust half, and a close that a dead disk holds for ever (B1181) | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
-| improve-a | Follows R8.md word by word as kai would in the week of the switch. The deck's name in Test hand (B189) | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
-| critic-a | Yes to Kotlin's half of B1150, no to Rust's. Reads the Lounge evening's six, then r64b's three | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
-| Usability | A third stranger won at *Slow* and would not play that opponent again. Undo against the app's own player (B1160), both apps | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
-| Release | The signing rehearsal once there are machines, then 1.3.7's files unpacked | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
-| Release | The crash's copy joins when its Android run is green. The moment 1.3.7 is out, the update from 1.3.6 | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
+| Reviewer A | A close that a dead disk holds (B1181) and B577, both apps; then sync that rests (B1190) and the whole close | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
+| Reviewer C, and builder | A sum typed with a comma (B1195), both apps; then the Android walks' scripts and the screen reader's mend | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
+| Reviewer B | The referee's five corrections, step by step; then a phone's zen and plates (B1187, B1065) | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
+| Reads for others | A question lost to a replay (B614), a folder that does not open (B1191), Shootout lying down (B1194) | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
+| Builder | Every crate but the pages under other dates | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
+| Builder | A screen reader's first look on Android 8 to 16 (B1196); then the switch trial's three Android checks | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
+| Builder | What else the system's own maths decides, in Rust | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
+| Builder | Sync that never rests (B1190); then B1161 again, for a place put back to an earlier day | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
+| Builder | A new Field Spell over one's own, the person's road (B1192); then the referee's five corrections | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
+| Builder | Saves on a thread of their own, in order, and the close with its limit (B1189), in Rust | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
+| Builder | The pages' tests under other dates, then those that look too early | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
+| Builder | Reads the rest of B1157; the moves said aloud (B617); *Put back* says which copy (B1193) | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
+| Builder | The drawing half of the switch's words turned true | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
+| Builder | A friend's phone that sleeps in a duel | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
+| Builder and hunter | A whole duel by finger on emulators and by mouse in a slowed window | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
+| Bug hunter | The dialogs no picture shows, on tablets and phones | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
+| Bug hunter | The rest of B1157, then the providers' bad days | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
+| Bug hunter | A person's own Arabic and Settings' dates (B578); then the Rust app in other languages | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
+| improve-a | A card the pool does not know (B923), words cut under a hand (B1151), and waiting for the other program | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
+| critic-a | Said yes to kai's page and to Undo against the app's own player; reads B923, B1151 and B1195 next | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
+| Usability | Undo against the app's own player (B1160): joined. Two strangers on the next base | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
+| Release | The phone remote attacked: no way in. Two of its sentences; then 1.3.7's files once they are out | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
+| Release | The boxes of kai's page on Windows, whole | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
 
 R7.3d, the duel's Spotlight, dice, Shortcut window and combos, was built on the lead's own machine and is merged. Pair B
 (session_01Sk61mQ3A3ivYMow31MKxuf) is closed: what it built stands below, and critic A reads its last mend, B624.

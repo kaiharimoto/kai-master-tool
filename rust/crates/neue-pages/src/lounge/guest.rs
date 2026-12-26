@@ -14,7 +14,7 @@ use neue_core::kotlin;
 use neue_core::kotlinx;
 use neue_core::stored::generated::DuelPrefs;
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 use serde_json::json;
 
@@ -67,6 +67,14 @@ const SCREEN: &str = "guest:screen:";
 const SEES: &str = "guest:sight:";
 const CONCEDE: &str = "guest:concede";
 const LOG: &str = "guest:log";
+
+/// What the door says where the host has set none.
+const NO_PASSCODE: &str = "The Lounge has no passcode set";
+
+/// Whether an answer's words are a page of the web's, as what stands before the door answers for a computer that is off.
+fn is_a_page(words: &str) -> bool {
+    kotlin::trim(words).starts_with('<')
+}
 
 /// The passcode's field: drawn as dots, and never copied out.
 fn secret(said: &str) -> Writing {
@@ -300,9 +308,18 @@ impl Guest {
                 (self.code, self.problem) = (String::new(), None);
                 self.wants_cards(app);
             }
-            Answer::Entered(0, _) => self.no_passcode("kai's computer did not answer".into()),
-            Answer::Entered(_, words) if kotlin::is_blank(&words) => {
-                self.no_passcode("That is not the passcode".into());
+            Answer::Entered(403, words) if !is_a_page(&words) => {
+                // Dots nobody can read, which the next try was added to. Any other answer said no to nothing, and they stay.
+                self.code.clear();
+                let none = kotlin::is_blank(&words);
+                self.no_passcode(if none { "That is not the passcode".into() } else { words });
+            }
+            // The door itself gives one reason of this kind; the rest are of whatever stands before it, and no words for a friend.
+            Answer::Entered(status, words)
+                if (status == 0 || status >= 500 || kotlin::is_blank(&words) || is_a_page(&words))
+                    && words != NO_PASSCODE =>
+            {
+                self.no_passcode("kai's computer did not answer".into());
             }
             Answer::Entered(_, words) => self.no_passcode(words),
             Answer::Cards(text) => {
@@ -534,7 +551,15 @@ pub fn hides(app: &App) -> bool {
 
 impl Guest {
     /// The passcode, or the name: a title, what it is, a field, and what went wrong.
-    fn asking(&self, kit: &Kit) -> Node {
+    fn asking(&self, kit: &Kit, room: Room) -> Node {
+        let whole = self.asked(kit, false);
+        let fits = measure(&whole, Constraints::up_to(room.width, INFINITY)).bounds.height <= room.height;
+        middle(if fits { whole } else { self.asked(kit, true) })
+    }
+
+    /// The same, `short` where a keyboard over a phone on its side leaves room for a line or two: what is typed, and what it is
+    /// given with.
+    fn asked(&self, kit: &Kit, short: bool) -> Node {
         let code = self.stage == Stage::Passcode;
         let (title, words) = if code {
             ("The Lounge", "kai's duel tables. Type the passcode kai gave you.")
@@ -551,11 +576,11 @@ impl Guest {
             kit.field_typed(said, None, empty, caret, None)
         };
         let field = field.outside(vec![Modifier::FillMaxWidth, Modifier::Press(Press::field(name))]).named(name);
-        let mut parts = vec![kit.title(title, false), kit.words(words, false, true), field];
-        parts.extend(self.problem.as_deref().map(|why| kit.words(why, true, false)));
+        let head = [kit.title(title, false), kit.words(words, false, true)];
+        let problem = self.problem.as_deref().map(|why| kit.words(why, true, false));
         let none = kotlin::is_blank(kept);
         let primary = ActionStyle { primary: true, ..ActionStyle::default() };
-        let (does, words, why) =
+        let (name, words, why) =
             if code { (COME_IN, "Come in", "Type the passcode first") } else { (JOIN, "Join", "Type a name first") };
         // Kotlin's page says nothing until the answer is here, which through a tunnel can be seconds.
         let (words, off) = if self.entering {
@@ -563,13 +588,21 @@ impl Guest {
         } else {
             (words, none.then_some(why))
         };
-        parts.push(act(kit, does, words, primary, off).outside(vec![kit.flush_start()]));
-        let (width, pad) = (kit.px(NARROW), kit.px(24.0));
-        middle(Node::column(kit.px(16.0), Bias::START, parts).outside(vec![
-            Modifier::WidthIn(0, width),
-            Modifier::FillMaxWidth,
-            Modifier::Padding(pad, pad, pad, pad),
-        ]))
+        let gives = act(kit, name, words, primary, off);
+        let in_a_column = |gap: f32, pad: f32, parts: Vec<Node>| {
+            let pad = kit.px(pad);
+            Node::column(kit.px(gap), Bias::START, parts).outside(vec![
+                Modifier::WidthIn(0, kit.px(NARROW)),
+                Modifier::FillMaxWidth,
+                Modifier::Padding(pad, pad, pad, pad),
+            ])
+        };
+        if short {
+            let line = Node::row(kit.px(8.0), Bias::CENTER, vec![field.weighted(1.0, true), gives]);
+            return in_a_column(4.0, 8.0, problem.into_iter().chain([line.with(Modifier::FillMaxWidth)]).collect());
+        }
+        let parts = head.into_iter().chain([field]).chain(problem);
+        in_a_column(16.0, 24.0, parts.chain([gives.outside(vec![kit.flush_start()])]).collect())
     }
 
     /// What stands in the row at the table: the room, whose hands a watcher sees, and Concede.
@@ -582,7 +615,9 @@ impl Guest {
         }
         let whole = client.and_then(|c| c.seated.as_ref()).is_some_and(|seated| !seated.public_only);
         if duels.watching() && whole {
-            parts.push(choice(kit, SEES, &SIGHTS.map(|(words, _)| words), self.sight));
+            // A phone's row has the log beside them, whose word had no room after "hands".
+            let named = SIGHTS.map(|(words, _)| if phone { words.trim_end_matches(" hands") } else { words });
+            parts.push(choice(kit, SEES, &named, self.sight));
         }
         parts.extend(who_hears(kit, duels));
         if crate::pages::duel::can_concede(duels) {
@@ -602,7 +637,7 @@ impl Guest {
     }
 
     /// The page's own row, and a phone's second at the table: how tall they stand, in dp, and they.
-    fn rows(&self, kit: &Kit, app: &App) -> (f32, Vec<Node>) {
+    fn rows(&self, kit: &Kit, app: &App, width: i32) -> (f32, Vec<Node>) {
         let phone = app.builder.form.phone();
         let client = app.held::<Client>();
         let pad = kit.px(16.0);
@@ -617,22 +652,26 @@ impl Guest {
         parts.extend((!phone).then(|| kit.label("The Lounge", false)));
         let nick = client.and_then(Client::member).map(|m| m.nick.clone()).unwrap_or_default();
         parts.push(kit.words(&nick, false, true));
-        parts.push(Node::space().weighted(1.0, true));
         let table = self.at_the_table(kit, app, phone);
-        let second = phone && !table.is_empty();
-        let mut below = Vec::new();
-        if second {
-            below = table;
-        } else {
-            parts.extend(table);
-        }
         let screens = if self.playing { &["Lobby", "Decks", "Table"][..] } else { &["Lobby", "Decks"] };
         let on = match self.screen {
             Screen::Lobby => 0,
             Screen::Decks => 1,
             Screen::Table => 2,
         };
-        parts.push(choice(kit, SCREEN, screens, on));
+        let screens = choice(kit, SCREEN, screens, on);
+        // A phone on its side has no height for a second row, and the width for one.
+        let across = |node: &Node| measure(node, Constraints::up_to(INFINITY, INFINITY)).bounds.width + kit.px(12.0);
+        let long: i32 = parts.iter().chain(&table).chain([&screens]).map(across).sum();
+        let second = phone && !table.is_empty() && long > width - 2 * pad;
+        parts.push(Node::space().weighted(1.0, true));
+        let mut below = Vec::new();
+        if second {
+            below = table;
+        } else {
+            parts.extend(table);
+        }
+        parts.push(screens);
         let mut rows = vec![row(ROW, parts)];
         if second {
             rows.push(row(SECOND, below));
@@ -749,17 +788,20 @@ impl Page for GuestPage {
         // What a soft keyboard leaves of the page; the table keeps its place under it, and its log's box stands over it.
         let covered = if Self::at_table(app) { 0 } else { app.ime.clamp(0, room.height) };
         let room = Room { height: room.height - covered, ..room };
+        let short = covered > 0 && guest.stage == Stage::In && guest.screen == Screen::Decks;
+        let looked_for = if short { guest.decks.looked_for(kit, app, room) } else { None };
         let held = match &guest.stage {
+            _ if looked_for.is_some() => looked_for.unwrap_or_else(Node::space),
             Stage::Checking => Node::space(),
             Stage::Loading(what) => middle(kit.working(what, None)),
-            Stage::Passcode | Stage::Name => guest.asking(kit),
+            Stage::Passcode | Stage::Name => guest.asking(kit, room),
             Stage::Away(why) => {
                 let primary = ActionStyle { primary: true, ..ActionStyle::default() };
                 let parts = vec![kit.words(why, false, false), act(kit, AGAIN, "Join again", primary, None)];
                 middle(Node::column(kit.px(12.0), Bias::CENTER, parts))
             }
             Stage::In => {
-                let (tall, mut rows) = guest.rows(kit, app);
+                let (tall, mut rows) = guest.rows(kit, app, room.width);
                 let used = kit.px(tall);
                 let left = Room { top: room.top + used, height: (room.height - used).max(0), ..room };
                 let shown = match guest.screen {
@@ -820,7 +862,7 @@ impl Page for GuestPage {
 
     fn input(&mut self, app: &mut App, drawn: &Drawn<'_>, input: Input<'_>, time: i64) -> Outcome {
         let took = Self::with(app, |guest, app, client| {
-            guest.takes(&input) || guest.decks.takes(app, client, &input) || guest.lobby.takes(client, &input)
+            guest.takes(&input) || guest.decks.finds(app, client, &input) || guest.lobby.takes(client, &input)
         });
         if took {
             return Outcome::done();

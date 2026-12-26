@@ -11,7 +11,7 @@ pub mod runs;
 pub mod series;
 pub mod training;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -277,6 +277,8 @@ pub struct Mappers {
     pub(crate) starters: Remembered<StartersOf, Rc<Starters>>,
     /// How tall their rows are.
     pub(crate) rows: Rows,
+    /// Whether its page was last drawn too narrow for its panes, one beside another.
+    pub(crate) narrow: Cell<bool>,
     shares: Remembered<(u32, bool), HashMap<BoardTraits, f64>>,
     /// What orders a run's moves, with a word on it: a network the person trained, once there is one.
     pub priors: Option<runs::Priors>,
@@ -333,6 +335,7 @@ impl Held for Mappers {
             starter_rows: RefCell::default(),
             starters: RefCell::default(),
             rows: Rows::default(),
+            narrow: Cell::new(false),
             shares: RefCell::default(),
             priors: None,
         }
