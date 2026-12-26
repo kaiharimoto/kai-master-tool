@@ -17,7 +17,6 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 43.** The row of each says the rest, and why some wait on purpose.
 **In the Rust app: 42.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
@@ -27,7 +26,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
 *Middling*
 
-- **B1190** With a phone paired and Ai on, sync never comes to rest
 - **B904** A mark in a guide that is taken out just after it was sent can come back, when the other device changes marks of that guide in the same moments (once in 158 rounds of…
 - **B1005** A device put back to an older copy of itself, whose clock is also far behind (a year, in the plays), can lose a setting it changes afterwards
 - **B1009** A version of a deck, or of another whole file, is lost with no copy kept where one device's clock was ahead of the others'
@@ -47,8 +45,6 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
 *Small*
 
-- **B1191** Settings › Diagnostics & performance › Data folder › Open does nothing and says nothing where the system opens no folder
-- **B1065** On a phone a monster's ATK and DEF do not both fit the plate under its card, and the second is cut
 - **B1068** A match of Ai against Ai is played by typing, and its table holds what is typed to no rule that is counted
 - **B1069** In a match between two seats of Ai's, and on the ladder, two monsters of equal ATK fight and only the attacker is destroyed
 - **B950** Some fifty sentences send to places Settings does not have
@@ -1199,3 +1195,5 @@ These need odd input, or are only words.
 | In Settings on a phone or a tablet, somebody who hears the screen and does not see it could not sync (B1243): a row that is one switch was read as its name alone ("Status"), without what the last sync did, and *Sync now* in it was told to nobody. The same for 34 controls in such rows. A card opened large is read a thing at a time now, headed by its name. [More](bugs/B1243.md) | `neue-kit/src/reader.rs` | 26 December, Rust |
 | In the Rust app a save stood on the window's own thread (B1189): while another program held the library, or its drive was slow, the window stood still at every save, at a deck copied and at a version made. The library is written on a thread of its own now, in the order things were asked, and the page shows what was asked at once. | `neue-store/src/shelf.rs`, `neue-pages/src/library.rs`; `neue-pages/tests/keeping.rs` | 26 December, Rust |
 | An app closed while its drive did not answer could stand open for minutes without a word, or end with work unkept that another drive would have taken (B1181). The Kotlin app is ended by force 3 seconds past its close now. The Rust app keeps what lies in files first and then the library, all within five seconds, says on the window that it waits, and at the next start names what it could not keep. | `neue/platform/LastResort.kt`; `neue-host/src/last.rs`, `neue-app/src/last_resort.rs`, `neue-pages/src/library.rs`; `LastResortTest`, `neue-host/tests/asleep.rs` | 26 December, both |
+| The button beside a note could move from under the finger (B1286): the note at the next start that offers a copy of an unsaved deck stood over the word that the card database was not reached, and when that word went, four seconds later, *Open* sank to where it had been and the press fell on nothing. A note with a button stands lowest now, and nothing that comes or goes moves it. | `neue/NeueApp.kt` (b9ef43d304); `neue-pages/src/shell/notes.rs` (012ff05a94); `NotesStandStillTest`, `neue-pages/tests/cuts.rs` | 26 December, both |
+| On a phone or a tablet, a deck nobody had saved as the app crashed was offered for one minute at the next start and never again (B1287), and its copy lies in the app's own folder, where nobody can look. The offer is made at every start now until *Open* or *Dismiss* is pressed. It is left out once the library holds the same deck, opens beside what was saved since and never over it, and stands aside for the setup and the update. On a computer it is said once, as before. | `neue/perf/MemoryGuardRunner.kt`; `neue-host/src/guard.rs`; `ClosingTest`, `neue-host/tests/window.rs` | 26 December, both |
