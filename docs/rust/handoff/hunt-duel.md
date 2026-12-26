@@ -238,7 +238,10 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   39,581 steps, no difference. Two duels of each release stand in `fixtures/old/duels`; `told.txt` is the print of what Kotlin makes of
   each, so a rule of the table, a word of the log or a combo's wording that changes writes it again (the tool's `.now` files).
 - A combo's steps are read by 1.3.6 too, since combos sync: what is written anew must be in words it plays rightly, or stops at.
-- Left as they were (B1078, B1079): a step on a card of the other player's is written without "their"; of two copies on the field at once the
-  first is taken; a card turned over in the banished pile or the Extra Deck is written "X from extra to extra", which nobody reads.
+- What a kept step says since B1234, B1235 and B1242: the other side's card is "their X" and its zones `om4`, `os2`; one of two copies side
+  by side, and a card its player could not read where it stood, goes by its zone; a card turned over in a pile is `flip X from banished`;
+  "opp" is the other player to who keeps the combo. Every move of sixty old duels said again and played: none that was right is worse.
+  4,946 made-up lines (reviewer C's) play as they were but for 61, moves the table does not offer, alike in both apps.
+- Left: a step for counters says neither how many nor which kind (`counter X`), and a combo the second seat kept before B1242 stays wrong.
 - The words of a drop onto one's own Field Spell do not say that the old one goes: a line in `DuelDrop.kt` and `drop.rs`, once B1192 is in the
   base.
