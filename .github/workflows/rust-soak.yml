@@ -1,7 +1,7 @@
 # A night of the Rust app (docs/PERFORMANCE.md §4, docs/rust/R8.md row 12): the program as it ships, used for a while in every
 # quarter of an hour, a crew at work for an hour and the last hour behind another window, on made-up data and with no network.
 # tools/soak/night.py says what it does and what fails it. A whole night is five hours of a Windows machine and is started by hand;
-# a push that changes the soak itself runs half an hour of it. With `test` it is no night: one file of tests, two hundred times on one
+# a push that changes the soak itself runs half an hour of it. With `test` it is no night: one file of tests, five hundred times on one
 # system, for a test that failed there once and nobody can say why.
 name: A night of the Rust app
 
@@ -30,7 +30,7 @@ on:
         type: boolean
         default: false
       test:
-        description: 'No night: a crate and a file of its tests to run 200 times on that system, as "neue-pages eval_pictures"'
+        description: 'No night: a crate and a file of its tests to run 500 times on that system, as "neue-pages eval_pictures"'
         type: string
         default: ''
 
@@ -84,12 +84,12 @@ jobs:
           said=$(tools/rewrite/first-start.sh "$(cygpath -u "$RUNNER_TEMP")/first-start" 6000)
           echo; echo "$said" | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # As rust.yml builds and runs it, but alone and again and again: its every failure's own words are kept.
+  # As rust.yml builds and runs it, on the same machines, but alone and again and again: its every failure's own words are kept.
   test:
-    name: ${{ inputs.test }}, 200 times (${{ inputs.system || 'windows' }})
+    name: ${{ inputs.test }}, 500 times (${{ inputs.system || 'windows' }})
     if: ${{ inputs.test }}
-    runs-on: ${{ inputs.system == 'linux' && 'ubuntu-22.04' || inputs.system == 'macos' && 'macos-15' || 'windows-2022' }}
-    timeout-minutes: 120
+    runs-on: ${{ inputs.system == 'linux' && 'ubuntu-22.04' || inputs.system == 'macos' && 'macos-15' || 'windows-latest' }}
+    timeout-minutes: 180
     defaults:
       run:
         shell: bash
@@ -115,19 +115,19 @@ jobs:
           test -f "/c/Program Files/LLVM/bin/libclang.dll"
           echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
 
-      - name: Two hundred times
+      - name: Five hundred times
         working-directory: rust
         run: |
           [[ "$ASKED" =~ ^[a-z-]+\ [a-z0-9_]+$ ]] || { echo "say a crate and a file of its tests"; exit 2; }
           read -r crate file <<< "$ASKED"
           cargo test --locked -p "$crate" --test "$file" --no-run
           failed=0
-          for n in $(seq 200); do
+          for n in $(seq 500); do
             cargo test --locked -p "$crate" --test "$file" > said.txt 2>&1 && continue
             failed=$((failed+1))
             echo "== run $n"; grep -a -A12 'panicked at' said.txt | head -60
           done
-          echo "$ASKED: $failed of 200 runs failed" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "$ASKED: $failed of 500 runs failed" | tee -a "$GITHUB_STEP_SUMMARY"
           [ "$failed" = 0 ]
 
   build:
