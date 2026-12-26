@@ -10,7 +10,6 @@ import com.kaiharimoto.mastertool.core.duel.ai.ComboCodec
 import com.kaiharimoto.mastertool.core.duel.ai.ComboRunner
 import com.kaiharimoto.mastertool.core.duel.net.DuelHost
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.sync.withLock
 
 /**
  * Combos and moves played out a step at a time (1.0.76), a part of [Duels] (H.3, moved unchanged): a deck's combos read
