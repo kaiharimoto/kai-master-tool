@@ -15,12 +15,15 @@ use neue_core::duel::log::{DuelEntry, DuelGame};
 use neue_core::duel::provenance::Provenance;
 use neue_core::kotlin;
 
-use super::duels::Duels;
+use super::duels::{Acting, Duels};
 use super::search_seat::SEARCH;
+use crate::ai::AiState;
 use crate::shell::App;
 
 const HELD: &str = "Your phase change waits on Ai's answer.";
 const WAITS: &str = "Ai may respond \u{2014} your move waits for it. Don't wait goes on without it.";
+const LATE: &str = "Moves were taken back since you were asked, so the table is not the one you read. Move nothing now: say what \
+                    you would do, and move when you are next asked to.";
 const FIRST: &str = "Ai is answering your move \u{2014} Don't wait first, then undo.";
 const RESPONDED: &str = "Ai responded \u{2014} move the phase on again once the chain is done.";
 
@@ -54,6 +57,8 @@ pub struct Answering {
     /// The table was put back by Undo or Redo, and the person has not moved on it since: nobody is cued on it. Cued at once, the
     /// app's turn was played again under the person's hand, and Undo could never go back past it.
     pub(crate) put_back: bool,
+    /// The answer that Undo or Redo came under: asked in the person's words, it goes on, and moves nothing.
+    late: Option<u64>,
     /// How much of the log Ai has read.
     pub(crate) read: Option<usize>,
     /// The held change is being made.
@@ -114,13 +119,25 @@ impl Duels {
     /// for the person.
     pub(super) fn table_put_back(&mut self, app: &App) {
         self.stop_the_search();
-        if let Some(session) = self.ai.session.clone().filter(|_| self.answers_here(app)) {
-            // Cut short, it is still owed: its turn is asked for again once the person has moved.
-            (self.ai.ends, self.ai.asked_turn) = (Some(session), None);
+        match app.held::<AiState>().and_then(AiState::under_way) {
+            // Cut short, the move is still owed: its turn is asked for again once the person has moved.
+            Some((_, true)) => (self.ai.ends, self.ai.asked_turn) = (self.ai.session.clone(), None),
+            // What the person asked in words is answered, and paid for once; its turn, where it has played it, is not owed.
+            under => self.ai.answer.late = under.map(|(run, _)| run),
         }
         // A cue kept for when Ai is free was for that table; words the person typed to it are still theirs to have answered.
         self.ai.queued.take_if(|(_, own)| kotlin::is_blank(own));
         self.ai.answer.put_back = true;
+    }
+
+    /// `lateMove(actions)`: why Ai moves nothing now: it was asked at a table that the person has since put back.
+    pub(super) fn late_move(&self, app: &App, actions: &[DuelAction]) -> Option<&'static str> {
+        let late = self.ai.answer.late?;
+        let its = matches!(self.acting, Some(Acting::Hand | Acting::Peek)) && !self.auto_acting;
+        let dice = |a: &DuelAction| matches!(a, DuelAction::OpeningRoll(_) | DuelAction::GoFirst(_));
+        let moves = actions.iter().any(|a| !a.social() && !dice(a));
+        let run = app.held::<AiState>().and_then(AiState::under_way).map(|(run, _)| run);
+        (its && moves && run == Some(late)).then_some(LATE)
     }
 
     /// `goOn()`: the person asked Ai's seat to go on from the table as it stands, so the turn begun there is asked for.
