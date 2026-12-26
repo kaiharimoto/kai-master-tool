@@ -339,6 +339,8 @@ class ClosingTest {
                 // Whoever waits at the pipe is let go, and fails: what goes into a pipe is on no disk.
                 if (hangs) java.io.RandomAccessFile(part, "rw").use { delay(100) }
                 part.deleteRecursively()
+                // A write that waited behind that one comes after it, and would stand where the next window's pipe goes: this one is last.
+                h.duel.game?.let { withTimeout(10_000) { h.duel.saveNow(it) } }
             }
             // A pipe in the duel's own place would keep whoever reads it next for ever.
             val current = File(part.parentFile, Duels.CURRENT)

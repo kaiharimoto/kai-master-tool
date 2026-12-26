@@ -3857,6 +3857,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("xtask/src", "copy_check.rs"),
         ("neue-app/src", "launch.rs"),
         ("neue-net/src", "releases.rs"),
+        ("neue-net/src", "lounge_door.rs"),
         ("neue-pages/src", "backups.rs"),
         ("neue-pages/src", "lounge/guest.rs"),
         ("neue-pages/src", "ai/setup.rs"),
