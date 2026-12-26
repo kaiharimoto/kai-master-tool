@@ -1654,3 +1654,25 @@ decisions are at the top of each section, each with its date (UTC).
     Lounge's tests; the two that ran out of time beside another build pass alone, and are asked again on the tip.
   - **B1333** (Ai's undo takes back the last step, whoever made it) stays a row: to say whose a step was needs an author on each step in both apps, after the switch (LATER 62).
   - Numbers: B1345 and B1346 are r68a's, B1347 r78a's. The next free are B1348, LATER 63 and IMPROVEMENTS 122.
+- **26 December, 17:25 UTC. The hour's look.** `main` stands at 3d3e84bed. **One pull request came in at 16:27 UTC**, https://github.com/kaiharimoto/kai-master-tool/pull/26 (the
+  guide's own update history within reach in the web reader): merged here as it is, one commit; the laws that need no build are green. r67c reads it and holds that both apps
+  write the same page. It goes to `main` with 1.3.8, or with the next release where its reading comes too late for that; not with 1.3.7. Its own checks on GitHub fail at a
+  Windows lint of the old `main`, which 1.3.7's tree has mended; they are not ours to stop.
+  - **The sync release's fifth whole run (51975223382)** waits for machines beside the pull request's: after three quarters of an hour its Kotlin part had not begun. On its tree here:
+    whole clippy, the pins and planted mistakes, and every test that was mended, green.
+  - Reviewer B's round beside six busy loops is done for every crate but the kit's, the foil's and the lanes', and for 86 files of the pages: four tests fell once in a while and are
+    mended. The last, an evening's campaign ended in the middle of a Keep, had been seen once in two hundred runs and not understood. Decided: 1.3.7's run goes on without that
+    one; it is taken along if there is a sixth tree.
+  - Joined since 16:20, each read by somebody else: the rest of the soft keyboard (B1298, B1342, B1343); two hands on the rubric, the playbook and an event (B1345, B1346, B1350, the
+    rest of B1313); a write under way as a restore ends (B1337, whole now); B1126's third form; Effects' asked list (B1347).
+  - **Kotlin on this line at 16:13**: Android compiles, the core's 24 minutes green, 471 of 474 of the pages' tests. One is a stored answer that has moved, looked into now; two hang on
+    what runs beside them and are critic A's.
+  - **B1285, third form**: 700 of 700 cut disks in Rust and 400 of 400 in Kotlin come out right, where 73 of 300 and 24 of 120 fell with the second. Reviewer A has the last word by
+    19:15. Accepted, with a word in its row: a file copied back by hand with its old time before the app is opened again after the cut is deleted, for nothing tells it from one that
+    was not deleted yet.
+  - **A deck deleted while something works on it** (r713): a Heavy Swarm campaign, a lesson and a crew went on without an end, and were paid for (B1320, B1303, B1304). Mended in both; one
+    line is still asked of B1320.
+  - Decided: Undo after a deck was deleted brings its cards back as a deck of its own, not saved, and no longer under its old id (B1348). A deck comes back under its id only from a
+    backup or a sync.
+  - Of the redesigns: a table for two on a phone lying down is number 14 (a card 28 to 39 dp at 914 by 411), and one more stranger tries 13 and 14.
+  - Numbers: B1349 (hunt/pages), B1350 (r68a), B1351 (reviewer B, a row), B1352 and B1353 (r713). The next free are B1354, LATER 63 and IMPROVEMENTS 122.

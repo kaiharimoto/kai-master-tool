@@ -7,27 +7,27 @@
 
 | Part | Work | Branch | Session |
 | --- | --- | --- | --- |
-| Reviewer A | Waits for the third form of B1285 (a deleted deck that comes back) | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
-| Reviewer C, and builder | Reads hunt/ai's last two | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
-| Reviewer B | The tests that fall once in a while: four mended for the sync release's fifth tree; now the rest beside six busy loops, then twelve lanes' wrong ports | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
-| Reads for others | Has read B1317 to B1319 (yes); free for the next small thing on a phone | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
-| Builder | The clock is mended and joined (B1305 to B1307, B1329); reads r713's seam | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
-| Builder | Reads the soft keyboard over every page (B1298, B1342, B1343) | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
-| Builder | Reads r68a's B1345 and B1346; holds the play of B1239, B1281 and B1285 together | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
-| Builder | The third form of B1285 | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
-| Builder | Plays the cut disks on B1285 as soon as it is there | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
-| Builder | Two hands on one thing: B1311 to B1315 joined, B1345 and B1346 being read | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
-| Builder | Its part of the Rust app is yes; reads B1126 | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
-| Builder | The ways back are joined (B1316, B1331, B1332); day 6 waits for kai's word | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
-| Builder | A seam: a deck renamed, copied or deleted while something has it open (B1303, B1304, B1320) | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
+| Reviewer A | Reads the third form of B1285, by 19:15 | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
+| Reviewer C, and builder | What hunt/ai and hunt/duel mended last, joined and run | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
+| Reviewer B | Twelve lanes' wrong ports, then the last 126 files of the pages beside busy loops | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
+| Reads for others | Has read B1347 (yes); free | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
+| Builder | Reads r76b's B1348 and the rest of B1316; then the Mac's second night | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
+| Builder | The soft keyboard is read and joined; free | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
+| Builder | Reads pull request 26 and holds the guide the same in both apps | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
+| Builder | B1285's third form is made; waits for its reading | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
+| Builder | Has played 1,100 cut disks on B1285 without a fault; plays the rest | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
+| Builder | Two hands on one thing: all joined (B1311 to B1315, B1345, B1346, B1350); rests | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
+| Builder | Three readings done (yes); B1337 and B1347 joined; free | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
+| Builder | B1348 made, being read; day 6 waits for kai's word | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
+| Builder | A deck deleted while something works on it (B1303, B1304, B1320); then the rest of that seam | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
 | Builder | A table of others is joined; a phone that hosts and is locked, and the Lounge's evening on its tip | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
-| Builder and hunter | The seat at one's own table is joined; reads what comes to the duel next | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
-| Bug hunter | Every field against the soft keyboard (B1298, B1342, B1343); runs all the pages' tests for its yes | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
-| Bug hunter | A seam: a choice changed while Ai works | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
+| Builder and hunter | What ends when Ai is turned off, at the table and in Test scores, being read | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
+| Bug hunter | Runs all the pages' files on its last commits, then B1349 | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
+| Bug hunter | A choice changed while Ai works: made, being read; rests | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
 | Bug hunter | The slowest that is left on a phone | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
-| improve-a | The notes of 1.3.8; reads r68a's follow-up of B1313 | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
-| critic-a | Reads r72a's four, the phone's bar first; then Kotlin's tests that share a folder | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
-| Usability | The duel for two on a phone lying down, drawn anew and tried by a stranger | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
+| improve-a | The notes of 1.3.8; reads r713's seam | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
+| critic-a | Kotlin's tests that hang on what runs beside them (seven); then redesigns 11, 13 and 14 | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
+| Usability | One more stranger, on redesigns 13 and 14 | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
 | Release | 1.3.7's files once they are out | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
 | Release | B1286 and B1287: a crash's copy offered so that it can be taken; then 1.3.7's update | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
 
