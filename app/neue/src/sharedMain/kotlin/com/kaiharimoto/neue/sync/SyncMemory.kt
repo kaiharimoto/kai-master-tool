@@ -2,10 +2,13 @@ package com.kaiharimoto.neue.sync
 
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
 import com.kaiharimoto.mastertool.core.sync.Sync
+import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncState
 import com.kaiharimoto.mastertool.core.sync.Version
 import com.kaiharimoto.neue.ai.AiFiles
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.util.UUID
 
 /**
@@ -170,6 +173,19 @@ internal class SyncMemory(
         if (!goesOn) return
         // One that cannot be written down is only as it was before.
         runCatching { takenFile.appendText(line(was, mapOf(path to version))) }
+    }
+
+    /** [path] is about to go, as [version] says: on the disk before it does (B907). */
+    fun deletes(path: String, version: Version) {
+        if (!goesOn) return
+        try {
+            FileOutputStream(takenFile, true).use { out ->
+                out.write(line(was, mapOf(path to version)).encodeToByteArray())
+                out.fd.sync()
+            }
+        } catch (e: IOException) {
+            throw SyncException("What was synced could not be written down on this device: ${e.message}", e)
+        }
     }
 
     /** Whether what was agreed is written down to its end: the library has one mark. */

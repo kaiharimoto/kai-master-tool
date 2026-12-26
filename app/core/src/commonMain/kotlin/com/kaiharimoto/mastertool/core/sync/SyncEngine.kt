@@ -152,12 +152,13 @@ class SyncEngine(
             }
             // Settings and Prep are looked at by who holds them (`takes`).
             if (bytes != null && rule != ConflictRule.MERGE && !SyncMerges.reads(path, rule, bytes)) return waits(path)
+            // Said before it is done, where what comes is said after: ended in between, it comes back (B907).
+            if (bytes == null && InboundPath.guideDeck(path) == null) local.deletes(path, v)
             if (!install(path, bytes)) return refuse(path)
             if (bytes != null && path.startsWith("${Sync.GUIDE_RECOVERY}/") && path.endsWith("/${v.hash}.json")) recoveries += path
             received++
             agreed[path] = if (republish && bytes != null) send(path, bytes, clock()) else v
-            // A deletion too: what another device made of it before is not this one's to delete (B907).
-            if (agreed[path] === v && InboundPath.guideDeck(path) == null) local.took(path, v)
+            if (agreed[path] === v && v.content != null && InboundPath.guideDeck(path) == null) local.took(path, v)
         }
 
         /**

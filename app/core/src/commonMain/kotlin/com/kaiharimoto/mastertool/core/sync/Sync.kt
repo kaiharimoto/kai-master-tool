@@ -184,11 +184,18 @@ interface SyncLocal {
     suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean = false
 
     /**
-     * [path] is here as [version], or gone as it says, which another device published: agreed, whatever becomes of the rest of this sync (B551).
+     * [path] is here as [version], which another device published: agreed, whatever becomes of the rest of this sync (B551).
      * Taken for a change made here after a sync that ended early, it would be settled with what the other device made of it since.
      * A guide is not told of.
      */
     fun took(path: String, version: Version) {}
+
+    /**
+     * [path] is about to be deleted here, as [version] says, which another device published: [took], but on the disk before the file goes.
+     * Gone with nothing said, it would be taken for deleted by this device, and what another made of it before with it (B907). Where it
+     * cannot be written down it throws, and nothing is deleted.
+     */
+    fun deletes(path: String, version: Version) = took(path, version)
 
     /**
      * This device's list is about to be put into the store, saying [at]. Written down, and let go once what was agreed is saved, it

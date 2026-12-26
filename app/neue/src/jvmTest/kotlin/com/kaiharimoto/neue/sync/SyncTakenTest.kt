@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.sync
 
 import com.kaiharimoto.mastertool.core.sync.Sync
+import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncState
 import com.kaiharimoto.mastertool.core.sync.Version
 import kotlinx.coroutines.runBlocking
@@ -66,6 +67,20 @@ class SyncTakenTest {
         // Lines left of an agreement since replaced are no word on this one.
         File(dir, "taken.jsonl").writeText(lines.replace("aaaa", "cccc"))
         assertEquals(came, memory().read("here") { "desk" }.items["decks/a.json"])
+    }
+
+    /** B907: what is about to go is written down first, and where that cannot be it does not go. */
+    @Test
+    fun whatIsAboutToGoIsWrittenDownFirst() = runBlocking<Unit> {
+        memory().let { it.read("here") { "desk" }; it.write(SyncState("desk", mapOf("decks/a.json" to came)), "here") }
+        val gone = Version("", 30, "phone", deleted = true)
+        val cut = memory()
+        cut.read("here") { "desk" }
+        cut.deletes("decks/a.json", gone)
+        assertEquals(gone, memory().read("here") { "desk" }.items["decks/a.json"])
+        val taken = File(dir, "taken.jsonl")
+        assertTrue(taken.delete() && taken.mkdir())
+        assertTrue(runCatching { cut.deletes("decks/a.json", gone) }.exceptionOrNull() is SyncException)
     }
 
     /** Every device's first sync after the update: what was agreed before there were marks holds, wherever its writing down is cut. */

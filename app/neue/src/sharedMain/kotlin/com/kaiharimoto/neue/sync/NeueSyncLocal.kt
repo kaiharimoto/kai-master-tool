@@ -380,6 +380,8 @@ class NeueSyncLocal internal constructor(
 
     override fun took(path: String, version: Version) { memory?.took(path, version) }
 
+    override fun deletes(path: String, version: Version) { memory?.deletes(path, version) }
+
     override fun publishes(at: Long) { memory?.publishes(at) }
 
     override fun published(at: Long): Boolean = memory?.published(at) == true

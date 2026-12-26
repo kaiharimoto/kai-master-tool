@@ -33,7 +33,14 @@ class SyncApartTest {
         override suspend fun delete(name: String) { store.remove(name) }
 
         override suspend fun snapshot() = items.mapValues { (_, v) -> v.first.encodeToByteArray().let { b -> LocalItem(Sha256.hex(b), v.second) { b } } }
-        override suspend fun apply(path: String, bytes: ByteArray?): Boolean { put(path, bytes?.decodeToString()); return true }
+        /** The app ends as the next thing is deleted here: before it is, or after. */
+        var falls: Boolean? = null
+        override suspend fun apply(path: String, bytes: ByteArray?): Boolean {
+            val after = falls.takeIf { bytes == null }
+            if (after != false) put(path, bytes?.decodeToString())
+            if (after != null) { falls = null; throw SyncException("The app was ended.") }
+            return true
+        }
         override suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean { put("$path.${Sha256.hex(bytes).take(8)}", bytes.decodeToString()); return true }
         override suspend fun keepAside(path: String, bytes: ByteArray, from: String): Boolean { aside += "$from: ${bytes.decodeToString()}"; return true }
 
@@ -142,6 +149,30 @@ class SyncApartTest {
             if (desk[path] != new) gone += "$path $first $second $one $two $editLater"
         }
         assertEquals(emptyList(), gone)
+    }
+
+    /** B907: ended between the deletion here and what says that it came, on either side of it: a change that did not know of it stands. */
+    @Test
+    fun anAppEndedAsItDeletesWhatCameDeletedTakesNobodysChangeWithIt() = runTest {
+        for ((path, was, new) in listOf(Triple(MEMORY, "- a\n", "- a\n- b\n"), Triple(DECK, "a", "b"))) for (after in listOf(false, true)) {
+            val desk = Device("Desk")
+            val tablet = Device("Tablet")
+            val phone = Device("Phone")
+            desk.put(path, was)
+            settled(desk, tablet, phone)
+            phone.now += 500
+            desk.put(path, new)
+            phone.put(path, null)
+            desk.sync()
+            phone.sync()
+            carry(desk, tablet)
+            tablet.sync()
+            carry(phone, tablet)
+            tablet.falls = after
+            assertTrue(runCatching { tablet.sync() }.isFailure)
+            settled(desk, tablet, phone)
+            assertEquals(new, phone[path], "$path, ended after it: $after")
+        }
     }
 
     @Test
