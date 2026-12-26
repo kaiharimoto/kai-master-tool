@@ -10,32 +10,38 @@
 //! What only draws, moves or sounds keeps the system's own, and is named in the law below.
 
 /// `e` to the power `x`.
-pub(crate) fn exp(x: f64) -> f64 {
+#[must_use]
+pub fn exp(x: f64) -> f64 {
     libm::exp(x)
 }
 
 /// The natural logarithm.
-pub(crate) fn ln(x: f64) -> f64 {
+#[must_use]
+pub fn ln(x: f64) -> f64 {
     libm::log(x)
 }
 
 /// The logarithm to ten.
-pub(crate) fn log10(x: f64) -> f64 {
+#[must_use]
+pub fn log10(x: f64) -> f64 {
     libm::log10(x)
 }
 
 /// `x` to the power `y`.
-pub(crate) fn pow(x: f64, y: f64) -> f64 {
+#[must_use]
+pub fn pow(x: f64, y: f64) -> f64 {
     libm::pow(x, y)
 }
 
 /// The sine.
-pub(crate) fn sin(x: f64) -> f64 {
+#[must_use]
+pub fn sin(x: f64) -> f64 {
     libm::sin(x)
 }
 
 /// The cosine.
-pub(crate) fn cos(x: f64) -> f64 {
+#[must_use]
+pub fn cos(x: f64) -> f64 {
     libm::cos(x)
 }
 
@@ -127,52 +133,77 @@ mod tests {
     /// What may ask the system, by the start of its path: nothing here chooses, rates or puts in an order.
     const LEFT: &[(&str, &str)] = &[
         ("ai/avatar/", "Ai's face as it is drawn"),
-        ("ai/calc/", "the sum somebody asks for, said to them alone"),
         ("ai/chessy/", "Chessy as she is drawn and moves"),
-        ("ai/text/chat_chart.rs", "the marks of a chart's axis"),
         ("audio/", "sounds"),
         ("input/triangle_cursor.rs", "the cursor as it is drawn"),
-        ("json.rs", "a number read, whose power of ten every system has exactly"),
         ("kotlin/floats.rs", "Kotlin's own for Float, which the faces draw with"),
-        ("layout/mod.rs", "Kotlin's own for Float, which sizes are measured with"),
+        (
+            "layout/mod.rs",
+            "Kotlin's own for Float: it chooses a Fitted layout, but narrowed to 32 bits, where a last bit of 64 is gone",
+        ),
         ("look/", "the grounds as they are drawn"),
         ("motion/", "how cards move"),
         ("present/", "a slide as it is drawn"),
         ("world/desk/", "how Ai's sign breathes"),
     ];
 
-    /// Nothing else in the core asks the system for one.
+    /// The same in `neue-pages`: what draws, and what a hand did on the one screen it did it on.
+    const LEFT_IN_PAGES: &[(&str, &str)] = &[
+        ("art_crop.rs", "a picture turned to by a wheel or two fingers"),
+        ("chessy/", "Chessy as she is drawn, moves and is petted"),
+        ("companion/hands.rs", "how far a finger went"),
+        ("fingers.rs", "how far a finger went"),
+        ("foil.rs", "the foil as it is drawn"),
+        ("markers.rs", "a group's colours as they are drawn"),
+        ("pages/duel/", "dice, arrows and cards as they are drawn, and how far a hand went"),
+        ("pages/present/", "words turned on a slide, and how far a hand went"),
+        ("pages/shootout/mod.rs", "how far a swipe went"),
+        ("pages/world/avatar.rs", "Ai as it is drawn on its desktop"),
+        ("pages/world/hands.rs", "how far a hand went"),
+        ("present/", "a slide as it is drawn"),
+        ("reader/drawing.rs", "a guide's colours as they are drawn"),
+        ("shell/", "how far a hand went"),
+        ("zen.rs", "how far a hand went"),
+    ];
+
+    /// Nothing else in the core or in its pages asks the system for one.
     #[test]
     fn what_decides_never_asks_the_system() {
         const OWN: &[&str] = &[
             "exp", "exp2", "exp_m1", "ln", "ln_1p", "log2", "log10", "powf", "cbrt", "hypot", "sin", "cos", "tan",
             "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh", "sin_cos",
         ];
-        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let crates = Path::new(env!("CARGO_MANIFEST_DIR"));
+        for (source, least, left) in
+            [(crates.join("src"), 400, LEFT), (crates.join("../neue-pages/src"), 300, LEFT_IN_PAGES)]
+        {
+            asks_only_where_it_is_named(OWN, &source, least, left);
+        }
+    }
+
+    fn asks_only_where_it_is_named(own: &[&str], source: &Path, least: usize, left_to: &[(&str, &str)]) {
         let mut all = Vec::new();
-        files(&source, &mut all);
-        assert!(all.len() > 400, "{} files", all.len());
-        let mut used = vec![false; LEFT.len()];
+        files(source, &mut all);
+        assert!(all.len() > least, "{} files", all.len());
+        let mut used = vec![false; left_to.len()];
         for path in all {
-            let name = path.strip_prefix(&source).expect("under it").to_string_lossy().replace('\\', "/");
+            let name = path.strip_prefix(source).expect("under it").to_string_lossy().replace('\\', "/");
             let text = fs::read_to_string(&path).expect("text");
             let asks = |line: &str| {
-                let own = |name: &&&str| line.contains(&format!(".{name}(")) || line.contains(&format!("f64::{name}"));
-                OWN.iter().find(own).filter(|_| !line.trim_ascii_start().starts_with("//")).copied()
+                let has = |name: &&&str| line.contains(&format!(".{name}(")) || line.contains(&format!("f64::{name}"));
+                own.iter().find(has).filter(|_| !line.trim_ascii_start().starts_with("//")).copied()
             };
             let Some((at, own)) = text.lines().enumerate().find_map(|(at, line)| Some((at + 1, asks(line)?))) else {
                 continue;
             };
-            let left = LEFT.iter().position(|(start, _)| name.starts_with(start));
-            assert!(
-                left.is_some() || name == "everywhere.rs",
-                "{name}:{at} asks the system for {own}: use crate::everywhere"
-            );
+            let left = left_to.iter().position(|(start, _)| name.starts_with(start));
+            assert!(left.is_some() || name == "everywhere.rs", "{name}:{at} asks the system for {own}: use everywhere");
             if let Some(left) = left {
                 used[left] = true;
             }
         }
-        let idle: Vec<&str> = LEFT.iter().zip(used).filter(|(_, used)| !used).map(|((start, _), _)| *start).collect();
+        let idle: Vec<&str> =
+            left_to.iter().zip(used).filter(|(_, used)| !used).map(|((start, _), _)| *start).collect();
         assert!(idle.is_empty(), "named and asking for nothing: {idle:?}");
     }
 }
