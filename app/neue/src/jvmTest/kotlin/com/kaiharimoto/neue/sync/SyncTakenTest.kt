@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.sync
 
+import com.kaiharimoto.mastertool.core.files.WholeFiles
 import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncState
@@ -29,13 +30,13 @@ class SyncTakenTest {
         val first = memory()
         // Nothing was ever agreed with this place: it is met afresh, whatever came.
         first.read("here") { "desk" }
-        first.took("ai/MEMORY.md", came)
+        first.took(mapOf("ai/MEMORY.md" to came))
         assertTrue(memory().read("here") { "desk" }.items.isEmpty())
         first.write(SyncState("desk", mapOf("ai/MEMORY.md" to Version("b".repeat(64), 10, "desk"))), "here")
         val cut = memory()
         cut.read("here") { "desk" }
-        cut.took("ai/MEMORY.md", came)
-        cut.took("decks/a.json", came)
+        cut.took(mapOf("ai/MEMORY.md" to came))
+        cut.took(mapOf("decks/a.json" to came))
         // Cut off in the middle of a line.
         File(dir, "taken.jsonl").appendText("\n{\"device\":\"desk\",\"items\":{\"decks/b")
         assertEquals(mapOf("ai/MEMORY.md" to came, "decks/a.json" to came), memory().read("here") { "desk" }.items)
@@ -80,7 +81,7 @@ class SyncTakenTest {
         assertEquals(gone, memory().read("here") { "desk" }.items["decks/a.json"])
         // The last word is what is here, though it be the older: met while the list with the newer edit was away.
         val older = gone.copy(at = 25)
-        cut.took("decks/a.json", came.copy(at = 40))
+        cut.took(mapOf("decks/a.json" to came.copy(at = 40)))
         cut.deletes("decks/a.json", older)
         assertEquals(older, memory().read("here") { "desk" }.items["decks/a.json"])
         val taken = File(dir, "taken.jsonl")
@@ -139,5 +140,19 @@ class SyncTakenTest {
         assertEquals(listOf(true, false, true), listOf(7L, 8L, 9L).map(memory()::published))
         memory.write(state, "here")
         assertFalse(memory().published(9))
+    }
+
+    @Test
+    fun aListIsWrittenDownWithItsNameBeforeItIsPutThere() {
+        val was = WholeFiles.settle
+        val settled = ArrayList<File>()
+        WholeFiles.settle = { settled += it }
+        try {
+            memory().publishes(5)
+        } finally {
+            WholeFiles.settle = was
+        }
+        assertTrue(memory().published(5))
+        assertEquals(listOf(dir), settled.toList())
     }
 }

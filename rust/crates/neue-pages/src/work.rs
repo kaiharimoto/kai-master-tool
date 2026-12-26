@@ -5,8 +5,9 @@ use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::thread;
+use std::time::Duration;
 
 use crate::shell::Waker;
 
@@ -124,6 +125,16 @@ impl<T: Send + 'static> Work<T> {
             Ok(Ok(found)) => Came::Found(found),
             Ok(Err(why)) => Came::Died(why),
             Err(_) => Came::Over,
+        }
+    }
+
+    /// The next thing to come of it, waited for no longer than `at_most`; none where it takes longer.
+    pub fn within(&self, at_most: Duration) -> Option<Came<T>> {
+        match self.found.recv_timeout(at_most) {
+            Ok(Ok(found)) => Some(Came::Found(found)),
+            Ok(Err(why)) => Some(Came::Died(why)),
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => Some(Came::Over),
         }
     }
 

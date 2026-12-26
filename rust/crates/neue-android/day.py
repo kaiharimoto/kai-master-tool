@@ -60,6 +60,9 @@ class Gone(Exception):
 class Phone:
     """What the emulator and the stand-in share: a page read as names and boxes, and pressed."""
 
+    # Whether Chessy has taken the page over, which she does once.
+    taken_over = False
+
     def page(self):
         raise NotImplementedError
 
@@ -72,6 +75,7 @@ class Phone:
             skip = boxes.get("chessy:takeover:skip")
             if skip and skip[3] > skip[1]:
                 self.press((skip[0] + skip[2]) // 2, (skip[1] + skip[3]) // 2)
+                self.taken_over = True
                 self.wait(3)
                 end = time.time() + seconds
                 continue
@@ -607,6 +611,14 @@ class Day:
             self.failed += 1
         self.note(f"- ok: {words}" if right else f"- **failed: {words}**")
 
+    def crashed(self, said):
+        """The system's crash buffer, held to the app's own: what else crashed there is said, and is not the app's."""
+        its = self.phone.pkg in said
+        self.held(not its, f"the crash buffer: {said[:600]}" if its else "it did not crash")
+        others = sorted(set(re.findall(r">>> (\S+) <<<|Process: ([\w.:]+)", said)))
+        if said and not its:
+            self.note("- what crashed beside it: " + (", ".join(one or two for one, two in others) or said[:200]))
+
     def white(self, when):
         """The paper as Android shows it: said where it is another than when it was last looked at, with whose layers are up."""
         if self.paper is None:
@@ -1022,7 +1034,7 @@ class Day:
         if warm and end:
             self.held(self.here or end - warm <= GROWS_MB, f"it held {warm} MB at rest once warm, and {end} MB after the day")
         crashes = phone.ends()
-        self.held(not crashes, "nothing crashed" if not crashes else f"the crash buffer: {crashes[:600]}")
+        self.crashed(crashes)
 
 
 def hears_at_the_port():

@@ -97,6 +97,18 @@ interface SyncStore {
 
     suspend fun read(name: String): ByteArray?
     suspend fun write(name: String, bytes: ByteArray)
+
+    /**
+     * What is about to be written, by name, for a store on this computer to write beside its places and wait for together. Only a
+     * help: each is still [write]'s to put in its place, and to say what went wrong.
+     */
+    suspend fun ahead(files: Map<String, ByteArray>) {}
+
+    /** What was written so far is waited for by its names too, before this device's list tells of it. */
+    suspend fun settle() {}
+
+    /** Whether [ahead] is any help, and a file is read here at no cost: a folder on this computer. */
+    val near: Boolean get() = false
     suspend fun delete(name: String)
 }
 
@@ -171,6 +183,9 @@ interface SyncLocal {
     /** Writes [bytes] as the item at [path], or deletes it when null. False when it was not placed, and so is not agreed. */
     suspend fun apply(path: String, bytes: ByteArray?): Boolean
 
+    /** What is about to be [apply]'d, by path: a help as [SyncStore.ahead] is. */
+    suspend fun coming(files: Map<String, ByteArray>) {}
+
     /** A guide may have changed while its remote blob was downloading. File owners check under their write lock. */
     suspend fun applyGuide(path: String, bytes: ByteArray?, expectedHash: String?): Boolean {
         if (snapshot()[path]?.hash != expectedHash) throw SyncException("The guide changed during sync. Sync again to include the edit.")
@@ -195,7 +210,13 @@ interface SyncLocal {
      * Gone with nothing said, it would be taken for deleted by this device, and what another made of it before with it (B907). Where it
      * cannot be written down it throws, and nothing is deleted.
      */
-    fun deletes(path: String, version: Version) = took(path, version)
+    suspend fun deletes(path: String, version: Version) = took(path, version)
+
+    /**
+     * What was placed so far, some files together, is waited for by its names too, and only then is what [took] was told written
+     * down: written down first, a file whose name the disk lost would read as deleted here (B1266).
+     */
+    suspend fun settle() {}
 
     /**
      * This device's list is about to be put into the store, saying [at]. Written down, and let go once what was agreed is saved, it

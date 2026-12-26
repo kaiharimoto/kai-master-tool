@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The Rust app on a slow computer: one core, two gigabytes and no graphics card (docs/release/SLOW.md), and kai's own window there. Runs
+# The Rust app on a slow computer: one core, two gigabytes and no graphics card (docs/release/SLOW.md), kai's own window there, and
+# the first opening on a year's library. Runs
 # `neue-host`'s `slow` example, already built with --release, and holds what it says to rust/budgets.json.
 #
 #   cargo build --release --locked -p neue-host --example slow     (in rust/)
@@ -25,7 +26,7 @@ limited() {
 }
 
 # Three times: the least of each is the machine's, and the rest is what else the machine was doing.
-said=$(for _ in 1 2 3; do { limited; limited kais; } | jq -cs add; done | jq -cs 'reduce .[] as $one (.[0]; with_entries(.value = ([.value, $one[.key]] | min)))')
+said=$(for _ in 1 2 3; do { limited; limited kais; limited year; } | jq -cs add; done | jq -cs 'reduce .[] as $one (.[0]; with_entries(.value = ([.value, $one[.key]] | min)))')
 echo "$said" | jq .
 [ "${1:-}" = --measure ] && exit 0
 

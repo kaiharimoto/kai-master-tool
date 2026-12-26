@@ -79,7 +79,7 @@ internal abstract class PhoneCamera(override val name: String) : LiveCamera {
                 if (!bitmap.compress(Bitmap.CompressFormat.JPEG, QUALITY, jpeg)) error("the picture would not encode")
                 w.write(jpeg.bytes(), at, jpeg.size())
             } catch (e: Exception) {
-                errorState.value = "The camera's file: ${e.message ?: e::class.simpleName}"
+                errorState.value = TakeFault.of("The camera's file", e)
                 writer = null
                 runCatching { w.close() }
             }
@@ -94,7 +94,7 @@ internal abstract class PhoneCamera(override val name: String) : LiveCamera {
             writer = CameraFrames.Writer(file)
             true
         } catch (e: Exception) {
-            errorState.value = "The camera's file could not be begun: ${e.message ?: e::class.simpleName}"
+            errorState.value = TakeFault.of("The camera's file could not be begun", e)
             false
         }
     }
@@ -219,7 +219,7 @@ internal class CameraXCamera private constructor(
         camera.cameraInfo.cameraState.observe(life) { state -> errorState.value = state.error?.let { words(it.code) } }
         true
     } catch (e: Exception) {
-        errorState.value = "$name would not open: ${e.message ?: e::class.simpleName}"
+        errorState.value = TakeFault.of("$name would not open", e)
         life.destroy()
         false
     }
@@ -249,7 +249,7 @@ internal class CameraXCamera private constructor(
             }
             deliver(bitmap)
         } catch (e: Exception) {
-            errorState.value = "The camera's picture: ${e.message ?: e::class.simpleName}"
+            errorState.value = TakeFault.of("The camera's picture", e)
         } finally {
             proxy.close()
         }

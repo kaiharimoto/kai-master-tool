@@ -13,6 +13,7 @@ mod beside;
 mod crashes;
 mod icon;
 mod keys;
+mod last_resort;
 mod launch;
 mod left_tunnel;
 mod lounge;
@@ -26,6 +27,7 @@ mod pointer;
 mod pool;
 mod remote;
 mod report;
+mod second;
 mod shown;
 #[cfg(test)]
 mod soak;
@@ -47,6 +49,7 @@ use neue_host::companion::Matches;
 use neue_host::fullscreen::FullScreen;
 use neue_host::guard::Guard;
 use neue_host::health::Memory;
+use neue_host::last;
 use neue_host::{Host, Leaves};
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
@@ -59,7 +62,7 @@ use neue_pages::mapper::training;
 use neue_pages::pages::duel::net::Network;
 use neue_pages::phone_preview::Viewport;
 use neue_pages::seminars::here::Here;
-use neue_pages::shell::{PageId, Pointer};
+use neue_pages::shell::{Note, PageId, Pointer};
 use neue_pages::{backups, effects, offline, start, updates};
 use neue_sound::aloud::Aloud;
 use neue_sound::desk::DeskVoice;
@@ -85,6 +88,7 @@ const _: () = assert!(
 
 use crate::beside::Slides;
 use crate::report::{Ended, Report};
+use crate::second::Taken;
 use crate::shown::Shown;
 
 /// The window's title: the preview's own name, never the Kotlin app's.
@@ -132,6 +136,8 @@ enum AppEvent {
     Stopped,
     /// A page's own thread's: the page reads what it has on the tick that follows (`Host::tick`).
     Woken,
+    /// A second start of the app, which asks for this one's window.
+    Second(second::Asks),
     /// The system's screen reader's: it began to listen, asked for something, or left.
     Reader(accesskit_winit::WindowEvent),
 }
@@ -521,6 +527,7 @@ impl App {
         self.wear_mark();
         let Some(shown) = &self.shown else { return };
         shown.window.set_visible(true);
+        last_resort::puts_away(&shown.window);
         if let Some(rate) = shown.window.current_monitor().and_then(|screen| screen.refresh_rate_millihertz()) {
             self.host.set_frames(f64::from(rate) / 1_000.0);
         }
@@ -549,26 +556,53 @@ impl App {
         });
     }
 
+    /// The deck and the settings kept before all else as the app closes. Where the drive takes its time the window says so, and stands.
+    fn keeps_first(&mut self) {
+        if self.host.keeps_slowly(last::SOON) {
+            self.draw();
+            // The loop is over, and on X11 a frame is handed on by the next thing asked of the window: its title says the same.
+            if let Some(shown) = &self.shown {
+                shown.window.set_title(&format!("{TITLE}: {}", last::SLOW));
+            }
+        }
+        self.host.keeps_first();
+    }
+
     /// The app is closing, by its window, the menu's Quit or the system. As Kotlin's desktop closes (`Main.kt:428-434`,
     /// `NeueEffects.kt:178-186`): it writes its settings, the Prep page, the duel, the slides and the seminar. The deck too,
     /// while Auto save owes it: Kotlin's desktop loses a change made within its second and a half of the close, and only the
     /// APK saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     ///
     /// The trainer is told last: it is given the time to keep its checkpoint, and none of the person's Python is left behind.
+    ///
+    /// The deck and the settings are kept before all of it ([`Host::keeps_first`]), and what each step waits for is named, for the
+    /// last line of the log.
     fn closing(&mut self) {
+        let last = self.host.last.clone();
+        last.at("the Lounge");
         neue_pages::lounge::center::shut(&mut self.host.app);
+        last.at("a study");
         // A study stops where it is and goes on from there; its browser goes with the app.
         neue_pages::study::shut(&mut self.host.app);
         neue_net::browser::close_all();
+        last.at("the lab");
         neue_pages::lab::shut(&mut self.host.app);
-        neue_pages::seminars::shut(&mut self.host.app);
+        last.at("a seminar");
+        if neue_pages::seminars::owes(&self.host.app) {
+            last.owes(last::SEMINAR);
+        }
+        let kept = neue_pages::seminars::shut(&mut self.host.app);
+        last.done(last::SEMINAR, !kept);
         // Before what is half written to Ai is kept: what waited behind its answer is put back with it.
         neue_pages::ai::hands::shut(&mut self.host.app);
         self.host.closing();
+        last.at("the sound");
         neue_pages::sound::closing(&mut self.host.app);
+        last.at("the operator");
         if let Some(operator) = &self.operator {
             operator.close();
         }
+        last.at("the trainer");
         training::close(&self.host.app);
     }
 
@@ -769,7 +803,7 @@ impl App {
     fn user_event(&mut self, event: AppEvent) {
         let event = match event {
             // Heard before the app is asked ([`Preview::user_event`]).
-            AppEvent::Woken | AppEvent::Stopped => return,
+            AppEvent::Woken | AppEvent::Stopped | AppEvent::Second(_) => return,
             AppEvent::Minute(memory) => {
                 if let Some(guard) = &mut self.guard {
                     self.again |= self.host.guard(guard, &memory);
@@ -856,6 +890,7 @@ fn hosted(
         crashes::event(words);
     });
     let mut host = Host::new(fonts.clone(), loaded, pictures, say);
+    host.last = last_resort::last();
     let answers = proxy.clone();
     host.set_system(Box::new(system::Desk::new(move |answer| {
         // The window may have closed; then there is no one to tell.
@@ -1078,6 +1113,8 @@ struct Preview {
     handed: Option<std::path::PathBuf>,
     /// The last run's crash, to be said in a note when no report stood for it.
     crashed: Option<String>,
+    /// The last run was closed, and not all of it could be kept in time.
+    cut_short: bool,
     /// What this start did with the Kotlin app's data, said once the window is open.
     began: Began,
     proxy: EventLoopProxy<AppEvent>,
@@ -1086,6 +1123,8 @@ struct Preview {
     failed: bool,
     /// The system asked the app to stop.
     stopped: bool,
+    /// Its ear for a second start, until it closes.
+    second: Option<second::Listens>,
 }
 
 impl Preview {
@@ -1094,6 +1133,9 @@ impl Preview {
         if let Some(source) = self.source.take() {
             match hosted(source, &self.proxy, self.crashed.take().as_deref(), &self.began) {
                 Ok(mut app) => {
+                    if self.cut_short {
+                        app.host.app.notes.say(Note::new(last::UNKEPT.to_string()).lasting(20_000));
+                    }
                     if let Some(file) = self.handed.take() {
                         app.dropped(&file);
                     }
@@ -1165,12 +1207,29 @@ impl ApplicationHandler<AppEvent> for Preview {
             event_loop.exit();
             return;
         }
+        if let AppEvent::Second(asks) = &event {
+            let own = self.app.as_ref().and_then(|app| app.shown.as_ref());
+            let shown = self.report.as_ref().map_or(own, Report::shown);
+            second::does(shown.map(|shown| &*shown.window), asks);
+            if let Some(app) = &mut self.app {
+                app.follow_hidden();
+            }
+            return;
+        }
         if let Some(app) = &mut self.app {
             app.user_event(event);
         }
     }
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        last_resort::begin();
+        // From here on a start that comes waits for the folder, and opens.
+        let stopped = self.second.take().map(second::Listens::stop);
+        let last = last_resort::last();
+        if let Some(app) = &mut self.app {
+            app.keeps_first();
+        }
+        last.at("the note that it was closed");
         // The window's close, the crash report's, or the menu's Quit: not the app ending to start again, nor the system's word.
         let again = self.app.as_ref().is_some_and(|app| app.again || app.goes.is_some());
         if !(again || self.stopped || self.failed) {
@@ -1179,7 +1238,11 @@ impl ApplicationHandler<AppEvent> for Preview {
         if let Some(app) = &mut self.app {
             app.closing();
         }
-        crashes::closed();
+        if let Some(stopped) = stopped {
+            last.at("the word for a second start");
+            stopped.tidy();
+        }
+        crashes::closed(&last);
     }
 }
 
@@ -1303,16 +1366,19 @@ fn main() -> std::process::ExitCode {
     }
     // One app on one folder: a second start leaves before it touches a file. Where the folder cannot be locked at all the app
     // starts, as Kotlin's does (`InstanceLock.take`).
-    let held = before.as_ref().map(|root| root.hold(OTHER_WAIT));
-    if matches!(held, Some(Ok(None))) {
-        eprintln!("{TITLE}: already open");
-        system::say(TITLE, &still_open(handed.as_deref()));
+    let held = before.as_ref().map(|root| second::take(root, OTHER_WAIT, || second::ask(root, VERSION)));
+    if let Some(Ok(Taken::Open { shown })) = held {
+        eprintln!("{TITLE}: already open{}", if shown { ", and its window shown" } else { "" });
+        // What it was to open is not opened by that.
+        if !shown || handed.is_some() {
+            system::say(TITLE, &still_open(handed.as_deref()));
+        }
         return std::process::ExitCode::SUCCESS;
     }
     // The Kotlin app's data kept before a byte of it is written, or put back where that was asked for. What cannot be kept is not
     // opened: the program ends, so an update that waits to hear from it puts the old one back.
     let began = match before.as_ref().map_or(Ok(Began::AsEver), |root| {
-        if root.taken() && !matches!(held, Some(Ok(Some(_)))) {
+        if root.taken() && !matches!(held, Some(Ok(Taken::Held(_)))) {
             return Err(Stops::Io("the folder could not be held for this app alone".to_string()));
         }
         waiting::begin(root, VERSION, &mut early)
@@ -1324,9 +1390,9 @@ fn main() -> std::process::ExitCode {
     };
     let own = before.clone();
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
-    if own.is_some_and(|root| versions::puts_back(&root, VERSION, &launch::Launches::new(root.clone()))) {
+    if own.as_ref().is_some_and(|root| versions::puts_back(root, VERSION, &launch::Launches::new(root.clone()))) {
         // A script waits for this program to go, and starts the version before it.
-        crashes::closed();
+        crashes::closed(&last_resort::last());
         return std::process::ExitCode::SUCCESS;
     }
     let Some(mut event_loop) = early.or_else(event_loop) else {
@@ -1335,6 +1401,9 @@ fn main() -> std::process::ExitCode {
     };
     #[cfg(unix)]
     stops_when_asked(event_loop.create_proxy());
+    // Not where the folder could not be held: another app may have it too, and says there where it is.
+    let own = own.filter(|_| matches!(held, Some(Ok(Taken::Held(_)))));
+    let second = own.and_then(|root| hears_a_second(&root, event_loop.create_proxy()));
     let minutes = event_loop.create_proxy();
     crashes::watch(move |memory| {
         // The window may have closed; then there is no one to tell.
@@ -1343,6 +1412,7 @@ fn main() -> std::process::ExitCode {
     let report = before.closes.map(|trace| Report::new(&trace, VERSION));
     let mut preview = Preview {
         crashed: before.trace.filter(|_| report.is_none()),
+        cut_short: before.cut_short,
         began,
         report,
         desk: None,
@@ -1354,6 +1424,7 @@ fn main() -> std::process::ExitCode {
         bar: None,
         failed: false,
         stopped: false,
+        second,
     };
     // Run as one that may have run before, for the window over a first start's copy: `run_app` would find that one's end and end too.
     match event_loop.run_app_on_demand(&mut preview) {
@@ -1369,6 +1440,13 @@ fn main() -> std::process::ExitCode {
             std::process::ExitCode::FAILURE
         }
     }
+}
+
+/// The app on `root`'s folder listening for a second start; none where it cannot, and the log says why.
+fn hears_a_second(root: &neue_profile::DataRoot, proxy: EventLoopProxy<AppEvent>) -> Option<second::Listens> {
+    second::Listens::begin(root, VERSION, move |asks| proxy.send_event(AppEvent::Second(asks)).is_ok())
+        .map_err(|why| crashes::event(&format!("a second start cannot be answered: {why}")))
+        .ok()
 }
 
 /// What the program is started on, by the words after its name: the person's own folder, and with it the file that "Open with" hands over
@@ -1428,6 +1506,8 @@ fn stops_when_asked(proxy: EventLoopProxy<AppEvent>) {
     // Where it cannot be started the system ends the process itself, as it would have.
     let _ = std::thread::Builder::new().name("the closing line".into()).spawn(move || {
         for _ in signals.forever() {
+            // The window's thread may be held already, and never come to its own.
+            last_resort::begin();
             if proxy.send_event(AppEvent::Stopped).is_err() {
                 return;
             }
@@ -1595,7 +1675,7 @@ mod tests {
         let at = |line: &str| main.find(line).unwrap_or_else(|| panic!("{line}"));
         let asked = at("over_no_library(root, &mut early)");
         for later in [
-            "root.hold(OTHER_WAIT)",
+            "second::take(root, OTHER_WAIT",
             "waiting::begin(root, VERSION, &mut early)",
             "crashes::begun(root",
             "run_app_on_demand(",
@@ -1652,15 +1732,23 @@ mod tests {
     fn closing_keeps_what_is_owed_and_shuts_the_door() {
         let closing = own().split("    fn closing(&mut self) {\n").nth(1).expect("it closes");
         let closing = closing.split("\n    }\n").next().expect("its end");
-        // The Lounge is closed first, and what runs is stopped: whatever they keep then is owed like anything else.
-        assert!(closing.starts_with("        neue_pages::lounge::center::shut(&mut self.host.app);"), "{closing}");
+        // The deck and the settings first, whatever else may stand. The Lounge is closed then, and what runs is stopped: whatever they keep is owed like
+        // anything else.
+        assert!(
+            closing.starts_with("        let last = self.host.last.clone();\n")
+                && closing.contains("last.at(\"the Lounge\");\n        neue_pages::lounge::center::shut("),
+            "{closing}"
+        );
+        let exiting = own().split("    fn exiting(").nth(1).expect("it ends");
+        let at = |what: &str| exiting.find(what).expect("it is there");
+        assert!(at("last_resort::begin();") < at("keeps_first();") && at("keeps_first();") < at("quitting();"));
         let (before, after) = closing.split_once("self.host.closing();").expect("what is owed is kept");
         for shut in ["study::shut(", "browser::close_all(", "lab::shut(", "seminars::shut(", "hands::shut("] {
             assert!(before.contains(shut) && !after.contains(shut), "{shut}: {closing}");
         }
         assert!(after.contains("operator.close();"), "{closing}");
         assert!(
-            own().contains("            app.closing();\n        }\n        crashes::closed();"),
+            exiting.contains("            app.closing();\n        }\n        if let Some(stopped) = stopped {"),
             "whichever way it ends"
         );
     }

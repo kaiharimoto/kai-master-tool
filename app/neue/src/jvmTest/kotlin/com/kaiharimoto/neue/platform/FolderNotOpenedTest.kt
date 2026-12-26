@@ -78,4 +78,13 @@ class FolderNotOpenedTest {
         val at = shown(h, opens = false) { takes.showFolder(h, Take(id = "t-1", presentationId = "p-1", name = "Take 1")) }
         assertTrue(h.neue.note!!.message.endsWith("It is at ${at.absolutePath}"), "${h.neue.note?.message}")
     }
+
+    /** What a press opens goes by `NeueState.show`, never by the system's own word, which lets every failure go. */
+    @Test
+    fun noPageOpensAnythingWithoutSayingWhereItIs() {
+        val root = File("src/sharedMain").takeIf { it.isDirectory } ?: File("app/neue/src/sharedMain")
+        val files = root.walkTopDown().filter { it.extension == "kt" }.toList()
+        assertTrue(files.size > 100, "$root")
+        assertEquals(emptyList(), files.filter { "Platform.open(" in it.readText() }.map { it.name })
+    }
 }

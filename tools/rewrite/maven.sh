@@ -7,7 +7,9 @@
 # maven-files.tsv names every file of Maven Central's that this repository's builds use, with the SHA-256 of Maven Central's own
 # copy. Each is fetched from Google's mirror of Maven Central, and from no other, and is kept only when its sum is the one in
 # the list. Gradle then reads them from a folder on this machine, before it asks anywhere else. A package that is not in the
-# list still comes from where the build says. Nothing of the build, of CI or of a release is changed by this.
+# list still comes from where the build says. On CI the Rust app's walks on Android run this before Gradle (rust-android, rust-android-day,
+# rust-switch-trial, rust-update-walk, rust-android-sign-rehearsal), whose APKs are tried on emulators and released to nobody. What is
+# released, and what proves a release (rust-release, release, release-neue, build-app, android-smoke), is not changed by this.
 set -u -o pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 mirror="https://maven-central.storage-download.googleapis.com/maven2"

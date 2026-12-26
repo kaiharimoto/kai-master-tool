@@ -55,7 +55,10 @@ impl GoldfishPlan<'_> {
         let mut spent = 0;
         let mut cur = t.clone();
         let mut line: Vec<LineStep> = Vec::new();
-        for text in &self.combo.steps {
+        for (i, text) in self.combo.steps.iter().enumerate() {
+            if combos::says_it_again(&self.combo.steps, i, &cur.state)? {
+                continue;
+            }
             let Some(expected) = self.expected(&cur, text)? else {
                 return Ok(Found::new(HandEnd::NoLine, line, spent));
             };

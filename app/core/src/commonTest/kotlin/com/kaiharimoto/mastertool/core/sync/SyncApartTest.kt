@@ -13,6 +13,7 @@ import kotlin.test.assertTrue
  */
 class SyncApartTest {
     private class Device(val name: String) : SyncStore, SyncLocal {
+        override suspend fun settle() {}
         val items = LinkedHashMap<String, Pair<String, Long>>()
         val store = LinkedHashMap<String, ByteArray>()
         var state = SyncState(name.lowercase())

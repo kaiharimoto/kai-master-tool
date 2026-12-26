@@ -45,6 +45,18 @@ class AiTraces internal constructor(private val dir: () -> File) {
     /** Runs under way, by id: their spend so far counts before they end (the second review, M3). */
     private val live = java.util.concurrent.ConcurrentHashMap<String, RunTracer>()
 
+    /** The ids given in the millisecond [given]. */
+    private val inIt = HashSet<String>()
+    private var given = 0L
+
+    /** The id of a run of [session] begun at [now]: a crew's agents are all of one conversation, and begin at once (B1270). */
+    fun idOf(session: String, now: Long): String = synchronized(inIt) {
+        if (now != given) inIt.clear()
+        given = now
+        val own = "$session-$now"
+        generateSequence(1) { it + 1 }.map { if (it == 1) own else "$own-$it" }.first(inIt::add)
+    }
+
     /** [t] has begun: its spend counts from now ([readKnown]); [keep] lets it go when it ends. */
     fun begun(id: String, t: RunTracer) {
         live[id] = t
@@ -105,8 +117,9 @@ internal fun Flow<AgentEvent>.tracedFor(ai: AiState, mode: String, session: Stri
  */
 internal fun Flow<BackendEvent>.turnTracedFor(ai: AiState, mode: String, session: String, connection: AiConnection): Flow<BackendEvent> {
     val now = System.currentTimeMillis()
-    val tracer = RunTracer("$session-$now", session, mode, connection.provider, connection.model, now)
-    ai.traces.begun("$session-$now", tracer)
+    val id = ai.traces.idOf(session, now)
+    val tracer = RunTracer(id, session, mode, connection.provider, connection.model, now)
+    ai.traces.begun(id, tracer)
     return tracedTurn(tracer, System::currentTimeMillis) { ai.traces.keep(it) }
 }
 
@@ -116,7 +129,8 @@ internal fun Flow<BackendEvent>.turnTracedFor(ai: AiState, mode: String, session
  */
 internal fun AiState.traced(events: Flow<AgentEvent>, mode: String, session: String, connection: AiConnection): Flow<AgentEvent> {
     val now = System.currentTimeMillis()
-    val tracer = RunTracer("$session-$now", session, mode, connection.provider, connection.model, now)
-    traces.begun("$session-$now", tracer)
+    val id = traces.idOf(session, now)
+    val tracer = RunTracer(id, session, mode, connection.provider, connection.model, now)
+    traces.begun(id, tracer)
     return events.traced(tracer, System::currentTimeMillis) { traces.keep(it) }
 }

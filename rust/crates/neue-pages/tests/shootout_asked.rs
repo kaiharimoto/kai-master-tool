@@ -82,7 +82,7 @@ impl<'a> Played<'a> {
         let began = asked.all["began"].as_i64().expect("a moment");
         NOW.set(began);
         let mut on = Steps::of(asked, script, 6048, ["09", "Shootout"], |app| {
-            let library = app.library.as_ref().expect("a library");
+            let library = app.library.as_deref().expect("a library");
             for (at, (name, deck, extended)) in asked.decks.iter().enumerate() {
                 passes(1);
                 decks::save(library, &format!("deck-{at}"), name, deck, extended.as_ref(), "", now()).expect("saved");

@@ -566,11 +566,14 @@ def unknown(p):
     clear(p)
 
 
-def clear(p):
-    """Whatever is asked of somebody is answered, so the next step may come."""
+def clear(p, to=None):
+    """Whatever is asked of somebody is answered, so the next step may come: `to`'s, who moves on and does not pass. Where both are asked
+    after every move, a Pass is a move too and asks the other one again, without end."""
     for _ in range(12):
         h = p.host.tell("state")
         window, proposal = field(h, "window"), field(h, "proposal")
+        if window != "null null" and int(window.split()[1]) == to:
+            return
         if window != "null null":
             p.do("HG"[int(window.split()[1])], "respond", yes=False)
         elif proposal != "null":
@@ -610,13 +613,13 @@ def wander(p, rng, steps):
     p.open(roll=roll, decks=(rng.randrange(DECKS), rng.randrange(DECKS)), windows=(rng.choice(kinds), rng.choice(kinds)))
     h, throws = p.host.tell("state"), 0
     while roll and h.get("opening"):
-        clear(p)
+        clear(p, h.get("winner") or 0)
         throws += 1
         if throws > 40:
             raise Fault(f"the opening roll never ended; host {p.brief(p.host)}, guest {p.brief(p.guest)}, table\n{h['table']}")
         if h.get("winner") is None:
             p.do("H", "throw")
-            clear(p)
+            clear(p, 1)
             _, h, _ = p.do("G", "throw")
         else:
             _, h, _ = p.do("HG"[h["winner"]], "first", yes=rng.random() < 0.5)
@@ -654,8 +657,9 @@ def wander(p, rng, steps):
             taken += bool(said["ok"])
     # Most duels are played to an end, which both then show.
     if rng.random() < 0.8:
-        clear(p)
-        p.do(rng.choice("HG"), "line", text=rng.choice(["lp -99999", "concede"]))
+        who = rng.choice("HG")
+        clear(p, "HG".index(who))
+        p.do(who, "line", text=rng.choice(["lp -99999", "concede"]))
         h = p.host.tell("state")
         if field(h, "conceded") == "null" and not any(x.startswith("0 ") for x in h["table"].split("\n")[:2]):
             raise Fault("the duel was given up or the last life points went, and nobody lost")

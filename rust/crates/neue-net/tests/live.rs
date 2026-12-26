@@ -109,7 +109,7 @@ fn an_answer_comes_a_line_at_a_time_as_it_is_written() {
 fn stop_answers_at_once_before_the_first_byte_and_between_words() {
     for begun in [false, true] {
         let (shut, seen) = channel();
-        let (at, _asked) = server(move |who, _| {
+        let (at, asked) = server(move |who, _| {
             if begun {
                 let _ = who.write_all(STREAM.as_bytes());
                 let _ = who.write_all(b"data: one\nda");
@@ -124,6 +124,8 @@ fn stop_answers_at_once_before_the_first_byte_and_between_words() {
             assert!(matches!(live.got(), Got::Head(_)));
             assert_eq!(live.got(), line("data: one"));
         }
+        // Before the first byte of the answer, and after the question.
+        asked.recv_timeout(Duration::from_secs(20)).expect("asked");
         let by = stop.clone();
         let waited = thread::spawn(move || {
             thread::sleep(Duration::from_millis(150));

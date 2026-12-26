@@ -73,6 +73,15 @@ class FortnightDevice {
         h.deps.preferencesRepository.saveWebs(h.webs.library)
     }
 
+    /** The backup in [file] put back to its end, for a power cut in it (tools/rewrite/power-cut-batch.sh): begun once its note is another. */
+    private suspend fun putsBack(file: String): JsonObject {
+        val before = h.neue.note
+        withContext(Dispatchers.Main) { h.backups.restore(h.backups.list().single { it.file.name == file }) }
+        until("a restore") { h.neue.note !== before && h.backups.working == null }
+        kept()
+        return buildJsonObject { put("said", JsonPrimitive(h.neue.note?.message)) }
+    }
+
     private suspend fun does(said: JsonObject): JsonObject {
         fun word(key: String) = said.getValue(key).jsonPrimitive.content
         now = said.getValue("now").jsonPrimitive.long
@@ -123,12 +132,13 @@ class FortnightDevice {
                 }
             }
             "backup" -> {
-                val before = h.backups.revision
-                h.backups.backUpNow()
-                until("a backup") { h.backups.revision > before && h.backups.working == null }
+                val before = h.neue.note
+                withContext(Dispatchers.Main) { h.backups.backUpNow() }
+                until("a backup") { h.neue.note !== before && h.backups.working == null }
             }
-            // The last made by hand put back, to its end, or for so long and then the app is closed, whatever it has come to.
+            // The one of a name put back, or the last made by hand: to its end, or for so long and then the app is closed, whatever it has come to.
             "restore" -> {
+                if ("name" in said) return putsBack(word("name"))
                 val before = h.backups.revision
                 h.backups.restore(h.backups.list().first { it.manifest.reason == "By hand" })
                 // One backup is made first.

@@ -54,6 +54,7 @@ use std::time::SystemTime;
 pub mod lexical;
 pub mod lock;
 pub mod names;
+pub mod together;
 
 use lexical::{Lexical, fold};
 
@@ -731,6 +732,14 @@ impl Refusal {
     }
 }
 
+/// The name of the file that is written before it takes `relative`'s place: one no other write of this process has, so two threads never
+/// write into one. Its ending is the one the Kotlin app's sync passes over: one left by an app that was ended would go to every device as a
+/// file of its own (B850).
+fn beside(relative: &str) -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    format!("{relative}.writing-{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
 /// `inItsPlace`: `from` put where `to` is in one step, or refused with `to` as it was. Another program that holds the file on Windows
 /// refuses the step: it is tried again for a moment, as a virus scanner lets go of it. Nothing is deleted to make room (B1082).
 ///
@@ -1115,6 +1124,16 @@ struct Stands {
     real: Lexical,
 }
 
+/// How a file is written: for its owner's eyes alone, and waited for until the disk has it.
+#[derive(Clone, Copy)]
+struct Kept {
+    private: bool,
+    forced: bool,
+}
+
+/// As every file is that cannot be made again.
+const FORCED: Kept = Kept { private: false, forced: true };
+
 impl DataRoot {
     /// The data folder for this process's environment. The preview's own: decided, checked by every rule of this crate, made
     /// and marked. In the build that takes the Kotlin app's place (the `switched` feature, which the release alone is built with)
@@ -1479,42 +1498,64 @@ impl DataRoot {
     /// Writes a file inside the folder whole: to a file of its own beside it first, then put in its place, so a file
     /// is never seen half written. The folder it is in must be there ([`DataRoot::create_dir`]).
     pub fn write(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
-        self.write_as(relative, bytes, false, || true).map(|_| ())
+        self.write_as(relative, bytes, FORCED, || true).map(|_| ())
+    }
+
+    /// The same for what can be made again from what stands elsewhere, with the folder it is in made when it is not there: the
+    /// disk is not waited for, so that hundreds of them hold up nothing else. A power cut soon after may leave the file short or
+    /// empty, and whoever reads it takes that for none. In the place of a file that is there it is waited for, as any other.
+    pub fn write_again(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
+        if self.inside(relative)?.exists() {
+            return self.write(relative, bytes);
+        }
+        if let Some((folder, _)) = relative.rsplit_once('/') {
+            self.make_dir(folder, false)?;
+        }
+        self.write_as(relative, bytes, Kept { private: false, forced: false }, || true).map(|_| ())
     }
 
     /// [`DataRoot::write`], if `stands` still says so when the new file is whole on the disk, just before it takes the other's
     /// place; whether it did. For what was worked out from the file there, which somebody else may have written meanwhile.
     pub fn write_if(&self, relative: &str, bytes: &[u8], stands: impl FnOnce() -> bool) -> Result<bool, Refusal> {
-        self.write_as(relative, bytes, false, stands)
+        self.write_as(relative, bytes, FORCED, stands)
     }
 
     /// The same for what only the person may read (`OwnerOnly`): the file is its owner's alone before the first byte goes in,
     /// where the system keeps such a thing by the file. On Windows it has the access of the person's own folder it is in.
     pub fn write_private(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
-        self.write_as(relative, bytes, true, || true).map(|_| ())
+        self.write_as(relative, bytes, Kept { private: true, ..FORCED }, || true).map(|_| ())
     }
 
     fn write_as(
         &self,
         relative: &str,
         bytes: &[u8],
-        private: bool,
+        kept: Kept,
         stands: impl FnOnce() -> bool,
     ) -> Result<bool, Refusal> {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let put = self.written_as(relative, bytes, kept, stands)?;
+        if let Some(target) = put.as_ref().filter(|_| kept.forced) {
+            let _ = names_settled(target);
+        }
+        Ok(put.is_some())
+    }
+
+    /// [`DataRoot::write_as`], its folder not yet waited for: where the file is now, if it was put there.
+    fn written_as(
+        &self,
+        relative: &str,
+        bytes: &[u8],
+        kept: Kept,
+        stands: impl FnOnce() -> bool,
+    ) -> Result<Option<PathBuf>, Refusal> {
         let target = self.inside(relative)?;
-        // A name no other write of this process has, so two threads never write into one. Its ending is the one the Kotlin app's sync
-        // passes over: one left by an app that was ended would go to every device as a file of its own (B850).
-        let beside = format!("{relative}.writing-{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed));
-        let temporary = self.inside(&beside)?;
+        let temporary = self.inside(&beside(relative))?;
         let mut options = fs::OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
-        if private {
+        if kept.private {
             std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         }
-        #[cfg(not(unix))]
-        let _ = private;
         let make = || options.open(&temporary);
         let written = make()
             // One that is there already was left by a process that ended in a write and had this one's number.
@@ -1522,26 +1563,39 @@ impl DataRoot {
                 io::ErrorKind::AlreadyExists => fs::remove_file(&temporary).and_then(|()| make()),
                 _ => Err(error),
             })
-            .and_then(|mut file| io::Write::write_all(&mut file, bytes).and_then(|()| file.sync_all()));
+            .and_then(|mut file| {
+                io::Write::write_all(&mut file, bytes).and_then(|()| if kept.forced { file.sync_all() } else { Ok(()) })
+            });
         if let Err(error) = written {
             let _ = fs::remove_file(&temporary);
             return Err(io(&temporary, &error));
         }
+        Ok(self.put_at(relative, &temporary, &target, stands)?.then_some(target))
+    }
+
+    /// The file whole on the disk at `temporary` put at `target`, which was `relative`'s place as it was written, if `stands` says so;
+    /// whether it was. Where it was not, it is taken away.
+    fn put_at(
+        &self,
+        relative: &str,
+        temporary: &Path,
+        target: &Path,
+        stands: impl FnOnce() -> bool,
+    ) -> Result<bool, Refusal> {
         // Checked again just before the file takes its place.
-        let target_now = self.inside(relative)?;
-        if target_now != target {
-            let _ = fs::remove_file(&temporary);
+        let away = |_: &Refusal| drop(fs::remove_file(temporary));
+        if self.inside(relative).inspect_err(away)? != target {
+            let _ = fs::remove_file(temporary);
             return Err(Refusal::Outside { path: relative.to_string() });
         }
         if !stands() {
-            let _ = fs::remove_file(&temporary);
+            let _ = fs::remove_file(temporary);
             return Ok(false);
         }
-        in_its_place(&temporary, &target).map_err(|error| {
-            let _ = fs::remove_file(&temporary);
+        in_its_place(temporary, target).map_err(|error| {
+            let _ = fs::remove_file(temporary);
             Refusal::Held { path: target.display().to_string(), error: error.to_string() }
         })?;
-        let _ = names_settled(&target);
         Ok(true)
     }
 
@@ -1626,6 +1680,10 @@ impl DataRoot {
     /// Makes a folder inside the folder, and each folder on the way that is missing, every one checked as it is
     /// made.
     pub fn create_dir(&self, relative: &str) -> Result<(), Refusal> {
+        self.make_dir(relative, true)
+    }
+
+    fn make_dir(&self, relative: &str, forced: bool) -> Result<(), Refusal> {
         let mut so_far = String::new();
         for part in relative.split('/') {
             if !so_far.is_empty() {
@@ -1634,7 +1692,8 @@ impl DataRoot {
             so_far.push_str(part);
             let path = self.inside(&so_far)?;
             match make_private(&path) {
-                Ok(()) => drop(names_settled(&path)),
+                Ok(()) if forced => drop(names_settled(&path)),
+                Ok(()) => {}
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists && path.is_dir() => {}
                 Err(error) => return Err(io(&path, &error)),
             }
@@ -1670,7 +1729,7 @@ impl DataRoot {
 
     /// Every file below a folder inside the folder, by its path from the data folder with `/` between names, in
     /// order: a name beginning with `.`, a file ending `.tmp` and a file half written by [`DataRoot::write`] are left
-    /// out, as a backup leaves them, and a link is never followed. Nothing when the folder is not there.
+    /// out, as a backup leaves them, and a link is never followed. One such file of a process that ended is taken away. Nothing when the folder is not there.
     pub fn files(&self, relative: &str) -> Result<Vec<String>, Refusal> {
         self.files_and_links(relative).map(|(files, _)| files)
     }
@@ -1696,7 +1755,17 @@ impl DataRoot {
                 Err(error) => return Err(io(path, &error)),
             }
             for name in names(path)? {
-                if name.starts_with('.') || name.contains(".writing-") {
+                if let Some((_, whose)) = name.split_once(".writing-") {
+                    // Half written by an app that was ended, it is nobody's; this one's own may be on its way in.
+                    let ended = whose.strip_suffix(".tmp").and_then(|whose| whose.split_once('-'));
+                    let own = std::process::id().to_string();
+                    let number = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+                    if ended.is_some_and(|(pid, n)| number(pid) && number(n) && pid != own) {
+                        let _ = fs::remove_file(path.join(&name));
+                    }
+                    continue;
+                }
+                if name.starts_with('.') {
                     continue;
                 }
                 // Looked at as it stands in its folder, before the wall resolves it: a link is passed by, wherever

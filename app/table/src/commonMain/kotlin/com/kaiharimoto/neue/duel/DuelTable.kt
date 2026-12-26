@@ -48,7 +48,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.kaiharimoto.mastertool.core.board.DuelPhase
+import com.kaiharimoto.mastertool.core.duel.Attack
 import com.kaiharimoto.mastertool.core.duel.CardInst
 import com.kaiharimoto.mastertool.core.duel.DeckPart
 import com.kaiharimoto.mastertool.core.duel.DropSpot
@@ -826,7 +826,7 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
         ChainMenu(duels, s, layout, viewers)
         duels.linkTarget?.let { from -> if (from in s.cards) LinkTargetBand(duels, s, layout, from) }
         // Under an open pile, which covers the cards they point at.
-        Canvas(Modifier.fillMaxSize().zIndex(if (duels.strip != null) DuelFrames.Z_STRIP - 1f else 50f)) { arrows(s, layout, shownFrames.value, c.ink, c.paper) }
+        Canvas(Modifier.fillMaxSize().zIndex(if (duels.strip != null) DuelFrames.Z_STRIP - 1f else 50f)) { arrows(s, duels.attackShown, layout, shownFrames.value, c.ink, c.paper) }
         Pings(game, layout, shownFrames)
         // The opening roll (1.0.87): the dice in front of each field, in the hand, or tumbling across it; the result.
         if (duels.replay == null) OpeningDice(duels, s, layout, playsBoth)
@@ -1082,7 +1082,14 @@ private fun DropHint(carry: State<Carry?>, l: DuelLayout) {
         }
     }
     // What the drop will do, in words over the spot (NEUE-UI §8: the carried card is the pointer, and its words are these).
-    Box(Modifier.zIndex(91f).offset(slot.left.dp, (slot.top - 22).dp).holdOver().padding(horizontal = 6.dp, vertical = 2.dp)) {
+    // Where they can be read whole, clear of the card and the hand that carry them there (B1076).
+    val held = if (part == null) Slot(cr.x - cr.grabX, cr.y - cr.grabY, l.card, l.cardHeight) else null
+    val clear = Modifier.layout { word, room ->
+        val p = word.measure(room.copy(minWidth = 0, minHeight = 0))
+        val at = l.dropWords(slot, p.width / density, p.height / density, held, cr.x, cr.y)
+        layout(p.width, p.height) { p.place(at.left.dp.roundToPx(), at.top.dp.roundToPx()) }
+    }
+    Box(Modifier.zIndex(91f).then(clear).holdOver().padding(horizontal = 6.dp, vertical = 2.dp)) {
         Label(cr.intent.label)
     }
 }
@@ -1096,7 +1103,7 @@ private fun PickBox(box: State<Slot?>) {
 }
 
 /** Target arrows: from the card (or the seat's score) to each target, ink over a paper edge so they read on any art. */
-private fun DrawScope.arrows(s: DuelState, l: DuelLayout, frames: List<CardFrame>, ink: androidx.compose.ui.graphics.Color, paper: androidx.compose.ui.graphics.Color) {
+private fun DrawScope.arrows(s: DuelState, attack: Attack?, l: DuelLayout, frames: List<CardFrame>, ink: androidx.compose.ui.graphics.Color, paper: androidx.compose.ui.graphics.Color) {
     fun centre(uid: Int): Offset? = frames.firstOrNull { it.uid == uid && it.shown }?.let { Offset(it.centerX.dp.toPx(), it.centerY.dp.toPx()) }
     s.arrows.forEach { a ->
         val from = a.from?.let(::centre) ?: (l.score[a.seat] ?: l.turn).let { Offset(it.centerX.dp.toPx(), it.centerY.dp.toPx()) }
@@ -1115,9 +1122,9 @@ private fun DrawScope.arrows(s: DuelState, l: DuelLayout, frames: List<CardFrame
             drawPath(path, ink)
         }
     }
-    // The attack declared last, while the Battle Phase lasts (1.0.83): a heavier arrow, to its target or, for
-    // a direct attack, to the other player's life points.
-    if (s.phase == DuelPhase.BATTLE) s.attacks.lastOrNull()?.let { atk ->
+    // The attack declared last (1.0.83), until its battle is applied (B1077, [DuelBattle.arrow]): a heavier arrow, to its target
+    // or, for a direct attack, to the other player's life points.
+    attack?.let { atk ->
         val from = centre(atk.attacker) ?: return@let
         // A target that has left the field (destroyed by the battle) takes the arrow with it.
         val target = atk.target

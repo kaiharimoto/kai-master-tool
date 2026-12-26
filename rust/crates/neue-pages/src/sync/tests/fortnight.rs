@@ -36,6 +36,9 @@ impl Window for Switched {
     fn put(&self, came: Came, was: Option<&str>) -> Result<Put, SyncError> {
         window::put(&mut self.app.borrow_mut(), came, was, self.now.get())
     }
+    fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
+        Ok(window::put_decks(&self.app.borrow(), &decks, self.now.get()))
+    }
     fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
         window::copy(&self.app.borrow(), &deck, from, self.now.get())
     }
@@ -58,9 +61,9 @@ impl Switched {
         assert_eq!(asked, matches!(began, neue_store::start::Began::PutBack(_)), "{began:?}");
         let mut app = app(&root);
         // As the app loads its builder (`neue-host`'s `builder`).
-        let classic = prefs::classic_ui(app.library.as_ref().expect("a library")).expect("read").value;
+        let classic = prefs::classic_ui(app.library.as_deref().expect("a library")).expect("read").value;
         (app.builder.format, app.builder.prefs.search_effects) = (classic.format, classic.search_effects);
-        super::super::take_over(&root, app.library.as_ref().expect("a library")).expect("taken over");
+        super::super::take_over(&root, app.library.as_deref().expect("a library")).expect("taken over");
         root.create_dir("backups").and_then(|()| root.write("backups/last-version.txt", b"2.0.0")).expect("written");
         let device = Switched {
             root,
@@ -70,7 +73,7 @@ impl Switched {
             now: Rc::clone(now),
             _held: held,
         };
-        backups::timed(&mut device.app.borrow_mut(), || NOW.load(Ordering::Relaxed));
+        backups::timed(&mut device.app.borrow_mut(), by_now);
         device.settings(|settings| {
             settings.sync.service = "folder".into();
             settings.sync.folder = Some(word(said, "place"));
@@ -88,7 +91,7 @@ impl Switched {
     fn settings(&self, change: impl FnOnce(&mut neue_core::stored::generated::NeuePreferences)) {
         let mut app = self.app.borrow_mut();
         app.update_settings(change);
-        prefs::save_neue_ui(app.library.as_ref().expect("a library"), app.settings()).expect("kept");
+        prefs::save_neue_ui(app.library.as_deref().expect("a library"), app.settings()).expect("kept");
     }
 
     fn sync(&self) -> Value {
@@ -148,16 +151,21 @@ impl Switched {
         backups::restore(&mut app, file, bytes);
         let ended = Self::waits_for_backups(&mut app, closes.map_or(Duration::from_mins(1), Duration::from_millis));
         assert!(ended || closes.is_some(), "it takes too long");
-        // The settings go in as the window hears of a restore: what `neue-host` hears before it closes, this hears too.
+        // The settings go in by the library's own thread, and are waited for as `Host::asks_to_keep` does before the app closes.
         if closes.is_some() {
             backups::follow(&mut app);
+            while backups::settling(&app)
+                && app.library.as_ref().is_some_and(|library| library.settled_within(library.left()))
+            {
+                backups::follow(&mut app);
+            }
         }
         json!({ "ended": ended })
     }
 
     fn does(&self, said: &Value) -> Value {
         let mut app = self.app.borrow_mut();
-        let library = || app.library.as_ref().expect("a library");
+        let library = || app.library.as_deref().expect("a library");
         match word(said, "do").as_str() {
             "deck" => {
                 let was = decks::by_id(library(), &word(said, "id")).expect("read");
@@ -218,6 +226,16 @@ impl Switched {
                 assert!(Self::waits_for_backups(&mut app, Duration::from_mins(1)), "it takes too long");
             }
             "restore" => {
+                if said["name"].is_string() {
+                    // For a power cut in a restore (`tools/rewrite/power-cut-batch.sh`).
+                    let name = word(said, "name");
+                    let bytes = self.root.read(&format!("backups/{name}")).expect("the backup");
+                    backups::at_once(&mut app, by_now);
+                    backups::restore(&mut app, name, bytes);
+                    while backups::follow(&mut app) {}
+                    let said = app.notes.said().map(|note| note.words().to_string());
+                    return json!({ "said": said });
+                }
                 drop(app);
                 return self.restores(said["after"].as_u64());
             }
@@ -226,6 +244,11 @@ impl Switched {
         }
         json!({})
     }
+}
+
+/// The time a backup goes by, which its thread asks for.
+fn by_now() -> i64 {
+    NOW.load(Ordering::Relaxed)
 }
 
 fn word(said: &Value, key: &str) -> String {

@@ -492,6 +492,7 @@ impl Shot {
             framed.app.with(|w: &mut Worlds, _| w.desk.notices = w.desk.notices.dismiss());
         }
         settle(framed);
+        stands(framed);
     }
 
     /// The apps of Ai's the studio seeds, and one the shot has the code of, called `which`.
@@ -888,12 +889,18 @@ fn knows(root: &DataRoot, deck: &str, name: &str, files: bool) {
     }
 }
 
+/// The notice that is up has only just come, however long a machine takes over the scene.
+fn stands(framed: &mut Framed) {
+    framed.app.with(|w: &mut Worlds, _| w.desk.notices.toast_since = w.now());
+}
+
 /// Heard until `ok` of the app's live window.
 fn waits(framed: &mut Framed, slug: &str, ok: impl Fn(&AppHost) -> bool) {
     let end = Instant::now() + Duration::from_secs(30);
     while !framed.app.held::<Worlds>().and_then(|w| w.apps.live(slug)).is_some_and(&ok) {
         assert!(Instant::now() < end, "{slug} never answered");
         std::thread::sleep(Duration::from_millis(2));
+        stands(framed);
         framed.dispatch(Input::Tick);
     }
 }

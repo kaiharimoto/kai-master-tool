@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.duel.lounge
 
+import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelFolds
 import com.kaiharimoto.mastertool.core.duel.DuelGame
@@ -51,6 +52,9 @@ data class RoomTable(
 
     /** [seat]'s intent made on the table, if it can be: its refs resolved against its own view first. */
     fun intent(seat: Int, w: Wire.Intent, at: Long, by: Provenance, catalog: DuelCatalog? = null): Made {
+        // Every move costs a little more than the last. Past so many only words and giving up go on, and past more, that alone.
+        val goesOn = w.actions.all { it is DuelAction.Concede || it.social && game.cursor < MOST_SAID }
+        if (game.cursor >= MOST && !goesOn) return Made(this, TOO_LONG)
         val (resolved, why) = DuelHost.resolve(game.state, seat, secret, w.actions, w.deck)
         if (resolved == null) return Made(this, why ?: "No")
         DuelHost.late(game, seat, resolved, w.seen)?.let { return Made(this, it) }
@@ -96,6 +100,14 @@ data class RoomTable(
         )
 
     companion object {
+        /** The moves one duel takes, when it is said that they are nearly spent, and where its log takes no more words either. */
+        const val MOST = 10_000
+        const val NEARLY = 9_000
+        const val MOST_SAID = 12_000
+
+        const val NEARLY_WORDS = "This duel has gone on for $NEARLY moves. It takes $MOST: end it before then, or concede."
+        const val TOO_LONG = "This duel has taken $MOST moves and takes no more: end it, or concede"
+
         fun start(header: DuelHeader, at: Long): RoomTable = RoomTable(DuelGame.start(header, at))
     }
 }
