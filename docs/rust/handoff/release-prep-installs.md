@@ -277,3 +277,12 @@ ports of `store-rows`. What came after is being checked whole.
   has run, even after `git reset --hard`, as `fixtures/SWITCHED` stays behind. What the APK's update needs is all there after `after-the-switch.sh` (no APK was built). To read again when r713 has mended both.
 - improve-a's B1159 (2ce34bcad, 0f760c55c): yes to both. Beside it, older: in Rust on Windows an open Settings page can stand still while a campaign's Start waits for the system's word to stay awake; improve-a has it.
 - r710a's 427eb34aa and a2557e15c (WebDAV and Drive): yes. Kotlin's store tried against wsgidav, rclone, Apache's mod_dav and SabreDAV. Some odd 207 answers are still read as an empty folder; r710a has the list and the mend. The servers are `tools/rewrite/webdav-servers.sh` now, and Rust's store passes on all four (`neue-net --test webdav_servers`, at a2557e15c too).
+- r713's scripts for the switch, second reading (f0aa69309, 8a92d57c7): yes. `switched.sh` stopped by Ctrl C at 8 moments and `after-the-switch.sh` at 12: none passes for whole, and the line they give puts the tree back each time.
+- improve-a's B1227 and B1228 (7e8c01cba, cd902e181, 656a923ac): yes. Beside them, older and in Kotlin alone: a Stop misses an agent that is just being started or gone on with (`CrewEngine.cancel`); improve-a has it.
+- B1229 (e3ccfc8ab): yes. B1230 (4f80a5b2b, 7817f5e8f): yes, both apps tried against the four real servers.
+- improve-a's B1232 and B1233 (105ea009e), with 264e0f3ff and 9bfbd05e7: yes. A Stop finds an agent that is just being started.
+- improve-a's 1646488fd (a crew's run ends with an agent that never began) and the join 1672dc78c: yes.
+- improve-a's LATER 36 (cb2fa39d27, 8fc172ec75, then b4561febec, b783156977): yes at the second reading. A conversation another device wrote last says nothing of a missing answer.
+- **android-smoke 51950648090, the phone red on 0357a9490** ("Open did not bring the copy in"): the walk looked, the word under the offer ("Couldn't reach the card database") had its four seconds and went, the offer dropped by that word's
+  height, and the tap fell where *Open* had been. A person's finger can miss it the same way, so it is the app's too: a note with an action stands lowest now, in both apps (`NotesStandStillTest`, `cuts`), and the walk presses only what
+  stands where it stood a look before. Open for the lead: the offer runs out after a minute and is not made again, and on a phone nobody can reach the folder the copy is in.
