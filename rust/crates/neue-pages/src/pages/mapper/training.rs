@@ -228,7 +228,9 @@ impl Sheet<'_> {
             let turn = Press::new(name);
             self.kit.chosen_word(word, chosen, chosen).pressing(if chosen { turn } else { turn.caption(does) })
         });
-        let toggle = Node::row(0, Bias::CENTER, ways.into())
+        let toggle = self
+            .kit
+            .across(0, ways.into())
             .with(Modifier::HeightIn(self.kit.line(), INFINITY))
             .outside(vec![Modifier::Describes("Train on this computer".to_string())]);
         let ai = "It runs your own Python with torch, as a program of its own: off until you switch it on. Ai can never \

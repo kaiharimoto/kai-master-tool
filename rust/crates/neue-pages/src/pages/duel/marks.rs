@@ -15,6 +15,10 @@ use crate::faces::skia_rect;
 
 /// A battle plate's other number, and its stroke, on ink.
 const QUIET_ON_INK: f32 = 0.6;
+/// The same where paper is Material's grey.
+const QUIET_ON_GREY: f32 = 0.7;
+/// The quiet is over this only at High contrast.
+const HIGH: u8 = 0xB0;
 /// A token's face narrower than this says its name in Label, dp.
 const SMALL_FACE: f32 = 72.0;
 
@@ -283,7 +287,12 @@ pub(super) fn plate_row(kit: &Kit, row: &mut [(Stats, f32)]) {
 pub(super) fn plate(kit: &Kit, stats: &Stats) -> Node {
     let role = if stats.text { Role::TextMedium } else { Role::Label };
     let paper = kit.colors.paper;
-    let faint = paper.with_a((QUIET_ON_INK * 255.0 + 0.5) as u8);
+    // Paper that is no black or white is nearer its ink, and at High contrast its quiet is less quiet: 4.5 to 1 either way.
+    let grey = paper.r() != 0 && paper.r() != 255;
+    let least = if grey { QUIET_ON_GREY } else { QUIET_ON_INK };
+    let own = (least * 255.0 + 0.5) as u8;
+    let quiet = kit.colors.quiet.a();
+    let faint = paper.with_a(if quiet > HIGH { quiet } else { own });
     let said = |words: &str, colour: Color| kit.nu_text(words, role, colour, Some(1), TextAlign::Left);
     let thin = kit.px(1.0);
     let mut chain = vec![Modifier::FillMaxWidth, block(kit.colors.ink)];

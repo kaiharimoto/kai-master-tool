@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 04:44:29 +0000
+Subject: [PATCH 20/22] An attacked Set monster is turned up where the table
+ passes for its player too (B1035)
+
+The other player says nothing in its cue and the referee passes for it: the monster stayed down and the battle was never fought. The table
+now looks after each of its own moves. Found by reviewer C, whose test this is.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
+---
+ .../neue-core/src/duel/matches/match_table.rs   |  8 ++++----
+ rust/crates/neue-core/tests/match_mends.rs      | 17 +++++++++++++++++
+ 2 files changed, 21 insertions(+), 4 deletions(-)
+
+diff --git a/rust/crates/neue-core/src/duel/matches/match_table.rs b/rust/crates/neue-core/src/duel/matches/match_table.rs
+index 3d74a279c9..78612593a3 100644
+--- a/rust/crates/neue-core/src/duel/matches/match_table.rs
++++ b/rust/crates/neue-core/src/duel/matches/match_table.rs
+@@ -417,7 +417,8 @@ impl MatchTable {
+         Ok(None)
+     }
+ 
+-    /// `table(seat, actions, note)`: the table's own move, said first; false where it could not be made.
++    /// `table(seat, actions, note)`: the table's own move, said first; false where it could not be made. A pass made for a player who
++    /// said nothing is one, and may be all an attack waited for.
+     ///
+     /// # Errors
+     ///
+@@ -434,6 +435,7 @@ impl MatchTable {
+         let made = r.problem.is_none();
+         if made {
+             self.put(r.game);
++            self.turn_up()?;
+         }
+         Ok(made)
+     }
+@@ -455,9 +457,7 @@ impl MatchTable {
+     /// A seat or a card the table does not hold.
+     pub fn resolve_for(&mut self, seat: i32, note: Option<&str>) -> Result<bool, Thrown> {
+         let actions = verbs::resolve(self.state(), &*self.catalog, false);
+-        let made = self.table(Some(seat), &actions, note)?;
+-        self.turn_up()?;
+-        Ok(made)
++        self.table(Some(seat), &actions, note)
+     }
+ 
+     /// The monster an attack finds face-down turned up, once the other seat has had its say: the rules do it and neither
+diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
+index 76ddea30a2..9d17ec2710 100644
+--- a/rust/crates/neue-core/tests/match_mends.rs
++++ b/rust/crates/neue-core/tests/match_mends.rs
+@@ -546,3 +546,20 @@ fn a_battle_waits_for_a_player_who_said_they_respond() {
+     let mut t = sat.table(CueKind::Play);
+     assert!(!MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()).settle());
+ }
++
++/// B1035: the other seat says nothing in its cue, and the referee passes for it: the attacked monster is turned up all the same.
++#[test]
++fn a_set_monster_is_turned_up_where_the_referee_passes_for_its_player() {
++    let mut sat = Sat::with([[KNIGHT_2100; 5], [PAWN_1500; 5]]);
++    let target = sat.monster(0, KNIGHT_2100, 1, CardPosition::FaceDownDef);
++    sat.monster(1, PAWN_1500, 2, CardPosition::FaceUpAtk);
++    sat.battle();
++    let rules = MatchRules { pace_ms: 0, windows: "full".to_string(), ..MatchRules::default() };
++    let mut t = MatchTable::new(sat.game, Rc::new(bench::kit().catalog), rules, Reaches::default());
++    typed(&mut t, 1, CueKind::Play, &["a m3 om2"]);
++    assert!(t.state().window.is_some());
++    let pass = DuelAction::Answer(action::Answer { seat: 0, respond: false });
++    // As `AiMatch` makes what `match_referee::after` says.
++    assert!(t.table(Some(0), &[pass], Some("Seat 1 passed.")).expect("a table that holds"));
++    assert!(t.state().card(target).is_some_and(|c| c.face_up()));
++}

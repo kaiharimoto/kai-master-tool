@@ -93,8 +93,8 @@ class ComboKeptTest {
         val placed = start.does(bell2, DuelVerb.PLACE, s(1))
         assertEquals(1, played(placed, "link Quiet Bell").chain.size)
         val beside = placed.does(bell, DuelVerb.ACTIVATE, s(3)).act(DuelAction.ChainAdd(0, bell2), 0).game
-        assertEquals(listOf("activate Quiet Bell from hand to s3", "chain Quiet Bell from field"), steps(placed, beside))
-        assertEquals(2, played(placed, "activate Quiet Bell from hand to s3", "chain Quiet Bell from field").chain.size)
+        assertEquals(listOf("activate Quiet Bell from hand to s3", "link s1"), steps(placed, beside))
+        assertEquals(listOf<Int?>(bell, bell2), played(placed, "activate Quiet Bell from hand to s3", "link s1").chain.map { it.uid })
         // Something between them, or an activation that is not on the chain any more: the link is a link of its own.
         assertEquals(2, played(start, "activate Quiet Bell from hand to s3", "lp -100", "link Quiet Bell").chain.size)
         assertEquals(1, played(on, "clear chain", "link Quiet Bell").chain.size)
@@ -122,6 +122,64 @@ class ComboKeptTest {
         // With no copy elsewhere it is said as ever.
         val one = start.does(lantern, DuelVerb.SUMMON, m(1))
         again(one, one.does(lantern, DuelVerb.HAND), "Paper Lantern to hand")
+    }
+
+    @Test
+    fun aCardOfTheOtherSideIsSaidToBeTheirs() {
+        val theirs = start.state.seats[1].deck.first()
+        val name = catalog.nameOf(start.state.cards.getValue(theirs))
+        val there = start.act(DuelAction.Move(theirs, Place.Zone(1, ZoneKind.MONSTER, 1), CardPosition.FACE_UP_ATK), 1).game
+        again(there, there.act(DuelAction.Move(theirs, Place.Pile(1, PileKind.GY), how = "send"), 0).game, "their $name to gy")
+        again(there, there.act(DuelAction.Move(theirs, Place.Zone(1, ZoneKind.MONSTER, 3), how = "move"), 0).game, "move their $name to om4")
+        val gone = there.act(DuelAction.Move(theirs, Place.Pile(1, PileKind.GY)), 0).game
+        again(gone, gone.act(DuelAction.Move(theirs, Place.Pile(1, PileKind.BANISHED), CardPosition.FACE_UP_ATK, "banish"), 0).game, "their $name from gy to banished")
+    }
+
+    @Test
+    fun lifePointsAreSaidFromTheSideOfWhoKeepsThem() {
+        val less = DuelAction.Lp(0, delta = -400)
+        val set = DuelAction.Lp(0, set = 7600)
+        fun kept(seat: Int, a: DuelAction) = start.act(a, seat).game.let { ComboRecorder.steps(start.state, it.entries.subList(start.cursor, it.cursor), catalog, seat) }
+        fun lp(seat: Int, step: String): List<Int> {
+            val run = ComboRunner.plan(start.state, seat, listOf(step), catalog)
+            return DuelRules.applyAll(start.state, run.steps.single().second, seat).first!!.seats.map { it.lp }
+        }
+        // The first seat's are the words they were before B1242.
+        assertEquals(listOf("lp -400"), kept(0, less))
+        assertEquals(listOf("lp =7600"), kept(0, set))
+        assertEquals(listOf("lp opp -400"), kept(0, less.copy(seat = 1)))
+        assertEquals(listOf("lp opp =7600"), kept(0, set.copy(seat = 1)))
+        // The second seat's: their own life points, and the first seat's as the other player's.
+        assertEquals(listOf("lp -400"), kept(1, less.copy(seat = 1)))
+        assertEquals(listOf("lp =7600"), kept(1, set.copy(seat = 1)))
+        assertEquals(listOf("lp opp -400"), kept(1, less))
+        assertEquals(listOf("lp opp =7600"), kept(1, set))
+        for (seat in 0..1) for (at in 0..1) for (a in listOf(less.copy(seat = at), set.copy(seat = at))) {
+            assertEquals(listOf(0, 1).map { if (it == at) 7600 else 8000 }, lp(seat, kept(seat, a).single()), "seat $seat, $a")
+        }
+    }
+
+    @Test
+    fun oneOfTwoCopiesSideBySideIsNamedByItsZone() {
+        val two = start.does(bell, DuelVerb.PLACE, s(1)).does(bell2, DuelVerb.PLACE, s(3))
+        again(two, two.does(bell2, DuelVerb.HAND), "s3 to hand")
+        again(two, two.does(bell2, DuelVerb.GRAVE), "s3 to gy")
+        again(two, two.does(bell2, DuelVerb.MOVE, s(5)), "move s3 to s5")
+        again(two, two.does(bell2, DuelVerb.ACTIVATE), "link s3")
+    }
+
+    @Test
+    fun aCardTurnedOverWhereItLiesIsReadBack() {
+        val out = start.act(DuelAction.Move(lantern, Place.Pile(0, PileKind.BANISHED), CardPosition.FACE_UP_ATK), 0).game
+        val down = out.does(lantern, DuelVerb.FLIP)
+        assertEquals(CardPosition.FACE_DOWN_DEF, down.state.cards.getValue(lantern).pos)
+        again(out, down, "flip Paper Lantern from banished")
+        again(down, down.does(lantern, DuelVerb.FLIP), "flip Paper Lantern from banished")
+        // Beside a copy turned otherwise, by its place there.
+        val mixed = out.act(DuelAction.Move(bell, Place.Pile(0, PileKind.BANISHED), CardPosition.FACE_UP_ATK), 0).game.act(DuelAction.Move(bell2, Place.Pile(0, PileKind.BANISHED), CardPosition.FACE_DOWN_DEF), 0).game
+        val at = mixed.state.seats[0].banished
+        again(mixed, mixed.does(bell, DuelVerb.FLIP), "flip ban${at.indexOf(bell) + 1}")
+        again(mixed, mixed.does(bell2, DuelVerb.FLIP), "flip ban${at.indexOf(bell2) + 1}")
     }
 
     private companion object {

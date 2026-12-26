@@ -49,6 +49,7 @@ import com.kaiharimoto.mastertool.core.duel.record.DuelResult
 import com.kaiharimoto.mastertool.core.duel.replay.ReplayUnit
 import com.kaiharimoto.mastertool.core.duel.text.DuelCommand
 import com.kaiharimoto.mastertool.core.duel.nameOf
+import com.kaiharimoto.mastertool.core.duel.text.DuelWords
 import com.kaiharimoto.mastertool.core.layout.DuelFocus
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.search.CardIndex
@@ -156,6 +157,8 @@ class Duels(val store: DuelStore) {
     var attaching by mutableStateOf<Int?>(null)
     /** A monster waiting for what it attacks (1.0.86): the next click on their monster, or their life points. */
     var attacking by mutableStateOf<Int?>(null)
+    /** The log as it stood when its last attack's battle was let go with the chip's cross. */
+    var battleLetGo by mutableStateOf<DuelGame?>(null)
     var placed by mutableStateOf<Placed?>(null)
     /** What the table refused, said once. */
     var problem by mutableStateOf<String?>(null)
@@ -423,8 +426,8 @@ class Duels(val store: DuelStore) {
     /** A span of the log kept as one of a deck's combos. */
     fun saveSpan(deckId: String, name: String, needs: List<String>, steps: List<String>, refused: (String) -> Unit = {}, done: (String) -> Unit) {
         scope.launch {
-            val combo = Combo("c${now()}", name, deckId, needs, steps, created = now())
-            if (changeCombos(deckId) { it.copy(combos = it.combos + combo) } == null) refused(DuelCombos.HELD) else done(name)
+            val combo = Combo("", name, deckId, needs, steps, created = now())
+            if (changeCombos(deckId) { it.copy(combos = it.combos + it.fresh(combo)) } == null) refused(DuelCombos.HELD) else done(name)
         }
     }
     var catalog: DuelCatalog = DuelCatalog.NONE
@@ -588,6 +591,32 @@ class Duels(val store: DuelStore) {
      * written with it ([provenance]); [peek] marks one of Ai's peeks.
      */
     fun act(actions: List<DuelAction>, seat: Int? = bottom, peek: Boolean = false, fx: List<FxTag?> = emptyList()): Boolean {
+        val left = leaves(actions)
+        val was = game
+        val done = commit(actions, seat, peek, fx)
+        // A change held for Ai has not been made: it is said as it is.
+        if (done && left != null && game !== was) problem = left
+        return done
+    }
+
+    /**
+     * What is said as the person's [actions] leave the Battle Phase with its last attack's battle not applied (B1248): nothing
+     * once it is applied, or let go with its cross.
+     */
+    private fun leaves(actions: List<DuelAction>): String? {
+        if (aiWatch.aiActing || opener.autoActing || replayer.replay != null || match.live != null || insertAfter != null) return null
+        if (actions.none { it == DuelAction.EndTurn || it is DuelAction.Phase && it.phase != DuelPhase.BATTLE }) return null
+        val g = game?.takeIf { it !== battleLetGo } ?: return null
+        val outcome = DuelBattle.pending(g, catalog) ?: return null
+        // What it comes to, not the chip's words: those say to do it, and its time is past.
+        val what = buildList {
+            outcome.damaged?.takeIf { outcome.damage > 0 }?.let { add("${outcome.damage} damage to ${DuelWords.seatName(g.state, it)}") }
+            outcome.destroyed.forEach { uid -> g.state.cards[uid]?.let { add("${catalog.nameOf(it)} destroyed") } }
+        }
+        return "The last attack’s battle was not applied: ${what.joinToString()}. Undo goes back to it."
+    }
+
+    private fun commit(actions: List<DuelAction>, seat: Int?, peek: Boolean, fx: List<FxTag?>): Boolean {
         // An Ai vs Ai match on the table is watched, never played into (`docs/phases/C.md` §6).
         if (match.live != null) { problem = LiveMatch.ON_THE_TABLE; return false }
         // A Shortcut's moves (Phase D §5½) are made on the live table on this device only, tagged: never into a replay or the

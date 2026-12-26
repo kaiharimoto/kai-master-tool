@@ -287,9 +287,16 @@ impl Crew {
 
     // ---- starting, waiting for and stopping tasks ---------------------------------------------------
 
-    /// `spawn(…)`.
-    pub fn spawn(&self, ask: Spawn<'_>) -> Spawned {
-        self.with(|engine, now| engine.spawn(ask, now))
+    /// `spawn(…)`. Whoever asks may have been stopped as it waited here, by its own `stop`: it starts nothing. It is looked at
+    /// where a Stop of the crew has to wait, so that one finds what was begun before it.
+    pub fn spawn(&self, ask: Spawn<'_>, stop: Option<&Stop>) -> Spawned {
+        self.with(|engine, now| {
+            if stop.is_some_and(Stop::stopped) {
+                let why = format!("{} was stopped. Nothing more is started.", ask.parent);
+                return Spawned { task: None, refused: Some(why) };
+            }
+            engine.spawn(ask, now)
+        })
     }
 
     /// `resume(task, role)`: why not, or none.
