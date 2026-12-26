@@ -715,6 +715,31 @@ fn decks_put_in_place_before_their_turn_are_not_taken_for_edits_made_here() {
     assert_eq!(pair.sync(&pair.phone).copies, 0, "{:?}", pair.phone.decks());
 }
 
+/// A newer app's deck with a field this one does not know, put in the library before its turn in a sync that then ended, is not said to
+/// be here as it came: the next sync sent what this app holds of it over the newer app's.
+#[test]
+fn a_newer_apps_deck_put_in_place_before_its_turn_is_never_sent_back_poorer() {
+    use neue_core::sync::sha256;
+    let pair = Pair::new();
+    pair.desk.deck("a", "First", &[1]);
+    pair.desk.write("ai/MEMORY.md", "- One.\n");
+    pair.settle();
+    let whole = r#"{"name":"Newer","main":[1,2],"extra":[],"side":[],"notes":"","future":{"made":"up"}}"#;
+    newer(&pair, &[("ai/MEMORY.md", "- Two.\n"), ("decks/d.json", whole)]);
+    let lost = format!("{BLOBS}/{}", sha256::hex(b"- Two.\n"));
+    let blob = pair.folder.path().join(format!("NeueMasterTool/{lost}"));
+    std::fs::remove_file(&blob).unwrap_or_else(|why| panic!("{}: {why}", blob.display()));
+    assert!(pair.phone.sync(&pair.place()).is_err(), "it stops at the file that is gone");
+    pair.phone.restart();
+    assert!(pair.phone.decks().contains(&"Newer".to_string()), "and has the deck: {:?}", pair.phone.decks());
+    pair.place().write(&lost, b"- Two.\n").expect("sent again");
+    pair.sync(&pair.phone);
+    let said = said(&pair, "decks/d.json");
+    assert!(said.contains_key("rs-newer") && said.len() > 1, "the phone tells of it too: {said:?}");
+    let sent = sha256::hex(whole.as_bytes());
+    assert!(said.values().all(|hash| hash.as_deref() == Some(sent.as_str())), "{sent}: {said:?}");
+}
+
 /// So it is where the next sync ends with the library marked and nothing written down yet, and the one after it.
 #[test]
 fn what_came_before_a_cut_is_known_though_the_library_was_marked_anew() {

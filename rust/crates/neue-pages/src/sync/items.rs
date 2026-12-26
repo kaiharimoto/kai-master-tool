@@ -461,8 +461,12 @@ impl<'a> Items<'a> {
         for ((path, hash), put) in came.into_iter().zip(self.window.put_decks(decks).unwrap_or_default()) {
             if let Some(put) = put {
                 self.change("decks");
+                // One held otherwise than it came waits for its turn, which keeps it whole on the shelf: said to be here before that, it
+                // would go back as this app holds it, over a newer app's.
+                if put.held.as_ref() == Some(&hash) {
+                    here.push(path.clone());
+                }
                 self.decks.borrow_mut().insert(path.clone(), (hash, put));
-                here.push(path.clone());
             }
         }
         here
