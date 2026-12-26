@@ -412,3 +412,15 @@ r64b's `219cac4c4` (B1185, the books' lock during a sync's write): yes, by readi
   hour is at most 15 minutes and a look or two old while a campaign runs, so the guide is held for as long as before, and let go of at most half
   an hour after the last feed, as before. A phone before 1.2.14 never held it.
 - Android is compiled by CI alone: this machine was told to leave its SDK be.
+
+## A crew at work calls no sync by itself, and B1163, B1166
+
+- **How far the work has come** (`feedRests`: a crew's progress, a campaign's lanes and spend) calls no whole sync. It is written just before
+  any sync that is to be anyway, every three minutes at the latest. An end, a report, a question, a change that waits, a decision go at once.
+- **A phone that looks sees it as it goes**: the desk knows from the others' lists that what it showed last was taken (`phoneTook`). No phone
+  says anything new, so one on 1.3.6 does too. A second computer left open counts as one that looks.
+- Counted, an hour of a crew that says something else every 20 s: 180 whole syncs before; now 22 in Kotlin and 23 in Rust with the phone shut,
+  179 with it open.
+- A feed with the desk's own words, sealed by another's key or put under the desk's certificate, is written over: tests in both apps.
+- **B1163**: an old list handed out under the new one's mark is not kept under it. **B1166**: a 401 asks for a new token once.
+- **B1203** waits until after the switch: its row says why.

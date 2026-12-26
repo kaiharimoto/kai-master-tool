@@ -50,6 +50,19 @@ object RemoteMail {
         return feed.swarm?.campaigns.orEmpty().none { it.state == Campaign.RUNNING } || now - at in 0 until HOUR_MS
     }
 
+    /**
+     * [feedStands] with how far the work has come aside: what a crew's tasks say as they go, and a campaign's lanes and spend. A crew that
+     * works all night with no phone looking is no news every twenty seconds; its end, a question or a change that waits is.
+     */
+    fun feedRests(stands: String?, next: String, now: Long): Boolean = feedStands(stands?.let(::aside), aside(next), now)
+
+    private fun aside(text: String): String {
+        val feed = RemoteFeed.decode(text) ?: return text
+        val crews = feed.crews.map { c -> c.copy(tasks = c.tasks.map { it.copy(progress = "") }) }
+        val campaigns = feed.swarm?.campaigns.orEmpty().map { it.copy(running = 0, queued = 0, spend = "", providers = "") }
+        return RemoteFeed.encode(feed.copy(crews = crews, swarm = feed.swarm?.copy(campaigns = campaigns)))
+    }
+
     /** Under `ai/`: what the desk did with [phone]'s letters, the latest last. */
     fun replies(phone: String) = "mail/desk/replies-${folder(phone)}.json"
 

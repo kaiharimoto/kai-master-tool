@@ -425,6 +425,10 @@ class ManifestCache {
     /** The manifest [name] held when its stamp was [stamp], or null when it is not known so. */
     fun get(name: String, stamp: String?): Manifest? = stamp?.let { s -> known[name]?.takeIf { it.first == s }?.second }
 
+    /** Whether a device other than [device] had [path] as [content] when its list was last read. */
+    fun tookElsewhere(device: String, path: String, content: String): Boolean =
+        known.any { (name, held) -> name != "$device.json" && held.second.items[path]?.content == content }
+
     fun put(name: String, stamp: String?, manifest: Manifest) {
         if (stamp == null) known.remove(name) else known[name] = stamp to manifest
     }

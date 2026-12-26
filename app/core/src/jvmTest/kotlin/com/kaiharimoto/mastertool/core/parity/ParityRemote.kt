@@ -200,6 +200,17 @@ internal object ParityRemote {
         val fed = listOf(RemoteFeed(), RemoteFeed(deck = "d1"), RemoteFeed(swarm = SwarmFeed(at)), RemoteFeed(swarm = SwarmFeed(at + 60_000)), RemoteFeed(swarm = runs), RemoteFeed(swarm = runs.copy(at = at + 60_000)), RemoteFeed(swarm = runs.copy(campaigns = runs.campaigns.map { it.copy(state = "paused") }))).map(RemoteFeed::encode)
         val hour = RemoteMail.HOUR_MS
         for (was in fed + null + "" + """{"later":1}""") for (next in fed + "") for (t in listOf(at - 1, at, at + hour - 1, at + hour)) c.ask("stands", { put("was", opt(was)); put("next", next); put("now", t) }, JsonPrimitive(RemoteMail.feedStands(was, next, t)))
+        // How far the work has come is no news of its own: any other word is.
+        val task = RemoteFeed.Task("t1", "worker", "running", "Reading")
+        val going = RemoteFeed(crews = listOf(RemoteFeed.Crew("s1", "A study", listOf(task, task.copy(id = "t2")))), swarm = runs)
+        fun tasks(change: (RemoteFeed.Task) -> RemoteFeed.Task) = going.copy(crews = going.crews.map { it.copy(tasks = it.tasks.map(change)) })
+        fun card(change: (SwarmFeed.CampaignCard) -> SwarmFeed.CampaignCard) = going.copy(swarm = runs.copy(campaigns = runs.campaigns.map(change)))
+        val on = listOf(
+            going, tasks { it.copy(progress = "Writing") }, tasks { it.copy(state = "done") }, tasks { it.copy(report = "Done.") }, going.copy(crews = going.crews.map { it.copy(over = true) }),
+            card { it.copy(running = 1) }, card { it.copy(queued = 1) }, card { it.copy(spend = "Today: $2") }, card { it.copy(providers = "p") }, card { it.copy(waiting = 1) }, card { it.copy(held = 1) }, card { it.copy(state = "paused") },
+            going.copy(questions = listOf(RemoteFeed.Question("s1", "q1", "worker", "May it?", ""))), going.copy(swarm = null),
+        ).map(RemoteFeed::encode)
+        for (was in listOf(on[0], on[1], null, "")) for (next in on + "") for (t in listOf(at, at + hour)) c.ask("rests", { put("was", opt(was)); put("next", next); put("now", t) }, JsonPrimitive(RemoteMail.feedRests(was, next, t)))
         c.ask("values", {}, list(RemoteMail.MAX_AGE_MS, RemoteMail.MOST, RemoteMail.HOUR_MS))
         return ParityLane("remote-mail", "com.kaiharimoto.mastertool.core.ai.remote.RemoteMail", c.all)
     }
