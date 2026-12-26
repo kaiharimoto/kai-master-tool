@@ -18,6 +18,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
 **In the Rust app: 41.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 47.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -26,6 +27,8 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
 *Middling*
 
+- **B1190** With a phone paired and Ai on, sync never comes to rest
+- **B873** A `.ydk` saved in UTF-16, which Windows' Notepad calls "Unicode", was read as no cards and every line skipped
 - **B966** On a phone, zen's corner has no room for all of its words
 - **B904** A mark in a guide that is taken out just after it was sent can come back, when the other device changes marks of that guide in the same moments (once in 158 rounds of…
 - **B1005** A device put back to an older copy of itself, whose clock is also far behind (a year, in the plays), can lose a setting it changes afterwards
@@ -48,6 +51,8 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1065** On a phone a monster's ATK and DEF do not both fit the plate under its card, and the second is cut
 - **B1068** A match of Ai against Ai is played by typing, and its table holds what is typed to no rule that is counted
 - **B1069** In a match between two seats of Ai's, and on the ladder, two monsters of equal ATK fight and only the attacker is destroyed
+- **B1191** Settings › Diagnostics & performance › Data folder › Open does nothing and says nothing where the system opens no folder
+- **B238** With the text at 130 % and a window 1,000 dp wide, the duel table's own bar loses its command line and cuts *Full screen*, the life points' *Half* is 2 dp wide, and the…
 - **B950** Some fifty sentences send to places Settings does not have
 - **B477** What the person says in a scheduled run's conversation begins another one, which knows nothing of the report
 - **B1152** A call to a model that is cut off, by Stop, by the app closing or ending, or by an agent called off, is paid for as far as the provider got, and the app says nothing of…
@@ -162,6 +167,7 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 
 | No. | What happens | Where | Fixed? |
 | --- | --- | --- | --- |
+| B1190 | With a phone paired and Ai on, sync never comes to rest. After every sync the desk writes `ai/mail/desk/feed.json` anew: its signature is another each time though nothing in it changed, and with a Heavy Swarm campaign its hour too, and each page of the journal. So the next sync always sends (seen in 1.3.6 and in 1.3.7's tree: "3 sent" at each press of Sync now). On Google Drive it is not small: each device looks every 20 seconds whether another's list has changed, and syncs whole where it has. The desk's list changes at each of its syncs, the other takes that in and writes its own, and that wakes the desk. Counted with the app's own engine and its own rule for looking, two devices open for an hour, nothing changed by anybody: 180 whole syncs on each and 182 files in the store, against 22 and 21 and 4 files where the feed is let be. In a folder and on WebDAV a whole sync comes every three minutes in any case, and leaves its files. It stops where the other device is closed or in the background. To mend: write the feed and a page only where what they say is other than what stands sealed there, its hour left out. | `remote/RemoteMailDesk.kt`; `neue-ai/src/remote/mail_desk.rs` | Open in both |
 | B506 | On a desk the Duel Companion always says "The saved match could not be opened", and the match is lost as the app closes: nothing gives it its file. | `neue-app/src/main.rs` | Rust only. Mended on hunt/platform |
 | B507 | On a tablet with a mouse, every click counts as two, so one left click on a card in the pool or the deck does what a double-click does. Android tells a press twice, to two listeners, and both are handed on. Read from the libraries' code; the preview's walk uses no mouse. | `neue-android/src/shell.rs` (`mouse`) | Rust only. Mended on hunt/platform, not run on a device |
 | B508 | On a tablet with a mouse, the wheel does nothing: its event is passed by. Read from the code. | `neue-android/src/shell.rs` (`mouse`) | Rust only. Mended on hunt/platform as Compose has it, 64 dp a notch; not run on a device |
@@ -521,6 +527,7 @@ These need odd input, or are only words.
 
 | No. | What happens | Where | Fixed? |
 | --- | --- | --- | --- |
+| B1191 | Settings › Diagnostics & performance › Data folder › Open does nothing and says nothing where the system opens no folder: `Platform.open` lets every failure go, so do Ai's folder, the offline art's and a take's. It is the only way a person has to the `recovered` folder. To mend: say that the folder could not be opened, with its place, which can then be copied. The Rust app says so where the program that opens folders cannot be started, and not where it starts and fails, which is Linux's `xdg-open` with no file manager. | `platform/Platform.jvm.kt`; `neue-app/src/system.rs` (`start`) | Open in both |
 | B203 | The longer a duel's log, the slower every frame of the table, since all its lines are laid out each time: 4 ms at 100 entries, 15 ms at 1,000, 34 ms at 2,000 and 78 ms at 4,000 (a shipped build, on a cloud machine). Each move also writes the whole duel to its file before the window goes on: 11 ms at 1,000 entries, 52 ms at 4,000. A match is a few hundred entries, so few will feel it; a table left in play all day may. Measured, not seen by a person. | `neue-pages`, `pages/duel/log.rs` (`rail`); `pages/duel/duels.rs` (`save`) | Mended. Rust alone had it. |
 | B510 | A process that ended while writing a file leaves half of it under a name with its own number in it. A later process given the same number could not write that file at all. | `neue-profile/src/lib.rs` (`write`) | Rust only. Mended on hunt/platform |
 | B511 | On Android, each time the activity is made again in one process, four more threads that fetch pictures wait for ever. | `neue-android/src/fetch.rs` | Rust only. Mended on hunt/platform, not run |
