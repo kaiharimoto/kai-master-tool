@@ -2,6 +2,7 @@ package com.kaiharimoto.mastertool.core.ai.swarm
 
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
+import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.DecidedBy
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalEntry
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.JournalOutcome
@@ -225,6 +226,14 @@ class ProgressChapterTest {
         assertTrue(ProgressChapter.everyNumberHasASource(c))
         val book = ProgressChapter.into(null, c, "Labrynth")
         assertEquals(listOf(ProgressChapter.ID), book.chapters.map { it.id })
+        // When it was written, and how many units failed since the last cycle, with the commonest reason (the lead, 26 December 2026).
+        fun ended(n: Int, why: String) = CampaignEntry(n, 5, CampaignKinds.UNIT_ENDED, unit = "u$n", why = why)
+        val log = listOf(ended(1, "failed: old"), CampaignEntry(2, 5, CampaignKinds.CYCLE_BEGAN, cycle = 1), ended(3, "failed: a line was lost"), ended(4, "done"), ended(5, "failed"), ended(6, "failed: busy"), ended(7, "failed: busy"))
+        val told = ProgressChapter.build(ProgressChapter.Input(Campaign("c1", deck = "d1"), view, journal, 0, emptyList(), WarnLine.Reading("d", 0.0, 1.0, emptySet()), log = log, written = "26 Dec 2026, 07:14"))
+        assertTrue(told.summary.endsWith("on 26 Dec 2026, 07:14."), told.summary)
+        val failed = told.sections.first().blocks.filterIsInstance<Block.Table>().single { it.id.endsWith("/failed") }
+        assertEquals(listOf(listOf("4", "busy", "the campaign's log")), failed.rows)
+        assertTrue(ProgressChapter.everyNumberHasASource(told) && c.sections.first().blocks.none { it.id.endsWith("/failed") })
         // Written again, it replaces itself: one progress chapter a book.
         assertEquals(1, ProgressChapter.into(book, c, "Labrynth").chapters.size)
     }

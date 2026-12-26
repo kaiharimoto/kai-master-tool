@@ -173,11 +173,11 @@ internal class AiDuel(private val h: NeueHolders) {
         val text = buildString {
             append("Your best turn as ${DuelWords.seatLabel(g.state, seat)}")
             append(if (knows == DuelBrief.FULL) ", on the table as it is:\n" else ", on the table as your seat sees it:\n")
-            if (words.isEmpty()) append("Nothing is worth doing: end the turn as it stands.\n")
+            if (words.isEmpty()) append(TurnSolve.nothing(r.complete)).append('\n')
             else words.forEachIndexed { k, w -> append("${k + 1}. $w\n") }
             append("It comes to: ${r.parts?.let(TurnValue::words) ?: "nothing to measure"}.\n")
             s.problem?.let { append("It could not be played out to the end on the search's table: $it\n") }
-            append(if (r.complete) "Every line was searched" else "The search was cut short: this is the best line it found")
+            append(if (r.complete) "Every line was searched" else if (words.isEmpty()) "Not every line was searched" else "The search was cut short: this is the best line it found")
             append(" (${r.moves} engine moves, ${r.positions} tables).\n")
             // What the search could not weigh: with full knowledge their cards are seen, but they still use none.
             append(if (knows == DuelBrief.FULL) TurnSolve.ASSUMES_SEEN else TurnSolve.ASSUMES).append('\n')
@@ -231,7 +231,7 @@ internal class AiDuel(private val h: NeueHolders) {
             ?: return fail("Turn $turn's ${phase.label} Phase is now or still to come: play the moves without 'at'.")
         val before = g.stateAt(index)
         // The duel's secret for `oh2`, and Ai's words kept from naming its hidden cards (Phase C stage 2), as at the present.
-        val plan = ComboRunner.plan(before, seat, ops, duels.catalog, g.header.seed).let { if (it.ok) ComboRunner.redacted(before, seat, it, duels.catalog) else it }
+        val plan = ComboRunner.plan(before, seat, ops, duels.catalog, g.header.seed, over = true).let { if (it.ok) ComboRunner.redacted(before, seat, it, duels.catalog) else it }
         if (!plan.ok) return fail("Nothing was put in. ${plan.problem}")
         // Into the past as at the present: only what a player may do to cards it cannot see (Phase C, DuelReach).
         ComboRunner.reach(before, seat, plan)?.let { return fail("Nothing was put in. $it: a player does not do that to a card they cannot see.") }
@@ -349,10 +349,13 @@ internal class AiDuel(private val h: NeueHolders) {
                 val steps = ToolArgs.strings(i, "steps").filter { it.isNotBlank() }
                 if (steps.isEmpty()) return fail("A combo needs steps.")
                 if (steps.any { Regex("#\\d+").containsMatchIn(it) }) return fail("Name cards in a combo's steps, not #uids: uids change with every shuffle.")
-                val id = ToolArgs.string(i, "combo_id") ?: "c${System.currentTimeMillis()}"
-                val c = Combo(id, ToolArgs.string(i, "name") ?: "Combo", deckId, ToolArgs.strings(i, "needs"), steps, ToolArgs.string(i, "notes").orEmpty(), System.currentTimeMillis())
-                duels.changeCombos(deckId) { b -> b.copy(combos = b.combos.filterNot { it.id == id } + c) } ?: return fail(DuelCombos.HELD)
-                ok("Kept “${c.name}” (id $id) with the deck.", "Kept a combo")
+                val given = ToolArgs.string(i, "combo_id")
+                var c = Combo(given.orEmpty(), ToolArgs.string(i, "name") ?: "Combo", deckId, ToolArgs.strings(i, "needs"), steps, ToolArgs.string(i, "notes").orEmpty(), System.currentTimeMillis())
+                duels.changeCombos(deckId) { b ->
+                    if (given == null) c = b.fresh(c)
+                    b.copy(combos = b.combos.filterNot { it.id == c.id } + c)
+                } ?: return fail(DuelCombos.HELD)
+                ok("Kept “${c.name}” (id ${c.id}) with the deck.", "Kept a combo")
             }
             "record" -> {
                 g ?: return fail("There is no duel to record from.")
@@ -363,8 +366,11 @@ internal class AiDuel(private val h: NeueHolders) {
                 // Named only where the seat knew the card (Phase C): a combo holds nothing its seat could not have written.
                 val steps = ComboRecorder.steps(start, span, duels.catalog, seat, g.header.seed)
                 if (steps.isEmpty()) return fail("Nothing in entries $from–$to to record.")
-                val c = Combo("c${System.currentTimeMillis()}", ToolArgs.string(i, "name") ?: "Recorded line", deckId, ComboRecorder.needs(start, seat, span, duels.catalog), steps, ToolArgs.string(i, "notes").orEmpty(), System.currentTimeMillis())
-                duels.changeCombos(deckId) { it.copy(combos = it.combos + c) } ?: return fail(DuelCombos.HELD)
+                var c = Combo("", ToolArgs.string(i, "name") ?: "Recorded line", deckId, ComboRecorder.needs(start, seat, span, duels.catalog), steps, ToolArgs.string(i, "notes").orEmpty(), System.currentTimeMillis())
+                duels.changeCombos(deckId) { b ->
+                    c = b.fresh(c)
+                    b.copy(combos = b.combos + c)
+                } ?: return fail(DuelCombos.HELD)
                 ok("Recorded “${c.name}” (id ${c.id}): needs ${c.needs.joinToString()}; ${steps.size} steps:\n" + steps.joinToString("\n"), "Recorded a combo")
             }
             "run" -> {

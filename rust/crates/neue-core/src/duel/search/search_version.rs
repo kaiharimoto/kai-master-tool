@@ -6,7 +6,7 @@
 //!
 //! Parity lanes: `search-versions`, `ladder-book`.
 
-use crate::kotlinx::{self, Config};
+use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
 
 use super::turn_value::ValueWeights;
@@ -77,9 +77,12 @@ pub fn file(n: i32) -> String {
 }
 
 /// `SearchVersions.encode(v)`.
-#[must_use]
-pub fn encode(v: &SearchVersion) -> String {
-    kotlinx::encode(v, &JSON).unwrap_or_default()
+///
+/// # Errors
+///
+/// It holds a number that no document can hold.
+pub fn encode(v: &SearchVersion) -> Result<String, Failure> {
+    kotlinx::encode(v, &JSON)
 }
 
 /// `SearchVersions.decode(text)`: a file that does not read is no version.

@@ -28,6 +28,12 @@ class PairingWindow internal constructor(val secret: ByteArray, val openedAt: Lo
 }
 
 object RemotePairing {
+    const val NO_WINDOW = "no pairing window is open"
+
+    /** Said on the phone the desk did not pair, though it was reached: whoever saw the code may have been first with it. */
+    const val NOT_TAKEN = "The desk did not take this code. Its time may be up, or another phone may have used it. On your computer, look at the " +
+        "phones listed in Settings › Assistant › Runs & usage › Remote, unpair any that is not yours, then choose Pair a phone again."
+
     const val WINDOW_MS = 10 * 60_000L
     const val SECRET_BYTES = 16
     const val MOST_FAILURES = 5
@@ -55,7 +61,7 @@ object RemotePairing {
      * desk already pins ([known]) never pairs again. Every failure counts; the fifth closes the window.
      */
     fun attempt(window: PairingWindow?, now: Long, certFingerprint: String, proof: ByteArray, known: Set<String> = emptySet()): Outcome {
-        if (window == null || !window.open(now)) return Outcome.Refused("no pairing window is open")
+        if (window == null || !window.open(now)) return Outcome.Refused(NO_WINDOW)
         val fp = certFingerprint.lowercase()
         val why = when {
             fp.length != 64 || !fp.all { it in '0'..'9' || it in 'a'..'f' } -> "the certificate's fingerprint is not a SHA-256"

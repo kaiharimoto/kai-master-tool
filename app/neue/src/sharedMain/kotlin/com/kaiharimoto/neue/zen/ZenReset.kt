@@ -4,7 +4,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,6 +39,7 @@ import kotlinx.coroutines.launch
  *   been moved and the deck had no groups, and read it as broken. A key still
  *   wakes the builder; this is the pointer's way.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ZenReset(
     zen: ZenLayer,
@@ -60,13 +62,14 @@ fun ZenReset(
     if (shown <= 0.001f) return
     val scope = rememberCoroutineScope()
     val home = remember { Animatable(1f) }
-    Row(
+    // A phone has no room for all the words on one line, so they go on to another, against the same edge (B966).
+    FlowRow(
         modifier
             .onSizeChanged { zen.cornerRow = it.width.toFloat() }
             .padding(NuGrid.pane)
             .alpha(shown * 0.7f * zen.deep),
-        horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter),
-        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(NuGrid.gutter, Alignment.End),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         // Words on the table (NEUE-UI §7): the corner's actions and its two switches, Medium when on.
         // Always there, so the corner always answers: the one pointer way out of zen.

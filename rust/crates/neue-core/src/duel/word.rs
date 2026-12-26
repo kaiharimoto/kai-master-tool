@@ -113,6 +113,10 @@ impl Typed for Word {
     fn same(&self, other: &Self) -> bool {
         self == other
     }
+
+    fn samples<M: crate::kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
+        String::samples(maker)
+    }
 }
 
 impl Key for Word {

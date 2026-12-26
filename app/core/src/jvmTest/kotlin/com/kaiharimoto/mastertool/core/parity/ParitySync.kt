@@ -547,6 +547,8 @@ internal object ParitySync {
         )
         for ((i, m) in mine.withIndex()) for ((j, t) in theirs.withIndex()) apply("settings ${i + 1} with what came ${j + 1}", m, t)
         for ((i, t) in ParityStir.documents("synced settings", theirs).withIndex()) apply("shaken settings $i", mine[i % mine.size], t)
+        val chosen = "{\"look\":\"material\",\"defaultDeckId\":\"d1\",\"activeList\":\"l1\",\"poolList\":\"l1\"}"
+        for ((i, t) in listOf(theirs[0], "{\"logo\":\"ai\"}", "{\"logo\":\"ai\",\"look\":\"later\"}", "{\"material\":{}}", "{\"cardLists\":[],\"activeList\":\"l2\"}", "{\"cardLists\":[],\"logo\":\"ai\",\"defaultDeckId\":null}").withIndex()) apply("what was chosen here, and cleared there ${i + 1}", chosen, t)
         a.ask("settings that are no text", "applyBytes", "prefs" to mine[1], "hex" to "7b2274686d6522ff") { written(SyncedPrefs.apply(prefs(mine[1]), ParityJson.unhex("7b2274686d6522ff"))) }
         val shared = listOf("{}", "{\"format\":\"OCG\",\"searchEffects\":false,\"searchColumns\":3}")
         for ((i, m) in shared.withIndex()) a.ask("what travels of the shared settings ${i + 1}", "extractFormat", "prefs" to m) { SyncedPrefs.extractFormat(ui(m)).decodeToString() }

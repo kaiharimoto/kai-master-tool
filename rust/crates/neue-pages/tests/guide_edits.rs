@@ -1,7 +1,7 @@
 //! What a hand's own edit of a guide writes, and what it leaves alone, by Kotlin's tests' own names: `GuideTextEditTest`,
 //! `KeyTaglineSaveTest`, `GuideHomeSaveTest` and `GuideHomePageTest`. Every card and guide here is made up.
 
-mod common;
+use neue_pages_common as common;
 
 use neue_core::ai::report::book::book_flow::{BookFlow, Decks, Known, Scroll};
 use neue_core::ai::report::book::book_grid;
@@ -648,9 +648,10 @@ fn a_copy_that_has_a_guide_of_its_own_keeps_it() {
     let desk = Desk::new();
     let own = r#"{"title":"Own","chapters":[]}"#;
     shelf::write(&desk.app, &guide_book::path("copy"), own).expect("written");
-    shelf::carry(&desk.app, "deck", "copy");
+    let root = desk.app.folder.clone().expect("a folder");
+    shelf::carry(&root, "deck", "copy").expect("carried");
     assert_eq!(shelf::read(&desk.app, &guide_book::path("copy")).as_deref(), Some(own));
-    shelf::carry(&desk.app, "deck", "another");
+    shelf::carry(&root, "deck", "another").expect("carried");
     assert_eq!(shelf::read(&desk.app, &guide_book::path("another")).as_deref(), Some(RAW));
 }
 

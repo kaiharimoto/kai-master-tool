@@ -9,6 +9,8 @@ import com.kaiharimoto.mastertool.core.input.DeskAction
 import com.kaiharimoto.mastertool.core.input.DeskMenuBar
 import com.kaiharimoto.mastertool.core.input.DeskShortcuts
 import com.kaiharimoto.mastertool.core.prefs.NeueTheme
+import com.kaiharimoto.neue.platform.DiagnosticLog
+import java.awt.desktop.QuitResponse
 
 /**
  * Neue as a Mac app (Phase 4): the parts of the Mac that are not the window's
@@ -41,11 +43,18 @@ object MacChrome {
         runCatching { desktop.setAboutHandler { h.runFromMenu(DeskAction.GO_SETTINGS) } }
         runCatching { desktop.setPreferencesHandler { h.runFromMenu(DeskAction.GO_SETTINGS) } }
         runCatching {
-            desktop.setQuitHandler { _, response ->
-                response.cancelQuit()
-                quit()
-            }
+            desktop.setQuitHandler { _, response -> quits(response, quit) }
         }
+    }
+
+    /**
+     * Asked to quit, by ⌘Q or by the Mac as somebody logs out or shuts down: what is owed is kept by [quit], and then the quit goes
+     * on, whatever became of that. "Called off" would stop the logout and the shutdown with it (B1115).
+     */
+    internal fun quits(response: QuitResponse, quit: () -> Unit) {
+        // Said here: answering ends the process, and nobody after this would hear what was thrown.
+        runCatching(quit).onFailure { DiagnosticLog.event("asked to quit: what is owed could not be kept: ${DiagnosticLog.fault(it)}") }
+        response.performQuit()
     }
 }
 

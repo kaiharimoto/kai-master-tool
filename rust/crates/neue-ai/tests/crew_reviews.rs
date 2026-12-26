@@ -176,6 +176,26 @@ fn a_torn_record_is_a_source_of_its_own() {
     assert_eq!(reviews.outside().of("next", ROOT), [unreadable_waiting("s")]);
 }
 
+/// Nor is it one of no writes: neither the next write nor a decision is written over it, or what waits for the person would be
+/// gone from the list (B416).
+#[test]
+fn a_torn_record_is_never_written_over() {
+    let room = Room::new();
+    let reviews = room.crews.reviews();
+    writes(&room, WORKER, "guide:d-1", "- Mine.\n");
+    for torn in ["[{\"n\":1,", "{\"version\":9}"] {
+        room.put("s/wrote.json", torn);
+        let before = reviews.snapshot("memory", &["guide:d-1".into()]).expect("read");
+        room.put("../guides/d-1.md", "- Mine.\n- Later.\n");
+        let refused = |did: Result<(), String>| did.is_err_and(|why| why.contains("cannot read what it says"));
+        assert!(refused(reviews.wrote(WORKER, ("memory", "Wrote a note"), &before, None, 8)));
+        assert!(refused(reviews.keep("s", 1, "")) && refused(reviews.settle("s")));
+        assert!(refused(reviews.undo("s", 1, &Saves(&room), 9)));
+        assert_eq!(room.read("s/wrote.json").as_deref(), Some(torn));
+        room.put("../guides/d-1.md", "- Mine.\n");
+    }
+}
+
 /// Deleting the conversation takes all of its crew's away but the writes that wait, and those with the last of them decided.
 #[test]
 fn a_deleted_conversations_writes_wait_still() {

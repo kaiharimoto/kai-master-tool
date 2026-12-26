@@ -1,7 +1,7 @@
 //! What stands between a tool of Ai's and what is not its own: the person's seat, a table of two people's, a file that is there
 //! and does not read, a number nothing worked out. Each was a small mistake planted in the tools that nothing noticed.
 
-mod common;
+use neue_pages_common as common;
 
 use std::fs;
 use std::path::PathBuf;

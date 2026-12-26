@@ -205,8 +205,8 @@ internal object ParitySwarm {
 
     private val failures = listOf(
         "", "It broke.", "It broke.\n404 Not Found", "http/ 503", "HTTP503 no", "429Too many", "429  Too Many", "${CrewFailure.KEY}no", "${CrewFailure.BUSY}429", "HTTP 429", "http/1.1 503 Service", "HTTP/2 401", "status 403", "Status code: 529", "status=400", "status 4040", "429 Too Many Requests", " 404 Not found", "404 cards", "404 ", "It answered 500 times.",
-        "Anthropic answered 529: overloaded", "OpenAI answered 400", "The provider answered 404.", "the provider ANSWERED 429", "The Provider answered 4290", "Somebody answered 401", "The unit could not start: no crew", " The unit could not start", "a http 404 b status 429", "HTTP  400x", "HTTP 600", "x\n429 Too Many", "statuscode 401",
-        "\u017ftatus 429", "status\u00a0429",
+        "Anthropic answered 529: overloaded", "API Error: 529 Overloaded", "It said API Error (429 busy)", "An API Error 7", "api error: 5031", "OpenAI answered 400", "The provider answered 404.", "the provider ANSWERED 429", "The Provider answered 4290", "Somebody answered 401", "The unit could not start: no crew", " The unit could not start", "a http 404 b status 429", "HTTP  400x", "HTTP 600", "x\n429 Too Many", "statuscode 401",
+        "\u017ftatus 429", "status\u00a0429", "The provider answered 402: Made-up words.", "HTTP 402", "I paid for 402 cards",
     )
 
     private val drafts = listOf(

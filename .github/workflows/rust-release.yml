@@ -275,6 +275,8 @@ jobs:
         run: |
           set -euo pipefail
           [ -n "$GOOGLE_OAUTH_CLIENT_ID" ] && [ -n "$GOOGLE_OAUTH_CLIENT_SECRET" ] || { echo "::error::no Google registration: Drive would not sync"; exit 1; }
+          # What is fetched may be asked for again; what is signed is signed once.
+          "$GITHUB_WORKSPACE/tools/rewrite/gradle-again.sh" "$RUNNER_TEMP/fetched.log" -p apk readyToSign -PneueTakesOver="$VERSION"
           gradle -p apk assembleTakesOver -PneueTakesOver="$VERSION" --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
           grep -q 'BUILD SUCCESSFUL' "$RUNNER_TEMP/build.log"
           mkdir -p "$RUNNER_TEMP/out"
@@ -304,6 +306,9 @@ jobs:
   start-desk:
     name: Start (${{ matrix.name }})
     needs: desk
+    # A trial that fails on one system still shows the others' packages starting. Nothing is published past a failure: the job after
+    # needs every one of these, and every package too.
+    if: ${{ !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -321,6 +326,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: tools/release
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: package-${{ matrix.name }}
@@ -339,6 +345,24 @@ jobs:
               done ;;
             *) tools/release/start.sh ${{ matrix.name == 'windows' && 'windows' || 'macos' }} "$VERSION" out/* ;;
           esac
+      # What it asks of the network before the person has said yes to anything (docs/release/privacy.md), in a network of its own.
+      - name: It asks for nothing before a yes but what people are told of
+        if: matrix.name == 'linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q > /dev/null
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q ./out/*.deb xvfb openbox strace imagemagick > /dev/null
+          tools/release/network-watch.py --out "$RUNNER_TEMP/network" -- /opt/neue-master-tool/bin/NeueMasterTool
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.name == 'linux'
+        with:
+          name: network-asked
+          path: |
+            ${{ runner.temp }}/network/requests.jsonl
+            ${{ runner.temp }}/network/app.txt
+            ${{ runner.temp }}/network/window.png
+          if-no-files-found: ignore
+          retention-days: 7
 
   start-apk:
     name: Start (Android)
@@ -348,7 +372,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: tools/release
+          sparse-checkout: |
+            tools/release
+            tools/android
       - uses: actions/download-artifact@v4
         with:
           name: package-android
@@ -426,7 +452,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: docs/releases
+          sparse-checkout: |
+            docs/releases
+            tools/release
       - uses: actions/download-artifact@v4
         with:
           pattern: package-*
@@ -440,9 +468,10 @@ jobs:
       - name: Both as drafts
         run: |
           set -euo pipefail
-          notes="docs/releases/$VERSION.md"
-          gh release create "neue-v$VERSION" out/neue-master-tool-* --draft --prerelease --latest=false --target "$GITHUB_SHA" --title "Neue Master Tool $VERSION" --notes-file "$notes"
-          gh release create "v$VERSION" "out/kai-master-tool-$VERSION.apk" --draft --target "$GITHUB_SHA" --title "kai's master tool v$VERSION" --notes-file "$notes"
+          # What is new first and how to install it last, each release its own.
+          for track in desk android; do tools/release/notes.sh "$track" "$VERSION" "docs/releases/$VERSION.md" > "$RUNNER_TEMP/$track.md"; done
+          gh release create "neue-v$VERSION" out/neue-master-tool-* --draft --prerelease --latest=false --target "$GITHUB_SHA" --title "Neue Master Tool $VERSION" --notes-file "$RUNNER_TEMP/desk.md"
+          gh release create "v$VERSION" "out/kai-master-tool-$VERSION.apk" --draft --target "$GITHUB_SHA" --title "kai's master tool v$VERSION" --notes-file "$RUNNER_TEMP/android.md"
 
       # The app takes no installer whose sum it cannot check, and GitHub's own `digest` is the sum it checks it by.
       - name: GitHub holds what was built

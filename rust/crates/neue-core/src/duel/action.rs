@@ -129,6 +129,16 @@ impl Typed for Place {
     fn same(&self, other: &Self) -> bool {
         self == other
     }
+
+    fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
+        crate::kotlinx_kinds!(
+            maker,
+            "zone": Zone,
+            "pile": Pile,
+            "under": Under,
+            "void",
+        )
+    }
 }
 
 kotlinx_class! {
@@ -694,5 +704,44 @@ impl Typed for DuelAction {
     /// -0.0 from 0.0; nothing in the slice compares two actions holding throws.
     fn same(&self, other: &Self) -> bool {
         self == other
+    }
+
+    fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
+        crate::kotlinx_kinds!(
+            maker,
+            "move": Move,
+            "draw": Draw,
+            "shuffle": Shuffle,
+            "pos": Position,
+            "counter": Counter,
+            "token": Token,
+            "lp": Lp,
+            "phase": Phase,
+            "end",
+            "propose": Propose,
+            "decline": Decline,
+            "lock": Lock,
+            "unlock": Unlock,
+            "chain": ChainAdd,
+            "resolve",
+            "clear",
+            "attack": Attack,
+            "negate": Negate,
+            "keep": Keep,
+            "target": Target,
+            "reveal": Reveal,
+            "coin": Coin,
+            "dice": Dice,
+            "stow": Stow,
+            "pick": Pick,
+            "opening-roll": OpeningRoll,
+            "go-first": GoFirst,
+            "chat": Chat,
+            "ping": Ping,
+            "thinking": Thinking,
+            "answer": Answer,
+            "note": Note,
+            "concede": Concede,
+        )
     }
 }

@@ -18,6 +18,11 @@ object Unreachable {
         "no such host is known", // Windows
         "temporary failure in name resolution", // Linux
     )
+    /** The line closed by the other end, each library's way of saying so. */
+    private val closed = listOf(
+        "unexpected end of stream", "peer disconnected", "connection reset", "connection was reset", "broken pipe", "eof",
+        "connection closed", "socket closed", "forcibly closed", "closed before",
+    )
     private val offline = listOf("network is unreachable", "no route to host", "failed to connect", "connection refused", "timed out", "timeout")
 
     /**
@@ -29,7 +34,7 @@ object Unreachable {
         val kind = t::class.simpleName.orEmpty().lowercase()
         val low = t.message.orEmpty().lowercase() + " " + kind
         "ioexception" in kind || "socket" in kind || "timeout" in kind || "connect" in kind || "eof" in kind || "ssl" in kind ||
-            lookup.any { it in low } || offline.any { it in low } || "connection reset" in low || "broken pipe" in low
+            lookup.any { it in low } || offline.any { it in low } || "connection reset" in low || "broken pipe" in low || "unexpected end of stream" in low
     }
 
     /** What a failure that is not the network's says (1.0.98): the app could not read the answer. */
@@ -65,6 +70,7 @@ object Unreachable {
                     "or a Private DNS, ad blocker or VPN may be blocking it. Check the connection and try again."
             offline.any { it in low } ->
                 "Could not connect to $name: the network did not answer. Check the connection and try again."
+            closed.any { it in low } -> "$name closed the connection before it had answered. Try again in a moment."
             else -> "Could not reach $name: ${raw.ifEmpty { "no answer" }}"
         }
     }

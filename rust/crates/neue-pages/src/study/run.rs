@@ -140,7 +140,8 @@ impl Engine {
                 return Ok(());
             }
             // Stopped by the model or the network: it waits, then goes on from the same part, after a restart too.
-            let wait = course.retry_at.saturating_sub(self.ways.now());
+            // Never longer than it was ever set for: the clock may have stood ahead then, and been put right since.
+            let wait = course.retry_at.saturating_sub(self.ways.now()).min(study_chunks::LONGEST_MS);
             if wait > 0 && course.state == CourseState::Studying {
                 let note = if kotlin::is_blank(&course.note) { "Waiting to go on." } else { &course.note };
                 self.line(note);

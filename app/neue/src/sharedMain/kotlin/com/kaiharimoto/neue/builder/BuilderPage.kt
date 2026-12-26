@@ -321,7 +321,7 @@ internal fun BoxScope.PaneLayer(edge: Alignment, width: Dp, margin: Dp, onDismis
 
 /** Over a pane faded out by deep zen: takes every pointer event, so nothing under it hears one. */
 @Composable
-private fun BoxScope.ZenShield(on: Boolean) {
+internal fun BoxScope.ZenShield(on: Boolean) {
     if (!on) return
     Box(
         Modifier
@@ -546,7 +546,12 @@ internal fun Standing(state: DeckBuilderState, neue: NeueState, compact: Boolean
     val open = { neue.drawer = Drawer.ISSUES }
     // In words (NEUE-UI §3.3): ✓ and ✕ are not Instrument Sans's. `Legal in TCG`, `2 issues`, `Legal · 1 note`, and what it
     // is checked against when that is not the default (`· 1 May 2025`, `· Genesys 92/100`).
+    val waits = state.unjudged
     when {
+        // Nothing is said of a deck whose cards nobody knows yet (B1014).
+        waits != null -> Tip("The deck is checked once the card pool is here. ${if (compact) "Click" else "Tap"} to choose what it is checked against", kbd = key) {
+            if (compact) Mark(waits, null, false, open) else Action(waits, open)
+        }
         issues > 0 -> Tip("${if (issues == 1) "An issue stops" else "$issues issues stop"} this deck being played in $rules. Click to read them", kbd = key) {
             if (compact) Mark(if (issues == 1) "1 issue" else "$issues issues", tag?.let { "· $it" }, true, open) else Action("${if (issues == 1) "1 issue" else "$issues issues"} · $short", open, goes = true)
         }

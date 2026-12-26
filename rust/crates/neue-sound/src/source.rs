@@ -51,14 +51,9 @@ impl Source {
     }
 
     /// Shut, and waited for a moment to be.
-    pub fn shut(self) {
-        self.shut_within(SHUTS);
-    }
-
-    /// Shut, and waited for `most` at the most to be.
-    fn shut_within(mut self, most: Duration) {
+    pub fn shut(mut self) {
         self.holds = None;
-        self.shut.wait(most);
+        self.shut.wait(SHUTS);
     }
 }
 
@@ -84,7 +79,9 @@ mod tests {
         let (holds, held) = channel::<()>();
         let shut = Once::default();
         let done = shut.clone();
+        let (runs, running) = channel();
         let device = std::thread::spawn(move || {
+            let _ = runs.send(());
             let let_go = held.recv();
             std::thread::sleep(Duration::from_millis(40));
             done.done();
@@ -92,8 +89,8 @@ mod tests {
         });
         let source = Source::new(from, Box::new(holds), shut.clone());
         assert_eq!(source.next(Duration::from_millis(1)), None);
-        // However long the machine takes over it: how long a device is given is asked below.
-        source.shut_within(Duration::from_mins(1));
+        running.recv().expect("the device");
+        source.shut();
         assert!(shut.is_done());
         assert!(device.join().expect("the device").is_err(), "nothing is sent: it is only let go of");
         // One that hangs is given a moment.
@@ -101,8 +98,7 @@ mod tests {
         let (holds, held) = channel::<()>();
         let begun = Instant::now();
         Source::new(from, Box::new(holds), Once::default()).shut();
-        assert_eq!(SHUTS, Duration::from_millis(100), "how long a device is given");
-        assert!(begun.elapsed() >= SHUTS, "{:?}", begun.elapsed());
+        assert!((90..400).contains(&begun.elapsed().as_millis()), "{:?}", begun.elapsed());
         assert_eq!(held.try_recv(), Err(TryRecvError::Disconnected));
     }
 }

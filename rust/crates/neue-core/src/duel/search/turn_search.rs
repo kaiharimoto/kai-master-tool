@@ -75,6 +75,12 @@ pub struct TurnResult {
     pub positions: i32,
 }
 
+/// Whether both `seat` and whoever's turn it is sit at the table: a damaged duel may say that nobody goes first, or a third
+/// (B1154), and then there is no turn to search.
+fn seated(t: &FxTable, seat: i32) -> bool {
+    t.state.seat(seat).is_ok() && t.state.seat(t.state.active).is_ok()
+}
+
 /// `Root`: one way on from a table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Root {
@@ -213,6 +219,10 @@ pub struct TurnSearch<'k> {
     cut: bool,
     limit: i32,
     options: Options,
+    /// Whether a search cut short keeps the best line it had (B175): never for a puzzle, whose answer is a proof or none.
+    keeps: bool,
+    /// It was cut short, and what goes up from here is the best of what was looked at, never kept as a table's own value.
+    halted: bool,
     memo: QuickMap<(Key, bool), Best>,
     on_path: QuickSet<(Key, bool)>,
     seat: i32,
@@ -233,6 +243,8 @@ impl<'k> TurnSearch<'k> {
             cut: false,
             limit,
             options: Options::new(false),
+            keeps: false,
+            halted: false,
             memo: QuickMap::default(),
             on_path: QuickSet::default(),
             seat: 0,
@@ -260,18 +272,35 @@ impl<'k> TurnSearch<'k> {
         !self.cut && !self.options.truncated
     }
 
-    /// `search(t, seat, fodder)`: the best turn for `seat` from `t`.
+    /// `search(t, seat, fodder)`: the best turn for `seat` from `t`. Cut short, the best it had found, or the turn ended where
+    /// it is when nothing found is worth more.
     pub fn search(&mut self, t: &FxTable, seat: i32, fodder: &[i32]) -> TurnResult {
         self.seat = seat;
         self.fodder = fodder.to_vec();
+        if !seated(t, seat) {
+            return TurnResult {
+                steps: Vec::new(),
+                value: f64::NEG_INFINITY,
+                end: None,
+                parts: None,
+                complete: false,
+                moves: 0,
+                positions: 0,
+            };
+        }
         self.active = self.set.prior.clone().at(t, seat);
+        (self.keeps, self.halted) = (!self.set.answers, false);
         let found = self.dfs(t, 0, false);
-        let best = if let Ok(b) = found {
-            b
-        } else {
-            self.cut = true;
-            None
-        };
+        self.keeps = false;
+        self.halted |= found.is_err();
+        self.cut |= self.halted;
+        let mut best = found.unwrap_or(None);
+        if self.halted && !self.set.answers && fx_rules::open(t) {
+            let as_it_is = self.set.value_of(t, seat, &self.fodder);
+            if best.as_ref().is_none_or(|b| b.value <= as_it_is) {
+                best = Some(Best { value: as_it_is, steps: Steps::none(), end: Some(t.clone()) });
+            }
+        }
         let end = best.as_ref().and_then(|b| b.end.clone());
         let parts = end.as_ref().map(|e| self.set.value.parts(e, seat, &self.fodder));
         TurnResult {
@@ -290,6 +319,10 @@ impl<'k> TurnSearch<'k> {
     pub fn options(&mut self, t: &FxTable, seat: i32, decider: i32, fodder: &[i32]) -> Vec<TurnOption> {
         self.seat = seat;
         self.fodder = fodder.to_vec();
+        if !seated(t, seat) {
+            self.cut = true;
+            return Vec::new();
+        }
         self.active = self.set.prior.clone().at(t, seat);
         let mut out: Vec<TurnOption> = Vec::new();
         let mut listed: Vec<Root> = Vec::new();
@@ -400,7 +433,7 @@ impl<'k> TurnSearch<'k> {
         let found = self.at(t, d, &theirs);
         self.on_path.remove(&key);
         let best = found?;
-        if let Some(b) = &best {
+        if let Some(b) = best.as_ref().filter(|_| !self.halted) {
             self.memo.insert(key, b.clone());
         }
         Ok(best)
@@ -446,11 +479,21 @@ impl<'k> TurnSearch<'k> {
         let all = self.ways(t, d, open);
         let mut best: Option<Best> = None;
         for (_, way) in self.tried(t, all, d) {
-            let got = self.way(t, way, d)?;
+            let got = match self.way(t, way, d) {
+                Ok(got) => got,
+                Err(_) if self.keeps && best.is_some() => {
+                    self.halted = true;
+                    None
+                }
+                Err(stop) => return Err(stop),
+            };
             if let Some(g) = got
                 && best.as_ref().is_none_or(|b| g.value > b.value)
             {
                 best = Some(g);
+            }
+            if self.halted {
+                break;
             }
         }
         Ok(best)

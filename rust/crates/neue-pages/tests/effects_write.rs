@@ -2,7 +2,7 @@
 //! read by every printing; the library's own files are never a World's to write; a newer build's script is never compiled over;
 //! and nothing is written by Ai that the person did not ask for.
 
-mod common;
+use neue_pages_common as common;
 
 use std::fs;
 use std::path::PathBuf;

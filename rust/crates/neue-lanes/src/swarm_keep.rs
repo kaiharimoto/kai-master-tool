@@ -94,7 +94,13 @@ fn undo(input: &Value) -> Value {
         Ok(b) => json!(book_text(&b)),
         Err(why) => json!(["no", why]),
     };
-    json!([back, keep_apply::landed(&now, &undo), keep_apply::still_in(&now, &undo), keep_apply::left_in(&now, &undo)])
+    json!([
+        back,
+        keep_apply::landed(&now, &undo),
+        keep_apply::still_in(&now, &undo),
+        keep_apply::left_in(&now, &undo),
+        keep_apply::stands(&now, &undo)
+    ])
 }
 
 fn verdict(input: &Value) -> Value {
@@ -299,6 +305,8 @@ fn journaled(all: &[JournalEntry], log: &str, whole: bool) -> Value {
         spend: &failover::warn_read(&v, "day 0", 150.0),
         providers: &if whole { vec!["m on a: answering".to_string()] } else { Vec::new() },
         sleep_suggestion: if whole { "A sleep would help." } else { " " },
+        log: &campaign_log::read(Some(log)),
+        written: if whole { "26 Dec 2026, 07:14" } else { " " },
     });
     let sourced = progress_chapter::every_number_has_a_source(&progress);
     let drafts = once(all.iter().map(|e| e.draft.as_str())).into_iter().map(|d| {

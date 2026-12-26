@@ -11,8 +11,9 @@
 //!
 //! Parity lane: `desk-touch`.
 
+use crate::input::desk_menu_bar;
 use crate::input::desk_mouse::{MouseAction, MouseTarget};
-use crate::input::desk_shortcuts::DeskAction;
+use crate::input::desk_shortcuts::{DeskAction, DeskContext};
 
 kotlin_enum! {
     /// `TouchGesture`: what a finger, or the pen, does, with the help's words for it.
@@ -25,7 +26,7 @@ kotlin_enum! {
         LongPress = "LONG_PRESS",
         /// A finger moved.
         Drag = "DRAG",
-        /// Two fingers down and up together, anywhere in the window: undo.
+        /// Two fingers down and up together: undo, wherever its key would ([`window_action`]).
         TwoFingerTap = "TWO_FINGER_TAP",
         /// Three: redo.
         ThreeFingerTap = "THREE_FINGER_TAP",
@@ -147,6 +148,16 @@ pub static WINDOW: &[WindowTouch] = &[
     WindowTouch { gesture: TouchGesture::TwoFingerTap, action: DeskAction::Undo, description: "Undo" },
     WindowTouch { gesture: TouchGesture::ThreeFingerTap, action: DeskAction::Redo, description: "Redo" },
 ];
+
+/// `windowAction`: what `gesture` does to what is on screen in `context`: its action where the action's key would work, and
+/// nothing under a dialog or on a page with nothing to undo, where the deck changed out of sight. A field that has the keys keeps
+/// them from the key, never from the fingers.
+#[must_use]
+pub fn window_action(gesture: TouchGesture, context: &DeskContext) -> Option<DeskAction> {
+    let action = WINDOW.iter().find(|row| row.gesture == gesture)?.action;
+    let context = DeskContext { text_input_focused: false, search_focused: false, ..*context };
+    desk_menu_bar::enabled(action, &context).then_some(action)
+}
 
 /// `holdMs`: a finger's hold, from the system's long-press delay: the platform's feel, never under [`MIN_HOLD_MS`].
 #[must_use]

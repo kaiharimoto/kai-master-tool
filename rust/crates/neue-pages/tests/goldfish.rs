@@ -1,7 +1,7 @@
 //! The goldfish pressed as a window presses it (`GoldfishPane.kt`, `GoldfishRuns.kt`): a board made from the deck's art, a run
 //! stopped half way and one seen through, a number's hands, a result kept and read back, and a file that does not read.
 
-mod common;
+use neue_pages_common as common;
 
 use std::fs;
 use std::path::PathBuf;
@@ -57,7 +57,7 @@ fn page(form: Form, size: (i32, i32), density: f32, text: Option<&str>) -> Windo
 }
 
 fn with(board: &EndBoard) -> String {
-    GoldfishDoc { deck: DECK.into(), ..GoldfishDoc::default() }.put_target(board).encode()
+    GoldfishDoc { deck: DECK.into(), ..GoldfishDoc::default() }.put_target(board).encode().expect("written")
 }
 
 fn tall(text: Option<&str>) -> Window {
@@ -146,7 +146,7 @@ fn a_board_is_made_from_the_deck_s_art_and_kept() {
 #[test]
 fn a_board_is_deleted_once_it_is_said_twice() {
     let ai = EndBoard { id: "t2".into(), name: "Theirs".into(), by: "ai".into(), ..scout() };
-    let text = GoldfishDoc::decode(Some(&with(&scout()))).put_target(&ai).encode();
+    let text = GoldfishDoc::decode(Some(&with(&scout()))).put_target(&ai).encode().expect("written");
     let mut w = tall(Some(&text));
     says(&w, "Ai's");
     w.click("goldfish:edit:t2");
@@ -460,12 +460,26 @@ fn a_board_and_a_result_stay_with_the_deck_they_were_made_for() {
     assert!(runs(&w).running().is_none());
 }
 
+/// B1098: a file that holds what cannot be written again stays as it was, and the change that asked for it is told so.
+#[test]
+fn what_cannot_be_written_leaves_the_file_as_it_was() {
+    let other = EndBoard { id: "t2".into(), name: "Theirs".into(), by: "ai".into(), ..scout() };
+    let text = GoldfishDoc::decode(Some(&with(&scout()))).put_target(&other).encode().expect("written");
+    let (first, rest) = text.split_once("\"t2\"").expect("the second board");
+    let odd = format!("{first}\"t2\"{}", rest.replacen("\"all\":[", "\"all\":[{\"t\":\"later\",\"n\":1e400},", 1));
+    assert_ne!(odd, text);
+    let mut w = tall(Some(&odd));
+    app(&mut w).with(|g: &mut GoldfishRuns, app| g.drop_target(app, "t1"));
+    until(&mut w, "the change's end", |w| w.said().iter().any(|words| words.contains("It could not be kept: 1e400")));
+    assert_eq!(fs::read_to_string(file(&w)).expect("the file"), odd);
+}
+
 /// What a press asks for twice is done once, and a board deleted is no longer the one a run uses.
 #[test]
 fn what_is_asked_twice_is_done_once() {
     let knight = TargetDraft::default().add(BoardPlace::Field, &Needed::Card(KNIGHT));
     let knight = knight.board("t2", DECK, "person", 6, &|_| "Example Knight".into());
-    let both = GoldfishDoc::decode(Some(&with(&scout()))).put_target(&knight).encode();
+    let both = GoldfishDoc::decode(Some(&with(&scout()))).put_target(&knight).encode().expect("written");
     let mut w = tall(Some(&both));
     let chosen = |w: &Window| runs(w).chosen().map(|t| t.id.clone());
     assert_eq!(chosen(&w).as_deref(), Some("t1"), "the first");

@@ -114,7 +114,7 @@ class ShootoutVersus(private val s: Shootouts, private val h: NeueHolders) {
     fun leave() {
         end()
         phase = Phase.SETUP
-        s.view = Shootouts.View.SETUP
+        s.toSetup()
     }
 
     /** The deck or target changed under it: the session ends, the cards stay chosen while the new deck holds them. */
@@ -317,6 +317,7 @@ class ShootoutVersus(private val s: Shootouts, private val h: NeueHolders) {
         end()
         phase = Phase.SETUP
         readEarlier()
+        s.follow()
     }
 
     private fun end() {

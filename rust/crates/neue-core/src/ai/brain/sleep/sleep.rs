@@ -13,7 +13,7 @@ use crate::ai::memory::ai_memory;
 use crate::ai::playbook::playbook::{Play, Playbook};
 use crate::ai::units;
 use crate::kotlin;
-use crate::kotlinx::{self, Config, Map, Set, Typed};
+use crate::kotlinx::{self, Config, Failure, Map, Set, Typed};
 use crate::kotlinx_class;
 
 use super::sleep_answers::{Asked, Question, Reading};
@@ -384,8 +384,8 @@ fn read<T: Typed>(text: Option<&str>, empty: impl FnOnce() -> T) -> Option<T> {
     }
 }
 
-fn written<T: Typed>(value: &T) -> String {
-    kotlinx::encode(value, &JSON).unwrap_or_default()
+fn written<T: Typed>(value: &T) -> Result<String, Failure> {
+    kotlinx::encode(value, &JSON)
 }
 
 /// `SleepCodec.marks(text)` and `marksOrNull(text)`: none when the text is not marks, so it is never written over.
@@ -395,8 +395,11 @@ pub fn read_marks(text: Option<&str>) -> Option<BrainMarks> {
 }
 
 /// `SleepCodec.write(m)`.
-#[must_use]
-pub fn write_marks(m: &BrainMarks) -> String {
+///
+/// # Errors
+///
+/// It holds a number that no document can hold.
+pub fn write_marks(m: &BrainMarks) -> Result<String, Failure> {
     written(m)
 }
 
@@ -407,8 +410,11 @@ pub fn read_archive(text: Option<&str>) -> Option<Vec<Archived>> {
 }
 
 /// `SleepCodec.writeArchive(a)`.
-#[must_use]
-pub fn write_archive(a: &[Archived]) -> String {
+///
+/// # Errors
+///
+/// It holds a number that no document can hold.
+pub fn write_archive(a: &[Archived]) -> Result<String, Failure> {
     written(&a.to_vec())
 }
 
@@ -419,7 +425,10 @@ pub fn read_record(text: Option<&str>) -> Option<SleepRecord> {
 }
 
 /// `SleepCodec.write(r)`.
-#[must_use]
-pub fn write_record(r: &SleepRecord) -> String {
+///
+/// # Errors
+///
+/// It holds a number that no document can hold.
+pub fn write_record(r: &SleepRecord) -> Result<String, Failure> {
     written(r)
 }

@@ -2,7 +2,7 @@
 //! what that is told, what each card cost, and what keeps a go from beginning.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-mod common;
+use neue_pages_common as common;
 
 use std::fs;
 

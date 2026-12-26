@@ -48,7 +48,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import com.kaiharimoto.mastertool.core.board.DuelPhase
+import com.kaiharimoto.mastertool.core.duel.Attack
 import com.kaiharimoto.mastertool.core.duel.CardInst
 import com.kaiharimoto.mastertool.core.duel.DeckPart
 import com.kaiharimoto.mastertool.core.duel.DropSpot
@@ -95,6 +95,8 @@ import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.cursor.FocusMark
 import com.kaiharimoto.mastertool.core.input.TriangleCursor
+import com.kaiharimoto.neue.cards.PlateNumbers
+import com.kaiharimoto.neue.cards.plateRow
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.byFinger
 import com.kaiharimoto.neue.kit.releasesTyping
@@ -160,6 +162,7 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
     // A finger's life-point pad is taller (2026-10, the red team): the arbiter's "outside it" reads the same size.
     val touchFirst = LocalTouchFirst.current
     val touchNow by rememberUpdatedState(touchFirst)
+    val lettersNow by rememberUpdatedState(density.fontScale)
     val riffle by remember(duels) {
         derivedStateOf {
             val st = riffleState.value
@@ -528,7 +531,7 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
                 // score is that score's toggle, which closes it already.
                 duels.lpPad?.let { seat ->
                     val onScore = layoutNow.score[seat]?.contains(x0, y0) == true
-                    if (!onScore && !lpPadSlot(layoutNow, seat, touchNow).contains(x0, y0)) duels.lpPad = null
+                    if (!onScore && !lpPadSlot(layoutNow, seat, touchNow, lettersNow).contains(x0, y0)) duels.lpPad = null
                 }
                 // The Shortcut window asks (Phase D §5¾): the table answers it and does nothing else — no drag, no verb. A press on
                 // the window itself is its chips'.
@@ -775,6 +778,7 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
             CardWords(s, attacker, duels.bottom, playsBoth, duels.catalog, index, defaultOf) { DuelSeats.shown(s, it, viewers, open) }
         }
         val leaving = carried != null && stripLeft
+        val plates = plates(s, frames, words)
         frames.filter { it.uid in s.cards }.forEach { f ->
             key(f.uid) {
                 val inst = s.cards.getValue(f.uid)
@@ -793,7 +797,7 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
                     selected = f.uid in duels.selection || f.uid == duels.attaching || f.uid == attacker || f.uid == duels.picked || f.uid == duels.linkTarget,
                     carried = isCarried,
                     foil = h.foil,
-                    stats = if (base.look == CardLook.BACK) null else words.stats(f.uid),
+                    stats = plates[f.uid],
                     flash = s.chain.indexOfLast { it.uid == f.uid }.takeIf { it >= 0 }?.plus(1),
                 )
             }
@@ -822,7 +826,7 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
         ChainMenu(duels, s, layout, viewers)
         duels.linkTarget?.let { from -> if (from in s.cards) LinkTargetBand(duels, s, layout, from) }
         // Under an open pile, which covers the cards they point at.
-        Canvas(Modifier.fillMaxSize().zIndex(if (duels.strip != null) DuelFrames.Z_STRIP - 1f else 50f)) { arrows(s, layout, shownFrames.value, c.ink, c.paper) }
+        Canvas(Modifier.fillMaxSize().zIndex(if (duels.strip != null) DuelFrames.Z_STRIP - 1f else 50f)) { arrows(s, duels.attackShown, layout, shownFrames.value, c.ink, c.paper) }
         Pings(game, layout, shownFrames)
         // The opening roll (1.0.87): the dice in front of each field, in the hand, or tumbling across it; the result.
         if (duels.replay == null) OpeningDice(duels, s, layout, playsBoth)
@@ -887,7 +891,7 @@ private fun CarriedCard(
     selected: Boolean,
     carried: Boolean,
     foil: String,
-    stats: TableStats?,
+    stats: PlateNumbers?,
     /** Which link of the chain the card is (1.0.95): a new one plays its activation's glint. */
     flash: Int? = null,
 ) {
@@ -899,6 +903,21 @@ private fun CarriedCard(
         TransformOrigin((cr.grabX / layout.card).coerceIn(0f, 1f), (cr.grabY / layout.cardHeight).coerceIn(0f, 1f))
     } else null
     TableCard(frame = frame, caption = caption, inst = inst, card = card, name = name, selected = selected, carried = carried, foil = foil, stats = stats, overDeck = overDeck, flash = flash)
+}
+
+/**
+ * The numbers on every monster's plate, each row of Monster Zones (a seat's, and the Extra Monster Zones) in one size
+ * ([plateRow]). A card drawn as its back has none.
+ */
+@Composable
+private fun plates(s: DuelState, frames: List<CardFrame>, words: CardWords): Map<Int, PlateNumbers> {
+    val shown = frames.filter { it.uid in s.cards && it.look != CardLook.BACK }.mapNotNull { f -> words.stats(f.uid)?.let { f to it } }
+    val rows = shown.groupBy { (f, _) -> (s.placeOf(f.uid) as Place.Zone).let { if (it.kind == ZoneKind.EMZ) -1 else it.seat } }
+    return buildMap {
+        rows.forEach { (seat, row) ->
+            key(seat) { plateRow(row.map { (f, n) -> n to plateWidth(f.w, f.rotation) }).forEachIndexed { i, n -> put(row[i].first.uid, n) } }
+        }
+    }
 }
 
 /**
@@ -922,7 +941,7 @@ private class CardWords(
     private val captions = HashMap<Long, String?>()
     private val cards = HashMap<Int, Card?>()
     private val names = HashMap<Int, String>()
-    private val numbers = HashMap<Int, TableStats?>()
+    private val numbers = HashMap<Int, PlateNumbers?>()
 
     /** [Duels.seatFor] on this table: the controller of a card on the field, else its owner. */
     private fun seatFor(uid: Int): Int {
@@ -956,7 +975,7 @@ private class CardWords(
     fun name(uid: Int): String = names.getOrPut(uid) { catalog.nameOf(s.cards.getValue(uid)) }
 
     /** The card's ATK/DEF on a face-up monster in a Monster Zone; a card drawn as its back shows none (the caller's). */
-    fun stats(uid: Int): TableStats? {
+    fun stats(uid: Int): PlateNumbers? {
         if (uid in numbers) return numbers[uid]
         val inst = s.cards.getValue(uid)
         val card = card(uid)
@@ -964,8 +983,8 @@ private class CardWords(
         val out = when {
             !inst.faceUp || !inMonsterZone -> null
             // A token's own numbers, when its maker gave them (1.0.79).
-            inst.token && (inst.atk != null || inst.def != null) -> TableStats("${inst.atk ?: "?"}", "${inst.def ?: "?"}", inst.defense)
-            card != null && card.atk != null -> TableStats("${card.atk}", card.def?.toString(), inst.defense)
+            inst.token && (inst.atk != null || inst.def != null) -> PlateNumbers("${inst.atk ?: "?"}", "${inst.def ?: "?"}", inst.defense)
+            card != null && card.atk != null -> PlateNumbers("${card.atk}", card.def?.toString(), inst.defense)
             else -> null
         }
         numbers[uid] = out
@@ -1063,7 +1082,14 @@ private fun DropHint(carry: State<Carry?>, l: DuelLayout) {
         }
     }
     // What the drop will do, in words over the spot (NEUE-UI §8: the carried card is the pointer, and its words are these).
-    Box(Modifier.zIndex(91f).offset(slot.left.dp, (slot.top - 22).dp).holdOver().padding(horizontal = 6.dp, vertical = 2.dp)) {
+    // Where they can be read whole, clear of the card and the hand that carry them there (B1076).
+    val held = if (part == null) Slot(cr.x - cr.grabX, cr.y - cr.grabY, l.card, l.cardHeight) else null
+    val clear = Modifier.layout { word, room ->
+        val p = word.measure(room.copy(minWidth = 0, minHeight = 0))
+        val at = l.dropWords(slot, p.width / density, p.height / density, held, cr.x, cr.y)
+        layout(p.width, p.height) { p.place(at.left.dp.roundToPx(), at.top.dp.roundToPx()) }
+    }
+    Box(Modifier.zIndex(91f).then(clear).holdOver().padding(horizontal = 6.dp, vertical = 2.dp)) {
         Label(cr.intent.label)
     }
 }
@@ -1077,7 +1103,7 @@ private fun PickBox(box: State<Slot?>) {
 }
 
 /** Target arrows: from the card (or the seat's score) to each target, ink over a paper edge so they read on any art. */
-private fun DrawScope.arrows(s: DuelState, l: DuelLayout, frames: List<CardFrame>, ink: androidx.compose.ui.graphics.Color, paper: androidx.compose.ui.graphics.Color) {
+private fun DrawScope.arrows(s: DuelState, attack: Attack?, l: DuelLayout, frames: List<CardFrame>, ink: androidx.compose.ui.graphics.Color, paper: androidx.compose.ui.graphics.Color) {
     fun centre(uid: Int): Offset? = frames.firstOrNull { it.uid == uid && it.shown }?.let { Offset(it.centerX.dp.toPx(), it.centerY.dp.toPx()) }
     s.arrows.forEach { a ->
         val from = a.from?.let(::centre) ?: (l.score[a.seat] ?: l.turn).let { Offset(it.centerX.dp.toPx(), it.centerY.dp.toPx()) }
@@ -1096,9 +1122,9 @@ private fun DrawScope.arrows(s: DuelState, l: DuelLayout, frames: List<CardFrame
             drawPath(path, ink)
         }
     }
-    // The attack declared last, while the Battle Phase lasts (1.0.83): a heavier arrow, to its target or, for
-    // a direct attack, to the other player's life points.
-    if (s.phase == DuelPhase.BATTLE) s.attacks.lastOrNull()?.let { atk ->
+    // The attack declared last (1.0.83), until its battle is applied (B1077, [DuelBattle.arrow]): a heavier arrow, to its target
+    // or, for a direct attack, to the other player's life points.
+    attack?.let { atk ->
         val from = centre(atk.attacker) ?: return@let
         // A target that has left the field (destroyed by the battle) takes the arrow with it.
         val target = atk.target

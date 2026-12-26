@@ -37,7 +37,7 @@ pub(super) const LIFT: &str = "duel:lock:";
 pub(super) const GO_ON: &str = "duel:ask:yes";
 pub(super) const NOT_YET: &str = "duel:ask:no";
 /// The box the card's words scroll in.
-const READ: &str = "scroll:duel:card";
+pub(super) const READ: &str = "scroll:duel:card";
 
 /// `DuelInspector`: the card read, and the keys pinned under it. `tall` is the rail's height, none in a drawer, which has no
 /// height to share.
@@ -279,8 +279,8 @@ pub(super) fn proposal(kit: &Kit, duels: &Duels, s: &DuelState, width: i32) -> O
     } else {
         format!("go to the {} Phase", p.phase.map_or("null", |phase| phase.label()))
     };
-    // On one screen it answers for the turn player; over the network only the turn player's own does.
-    let answers = !duels.between_two() || duels.my_seat() == s.active;
+    // On one screen it answers for the turn player; over the network only the turn player's own does, and never a watcher's.
+    let answers = !duels.between_two() || !duels.watching() && duels.my_seat() == s.active;
     let words = if answers {
         format!("{} asks to {what}", words::seat_name(s, p.seat))
     } else {

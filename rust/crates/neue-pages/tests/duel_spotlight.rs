@@ -1,7 +1,7 @@
 //! The Spotlight pressed as a window presses it: a whole duel won by typing alone, its keys, its rows, what it keeps of the
 //! lines made, and how little it asks for while nobody types.
 
-mod common;
+use neue_pages_common as common;
 
 use common::table::{MOMENT, Table, lane_case, zone};
 use neue_core::duel::log::DuelCodec;

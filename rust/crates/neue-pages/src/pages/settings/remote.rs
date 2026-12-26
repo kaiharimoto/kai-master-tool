@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use neue_core::ai::remote::remote_devices;
 use neue_kit::kit::ActionStyle;
 use neue_kit::layout::{Along, Bias, Modifier, Node, Painter};
 
@@ -35,7 +36,7 @@ pub(super) const THROUGH: Switch = Switch {
 
 /// A day as a file says it, and the time.
 fn moment(app: &App, at: i64) -> String {
-    format!("{} {}", crate::library::day(at + (app.zone)(at)), app.clock(at))
+    format!("{}, {}", crate::library::written_day(app, at), app.clock(at))
 }
 
 impl Sheet<'_> {
@@ -85,7 +86,7 @@ impl Sheet<'_> {
                      reaches this computer, end to end encrypted to it. Pairing stays on this network."
                 )
             } else {
-                "Also through your door: set the Lounge's address first (Settings › Lounge).".to_string()
+                "Also through your door: set the Lounge's address first (Settings › Sharing & integrations › Lounge hosting).".to_string()
             };
             let toggle = self.toggle(&THROUGH).with(Modifier::Describes("Also through your door".to_string()));
             let words = kit.words(&words, false, false).weighted(1.0, true);
@@ -109,7 +110,10 @@ impl Sheet<'_> {
             lines.push(kit.words("No phone is paired.", false, false));
         }
         for (at, phone) in view.devices.iter().enumerate() {
-            let mut words = phone.name.clone();
+            let mut words = remote_devices::shown(&phone.name);
+            if phone.paired_at > 0 {
+                words.push_str(&format!(" \u{b7} paired {}", moment(app, phone.paired_at)));
+            }
             if phone.last_seen > 0 {
                 words.push_str(&format!(" \u{b7} last here {}", moment(app, phone.last_seen)));
             }
@@ -141,7 +145,7 @@ impl Sheet<'_> {
         if let Some((address, since)) = phone.desk() {
             let mut words = format!("Paired with {address}");
             if since > 0 {
-                words.push_str(&format!(" since {}", crate::library::day(since + (app.zone)(since))));
+                words.push_str(&format!(" since {}", crate::library::written_day(app, since)));
             }
             lines.push(kit.words(&words, false, false));
             let mut does = Vec::new();

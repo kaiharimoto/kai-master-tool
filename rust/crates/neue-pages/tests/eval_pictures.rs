@@ -4,7 +4,7 @@
 use neue_core::ai::eval::decklist_pictures::{self, DecklistPicture, Look};
 use neue_core::ai::vision::picture_fit;
 use neue_pages::ai::eval_pictures;
-use skia_safe::{AlphaType, ColorType, Image, ImageInfo};
+use skia_safe::{AlphaType, ColorType, Data, Image, ImageInfo};
 
 fn pixels(image: &Image) -> Vec<[u8; 4]> {
     let size = (image.width(), image.height());
@@ -47,7 +47,14 @@ fn every_picture_is_drawn_the_same_each_time_and_fits_a_model_s_eye() {
         assert_eq!(size, (width, height));
         assert!(png.starts_with(b"\x89PNG"));
         the_same(&named, width, &pixels, &self::pixels(&eval_pictures::draw(p).expect("a picture")));
-        assert!(png == eval_pictures::png(p).expect("a PNG").0, "{named}: written the same twice");
+        // The two files hold a drawing each of their own: what they show first, and then their bytes.
+        let again = eval_pictures::png(p).expect("a PNG").0;
+        let shown = |file: &[u8]| Image::from_encoded(Data::new_copy(file)).expect("a picture that opens");
+        let (one, other) = (shown(&png), shown(&again));
+        assert_eq!((one.width(), one.height()), (other.width(), other.height()), "{named}: two sizes");
+        the_same(&format!("{named}, in the first file"), width, &pixels, &self::pixels(&one));
+        the_same(&format!("{named}, in the second file"), width, &pixels, &self::pixels(&other));
+        assert!(png == again, "{named}: one picture, and two files of {} and {} bytes", png.len(), again.len());
         if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
             std::fs::write(format!("{out}/eval-{:02}.png", i + 1), png).expect("written");
         }

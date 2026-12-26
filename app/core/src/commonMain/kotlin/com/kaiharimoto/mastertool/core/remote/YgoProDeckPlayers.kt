@@ -153,7 +153,8 @@ object PlayerPages {
         fun ids(raw: String?) = raw?.let { Regex("\\d+").findAll(it).map { m -> CardId(m.value.toInt()) }.toList() }.orEmpty()
         val main = ids(js("maindeckjs"))
         if (main.isEmpty()) return null
-        val name = Regex("""var deckname\s*=\s*"((?:[^"\\]|\\.)*)"""").find(html)?.groupValues?.get(1)
+        // `*+`, as `BookProse.NUMBER`: a long name on a page from the web takes no call deeper for each letter.
+        val name = Regex("""var deckname\s*=\s*"((?:[^"\\]|\\.)*+)"""").find(html)?.groupValues?.get(1)
             ?.let { unescapeJs(it) }?.let(::entities)?.trim()?.takeIf { it.isNotBlank() } ?: "Deck $number"
         fun para(label: String) = Regex("""<p>$label:\s*(.*?)</p>""", RegexOption.DOT_MATCHES_ALL).find(html)?.groupValues?.get(1)?.let(::text)
         val tournament = para("Tournament")

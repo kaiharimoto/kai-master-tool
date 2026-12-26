@@ -2,7 +2,7 @@
 //! nobody else, what stands when the panel turns elsewhere, and a start that never loses its brief (`CrewBlock`,
 //! `CrewReviewRows`, `AiState.open`).
 
-mod common;
+use neue_pages_common as common;
 
 use std::sync::Arc;
 use std::sync::mpsc::channel;
@@ -301,7 +301,7 @@ fn the_persons_stop_stops_the_agents_too() {
     let (mut w, made, acts) = desk(DESK);
     send(&mut w, "Find them");
     let id = made.0.borrow().begun[0].session.id.clone();
-    until(&mut w, "it is taken up", |_| acts.at(|kept| kept.did.contains(&format!("restore {id}"))));
+    w.settled();
     acts.done();
     w.click("ai:stop");
     assert_eq!(acts.done(), [format!("stop {id}")]);

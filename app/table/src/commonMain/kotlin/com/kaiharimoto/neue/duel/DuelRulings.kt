@@ -7,11 +7,11 @@ import com.kaiharimoto.mastertool.core.data.Changes
 import com.kaiharimoto.mastertool.core.duel.HouseRuling
 import com.kaiharimoto.mastertool.core.duel.HouseRulingBook
 import com.kaiharimoto.mastertool.core.duel.HouseRulingCodec
+import com.kaiharimoto.mastertool.core.files.FreeId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** The house rulings agreed at the table (1.0.79), a part of [Duels], which forwards every member under its own name. */
@@ -38,7 +38,8 @@ class DuelRulings(private val d: Duels) {
     }
 
     fun keepRuling(code: Int?, card: String?, text: String): HouseRuling {
-        val r = HouseRuling("r${Duels.now()}", text, code, card, Duels.now())
+        val now = Duels.now()
+        val r = HouseRuling(FreeId.at(now, { id -> rulings.rulings.any { it.id == id } }) { "r$it" }, text, code, card, now)
         change { it.add(r) }
         return r
     }
