@@ -13,8 +13,6 @@
 use std::collections::HashMap;
 use std::ops::ControlFlow;
 
-use crate::ai::wire::provider_trouble;
-
 use super::chat::{ChatTurn, Part, Role, StopReason, ToolResult, ToolUse, Usage};
 use super::compaction;
 use super::kept_numbers;

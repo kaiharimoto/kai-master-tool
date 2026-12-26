@@ -14,7 +14,7 @@ use neue_ai::remote::desk::{Go, Reversed};
 use neue_ai::remote::on_desk::{Begins, OnDesk};
 use neue_ai::remote::standing::Runs;
 use neue_ai::sleep::Sleep;
-use neue_ai::swarm::campaigns::entry as line;
+use neue_ai::swarm::campaigns::{TICK_MS, entry as line};
 use neue_ai::swarm::measures::{QUESTION, Series, Told, Verdict};
 use neue_ai::swarm::review::{STALE, Said};
 use neue_ai::swarm::scheduler::{CHECK, OPPONENT_READ, SEMINAR_READ, STUDY_LINE};
@@ -33,7 +33,7 @@ use neue_core::ai::playbook::playbook_edits;
 use neue_core::ai::playbook::playbook_ids;
 use neue_core::ai::report::book::guide_book;
 use neue_core::ai::swarm::campaign::{self, Campaign, PAUSED, QuietHours, RUNNING, RouteStep, STOPPED};
-use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, kinds};
+use neue_core::ai::swarm::campaign_log::{self, CampaignEntry, UNIT_QUEUED, kinds};
 use neue_core::ai::swarm::keep::draft::{
     self, AWAITING_KEEPER, Draft, HELD, KEPT, OPEN, REFUSED, SITTING, UNDONE, WAITING, Who,
 };
@@ -87,6 +87,10 @@ struct Desk {
     ends: AtomicUsize,
     /// How often it was told that something it shows is another.
     changes: AtomicUsize,
+    /// A night's clock, on by a tick at each of the loop's rests, which then last no time.
+    night: Mutex<Option<Arc<crew_room::Time>>>,
+    /// What happens as a campaign's loop next rests, between two of its steps.
+    resting: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Home for Desk {
@@ -201,6 +205,22 @@ impl Home for Desk {
             self.ends.fetch_add(1, Ordering::SeqCst);
         }
     }
+
+    fn tick_ms(&self) -> i64 {
+        let resting = held(&self.resting).take();
+        if let Some(then) = resting {
+            then();
+        }
+        let Some(time) = held(&self.night).clone() else { return TICK_MS };
+        on(&time, TICK_MS);
+        5
+    }
+}
+
+/// `time` moved on by `ms`.
+fn on(time: &crew_room::Time, ms: i64) {
+    let mut at = held(&time.0);
+    *at = at.map(|at| at + ms);
 }
 
 /// A series that plays when it is told to.
@@ -295,6 +315,8 @@ fn bed() -> Bed {
         then: Mutex::default(),
         ends: AtomicUsize::new(0),
         changes: AtomicUsize::new(0),
+        night: Mutex::default(),
+        resting: Mutex::default(),
     });
     let swarms = made(&room, &brains, &desk);
     Bed { room, brains, desk, swarms }
@@ -2375,4 +2397,233 @@ impl neue_ai::crews::reviews::Follows for Nobody {
     }
 
     fn undone(&self, _: &neue_core::ai::crew::crew_review::CrewWrite) {}
+}
+
+const MINUTE: i64 = 60_000;
+const HOUR: i64 = 60 * MINUTE;
+
+/// A whole night of a campaign: the computer sleeps twice in it, the app is opened again once, and the first account of its order
+/// has nothing left from `empties` on, said by `says`. Whatever began is done, held or said, and the morning's page says what the
+/// log says.
+fn a_night(says: fn() -> BackendEvent) {
+    let mut bed = bed();
+    bed.inside();
+    let deck = "deck-night";
+    bed.brains.book(deck, Vec::new());
+    bed.prefs(|p| p.connections = vec![connection("c-made"), connection("c-two")]);
+    let evening = 20_000 * 24 * HOUR + 22 * HOUR;
+    *held(&bed.room.time.0) = Some(evening);
+    *held(&bed.desk.night) = Some(bed.room.time.clone());
+    let time = bed.room.time.clone();
+    let since = move || held(&time.0).unwrap_or(0) - evening;
+    let next = Arc::new(Mutex::new(40));
+    let hands = |bed: &Bed| {
+        let next = next.clone();
+        writes(bed, move || {
+            let mut next = held(&next);
+            *next += 1;
+            Play { title: format!("Hold lantern {next}"), ..principle(&format!("principle-{next}")) }
+        });
+    };
+    hands(&bed);
+    let (time, slept) = (bed.room.time.clone(), Mutex::new(0));
+    let asked: Arc<Mutex<Vec<(i64, String)>>> = Arc::default();
+    let seen = asked.clone();
+    let clock = since.clone();
+    bed.room.mind(move |to, request, _| {
+        on(&time, 4 * MINUTE);
+        held(&seen).push((clock() / MINUTE, to.id.clone()));
+        // Asleep an hour in and seven hours in, in the middle of an answer, whose line is dead as it wakes.
+        let nap = {
+            let mut slept = held(&slept);
+            let nap = (*slept == 0 && clock() > HOUR) || (*slept == 1 && clock() > 7 * HOUR);
+            *slept += i32::from(nap);
+            nap
+        };
+        if nap {
+            on(&time, 2 * HOUR);
+            let message = "The connection to the provider was lost.".to_string();
+            return vec![BackendEvent::Failed { message, auth: false, retryable: true }];
+        }
+        if to.id == "c-made" && clock() > 4 * HOUR {
+            return vec![says()];
+        }
+        all_minds(request)
+    });
+    let c = bed.swarms.start((deck, "", "Night"), None, None).expect("started");
+    let comes = |what: &str, is: &dyn Fn() -> bool| {
+        let began = Instant::now();
+        while !is() {
+            assert!(began.elapsed() < Duration::from_mins(2), "never: {what} at {} h", since() / HOUR);
+            thread::sleep(Duration::from_millis(5));
+        }
+    };
+    comes("the small hours", &|| since() > 5 * HOUR + 30 * MINUTE);
+    bed.again();
+    hands(&bed);
+    bed.swarms.restore();
+    let cycles = || bed.said(&c, kinds::CYCLE_BEGAN);
+    comes("the morning's page", &|| cycles() == 3);
+    bed.swarms.pause(&c.id).expect("written");
+    // Paused, what is under way ends as ever; the app is closed as it does, and the campaign gone on with in the morning.
+    bed.again();
+    hands(&bed);
+    bed.swarms.restore();
+    bed.swarms.go_on(&c.id).expect("written");
+    // Its loop has begun, and is told to begin nothing more.
+    bed.swarms.pause(&c.id).expect("written");
+    comes("nothing is under way", &|| bed.swarms.view(&c.id).running().count() == 0);
+    bed.closed();
+    let (log, view, journal) = (bed.swarms.log(&c.id), bed.swarms.view(&c.id), bed.swarms.journal(&c.id));
+
+    // Every unit is done, or in the queue with why; and every draft is decided, or its unit's to go on with.
+    let left: Vec<_> = view.running().map(|u| &u.unit).collect();
+    let of_theirs: Vec<_> = log.iter().filter(|e| left.contains(&&e.unit)).collect();
+    assert!(left.is_empty(), "left running: {of_theirs:#?} {:?}", log.last());
+    for u in &view.units {
+        let mut last = log.iter().rev().filter(|e| e.unit == u.unit);
+        let why = last.find(|e| [kinds::UNIT_ENDED, kinds::REQUEUED, kinds::UNIT_QUEUED].contains(&e.kind.as_str()));
+        assert!(why.is_some_and(|e| !e.why.is_empty()), "{u:?}");
+        assert!(!u.ended_why.contains("There is no credit left"), "it moves to the next account: {u:?}");
+    }
+    let queued: Vec<&str> = view.queued().map(|u| u.unit.as_str()).collect();
+    for d in bed.swarms.drafts(&c.id) {
+        let decided = [KEPT, UNDONE, REFUSED, HELD].contains(&d.state.as_str());
+        assert!(decided || queued.contains(&d.unit.as_str()), "{} {}", d.unit, d.state);
+    }
+    // The second account went on with the work, and the log says why the first did not.
+    let moved: Vec<&CampaignEntry> = log.iter().filter(|e| e.kind == kinds::HANDOVER).collect();
+    assert!(moved.iter().all(|e| e.connection == "c-made"), "{moved:?}");
+    assert!(moved.iter().any(|e| e.why.contains("There is no credit left")), "{moved:?}");
+    let worked_on = |on: &str, e: &&CampaignEntry| e.kind == kinds::SPENT && e.connection == on && e.why == "a unit";
+    assert!(log.iter().filter(|e| worked_on("c-two", e)).count() > 3);
+    // An hour is work, and never sleep.
+    assert!(log.iter().filter_map(|e| e.hours).all(|h| h < 1.5), "{log:?}");
+
+    // The morning's page: what was decided in the cycle before it, by the journal, and how the accounts stood as it was written.
+    let began: Vec<&CampaignEntry> = log.iter().filter(|e| e.kind == kinds::CYCLE_BEGAN).collect();
+    let tops: Vec<i32> = began.iter().map(|e| e.drafts[0].parse().expect("a number")).collect();
+    let kept = journal.iter().filter(|e| e.outcome == JournalOutcome::Kept && e.n > tops[1] && e.n <= tops[2]).count();
+    let book = guide_book::read(bed.files().read(&guide_book::path(deck)).as_deref()).expect("a book");
+    let page = book.chapters.iter().find(|ch| ch.id == progress_chapter::ID).expect("its page");
+    let page = format!("{page:?}");
+    assert!(kept > 0 && page.contains(&format!("[\"Kept\", \"{kept}\", ")), "{kept}: {page}");
+    let since_out = moved.iter().rfind(|e| e.at <= began[2].at).map(|e| began[2].at - e.at).expect("it was out");
+    if since_out < 15 * MINUTE {
+        assert!(page.contains("on c-made: out for now: its "), "{page}");
+    }
+    assert!(page.contains("on c-two: answering"), "{page}");
+}
+
+#[test]
+fn a_night_with_an_account_that_has_nothing_left() {
+    a_night(|| {
+        BackendEvent::Failed {
+        message: "The provider answered 402: Made-up words. There is no credit left with the provider: add some there, or choose another model.".into(),
+        auth: false,
+        retryable: false,
+    }
+    });
+}
+
+#[test]
+fn a_night_with_an_empty_account_that_says_it_is_busy() {
+    a_night(|| {
+        BackendEvent::Failed {
+        message: "The provider answered 429: Made-up words. There is no credit left with the provider: add some there, or choose another model.".into(),
+        auth: false,
+        retryable: false,
+    }
+    });
+}
+
+/// Pause, pressed while the planner is asked: nothing begins after it.
+#[test]
+fn a_campaign_paused_as_its_planner_is_asked_begins_nothing() {
+    let bed = bed();
+    let deck = "deck-planned";
+    bed.brains.book(deck, Vec::new());
+    let (swarms, asked) = (bed.swarms.clone(), Arc::new(AtomicUsize::new(0)));
+    let count = asked.clone();
+    bed.room.mind(move |_, _, _| {
+        let c = swarms.all_campaigns().remove(0);
+        swarms.pause(&c.id).expect("written");
+        count.fetch_add(1, Ordering::SeqCst);
+        vec![answers("Nothing.")]
+    });
+    let c = bed.swarms.start((deck, "", "Planned"), None, None).expect("started");
+    until("the cycle began", || bed.said(&c, kinds::CYCLE_BEGAN) == 1);
+    thread::sleep(Duration::from_millis(150));
+    let none = [kinds::UNIT_QUEUED, kinds::UNIT_BEGAN].iter().all(|kind| bed.said(&c, kind) == 0);
+    assert!(none && asked.load(Ordering::SeqCst) == 1, "{:?}", bed.swarms.log(&c.id));
+}
+
+/// The one account was out as the computer went to sleep: as it wakes its time is over, and the planner of the new cycle is asked.
+#[test]
+fn an_account_whose_time_out_is_over_is_asked_for_the_plan() {
+    let bed = bed();
+    let deck = "deck-woken";
+    bed.brains.book(deck, Vec::new());
+    *held(&bed.room.time.0) = Some(20_000 * 24 * HOUR);
+    // Its loop steps at once, by a clock that is nobody's: the desk's own stands until it is moved.
+    *held(&bed.desk.night) = Some(Room::new().time.clone());
+    bed.room.mind(|_, request, _| {
+        if request.tools.iter().any(|t| t.name == plan_admit::TOOL) {
+            return vec![answers("Nothing.")];
+        }
+        let message = "The provider answered 402: made-up words".to_string();
+        vec![BackendEvent::Failed { message, auth: false, retryable: false }]
+    });
+    let c = bed.swarms.start((deck, "", "Woken"), None, None).expect("started");
+    // Its units moved off it, and wait.
+    let moved =
+        || bed.said(&c, kinds::HANDOVER) > 0 && bed.swarms.view(&c.id).units.iter().all(|u| u.state == UNIT_QUEUED);
+    // Seven hours asleep, as its loop rests.
+    let time = bed.room.time.clone();
+    let sleeps = || {
+        let time = time.clone();
+        *held(&bed.desk.resting) = Some(Box::new(move || on(&time, 7 * HOUR)));
+    };
+    until("it is out", || {
+        // Twice, a while apart: one queued may be about to begin.
+        let once = moved();
+        thread::sleep(Duration::from_millis(60));
+        once && moved()
+    });
+    sleeps();
+    until("another cycle", || bed.said(&c, kinds::CYCLE_BEGAN) == 2);
+    assert_eq!(bed.said(&c, kinds::PLANNED), 2, "{:?}", bed.swarms.log(&c.id));
+    let none = |log: Vec<CampaignEntry>| log.iter().filter(|e| e.why.starts_with("no plan this cycle")).count();
+    assert_eq!(none(bed.swarms.log(&c.id)), 0);
+    // With nobody who decides, the log says that there is no plan.
+    bed.prefs(|p| p.connections.clear());
+    sleeps();
+    until("a third cycle", || bed.said(&c, kinds::CYCLE_BEGAN) == 3);
+    assert_eq!((bed.said(&c, kinds::PLANNED), none(bed.swarms.log(&c.id))), (2, 1));
+}
+
+/// Paused, and the app cut off with a unit under way: gone on with, the unit is queued again with its draft and comes to its end.
+#[test]
+fn a_unit_cut_off_in_a_paused_campaign_is_taken_up_by_go_on() {
+    let bed = bed();
+    let c = bed.campaign("deck-cut-paused");
+    bed.brains.book(&c.deck, Vec::new());
+    bed.room.mind(|_, request, _| all_minds(request));
+    let unit = |n: i32, kind: &str| CampaignEntry { unit: "u-cut".into(), draft: "u-cut".into(), ..line(n, 2, kind) };
+    bed.log(
+        &c.id,
+        &CampaignEntry { unit_kind: STUDY_LINE.into(), part: "lines".into(), ..unit(2, kinds::UNIT_QUEUED) },
+    );
+    bed.log(&c.id, &CampaignEntry { connection: "c-made".into(), ..unit(3, kinds::UNIT_BEGAN) });
+    bed.log(&c.id, &line(4, 3, kinds::PAUSED));
+    bed.swarms.restore();
+    assert_eq!(bed.swarms.view(&c.id).running().count(), 1);
+    bed.swarms.go_on(&c.id).expect("written");
+    until("its end", || bed.swarms.view(&c.id).ended().any(|u| u.unit == "u-cut"));
+    let again = |log: Vec<CampaignEntry>| log.iter().filter(|e| e.why == "the app restarted").count();
+    assert_eq!(again(bed.swarms.log(&c.id)), 1);
+    // Paused and gone on with while its loop is here, nothing is queued twice.
+    bed.swarms.pause(&c.id).expect("written");
+    bed.swarms.go_on(&c.id).expect("written");
+    assert_eq!(again(bed.swarms.log(&c.id)), 1);
 }

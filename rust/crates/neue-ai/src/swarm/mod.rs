@@ -157,6 +157,10 @@ pub trait Home: Send + Sync {
     fn tells(&self, words: &str);
     /// What is shown of Heavy Swarm is another.
     fn changed(&self);
+    /// A test's seam: how long a campaign's loop rests between two steps.
+    fn tick_ms(&self) -> i64 {
+        campaigns::TICK_MS
+    }
     /// A test's seam: called in moments another hand could fall into, for the test to hold them open.
     fn moment(&self, _: Moment) {}
 }
