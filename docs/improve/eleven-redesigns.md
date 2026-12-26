@@ -1,0 +1,57 @@
+# The eleven redesigns, met together
+
+26 December, `usability/practice` at `5b883885f`, a release build, empty folders: a desk of 1440 × 900 (siding at 1920 × 1200 too), a
+phone of 360 × 800, and one lying down, 800 × 360. **By critic A, who knows the app and had read the page of redesigns first.** So this
+is no stranger's evidence. It shows what breaks, and not what a newcomer would think. The phone is a window with a mouse for its finger.
+
+The goals: get in, bring a friend's deck, see four hands, start another deck, plan a matchup, play the app, enter an event, begin a guide.
+
+| | Redesign | Verdict | Presses, and what stopped me |
+| --- | --- | --- | --- |
+| 1 | Another test hand | **Ready**, one change lying down | Four hands: 6 at the desk. Back two hands and on two: 4, and a card played was still played. Lying down, *Previous hand* is inside *Table…*, while the row of *New hand* is half empty |
+| 2 | Paste a deck | **Ready** | 4 in the setup, 3 on the phone later. Text that is no deck is refused in plain words. With the caret in the search, a deck still comes in as a deck |
+| 3 | The setup in three steps | **Ready** | 3 on both. Nothing stopped me |
+| 4 | An event, on one page | **Ready**, two changes | A deck and its share: a name, Enter, a number, Enter. The caret goes on by itself |
+| 5 | New duel asks who you play | **Ready** but for kai's question | On the phone 5 to the table, 1 to roll. It took its turns, and its second attack took half my life points |
+| 6 | Ai set up by who you are | **Ready as far as I went** | The first two pages alone, with no key |
+| 7 | A guide by hand | **Ready as far as I went** | 3 and a sentence to a guide with a chapter; 1 to *Share…*. Nothing was sent |
+| 8 | The index says what each page is for | **Ready with a change** | The index and *More…* led me right the first time. Lying down they do not |
+| 9 | An empty deck says what it is | **Ready on a phone; a change at the desk** | The words follow what one does: with *Side* on, they say to turn it off |
+| 10 | The whole hand on a phone | **Not yet** | Upright, a test hand is whole. The two other cases are not |
+| 11 | The siding page keeps still | **Not yet** | It keeps still for five cards. The sixth moves it |
+
+## What to change
+
+**11, the sixth card.** On the phone the sixth card out opens a second row, and the deck moves down 45 px, which is the height of one row of
+it: the next tap meets the card a row above, and takes back one already out. At 1920 × 1200 it moves too, and every card of the deck
+becomes smaller. At 1440 × 900 it stays. Plans of six and more are common. The deck should stand where it is at any number: on a phone the
+page scrolls by what was added; at a desk the room of the plan is settled before the first card.
+
+**10, two hands that are not whole or not readable.** Upright, in a duel for two, my hand is cut by the foot of the page: 54 px of about 66,
+with 80 px of nothing between it and the table. Lying down, the hand is whole, but a card is 30 px wide: I could not tell two of them apart.
+The words about the card take half the window there while no card is chosen.
+
+**8, the index of a phone lying down.** It shows five names. Duel and Settings are under them, and nothing says that it scrolls. A name cut in
+half at its foot would say so. *New deck* is first in a phone's *More…* and is not in the desk's at all. Two sentences told me little: "Rate
+hands to rate your cards" and "Small programs, run and watched".
+
+**9, the word that clears the search.** At the desk *Clear* comes in where *Filters…* stood. *Hide* goes to a second row, and the whole pool
+moves down 20 px at the first letter. It belongs at the end of the search's own line.
+
+**4, on the phone.** A deck's name is cut after seven letters, with 100 px free in its row. The number of players shows a grey 64, which reads
+as filled in, while the page beside it asks for the number.
+
+**1, lying down.** *Previous hand* and *Next hand* in the row of *New hand*.
+
+## Smaller
+
+- 2: a name with a letter wrong is taken for the card it is nearest to, and nothing says so. The note of the names not found goes after some
+  seconds, and there is no way back to it.
+- 4: "Count long matches as losses" is cut at 360 px.
+- 7: "Edit section" touches the first line under it.
+- On the phone the first hint stands over the pool, and 12 px of cards are left in sight.
+- Siding: the deck's name after "Siding as" looks like something to press, and did nothing.
+
+## What this does not say
+
+No stranger has met 1, 2, 3 and 8 to 11 on this code yet. After 8, 10 and 11 are mended, one on a phone would say more than I can.
