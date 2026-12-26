@@ -1,25 +1,33 @@
-//! What stands on Present's page called by its words, for the walk to press: a dialog there is a form, whose things are called
-//! by their place in it, and the place moves with what the dialog holds.
+//! What stands on Present's page and over a duel's card called by its words, for the walk to press: a dialog there is a form, whose
+//! things are called by their place in it, and the place moves with what the dialog holds.
 
 use neue_kit::layout::Placed;
 
+/// What is called by its words: a form's things are called by their place in it, and so are a duel card's verbs and answers.
+const BY_WORDS: [&str; 3] = ["present:", "duel:verb:", "duel:shortcut:"];
 /// The most characters of the words that make a name.
 const LONGEST: usize = 32;
 
-/// Each thing to press on Present's page that says something, as `say:<its first words>`, a `_` between them, and where it is.
+/// Each thing to press there that says something, as `say:<its first words>`, a `_` between them, and where it is.
 /// Of two that say the same the first stands. One drawn away by a scroll has no height, and is left out.
 pub fn on(page: &Placed) -> Vec<(String, [f32; 4])> {
     let readings = page.readings();
     let mut out: Vec<(String, [f32; 4])> = Vec::new();
     for (press, r) in page.presses() {
-        if !press.name.starts_with("present:") || r[3] <= r[1] || r[2] <= r[0] {
+        if !BY_WORDS.iter().any(|of| press.name.starts_with(of)) || r[3] <= r[1] || r[2] <= r[0] {
             continue;
         }
         let within = |b: &[f32; 4]| {
             let (x, y) = (f32::midpoint(b[0], b[2]), f32::midpoint(b[1], b[3]));
             b[2] > b[0] && x >= r[0] && x < r[2] && y >= r[1] && y < r[3]
         };
-        let Some(said) = readings.iter().find(|reading| within(&reading.exact)) else { continue };
+        // A form's own words come first. A card's verbs lie over the table, whose words under them are none of theirs.
+        let said = if press.name.starts_with("duel:") {
+            readings.iter().rfind(|reading| within(&reading.exact))
+        } else {
+            readings.iter().find(|reading| within(&reading.exact))
+        };
+        let Some(said) = said else { continue };
         let words: Vec<&str> = said.value.split_whitespace().collect();
         let name: String = words.join("_").chars().filter(|c| *c != '=').take(LONGEST).collect();
         let name = format!("say:{name}");

@@ -4,15 +4,22 @@
 //!
 //! `NEUE_HURT_SEED=7 NEUE_HURT_CASES=20000 cargo test --release -p neue-lanes --test hurt -- --ignored --nocapture`
 //!
+//! The share CI has, of every lane that reads what comes from outside and every reader with a writer (`again.rs`), fails on
+//! what it finds. Its seed may be another each time, and is said with the find:
+//!
+//! `NEUE_HURT_SEED=7 NEUE_HURT_CASES=2000 cargo test --release -p neue-lanes --test hurt -- --ignored for_long --nocapture`
+//!
 //! What is found is said with its lane, its number and its seed, and `NEUE_HURT_LANES` and `NEUE_HURT_FROM` go straight to
 //! it. A sample the lane's own reader refuses, before the port has it, is no finding.
+
+mod again;
 
 use std::backtrace::Backtrace;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use neue_lanes::{LANES, LaneRunner};
@@ -95,8 +102,13 @@ fn texts(v: &Value, at: &str, out: &mut Vec<(String, usize)>) {
     }
 }
 
-/// Where a panic began, by the port's own calls: none when it was the lane's reader, not the port.
-fn watch() {
+/// One test at a time: what a reader holds is told by what the whole process does.
+static ALONE: Mutex<()> = Mutex::new(());
+
+/// Where a panic began, by the port's own calls: none when it was the lane's reader, not the port. Until what comes back is let
+/// go, no other test here goes on.
+fn watch() -> MutexGuard<'static, ()> {
+    let alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     panic::set_hook(Box::new(|info| {
         // Windows writes a file's place with the other stroke.
         let place = info.location().map(ToString::to_string).unwrap_or_default().replace('\\', "/");
@@ -123,6 +135,7 @@ fn watch() {
             }
         }
     });
+    alone
 }
 
 type Found = BTreeMap<String, (usize, String)>;
@@ -226,6 +239,11 @@ fn asked(lane: &LaneRunner, seed: u64, cases: usize) -> Found {
     found
 }
 
+/// Whether a long run is of `lane`: of every one, or of those `NEUE_HURT_LANES` names.
+fn wanted(lane: &LaneRunner) -> bool {
+    std::env::var("NEUE_HURT_LANES").map_or(true, |only| only.split(',').any(|o| o == lane.name))
+}
+
 fn told(found: &Found) -> String {
     let lines = found.iter().map(|(what, (times, first))| format!("{what}\n    {times} times, first {first}\n"));
     lines.collect::<Vec<_>>().concat()
@@ -235,7 +253,7 @@ fn told(found: &Found) -> String {
 /// its text warrants.
 #[test]
 fn what_is_broken_ends_no_reader() {
-    watch();
+    let _alone = watch();
     for of in DOORS.iter().chain(SPARED.iter().map(|(of, _)| of)) {
         assert!(LANES.iter().any(|l| l.name == *of), "there is no lane {of}");
     }
@@ -263,13 +281,27 @@ fn what_is_broken_ends_no_reader() {
     assert!(found.is_empty(), "{}", told(&found));
 }
 
+/// CI's share of the lanes that read what comes from outside, as many of each as `NEUE_HURT_CASES` says. The others hold the app's
+/// own numbers too, a card's name of a hundred thousand letters or a window without an end, so a long run of those is read by a
+/// person (`hunt`).
+#[test]
+#[ignore = "it is long: CI runs it, and whoever has the time"]
+fn doors_for_long() {
+    let _alone = watch();
+    let mut found = Found::new();
+    for lane in LANES.iter().filter(|l| wanted(l) && DOORS.contains(&l.name)) {
+        found.extend(asked(lane, hurt::seed(), hurt::cases(2_000)));
+    }
+    print!("{}", told(&found));
+    assert!(found.is_empty(), "what is said above");
+}
+
 /// The long one. A lane's own samples may ask for a window a million points wide, and what is found is read by a person.
 #[test]
 #[ignore = "by hand: it is long, and says what it finds"]
 fn hunt() {
-    watch();
-    let only = std::env::var("NEUE_HURT_LANES").unwrap_or_default();
-    for lane in LANES.iter().filter(|l| only.is_empty() || only.split(',').any(|o| o == l.name)) {
+    let _alone = watch();
+    for lane in LANES.iter().filter(|l| wanted(l)) {
         print!("{}", told(&asked(lane, hurt::seed(), hurt::cases(2_000))));
         print!("{}", told(&numbers(lane, true)));
         println!("done {}", lane.name);

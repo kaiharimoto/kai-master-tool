@@ -343,19 +343,14 @@ fn a_videos_sound_is_recorded_as_it_plays() {
         thread::sleep(Duration::from_millis(200));
     }
     assert_eq!(b.listen(1.0).expect("asked"), "ok");
-    // Given up on where the film stands still, and not where a slow machine is long about it.
-    let (mut sound, mut at, mut moved) = (Vec::new(), 0.0, Instant::now());
-    while sound.is_empty() && moved.elapsed() < Duration::from_secs(40) {
+    let mut sound = Vec::new();
+    while sound.is_empty() && Instant::now() < until {
         thread::sleep(Duration::from_millis(500));
         sound = b.take_sound().expect("asked");
-        let time = b.video().expect("asked").map_or(0.0, |film| film.time);
-        if time > at {
-            (at, moved) = (time, Instant::now());
-        }
     }
     assert!(
         sound.first().is_some_and(|piece| piece.starts_with(b"\x1aE\xdf\xa3")),
-        "a webm's beginning, the film at {at} s: {:?}",
+        "a webm's beginning: {:?}",
         sound.iter().map(|p| (p.len(), p.iter().take(8).copied().collect::<Vec<_>>())).collect::<Vec<_>>()
     );
     b.stop_listening().expect("stopped");

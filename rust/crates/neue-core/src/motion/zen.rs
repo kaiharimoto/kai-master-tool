@@ -93,11 +93,18 @@ impl ZenStage {
     /// says, whichever way it is reached first.
     #[must_use]
     pub fn of(deck: [f32; 4], window: (f32, f32), fill: (f32, f32)) -> ZenStage {
+        ZenStage::at_least(deck, window, fill, 0.6)
+    }
+
+    /// `of(…, least)`: drawn at no less than `least` of its size, so that wide gaps do not make the cards tiny; a deck that is
+    /// itself past the window has no least.
+    #[must_use]
+    pub fn at_least(deck: [f32; 4], window: (f32, f32), fill: (f32, f32), least: f32) -> ZenStage {
         let [left, top, width, height] = deck;
         if width <= 0.0 || height <= 0.0 || window.0 <= 0.0 || window.1 <= 0.0 {
             return ZenStage::NONE;
         }
-        let scale = coerce(min(window.0 * fill.0 / width, window.1 * fill.1 / height), 0.6, 2.2);
+        let scale = coerce(min(window.0 * fill.0 / width, window.1 * fill.1 / height), least, 2.2);
         let (cx, cy) = (left + width / 2.0, top + height / 2.0);
         ZenStage { scale, dx: window.0 / 2.0 - cx, dy: window.1 / 2.0 - cy }
     }

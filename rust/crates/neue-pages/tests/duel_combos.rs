@@ -2,7 +2,7 @@
 //! another shuffle, stopped, or refused, and the file they are kept in, which one this version cannot read is never written
 //! over.
 
-mod common;
+use neue_pages_common as common;
 
 use std::path::PathBuf;
 
@@ -576,4 +576,18 @@ fn a_combos_cards_are_asked_for_by_the_combo_and_the_dialog_gives_way() {
     let words = begun.last().expect("begun").session.turns[0].text();
     let first = "Write the effects I asked for (the cards of the combo \u{201c}Opening line\u{201d}, from a combo)";
     assert!(words.starts_with(first) && words.contains(&format!("1. {name} (")), "{words}");
+}
+
+/// B1247: a phone has no Esc and no veil beside a dialog as wide as it, so its dialog says how it is left.
+#[test]
+fn a_phones_dialog_has_a_way_out_of_it() {
+    for (form, size) in [(Form::Phone { tall: true }, (1080, 2400)), (Form::Phone { tall: false }, (2400, 1080))] {
+        let mut t = dealt(form, size, 2.625);
+        open(&mut t);
+        t.click("duel:combos:done");
+        assert!(!t.window.says("Ai and combos"), "{form:?}: {:?}", t.window.set());
+    }
+    let mut t = desk();
+    open(&mut t);
+    assert!(!t.window.has("duel:combos:done"), "Esc and the veil are the desk's");
 }

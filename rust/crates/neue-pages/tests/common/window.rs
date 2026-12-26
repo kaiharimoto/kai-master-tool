@@ -37,7 +37,7 @@ impl Window {
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let db = neue_store::open(&root).expect("the database");
         let mut hands = Hands::new(form, width, height, density);
-        hands.app.library = Some(db);
+        hands.app.library = Some(neue_store::shelf::Shelf::new(db));
         hands.app.folder = Some(root);
         hands.app.builder.dirty = false;
         webs::start(&mut hands.app);
@@ -236,7 +236,7 @@ impl Window {
     }
 
     pub fn kept(&self) -> Vec<StoredDeck> {
-        decks::all(self.hands.app.library.as_ref().expect("a library")).expect("the decks")
+        decks::all(self.hands.app.library.as_deref().expect("a library")).expect("the decks")
     }
 
     /// A deck as the library keeps it.
@@ -258,7 +258,7 @@ impl Window {
         let entry = DeckEntry { id, name, deck, created_at: 1, updated_at: 1, notes };
         let extended = extended.map(|text| json::parse_strict(text).expect("a payload"));
         let extended = extended.and_then(|value| value.as_object().cloned());
-        let library = self.hands.app.library.as_ref().expect("a library");
+        let library = self.hands.app.library.as_deref().expect("a library");
         decks::put(library, &StoredDeck { entry, extended }).expect("a deck kept");
         webs::reread(&mut self.hands.app);
         self.settled();

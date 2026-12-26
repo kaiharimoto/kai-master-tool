@@ -1,6 +1,6 @@
 //! Every key of the duel's table does on the page what its line of the help says, and a key puts away one layer at a time.
 
-mod common;
+use neue_pages_common as common;
 
 use std::collections::BTreeSet;
 

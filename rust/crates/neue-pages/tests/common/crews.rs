@@ -107,6 +107,16 @@ impl Engine for Acts {
         self.did(format!("stop {of}"));
     }
 
+    /// Those named for the deck.
+    fn studying(&self, deck: &str) -> Vec<String> {
+        self.at(|kept| kept.profiled.iter().filter(|id| id.ends_with(deck)).cloned().collect())
+    }
+
+    fn unscheduled(&self, deck: &str) -> Result<bool, String> {
+        self.did(format!("unscheduled {deck}"));
+        Ok(true)
+    }
+
     fn cancel(&self, of: &str, task: &str) {
         self.did(format!("cancel {of} {task}"));
     }
@@ -222,6 +232,10 @@ impl Campaigns for Acts {
 
     fn stop(&self, id: &str) -> Result<(), String> {
         self.says(format!("campaign stop {id}"))
+    }
+
+    fn deck_gone(&self, deck: &str) {
+        self.did(format!("deck gone {deck}"));
     }
 
     fn reverse(&self, id: &str, n: i32, keep: bool) -> String {

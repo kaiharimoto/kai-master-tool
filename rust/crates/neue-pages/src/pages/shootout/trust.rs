@@ -187,7 +187,7 @@ impl Sheet<'_> {
             let press = if state == on { press } else { press.caption(does) };
             self.kit.chosen_word(word, state == on, state == on).pressing(press)
         });
-        let row = Node::row(0, Bias::CENTER, words.into());
+        let row = self.kit.across(0, words.into());
         row.outside(vec![Modifier::Describes(name.to_string()), self.kit.flush_start()])
     }
 

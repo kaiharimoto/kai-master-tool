@@ -1,12 +1,21 @@
 # Handoff: reviewer A (`review/a`)
 
-Written 2026-12-23, last on 25 December at 13:30 UTC. The brief is `docs/harness/briefs/review-a.md`.
+Written 2026-12-23, last on 25 December at 17:30 UTC. The brief is `docs/harness/briefs/review-a.md`.
 
-**Waiting here:** r72a's `b9a2b4155` (Present) once its Kotlin test `aTalkMade` holds: its fixture had ids made by chance, since the pattern
-that names them again does not match the pretty JSON it is given. All else of it was read and passes. Nothing else waits.
+**Built here, at the lead's word: a backup put back**, both apps, each fault with a test that failed first.
+
+- B1000 and B1003: joined and in the release after 1.3.6.
+- B1001, B1002, B1004 and B1070, and the one last put back kept over a restart (`backups/last-restored.txt`): on `review/a`, to be read by
+  rel-installs. One file that cannot be written is left out and named and the rest goes on; a full disk stops it at once, the settings
+  left as they were. The words are `Restores` in Kotlin's core, and `backups.rs` in Rust. A test makes the disk full by `BackupCenter.writes`
+  in Kotlin and by `System.puts` in Rust, since no system here can be made to refuse in earnest.
+- Left as it was at the lead's word: one damaged entry refuses the whole backup (IMPROVEMENTS 113).
+
+**Waiting here:** nothing. The lead will send hunt/platform's B54 and B569, and r72a's Format, Decks, Shootout and Present to plant mistakes in.
 
 Read on 25 December, each with the lead's answer sent:
 
+- **r67b-apps** `2504bb09f` to `2cd2e86e0` (B993, B999): yes; nine planted mistakes all caught.
 - **r62-book** `77d1e8e11` (B206, B211), `0b2699499` and `bd86196f1` (B103, B104, B106, B654): yes. `1a6ff5d62` went to reviewer C with notes.
 - **r67c** to `e12393719` (B12, B22, B158, B159, B893, B894), both apps: yes.
 - **r72a** to `f8d713b62` (Format, Decks, Shootout): yes. Three tests are still to add for Shootout: a surprise asked at most once in five, what

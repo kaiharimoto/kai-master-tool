@@ -2,6 +2,7 @@
 //! and `showColumn`), and what is pressed on the deck's row and in the pool's head: a pane the width hid comes out over
 //! the deck as a layer, on paper at its own edge, and the deck is not fitted again under it.
 
+use neue_core::layout::pane_budget::Holds;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Modifier, Node, Placed};
@@ -46,21 +47,19 @@ impl BuilderState {
     /// A layer goes when the width brings its pane back beside the deck, and comes as Ai is opened in it. Whether one did.
     pub(crate) fn follow_width(&mut self) -> bool {
         let (pool, column) = self.made_layers();
-        let before = (self.pool_out, self.column_out);
+        // One that the width put beside the deck was drawn there already: nothing of the page changes with it.
         self.pool_out &= pool;
         self.column_out &= column;
+        let before = self.column_out;
         // Ai asked for on a narrow window comes out over the deck with the same press.
         let ai = (self.prefs.ai_open, column);
         self.column_out |= std::mem::replace(&mut self.ai_layer, ai) != ai && ai == (true, true);
-        before != (self.pool_out, self.column_out)
+        before != self.column_out
     }
 
     fn turn_pool_out(&mut self) {
         self.pool_out = !self.pool_out;
-        if self.pool_out {
-            // The search asked for while the pool was away has the keys as it comes.
-            self.search_focused |= std::mem::take(&mut self.search_asked);
-        } else {
+        if !self.pool_out {
             self.let_go_of_search();
         }
     }
@@ -74,9 +73,15 @@ impl BuilderState {
         }
     }
 
+    /// Whether the side column is a layer that may come out: with the card's column hidden, only as Ai stands in it.
+    fn layers_column(&self) -> bool {
+        let ai = self.frame().is_some_and(|frame| frame.budget.holds == Holds::Ai);
+        self.made_layers().1 && (self.prefs.inspector_visible || ai)
+    }
+
     /// The side column back, as [`BuilderState::show_pool`] brings the pool (`showColumn`).
     pub fn show_column(&mut self) {
-        if self.made_layers().1 && self.prefs.inspector_visible {
+        if self.layers_column() {
             self.column_out = !self.column_out;
         } else {
             self.prefs.inspector_visible = true;
@@ -96,7 +101,7 @@ impl BuilderState {
 
     /// The side column's key (`TOGGLE_INSPECTOR`).
     pub fn toggle_column(&mut self) {
-        if self.made_layers().1 && self.prefs.inspector_visible {
+        if self.layers_column() {
             self.column_out = !self.column_out;
         } else {
             self.prefs.inspector_visible = !self.prefs.inspector_visible;
@@ -116,15 +121,23 @@ impl BuilderState {
         self.prefs.inspector_visible = false;
     }
 
-    /// The search asked for (`focusSearch`): the pool shown, and the keys in its field. Where the pool is a layer that is
-    /// away there is no field yet: it takes them as it comes out.
-    pub fn focus_search(&mut self) {
+    /// Whether the pool is out of sight: hidden, or made a layer by the width and not out (`poolAway`, but for the page).
+    pub fn pool_away(&self) -> bool {
+        !self.form.phone() && (!self.prefs.pool_visible || (self.made_layers().0 && !self.pool_out))
+    }
+
+    /// The pool in sight, for what is asked of it (`bringPool`): shown, and out over the deck where the width makes it a
+    /// layer. Where it stands beside the deck [`BuilderState::follow_width`] takes the second back.
+    pub fn bring_pool(&mut self) {
         self.prefs.pool_visible = true;
-        if self.made_layers().0 && !self.pool_out {
-            self.search_asked = true;
-        } else {
-            self.search_focused = true;
-        }
+        self.pool_out = !self.form.phone();
+    }
+
+    /// The search asked for (`focusSearch`): the pool in sight, and the keys in its field.
+    pub fn focus_search(&mut self) {
+        self.bring_pool();
+        self.search_focused = true;
+        self.search_asked += 1;
     }
 
     /// The groups put away, or out (`setGroups`).

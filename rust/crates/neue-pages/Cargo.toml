@@ -27,10 +27,13 @@ serde_json = { workspace = true }
 # The toolkit (docs/rust/R0.md): the card faces' pictures are decoded and drawn by Skia, as the kit's words are.
 skia-safe = { workspace = true }
 image-webp = "0.2"
+unicode-segmentation = { workspace = true }
 # A talk's travel copy and its pictures are zips, which the library's own backups are too.
 zip = { workspace = true }
 
 [dev-dependencies]
+# What the tests share, built once and not once a program.
+neue-pages-common = { workspace = true }
 # A library and a data folder of a test's own.
 tempfile = { workspace = true }
 sha2 = { workspace = true }

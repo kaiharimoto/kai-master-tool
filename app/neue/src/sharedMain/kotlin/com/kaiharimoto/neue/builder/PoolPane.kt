@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.builder
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -109,6 +111,23 @@ fun PoolPane(
     LaunchedEffect(neue.focusSearchTick) {
         if (neue.focusSearchTick > 0) runCatching { focus.requestFocus() }
     }
+    // Lying down a phone's lines scroll: what is typed in the search is seen, wherever they stood, and so are the filters as they
+    // open (B1059).
+    val lying = neue.phone && !neue.posture.isTall
+    val lines = rememberScrollState()
+    val head = remember { intArrayOf(0) }
+    LaunchedEffect(neue.searchFocused, neue.focusSearchTick, state.query) {
+        if (lying && neue.searchFocused) lines.scrollTo(0)
+    }
+    val open = remember { booleanArrayOf(neue.prefs.filtersOpen) }
+    LaunchedEffect(neue.prefs.filtersOpen) {
+        val opened = neue.prefs.filtersOpen && !open[0]
+        open[0] = neue.prefs.filtersOpen
+        if (!lying || !opened) return@LaunchedEffect
+        // Once they are laid out: before, there is nothing to scroll to.
+        withFrameNanos { }
+        lines.scrollTo(head[0])
+    }
     // The pool's place goes with it: hidden, or a phone's Groups tab, it takes no drop (the red team, 2026-10).
     DisposableEffect(drag) { onDispose { drag.registerPool(Rect.Zero) } }
 
@@ -127,82 +146,85 @@ fun PoolPane(
             .let { if (state.isSyncing) it.cursor(CursorMode.BUSY) else it }
             .padding(start = gutter),
     ) {
-        Column(
-            Modifier.zenQuiet()
-                .let { m -> if (onHeader != null) m.onSizeChanged { onHeader(it.height) } else m }
-                // A tablet's head keeps no inset at its end: the 32 dp between the panes is the gap there, and a 224 pool needs the
-                // width for its count beside Text and Side (four lines before the first card, the coordinator, 2026-12-08).
-                .padding(start = if (neue.phone) 12.dp else 16.dp, end = if (neue.phone) 12.dp else if (tablet) 0.dp else 16.dp, top = if (neue.phone) 4.dp else 12.dp, bottom = NuGrid.unit * 3),
-            verticalArrangement = Arrangement.spacedBy(NuGrid.unit),
-        ) {
-            // Board `01-builder`, three lines: the search with `Filters…  Hide`; the lists with `Text  Side`; the count.
-            PoolSearchLine(
-                query = state.query,
-                onQuery = {
-                    state.onQueryChange(it)
-                    neue.poolCursor = 0
-                },
-                placeholder = if (state.index.size > 0) "Search ${"%,d".format(state.index.size)} cards" else "Search cards",
-                touch = touch,
-                phone = neue.phone,
-                facets = state.filter.activeFacetCount,
-                filtersOpen = neue.prefs.filtersOpen,
-                onFilters = { neue.update { it.copy(filtersOpen = !it.filtersOpen) } },
-                onAdvanced = { neue.studio = Studio(focus = !neue.touchFirst) },
-                onHide = { neue.update { it.copy(poolVisible = false) } },
-                // A tablet's Advanced is under Filters, in the filters' own panel (the coordinator, 2026-12-08: a 224 pool's
-                // head took six lines before its first card).
-                advanced = !tablet,
-                focusRequester = focus,
-                onFocusChange = {
-                    neue.searchFocused = it
-                    state.onTextFieldFocusChanged(it)
-                },
-            )
-            val shown = state.results.size
-            val meta = buildString {
-                // A tablet's 224 pool writes it as the kit's "i / n" ("Artwork 1 / 2"), so it fits beside Text and Side.
-                append(if (shown < state.matchCount) "$shown${if (tablet) " / " else " of "}${"%,d".format(state.matchCount)}" else "%,d".format(state.matchCount))
-                if (state.searchEffects && state.effectMatchCount > 0) append(" · ${state.effectMatchCount} by text")
-                // Side mode can be seen, not only the word's shade (rec 17).
-                if (touch && neue.prefs.poolToSide) append(" · double-tap adds to side")
-                // The pool's sync lives here since the title bar gave it up.
-                if (state.isSyncing) append(" · syncing")
-            }
-            // The lists, then Text and Side; in a pool too narrow for both on one line the two words take the next (slice 4c:
-            // beside the lists in a row, a pool 224 wide cut "All cards" short). On a tablet the count shares their line.
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
-                verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
-                itemVerticalAlignment = Alignment.CenterVertically,
+        PoolLines(lying, lines) {
+            Column(
+                Modifier.zenQuiet()
+                    .let { m -> if (onHeader != null) m.onSizeChanged { onHeader(it.height) } else m }
+                    .onSizeChanged { head[0] = it.height }
+                    // A tablet's head keeps no inset at its end: the 32 dp between the panes is the gap there, and a 224 pool needs the
+                    // width for its count beside Text and Side (four lines before the first card, the coordinator, 2026-12-08).
+                    .padding(start = if (neue.phone) 12.dp else 16.dp, end = if (neue.phone) 12.dp else if (tablet) 0.dp else 16.dp, top = if (neue.phone) 4.dp else 12.dp, bottom = NuGrid.unit * 3),
+                verticalArrangement = Arrangement.spacedBy(NuGrid.unit),
             ) {
-                ListsRow(neue)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
-                    // Also the words printed on the card, and a pool that adds to the side deck (kai, 1.0.14): each a word that
-                    // stays on, Medium while on (NEUE-UI §6.5).
-                    Tip("Also match the words printed on the card. Prefix name: or text: to choose one") {
-                        Toggle(state.searchEffects, onSearchEffects, name = "Text", bar = true)
-                    }
-                    Tip(if (neue.prefs.poolToSide) "Adding to the side deck. Shift adds to the main" else "Add to the side deck with right-click and Enter. Shift adds to the main") {
-                        Toggle(neue.prefs.poolToSide, { on -> neue.update { it.copy(poolToSide = on) } }, name = if (touch && neue.prefs.poolToSide) "To side" else "Side", bar = true)
-                    }
+                // Board `01-builder`, three lines: the search with `Filters…  Hide`; the lists with `Text  Side`; the count.
+                PoolSearchLine(
+                    query = state.query,
+                    onQuery = {
+                        state.onQueryChange(it)
+                        neue.poolCursor = 0
+                    },
+                    placeholder = if (state.index.size > 0) "Search ${"%,d".format(state.index.size)} cards" else "Search cards",
+                    touch = touch,
+                    phone = neue.phone,
+                    facets = state.filter.activeFacetCount,
+                    filtersOpen = neue.prefs.filtersOpen,
+                    onFilters = { neue.update { it.copy(filtersOpen = !it.filtersOpen) } },
+                    onAdvanced = { neue.studio = Studio(focus = !neue.touchFirst) },
+                    onHide = { neue.update { it.copy(poolVisible = false) } },
+                    // A tablet's Advanced is under Filters, in the filters' own panel (the coordinator, 2026-12-08: a 224 pool's
+                    // head took six lines before its first card).
+                    advanced = !tablet,
+                    focusRequester = focus,
+                    onFocusChange = {
+                        neue.searchFocused = it
+                        state.onTextFieldFocusChanged(it)
+                    },
+                )
+                val shown = state.results.size
+                val meta = buildString {
+                    // A tablet's 224 pool writes it as the kit's "i / n" ("Artwork 1 / 2"), so it fits beside Text and Side.
+                    append(if (shown < state.matchCount) "$shown${if (tablet) " / " else " of "}${"%,d".format(state.matchCount)}" else "%,d".format(state.matchCount))
+                    if (state.searchEffects && state.effectMatchCount > 0) append(" · ${state.effectMatchCount} by text")
+                    // Side mode can be seen, not only the word's shade (rec 17).
+                    if (touch && neue.prefs.poolToSide) append(" · double-tap adds to side")
+                    // The pool's sync lives here since the title bar gave it up.
+                    if (state.isSyncing) append(" · syncing")
                 }
-                // Its own item, so where it does not fit beside them it takes the next line whole, never cut.
-                if (tablet) Label(if (drag.overPool) "Let go to remove" else meta, quiet = !drag.overPool)
+                // The lists, then Text and Side; in a pool too narrow for both on one line the two words take the next (slice 4c:
+                // beside the lists in a row, a pool 224 wide cut "All cards" short). On a tablet the count shares their line.
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
+                    verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ListsRow(neue)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+                        // Also the words printed on the card, and a pool that adds to the side deck (kai, 1.0.14): each a word that
+                        // stays on, Medium while on (NEUE-UI §6.5).
+                        Tip("Also match the words printed on the card. Prefix name: or text: to choose one") {
+                            Toggle(state.searchEffects, onSearchEffects, name = "Text", bar = true)
+                        }
+                        Tip(if (neue.prefs.poolToSide) "Adding to the side deck. Shift adds to the main" else "Add to the side deck with right-click and Enter. Shift adds to the main") {
+                            Toggle(neue.prefs.poolToSide, { on -> neue.update { it.copy(poolToSide = on) } }, name = if (touch && neue.prefs.poolToSide) "To side" else "Side", bar = true)
+                        }
+                    }
+                    // Its own item, so where it does not fit beside them it takes the next line whole, never cut.
+                    if (tablet) Label(if (drag.overPool) "Let go to remove" else meta, quiet = !drag.overPool)
+                }
+                if (!tablet) Label(if (drag.overPool) "Let go to remove" else meta, quiet = !drag.overPool)
             }
-            if (!tablet) Label(if (drag.overPool) "Let go to remove" else meta, quiet = !drag.overPool)
-        }
-        if (neue.prefs.filtersOpen) {
-            // A tablet's Advanced, under Filters: the search pop-out with every filter and the card read large.
-            if (tablet) Action("Advanced", { neue.studio = Studio(focus = false) }, Modifier.padding(start = 16.dp), opens = true, caption = "Advanced search")
-            // Every facet is a long panel: it scrolls within the upper part of the pool,
-            // and the results keep the rest.
-            val scroll = rememberScrollState()
-            // On a phone at most a share of what is under the header, so a row of results stays (the red team, 2026-10).
-            Box(Modifier.zenQuiet().fillMaxWidth().let { if (neue.phone) it.filterRoom() else it.heightIn(max = FILTERS_MOST) }) {
-                // Read by the rules in force (Phase G): the panel says which, and offers Legal only and Genesys points.
-                FilterPanel(state.withRules(state.filter), { state.onFilterChange(it.copy(rules = null, today = "", banSource = null)) }, state.index, Modifier.verticalScroll(scroll).padding(16.dp))
-                ScrollbarFor(scroll)
+            if (neue.prefs.filtersOpen) {
+                // A tablet's Advanced, under Filters: the search pop-out with every filter and the card read large.
+                if (tablet) Action("Advanced", { neue.studio = Studio(focus = false) }, Modifier.padding(start = 16.dp), opens = true, caption = "Advanced search")
+                // Every facet is a long panel: it scrolls within the upper part of the pool,
+                // and the results keep the rest.
+                val scroll = rememberScrollState()
+                // On a phone at most a share of what is under the header, so a row of results stays (the red team, 2026-10).
+                Box(Modifier.zenQuiet().fillMaxWidth().let { if (lying) it else if (neue.phone) it.filterRoom() else it.heightIn(max = FILTERS_MOST) }) {
+                    // Read by the rules in force (Phase G): the panel says which, and offers Legal only and Genesys points.
+                    FilterPanel(state.withRules(state.filter), { state.onFilterChange(it.copy(rules = null, today = "", banSource = null)) }, state.index, Modifier.let { if (lying) it else it.verticalScroll(scroll) }.padding(16.dp))
+                    if (!lying) ScrollbarFor(scroll)
+                }
             }
         }
         val grid = rememberLazyGridState()
@@ -322,6 +344,26 @@ private val FILTERS_MOST = 380.dp
 
 /** On a phone the filters take at most this share of the room under the pool's header. */
 private const val PHONE_FILTER_SHARE = 0.45f
+
+/** The least of a row of cards that stays under the pool's own lines on a phone lying down, and the least of the lines: the search. */
+private val ROW_STAYS = 64.dp
+private val HEAD_LEAST = 56.dp
+
+/**
+ * The pool's own lines, and the filters under them. On a phone [lying] down they are most of its height, and all of it with larger
+ * letters: a row of cards stays, and they scroll over it by [scroll] (B1059). Upright, the dock's Pool has the room.
+ */
+@Composable
+private fun PoolLines(lying: Boolean, scroll: ScrollState, content: @Composable () -> Unit) {
+    if (lying) Column(Modifier.rowStays().verticalScroll(scroll)) { content() } else content()
+}
+
+/** At most what leaves [ROW_STAYS] of the column, and never less than [HEAD_LEAST]. */
+private fun Modifier.rowStays(): Modifier = layout { measurable, constraints ->
+    val most = (constraints.maxHeight - ROW_STAYS.roundToPx()).coerceAtLeast(HEAD_LEAST.roundToPx()).coerceAtMost(constraints.maxHeight)
+    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = most))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
 
 /** The filters' box on a phone: [FILTERS_MOST] or [PHONE_FILTER_SHARE] of what the column has left, whichever is less. */
 private fun Modifier.filterRoom(): Modifier = layout { measurable, constraints ->

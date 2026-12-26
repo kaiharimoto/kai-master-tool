@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.ai.meta.FieldShares
 import com.kaiharimoto.mastertool.core.ai.meta.FieldSnapshot
 import com.kaiharimoto.mastertool.core.ai.meta.StrategyRatios
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.mastertool.core.ai.meta.FieldLegality
@@ -68,11 +69,7 @@ class FieldCache(private val dir: File, private val h: NeueHolders) {
     fun archive(s: FieldSnapshot) {
         scope.launch(Dispatchers.IO) {
             runCatching {
-                val d = File(dir, FieldArchive.FOLDER).also { it.mkdirs() }
-                val target = File(d, FieldArchive.name(s))
-                val tmp = File(d, ".${target.name}.tmp")
-                tmp.writeText(FieldSnapshot.encode(s))
-                tmp.renameTo(target) || run { target.delete(); tmp.renameTo(target) }
+                File(File(dir, FieldArchive.FOLDER), FieldArchive.name(s)).writeWhole(FieldSnapshot.encode(s))
             }
         }
     }
@@ -96,10 +93,7 @@ class FieldCache(private val dir: File, private val h: NeueHolders) {
             adopt(s)
             withContext(Dispatchers.IO) {
                 runCatching {
-                    dir.mkdirs()
-                    val tmp = File(dir, "$FILE.tmp")
-                    tmp.writeText(FieldSnapshot.encode(s))
-                    tmp.renameTo(File(dir, FILE)) || run { File(dir, FILE).delete(); tmp.renameTo(File(dir, FILE)) }
+                    File(dir, FILE).writeWhole(FieldSnapshot.encode(s))
                 }
             }
         }

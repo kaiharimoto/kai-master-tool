@@ -13,14 +13,15 @@ sync should not get theirs days apart.
 | --- | --- | --- |
 | 1 | **The version** is three numbers, the last two under 100, above the newest tag on both tracks | The APK's code is worked out from it, and Windows takes nothing that is not higher. A number once published is spent |
 | 2 | **To publish: from `main`, with `docs/releases/<version>.md`, and as the app** | It refuses while the program still calls itself the preview or looks for the preview's updates |
+| 2a | **Before the run, by hand: the newest Kotlin release's stores**, `tools/release/kotlin-stores.sh <its tag> <an empty folder>`, on the commit that is to ship | That release writes one of every store, this app changes each, and it reads them back. It stops where something is lost, or where a key is stored that this app does not know and would not save over |
 | 3 | **The Lounge's page** is built once, in WebAssembly, and handed to the four desktop builds | `NEUE_LOUNGE_PAGE` names its folder, and the page goes inside the program |
 | 4 | **The program**, on each of four systems, with `NEUE_VERSION` and Google's registration | Without `NEUE_VERSION` it calls itself 0.0.0, and the old app's updater puts it back. The build stops if there is no registration |
 | 5 | **FFmpeg** for that system (`rust/packaging/ffmpeg.sh`): its jar from Maven Central, held to its SHA-256, the programs and libraries taken out without the bridges to Java, and both programs run | Another sum, another version, or one built with GPL parts |
 | 6 | **The package**, by `rust/packaging/app/`'s scripts | One file, under the name the installed updaters look for |
 | 7 | **The APK**, under the app's id, its code and certificate checked | Android refuses anything else over the installed app |
-| 8 | **Each package started on a machine that did not build it** (`tools/release/start.sh`): Ubuntu 22.04 and 24.04, Windows, both Macs, an Android emulator | It has to stay open. On a desk it must also keep a library, and write this version in its log |
+| 8 | **Each package started on a machine that did not build it** (`tools/release/start.sh`): Ubuntu 22.04 and 24.04, Windows, both Macs, an Android emulator | It has to stay open. On a desk it must also keep a library, and write this version in its log. On Linux it is then opened in a network of its own (`tools/release/network-watch.py`), and may ask for nothing before a yes but [what people are told of](privacy.md#what-the-app-asks-for-by-itself) |
 | 9 | **The five files by name, and their sums**, written on the run's page | |
-| 10 | **Both releases as drafts**, which no app sees, and GitHub's own sum of each file held against the ones from step 9 | The updater checks a download by GitHub's `digest`, so no file of sums is needed beside it |
+| 10 | **Both releases as drafts**, which no app sees, each with its own words (`tools/release/notes.sh`: `docs/releases/<version>.md` first, how to install it last), and GitHub's own sum of each file held against the ones from step 9 | The updater checks a download by GitHub's `digest`, so no file of sums is needed beside it |
 | 11 | **Published**: the desk's first, then the APK's | If the second fails, tablets are only not offered it yet |
 | 12 | **Read back** as the installed apps read them | The latest is the APK's, and the desk's is a pre-release with four files |
 
@@ -33,15 +34,21 @@ to the repository, and it does not begin. A version tried so is not spent. Only 
 
 Once it is in `.github/workflows/` on `main`, which GitHub asks of a workflow started by hand. The version has to be above both tracks' newest. The
 five files are the run's artifacts for thirty days, the APK among them signed as the app is: it goes over an installed Neue, so nobody should install it from
-there but kai, on the days [the switch's week](../rust/R8.md#kais-week) names.
+there but kai, on the days [the switch's week](kais-week.md) names.
 
 ## What stands before it
 
 Joined by 24 December: the Lounge's page, Google's registration read by the build, R8's own changes behind the feature `switched`, and the
 licences, which `rust.yml` holds. With `publish` the first job refuses where one of them is missing. What is left is kai's:
 
-- [ ] **The new Android key**, if kai takes it. The `sign` job of [release-yml.patch](release-yml.patch) then stands between building the APK and starting it,
-      as it is there, with kai's Approve. The check in step 7 changes to that job's own.
+- [ ] **The new Android key**, once kai has [made it](android-key.md) and its print is here. [rust-release-sign.patch](rust-release-sign.patch) puts a job `sign`
+      between the APK's build and its start. It is written and waits. **It goes in together with the Kotlin app's** ([release-yml.patch](release-yml.patch)), in one
+      commit, whichever app is released first: `tools/android/take-new-key.sh <kai's print>`. A test (`packaging.rs`) fails where one is in and the other is not.
+
+      On `main` the job waits for kai's Approve, after the desk's packages have started. It alone opens the key, runs only this repository's scripts and pinned
+      actions, and may write nowhere. `publish` refuses an APK without both keys, and the first job refuses a print that is not filled in. A trial from
+      another branch gets no key and starts the APK as built; such an APK does not go over one that has the new key. Rehearsed whole on
+      25 December ([what it showed](android-key.md#what-the-rehearsal-showed)); the job in the workflow itself, with kai's Approve, runs for the first time with kai's key.
 - [ ] **Signing on the Mac**, if kai pays for it ([signing](SIGNING.md)): `release-neue.yml`'s three steps, before the package is made.
 
 ## What was tried, and what was not
@@ -51,6 +58,10 @@ licences, which `rust.yml` holds. With `publish` the first job refuses where one
   such files in a quarter of an hour, and the workflow's own check will say. That limit may also meet a run whose four systems ask at once from one
   address; the script waits and asks again five times.
 - `start.sh linux`, here, with a real package: it passes, and refuses the same package under another version. Its Windows, Mac and Android halves have not run.
+- `network-watch.py`, here: it passes on the Rust app and on Kotlin 1.3.7, and refuses Kotlin 1.3.6. **Not run on GitHub yet**.
+  `network-watch-try.py` puts one fault at a time into a made-up app, thirty-five of them, and each has to be refused for its own reason. Run it after a change of the watch.
+  One thing can make it red by chance: a line opened and then dropped by a reset before anything was asked ("ConnectionResetError") is refused, since a program
+  that distrusts the made-up certificate looks the same. The log names the host: if it is one of the four, run the step again.
 - Steps 4 to 7 are the switch trial's own, FFmpeg in every desktop package with them. Run 51663019711 passed on all five systems on 24 December, at `b44d8b3ed`.
 - Nothing else of the draft has run. **Try it first**, as above.
 

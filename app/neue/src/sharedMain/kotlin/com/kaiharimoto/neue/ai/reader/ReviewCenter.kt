@@ -46,7 +46,7 @@ import com.kaiharimoto.neue.theme.NuType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Date
 
 internal enum class ReviewFilter(val label: String) {
@@ -322,7 +322,7 @@ private fun ReviewDecision(
             }
             if (item.blocker.isNotBlank()) Words(item.blocker, medium = true)
             if (original != null) {
-                val date = DateFormat.getDateInstance().format(Date(original.at))
+                val date = SimpleDateFormat("d MMM yyyy").format(Date(original.at))
                 Words((if (item.stale) "Earlier version · " else "") + original.status.label + " · " + date, quiet = true)
                 if (item.stale) Words(listOf(original.reason, original.evidence, original.counterexample).filter(String::isNotBlank)
                     .joinToString("\n").ifBlank { "Recheck the new wording." }, quiet = true)

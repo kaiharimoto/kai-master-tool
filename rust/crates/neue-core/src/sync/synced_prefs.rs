@@ -152,6 +152,11 @@ pub const AI_DEVICE: &[&str] = &[
 /// `SyncedPrefs.FORMAT_SYNCED`: of the builder's shared document, what is about the deck.
 pub const FORMAT_SYNCED: &[&str] = &["format", "searchEffects"];
 
+/// The settings that may be empty, each with one that every app that knows it writes always. An empty one is not written: where the
+/// other is there it was cleared, and where neither is, the document is an older app's, which never knew it (B1088).
+pub const MAY_BE_EMPTY: &[(&str, &str)] =
+    &[("look", "logo"), ("defaultDeckId", "cardLists"), ("activeList", "cardLists")];
+
 /// `SyncedPrefs.extract(prefs)`: what travels of the settings.
 ///
 /// # Errors
@@ -199,6 +204,26 @@ pub fn applied(prefs: &NeuePreferences, synced: &[u8]) -> Result<Option<NeuePref
     Ok(read.ok().map(NeuePreferences::sanitised))
 }
 
+/// This device's settings with what travelled put in, and with what was cleared there cleared (B1088); as they were when it does not
+/// read. Rust's own: Kotlin's app has neither this nor what tells a setting cleared from one stripped (B117), and with this alone it
+/// would lose what was chosen, beside an app of before the looks.
+///
+/// # Errors
+///
+/// A size of this device's own that is no finite number.
+pub fn taken(prefs: &NeuePreferences, synced: &[u8]) -> Result<NeuePreferences, Failure> {
+    let Some(incoming) = object(synced) else { return Ok(prefs.clone()) };
+    let cleared = |k: &str| {
+        let is =
+            |(key, beside): &(&str, &str)| *key == k && incoming.get(key).is_none() && incoming.get(beside).is_some();
+        MAY_BE_EMPTY.iter().any(is)
+    };
+    let left = Element::Object(without(&tree(prefs)?, cleared));
+    let left = kotlinx::from_tree::<NeuePreferences>(&left, &JSON).ok();
+    let next = left.map(|left| applied(&left, synced)).transpose()?.flatten();
+    Ok(next.unwrap_or_else(|| prefs.clone()))
+}
+
 /// `SyncedPrefs.extractFormat(ui)`.
 ///
 /// # Errors
@@ -239,8 +264,12 @@ fn tree<T: Typed>(of: &T) -> Result<Object, Failure> {
 }
 
 fn kept(of: &Object, keys: &[&str]) -> Object {
+    without(of, |k| !keys.contains(&k))
+}
+
+fn without(of: &Object, not: impl Fn(&str) -> bool) -> Object {
     let mut out = Object::default();
-    for (k, v) in of.entries().filter(|(k, _)| keys.contains(k)) {
+    for (k, v) in of.entries().filter(|(k, _)| !not(k)) {
         out.put(k, v.clone());
     }
     out

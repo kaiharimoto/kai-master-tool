@@ -16,6 +16,20 @@ const LOOKUP: &[&str] = &[
     "temporary failure in name resolution",
 ];
 
+/// The line closed by the other end, each library's way of saying so.
+const CLOSED: &[&str] = &[
+    "unexpected end of stream",
+    "peer disconnected",
+    "connection reset",
+    "connection was reset",
+    "broken pipe",
+    "eof",
+    "connection closed",
+    "socket closed",
+    "forcibly closed",
+    "closed before",
+];
+
 const OFFLINE: &[&str] =
     &["network is unreachable", "no route to host", "failed to connect", "connection refused", "timed out", "timeout"];
 
@@ -44,7 +58,8 @@ pub fn is_network(failure: &Fault) -> bool {
             || LOOKUP.iter().any(|w| low.contains(w))
             || OFFLINE.iter().any(|w| low.contains(w))
             || low.contains("connection reset")
-            || low.contains("broken pipe");
+            || low.contains("broken pipe")
+            || low.contains("unexpected end of stream");
         if network {
             return true;
         }
@@ -93,6 +108,8 @@ pub fn say(url: &str, message: Option<&str>, kind: Option<&str>) -> String {
         )
     } else if OFFLINE.iter().any(|w| low.contains(w)) {
         format!("Could not connect to {name}: the network did not answer. Check the connection and try again.")
+    } else if CLOSED.iter().any(|w| low.contains(w)) {
+        format!("{name} closed the connection before it had answered. Try again in a moment.")
     } else {
         format!("Could not reach {name}: {}", if raw.is_empty() { "no answer" } else { raw })
     }
