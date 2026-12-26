@@ -36,6 +36,11 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -53,7 +58,9 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.motion.Tilt
 import com.kaiharimoto.mastertool.core.offline.Offline
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
+import com.kaiharimoto.mastertool.core.sync.SyncPrefs
 import com.kaiharimoto.mastertool.core.update.DesktopOs
+import com.kaiharimoto.mastertool.core.update.ReleaseNotesText
 import com.kaiharimoto.neue.ai.AiPanel
 import com.kaiharimoto.neue.ai.AiSetupScreen
 import com.kaiharimoto.neue.ai.ContextPanel
@@ -124,6 +131,7 @@ import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuLayer
 import com.kaiharimoto.neue.kit.Notice
 import com.kaiharimoto.neue.kit.NuDialog
+import com.kaiharimoto.neue.kit.NuText
 import com.kaiharimoto.neue.kit.OverlayLayer
 import com.kaiharimoto.neue.kit.ProvideTextMenus
 import com.kaiharimoto.neue.kit.Words
@@ -137,6 +145,7 @@ import com.kaiharimoto.neue.pages.FormatPage
 import com.kaiharimoto.neue.pages.SettingsHost
 import com.kaiharimoto.neue.pages.SettingsPage
 import com.kaiharimoto.neue.pages.SidingPage
+import com.kaiharimoto.neue.platform.FETCH_UPDATE
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.reportIssue
 import com.kaiharimoto.neue.prep.PrepPage
@@ -167,12 +176,14 @@ import com.kaiharimoto.neue.shootout.ShootoutPage
 import com.kaiharimoto.neue.site.SitePublishDialog
 import com.kaiharimoto.neue.start.StartScreen
 import com.kaiharimoto.neue.theme.LocalMaterialGround
+import com.kaiharimoto.neue.theme.LocalNuFonts
 import com.kaiharimoto.neue.theme.MaterialGround
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuMotion
 import com.kaiharimoto.neue.theme.NuTheme
+import com.kaiharimoto.neue.theme.NuType
 import com.kaiharimoto.neue.theme.materialPointer
 import com.kaiharimoto.neue.theme.rememberMaterialGround
 import com.kaiharimoto.neue.update.NeueUpdates
@@ -434,7 +445,10 @@ private fun ShellIn(h: NeueHolders) {
                 val phone = neue.phone
                 val phoneTall = phone && neue.posture.isTall
                 Column(Modifier.fillMaxSize()) {
-                    if (!immersive) titleBar()
+                    // An answer typed at the duel's table on a phone lying down has the bar's room too: the soft keyboard takes two
+                    // thirds of the screen there (B1060).
+                    val answering = phone && !phoneTall && imeOpen && neue.page == Page.DUEL && h.duel.shortcutPart.question != null
+                    if (!immersive && !answering) titleBar()
                     Row(Modifier.weight(1f).fillMaxWidth()) {
                         if (phone && !phoneTall && !immersive) {
                             TabBar(neue, vertical = true, onSearch = { neue.paletteOpen = true })
@@ -453,7 +467,7 @@ private fun ShellIn(h: NeueHolders) {
                                     })
                                     Page.BUILDER -> BuilderPage(state, neue, h.drag, h::setSearchEffects, ai = { m -> AiPanel(h, m, edge = false, builderGroups = builderGroups) })
                                     Page.SIDING -> SidingPage(h.webs, state, neue, h.decksReload, onSave = { h.run(DeskAction.SAVE) }, holders = h)
-                                    Page.FORMAT -> FormatPage(h.deps, h.webs, state, neue, h.decksReload, onOpenDeck = h::openDeck)
+                                    Page.FORMAT -> FormatPage(h.deps, h.webs, state, neue, h.decksReload, syncs = h.sync.on, onOpenDeck = h::openDeck)
                                     Page.PREP -> PrepPage(h.prep, h.webs, state, neue, h.decksReload, { day -> h.legalityRules(neue.prefs.copy(legalAsOf = day), state.format) }, rememberMistakes(h))
                                     Page.PRESENT -> PresentPage(h)
                                     Page.DUEL -> DuelPage(h)
@@ -627,7 +641,7 @@ private fun ShellIn(h: NeueHolders) {
                         title = "Delete deck",
                         onDismiss = { neue.confirmDelete = null },
                         width = 384.dp,
-                        description = "“$name” will be removed from this computer. This cannot be undone.",
+                        description = "“$name” will be removed from this computer. This cannot be undone." + SyncPrefs.deletesToo(h.sync.on),
                         footer = {
                             Action("Cancel", { neue.confirmDelete = null })
                             Action("Delete the deck", {
@@ -771,10 +785,7 @@ private fun Toasts(h: NeueHolders, modifier: Modifier) {
         }
         if (own != null) {
             LaunchedEffect(own.id) { delay(own.lastsMs); if (h.neue.note?.id == own.id) h.neue.note = null }
-            Notice(own.message, own.action, {
-                own.onAction()
-                h.neue.note = null
-            })
+            Notice(own.message, own.action, { h.neue.answer(own) })
         }
         if (toast != null) {
             LaunchedEffect(toast.id) { delay(4000); h.builder.consumeToast() }
@@ -810,7 +821,7 @@ private fun UpdateDialog(updates: NeueUpdates) {
             Action("Release page", updates::openReleasePage, goes = true)
             if (update.installer != null) {
                 Action(
-                    if (updates.downloading) "Downloading" else if (inPlace) "Install" else "Download",
+                    if (updates.downloading) "Downloading" else if (inPlace) "Install" else FETCH_UPDATE,
                     updates::install,
                     primary = true,
                     enabled = !updates.downloading,
@@ -821,9 +832,11 @@ private fun UpdateDialog(updates: NeueUpdates) {
     ) {
         Box(Modifier.heightIn(max = 360.dp).fillMaxWidth()) {
             SelectionContainer {
-                Words(
-                    update.release.notes.ifBlank { "No notes for this release." },
+                NuText(
+                    releaseWords(update.release.notes),
                     Modifier.verticalScroll(rememberScrollState()),
+                    style = NuType.text(LocalNuFonts.current),
+                    color = Nu.colors.ink,
                 )
             }
         }
@@ -831,6 +844,15 @@ private fun UpdateDialog(updates: NeueUpdates) {
             // Words and a figure, the bar gone (§6.15).
             Working("Downloading", updates.progress?.let { "${(it * 100).toInt()}%" } ?: "Starting", Modifier.padding(top = NuGrid.line))
         }
+    }
+}
+
+/** A release's notes in plain words, their headings in the medium weight: no markdown is shown as it is written (B1086). */
+internal fun releaseWords(notes: String): AnnotatedString = buildAnnotatedString {
+    val lines = ReleaseNotesText.lines(notes).ifEmpty { listOf(ReleaseNotesText.Line("No notes for this release.")) }
+    lines.forEachIndexed { i, line ->
+        if (i > 0) append('\n')
+        if (line.heading) withStyle(SpanStyle(fontWeight = FontWeight.Medium)) { append(line.text) } else append(line.text)
     }
 }
 

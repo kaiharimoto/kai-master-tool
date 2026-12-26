@@ -7,10 +7,19 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.width
+import kotlin.test.assertTrue
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.duel.CardKind
 import com.kaiharimoto.mastertool.core.duel.DuelAction
@@ -18,7 +27,14 @@ import com.kaiharimoto.mastertool.core.duel.DuelCardInfo
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
+import com.kaiharimoto.mastertool.core.duel.Opening
+import com.kaiharimoto.mastertool.core.duel.Proposal
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
+import com.kaiharimoto.mastertool.core.duel.lounge.Lounge
+import com.kaiharimoto.mastertool.core.duel.lounge.MatchScore
+import com.kaiharimoto.mastertool.core.duel.lounge.Member
+import com.kaiharimoto.mastertool.core.duel.lounge.Room
+import com.kaiharimoto.mastertool.core.duel.lounge.Seat
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.lounge.RoomTable
 import com.kaiharimoto.mastertool.core.duel.lounge.Viewer
@@ -32,6 +48,7 @@ import com.kaiharimoto.neue.duel.TableAi
 import com.kaiharimoto.neue.duel.TableHost
 import com.kaiharimoto.neue.duel.TableVoice
 import com.kaiharimoto.neue.kit.LocalPhone
+import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.MenuSpec
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
@@ -63,21 +80,25 @@ class RoomTableAsksTest {
     private val sent = ArrayList<LoungeWire>()
 
     /** The room's table drawn for [seat] (null watching), once it has been told [what]. */
-    private fun ComposeUiTest.shows(seat: Int?, form: FormFactor, what: Wire.Update.() -> Wire.Update) {
+    private fun ComposeUiTest.shows(
+        seat: Int?, form: FormFactor, wide: Dp = 412.dp, letters: Float = 1f, gone: String? = null, of: RoomTable = table,
+        what: Wire.Update.() -> Wire.Update,
+    ): Browser {
         val browser = Browser()
-        val net = LoungeTableNet(browser.duel, seat, { sent += it })
+        val net = LoungeTableNet(browser.duel, seat, { sent += it }) { gone }
         net.peer = "Locals"
         browser.duel.network = net
         val viewer = if (seat == null) Viewer.Watcher(publicOnly = false) else Viewer.Seat(seat)
-        net.hear(table.update(viewer, 0, catalog).what())
-        val (w, h) = if (form.isPhone) 412.dp to 800.dp else 1280.dp to 752.dp
+        net.hear(of.update(viewer, 0, catalog).what())
+        val (w, h) = if (form.isPhone) wide to 800.dp else 1280.dp to 752.dp
         setContent {
             NuTheme(NuLook.LIGHT) {
-                CompositionLocalProvider(LocalPhone provides form.isPhone) {
+                CompositionLocalProvider(LocalPhone provides form.isPhone, LocalTouchFirst provides form.isPhone, LocalDensity provides Density(1f, letters)) {
                     Box(Modifier.requiredSize(w, h)) { RoomTableArea(browser, browser.duel, browser.duel.shown!!, form) }
                 }
             }
         }
+        return browser
     }
 
     private fun ComposeUiTest.count(words: String) = onAllNodesWithText(words, substring = true).fetchSemanticsNodes().size
@@ -95,12 +116,73 @@ class RoomTableAsksTest {
         }
     }
 
+    /** The other player's line dropped is said at the table, and in place of waiting for an answer that cannot come. */
+    @Test
+    fun aPlayerWhoIsAwayIsSaidToBe() = listOf(FormFactor.DESK, FormFactor.PHONE).forEach { form ->
+        for (waits in listOf(null, 0)) runComposeUiTest {
+            shows(1, form, gone = "Ash ${Room.AWAY}") { copy(waitingFor = waits) }
+            onNodeWithText("Ash is away: the seat waits for them").assertIsDisplayed()
+            assertEquals(0, count("Waiting for"))
+            assertEquals(if (waits == null) 0 else 1, count("Go on anyway"))
+        }
+    }
+
+    /** Nothing is lost by leaving a duel that is over, so nothing is asked, and nobody is said to be away from it. */
+    @Test
+    fun aDuelThatIsOverIsLeftWithoutAQuestion() {
+        val duels = Browser().duel
+        val client = LoungeClient(duels, { sent += it }) { duels.network }
+        client.hear(LoungeWire.Welcome("mira", "t"))
+        val seats = listOf(Seat("ash", heldUntil = 9L), Seat("mira"))
+        client.hear(LoungeWire.State(Lounge(
+            members = listOf(Member("ash", "Ash", room = "r"), Member("mira", "Mira", room = "r")),
+            rooms = listOf(Room("r", "Locals", seats, playing = true)),
+        )))
+        client.hear(LoungeWire.Seated("r", 1))
+        val on = table.update(Viewer.Seat(1), 0, catalog)
+        client.hear(LoungeWire.Table(on))
+        assertTrue(client.asksFirst != null)
+        assertEquals("Ash is away: the seat waits for them", client.tableNet?.absent)
+        // Lee sat down where Ash had left, and it is Lee's line that dropped.
+        val room = client.lounge.rooms.single()
+        client.hear(LoungeWire.State(client.lounge.copy(
+            members = client.lounge.members + Member("lee", "Lee", room = "r"),
+            rooms = listOf(room.copy(seats = listOf(Seat("lee", heldUntil = 9L), Seat("mira")))),
+        )))
+        assertEquals("Lee is away: the seat waits for them", client.tableNet?.absent)
+        // An empty seat has no name: the table's is of whoever it was dealt to, who may have changed seats since.
+        client.hear(LoungeWire.State(client.lounge.copy(rooms = listOf(room.copy(seats = listOf(Seat("mira"), Seat()))))))
+        assertEquals("The other player has left: the seat is free", client.tableNet?.absent)
+        // One game of a match over is not the match: leaving still loses it.
+        client.hear(LoungeWire.Table(on.copy(view = on.view.copy(conceded = 1))))
+        client.hear(LoungeWire.State(client.lounge.copy(rooms = listOf(room.copy(match = MatchScore(bestOf = 3))))))
+        assertTrue(client.asksFirst != null)
+        client.hear(LoungeWire.State(client.lounge.copy(rooms = listOf(room))))
+        assertEquals(null to null, client.asksFirst to client.tableNet?.absent)
+    }
+
+    /** The last answers had no width on a phone, with its letters large or a name longer than a word (B960). */
+    @Test
+    fun everyAnswerIsWholeOnAPhone() {
+        for ((words, what) in listOf<Pair<List<String>, Wire.Update.() -> Wire.Update>>(
+            listOf("No", "Allow") to { copy(takeBackFrom = 0) },
+            listOf("Respond", "Pass") to { copy(waitingFor = 1) },
+            listOf("Go on anyway") to { copy(waitingFor = 0) },
+        )) for (letters in listOf(1f, 1.3f)) for (wide in listOf(360.dp, 412.dp)) runComposeUiTest {
+            shows(1, FormFactor.PHONE, wide, letters, what = what)
+            for (word in words) {
+                val at = onNodeWithText(word).assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertTrue(at.width > (word.length * 5).dp && at.right <= wide, "$word at $wide, letters $letters: $at")
+            }
+        }
+    }
+
     /** A duel is left by a second press, and a question nobody answered goes with the duel it was about. */
     @Test
     fun leavingADuelAsksFirstAndIsNotAskedOfTheNext() {
         sent.clear()
         var asks: String? = "Leave?"
-        val net = LoungeTableNet(Browser().duel, 1, { sent += it }) { asks }
+        val net = LoungeTableNet(Browser().duel, 1, { sent += it }, { asks })
         net.leave()
         assertEquals("Leave?", net.leaving)
         net.answerLeaving(false)
@@ -134,7 +216,7 @@ class RoomTableAsksTest {
     fun nothingIsAskedOfWhoeverWatchesOrAskedThemselves() {
         for (what in listOf<Wire.Update.() -> Wire.Update>({ copy(takeBackFrom = 1) }, { copy(waitingFor = 0) })) {
             runComposeUiTest {
-                shows(null, FormFactor.DESK, what)
+                shows(null, FormFactor.DESK, what = what)
                 assertEquals(0, count("asks to take back") + count("waits: respond") + count("Respond"))
             }
         }
@@ -142,5 +224,49 @@ class RoomTableAsksTest {
             shows(1, FormFactor.DESK) { copy(takeBackFrom = 1) }
             assertEquals(0, count("asks to take back"))
         }
+    }
+
+    /** B1145: the dice, the phases, the life points and a card's moves are the players'; whoever watches still reads the cards. */
+    @Test
+    fun aWatcherIsOfferedNothingOfThePlayers() = listOf(FormFactor.DESK, FormFactor.PHONE).forEach { form ->
+        val before = table.copy(game = table.game.copy(state = table.game.state.copy(opening = Opening())))
+        for ((seat, there) in listOf(1 to 1, null to 0)) runComposeUiTest {
+            shows(seat, form, of = before) { this }
+            assertEquals(there, count("Drag to throw"), "$form, $seat")
+            assertEquals(there, count("Throw with a"), "$form, $seat")
+        }
+        for (seat in listOf(1, null)) runComposeUiTest {
+            val h = shows(seat, form) { this }
+            h.duel.inspected = h.duel.shown!!.state.seats[1].hand[0]
+            h.duel.verbStrip = true
+            waitForIdle()
+            val plays = seat != null
+            assertEquals(if (plays) 1 else 0, count("Point at it"), "$form, $seat")
+            assertEquals(if (form.isPhone) 1 else 0, count("Read it"), "$form, $seat")
+            // What one player asks the other is theirs to answer, though the table is drawn from that seat.
+            val asked = h.duel.network.remote!!.let { g -> g.copy(state = g.state.copy(active = 0, proposal = Proposal(1, end = true))) }
+            h.duel.network.remote = asked
+            waitForIdle()
+            assertEquals(1, count("Waiting for Ash to answer: end the turn"), "$form, $seat")
+            assertEquals(0, count("Go on") + count("Not yet"), "$form, $seat")
+            val end = onAllNodes(hasText("End turn") and hasClickAction()).fetchSemanticsNodes().size
+            assertEquals(if (plays) 1 else 0, end, "$form, $seat")
+        }
+    }
+
+    /** B1148: the words that say who won lay over the first of a card's moves, on a phone the only way to read it. */
+    @Test
+    fun aCardIsReadOnAPhoneOnceTheDuelIsOver() = runComposeUiTest {
+        val over = table.copy(game = table.game.copy(state = table.game.state.copy(conceded = 0)))
+        val h = shows(1, FormFactor.PHONE, of = over) { this }
+        assertEquals(1, count("wins the duel"))
+        h.duel.inspected = h.duel.shown!!.state.seats[1].hand[0]
+        h.duel.verbStrip = true
+        waitForIdle()
+        assertEquals(0, count("wins the duel"))
+        onNodeWithText("Read it").performClick()
+        waitForIdle()
+        assertEquals("card", h.duel.drawer)
+        assertEquals(1, count("wins the duel"), "it is said again")
     }
 }

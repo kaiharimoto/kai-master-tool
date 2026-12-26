@@ -139,6 +139,8 @@ pub enum FixtureError {
     },
     /// A file's bytes are not the ones the manifest was written for.
     Hash {
+        /// The lane it is.
+        lane: String,
         /// The file.
         file: String,
         /// The manifest's hash.
@@ -201,8 +203,14 @@ impl fmt::Display for FixtureError {
             Self::Format { found } => write!(f, "the manifest is format {found}, and this reads format {FORMAT}"),
             Self::NoLanes => write!(f, "the manifest names no lanes"),
             Self::UnsafeName { file } => write!(f, "the lane file name {file:?} is not a plain name"),
-            Self::Hash { file, manifest, found } => {
-                write!(f, "{file} is not the file the manifest was written for (manifest {manifest}, file {found})")
+            Self::Hash { lane, file, manifest, found } => {
+                write!(
+                    f,
+                    "{file} is not the file the manifest was written for (manifest {manifest}, file {found}). If the change \
+                     in it is meant, `cargo xtask parity --write --lane {lane}` writes its answers and the manifest; while \
+                     the Kotlin app is here, Kotlin does: `cd app && NEUE_PARITY_WRITE=1 ./gradlew :core:jvmTest --tests \
+                     '*ParityFixturesTest'`"
+                )
             }
             Self::Stray { file } => write!(f, "{file} is in the folder and not in the manifest"),
             Self::UnknownLane { lane } => write!(f, "the manifest has no lane {lane:?}"),
@@ -501,7 +509,12 @@ pub fn load_lane(dir: &Path, manifest: &Manifest, name: &str) -> Result<Lane, Fi
     let bytes = read(&path)?;
     let found = sha256_hex(&bytes);
     if found != entry.sha256 {
-        return Err(FixtureError::Hash { file: entry.file.clone(), manifest: entry.sha256.clone(), found });
+        return Err(FixtureError::Hash {
+            lane: name.to_string(),
+            file: entry.file.clone(),
+            manifest: entry.sha256.clone(),
+            found,
+        });
     }
     let lane: Lane = parse(&path, &bytes)?;
     if lane.lane != name {

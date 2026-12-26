@@ -2439,8 +2439,8 @@ pilot and filters by one (`player`), over the recent pages only. The `ygoprodeck
 skill says which to use. Pages are HTML and change without notice: `YgoProDeckLiveTest` reads a
 real player when `NEUE_LIVE_YGOPRODECK` names one. First principles bars `ygopro_player` too.
 
-**1.0.60, a search that matches one player** (kai: "I told Ai to look for kaihuang zhang and it
-couldn't find me"). When the player search matches exactly one player, the site answers with a
+**1.0.60, a search that matches one player** (kai told Ai to look for them by their
+whole name, and it found nobody). When the player search matches exactly one player, the site answers with a
 **303 to that player's page** instead of a list of one. The client followed it, and the list's
 rows were then looked for on the player's page, so the more exactly a name was given, the surer
 it was to find nobody. `YgoProDeckDecks.players` now keeps the address a request lands on, and a
@@ -2587,7 +2587,7 @@ and extensive, which is good, and why we need Ai").
   `Drawing`, which the app paints and the HTML will. `BookArt` turns each block into drawings for a
   width — a line a row per step, its board after each play a frame per step (`frameStates`). The
   round-two `Graphics` moved onto the ink (`book/Graphics.kt`); `ReaderGuidePdf` and its three
-  directions are gone, and `BookSample.labrynth` is the Las Vegas list written as a book.
+  directions are gone, and `BookSample.labrynth` is a sample list written as a book.
 - **The PDF** (`BookPdf`, phone pages, 400 × 866 pt): the cover kai chose — the engine's hub as a
   picture (`BookPdf.hero`), the name, the big idea — and **the table of contents** under it, every
   chapter and section with its page, each a link. Laid out twice: once to learn where each section
@@ -5392,7 +5392,9 @@ reloaded after either), and **deleted with the deck** (the library's Delete and 
   opponent are locked for the session. The situation, the progress line ("6 of 24 cards known within ±5 points · 14 hands
   this session · 6 min", or "Hand 12 of 32 · calibration" during a set — read at each answer, no clock ticking), their
   hand smaller above yours, both as **`NeueCard` art with the foil**, sized to the room with no cap (three to a row on a
-  phone, two rows of four with draws); a card is read below the hands on hover (a finger holds it). **The turn's draw** is
+  phone, two rows of four with draws); a card is read below the hands on hover (a finger holds it). **A phone lying down** has the hands on the left, each in one row, and what is asked of them on the right, an
+  answer a line (`ShootoutLying.kt`; B105): under the hands it took all their height, and answers were given to cards nobody
+  saw. `ShootoutLyingTest` holds every hand asked about to be on show at 640 by 360, 800 by 360 and 915 by 412. **The turn's draw** is
   marked `Draw` and named by its place ("6 cards · the 6th is their draw"); **cards drawn by effects** (`D`, `Shift D`,
   `TrialDraws`) stand apart after a hairline under "Drawn by effects · not rated", marked +1, +2…; the cards' limit marks
   are left off here, since the deck's legality is not the question and Forbidden's "0" read as a draw tag. **The marked

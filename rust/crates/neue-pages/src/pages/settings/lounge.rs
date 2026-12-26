@@ -15,7 +15,7 @@ use super::rows::Sheet;
 use crate::desk::Input;
 use crate::lounge::center::Center;
 use crate::menus::Ask;
-use crate::parts::{Writing, Wrote, written};
+use crate::parts::{self, Writing, Wrote, written};
 use crate::shell::{App, Field, Held};
 
 const ALL: &str = "settings:lounge:";
@@ -113,6 +113,11 @@ pub(super) fn opened(app: &mut App) {
 /// Whether a field has the keys, and what it says.
 pub(super) fn field(app: &App) -> Option<&str> {
     app.held::<Fields>()?.writing.as_ref().map(|w| w.field.text())
+}
+
+/// The field with the keys handed to `change`: its caret, what is chosen in it, and the clipboard. Whether one has them.
+pub(super) fn edits(app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+    field(app).is_some() && app.with(|fields: &mut Fields, _| parts::edits(&mut fields.writing, change))
 }
 
 /// The field with the keys lets go of them, and what is kept as it is typed is kept (`onFocusChange`).

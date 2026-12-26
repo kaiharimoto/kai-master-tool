@@ -427,7 +427,7 @@ fn priors(input: &Value) -> Value {
             prior_print::kind(&p),
             prior_print::of(&p),
             prior_print::from_field(&p).to_string(),
-            review::encode(&prior_print::under(&book, &p, Some("2026-10-01"))),
+            review::encode(&prior_print::under(&book, &p, Some("2026-10-01"))).expect("it writes"),
             or_null(prior_print::words(&prior_print::under(&book, &p, None))),
         ])
     };

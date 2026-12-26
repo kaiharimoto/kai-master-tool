@@ -5,7 +5,7 @@ use neue_core::ai::card_words::{self, Resolved};
 use neue_core::ai::evidence::evidence::{self, Source, Verdict};
 use neue_core::ai::playbook::playbook;
 use neue_core::ai::proposals::proposal_score;
-use neue_core::ai::proposals::proposals::{self, Expect, KINDS, Proposal, ProposalOp, SERIES};
+use neue_core::ai::proposals::proposals::{self, Expect, KINDS, Proposal, ProposalBook, ProposalOp, SERIES};
 use neue_core::ai::tool_spec;
 use neue_core::deck::deck_dependents::{self, Combo, Play, StarterRow};
 use neue_core::deck::deck_editor::{self, DeckEdit, RejectionReason};
@@ -113,6 +113,7 @@ fn show_in_pool(app: &mut App, i: &Object) -> Answer {
     if !app.settings().pool_visible {
         app.update_settings(|s| s.pool_visible = true);
     }
+    app.builder.bring_pool();
     if tool_spec::bool(i, "clear") == Some(true) {
         app.builder.query = String::new();
         app.builder.set_filter(CardFilter::NONE);
@@ -421,10 +422,18 @@ pub(crate) fn cut_breaks(app: &App, deck: Option<&str>, before: &Deck, after: &D
 
 // ---- proposals -----------------------------------------------------------------------------------------------------
 
+/// What a deck's file of proposals says: nothing where there is none, and none where it says nothing this version knows.
+fn book(text: Option<&str>) -> Option<ProposalBook> {
+    match text.filter(|t| !kotlin::is_blank(t)) {
+        Some(text) => proposals::read_book(text),
+        None => Some(proposals::decode(None)),
+    }
+}
+
 /// `keepProposal`: kept, or put in place of the one with its id.
 fn keep_proposal(app: &App, p: &Proposal) -> Result<(), String> {
     let path = proposals::path(&p.deck_id);
-    let mut book = proposals::decode(files::known(app, &path)?.as_deref());
+    let mut book = files::known_as(app, &path, book)?;
     book.deck_id.clone_from(&p.deck_id);
     let text = proposals::encode(&book.put(p.clone())).map_err(|why| why.what)?;
     files::write(app, &path, &text)
@@ -569,7 +578,7 @@ pub fn apply_proposal(app: &mut App, p: &Proposal) -> String {
         return "Applied already: nothing more was changed.".into();
     }
     // Asked before the deck is touched: an Apply nothing remembers would be offered again.
-    if let Err(why) = files::known(app, &proposals::path(&p.deck_id)) {
+    if let Err(why) = files::known_as(app, &proposals::path(&p.deck_id), book) {
         return why;
     }
     if app.builder.deck_id.as_deref() != Some(&p.deck_id) {

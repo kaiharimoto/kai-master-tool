@@ -23,6 +23,10 @@ const UNVERIFIED: &str = "The saved review could not be verified.";
 ///
 /// The chapter is not one to review, or changed since: in the words said to the person.
 pub fn mark_reviewed(app: &App, deck: &str, chapter: &Chapter, print: &str) -> Result<(), String> {
+    app.books.with(|| mark_reviewed_held(app, deck, chapter, print))
+}
+
+fn mark_reviewed_held(app: &App, deck: &str, chapter: &Chapter, print: &str) -> Result<(), String> {
     let unsaved = "Could not save the review.";
     if kotlin::is_blank(print) || !guide_book::kept(chapter) {
         return Err(unsaved.into());
@@ -73,6 +77,10 @@ pub struct Checked<'a> {
 ///
 /// It cannot be done without writing over something: in the words said to the person.
 pub fn save(app: &App, id: &str, base: &BookNotes, with: Checked<'_>, change: &Change<'_>) -> Result<usize, String> {
+    app.books.with(|| save_held(app, id, base, with, change))
+}
+
+fn save_held(app: &App, id: &str, base: &BookNotes, with: Checked<'_>, change: &Change<'_>) -> Result<usize, String> {
     let path = book_notes::path(id);
     let raw = shelf::read(app, &path);
     if raw.is_none() && shelf::there(app, &path) {

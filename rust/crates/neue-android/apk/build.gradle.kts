@@ -139,6 +139,16 @@ dependencies {
     implementation("org.rustls:rustls-platform-verifier:$verifierVersion")
 }
 
+if (takesOver != null) {
+    tasks.register("readyToSign") {
+        description = "All of the APK in the Kotlin one's place but its packing and its signature: every library is fetched by then."
+        dependsOn(
+            "mergeTakesOverNativeLibs", "stripTakesOverDebugSymbols", "mergeDexTakesOver", "mergeTakesOverJavaResource",
+            "optimizeTakesOverResources", "compressTakesOverAssets", "compileTakesOverArtProfile", "lintVitalTakesOver",
+        )
+    }
+}
+
 val cargoNdk by tasks.registering(Exec::class) {
     description = "Builds the Rust library for each ABI with cargo-ndk, in the workspace."
     workingDir = workspace

@@ -577,7 +577,7 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
 pub fn problems(app: &App, duels: Option<&Duels>, choice: &MatchChoice) -> Vec<String> {
     let mut out = Vec::new();
     if !app.settings().ai.enabled {
-        out.push("Ai is off (Settings \u{203a} Ai): there is no Ai to play.".to_string());
+        out.push("Ai is off (Settings \u{203a} Assistant \u{203a} Connections): there is no Ai to play.".to_string());
     }
     if duels.is_some_and(Duels::networked) {
         out.push("This is a networked table: Ai vs Ai is never played on one.".to_string());
@@ -720,6 +720,11 @@ impl Duels {
     /// `spectating`: a match of Ai's is on the table: watched, never played into.
     pub fn spectating(&self) -> bool {
         self.matches.live.is_some()
+    }
+
+    /// `looksOn`: what is on the table is others' duel, a match of Ai's or a Lounge room's: read, and never played into.
+    pub fn looks_on(&self) -> bool {
+        self.spectating() || self.watching()
     }
 
     /// `DuelMatches.start`: the match dealt and begun; why it could not be.

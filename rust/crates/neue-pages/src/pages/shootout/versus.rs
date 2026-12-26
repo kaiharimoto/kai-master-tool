@@ -249,7 +249,7 @@ impl Sheet<'_> {
         let v = &s.versus;
         let Some(dealt) = &v.dealt else { return self.working("Dealing a hand") };
         let alone = v.opponent.is_none();
-        let mut above = self.situation(words::situation(dealt.proposal.stratum()), &self.versus_progress());
+        let mut above = self.situation(words::situation(dealt.proposal.stratum()), &self.versus_progress(), room);
         if v.lasted >= SESSION_MS {
             above.push(self.long_enough(false));
         }
@@ -268,12 +268,18 @@ impl Sheet<'_> {
             }
         }
         last.push(self.act_unless("Stop and see the results", PLAIN, STOP, v.thinking, Some("Thinking")));
-        let below = vec![
-            self.reading_strip(),
-            self.words(words::question(alone)),
-            self.answer_scale(v.thinking, alone),
-            self.row(6.0, last),
-        ];
+        let mut below = if self.lying() { Vec::new() } else { vec![self.reading_strip(None)] };
+        if !self.lying() {
+            below.push(self.words(words::question(alone)));
+        }
+        below.push(self.answer_scale(v.thinking, alone));
+        if self.lying() && !self.one_hand() {
+            below.push(self.strip_beside(None));
+        }
+        below.push(self.row(6.0, last));
+        if self.lying() {
+            below.extend(above.split_off(1));
+        }
         self.filled(above, below, room, |size| self.swiped(self.versus_hands(dealt, size), alone))
     }
 

@@ -2,7 +2,7 @@
 //! match through the page, its thread, the referee and the agents' own loop. Everything each is sent is kept and read: neither
 //! is told a card of the other's it could not see, nor the other's guide. The person watches, and can only stop it or go back.
 
-mod common;
+use neue_pages_common as common;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -701,13 +701,6 @@ fn a_series_plays_each_deal_both_ways_from_one_start() {
     assert!(!with.is_empty() && !without.is_empty());
 }
 
-/// Whether `words`, in `role`, stand on one line with the width they ask for.
-fn whole(t: &Table, words: &str, role: Set) -> bool {
-    let read = t.window.hands.page.readings();
-    let wide = read.iter().filter(|r| r.value == words).map(|r| r.exact[2] - r.exact[0]).fold(0.0, f32::max);
-    wide + 1.0 >= t.window.hands.kit.width_of(words, role) as f32
-}
-
 /// The way back stands before the two to read, so a window with no room for all three keeps it (B335).
 #[test]
 fn a_narrow_window_keeps_the_way_back_from_a_match() {
@@ -716,9 +709,36 @@ fn a_narrow_window_keeps_the_way_back_from_a_match() {
         assert_eq!(matches::start(&mut p.t.window.hands.app, &choice(rules())), None);
         over(&mut p.t);
         p.t.window.settled();
-        assert!(whole(&p.t, "Back to your duel", Set::TextMedium), "{wide}: {:?}", p.t.window.said());
+        assert!(p.t.whole("Back to your duel", Set::TextMedium), "{wide}: {:?}", p.t.window.said());
         p.t.click("duel:match:back");
         assert!(!p.t.duel().spectating(), "{wide}");
+    }
+}
+
+/// Watched and over, each control is whole on a desk and on a tablet, the letters their own size and a third larger (B238).
+#[test]
+fn a_match_watched_keeps_each_of_its_controls() {
+    let (desk, tablet) = (Form::Desk, Form::Tablet);
+    let windows = [(desk, 1_000), (desk, 1_300), (desk, 1_600), (tablet, 800), (tablet, 1_280)];
+    for ((form, wide), letters) in windows.into_iter().flat_map(|w| [(w, 1.0), (w, 1.3)]) {
+        let mut p = within_reach(form, (wide, 900), [Plays::Script; 2]);
+        p.t.window.hands.app.font_scale = letters;
+        assert_eq!(matches::start(&mut p.t.window.hands.app, &choice(rules())), None);
+        p.t.window.settled();
+        let bar = ["Log", "Full screen"];
+        let now = |t: &Table, own: &[&str]| {
+            for words in own.iter().chain(&bar) {
+                assert!(t.whole(words, Set::TextMedium) || t.whole(words, Set::Text), "{wide}, {letters}: {words}");
+            }
+        };
+        now(&p.t, &["Stop"]);
+        over(&mut p.t);
+        p.t.window.settled();
+        let said = p.t.window.said();
+        let mut own: Vec<&str> = said.iter().map(String::as_str).filter(|s| s.starts_with("Read ")).collect();
+        assert_eq!(own.len(), 2, "{wide}, {letters}: {said:?}");
+        own.push("Back to your duel");
+        now(&p.t, &own);
     }
 }
 
@@ -817,7 +837,7 @@ fn the_persons_duel_waits_untouched_behind_a_match_whatever_is_asked_of_it() {
     t.duels(|d, app| {
         assert!(!d.act(app, &[draw(0)], Some(0)));
         d.undo(app);
-        d.redo();
+        d.redo(app);
         d.swap(app);
         d.placed = Some(Placed { uid: hand, kind: ZoneKind::Monster, seat: 0, until: i64::MAX });
         assert!(!d.replace(app, ZoneKind::Monster, 1));

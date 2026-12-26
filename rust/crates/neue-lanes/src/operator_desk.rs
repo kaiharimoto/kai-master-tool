@@ -447,6 +447,7 @@ pub fn operator_scripts(input: &Value) -> Value {
             unattended::STARTED,
             unattended::HOLD,
             unattended::HOLD_MINUTES,
+            unattended::SHUTDOWN_MINUTES,
             unattended::WAIT_CEILING,
             unattended::TASK,
             unattended::AGENT,
@@ -490,7 +491,15 @@ pub fn operator_scripts(input: &Value) -> Value {
         }
         "margin" => json!(kotlin::trim_margin(text(input, "text"))),
         "busy" => json!(unattended::busy_words(&words(input, "busy"))),
-        "started" => json!([unattended::started_line("1.2.9", 77), unattended::forced_line(77)]),
+        "begins" => {
+            let (words, folder) = unattended::windows_begins(text(input, "path"));
+            json!([words, folder])
+        }
+        "started" => json!([
+            unattended::started_line("1.2.9", 77),
+            unattended::forced_line(77),
+            mac_install::waiting_line("1.2.9", "1.2.8")
+        ]),
         op => unasked(op),
     }
 }

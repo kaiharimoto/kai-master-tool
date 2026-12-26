@@ -8,7 +8,7 @@ use neue_core::json::{Element, Object};
 use neue_core::kotlin;
 use neue_core::model::card::CardId;
 use neue_core::search::card_index::CardIndex;
-use neue_core::siding::deck_siding::{self, Matchup, SidePlan, Turn};
+use neue_core::siding::deck_siding::{self, DeckSiding, Matchup, SidePlan, Turn};
 use neue_core::siding::side_chooser;
 use neue_core::web::deck_web::{SOURCE_ESTIMATE, SOURCE_HAND, SOURCE_TOPS};
 use neue_core::ydk::deck_exports;
@@ -384,17 +384,58 @@ fn delete(app: &mut App, web_id: &str) -> Said {
 
 // ---- a plan --------------------------------------------------------------------------------------------------------
 
+/// The deck a word means, where it means one; or why it means none, in words.
+type Meant = Result<Option<String>, String>;
+
+/// The deck `against` means, for a plan of `deck`'s: by its id, or by its name in the web, or as a plan is linked to it. A second
+/// plan would stand unused beside the first (B23).
+fn opponent(app: &mut App, deck: &str, against: &str, siding: &DeckSiding) -> Result<Meant, String> {
+    let named = |name: &str| kotlin::equals_ignore_case(kotlin::trim(name), kotlin::trim(against));
+    let web = webs(app, |w, _| w.library().web_of(Some(deck)).cloned());
+    if web.as_ref().is_some_and(|of| of.has(against)) {
+        return Ok(Ok(Some(against.to_string())));
+    }
+    let mut called = Vec::new();
+    for e in web.iter().flat_map(|of| &of.entries).filter(|e| e.deck_id != deck) {
+        if stored(app, &e.deck_id)?.is_some_and(|d| named(&d.entry.name)) {
+            called.push(e.deck_id.clone());
+        }
+    }
+    if called.len() > 1 {
+        let web = web.map(|of| of.name).unwrap_or_default();
+        return Ok(Err(format!(
+            "{} decks of \u{201c}{web}\u{201d} are called \u{201c}{}\u{201d}: {}. Give the id of the one that is meant.",
+            called.len(),
+            kotlin::trim(against),
+            called.join(", ")
+        )));
+    }
+    if called.len() == 1 {
+        return Ok(Ok(called.pop()));
+    }
+    let linked = siding.matchups.iter().rev().filter_map(|m| Some((m, m.deck_id.as_deref()?)));
+    Ok(Ok(linked.filter(|(m, id)| *id == against || named(&m.name)).map(|(_, id)| id.to_string()).next()))
+}
+
 fn set_plan(app: &mut App, i: &Object) -> Said {
     let id = must(i, "deck_id")?;
     let Some(s) = stored(app, id)? else { return Ok(Answer::fail(format!("No deck {id}."))) };
     let against = must(i, "against")?;
     let turn = if tool_spec::string(i, "turn") == Some("second") { Turn::Second } else { Turn::First };
-    let opponent =
-        webs(app, |w, _| w.library().web_of(Some(id)).filter(|of| of.has(against)).map(|_| against.to_string()));
-    let name = opponent.as_deref().map(|o| stored(app, o)).transpose()?.flatten().map(|o| o.entry.name);
+    let siding = webs::siding_of(app, &s);
+    let opponent = match opponent(app, id, against, &siding)? {
+        Ok(opponent) => opponent,
+        Err(two) => return Ok(Answer::fail(two)),
+    };
+    let name = match &opponent {
+        Some(o) => {
+            let linked = || siding.matchups.iter().find(|m| m.deck_id.as_ref() == Some(o)).map(|m| m.name.clone());
+            stored(app, o)?.map(|o| o.entry.name).or_else(linked)
+        }
+        None => None,
+    };
     let name = name.unwrap_or_else(|| against.to_string());
     let deck = webs::deck_of(app, &s).clone();
-    let siding = webs::siding_of(app, &s);
     let existing = siding.against(opponent.as_deref(), Some(&name)).cloned();
     let mut notes = Vec::new();
     let why = tool_spec::string(i, "why").map(String::from);

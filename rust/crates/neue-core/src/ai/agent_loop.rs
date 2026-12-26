@@ -10,10 +10,12 @@
 //!
 //! Parity lane: `ai-loop`.
 
+use std::collections::HashMap;
 use std::ops::ControlFlow;
 
 use super::chat::{ChatTurn, Part, Role, StopReason, ToolResult, ToolUse, Usage};
 use super::compaction;
+use super::kept_numbers;
 use super::queued::{self, Queued};
 use super::tool_spec::ToolSpec;
 
@@ -405,6 +407,8 @@ impl AgentLoop {
             }
             let turn =
                 turn.or_else(|| (!crate::kotlin::is_blank(&text)).then(|| ChatTurn::assistant(&text, (self.now)())));
+            // What no document could hold is kept as text, and its call is told so and not run (B1097).
+            let (turn, refused) = turn.map_or_else(Default::default, writable);
             if let Some(turn) = &turn {
                 history.push(turn.clone());
                 emit(AgentEvent::Appended(turn.clone()))?;
@@ -434,11 +438,16 @@ impl AgentLoop {
             }
             // One after another, on purpose: tools change the one deck on screen, in the order the model wrote them.
             let mut results: Vec<ToolResult> = Vec::with_capacity(calls.len());
-            for batch in self.batches(&calls) {
+            for batch in self.batches(&calls, &refused) {
                 for call in &batch {
                     emit(AgentEvent::ToolRunning(call.clone()))?;
                 }
                 let done = match batch.as_slice() {
+                    [call] if refused.contains_key(&call.id) => {
+                        let mut told = ToolResult::new(&call.id, &call.name, &refused[&call.id]);
+                        told.is_error = true;
+                        vec![Ok(told)]
+                    }
                     [call] => vec![tools.run(call)],
                     calls => tools.run_together(calls),
                 };
@@ -486,15 +495,12 @@ impl AgentLoop {
     }
 
     /// `batches(calls)`: the calls in order, cut into runs, a call that must run alone on its own.
-    fn batches(&self, calls: &[ToolUse]) -> Vec<Vec<ToolUse>> {
+    fn batches(&self, calls: &[ToolUse], refused: &HashMap<String, String>) -> Vec<Vec<ToolUse>> {
+        let together = |call: &ToolUse| (self.together)(call) && !refused.contains_key(&call.id);
         let mut out: Vec<Vec<ToolUse>> = Vec::new();
         for call in calls {
             match out.last_mut() {
-                Some(last)
-                    if (self.together)(call)
-                        && last.len() < TOGETHER
-                        && last.last().is_some_and(|l| (self.together)(l)) =>
-                {
+                Some(last) if together(call) && last.len() < TOGETHER && last.last().is_some_and(together) => {
                     last.push(call.clone());
                 }
                 _ => out.push(vec![call.clone()]),
@@ -502,6 +508,21 @@ impl AgentLoop {
         }
         out
     }
+}
+
+/// `turn` with every number of its calls that no document can hold as text, and what each such call is told, by its id.
+fn writable(mut turn: ChatTurn) -> (Option<ChatTurn>, HashMap<String, String>) {
+    let mut refused = HashMap::new();
+    turn.extra = turn.extra.as_ref().map(kept_numbers::as_text);
+    for part in &mut turn.parts {
+        let Part::ToolUse(call) = part else { continue };
+        call.extra = call.extra.as_ref().map(kept_numbers::as_text);
+        if let Some(why) = kept_numbers::refusal(&call.input) {
+            refused.insert(call.id.clone(), why);
+            call.input = kept_numbers::as_text(&call.input);
+        }
+    }
+    (Some(turn), refused)
 }
 
 /// `AgentLoop.unanswered(call, ran, running, stopped)`: what a call that never got its result is told.
@@ -523,4 +544,31 @@ pub fn unanswered(call: &ToolUse, ran: Option<&ToolResult>, running: bool, stopp
     let mut r = ToolResult::new(&call.id, &call.name, &content);
     r.is_error = true;
     r
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ai::chat::SESSION_JSON;
+    use crate::json;
+    use crate::kotlinx;
+
+    /// A provider's own fields go back to it, and into the saved conversation: such a number in them is kept as text too.
+    #[test]
+    fn a_provider_s_own_field_with_a_number_no_document_holds_is_kept_as_text() {
+        let extra = json::parse(r#"{"mark":-1e400}"#).expect("JSON").as_object().cloned();
+        let call = ToolUse {
+            id: "a".into(),
+            name: "app_state".into(),
+            input: json::Object::default(),
+            extra: extra.clone(),
+            extra_from: "made-up".into(),
+        };
+        let turn = ChatTurn { extra, ..ChatTurn::new(Role::Assistant, vec![Part::ToolUse(call)], 1) };
+        assert!(kotlinx::encode(&turn, &SESSION_JSON).is_err());
+        let (kept, refused) = writable(turn);
+        assert!(refused.is_empty(), "its call is run");
+        let text = kotlinx::encode(&kept.expect("a turn"), &SESSION_JSON).expect("written");
+        assert_eq!(text.matches(r#""mark":"-1e400""#).count(), 2);
+    }
 }
