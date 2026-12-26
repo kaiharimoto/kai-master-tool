@@ -321,7 +321,7 @@ internal fun BoxScope.PaneLayer(edge: Alignment, width: Dp, margin: Dp, onDismis
 
 /** Over a pane faded out by deep zen: takes every pointer event, so nothing under it hears one. */
 @Composable
-private fun BoxScope.ZenShield(on: Boolean) {
+internal fun BoxScope.ZenShield(on: Boolean) {
     if (!on) return
     Box(
         Modifier

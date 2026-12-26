@@ -159,10 +159,10 @@ impl RoomTable {
         if !yes {
             return Ok(self.forgetting("They would rather you did not take it back"));
         }
-        if self.game.last_move().and_then(|e| e.seat) != Some(asker) {
+        let Some(game) = self.game.taken_back(asker)? else {
             return Ok(self.forgetting("The last move is not theirs to take back"));
-        }
-        let table = Self { game: self.game.undo_move()?, take_back_from: None, ..self.clone() };
+        };
+        let table = Self { game, take_back_from: None, ..self.clone() };
         Ok(Made { table, refused: None })
     }
 

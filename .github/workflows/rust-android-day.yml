@@ -5,7 +5,15 @@ name: Rust preview, a long day on a phone
 # twice out of sight. It holds the app to what it has in memory at rest before and after, to no frame drawn with nobody there, to
 # nothing lost, and to no wakeups out of sight. As the memory soak is for the desk (docs/PERFORMANCE.md §1).
 #
-# It takes about an hour and a half, so it runs as its own files change or by hand, never with every push. Everything in it is made
+# With `versions` it is another walk (rust/crates/neue-android/versions.py): the app on Android 8 to 16, a job each, looked at where the
+# versions differ, with the Kotlin app's pictures beside its own. By hand alone.
+#
+# With `takes` it is a third (rust/crates/neue-android/takes.py): three takes of a presentation recorded with the emulator's camera and
+# microphone, one of them left in the middle and one on a phone with no room, and each video held to its take frame by frame.
+#
+# With `talks` it is a fourth (rust/crates/neue-android/talks.py): whether TalkBack, on an image that has it, says anything at the first page.
+#
+# The day takes about an hour and a half, so it runs as its own files change or by hand, never with every push. Everything in it is made
 # up, and nothing is released.
 
 on:
@@ -22,17 +30,35 @@ on:
         required: false
         default: '20'
         type: string
+      versions:
+        description: 'Not the day: the app on Android 8, 9, 11, 13, 15 and 16'
+        type: boolean
+        default: false
+      only:
+        description: 'With versions: these alone, by how their names begin, as "35 36-pixel_7"; empty is all of them'
+        required: false
+        default: ''
+        type: string
+      takes:
+        description: 'Not the day: takes recorded, and their videos looked at, on Android 13, 14 and 16'
+        type: boolean
+        default: false
+      talks:
+        description: 'Not the day: whether TalkBack speaks at the first page, on Android 15 and 16'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: rust-android-day-${{ github.ref }}
+  group: rust-android-${{ inputs.versions && 'versions' || inputs.takes && 'takes' || inputs.talks && 'talks' || 'day' }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   day:
     name: A long day on a phone
+    if: ${{ !inputs.versions && !inputs.takes && !inputs.talks }}
     runs-on: ubuntu-latest
     timeout-minutes: 200
     steps:
@@ -101,4 +127,226 @@ jobs:
         with:
           name: rust-android-day
           path: day/
+          if-no-files-found: warn
+
+  apk:
+    name: The APK for every version
+    if: ${{ inputs.versions || inputs.takes || inputs.talks }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      versions: ${{ steps.which.outputs.versions }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # The emulator of Android 9 ends as its camera opens, with all that was still to be walked: it has none.
+      - name: Which versions
+        id: which
+        env:
+          ONLY: ${{ inputs.only }}
+          ALL: |
+            [
+            {"api": 26, "target": "default", "profile": "pixel_7"},
+            {"api": 28, "target": "google_apis", "profile": "pixel_7", "camera": "-camera-back none -camera-front none"},
+            {"api": 28, "target": "google_apis", "profile": "pixel_tablet", "camera": "-camera-back none -camera-front none"},
+            {"api": 30, "target": "google_apis", "profile": "pixel_7"},
+            {"api": 33, "target": "google_apis", "profile": "pixel_7"},
+            {"api": 35, "target": "google_apis", "profile": "pixel_7"},
+            {"api": 36, "target": "google_apis", "profile": "pixel_7"},
+            {"api": 36, "target": "google_apis", "profile": "pixel_tablet"}
+            ]
+        run: |
+          these=$(jq -c -n '(env.ONLY | split(" ") | map(select(. != ""))) as $only | env.ALL | fromjson
+            | map(select("\(.api)-\(.profile)" as $name | $only == [] or any($only[]; . as $of | $name | startswith($of))))')
+          echo "$these"
+          [ "$these" != "[]" ] || { echo "::error::none of the versions begins so"; exit 1; }
+          echo "versions=$these" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # The NDK the trial was built with (r27d), beside the platform and the build tools the APK needs.
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0 ndk;27.3.13750724'
+
+      # Gradle itself at app/'s version: the APK's project has no wrapper.
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          gradle-version: '8.14.3'
+
+      # The one version rust/rust-toolchain.toml pins, with the two Android targets, and cargo-ndk.
+      - name: Install the pinned toolchain and cargo-ndk
+        working-directory: rust
+        shell: bash
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          until rustup toolchain install "$channel" --profile minimal --component clippy,rustfmt --target aarch64-linux-android,x86_64-linux-android --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
+          cargo install cargo-ndk --version 4.1.2 --locked
+          cargo ndk --version
+
+      # cargo-ndk builds the library for x86_64 and arm64-v8a inside Gradle's build (apk/build.gradle.kts).
+      - name: Build the APK
+        working-directory: rust/crates/neue-android
+        shell: bash
+        run: |
+          "$GITHUB_WORKSPACE/tools/rewrite/gradle-again.sh" build.log -p apk assembleDebug
+          # Skia came from its prebuilt archive for each ABI, never built here.
+          cat ../../target/*-linux-android/release/build/skia-bindings-*/output | grep -E 'TRYING|SUCCEEDED' | tee skia.txt
+          test "$(grep -c 'DOWNLOAD AND INSTALL SUCCEEDED' skia.txt)" -ge 2
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rust-android-versions-apk
+          path: rust/crates/neue-android/apk/build/outputs/apk/debug/neue-android-debug.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  versions:
+    name: Android API ${{ matrix.api }} (${{ matrix.profile }})
+    needs: apk
+    if: ${{ inputs.versions }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.apk.outputs.versions) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rust-android-versions-apk
+          path: rust-apk
+      - name: The Kotlin app people have today
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.assets[] | select(.name | endswith(".apk")) | .browser_download_url' | xargs curl -fsSL -o kotlin.apk
+
+      # Hardware acceleration for the emulator; without it an x86_64 image does not boot in time.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: The walk
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim ${{ matrix.camera || '-camera-back emulated' }}
+          script: python3 rust/crates/neue-android/versions.py --apk rust-apk/neue-android-debug.apk versions --kotlin kotlin.apk
+
+      - name: Keep the pictures and the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-android-${{ matrix.api }}-${{ matrix.profile }}
+          path: versions/
+          if-no-files-found: warn
+
+  takes:
+    name: Takes on Android API ${{ matrix.api }} (${{ matrix.profile }})
+    needs: apk
+    if: ${{ inputs.takes }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 33, profile: pixel_7 }
+          - { api: 34, profile: pixel_tablet }
+          - { api: 36, profile: pixel_7 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rust-android-versions-apk
+          path: rust-apk
+      # Every frame of each video is read.
+      - name: ffmpeg
+        run: sudo apt-get update -q > /dev/null && sudo apt-get install -y -q --no-install-recommends ffmpeg > /dev/null && ffmpeg -version | head -1
+
+      # Hardware acceleration for the emulator; without it an x86_64 image does not boot in time.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: The takes
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          # The disk a phone with no room is made of.
+          disk-size: 6000M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated
+          script: python3 rust/crates/neue-android/takes.py --apk rust-apk/neue-android-debug.apk takes
+
+      - name: Keep the videos, the pictures and the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-android-takes-${{ matrix.api }}-${{ matrix.profile }}
+          path: takes/
+          if-no-files-found: warn
+
+  talks:
+    name: TalkBack on Android API ${{ matrix.api }}
+    needs: apk
+    if: ${{ inputs.talks }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35, 36]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rust-android-versions-apk
+          path: rust-apk
+      - name: The Kotlin app people have today
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.assets[] | select(.name | endswith(".apk")) | .browser_download_url' | xargs curl -fsSL -o kotlin.apk
+
+      # Hardware acceleration for the emulator; without it an x86_64 image does not boot in time.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Whether it speaks
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          # The image with Google's own apps, TalkBack among them; under the same licence as every other (android-sdk-license).
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated
+          script: python3 rust/crates/neue-android/talks.py --apk rust-apk/neue-android-debug.apk --kotlin kotlin.apk talks
+
+      - name: Keep the pictures and the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-android-talks-${{ matrix.api }}
+          path: talks/
           if-no-files-found: warn

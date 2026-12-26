@@ -599,8 +599,9 @@ impl Duels {
 
     /// The table's duel is this one now: another put there, or the same a move on.
     pub fn changed(&mut self, game: DuelGame) {
-        self.game = Some(game);
+        let was = self.game.replace(game);
         self.turned();
+        self.follow_the_table(was.as_ref());
     }
 
     /// The table shows something else: what was worked out of it is worked out again.
@@ -742,6 +743,10 @@ impl Duels {
         if self.replay.is_some() {
             return self.insert(app, actions, seat);
         }
+        if let Some(why) = self.late_move(app, actions) {
+            self.refuse(why);
+            return false;
+        }
         // Insert here takes the person's next move only, never a step of a combo.
         if let Some(at) = self.insert_after
             && !self.networked()
@@ -787,8 +792,8 @@ impl Duels {
             self.refuse(why);
             return false;
         }
-        self.changed(acted.game);
         self.problem = None;
+        self.changed(acted.game);
         // Whatever moves the table but Ai's seat is the person's; a word is no move.
         if self.acting.is_none() && !self.auto_acting && actions.iter().any(|a| !a.social()) {
             self.person_moved(&before);
@@ -827,11 +832,15 @@ impl Duels {
 
     /// `DuelReplays.insertPast(at, actions, seat)`: a move put into a phase gone by. It never re-deals what was dealt since.
     pub fn insert_past(&mut self, app: &App, at: i32, actions: &[DuelAction], seat: Option<i32>) -> bool {
+        if let Some(why) = self.late_move(app, actions) {
+            self.refuse(why);
+            return false;
+        }
         let before = self.game.clone();
         match self.past(app, at, actions, seat) {
             Ok(Ok(game)) => {
-                self.changed(game);
                 self.problem = None;
+                self.changed(game);
                 if let Some(before) = before.filter(|_| self.acting.is_none()) {
                     self.person_moved(&before);
                 }
@@ -1208,6 +1217,7 @@ impl Duels {
         went |= self.pass_by_itself(app);
         went |= self.play_on(app);
         went |= self.hear_the_voice(app);
+        self.read_their_moves(app);
         went |= self.hear_the_search(app) | self.roll_for_the_search(app);
         went | self.replay_tick(now) | self.hear_the_solver() | self.hear_the_review() | self.hear_the_library()
     }
@@ -1220,6 +1230,7 @@ impl Duels {
             self.replay_due(),
             self.step_due(),
             self.voice_due(),
+            self.aloud_due(app),
         ];
         next.into_iter()
             .flatten()

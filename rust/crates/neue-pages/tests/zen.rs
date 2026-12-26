@@ -4,6 +4,8 @@
 use neue_pages_common as common;
 
 use common::hands::Hands;
+use neue_core::layout::phone_deck::PhoneCardSize;
+use neue_core::layout::pool_dock::PoolStop;
 use neue_core::motion::zen::ZenPhase;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
@@ -911,5 +913,71 @@ fn the_corner_s_words_are_whole_on_a_phone() {
                 assert!(at[0] >= 0.0 && at[1] >= 0.0 && at[2] <= size.0 as f32 && at[3] <= size.1 as f32, "{at:?}");
             }
         }
+    }
+}
+
+/// B1187: deep zen on a phone kept the pool's dock on show, whose paper lay over the Extra and the Side Deck. The dock's words go
+/// as the rest of the chrome does, and the whole deck floats, whichever stop the dock is at and however large the cards are.
+#[test]
+fn the_whole_deck_floats_over_a_phone_s_dock() {
+    let upright = [PoolStop::Peek, PoolStop::Half, PoolStop::Full]
+        .map(|stop| ((411, 914), stop, PhoneCardSize::Overview))
+        .into_iter()
+        .chain([PoolStop::Half, PoolStop::Full].map(|stop| ((411, 914), stop, PhoneCardSize::Large)))
+        .chain([((360, 640), PoolStop::Half, PhoneCardSize::Compact)]);
+    let lying = [PhoneCardSize::Overview, PhoneCardSize::Standard].map(|cards| ((800, 360), PoolStop::Half, cards));
+    for (size, stop, cards) in upright.chain(lying) {
+        let of = format!("{size:?}, {stop:?}, {cards:?}");
+        let tall = size.0 < size.1;
+        let mut hands = Hands::on(common::scene(), Form::Phone { tall }, size, 1.0);
+        hands.app.builder.prefs.dock = stop;
+        hands.app.builder.prefs.cards = cards;
+        hands.lay_out();
+        key(&mut hands, "f11");
+        painted(&mut hands);
+        hands.wait(1_000);
+        // At Deck the dock is its stops alone.
+        let mut words = if stop == PoolStop::Peek { Vec::new() } else { vec!["Cards", "Details"] };
+        if tall {
+            words.extend(["Deck", "Split", "Pool"]);
+        }
+        let says = |hands: &Hands, word: &str| hands.page.readings().iter().any(|r| r.value == word);
+        assert!(words.iter().all(|word| says(&hands, word)), "{of}: before");
+        key(&mut hands, "z");
+        hands.wait(3_000);
+        assert_eq!(hands.app.zen.phase(), ZenPhase::Deep);
+        assert_eq!(
+            words.iter().filter(|word| says(&hands, word)).collect::<Vec<_>>(),
+            Vec::<&&str>::new(),
+            "{of}: in zen"
+        );
+
+        // Every card is in the window, and there: ink where the paper was.
+        let zen = hands.app.zen.layer.clone();
+        let homes = zen.homes().iter().map(|(key, _)| key).collect::<Vec<_>>();
+        assert_eq!(homes.len(), hands.app.builder.deck.total_cards(), "{of}");
+        let info = skia_safe::ImageInfo::new_n32_premul(size, None);
+        let mut surface = skia_safe::surfaces::raster(&info, None, None).expect("a surface");
+        hands.page.paint(surface.canvas());
+        let image = surface.image_snapshot();
+        let pixels = image.peek_pixels().expect("pixels");
+        let paper = pixels.get_color((2, 2));
+        for key in homes {
+            let [left, top, right, bottom] = zen.rect_of(key).expect("a card");
+            assert!(
+                left >= 0.0 && top >= 0.0 && right <= size.0 as f32 && bottom <= size.1 as f32,
+                "{of}: {key} at {top}"
+            );
+            let inked = (1..10).flat_map(|i| (1..10).map(move |j| (i, j))).filter(|(i, j)| {
+                let along = |from: f32, to: f32, n: i32| (from + (to - from) * n as f32 / 10.0) as i32;
+                pixels.get_color((along(left, right, *i), along(top, bottom, *j))) != paper
+            });
+            assert!(inked.count() > 40, "{of}: {key} is not to be seen at {left}, {top}");
+        }
+        // And back, as it was.
+        hands.dispatch(Input::Key("escape", false, false, false));
+        hands.wait(2_500);
+        let gone: Vec<_> = words.iter().filter(|word| !says(&hands, word)).collect();
+        assert!(gone.is_empty(), "{of}: {gone:?} are not back");
     }
 }

@@ -154,6 +154,8 @@ internal object ParityDuelLog {
 
     private fun gameCase(name: String, h: DuelHeader, ops: List<Op>, at: Long = 0L): ParityCase {
         var g = DuelGame.start(h, at)
+        // Another duel stands first: nothing goes on from it.
+        val stood = mutableListOf(DuelGame.start(h.copy(id = "another"), at), g)
         val answers = buildJsonArray {
             add(gameAnswer(g, null))
             for (op in ops) {
@@ -173,14 +175,17 @@ internal object ParityDuelLog {
                     break
                 }
                 add(gameAnswer(g, problem))
+                stood += g
             }
         }
+        val asked = stood.take(40)
         return ParityCase(
             name,
             buildJsonObject { put("game", json.encodeToString(DuelHeader.serializer(), h)); put("at", at); put("ops", buildJsonArray { ops.forEach { add(opJson(it)) } }); put("catalog", catalogJson) },
             buildJsonObject {
                 put("answers", answers)
                 put("record", sha(recordText(g)))
+                put("goesOnFrom", buildJsonArray { for (now in asked) add(asked.joinToString("") { was -> if (now.goesOnFrom(was)) "1" else "0" }) })
                 put("timeline", buildJsonArray { for (n in listOf(0, 3, g.entries.size / 2, g.entries.size)) add(buildJsonObject { val (s, r) = DuelTimeline(g.header, g.entries).at(n); put("state", sha(stateText(s))); put("refused", buildJsonArray { r.forEach { add(it) } }) }) })
                 put("afterOpening", (0..g.entries.size).joinToString(",") { k -> TurnStart.afterOpening(g.entries, k).toString() })
             },

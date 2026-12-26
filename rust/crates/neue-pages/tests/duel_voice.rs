@@ -5,7 +5,9 @@ use neue_pages_common as common;
 
 use common::ear::Ear;
 use common::table::{Table, zone};
-use neue_core::duel::action::{Answer, DuelAction};
+use neue_core::board::board_card::{CardPosition, DuelPhase};
+use neue_core::duel::action::{self, Answer, DuelAction};
+use neue_core::duel::provenance::Provenance;
 use neue_core::duel::state::ZoneKind;
 use neue_core::duel::text::spotlight::Mode;
 use neue_pages::builder::Form;
@@ -47,6 +49,119 @@ fn up(t: &mut Table) {
 
 fn aloud(t: &mut Table) {
     t.window.hands.app.update_settings(|s| s.duel.speak = true);
+}
+
+/// A move of Ai's at the seat across, or of the person's on that seat's cards.
+fn across(t: &mut Table, by: &str, action: DuelAction) {
+    let by = Provenance { by: by.into(), ai_seat: Some(1), ..Provenance::default() };
+    t.duels(|d, _| {
+        let game = d.game.as_ref().expect("a duel");
+        let acted = game.act(&[action], Some(1), 0, false, Some(&by), &[]).expect("made");
+        assert_eq!(acted.problem, None);
+        d.game = Some(acted.game);
+    });
+}
+
+fn phase_to(phase: DuelPhase) -> DuelAction {
+    DuelAction::Phase(action::Phase { phase })
+}
+
+/// B617: what the other player does is said as it lands, once and as this seat may see it, and only where that is asked for.
+#[test]
+fn the_other_seats_moves_are_said_aloud_once_and_name_no_hidden_card() {
+    let (mut t, ear) = desk();
+    across(&mut t, Provenance::AI, phase_to(DuelPhase::Standby));
+    t.pass(2_000);
+    assert!(ear.aloud().is_empty(), "nothing unless that is asked for");
+    aloud(&mut t);
+    t.pass(2_000);
+    assert!(ear.aloud().is_empty(), "nor what was done before it was");
+
+    // A card Set from its hand: this seat sees that one was.
+    let card = t.hand(1)[0];
+    let name = t.name(card);
+    let to = zone(1, ZoneKind::Spell, 0);
+    let set =
+        action::Move { uid: card, to, pos: Some(CardPosition::FaceDownAtk), how: Some("set".into()), over: false };
+    across(&mut t, Provenance::AI, DuelAction::Move(set));
+    t.pass(300);
+    assert!(ear.aloud().is_empty(), "the table is not still yet");
+    t.pass(2_000);
+    let said = ear.aloud();
+    assert!(
+        said.len() == 1 && said[0] == "Sam sets a card in S/T 1." && !said[0].contains(&name),
+        "{said:?}, of {name}"
+    );
+    t.pass(2_000);
+    assert!(ear.aloud().is_empty(), "once");
+
+    // The person's own hand on its cards, and its talk, are not its moves.
+    across(&mut t, Provenance::PERSON, phase_to(DuelPhase::Main1));
+    across(&mut t, Provenance::AI, DuelAction::Chat(action::Chat { seat: 1, text: "Well played".into() }));
+    t.pass(2_000);
+    assert!(ear.aloud().is_empty());
+
+    // While the person speaks, or anything else is heard, it waits; and of a run the last few are said.
+    down(&mut t);
+    for lp in 1..=5 {
+        across(&mut t, Provenance::AI, DuelAction::Lp(action::Lp { seat: 1, delta: -100 * lp, set: None }));
+    }
+    t.pass(2_000);
+    assert!(ear.aloud().is_empty(), "not over the person");
+    up(&mut t);
+    ear.told().taken = true;
+    ear.tells(&mut t, Heard::Over);
+    t.pass(2_000);
+    assert!(ear.aloud().is_empty(), "nor over what is read");
+    ear.told().taken = false;
+    t.pass(2_000);
+    let said = ear.aloud();
+    assert!(said.len() == 1 && said[0].starts_with("2 moves before. ") && said[0].contains("500"), "{said:?}");
+    assert!(!said[0].contains(" 100"), "{said:?}");
+
+    // Taken back and made anew, only the new one is said.
+    t.duels(|d, _| d.game = Some(d.game.as_ref().expect("a duel").undo().expect("undone")));
+    across(&mut t, Provenance::AI, DuelAction::Lp(action::Lp { seat: 1, delta: -900, set: None }));
+    t.pass(2_000);
+    let said = ear.aloud();
+    assert!(said.len() == 1 && said[0].contains("900") && !said[0].contains("before"), "{said:?}");
+}
+
+/// The log holds a die's number back while it rolls, and so does the voice; a move taken back and made again is not news.
+#[test]
+fn a_die_is_said_once_it_lies_and_a_move_made_again_is_not_said_twice() {
+    let (mut t, ear) = desk();
+    aloud(&mut t);
+    t.pass(1_000);
+    // Thrown, with the clock where it is.
+    let now = common::table::clock_at(0);
+    common::table::clock_at(now);
+    t.window.hands.app.with(|d: &mut Duels, _| {
+        let game = d.game.as_ref().expect("a duel");
+        let by = Provenance { by: Provenance::AI.into(), ai_seat: Some(1), ..Provenance::default() };
+        let rolls = DuelAction::Dice(Box::new(action::Dice { seat: 1, value: 1, toss: None }));
+        d.game = Some(game.act(&[rolls], Some(1), now, false, Some(&by), &[]).expect("made").game);
+    });
+    t.window.settled();
+    let mut waited = 0;
+    while ear.told().said.is_empty() {
+        let hidden = t.window.mentions("rolls a die\u{2026}");
+        t.pass(50);
+        waited += 50;
+        assert!(waited < 10_000, "it is never said");
+        assert!(!hidden || ear.told().said.is_empty() || !t.window.mentions("rolls a die\u{2026}"), "said in the air");
+    }
+    assert!(waited > 900, "a die is in the air for a second: {waited}");
+    assert!(ear.aloud()[0].contains("rolls a die: "));
+
+    across(&mut t, Provenance::AI, DuelAction::Lp(action::Lp { seat: 1, delta: -700, set: None }));
+    t.pass(2_000);
+    assert_eq!(ear.aloud().len(), 1);
+    t.duels(|d, _| d.game = Some(d.game.as_ref().expect("a duel").undo().expect("undone")));
+    t.pass(2_000);
+    t.duels(|d, _| d.game = Some(d.game.as_ref().expect("a duel").redo().expect("made again")));
+    t.pass(2_000);
+    assert!(ear.aloud().is_empty(), "it was said");
 }
 
 #[test]
