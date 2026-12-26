@@ -183,3 +183,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`rust-work/r67b-apps` to `35ba2573d`**: agreed to by reading, with the walks' tests, the wiring's and the reader's run. Its join of
   bc39cd54b was read by its remerge-diff, and nothing of the base's is lost. Not run by me: any emulator, and Android's clippy.
 - **A full disk here** says "could not compile" and nothing of space. `cargo clean -p` for the workspace's own crates gave back 36 GB.
+- **B1187 and B1065** (`ee495f466`, `3ff97b4fa` on `rust-work/r72a-decks`): agreed to, both apps, by reading, by the pictures and by
+  their tests at `0131b4922`. The 16 pixels in two tablet pictures are none of the plate's: the log's writing line is 48 dp high for a
+  finger since `db121d657` (B1052), and those pictures were older. Left open: the deck goes under the dock's paper the moment phone zen
+  is left, and glides back cut; a plate's height is its row's, so two rows may differ.
+- **B1195's two wishes** wait for after the switch, on the lead's word.
