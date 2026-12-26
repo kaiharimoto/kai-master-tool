@@ -31,6 +31,7 @@ On 24 December the lead gave 13 to `hunt/platform`.
 | 34 | At the same size the Mapper's bar on a tablet pushes off Ai's badge and full window. Both are in the menu. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: the bar in two rows, as on a phone | Yes: only at the very largest |
 | 35 | A library another program holds as the app starts. Kotlin puts up a window, waits, and opens by itself once it is let go. Rust says so in a dialog after 5 s and ends: the other program is closed and Neue opened again by hand. Nothing is lost either way. | `handoff/rust-work-r76b.md` | Small to middling: a window before there is a library, as the first start's copy has one (`neue-app/src/waiting.rs`), that asks again every quarter of a second. Left as it is on 25 December, by the lead | Yes, said |
 | 36 | An update, or anything else that ends the app, while Ai answers: the question stands in the conversation with no answer, and nothing says that none will come. Kotlin's too. | `handoff/rust-work-r78h.md` | Small: a line under the question, and *Ask again* | Yes |
+| 44 | Over a slow line, a friend in the Lounge sees nothing for the second or three before their move is made, and *Online* beside it. Pressing again says "That is on its way". Kotlin's page too. | `handoff/rust-work-r712.md` | Small: those words by themselves, once something has waited for two seconds | Yes |
 
 **Tests that are owed**, none of which stops the week:
 
