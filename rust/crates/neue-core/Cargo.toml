@@ -13,6 +13,7 @@ switched = []
 
 [dependencies]
 hmac = { workspace = true }
+libm = { workspace = true }
 miniz_oxide = { workspace = true }
 pbkdf2 = { workspace = true }
 sha2 = { workspace = true }
