@@ -568,4 +568,8 @@ improve/a's `e53a5d50a` only with `2001c520f` and `ed73c50bc` (B1099, B1143), an
 B1150: yes to Kotlin's `ec6fce269`; Rust's `7863a47b0` not yet. Another deck chosen during the exam and the first come back to: the exam's result is not shown, and a hand
 erased meanwhile is in the file again. In Kotlin a hand erased during an exam comes back at Ai's next answer, and did before.
 
-Expected: reviewer B's mend of B1150 in Rust; r64b's B1155, B641 and the seat's sentence.
+26 December, after midnight. Yes: r712's `c4eb43cbf`, `f6cf361de`, `6944550e9`, `a0609c2c6` (B1144 to B1149); r64b's `219cac4c4`, `cdf682e97`, `a3d9b39ec`, `d962289ea`,
+`93edd7611`; improve/a's `9ada0a3d9`, `dcdf59d49` (B189); reviewer B's Kotlin `4aa64b59c` (B1180); r67b's `433087ab7` (B1183, B1184) by reading, once an emulator has shown it.
+Not yet: reviewer B's Rust `7863a47b0` with `54578b5b3`. Ai sits its exam on the builder's deck, another is opened there and deleted, and the exam never ends.
+
+Expected: reviewer B's mend of that; usability's B1160.
