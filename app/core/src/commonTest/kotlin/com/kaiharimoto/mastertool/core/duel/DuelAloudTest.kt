@@ -30,9 +30,15 @@ class DuelAloudTest {
     @Test
     fun aGuestIsReadWhatItWasSent() {
         val lines = listOf(Line(3, "Before.", 0), Line(4, "Host targets Paper Lantern.", 0), Line(5, "Mine.", 1), Line(6, "Hello", 0, chat = true), Line(7, "The table's."))
-        fun said(vararg hidden: String) = DuelAloud.sent(lines, 4, 1, hidden.toList()).map { it.text }
-        assertEquals(listOf("Host targets Paper Lantern."), said())
-        assertEquals(listOf("Host targets a card."), said("Paper Lantern", "Paper"), "its own face-down card")
+        val said = DuelAloud.sent(lines, 4, 1).map { it.text }
+        assertEquals(listOf("Host targets Paper Lantern."), said)
+        assertEquals("Host targets a card.", DuelAloud.Names(setOf("Paper", "Paper Lantern")).open(said[0]), "its own face-down card")
+        val whole = DuelAloud.Names(setOf("Paper Lantern"), setOf("Paper Lantern Keeper"))
+        assertEquals(
+            "Host summons Paper Lantern Keeper, then points at a card.",
+            whole.open("Host summons Paper Lantern Keeper, then points at Paper Lantern."),
+        )
+        assertEquals("a card, a card", (whole + DuelAloud.Names(setOf("Kite"))).open("Kite, Paper Lantern"), "what lay hidden before the move too")
     }
 
     /** What the host's own face-down card is called is theirs to see, and the friend in the room hears it. */
@@ -41,13 +47,13 @@ class DuelAloudTest {
         val g0 = DuelGame.of(DuelRecord(DuelFixtures.header())).by(Provenance.TABLE, DuelAction.Draw(0, 1))
         val card = g0.state.seat(0).hand.single()
         val name = catalog.info(g0.state.cards.getValue(card).code)!!.name
-        assertEquals(listOf(name), DuelAloud.hidden(g0.state, 0, catalog), "in the hand")
+        assertEquals(setOf(name), DuelAloud.names(g0.state, 0, catalog).hidden, "in the hand")
         val g = g0.by(Provenance.PERSON, DuelAction.Move(card, Place.Zone(0, ZoneKind.SPELL, 0), CardPosition.FACE_DOWN_ATK, how = "set"))
             .by(Provenance.GUEST, DuelAction.Target(1, to = listOf(card)))
         fun said(heard: Boolean) = DuelAloud.moves(g, 0, 0, catalog, heard = heard).last().text
         assertTrue(name in said(false), said(false))
         assertTrue(name !in said(true) && "target" in said(true), said(true))
-        assertEquals(listOf(name), DuelAloud.hidden(g.state, 0, catalog), "on the field")
+        assertEquals(setOf(name), DuelAloud.names(g.state, 0, catalog).hidden, "on the field")
         // Taken back and made again it is not new; another in its place is.
         val known = HashMap<Int, Line>()
         fun fresh(of: DuelGame) = DuelAloud.fresh(DuelAloud.moves(of, 0, 0, catalog, heard = true), known).size

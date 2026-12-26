@@ -1,7 +1,7 @@
 //! `core/duel/voice/DuelAloud.kt`: the other player's moves said aloud (*Say the moves aloud*, B617): the log's own lines as the
 //! person's seat may see them, so no hidden card is ever named; each once; a run of quick ones shortened to its last few.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::hash::BuildHasher;
 
 use crate::duel::Thrown;
@@ -11,10 +11,9 @@ use crate::duel::lounge::room_table::PUBLIC;
 use crate::duel::net::duel_host;
 use crate::duel::net::duel_wire::Line;
 use crate::duel::provenance::Provenance;
-use crate::duel::state::DuelState;
+use crate::duel::state::{DuelState, PileKind};
 use crate::duel::verbs::DuelCatalog;
 use crate::duel::view::DuelSight;
-use crate::kotlin;
 
 /// `LAST`: the most moves of one run that are said.
 pub const LAST: usize = 3;
@@ -51,31 +50,66 @@ pub fn moves(
     Ok(lines.into_iter().zip(&game.entries[at..]).filter(|(_, e)| theirs(e)).map(|(line, _)| line).collect())
 }
 
-/// `sent(lines, from, seat, hidden)`: the same from the lines a host sent a guest at `seat`. They are that seat's to see already;
-/// the host may hear them, so a card of the guest's that lies `hidden` is not named.
-#[must_use]
-pub fn sent(lines: &[Line], from: i32, seat: i32, hidden: &[String]) -> Vec<Line> {
-    let theirs = lines.iter().filter(|l| l.i >= from && l.seat == Some(1 - seat) && !l.chat);
-    let open = |text: &str| hidden.iter().fold(text.to_string(), |text, name| text.replace(name, "a card"));
-    theirs.map(|l| Line { text: open(&l.text), ..l.clone() }).collect()
+/// `Names`: what the cards of a guest's table are called.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Names {
+    /// Those the other seat does not see.
+    pub hidden: BTreeSet<String>,
+    /// Those both do.
+    pub seen: BTreeSet<String>,
 }
 
-/// `hidden(s, seat, catalog)`: the names of `seat`'s cards in its hand and on its field that the other seat does not see, the
-/// longest first.
-#[must_use]
-pub fn hidden(s: &DuelState, seat: i32, catalog: &dyn DuelCatalog) -> Vec<String> {
-    let Some(of) = usize::try_from(seat).ok().and_then(|n| s.seats.get(n)) else { return Vec::new() };
-    let laid = of.monsters.iter().chain(of.spells.iter()).chain([&of.field]).chain(s.emz.iter()).filter_map(|uid| *uid);
-    let mut names: Vec<String> = Vec::new();
-    for uid in of.hand.iter().copied().chain(laid) {
-        let Some(card) = s.card(uid).filter(|c| c.controller == seat) else { continue };
-        let name = catalog.info(card.code).map(|info| info.name).unwrap_or_default();
-        if !name.is_empty() && !names.contains(&name) && !DuelSight::sees(s, uid, Some(1 - seat)) {
-            names.push(name);
-        }
+impl Names {
+    /// `plus(other)`: `other`'s too: a card that was moved lay hidden before the move, and may not after it.
+    pub fn plus(&mut self, other: Names) {
+        self.hidden.extend(other.hidden);
+        self.seen.extend(other.seen);
     }
-    names.sort_by_key(|name| std::cmp::Reverse(kotlin::length(name)));
+
+    /// `open(text)`: `text` with no hidden name in it. The longest is looked for first, so that a name within a longer one is not
+    /// taken for a card of its own.
+    #[must_use]
+    pub fn open(&self, text: &str) -> String {
+        let mut all: Vec<&String> = self.hidden.iter().chain(&self.seen).collect();
+        all.sort_by_key(|name| std::cmp::Reverse(name.len()));
+        let mut out = String::new();
+        let mut rest = text;
+        while let Some(c) = rest.chars().next() {
+            let name = all.iter().find(|name| rest.starts_with(name.as_str()));
+            match name {
+                Some(name) if self.hidden.contains(*name) => out.push_str("a card"),
+                Some(name) => out.push_str(name),
+                None => out.push(c),
+            }
+            rest = &rest[name.map_or(c.len_utf8(), |name| name.len())..];
+        }
+        out
+    }
+}
+
+/// `names(s, seat, catalog)`: the [`Names`] on the table `s` as `seat`, a guest, sees it. Not those of its Extra Deck: nobody else
+/// moves a card there, and two players of one deck would hear half its names as "a card".
+#[must_use]
+pub fn names(s: &DuelState, seat: i32, catalog: &dyn DuelCatalog) -> Names {
+    let mut names = Names::default();
+    for uid in s.cards.uids().iter().filter(|uid| DuelSight::sees(s, **uid, Some(seat))) {
+        let Some(card) = s.card(*uid) else { continue };
+        let name = catalog.info(card.code).map(|info| info.name).unwrap_or_default();
+        if name.is_empty() || s.place_of(*uid).is_some_and(|place| place.is_pile(PileKind::Extra)) {
+            continue;
+        }
+        let open = DuelSight::sees(s, *uid, Some(1 - seat));
+        if open { &mut names.seen } else { &mut names.hidden }.insert(name);
+    }
     names
+}
+
+/// `sent(lines, from, seat)`: the same from the lines a host sent a guest at `seat`. They are that seat's to see already;
+/// the host may hear them, so they are said by [`Names::open`].
+#[must_use]
+pub fn sent(lines: &[Line], from: i32, seat: i32) -> Vec<Line> {
+    let theirs = lines.iter().filter(|l| l.i >= from && l.seat == Some(1 - seat) && !l.chat);
+    theirs.cloned().collect()
 }
 
 /// `fresh(moves, said)`: those of `moves` not in `said` yet, by entry, and put there: a move taken back and made again is not
