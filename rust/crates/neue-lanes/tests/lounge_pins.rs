@@ -428,7 +428,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "when (val s = stage) {",
             "Stage.Passcode -> PasscodeScreen(askedAgain) {",
             "if (back) connect(\"\") else stage = Stage.Name",
-            "Words(\"Reconnecting to kai's computer… your seat is kept for you.\", medium = true)",
+            "Words(remember(tries) { away.returning(Duels.now()) }, medium = true)",
             "LaunchedEffect(host.notice) { if (host.notice != null) { delay(if (host.notice == SeatAway.WORDS) 12_000L else 6_000L); host.notice = null } }",
             "if (!phone) Label(\"The Lounge\")",
             "if (screen == Screen.TABLE && !phone) {",

@@ -132,7 +132,7 @@ pub struct LoungeHost {
     sent_to: HashMap<String, usize>,
     /// Whoever has their own Deck open on their screen: the duel and the seat it is open at, and nothing at any other.
     looks: HashMap<String, (String, i32)>,
-    /// The last move each member asked for that was answered, at the table they are at.
+    /// The last move each member asked for that was answered: kept while they are away, so that their page knows what was lost.
     heard: HashMap<String, i32>,
     /// The rooms whose table changed since everyone was told.
     dirty: BTreeSet<String>,
@@ -302,6 +302,7 @@ impl LoungeHost {
         self.tables = HashMap::new();
         self.seen = HashMap::new();
         self.sent_to = HashMap::new();
+        self.heard = HashMap::new();
         self.dirty = BTreeSet::new();
         self.chats = HashMap::new();
         self.decks = HashMap::new();
@@ -322,6 +323,7 @@ impl LoungeHost {
             // Someone whose seat is still held is not gone yet.
             if self.lounge.seat_of(&id).is_none() {
                 self.away.remove(&id);
+                self.heard.remove(&id);
                 self.change(&LoungeAsk::Leave { id });
             }
         }
@@ -492,7 +494,6 @@ impl LoungeHost {
         self.sessions.retain(|(_, m)| m != id);
         self.seen.remove(id);
         self.sent_to.remove(id);
-        self.heard.remove(id);
         self.away.insert(id.to_string(), around.now);
         self.change(&LoungeAsk::Drop { id: id.into(), now: around.now });
     }
@@ -528,6 +529,7 @@ impl LoungeHost {
         self.sessions.retain(|(_, m)| m != who);
         self.seen.remove(who);
         self.away.remove(who);
+        self.heard.remove(who);
         self.known.retain(|k| k.id != who);
         self.write_known();
     }
@@ -965,7 +967,6 @@ impl LoungeHost {
             let lines = said.map(|said| said.iter().cloned().collect()).unwrap_or_default();
             self.send(session, LoungeWire::Chat(Chat { room, lines }));
             self.sent_to.remove(&id);
-            self.heard.remove(&id);
             self.looks.remove(&id);
         }
         for room_id in std::mem::take(&mut self.dirty) {
