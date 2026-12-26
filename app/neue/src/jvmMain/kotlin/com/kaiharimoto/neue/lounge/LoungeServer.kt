@@ -8,6 +8,7 @@ import com.kaiharimoto.mastertool.core.duel.lounge.LoungeProbe
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeSessions
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.lounge.PasscodeGate
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.sync.Sha256
 import io.ktor.http.ContentType
@@ -424,10 +425,7 @@ class LoungeServer(
             }.getInputStream().use { it.readBytes() }
         }.getOrNull() ?: return null
         runCatching {
-            artCache.mkdirs()
-            val temp = File(artCache, "$id.jpg.tmp")
-            temp.writeBytes(bytes)
-            if (!temp.renameTo(kept)) { kept.delete(); temp.renameTo(kept) }
+            kept.writeWhole(bytes)
         }
         return bytes
     }

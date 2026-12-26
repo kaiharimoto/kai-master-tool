@@ -1,0 +1,1178 @@
+[
+    {
+        "day": "busy once",
+        "requests": 2,
+        "waits": [
+            1
+        ],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: Good."
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "busy, and says for how long",
+        "requests": 2,
+        "waits": [
+            2
+        ],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: Good."
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "busy for an hour",
+        "requests": 1,
+        "waits": [],
+        "problem": "HTTP 429: Too many lanterns at once. The provider is busy, or this key has reached its limit: wait a little and try again, or look at its plan with the provider. It asks to wait about 60 minutes.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "HTTP 429: Too many lanterns at once. The provider is busy, or this key has reached its limit: wait a little and try again, or look at its plan with the provider. It asks to wait about 60 minutes."
+    },
+    {
+        "day": "busy for minutes",
+        "requests": 3,
+        "waits": [
+            1,
+            4
+        ],
+        "problem": "HTTP 503: Overloaded. The provider cannot answer just now: try again in a few minutes.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "a page of the web in its place",
+        "requests": 3,
+        "waits": [
+            1,
+            4
+        ],
+        "problem": "HTTP 502: 502 Bad Gateway. The provider cannot answer just now: try again in a few minutes.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "nothing left to pay with",
+        "requests": 1,
+        "waits": [],
+        "problem": "HTTP 429: You exceeded your current quota, please check your plan and billing details. There is no credit left with the provider: add some there, or choose another model.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "HTTP 429: You exceeded your current quota, please check your plan and billing details. There is no credit left with the provider: add some there, or choose another model."
+    },
+    {
+        "day": "the key refused in the middle",
+        "requests": 2,
+        "waits": [
+            0
+        ],
+        "problem": "HTTP 401: invalid x-api-key",
+        "auth": true,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "calls memory t1 {\"action\":\"add\",\"scope\":\"agent\",\"text\":\"One lantern.\"}",
+            "answers t1: Remembered (1 entry, 12 characters)."
+        ],
+        "notes": [
+            "- One lantern."
+        ],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "too long",
+        "requests": 1,
+        "waits": [],
+        "problem": "HTTP 400: This model's maximum context length is 8192 tokens. However, your messages resulted in 9001 tokens. This conversation is longer than the model can read. Open Context and press “Start fresh with a summary” to go on with a short version of it.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "HTTP 400: This model's maximum context length is 8192 tokens. However, your messages resulted in 9001 tokens. This conversation is longer than the model can read. Open Context and press “Start fresh with a summary” to go on with a short version of it."
+    },
+    {
+        "day": "busy in the middle of its first event",
+        "requests": 2,
+        "waits": [
+            1
+        ],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: Good."
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "busy after its first words",
+        "requests": 1,
+        "waits": [],
+        "problem": "The provider answered 503: Overloaded. The provider cannot answer just now: try again in a few minutes. What it cost is not known.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: The lanterns …"
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "cut while it thinks",
+        "requests": 1,
+        "waits": [],
+        "problem": "The connection broke off in the middle of the answer, and none of it could be kept. Send it again if you still want it. What it cost is not known.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "busy while it thinks",
+        "requests": 1,
+        "waits": [],
+        "problem": "The provider answered 503: Overloaded. The provider cannot answer just now: try again in a few minutes. What it cost is not known.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "busy in the middle of a call",
+        "requests": 1,
+        "waits": [],
+        "problem": "The provider answered 503: Overloaded. The provider cannot answer just now: try again in a few minutes. What it cost is not known.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "in arrears, by a number of its own",
+        "requests": 1,
+        "waits": [],
+        "problem": "Your account is in arrears.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "a balance of nothing",
+        "requests": 1,
+        "waits": [],
+        "problem": "HTTP 402: Insufficient Balance. There is no credit left with the provider: add some there, or choose another model.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "a page of words in an error",
+        "requests": 1,
+        "waits": [],
+        "problem": "HTTP 400: No. 2026-12-26 10:00:00 closed lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern l",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "refused",
+        "requests": 1,
+        "waits": [],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: I can't help with that one."
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "refused in the middle of a call",
+        "requests": 1,
+        "waits": [],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: I can't help with that one.",
+            "calls memory t1 {\"__unreadable_arguments\":\"{\\\"action\\\":\\\"add\\\",\\\"scope\\\":\"}",
+            "answers t1 with an error: Not run: the answer ended before it ran."
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "refused before a call's input",
+        "requests": 1,
+        "waits": [],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: I can't help with that one.",
+            "calls undo t1 {\"__unreadable_arguments\":\"\"}",
+            "answers t1 with an error: Not run: the answer ended before it ran."
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "at its length in the middle of a call",
+        "requests": 2,
+        "waits": [
+            0
+        ],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: Written: ",
+            "calls memory t1 {\"__unreadable_arguments\":\"{\\\"action\\\":\\\"add\\\",\\\"scope\\\":\"}",
+            "answers t1 with an error: The input for memory arrived cut short or was not JSON. Send it again, whole.",
+            "assistant: Good."
+        ],
+        "notes": [],
+        "used": "200 20",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "at its length before a call's input",
+        "requests": 2,
+        "waits": [
+            0
+        ],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "calls undo t1 {\"__unreadable_arguments\":\"\"}",
+            "answers t1 with an error: The input for undo arrived cut short or was not JSON. Send it again, whole.",
+            "assistant: Good."
+        ],
+        "notes": [],
+        "used": "200 20",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "silent for ever after its first words",
+        "requests": 1,
+        "waits": [],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: Hang three ランタン …"
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "silent for ever",
+        "requests": 1,
+        "waits": [],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "cut in the middle of a character",
+        "requests": 2,
+        "waits": [
+            1
+        ],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: Good."
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "cut in the middle of a character before any word",
+        "requests": 2,
+        "waits": [
+            1
+        ],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: Good."
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "cut after its words",
+        "requests": 1,
+        "waits": [],
+        "problem": null,
+        "auth": false,
+        "notice": "The answer was cut off, at the model's length limit or by the connection: it is not complete. Say “go on” for the rest.",
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: Hang three ランタン"
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "an event nobody knows",
+        "requests": 1,
+        "waits": [],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: Hang three."
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "nothing at all",
+        "requests": 1,
+        "waits": [],
+        "problem": null,
+        "auth": false,
+        "notice": "The model answered with nothing. Ask again, or say it another way.",
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant says nothing"
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "not a byte",
+        "requests": 3,
+        "waits": [
+            1,
+            4
+        ],
+        "problem": "The connection broke off before the answer began. Try again in a moment.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "the line closed with nothing said",
+        "requests": 3,
+        "waits": [
+            1,
+            4
+        ],
+        "problem": "127.0.0.1 closed the connection before it had answered. Try again in a moment.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "one id for two calls",
+        "requests": 2,
+        "waits": [
+            0
+        ],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "calls memory t1 {\"action\":\"add\",\"scope\":\"agent\",\"text\":\"One lantern.\"}",
+            "calls memory call_made {\"action\":\"add\",\"scope\":\"agent\",\"text\":\"Two lanterns.\"}",
+            "answers t1: Remembered (1 entry, 12 characters).",
+            "answers call_made: Remembered (2 entries, 25 characters).",
+            "assistant: Good."
+        ],
+        "notes": [
+            "- One lantern.",
+            "- Two lanterns."
+        ],
+        "used": "200 20",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "the same id a round later",
+        "requests": 3,
+        "waits": [
+            0,
+            0
+        ],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "calls memory t1 {\"action\":\"add\",\"scope\":\"agent\",\"text\":\"One lantern.\"}",
+            "answers t1: Remembered (1 entry, 12 characters).",
+            "calls memory t1 {\"action\":\"add\",\"scope\":\"agent\",\"text\":\"Two lanterns.\"}",
+            "answers t1: Remembered (2 entries, 25 characters).",
+            "assistant: Good."
+        ],
+        "notes": [
+            "- One lantern.",
+            "- Two lanterns."
+        ],
+        "used": "300 30",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "one index for two calls",
+        "requests": 2,
+        "waits": [
+            0
+        ],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "calls memory t1 {\"action\":\"add\",\"scope\":\"agent\",\"text\":\"One lantern.\"}",
+            "calls memory t2 {\"action\":\"add\",\"scope\":\"agent\",\"text\":\"Two lanterns.\"}",
+            "answers t1: Remembered (1 entry, 12 characters).",
+            "answers t2: Remembered (2 entries, 25 characters).",
+            "assistant: Good."
+        ],
+        "notes": [
+            "- One lantern.",
+            "- Two lanterns."
+        ],
+        "used": "200 20",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "an error in a list, as Google sends it",
+        "requests": 3,
+        "waits": [
+            1,
+            4
+        ],
+        "problem": "HTTP 503: The model is overloaded. The provider cannot answer just now: try again in a few minutes.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "a key refused as Google does",
+        "requests": 1,
+        "waits": [],
+        "problem": "HTTP 400: API key not valid. Please pass a valid API key.",
+        "auth": true,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "busy once",
+        "requests": 2,
+        "waits": [
+            1
+        ],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: Good."
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "busy, and says for how long",
+        "requests": 2,
+        "waits": [
+            2
+        ],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: Good."
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "busy for an hour",
+        "requests": 1,
+        "waits": [],
+        "problem": "Anthropic is rate-limiting this key; try again in a moment. It asks to wait about 60 minutes.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Anthropic is rate-limiting this key; try again in a moment. It asks to wait about 60 minutes."
+    },
+    {
+        "day": "busy for minutes",
+        "requests": 3,
+        "waits": [
+            1,
+            4
+        ],
+        "problem": "Anthropic answered 529: Overloaded. The provider cannot answer just now: try again in a few minutes.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "a page of the web in its place",
+        "requests": 3,
+        "waits": [
+            1,
+            4
+        ],
+        "problem": "Anthropic answered 502: 502 Bad Gateway. The provider cannot answer just now: try again in a few minutes.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "nothing left to pay with",
+        "requests": 1,
+        "waits": [],
+        "problem": "Anthropic answered 400: Your credit balance is too low.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Anthropic answered 400: Your credit balance is too low."
+    },
+    {
+        "day": "the key refused in the middle",
+        "requests": 2,
+        "waits": [
+            0
+        ],
+        "problem": "Anthropic did not accept the key (401): invalid x-api-key",
+        "auth": true,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "calls memory t1 {\"action\":\"add\",\"scope\":\"agent\",\"text\":\"One lantern.\"}",
+            "answers t1: Remembered (1 entry, 12 characters)."
+        ],
+        "notes": [
+            "- One lantern."
+        ],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "too long",
+        "requests": 1,
+        "waits": [],
+        "problem": "Anthropic answered 400: prompt is too long: 210000 tokens > 200000 maximum. This conversation is longer than the model can read. Open Context and press “Start fresh with a summary” to go on with a short version of it.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Anthropic answered 400: prompt is too long: 210000 tokens > 200000 maximum. This conversation is longer than the model can read. Open Context and press “Start fresh with a summary” to go on with a short version of it."
+    },
+    {
+        "day": "busy in the middle of its first event",
+        "requests": 2,
+        "waits": [
+            1
+        ],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: Good."
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "busy after its first words",
+        "requests": 1,
+        "waits": [],
+        "problem": "Anthropic answered 529: Overloaded. The provider cannot answer just now: try again in a few minutes. Only part of what it cost is known.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: The lanterns …"
+        ],
+        "notes": [],
+        "used": "100 1",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "cut while it thinks",
+        "requests": 1,
+        "waits": [],
+        "problem": "The connection broke off in the middle of the answer, and none of it could be kept. Send it again if you still want it. Only part of what it cost is known.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "100 1",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "busy while it thinks",
+        "requests": 1,
+        "waits": [],
+        "problem": "Anthropic answered 529: Overloaded. The provider cannot answer just now: try again in a few minutes. Only part of what it cost is known.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "100 1",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "the line lost while it thinks",
+        "requests": 1,
+        "waits": [],
+        "problem": "The connection broke off in the middle of the answer, and none of it could be kept. Send it again if you still want it. Only part of what it cost is known.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "100 1",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "cut in the middle of a call",
+        "requests": 1,
+        "waits": [],
+        "problem": "The connection broke off in the middle of the answer, and none of it could be kept. Send it again if you still want it. Only part of what it cost is known.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "100 1",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "refused",
+        "requests": 1,
+        "waits": [],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: I can't help with that one."
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "refused in the middle of a call",
+        "requests": 1,
+        "waits": [],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: I can't help with that one.",
+            "calls memory t1 {}",
+            "answers t1 with an error: Not run: the answer ended before it ran."
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "refused before a call's input",
+        "requests": 1,
+        "waits": [],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: I can't help with that one.",
+            "calls undo t1 {}",
+            "answers t1 with an error: Not run: the answer ended before it ran."
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "at its length in the middle of a call",
+        "requests": 1,
+        "waits": [],
+        "problem": null,
+        "auth": false,
+        "notice": "The answer was cut off at the model's length limit while asking for tools: they were not run. Say “go on” to try again.",
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: Written: ",
+            "calls memory t1 {}",
+            "answers t1 with an error: Not run: the answer ended before it ran."
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "at its length before a call's input",
+        "requests": 1,
+        "waits": [],
+        "problem": null,
+        "auth": false,
+        "notice": "The answer was cut off at the model's length limit while asking for tools: they were not run. Say “go on” to try again.",
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "calls undo t1 {}",
+            "answers t1 with an error: Not run: the answer ended before it ran."
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "silent for ever after its first words",
+        "requests": 1,
+        "waits": [],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: Hang three ランタン …"
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "silent for ever",
+        "requests": 1,
+        "waits": [],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "cut in the middle of a character",
+        "requests": 1,
+        "waits": [],
+        "problem": "The connection broke off in the middle of the answer, and none of it could be kept. Send it again if you still want it. Only part of what it cost is known.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "100 1",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "cut in the middle of a character before any word",
+        "requests": 1,
+        "waits": [],
+        "problem": "The connection broke off in the middle of the answer, and none of it could be kept. Send it again if you still want it. Only part of what it cost is known.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "100 1",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "cut after its words",
+        "requests": 1,
+        "waits": [],
+        "problem": "The connection broke off before the answer was whole. Say “go on” for the rest. Only part of what it cost is known.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: Hang three ランタン …"
+        ],
+        "notes": [],
+        "used": "100 1",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "an event nobody knows",
+        "requests": 1,
+        "waits": [],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: Hang three."
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "a block and a delta nobody knows",
+        "requests": 1,
+        "waits": [],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: Hang three."
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "a reason to stop nobody knows",
+        "requests": 1,
+        "waits": [],
+        "problem": null,
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant: Hang three."
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "nothing at all",
+        "requests": 1,
+        "waits": [],
+        "problem": null,
+        "auth": false,
+        "notice": "The model answered with nothing. Ask again, or say it another way.",
+        "box": "",
+        "turns": [
+            "user: Open the lanterns.",
+            "assistant says nothing"
+        ],
+        "notes": [],
+        "used": "100 10",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "not a byte",
+        "requests": 3,
+        "waits": [
+            1,
+            4
+        ],
+        "problem": "The connection broke off before the answer began. Try again in a moment.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "the line closed with nothing said",
+        "requests": 3,
+        "waits": [
+            1,
+            4
+        ],
+        "problem": "127.0.0.1 closed the connection before it had answered. Try again in a moment.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    }
+]

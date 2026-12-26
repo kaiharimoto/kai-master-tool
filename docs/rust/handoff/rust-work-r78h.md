@@ -155,8 +155,9 @@ time of the processor; the tablet kept the card added with no room left. What wa
 
 - *Kotlin*, two commits, for critic A: B791 and B793. The studio's `fixtures/ui/ai/course-phone.png` was drawn before the second; drawn
   again, `course-phone`'s aside in `neue-pages/tests/common/decks.rs` can go.
-- *B790.* `ai/run/unsent.json`, beside what else is this device's alone (`KEPT_IN_RUN`). A Kotlin app opened on the same folder deletes it
-  with the rest of `ai/run`. Written as the app is left, and as words are sent or a conversation is deleted, so sent words never come back.
+- *B790.* `ai/run/unsent.json`, beside what else is this device's alone (`KEPT_IN_RUN`). A Kotlin app before this mend
+  deletes it with the rest of `ai/run` as a plan's command-line app first starts; since 7c50eb522 Kotlin's own list names it too. "Forget
+  everything" leaves what stands in the box, which is in sight and which its dialog does not name (decided here, both apps). Written as the app is left, and as words are sent or a conversation is deleted, so sent words never come back.
 - *B792.* No timer of its own: `Host::asks_again` is one more time in the wake chain, there only while a card on the screen misses its
   picture and somebody will still be there. A network that returns wakes the thread only then (`handed::MISSES`).
 - *B794.* Java hands on the display's size, never the window's; what it makes of the device is `turns::Size::form`. `walk-life.sh` sets
@@ -291,7 +292,7 @@ No emulator has run it yet.
 Android twice, every turn made, Android's picture never seen to turn from white (the day says so only where it does; its pictures are white), 169 MB at rest once warm and 170 MB after, no frame drawn at rest, 5 wakes in a minute
 out of sight and nothing holding the phone awake. The three things that were red in 51793233106 were the script's, and are gone.
 
-**What Android keeps of the Kotlin app when the Rust one goes over it** (the lead's five questions, 25 December; B1089 the shortcut, B1090 "Always", B1091 the channel; the lines in `R8.md` to come).
+**What Android keeps of the Kotlin app when the Rust one goes over it** (the lead's five questions, 25 December; B1089 the shortcut, B1090 "Always", B1091 the channel; the lines are in [R8.md](../R8.md)'s day 5).
 
 | | Read in the code | On the emulator |
 | --- | --- | --- |
@@ -311,7 +312,181 @@ installer's prompt stands over the app, which is paused and never stopped, so no
   as the conversation is next sent. Nothing says that no answer will come: the question stands alone, and is sent again by the person.
 - *The library:* a journal SQLite left is taken over with it (`adopt.rs`).
 - *The deck:* **a fault, mended in both.** Auto save writes 1.5 seconds after an edit. With Auto save off nothing was written, and the last edits were gone, where Home would
-  have saved them. Everything is kept now before the installer is asked (`Host::before_the_installer`, `NeueUpdates.beforeInstaller`). The 1.5.13 that is out has the fault.
+  have saved them. Everything is kept now before the installer is asked (`Host::before_the_installer`, `NeueUpdates.beforeInstaller`). The releases before 1.5.13 have the fault.
 
 Red on the lead's own 67f6facd0 and mended here: `how_an_export_ended_is_the_hosts_to_say`, two
 lines of which held words `asks.rs` no longer has.
+
+**The switch on the emulator, first time** (run 51838869589, Android 14, Kotlin 1.5.12 to the Rust app 1.90.0). *Held:* the icon; the camera, the microphone and
+notifications allowed still; one door for a deck's file; the old shortcut's word opens the companion; on a full phone the window says how much room it needs, the library is as it was, and with room again it opens. *Not tried*, since Android's own
+"Pixel Launcher isn't responding" lay over the old app while it was set up: "Always", the shortcut put on the home screen, the folder lent to sync. *Not proved*: that the recent apps open the new
+one, since nothing looked whether the home screen had come before. Nor did the old
+APK's installer open. The script waits that box out now, and opens the old APK from the Files app.
+
+**An update pressed with work half done** (reviewer A's hand test): `tools/android/rehearse-update.sh`, from `today-unsaved` and `mended-unsaved`. Auto save off, a deck
+renamed, a web's note and a message to Ai written on, then the app's own Update, Download and Android's own button. From 1.5.12 it says what is gone; from this
+branch's build nothing may be. Its first run is told of at the end of this note.
+
+**The rehearsal with work unsaved, first run (51842856616).** Both jobs stopped in the script, before the update was pressed, so it says nothing
+of either app yet: Ai's box was looked for by the words an empty field shows, and an empty field gives the tree no words. It is known now by being
+an empty field, and every line written is looked for on the screen before the next step. What to expect of it: from 1.5.12 the deck and the message are
+gone, as before 1.5.13; from this branch's build all three are there.
+
+**The two emulator scripts read for a "kept" that nothing looked at** (eleven points, all taken). In `switch-android-keeps.sh`: the old APK counts as
+refused only when Android says so; a screen that could not be read is never the last one read again; a folder is lent when Android has the grant
+of this app's *persisted*; "Always" counts only where Android asked before; the recent apps count only from the home screen, and "ended" only by
+another process; on a full phone every file of the old app's is compared, its log and SQLite's scratch aside; and the report ends with how many
+were not tried. In `rehearse-update.sh`: the deck is compared with its cards; the version it begins with is 1.5.12 by its tag, which must lose the
+deck's new name or the walk fails; the note and the message are read before the press too; and the message is looked for in Ai's box. The readers
+were tried on made-up answers; neither script has run on an emulator since.
+
+**The rehearsal with work unsaved, read** (run 51847462019 on 510aed848, Android 14, both jobs green; Auto save off, the app's own Update, Download, and
+Android's own button):
+
+| Half done as the update was pressed | From 1.5.12, as before 1.5.13 | From this branch's Kotlin |
+| --- | --- | --- |
+| The deck, renamed and not saved | The new name is gone; the cards are as they were | There, with its cards |
+| A message half written to Ai | Gone | There, on the disk and in Ai's box |
+| A web's note | There | There |
+
+The deck and the message were not on the disk before the press, so what kept them is what is done before the installer is asked (B1092, B790). The note
+was written by itself before it, in both, and says nothing of the update. *Not shown by this:* the Rust app's own update with work half done
+(`Host::before_the_installer`), which is held by its tests alone.
+
+**A crash with a deck unsaved, in the Kotlin app** (B996) is rel-installs' `tools/android/crash-keeps.sh`, last in `android-smoke.yml`. One of mine in
+`rehearse-update.sh` (e5aef82c3) was written in the same minutes and is taken out again; what it asked beyond theirs is in theirs. This branch has
+release-prep/installs joined at 7f52aa051. Git joins the two without a conflict and leaves `keepAll()` twice in `NeueHolders.kt`: one goes.
+
+**The app on Android 8 to 16** (the lead, 25 December; every walk before it was on Android 14). `versions.py`, on day.py's own phone, eight jobs of
+`rust-android-day.yml` where `versions` is ticked, never on a push: API 26, 28, 30, 33, 35 and 36, and a tablet on 28 and 36. It looks at the
+surface, the page between the bars, Back by its key and by a swipe, a field over the keyboard, Settings, the duel and its dialog, lying down, the
+picker, Ai out of sight with its notification, the app ended and opened, the scanner, a file handed over and a crash told; and it puts the Kotlin
+app's pictures beside. Not looked at: a take's recording, sync's folder, the update through Android's installer. Tried on the stand-in, as far as that
+goes, before it ran.
+
+*Found by reading, before it ran, and mended: Back on Android 16 (B1158).* The app is built for API 36, where Android sends an app no key for Back and calls no
+`onBackPressed`: it asks beforehand who takes it. Nobody had asked, so Back would have left the app with a card, a dialog or a panel open. The activity
+asks now while there is something to close (`takesBack`), as Kotlin's always did. The scanner's Back closed it, and only did not say so. Android's
+own lint finds this and what a call needs of a version: `gradle -p apk lintDebug` has no error left but twelve in `PhoneKeys.java`, which stand
+behind a look at the version two methods up.
+The key and that asking have one road since (`backPressed`), so that no press closes two things, and the walk counts what the app heard of each.
+
+**The first run, read** (51858506650 on aa38aa20f, every picture looked at). The phones on Android 13 and 15 passed whole. Where the others got to, these
+held: the surface and its GL, the page between the bars, Back by key and by swipe (Android 16 too), a field over the keyboard, the picker, the
+notifications, a file handed over, a crash told, and the system's own letters. What it showed, mended since and **not seen on an emulator yet**:
+
+| Fault | Where | Kotlin's app |
+| --- | --- | --- |
+| Back with the keyboard up put away the keyboard and closed the page under it: Android 16 still sends the end of that press as a key | Phone and tablet, 16 | The same by reading `MainActivity`; mended in a commit of its own, compiled, not run |
+| The words of a crash stood against the edge of the screen, and the guide's page would lie under the clock | 15 and 16 (the guide by reading) | Not its fault: its own page |
+| Black for up to half a second at each return to the app: the window was shown before a frame was drawn on it | Tablet on 9; phones on 11, 15 and 16; tablet on 16 | Not looked at |
+
+The rest that failed was the walk's own: a tablet has no ⋯ for the duel, its Ai panel is not Back's to close, `am start -W` does not end on Android 8,
+ten seconds were too few on 11, and 8 writes its bars another way and ends an app with `am kill` only when told whose. *The start on Android 8 does not
+hang:* each time the command waited its two minutes, the app was resumed within a tenth of a second and drew on; the first start of all took 0.7 seconds.
+What waits is the command, for `StartActivity` to be shown, which hands over and closes without being shown. On 9 the emulator itself died as the camera opened, so the scanner comes last now.
+*Left as it is:* on 16 the three navigation buttons were white on white after the walk changed the way of navigating under the open app, and dark again once it
+was started anew. *Not tried by any of it:* a take, sync's folder, the update through Android's installer.
+
+*What the walk could call right having seen nothing* (r68a read it; eleven points, all taken): a card's colours are looked for on the screen where the
+app says it stands; nothing counts as crashed, hung or left only of a phone that answers; the page has to fill what both bars leave free, and an Android
+that does not say of both is "not tried"; the keyboard is held to where Android has it; a new process is a new number; and the last line names the steps that
+ended before their last check. The first run was read with the looser checks, its pictures looked at by eye. *Not tried still:* a file lent by
+another app (the walk's is lent by the app itself).
+
+*After that* (B1182, B1183 and B1184 are their numbers): the spent key asks of the app's own target too, in both apps; Kotlin's three presses are
+`BackWalkTest`, in every smoke run and alone on Android 16 with `android-smoke.yml`'s `android16` ticked, never run yet; and the versions walk keeps the
+phone's whole log as it is said (`logcat-live.txt`). Run 51864016711 is on ed7a39665, before the closer checks.
+
+*Back, read by reviewer A, and mended* (not seen on an emulator yet). The spent key no longer asks for a version: an end of a press whose beginning did not come here
+is none of the app's, in both apps. And in the Rust app Back with nothing to close ended the activity, on every version that was walked, and with it Undo, the
+place and an answer of Ai's under way; in Kotlin those live in the process. The activity goes behind now (`moveTaskToBack`; on 16 Android's own
+`moveTaskToBackCallback`, which keeps the preview of home). `walk.sh` and `versions.py` fail where it is destroyed. *By critic A:* only a frame that was
+put on the screen is told to Android, and the page over the first start's copy tells of its own.
+The versions walk takes a card out before the last Back, and asks Undo for it after the return: only the app that went on running can give it.
+
+**The second run, read** (51865970254 on 1166ea7fd). Whole on Android 11, 13, 15 and 16's phones. B1182, B1183, B1184 and B1186 seen mended (Android 8 is
+black for a moment still, and cannot be made to wait). And three things more:
+- *The app ended on Android 8 and 9 as soon as anything read the screen*, TalkBack among them. AccessKit's crate carries its Java class inside itself, and
+  those versions do not load it so. The class is in the APK now, and is found from inside a call of Java's (`Rust.reads`). **Not seen since.** The walk turns a reader on, asks what it is told,
+  and looks for a panic once more at its end: this one came after it had looked.
+- *Kotlin's app does not have B1182*: 1.5.12 was asked, on Android 16's phone and tablet. What was changed in `MainActivity.kt` for it is taken back;
+  `BackWalkTest` stays, and passed on 16 with that change in.
+- The walk's own: a tablet's table has every phase to press, and no "next".
+
+**The walks run on an emulator alone** (reviewer C). `tools/android/emulator-only.sh` is asked before anything else by `day.py`, `versions.py`, this
+crate's `walk.sh`, `tools/android/walk.sh` and the two rehearsals: adb's name for the device and the device's own word, both, or nothing is done. No flag takes it
+off; `tests/walks.rs` plays each against a made-up phone. And: "not tried" ends the versions walk red; whatever ends a walk, its last line is said, its
+log kept and the system's settings put back; crashes are looked for in the whole log; the made-up model must be this walk's own; and a test class walked by name has to have run.
+The reader of the screen is B1196. That Kotlin does not have B1182 was found by the versions walk, which asks the released app the same question: nobody
+mends Kotlin for it by reading its code again.
+
+**The app's own walk, read** (51865973904 on 1166ea7fd, Android 14, both red). The last Back kept the activity on both. What failed: a native end asked after too late,
+a note not waited for, and the soft keyboard that did not come back to a card's name once it was put away (a fault of the app's): all three mended by rel-installs already
+(b60bdf059, a08d0da35, be8dee19a), whose branch is joined here at bb14ccb90. On the phone the walk pressed Speak as the keyboard came up under the finger, met its emoji, and stayed
+under Ai's panel for eleven more failures; and it read a layout half said. Both mended in the walk.
+
+**The third versions run, read** (51870876053 on de4042734): the app goes on as something reads the screen, on 8 to 16 (B1196's end is mended), and **a reader that looks once
+was told an empty page**, on every version. The adapter was there and was asked: on 13 and 16 the app's own log says so within the moment of the look. What it answered was
+"not yet": the page was made only after it was asked for, on another thread, and a look taken once was over by then. TalkBack looks again; whether it hears nothing for a moment is not known. The page
+stands ready now from when anything begins to read the screen (`reader.rs`, `STANDS`), and is the first answer. **Not seen since**: the walk's one look is what shows it.
+- The walk's own: a double-tap on Android 8 to 11 was two taps too far apart (each `input` takes a third of a second to begin); and on Android 15 adb lost the phone for a moment and the
+  walk went on deaf, sixteen failures of one. The log is taken up again now, and what never reached the phone is asked again.
+- On Android 9 the emulator ends as its camera is opened, phone and tablet, each time. Not tried there, and red with it.
+
+**Held to the one emulator** (reviewer C): the guard says the name it let through, and every script holds adb to it (`ANDROID_SERIAL`), so that a walk whose emulator ends goes on with
+nothing else that is there; `tests/walks.rs` plays that for all fourteen. **Who listens**: the page is told to whatever reads the screen, a keeper of passwords too, but a person
+listens only where a service speaks, shows braille or has the finger explore (`Rust.reading(on, speaks)`), and only that keeps zen from coming by itself. The base bc39cd54b is joined.
+
+What telling the page costs, measured in a release build on a cloud machine, milliseconds in the middle of 120 frames, each with a change (the 95th in a hundred is within 0.05 of it):
+
+| | Laid out and painted | Told and kept, once anything reads the screen | And taken in, where the page was asked for |
+| --- | --- | --- | --- |
+| A tablet, the pool scrolled | 8.1 | 0.24 | 0.07 |
+| A tablet, a duel of 100, 1,000 and 4,000 entries | 3.9, 4.3 and 6.5 | 0.13, 0.13 and 0.15 | 0.04, 0.04 and 0.06 |
+| A phone, the pool scrolled | 5.8 | 0.16 | 0.05 |
+| A phone, a duel of 100, 1,000 and 4,000 entries | 2.6, 2.7 and 3.8 | 0.07, 0.07 and 0.09 | 0.02, 0.02 and 0.03 |
+
+Four parts in a hundred of a frame, since only what stands on the page is told: a long log costs no more to tell. A page at rest is told nothing. *Not in it:* a real device, which
+is some times slower at all of it, and the notices Android's own thread sends to the service.
+
+**For the next switch trial**, `switch-android-keeps.sh` on the base bc39cd54b, read against the pictures of the last one (51838869589). *The recent apps*: the picture shows the old app's card and
+the new app opened by it, but the check of that day would have said so without; now home has to stand first, and Android's word that the launcher does not answer is waited out before the press. *The
+Files app's refusal*: the Files app never came up in that trial, and the companion was still on the screen; four ways to it are tried now, the refusal is waited for a minute, and each way it can fail is "not
+tried" by its own words. Both played on a made-up phone, neither run since. *A logout* is the Mac's (B1115): `switch-mac.sh` asks it, by r68a. Android has none of its own.
+
+**Takes on Android** (the lead, 26 December). `takes.py`, a script of its own, begun by hand with rust-android-day.yml's `takes`: Android 13 and 16 as a phone, 14 as a tablet. A presentation of
+three plain colours, and three takes of about 20 seconds with the emulator's camera and microphone: one whole, one with the app put away for ten seconds in the middle, one on a phone with hardly any
+room. Each video is read frame by frame against what the take wrote down: its size, length and frames, the colour of the slide at each change (a quarter of a second either way), something that is not the
+slide where the camera stands, sound, and no sound where the microphone was off. Neither app has a switch for the microphone while a take runs, so the phone's own (its quick settings) is what is turned.
+The app says its passing notes in a debug build's log, where a walk has to know which one stood. Read against made-up videos, right and wrong ones; **not run on an emulator yet**. `walk.sh` had
+recorded and rendered a take on Android 14 before, of one blank slide: 380 frames, 12.67 seconds for a take of 12.65, its camera in its corner.
+
+**Whether TalkBack speaks** (the lead, 26 December). `talks.py`, by hand with `talks`: Android 14 and 16 on Google's image with its own apps, which is under the licence that was accepted (`android-sdk-license`;
+no other is asked). Nobody hears it there, so Android is asked which sounds began and whose they were: at Android's own settings first, which says whether the emulator has a voice at all, then at the
+app's first page and the next three things. **Not run yet**, and that the image has TalkBack with a voice is not known either: without one it says so, ends red, and B1196's row then says "never heard".
+
+**The versions run 51882550203** (`5536587ad`): six of eight green, Android 8, 9 (phone and tablet), 11, 13 and 16 (tablet), each reader handed 49 to 87 things at its first look. Two red, one line each:
+- Android 15, a phone: the reader was handed nothing at its first look, and the whole page after. The road to the page was put on the view as soon as something read the screen, and the page was told after a frame,
+  which that emulator drew for a second. A look in between got a page with nothing in it; the library tells such a reader that something changed, once there is a page. But one that looked *before* the road was there
+  would have been told nothing at all until the page next changed. So: the page is told first, with no frame waited for, the road is put on with it, and Android is then told that what stands in the view changed.
+- Android 16, a phone: the walk's. The card opened 2.6 seconds after the tap, for the frame after it took a second and a half, and the walk looked after two. It waits twelve now.
+
+`only` with `versions` runs some of them: `26 35 36-pixel_7`.
+
+**The talks, run 51886476354** (`23805c5d0`, before the page was made ready first): Android 14's image has no TalkBack; Android 16's has it, with a voice. At the app's first page the voice began nine times over twenty
+seconds, so it is not silent; the reader had been handed nothing at its first look there too. But TalkBack's green frame, which stands on the first thing of Android's own Settings, stood on nothing of the app's. Whether
+that is the same fault, mended since, is what the next run says. The three swipes after it say nothing: `input`'s go past TalkBack, straight to the app, and one opened a card. The finger is the emulator's own now, the
+frame is looked for in each picture, the words are asked of TalkBack's own log, and the Kotlin app is asked the same beside it. Android 15 and 16.
+
+**The versions again, run 51887731651** (`033b69c92`; Android 8, 15 and 16 as phones): the reader is handed 49 to 50 things at its first look on all three. 15 and 16 green whole. 8 has one red of the walk's: the Kotlin app was
+ended with its keyboard up, a finger met that keyboard, and Android 8's own keyboard crashed; it is left first now. **The takes, run 51886438484**: on the two phones none was begun, for Present lies down there and the
+list's Show is below the edge: it is scrolled to now.
+
+**The talks again, run 51890127471** (`928585f76`, with a finger that reaches TalkBack). On Android 15 TalkBack does at the first page what it does at the Kotlin app's: it stands on the page, speaks, and goes on a thing at a time, to
+the deck's name, "Legal in TCG" and Guide. On 16 it speaks and goes on alike, but stood on nothing until the first swipe, where it stands on the Kotlin app's page: it had taken its place on the empty view at 22.1 seconds, and the page
+came 0.4 seconds later, after the first frame. The first page is told before that frame now, a second and more sooner on that emulator. *Not seen since.* What TalkBack says is not in any log and stays unheard.
+
+**The takes on the tablet** (the same run): all three were kept and made into a video by the phone, 797, 360 and 303 pictures for 26.6, 12.0 and 10.1 seconds, which is thirty a second. Put away, the take ends as the app is left; with 419 MB
+free none begins, and as the room goes one is stopped and kept, each said to the person. The walk did not listen to the takes' own lines, so it waited a quarter of an hour for each video and **looked at none of them**: it listens now.
+One thing for both apps: with the phone's own switch for the microphone off, the show says "another app has the microphone", which is not so (`TakePaths.TAKEN`).

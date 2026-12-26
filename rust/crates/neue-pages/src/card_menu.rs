@@ -7,6 +7,7 @@ use neue_core::input::desk_touch;
 use neue_core::library::deck_library::deck_covers;
 use neue_core::model::card::Card;
 use neue_core::model::deck::DeckSection;
+use neue_core::model::unknown_card;
 
 use crate::builder::BuilderState;
 use crate::menus::Ask;
@@ -63,7 +64,8 @@ fn art(app: &App, card: &Card) -> Vec<Row> {
 
 fn copy_name(card: &Card) -> Row {
     let name = card.name.clone();
-    Row::new("copy-name", "Copy name", move |app: &mut App| {
+    let words = if unknown_card::holds(card) { "Copy number" } else { "Copy name" };
+    Row::new("copy-name", words, move |app: &mut App| {
         app.asked.push(Ask::Copy { text: name.clone(), said: String::new() });
     })
     .apart(true)
@@ -163,8 +165,11 @@ pub(crate) fn of_the_deck(app: &App, card: &Card, section: DeckSection, at: usiz
             .hint(keys(DeskAction::Groups).unwrap_or_default()),
     );
     rows.extend(art(app, card));
-    rows.push(cover(app, section, at));
-    rows.extend(lists::entries(app, card));
+    // A number has no picture for a cover, and no list can show it.
+    if !unknown_card::holds(card) {
+        rows.push(cover(app, section, at));
+        rows.extend(lists::entries(app, card));
+    }
     rows.push(copy_name(card));
     let gone = does(|state, card, section, at| {
         state.remove_at(card, section, at);

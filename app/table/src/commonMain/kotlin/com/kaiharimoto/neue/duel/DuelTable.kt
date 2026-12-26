@@ -95,6 +95,8 @@ import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.holdOver
 import com.kaiharimoto.neue.cursor.FocusMark
 import com.kaiharimoto.mastertool.core.input.TriangleCursor
+import com.kaiharimoto.neue.cards.PlateNumbers
+import com.kaiharimoto.neue.cards.plateRow
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.byFinger
 import com.kaiharimoto.neue.kit.releasesTyping
@@ -160,6 +162,7 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
     // A finger's life-point pad is taller (2026-10, the red team): the arbiter's "outside it" reads the same size.
     val touchFirst = LocalTouchFirst.current
     val touchNow by rememberUpdatedState(touchFirst)
+    val lettersNow by rememberUpdatedState(density.fontScale)
     val riffle by remember(duels) {
         derivedStateOf {
             val st = riffleState.value
@@ -528,7 +531,7 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
                 // score is that score's toggle, which closes it already.
                 duels.lpPad?.let { seat ->
                     val onScore = layoutNow.score[seat]?.contains(x0, y0) == true
-                    if (!onScore && !lpPadSlot(layoutNow, seat, touchNow).contains(x0, y0)) duels.lpPad = null
+                    if (!onScore && !lpPadSlot(layoutNow, seat, touchNow, lettersNow).contains(x0, y0)) duels.lpPad = null
                 }
                 // The Shortcut window asks (Phase D §5¾): the table answers it and does nothing else — no drag, no verb. A press on
                 // the window itself is its chips'.
@@ -775,6 +778,7 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
             CardWords(s, attacker, duels.bottom, playsBoth, duels.catalog, index, defaultOf) { DuelSeats.shown(s, it, viewers, open) }
         }
         val leaving = carried != null && stripLeft
+        val plates = plates(s, frames, words)
         frames.filter { it.uid in s.cards }.forEach { f ->
             key(f.uid) {
                 val inst = s.cards.getValue(f.uid)
@@ -793,7 +797,7 @@ fun DuelTable(h: TableHost, duels: Duels, game: DuelGame, layout: DuelLayout, vi
                     selected = f.uid in duels.selection || f.uid == duels.attaching || f.uid == attacker || f.uid == duels.picked || f.uid == duels.linkTarget,
                     carried = isCarried,
                     foil = h.foil,
-                    stats = if (base.look == CardLook.BACK) null else words.stats(f.uid),
+                    stats = plates[f.uid],
                     flash = s.chain.indexOfLast { it.uid == f.uid }.takeIf { it >= 0 }?.plus(1),
                 )
             }
@@ -887,7 +891,7 @@ private fun CarriedCard(
     selected: Boolean,
     carried: Boolean,
     foil: String,
-    stats: TableStats?,
+    stats: PlateNumbers?,
     /** Which link of the chain the card is (1.0.95): a new one plays its activation's glint. */
     flash: Int? = null,
 ) {
@@ -899,6 +903,21 @@ private fun CarriedCard(
         TransformOrigin((cr.grabX / layout.card).coerceIn(0f, 1f), (cr.grabY / layout.cardHeight).coerceIn(0f, 1f))
     } else null
     TableCard(frame = frame, caption = caption, inst = inst, card = card, name = name, selected = selected, carried = carried, foil = foil, stats = stats, overDeck = overDeck, flash = flash)
+}
+
+/**
+ * The numbers on every monster's plate, each row of Monster Zones (a seat's, and the Extra Monster Zones) in one size
+ * ([plateRow]). A card drawn as its back has none.
+ */
+@Composable
+private fun plates(s: DuelState, frames: List<CardFrame>, words: CardWords): Map<Int, PlateNumbers> {
+    val shown = frames.filter { it.uid in s.cards && it.look != CardLook.BACK }.mapNotNull { f -> words.stats(f.uid)?.let { f to it } }
+    val rows = shown.groupBy { (f, _) -> (s.placeOf(f.uid) as Place.Zone).let { if (it.kind == ZoneKind.EMZ) -1 else it.seat } }
+    return buildMap {
+        rows.forEach { (seat, row) ->
+            key(seat) { plateRow(row.map { (f, n) -> n to plateWidth(f.w, f.rotation) }).forEachIndexed { i, n -> put(row[i].first.uid, n) } }
+        }
+    }
 }
 
 /**
@@ -922,7 +941,7 @@ private class CardWords(
     private val captions = HashMap<Long, String?>()
     private val cards = HashMap<Int, Card?>()
     private val names = HashMap<Int, String>()
-    private val numbers = HashMap<Int, TableStats?>()
+    private val numbers = HashMap<Int, PlateNumbers?>()
 
     /** [Duels.seatFor] on this table: the controller of a card on the field, else its owner. */
     private fun seatFor(uid: Int): Int {
@@ -956,7 +975,7 @@ private class CardWords(
     fun name(uid: Int): String = names.getOrPut(uid) { catalog.nameOf(s.cards.getValue(uid)) }
 
     /** The card's ATK/DEF on a face-up monster in a Monster Zone; a card drawn as its back shows none (the caller's). */
-    fun stats(uid: Int): TableStats? {
+    fun stats(uid: Int): PlateNumbers? {
         if (uid in numbers) return numbers[uid]
         val inst = s.cards.getValue(uid)
         val card = card(uid)
@@ -964,8 +983,8 @@ private class CardWords(
         val out = when {
             !inst.faceUp || !inMonsterZone -> null
             // A token's own numbers, when its maker gave them (1.0.79).
-            inst.token && (inst.atk != null || inst.def != null) -> TableStats("${inst.atk ?: "?"}", "${inst.def ?: "?"}", inst.defense)
-            card != null && card.atk != null -> TableStats("${card.atk}", card.def?.toString(), inst.defense)
+            inst.token && (inst.atk != null || inst.def != null) -> PlateNumbers("${inst.atk ?: "?"}", "${inst.def ?: "?"}", inst.defense)
+            card != null && card.atk != null -> PlateNumbers("${card.atk}", card.def?.toString(), inst.defense)
             else -> null
         }
         numbers[uid] = out

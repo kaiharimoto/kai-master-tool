@@ -6,7 +6,7 @@
 use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicI64, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Barrier, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -31,12 +31,18 @@ struct House {
     cards: AtomicU64,
     /// Where the phone's remote answers; 0 while no phone may come.
     remote: AtomicU64,
+    /// Where those who asked wait for each other, just before their passcodes are checked.
+    together: Mutex<Option<Arc<Barrier>>>,
 }
 
 struct Doorman(Arc<House>);
 
 impl Behind for Doorman {
     fn passcode(&self) -> Option<String> {
+        let together = self.0.together.lock().unwrap().clone();
+        if let Some(all) = together {
+            all.wait();
+        }
         self.0.passcode.lock().unwrap().clone()
     }
 
@@ -641,7 +647,16 @@ fn a_crowd_leaves_the_app_its_files() {
         crowd.push(call(port));
         assert_eq!(get(port, "/api/me", &[]).status, 401, "after {} came", crowd.len());
     }
-    let files: Vec<_> = (0..40).map(|_| std::fs::File::open("Cargo.toml").expect("a file is opened still")).collect();
+    // Whoever went for the last who came is let go of a moment after they are answered.
+    let since = Instant::now();
+    let opens = || loop {
+        match std::fs::File::open("Cargo.toml") {
+            Ok(file) => break file,
+            Err(why) => assert!(since.elapsed() < Duration::from_secs(5), "a file is opened still: {why}"),
+        }
+        thread::sleep(Duration::from_millis(5));
+    };
+    let files: Vec<_> = (0..40).map(|_| opens()).collect();
     assert_eq!(files.len(), 40);
     assert!(ended(&mut crowd[0]) && !ended(&mut crowd[79]));
     neue_net::handles::ask_for_more();
@@ -752,11 +767,14 @@ fn a_connection_ends_with_a_body_that_was_not_read() {
 #[test]
 fn only_so_many_passcodes_wait_to_be_checked() {
     let (house, holds) = opened();
-    *house.passcode.lock().unwrap() = Some(lounge_auth::hash(RIGHT, &[3; 16], 400_000));
+    // They come to the check at one moment, however slowly the machine lets each in, so it need not be long to have them wait.
+    *house.passcode.lock().unwrap() = Some(lounge_auth::hash(RIGHT, &[3; 16], 100_000));
+    *house.together.lock().unwrap() = Some(Arc::new(Barrier::new(24)));
     let port = holds.port;
     let tries: Vec<_> =
         (0..24).map(|n| thread::spawn(move || enter(port, RIGHT, Some(&format!("203.0.113.{n}"))))).collect();
     let got: Vec<Got> = tries.into_iter().map(|t| t.join().unwrap()).collect();
+    *house.together.lock().unwrap() = None;
     let busy = got.iter().filter(|g| g.status == 429 && g.header("Retry-After") == Some("5")).count();
     let right = got.iter().filter(|g| g.status == 204).count();
     assert_eq!(busy + right, 24);

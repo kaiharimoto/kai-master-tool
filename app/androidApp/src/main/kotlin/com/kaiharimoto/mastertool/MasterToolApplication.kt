@@ -15,6 +15,7 @@ import com.kaiharimoto.mastertool.core.update.GitHubReleaseApi
 import com.kaiharimoto.mastertool.core.update.UpdateChecker
 import com.kaiharimoto.mastertool.ui.AppDependencies
 import com.kaiharimoto.neue.NeueHolders
+import com.kaiharimoto.neue.perf.copyAtCrash
 import io.ktor.client.HttpClient
 import androidx.compose.ui.platform.AndroidUiDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -65,6 +66,8 @@ class MasterToolApplication : Application() {
                 val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "0.0.0-dev"
                 CrashJournalWriter.caught(filesDir, error, version, systemLine(), "", emptyList())
             }
+            // The deck nobody saved, beside the library (B996): the next start offers it. Two seconds at most, and nothing thrown.
+            holders?.copyAtCrash()
             previousHandler?.uncaughtException(thread, error)
         }
 

@@ -1192,6 +1192,29 @@ mod tests {
         }
     }
 
+    /// As Windows refuses a file another program has open: it stays, and the rest comes back (B1085).
+    #[cfg(windows)]
+    #[test]
+    fn a_file_another_program_has_open_stays_and_the_rest_comes_back() {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_SHARE_READ: u32 = 1;
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        put(&root, "world/w1/files/a.js", b"here").expect("written");
+        let at = root.file_path("world/w1/files/a.js").expect("its place");
+        let held = std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(at).expect("held");
+        let entries: [(&str, &[u8]); 3] = [
+            ("world/w1/files/a.js", b"from the backup"),
+            ("world/w1/files/b.js", b"from the backup"),
+            ("manifest.json", br#"{"format":1}"#),
+        ];
+        let done = restore(&connection, &root, &read(&zipped(&entries)).expect("one"), 900).expect("restored");
+        drop(held);
+        assert_eq!(done.unwritten(), ["world/w1/files/a.js"]);
+        assert_eq!(root.read("world/w1/files/a.js").expect("read"), b"here");
+        assert_eq!(root.read("world/w1/files/b.js").expect("read"), b"from the backup");
+    }
+
     /// A campaign with no log runs, and spends: one whose log could not be put back is left out whole.
     #[test]
     fn a_campaign_whose_log_is_not_put_back_is_left_out_whole() {

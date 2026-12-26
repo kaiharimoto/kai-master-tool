@@ -116,6 +116,10 @@ impl Typed for LenientAction {
     fn same(&self, other: &Self) -> bool {
         self.0.same(&other.0)
     }
+
+    fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
+        DuelAction::samples(maker)
+    }
 }
 
 kotlinx_class! {
@@ -178,6 +182,10 @@ impl Typed for DuelEntry {
 
     fn same(&self, other: &Self) -> bool {
         self.doc().same(&other.doc())
+    }
+
+    fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
+        EntryDoc::samples(maker)
     }
 }
 
@@ -432,6 +440,16 @@ impl DuelGame {
     #[must_use]
     pub fn played(&self) -> &[DuelEntry] {
         &self.entries[..self.cursor]
+    }
+
+    /// `goesOnFrom(was)`: whether this is `was` with nothing but words said since: whatever was asked of that table holds of
+    /// this one.
+    #[must_use]
+    pub fn goes_on_from(&self, was: &DuelGame) -> bool {
+        let last = |g: &DuelGame| was.cursor.checked_sub(1).and_then(|i| g.entries.get(i).cloned());
+        self.header.id == was.header.id
+            && last(self) == last(was)
+            && self.entries.get(was.cursor..self.cursor).is_some_and(|since| since.iter().all(|e| e.action.social()))
     }
 
     /// `act(actions, seat, at, join, by, fx)`: one group by `seat`, all or nothing; chance and ids stamped, who moved

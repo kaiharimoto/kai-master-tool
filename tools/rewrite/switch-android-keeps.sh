@@ -13,26 +13,43 @@ kotlin=$1 rust=$2 report=$3 pictures=$4
 id=com.kaiharimoto.mastertool
 door=$id/$id.MainActivity
 companion=$id.action.DUEL_COMPANION
-failed=0
+failed=0 untried=0
 mkdir -p "$pictures"
 
 say() { echo "$*"; echo "- $*" >> "$report"; }
 fail() { say "**FAILED: $***"; failed=1; }
-skip() { say "Not tried: $*"; }
+skip() { say "Not tried: $*"; untried=$((untried + 1)); }
 shot() { adb exec-out screencap -p > "$pictures/$1.png" 2> /dev/null; }
-alive() { [ -n "$(adb shell pidof "$id" 2> /dev/null | tr -d '\r')" ]; }
+process() { adb shell pidof "$id" 2> /dev/null | tr -d '\r'; }
+alive() { [ -n "$(process)" ]; }
 front() { adb shell dumpsys activity activities 2> /dev/null | tr -d '\r' | grep -E 'topResumedActivity|mResumedActivity' | head -1; }
-# The screen's own words and where they stand, a node a line.
+# The screen's own words and where they stand, a node a line. An emulator just begun is slow, and Android says over everything that
+# its home screen does not answer (run 51838869589, where nothing could be set up under it): that is waited out, as a person does.
+# The last look is taken away first: one that fails says nothing, and never what stood there before.
+looked() {
+  adb shell "rm -f /sdcard/neue-ui.xml; uiautomator dump /sdcard/neue-ui.xml > /dev/null 2>&1; cat /sdcard/neue-ui.xml 2> /dev/null" | tr -d '\r' | sed 's/<node/\n<node/g'
+}
+middle() {
+  sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' |
+    awk '{ if ($4 > $2) printf "%d %d", ($1 + $3) / 2, ($2 + $4) / 2 }'
+}
 screen() {
-  adb shell uiautomator dump /sdcard/neue-ui.xml > /dev/null 2>&1
-  adb shell cat /sdcard/neue-ui.xml 2> /dev/null | tr -d '\r' | sed 's/<node/\n<node/g'
+  local seen at
+  for _ in 1 2 3 4; do
+    seen=$(looked)
+    if [ -z "$seen" ]; then sleep 2; continue; fi
+    grep -q "responding" <<< "$seen" || break
+    at=$(grep -E 'text="Wait"' <<< "$seen" | head -1 | middle)
+    # shellcheck disable=SC2086 # Two numbers.
+    [ -n "$at" ] && adb shell input tap $at
+    sleep 5
+  done
+  echo "$seen"
 }
 # The middle of the first node whose words are one of <words|words>, whatever its letters' case, or that and the dots of what opens
 # more: `x y`.
 where() {
-  screen | grep -iE "(text|content-desc)=\"($1)(…|\.\.\.)?\"" | head -1 |
-    sed -n 's/.*bounds="\[\([0-9]*\),\([0-9]*\)\]\[\([0-9]*\),\([0-9]*\)\]".*/\1 \2 \3 \4/p' |
-    awk '{ if ($4 > $2) printf "%d %d", ($1 + $3) / 2, ($2 + $4) / 2 }'
+  screen | grep -iE "(text|content-desc)=\"($1)(…|\.\.\.)?\"" | head -1 | middle
 }
 # press <words|words> [<how many times to look, a page further down each after the third>]
 press() {
@@ -56,12 +73,18 @@ whole() { tr -d '\r' | sed "s#$id/\.#$id/$id.#"; }
 # Who opens a deck's file another app hands over: one app, or Android's own question.
 opens() { adb shell cmd package resolve-activity --brief -a android.intent.action.VIEW -c android.intent.category.DEFAULT -d content://made.up/deck.ydk -t text/plain | whole | tail -1; }
 allowed() { adb shell dumpsys package "$id" | tr -d '\r' | grep -E "^ *android\.permission\.$1: granted=true" > /dev/null; }
-lent() { adb shell dumpsys activity permissions 2> /dev/null | tr -d '\r' | grep -A6 "$id" | grep -E 'persistable=0x[13]|persisted=0x[13]|persistedModeFlags=0x[13]|tree' ; }
+# A folder lent to this app and kept past a restart: Android writes each grant as three lines, whose it is on the second and, on the
+# third, what may be kept (persistable) and what is (persisted).
+lent() {
+  adb shell dumpsys activity permissions 2> /dev/null | tr -d '\r' |
+    awk -v id="$id" '/UriPermission\{/ { tree = /\/tree\//; mine = 0 } $0 ~ "targetPkg=" id "( |$)" { mine = 1 } tree && mine && /persisted=0x[123]/ { print; exit }'
+}
 pinned() { adb shell dumpsys shortcut 2> /dev/null | tr -d '\r' | grep -E "ShortcutInfo \{id=duel-companion" | head -1; }
 
 adb wait-for-device
-[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 ] || [ "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1 ] ||
-  { echo "This is no emulator: nothing was done to it."; exit 2; }
+ANDROID_SERIAL=$("$(dirname "$0")/../android/emulator-only.sh") || exit 2
+export ANDROID_SERIAL
+adb shell settings put global hide_error_dialogs 1
 echo "### What Android keeps of the Kotlin app" >> "$report"
 adb uninstall "$id" > /dev/null 2>&1 || true
 adb install "$kotlin" > /dev/null || { fail "the Kotlin app was not installed"; exit 1; }
@@ -78,9 +101,11 @@ always=no
 adb shell am start -a android.intent.action.VIEW -d content://made.up/deck.ydk -t text/plain > /dev/null 2>&1
 sleep 5
 shot 2-which-app
+before=$(opens)
 if press "Neue Master Tool|Open with Neue Master Tool" 3 > /dev/null; then press "Always" 3 > /dev/null; fi
-[ "$(opens)" = "$door" ] && always=yes
-echo "  a deck's file is opened by $(opens)"
+# Where nothing else opens the file, Android names Neue without being told "Always": then nothing was chosen.
+[ "$before" != "$door" ] && [ "$(opens)" = "$door" ] && always=yes
+echo "  a deck's file is opened by $(opens), and before it was chosen by $before"
 
 adb shell am start -W -n "$door" -a "$companion" > /dev/null
 sleep 5
@@ -114,17 +139,26 @@ echo "  set up: always $always, shortcut $pin, folder $folder"
 adb shell am start -W -n "$door" > /dev/null
 sleep 4
 alive || fail "the Kotlin app is not running: what follows proves nothing of an update under it"
+old=$(process)
 adb logcat -c
 adb install -r "$rust" > /dev/null || { fail "Android refused the Rust app over the Kotlin one"; exit 1; }
 sleep 5
 shot 7-updated-under-it
-say "The app updated while it was on the screen: Android ended it, and shows \`$(front | sed 's/.* u0 //; s/ .*//')\`"
+if [ -n "$old" ] && [ "$(process)" != "$old" ]; then
+  say "The app updated while it was on the screen: Android ended it, and shows \`$(front | sed 's/.* u0 //; s/ .*//')\`"
+else
+  fail "the app updated while it was on the screen, and the old one runs on (process ${old:-unknown})"
+fi
 recent=$(adb shell dumpsys activity recents | tr -d '\r' | grep -E 'Recent #|baseIntent|realActivity' | grep "$id" | head -2 | tr -s ' ' | tr '\n' ' ')
 if [ -n "$recent" ]; then
   adb shell input keyevent KEYCODE_HOME
   sleep 2
+  # In front already, it would be found there by a press that did nothing.
+  front | grep -q "$id" && fail "the home screen did not come, so the recent apps prove nothing"
   adb shell input keyevent KEYCODE_APP_SWITCH
   sleep 4
+  # Android's word that the home screen does not answer would take the press: it is waited out here.
+  screen > /dev/null
   shot 8-recents
   adb shell input tap 540 1100
   sleep 12
@@ -164,26 +198,61 @@ if [ "$folder" = no ]; then skip "the folder lent to sync, which was not chosen"
 elif [ -n "$(lent)" ]; then say "The folder lent to sync is lent still"
 else fail "the folder lent to sync is lent no more"; fi
 
-# The old app over the new one, as a person opens an APK: what Android tells them.
+# The old app over the new one, as a person opens an APK, from the Files app: what Android tells them.
 adb root > /dev/null; adb wait-for-device; sleep 2
 adb push "$kotlin" /sdcard/Download/old.apk > /dev/null
-adb shell am start --grant-read-uri-permission -a android.intent.action.VIEW \
-  -d content://com.android.externalstorage.documents/document/primary%3ADownload%2Fold.apk -t application/vnd.android.package-archive > /dev/null 2>&1
-sleep 5
-press "Update|Install|Update anyway" 4 > /dev/null
-sleep 8
+# Put there by adb, it is in the Files app's lists once Android has looked at it.
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/old.apk > /dev/null 2>&1
+adb shell content call --uri content://media --method scan_file --arg /sdcard/Download/old.apk > /dev/null 2>&1
+for files in com.google.android.documentsui com.android.documentsui; do adb shell appops set "$files" REQUEST_INSTALL_PACKAGES allow > /dev/null 2>&1; done
+# The Files app at its downloads, by the first way that brings it: in the trial of 25 December the plain asking brought nothing, and the
+# companion was still on the screen (run 51838869589).
+adb shell input keyevent KEYCODE_HOME
+files_app() { front | grep -q documentsui; }
+came=no
+for way in "-a android.intent.action.VIEW -t vnd.android.document/root -d content://com.android.providers.downloads.documents/root/downloads" \
+  "-a android.intent.action.VIEW_DOWNLOADS" "-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.google.android.documentsui" \
+  "-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.android.documentsui"; do
+  # shellcheck disable=SC2086 # The words of one command.
+  adb shell am start $way > /dev/null 2>&1
+  for _ in 1 2 3 4 5; do
+    sleep 2
+    if files_app; then came=yes; break 2; fi
+  done
+done
+pressed=no
+if [ "$came" = yes ] && press "old.apk" 5; then
+  shot 11a-pressed
+  press "Package installer|Just once" 1 > /dev/null
+  press "Update|Install|Update anyway" 4 && pressed=yes
+fi
+# Android takes its time over an APK, and what is asked for is its answer.
+refused=no
+[ "$pressed" = yes ] && for _ in $(seq 20); do
+  if screen | grep -iE 'text="[^"]*(not installed|n(.|&apos;)t (be )?installed|conflicts with)' > /dev/null; then refused=yes; break; fi
+  sleep 3
+done
 shot 11-the-old-one-again
 said=$(screen | grep -oE 'text="[^"]+"' | sed 's/^text="//; s/"$//' | paste -sd'|' | cut -c1-300)
-if adb shell dumpsys package "$id" | tr -d '\r' | grep -E "versionName=$(basename "$rust" | sed -n 's/.*-\([0-9.]*\)\.apk/\1/p')" > /dev/null; then
-  say "The old APK opened from the Files app: the new app stays, and the screen says: ${said:-nothing}"
-else
+if ! adb shell dumpsys package "$id" | tr -d '\r' | grep -E "versionName=$(basename "$rust" | sed -n 's/.*-\([0-9.]*\)\.apk/\1/p')" > /dev/null; then
   fail "the old APK went over the new one"
+elif [ "$came" = no ]; then
+  skip "the old APK opened from the Files app, which did not come up: \`$(front | cut -c1-160)\`"
+elif [ "$pressed" = no ]; then
+  skip "the old APK opened from the Files app; the screen says: ${said:-nothing}"
+elif [ "$refused" = no ]; then
+  skip "the old APK opened from the Files app, which Android did not say no to in a minute; the screen says: ${said:-nothing}"
+else
+  say "The old APK opened from the Files app is refused: the new app stays, and the screen says: ${said:-nothing}"
 fi
 
 # A phone with no room left as the new app is first opened: it says how much it needs, changes nothing, and opens once there is room.
 # The room is taken by one file of this script's, and given back whatever happens.
+# Every file of the old app's by its sum: the library with what SQLite keeps beside it, and all there is under files/. Its log is
+# the one thing written to whatever happens, and -shm is SQLite's own scratch.
+kept_files() { adb shell "cd /data/data/$id && find databases files -type f ! -name '*-shm' ! -path 'files/logs/*' -exec md5sum {} +" | tr -d '\r' | sort; }
 full() {
-  local at=/data/data/$id filler=/data/local/tmp/neue-filler free was now words by
+  local at=/data/data/$id filler=/data/local/tmp/neue-filler free was now words shown by changed
   adb uninstall "$id" > /dev/null 2>&1
   adb install "$kotlin" > /dev/null || { fail "the Kotlin app was not installed anew"; return; }
   adb shell am start -W -n "$door" > /dev/null
@@ -192,14 +261,14 @@ full() {
   adb install -r "$rust" > /dev/null || { fail "Android refused the Rust app over the Kotlin one"; return; }
   free=$(adb shell df /data | tr -d '\r' | awk 'NR == 2 { print $4 }')
   if [ -z "$free" ] || [ "$free" -gt 8000000 ]; then skip "a full phone (free: ${free:-unknown} KB)"; return; fi
-  was=$(adb shell "md5sum $at/databases/kai_master_tool.db" | cut -d' ' -f1)
+  was=$(kept_files)
   adb shell "dd if=/dev/zero of=$filler bs=1048576 2>/dev/null; dd if=/dev/zero bs=4096 >> $filler 2>/dev/null"
   adb logcat -c
   adb shell am start -W -n "$door" > /dev/null
   sleep 15
   shot 12-no-room
   words=$(adb logcat -d -s NeueStart | tr -d '\r' | sed -n 's/.*the data is not opened: //p' | tail -1)
-  now=$(adb shell "md5sum $at/databases/kai_master_tool.db" | cut -d' ' -f1)
+  now=$(kept_files)
   by=$(adb shell cat "$at/files/backups/taken-by.txt" 2> /dev/null)
   adb shell rm -f "$filler"
   sleep 5
@@ -207,7 +276,21 @@ full() {
     *"MB of free space"*) say "On a full phone it says: $words" ;;
     *) fail "on a full phone it says no word of room: \`${words:-nothing}\`" ;;
   esac
-  if [ -n "$was" ] && [ "$now" = "$was" ] && [ -z "$by" ]; then say "And the library is as the old app left it"; else fail "on a full phone something of the old app's data was changed (${by:-the library})"; fi
+  # The window is still up, and can be asked for its words now that there is room to write them: they are the first start's own, and
+  # not those said over another reason's.
+  shown=$(screen | sed -n 's/.*text="\([^"]*\)".*resource-id="android:id\/message".*/\1/p' | head -1)
+  case "$shown" in
+    *"It says"*) fail "the window says it over another reason's words: $shown" ;;
+    *"MB of free space"*) say "And so does the window" ;;
+    *) fail "the window does not say it: \`${shown:-no words}\`" ;;
+  esac
+  # What was there and is not, or is not the same. A file of the new app's own beside them changes nothing of the old one's.
+  changed=$(comm -23 <(echo "$was") <(echo "$now") | sed 's/^[0-9a-f]* *//' | paste -sd' ' | cut -c1-400)
+  if grep -q "databases/kai_master_tool.db$" <<< "$was" && [ -z "$changed" ] && [ -z "$by" ]; then
+    say "And all $(echo "$was" | wc -l) of the old app's files are as it left them, the library among them"
+  else
+    fail "on a full phone something of the old app's data was changed: ${changed:-${by:-its library was not found}}"
+  fi
   press "Close" 3 > /dev/null || adb shell am force-stop "$id"
   adb shell am start -W -n "$door" > /dev/null
   for _ in $(seq 60); do
@@ -220,4 +303,5 @@ full() {
 }
 full
 adb shell rm -f /data/local/tmp/neue-filler
+if [ "$untried" -gt 0 ]; then say "**$untried not tried above: this run says nothing of them, for or against**"; else say "Nothing was left untried"; fi
 exit $failed

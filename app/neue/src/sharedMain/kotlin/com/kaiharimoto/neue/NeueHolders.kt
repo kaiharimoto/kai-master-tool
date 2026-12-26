@@ -57,6 +57,7 @@ import com.kaiharimoto.neue.duel.DuelVoice
 import com.kaiharimoto.neue.duel.Ladders
 import com.kaiharimoto.neue.duel.Reviews
 import com.kaiharimoto.neue.duel.Series
+import com.kaiharimoto.neue.duel.DuelAiWatch
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.duel.TurnSolver
 import com.kaiharimoto.neue.duel.SearchSeat
@@ -67,6 +68,10 @@ import com.kaiharimoto.neue.kit.TextFocus
 import com.kaiharimoto.neue.platform.Diagnostics
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.prep.Prep
+import com.kaiharimoto.neue.perf.Recovery
+import com.kaiharimoto.neue.perf.keptAs
+import com.kaiharimoto.neue.perf.leaveWord
+import com.kaiharimoto.neue.perf.recovery
 import com.kaiharimoto.neue.present.Presentations
 import com.kaiharimoto.neue.shot.DeckShots
 import com.kaiharimoto.neue.sync.SyncCenter
@@ -84,8 +89,11 @@ import com.kaiharimoto.neue.zen.ZenLayer
 import kotlinx.coroutines.flow.first
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.platform.LastClose
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -169,10 +177,8 @@ class NeueHolders(
     /** Whether Present's holder exists this run (`perf/AppWork`: a take recording keeps the app from restarting). */
     val presentStarted: Boolean get() = presentHolder.isInitialized()
 
-    /** The presentation being made written now, when Present was opened: the app closing (the editor's audit, B12). */
-    fun flushPresent() {
-        if (presentHolder.isInitialized()) present.flushNow()
-    }
+    /** The presentation being made written now, when Present was opened: the app closing (the editor's audit, B12). Whether it is kept, as each of these says. */
+    fun flushPresent(): Boolean = !presentHolder.isInitialized() || present.flushNow()
 
     /**
      * Seminars (kai, 2026-12): the one being recorded on this computer, its microphone and its hooks. Made with the holders, not
@@ -184,17 +190,18 @@ class NeueHolders(
     val seminarRecording: Boolean get() = seminars.recording
 
     /** The seminar being recorded written now, when there is one: the app closing. */
-    fun flushSeminar() {
-        seminars.flushNow()
-    }
+    fun flushSeminar(): Boolean = seminars.flushNow()
 
     /** Duel (1.0.74): the duel in play, its table, its log; kept in `<data>/duel/`. */
     private val duelHolder = lazy {
         Duels(java.io.File(Platform.dataDir, "duel")).also { d ->
             // Only the table's own conversation, and only while it answers: never what else the panel is at.
             d.aiWatch.endAnswer = {
+                searchSeat.stop()
                 d.aiSession?.let { id -> if (ai.running && ai.session?.let { it.id == id && it.mode == AiSession.MODE_DUEL } == true) ai.stop() }
             }
+            d.aiWatch.endSearch = { searchSeat.stop() }
+            d.aiWatch.answering = { if (ai.running) DuelAiWatch.Answering(ai.runToken, ai.handed) else null }
             d.context = { duelContext(this) }
             // Shortcut at the table (Phase D §5½): the effects library's book and the pool's facts, rebuilt when the book
             // moves on (`Effects.revision`) or the pool changes; none written, nothing offered.
@@ -360,7 +367,11 @@ class NeueHolders(
         flushWorld()
         flushPresent()
         flushSeminar()
+        keepUnsent()
     }
+
+    /** What is half written to Ai, kept until the app is back (B790). */
+    private fun keepUnsent(): Boolean = !aiHolder.isInitialized() || ai.keepUnsent()
 
     /**
      * What is unsaved, saved, the deck whatever Auto save says: before a tablet is put away and the app killed in the background,
@@ -375,45 +386,108 @@ class NeueHolders(
 
     private val closingScope = Background.scope("closing", Dispatchers.IO)
 
+    /** Where a deck nobody saved is copied as the app closes: the data folder, or a test's own. */
+    internal var recoveryRoot: java.io.File
+        get() = recoveryAt ?: Platform.dataDir
+        set(value) { recoveryAt = value }
+    private var recoveryAt: java.io.File? = null
+
+    /** The deck copied last ([Recovery]), so the same one is copied once, however often the app is told to go. */
+    @Volatile
+    internal var copied: Recovery? = null
+
     /**
      * The app closing, by whichever way out (B702): everything that waits is written, the deck Auto save still owes with it,
      * and the writes are waited for, since the process ends right after. For [limitMs] at most: a library another program holds
      * never keeps the window open. On the window's own thread. Asked twice, the second finds nothing owed.
+     *
+     * A deck Auto save does not keep, or that could not be saved in time, is copied beside the library, and the next start
+     * names it and offers it (B996). None of one the library has as it stands, changed and changed back or not.
+     *
+     * What became of it goes to the log's last line ([LastClose], B1127), and why it failed where it did.
      */
     fun closing(limitMs: Long = CLOSING_MS) {
+        LastClose.app.begun()
+        try {
+            LastClose.app.done(close(limitMs))
+        } catch (e: Throwable) {
+            DiagnosticLog.event("closing: ${DiagnosticLog.fault(e)}")
+            LastClose.app.failed()
+            throw e
+        }
+    }
+
+    /** What could not be written in [limitMs]. */
+    private fun close(limitMs: Long): List<String> {
         val until = System.nanoTime() + limitMs * 1_000_000
         // False where one was still being written when the time was up, or could not be.
-        fun waited(jobs: List<Job>): Boolean {
-            val left = (until - System.nanoTime()) / 1_000_000
+        fun waited(jobs: List<Job>, spareMs: Long = 0): Boolean {
+            val left = (until - System.nanoTime()) / 1_000_000 - spareMs
             runBlocking { withTimeoutOrNull(left.coerceAtLeast(1)) { jobs.joinAll() } }
             return jobs.all { it.isCompleted && !it.isCancelled }
         }
-        flushDuel()
-        flushWorld()
-        flushPresent()
-        flushSeminar()
-        builder.owed()?.let { owed ->
-            if (waited(listOf(closingScope.launch { owed.write() }))) owed.told() else DiagnosticLog.event("closing: the deck was not saved in time")
+        // The deck first: it costs a person most. The others beside it, off this thread: one that fails ends itself alone, and one
+        // whose drive never answers is waited for no longer than the rest (B576).
+        val deck = builder.owed()?.let { it to closingScope.launch { it.write() } }
+        val beside = listOf(
+            "the duel" to ::flushDuel, "the World's editor" to ::flushWorld, "the slides" to ::flushPresent,
+            "the seminar" to ::flushSeminar, "the words typed to Ai" to ::keepUnsent,
+        ).map { (what, flush) ->
+            what to closingScope.async {
+                runCatching(flush).onFailure { DiagnosticLog.event("closing: $what: ${DiagnosticLog.fault(it)}") }.getOrDefault(false)
+            }
         }
+        // Ai's last words, which its answer may have said a moment ago (B478), beside it too.
+        val words = if (aiHolder.isInitialized()) ai.flushSaves(closingScope) else null
+        deck?.let { (owed, written) ->
+            // A quarter of the time is left for a copy.
+            if (waited(listOf(written), limitMs / 4)) owed.told() else DiagnosticLog.event("closing: the deck was not saved in time")
+        }
+        val copy = copyUnsaved(limitMs / 2)
+        // A quarter of the time is left for the settings. Its swarms' agents write their logs from threads of their own: asked for now, so that a line of a moment ago is in them.
+        val said = waited(listOfNotNull(words, words?.let { ai.crews.written() }), limitMs / 4)
         // After the deck: a deck saved for the first time keeps its covers in the settings.
-        if (!waited(listOfNotNull(layout.flush(), neue.flush(), webs.flush(), prep.flush()))) DiagnosticLog.event("closing: the settings were not saved in time")
+        return buildList {
+            if (!said) add("what Ai did last")
+            if (!waited(listOfNotNull(layout.flush(), neue.flush(), webs.flush(), prep.flush()))) add("the settings")
+            if (copy != null && !(waited(listOf(copy)) && copy.getCompleted())) add("the unsaved deck")
+            // By what each says of itself too: some tell the person of a write that failed, and end well (B576).
+            beside.forEach { (what, kept) -> if (!waited(listOf(kept)) || !kept.getCompleted()) add(what) }
+        }
+    }
+
+    /** The copy [closing] makes, begun: whether the deck is kept now. Null when nothing is unsaved. The library has [askMs] to say it has the deck, and is asked only where Auto save has not just failed on it. */
+    private fun copyUnsaved(askMs: Long): Deferred<Boolean>? {
+        if (!builder.unkept()) return null
+        val recovery = recovery()
+        if (recovery.isCopied(copied)) return null
+        val asKept = builder.asKept().takeUnless { neue.prefs.autoSave }
+        val data = recoveryRoot
+        return closingScope.async {
+            // Apart, since a library that is held cannot be told to stop.
+            val asked = asKept?.let { closingScope.async { runCatching { it() }.getOrDefault(false) } }
+            if (asked != null && withTimeoutOrNull(askMs) { asked.await() } == true) return@async true
+            val file = recovery.write(data) ?: return@async false
+            copied = recovery
+            leaveWord(data, keptAs(file.name))
+            true
+        }
     }
 
     /** What is typed in the World's editor and not saved, written now (B324). */
-    fun flushWorld() {
-        if (worldStarted) world.flush()
-    }
+    fun flushWorld(): Boolean = !worldStarted || world.flush()
 
     /** The duel in play written now, when there is one: the app closing (1.0.85; the last moves were lost in the save's debounce). */
-    fun flushDuel() {
-        if (duelHolder.isInitialized()) duel.flushNow()
-    }
+    fun flushDuel(): Boolean = !duelHolder.isInitialized() || duel.flushNow()
 
     /**
      * Every Forbidden & Limited list by date (1.1.1): read from Yugipedia into `<data>/banlists/`, a cache this device
      * keeps for itself — for Ai's `banlist`, `validate_deck`'s `as_of` and a world's `ygo.banlist`.
      */
-    val banlists: BanlistCenter by lazy { BanlistCenter(java.io.File(Platform.dataDir, "banlists")) }
+    val banlists: BanlistCenter by lazy { BanlistCenter(java.io.File(Platform.dataDir, "banlists"), banlistsFrom) }
+
+    /** What answers for Yugipedia where the lists are asked for, set before they are first; null is the network (the tests' is none). */
+    internal var banlistsFrom: (suspend (String) -> String)? = null
 
     /** Backups (1.0.69): made when a new version first opens and weekly; exported, restored. */
     val backups: BackupCenter by lazy { BackupCenter(this) }
@@ -499,7 +573,8 @@ class NeueHolders(
     val sync: SyncCenter by lazy { desktop?.sync ?: SyncCenter(this) }
 
     /** The assistant (Ai, 1.0.43): the conversation, its model and its tools, for the app's lifetime. */
-    val ai: AiState by lazy { AiState(this) }
+    private val aiHolder = lazy { AiState(this) }
+    val ai: AiState by aiHolder
 
     /** The family pointer, Crop caption: one per window. */
     val cursor = NeueCursor()
@@ -577,7 +652,8 @@ class NeueHolders(
     fun openDeck(id: String) {
         val state = builder
         neue.go(Page.BUILDER)
-        if (id == state.deckId) return
+        // Asked back to the one here: another still on its way does not come (B1143).
+        if (id == state.deckId) return state.stay()
         val owed = state.dirty
         state.load(id, KeepFirst.ALWAYS) { if (owed) decksReload++ }
     }

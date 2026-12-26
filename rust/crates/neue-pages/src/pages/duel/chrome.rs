@@ -34,6 +34,9 @@ use crate::shell::Row;
 /// Three lines of the score's block, two without the mark, dp.
 const SCORE_LINES: f32 = 60.0;
 const SCORE_TWO: f32 = 44.0;
+/// A deck's name under the life points of a table for one: at most so many lines, and so far from what is beside it.
+const DECK_LINES: usize = 3;
+const DECK_EDGE: f32 = 8.0;
 /// A chain well tall enough for a link's name on two lines and its keys under it.
 const CHAIN_ROOMY: f32 = 100.0;
 /// The most links the well writes.
@@ -50,6 +53,7 @@ const LP_PAD_H: f32 = 92.0;
 /// A finger's pad: a line's × and changes a line high.
 const LP_PAD_H_TOUCH: f32 = 120.0;
 const LP_PAD_CONCEDE: f32 = 40.0;
+const LP_PAD_LINE: f32 = 36.0;
 /// `TouchMetrics.ICON`: the least a finger's glyph is, dp.
 const TOUCH_ICON: f32 = 40.0;
 /// `TouchMetrics.MENU_ROW`.
@@ -165,10 +169,25 @@ pub(super) fn score_column(v: &View<'_>, out: &mut Layers<'_>) {
         };
         // A shorter block grows past its slot away from the table's middle, so the turn and the phases keep their places.
         let grow = (if mark.is_some() { SCORE_LINES } else { SCORE_TWO } - slot.height).max(0.0);
-        let y = if top { slot.top - grow } else { slot.top };
+        // A table for one has no players to tell apart: what is asked there is which deck this is (B189).
+        let deck = v.duels.deck_at(seat).filter(|_| s.solo);
+        let need = if mark.is_some() { SCORE_LINES } else { SCORE_TWO };
+        let y = match (&deck, top) {
+            // Its name takes what lines it needs: the life points keep their place, and it goes on under them.
+            (Some(_), _) => slot.top + slot.height + grow - need,
+            (None, true) => slot.top - grow,
+            (None, false) => slot.top,
+        };
         let lines = if mark.is_none() && grow == 0.0 { 2 } else { 1 };
         let tone = if s.active == seat { kit.colors.ink } else { kit.colors.quiet };
-        let head = unbounded(kit.nu_text(&words::seat_name(s, seat), Role::Label, tone, Some(lines), TextAlign::Left));
+        let words = |name: &str, lines| kit.nu_text(name, Role::Label, tone, Some(lines), TextAlign::Left);
+        let head = match &deck {
+            Some(deck) => {
+                let room = l.log.map_or(l.width, |log| log.left) - slot.left - DECK_EDGE;
+                unbounded(words(deck, DECK_LINES).outside(vec![Modifier::WidthIn(0, kit.px(room.max(slot.width)))]))
+            }
+            None => unbounded(words(&words::seat_name(s, seat), lines)),
+        };
         let points = unbounded(kit.title(&st.lp.to_string(), false));
         let foot = mark.map(|m| unbounded(kit.label(&m, true)));
         let said: Vec<Node> = if top {
@@ -176,9 +195,13 @@ pub(super) fn score_column(v: &View<'_>, out: &mut Layers<'_>) {
         } else {
             [Some(points), foot, Some(head)].into_iter().flatten().collect()
         };
-        let along = Along::At(if top { Bias::START } else { Bias::END });
+        let along = Along::At(if top || deck.is_some() { Bias::START } else { Bias::END });
         let does = if aimed(v.duels, s, seat) { "Attack directly" } else { "Change LP" };
-        let mut outside = vec![Modifier::Width(kit.px(slot.width)), Modifier::Height(kit.px(slot.height + grow))];
+        let tall = match &deck {
+            Some(_) => Modifier::HeightIn(kit.px(need), INFINITY),
+            None => Modifier::Height(kit.px(slot.height + grow)),
+        };
+        let mut outside = vec![Modifier::Width(kit.px(slot.width)), tall];
         // The life points of others' duel are read, never changed.
         if !v.duels.looks_on() {
             outside.push(Modifier::Press(Press::new(format!("{SCORE}{seat}")).caption(does)));
@@ -539,7 +562,7 @@ pub(super) fn verb_strip(v: &View<'_>, out: &mut Layers<'_>) {
     }
     let px = kit.density;
     let down = kit.px(4.0);
-    let name = "scroll:duel:verbs";
+    let name = v.duels.menu_scroll();
     let inside = Node::column(0, Bias::START, rows).with(Modifier::Padding(0, down, 0, down));
     let size = measure(&inside, Constraints::up_to(kit.px(VERB_STRIP_W), INFINITY)).bounds;
     let anchor = seen_box(f);
@@ -553,8 +576,8 @@ pub(super) fn verb_strip(v: &View<'_>, out: &mut Layers<'_>) {
         Modifier::HeightIn(0, slot.height as i32),
         Modifier::Width(kit.px(VERB_STRIP_W)),
         over(kit),
-        Modifier::Named(name.into()),
-        Modifier::VerticalScrolled(0, v.app.scrolled(name)),
+        Modifier::Named(name.clone()),
+        Modifier::VerticalScrolled(0, v.app.scrolled(&name)),
     ]);
     // It is read with the card it is of, not after the whole table.
     let nth = v.scene.frames.iter().position(|own| own.uid == uid);
@@ -564,19 +587,24 @@ pub(super) fn verb_strip(v: &View<'_>, out: &mut Layers<'_>) {
 
 /// `lpPadSlot`: where the life points' pad stands: beside the score it changes, level with its top for the far seat, its
 /// bottom for the near.
-pub(super) fn lp_pad_slot(l: &DuelLayout, seat: i32, touch: bool) -> Slot {
+/// `letters` is how many times their size words are: a third larger, the changes have the room they ask for, and a line more
+/// where the table is too narrow for it (B238).
+pub(super) fn lp_pad_slot(l: &DuelLayout, seat: i32, touch: bool, letters: f32) -> Slot {
     let anchor = l.score_of(seat).unwrap_or(l.turn);
     let base = if touch { LP_PAD_H_TOUCH } else { LP_PAD_H };
     // Your own seat's pad has a row more: Concede.
-    let height = if seat == l.bottom { base + LP_PAD_CONCEDE } else { base };
+    let asks = LP_PAD_W * letters.max(1.0);
+    let width = asks.min(l.width.max(LP_PAD_W));
+    let more = if asks > width { LP_PAD_LINE } else { 0.0 };
+    let height = if seat == l.bottom { base + LP_PAD_CONCEDE } else { base } + more;
     let top = if seat == l.bottom { anchor.bottom() - height } else { anchor.top };
-    Slot { left: (anchor.left - 8.0 - LP_PAD_W).max(0.0), top, width: LP_PAD_W, height }
+    Slot { left: (anchor.left - 8.0 - width).max(0.0), top, width, height }
 }
 
 /// `LpPad`: type a change to a seat's life points, or press one.
 pub(super) fn lp_pad(v: &View<'_>, out: &mut Layers<'_>, seat: i32) {
     let (kit, s) = (v.kit, v.state());
-    let at = lp_pad_slot(v.layout(), seat, kit.touch);
+    let at = lp_pad_slot(v.layout(), seat, kit.touch, kit.text_scale);
     let lp = s.seat(seat).map(|st| st.lp).unwrap_or_default();
     let (text, caret) = parts::written(v.writing, LP_FIELD, &v.duels.lp_typed);
     let field = kit
@@ -599,7 +627,7 @@ pub(super) fn lp_pad(v: &View<'_>, out: &mut Layers<'_>, seat: i32) {
         };
         action(kit, &format!("{LP}{change}"), label, ActionStyle::default(), Some(&caption))
     });
-    rows.push(Node::row_along(0, Along::Between, Bias::START, changes.into()).outside(vec![kit.flush_start()]));
+    rows.push(Node::flow(0, Along::Between, 0, changes.into()).outside(vec![kit.flush_start()]));
     // Where the life points are, the way out of the duel: your own seat's.
     if seat == v.layout().bottom && can_concede(v.duels) {
         rows.push(concede(kit, v.conceding));

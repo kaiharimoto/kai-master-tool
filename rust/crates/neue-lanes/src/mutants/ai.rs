@@ -14,6 +14,7 @@ const OPERATOR: &str = "crates/neue-core/src/ai/operator_words.rs";
 const COMPACTION: &str = "crates/neue-core/src/ai/compaction.rs";
 const LOOP: &str = "crates/neue-core/src/ai/agent_loop.rs";
 const OPENAI: &str = "crates/neue-core/src/ai/wire/open_ai_chat.rs";
+const TROUBLE: &str = "crates/neue-core/src/ai/wire/provider_trouble.rs";
 const DIALECT: &str = "crates/neue-core/src/ai/wire/wire_dialect.rs";
 const CLAUDE: &str = "crates/neue-core/src/ai/wire/anthropic_models.rs";
 const UNREACHABLE: &str = "crates/neue-core/src/ai/wire/unreachable.rs";
@@ -939,8 +940,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-compaction",
         file: COMPACTION,
-        from: "let who = if t.by == operator_words::BY { \"Claude\" } else { \"Its starter\" };",
-        to: "let who = \"Its starter\";",
+        from: "operator_words::BY => \"Claude\",",
+        to: "operator_words::BY => \"Its starter\",",
         what: "Claude said to be the starter",
     },
     Mutant {
@@ -995,6 +996,20 @@ pub const MUTANTS: &[Mutant] = &[
     // ---- ai-loop -------------------------------------------------------------------------------------------------------
     Mutant {
         lane: "ai-loop",
+        file: "crates/neue-core/src/ai/kept_numbers.rs",
+        from: "Element::Primitive { content, is_string: false } if unwritable(content) => Element::string(content),",
+        to: "",
+        what: "a number no document can hold kept as it came, and the conversation never saved again",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: "crates/neue-core/src/ai/agent_loop.rs",
+        from: "(self.together)(call) && !refused.contains_key(&call.id)",
+        to: "(self.together)(call)",
+        what: "a call that is refused run all the same beside others",
+    },
+    Mutant {
+        lane: "ai-loop",
         file: LOOP,
         from: "if own_loop && stop == StopReason::MaxTokens {",
         to: "if false {",
@@ -1003,16 +1018,30 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "!said && !own_loop && attempt",
-        to: "!said && attempt",
+        from: "                    && !own_loop\n                    && attempt < ",
+        to: "                    && attempt < ",
         what: "a command-line app's run begun again by the loop",
     },
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "usage = usage.plus(&used);",
-        to: "",
+        from: "usage = usage.plus(used);\n                        let measured",
+        to: "let measured",
         what: "what a failed run used not counted",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: LOOP,
+        from: "(!whole).then_some(",
+        to: "whole.then_some(",
+        what: "what is counted in part said to be all",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: LOOP,
+        from: "                    && !lost\n",
+        to: "",
+        what: "an answer that is paid for asked again",
     },
     Mutant {
         lane: "ai-loop",
@@ -1024,16 +1053,44 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "(self.sleep)(self.retry_delays[attempt]);",
-        to: "(self.sleep)(self.retry_delays[0]);",
+        from: "let own = self.retry_delays[attempt];",
+        to: "let own = self.retry_delays[0];",
         what: "every retry waiting the first wait",
     },
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "                    emit(AgentEvent::Retrying)?;\n                    emit(AgentEvent::Status(\"The provider stumbled; trying again\\u{2026}\".to_string()))?;",
-        to: "                    emit(AgentEvent::Status(\"The provider stumbled; trying again\\u{2026}\".to_string()))?;\n                    emit(AgentEvent::Retrying)?;",
+        from: "                    emit(AgentEvent::Retrying)?;\n",
+        to: "",
         what: "the retry said before the round is dropped",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: LOOP,
+        from: "let long = !own_loop && compaction::overflowed(message);",
+        to: "let long = compaction::overflowed(message);",
+        what: "a command-line app's own words for too long added to",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: LOOP,
+        from: "if step == 0 && !own_loop && stop == StopReason::End",
+        to: "if !own_loop && stop == StopReason::End",
+        what: "nothing said after a round of tools told as nothing at all",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: LOOP,
+        from: "&& asks <= provider_trouble::PATIENCE",
+        to: "&& asks < provider_trouble::PATIENCE",
+        what: "a minute's wait taken for too long",
+    },
+    Mutant {
+        lane: "ai-loop",
+        file: LOOP,
+        from: "let pause = own.max(asks * 1_000);",
+        to: "let pause = own;",
+        what: "a wait the provider asked for not waited",
     },
     Mutant {
         lane: "ai-loop",
@@ -1143,14 +1200,14 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: " && last.last().is_some_and(|l| (self.together)(l))",
+        from: " && last.last().is_some_and(together)",
         to: "",
         what: "a call that may run together joining one that must run alone",
     },
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                }\n                let done = match batch.as_slice() {\n                    [call] => vec![tools.run(call)],\n                    calls => tools.run_together(calls),\n                };\n                for result in batch.iter().zip(done).map(|(call, done)| self.held(call, done)) {\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
+        from: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                }\n                let done = match batch.as_slice() {\n                    [call] if refused.contains_key(&call.id) => {\n                        let mut told = ToolResult::new(&call.id, &call.name, &refused[&call.id]);\n                        told.is_error = true;\n                        vec![Ok(told)]\n                    }\n                    [call] => vec![tools.run(call)],\n                    calls => tools.run_together(calls),\n                };\n                for result in batch.iter().zip(done).map(|(call, done)| self.held(call, done)) {\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
         to: "                for call in &batch {\n                    emit(AgentEvent::ToolRunning(call.clone()))?;\n                    let result = self.held(call, tools.run(call));\n                    emit(AgentEvent::ToolDone(result.clone()))?;\n                    results.push(result);",
         what: "each call of a run said and run before the next is said",
     },
@@ -1192,8 +1249,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "for _ in 0..self.max_steps {",
-        to: "for _ in 0..=self.max_steps {",
+        from: "for step in 0..self.max_steps {",
+        to: "for step in 0..=self.max_steps {",
         what: "one round too many",
     },
     Mutant {
@@ -1213,9 +1270,9 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "ai-wire",
-        file: OPENAI,
-        from: "            Element::Array(all) => all.into_iter().next()?,\n",
-        to: "",
+        file: TROUBLE,
+        from: "Element::Array(items) if !items.is_empty() => items.first(),",
+        to: "Element::Array(items) if items.is_empty() => items.first(),",
         what: "a refusal sent in a list shown as it was written",
     },
     Mutant {
@@ -1242,8 +1299,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "(broke || finish == \"length\"));",
-        to: "broke);",
+        from: "(broke || refused || finish == \"length\")",
+        to: "(broke || refused)",
         what: "a call cut at the length limit run with nothing in it",
     },
     Mutant {
@@ -1395,10 +1452,108 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "ai-wire",
-        file: OPENAI,
-        from: "let head = super::super::take(body, 200);",
-        to: "let head = super::super::take(body, 100);",
+        file: TROUBLE,
+        from: "const WORDS: usize = 200;",
+        to: "const WORDS: usize = 100;",
         what: "an error's body cut to 100",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: TROUBLE,
+        from: "status == 429 || (500..600).contains(&status)",
+        to: "(500..600).contains(&status)",
+        what: "too many requests not worth another try",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "                    self.so_far.begun = true;\n                    let given",
+        to: "                    let given",
+        what: "a call that was begun and lost asked for again",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: TROUBLE,
+        from: "self.usage.is_some() && self.whole",
+        to: "self.whole",
+        what: "a cost nobody told said to be whole",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: TROUBLE,
+        from: "one_line::flat(words, MOST)",
+        to: "words.to_string()",
+        what: "a provider's pages of words shown whole",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: TROUBLE,
+        from: "[\"code\", \"type\"].iter()",
+        to: "[\"type\"].iter()",
+        what: "no credit left told as too many requests",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: TROUBLE,
+        from: "contains(\"api key not valid\")",
+        to: "contains(\"API key not valid\")",
+        what: "Google's refused key not the key's fault",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: TROUBLE,
+        from: "let more = i64::from(part.contains(|c| c != '0'));",
+        to: "let more = 0;",
+        what: "part of a second not waited",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: TROUBLE,
+        from: "429 => {",
+        to: "430 => {",
+        what: "no advice for too many requests",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: TROUBLE,
+        from: "return Some(code).filter(|code| passes(*code));",
+        to: "return Some(code).filter(|code| *code == 429 || *code >= 500);",
+        what: "a number past every status taken for a busy moment",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "c.id.clone().filter(|id| !taken(id))",
+        to: "c.id.clone()",
+        what: "one id given to two calls",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "slot.id.is_none() || slot.id == id;",
+        to: "slot.id.is_none() || slot.id != id;",
+        what: "one index for two calls read as one call",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "if broke && silent && uses.is_empty() {",
+        to: "if broke && silent {",
+        what: "a call cut off thrown away with its answer",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "(broke || refused || finish == \"length\")",
+        to: "(broke || finish == \"length\")",
+        what: "a call refused before its input run with none",
+    },
+    Mutant {
+        lane: "ai-wire",
+        file: OPENAI,
+        from: "        let stop = if refused {",
+        to: "        let stop = if refused && !has_uses {",
+        what: "a refused answer's calls run",
     },
     Mutant {
         lane: "ai-wire",
@@ -1529,8 +1684,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-wire",
         file: OPENAI,
-        from: "        if let Some(error) = &self.error {\n            return BackendEvent::Failed { message: error.clone(), auth: false, retryable: false };\n        }\n",
-        to: "",
+        from: "        if let Some(error) = &self.error {",
+        to: "        if let Some(error) = &self.error.take().filter(|e| e.is_empty()) {",
         what: "an error in the stream ignored at its end",
     },
     Mutant {

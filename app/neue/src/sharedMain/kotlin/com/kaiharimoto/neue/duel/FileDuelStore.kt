@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.duel
 
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.neue.platform.UnreadDocuments
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -15,17 +16,7 @@ class FileDuelStore(val dir: File) : DuelStore {
 
     override fun readNow(path: String): String? = runCatching { file(path).takeIf { it.exists() }?.readText() }.getOrNull()
 
-    override suspend fun write(path: String, text: String) = withContext(Dispatchers.IO) {
-        val target = file(path)
-        target.parentFile?.mkdirs()
-        val temp = File(target.parentFile, "${target.name}.tmp")
-        temp.writeText(text)
-        if (!temp.renameTo(target)) {
-            target.delete()
-            temp.renameTo(target)
-        }
-        Unit
-    }
+    override suspend fun write(path: String, text: String) = withContext(Dispatchers.IO) { file(path).writeWhole(text) }
 
     override suspend fun delete(path: String) = withContext(Dispatchers.IO) { file(path).delete(); Unit }
 
@@ -41,11 +32,11 @@ class FileDuelStore(val dir: File) : DuelStore {
 
 /**
  * The duel written now and waited for: the app is closing. Off the main thread and never long: the writers lock on
- * the IO pool, so nothing waits on this thread (1.0.85).
+ * the IO pool, so nothing waits on this thread (1.0.85). Whether it was: a save before it may still have the file.
  */
-fun Duels.flushNow() {
-    val g = takeUnsaved() ?: return
-    kotlinx.coroutines.runBlocking(Dispatchers.IO) { kotlinx.coroutines.withTimeoutOrNull(2000) { saveNow(g) } }
+fun Duels.flushNow(): Boolean {
+    val g = takeUnsaved() ?: return true
+    return kotlinx.coroutines.runBlocking(Dispatchers.IO) { kotlinx.coroutines.withTimeoutOrNull(2000) { saveNow(g) } } ?: false
 }
 
 /** The desk's and Android's table: its files under [dir] (`<data>/duel/`), played over the local network's sockets. */

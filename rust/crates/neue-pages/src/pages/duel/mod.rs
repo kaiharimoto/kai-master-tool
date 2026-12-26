@@ -255,6 +255,9 @@ impl Duel {
             words.extend(duels.unsaid.drain(..).chain(duels.effects.unsaid.drain(..)));
         }
         words.extend(duels.problem.take());
+        if self.on {
+            words.extend(duels.waits_in_the_log(app));
+        }
         if !words.is_empty() {
             app.note(words.join(" "));
         }
@@ -495,6 +498,7 @@ impl Duel {
         self.dice.get_mut().step(time);
         self.on_table(app, |page, app, duels| {
             let ripe = page.scene(app, duels, drawn).is_some_and(|scene| page.hands.ripen(app, duels, &scene, time));
+            duels.voice.rolls = page.dice.borrow().moving();
             moving | ripe | duels.moments(app) | duels.effects.read_on()
         })
     }
@@ -710,12 +714,18 @@ impl Duel {
             bar::REPLAYS => library::open(app, duels),
             bar::TABLE => {
                 if let Some(s) = duels.state().cloned() {
-                    app.menu = Some(bar::table_menu(app, duels, &s, drawn.below(name)));
+                    app.menu = Some(bar::table_menu(
+                        app,
+                        duels,
+                        &s,
+                        drawn.below(name),
+                        drawn.placed.press_at(bar::REPLAYS).is_none(),
+                    ));
                 }
             }
             bar::SEAT => duels.swap(app),
             bar::UNDO => duels.undo(app),
-            bar::REDO => duels.redo(),
+            bar::REDO => duels.redo(app),
             bar::COMMAND => duels.open_spotlight("", Mode::Typing),
             bar::LOG if app.builder.form.phone() => {
                 duels.toggle_log();
@@ -800,8 +810,10 @@ impl Page for Duel {
             let bar = replay_bar::bar(kit, replay, &around);
             used = measure(&bar, Constraints::up_to(room.width, INFINITY)).bounds.height;
             rows.push(bar);
-        } else if app.builder.form.phone() && !answering(app) {
-            rows = bar::phone_rows(kit, app, duels);
+        } else if (app.builder.form.phone() && !answering(app))
+            || (!app.builder.form.phone() && bar::crowded(kit, duels, room.left + room.width))
+        {
+            rows = bar::own_rows(kit, app, duels);
             used = rows.iter().map(|row| measure(row, Constraints::up_to(room.width, INFINITY)).bounds.height).sum();
         }
         let left = Room { top: room.top + used, height: (room.height - used).max(0), ..room };
@@ -811,7 +823,9 @@ impl Page for Duel {
 
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
         let narrow = ((room.left + room.width) as f32) / kit.density < NARROW;
-        let items = Box::new(move |_: f32| bar::bar(kit, app, app.held::<Duels>(), narrow));
+        let crowded = bar::crowded(kit, app.held::<Duels>(), room.left + room.width);
+        let fit = bar::Fit { narrow, phone: false, crowded };
+        let items = Box::new(move |_: f32| bar::bar(kit, app, app.held::<Duels>(), fit));
         Bar::Own { edge: None, items, switches: false }
     }
 
@@ -1046,7 +1060,7 @@ impl Page for Duel {
         }
         match action {
             DeskAction::Undo => self.on_table(app, |_, app, duels| duels.undo(app)),
-            DeskAction::Redo => self.on_table(app, |_, _, duels| duels.redo()),
+            DeskAction::Redo => self.on_table(app, |_, app, duels| duels.redo(app)),
             action if wiring::answers(action) => {
                 let asked = self.on_table(app, |_, app, duels| wiring::run(app, duels, action));
                 match asked {
@@ -1064,6 +1078,7 @@ impl Page for Duel {
         self.on = true;
         self.on_table(app, |_, app, duels| {
             duels.plays_on();
+            duels.voice.begins_anew();
             duels.warm_the_voice(app);
             if about == Some(ASK_REPLAYS) {
                 library::open(app, duels);

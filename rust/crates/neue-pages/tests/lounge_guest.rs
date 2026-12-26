@@ -1510,6 +1510,23 @@ fn a_deck_is_built_on_a_phone() {
         b.types(&name);
         b.click("decks:take:0");
         assert!(b.has("decks:card:0:0"), "{shape:?}");
+        // Save is over all that was found.
+        let top = |b: &Browser, name: &str| b.hands.page.whole(name).expect(name)[1];
+        let find = top(&b, "decks:find");
+        assert!(top(&b, "decks:save") < find && find < top(&b, "decks:card:0:0"), "{shape:?}");
+        // And so are the words of a Save that is refused.
+        let folder = t.window.hands.app.folder.clone().unwrap().file_path("lounge/decks").unwrap();
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(b.client().me.clone().unwrap()), "in the way").unwrap();
+        b.click("decks:save");
+        b.runs(&mut t);
+        let read = b.hands.page.readings();
+        let why = read.iter().find(|r| r.value.contains("The deck could not be kept")).expect("why");
+        assert!(
+            top(&b, "decks:save") < why.exact[1] && why.exact[3] <= top(&b, "decks:find"),
+            "{shape:?}: {:?}",
+            why.exact
+        );
     }
 }
 
@@ -1546,6 +1563,116 @@ fn a_passcode_on_its_way_is_given_once() {
     assert_eq!(given.iter().filter(|ask| matches!(ask, Asks::Enter(_))).count(), 1, "{given:?}");
     b.told(Answer::Entered(0, String::new()));
     assert!(b.says("kai's computer did not answer") && !b.off("guest:enter"), "{:?}", b.said());
+}
+
+/// Each deck is asked about by itself: a yes to one is no yes to another (B961).
+#[test]
+fn a_second_press_on_another_deck_asks_about_that_one() {
+    let (mut t, door) = opened();
+    let mut b = come_in(&mut t, &door, DESK);
+    b.click("guest:screen:1");
+    let card = monsters(&b)[0];
+    for name in ["One.ydk", "Two.ydk"] {
+        b.told(Answer::File(name.into(), format!("#main\n{card}\n")));
+        b.runs(&mut t);
+    }
+    assert_eq!(b.client().decks.len(), 2, "{:?}", b.said());
+    b.click("decks:delete:0");
+    b.click("decks:delete:1");
+    b.runs(&mut t);
+    assert!(b.client().decks.len() == 2 && b.says("Delete it?"), "{:?}", b.said());
+    b.click("decks:delete:1");
+    b.runs(&mut t);
+    assert_eq!(b.client().decks.len(), 1);
+}
+
+/// A phone on its side in a browser, whose own bars leave 340 dp, and what its keyboard takes of that, in pixels.
+const LYING: (Form, (i32, i32), f32) = (Form::Phone { tall: false }, (1680, 680), 2.0);
+const KEYBOARD: i32 = 420;
+
+/// On its side the keyboard lay over the passcode and the name, whole (B1105).
+#[test]
+fn what_is_asked_at_the_door_is_over_the_keyboard_on_a_phone_s_side() {
+    let (mut t, door) = opened();
+    let mut b = Browser::open(&door, LYING.0, LYING.1, LYING.2, HashMap::new());
+    b.runs(&mut t);
+    b.hands.app.ime = KEYBOARD;
+    let over = |b: &mut Browser, names: [&str; 2]| {
+        b.hands.lay_out();
+        for name in names {
+            let at = b.hands.page.whole(name).expect(name);
+            assert!(at[1] >= 0.0 && at[3] - at[1] > 60.0 && at[3] <= (LYING.1.1 - KEYBOARD) as f32, "{name}: {at:?}");
+        }
+    };
+    over(&mut b, ["guest:code", "guest:enter"]);
+    // And so are the words of a passcode that is not the one.
+    b.types("not it");
+    b.enters();
+    b.runs(&mut t);
+    assert!(b.says("That is not the passcode"));
+    over(&mut b, ["guest:code", "guest:enter"]);
+    b.hands.app.ime = 0;
+    b.hands.lay_out();
+    assert!(b.says("Type the passcode kai gave you"), "said again once there is room");
+    b.hands.app.ime = KEYBOARD;
+    for _ in 0..6 {
+        b.hands.dispatch(Input::Key("backspace", false, false, false));
+    }
+    b.types("made-up");
+    b.enters();
+    b.runs(&mut t);
+    over(&mut b, ["guest:nick", "guest:join"]);
+}
+
+/// *Concede* had a row of its own there, which cut the phases' names and left the log's box under the keyboard (B1106).
+#[test]
+fn a_table_on_a_phone_s_side_has_the_height_for_its_phases_and_its_log() {
+    let (_t, _door, mut b, _ash) = dealt(DESK);
+    let hands = &mut b.hands;
+    hands.app.builder.form = LYING.0;
+    hands.kit = Kit::new(Fonts::new().unwrap(), *tokens().colors(Look::Light, false), LYING.2);
+    hands.size = LYING.1;
+    hands.lay_out();
+    b.hands.dispatch(Input::Tick);
+    b.hands.lay_out();
+    let at = |b: &Browser, name: &str| b.hands.page.whole(name).expect(name);
+    assert!((at(&b, "guest:concede")[1] - at(&b, "guest:screen:0")[1]).abs() < 30.0, "one row");
+    let now = at(&b, "duel:phase:now");
+    assert!(now[3] - now[1] >= 60.0, "{now:?} for two lines");
+    b.click("duel:tab:1");
+    b.click("duel:say");
+    b.hands.app.ime = KEYBOARD;
+    b.hands.lay_out();
+    let say = b.hands.page.press_at("duel:say").expect("the box");
+    assert!(say[3] - say[1] > 44.0 && say[3] <= (LYING.1.1 - KEYBOARD) as f32 + 1.0, "{say:?}");
+}
+
+/// What a search finds lay under the keyboard there, so a card could be taken only once it was put away (B1106).
+#[test]
+fn what_a_search_finds_is_taken_with_the_keyboard_up_on_a_phone_s_side() {
+    let (mut t, door) = opened();
+    let mut b = come_in(&mut t, &door, LYING);
+    b.click("guest:screen:1");
+    b.click("decks:new");
+    b.click("decks:find");
+    b.hands.app.ime = KEYBOARD;
+    b.types("Made-up");
+    b.hands.lay_out();
+    let foot = (LYING.1.1 - KEYBOARD) as f32;
+    for name in ["decks:find", "decks:take:0", "decks:take:1"] {
+        let at = b.hands.page.whole(name).expect(name);
+        assert!(at[3] <= foot && at[3] - at[1] >= 44.0 && at[2] - at[0] >= 60.0, "{name}: {at:?}");
+    }
+    // Another search begins at the first of what it finds.
+    b.hands.app.scrolls.insert("scroll:across:found".into(), 300.0);
+    b.hands.lay_out();
+    assert_eq!(b.hands.app.scrolled("scroll:across:found"), 300);
+    b.types(" ");
+    assert_eq!(b.hands.app.scrolled("scroll:across:found"), 0);
+    b.click("decks:take:0");
+    b.hands.app.ime = 0;
+    b.hands.lay_out();
+    assert!(b.has("decks:card:0:0") && b.has("guest:screen:0") && b.has("decks:save"), "{:?}", b.said());
 }
 
 /// A deck is kept under what this browser keeps, so another browser has none of them; the page said that it had.

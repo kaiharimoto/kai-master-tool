@@ -38,6 +38,7 @@ import com.kaiharimoto.mastertool.core.duel.net.Windows
 import com.kaiharimoto.mastertool.core.duel.net.Wire
 import com.kaiharimoto.mastertool.core.duel.record.DuelResult
 import com.kaiharimoto.mastertool.core.duel.record.DuelResults
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -516,6 +517,7 @@ class LoungeHost(
                 delay(endStands)
                 wakes()
                 // Slept through, it stands once more: nobody could have taken it back.
+                // not ambient: an end that stands a while before it is written down, one sleep a wake, bounded by `endStands`; it draws nothing
                 while (true) { val left = woke?.let { it + endStands - now() } ?: 0; if (left > 0) delay(left) else break }
                 ended.remove(roomId)
                 noteEnded(roomId, atOnce = true)
@@ -940,8 +942,8 @@ class LoungeHost(
         val f = deckFile(me, id) ?: return
         // Only kai's own saves name a library deck; a deck edited here keeps the one it came from.
         val library = w.library?.takeIf { me == HOST } ?: readDeck(me, id)?.library
-        f.parentFile.mkdirs()
-        f.writeText(json.encodeToString(LoungeDecks.Kept.serializer(), LoungeDecks.Kept(LoungeDecks.name(w.name), LoungeDecks.text(w.text, deck), library)))
+        runCatching { f.writeWhole(json.encodeToString(LoungeDecks.Kept.serializer(), LoungeDecks.Kept(LoungeDecks.name(w.name), LoungeDecks.text(w.text, deck), library))) }
+            .onFailure { s.send(LoungeWire.Refused("The deck could not be kept: ${it.message}")); return }
         told.remove(f)
         s.send(LoungeWire.DeckList(deckList(me), rulesWords()))
         s.send(LoungeWire.Deck(id, LoungeDecks.name(w.name), f.readText().let { json.decodeFromString(LoungeDecks.Kept.serializer(), it).text }))
@@ -979,10 +981,7 @@ class LoungeHost(
             kicked.clear()
         }
         runCatching {
-            dir.mkdirs()
-            val temp = File(dir, "members.json.tmp")
-            temp.writeText(json.encodeToString(ListSerializer(KeptMember.serializer()), members))
-            if (!temp.renameTo(membersFile)) { membersFile.delete(); temp.renameTo(membersFile) }
+            membersFile.writeWhole(json.encodeToString(ListSerializer(KeptMember.serializer()), members))
         }
     }
 

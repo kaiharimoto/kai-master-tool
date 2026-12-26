@@ -61,11 +61,13 @@ import com.kaiharimoto.neue.platform.InstanceLock
 import com.kaiharimoto.neue.platform.SecondStart
 import com.kaiharimoto.neue.platform.MinimisedStop
 import com.kaiharimoto.neue.platform.NeueFileAccess
+import com.kaiharimoto.neue.platform.LastResort
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.neue.platform.ReleaseNotesFile
 import com.kaiharimoto.neue.platform.SessionRest
 import com.kaiharimoto.neue.platform.WindowFrames
+import com.kaiharimoto.neue.perf.copyAtCrash
 import com.kaiharimoto.neue.platform.crashFile
 import com.kaiharimoto.neue.platform.writeCrash
 import com.kaiharimoto.neue.present.play.PresentAudience
@@ -128,6 +130,7 @@ fun main() {
     Background.thread("the class archive") { ClassArchiveCare.atStart(Platform.dataDir) }
     Thread.setDefaultUncaughtExceptionHandler { _, error ->
         Platform.writeCrash(error)
+        DeskLaunch.atCrash?.invoke()
         exitProcess(1)
     }
     // This start lets a person's quit go: Keep Neue running may start the app again once it closes without one (K.2b).
@@ -169,6 +172,7 @@ fun main() {
     application {
         // A restart or an update closes through here, flushing what waits to be saved (REDTEAM R8), never a bare exit.
         DeskLaunch.closeApp = {
+            LastResort.begin()
             SecondStart.stop()
             DeskLaunch.beforeExit?.invoke()
             exitApplication()
@@ -176,6 +180,7 @@ fun main() {
         var report by remember { mutableStateOf(loop?.let { previousCrash ?: it }) }
         // A person's quit (the window's close, the menu's Quit, ⌘Q): Keep Neue running leaves the app closed (K.2b).
         val quit = {
+            LastResort.begin()
             SecondStart.stop()
             DeskLaunch.quitting()
             exitApplication()
@@ -183,7 +188,9 @@ fun main() {
         CompositionLocalProvider(
             LocalWindowExceptionHandlerFactory provides WindowExceptionHandlerFactory { window ->
                 WindowExceptionHandler { error ->
+                    LastResort.begin()
                     Platform.writeCrash(error)
+                    DeskLaunch.atCrash?.invoke()
                     window.dispose()
                     exitProcess(1)
                 }
@@ -202,8 +209,9 @@ fun main() {
                 Window(onCloseRequest = quit, title = "Neue Master Tool", state = rememberWindowState(size = DpSize(760.dp, 520.dp))) {
                     val backups = remember { File(Platform.dataDir, "backups") }
                     LibraryUnopened(
-                        libraryFile.absolutePath, backups.absolutePath,
+                        libraryFile, backups.absolutePath,
                         backed = remember { backups.list().orEmpty().any { it.endsWith(".nmtbackup") } },
+                        damaged = Opening.damaged(failed),
                         why = failed.message ?: failed::class.simpleName.orEmpty(),
                     )
                 }
@@ -310,9 +318,9 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     var host by remember { mutableStateOf<java.awt.Window?>(null) }
     LaunchedEffect(windowState) {
         fun place() {
-            val saved = h.neue.prefs.window
+            val screens = screensNow()
+            val saved = h.neue.prefs.window?.let { WindowPlace.whole(it, screens) }
             if (saved != null) {
-                val screens = screensNow()
                 val (width, height) = WindowPlace.again(saved, screens, firstScreen())
                 // On a screen that is gone it would open where nobody can reach it (B107): the middle of the first one then.
                 windowState.position = if (WindowPlace.reachable(saved, screens)) WindowPosition(saved.x.dp, saved.y.dp) else WindowPosition(Alignment.Center)
@@ -363,7 +371,11 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     // A restart, the operator's update and kai's own close through DeskLaunch, which keeps what waits first (B702).
     DisposableEffect(h) {
         DeskLaunch.beforeExit = { h.closing() }
-        onDispose { DeskLaunch.beforeExit = null }
+        DeskLaunch.atCrash = { h.copyAtCrash() }
+        onDispose {
+            DeskLaunch.beforeExit = null
+            DeskLaunch.atCrash = null
+        }
     }
     // Measuring only (docs/PERFORMANCE.md §2.2d): a soak's crews, with -Dneue.soak.crews and a server on this machine.
     if (com.kaiharimoto.neue.perf.SoakCrews.asked) LaunchedEffect(Unit) { com.kaiharimoto.neue.perf.SoakCrews.run(h) }
@@ -458,6 +470,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     if (mac) {
         LaunchedEffect(Unit) {
             MacChrome.handleAppMenu(h) {
+                LastResort.begin()
                 h.closing()
                 exit()
             }
@@ -547,6 +560,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
         }
         Window(
             onCloseRequest = {
+                LastResort.begin()
                 h.closing()
                 exit()
             },

@@ -1,9 +1,12 @@
 //! The builder (`BuilderPage.kt`, `BuilderBar.kt`) as the window's first page: what [`crate::builder`] draws and
 //! [`crate::desk`] does, through the seam, and its part of the bar.
 
+use std::borrow::Cow;
+
 use crate::effects::asks;
 use neue_core::input::back_chain::{BackFlags, Unwind};
 use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
+use neue_core::model::unknown_card;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
 use neue_kit::press::Press;
@@ -88,6 +91,7 @@ impl Page for Builder {
             filters: app.scrolled(FILTERS_SCROLL),
             card: app.scrolled(CARD_SCROLL),
             groups: app.scrolled(GROUPS_SCROLL),
+            row: app.scrolled(builder::ACROSS),
         });
         let docked = |size| ai::panel::draw(kit, app, size, ai::panel::Place::Column);
         builder::body(kit, &app.builder, &app.faces, (room.width, room.height), &docked)
@@ -146,7 +150,7 @@ impl Page for Builder {
         if viewer::chose(app, drawn, name) || pool(app, name) {
             return Outcome::done();
         }
-        let inspected = app.builder.read().cloned();
+        let inspected = app.builder.read().map(Cow::into_owned);
         if inspected.is_some_and(|card| inspector::chose(app, drawn, (INSPECT, name), &card)) {
             return Outcome::done();
         }
@@ -159,6 +163,10 @@ impl Page for Builder {
             STANDING => app.run(DeskAction::Issues),
             SETS => app.menu = Some(sets::menu(app, drawn.below(SETS))),
             NAME => {
+                // The bar stands clear of the drawer, which has the keys while it is open.
+                if app.dialog_is::<Legality>() {
+                    app.close_dialog();
+                }
                 app.builder.let_go_of_search();
                 self.writing = Some(Writing::new(NAME, &app.builder.name, false));
             }
@@ -380,7 +388,7 @@ impl Page for Builder {
                 return Outcome::done();
             }
             DeskAction::NextArt | DeskAction::PreviousArt => {
-                if let Some(card) = app.builder.inspected().cloned() {
+                if let Some(card) = app.builder.inspected().map(Cow::into_owned) {
                     own_art::step(app, &card, if action == DeskAction::NextArt { 1 } else { -1 });
                 }
                 return Outcome::done();
@@ -394,18 +402,37 @@ impl Page for Builder {
                 return Outcome::done();
             }
             DeskAction::ToggleFilters => {
-                let prefs = &mut app.builder.prefs;
-                (prefs.filters_open, prefs.pool_visible) = (!prefs.filters_open, true);
+                // Where the pool was away they come open with it, however they were left.
+                let away = app.page() != PageId::Builder || app.builder.pool_away();
+                if app.page() != PageId::Builder {
+                    app.go(PageId::Builder, None);
+                }
+                app.builder.prefs.filters_open = away || !app.builder.prefs.filters_open;
+                app.builder.bring_pool();
                 return Outcome::done();
             }
             DeskAction::AdvancedSearch => {
                 app.go(PageId::Builder, Some(STUDIO.into()));
                 return Outcome::done();
             }
+            // Asked for from another page, they lead here and do nothing yet: a card nobody sees is neither added nor walked to.
+            DeskAction::PoolAdd | DeskAction::PoolAddToSide | DeskAction::PoolNext | DeskAction::PoolPrevious
+                if app.page() != PageId::Builder =>
+            {
+                to_the_search(app);
+                return Outcome::done();
+            }
+            DeskAction::ListCard
+                if app.builder.inspected().is_none() && (app.page() != PageId::Builder || app.builder.pool_away()) =>
+            {
+                to_the_search(app);
+                return Outcome::done();
+            }
             DeskAction::ListCard => {
                 let state = &app.builder;
-                let card = state.inspected().or_else(|| state.results().0.get(state.pool_cursor).copied()).cloned();
-                if let Some(card) = card {
+                let card = state.inspected().map(Cow::into_owned);
+                let card = card.or_else(|| state.results().0.get(state.pool_cursor).map(|card| (*card).clone()));
+                if let Some(card) = card.filter(|card| !unknown_card::holds(card)) {
                     let list = lists::active(app.settings()).map(|list| list.id.clone());
                     lists::toggle(app, &card, list.as_deref());
                 }
@@ -417,10 +444,8 @@ impl Page for Builder {
             }
             // The search is the builder's wherever it is asked for. Asked for there, nothing else is put away (`focusSearch`).
             DeskAction::FocusSearch => {
-                app.builder.filling.let_go();
-                if app.page() != PageId::Builder {
-                    app.go(PageId::Builder, None);
-                }
+                to_the_search(app);
+                return Outcome::done();
             }
             _ => {}
         }
@@ -733,4 +758,13 @@ fn phone_bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node
         items.push(Node::row(0, Bias::CENTER, Vec::from(undo_redo(kit, app))));
     }
     Node::row(kit.px(grid.phone_gutter as f32), Bias::CENTER, items)
+}
+
+/// The builder with its pool in sight and the keys in its search (`focusSearch`).
+fn to_the_search(app: &mut App) {
+    app.builder.filling.let_go();
+    if app.page() != PageId::Builder {
+        app.go(PageId::Builder, None);
+    }
+    app.builder.focus_search();
 }

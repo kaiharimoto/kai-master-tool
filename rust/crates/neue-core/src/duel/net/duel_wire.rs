@@ -296,8 +296,8 @@ mod tests {
     fn a_deep_part_that_is_no_json_takes_no_time() {
         let deep = 400;
         let part = format!("{}[1 2{}]{}", r#"{"a":"#.repeat(deep), ",[]".repeat(100_000), " :}".repeat(deep));
-        let began = std::time::Instant::now();
+        let began = crate::own_time::Own::begin();
         assert!(decode(&format!(r#"{{"t":"hello","later":{part},"name":"Rin"}}"#)).is_some());
-        assert!(began.elapsed().as_secs() < 5);
+        assert!(began.spent().as_secs() < 5);
     }
 }

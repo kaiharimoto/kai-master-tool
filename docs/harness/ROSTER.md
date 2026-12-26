@@ -7,29 +7,29 @@
 
 | Part | Work | Branch | Session |
 | --- | --- | --- | --- |
-| Reviewer A | Restoring a backup (B1001, B1002, B1004, B1070): done, joined. Reads the pages' own bugs on tablets and phones (B962, B966 to B968) | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
-| Reviewer C, and builder | Reads the sync that keeps what an older app does not know, and that lost 67 of 300 plays before and none now | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
-| Reviewer B | Yes to the crews' memory test for the sync release and to the deck kept before Android's update (B1092). Reads four faults of Ai as the app closes (B475, B476, B478, B479) | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
-| Reads for others | Two things a phone's Shootout hides (B1052, B1053) and one's own hand on it (B1054). Then reads the asking of an older build | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
-| Builder | One way to write every file (B1082 to B1085): the Rust half has its yes; Kotlin's has three callers to mend | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
-| Builder | All it found on Android is mended and joined (B1089 to B1092). A build asks again for what it could not fetch. Reads the switch's trial | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
-| Builder | Every bug below B500 checked against the code of today. The asking of an older build waits for its reader | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
-| Builder | What a year of syncs still lost is mended, no play of 1,000 lost: waits for its reader. Then reads seven mends of the platform | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
-| Builder | A setting cleared on one device (B1088) is in the sync now. Next random inputs in Rust alone, for after the switch | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
-| Builder | Kotlin's own update where a folder's name has accents (B730): waits for Windows to run it | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
-| Builder | The parity lanes four at once: 868 seconds are 380. Next the tests that failed once without a fault | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
-| Builder | The way back in the switch week works on Linux with nothing lost. Now every bug from B500 up against the code of today | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
-| Builder | The switched copy's tests, then the closed copy's | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
-| Builder | The question over the keyboard is joined, and its walk is green | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
-| Builder and hunter | A bar and a menu of the duel table that lose what they hold (B238, B239), and the bar of an upright tablet | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
-| Bug hunter | Tablets by eye, Material and Dark, and the dialogs | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
-| Bug hunter | A night's swarm that an update or a restart stopped for good (B479), and three more of Ai's at closing: with their reader. Next words queued as a tool answers (B480) | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
-| Bug hunter | Kotlin's window walked on Windows for the first time: whole. Reads why the Rust window's two Windows jobs failed | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
-| improve-a | At rest: its last piece in Prep is joined | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
-| critic-a | Yes to eleven commits today; three points on Kotlin's way of writing files. Reads Kotlin's update under a folder with accents (B730) | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
-| Usability | The first guides with pictures are joined: first launch, importing, a deck from nothing, an event. Next a duel by hand, the Lounge, sync by a folder, a backup | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
-| Release | Yes to the wall under the new sync. Now what the workflows' page still owes | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
-| Release | Yes to the backups. Waits for the trials of the switch and the release | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
+| Reviewer A | A crew's progress and sync, the feed's seal (B1163, B1166); then the close as one reading (B1189, B1181, B576) | `review/a` | session_01Sk61mU48SuacqhpoEo5PtC |
+| Reviewer C, and builder | A folder that does not open (B1191), Shootout lying down (B1194); then pages' next round | `review/c` | session_01Sk61mSxeGEhJNqNpnKyYnP |
+| Reviewer B | The referee's README played from a clean tree and its wrong ports; then one maths on every system | `review/b` | session_01Sk61mRKqRdxxGtfv68C11u |
+| Reads for others | Its lane for a question that goes with its table (B614); then the largest letters on a phone lying down | `rust-work/r72a-decks` | session_01Sk61mR8rsYnL4DtPZLxGcX |
+| Builder | Reads the first half hours of the Mac's, Android's and the large library's nights; the first frame on a year of decks (B1225) | `rust-work/r64b-studying` | session_01Sk61mPrgGJ64LtPkd3Pfbu |
+| Builder | Reads the takes and the talks; a word for whoever listens while a long first copy runs; the microphone's words (B1226) | `rust-work/r67b-apps` | session_01Sk61mTFxaL2GEg4cRXqETm |
+| Builder | What decides goes through one maths; then the flushes of a restore and a sync in stages | `rust-work/r67c` | session_01Sk61mSkDAW6ngFBF3uWCeZ |
+| Builder | The order a sync's files and marks must keep; then a mixed fleet on the next base | `rust-work/r710a-sync` | session_01Sk61mTmyMCEQuyTVfTrVeA |
+| Builder | An attack that is over and one that is direct (B1077, B1076); then the referee's three left | `rust-work/r62-book` | session_01Sk61mS3JJ3FNqYVk5dA9Nt |
+| Builder | The close's three faults (B1189) | `rust-work/r68a` | session_01Sk61mUDvJu6kHiLFcmrAEa |
+| Builder | Words Ai had read told again after a Stop (B1216); a Sleep stopped as it begins (B1218) | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
+| Builder | Day 5 of kai's page: three devices on one folder | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
+| Builder | The switch's scripts: a release made in need, and a script stopped half way | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
+| Builder | The Lounge: two friends behind one address, and an address that changes in a duel | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
+| Builder and hunter | Combos kept from the log (B1078, B1079); a card dropped on an own Field Spell | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
+| Bug hunter | Two fingers and Back over a hidden page (B1113), Deep on a tablet (B1109); then every page at 200 % | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
+| Bug hunter | A computer asleep in a swarm (B1224); reads B1216 | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
+| Bug hunter | The slowest things left on a phone against Kotlin's | `hunt/platform` | session_01Sk61mS49shPiyP6E96VUZB |
+| improve-a | Two hands on one campaign (B1227), an agent of a run that is over (B1228), a lock on Windows (B1229) | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
+| critic-a | A card dropped as a new deck is first kept (B580); B578's second round | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
+| Usability | The redesigns laid on the new base, one commit each, and a page of them to choose from | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
+| Release | Waits for the next base with what was found; then 1.3.7's files once they are out | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
+| Release | Reads WebDAV's and Drive's answers (B1165 to B1168); 1.3.7's update once it is out | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
 
 R7.3d, the duel's Spotlight, dice, Shortcut window and combos, was built on the lead's own machine and is merged. Pair B
 (session_01Sk61mQ3A3ivYMow31MKxuf) is closed: what it built stands below, and critic A reads its last mend, B624.

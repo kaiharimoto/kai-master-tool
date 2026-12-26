@@ -18,6 +18,7 @@ use neue_core::crash::CrashEntry;
 use neue_core::crash::crash_entry::{self, crash_fingerprint};
 use neue_core::kotlin;
 use neue_core::perf::memory_guard::{self, Act, MemoryRise, Scene};
+use neue_core::ydk::file_names;
 use neue_pages::ai::AiState;
 use neue_pages::ai::course::Studies;
 use neue_pages::ai::crews;
@@ -38,10 +39,13 @@ use neue_pages::shell::{App, Note};
 use neue_pages::shootout::Shootouts;
 use neue_pages::study;
 use neue_pages::world::Worlds;
-use neue_pages::{backups, deck_files, present, site, sync, updates};
+use neue_pages::{backups, deck_files, imports, library, present, site, sync, updates};
 use neue_profile::DataRoot;
+use std::cell::Cell;
+use std::rc::Rc;
 
 use crate::crash;
+use crate::crash_copy::{Standing, Whole};
 use crate::health::Memory;
 use crate::log::{self, Log};
 use crate::{Host, Leaves, owes_deck};
@@ -188,7 +192,7 @@ fn mb(n: u64) -> i64 {
 }
 
 /// `yyyyMMdd-HHmmss` and `HH:mm` of `ms` where the clock is `ahead` of UTC.
-fn stamps(ms: i64, ahead: i64) -> (String, String) {
+pub(crate) fn stamps(ms: i64, ahead: i64) -> (String, String) {
     let here = ms.saturating_add(ahead);
     let (year, month, day) = civil(here.div_euclid(86_400_000));
     let s = here.rem_euclid(86_400_000) / 1_000;
@@ -279,15 +283,15 @@ impl Host {
         let root = guard.log.root();
         let now = log::now();
         let (stamp, minute) = stamps(now, (self.app.zone)(now));
-        let copy = owes_deck(&self.app).then(|| recovered(&self.app, &root, &stamp)).flatten();
+        let copy = owes_deck(&self.app).then(|| self.recovered(&root, &stamp)).flatten().map(|(name, _)| name);
         self.keep_settings();
-        let kept = |name: &String| format!(" Your unsaved deck was kept as {name} in the recovered folder.");
+        let kept = |name: &String| format!(" {}", kept_as(name));
         let words = format!(
             "Neue restarted itself at {minute} because its memory had grown to {grown}, and opened again on the deck you saved \
              last. It is written in the crash journal.{}",
             copy.as_ref().map(kept).unwrap_or_default()
         );
-        let _ = root.create_dir("operator").and_then(|()| root.write(MARKER, words.as_bytes()));
+        leave_word(&root, &words);
         // The log and the journal are sent, and hold none of the person's words: where the copy is, never what it is called.
         let kept = if copy.is_some() { ", unsaved deck kept in the recovered folder" } else { "" };
         let running = blockers(&self.app);
@@ -299,39 +303,164 @@ impl Host {
     /// kept first, and the next start says where.
     pub fn leaving(&mut self) -> Option<Leaves> {
         let leaves = self.leaves.take()?;
-        let owed = owes_deck(&self.app) && !self.app.builder.prefs.auto_save;
-        if let Some(root) = self.app.folder.clone().filter(|_| owed) {
-            let now = log::now();
-            let (stamp, _) = stamps(now, (self.app.zone)(now));
-            if let Some(name) = recovered(&self.app, &root, &stamp) {
-                let words = format!("Your unsaved deck was kept as {name} in the recovered folder.");
-                let _ = root.create_dir("operator").and_then(|()| root.write(MARKER, words.as_bytes()));
-            }
+        if !self.app.builder.prefs.auto_save {
+            self.copy_unsaved();
         }
         Some(leaves)
     }
 
-    /// What a guard's restart left for this run, said once (`restartedNote`).
+    /// A copy of a deck with changes nobody saved, as the app goes, and a word of it for the next start (B996). None of a deck
+    /// that is in the library as it stands, changed and changed back or not: the library is given a moment to say so, and one
+    /// that does not answer is no reason to lose a change. The same deck is copied once, however often the app is told to go.
+    pub(crate) fn copy_unsaved(&mut self) {
+        let Some(root) = self.app.folder.clone().filter(|_| owes_deck(&self.app)) else { return };
+        if library::is_kept(&self.app) {
+            return;
+        }
+        let now = log::now();
+        let (stamp, _) = stamps(now, (self.app.zone)(now));
+        if let Some((name, true)) = self.recovered(&root, &stamp) {
+            leave_word(&root, &kept_as(&name));
+        }
+    }
+
+    /// The builder's deck as a `.ydkx` in the recovered folder (`recoveryCopy`): its name, and whether it was written now. One
+    /// whose name the folder will not take is called "deck".
+    fn recovered(&mut self, root: &DataRoot, stamp: &str) -> Option<(String, bool)> {
+        let (text, called) = (deck_files::whole(&self.app)?, self.app.builder.name.clone());
+        if let Some(last) = self.copied.as_ref().filter(|last| last.text == text && last.called == called) {
+            return Some((last.file.clone(), false));
+        }
+        let file = write_copy(root, &called, &text, stamp)?;
+        self.copied = Some(Copied { text, called, file: file.clone() });
+        Some((file, true))
+    }
+
+    /// Where the deck nobody saved is left for a crash's hook to copy.
+    pub fn standing(&self) -> Standing {
+        self.standing.clone()
+    }
+
+    /// The deck left there as it stands now, where it was changed since: between two inputs, so it is whole.
+    pub(crate) fn leave_standing(&mut self) {
+        let owed = owes_deck(&self.app);
+        let stamp = owed.then(|| {
+            let (id, edits, name) = self.app.builder.stamp();
+            (id.map(str::to_string), edits, name.to_string())
+        });
+        if stamp == self.stood {
+            return;
+        }
+        let whole = self.app.folder.clone().filter(|_| owed).and_then(|root| {
+            let (text, called) = (deck_files::whole(&self.app)?, self.app.builder.name.clone());
+            Some(Whole { root, called, text, ahead: (self.app.zone)(log::now()) })
+        });
+        self.standing.is(whole);
+        self.stood = stamp;
+    }
+
+    /// What the last run left for this one (`sayWhatWasLeft`), with the deck it kept a copy of offered beside it.
     pub fn restarted(&mut self, root: &DataRoot) {
         let Ok(bytes) = root.read(MARKER) else { return };
-        let _ = root.remove_file(MARKER);
-        self.app.notes.say(Note::new(String::from_utf8_lossy(&bytes).into_owned()).lasting(20_000));
-        self.invalidate();
+        let words = String::from_utf8_lossy(&bytes).into_owned();
+        self.left = Some(Left { words, root: root.clone(), stands: false, answered: Rc::default() });
+        self.say_what_was_left();
+    }
+
+    /// It is said until it was answered or has run out, and only then let go of: there is one place for a note, and another's (a
+    /// crash's, say) takes it. Then it waits for that one to go and is said again; an app closed meanwhile says it at the next start.
+    pub(crate) fn say_what_was_left(&mut self) {
+        let Some(left) = &mut self.left else { return };
+        // Answered, whatever its action has to say in its place.
+        let said = self.app.notes.said().filter(|_| !left.answered.get());
+        match said {
+            Some(note) => left.stands = note.words() == left.words,
+            None if left.stands => {
+                // Unless this run has left a word of its own since.
+                if left.root.read(MARKER).is_ok_and(|now| now == left.words.as_bytes()) {
+                    let _ = left.root.remove_file(MARKER);
+                }
+                self.left = None;
+            }
+            None => {
+                let note = Note::new(left.words.clone());
+                let note = match copy_named(&left.words).map(str::to_string) {
+                    Some(file) => {
+                        let answered = Rc::clone(&left.answered);
+                        let opens = move |app: &mut App| {
+                            answered.set(true);
+                            open_copy(app, &file);
+                        };
+                        note.with("Open", opens).lasting(60_000)
+                    }
+                    None => note.lasting(20_000),
+                };
+                left.stands = true;
+                self.app.notes.say(note);
+                self.invalidate();
+            }
+        }
     }
 }
 
-/// The builder's deck as a `.ydkx` in the recovered folder (`recoveryCopy`), and its name. One whose name the folder will not
-/// take is called "deck".
-fn recovered(app: &App, root: &DataRoot, stamp: &str) -> Option<String> {
-    let text = deck_files::whole(app)?;
+/// What the last run left to be said, where it lies, and whether it stands in the window now.
+pub(crate) struct Left {
+    words: String,
+    root: DataRoot,
+    stands: bool,
+    /// Its action was pressed.
+    answered: Rc<Cell<bool>>,
+}
+
+/// The deck copied last: what it held, what it was called, and its file.
+pub(crate) struct Copied {
+    text: String,
+    called: String,
+    file: String,
+}
+
+/// What stands round the copy's name in the words a run leaves for the next, which are read again there to offer it. The Kotlin
+/// app's are the same.
+const KEPT_AS: (&str, &str) = ("Your unsaved deck was kept as ", " in the recovered folder.");
+
+/// `text`, the deck called `called`, written in the recovered folder: its file's name. One whose name the folder will not take is
+/// called "deck".
+pub(crate) fn write_copy(root: &DataRoot, called: &str, text: &str, stamp: &str) -> Option<String> {
     root.create_dir(RECOVERED).ok()?;
-    let plain = |c: &char| c.is_ascii_alphanumeric() || matches!(c, ' ' | '_' | '.' | '-');
-    let own: String = app.builder.name.chars().filter(plain).collect();
-    let own = if kotlin::is_blank(&own) { "deck".to_string() } else { own };
-    [own.as_str(), "deck"]
+    // Its own name, in whatever letters: the deck is called by it again.
+    let own = file_names::safe(&format!("{called}.ydkx"));
+    [own.strip_suffix(".ydkx").unwrap_or("deck"), "deck"]
         .into_iter()
         .map(|name| format!("{name} {stamp}.ydkx"))
         .find(|name| root.write(&format!("{RECOVERED}/{name}"), text.as_bytes()).is_ok())
+}
+
+/// `words` left for the next start.
+pub(crate) fn leave_word(root: &DataRoot, words: &str) {
+    let _ = root.create_dir("operator").and_then(|()| root.write(MARKER, words.as_bytes()));
+}
+
+pub(crate) fn kept_as(file: &str) -> String {
+    format!("{}{file}{}", KEPT_AS.0, KEPT_AS.1)
+}
+
+/// The copy `words` name: a file of the recovered folder's own, and nothing elsewhere.
+fn copy_named(words: &str) -> Option<&str> {
+    let (_, after) = words.split_once(KEPT_AS.0)?;
+    let (file, _) = after.split_once(KEPT_AS.1)?;
+    (file.strip_suffix(".ydkx").is_some() && !file.contains(['/', '\\'])).then_some(file)
+}
+
+/// The copy put on the builder as a deck of its own, under the name it had, with the one there kept first as for any import.
+fn open_copy(app: &mut App, file: &str) {
+    let read = app.folder.as_ref().and_then(|root| root.read(&format!("{RECOVERED}/{file}")).ok());
+    let Some(text) = read.and_then(|bytes| String::from_utf8(bytes).ok()) else {
+        app.note(format!("{file} could not be read in the recovered folder."));
+        return;
+    };
+    let stem = file.strip_suffix(".ydkx").unwrap_or(file);
+    let name = stem.rsplit_once(' ').map_or(stem, |(name, _)| name);
+    let _ = imports::recovered(app, kotlin::trim(name), &text);
 }
 
 #[cfg(test)]

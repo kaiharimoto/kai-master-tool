@@ -12,7 +12,7 @@ use neue_core::search::card_filter::CardFilter;
 use neue_core::search::search_query::SearchScope;
 use neue_core::ydk::ydk_codec;
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
 
 use super::client::Client;
@@ -44,6 +44,12 @@ const FOUND: (f32, f32) = (66.0, 96.0);
 /// How many are found, and how long a deck stands still before it is checked.
 const MOST: usize = 120;
 const CHECKS_AFTER: i64 = 400;
+/// Under this many dp a page has room for the search and what it finds, and no more.
+const SHORT: f32 = 200.0;
+/// The box what is found runs on in, there.
+const ACROSS: &str = "scroll:across:found";
+/// The box it stands in where there is room for it.
+const FOUND_BOX: &str = "scroll:found";
 /// A window narrower than this has the search under the deck, in dp.
 const BESIDE: f32 = 760.0;
 const PILES: [&str; 3] = ["Main deck", "Extra deck", "Side deck"];
@@ -261,8 +267,13 @@ impl Decks {
             act(kit, SAVE, if e.awaits { "Saving" } else { "Save" }, primary(), self.unsaveable(e)),
             act(kit, CANCEL, "Cancel", plain(), None),
         ];
-        let mut deck = vec![Node::row(kit.px(8.0), Bias::CENTER, head).with(Modifier::FillMaxWidth)];
-        deck.extend(client.problem.as_deref().map(|why| kit.words(why, true, false)));
+        let head = Node::row(kit.px(8.0), Bias::CENTER, head).with(Modifier::FillMaxWidth);
+        // A Save refused is said beside Save, which on a phone is some screens over the deck.
+        let refused = client.problem.as_deref().map(|why| kit.words(why, true, false));
+        let head =
+            Node::column(gap, Bias::START, std::iter::once(head).chain(refused).collect()).with(Modifier::FillMaxWidth);
+        let narrow = (room.width as f32 / kit.density) < BESIDE;
+        let mut deck = Vec::new();
         if let Some(checked) = client.checked.as_ref().filter(|_| !client.rules.is_empty()) {
             deck.push(standing(kit, &client.rules, &checked.issues));
         }
@@ -276,38 +287,74 @@ impl Decks {
             deck.push(pile(kit, app, i, title, &e.piles[i]));
         }
         let wide = room.width as f32 / kit.density;
-        let mut head = vec![kit.label("Find cards", false)];
-        if wide < BESIDE {
+        let mut title = vec![kit.label("Find cards", false)];
+        if narrow {
             // The deck lies under all that is found: a card added is seen here.
             let [main, extra, side] = [0, 1, 2].map(|i| e.piles[i].len());
-            head.push(kit.label(&format!("Main {main} \u{b7} Extra {extra} \u{b7} Side {side}"), true));
+            title.push(kit.label(&format!("Main {main} \u{b7} Extra {extra} \u{b7} Side {side}"), true));
         }
         let find = vec![
-            Node::row(kit.px(12.0), Bias::CENTER, head),
+            Node::row(kit.px(12.0), Bias::CENTER, title),
             self.field(kit, FIND, &e.query, "A name, or text: words it says", 520.0),
             to_where(kit, e.to_side),
             Self::found(kit, app, e),
         ];
+        // Over all that is found where the search stands over the deck, so that Save is in reach.
+        let above = if narrow {
+            Some(head)
+        } else {
+            deck.insert(0, head);
+            None
+        };
         let deck = Node::column(gap, Bias::START, deck).with(Modifier::FillMaxWidth);
         let find = Node::column(kit.px(10.0), Bias::START, find).with(Modifier::FillMaxWidth);
-        if wide < BESIDE {
-            let all = Node::column(kit.px(24.0), Bias::START, vec![find, deck]).with(Modifier::FillMaxWidth);
+        if narrow {
+            let parts = above.into_iter().chain([find, deck]).collect();
+            let all = Node::column(kit.px(24.0), Bias::START, parts).with(Modifier::FillMaxWidth);
             return super::guest::scrolled(kit, app, "scroll:editor", all);
         }
         let side = kit.px((wide * 0.4).clamp(320.0, 520.0));
         let deck = super::guest::scrolled(kit, app, "scroll:editor", deck);
-        let find = super::guest::scrolled(kit, app, "scroll:found", find).outside(vec![Modifier::Width(side)]);
+        let find = super::guest::scrolled(kit, app, FOUND_BOX, find).outside(vec![Modifier::Width(side)]);
         Node::row(0, Bias::START, vec![deck.weighted(1.0, true), find]).with(Modifier::FillMaxSize)
     }
 
+    /// Where a soft keyboard leaves too little for the deck and its search, a card being looked for: the box, and what it finds
+    /// in one line that runs on beside it, which can be taken with the keyboard up. None where there is room for more.
+    pub(super) fn looked_for(&self, kit: &Kit, app: &App, room: Room) -> Option<Node> {
+        let e = self.editing.as_ref()?;
+        let looks = self.writing.as_ref().is_some_and(|writing| writing.name == FIND);
+        if !looks || room.height as f32 / kit.density >= SHORT {
+            return None;
+        }
+        let (across, down, gap) = (kit.px(16.0), kit.px(4.0), kit.px(6.0));
+        let field = self.field(kit, FIND, &e.query, "A name, or text: words it says", 520.0);
+        let top = Node::row(kit.px(16.0), Bias::CENTER, vec![field.weighted(1.0, true), to_where(kit, e.to_side)]);
+        let top = top.with(Modifier::FillMaxWidth);
+        let used = measure(&top, Constraints::up_to(room.width - 2 * across, INFINITY)).bounds.height;
+        let tall = (room.height - used - 2 * down - gap).clamp(kit.px(24.0), kit.px(FOUND.1));
+        let wide = (tall as f32 * FOUND.0 / FOUND.1).round() as i32;
+        let cards = e.found.iter().enumerate().map(|card| Self::card(kit, app, e, card, (wide, tall))).collect();
+        let runs = vec![
+            Modifier::Named(ACROSS.into()),
+            Modifier::FillMaxWidth,
+            Modifier::HorizontalScrolled(app.scrolled(ACROSS)),
+        ];
+        let cards = Node::row(gap, Bias::START, cards).outside(runs);
+        let held = Node::column(gap, Bias::START, vec![top, cards]);
+        Some(held.outside(vec![Modifier::FillMaxSize, Modifier::Padding(across, down, across, down)]))
+    }
+
+    fn card(kit: &Kit, app: &App, e: &Editing, (i, card): (usize, &Card), (w, h): (i32, i32)) -> Node {
+        let full = e.copies(card.id) >= 3;
+        let shown = Shown { dimmed: full, corner: app.builder.plainly(card), ..Shown::default() };
+        let press = Press::new(format!("{TAKE}{i}")).caption(if full { "Three already" } else { "Add" });
+        faces::face(kit, &app.faces, Slot::Picker(card.id.0), card, w, h, shown).pressing(press)
+    }
+
     fn found(kit: &Kit, app: &App, e: &Editing) -> Node {
-        let card = |(i, card): (usize, &Card)| {
-            let full = e.copies(card.id) >= 3;
-            let shown = Shown { dimmed: full, corner: app.builder.plainly(card), ..Shown::default() };
-            let (w, h) = (kit.px(FOUND.0), kit.px(FOUND.1));
-            let press = Press::new(format!("{TAKE}{i}")).caption(if full { "Three already" } else { "Add" });
-            faces::face(kit, &app.faces, Slot::Picker(card.id.0), card, w, h, shown).pressing(press)
-        };
+        let size = (kit.px(FOUND.0), kit.px(FOUND.1));
+        let card = |card: (usize, &Card)| Self::card(kit, app, e, card, size);
         let gap = kit.px(6.0);
         Node::flow(gap, Along::Start, gap, e.found.iter().enumerate().map(card).collect())
     }
@@ -431,8 +478,19 @@ impl Decks {
         self.writing.as_ref().map(|w| w.field.text())
     }
 
+    /// The same as [`Self::takes`], what another search finds shown from its start.
+    pub(super) fn finds(&mut self, app: &mut App, client: &mut Client, input: &Input<'_>) -> bool {
+        let query = |decks: &Self| decks.editing.as_ref().map(|e| e.query.clone());
+        let was = query(self);
+        let took = self.takes(app, client, input);
+        if query(self) != was {
+            app.scrolls.retain(|name, _| name != ACROSS && name != FOUND_BOX);
+        }
+        took
+    }
+
     /// An input, while a field of it has the keys. Whether it was the field's.
-    pub(super) fn takes(&mut self, app: &App, client: &mut Client, input: &Input<'_>) -> bool {
+    fn takes(&mut self, app: &App, client: &mut Client, input: &Input<'_>) -> bool {
         let Some(mut writing) = self.writing.take() else { return false };
         let wrote = writing.takes(input);
         let said = writing.field.text().to_string();

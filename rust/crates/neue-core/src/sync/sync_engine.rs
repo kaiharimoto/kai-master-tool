@@ -22,6 +22,7 @@ use super::sync_plan::{self, LocalMeta, Step};
 use crate::backup::paths::guide_deck;
 use crate::json::{self, Element, Object};
 use crate::kotlin;
+use crate::kotlin::regex::Regex;
 use crate::kotlinx::Map;
 
 /// `ManifestCache`: the manifests read in earlier syncs with one store, each with the stamp it was read under. One with no
@@ -29,7 +30,14 @@ use crate::kotlinx::Map;
 #[derive(Debug, Clone, Default)]
 pub struct ManifestCache {
     known: HashMap<String, (String, Manifest)>,
+    /// When a sync last looked whether the place still has every file it should.
+    looked: Option<i64>,
+    /// What this device's own list held when it did not read.
+    cut: Option<String>,
 }
+
+/// How long a sync goes by the last look.
+const LOOKS_MS: i64 = 3_600_000;
 
 impl ManifestCache {
     /// `get(name, stamp)`: the manifest `name` held when its stamp was `stamp`.
@@ -39,8 +47,36 @@ impl ManifestCache {
         self.known.get(name).filter(|(s, _)| s == stamp).map(|(_, m)| m)
     }
 
-    /// `put(name, stamp, manifest)`.
+    /// `looksNow(now)`: a list of thousands of files is not asked for at every look, but as the app starts and once an hour.
+    fn looks_now(&self, now: i64) -> bool {
+        self.looked.is_none_or(|at| !(0..LOOKS_MS).contains(&now.wrapping_sub(at)))
+    }
+
+    /// `cutBefore(bytes)`: whether this device's own list, which holds `bytes` and does not read, was found so by the sync before.
+    fn cut_before(&mut self, bytes: &[u8]) -> bool {
+        let sum = sha256::hex(bytes);
+        self.cut.replace(sum.clone()) == Some(sum)
+    }
+
+    /// `lookAgain()`: the next sync looks, since the person asked for it.
+    pub fn look_again(&mut self) {
+        self.looked = None;
+    }
+
+    /// `tookElsewhere(device, path, content)`: whether another device had `path` as `content` when its list was last read.
+    #[must_use]
+    pub fn took_elsewhere(&self, device: &str, path: &str, content: &str) -> bool {
+        let own = format!("{device}.json");
+        let has = |m: &Manifest| m.items.0.iter().any(|(at, v)| at == path && v.content() == Some(content));
+        self.known.iter().any(|(name, (_, m))| *name != own && has(m))
+    }
+
+    /// `put(name, stamp, manifest)`. The very list held under another stamp is an older copy, handed out just after the new one was
+    /// named: it is asked for again (B1163).
     pub fn put(&mut self, name: &str, stamp: Option<&str>, manifest: Manifest) {
+        if self.known.get(name).is_some_and(|(was, held)| stamp.is_some_and(|s| s != was) && *held == manifest) {
+            return;
+        }
         match stamp {
             Some(stamp) => self.known.insert(name.to_string(), (stamp.to_string(), manifest)),
             None => self.known.remove(name),
@@ -72,21 +108,31 @@ impl SyncEngine<'_> {
     pub fn run(
         &self,
         state: &SyncState,
-        known: Option<&mut ManifestCache>,
+        mut known: Option<&mut ManifestCache>,
     ) -> Result<(SyncState, SyncReport), SyncError> {
-        let manifests = self.manifests(known)?;
+        let (manifests, rewritten) = self.manifests(state, known.as_deref_mut())?;
         // A folder's own program may leave an older copy of a list beside it.
         let mine = manifests.iter().rev().filter(|m| m.device == self.device).max_by_key(|m| m.at);
         let snapshot = self.local.snapshot()?;
         let metas: HashMap<String, LocalMeta> =
             snapshot.iter().map(|(p, i)| (p.clone(), LocalMeta { hash: i.hash.clone(), at: i.at })).collect();
         let base = guide_history::resume(&state.items, mine.filter(|m| self.local.published(m.at)), &metas);
-        let remote = guide_history::peers(&manifests, &base, self.device);
+        // What this device agreed and its own list lacks was cut off it: it is what it was, not gone from the place, nor new.
+        let remote = match mine.map(|mine| lacks(mine, &base)).filter(|lacks| !lacks.0.is_empty()) {
+            Some(lacks) => {
+                let mut all = manifests.clone();
+                let device = self.device.to_string();
+                all.push(Manifest { device, name: String::new(), at: 0, items: lacks, format: FORMAT, app: None });
+                guide_history::peers(&all, &base, self.device)
+            }
+            None => guide_history::peers(&manifests, &base, self.device),
+        };
         let base_by: HashMap<String, Version> = base.0.iter().cloned().collect();
         let steps = sync_plan::plan(&base_by, &metas, &remote, self.device);
         let mut pass = Pass {
             engine: self,
             names: manifests.iter().map(|m| (m.device.as_str(), m.called())).collect(),
+            manifests: &manifests,
             snapshot,
             base: base_by,
             remote,
@@ -95,6 +141,14 @@ impl SyncEngine<'_> {
             agreed: HashOrdered::of(base.0),
             report: SyncReport::default(),
         };
+        // Where its own list is not what it left there, the place may be an older one of itself, and hold less than that names.
+        let older = rewritten || mine.is_some_and(|m| !same(&m.items, &pass.agreed));
+        if older || known.as_ref().is_none_or(|known| known.looks_now((self.clock)())) {
+            pass.send_missing()?;
+            if let Some(known) = known {
+                known.looked = Some((self.clock)());
+            }
+        }
         for step in steps {
             pass.step(step)?;
         }
@@ -129,11 +183,22 @@ impl SyncEngine<'_> {
         Ok((SyncState { device: self.device.to_string(), items, last_sync: now }, report))
     }
 
-    /// Every device's manifest, those whose stamp has not moved from what was read before.
-    fn manifests(&self, mut known: Option<&mut ManifestCache>) -> Result<Vec<Manifest>, SyncError> {
+    /// Every device's manifest, those whose stamp has not moved from what was read before; and whether this device's own was cut off,
+    /// and so is what it agreed last.
+    fn manifests(
+        &self,
+        state: &SyncState,
+        mut known: Option<&mut ManifestCache>,
+    ) -> Result<(Vec<Manifest>, bool), SyncError> {
         let stamps = if known.is_some() { self.store.stamps(DEVICES)? } else { None };
         let mut out = Vec::new();
-        for name in self.store.list(DEVICES)?.into_iter().filter(|n| n.ends_with(".json")) {
+        let mut rewritten = false;
+        let mut names = self.store.list(DEVICES)?;
+        names.retain(|n| n.ends_with(".json"));
+        // This device's own first: another's that stops the sync may wait for it.
+        let own = |name: &str| name.strip_suffix(".json") == Some(self.device);
+        names.sort_by_key(|name| !own(name));
+        for name in names {
             if name.contains(['/', '\\']) {
                 return Err(SyncError::said("Invalid device filename. Check the sync folder."));
             }
@@ -142,17 +207,22 @@ impl SyncEngine<'_> {
                 out.push(held.clone());
                 continue;
             }
-            let bytes = self
-                .store
-                .read(&format!("{DEVICES}/{name}"))?
-                .ok_or_else(|| SyncError::said("A device list changed during sync. Try again."))?;
-            let read = std::str::from_utf8(&bytes).ok().and_then(|text| decode::<Manifest>(text).ok());
-            let m = read.ok_or_else(|| {
-                SyncError::said(format!("Could not read devices/{name}. Wait for it to finish syncing and try again."))
-            })?;
-            let bad =
-                |v: &Version| v.at == i64::MAX || if v.deleted { !v.hash.is_empty() } else { !valid_hash(&v.hash) };
-            if m.format != FORMAT || kotlin::is_blank(&m.device) || m.items.0.iter().any(|(_, v)| bad(v)) {
+            let bytes = self.store.read(&format!("{DEVICES}/{name}"))?;
+            let read =
+                bytes.as_ref().and_then(|b| std::str::from_utf8(b).ok()).and_then(|t| decode::<Manifest>(t).ok());
+            // Cut off as it was written: nobody else writes it, so what it said last is written anew (B1161).
+            if own(&name) && !read.as_ref().is_some_and(whole) && !bytes.as_deref().is_some_and(newer) {
+                // Not at the first look, which an answer cut short on its way may have spoiled: the list may name what nobody else does.
+                if known.as_deref_mut().is_some_and(|known| !known.cut_before(bytes.as_deref().unwrap_or_default())) {
+                    return Err(SyncError::said(OWN_CUT));
+                }
+                out.push(self.list_again(state)?);
+                rewritten = true;
+                continue;
+            }
+            let bytes = bytes.ok_or_else(|| SyncError::said("A device list changed during sync. Try again."))?;
+            let m = read.ok_or_else(|| SyncError::Said(unread(&name, &bytes)))?;
+            if !whole(&m) {
                 return Err(SyncError::said(format!(
                     "Invalid or unsupported device list in devices/{name}. Check the other device and sync again."
                 )));
@@ -162,8 +232,61 @@ impl SyncEngine<'_> {
             }
             out.push(m);
         }
-        Ok(out)
+        Ok((out, rewritten))
     }
+
+    /// This device's list as it agreed it last, put into the store again; where it agreed nothing, what is left of the list stays
+    /// till the end.
+    fn list_again(&self, state: &SyncState) -> Result<Manifest, SyncError> {
+        let list = Manifest {
+            device: self.device.to_string(),
+            name: self.device_name.to_string(),
+            at: state.last_sync,
+            items: state.items.clone(),
+            format: FORMAT,
+            app: self.local.app().map(str::to_string),
+        };
+        if !state.items.0.is_empty() {
+            self.store.write(&format!("{DEVICES}/{}.json", self.device), encode(&list)?.as_bytes())?;
+        }
+        Ok(list)
+    }
+}
+
+/// Said of this device's own list the first time it does not read.
+const OWN_CUT: &str = "This device's own list did not arrive whole from where you sync, so nothing was synced. It is read again at the next sync.";
+
+/// What of `agreed` a list does not name.
+fn lacks(list: &Manifest, agreed: &Map<String, Version>) -> Map<String, Version> {
+    let named: HashSet<&str> = list.items.0.iter().map(|(path, _)| path.as_str()).collect();
+    Map(agreed.0.iter().filter(|(path, _)| !named.contains(path.as_str())).cloned().collect())
+}
+
+/// Whether a list is one this app understands, with nothing in it that no device writes.
+fn whole(m: &Manifest) -> bool {
+    let bad = |v: &Version| v.at == i64::MAX || if v.deleted { !v.hash.is_empty() } else { !valid_hash(&v.hash) };
+    m.format == FORMAT && !kotlin::is_blank(&m.device) && !m.items.0.iter().any(|(_, v)| bad(v))
+}
+
+/// Whether `bytes` are a list in a later version's format, which only that version may write over.
+fn newer(bytes: &[u8]) -> bool {
+    let list = std::str::from_utf8(bytes).ok().and_then(|text| json::parse_strict(text).ok());
+    let format = list.as_ref().and_then(Element::as_object).and_then(|o| o.get("format")).and_then(Element::content);
+    format.and_then(|f| f.parse::<i64>().ok()).is_some_and(|f| f > i64::from(FORMAT))
+}
+
+/// What is said of another device's list that does not read: whose it is, where its beginning still says so, and what cures it.
+fn unread(name: &str, bytes: &[u8]) -> String {
+    let text = kotlin::decode_to_string(bytes);
+    let called = Regex::new(r#""name":("(?:[^"\\]|\\.)*")"#, false).find(&text);
+    let called = called.and_then(|m| json::parse_strict(m.group(1)).ok());
+    let called = called.as_ref().and_then(Element::content).filter(|n| !kotlin::is_blank(n));
+    let whose = called.map_or_else(|| "a device's list".to_string(), |n| format!("the list of \u{201c}{n}\u{201d}"));
+    format!(
+        "Could not read devices/{name}, {whose}, so nothing was synced. It may still be on its way: try again in a moment. If it \
+         stays so, bring Neue up to date on that device and sync there once more, and the list is written anew. If you no longer \
+         have that device, delete that file where you sync."
+    )
 }
 
 /// Whether a manifest lists what is agreed, in whatever order.
@@ -235,11 +358,18 @@ fn valid_hash(hash: &str) -> bool {
     hash.len() == 64 && hash.bytes().all(|b| matches!(b, b'a'..=b'f' | b'0'..=b'9'))
 }
 
+/// What a version was made of, the newest first.
+fn line(v: &Version) -> Vec<String> {
+    v.guide.iter().flat_map(|g| g.bases.clone()).collect()
+}
+
 /// One sync under way.
 struct Pass<'a> {
     engine: &'a SyncEngine<'a>,
     /// Each device's name, by its id.
     names: HashMap<&'a str, &'a str>,
+    /// What each device said it has, as this sync found it.
+    manifests: &'a [Manifest],
     snapshot: HashMap<String, LocalItem>,
     base: HashMap<String, Version>,
     remote: HashMap<String, Version>,
@@ -292,6 +422,19 @@ impl Pass<'_> {
         Ok(bytes)
     }
 
+    /// `bytes`, which stand here for `path`, with the rest this device has of it; none where that is nothing.
+    fn whole(&self, path: &str, bytes: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
+        if self.engine.local.has_fields(path) { self.engine.local.own(path, bytes) } else { Ok(None) }
+    }
+
+    /// [`Self::current`] of what is about to go out, or be joined, as this device's word: held whole from here on.
+    fn own(&self, path: &str) -> Result<Vec<u8>, SyncError> {
+        let bytes = self.current(path)?;
+        let Some(whole) = self.whole(path, &bytes)? else { return Ok(bytes) };
+        self.install(path, Some(&whole))?;
+        Ok(whole)
+    }
+
     fn install(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
         if guide_deck(path).is_some() {
             self.engine.local.apply_guide(path, bytes, self.snapshot.get(path).map(|i| i.hash.as_str()))
@@ -304,6 +447,9 @@ impl Pass<'_> {
     fn send(&mut self, path: &str, bytes: &[u8], at: i64) -> Result<(), SyncError> {
         let hash = sha256::hex(bytes);
         self.put_blob(&hash, bytes)?;
+        if self.engine.local.has_fields(path) {
+            self.engine.local.sent(path, bytes)?;
+        }
         self.report.sent += 1;
         let version = self.version(path, &hash, at, false)?;
         self.agreed.put(path.to_string(), version);
@@ -384,7 +530,14 @@ impl Pass<'_> {
             self.waits(path);
             return Ok(());
         }
-        self.install(path, bytes.as_deref())?;
+        match bytes.as_deref().map(|came| self.told(path, came, v)).transpose()?.flatten() {
+            Some(whole) if self.misread(path, bytes.as_deref().unwrap_or_default(), v, &whole)? => {
+                self.report.received += 1;
+                return self.say(path, &whole);
+            }
+            Some(whole) => self.engine.local.apply_whole(path, bytes.as_deref().unwrap_or_default(), &whole)?,
+            None => self.install(path, bytes.as_deref())?,
+        }
         if bytes.is_some()
             && path.strip_prefix(GUIDE_RECOVERY).is_some_and(|p| p.starts_with('/'))
             && path.ends_with(&format!("/{}.json", v.hash))
@@ -394,6 +547,9 @@ impl Pass<'_> {
         self.report.received += 1;
         match bytes {
             Some(bytes) if republish => {
+                if let Some(whole) = self.whole(path, &bytes)? {
+                    return self.say(path, &whole);
+                }
                 let now = self.now();
                 self.send(path, &bytes, now)
             }
@@ -407,14 +563,102 @@ impl Pass<'_> {
         }
     }
 
+    /// What came as `v`, whole: with what its app does not know as its newest ancestor has it; none where nothing is missing (B117).
+    fn told(&mut self, path: &str, came: &[u8], v: &Version) -> Result<Option<Vec<u8>>, SyncError> {
+        if !self.engine.local.has_fields(path) {
+            return Ok(None);
+        }
+        let ancestors = self.ordered(path, v);
+        self.completed(path, came, ancestors)
+    }
+
+    /// Whether who knows no more than `v` says of itself would make another thing of what came than `whole`.
+    fn misread(&mut self, path: &str, came: &[u8], v: &Version, whole: &[u8]) -> Result<bool, SyncError> {
+        let line = line(v);
+        Ok(self.ordered(path, v) != line && self.completed(path, came, line)?.is_none_or(|read| read != whole))
+    }
+
+    /// `whole` held here, and sent for the others to have it as it is.
+    fn say(&mut self, path: &str, whole: &[u8]) -> Result<(), SyncError> {
+        self.install(path, Some(whole))?;
+        let now = self.now();
+        self.send(path, whole, now)
+    }
+
+    /// What `v` was made of, the newest first. An app that made one of two names its own before the other's, though that was made of
+    /// it: where this device agreed that other one, or a list still has it, it says so itself.
+    fn ordered(&self, path: &str, v: &Version) -> Vec<String> {
+        let mut out = line(v);
+        let Some(history) = &v.guide else { return out };
+        let listed = self.manifests.iter().filter_map(|m| m.items.0.iter().find(|(p, _)| p == path).map(|(_, v)| v));
+        let mut known: Vec<&Version> =
+            self.base.get(path).into_iter().chain(listed).filter(|k| history.includes(k)).collect();
+        known.sort_by_key(|k| k.at);
+        for k in known {
+            let own = guide_history::name(path, k);
+            let Some(at) = own.and_then(|own| out.iter().position(|hash| *hash == own)) else { continue };
+            let older = line(k);
+            if let Some(first) = out[..at].iter().position(|hash| older.contains(hash)) {
+                let own = out.remove(at);
+                out.insert(first, own);
+            }
+        }
+        out
+    }
+
+    /// `came`, with what the app that made it does not know as the first of `ancestors` that has it does (B117).
+    fn completed(&mut self, path: &str, came: &[u8], ancestors: Vec<String>) -> Result<Option<Vec<u8>>, SyncError> {
+        let local = self.engine.local;
+        if !local.has_fields(path) {
+            return Ok(None);
+        }
+        let mut hashes = ancestors.into_iter();
+        local.completed(path, came, &mut || {
+            for hash in hashes.by_ref() {
+                if let Some(was) = self.began(Some(&Version { hash, ..Version::default() }))? {
+                    return Ok(Some(was));
+                }
+            }
+            Ok(None)
+        })
+    }
+
+    /// The version of `path` this device would send its own over, where that has the content agreed and was yet made of what says more:
+    /// an app that does not know a thing sends the same before and after another changes it.
+    fn untold(&mut self, path: &str) -> Result<Option<Version>, SyncError> {
+        let remote =
+            self.remote.get(path).filter(|v| v.content().is_some() && self.base.get(path).is_some_and(|b| b != *v));
+        let Some(remote) = remote.filter(|_| self.engine.local.has_fields(path)).cloned() else { return Ok(None) };
+        let sent = self.fetch(&remote)?;
+        Ok(self.told(path, &sent, &remote)?.map(|_| remote))
+    }
+
     fn step(&mut self, step: Step) -> Result<(), SyncError> {
         match step {
             Step::Agree { path, version } => {
+                // Made anew with the same content, it may have been made from what says more than its content does.
+                if version.content().is_some()
+                    && self.engine.local.has_fields(&path)
+                    && self.base.get(&path).is_some_and(|b| *b != version)
+                {
+                    let here = self.current(&path)?;
+                    if let Some(whole) = self.told(&path, &here, &version)? {
+                        if self.misread(&path, &here, &version, &whole)? {
+                            return self.say(&path, &whole);
+                        }
+                        self.engine.local.apply_whole(&path, &here, &whole)?;
+                    }
+                }
                 self.agreed.put(path, version);
                 Ok(())
             }
             Step::Send { path, at, .. } => {
-                let bytes = self.current(&path)?;
+                if let Some(remote) = self.untold(&path)? {
+                    let local = LocalMeta { hash: self.snapshot[&path].hash.clone(), at };
+                    let base = self.base.get(&path).cloned();
+                    return self.conflict(&path, &local, &remote, base.as_ref(), at >= remote.at, false);
+                }
+                let bytes = self.own(&path)?;
                 let rule = self.engine.local.rule(&path);
                 if !sync_merges::reads(&path, rule, &bytes) {
                     self.waits(&path);
@@ -444,7 +688,7 @@ impl Pass<'_> {
         local_wins: bool,
         apart: bool,
     ) -> Result<(), SyncError> {
-        let mine = self.current(path)?;
+        let mine = self.own(path)?;
         let theirs = self.fetch(remote)?;
         let rule = self.engine.local.rule(path);
         let (here, there) = (sync_merges::reads(path, rule, &mine), sync_merges::reads(path, rule, &theirs));
@@ -490,11 +734,26 @@ impl Pass<'_> {
                 let began = if apart { self.beginning(path, rule, remote)? } else { self.began(base)? };
                 // Where both devices settle the same two, each makes the same of them, whichever side it stands on.
                 let turned = apart && !local_wins;
-                let (one, other) = if turned { (&theirs, &mine) } else { (&mine, &theirs) };
+                let whole = self.told(path, &theirs, remote)?.unwrap_or_else(|| theirs.clone());
+                // Who does not know a thing did not change it: what both began from has it as the newest they share does, and what
+                // was said of it on one side alone since is a change.
+                let shared = match self.base.get(path) {
+                    Some(ours) => {
+                        let ours: Vec<String> = guide_history::name(path, ours).into_iter().chain(line(ours)).collect();
+                        let theirs = guide_history::name(path, remote).into_iter().chain(self.ordered(path, remote));
+                        theirs.filter(|hash| ours.contains(hash)).collect()
+                    }
+                    None => Vec::new(),
+                };
+                let began = match began {
+                    Some(began) => Some(self.completed(path, &began, shared)?.unwrap_or(began)),
+                    None => None,
+                };
+                let (one, other) = if turned { (&whole, &mine) } else { (&mine, &whole) };
                 match joined(rule, began.as_deref(), one, other, local_wins || turned)? {
                     // One side does not read: the newer stands whole.
                     None => self.newer(path, (&mine, &theirs), local, remote, local_wins, true),
-                    Some(result) if result == theirs => {
+                    Some(result) if result == theirs || result == whole => {
                         let republish = base != self.base.get(path);
                         self.take(path, remote, republish)
                     }
@@ -566,6 +825,31 @@ impl Pass<'_> {
         Ok(whole.and_then(|hash| self.fetch(&Version { hash, ..Version::default() }).ok()))
     }
 
+    /// What this device holds as it was agreed, and the place has no longer, put there again under the version it has (B1162): every other
+    /// device stops at it, and nobody else may have it. Before anything is taken in, or two devices that each lack one of the
+    /// other's would both stop first. What another device deleted or changed since is not sent.
+    fn send_missing(&mut self) -> Result<(), SyncError> {
+        let stands = |path: &str, v: &Version| {
+            let here = self.snapshot.get(path).map(|i| i.hash.as_str());
+            v.content().is_some()
+                && here == v.content()
+                && self.remote.get(path).and_then(Version::content) == v.content()
+        };
+        let agreed = self.agreed.entries();
+        let agreed = agreed.into_iter().filter(|(path, v)| stands(path, v));
+        let agreed: Vec<(String, String)> = agreed.map(|(path, v)| (path.to_string(), v.hash.clone())).collect();
+        for (path, hash) in agreed {
+            if self.holds(&hash)? {
+                continue;
+            }
+            // Changed or gone since it was looked at, it is the next sync's.
+            let Some(bytes) = (self.snapshot[&path].bytes)().ok().filter(|b| sha256::hex(b) == hash) else { continue };
+            self.put_blob(&hash, &bytes)?;
+            self.report.sent += 1;
+        }
+        Ok(())
+    }
+
     /// A store put back in part can hold a right manifest that names a content it has lost: this device's guides go up again.
     fn mend(&mut self) -> Result<(), SyncError> {
         let agreed: Vec<(String, String)> = self
@@ -611,7 +895,7 @@ pub fn joined(
     let out = match rule {
         ConflictRule::Entries => Some(sync_merges::entries(b, &m, &t, mine_newer)),
         ConflictRule::Reports => Some(sync_merges::reports(&m, &t)?),
-        ConflictRule::Predictions => Some(sync_merges::predictions(b, &m, &t)),
+        ConflictRule::Predictions => Some(sync_merges::predictions(b, &m, &t)?),
         ConflictRule::Playbook => sync_merges::playbook(b, &m, &t),
         ConflictRule::Ledger => sync_merges::ledger(b, &m, &t),
         ConflictRule::Schedules => sync_merges::schedules(b, &m, &t)?,
