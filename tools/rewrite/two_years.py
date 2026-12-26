@@ -173,7 +173,8 @@ class Copy(Device):
             with open(beside, "wb") as file:
                 file.write(held)
         except OSError:
-            os.remove(beside)
+            if os.path.exists(beside):
+                os.remove(beside)
             raise
         self.stamp(beside, now)
         os.makedirs(os.path.dirname(self.file(path)), exist_ok=True)
@@ -245,7 +246,8 @@ class Cloud:
                         file.write(theirs)
                 except OSError as why:
                     # It comes when there is room.
-                    os.remove(f"{at}.part")
+                    if os.path.exists(f"{at}.part"):
+                        os.remove(f"{at}.part")
                     if why.errno != errno.ENOSPC or whole:
                         raise
                     continue
@@ -288,8 +290,7 @@ def parts(path, held):
         return out
     if path == "prefs/prep.json":
         games = [game["id"] for game in json.loads(held).get("games", [])]
-        # Before B143 was mended the newer device's list stood whole where both changed it.
-        return {"games": hash(tuple(games))} if BEFORE else {game: FIRST for game in games}
+        return {game: FIRST for game in games}
     if path == "prefs/neue.json":
         return {"genesysCap": json.loads(held).get("genesysCap")}
     return {None: state(path, held)}
@@ -323,6 +324,9 @@ class Years:
                 shutil.copytree(home, d.data)
                 for own in ("backups/unread", "sync", "ai/remote"):
                     shutil.rmtree(f"{d.data}/{own}", ignore_errors=True)
+                if letters[0] == "o" and os.path.exists(f"{d.data}/duel/logged.txt"):
+                    # Written by no app of the release before, which would send it.
+                    os.remove(f"{d.data}/duel/logged.txt")
                 with open(f"{d.data}/ai/feedback.jsonl", "w") as taps:
                     taps.write(json.dumps({"id": "tap-0", "at": T0 - DAY, "target": "crew:made-up/t1/1", "kind": "good", "via": "chat"}) + "\n")
             for folder in (d.place, f"{d.data}/backups", f"{d.data}/sync"):
@@ -352,7 +356,8 @@ class Years:
         other's, an app of before B900 was mended takes the later file whole, a guide's book and marks apart: said, and counted by
         itself."""
         guide = path.endswith((".book.json", ".notes.json"))
-        if BEFORE and self.crossed and len(self.by.get(path, ())) > 1 and not guide:
+        # Before B143 was mended the newer device's list of games stood whole where both changed it.
+        if BEFORE and path == "prefs/prep.json" or BEFORE and self.crossed and len(self.by.get(path, ())) > 1 and not guide:
             self.unseen.append(f"round {self.rounds}: {what}")
             return self.say("  UNSEEN " + what)
         return self.fault(what)
@@ -679,7 +684,7 @@ class Years:
                     # What was gone back to is no change to one who never saw what came after, and went on from it.
                     if path not in self.back:
                         self.lost(path, f"{name} is {what}: {holds}, and what was last said of it {sorted(map(str, last))}")
-                elif holds is None and last != {None} and ident is None:
+                elif holds is None and last != {None} and ident is None and path not in self.back:
                     self.lost(path, f"{name} is gone, and {sorted(map(str, last - {None}))} was written by one who did not know")
                 if path.startswith("decks/"):
                     lost = [each for each in last if each is not None and each not in decks]

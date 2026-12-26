@@ -1112,3 +1112,18 @@ fn a_crowded_bars_seat_and_replays_are_in_its_menu() {
         assert_eq!(menu.iter().any(|row| row.contains("Replays")), there, "{menu:?}");
     }
 }
+
+/// B1250: a phone has no right-click to be told of.
+#[test]
+fn a_table_with_no_duel_says_the_gestures_its_screen_has() {
+    for (form, size, density, touch) in [
+        (Form::Desk, (1920, 1080), 1.0, false),
+        (Form::Phone { tall: true }, (1080, 2400), 2.625, true),
+        (Form::Phone { tall: false }, (2400, 1080), 2.625, true),
+    ] {
+        let t = Table::bare(form, size, density);
+        let said = |words: &str| t.window.mentions(words);
+        assert!(said("No duel yet."));
+        assert_eq!((said("tap it for what it can do"), said("right-click it")), (touch, !touch), "{form:?}");
+    }
+}

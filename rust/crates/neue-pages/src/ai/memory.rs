@@ -555,12 +555,17 @@ impl Dialog for Memory {
         true
     }
 
+    /// The files, the head of the one read, and some lines of it; the files stand over it on a narrow window.
+    fn least(&self, kit: &Kit, room: i32) -> f32 {
+        kit.text_scale * if parts::under(kit, room, BESIDE) { 300.0 } else { 180.0 }
+    }
+
     fn fitted(&self) -> bool {
         true
     }
 
     fn body_in(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
-        if app.builder.form.phone() || (width as f32 / kit.density) < BESIDE {
+        if parts::under(kit, width, BESIDE) {
             let gap = kit.px(12.0);
             let most = (height * 3 / 10).min(kit.px(LIST_OVER));
             let list = self.files(kit, app, (width, most));

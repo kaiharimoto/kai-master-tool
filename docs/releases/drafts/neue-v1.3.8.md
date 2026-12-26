@@ -8,7 +8,8 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - The deck you asked for last is the one that opens. Before, one asked for earlier could take its place a moment later.
 - A backup with a file this computer can't write is restored all the same, and the note names what was left out. When the disk is full, it stops and says so.
 - The weekly backup is made again after a clock that ran ahead is put right.
-- A backup made just after you changed a web has the web as you left it. Before, it could have the one from before.
+- A backup has all of it as you left it: the duel's last move, the web you just changed, Prep, a slide's last edit and what you typed in Ai World. Before, it could have them as they were a moment earlier.
+- Saving a deck no longer undoes a siding plan saved in the same moment.
 - What you change in Prep before Neue has read it goes with what was there.
 - When the duel you are playing can't be written, the table says so, and the next move tries again.
 - Neue ends by itself when a drive that no longer answers holds it as it closes.
@@ -32,12 +33,13 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 
 ## The duel table
 
+- When you leave a Battle Phase whose last battle wasn't applied, the table says so.
 - After *Undo* or *Redo*, Ai and *Search* wait until you have moved or asked them to go on. Before, they made the same move again at once.
 - An Extra Deck monster you send to the hand or the Deck goes back to the Extra Deck.
 - A Field Spell can be played over your own, which goes to the GY.
 - The arrow of an attack goes once its damage is applied, and what a drag onto the other player will do can be read.
 - **Combos you kept play again as you made them.** A Summon in Defense Position or a card banished face-down stopped them, and a Flip Summon or a Spell from the hand came out differently.
-- **Keep a combo again if a step in it is on the other player's card, or if the player in the second seat kept it.** Such a step could stop the combo or move another card, and the second player's life points went to the wrong side. Those kept from now on are right; the old ones stay as they are.
+- **Keep a combo again if a step in it is on the other player's card, or if the player in the second seat kept it and life points change in it.** Such a step could stop the combo or move another card, and the second player's life points went to the wrong side. Those kept from now on are right; the old ones stay as they are.
 - With both players on *Every move waits*, a Pass no longer asks the other player again, without end. In a game between two devices, the one that opened the table needs this version.
 - *Say the moves aloud* reads the other player's moves. It did nothing before.
 - A guest at a game for two, or in the Lounge, sees what is left in their own Deck when they open it, by name and never in its order. In a game between two devices, both need this version.
@@ -60,8 +62,11 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - An answer that takes longer than ten minutes is no longer cut off while its words still come, so a slow model on your own computer can finish.
 - When a conversation is too long for its model, Neue says how to go on: *Start fresh with a summary*.
 - When a provider is busy, breaks off or has no credit left, Neue says it in plain words and what to do. An answer that broke off after it had begun isn't asked for again by itself, since you would pay for it twice.
+- **Heavy Swarm** goes on with the next account when one has nothing left. Before, it asked the empty one until morning. *Pause* begins no new unit, *Go on* takes up a unit that was cut off, and the hours of a unit no longer count the time your computer slept.
+- In Ai World's browser, a run's tab has its script's name.
 - A sum for a swarm can be typed with a comma. One that can be read two ways is asked again.
 - A card set face down in a guide shows its back.
+- Present: a slide made from your practice record, an event or your siding plans has the newest game and plan.
 - Present: what you change on a slide while Ai adds to it stays. A recorded take has all of the camera's pictures, and a finished video is kept when the one before is open in a player.
 
 ## The app itself

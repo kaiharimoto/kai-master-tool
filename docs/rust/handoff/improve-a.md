@@ -174,3 +174,6 @@ a run that failed. One limit: a conversation that came by sync and is still bein
 *Ask again* waits for the switch and has the row. Two tests of `neue-pages` are red here with and without it: `settings_remote`'s day and hour of a pairing, whose test reads "2025-12-24 00:00" and whose page writes a comma between them since B578, and `world_shots`' `board-34`.
 
 **26 December, 10:10.** The notes of 1.3.8 and 1.5.14 tell of the kept combos (B1234, B1235, B1242), of the Pass without end (B1258) and, for Android, of the dialogs and the menu (B1109, B1110, B1112, B1119), written from the rows on hunt/duel and hunt/pages, since the join is not pushed yet. kai's page no longer says that Duel is cut (B1241).
+
+**26 December, 10:20.** Joined the lead's `6121d3437`, and held the notes of 1.3.8 and 1.5.14 to the code joined there. They have, beside the last ones, B483 to B487, B1245 to B1249, B1252 to B1255 (backups, plans, slides) and B1268. Not told, since Kotlin's half is not in the joined code: the Mapper's
+page and a course's watch on a phone lying down (the rows B1253 and B1251 of hunt/pages; those numbers and B1252 each stand on two rows). To follow as they are joined: B1261 to B1263, B907.

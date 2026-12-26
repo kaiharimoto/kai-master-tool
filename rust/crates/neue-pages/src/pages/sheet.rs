@@ -151,7 +151,7 @@ impl<'a, H: Held> Sheet<'a, H> {
             let on = Some(i) == chosen;
             self.kit.chosen_word(words, on, on).pressing(Press::new(format!("{prefix}{i}")))
         };
-        Node::row(0, Bias::CENTER, options.iter().enumerate().map(one).collect())
+        self.kit.across(0, options.iter().enumerate().map(one).collect())
     }
 
     /// The keys of `actions` in one, where there are keys (`KeyCap`).

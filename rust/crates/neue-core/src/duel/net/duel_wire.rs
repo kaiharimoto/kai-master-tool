@@ -251,7 +251,9 @@ pub fn opens(actions: &[DuelAction], setting: &str) -> bool {
     if setting == OFF {
         return false;
     }
-    let table: Vec<&DuelAction> = actions.iter().filter(|a| !a.social()).collect();
+    // An answer is no move at the table: with two players on [`ALWAYS`] each Pass asked the other one again, without end (B1258).
+    let table: Vec<&DuelAction> =
+        actions.iter().filter(|a| !a.social() && !matches!(a, DuelAction::Answer(_))).collect();
     if table.is_empty() {
         return false;
     }

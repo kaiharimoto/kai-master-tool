@@ -50,6 +50,7 @@ import com.kaiharimoto.neue.cards.Marker
 import com.kaiharimoto.neue.cards.NeueCard
 import com.kaiharimoto.neue.cards.selectedLine
 import com.kaiharimoto.neue.cursor.cursorPointer
+import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalTouchFirst
@@ -58,6 +59,7 @@ import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.WithLetters
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.fittedLetters
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.onContextMenu
 import com.kaiharimoto.neue.theme.LocalNuFonts
@@ -111,6 +113,8 @@ internal fun SidingBoard(
     modifier: Modifier = Modifier,
     fit: Boolean = false,
     grouping: BoardGroups? = null,
+    /** Where a Side Deck with nothing in it is put together: the deck on the builder. */
+    toBuilder: (() -> Unit)? = null,
     onPlan: (SidePlan) -> Unit,
 ) {
     val when_ = if (turn == Turn.FIRST) "going first" else "going second"
@@ -233,7 +237,10 @@ internal fun SidingBoard(
                 Section(deck.extra, perRow, row15, gap, outs, groups, state)
             }
             Header("Side Deck", "$press to bring in, $when_", deck.side.size)
-            if (deck.side.isEmpty()) Words("The Side Deck is empty.", quiet = true)
+            if (deck.side.isEmpty()) {
+                Words("The Side Deck is empty.", quiet = true)
+                if (toBuilder != null) Action("Open in the builder", toBuilder, Modifier.flushStart(), goes = true)
+            }
             Section(deck.side, perRow, row15, gap, ins, groups, state)
         }
     }
