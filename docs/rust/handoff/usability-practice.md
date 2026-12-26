@@ -26,7 +26,11 @@ The four after them, `duel.md`, `lounge.md`, `sync.md` and `backup.md`, were eac
 nobody has read since. The Lounge was walked with the desk's app and Chromium in one namespace with a made-up network (a `tap` device at 192.168.1.20): the way with an own address was not walked, no phone was.
 Found on the way and mended in both apps: B1036 to B1038 (22ec04b3d); in Rust alone B1039 and the drawer that opened where the last card was left.
 **Open:** the friend's page says "kai" whoever hosts (told to r712), and at a shared table no box applies an attack, in both apps.
-**Next:** the app's turns at *Slow*, which no stranger has seen.
+**The app's turns at *Slow*** have been watched by a stranger, who could follow them (`duel-against-the-app.md`, last section).
+**Undo before the app** (26 December): **B1160** is mended in both apps, on the lead's fcde6ddaa: 88fa2aa40 (Kotlin), b64307759 (Rust), 9592ebb2e (pins), 53b123eeb (rows). A table
+reached by Undo or Redo cues nobody until the person has moved or asked. Critic A reads it. B1035's row holds the positions the search's mend is held to.
+**The words of sync's deletions, refined** (B1036, B1038): 29e9f5957, 0c9becebc and 5c676875f, on top of 0ff8961f6 to 850d540c5, to be lifted together with them. B1151 is a row alone.
+**Next:** one look at the joined Shootout page (r67c's one hash), and new readers of `docs/help/install.md` on `release-prep/installs`.
 
 Usability of practising (test hand, duel, replay, Shootout) and preparing (event, field, siding, drills, decklist, the day).
 
