@@ -46,6 +46,8 @@ pub struct Script {
     pub looks: AtomicBool,
     /// No answer comes, at a table either.
     pub stuck: AtomicBool,
+    /// A word is on its way as it is let go of, and the rest comes after.
+    pub speaks: AtomicBool,
     /// The provider never says what an answer spent.
     pub silent: AtomicBool,
     /// It fails, and says back all it was sent; who goes first it still chooses.
@@ -195,6 +197,9 @@ impl ModelBackend for Backend {
                 return ControlFlow::Break(());
             }
             std::thread::sleep(Duration::from_millis(1));
+        }
+        if self.script.speaks.load(Ordering::SeqCst) {
+            emit(BackendEvent::TextDelta("So. ".into()))?;
         }
         let (stop, part) = match call {
             None => (StopReason::End, Part::of_text(&format!("Heard: {head}"))),

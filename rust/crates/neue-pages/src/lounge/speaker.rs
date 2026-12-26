@@ -518,11 +518,11 @@ impl Desk {
             match event {
                 AgentEvent::Failed { auth, message, .. } => {
                     let silent = message.eq_ignore_ascii_case(&format!("{SILENT}."));
-                    because.set(match message.as_str() {
-                        held::AI_OFF => OFF,
-                        held::REMOVED => REMOVED,
-                        _ if *auth => REFUSED,
-                        _ if silent => SILENT,
+                    because.set(match () {
+                        () if message.starts_with(held::AI_OFF) => OFF,
+                        () if message.starts_with(held::REMOVED) => REMOVED,
+                        () if *auth => REFUSED,
+                        () if silent => SILENT,
                         _ => FAILED,
                     });
                 }
