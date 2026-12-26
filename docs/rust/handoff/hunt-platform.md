@@ -115,7 +115,12 @@
 - **The Rust app in Turkish and the like, by reading**: no case, number or date goes by the system's language, only the clock's zone does;
   what the system's programs are asked is read by numbers and names that no language changes (`tasklist`, `wevtutil`'s XML, `icacls` by SID).
   The scripts for a folder in other letters are B730 (r68a).
-- **The next free number** is B580; B570 was given back.
+- **Between machines in different languages**: `AcrossLanguagesTest` (Kotlin) and `neue-store/tests/across.rs` hand each other backups through the folder
+  `NEUE_ACROSS` names: Kotlin's test first, then Rust's, then Kotlin's again. Played whole on English, German, Egyptian, Turkish and Thai settings: the
+  same `.ydkx` and `.ydkw` byte for byte, and every backup taken. The Linux walk of the Rust app is whole from a data folder "Işık İnci محمد" with
+  `LANG=tr_TR.UTF-8`, but for the Korean input method: most likely since this
+  machine has no Turkish locale installed, which X asks for one. Not tried on one that has.
+- **The next free number** is B581; B570 was given back.
 - **After a killed run of Kotlin's `:neue` tests** delete `app/neue/build/test-home`: what it left makes `ToolsFixtureTest` fail.
 - **B107, B108, B116 and B509** are mended in both apps, in commits of their own, for the Kotlin release after the coming one. B108 took the error out
   of every signature that carried it, since reading a version cannot fail now. Kotlin's `:core` and `:neue` suites pass with them.
