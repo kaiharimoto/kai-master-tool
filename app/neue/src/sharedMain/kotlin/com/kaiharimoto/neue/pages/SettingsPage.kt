@@ -115,7 +115,7 @@ import com.kaiharimoto.neue.sync.SyncSection
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import com.kaiharimoto.neue.world.WorldPython
-import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Date
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -597,7 +597,7 @@ private fun RemoteRows(ai: AiState, neue: NeueState, aiOn: Boolean) {
                 if (devices.isEmpty()) Words("No phone is paired.")
                 devices.forEach { d ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Words(d.name + if (d.lastSeen > 0) " · last here ${DateFormat.getDateTimeInstance().format(Date(d.lastSeen))}" else "")
+                        Words(d.name + if (d.lastSeen > 0) " · last here ${SimpleDateFormat("d MMM yyyy, HH:mm").format(Date(d.lastSeen))}" else "")
                         Action("Unpair", { RemoteDoor.revoke(ai, d.fingerprint); devices = RemoteDoor.devices(ai) })
                     }
                 }
@@ -614,7 +614,7 @@ private fun RemoteRows(ai: AiState, neue: NeueState, aiOn: Boolean) {
                 val locked = remember(desk) { remote.refusal() }
                 when {
                     desk != null -> {
-                        Words("Paired with ${desk.address}" + if (desk.pairedAt > 0) " since ${DateFormat.getDateInstance().format(Date(desk.pairedAt))}" else "")
+                        Words("Paired with ${desk.address}" + if (desk.pairedAt > 0) " since ${SimpleDateFormat("d MMM yyyy").format(Date(desk.pairedAt))}" else "")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (aiOn) Action("Open the desk", { ai.remoteOpen = true })
                             Action("Unpair", { remote.unpair(); said = "Unpaired. Unpair it on the computer too, under Remote." })
