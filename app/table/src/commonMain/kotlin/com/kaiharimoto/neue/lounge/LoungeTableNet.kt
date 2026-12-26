@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.lounge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.kaiharimoto.mastertool.core.duel.Attack
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
@@ -52,6 +53,7 @@ class LoungeTableNet(
     private val deck = OpenDeck(DuelHeader(id = "lounge"), { remote = it }) { send(LoungeWire.Table(Wire.Look(it))) }
     override val closed: DuelGame? get() = deck.closed
     override val deckTold: Boolean get() = deck.names != null
+    override val attack: Attack? get() = deck.attack
     override fun looks(open: Boolean): Boolean = (seat != null).also { if (it) deck.looks(open) }
 
     /** The host has forgotten this page's side of the table: a connection that came back. */
