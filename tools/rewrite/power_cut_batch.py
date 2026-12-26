@@ -353,7 +353,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder")
     for name in ("home", "classpath", "rust"):
-        parser.add_argument(f"--{name}", required=True)
+        parser.add_argument(f"--{name}", required=name != "classpath")  # That one is Kotlin's.
     parser.add_argument("--apps", default="rust,kotlin")
     parser.add_argument("--scenes", default="first,again,restore")
     for name, usual in (("most", 400), ("mixed", 4), ("seed", 1), ("work", os.cpu_count())):

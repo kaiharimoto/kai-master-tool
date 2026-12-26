@@ -227,7 +227,7 @@ if "EXPECTED_SHA256" in Path(key).read_text():  # gone once the new key is in (t
 # Of what was made for the rewrite, what tries the app's packages stays, with the rest of the release's, and so does what walks the
 # app as it really runs; what needs both apps goes, and these scripts with it.
 WALKS = {"window-walk.py", "window-walk.ps1", "window-duel.py", "operator-walk.py", "operator-walk.sh", "operator-night.py", "walk_app.py", "walk_clock.c",
-         "walk_pretends.py", "walk_systems.py", "update-walk.py", "update-walk-android.py", "pack-preview.sh", "power-cut.sh",
+         "walk_pretends.py", "walk_systems.py", "update-walk.py", "update-walk-android.py", "pack-preview.sh", "power-cut.sh", "power-cut-batch.sh", "power_cut_batch.py",
          "power_cut.py", "ten-minutes.py", "long-use.py", "made-up-model.py", "hands.py", "first-start.sh", "forget.ps1", "as-somebody.ps1", "letters-walk.ps1", "webdav-servers.sh"}
 # What makes a year's library of the one folder that is kept, for a night of the app on it.
 LIBRARY = {"year.py", "two_years.py", "fortnight.py"}
@@ -297,12 +297,38 @@ edit(guide, ("process.env.GUIDE_PAGES || path.join(root, 'app/neue/build/guide-b
      ("// Run :neue:jvmTest --tests '*GuideBrowserTest' --rerun from app/ first, or name a folder of the same pages with GUIDE_PAGES,\n// as tools/guide/walk.sh does with the Rust app's.\n",
       "// GUIDE_PAGES names the folder of the pages, as tools/guide/walk.sh does.\n"))
 
-# What a power cut leaves was tried on a folder Kotlin wrote too, and Kotlin read the disks after.
+# What a power cut leaves is tried on a folder Kotlin wrote still, the one that is kept; Kotlin no longer reads the disks after, and is
+# itself cut no more inside a batch. The Rust half of that stands alone: it asks for that folder and the test program.
 cuts = f"{flows}/rust-power-cut.yml"
-step("The folder Kotlin writes, with one of every store in it", cuts)
 step("Kotlin reads the same disks", cuts)
-edit(cuts, ("      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: '21'\n      - uses: gradle/actions/setup-gradle@v4\n\n", ""),
-     ("for home in plain hot wal kotlin; do\n            from=$home; [ $home = kotlin ] && from=\"$WORK/kotlin/home\"\n", "for home in plain hot wal; do\n            from=$home\n"))
+text = Path(cuts).read_text()
+java = "      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: '21'\n      - uses: gradle/actions/setup-gradle@v4\n\n"
+if text.count(java) != 2:
+    stop(f"{cuts} has {text.count(java)} jobs with Java, where two were")
+Path(cuts).write_text(text.replace(java, ""))
+edit(cuts,
+     ("# made and started on, and Kotlin reads the same ones. One lost item fails it.", "# made and started on. One lost item fails it."),
+     ("      # The runner has an Android SDK, and nothing here may use or accept it.\n      - name: The folder Kotlin writes, with one of every store in it\n", "      - name: The folder Kotlin wrote last, with one of every store in it\n"),
+     ('          mkdir -p "$WORK"\n          env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT tools/rewrite/stores.sh --home "$WORK/kotlin"\n',
+      '          mkdir -p "$WORK/kotlin"\n          tar -xzf fixtures/whole/home.tar.gz -C "$WORK/kotlin"\n'),
+     ("(B1239, B1264 to B1267), in both apps.\n", "(B1239, B1264 to B1267).\n"),
+     ("      # The runner has an Android SDK, and nothing here may use or accept it.\n      - name: What is cut, built as the runner's own user\n        run: |\n"
+      "          env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT \\\n            tools/rewrite/fortnight.sh \"$PWD/../batch-built\" --build\n",
+      "      - name: What is cut, built as the runner's own user\n        run: cd rust && cargo test -p neue-pages --lib --no-run --locked\n"),
+     ('sudo -E env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT "PATH=$PATH" "HOME=$HOME" \\\n', 'sudo -E env "PATH=$PATH" "HOME=$HOME" \\\n'),
+     (' --built "$PWD/../batch-built" --most 300', " --most 300"))
+batch = "tools/walk/power-cut-batch.sh"
+cut(batch, "for name in ANDROID_HOME", 'python3 "$root/tools/rewrite/power_cut_batch.py"',
+    """mkdir "$at/kotlin"; tar -xzf "$root/fixtures/whole/home.tar.gz" -C "$at/kotlin"
+rust="$(cd "$root/rust" && cargo test -p neue-pages --lib --no-run --message-format=json 2>/dev/null |
+    python3 -c 'import json,sys; print([e for l in sys.stdin for e in [json.loads(l).get("executable")] if e][-1])')"
+""")
+edit(batch,
+     ("a later one and a restore, of the\n# Rust app and of Kotlin's, taken down by strace,", "a later one and a restore, taken\n# down by strace,"),
+     ("Linux, as root, with strace and a JDK.", "Linux, as root, with strace."),
+     ("[--apps rust,kotlin] [--scenes", "[--scenes"),
+     ("# With --built <folder> first, what `fortnight.sh <folder> --build` made is taken and nothing is built. In memory (/dev/shm) it is\n# much sooner done:", "# In memory (/dev/shm) it is much sooner done:"),
+     ('--home "$built/kotlin/home-plain" --classpath "$built/classpath" --rust "$rust"', '--home "$at/kotlin/home-plain" --apps rust --rust "$rust"'))
 
 # The release, which was the Rust app's from the first: what it held to a tree with Kotlin in it.
 release = f"{flows}/rust-release.yml"
