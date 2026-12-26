@@ -560,11 +560,12 @@ pub fn ai_cli(input: &Value) -> Value {
             }
             let used = or_null(s.used().map(usage));
             out.push(format!(
-                "{} {} used {used} steps {} turnings {}",
+                "{} {} used {used} steps {} turnings {} calls {}",
                 or_null(s.finished().map(heard)),
                 s.model_served(),
                 s.steps(),
-                s.turnings()
+                s.turnings(),
+                s.calls()
             ));
             json!(out)
         }
