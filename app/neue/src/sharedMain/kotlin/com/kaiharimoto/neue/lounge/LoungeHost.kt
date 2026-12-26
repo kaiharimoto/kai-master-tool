@@ -205,6 +205,7 @@ class LoungeHost(
         if (me == null) { s.send(LoungeWire.Refused("Say hi first")); return }
         // What was still in a line its page has left for another: that page is told that it never came, so it may not come late.
         if (sessions[me] !== s) return
+        if (w == LoungeWire.Beat) return s.send(w)
         when (w) {
             is LoungeWire.Create -> act(s, LoungeAsk.Create(me, "r${++roomCount}-${(random.nextInt() ushr 8).toString(36)}", w.name))
             is LoungeWire.Enter -> act(s, LoungeAsk.Enter(me, w.room))

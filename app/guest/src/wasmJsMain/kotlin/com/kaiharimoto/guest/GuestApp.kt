@@ -29,6 +29,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.unit.dp
+import com.kaiharimoto.mastertool.core.duel.lounge.LineAlive
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeAuth
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeRules
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
@@ -111,6 +112,18 @@ fun GuestApp() {
         // Whoever comes back without the seat they had in a duel is told why (B860).
         val away = remember { SeatAway(Duels.now()) }
         LaunchedEffect(Unit) { while (true) { delay(SeatAway.BEAT_MS); away.beats(Duels.now()) } }
+        // A line that died without a word is found out here, and another opened in its place.
+        val line = remember { LineAlive() }
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay(LineAlive.LOOK_MS)
+                if (stage is Stage.In && !reconnecting) when (line.looks(Duels.now())) {
+                    LineAlive.Does.ASK -> socket?.send(LoungeWire.Beat)
+                    LineAlive.Does.LET_GO -> socket?.lost()
+                    LineAlive.Does.NOTHING -> Unit
+                }
+            }
+        }
 
         fun connect(nick: String, again: Boolean = false) {
             if (nick.isNotBlank()) tried = nick
@@ -120,6 +133,7 @@ fun GuestApp() {
             mine = LoungeSocket(
                 onOpen = { mine.send(LoungeWire.Hi(nick = nick, token = Kept.get(TOKEN))) },
                 onHear = { w ->
+                    line.hears(Duels.now(), w == LoungeWire.Beat)
                     client.hear(w)
                     when (w) {
                         is LoungeWire.Seated -> away.back(client.lounge, w.seat, Duels.now())?.let { host.notice = it }
@@ -127,6 +141,7 @@ fun GuestApp() {
                             Kept.put(TOKEN, w.token); Kept.put(NICK, nick.ifBlank { Kept.get(NICK) })
                             stage = Stage.In; reconnecting = false; waited = 0; tries = 0; knocks = 0
                             deck.away = false
+                            line.opened(Duels.now())
                             client.ask(LoungeWire.Decks)
                         }
                         is LoungeWire.Rejected -> { deck.away = true; turnedAway = true; reconnecting = false; stage = Stage.Away(w.reason) }

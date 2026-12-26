@@ -181,6 +181,11 @@ class DuelNetTest {
         assertFalse(asked.takesBack())
         asked.hears(Wire.Refused(0, "They would rather you did not"))
         assertTrue(asked.takesBack())
+        // Given back, and another move made: the log is as long as it was, and it is another table.
+        val at = table(3)
+        for (cursor in listOf(at.cursor - 1, at.cursor)) asked.hears(at.copy(cursor = cursor))
+        assertTrue(asked.takesBack())
+        assertFalse(asked.takesBack())
     }
 
     /** A move refused is answered, whatever table is sent after it: the same may be asked again. */

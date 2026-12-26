@@ -54,6 +54,8 @@ class Asked {
                     waits = emptyList()
                     back = false
                 }
+                // A move taken back and another made leave the log as long as it was.
+                if (backAt != w.cursor) backAt = null
                 seen = w.cursor
                 heard = w.heard?.let { maxOf(it, heard ?: 0) }
                 // A page opened anew counts on from what was heard of the one before it.
