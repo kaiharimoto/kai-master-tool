@@ -272,12 +272,29 @@ class Mac:
     def footprint(pid):
         """What the system itself counts as the process's, in MB: what the app let go of is not in it, though it is in what `ps` and
         the app's own word have, until another program needs it. None where the system does not say."""
-        try:
-            told = subprocess.run(["sudo", "-n", "vmmap", "-summary", str(pid)], capture_output=True, text=True, errors="replace",
-                                  timeout=50, check=False).stdout
-        except (OSError, subprocess.TimeoutExpired):
-            return None
-        return footprint_of(told)
+        return footprint_of(Mac.regions(pid))
+
+    @staticmethod
+    def regions(pid):
+        """What `vmmap` says of the process's memory, kind by kind; nothing where it says nothing."""
+        return _said("sudo", "-n", "vmmap", "-summary", str(pid))
+
+    @staticmethod
+    def beside(pid):
+        """What else the system says of it in the same minute, for whoever asks what a step was: `footprint` tells what is dirty from
+        what may be taken back, and `vm_stat` whether the system was packing memory away."""
+        return _said("sudo", "-n", "footprint", str(pid)) + "\n" + _said("vm_stat")
+
+
+def _said(*words):
+    try:
+        return subprocess.run(words, capture_output=True, text=True, errors="replace", timeout=50, check=False).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+# What one of each is in MB.
+MB = {"K": 1 / 1024, "M": 1, "G": 1024}
 
 
 def pid_of(told):
@@ -289,7 +306,18 @@ def pid_of(told):
 def footprint_of(told):
     """The physical footprint in `vmmap`'s words, in MB; none where there is none."""
     found = re.search(r"(?m)^Physical footprint:\s+([\d.]+)([KMG])", told)
-    return found and float(found.group(1)) * {"K": 1 / 1024, "M": 1, "G": 1024}[found.group(2)]
+    return found and float(found.group(1)) * MB[found.group(2)]
+
+
+def kinds_of(told):
+    """MB of each kind of memory in `vmmap`'s table, as the footprint counts it: what was written to, in memory or packed away."""
+    kinds = {}
+    # The kind, seven sizes (all of it, in memory, written to, packed away, and three that may be taken back), how many regions.
+    for kind, sizes in re.findall(r"(?m)^(\S.*?)\s+((?:[\d.]+[KMG]\s+){7})\d+", told):
+        written, packed = (float(size[:-1]) * MB[size[-1]] for size in sizes.split()[2:4])
+        if not kind.startswith("TOTAL") and written + packed >= 0.1:
+            kinds[kind] = round(kinds.get(kind, 0) + written + packed, 1)
+    return kinds
 
 
 def hands():
