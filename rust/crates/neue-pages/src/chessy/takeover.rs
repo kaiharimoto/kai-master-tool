@@ -695,6 +695,7 @@ fn typed(kit: &Kit, t: f32) -> Node {
         composing: None,
         caret: None,
         field: false,
+        least: None,
         chosen: None,
         struck: false,
         spans: Vec::new(),

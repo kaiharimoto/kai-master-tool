@@ -227,6 +227,9 @@ pub struct Words {
     pub first: u32,
     /// Whether they are a one-line field's own, which stands a little taller while it is empty ([`Words::tall`]).
     pub field: bool,
+    /// The least pixels a dp they may be set at where at their own they would be cut: what is whole at the letters' own size is
+    /// not cut by larger ones, and is as large as there is room for. None where they never are.
+    pub least: Option<f32>,
 }
 
 /// How wide the caret is, in dp (Compose's `DefaultCursorThickness`).
@@ -619,6 +622,7 @@ mod tests {
                 caret: Some((at, Color::BLACK)),
                 chosen: None,
                 field: true,
+                least: None,
                 spans: Vec::new(),
             };
             let mut paragraph = words.paragraph();
@@ -799,6 +803,7 @@ mod tests {
             caret: None,
             chosen: None,
             field: false,
+            least: None,
             spans: Vec::new(),
         };
         // Skiko 0.144.6's own baselines (`alphabeticBaseline`), at 1, 2, 2.625 and 3 pixels a dp.
@@ -843,6 +848,7 @@ mod tests {
                 caret: None,
                 chosen: None,
                 field,
+                least: None,
                 spans: Vec::new(),
             };
             let mut paragraph = words.paragraph();
@@ -897,6 +903,7 @@ mod tests {
                 caret: None,
                 chosen: None,
                 field: false,
+                least: None,
             };
             let mut paragraph = words.paragraph();
             paragraph.layout(1000.0);

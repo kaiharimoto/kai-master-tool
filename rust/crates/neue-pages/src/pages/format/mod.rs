@@ -69,6 +69,9 @@ const SHARES: [i32; 9] = [5, 10, 15, 20, 25, 30, 35, 40, 50];
 
 /// Sizes in dp: the list of webs, a row of it, a cover, and the least a tile is wide.
 const LIST: f32 = 248.0;
+
+/// The page's width, in dp, under which its webs stand over the one open, as on a phone.
+const ONE_COLUMN: f32 = 460.0;
 const LISTED: f32 = 36.0;
 const COVER: (f32, f32) = (40.0, 58.0);
 const TILE_LEAST: f32 = 208.0;
@@ -83,7 +86,7 @@ impl Page for Format {
 
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let Some(webs) = app.held::<Webs>() else { return Node::space().with(Modifier::FillMaxSize) };
-        Sheet { kit, app, webs, page: self, phone: app.builder.form.phone() }.draw(room)
+        Sheet { kit, app, webs, page: self, phone: parts::headed_under(kit, app, room, ONE_COLUMN) }.draw(room)
     }
 
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
@@ -689,7 +692,7 @@ impl Sheet<'_> {
             let on = *v == view;
             kit.chosen_word(v.title(), on, on).pressing(Press::new(format!("{VIEW}{i}")))
         });
-        let mut line = vec![Node::row(0, Bias::CENTER, words.collect())];
+        let mut line = vec![kit.across(0, words.collect())];
         if !self.phone {
             let said = match view {
                 View::Matchups => "How each of your decks sides against the field.".to_string(),

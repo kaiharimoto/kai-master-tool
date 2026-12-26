@@ -655,7 +655,7 @@ fn choice(kit: &Kit, prefix: &str, words: &[&str], chosen: usize) -> Node {
     let one = |(i, word): (usize, &&str)| {
         kit.chosen_word(word, i == chosen, i == chosen).pressing(Press::new(format!("{prefix}{i}")))
     };
-    Node::row(0, Bias::CENTER, words.iter().enumerate().map(one).collect())
+    kit.across(0, words.iter().enumerate().map(one).collect())
 }
 
 /// Whether what is written now is the passcode, which no keyboard is to learn.
