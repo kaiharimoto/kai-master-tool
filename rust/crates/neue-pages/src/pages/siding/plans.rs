@@ -3,8 +3,9 @@
 
 use neue_core::model::card::CardId;
 use neue_core::siding::deck_siding::{SidePlan, Turn, balance_words, counted};
+use neue_kit::grounds::Ground;
 use neue_kit::kit::Role;
-use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
+use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::press::Press;
 use skia_safe::textlayout::TextAlign;
 
@@ -124,13 +125,15 @@ fn pictures(sheet: &Sheet<'_>, title: &str, at: usize, plan: &SidePlan, into: bo
         head.push(kit.label(&format!("{gone} no longer in the deck"), true));
     }
     let mut lines = vec![Node::row(kit.px(8.0), Bias::CENTER, head)];
-    if moved.is_empty() {
-        lines.push(kit.words("Nothing yet", false, true));
-        return Node::column(kit.px(6.0), Bias::START, lines);
-    }
     let width = ((room as f32 / kit.density - BETWEEN * (IN_A_ROW - 1.0)) / IN_A_ROW).min(MOST);
     let width = kit.px(width.max(0.0));
     let height = kotlin_round(width as f32 / CARD_RATIO);
+    // One row's room at any number, kept from the start: the deck under the plan never moves from under the pointer as cards go
+    // in and out, and more than a row's worth lie over one another. Not Kotlin's (`docs/usability/siding.md`).
+    if moved.is_empty() {
+        lines.push(kit.words("Nothing yet", false, true).outside(vec![Modifier::HeightIn(height, INFINITY)]));
+        return Node::column(kit.px(6.0), Bias::START, lines);
+    }
     let mut copies = Vec::new();
     for (id, n) in moved {
         let has = holds(sheet.model.deck, id, into);
@@ -142,10 +145,15 @@ fn pictures(sheet: &Sheet<'_>, title: &str, at: usize, plan: &SidePlan, into: bo
                 Some(card) => faces::face(kit, &app.faces, Slot::Side(card.id.0), card, width, height, shown),
                 None => board::unknown(kit, id, (width, height)),
             };
-            copies.push(face.outside(vec![Modifier::Press(press(at, id, copy, into, caption))]));
+            // Paper behind each: a card out is dimmed, and the ones it lies over would show through it.
+            let paper = Modifier::Ground(Ground::Paper(kit.colors.paper));
+            copies.push(face.outside(vec![Modifier::Press(press(at, id, copy, into, caption)), paper]));
         }
     }
-    let gap = kit.px(BETWEEN);
-    lines.push(Node::flow(gap, Along::Start, gap, copies).with(Modifier::FillMaxWidth));
+    let whole = width + kit.px(BETWEEN);
+    let last = i32::try_from(copies.len()).unwrap_or(i32::MAX) - 1;
+    let places = (0..=last).map(|i| (if last < 5 { i * whole } else { i * 4 * whole / last }, 0)).collect();
+    let row = Node::place(places, copies).outside(vec![Modifier::FillMaxWidth, Modifier::Height(height)]);
+    lines.push(row);
     Node::column(kit.px(6.0), Bias::START, lines)
 }

@@ -166,6 +166,28 @@ fn a_card_is_sided_out_and_in_for_the_turn_chosen_and_kept_in_the_deck() {
     assert_eq!((deck.main.len(), deck.side.len()), (40, 15));
 }
 
+/// At any number: a sixth card out opened a second row, and the next tap took back one already out.
+#[test]
+fn the_deck_stays_where_it_is_however_many_cards_are_sided() {
+    for (form, size, density) in [(Form::Desk, (1920, 1200), 1.0), (Form::Phone { tall: true }, (1080, 2400), 3.0)] {
+        let mut window = over(form, size, density, 3);
+        let main: Vec<String> = (0..12).map(|i| format!("siding:card:main:{i}")).collect();
+        let side = "siding:card:side:0".to_string();
+        let shown = |window: &Window, name: &String| window.hands.page.press_at(name).map(|r| r.map(f32::to_bits));
+        let places = |window: &Window| main.iter().chain([&side]).map(|name| shown(window, name)).collect::<Vec<_>>();
+        let stood = places(&window);
+        assert!(stood.iter().any(Option::is_some), "the deck is on the page");
+        for (at, card) in main.iter().enumerate().filter(|(at, _)| stood[*at].is_some()) {
+            if form.touch() {
+                window.tap(card);
+            } else {
+                window.click(card);
+            }
+            assert_eq!(places(&window), stood, "{form:?}, after {} out", at + 1);
+        }
+    }
+}
+
 #[test]
 fn the_copy_under_the_pointer_is_ringed_and_no_other() {
     let mut window = siding(3);
