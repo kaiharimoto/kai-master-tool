@@ -1681,7 +1681,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_pages::pages::duel::open_deck",
         "app/table/src/commonMain/kotlin/com/kaiharimoto/neue/duel/OpenDeck.kt",
         &[
-            "val again = open && told != null && w.deck == null",
+            "val again = open && (told != null || refused) && w.deck == null",
+            "fun notTold(): Boolean = (open && told == null).also { if (it) refused = true }",
             "if (again) tell(true)",
             "if (now == open) return",
             "view?.let { show(DuelMirror.game(it, header, names)) }",
