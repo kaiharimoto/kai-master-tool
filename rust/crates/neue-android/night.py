@@ -260,6 +260,12 @@ class Night(day.Day):
                     rows.append((at, int(found[2]), int(found[3] or 0)))
         return rows
 
+    def slowest(self):
+        """The frames a debug build says took over a tenth of a second, and what the longest five went on. Said, and held to nothing."""
+        with open(os.path.join(self.out, "neue.txt"), encoding="utf-8", errors="replace") as of:
+            slow = [(int(found[2]), found[1]) for found in re.finditer(r"(frame \d+ took (\d+) ms: .*)", of.read())]
+        self.note(f"- {len(slow)} frames took over 100 ms" + "".join(f"\n  - {words}" for _, words in sorted(slow, reverse=True)[:5]))
+
     def judged(self, rounds):
         plan = self.plan
         weighed = [look for look in self.looks if look[1] is not None]
@@ -270,6 +276,7 @@ class Night(day.Day):
         app = self.of_the_app()
         self.note(f"\n### The night\n\n- {self.now() / 60:.0f} minutes, {rounds} rounds, {self.does} errands, {self.away} times put away")
         self.held(len(self.pids) == 1 and bool(self.pids[0][1]), "one process from the first page to the last")
+        self.slowest()
         without = len(self.looks) - len(weighed)
         self.held(not without, f"Android did not say what it held in {without} of {len(self.looks)} looks" if without else
                   f"Android said what it held in all of {len(self.looks)} looks")
