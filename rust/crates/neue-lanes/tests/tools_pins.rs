@@ -36,15 +36,15 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "lab (mod, bench, files, judged, guide), run::Walk",
         "lab/Labs.kt",
-        "e2045a2248e391893c2dade3936882c835bb7fe1cd14616887034cb507e7b4d9",
+        "6e00ce6976f47f12ba622649190547dc3d6240e3d2d0cf2f9f6e2f2767e6d6e9",
     ),
     ("ai::lab::pick", "lab/LabPickDialog.kt", "612112d94791c97ef71a035de792a2fd9340148cbcace7783a1e06034e5484ac"),
     ("pages::settings::lab", "lab/LabSettings.kt", "0a8b2703035c4c70447c60bf5bbfc8eba838be6a42166d946338b024c293e395"),
     ("lab::desk", "../operator/OperatorLab.kt", "1eb6511a5816092bb25fbe2d02b339fe505df3d39a0cc9454907cf2447d6f89e"),
-    ("lab::run", "lab/LabRun.kt", "2f2f496e75624cb040ad34b847599b9a825db063500ea3a3fdc4e11260377913"),
+    ("lab::run", "lab/LabRun.kt", "959dbcd6c97588d00b5029be774aef0fad7314d50d2890a3ee20b6a9576ce151"),
     ("lab::host", "lab/LabHost.kt", "a717962e42277a070771e40a584221b2b3d74ee8285741e4712792d7465999c8"),
-    ("neue-ai scores", "AiEval.kt", "8ff558e72d11e3edb432a5f65f1f8840eb4622662133195f9725e4801bc28159"),
-    ("neue-ai trials", "AiCrewTrial.kt", "cf05f3a394914cd6835221a06b9c1541eb9a1d1c4fd3adcb24124c7d68f1e989"),
+    ("neue-ai scores", "AiEval.kt", "65510e35ce6c38afadf0b02cae39cdcc2692d11e3a46c269390ae562c389a489"),
+    ("neue-ai trials", "AiCrewTrial.kt", "3c9485a64d15a995ccc75cbabc5f559984a05d7f1eb531c518b86d09244d25ac"),
     ("neue-ai trials", "AiAdvisorTrial.kt", "41555e81a7040d83da781229c4ba1ae465149d11ad29eea29b754405fe98e341"),
     ("eval_pictures", "EvalPictures.kt", "3d1674a8629df6eaa3d79b55d2099ef0b1a58b7e0520fed53afcc264c614a92f"),
     ("ai::playbook_series", "PlaybookSeries.kt", "a7ee504ee536cb98d12b2431aff34b2292eba3fe8cf4ebd57bc6947598ba53c9"),
@@ -114,7 +114,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::helpers, neue-ai's helper",
         "AiHelpers.kt",
-        "8cb6a1efbbe66f3ec2ad5ed978246a3f6e50778db2b276f8669c41f62e2651cf",
+        "9e2316175e30165d14243a1d7af13c1bf34cffe83e69170890967e1e0e69a02d",
     ),
     (
         "tools::helpers, neue-ai's helping",

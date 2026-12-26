@@ -443,9 +443,9 @@ impl AiMatch {
             }
             Err((Cut::Threw(why), r)) => CueResult { failed: Some(why), ..r },
         };
+        self.usage[i] = self.usage[i].plus(&r.usage);
         if let Some(why) = r.failed.as_ref().filter(|why| held::ends(why)) {
             self.let_go = Some(why.clone());
-            self.usage[i] = self.usage[i].plus(&r.usage);
             self.memo.tokens = self.memo.tokens.wrapping_add(r.tokens);
             (self.spent)(self.memo.tokens);
             (self.used)(&self.usage);
@@ -459,7 +459,6 @@ impl AiMatch {
         let answered = Cued { seat, kind, moves, failed: r.failed, tokens: r.tokens };
         let (memo, left) = match_referee::after(&before, &self.table.game, &answered, &self.memo, &self.table.rules);
         self.memo = memo;
-        self.usage[i] = self.usage[i].plus(&r.usage);
         (self.spent)(self.memo.tokens);
         (self.used)(&self.usage);
         for t in left {
