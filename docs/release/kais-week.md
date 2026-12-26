@@ -205,7 +205,7 @@ About a quarter of an hour. The tablet and the phone still have the old Neue.
 
 | | Do this | You see | If not |
 | --- | --- | --- | --- |
-| 1 | On the PC: Settings › Data & offline › Device sync › *Sync now* | "Synced at" and the time, and the names of the other two, each with "the older app" after it | Read what it says, and tell Claude |
+| 1 | On the PC: Settings › Data & offline › Device sync › *Sync now* | "Synced at" and the time, and the names of the other two, each with "the older app" after it | If it says "A file another device sent is missing from the store", your cloud folder is still bringing files: wait three minutes and press *Sync now* again. If it still says it, or says anything else, tell Claude |
 | 2 | On the tablet: *Sync now*. Then on the phone | "Synced at" and the time | The same |
 | 3 | Look at *Decks* on all three | The same decks everywhere. `Week one` has come to the tablet and the phone | Wait three minutes, press *Sync now* on each again, and look once more. If a deck is missing, go to [If something is wrong](#if-something-is-wrong) |
 | 4 | A deck with "(from …)" after its name was changed on two devices | Both are there. Keep the one you want, and delete the other | |
