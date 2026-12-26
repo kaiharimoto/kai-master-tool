@@ -1443,7 +1443,8 @@ decisions are at the top of each section, each with its date (UTC).
   - Critic A's half hour on a phone (`docs/improve/half-hour-on-a-phone.md`): five small faults are mended now (B1246 to B1250, r72a). The
     pool that says nothing of a card that is not legal, and the duel against the app that lies hidden, are redesigns, for kai with the rest.
   - B1245 is a take that could not be rendered told by an error's name (r67b, both). B1251 to B1256 are for the kin of B1244 (r68a), B1257 is
-    *End turn* at 14 dp on a phone lying down, after the switch. The next free number is B1258.
+    *End turn* at 14 dp on a phone lying down, after the switch. B1258 is a Pass that counts as a move where both players wait on every move (hunt/duel,
+    both apps, now). The next free number is B1259.
   - **The staged flushes (B1239) stand in both apps**: a restore on a very slow disk 425 s before and 42 now in Rust, 123 and 41 in Kotlin.
     They join on two yeses, and after the power has been cut inside a batch (r62-book); Kotlin's half goes with 1.3.8.
   - **The graphics' first time on a phone is left as it is**: 0.6 to 1 s once after a start on an emulator. Kai's week asks for a real phone's.
