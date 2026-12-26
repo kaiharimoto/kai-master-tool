@@ -103,7 +103,24 @@
   Linux one has a step *narrow*. On this machine the Linux walk needs `python3.12` (its `gi` is built for that one).
 - **Before a whole run of `neue-pages`** make room on the disk: its 90 test programs take some 20 GB, and with under 420 MB free the takes' and videos'
   tests fail by rights, since the app will not record then.
-- **The next free number** is B580; B570 was given back.
+- **The close on a dead disk** (B576, B1181): `LastResort` / `last_resort.rs` begins with every way out and ends the process 3 seconds past the close's
+  5, the windows put away first. Tried in both real apps on a loop-mounted disk frozen with `fsfreeze -f` just before the signal and before the cross:
+  the window was gone after 8.1 s, where before it stood for good; on a disk that answers it takes under 0.2 s. On such a disk the kernel keeps the dead process
+  itself until the disk is back, and its lock on the folder with it. Windows and a Mac are not tried. In Rust the trainer has 5 seconds more of its own.
+- **Other languages in Kotlin** (B578, B579): play a whole suite in one with `-Duser.language=ar -Duser.country=EG -Duser.timezone=Africa/Cairo` as `jvmArgs`
+  of the tests, by an init script. `:core` passes whole. In `:neue` two fixtures fail by the time zone alone, since their "today" is UTC's.
+- **What a person writes in Arabic or Hebrew** (B578): Kotlin by `TextDirection.Content` in `NuType`'s styles and a slide's, Rust by
+  `neue_kit::text::read_from_its_side`, each paragraph by its first letter that has a side. A new `TextStyle(` or `ParagraphStyle` for words
+  of a person's own asks for the same. Not done: the reader's guide (its drawings are laid line by line, in the PDF and the page too).
+- **The Rust app in Turkish and the like, by reading**: no case, number or date goes by the system's language, only the clock's zone does;
+  what the system's programs are asked is read by numbers and names that no language changes (`tasklist`, `wevtutil`'s XML, `icacls` by SID).
+  The scripts for a folder in other letters are B730 (r68a).
+- **Between machines in different languages**: `AcrossLanguagesTest` (Kotlin) and `neue-store/tests/across.rs` hand each other backups through the folder
+  `NEUE_ACROSS` names: Kotlin's test first, then Rust's, then Kotlin's again. Played whole on English, German, Egyptian, Turkish and Thai settings: the
+  same `.ydkx` and `.ydkw` byte for byte, and every backup taken. The Linux walk of the Rust app is whole from a data folder "Işık İnci محمد" with
+  `LANG=tr_TR.UTF-8`, but for the Korean input method: most likely since this
+  machine has no Turkish locale installed, which X asks for one. Not tried on one that has.
+- **The next free number** is B581; B570 was given back.
 - **After a killed run of Kotlin's `:neue` tests** delete `app/neue/build/test-home`: what it left makes `ToolsFixtureTest` fail.
 - **B107, B108, B116 and B509** are mended in both apps, in commits of their own, for the Kotlin release after the coming one. B108 took the error out
   of every signature that carried it, since reading a version cannot fail now. Kotlin's `:core` and `:neue` suites pass with them.
@@ -142,6 +159,9 @@
 - **The half hour's night on Android 14** (51892054149) is red by two lines, and both are the walk's: each look at the memory (`dumpsys meminfo`) makes the app
   collect, which are the wakings counted with the screen off (04:30:07, :31:07, :32:07, :33:07); and the look at 18 minutes fell on Chessy's takeover after the
   fifth answer (132 MB native, 72 again after it).
+- **B578, round three, and B581** (critic A's must): the caret after an emoji of several signs or an accent typed apart stood at the line's start, in English too.
+  It asks back sign by sign now, as Compose does, in a field, the guide's editors (the same field) and on a slide. The keys go by whole letters (`letters.rs`).
+- **Next**: B1225 (r64b's `9362e7b15`), read from the store's side.
 
 ## For `docs/IMPROVEMENTS.md`, for kai to choose
 

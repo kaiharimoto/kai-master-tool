@@ -60,7 +60,7 @@ class AcrossLanguagesTest {
         if ("/build/test-home/" !in Platform.dataDir.invariantSeparatorsPath) return@runBlocking
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         suspend fun until(so: suspend () -> Boolean) = withTimeout(30_000) { while (!so()) delay(20) }
-        val deck = Deck(listOf(14558127, 27204311).map(::CardId), listOf(86066372).map(::CardId), listOf(10045474).map(::CardId))
+        val deck = Deck(listOf(900000001, 900000002).map(::CardId), listOf(900000003).map(::CardId), listOf(900000004).map(::CardId))
         val web = DeckWeb("across", "Işık İnci", "Notes", listOf(WebEntry("across-deck", mine = true, share = 25)))
         val made = mutableListOf<File>()
         val files = mutableSetOf<List<String>>()
