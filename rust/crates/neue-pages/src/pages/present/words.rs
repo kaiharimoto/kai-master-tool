@@ -165,7 +165,7 @@ impl Words {
         let before = |at: usize| step(&text, at, false, ctrl);
         let after = |at: usize| step(&text, at, true, ctrl);
         // In a paragraph read from the right, Left goes on.
-        let turned = matches!(key, "left" | "right") && self.from_the_right(present, raster);
+        let turned = matches!(key, "left" | "right") && self.is_turned(present, raster);
         let key = match key {
             "left" if turned => "right",
             "right" if turned => "left",
@@ -210,7 +210,7 @@ impl Words {
     }
 
     /// Whether the paragraph the caret is in is read from the right.
-    fn from_the_right(&self, present: &Presentations, raster: Raster) -> bool {
+    fn is_turned(&self, present: &Presentations, raster: Raster) -> bool {
         let laid = || {
             let e = present.slide()?.element(&self.id)?;
             let show = present.stands.show(present.open()?);
