@@ -1,12 +1,23 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
+import com.kaiharimoto.mastertool.core.ai.evidence.Proof
+import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
+import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutWriteUp
+import com.kaiharimoto.mastertool.core.shootout.bench.WriteUpEntry
+import com.kaiharimoto.mastertool.core.shootout.model.Answer
+import com.kaiharimoto.mastertool.core.shootout.select.Proposal
+import com.kaiharimoto.mastertool.core.shootout.store.ShootoutCodec
+import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
 import com.kaiharimoto.mastertool.core.siding.DeckSiding
 import com.kaiharimoto.mastertool.core.siding.Matchup
 import com.kaiharimoto.mastertool.core.siding.SidingCodec
 import com.kaiharimoto.mastertool.core.sync.SyncedDeck
+import com.kaiharimoto.neue.shootout.Shootouts
 import com.kaiharimoto.neue.sync.NeueSyncLocal
 import com.kaiharimoto.neue.sync.SeenTimes
 import java.io.File
@@ -107,5 +118,50 @@ class WaysBackTest {
         h.builder.undo()
         h.builder.putBack(a, more, cut)
         assertEquals(more, h.builder.deck)
+    }
+
+    @Test
+    fun aHandErasedGoesBackAmongItsOwnWhateverThePageIsOnByThen() = on { h ->
+        val s = Shootouts(Files.createTempDirectory("shootout").toFile(), h)
+        s.prepare(a, null)
+        until("the bench") { !s.loading }
+        s.start()
+        until("a hand") { !s.thinking && s.proposal != null }
+        if (s.proposal is Proposal.Rate) s.answer(Answer.LEAN_WIN) else s.prefer(true)
+        until("the answer") { !s.thinking && s.sessionAnswers == 1 }
+        val file = File(s.dataDir, ShootoutPaths.file(a, null))
+        fun hands(of: File) = of.takeIf { it.isFile }?.let { ShootoutCodec.decode(it.readText()) }?.trials.orEmpty().map { it.id }
+        val mine = hands(file).single()
+        s.erase(s.log!!.trials.single())
+        until("it erased") { hands(file).isEmpty() && h.neue.note?.message == "Hand erased." }
+        val note = h.neue.note!!
+        s.toSetup()
+        s.prepare(b, null)
+        until("the other deck") { !s.loading && s.log?.deck == b }
+        note.onAction()
+        until("it is back") { hands(file) == listOf(mine) }
+        assertEquals(emptyList(), hands(File(s.dataDir, ShootoutPaths.file(b, null))))
+        assertTrue(s.log!!.trials.isEmpty())
+    }
+
+    @Test
+    fun linesTakenBackOutOfTheGuideLeaveWhatWasWrittenSince() = on { h ->
+        val s = Shootouts(Files.createTempDirectory("shootout").toFile(), h)
+        s.prepare(a, null)
+        until("the bench") { !s.loading }
+        val (guide, proofs) = AiMemory.path(MemoryKind.GUIDE, a) to Ledger.path(a)
+        h.ai.files.write(guide, "# A guide\n\n- An older line.\n")
+        val line = "Going first wins more. ${ShootoutWriteUp.mark(null)}"
+        fun lines() = AiMemory.parse(h.ai.files.read(guide)!!).entries
+        s.deckReading.keepWriteUp(listOf(WriteUpEntry(line, Proof(tool = ShootoutWriteUp.TOOL, input = "{}", excerpt = "made up"))))
+        until("the line") { h.neue.note?.action == "Undo" }
+        assertEquals(listOf("An older line.", line), lines())
+        val note = h.neue.note!!
+        h.ai.files.write(guide, h.ai.files.read(guide)!!.trimEnd() + "\n- A line written since.\n")
+        note.onAction()
+        until("the lines gone") { h.neue.note !== note }
+        assertEquals(listOf("An older line.", "A line written since."), lines())
+        assertEquals(emptyList(), Ledger.read(h.ai.files.read(proofs)))
+        assertTrue("stays" in h.neue.note!!.message)
     }
 }
