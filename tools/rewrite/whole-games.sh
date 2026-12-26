@@ -2,7 +2,7 @@
 # The only whole games there are, as Kotlin played them: the engine's trace (every move of a table and what it left), the ladder's
 # games at Fast and Strong, and the Mapper's maps at the app's own budgets (500 hands a deck, a stress run, three puzzles). Written by Kotlin's last run, just before `switched.sh`, and kept from then on in `fixtures/whole/`.
 #
-#   tools/rewrite/whole-games.sh        writes them: some quarter of an hour, and no Android SDK is used
+#   tools/rewrite/whole-games.sh        writes them: 15 to 25 minutes, silent once Gradle says `:core:jvmTest`, and no Android SDK is used
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 [ ! -e "$root/fixtures/SWITCHED" ] || { echo "whole-games: fixtures/SWITCHED is there: Kotlin writes no answers any more" >&2; exit 1; }
