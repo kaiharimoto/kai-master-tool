@@ -180,3 +180,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **B1195** was read by rel-installs and joined. Two wishes of theirs are open, neither a fault: the harness lab could say what it
   understood while a sum is typed, as the swarm's dialog does, and a refused sum there could say which one still stands.
 - **B1153 and B1154** (`08f7b9765`): agreed to. Rust alone; Kotlin's half of B1154 is as it was, as its row says.
+- **`rust-work/r67b-apps` to `35ba2573d`**: agreed to by reading, with the walks' tests, the wiring's and the reader's run. Its join of
+  bc39cd54b was read by its remerge-diff, and nothing of the base's is lost. Not run by me: any emulator, and Android's clippy.
+- **A full disk here** says "could not compile" and nothing of space. `cargo clean -p` for the workspace's own crates gave back 36 GB.
