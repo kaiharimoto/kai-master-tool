@@ -417,7 +417,8 @@ impl MatchTable {
         Ok(None)
     }
 
-    /// `table(seat, actions, note)`: the table's own move, said first; false where it could not be made.
+    /// `table(seat, actions, note)`: the table's own move, said first; false where it could not be made. A pass made for a player who
+    /// said nothing is one, and may be all an attack waited for.
     ///
     /// # Errors
     ///
@@ -434,6 +435,7 @@ impl MatchTable {
         let made = r.problem.is_none();
         if made {
             self.put(r.game);
+            self.turn_up()?;
         }
         Ok(made)
     }
@@ -455,9 +457,7 @@ impl MatchTable {
     /// A seat or a card the table does not hold.
     pub fn resolve_for(&mut self, seat: i32, note: Option<&str>) -> Result<bool, Thrown> {
         let actions = verbs::resolve(self.state(), &*self.catalog, false);
-        let made = self.table(Some(seat), &actions, note)?;
-        self.turn_up()?;
-        Ok(made)
+        self.table(Some(seat), &actions, note)
     }
 
     /// The monster an attack finds face-down turned up, once the other seat has had its say: the rules do it and neither
