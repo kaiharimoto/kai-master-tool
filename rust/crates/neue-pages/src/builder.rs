@@ -1612,7 +1612,19 @@ fn pool(
     let header = pool_header(kit, state, width - gutter, phone);
     // The grid has what the header and the filters leave: its rows are composed against that height.
     let mut header_height = measure(&header, Constraints::up_to(width - gutter, INFINITY)).bounds.height;
-    let mut parts = vec![header];
+    let mut parts = vec![if matches!(frame.form, Form::Phone { tall: false }) {
+        // Lying down its lines are most of a phone's height, and all of it with larger letters: a row of cards stays, and
+        // they scroll over it (B1059).
+        header_height = header_height.min((height - px(ROW_STAYS)).max(px(HEAD_LEAST)));
+        header.outside(vec![
+            Modifier::Named(HEAD_SCROLL.into()),
+            Modifier::FillMaxWidth,
+            Modifier::HeightIn(0, header_height),
+            Modifier::VerticalScrolled(px(SCROLL_REACH), state.scrolled.get().head),
+        ])
+    } else {
+        header
+    }];
     if state.prefs.filters_open {
         if frame.form == Form::Tablet {
             // The search pop-out, with every filter and the card read large.
@@ -1683,9 +1695,15 @@ fn pool(
 /// The most of the pool's height its filters take (`FILTERS_MOST`), and the most of a phone's (`PHONE_FILTER_SHARE`).
 const FILTERS_MOST: f32 = 380.0;
 const PHONE_FILTER_SHARE: f32 = 0.45;
+/// The least of a row of cards that stays under the pool's own lines on a phone lying down, with the paper over it
+/// (`ROW_STAYS`), and the least of the lines: the search (`HEAD_LEAST`).
+const ROW_STAYS: f32 = 64.0;
+const HEAD_LEAST: f32 = 56.0;
 /// How far down the boxes that scroll on the builder's page are, in whole pixels.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Scrolled {
+    /// The pool's own lines, on a phone lying down.
+    pub head: i32,
     /// The pool's filters.
     pub filters: i32,
     /// The side column's card.
@@ -1700,6 +1718,8 @@ pub(crate) struct Scrolled {
 pub(crate) const CARD_SCROLL: &str = "scroll:column-card";
 /// The groups'.
 pub(crate) const GROUPS_SCROLL: &str = "scroll:column-groups";
+/// The box the pool's own lines scroll in, on a phone lying down.
+pub(crate) const HEAD_SCROLL: &str = "scroll:pool-head";
 /// The box the pool's filters scroll in.
 pub(crate) const FILTERS_SCROLL: &str = "scroll:pool-filters";
 

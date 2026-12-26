@@ -504,6 +504,9 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "builder, lists, pages/builder",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/builder/PoolPane.kt",
         &[
+            ".let { m -> if (neue.phone && !neue.posture.isTall) m.rowStays().verticalScroll(rememberScrollState()) else m }",
+            "private val ROW_STAYS = 64.dp",
+            "private val HEAD_LEAST = 56.dp",
             "val gutter = if (neue.phone || neue.indexStands) 0.dp else RAIL_GUTTER",
             ".padding(start = if (neue.phone) 12.dp else 16.dp, end = if (neue.phone) 12.dp else if (tablet) 0.dp else 16.dp, top = if (neue.phone) 4.dp else 12.dp, bottom = NuGrid.unit * 3),",
             "append(if (shown < state.matchCount) \"$shown${if (tablet) \" / \" else \" of \"}${\"%,d\".format(state.matchCount)}\" else \"%,d\".format(state.matchCount))",

@@ -130,6 +130,9 @@ fun PoolPane(
         Column(
             Modifier.zenQuiet()
                 .let { m -> if (onHeader != null) m.onSizeChanged { onHeader(it.height) } else m }
+                // Lying down its lines are most of a phone's height, and all of it with larger letters: a row of cards stays,
+                // and they scroll over it (B1059). Upright, the dock's Pool has the room.
+                .let { m -> if (neue.phone && !neue.posture.isTall) m.rowStays().verticalScroll(rememberScrollState()) else m }
                 // A tablet's head keeps no inset at its end: the 32 dp between the panes is the gap there, and a 224 pool needs the
                 // width for its count beside Text and Side (four lines before the first card, the coordinator, 2026-12-08).
                 .padding(start = if (neue.phone) 12.dp else 16.dp, end = if (neue.phone) 12.dp else if (tablet) 0.dp else 16.dp, top = if (neue.phone) 4.dp else 12.dp, bottom = NuGrid.unit * 3),
@@ -322,6 +325,17 @@ private val FILTERS_MOST = 380.dp
 
 /** On a phone the filters take at most this share of the room under the pool's header. */
 private const val PHONE_FILTER_SHARE = 0.45f
+
+/** The least of a row of cards that stays under the pool's own lines on a phone lying down, and the least of the lines: the search. */
+private val ROW_STAYS = 64.dp
+private val HEAD_LEAST = 56.dp
+
+/** At most what leaves [ROW_STAYS] of the column, and never less than [HEAD_LEAST]. */
+private fun Modifier.rowStays(): Modifier = layout { measurable, constraints ->
+    val most = (constraints.maxHeight - ROW_STAYS.roundToPx()).coerceAtLeast(HEAD_LEAST.roundToPx()).coerceAtMost(constraints.maxHeight)
+    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = most))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
 
 /** The filters' box on a phone: [FILTERS_MOST] or [PHONE_FILTER_SHARE] of what the column has left, whichever is less. */
 private fun Modifier.filterRoom(): Modifier = layout { measurable, constraints ->
