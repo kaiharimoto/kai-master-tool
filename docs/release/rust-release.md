@@ -13,6 +13,7 @@ sync should not get theirs days apart.
 | --- | --- | --- |
 | 1 | **The version** is three numbers, the last two under 100, above the newest tag on both tracks | The APK's code is worked out from it, and Windows takes nothing that is not higher. A number once published is spent |
 | 2 | **To publish: from `main`, with `docs/releases/<version>.md`, and as the app** | It refuses while the program still calls itself the preview or looks for the preview's updates |
+| 2a | **Before the run, by hand: the newest Kotlin release's stores**, `tools/release/kotlin-stores.sh <its tag> <an empty folder>`, on the commit that is to ship | That release writes one of every store, this app changes each, and it reads them back. It stops where something is lost, or where a key is stored that this app does not know and would not save over |
 | 3 | **The Lounge's page** is built once, in WebAssembly, and handed to the four desktop builds | `NEUE_LOUNGE_PAGE` names its folder, and the page goes inside the program |
 | 4 | **The program**, on each of four systems, with `NEUE_VERSION` and Google's registration | Without `NEUE_VERSION` it calls itself 0.0.0, and the old app's updater puts it back. The build stops if there is no registration |
 | 5 | **FFmpeg** for that system (`rust/packaging/ffmpeg.sh`): its jar from Maven Central, held to its SHA-256, the programs and libraries taken out without the bridges to Java, and both programs run | Another sum, another version, or one built with GPL parts |
@@ -20,7 +21,7 @@ sync should not get theirs days apart.
 | 7 | **The APK**, under the app's id, its code and certificate checked | Android refuses anything else over the installed app |
 | 8 | **Each package started on a machine that did not build it** (`tools/release/start.sh`): Ubuntu 22.04 and 24.04, Windows, both Macs, an Android emulator | It has to stay open. On a desk it must also keep a library, and write this version in its log. On Linux it is then opened in a network of its own (`tools/release/network-watch.py`), and may ask for nothing before a yes but [what people are told of](privacy.md#what-the-app-asks-for-by-itself) |
 | 9 | **The five files by name, and their sums**, written on the run's page | |
-| 10 | **Both releases as drafts**, which no app sees, and GitHub's own sum of each file held against the ones from step 9 | The updater checks a download by GitHub's `digest`, so no file of sums is needed beside it |
+| 10 | **Both releases as drafts**, which no app sees, each with its own words (`tools/release/notes.sh`: `docs/releases/<version>.md` first, how to install it last), and GitHub's own sum of each file held against the ones from step 9 | The updater checks a download by GitHub's `digest`, so no file of sums is needed beside it |
 | 11 | **Published**: the desk's first, then the APK's | If the second fails, tablets are only not offered it yet |
 | 12 | **Read back** as the installed apps read them | The latest is the APK's, and the desk's is a pre-release with four files |
 
@@ -33,7 +34,7 @@ to the repository, and it does not begin. A version tried so is not spent. Only 
 
 Once it is in `.github/workflows/` on `main`, which GitHub asks of a workflow started by hand. The version has to be above both tracks' newest. The
 five files are the run's artifacts for thirty days, the APK among them signed as the app is: it goes over an installed Neue, so nobody should install it from
-there but kai, on the days [the switch's week](../rust/R8.md#kais-week) names.
+there but kai, on the days [the switch's week](kais-week.md) names.
 
 ## What stands before it
 

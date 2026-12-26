@@ -232,7 +232,7 @@ pub fn goldfish_board(input: &Value) -> Value {
             let d = TargetDraft::of(&b);
             json!({
                 "draft": draft_text(&d),
-                "board": encode_target(&d.board(&b.id, &b.deck, &b.by, b.at, &named)),
+                "board": encode_target(&d.board(&b.id, &b.deck, &b.by, b.at, &named)).expect("it writes"),
                 "suggested": d.suggested_name(&named),
                 "problem": d.problem(),
                 "conditions": d.conditions(),
@@ -254,7 +254,7 @@ pub fn goldfish_board(input: &Value) -> Value {
             };
             json!({
                 "conditions": d.conditions(),
-                "conds": encode_target(&raw),
+                "conds": encode_target(&raw).expect("it writes"),
                 "suggested": d.suggested_name(&named),
                 "problem": d.problem(),
             })
@@ -461,7 +461,7 @@ pub fn goldfish_run(input: &Value) -> Value {
                 })
             };
             json!({
-                "result": r.encode(),
+                "result": r.encode().expect("it writes"),
                 "words": words::all(&r, &|c| kit.name(c), &copies),
                 "replays": ints(input, "replays").into_iter().map(again).collect::<Vec<_>>(),
             })
@@ -529,7 +529,7 @@ fn setup_el(s: &GoldfishSetup) -> Value {
         "deck": {
             "main": d.main, "extra": d.extra, "id": d.id, "fingerprint": d.fingerprint, "name": d.name, "also": d.also,
         },
-        "target": encode_target(&s.target),
+        "target": encode_target(&s.target).expect("it writes"),
         "first": s.first,
         "hands": s.hands,
         "seed": s.seed.to_string(),
@@ -580,8 +580,8 @@ fn result(input: &Value) -> Value {
 /// `goldfish-store`.
 pub fn goldfish_store(input: &Value) -> Value {
     match text(input, "op") {
-        "doc" => json!(GoldfishDoc::decode(text_or_none(input, "text")).encode()),
-        "target" => json!(store::decode_target(text(input, "text")).map(|t| encode_target(&t))),
+        "doc" => json!(GoldfishDoc::decode(text_or_none(input, "text")).encode().expect("it writes")),
+        "target" => json!(store::decode_target(text(input, "text")).map(|t| encode_target(&t).expect("it writes"))),
         "path" => json!(store::path(text(input, "id"))),
         "targets" => {
             let two = |id: &str, name: &str| EndBoard {

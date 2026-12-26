@@ -10,6 +10,8 @@ name: Rust rewrite
 #             specimen's reference with its controls.
 #   exchange  Kotlin reads the database each Rust job wrote, with the app's own driver; each Rust job has already read
 #             the one Kotlin wrote (fixtures/exchange/store.json, docs/rust/R2.md).
+#   mapper    The Mapper at the budgets the app gives it, Kotlin's maps and the port's.
+#   duels     Whole duels between the app's own players, held to Kotlin's prints and to the game's rules.
 #   mutants   Every wrong port a lane lists, built and held to failing that lane.
 #   specimen  What Kotlin draws at this commit: the studio shoots the type specimen again, and it has to be the
 #             committed one pixel for pixel; the tokens file has to be what Kotlin's theme answers.
@@ -196,7 +198,9 @@ jobs:
     # The Intel Mac runs these steps about three times slower than the other three. On 2026-12-23 its tests alone, with
     # their build, took 73 minutes, and what stands after them had no time left in 90. A day later, with every page's tests, they
     # were under way there for more than two hours, and Windows took 44 minutes to build them.
-    timeout-minutes: ${{ matrix.name == 'macos-x64' && 300 || matrix.name == 'windows' && 150 || 120 }}
+    # On the evening of the 25th Windows was more than 100 minutes in its tests, and Linux took 98 for the whole job. It is the
+    # machine's time alone: no test is given longer by it.
+    timeout-minutes: ${{ matrix.name == 'macos-x64' && 300 || matrix.name == 'windows' && 240 || 150 }}
     defaults:
       run:
         shell: bash
@@ -478,6 +482,33 @@ jobs:
       - name: The Mapper against Kotlin's at the app's own budgets
         working-directory: rust
         run: cargo run --quiet --locked --release --package xtask -- mapper-gate --trace "$RUNNER_TEMP/mapper"
+
+  # Whole duels between the app's own players, each again at a Lounge table: they come to the prints Kotlin's came to
+  # (fixtures/duel-evening), so no Kotlin runs here, and each log is held to the game's rules, read from the log alone. The first
+  # 400 lack no kind of action, card's effect, ending or refusal that the thousand have; the thousand are played by hand before a
+  # release, and when the engine changes. Then a thousand tables of any verb on any card, undone and made again. A quarter of an hour.
+  duels:
+    name: Whole duels, by the game's rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the pinned toolchain
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)
+          test -n "$channel"
+          until rustup toolchain install "$channel" --profile minimal --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
+
+      - name: Four hundred duels
+        run: cargo run --quiet --locked --release --package xtask -- duel-gate --to 400
+
+      - name: A thousand tables of any verb on any card
+        run: cargo run --quiet --locked --release --package xtask -- duel-gate --hands
 
   exchange:
     name: Kotlin reads what Rust wrote

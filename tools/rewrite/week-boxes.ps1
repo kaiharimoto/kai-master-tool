@@ -84,6 +84,7 @@ function Close-Window($window) {
 }
 # Every file in <folder>, by its place there and its sum. A file the app holds open is not asked for: it is closed by then.
 function Sums([string] $folder, [string[]] $without = @()) {
+    if (-not (Test-Path $folder)) { return }
     $root = (Get-Item $folder).FullName
     Get-ChildItem -LiteralPath $root -Recurse -File -Force | ForEach-Object {
         $place = $_.FullName.Substring($root.Length + 1)
@@ -103,18 +104,22 @@ function Neue { @(Get-Process NeueMasterTool -ErrorAction SilentlyContinue | Whe
 
 Say "# kai's boxes, run by $env:USERNAME"
 Say "Windows $([Environment]::OSVersion.Version), PowerShell $($PSVersionTable.PSVersion), at home in $env:USERPROFILE"
+$allows = (Get-ItemProperty 'HKLM:\Software\Policies\Microsoft\Windows\Installer' -ErrorAction SilentlyContinue).DisableMSI
+if ($allows -eq 0) { Say 'This machine is a server told to let a person install programs (DisableMSI 0), as a personal PC does by itself. It stands for a personal PC, and says nothing of a server as servers are.' }
 
 # The old Neue and its data at the real place, opened once by the old Neue itself, so that what stands there is what it left.
 New-Item -ItemType Directory -Force $data | Out-Null
 tar -xf $Folder -C $data
 if ($LASTEXITCODE -ne 0) { throw 'the made-up folder was not laid' }
+# From here a line that does not hold is said, and the next is tried: one run shows every box.
+$ErrorActionPreference = 'Continue'
 $put = Start-Process msiexec -ArgumentList '/i', "`"$Kotlin`"", '/passive', '/norestart' -Wait -PassThru
 $program = "$env:LOCALAPPDATA\NeueMasterTool\NeueMasterTool.exe"
 Say ''; Say '### The old Neue'
 Holds ($put.ExitCode -eq 0 -and (Test-Path $program)) "$(Split-Path -Leaf $Kotlin) goes in without an administrator's word (it ended with $($put.ExitCode))"
-Start-Process $program
+if (Test-Path $program) { Start-Process $program }
 $log = "$data\logs\neue.log"
-for ($i = 0; $i -lt 180 -and -not ((Test-Path $log) -and (Select-String -Quiet 'first frame drawn' $log)); $i++) { Start-Sleep 1 }
+for ($i = $(if (Test-Path $program) { 0 } else { 180 }); $i -lt 180 -and -not ((Test-Path $log) -and (Select-String -Quiet 'first frame drawn' $log)); $i++) { Start-Sleep 1 }
 Holds ($i -lt 180) "it opens on the made-up folder ($i seconds)"
 Start-Sleep 10
 
@@ -125,11 +130,12 @@ $script:open = Paste $window '10' 4
 $rows = @(Failed-Of $open.Lines)
 Say "- with Neue open: $(if ($open.Whole) { "it ends, and says under FAILED: $(($rows | ForEach-Object { "$($_.Of) $($_.Failed)" }) -join ', ')" } else { 'its prompt does not come back in 4 minutes' })"
 Holds ($open.Whole) 'pasted while Neue is open, box 10 comes to an end'
+# What it left in the copy stays: the page says to close Neue and paste the line again, over it.
 if (-not $open.Whole) { Close-Window $window; $window = Open-Window }
 
 foreach ($one in Neue) { [void]$one.CloseMainWindow() }
 for ($i = 0; $i -lt 60 -and (Neue).Count; $i++) { Start-Sleep 1 }
-Holds ((Neue).Count -eq 0) 'Neue is closed by its cross'
+Holds ($i -lt 60) 'Neue is closed by its cross'
 Neue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep 3
 $before = @(Sums $data)
@@ -149,7 +155,7 @@ $said = Paste $window '10'
 $rows = @(Failed-Of $said.Lines)
 Holds ($said.Whole -and $rows.Count -eq 3 -and -not ($rows | Where-Object { $_.Failed -ne '0' })) 'with Neue closed there is a table, and under FAILED each is 0'
 $same = @(Compare-Object @(Sums $data $left) @(Sums $copy))
-Holds ($same.Count -eq 0) "the copy holds the folder's files, but those left out ($($same.Count) differ)"
+Holds ((Test-Path $copy) -and $same.Count -eq 0) "the copy holds the folder's files, but those left out ($($same.Count) differ)"
 foreach ($one in $same | Select-Object -First 12) { Say "  $($one.SideIndicator) $($one.InputObject)" }
 Holds (-not (Get-ChildItem $copy -Recurse -Directory -Force | Where-Object { $left -contains $_.Name })) 'no picture and no key is in it'
 
@@ -166,7 +172,9 @@ Holds ($said.Lines.Count -eq 1 -and $said.Lines[0].Trim().EndsWith('NeueMasterTo
 Holds ($said.Lines.Count -ge 1 -and @(Get-ChildItem $try -Recurse -Filter NeueMasterTool.exe).Count -eq 1) 'it is the one program that was taken out'
 
 $said = Paste $window '13'
-Holds (@($said.Lines | Where-Object { $_ -match 'nothing lost' }).Count -eq 1 -and $said.Lines.Count -eq 1) 'one line with "nothing lost" in it'
+# One line of the file, which the window breaks where it ends: put together again as it is read, with or without the space it broke at.
+$one = $said.Lines -join ' '
+Holds ([regex]::Matches($one, 'copy-check:').Count -eq 1 -and $one -match 'n ?o ?t ?h ?i ?n ?g ? ?l ?o ?s ?t') 'one line with "nothing lost" in it'
 $said = Paste $window '14'
 Holds ($said.Lines.Count -gt 0 -and $said.Lines[-1] -match 'each of them is as it was') 'the last line says "each of them is as it was"'
 

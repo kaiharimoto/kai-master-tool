@@ -17,10 +17,13 @@ mod window;
 
 pub use centre::*;
 
+use crate::shell::App;
 use neue_core::sync::own_place::OwnPlace;
 use neue_core::sync::sync::{SyncError, SyncReport, SyncStore};
 use neue_core::sync::sync_engine::{ManifestCache, SyncEngine};
 use neue_profile::DataRoot;
+
+use crate::shell::BookLock;
 
 use art::Art;
 use copies::Copies;
@@ -51,6 +54,12 @@ pub fn take_over(root: &DataRoot, library: &neue_store::Database) -> Result<bool
     if root.taken() { memory::take_over(root, library) } else { Ok(false) }
 }
 
+/// What a question before a deletion adds while sync is on (`SyncPrefs.deletesToo`): the other devices delete it too at
+/// their next sync, which "removed from this computer" alone denies (B1036). Nothing while it is off.
+pub(crate) fn deletes_too(app: &App) -> &'static str {
+    if on(app) { " Sync is on: it is deleted on your other devices too." } else { "" }
+}
+
 /// Whose sync it is.
 struct Who<'a> {
     /// Whether it is the app itself that syncs, on the person's own data ([`DataRoot::taken`], `docs/rust/R8.md`): it syncs where
@@ -62,6 +71,8 @@ struct Who<'a> {
     /// The app's version.
     version: &'a str,
     clock: seen::Clock,
+    /// The app's one writer of guide books at a time.
+    books: &'a BookLock,
 }
 
 /// One sync with `place`, which is known here as `at`: what `SyncCenter.run` does on its own thread. What it agreed is kept
@@ -75,7 +86,7 @@ fn run_once(
     window: &dyn Window,
     known: Option<&mut ManifestCache>,
 ) -> (Result<SyncReport, SyncError>, Changed, usize, Art, Vec<String>) {
-    let items = match Items::new(window, who.root, who.version, std::rc::Rc::clone(&who.clock)) {
+    let items = match Items::new(window, who.root, who.version, std::rc::Rc::clone(&who.clock), who.books) {
         Ok(items) => items,
         Err(why) => return (Err(why), Changed::new(), 0, Art::default(), Vec::new()),
     };

@@ -692,4 +692,52 @@ Found by r67b-apps, reading: the library is asked after (`start::opens`) before 
 cannot make its log's index that answered "disk I/O error" and stopped the app. The copy's own sentence, with the size, was never reached. `opens`
 leaves it to that now, and a later start with no copy to make says that there is too little free space. The desk and Android say why a library did
 not open in the same words (`start::not_opened`), and a phone is told to make room "on this device", having no disk to name. Not run on Android:
-r67b-apps' `switch-android-keeps.sh` fills a phone and looks for the sentence.
+r67b-apps' `switch-android-keeps.sh` fills a phone and looks for the sentence. Where not
+even a new file can be made (no inode left; tried on such a file system) the first start says its sentence too. A later start says "unable to open
+database file" there: SQLite does not tell that from a folder that may not be written.
+
+## Prep, and what else is read once and written from then on (Kotlin, B502)
+
+For the release after 25 December's. What was changed in Prep before the stored document had been read stood in an empty one and was written over
+all of the person's. It is put with what is stored now, thing by thing (`PrepCodec.over`), and a first read that fails is made again until it does not
+fail, for the webs too (`KeepTrying.read`). `BeforeTheyAreReadTest`: a first read that fails with a game, an event and a web made meanwhile.
+What was changed early is still lost where the app closes before the read is done, as with the webs.
+
+The others, by reading:
+
+- **The settings and the builder's layout**: guarded (B573). A read that fails for another reason than a busy library is not made again: the settings
+  are then not written in that run, so nothing is lost, but the failure goes to the window. Open, small.
+- **The ladder, the site's state, the schedules, Mapper's presets and suites, the goldfish's files**: guarded; a file that cannot be read is never
+  written over. The site's file alone is written in place and not beside itself, so a power cut can leave half of it, which is then said and left.
+- **The seminars' list**: read anew from the files, and each seminar is written to its own; nothing is written from the list.
+- **The operator's**: its inbox is guarded (B737), and what was read of it falls to unread, the careful side. `operator/settings.json` is not: one
+  that is damaged, and not merely held, counts as empty and is written over with the newest change alone. Lost are Claude's own changes of thirty
+  days, which the 30-day law looks at; the log has them too. Open, small.
+- **`operator/hours.json`** (how long the app ran, for the measures) and **a World's `desk.json`** (where its windows stand): not guarded. Open, trifling.
+- **`sync`'s marks of the folders** (B834): marks that could not be read counted as none, and were made anew. Mended in both (B1100), as is
+  `operator/settings.json` (B1102). What is left of this list is B1103.
+
+## A store a newer Kotlin wrote: a word nobody knows
+
+What was there already: `tools/rewrite/stores.sh` puts a **field** nobody knows in every document (the table in `docs/release/DATA.md`), and
+`cargo xtask stored --against <tag>` compares the settings', the webs' and Prep's shapes with a release's. Neither put in a **word** nobody knows
+where a store knows a few. `tools/rewrite/stores.sh --words <folder>` does (`later_words.py`): each place in turn in a folder of its own, the
+app opened on it, every page visited and every store changed. 146 places in 17 files, 25 December:
+
+| Store | What the Rust app does | What is written back |
+| --- | --- | --- |
+| A deck's playbook with a kind nobody knows | Ai's tool says that the file cannot be read | Untouched |
+| A conversation (a part, a role, a verdict) | It is not in the list, and one quiet line there says that it is kept | Untouched |
+| Sleep's records and archive, a draft of Heavy Swarm, a banlist, a card's effects, a puzzle's goal | It is left out, or the work says it cannot be read | Untouched |
+| A playbook's *going* and *confidence*, a proof's status, a course's state, chapters and replays, a window's place in a World | Read as the word that stands where none does: *either*, *stated*, *checked*, … | The rest of it as it was, that word in place of the new one, as Kotlin does |
+| The duel, replays, a puzzle's log, a guide's blocks, the goldfish's boards, a World's and the journal's lines | Kept as it lies | The word too |
+
+Nothing was lost but such a word. By reading: a proof's status is the one that matters, and `CLAUDE.md` forbids a new one already. The settings, the webs
+and Prep: a row with a word or a field nobody knows is **not saved over**, so what is changed on the Rust app lasts until it closes. It says so as it opens (`backups::began`).
+So the two Kotlin releases to come must pass `tools/release/kotlin-stores.sh <tag> <an empty folder>` (1.3.7, `fcaddb26b`, does), or their new fields must be in Rust first.
+
+- **Found by it: B1141**, in both apps. A Sleep that does not read lost its number and its file to the next one.
+- **The round itself had fallen behind**: it runs only when asked for, and stopped at three places where the app had moved on and the test had not (the
+  studies' engine, the backup that is owed, the duel written down as logged). It passes again.
+
+The bound on what a crew leaves (`ef188f4de`) holds: 1.3 to 1.8 MB with nothing beside it, 0.5 to 3.3 MB under eight programs on four cores, against 6.0.
