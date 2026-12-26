@@ -19,7 +19,7 @@ The brief is `docs/harness/briefs/r78h.md`. What ran Ai behind the desk's window
 - Ai's instructions say the device it is on (`phone`, `tablet`, `desktop`), as Kotlin's do. The Rust desk always said `desktop`.
 - The walk's model is `neue-android/walk-model.py`, on the runner, reached at 10.0.2.2. `neue.ai` names its address, read in a
   debug build alone, as `neue.seed` is. No line of the workflow changes.
-- The activity destroyed ends the run, and the hold with it. What was said so far is kept, and what waited behind it is back in the box (B1300). In Kotlin the run outlives the activity, since its state is the
+- The activity destroyed ends the run, and the hold with it. What was said so far is kept, and is waited for (B1300); an exam stops where it is. In Kotlin the run outlives the activity, since its state is the
   process's; here the window's state goes with `android_main`.
 
 **Not here**: the fact-check after an answer (`rust-work/r78a`) and Ai's own seat at the table (the same). Neither is on the desk.

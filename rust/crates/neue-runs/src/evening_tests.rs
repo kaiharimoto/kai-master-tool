@@ -1493,3 +1493,35 @@ fn a_week(models: &Models, home: &Home) {
         assert_eq!(talk.usage.input + talk.usage.output, own, "{}", talk.title);
     }
 }
+
+/// A window that goes in the middle of an answer without a word of it, as a phone's may, keeps what was said so far.
+#[test]
+fn an_answer_under_way_as_its_window_goes_keeps_what_it_said() {
+    let door = TcpListener::bind("127.0.0.1:0").expect("a port");
+    let at = format!("http://{}/v1", door.local_addr().expect("its address"));
+    thread::spawn(move || {
+        for came in door.incoming() {
+            let mut came = came.expect("a caller");
+            let mut asked = vec![0; 1 << 16];
+            let _ = std::io::Read::read(&mut came, &mut asked);
+            let said = json!({ "choices": [{ "delta": { "content": "Three " } }] });
+            let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+            let _ = std::io::Write::write_all(&mut came, format!("{head}data: {said}\n\n").as_bytes());
+            thread::sleep(Duration::from_secs(20));
+        }
+    });
+    let folder = DataRoot::scratch().expect("a folder");
+    let mut app = App::opens(folder.root(), &at);
+    app.says("How many lanterns?");
+    let begun = Instant::now();
+    app.until("it began", |app| {
+        let on = app.ai(AiState::running);
+        (on && begun.elapsed() > Duration::from_secs(2)).then_some(())
+    });
+    let talks = app.runs.window().talks.clone();
+    drop(app);
+    assert!(talks.settle_within(Duration::from_secs(20)), "on its way to the disk still");
+    let file = folder.root().files("ai/sessions").expect("kept");
+    let kept = String::from_utf8(folder.root().read(&file[0]).expect("read")).expect("text");
+    assert!(kept.contains("\"Three \u{2026}\""), "the words so far, and that they stop there");
+}
