@@ -631,4 +631,6 @@ tall phone 540 dp wide gets Ai's two dialogs side by side, since the mend asks f
 B1245: yes, at `0d1e5b1cbb` (Kotlin) and `ba203a7a9d` (Rust). B1246 to B1250: yes, at `33347141e` and `7fa0cd4d7`; the words of
 B1248's note could say what was left and the way back.
 
-Expected: round 2 of `c348f68ac`.
+Lists on a phone lying down (B1261 to B1263): yes, at `8b2ca52c1` (Kotlin) and `41a3c2281` (Rust) over `c348f68ac`.
+
+Expected: nothing.
