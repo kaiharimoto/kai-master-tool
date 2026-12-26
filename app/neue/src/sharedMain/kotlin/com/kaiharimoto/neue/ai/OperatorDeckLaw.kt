@@ -56,7 +56,8 @@ internal object OperatorDeckLaw {
 
     /** Why [steps] undos (or redos) of the builder are kai's to do, step by step on the same deck, or null. */
     suspend fun steps(h: NeueHolders, redo: Boolean, steps: Int = 1): String? {
-        var id = h.builder.deckId
+        val open = h.builder.deckId
+        var id = open
         val stood = h.builder.deck
         var deck = stood
         for ((next, nextId) in h.builder.peekHistory(redo, steps)) {
@@ -65,7 +66,7 @@ internal object OperatorDeckLaw {
             deck = next
             id = nextId
         }
-        return CHANGED.takeIf { h.builder.deck != stood }
+        return CHANGED.takeIf { h.builder.deck != stood || h.builder.deckId != open }
     }
 
     /** Why deleting [deck] is kai's to do, or null. */

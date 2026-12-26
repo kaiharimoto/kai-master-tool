@@ -136,6 +136,30 @@ class TwoHandsTest {
         }
     }
 
+    /** B1313, a third place: an event was read, its deck looked up, and what was typed in the event meanwhile written over with it. */
+    @Test
+    fun anEventTypedInWhileItsDeckIsLookedUpKeepsWhatWasTyped() {
+        var meanwhile: (() -> Unit)? = null
+        val slow = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) = Dispatchers.IO.dispatch(context) {
+                meanwhile.also { meanwhile = null }?.invoke()
+                block.run()
+            }
+        }
+        val h = TestHolders.make(scope, library = slow)
+        runBlocking {
+            h.deps.deckRepository.save("fox", "Fox", deck)
+            withTimeout(10_000) { while (!h.webs.loaded) delay(10) }
+            h.prep.read()
+            h.prep.putEvent(PrepEvent("ev", "Cup", "2026-12-30", notes = "Bring sleeves"))
+            meanwhile = { h.prep.putEvent(h.prep.doc.event("ev")!!.copy(notes = "Bring sleeves and dice", checkIn = "08:30")) }
+            val said = h.tool("set_event", buildJsonObject { put("event_id", "ev"); put("deck_id", "fox") })
+            assertTrue(!said.isError, said.content)
+            assertTrue(meanwhile == null, "the person's hand came")
+            assertEquals("Bring sleeves and dice" to "08:30", h.prep.doc.event("ev")!!.let { it.notes to it.checkIn }, said.content)
+        }
+    }
+
     /** B1313's other half: a change of Claude's is asked of what kai decided first, and was then laid over whatever the deck had become. */
     @Test
     fun aChangeOfClaudesNeverTakesBackWhatWasDoneAsItWasChecked() = runBlocking {
