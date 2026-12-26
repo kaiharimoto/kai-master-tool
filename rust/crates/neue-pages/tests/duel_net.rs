@@ -20,9 +20,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
+use common::ear::Ear;
 use common::lounge::Door;
 use common::table::{Table, onto, zone};
-use neue_core::board::board_card::DuelPhase;
+use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{self, DuelAction, Move, Place, Zone};
 use neue_core::duel::dice::throw::DiceThrow;
 use neue_core::duel::lounge::lounge_wire::{Create, Enter, LoungeWire};
@@ -713,6 +714,50 @@ fn a_guest_whose_app_closed_comes_back_to_its_seat_by_its_token() {
     assert_eq!(left.hand(1).into_iter().map(|u| left.name(u)).collect::<Vec<_>>(), hand);
     assert_eq!(left.state().seat(0).expect("a seat").lp, 7_500, "what was done meanwhile is there");
     assert!(left.window.mentions("loses 500 LP"), "and the whole log: {:?}", left.window.said());
+}
+
+/// B617, at a table of two: whoever leaves and comes back is not read the duel from its start, and what lies face-down is named
+/// aloud to nobody, since the other player may hear it.
+#[test]
+fn what_is_said_aloud_is_new_and_names_no_card_the_other_player_may_not_know() {
+    let (mut host, mut guest, code) = seated();
+    let listens = |t: &mut Table| {
+        t.window.hands.app.update_settings(|s| s.duel.speak = true);
+        Ear::given(t)
+    };
+    let (hosts, guests) = (listens(&mut host), listens(&mut guest));
+    for lp in [100, 200, 300, 400, 500] {
+        both(&mut host, &mut guest, "a loss", |host, _| host.played(&format!("lp -{lp}")));
+    }
+    guest.pass(2_000);
+    assert!(!guests.aloud().is_empty());
+    guest.duels(|d, _| d.leave_table());
+    until(&mut [&mut host], "the loss", |two| two[0].duel().net.status.as_deref().is_some_and(|s| s.contains("left")));
+    joins(&mut guest, &code);
+    until(&mut [&mut host, &mut guest], "the seat", |two| two[1].duel().shown().is_some() && level(two));
+    guest.pass(3_000);
+    assert_eq!(guests.aloud(), Vec::<String>::new(), "all of it is old");
+
+    // The guest Sets a monster, and the host points at it; then the other way round.
+    let uid = guests_monster(&guest);
+    let name = guest.name(uid);
+    both(&mut host, &mut guest, "a card laid", |_, guest| {
+        let laid = Move {
+            uid,
+            to: zone(1, ZoneKind::Monster, 0),
+            pos: Some(CardPosition::FaceDownDef),
+            how: Some("set".into()),
+            over: false,
+        };
+        guest.duels(|d, app| d.act(app, &[DuelAction::Move(laid)], Some(1)));
+    });
+    both(&mut host, &mut guest, "the host's arrow", |host, _| host.played("t om1"));
+    guest.pass(2_000);
+    let said = guests.aloud().join(" ");
+    assert!(said.contains("target") && said.contains("a card") && !said.contains(&name), "{said:?}, of {name}");
+    host.pass(2_000);
+    let said = hosts.aloud().join(" ");
+    assert!(said.contains("sets") && !said.contains(&name), "{said:?}");
 }
 
 #[test]

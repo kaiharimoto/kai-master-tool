@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.duel
 import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.duel.text.Spotlight.Mode
+import com.kaiharimoto.mastertool.core.duel.net.Line
 import com.kaiharimoto.mastertool.core.duel.voice.DuelAloud
 import com.kaiharimoto.mastertool.core.duel.voice.DuelSpeech
 import com.kaiharimoto.neue.ai.voiceModel
@@ -262,25 +263,32 @@ class DuelVoice(private val h: NeueHolders) : TableVoice {
      */
     suspend fun readTheirMoves() {
         val d = h.duel
-        if (!h.neue.prefs.duel.speak || !speaks() || d.replay != null || d.spectating) return
+        if (!h.neue.prefs.duel.speak || !speaks() || d.replay != null || d.spectating || d.network.watching) return
         val guest = d.role == Duels.NetRole.GUEST
-        fun at(): Int = if (guest) d.remoteLines.lastOrNull()?.let { it.i + 1 } ?: 0 else d.game?.cursor ?: 0
-        var told = at()
-        snapshotFlow { at() }.collectLatest { now ->
-            // Moves taken back are not said again until others stand in their place.
-            told = minOf(told, now)
-            if (now == told) return@collectLatest
-            delay(DuelAloud.SETTLE_MS)
-            while (held || busy || Mic.owner != null || h.ai.aloud || speakJob?.isActive == true) delay(LOOK_MS)
-            val g = d.game
+        // A guest's log comes with the first table it is sent: before that there is nothing to begin from.
+        fun at(): Int? = if (guest) d.remoteLines.lastOrNull()?.let { it.i + 1 } else d.game?.cursor ?: 0
+        fun moves(from: Int): List<Line> {
+            val g = (if (guest) d.shown else d.game)?.takeIf { guest || !it.state.solo } ?: return emptyList()
             val seat = if (d.role != null) d.mySeat else 1 - h.neue.prefs.duel.aiSeat
-            val moves = when {
-                guest -> DuelAloud.sent(d.remoteLines, told, seat)
-                g == null || g.state.solo -> emptyList()
-                else -> DuelAloud.moves(g, told, seat, d.catalog, d.folds(g))
-            }
-            told = now
-            say(DuelAloud.words(moves))
+            return if (guest) DuelAloud.sent(d.remoteLines, from, seat, DuelAloud.hidden(g.state, seat, d.catalog))
+            else DuelAloud.moves(g, from, seat, d.catalog, d.folds(g), heard = d.role != null)
+        }
+        val said = HashMap<Int, Line>()
+        // How far back the log has gone since it was last read.
+        var low: Int? = null
+        snapshotFlow { at() }.collectLatest { now ->
+            if (now == null) return@collectLatest
+            val from = low
+            if (from == null) DuelAloud.fresh(moves(maxOf(0, now - DuelAloud.BACK)), said)
+            low = minOf(from ?: now, now)
+            if (from == null || now <= from) return@collectLatest
+            delay(DuelAloud.SETTLE_MS)
+            // Nor what a die or a coin in the air comes to, which the log holds back too.
+            fun rolls() = d.chanceRolling.isNotEmpty() || d.diceRolling.isNotEmpty()
+            while (held || busy || Mic.owner != null || h.ai.aloud || speakJob?.isActive == true || rolls()) delay(LOOK_MS)
+            val fresh = DuelAloud.fresh(moves(from), said)
+            low = at()
+            say(DuelAloud.words(fresh.map { it.text }))
         }
     }
 
