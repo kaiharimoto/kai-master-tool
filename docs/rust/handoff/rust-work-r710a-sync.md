@@ -458,7 +458,7 @@ twice. This way round, the next start finds an agreed file missing or old, and t
    `taken.jsonl` and `lists.txt` taken away. `seen.json` any time after 3: before it, it may say that an old file is the new one.
 9. **What is staged ends in `.tmp`**, which 1.3.6 and 1.3.7 pass over (B850), and is thrown away at the next start, never put in place then:
    by that time the file may have been edited.
-10. **A restore**: the marks go first (`meet_afresh`: the library's row, the folders'), flushed, before one file or deck is replaced. A backup
+10. **A restore**: `meet_afresh` goes first (the library's row emptied, which is enough for the folders too), flushed, before one file or deck is replaced. A backup
     in place under the old marks tells every device to delete what it lacks.
 
 A batch is worth no more than a moment's work: its lines wait for its last flush, and what has no line is met as two edits at the next start.
