@@ -24,9 +24,10 @@ opened() { adb shell monkey -p $APP -c android.intent.category.LAUNCHER 1 > /dev
 runs() { adb shell pidof $APP | tr -d '\r'; }
 # Whether <words> come to stand on the screen, in a minute.
 stands() { local _; for _ in $(seq 20); do look | grep -qF -- "$1" && return 0; sleep 3; done; return 1; }
-# <what its words are, a pattern>: pressed in its middle once it is there.
+# <what its words are, a pattern>: pressed in its middle once it is there, and stands where the look before found it: a look takes
+# seconds, and a note that goes meanwhile moves the one over it.
 tap() {
-  local at _
+  local at was= _
   for _ in $(seq 20); do
     at="$(look | python3 -c '
 import re, sys, xml.etree.ElementTree as E
@@ -38,8 +39,9 @@ for n in root.iter("node"):
         if a[2] > a[0] and a[3] > a[1]: print((a[0] + a[2]) // 2, (a[1] + a[3]) // 2); break
 ' "$1")"
     # shellcheck disable=SC2086 # Two numbers.
-    if [ -n "$at" ]; then adb shell input tap $at; return 0; fi
-    sleep 3
+    if [ -n "$at" ] && [ "$at" = "$was" ]; then adb shell input tap $at; return 0; fi
+    was="$at"
+    [ -n "$at" ] || sleep 3
   done
   fail "\"$1\" never came"
 }

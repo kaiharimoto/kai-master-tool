@@ -283,3 +283,6 @@ ports of `store-rows`. What came after is being checked whole.
 - improve-a's B1232 and B1233 (105ea009e), with 264e0f3ff and 9bfbd05e7: yes. A Stop finds an agent that is just being started.
 - improve-a's 1646488fd (a crew's run ends with an agent that never began) and the join 1672dc78c: yes.
 - improve-a's LATER 36 (cb2fa39d27, 8fc172ec75, then b4561febec, b783156977): yes at the second reading. A conversation another device wrote last says nothing of a missing answer.
+- **android-smoke 51950648090, the phone red on 0357a9490** ("Open did not bring the copy in"): the walk looked, the word under the offer ("Couldn't reach the card database") had its four seconds and went, the offer dropped by that word's
+  height, and the tap fell where *Open* had been. A person's finger can miss it the same way, so it is the app's too: a note with an action stands lowest now, in both apps (`NotesStandStillTest`, `cuts`), and the walk presses only what
+  stands where it stood a look before. Open for the lead: the offer runs out after a minute and is not made again, and on a phone nobody can reach the folder the copy is in.
