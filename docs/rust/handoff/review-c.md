@@ -275,3 +275,4 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   new waits is on the window's thread, and `took` is told after its folders.
 - **`d02dd9e55`** over it (noughts already sent take nothing, a file cleared by hand is a line break): yes; `HollowFileTest` and the sync's
   tests of `:core` pass. The three places above are still open at `84030f8b7`, where the patch applies as it is.
+- **Kotlin's whole half at `8f9c4fe79`**: yes. `e2f6078ba` is the patch line for line.
