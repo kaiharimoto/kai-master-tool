@@ -129,13 +129,13 @@ pub fn all(connection: &Connection) -> rusqlite::Result<Vec<StoredDeck>> {
     statement.query_map([], stored)?.collect()
 }
 
-/// Every saved deck's id, the last saved first: whether the rest of its row reads is not asked.
+/// Every saved deck's id, the last saved last: whether the rest of its row reads is not asked.
 ///
 /// # Errors
 ///
 /// SQLite fails.
 pub fn ids(connection: &Connection) -> rusqlite::Result<Vec<String>> {
-    let mut statement = connection.prepare("SELECT id FROM deckEntity ORDER BY updatedAtEpochMs DESC")?;
+    let mut statement = connection.prepare("SELECT id FROM deckEntity ORDER BY updatedAtEpochMs")?;
     statement.query_map([], |row| row.get(0))?.collect()
 }
 
