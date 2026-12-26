@@ -12,7 +12,7 @@ The new Neue takes the place of the one you have, with the same decks. For a wee
 >
 > **Never remove Neue from the tablet or the phone.** That deletes the decks on it. If Android refuses the new one, stop and tell Claude.
 >
-> **Do not press "Put back"** in the new Neue's settings this week. It takes the decks you made or changed since then off your list as well. What brings back one that is wrong and leaves the others is [below](#if-something-is-wrong).
+> **Do not press "Put back"** in the new Neue's settings this week. It takes the decks you made or changed since the new Neue came off your list as well. What brings back one that is wrong and leaves the others is [below](#if-something-is-wrong).
 
 **How to find a setting.** On the PC, click *Settings* at the foot of the list on the left. If there is no list, click the page's name at the top left first. On a phone, press *More…*, *Settings*, then *Topics*. This page writes the way like
 this: **Settings › Data & offline › Device sync**.
