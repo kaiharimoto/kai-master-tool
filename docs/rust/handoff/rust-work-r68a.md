@@ -542,9 +542,17 @@ The lead's seam, over `0357a9490`, by reading first. B1314 and B1315 were taken 
   began from under the book's lock; a setting is set on the settings as they are (B427, B636); a drop looks whether the deck is the one it was lifted from; the
   phone signs what it showed, and the desk compares it; a presentation's edits go onto the one open, and Ai's batch is a step of its own.
 - **Smaller, and left**, a line each:
-  - Ai's `undo` takes back the last step whoever made it, and answers only how many. Redo has it.
   - A proposal's card does not say that the deck changed since it was made. Apply works on the deck as it is, and says what no longer fits.
   - `skill_manage` with `create` writes over a skill of Ai's own that the person edited. A Fine Tuning run's review shows it; a chat does not.
   - In Kotlin a picture being framed goes back to its first crop when Ai changes that same picture.
   - Ai's `set_siding_plan` replaces a turn's plan whole, as it is meant to, and has no Undo.
-- **Not read**: Shootout's rubric, the playbook, the crews' review and Heavy Swarm's drafts under two hands, seminars, the duel's table, and the Lounge.
+- **The second half** (the playbook, the rubric, a crew's review, seminars): B1334 in both and B1335 in Kotlin, each with a test that failed first; the half of B1335
+  that keeps a line's check has none. B1333 is the undo above, open.
+  - Sound: a crew's Undo takes back one write, reads the file or the playbook as it is then, and leaves what changed since; a write is decided once, under one lock.
+    A change that Sleep proposes looks whether the brain is as it was when it was worked out. A seminar has one writer, and one deleted is not written again.
+  - Left: a crew's Undo and Sleep's Keep read and write the playbook on threads of their own in Kotlin, with no lock shared with Ai's tool. The gap is the
+    length of a file's write, and I could not make it happen by a test.
+- **B1333, how small**: the words of each step taken back are in the history already (`history()`), so saying them is a few lines in each app and one fixture.
+  Whose step it was is written down nowhere: an author on each entry of the history, set where Ai's tools and Claude's change the deck. To stop before a step of
+  the person's, the tool needs a word for "the person asked for that", which moves the catalogue's fixtures and the prompt.
+- **Not read**: Heavy Swarm's drafts under two hands. The duel's table and the Lounge are r712's and hunt/duel's.
