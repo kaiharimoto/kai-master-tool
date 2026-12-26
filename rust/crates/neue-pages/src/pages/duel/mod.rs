@@ -119,6 +119,8 @@ pub(crate) struct Duel {
     at: Option<(f32, f32)>,
     /// How far the clock the page is given is ahead of the wall's.
     ahead: Option<i64>,
+    /// The card read last, on a phone.
+    card_read: Option<i32>,
     /// How many lines the log had when it was last laid out.
     read: Option<(i32, usize)>,
     /// The Shortcut window's field the keys were last given to, and how many answers stood then.
@@ -996,6 +998,14 @@ impl Page for Duel {
         }
         let mut changed = log::follow(app, drawn, (&mut self.read, &self.log));
         self.on_table(app, |_, app, duels| duels.effects.look(app));
+        // On a phone another card is read from its name: scrolled as the one before it was, its name was out of sight. Not Kotlin's.
+        changed |= app.builder.form.phone()
+            && self.on_table(app, |page, app, duels| {
+                let reads = duels.reading(app);
+                let other = reads.is_some() && reads != page.card_read;
+                page.card_read = reads.or(page.card_read);
+                other && app.scrolls.remove(rails::READ).is_some_and(|by| by > 0.0)
+            });
         changed |= self.on_table(app, |page, app, duels| {
             let shape = duels.layout.borrow().as_ref().map(|l| (l.width, l.height, l.two_sided));
             let now = shape.map(|shape| (duels.turn(), shape));
