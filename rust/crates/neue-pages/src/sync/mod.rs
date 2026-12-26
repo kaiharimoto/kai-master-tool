@@ -55,7 +55,7 @@ pub fn take_over(root: &DataRoot, library: &neue_store::Database) -> Result<bool
 /// What a question before a deletion adds while sync is on (`SyncPrefs.deletesToo`): the other devices delete it too at
 /// their next sync, which "removed from this computer" alone denies (B1036). Nothing while it is off.
 pub(crate) fn deletes_too(app: &App) -> &'static str {
-    if app.settings().sync.service == "off" { "" } else { " Sync is on: it is deleted on your other devices too." }
+    if on(app) { " Sync is on: it is deleted on your other devices too." } else { "" }
 }
 
 /// Whose sync it is.

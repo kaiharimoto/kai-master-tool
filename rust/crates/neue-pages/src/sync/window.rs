@@ -214,7 +214,8 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
         // Said last: what is up on the site is said in Settings as well.
         if app.builder.deck_id.as_deref() == Some(id) {
             app.note(format!(
-                "\u{201c}{}\u{201d} was deleted on another device. It is still open here: change it, and it is kept.",
+                "\u{201c}{}\u{201d} was deleted on another device. It is still open here: change it, and the \
+                 deck is kept, though not its guide or its playbook.",
                 app.builder.name
             ));
         }
