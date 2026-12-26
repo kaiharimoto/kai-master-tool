@@ -392,8 +392,11 @@ with, as an optimised build.
   fails each goes by itself. The deck on the builder, and one changed since the sync looked, are always looked at by themselves.
 - **Before anything is told of**: Rust waits for the folders (Mac, Linux, Android) and only then writes `sync/taken.jsonl`, one line for
   the 32; the place's folder before this device's list; a campaign's log before the rest of it. Kotlin waits for no folder, as before.
-- **An end by force** leaves each file the old or the new whole. Up to 32 that came are not yet written down as agreed: they are the same
-  as in the place, and the next sync finds them so.
+- **An end by force** leaves each file the old or the new whole. **Between two parts** of 32 steps it is no worse than today's between two
+  decks: all of the part is in place and has its line (r710a, by reading). **Within a part**, after its decks' step and before its line,
+  up to 32 decks or files stand here that nothing says came, where today it is one. The next sync finds what nobody touched since the same
+  on both sides and agrees. One another device changed before that has a needless copy beside it, and one another device deleted comes
+  back. Nothing is lost, and nothing deleted. It is so for the second or so that a part takes.
 - **What such an end leaves** (`*.ahead.tmp`, `*.writing-*.tmp`) goes at the next look: here at once, in the place a day later, since
   another device may be at it. The switch does not take Kotlin's for a file the person was saving (`adopt.rs`).
 - **Two devices, or two names**: a file written ahead has a name of its device's own, and of two that differ in capitals alone one is.
@@ -407,5 +410,5 @@ with, as an optimised build.
   finds them agreed. One that this app writes otherwise than its sender did is then kept twice, as a copy beside.
 - **Not as asked**: `.outside.json` is one file for each conversation, so it cannot be written once a sync. Kotlin marks those of the next
   32 steps together, before any of them is in its place.
-- **No test of its own**: that a folder is waited for before `taken.jsonl` is written, but in the engine's order (`sync_ahead.rs`); a power
-  cut in the middle of a batch.
+- **No test of its own**: that a folder is waited for before `taken.jsonl` is written, but in the engine's order (`sync_ahead.rs`). The
+  power cut inside a batch on some 40,000 disks is r62-book's (`rust-work/r62-book`), over ce33e3382: no half file and no half restore.

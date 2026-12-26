@@ -42,6 +42,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
@@ -150,10 +152,15 @@ class AfterUndoTest {
         val h = TestHolders.make(scope)
         h.deal(DuelPrefs.SEARCH, pace = 400)
         shows(h)
+        // It thinks for half a second, once: seen and undone on the window's own thread, whatever a frame takes here.
+        val thinks = scope.async(Dispatchers.Main) {
+            while (!h.searchSeat.thinking) delay(1)
+            h.duel.undo()
+            h.searchSeat.thinking
+        }
         h.endTurn()
-        until("its thinking") { h.searchSeat.thinking }
-        onMain { h.duel.undo() }
-        assertFalse(h.searchSeat.thinking)
+        until("its thinking") { thinks.isCompleted }
+        assertFalse(runBlocking { thinks.await() })
         while (h.turn > 1) onMain { h.duel.undo() }
         val was = h.duel.game!!.cursor
         repeat(3) { rest() }
