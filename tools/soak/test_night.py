@@ -6,6 +6,7 @@ import pathlib
 import tempfile
 import unittest
 
+import hands
 import model
 import night
 
@@ -13,9 +14,10 @@ BEGAN = 1_790_000_000.0
 
 
 def made(folder, minutes=300, mb=lambda at: 200, frames=lambda at, rest: 0 if rest else 900, last="closed",
-         line=lambda at: True, shown=lambda n, page: page, task=lambda n: "done", every=50, **did):
+         line=lambda at: True, shown=lambda n, page: page, task=lambda n: "done", every=50, resident=None, **did):
     """A night of `minutes` kept in `folder`: its memory and its frames by the minute, which lines were written, the page each
-    round showed, and how the crews' tasks ended, one `every` so many seconds."""
+    round showed, and how the crews' tasks ended, one `every` so many seconds. With `resident` it is a Mac's, whose app says
+    that alone, and `mb` is what the system counts."""
     plan, rests, rounds, at = night.Night(minutes), [], [], 0
     while at < plan.last:
         end = min(at + plan.round, plan.last)
@@ -26,6 +28,8 @@ def made(folder, minutes=300, mb=lambda at: 200, frames=lambda at, rest: 0 if re
     rests.append({"from": plan.last + 130, "to": plan.end - 2, "behind": True})
     kept = {"minutes": minutes, "began": BEGAN, "rests": rests, "rounds": rounds, "refused": [], "up": True, "covered": True,
             "crews": [{"at": plan.crew[0], "said": "in conversation c-1"}], "answers": 2_000, "ended": plan.crew[1], **did}
+    if resident:
+        kept.setdefault("footprint", [[at, mb(at)] for at in range(20, plan.end, 60)])
     lines = []
     for minute in range(1, minutes + 1):
         now = minute * 60 - 5
@@ -34,8 +38,8 @@ def made(folder, minutes=300, mb=lambda at: 200, frames=lambda at, rest: 0 if re
         drew = frames(now, quiet)
         drawn = "" if drew is None else f" \u00b7 {drew} frames in the last minute, software"
         if line(now):
-            lines.append(f"{stamp}  memory the computer 9000 MB free of 16000 \u00b7 process private {int(mb(now))} MB, "
-                         f"working set 90 MB{drawn} \u00b7 page: Prep")
+            said = f"resident {int(resident(now))} MB" if resident else f"private {int(mb(now))} MB, working set 90 MB"
+            lines.append(f"{stamp}  memory the computer 9000 MB free of 16000 \u00b7 process {said}{drawn} \u00b7 page: Prep")
     lines.append(f"{stamp}  {last} \u00b7 memory the computer 9000 MB free of 16000 \u00b7 process private 200 MB, working set 90 MB")
     (folder / "logs").mkdir()
     # What came before is in the older file, as it is once the log is full.
@@ -154,6 +158,30 @@ class Reading(unittest.TestCase):
         self.assertEqual(wrong, "")
         self.assertIn("not a whole night", text)
         self.assertNotIn("not a whole night", self.read()[0])
+
+
+    def test_a_macs_night_is_judged_by_what_the_system_counts(self):
+        # What is let go of stays in what the app says until another program needs it.
+        text, wrong = self.read(resident=lambda at: 200 + 40 * at / 3600)
+        self.assertEqual(wrong, "")
+        self.assertIn("(physical footprint), first minute, most, last | 200, 200 (at 0 min), 200 MB", text)
+        self.assertIn("What the app itself says is in memory, first minute, most, last | 200, 399, 399 MB", text)
+        self.assertIn("climbs over the second half", self.wrong(resident=lambda at: 300, mb=lambda at: 200 + 20 * at / 3600))
+        # Without its count there is no judging it, and one that was not said here and there is told too.
+        self.assertIn("did not say what the app held in 300 minutes, the first at 0 min", self.wrong(resident=lambda at: 300, footprint=[]))
+        whole = [[at, 200] for at in range(20, 18_000, 60) if not 6_000 < at < 6_300]
+        self.assertIn("in 3 minutes, the first at 100 min", self.wrong(resident=lambda at: 300, footprint=whole))
+        self.assertIn("drawn at rest", self.wrong(resident=lambda at: 300, frames=lambda at, rest: 1 if rest else 900))
+
+    def test_a_linux_line_is_read_by_what_is_the_apps_alone(self):
+        for said, held in (("resident 201 MB, anonymous 100 MB", "100"), ("private 7 MB, working set 9 MB", "7"), ("resident 8 MB", "8")):
+            line = f"2026-12-26 01:02:03  memory the computer 1 MB free of 2 \u00b7 process {said} \u00b7 5 frames in the last minute"
+            self.assertEqual(night.MINUTE.match(line).groups()[1:], (held, "5"))
+
+    def test_a_macs_own_words_are_read(self):
+        told = "Process: x\nPhysical footprint:         %s\nPhysical footprint (peak):  900.0M\n"
+        self.assertEqual([hands.footprint_of(told % said) for said in ("85.3M", "1.5G", "512K")], [85.3, 1536, 0.5])
+        self.assertIsNone(hands.footprint_of("vmmap: no such process"))
 
 
 class Hands:

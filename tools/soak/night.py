@@ -11,6 +11,9 @@ is read from the app's own log.
 round is 15, the crew has the third hour and the last hour is the one behind; a shorter one is the same made smaller. The app
 must be kept from the network by whoever runs this: its made-up library would be replaced by the real one.
 
+A Mac's app can say only what of it is in memory, with all that it has let go of and nobody has needed yet. So there the memory that
+is judged is the system's own count, `vmmap`'s physical footprint, asked for every minute; what the app says stands beside it.
+
 It fails when the app ends before it is asked to, when its log misses a minute or does not end in "closed", when a frame is
 drawn at rest, when memory climbs, and when the night was not one: a page that was turned to and not shown, a round that drew
 nothing, a crew that hardly asked the model or whose tasks did not end well, or anything the app refused.
@@ -26,6 +29,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 
@@ -139,8 +143,19 @@ class Run:
         self.desk = Desk(door, token)
         self.app = subprocess.Popen([app], env=self.env, stdout=open(self.out / "stdout.txt", "wb"), stderr=subprocess.STDOUT)
         self.hands = system.hands()(self.app.pid)
+        if hasattr(self.hands, "footprint"):
+            self.did["footprint"] = []
+            threading.Thread(target=self.weighs, daemon=True).start()
         self.cover = None
         self.touched = self.spoke = 0.0
+
+    def weighs(self):
+        """What the system counts as the app's, every minute until it ends."""
+        while self.up():
+            began, held = time.time(), self.hands.footprint(self.app.pid)
+            if held is not None:
+                self.did["footprint"].append([self.now(), held])
+            time.sleep(max(0, began + 60 - time.time()))
 
     def now(self):
         return time.time() - self.did["began"]
@@ -323,7 +338,10 @@ class Run:
 
 # ---- the reading ------------------------------------------------------------------------------------------------------------
 
-MINUTE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)  memory .*?\b(?:private|anonymous) (\d+) MB(?:.*?(\d+) frames in the last minute)?")
+# What is the process's alone; where the system tells the app no such thing, what of it is in memory.
+MINUTE = re.compile(r"^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)  memory "
+                    r"(?:.*?\b(?:private|anonymous)|(?!.*\b(?:private|anonymous) \d).*?\bresident) (\d+) MB"
+                    r"(?:.*?(\d+) frames in the last minute)?")
 
 
 def minutes_of(out, began):
@@ -337,6 +355,18 @@ def minutes_of(out, began):
                 at = datetime.datetime.strptime(found.group(1), "%Y-%m-%d %H:%M:%S").timestamp() - began
                 rows.append((at, int(found.group(2)), None if found.group(3) is None else int(found.group(3))))
     return rows
+
+
+def weighed(rows, footprint):
+    """The minutes with what the system counted in place of what the app said, and those it said nothing near of."""
+    held, without = [], []
+    for at, _, frames in rows:
+        near = min(footprint, key=lambda one: abs(one[0] - at), default=None)
+        if near is None or abs(near[0] - at) > UNSAID:
+            without.append(at)
+        else:
+            held.append((at, round(near[1]), frames))
+    return held, without
 
 
 def climb(rows):
@@ -443,6 +473,9 @@ def read(out):
     """What a night kept in `out` came to: its lines in Markdown, and why it fails."""
     did = json.loads((out / "night.json").read_text())
     rows, tasks = minutes_of(out, did["began"]), tasks_of(out, did["began"])
+    of_the_app, unweighed = rows, []
+    if "footprint" in did:
+        rows, unweighed = weighed(rows, did["footprint"])
     log = out / "logs" / "neue.log"
     lines = log.read_text(encoding="utf-8", errors="replace").splitlines() if log.exists() else []
     plan = Night(did["minutes"])
@@ -463,7 +496,9 @@ def read(out):
     behind = [row for row, rest in quiet if rest["behind"]]
     second = [row for row in ends(did["rests"]) if row[0] >= plan.end / 2] + behind
 
-    wrong = [*of_the_log(did, rows, lines), *of_what_was_done(did, rows, plan), *of_the_crews(did, tasks)]
+    wrong = [*of_the_log(did, of_the_app, lines), *of_what_was_done(did, rows, plan), *of_the_crews(did, tasks)]
+    if unweighed:
+        wrong.append(f"the system did not say what the app held in {len(unweighed)} minutes, the first at {int(unweighed[0]) // 60} min")
     if drew:
         wrong.append(f"frames were drawn at rest: {'; '.join(drew[:12])}")
     if len(quiet) < 3 or not behind:
@@ -481,7 +516,11 @@ def read(out):
     text += ["| | |", "| --- | --- |"]
     if rows:
         tops = max(rows, key=lambda row: row[1])
-        text.append(f"| Private memory, first minute, most, last | {rows[0][1]}, {tops[1]} (at {int(tops[0]) // 60} min), {rows[-1][1]} MB |")
+        named = "The system's count of its memory (physical footprint)" if "footprint" in did else "Private memory"
+        text.append(f"| {named}, first minute, most, last | {rows[0][1]}, {tops[1]} (at {int(tops[0]) // 60} min), {rows[-1][1]} MB |")
+    if "footprint" in did and of_the_app:
+        each = [row[1] for row in of_the_app]
+        text.append(f"| What the app itself says is in memory, first minute, most, last | {each[0]}, {max(each)}, {each[-1]} MB |")
     text += [f"| Climb while used, {name} the crew (at most {USED} an hour) | {said(points)} |" for name, points in used]
     text.append(f"| What the crews' part left (at most {CREWS} MB) | {'not known' if left is None else f'{left:+} MB'} |")
     text += [f"| Climb over the second half (at most {RISE} MB) | {said(second)} |",

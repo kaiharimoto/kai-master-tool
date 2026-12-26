@@ -1,10 +1,12 @@
 """Somebody's hands on this computer: the pointer, the wheel and the keyboard as the system itself gives them to a window, so
-that what a night's soak drives is the app as it ships. Windows' own calls there, and xdotool on Linux."""
+that what a night's soak drives is the app as it ships. Windows' own calls there, xdotool on Linux and Quartz on a Mac."""
 import ctypes
 import os
+import re
 import shutil
 import subprocess
 import sys
+import time
 
 
 class Linux:
@@ -130,8 +132,114 @@ class Windows:
         self.user.PostMessageW(ctypes.c_void_p(self.window), 0x0010, None, None)
 
 
+class Mac:
+    """Quartz (`pip install pyobjc-framework-Quartz`): events put where the system's own come in. The shortcuts are Command's."""
+
+    # The keys by where they are on an American keyboard, as the system numbers them.
+    KEYS = {**{key: n for n, key in enumerate("asdfhgzxcv")}, **dict(zip("bqweryt123465", range(11, 24))),
+            "9": 25, "7": 26, "8": 28, "0": 29, "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38, "k": 40, "slash": 44,
+            "n": 45, "m": 46, "back": 51, "escape": 53}
+    COMMAND, SHIFT = (55, 0x100000), (56, 0x20000)
+
+    def __init__(self, pid):
+        import AppKit
+        import Quartz
+
+        self.pid, self.kit, self.quartz = pid, AppKit, Quartz
+        # Where its window is: left, top, width and height.
+        self.window = None
+
+    @staticmethod
+    def needs():
+        try:
+            import Quartz
+        except ImportError:
+            return ["pyobjc-framework-Quartz"]
+        return [] if Quartz.CGPreflightPostEventAccess() else ["leave to press keys (Privacy & Security, Accessibility)"]
+
+    def _windows(self):
+        """Whose windows are on the screen and where, the one in front first; not the menu bar, the Dock or what floats above."""
+        q = self.quartz
+        shown = q.CGWindowListCopyWindowInfo(q.kCGWindowListOptionOnScreenOnly | q.kCGWindowListExcludeDesktopElements, q.kCGNullWindowID)
+        found = []
+        for one in shown or []:
+            at = one["kCGWindowBounds"]
+            # A window kept on top (cover.py) is of layer 3.
+            if 0 <= one.get("kCGWindowLayer", 0) < 20 and at["Width"] > 200 and at["Height"] > 100:
+                found.append((one.get("kCGWindowOwnerPID"), [at[side] for side in ("X", "Y", "Width", "Height")]))
+        return found
+
+    def find(self):
+        self.window = next((at for pid, at in self._windows() if pid == self.pid), None)
+        return self.window is not None
+
+    def front(self):
+        app = self.kit.NSRunningApplication.runningApplicationWithProcessIdentifier_(self.pid)
+        if app is not None:
+            app.activateWithOptions_(self.kit.NSApplicationActivateIgnoringOtherApps)
+        time.sleep(0.5)
+        self.find()
+
+    def in_front(self):
+        windows = self._windows()
+        return bool(windows) and windows[0][0] == self.pid
+
+    def screen(self):
+        """Its window's own size: a window is not made larger here without a person's leave, so it is moved over where it is."""
+        return tuple(self.window[2:])
+
+    def _put(self, event):
+        self.quartz.CGEventPost(self.quartz.kCGHIDEventTap, event)
+
+    def move(self, x, y):
+        q = self.quartz
+        at = (self.window[0] + x, self.window[1] + y)
+        self._put(q.CGEventCreateMouseEvent(None, q.kCGEventMouseMoved, at, q.kCGMouseButtonLeft))
+
+    def wheel(self, down):
+        q = self.quartz
+        self._put(q.CGEventCreateScrollWheelEvent(None, q.kCGScrollEventUnitLine, 1, -3 if down else 3))
+
+    def key(self, key, ctrl=False, shift=False):
+        held, flags = [self.COMMAND] * ctrl + [self.SHIFT] * shift, 0
+        strokes = []
+        for code, flag in held:
+            flags |= flag
+            strokes.append((code, True, flags))
+        strokes += [(self.KEYS[key], True, flags), (self.KEYS[key], False, flags)]
+        for code, flag in reversed(held):
+            flags &= ~flag
+            strokes.append((code, False, flags))
+        for code, down, with_flags in strokes:
+            event = self.quartz.CGEventCreateKeyboardEvent(None, code, down)
+            self.quartz.CGEventSetFlags(event, with_flags)
+            self._put(event)
+
+    def close(self):
+        self.key("q", ctrl=True)
+
+    @staticmethod
+    def footprint(pid):
+        """What the system itself counts as the process's, in MB: what the app let go of is not in it, though it is in what `ps` and
+        the app's own word have, until another program needs it. None where the system does not say."""
+        try:
+            told = subprocess.run(["sudo", "-n", "vmmap", "-summary", str(pid)], capture_output=True, text=True, errors="replace",
+                                  timeout=50, check=False).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        return footprint_of(told)
+
+
+def footprint_of(told):
+    """The physical footprint in `vmmap`'s words, in MB; none where there is none."""
+    found = re.search(r"(?m)^Physical footprint:\s+([\d.]+)([KMG])", told)
+    return found and float(found.group(1)) * {"K": 1 / 1024, "M": 1, "G": 1024}[found.group(2)]
+
+
 def hands():
     """The hands for this system, or none."""
     if sys.platform == "win32":
         return Windows
+    if sys.platform == "darwin":
+        return Mac
     return Linux if os.environ.get("DISPLAY") else None
