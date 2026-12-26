@@ -74,7 +74,10 @@ fn the_search_is_cleared_by_a_word() {
         assert!(!window.has(builder::CLEAR));
         let press = |window: &mut Window, name: &str| if form.touch() { window.tap(name) } else { window.click(name) };
         press(&mut window, builder::SEARCH);
+        let stood = window.hands.page.press_at(builder::FILTERS);
         window.typed("made-up l");
+        assert!(window.has(builder::CLEAR));
+        assert_eq!(window.hands.page.press_at(builder::FILTERS), stood, "{form:?}: nothing beside the search moves");
         press(&mut window, builder::CLEAR);
         assert!(window.hands.app.builder.query.is_empty() && !window.has(builder::CLEAR), "{form:?}");
         window.typed("heron");

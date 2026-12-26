@@ -32,10 +32,20 @@ fn the_index_says_what_each_page_is_for() {
 /// Lying down, a phone's pages are listed by their names.
 #[test]
 fn a_phone_lying_down_names_its_pages() {
-    let window = Window::over(Form::Phone { tall: false }, (780, 390), 1.0, PageId::Builder);
-    for name in ["Builder", "Decks", "Siding", "Format", "Prep", "Duel"] {
-        assert!(window.says(name), "{name}: {:?}", window.said());
+    for size in [(780, 390), (800, 360)] {
+        let window = Window::over(Form::Phone { tall: false }, size, 1.0, PageId::Builder);
+        for page in ["builder", "decks", "siding", "format", "prep", "duel", "settings"] {
+            let at = window.hands.page.press_at(&format!("shell:go:{page}")).unwrap_or_else(|| panic!("no {page}"));
+            assert!(at[3] <= size.1 as f32 + 0.5 && at[3] - at[1] >= 41.5, "{page} at {size:?}: {at:?}");
+        }
+        assert!(window.says("Duel") && window.says("Settings"));
     }
+    // On a smaller one they scroll, and one is cut at the foot.
+    let window = Window::over(Form::Phone { tall: false }, (640, 320), 1.0, PageId::Builder);
+    let shown = |page: &str| window.hands.page.press_at(&format!("shell:go:{page}"));
+    let cut =
+        ["prep", "duel", "settings"].into_iter().filter_map(shown).any(|r| r[3] - r[1] < 40.0 && r[3] - r[1] > 15.0);
+    assert!(cut, "a name cut at the foot says that there are more");
 }
 
 /// Duel stands among a phone's tabs where Shootout stood (kai, 23 December 2026), and Shootout is in More with what it is

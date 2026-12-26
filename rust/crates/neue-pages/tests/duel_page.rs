@@ -175,7 +175,7 @@ fn two_at_the_table_have_no_new_hand() {
 }
 
 #[test]
-fn a_phone_has_the_other_hands_on_the_page_or_under_table_and_new_duel_there_too() {
+fn a_phone_has_the_other_hands_on_the_page_and_new_duel_under_table() {
     for (tall, size) in [(true, (1080, 2400)), (false, (2400, 1080))] {
         let mut t = Table::bare(Form::Phone { tall }, size, 2.625);
         t.click("duel:test");
@@ -185,16 +185,18 @@ fn a_phone_has_the_other_hands_on_the_page_or_under_table_and_new_duel_there_too
         assert!(!t.window.has("duel:bar:new"));
         t.click("duel:bar:table");
         assert!(t.window.menu().iter().any(|row| row.starts_with("New duel")), "{:?}", t.window.menu());
+        t.key("escape");
+        let line = |name: &str| t.window.hands.page.press_at(name).unwrap_or_else(|| panic!("no {name}"));
+        assert!((line("duel:bar:hand")[1] - line("duel:bar:log")[1]).abs() < 40.0, "the bar is one line");
+        assert!(t.window.why_not("duel:bar:hand:after").is_some());
         if tall {
-            t.key("escape");
-            let line = |name: &str| t.window.hands.page.press_at(name).unwrap_or_else(|| panic!("no {name}"))[1];
-            assert!((line("duel:bar:hand") - line("duel:bar:log")).abs() < 40.0, "the bar is one line");
-            assert!(t.window.says("Hand 2 of 2") && t.window.why_not("duel:bar:hand:after").is_some());
-            t.tap("duel:bar:hand:before");
+            assert!(t.window.says("Hand 2 of 2"));
         } else {
-            assert_eq!(t.window.menu()[0], "Previous hand | Hand 2 of 2");
-            t.choose("Previous hand");
+            let (new, before, after) =
+                (line("duel:bar:hand"), line("duel:bar:hand:before"), line("duel:bar:hand:after"));
+            assert!((new[1] - before[1]).abs() < 2.0 && new[2] <= before[0] && after[2] <= size.0 as f32);
         }
+        t.tap("duel:bar:hand:before");
         assert_eq!(t.hand(0), first, "upright: {tall}");
     }
 }
@@ -1252,9 +1254,14 @@ fn a_phones_hand_stands_whole_over_the_windows_edge() {
         assert!(hand(&was).bottom() > height, "Kotlin's fifth");
         if now.get(DuelSpot::Hand(1)).is_none() {
             assert!(hand(&now).bottom() <= height + 0.01, "{} of {height}", hand(&now).bottom());
-            assert!(now.card >= was.card * 0.93, "{} for {}", now.card, was.card);
-            // Upright there is height to spare, and the hand is the larger for it.
-            assert!(height < width || now.hand_card > was.hand_card * 1.2, "{} for {}", now.hand_card, was.hand_card);
+            assert!(now.card >= was.card * 0.88, "{} for {}", now.card, was.card);
+            // One player's is the larger for it, by the height to spare upright and by its own size lying down.
+            assert!(two_sided || now.hand_card > was.hand_card * 1.08, "{} for {}", now.hand_card, was.hand_card);
+        } else {
+            // Across from another it costs no card its size, and nothing is past the edge while there is height over.
+            let (past, over) = (hand(&now).bottom() - height, now.field.top);
+            assert!((now.card - was.card).abs() < 0.01 && past < hand(&was).bottom() - height + 0.01);
+            assert!(past < 0.01 || over < hand(&now).height, "{past} past the edge with {over} over the field");
         }
         assert!(now.field.top >= 0.0 && now.field.bottom() <= hand(&now).top);
     }
@@ -1263,4 +1270,20 @@ fn a_phones_hand_stands_whole_over_the_windows_edge() {
     let layout = t.duel().layout.borrow();
     let l = layout.as_ref().expect("a table");
     assert!(l.get(DuelSpot::Hand(0)).expect("a hand").bottom() <= l.height + 0.01);
+}
+
+/// A phone lying down has its two rows in one, and one player's cards are large enough to tell apart.
+#[test]
+fn a_phone_lying_down_gives_its_height_to_the_cards() {
+    let mut t = Table::bare(Form::Phone { tall: false }, (2100, 945), 2.625);
+    t.click("duel:test");
+    let row = |name: &str| t.window.hands.page.press_at(name).unwrap_or_else(|| panic!("no {name}"));
+    let first = row("duel:bar:table");
+    for name in ["duel:bar:command", "hold:duel:speak"] {
+        assert!((row(name)[1] - first[1]).abs() < 40.0 && row(name)[2] <= 2_100.0, "{name}: {:?}", row(name));
+    }
+    let layout = t.duel().layout.borrow();
+    let l = layout.as_ref().expect("a table");
+    let hand = l.get(DuelSpot::Hand(0)).expect("a hand");
+    assert!(l.hand_card >= 48.0 && hand.bottom() <= l.height + 0.01, "{} wide, to {}", l.hand_card, hand.bottom());
 }

@@ -303,12 +303,17 @@ fn expected(sheet: &Sheet<'_>) -> Vec<Node> {
     let mut lines = vec![sheet.head("The field", Some(&left))];
     lines.extend(field.iter().map(|foe| {
         let cards = sheet.webs.deck(&foe.key).map_or(0, |d| d.entry.deck.total_cards());
-        let mut row = vec![
-            sheet.kit.words_line(&foe.name, false, TextAlign::Left).weighted(1.0, true),
-            sheet.kit.label(if cards == 0 { "name only" } else { "with its list" }, true),
-            sheet.dense(&share_field(&foe.key), "Its share of the room, percent", "0"),
-            sheet.words("%"),
-        ];
+        let name = sheet.kit.words_line(&foe.name, false, TextAlign::Left);
+        let known = sheet.kit.label(if cards == 0 { "name only" } else { "with its list" }, true);
+        let share = sheet.dense(&share_field(&foe.key), "Its share of the room, percent", "0");
+        // On a phone what is known of it stands under its name, and three figures need no more than they take.
+        let mut row = if sheet.phone {
+            let named = Node::column(0, Bias::START, vec![name, known]);
+            vec![named.weighted(1.0, true), share.outside(vec![Modifier::Width(sheet.px(48.0))])]
+        } else {
+            vec![name.weighted(1.0, true), known, share]
+        };
+        row.push(sheet.words("%"));
         if cards == 0 {
             let press = Press::labelled(format!("{OUT}{}", foe.key), "Take it out of the field");
             row.push(sheet.kit.glyph("\u{d7}", false, false).pressing(press));
@@ -372,7 +377,7 @@ fn form(sheet: &Sheet<'_>, odds: Option<Node>) -> Node {
         sheet.head("Tier", Some("Konami's")),
         sheet.sideways("scroll:across:prep:tier", sheet.choice(tier, &TIERS, TIER)),
         sheet.head("Players", Some("expected")),
-        sheet.field(PLAYERS, "Players", "64"),
+        sheet.field(PLAYERS, "Players", "How many are expected"),
     ];
     if odds.is_some() {
         lines.extend(rounds(sheet).into_iter().flatten());

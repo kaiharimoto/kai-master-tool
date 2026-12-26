@@ -101,8 +101,8 @@ impl PageId {
             PageId::Prep => "Get ready for a tournament",
             PageId::Present => "Show a deck as slides",
             PageId::Duel => "Play, or draw a practice hand",
-            PageId::World => "Small programs, run and watched",
-            PageId::Shootout => "Rate hands to rate your cards",
+            PageId::World => "Charts and small programs of your own",
+            PageId::Shootout => "Which cards make good opening hands",
             PageId::Mapper => "The boards a deck can make",
             PageId::Settings => "",
         }

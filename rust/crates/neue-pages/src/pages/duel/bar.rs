@@ -36,6 +36,8 @@ pub(super) const SPEAK: &str = "hold:duel:speak";
 pub(super) const LOG: &str = "duel:bar:log";
 pub(super) const FULL: &str = "duel:bar:full";
 
+/// How wide a phone lying down is that has its two rows in one, dp.
+const ONE_ROW: f32 = 720.0;
 /// A phone's two rows, dp: the actions, and the command line under them.
 pub(super) const PHONE_ROWS: (f32, f32) = (48.0, 44.0);
 
@@ -108,8 +110,10 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, fit: Fit) -> Ve
     if alone {
         let tip = Press::new(HAND).tip("Shuffle the deck again and draw five", None);
         row.push(action(kit, "New hand", ActionStyle::default(), tip));
-        // An upright phone has a row for the others.
-        row.extend(duels.filter(|_| !phone).map(|d| hands(kit, d)).unwrap_or_default());
+        // An upright phone has a row for the others; lying down they are here, and the two words say enough.
+        let lying = app.builder.form == (Form::Phone { tall: false });
+        let round = duels.filter(|_| !phone || lying).map(|d| hands(kit, d)).unwrap_or_default();
+        row.extend(round.into_iter().take(if lying { 2 } else { 3 }));
     }
     if !(alone && phone) {
         row.push(action(kit, new, opens(), tip));
@@ -259,7 +263,7 @@ fn phone_log(kit: &Kit, duels: &Duels) -> Option<Node> {
 }
 
 /// `OwnDuelRows`: a phone's own rows under the window's bar; in a crowded window the second alone, what is typed or watched.
-pub(super) fn own_rows(kit: &Kit, app: &App, duels: Option<&Duels>) -> Vec<Node> {
+pub(super) fn own_rows(kit: &Kit, app: &App, duels: Option<&Duels>, width: i32) -> Vec<Node> {
     let phone = app.builder.form.phone();
     // In a window it stands on the bar's own margin.
     let side = kit.px(if phone { 12.0 } else { tokens().grid.margin as f32 });
@@ -276,6 +280,18 @@ pub(super) fn own_rows(kit: &Kit, app: &App, duels: Option<&Duels>) -> Vec<Node>
         // Log goes on a line of its own where larger letters leave it no room (B238); at another's table the words give way.
         let mut row = vec![Node::row(kit.px(8.0), Bias::CENTER, items(kit, app, duels, fit))];
         let own = duels.filter(|d| d.shown().is_some() && d.replay.is_none() && !d.networked());
+        // Lying down the height is the cards': one player's table has it all in one row, where that is wide enough. A table for two
+        // keeps its log beside it, which larger cards would leave no room.
+        let wide = width as f32 / kit.density >= ONE_ROW && kit.text_scale <= 1.0;
+        let lying = app.builder.form == (Form::Phone { tall: false });
+        if let Some(d) = own
+            .filter(|d| lying && wide && d.state().is_some_and(|s| s.solo) && match_bar::phone(kit, d, side).is_none())
+        {
+            let mut one = items(kit, app, duels, fit);
+            one.extend([command(kit, true).weighted(1.0, true), speak(kit, app, &d.voice, 36.0)]);
+            one.extend(phone_log(kit, d));
+            return vec![line(PHONE_ROWS.0, one)];
+        }
         row.extend(own.and_then(|d| phone_log(kit, d)));
         let flow = Node::flow(0, Along::Between, 0, row).with(Modifier::FillMaxWidth);
         rows.push(Node::stack((Bias::START, Bias::CENTER), vec![flow]).outside(vec![
@@ -371,18 +387,8 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
     };
     let online = duels.networked();
     let mut rows = Vec::new();
-    // A phone's bar has "New hand" in its place, and lying down no room for the hands round it.
+    // A phone's bar has "New hand" in its place.
     if app.builder.form.phone() && s.solo {
-        if let (Some(which), false) = (duels.which_hand(), app.builder.form == Form::Phone { tall: true }) {
-            let turn = |key: &str, words: &str, back: bool| {
-                Row::new(key, words, move |app: &mut App| {
-                    app.with(|duels: &mut Duels, _| duels.turn_to_hand(back));
-                })
-            };
-            let (before, after) = duels.other_hands();
-            rows.push(turn("hand-before", "Previous hand", true).hint(which).unless(!before, FIRST_HAND));
-            rows.push(turn("hand-after", "Next hand", false).unless(!after, LAST_HAND));
-        }
         rows.push(Row::new("new", "New duel\u{2026}", super::setup::open));
     }
     if !s.solo && !online {

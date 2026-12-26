@@ -353,12 +353,17 @@ mod tests {
     /// On a phone the die and the coin lie at the hand's own end, and a hand standing whole there leaves them their room.
     #[test]
     fn a_whole_hand_is_clear_of_the_die_and_the_coin() {
-        for (width, height) in [(360.0, 640.0), (390.0, 600.0), (411.0, 760.0), (360.0, 560.0)] {
+        for (width, height) in
+            [(360.0, 640.0), (390.0, 600.0), (411.0, 760.0), (360.0, 560.0), (744.0, 256.0), (858.0, 280.0)]
+        {
             let form = FormFactor::Phone;
             let asked =
                 Asked { width, height, two_sided: false, form, bottom: 0, want_rails: true, column: false, cut: 0.0 };
             let l = solve(&asked);
             let home = DiceStage::new(&l).home(0).expect("a home");
+            if home.die.1 < l.field.bottom() {
+                continue; // Beside the field, and nowhere near the hand.
+            }
             let band = l.pile(0, PileKind::Hand).expect("a hand");
             for n in 1..=7 {
                 let first = held(n, band, l.hand_card, None, false)[0].0;

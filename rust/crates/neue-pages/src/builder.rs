@@ -1843,13 +1843,7 @@ fn search_line(kit: &Kit, state: &BuilderState, placeholder: &str, width: i32) -
         let filters = kit.action(&filters_words, filters).pressing(Press::new(FILTERS).caption(filters_does));
         let advanced = kit.action("Advanced", opens).pressing(advanced);
         // A phone's pool is put away by its dock; a tablet's Hide is first, and its Advanced under Filters.
-        // The key that comes here; once here and typing, the way to begin again.
-        let typed = !state.query.is_empty() && (state.form.touch() || state.search_focused);
-        let slash = if typed {
-            Some(kit.action("Clear", ActionStyle::default()).pressing(Press::new(CLEAR).caption("Clear the search")))
-        } else {
-            kit.has_keys().then(|| kit.keys("/"))
-        };
+        let slash = kit.has_keys().then(|| kit.keys("/"));
         let (first, then) = match state.form {
             Form::Desk => (None, vec![filters, advanced, hide]),
             Form::Tablet => (Some(hide), vec![filters]),
@@ -1861,6 +1855,13 @@ fn search_line(kit: &Kit, state: &BuilderState, placeholder: &str, width: i32) -
     // An input method's composing span is drawn underlined.
     let field = kit.field_typed(&state.query, None, placeholder, state.search_caret(), state.composing);
     let field = field.outside(vec![Modifier::Press(Press::field(SEARCH))]).named(SEARCH);
+    // The way to begin again stands at the end of the search's own line, so that nothing else moves as it comes.
+    let field = if !state.query.is_empty() && (state.form.touch() || state.search_focused) {
+        let clear = kit.action("Clear", ActionStyle::default()).pressing(Press::new(CLEAR).caption("Clear the search"));
+        Node::row(gap, Bias::CENTER, vec![field.weighted(1.0, true), clear])
+    } else {
+        field
+    };
     // The words are measured first, as `SearchLine` measures them before it gives the field its room.
     let words_width = measure(&words(), Constraints::up_to(width, INFINITY)).bounds.width;
     let room = width - words_width - gap;

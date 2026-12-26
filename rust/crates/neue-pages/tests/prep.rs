@@ -264,7 +264,7 @@ fn an_empty_event_s_fields_say_what_they_want() {
     window.is_set(&[
         ("tq", "Regional, YCS, locals\u{2026}"),
         ("tq", "2026-10-17"),
-        ("tq", "64"),
+        ("tq", "How many are expected"),
         ("tq", "0"),
         ("tq", "Friday at midnight"),
         ("tq", "Saturday 9:00, closes 9:45"),

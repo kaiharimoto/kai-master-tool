@@ -7,7 +7,13 @@ first day after the switch, and for kai's word. Kotlin's app gets none of them. 
 mislead. They are no count of people, and a real player may do otherwise. A *press* is a click, a tap, a key with a meaning, or a name typed. The cards in every picture are made up.
 
 **What nobody new has met yet.** Seven of them (1, 2, 3 and 8 to 11) were tried as they stood on 23 and 24 December, and were laid again since on today's app. The counts below are from
-the versions tried; the ones offered here have been tried by their tests and by the one who built them.
+the versions tried. On
+26 December, after the changes below, **one stranger used 1, 2, 3 and 10 on a phone, all eleven being in it, from nothing to a played hand: 27 presses, one wrong turn, and it never stopped**
+([what happened](#the-stranger-on-the-phone)). 11 has been met by no stranger, nor has a phone lying down.
+
+**Critic A tried all eleven together** on 26 December, at a desk and on a phone, knowing the app: 1 to 7 were ready, 1 and 4 with a small change, 6 and 7 as far as they went without a
+key and without sending anything; 8 and 9 were ready with a change; 10 and 11 were not. **What was named to change is changed**, in the commits below. The record is
+`docs/improve/eleven-redesigns.md` on `improve/a-critic`.
 
 They stand in the order I would take them: most given for least changed first.
 
@@ -48,9 +54,10 @@ it: each is as it was left. It is dealt from the deck as the Builder has it at t
 - **Tried by** three strangers at a desk and three on a phone, and one before. The first who had *New hand* gave up going back to a hand, because the way back was a note that went away: that is why
   the two words stand in the bar. The two after went back without a wrong turn.
 - **For someone who knows the app:** at a table for one *New duel* moves one word to the right. On a phone it is under *Table*.
+- **Since critic A:** on a phone lying down the two words stand in the row of *New hand*, where they were inside *Table…*.
 - **Needs from kai:** nothing.
-- **To take it in:** 5 files, about 120 lines. **Kept pictures it moves:** 6: a table for one, and the questions asked at one.
-- Commit 43f77f82e. [More](test-hand.md)
+- **To take it in:** 6 files, about 125 lines. **Kept pictures it moves:** 7: a table for one, the questions asked at one, and the empty Duel page of a phone.
+- Commit 56959d8e7. [More](test-hand.md)
 
 ## 2. Paste a deck
 
@@ -65,6 +72,7 @@ Decks does the same. It reads a code, a deck file's lines, or a list of names wi
 ![Import, with a file or what was copied](pictures/ready-paste.png)
 
 - **Tried by** three strangers at a desk and three on a phone, all of whom got their deck in.
+- **Known, and not mended:** a name with a letter wrong is taken for the card it is nearest to, and nothing says so; the note of the names not found goes after some seconds.
 - **For someone who knows the app:** a file is one press further by the mouse. Ctrl O still opens the file window at once.
 - **Needs from kai:** nothing.
 - **To take it in:** 11 files, about 300 lines, one of them Android's. **Kept pictures it moves:** 1: a phone's *More…*.
@@ -105,10 +113,12 @@ record still asks for: "Win 4 of the 5 left for Top 8."
 
 - **Tried by** four strangers for the whole week, two before and two after, and two earlier ones for the field alone. Both who had it as it is would have quit at the field;
   neither who had the redesign would.
+- **Since critic A:** on a phone a deck's whole name is in sight, and Players says "How many are expected" where a grey 64 read as filled in.
+- **Known, and not mended:** "Count long matches as losses" is cut on the narrowest phone.
 - **For someone who knows the app:** a web made on Format can still be chosen, and nothing is lost of it.
 - **Needs from kai:** nothing.
-- **To take it in:** 15 files, about 560 lines. **Kept pictures it moves:** 23: Prep's five tabs; and Kotlin's scripts for Prep (31 of 31) and Format (20 of 28), whose words it changes.
-- Commit 0386b88f7. [The week](event-week.md), [the field](event-field.md)
+- **To take it in:** 15 files, about 570 lines. **Kept pictures it moves:** 23: Prep's five tabs; and Kotlin's scripts for Prep (31 of 31) and Format (20 of 28), whose words it changes.
+- Commit 20f10fa4d. [The week](event-week.md), [the field](event-field.md)
 
 ## 5. New duel asks who you play, and the app is one
 
@@ -186,10 +196,12 @@ numerals. *Duel* has *Shootout*'s place among a phone's tabs, as kai asked on 23
 
 - **Tried by** three strangers before and four after. It saves no press; it takes the guess away. Two who used a phone's tabs, which have no such words, still tried
   Prep first and Duel second.
+- **Since critic A:** lying down, a phone shows all seven pages, where Duel and Settings were out of sight. Two sentences that told little say more now: "Which cards make good opening hands" and
+  "Charts and small programs of your own". *New deck* stands first in a desk's narrow *More…* too.
 - **For someone who knows the app:** out over the page the index is 400 pixels wide where it was 232. Pinned beside the page it is as it was. On a phone Shootout is in *More…*.
 - **Needs from kai:** a look at the eleven little sentences, which are in kai's app in my words.
-- **To take it in:** 5 files, about 60 lines. **Kept pictures it moves:** 6: the index, and a phone's tabs and *More…*.
-- Commit 6ab3fdb96. [More](first-deck.md)
+- **To take it in:** 6 files, about 100 lines. **Kept pictures it moves:** 7: the index, and a phone's tabs and *More…*.
+- Commit 5a66fbce0. [More](first-deck.md)
 
 ## 9. An empty deck says what it is
 
@@ -199,31 +211,40 @@ says where the last one is kept, and what was searched for is cleared by a word.
 ![An empty deck](pictures/ready-empty.png)
 
 - **Tried by** five strangers. Emptying the search letter by letter had cost one of them more than anything else.
+- **Since critic A:** *Clear* stands at the end of the search's own line, so that nothing under it moves at the first letter.
 - **For someone who knows the app:** a deck with 40 cards looks as it did.
 - **Needs from kai:** nothing.
-- **To take it in:** 5 files, about 80 lines. **Kept pictures it moves:** none.
-- Commit b672d939a. [More](first-deck.md)
+- **To take it in:** 5 files, about 70 lines. **Kept pictures it moves:** none.
+- Commit 4567ba75b. [More](first-deck.md)
 
 ## 10. The whole hand on a phone
 
-A test hand was cut by the foot of the screen, and the pictures on it were too small to tell apart. On a phone the hand stands whole and takes some of the room that is left over. At a desk
-nothing moves.
+A hand was cut by the foot of the screen, and the pictures on it were too small to tell apart. On a phone the near hand stands whole, at a test hand and in a duel for two, and takes the room
+that is left over. Lying down, a table for one has its words in one row, and the cards of the hand are about 50 wide where they were 30. At a desk nothing moves.
 
 ![A test hand on a phone](pictures/ready-phone-hand.png)
 
-- **Tried by:** two strangers named the fault. One upright found the hand whole, but small; it is larger since, and **nobody has tried that, or a phone lying down.**
+![The same lying down](pictures/ready-phone-lying.png)
+
+- **Tried by:** two strangers named the fault, and critic A two more places of it: a duel for two, and a phone lying down. Both are mended. A stranger since saw all five cards of a hand upright and
+  told them apart; each but the last has about a quarter of it under the next, and no name is on any.
+- **Known, and not mended:** lying down in a duel for two there is no room to give, so the cards are as small as they were.
 - **Needs from kai:** nothing, but kai's own phone would say more than a window can.
-- **To take it in:** 6 files, about 80 lines. **Kept pictures it moves:** 6: a phone's table lying down.
-- Commit 461ec4137. [More](phone.md)
+- **To take it in:** 8 files, about 125 lines. **Kept pictures it moves:** 28: a phone's table, upright and lying down, for in a duel for two the field stands 8 dp higher.
+- Commit 655559218. [More](phone.md)
 
 ## 11. The siding page keeps still
 
-The deck moved down a row as the first card was sided, so the next click met another card. The room is kept from the start.
+The deck moved down a row as the first card was sided, so the next click met another card, and again at the sixth card. Now the pictures of a plan stand in one row of one height: the first five
+beside each other, and from the sixth on they overlap like a hand of cards. The deck stays where it is with twelve out and twelve in.
 
-- **Tried by:** one stranger and I both clicked the wrong card before. It has a test, and nobody has tried it since. There is nothing new to see, so there is no picture.
+![Seven cards out, and the deck where it was](pictures/ready-siding.png)
+
+- **Tried by:** one stranger, critic A and I each clicked the wrong card before. It has a test, at a desk and on a phone.
+- **Known, and not mended:** under *List* a plan is a row of words for each card, and still grows.
 - **Needs from kai:** nothing.
-- **To take it in:** 1 file, 6 lines. **Kept pictures it moves:** 2: a plan with nothing in it.
-- Commit 701a2bebc. [More](siding.md)
+- **To take it in:** 1 file, about 25 lines. **Kept pictures it moves:** 2: a plan with nothing in it.
+- Commit 1ff4c3fab. [More](siding.md)
 
 ## 12. The pool says which cards are not legal
 
@@ -238,3 +259,32 @@ it does for a Forbidden card today.
 - **Needs from kai:** whether to build it. I would: it is the least work here for what it saves.
 
 **Critic A's other finding, that a duel against the app lies hidden under *Table…*, *Ai and combos…*, *Search*, is answered by [the fifth](#5-new-duel-asks-who-you-play-and-the-app-is-one).**
+
+## The stranger on the phone
+
+26 December. A phone of 360 × 800 held upright, with the sixty made-up cards and no decks and no settings; all eleven redesigns in it. The goal: a friend's deck, copied from a message, a few opening hands,
+the best of them played out, and then back to an earlier one. The phone is a window with a mouse for its finger.
+
+| | Presses | Of them wrong |
+| --- | ---: | ---: |
+| The friend's deck in, through the setup | 3 | 0 |
+| The first hand | 3 | 0 |
+| Two hands more, reading two cards by the way | 8 | 0 |
+| A monster and a Trap down, the next turn and its draw | 12 | 1, and 1 to come back |
+| Back to an earlier hand | 1 | 0 |
+| **All** | **27** | **2** |
+
+It did not stop. The playing was four presses; reading what the cards are was most of the rest, at three presses a card. "Your deck went in with one tap on Paste, and Test hand, New hand and Previous hand are just
+what I wanted. But you have to open every card to learn its name, and it keeps going on about tokens and some Ai I didn't ask for." It would open the app again tomorrow.
+
+**What it stumbled on. None of it comes from the eleven, and none of it is mended:**
+
+- **A tap beside *Write its effect* opened Ai's setup.** The card's page lies over the hand and lets it show through, so a card behind it looks as if it can be pressed. This was the wrong turn.
+- **The Builder's first hint goes along to Duel**, and says there "Press and hold opens it large". On Duel a press and hold opens what the card can do.
+- **No name in the list of what a card can do.** A name at its head would have saved most of the reading.
+- **The card's page speaks of writing effects and of tokens** to someone who has no Ai.
+- *Draw…* and *Ch…* are cut, and *Draw…* reads as a button that draws. The numbers in the zones after a summon are not explained.
+- Nothing on the Builder says "hand"; it guessed *Duel*.
+- More than half of the page over the table is empty while the hand is at its foot.
+
+I would mend the first three before anything else on a phone.

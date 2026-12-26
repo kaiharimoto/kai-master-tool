@@ -1,6 +1,6 @@
 # usability/practice
 
-**The redesigns to choose from are `docs/usability/ready.md`** (26 December): eleven commits, each on the lead's base c5d547556 by itself, Rust alone. hand 43f77f82e, paste 04666387b, setup 07311d85d, event 0386b88f7, duel b048ae6cb, ai 475c4f743, guide ed3a56804, index 6ab3fdb96, empty b672d939a, whole 461ec4137, siding 701a2bebc.
+**The redesigns to choose from are `docs/usability/ready.md`** (26 December): eleven commits, each on the lead's base c5d547556 by itself, Rust alone. hand 56959d8e7, paste 04666387b, setup 07311d85d, event 20f10fa4d, duel b048ae6cb, ai 475c4f743, guide ed3a56804, index 5a66fbce0, empty 4567ba75b, whole 655559218, siding 1ff4c3fab.
 They are joined at this branch's tip, which also says how the pasted deck and the shorter setup go together (`start.rs`, `imports.rs`).
 What stood here before (`51d58dfd9`, `usability/first-deck`, the event, Ai and the guide on this tip) is in them; take these and not those.
 
@@ -8,7 +8,9 @@ What stood here before (`51d58dfd9`, `usability/first-deck`, the event, Ai and t
   neue-pages' own tests and sixty of its suites, neue-host's system and window, and neue-lanes' coverage. Not run: the workspace whole, the parity lanes themselves, an APK, Kotlin. neue-android's clippy (x86_64) is clean on the pasted deck and on all together.
 - **Kept pictures:** at c93e80b3c the base passes `duel`, `settings`, `webs`, `ai`, `ai_setup`, `reader`, `building` and `decks` shots, `frame`, and the scripts of Prep, Siding and Format. The
   page names how many each redesign moves.
-- **The older ones were laid by hand on today's base**, and no stranger has met them there: the test hand, the pasted deck, the setup, the index, the empty deck, the phone's hand, the siding page.
+- **hand, event, index, empty, whole and siding are the mended ones** (26 December, after critic A's record, `docs/improve/eleven-redesigns.md` on `improve/a-critic`). What was offered before them stands at
+  `5b883885f`; take these. The other five are as they were.
+- **One stranger on a phone** had all eleven from an empty home to a played hand in 27 presses; the page's last section says what it stumbled on. None of that is mended.
 - **B1202** (a phone told that the app waits) and the greeting of the first start (4e6ffdce1) are joined by the lead.
 
 **Below is what was written before that day.**

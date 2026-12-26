@@ -43,7 +43,8 @@ pub const PHASE_SPACING: f32 = 4.0;
 pub const PHASES_FULL: f32 = 7.2 * PHASE_MIN + 6.0 * PHASE_SPACING;
 /// `HAND_SCALE`: a hand's card against the field's.
 pub const HAND_SCALE: f32 = 1.25;
-/// The most a whole hand's card is against the field's, where there is height left over for it. Not Kotlin's.
+/// The most a whole hand's card is against the field's, where there is height left over for it; what it always is at one player's
+/// table on a phone lying down, where at Kotlin's size no two cards could be told apart. Not Kotlin's.
 const HAND_MOST: f32 = 1.55;
 /// How much of a card's width a larger hand leaves to the die and the coin at its end.
 const DICE_ASIDE: f32 = 1.4;
@@ -344,8 +345,9 @@ pub struct Asked {
     pub want_rails: bool,
     /// Whether a window lying down has the inspector's column at the cost of smaller cards.
     pub column: bool,
-    /// The share of the near hand's card past the window's edge while no hand is drawn across from it: [`HAND_CUT`], as Kotlin
-    /// has it always, or none, and then the cards are solved for a whole hand, and what height is left over makes it larger.
+    /// The share of the near hand's card past the window's edge: [`HAND_CUT`], as Kotlin has it always, or none, and then the cards
+    /// are solved for a whole hand, and what height is left over makes it larger. Across from another hand that is drawn it is as
+    /// whole as the height left over allows.
     pub cut: f32,
 }
 
@@ -369,7 +371,12 @@ impl Asked {
             t += g + ch;
         }
         // What shows of a hand cut by a fifth is a card's height, counted above.
-        t + (HAND_CUT - self.cut_of(far_hand)) * HAND_SCALE * ch
+        if self.cut_of(far_hand) < HAND_CUT { t + ((1.0 - self.cut) * self.hand_scale() - 1.0) * ch } else { t }
+    }
+
+    /// A whole hand's card against the field's, before any height left over makes it larger.
+    fn hand_scale(&self) -> f32 {
+        if self.cut < HAND_CUT && !self.two_sided && self.width > self.height { HAND_MOST } else { HAND_SCALE }
     }
 
     /// The share of the near hand's card past the window's edge.
@@ -507,9 +514,16 @@ pub fn solve(asked: &Asked) -> DuelLayout {
     // What height is left over: with a hand at each edge it goes either side of the field; with the near hand alone it
     // goes above the table, which stands on the bottom edge.
     let left_over = at_least(height - asked.tall(c, far_scale, far_hand), 0.0);
-    let cut = asked.cut_of(far_hand);
-    let larger = if cut < HAND_CUT { min(left_over / ch, HAND_MOST - HAND_SCALE) } else { 0.0 };
-    let slack = left_over - larger * ch;
+    let mut cut = asked.cut_of(far_hand);
+    let scale = if cut < HAND_CUT { asked.hand_scale() } else { HAND_SCALE };
+    let larger = if cut < HAND_CUT { min(left_over / ch, HAND_MOST - scale) } else { 0.0 };
+    let mut slack = left_over - larger * ch;
+    if far_hand && asked.cut < HAND_CUT {
+        // Across from another hand no card is made smaller for it, but what height is over goes to the near hand first.
+        let shown = min(slack / (HAND_SCALE * ch), HAND_CUT - asked.cut);
+        cut -= shown;
+        slack -= shown * HAND_SCALE * ch;
+    }
     let mut y = if two_sided && far_hand { 0.0 } else { margin + slack };
     let mut spots = Vec::with_capacity(32);
     let (near, far) = (bottom, 1_i32.wrapping_sub(bottom));
@@ -560,12 +574,13 @@ pub fn solve(asked: &Asked) -> DuelLayout {
     let field_bottom = y;
     // The near hand: bigger cards at the window's bottom edge, a fifth of each below it. What shows is a card's height, the
     // band the height was solved with.
-    let hc = c * (HAND_SCALE + larger);
+    let hc = c * (scale + larger);
     let hch = hc * CARD_RATIO;
     let hand_top = max(field_bottom + g, height - hch * (1.0 - cut));
     // Larger, it leaves the end under the Extra Deck to the die and the coin, which lie there where the field stands against
-    // the window's edge (`dice::stage`'s `home_for`).
-    let aside = if larger > 0.0 && grid_left < c { c * DICE_ASIDE } else { 0.0 };
+    // the window's edge or the card's column (`dice::stage`'s `home_for`).
+    let edge = if rails.inspector > 0.0 { margin + rails.inspector } else { 0.0 };
+    let aside = if scale + larger > HAND_SCALE && grid_left - edge < c * DICE_ASIDE { c * DICE_ASIDE } else { 0.0 };
     let band = Slot { left: grid_left + aside, top: hand_top, width: grid_w - aside, height: hch };
     spots.push((DuelSpot::Hand(near), band));
 

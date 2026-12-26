@@ -398,7 +398,7 @@ impl Shell {
         let room = Room { left: beside, top, width: width - beside - panel, height: height - top - below };
         let index = |tall: i32| match form {
             _ if crate::GUESTS_ALONE => Node::space(),
-            Form::Phone { .. } if !immersive => rail::side_tabs(kit, app, self.on),
+            Form::Phone { .. } if !immersive => rail::side_tabs(kit, app, self.on, tall),
             // Out over the page, a phone's index is a finger's strip.
             Form::Phone { .. } | Form::Tablet => rail::strip(kit, app, &self.pages, self.on, tall),
             Form::Desk => rail::rail(kit, app, &self.pages, self.on),

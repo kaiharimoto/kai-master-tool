@@ -162,8 +162,10 @@ fn a_strip_s_words_are_whole() {
         for place in [LYING, tablet] {
             let window = over(place, letters, PageId::Decks);
             let strip = 56.0 * place.2;
-            let search = said(&window, "Search").into_iter().find(|r| r.exact[2] <= strip + 1.0);
-            let search = search.unwrap_or_else(|| panic!("no Search in the strip at x{letters}, {:?}", place.1));
+            // Lying down a phone has no room for Search beside its pages, and its More has it.
+            let word = if place == LYING { "Settings" } else { "Search" };
+            let search = said(&window, word).into_iter().find(|r| r.exact[2] <= strip + 1.0);
+            let search = search.unwrap_or_else(|| panic!("no {word} in the strip at x{letters}, {:?}", place.1));
             assert!(whole(&window, &search, Role::Label, 16.0), "x{letters}, {:?}: {:?}", place.1, search.exact);
         }
     }
