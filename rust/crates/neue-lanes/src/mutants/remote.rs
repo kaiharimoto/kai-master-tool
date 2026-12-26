@@ -640,4 +640,32 @@ pub const MUTANTS: &[Mutant] = &[
         to: "if self.by.len() > self.cap + 1 {",
         what: "one address remembered past the cap",
     },
+    Mutant {
+        lane: "remote-mail",
+        file: MAIL,
+        from: "        swarm.at = at;\n",
+        to: "",
+        what: "a feed taken for another by its hour",
+    },
+    Mutant {
+        lane: "remote-mail",
+        file: MAIL,
+        from: "(!runs || (0..HOUR_MS)",
+        to: "((0..HOUR_MS)",
+        what: "a feed written every quarter of an hour with nothing under way",
+    },
+    Mutant {
+        lane: "remote-mail",
+        file: MAIL,
+        from: "(0..HOUR_MS).contains",
+        to: "(0..=HOUR_MS).contains",
+        what: "a running campaign's hour left a moment too long",
+    },
+    Mutant {
+        lane: "remote-mail",
+        file: MAIL,
+        from: "card.state == campaign::RUNNING",
+        to: "card.state != campaign::RUNNING",
+        what: "the hour kept fresh for a campaign that rests",
+    },
 ];

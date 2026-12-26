@@ -402,3 +402,13 @@ r64b's `219cac4c4` (B1185, the books' lock during a sync's write): yes, by readi
   changes it at each look, so there is a whole sync a look while it works, as before, and never more.
 - For a row, not mended: a file that stands SHORT at the place is passed by when it is looked for (`sendMissing` goes by the name alone); and
   where the place is full, a device that has a file to send again takes nothing in either.
+
+## The lanes and wrong ports of B1161, B1162 and B1190
+
+- 36 cases more in `sync-engine` (lists cut every way, both devices' at once, a file lost, a place put back; with what the app keeps between
+  syncs and without) and 200 in `remote-mail`, with 11 and 4 wrong ports more: 48 of 48 and all of `remote-mail`'s and `remote-feed`'s caught.
+- **A phone on 1.3.6 beside a desk that writes the feed every 15 minutes**: it reads the time by the same half hour. That rule came with the
+  check itself (neue-v1.2.14; every release from there to 1.3.7 has both or neither), so no phone looks at the campaign without it. The feed's
+  hour is at most 15 minutes and a look or two old while a campaign runs, so the guide is held for as long as before, and let go of at most half
+  an hour after the last feed, as before. A phone before 1.2.14 never held it.
+- Android is compiled by CI alone: this machine was told to leave its SDK be.
