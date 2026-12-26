@@ -665,7 +665,7 @@ impl MatchTable {
             secret: self.game.header.seed,
             shortcuts: None,
             guess: None,
-            over: false,
+            over: true,
         };
         combos::plan(s, seat, &[op.to_string()], playing)
     }
