@@ -1621,15 +1621,16 @@ fn what_still_reads_of_a_damaged_backup_is_offered_and_put_back() {
     };
 
     restore(&mut window, &hurt);
-    let said = "One of its decks is damaged (\u{201c}Here\u{201d}). The one deck that reads, and what else is in it, can be put back. What is \
-                damaged is left out, and what you have here of it stays. How things are now is backed up first.";
+    let said = "One of its decks is damaged (\u{201c}Here\u{201d}). 1 of its 3 decks can be put back, with what else is in it. That takes the \
+                place of what you have here of the same decks and files. What cannot be read is left out, and what you have \
+                here of it stays. How things are now is backed up first.";
     assert!(window.mentions(said), "{:?}", window.said());
     window.click("hurt:cancel");
     assert!(window.kept().iter().all(|d| d.entry.id != "g2") && kept(&window).is_empty(), "nothing before the yes");
 
     restore(&mut window, &hurt);
     window.click("hurt:yes");
-    assert_eq!(note(&window), "Restored 1 decks from 9 Oct 2025, 08:53. What was damaged in it was left out");
+    assert_eq!(note(&window), "Restored 1 decks from 9 Oct 2025, 08:53. What could not be read of it was left out");
     assert_eq!((window.deck("g1").entry.name.as_str(), window.deck("g2").entry.name.as_str()), ("Here", "Beside it"));
     assert_eq!(kept(&window).len(), 1, "of how things were");
 
@@ -1637,13 +1638,43 @@ fn what_still_reads_of_a_damaged_backup_is_offered_and_put_back() {
     let mut window = desk();
     restore(&mut window, &whole[..place(b"ai/MEMORY.md") + 14]);
     assert!(
-        window.mentions("The file ends before it should, so what stood after that is not in it. The 2 decks that read"),
+        window.mentions(
+            "It can be read only part of the way, so nobody can say what else was in it. Its 2 decks can be put back"
+        ),
         "{:?}",
         window.said()
     );
     window.click("hurt:yes");
-    assert_eq!(note(&window), "Restored 2 decks from the backup. What was damaged in it was left out");
+    assert_eq!(note(&window), "Restored 2 decks from the backup. What could not be read of it was left out");
     assert_eq!(window.deck("g1").entry.name, "There");
+}
+
+/// While the person is asked about a damaged one nothing is put back, so Auto save goes on; and what stands unsaved in the open deck is
+/// saved before the rest goes over it, as with a whole one.
+#[test]
+fn an_edit_beside_the_question_of_a_damaged_backup_is_neither_held_up_nor_lost() {
+    let two = r#"{"id":"g2","name":"There","main":[900000001]}"#;
+    let mut hurt = zipped(&[("decks/g1.json", r#"{"id":"g1"}"#), ("decks/g2.json", two), ("manifest.json", MANIFEST)]);
+    hurt[43 + 5] ^= 0x55;
+    for yes in [false, true] {
+        let mut window = desk();
+        window.keep("g2", "Marsh Choir", &[4, 5, 6], None);
+        neue_pages::library::load(&mut window.hands.app, "g2");
+        backups::restore(&mut window.hands.app, "one.nmtbackup".into(), hurt.clone());
+        window.settled();
+        let app = &mut window.hands.app;
+        assert!(app.dialog_open());
+        assert_eq!((backups::restoring(app), backups::working(app)), (false, None), "nothing is under way yet");
+        app.builder.deck.main.pop();
+        app.builder.dirty = true;
+        window.click(if yes { "hurt:yes" } else { "hurt:cancel" });
+        let builder = &window.hands.app.builder;
+        let stands = (builder.name.as_str(), builder.deck.main.len(), builder.dirty);
+        assert_eq!(stands, if yes { ("There", 1, false) } else { ("Marsh Choir", 2, true) });
+        assert!(!backups::restoring(&window.hands.app));
+        assert_eq!(window.deck("g2").entry.name, stands.0);
+        assert_eq!(kept(&window).len(), usize::from(yes), "of how things were, the edit with them");
+    }
 }
 
 /// B1004: a backup whose list of entries was cut off at its end is read entry by entry, as Kotlin reads every one.
