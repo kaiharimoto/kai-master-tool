@@ -212,7 +212,8 @@ fun GuestApp() {
             if (reconnecting && stage is Stage.In) {
                 // A note over the page (NEUE-UI §6.13): held paper, the words in Medium, no inverted block.
                 Box(Modifier.align(Alignment.TopCenter).padding(top = 56.dp).holdOver().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    Words("Reconnecting to kai's computer… your seat is kept for you.", medium = true)
+                    // Asked again at each try: a seat is kept no longer than so.
+                    Words(remember(tries) { away.returning(Duels.now()) }, medium = true)
                 }
             }
         }

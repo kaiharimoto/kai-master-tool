@@ -55,7 +55,10 @@ class LoungeTableNet(
     override fun looks(open: Boolean): Boolean = (seat != null).also { if (it) deck.looks(open) }
 
     /** The host has forgotten this page's side of the table: a connection that came back. */
-    fun again() = deck.again()
+    fun again() {
+        asked.back()
+        deck.again()
+    }
 
     override val mySeat: Int get() = seat ?: 0
     override val watching: Boolean get() = seat == null
@@ -69,6 +72,7 @@ class LoungeTableNet(
     /** What the room's table sent: the view, new lines, a refusal. */
     fun hear(w: Wire) {
         asked.hears(w)
+        asked.lost()?.let { d.problem = it }
         when (w) {
             is Wire.Update -> {
                 DuelMirror.refusal(w.view)?.let { d.problem = it; return }

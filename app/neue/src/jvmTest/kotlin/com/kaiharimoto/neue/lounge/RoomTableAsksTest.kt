@@ -38,6 +38,7 @@ import com.kaiharimoto.mastertool.core.duel.lounge.Seat
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.lounge.RoomTable
 import com.kaiharimoto.mastertool.core.duel.lounge.Viewer
+import com.kaiharimoto.mastertool.core.duel.net.Asked
 import com.kaiharimoto.mastertool.core.duel.net.Wire
 import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.model.Card
@@ -54,6 +55,8 @@ import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 
 /** A friend in a browser is asked what the table waits on them for, as anyone is (B216); a watcher is asked nothing. */
 @OptIn(ExperimentalTestApi::class)
@@ -268,5 +271,30 @@ class RoomTableAsksTest {
         waitForIdle()
         assertEquals("card", h.duel.drawer)
         assertEquals(1, count("wins the duel"), "it is said again")
+    }
+
+    /** A move made into a line that died as a phone slept was refused as on its way ever after, and nothing said that it was lost. */
+    @Test
+    fun aMoveLostWithTheLineIsSaidToBeAndCanBeMadeAgain() = runComposeUiTest {
+        val h = shows(1, FormFactor.PHONE) { copy(heard = 1) }
+        val net = h.duel.network as LoungeTableNet
+        val draw = listOf(DuelAction.Draw(1))
+        fun comes(heard: Int?) = net.hear(table.update(Viewer.Seat(1), 0, catalog).copy(heard = heard))
+        assertTrue(net.ask(draw))
+        assertFalse(net.ask(draw), "it is on its way")
+        h.duel.problem = null
+        net.again()
+        comes(heard = 1)
+        assertEquals(Asked.LOST, h.duel.problem)
+        assertTrue(net.ask(draw), "and can be made again")
+        h.duel.problem = null
+        net.again()
+        comes(heard = 3)
+        assertNull(h.duel.problem, "that one was made")
+        assertTrue(net.ask(draw))
+        // A host that forgets who comes back can only be asked to be looked at.
+        net.again()
+        comes(heard = 0)
+        assertEquals(Asked.LOOK, h.duel.problem)
     }
 }
