@@ -1212,6 +1212,39 @@ fn closed_it_listens_no_more() {
     }
 }
 
+/// A desk that ends its line right after an answer: what it answered stands, though the next nonce never came (B1198). One that
+/// ends it before leaves the message sent and not answered.
+#[test]
+fn an_answer_stands_though_the_line_ends_after_it() {
+    for answers in [true, false] {
+        let desk = made("A desk");
+        let config =
+            Arc::new(identity::desk_end(desk.clone(), Box::new(|_| true), Box::new(|| false)).expect("a desk"));
+        let door = std::net::TcpListener::bind((HERE, 0)).expect("a port");
+        let port = door.local_addr().expect("its address").port();
+        let done = thread::spawn(move || {
+            let (socket, _) = door.accept().expect("a phone");
+            let mut tls = StreamOwned::new(ServerConnection::new(config).expect("an end"), socket);
+            tls.write_all(b"{\"nonce\":\"n1\"}\n").and_then(|()| tls.flush()).expect("said");
+            let mut one = [0];
+            while tls.read(&mut one).expect("a message") == 1 && one[0] != b'\n' {}
+            if answers {
+                tls.write_all(b"{\"ok\":\"Stopping.\"}\n").expect("said");
+            }
+            tls.conn.send_close_notify();
+            let _ = tls.flush();
+        });
+        let phone = Phone::new(&print(&desk));
+        let mut link = PhoneLink::open("127.0.0.1", port, &phone.tls, Box::new(|_| {})).expect("a line");
+        let said = link.send(&stop(), now(), &mut |_| Err("never asked".into()));
+        done.join().expect("the desk");
+        assert_eq!(
+            (said.ok().and_then(|reply| reply.ok), link.unanswered()),
+            if answers { (Some("Stopping.".into()), false) } else { (None, true) }
+        );
+    }
+}
+
 // ---- `RemoteThroughDoorTest`, past a small door of the test's own: the Lounge's is its own crate's to hold ----
 
 /// How the test's door answers.

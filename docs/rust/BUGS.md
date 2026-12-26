@@ -18,6 +18,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
 **In the Rust app: 46.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 48.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -30,6 +31,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1190** With a phone paired and Ai on, sync never comes to rest
 - **B904** A mark in a guide that is taken out just after it was sent can come back, when the other device changes marks of that guide in the same moments (once in 158 rounds of…
 - **B1005** A device put back to an older copy of itself, whose clock is also far behind (a year, in the plays), can lose a setting it changes afterwards
+- **B1009** A version of a deck, or of another whole file, is lost with no copy kept where one device's clock is not right
 - **B1009** A version of a deck, or of another whole file, is lost with no copy kept where one device's clock was ahead of the others'
 - **B901** When devices change different settings unseen of each other, now and then the earlier of two values of one setting stands instead of the later
 - **B117** Two devices on different versions of the app never settle
@@ -53,6 +55,9 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B950** Some fifty sentences send to places Settings does not have
 - **B477** What the person says in a scheduled run's conversation begins another one, which knows nothing of the report
 - **B1152** A call to a model that is cut off, by Stop, by the app closing or ending, or by an agent called off, is paid for as far as the provider got, and the app says nothing of…
+- **B1197** On the phone remote, words that were not said
+- **B1198** A message from the phone that the desk did and answered was told as failed where the line ended before the desk's next number for a signature came
+- **B475** A siding matchup whose name states a rate ("Moths, 62% of the room") can still prove it
 - **B57** The engine: an effect's "who chooses" is never read. A note about trigger order is written before the next trigger is judged. The Fusion search spends its budget after…
 - **B58** An attack whose target cannot be read is typed as a direct attack
 - **B97** The app's own search is handed the number of a card on the chain even while that card is still face-down to it
@@ -588,6 +593,8 @@ These need odd input, or are only words.
 | B113 | Settings says that steps already done are left out when the setup is shown again. Only those the app can see are done are left out. | `neue/pages/SettingsPage.kt:405`; `neue/NeueHolders.kt:385` | **Mended in both** (hunt/pages): *Those the app can see are done are left out.* |
 | B114 | In immersive mode the corner's title may say "Go to the Builder" where a press would open the index, since it does not ask whether the window is immersive. | `neue/shell/Shell.kt:160-168` | **Mended in both** (hunt/pages): put away for immersive mode, a pinned index is opened by the title, which says so; it went to the Builder. Tests: `BarPlaceTest`, `immersive` |
 | B115 | Until immersive mode is first used, the top bar's height is taken as nothing, so a press on the bar folds the index and lets go of the deck's name. | `neue/shell/WindowPointer.kt:153`, `:158` | **Mended in both** (hunt/pages): the bar has its own height from the start. Tests: `BarPlaceTest`, `immersive` |
+| B1197 | On the phone remote, words that were not said. A phone paired by a code was told of nowhere but in Settings' list, with no date, so one that is not the person's could stand there unseen; a phone whose code was used already heard only that the desk did not answer; and a message sent and not answered was told as one that never got there, though the desk may have done it. The desk says it now in a note wherever the person is, with Unpair in it, and in the list with its date; the phone says that the code may have been used and where to look, and "Not known" for the message. | `remote/PhoneLink.kt`, `RemoteDoor.jvm.kt`; `neue-net/src/phone_link.rs`, `neue-pages/src/remote.rs` | Open in both; mended in both on `release-prep/security`: `PhoneRemoteTest.aCodeAnotherPhoneUsedIsSaidToBeUsed`, `aMessageSentAndNotAnsweredIsNotKnown`; `neue-ai/tests/remote.rs`, `neue-pages/tests/settings_remote.rs` |
+| B1198 | A message from the phone that the desk did and answered was told as failed where the line ended before the desk's next number for a signature came. What it answered stands now. | `remote/PhoneLink.kt` (`send`); `neue-net/src/phone_link.rs` | Open in both; mended in both on `release-prep/security` |
 | B44 | A tip shows over a field being typed in, though the comment says it never does. A width of nought divides by it, or never ends. | `input/TriangleCursor.kt:137`, `:159-160`; `layout/GroupRows.kt:43`; `layout/GroupBands.kt:303` (entry 90) | Mended in both (`a40a30f9a`, `ddd41f5a1`) |
 | B45 | A group named with an emoji first gets half of it as its mark. | `deck/GroupMarks.kt:80`, `:82` (entry 91) | Mended in both. |
 | B46 | The palette's row for a card says "Run" where it means "Add". The legality tip says "An issue stop this deck". | `neue/shell/Palette.kt`; the builder's bar | Mended in both (`a40a30f9a`, `ddd41f5a1`) |
