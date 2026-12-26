@@ -19,6 +19,8 @@ use crate::reader;
 pub const SHOWN_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
 /// How often it looks how far the copy is.
 pub const LOOKS: std::time::Duration = std::time::Duration::from_millis(100);
+/// How long the page was there for its end to be said aloud too.
+pub const SAID_OVER_AFTER: std::time::Duration = std::time::Duration::from_secs(5);
 /// How large its window opens on a desk, in dp.
 pub const SIZE: (f64, f64) = (560.0, 220.0);
 
@@ -52,6 +54,22 @@ pub fn words(far: Far, desk: bool) -> [String; 3] {
         (false, false) => "Nothing of yours is changed meanwhile. Keep Neue open until it is done.",
     };
     [title.to_string(), progress, promise.to_string()]
+}
+
+/// The page said aloud in one breath, where no reader is told the page itself: its heading and its promise.
+#[must_use]
+pub fn aloud([title, _, promise]: &[String; 3]) -> String {
+    format!("{title}. {promise}")
+}
+
+/// Said aloud once it is over, after its heading.
+#[must_use]
+pub fn over(far: Far) -> &'static str {
+    match (far.again, far.back) {
+        (true, _) => "The copy of your data is checked. Neue opens.",
+        (false, true) => "The data that was kept is back. Neue opens.",
+        (false, false) => "The copy of your data is made. Neue opens.",
+    }
 }
 
 /// The page drawn on `canvas`, `size` pixels large at `density` pixels a dp, clear of the system's `insets` (left, top, right, bottom).
@@ -129,6 +147,18 @@ mod tests {
             assert!(!promise.contains("half copy") && promise.contains("window") == desk, "{promise}");
         }
         assert_eq!(words(Far { again: true, ..far(988, 988) }, true)[1], "Almost done");
+    }
+
+    /// Said aloud on Android: what it does and what holds, with no count, and at its end what is done.
+    #[test]
+    fn it_is_said_aloud_as_it_begins_and_as_it_ends() {
+        assert_eq!(
+            aloud(&words(far(12, 988), false)),
+            "Making a copy of your data before the first start. Nothing of yours is changed meanwhile. Keep Neue open until it is done."
+        );
+        assert_eq!(over(far(988, 988)), "The copy of your data is made. Neue opens.");
+        assert_eq!(over(Far { back: true, ..far(1, 1) }), "The data that was kept is back. Neue opens.");
+        assert_eq!(over(Far { again: true, ..far(1, 1) }), "The copy of your data is checked. Neue opens.");
     }
 
     #[test]

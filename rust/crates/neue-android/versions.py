@@ -34,7 +34,7 @@ NOTICES = "android.permission.POST_NOTIFICATIONS"
 class Device(day.Emulator):
     """The emulator, with what only this walk asks of it."""
 
-    tags = [*day.Emulator.tags, "NeueIme"]
+    tags = [*day.Emulator.tags, "NeueIme", "NeueTakes"]
 
     def __init__(self, out, apk):
         self.keyboard, self.at = 0, (0, 0)
@@ -709,6 +709,10 @@ class Versions(day.Day):
                 break
             phone.picture(f"kotlin-{n}")
         self.kotlins_back(app)
+        # Left before it is ended, so that its keyboard is put away: on Android 8 the next finger met that keyboard's key for signs, which
+        # crashes Android's own keyboard there, and its notice stood over the app for half a minute (run 51887731651).
+        phone.home()
+        phone.wait(3)
         phone.shell(f"am force-stop {app}")
 
     def kotlins_back(self, app):

@@ -59,6 +59,11 @@ impl ActionHandler for Kept {
     }
 }
 
+/// Whether anything reads the screen.
+pub fn on() -> bool {
+    ON.load(Ordering::SeqCst)
+}
+
 /// Whether a person listens to the page.
 pub fn speaks() -> bool {
     SPEAKS.load(Ordering::SeqCst)
@@ -102,6 +107,11 @@ impl Reader {
         }
         let listens = on && !self.failed;
         (std::mem::replace(&mut self.listens, listens) != listens).then_some(listens)
+    }
+
+    /// Whether something reads the screen and was told no page yet.
+    pub fn waits(&self) -> bool {
+        self.listens && self.adapter.is_none() && !self.failed
     }
 
     /// The page as it is now. The first since something began to read the screen puts the adapter on `app`'s view, and not before: one
