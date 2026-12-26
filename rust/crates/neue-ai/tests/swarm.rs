@@ -1904,6 +1904,7 @@ fn a_moment_is_read_by_this_desks_calendar() {
     assert_eq!(at(1_609_459_200_000, -3_600_000), is("2020-12-31", 23, "2020-W53"));
     assert_eq!(at(1_704_067_200_000, 0), is("2024-01-01", 0, "2024-W01"));
     assert_eq!(at(1_709_164_800_000, 0), is("2024-02-29", 0, "2024-W09"));
+    assert_eq!(Local::of(1_709_164_800_000 + 7 * HOUR + 5 * MINUTE, 0).words, "29 Feb 2024, 07:05");
 }
 
 /// The window, as a phone's start reaches it.
@@ -2405,6 +2406,7 @@ const HOUR: i64 = 60 * MINUTE;
 /// A whole night of a campaign: the computer sleeps twice in it, the app is opened again once, and the first account of its order
 /// has nothing left from `empties` on, said by `says`. Whatever began is done, held or said, and the morning's page says what the
 /// log says.
+#[allow(clippy::too_many_lines)] // One night, in its order.
 fn a_night(says: fn() -> BackendEvent) {
     let mut bed = bed();
     bed.inside();
@@ -2506,7 +2508,11 @@ fn a_night(says: fn() -> BackendEvent) {
     let kept = journal.iter().filter(|e| e.outcome == JournalOutcome::Kept && e.n > tops[1] && e.n <= tops[2]).count();
     let book = guide_book::read(bed.files().read(&guide_book::path(deck)).as_deref()).expect("a book");
     let page = book.chapters.iter().find(|ch| ch.id == progress_chapter::ID).expect("its page");
+    // The clock goes on while it is written.
+    let on = |m: i64| format!(" on {}.", Local::of(began[2].at - m * MINUTE, 0).words);
+    assert!((0..30).any(|m| page.summary.ends_with(&on(m))), "{} {}", page.summary, on(0));
     let page = format!("{page:?}");
+    assert!(!page.contains("Units that failed"), "none did: {page}");
     assert!(kept > 0 && page.contains(&format!("[\"Kept\", \"{kept}\", ")), "{kept}: {page}");
     let since_out = moved.iter().rfind(|e| e.at <= began[2].at).map(|e| began[2].at - e.at).expect("it was out");
     if since_out < 15 * MINUTE {

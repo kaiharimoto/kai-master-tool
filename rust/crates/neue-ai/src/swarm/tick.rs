@@ -25,7 +25,7 @@ use neue_net::live::Stop;
 use super::judge::{pinned, short};
 use super::scheduler::{CHECK, Filling, SEMINAR_READ};
 use super::study::{Cut, Runs, SETTLED, UnitRan, waits};
-use super::{Swarms, held};
+use super::{Local, Swarms, held};
 use crate::crews::uuid;
 
 /// Why a cycle has no plan.
@@ -538,7 +538,7 @@ impl Swarms {
             format!("{} on {}: {how}", or(&k.model, &k.provider), or(&k.label, &k.id))
         };
         let providers: Vec<String> = self.connections().iter().map(state).collect();
-        let day = self.0.home.local(now).day;
+        let Local { day, words: written, .. } = self.0.home.local(now);
         let chapter = progress_chapter::build(&progress_chapter::Input {
             campaign: c,
             view: &view,
@@ -548,6 +548,8 @@ impl Swarms {
             spend: &failover::warn_read(&view, &day, c.warn_at),
             providers: &providers,
             sleep_suggestion: "",
+            log: &log,
+            written: &written,
         });
         let put = |book| progress_chapter::into(&book, &chapter);
         self.write_book(&c.deck, &c.name, "the progress chapter", &put);
