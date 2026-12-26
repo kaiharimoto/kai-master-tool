@@ -203,3 +203,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   The 400 duels: 0 rules broken, print `75457285d93026f7`; 4,705 attacks in their logs, none left unfought and no Set monster left unturned.
 - **`f98a81a64` on `rust-work/r67b-apps`** (the first page told before its first frame): agreed to by reading; nothing in it can wait. Said
   beside it: the page over a long first copy is told to no screen reader.
+- **B1191 and B1194** (`47e6e778c`, `97262465c` on `rust-work/r72a-decks`): agreed to, both apps. The rule that had no test in B1194 has one
+  for Rust, [here](tests/hands_from_their_top.md), for its builder to take; Kotlin's holds by reading.
