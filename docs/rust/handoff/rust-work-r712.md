@@ -601,3 +601,13 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
 - **Left**: holding the app awake while a table is open, as for Ai's work, with its notice. That is a page's worth and not a mend.
 - `tools/lounge/evening.py` closes the app, and ends it by force, with duels under way at two tables, held there until it has gone.
   Closed: both are among the replays, and every friend is told, at Rust's host. Ended by force: both are lost (LATER, 60).
+
+# Paused here (26 December, 17:55 UTC)
+
+- Everything is pushed; nothing is half done in the code.
+- **Next**: Kotlin's evening with duels under way as the app is closed (`tools/lounge/evening.py --kotlin … --hours 1 --faster 1`), which
+  was stopped before its end and proves nothing yet: whether both duels are among the replays and every friend is told, at Kotlin's
+  host. Rust's was played through; the last mend of the script (a word said again where the line went) was not played after.
+- **Then**: read hunt/duel's B1338 and B1339, its `saveSending` and `flushNow`, and the seat of a new duel, when they come. What is left of
+  the seam goes over its join.
+- B1340 in `MainActivity.kt` was not compiled here: the job that builds the APK has to.
