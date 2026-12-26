@@ -1023,6 +1023,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-table",
         file: WIRE,
+        from: "!a.social() && !matches!(a, DuelAction::Answer(_))",
+        to: "!a.social()",
+        what: "a Pass that asks the other player again",
+    },
+    Mutant {
+        lane: "duel-table",
+        file: WIRE,
         from: "DuelAction::Token(_) => true,",
         to: "",
         what: "no window on a token",
