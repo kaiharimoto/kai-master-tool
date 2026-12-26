@@ -5,6 +5,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use crate::awake::{Limit, of_minutes};
 use crate::crews::hosted::Stopped;
 use neue_core::ai::agent_loop::{Thrown, ToolRunner};
 use neue_core::ai::blind_work;
@@ -154,7 +155,8 @@ impl Sleep {
         let sight = self.sight(&light.deck).ok_or(UNREAD)?;
         let read = |v: &_| sight.read(v);
         let (view, _) = read(&sight.view);
-        let deadline = self.now().wrapping_add(i64::from(terms.minutes.clamp(1, MAX_MINUTES)) * 60_000);
+        // Its minutes, of those this computer is awake (B1224).
+        let limit = Limit::begin(of_minutes(terms.minutes.clamp(1, MAX_MINUTES)));
         // A part the profile leaves out is neither shown nor counted as not reached.
         let clusters = if terms.profile.merges { sleep_brief::clusters(&view) } else { Vec::new() };
         let labels = if terms.profile.distils { sleep_brief::labels(&view) } else { Vec::new() };
@@ -179,7 +181,7 @@ impl Sleep {
             Ok(runner.held().got.clone())
         };
         // The cap at list prices, looked at before each ask: a sleep stops at the first past it, and what is left is said.
-        let over = |used: &Usage| self.now() > deadline || terms.capped(0.0, used);
+        let over = |used: &Usage| limit.over() || terms.capped(0.0, used);
         for group in &clusters {
             if over(&used) {
                 break;

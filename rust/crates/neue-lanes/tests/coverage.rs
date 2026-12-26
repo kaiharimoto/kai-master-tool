@@ -1526,6 +1526,9 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    ("ai/crew/crew_clock.rs", "LEAPT", "CrewEngine writes a leap by it, which crew-engine asks"),
+    ("ai/crew/crew_clock.rs", "LEAP_MS", "CrewEngine writes a leap by it, which crew-engine asks"),
+    ("ai/crew/crew_clock.rs", "leapt", "crew_clock::worked takes a leap off by it, which crew-engine asks"),
     ("ai/check/fact_check.rs", "CORRECTS", "fact_check::correction begins with it, which fact-check asks"),
     ("ai/wire/anthropic_stream.rs", "broken_off", "broken_off_by makes it, which anthropic-stream asks"),
     ("ai/wire/provider_trouble.rs", "BROKE_BEFORE", "OpenAiStream::finish says it, which ai-wire's streams ask"),
