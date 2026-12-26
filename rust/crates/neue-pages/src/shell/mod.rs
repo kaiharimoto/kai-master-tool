@@ -124,6 +124,9 @@ pub struct Shell {
     pressing: Option<editing::Pressing>,
     /// The field last brought into sight.
     followed: Option<Followed>,
+    /// How far down the boxes round it were as it was brought into sight, and whether the page was read away from it since.
+    brought: Vec<i32>,
+    away: bool,
     /// How far a phone lying down has its page raised over the soft keyboard, in pixels, while the field typed in is in no part
     /// of it that scrolls.
     raised: Option<i32>,
@@ -180,6 +183,8 @@ impl Shell {
             caret: Vec::new(),
             pressing: None,
             followed: None,
+            brought: Vec::new(),
+            away: false,
             raised: None,
             rooms: HashMap::new(),
         }
@@ -765,8 +770,8 @@ impl Shell {
     }
 
     /// A finger's field scrolled into what the soft keyboard leaves of the page, when it takes the keys, when the keyboard
-    /// comes and when the box it scrolls in is given another size; never after, so the page may be read away from it. Whether
-    /// that moved anything.
+    /// comes and when the box it scrolls in is given another size; never after, so the page may be read away from it, and is
+    /// not drawn back by a keyboard that is up and only changes its height (B1343). Whether that moved anything.
     fn follow_field(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         let page = self.shown();
         let typing = page
@@ -781,10 +786,22 @@ impl Shell {
         let size = |r: &[f32; 4]| ((r[2] - r[0]).round() as i32, (r[3] - r[1]).round() as i32);
         let sizes = lists.iter().map(|(_, r, _)| size(r)).collect();
         let now = typing.map(|name| Followed { name, ime: app.ime, sizes });
+        // Read away from: drawn on since it was brought there, and out of sight while nothing round it changed.
+        let stood = |app: &App| lists.iter().map(|(list, ..)| app.scrolled(list)).collect::<Vec<_>>();
+        let inside = |(_, seen, at): &(String, [f32; 4], [f32; 4])| {
+            at[3].min(seen[3]) - at[1].max(seen[1]) >= (at[3] - at[1]) / 2.0
+        };
         if now == self.followed {
+            self.away = stood(app) != self.brought && !lists.iter().all(inside);
             return false;
         }
+        let up = |of: &Option<Followed>| of.as_ref().filter(|at| at.ime > 0).map(|at| at.name.clone());
+        let same = up(&now).is_some() && up(&now) == up(&self.followed);
         self.followed = now;
+        // A keyboard that is up and only changes its height does not draw the page back.
+        if same && self.away {
+            return false;
+        }
         // From the inside out: what a box moves the field by, the ones round it need not.
         let (mut up, mut moved) = (0.0, false);
         for (list, seen, field) in lists.iter().rev() {
@@ -799,6 +816,7 @@ impl Shell {
             let by = app.scrolled(list) - was;
             (up, moved) = (up + by as f32, moved || by != 0);
         }
+        (self.brought, self.away) = (stood(app), false);
         moved
     }
 
