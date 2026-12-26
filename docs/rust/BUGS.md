@@ -981,6 +981,7 @@ These need odd input, or are only words.
 | B791 | Photo beside Ai's box does nothing, and says nothing, once the camera was refused for good. | `MainActivity.kt` (`photo`); Rust `neue-android/src/asks.rs` | Mended in both. [More](bugs/B791.md) |
 | B792 | Cards whose pictures failed with no network stay names after it is back, for as long as they are on the screen. | `cards/NeueCard.kt`; Rust `neue-pages/src/faces.rs`, `neue-host/src/lib.rs` (`asks_again`) | Mended in Rust. Open in Kotlin. [More](bugs/B792.md) |
 | B793 | Over a soft keyboard Ai's greeting is squeezed into what is left of the panel, and what does not fit cannot be reached. | `neue/ai/AiChat.kt` (`Greeting`); Rust `neue-pages/src/ai/` | Mended in both. [More](bugs/B793.md) |
+| B1273 | A message sent to Ai while it works waits in a queue that nothing wrote down: ended there (by Android out of sight, by an update handed to its installer, by a crash), the app opened again without it and said nothing. Closed properly, it was kept. | `core/ai/Unsent.kt`, `neue/ai/AiQueue.kt`, `AiState.kt` (`keepUnsent`); `neue-pages/src/ai/unsent.rs`, `queue.rs` | Mended in both on `hunt/ai`: written beside what is half written (B790) as it is queued, each with when, and back in the box as its conversation is opened. One the conversation holds from then on was told, and is not given back as well. An older app passes the new key over, and lets go of it. Pictures are not kept, as there. Held by `UnsentTest`, `UnsentKeptTest`; `neue-runs/src/whole_tests.rs` |
 
 
 ## Fixed
