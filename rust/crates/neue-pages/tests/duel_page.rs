@@ -1127,3 +1127,36 @@ fn a_table_with_no_duel_says_the_gestures_its_screen_has() {
         assert_eq!((said("tap it for what it can do"), said("right-click it")), (touch, !touch), "{form:?}");
     }
 }
+
+/// The line typed and a seat's life points stand over the table, where nothing scrolls: the page is raised until they are clear
+/// of a soft keyboard, and is back where it stood once it goes (B1298).
+#[test]
+fn what_is_typed_over_the_table_stands_over_a_soft_keyboard() {
+    let forms = [
+        (Form::Phone { tall: true }, (1080, 2400), 790),
+        (Form::Phone { tall: false }, (2100, 945), 525),
+        (Form::Tablet, (3360, 2100), 920),
+    ];
+    for (form, size, keyboard) in forms {
+        for (seat, field) in [(None, "duel:spot:field"), (Some(0), "duel:lp:field"), (Some(1), "duel:lp:field")] {
+            let mut t = Table::new(form, size, 2.625);
+            t.duels(|d, _| match seat {
+                None => d.open_spotlight("", neue_core::duel::text::spotlight::Mode::Typing),
+                seat => d.lp_pad = seat,
+            });
+            t.window.settled();
+            t.window.settled();
+            let cards = t.window.hands.page.targets("duel:card:");
+            for (ime, what) in [(keyboard, "up"), (0, "gone")] {
+                t.window.hands.app.ime = ime;
+                (0..3).for_each(|_| t.window.settled());
+                let [_, top, _, foot] = t.window.hands.page.press_at(field).expect("the field");
+                assert!(
+                    foot - top > 60.0 && foot <= (size.1 - ime) as f32,
+                    "{form:?} {seat:?} {what}: {top} to {foot}"
+                );
+            }
+            assert_eq!(t.window.hands.page.targets("duel:card:"), cards, "{form:?} {seat:?}");
+        }
+    }
+}

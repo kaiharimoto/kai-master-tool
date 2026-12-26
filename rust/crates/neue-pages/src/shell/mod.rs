@@ -804,8 +804,10 @@ impl Shell {
     /// lay under the keyboard: the page keeps its height, and is raised until the field is clear (Android does it for Kotlin's
     /// window). Whether it moved.
     fn raise_page(&mut self, app: &App, drawn: &Drawn<'_>) -> bool {
-        let lying = app.builder.form == (Form::Phone { tall: false }) && app.ime > 0 && !app.covered();
-        let name = self.shown().raised_for(app).filter(|_| lying);
+        let form = app.builder.form;
+        // On another, only what its page makes no room for: the rest is as high as the keyboard leaves it (B1298).
+        let raises = form == (Form::Phone { tall: false }) || form.touch() && self.shown().typing().is_none();
+        let name = self.shown().raised_for(app).filter(|_| raises && app.ime > 0 && !app.covered());
         let scrolls = |name: &&str| {
             let round = drawn.placed.standing("scroll:", name).unwrap_or_default();
             round.iter().any(|(list, ..)| !pointer::flat(list))

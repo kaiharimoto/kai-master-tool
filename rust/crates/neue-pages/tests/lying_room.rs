@@ -10,6 +10,7 @@ use common::window::Window;
 use neue_kit::layout::Placed;
 use neue_pages::builder::Form;
 use neue_pages::shell::PageId;
+use neue_pages::world::Worlds;
 
 const LYING: Form = Form::Phone { tall: false };
 const SIZE: (i32, i32) = (640, 360);
@@ -194,5 +195,90 @@ fn what_is_typed_on_the_builder_is_seen_over_the_keyboard() {
             w.settled();
             assert!(w.hands.shell.field(&w.hands.app).is_some_and(|said| said.ends_with('7')));
         }
+    }
+}
+
+/// Every field on show in `w`, but for those `done` already, tapped with a keyboard `ime` pixels high: those that are not seen.
+fn blind(w: &mut Window, ime: i32, how: &str, done: &mut Vec<String>) -> Vec<String> {
+    let page = w.hands.shell.page();
+    let fields = w.hands.page.presses().into_iter().filter(|(press, _)| press.text && !press.off);
+    let fields: Vec<String> = fields.map(|(press, _)| press.name.clone()).collect();
+    let mut hidden = Vec::new();
+    for field in fields {
+        let known = format!("{page:?} {field}");
+        if done.contains(&known) {
+            continue;
+        }
+        // Drawn up to, where it is further down.
+        for _ in 0..3 {
+            let round = w.hands.page.standing("scroll:", &field).unwrap_or_default();
+            let cut = round.iter().rev().filter(|(list, ..)| !list.contains(":across:"));
+            let cut = cut.map(|(list, seen, at)| (list.clone(), (at[3] - seen[3]).max(0.0)));
+            let Some((list, by)) = cut.into_iter().find(|(_, by)| *by > 0.0) else { break };
+            *w.hands.app.scrolls.entry(list).or_default() += by;
+            w.settled();
+        }
+        if !w.hands.page.press_at(&field).is_some_and(|r| r[3] - r[1] > 20.0) {
+            continue;
+        }
+        w.tap(&field);
+        w.settled();
+        if w.hands.shell.field(&w.hands.app).is_none() {
+            continue;
+        }
+        w.hands.app.ime = ime;
+        (0..4).for_each(|_| w.settled());
+        let clear = (w.hands.size.1 - ime) as f32;
+        // Its first line, which is where it is written in: 60 pixels down, or its middle.
+        let seen = w.hands.page.press_at(&field).is_some_and(|[_, top, _, foot]| {
+            foot - top >= 40.0 && f32::midpoint(top, foot).min(top + 60.0) + 21.0 <= clear
+        });
+        if !seen {
+            hidden.push(format!("{known}, after {how}: {:?} over {clear}", w.hands.page.press_at(&field)));
+        }
+        done.push(known);
+        w.hands.app.ime = 0;
+        w.key("escape");
+        w.settled();
+    }
+    hidden
+}
+
+/// The fields a page shows as it opens and those one tap away, on a phone held either way: each is seen as it is typed in,
+/// whatever makes the room for it (B1298).
+#[test]
+fn every_field_is_seen_over_the_keyboard() {
+    for (form, size, ime) in
+        [(Form::Phone { tall: true }, (1080, 2400), 790), (Form::Phone { tall: false }, (2100, 945), 525)]
+    {
+        let (mut done, mut hidden) = (Vec::new(), Vec::new());
+        for page in PageId::ALL {
+            let make = || {
+                let mut w = Window::over(form, size, 2.625, PageId::Builder);
+                if page == PageId::World {
+                    w.hands.app.with(|x: &mut Worlds, app| x.create(app, "Ponds", None, "user"));
+                }
+                w.go(page);
+                w
+            };
+            let mut w = make();
+            let opens = w.hands.page.presses().into_iter();
+            let opens = opens.filter(|(p, r)| !p.off && !p.text && !p.holds() && r[2] > r[0]);
+            // What stands round every page is asked once.
+            let own =
+                |name: &String| page == PageId::Builder || !["shell:", "ai:"].iter().any(|of| name.starts_with(of));
+            let opens: Vec<String> = opens.map(|(press, _)| press.name.clone()).filter(own).collect();
+            hidden.extend(blind(&mut w, ime, "opening", &mut done));
+            for name in opens {
+                let mut w = make();
+                if w.has(&name) {
+                    w.tap(&name);
+                    w.settled();
+                    hidden.extend(blind(&mut w, ime, &name, &mut done));
+                }
+            }
+        }
+        assert!(hidden.is_empty(), "{form:?}: {}", hidden.join("\n"));
+        assert!(done.len() > 25, "{form:?}: {done:?}");
     }
 }

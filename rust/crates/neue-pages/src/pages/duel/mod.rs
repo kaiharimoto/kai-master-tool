@@ -786,6 +786,14 @@ impl Page for Duel {
         answering(app)
     }
 
+    /// The line typed and a seat's life points stand over the table where they stand: on a phone lying down that is under the soft
+    /// keyboard, and the page is raised (B1298).
+    fn raised_for(&self, app: &App) -> Option<&str> {
+        let duels = app.held::<Duels>()?;
+        let line = duels.spot.open.is_some().then_some(spotlight::FIELD);
+        line.or(duels.lp_pad.is_some().then_some(chrome::LP_FIELD))
+    }
+
     /// The Shortcut window's own fields: it makes room for the keyboard by itself, and the table stays as it is.
     fn typing_over<'a>(&'a self, _app: &'a App) -> Option<&'a str> {
         self.writing.as_ref().map(|w| w.name.as_str()).filter(|name| name.starts_with(shortcut_window::WINDOW))

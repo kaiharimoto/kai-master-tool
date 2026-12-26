@@ -926,6 +926,14 @@ fn place(drawn: &Drawn<'_>) -> Option<Place> {
     Some(Place { corner: (r[0], r[1]), density: drawn.density })
 }
 
+impl World {
+    /// Whether something is typed on a phone lying down: the window's bar and the dock give up their room for it, since the soft
+    /// keyboard leaves some 160 dp there and they are near a hundred (B1298).
+    pub(super) fn typed_low(&self, app: &App) -> bool {
+        parts::lying(app) && app.ime > 0 && self.written().is_some()
+    }
+}
+
 impl Page for World {
     fn id(&self) -> PageId {
         PageId::World
@@ -1249,6 +1257,10 @@ impl Page for World {
         let prefs = &app.settings().world;
         let breathes = !w.desk.avatar.reduced && avatar::breathes(w, (prefs.avatar, prefs.recede));
         breathes.then(|| self.stepped.map_or(i64::MIN, |at| at + BREATH_STEP))
+    }
+
+    fn takes_the_bar(&self, app: &App) -> bool {
+        self.typed_low(app)
     }
 
     fn typing(&self) -> Option<&str> {

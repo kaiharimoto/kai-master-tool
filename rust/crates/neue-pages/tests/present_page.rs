@@ -1033,3 +1033,26 @@ fn a_picture_dropped_is_added_and_a_detail_of_it_framed() {
         assert!((a - b).abs() < 0.01, "{crop:?}");
     }
 }
+
+/// The slide is raised until it stands over a soft keyboard (B1298).
+#[test]
+fn a_slide_written_on_stands_over_a_soft_keyboard() {
+    for (form, size, keyboard) in [(Form::Phone { tall: false }, (2100, 945), 525), (Form::Tablet, (3360, 2100), 920)] {
+        let mut window = blank(form, size, 2.625);
+        window.hands.app.with(|present: &mut Presentations, _| {
+            present.selection = vec!["t".into()];
+            present.writing = Some("t".into());
+        });
+        window.settled();
+        let ends = |w: &Window| (place(w, (0.0, 0.0)).1, place(w, (1920.0, 1080.0)).1);
+        let stood = ends(&window);
+        assert!(stood.1 > (size.1 - keyboard) as f32, "{form:?}: it would be under it");
+        window.hands.app.ime = keyboard;
+        (0..3).for_each(|_| window.settled());
+        let (top, foot) = ends(&window);
+        assert!(top >= 0.0 && foot <= (size.1 - keyboard) as f32 + 1.0, "{form:?}: {top} to {foot}");
+        window.hands.app.ime = 0;
+        (0..3).for_each(|_| window.settled());
+        assert_eq!(ends(&window), stood, "{form:?}");
+    }
+}
