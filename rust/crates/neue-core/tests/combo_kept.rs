@@ -138,8 +138,8 @@ fn its_next_effect_and_another_copy_still_go_on_the_chain() {
     assert_eq!(links(&placed, &["link Quiet Bell"]).len(), 1);
     let link = action::ChainAdd { seat: 0, uid: Some(BELL_TWO), note: "".into(), targets: Vec::new() };
     let beside = act(&does(&placed, BELL, DuelVerb::Activate, Some(s(3))), &[DuelAction::ChainAdd(link)]);
-    assert_eq!(written(&placed, &beside), [FIRST, "chain Quiet Bell from field"]);
-    assert_eq!(links(&placed, &[FIRST, "chain Quiet Bell from field"]).len(), 2);
+    assert_eq!(written(&placed, &beside), [FIRST, "link s1"]);
+    assert_eq!(links(&placed, &[FIRST, "link s1"]), [Some(BELL), Some(BELL_TWO)]);
     // Something between them, or an activation that is not on the chain any more: the link is a link of its own.
     assert_eq!(links(&start, &[FIRST, "lp -100", "link Quiet Bell"]).len(), 2);
     assert_eq!(links(&on, &["clear chain", "link Quiet Bell"]).len(), 1);
@@ -169,4 +169,77 @@ fn a_card_of_the_field_is_not_taken_for_its_copy() {
     // With no copy elsewhere it is said as ever.
     let one = does(&start, LANTERN, DuelVerb::Summon, Some(m(1)));
     again(&one, &does(&one, LANTERN, DuelVerb::Hand, None), &["Paper Lantern to hand"]);
+}
+
+#[test]
+fn a_card_of_the_other_side_is_said_to_be_theirs() {
+    let start = start();
+    let theirs = start.state.seats[1].deck[0];
+    let name = verbs::name_of(&Paper, start.state.card(theirs).expect("a card"));
+    let om = |n: i32| Place::zone(1, ZoneKind::Monster, n - 1);
+    let gy = |how| moves(theirs, Place::pile(1, PileKind::Gy, None), None, how);
+    let there = act(&start, &[moves(theirs, om(2), Some(CardPosition::FaceUpAtk), None)]);
+    again(&there, &act(&there, &[gy(Some("send"))]), &[&format!("their {name} to gy")]);
+    again(&there, &act(&there, &[moves(theirs, om(4), None, Some("move"))]), &[&format!("move their {name} to om4")]);
+    let gone = act(&there, &[gy(None)]);
+    let banished = Place::pile(1, PileKind::Banished, None);
+    let out = act(&gone, &[moves(theirs, banished, Some(CardPosition::FaceUpAtk), Some("banish"))]);
+    again(&gone, &out, &[&format!("their {name} from gy to banished")]);
+}
+
+#[test]
+fn life_points_are_said_from_the_side_of_who_keeps_them() {
+    let start = start();
+    let less = |seat| DuelAction::Lp(action::Lp { seat, delta: -400, set: None });
+    let set = |seat| DuelAction::Lp(action::Lp { seat, delta: 0, set: Some(7600) });
+    let kept = |seat: i32, a: &DuelAction| {
+        let made = start.act(std::slice::from_ref(a), Some(seat), 0, false, None, &[]).expect("made").game;
+        let reader = Reader { catalog: &Paper, seat: Some(seat), secret: 0 };
+        combo_recorder::steps(&start.state, &made.entries[start.cursor..made.cursor], reader).expect("read")
+    };
+    // The first seat's are the words they were before B1242.
+    assert_eq!(kept(0, &less(0)), ["lp -400"]);
+    assert_eq!(kept(0, &set(0)), ["lp =7600"]);
+    assert_eq!(kept(0, &less(1)), ["lp opp -400"]);
+    assert_eq!(kept(0, &set(1)), ["lp opp =7600"]);
+    // The second seat's: their own life points, and the first seat's as the other player's.
+    assert_eq!(kept(1, &less(1)), ["lp -400"]);
+    assert_eq!(kept(1, &set(1)), ["lp =7600"]);
+    assert_eq!(kept(1, &less(0)), ["lp opp -400"]);
+    assert_eq!(kept(1, &set(0)), ["lp opp =7600"]);
+    for (seat, at) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
+        for a in [less(at), set(at)] {
+            let with = Playing { catalog: &Paper, secret: 0, shortcuts: None, guess: None };
+            let run = combos::plan(&start.state, seat, &kept(seat, &a), with).expect("read");
+            let after = rules::apply_all(&start.state, &run.steps[0].1, Some(seat)).expect("a table").expect("made");
+            let lp: Vec<i32> = after.seats.iter().map(|x| x.lp).collect();
+            assert_eq!(lp, if at == 0 { [7600, 8000] } else { [8000, 7600] }, "seat {seat}, {a:?}");
+        }
+    }
+}
+
+#[test]
+fn one_of_two_copies_side_by_side_is_named_by_its_zone() {
+    let two = does(&does(&start(), BELL, DuelVerb::Place, Some(s(1))), BELL_TWO, DuelVerb::Place, Some(s(3)));
+    again(&two, &does(&two, BELL_TWO, DuelVerb::Hand, None), &["s3 to hand"]);
+    again(&two, &does(&two, BELL_TWO, DuelVerb::Grave, None), &["s3 to gy"]);
+    again(&two, &does(&two, BELL_TWO, DuelVerb::Move, Some(s(5))), &["move s3 to s5"]);
+    again(&two, &does(&two, BELL_TWO, DuelVerb::Activate, None), &["link s3"]);
+}
+
+#[test]
+fn a_card_turned_over_where_it_lies_is_read_back() {
+    let start = start();
+    let banished = |uid, pos| moves(uid, Place::pile(0, PileKind::Banished, None), Some(pos), None);
+    let out = act(&start, &[banished(LANTERN, CardPosition::FaceUpAtk)]);
+    let down = does(&out, LANTERN, DuelVerb::Flip, None);
+    assert_eq!(down.state.card(LANTERN).map(|c| c.pos), Some(CardPosition::FaceDownDef));
+    again(&out, &down, &["flip Paper Lantern from banished"]);
+    again(&down, &does(&down, LANTERN, DuelVerb::Flip, None), &["flip Paper Lantern from banished"]);
+    // Beside a copy turned otherwise, by its place there.
+    let mixed = act(&out, &[banished(BELL, CardPosition::FaceUpAtk), banished(BELL_TWO, CardPosition::FaceDownDef)]);
+    for bell in [BELL, BELL_TWO] {
+        let at = mixed.state.seats[0].banished.iter().position(|u| *u == bell).expect("there") + 1;
+        again(&mixed, &does(&mixed, bell, DuelVerb::Flip, None), &[&format!("flip ban{at}")]);
+    }
 }
