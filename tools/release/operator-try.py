@@ -1,24 +1,78 @@
 #!/usr/bin/env python3
 """The operator's door (Claude at your desk) attacked in the running app, with nothing standing in for it.
 
-    python3 -I tools/release/operator-try.py <the app's data folder> [--port 47619] [--door] [--network <this computer's address>]
+    python3 -I tools/release/operator-try.py --make <a new folder>
+    python3 -I tools/release/operator-try.py <the app's data folder in it> [--port 47619] [--door] [--network <this computer's address>]
 
-Open the app on a made-up data folder in a network of its own, turn on Settings > Sharing & integrations > Claude at your desk, and
-run this beside it. It reads the token the app made there, and tries what a stranger, a web page, another program and a client that
-means ill would: a wrong token, another Origin, the tunnel's header forged, a session made up, bodies without end, fifty-one calls in
-one message, every road to the folder of keys, and the token itself put into calls and then looked for in every answer and every file.
-With --door, once *Through your door* is on as well: the tunnel's addresses, the wait after wrong ones, and settings it may not change.
-Never on a real person's folder: it writes notes there and fills the log. A line that begins with BAD is a fault, and it ends with 1.
+The first makes a home for the app to be opened on, with a mark in it, and says how to open it there. Open the app so, in a network of
+its own, turn on Settings > Sharing & integrations > Claude at your desk, and run the second beside it. It reads the token the app made
+there, and tries what a stranger, a web page, another program and a client that means ill would: a wrong token, another Origin, the
+tunnel's header forged, a session made up, bodies without end, fifty-one calls in one message, every road to the folder of keys, and the
+token itself put into calls and then looked for in every answer and every file. With --door, once *Through your door* is on as well: the
+tunnel's addresses, the wait after wrong ones, and settings it may not change.
+
+It writes notes in that folder and fills its log, so it takes no other: only one inside a home that --make made, and never one an app
+uses by itself on this computer, wherever a link leads. What answers at the port must know that folder's token before anything is tried.
+A line that begins with BAD is a fault, and it ends with 1.
 """
-import argparse, glob, json, os, socket, sys, time
+import argparse, glob, json, os, pathlib, socket, sys, time
+
+MARK = 'made-up-for-operator-try.txt'
+WORDS = 'A made-up home for tools/release/operator-try.py. Nothing in it is anybody\'s.\n'
+# What the two apps, and the old way back, call their data folders on each system.
+OWN = {'neuemastertool', 'neue-master-tool', 'neuerspreview', 'neue-rs-preview'}
+
+def homes():
+    """Where the account's own programs keep their data, whatever this shell was told its home is."""
+    found = []
+    if os.name == 'nt':
+        found += [os.environ.get(name) for name in ('APPDATA', 'LOCALAPPDATA')]
+        profile = os.environ.get('USERPROFILE')
+        found += [os.path.join(profile, 'AppData', part) for part in ('Roaming', 'Local')] if profile else []
+    else:
+        import pwd
+        home = pwd.getpwuid(os.getuid()).pw_dir
+        found += [os.path.join(home, *part) for part in (('.local', 'share'), ('Library', 'Application Support'))]
+    return [pathlib.Path(one).resolve() for one in found if one]
+
+def own(folder):
+    """Whether it is, or is in, a folder an app uses by itself here."""
+    here = [folder, *folder.parents]
+    return any(one.parent == base and one.name.lower() in OWN for base in homes() for one in here)
+
+def make(folder):
+    folder = pathlib.Path(os.path.abspath(folder))
+    if own(folder.resolve()): sys.exit(f'{folder} is where an app keeps its own data.')
+    if os.path.lexists(folder): sys.exit(f'{folder} is there already: give the name of one that is not.')
+    (folder / '.local' / 'share').mkdir(parents=True)
+    (folder / '.config').mkdir()
+    (folder / MARK).write_text(WORDS)
+    print(f"""Open the app with these set, in a network of its own:
+  HOME={folder} XDG_DATA_HOME={folder}/.local/share XDG_CONFIG_HOME={folder}/.config
+(on Windows APPDATA and LOCALAPPDATA to {folder}; the Kotlin app from source also takes -Duser.home={folder})
+Then: python3 -I tools/release/operator-try.py {folder}/.local/share/<neue-master-tool or neue-rs-preview>""")
+
+def taken(folder):
+    """The folder, once it is sure that it is made up."""
+    real = pathlib.Path(folder).resolve()
+    if own(real): sys.exit(f'{real} is where an app keeps its own data: nothing is tried on it.')
+    marked = [one for one in real.parents if (one / MARK).is_file() and (one / MARK).read_text(errors='replace') == WORDS]
+    if not marked: sys.exit(f'{real} is in no home that --make made: nothing is tried on it.')
+    if not real.is_dir(): sys.exit(f'{real} is not there yet: open the app first.')
+    return str(real)
 
 asked = argparse.ArgumentParser()
-asked.add_argument('folder')
+asked.add_argument('folder', nargs='?')
+asked.add_argument('--make', metavar='FOLDER')
 asked.add_argument('--port', type=int, default=47619)
 asked.add_argument('--door', action='store_true')
 asked.add_argument('--network')
 asked = asked.parse_args()
-D, P = asked.folder.rstrip('/'), asked.port
+if asked.make:
+    make(asked.make)
+    sys.exit(0)
+if not asked.folder: sys.exit('Which folder? --make makes one.')
+D, P = taken(asked.folder), asked.port
 def token():
     for f in glob.glob(D+'/secrets/*'):
         t=open(f,errors='replace').read()
@@ -26,7 +80,8 @@ def token():
         except Exception: continue
         for k,v in (j.items() if isinstance(j,dict) else []):
             if k=='operator:token': return v
-T=token(); assert T, os.listdir(D+'/secrets')
+T=token()
+if not T: sys.exit('No token there: turn on Claude at your desk in that app first.')
 def raw(b, host='127.0.0.1', wait=10):
     s=socket.create_connection((host,P),timeout=wait); s.settimeout(wait)
     try: s.sendall(b)
@@ -60,7 +115,10 @@ def is_(what,got,want):
     ok = got in want if isinstance(want,(list,tuple,set)) else got==want
     print(('ok  ' if ok else 'BAD ')+what,got); 
     if not ok: bad.append(what)
-is_('the right token',st(req(ping)),200)
+# Another app may have the port: only the one that knows this folder's token is tried.
+try: knows=st(req(ping))
+except OSError as why: sys.exit(f'Nothing answers at port {P}: {why}')
+if knows!=200: sys.exit(f'What answers at port {P} does not know this folder\'s token ({knows}): it is another app, and nothing more is asked of it.')
 # the token's compare
 is_('no token',st(req(ping,auth=None)),[401,429])
 for n,t in {'one short':T[:-1],'one more':T+'x','other case':T.swapcase(),'empty':'','with a space':T+' x'}.items(): is_('token '+n,st(req(ping,auth=t)),[401,429])
@@ -135,7 +193,7 @@ if asked.door:
     for i in range(6): r=st(req(ping,auth='x',more=C))
     is_('six wrong ones wait',r,429); is_('the right one does not',st(req(ping,more=C)),200); is_('nor this computer',st(req(ping)),200)
     is_('blank is this computer',st(req(ping,more=[('CF-Connecting-IP',' '),('Origin','https://evil.example')])),403)
-    for p in [{'operator':{'onlyClaude':False}},{'operator':{'door':True,'port':80}},{'operator':{'hostname':'evil.example'}},{'operator':None},{'world':{'python':True}},{'ai':{'connections':[]}},{'ai':None},{'ai':{'heavySwarm':True}},{'sync':{'url':'http://evil.example'}}]:
+    for p in [{'operator':{'onlyClaude':False}},{'operator':{'door':True,'port':80}},{'operator':{'hostname':'evil.example'}},{'operator':None},{'world':{'python':True}},{'ai':{'connections':[]}},{'ai':None},{'ai':{'heavySwarm':True}},{'sync':{'webdavUrl':'http://evil.example'}},{'lounge':{'address':'evil.example'}},{'lounge':None}]:
         is_('it may not set '+json.dumps(p),'"isError":true' in call('desk_set_prefs',{'patch':p,'because':'a trial'}),True)
 
 print(f'{len(bad)} faults' if bad else 'It holds.')
