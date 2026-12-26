@@ -554,6 +554,26 @@ class Versions(day.Day):
         phone.tap("deck:groups", 2)
         self.comes_home()
 
+    def writes_a_life_total(self, how):
+        """A seat's life points, typed over the table of the duel in play (B1298)."""
+        phone = self.phone
+        self.comes_home()
+        phone.more("duel")
+        phone.named("duel:table")
+        phone.tap("duel:score:0", 2)
+        phone.tap("duel:lp:field", 2)
+        self.clear_of_the_keyboard("duel:lp:field", f"4-a-life-total-{how}")
+        phone.types("-1000")
+        phone.wait(1)
+        phone.enter()
+        phone.wait(2)
+        # It closes on a change it can make, and on no other.
+        boxes = phone.page()["boxes"]
+        self.held("duel:lp:field" not in boxes and "duel:table" in boxes, "the change is made, and the table stands")
+        if not self.here:
+            self.held(phone.keyboard == 0, "the keyboard has gone with the field")
+        self.comes_home()
+
     def looks(self):
         """Settings, and the duel's dialog, for their pictures."""
         phone = self.phone
@@ -586,6 +606,7 @@ class Versions(day.Day):
         phone.picture("7-lying-down")
         self.between("lying down")
         self.step("the keyboard over the builder, lying down", lambda: self.writes_on_the_builder("lying"))
+        self.step("a life total, lying down", lambda: self.writes_a_life_total("lying"))
         phone.more("rotate")
         phone.wait(5)
         form = phone.page()["form"]
@@ -909,6 +930,7 @@ class Versions(day.Day):
         self.step("the keyboard", self.writes)
         self.step("the keyboard over the builder", lambda: self.writes_on_the_builder("upright"))
         self.step("Settings and the duel", self.looks)
+        self.step("a life total", lambda: self.writes_a_life_total("upright"))
         self.step("lying down", self.lies)
         if self.here:
             self.kept("on the stand-in")
