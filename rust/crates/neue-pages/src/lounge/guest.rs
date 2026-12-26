@@ -144,6 +144,60 @@ pub enum Answer {
     Time,
 }
 
+/// `LineAlive`: whether a friend's line still carries anything. One whose phone goes from the Wi-Fi to its own line may be left with
+/// one that is dead and not known to be: the browser tells its page nothing for minutes, and the host, which lets go of the line
+/// after 40 seconds, frees the seat three minutes later. So a page that has heard nothing for a while asks, and one that is not
+/// answered opens another. A browser never tells a page of the door's own pings.
+#[derive(Debug, Clone, Copy)]
+struct Line {
+    heard: i64,
+    looked: i64,
+    /// Asked since, and nothing heard after it.
+    asked: Option<i64>,
+    /// The host has answered one: only then does silence say anything.
+    answers: bool,
+    first: bool,
+}
+
+/// `Does`: what a look at it comes to.
+enum Looked {
+    Fine,
+    Ask,
+    Dead,
+}
+
+/// `LOOK_MS`: how often it is looked at, in milliseconds. The page's script does (`page.js`).
+pub const LOOK: i64 = 5_000;
+/// `QUIET_MS`: how long nothing is heard before the page asks.
+const QUIET: i64 = 10_000;
+/// `SILENT_MS`: how long an asking may go unanswered: a bad line's worst waits are shorter.
+const SILENT: i64 = 15_000;
+
+impl Line {
+    fn opened(now: i64) -> Self {
+        Self { heard: now, looked: now, asked: None, answers: false, first: true }
+    }
+
+    fn hears(&mut self, now: i64, beat: bool) {
+        (self.heard, self.asked) = (now, None);
+        self.answers |= beat;
+    }
+
+    /// A page that slept, or whose timers hardly run, asks again before it says that nobody answers.
+    fn looks(&mut self, now: i64) -> Looked {
+        let late = now.saturating_sub(std::mem::replace(&mut self.looked, now)) >= 3 * LOOK;
+        match self.asked {
+            Some(at) if !late => {
+                return if self.answers && now - at >= SILENT { Looked::Dead } else { Looked::Fine };
+            }
+            None if !self.first && now - self.heard < QUIET => return Looked::Fine,
+            _ => {}
+        }
+        (self.first, self.asked) = (false, Some(now));
+        Looked::Ask
+    }
+}
+
 /// How far in (`Stage`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Stage {
@@ -188,6 +242,7 @@ pub struct Guest {
     entering: bool,
     /// The socket is open.
     open: bool,
+    line: Line,
     /// The door said this page is another version's: joining again fetches it anew. Never else, for a door that is closed has no
     /// page to give, and this one would be lost.
     outdated: bool,
@@ -225,6 +280,7 @@ impl Held for Guest {
             outdated: false,
             refused: false,
             open: false,
+            line: Line::opened(0),
             tries: None,
             knocks: None,
             lobby: Lobby::default(),
@@ -269,6 +325,38 @@ fn duel_json() -> kotlinx::Config {
 /// What the page wants of the browser since this was last asked.
 pub fn asks(app: &mut App) -> Vec<Asks> {
     app.with(|guest: &mut Guest, _| std::mem::take(&mut guest.asks))
+}
+
+/// Its line looked at, as the script asks every [`LOOK`]: whether something of the page changed, which is as it is found dead.
+pub fn looks(app: &mut App) -> bool {
+    app.with(|guest: &mut Guest, app| {
+        if guest.stage != Stage::In || !guest.open {
+            return false;
+        }
+        let now = app.with(|duels: &mut Duels, _| duels.now());
+        match guest.line.looks(now) {
+            Looked::Fine => false,
+            Looked::Ask => {
+                guest.send(&LoungeWire::Beat);
+                false
+            }
+            Looked::Dead => {
+                guest.asks.push(Asks::Shut);
+                guest.closed(app, 0);
+                true
+            }
+        }
+    })
+}
+
+/// A message that says only that the line lives: taken here, and nothing is drawn for it.
+pub fn beats(app: &mut App, text: &str) -> bool {
+    // A table is long, and is read once.
+    let beat = text.len() < 32 && matches!(lounge_wire::decode(text), Some(LoungeWire::Beat));
+    if beat {
+        app.with(|guest: &mut Guest, app| guest.line.hears(app.with(|duels: &mut Duels, _| duels.now()), true));
+    }
+    beat
 }
 
 /// What came of something it wanted. The page is drawn again after it.
@@ -346,7 +434,10 @@ impl Guest {
                 self.send(&LoungeWire::Hi(hi));
             }
             Answer::Heard(text) => {
-                if let Some(wire) = lounge_wire::decode(&text) {
+                let wire = lounge_wire::decode(&text);
+                let beat = matches!(wire, Some(LoungeWire::Beat));
+                self.line.hears(app.with(|duels: &mut Duels, _| duels.now()), beat);
+                if let Some(wire) = wire {
                     self.heard(app, wire);
                 }
             }
@@ -417,6 +508,7 @@ impl Guest {
                 }
                 (self.stage, self.tries, self.problem, self.writing) = (Stage::In, None, None, None);
                 self.knocks = None;
+                self.line = Line::opened(app.with(|duels: &mut Duels, _| duels.now()));
                 self.decks.away = false;
                 app.with(|client: &mut Client, _| client.ask(LoungeWire::Decks));
             }

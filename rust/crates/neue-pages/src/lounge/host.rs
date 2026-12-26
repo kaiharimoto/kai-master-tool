@@ -378,6 +378,9 @@ impl LoungeHost {
         let Some(me) = self.member_of(session) else {
             return self.send(session, refused("Say hi first"));
         };
+        if matches!(wire, LoungeWire::Beat) {
+            return self.send(session, wire);
+        }
         let by = me.clone();
         match wire {
             LoungeWire::Create(w) => {

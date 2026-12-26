@@ -81,6 +81,8 @@ impl Asked {
                         _ => None,
                     };
                 }
+                // A move taken back and another made leave the log as long as it was.
+                self.back_at = self.back_at.filter(|at| *at == u.cursor);
                 (self.seen, self.heard) = (Some(u.cursor), u.heard.map(|h| h.max(self.heard.unwrap_or(0))));
                 // A page opened anew counts on from what was heard of the one before it.
                 self.seq = self.seq.max(self.heard.unwrap_or(0));
