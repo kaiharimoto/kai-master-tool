@@ -30,6 +30,7 @@ import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.Page
 import com.kaiharimoto.neue.ai.AiFiles
 import com.kaiharimoto.neue.ai.voiceModel
+import com.kaiharimoto.neue.platform.AwakeClock
 import com.kaiharimoto.neue.platform.Capture
 import com.kaiharimoto.neue.platform.DiagnosticLog
 import com.kaiharimoto.neue.platform.LiveMic
@@ -123,7 +124,8 @@ class Seminars(private val h: NeueHolders) {
         // Never the id of one deleted this run, whose sound may still be let go of.
         while (files.file(SeminarPaths.path(deck, id)).exists() || synchronized(gone) { "$deck/$id" in silenced }) id = SeminarPaths.id(now, ++salt)
         val print = runCatching { Ledger.fingerprint(b.deck, b.index::byId) }.getOrDefault("")
-        val r = SeminarRecorder(id, deck, b.deckName, print, { System.currentTimeMillis() })
+        val awake = AwakeClock(System::currentTimeMillis)
+        val r = SeminarRecorder(id, deck, b.deckName, print, awake::read)
         r.start()
         recorder = r
         paused = false
@@ -137,6 +139,13 @@ class Seminars(private val h: NeueHolders) {
             awaitCancellation()
         }
         hooks = scope.launch { listen(r) }
+        scope.launch {
+            // not ambient: a look at the clock each second while a seminar records, so that a sleep is told from it; it draws nothing
+            while (recorder === r) {
+                awake.read()
+                delay(AwakeClock.LOOK_MS)
+            }
+        }
         scope.launch {
             // not ambient: off the frame thread: the working copy saved each SAVE_MS while a seminar records
             while (recorder === r) {
