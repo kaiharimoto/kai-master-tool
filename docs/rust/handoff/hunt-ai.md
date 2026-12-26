@@ -153,4 +153,6 @@ A backup restored now ends Ai's answer to the duel before it too (critic A's). `
 
 *Not reached.* Google's and xAI's own servers: their ways are made up from what their documents say. A line silent for its whole ten minutes. A real plan's app. Row 41 of [LATER](../LATER.md) is what a longer bad moment still does.
 
-*Checks.* `:core` whole; Kotlin's tests of the wires, the queue, the plans' apps and the laws; Rust's `neue-core`, `neue-net`, `neue-ai`, `neue-runs` (1,366, with the pins); lanes `ai-loop`, `ai-wire`, `ai-cli`, `anthropic-stream`, `swarm-campaign`, none differing; their wrong ports (`swarm-campaign`'s were not run). **Not run:** Android, `neue-app`, `:neue` whole, the other lanes. Next free: B1179.
+*Checks.* `:core` whole; Kotlin's tests of the wires, the queue, the plans' apps and the laws; Rust's `neue-core`, `neue-net`, `neue-ai`, `neue-runs` (1,366, with the pins); lanes `ai-loop`, `ai-wire`, `ai-cli`, `anthropic-stream`, `swarm-campaign`, none differing; their wrong ports (`swarm-campaign`'s were not run). **Not run:** Android, `neue-app`, `:neue` whole, the other lanes. Next free: none of the ten.
+
+*Ai's saves as the app closes* (26 December, 02:00 UTC). B1179, on the lead's `bc39cd54b` and what stands on it: what `LatestWrites` cannot write is said where it fails, and one a newer save got before is not reported at all. r62-book reads.
