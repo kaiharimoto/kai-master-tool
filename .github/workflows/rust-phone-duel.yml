@@ -5,10 +5,17 @@ name: Rust preview, a duel by hand
 # and brought back, and the replay. By finger on emulators, a phone upright, the same lying down and a tablet; and by mouse in the real
 # window on Linux, held to half of two cores (tools/rewrite/window-duel.py). A picture of every step, and what each press took.
 #
-# It is started by hand alone, and refuses whatever is no emulator. Everything in it is made up, it holds no secret, and nothing is
-# released.
+# It takes about an hour, so it runs as its own files change or by hand, never with every push. It refuses whatever is no emulator.
+# Everything in it is made up, it holds no secret, and nothing is released.
 
 on:
+  push:
+    branches:
+      - 'claude/**'
+    paths:
+      - '.github/workflows/rust-phone-duel.yml'
+      - 'rust/crates/neue-android/duel.py'
+      - 'tools/rewrite/window-duel.py'
   workflow_dispatch:
 
 permissions:

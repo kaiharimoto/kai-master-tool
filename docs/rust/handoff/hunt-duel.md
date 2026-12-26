@@ -224,7 +224,7 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 - `rust/crates/neue-android/duel.py` plays one by finger, `tools/rewrite/window-duel.py` the same by mouse in the real window: the roll, a
   drag from the hand, a Set by its verb, an effect answered in the Shortcut window, a pile, life points, undo and redo, an attack, the menu,
   the app ended and brought back, the replay. Each step is held to the duel the app keeps in `duel/current.json`; the times are said and
-  held to nothing. `rust-phone-duel.yml` runs both, by dispatch alone: a phone upright, the same lying down, a tablet, and the window on half
+  held to nothing. `rust-phone-duel.yml` runs both, as its files change on a `claude/**` branch or by hand: a phone upright, the same lying down, a tablet, and the window on half
   of two cores.
 - The walk finds the table's zones, and a card's verbs by their words, in what the app says of its page while a walk watches
   (`src/named.rs`, `src/spoken.rs`). A card's number at the table is its place in the deck, so the walk knows what it holds.

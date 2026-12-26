@@ -9,16 +9,26 @@ matchup laid out where there is one; its done is the same "ready". Whoever lost 
 a draw, whoever went second. When both are ready the host deals. "1–0 to you, game 2 of 3" stands by the names. Three minutes are
 counted up and said, and nobody is hurried or dealt by them. After a match *Next game* begins another, with the decks as they were brought.
 
+**Siding, two people at once.** Each sides on their own device, in either order, and neither waits for the other to begin. Each sees that
+the other is siding and then that they are ready, and nothing else: not the cards, not how many went in, not which plan. The one who
+chooses says first or second with their own *ready*, blind to the other's siding, and the other hears it as the game is dealt. A *ready*
+can be taken back until both are. The friend's deck is known only by what they played, and the board says no more of it.
+
+**If one leaves between games.** The other is told, the score stands on the table, and the games played stay counted in each one's Prep, and the
+host's records of them with them. Nobody wins a match by it and nothing is written of the match itself. A line that only dropped is no
+leaving: the guest comes back by its token, the score with the first update, and sides again if it was not ready yet. If the host's app
+closes, the table and its score are gone, as today.
+
 **The rules are there.** `lounge_match.rs` holds the score, who chooses, when both have sided, and whether a sided deck is the one
 brought, card for card. The Lounge has used it since its rooms played matches, and its lane stays as it is. The host decides everything:
-it reads the result from the duel on the table at the moment it takes the first *ready*, so a last move can be taken back until then.
-Once the next game is dealt, *Undo* never goes back past it.
+it reads the result from the duel on the table at the moment it takes the first *ready*, so a last move can be taken back until then
+(and a *ready* taken back with it). Once the next game is dealt, *Undo* never goes back past it.
 
 **The messages.** One new, and three fields, each with a default. `PROTO` does not rise, or an app of before could not sit down.
 
 | | From | Holds |
 | --- | --- | --- |
-| `next` (new) | guest | the deck for the next game: `main`, `extra`, `side`; `first`, from the one who chooses |
+| `next` (new) | guest | ready, with the deck for the next game: `main`, `extra`, `side`; `first`, from the one who chooses; or no longer ready |
 | `Hello.side` | guest | the Side Deck it brings, which the host holds the sided deck to |
 | `Welcome.matches` | host | that this host plays matches: without it a guest offers none |
 | `Update.match` | host | the score as `MatchScore`, for the line by the names; none before the first game ends |
@@ -39,11 +49,15 @@ game stays as today. Whom it was against: a deck of the event's field where the 
 guess. The host knows the guest's deck by name already; the guest is told the host's when the match is over.
 
 **The way back.** No stored document gains a field, and no file is new. (One in `duel/` would sync to every device.) A match lives as long as the
-table does: if the host's app closes, the games played are in Prep and the score is gone, as the table is today.
+table does.
 
 **How it is held.** `pair-duel.py` grows a match of three: both ways with itself, and against 1.3.6 both ways; siding refused for a card that
 was not brought; the line cut while one is siding; a take-back between the end and the first *ready*; one side leaving between games. After
 every step, as now, no card of the host's deck, hand or siding goes to the guest. Then pages for both forms, and a wrong port for each rule.
+
+**What of it Kotlin needs**: nothing. It is built in Rust, after the switch; an app of Kotlin's at the other end is "an app of before", above.
+If kai wanted an old Mac or a 32-bit phone to play whole matches too, Kotlin would need all of it: the message, the fields, the line and the
+board, about as much again.
 
 **Left out**: a table over the internet, a clock that ends a game, more than three games, and rooms of the Lounge, which play matches already.
 
@@ -52,4 +66,3 @@ every step, as now, no card of the host's deck, hand or siding goes to the guest
 1. Is a table for two always best of three once *Next game* is pressed? I would say yes, with no new question in New duel, which asks too much
    before the code already.
 2. May the guest be told the host's deck by name at the end of the match? Prep needs it to count the matchup. I would say yes, at the end alone.
-3. Kotlin too, or Rust alone? The work is after the switch, so I would say Rust alone; an old Mac or phone stays "an app of before".
