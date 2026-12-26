@@ -91,7 +91,8 @@ import java.util.List;
  *       model where one is named ({@code neue.ai}), a crash provoked
  *       ({@code neue.crash}), a document or a picture handed in by the path the picker's answer takes ({@code
  *       neue.document}, {@code neue.picture}), an export written to a file of the app's ({@code neue.export}), a share
- *       ({@code neue.share}) and a request to the pool's host ({@code neue.net}).
+ *       ({@code neue.share}), a request to the pool's host ({@code neue.net}), and a take's camera and microphone made up, a
+ *       flash and a click together every two seconds ({@code neue.beats}).
  * </ul>
  */
 public final class NeueActivity extends GameActivity {
@@ -616,6 +617,7 @@ public final class NeueActivity extends GameActivity {
         if (intent == null || !debuggable()) {
             return;
         }
+        Takes.beats |= intent.getBooleanExtra("neue.beats", false);
         String crash = intent.getStringExtra("neue.crash");
         if ("rust".equals(crash)) {
             Rust.provoke(PANIC);
