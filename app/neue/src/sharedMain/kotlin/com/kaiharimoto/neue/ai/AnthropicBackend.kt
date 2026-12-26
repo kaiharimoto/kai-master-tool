@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.ai
 
 import com.anthropic.client.AnthropicClient
+import com.anthropic.core.Timeout
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.anthropic.core.JsonValue
 import com.anthropic.errors.AnthropicServiceException
@@ -28,6 +29,7 @@ import com.kaiharimoto.mastertool.core.ai.ToolSpec
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
+import com.kaiharimoto.mastertool.core.ai.wire.ProviderTrouble
 import com.kaiharimoto.mastertool.core.ai.wire.AnthropicModels
 import com.kaiharimoto.mastertool.core.ai.wire.FallbackBlocks
 import com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire
@@ -74,7 +76,9 @@ class AnthropicBackend(
     internal val client: AnthropicClient = AnthropicOkHttpClient.builder()
         .apiKey(apiKey)
         .apply { if (!baseUrl.isNullOrBlank()) baseUrl(baseUrl) }
-        .timeout(Duration.ofMinutes(15))
+        // Nothing arriving for a quarter of an hour is a dead connection; an answer that goes on may take as long as it takes
+        // (B1174: one figure is the library's limit on the whole of it).
+        .timeout(Timeout.builder().connect(Duration.ofMinutes(1)).read(SILENCE).write(SILENCE).request(LONGEST).build())
         // One retry layer, the loop's (1.0.98, the red team): the SDK's two under the loop's two made nine requests a round.
         .maxRetries(0)
         .build()
@@ -101,15 +105,17 @@ class AnthropicBackend(
             // Stop pressed: closing the stream is what ends the blocking read below.
             val handle = currentCoroutineContext().job.invokeOnCompletion { runCatching { response.close() } }
             val accumulator = MessageAccumulator.create()
+            var lastBlock = -1L
+            var whole = false
             try {
                 val events = response.stream().iterator()
                 // Text blocks are paragraphs of their own once committed (ChatTurn.text), so
                 // they are while streaming too, or the words jump when the turn lands (1.0.46).
-                var lastBlock = -1L
                 val thought = StringBuilder()
                 while (events.hasNext()) {
                     val event = events.next()
                     accumulator.accumulate(event)
+                    whole = whole || event.isMessageStop()
                     val delta = event.contentBlockDelta()
                     // Its thinking, summarised, as it thinks (1.0.47): for the person to follow along.
                     delta.flatMap { it.delta().thinking() }.ifPresent { t -> t.thinking().takeIf { it.isNotEmpty() }?.let { thought.append(it) } }
@@ -128,6 +134,10 @@ class AnthropicBackend(
             } finally {
                 handle.dispose()
                 runCatching { response.close() }
+            }
+            if (!whole) {
+                emit(brokeOff(said = lastBlock >= 0))
+                return@flow
             }
             val message = accumulator.message()
             val parts = mutableListOf<Part>()
@@ -158,7 +168,7 @@ class AnthropicBackend(
             }
             val stop = stopOf(reason)
             if (stop == StopReason.REFUSAL && parts.none { it is Part.Text }) {
-                parts.add(0, Part.Text("I can't help with that one."))
+                parts.add(0, Part.Text(ProviderTrouble.REFUSED))
             }
             val u = message.usage()
             emit(
@@ -173,9 +183,17 @@ class AnthropicBackend(
         } catch (c: kotlinx.coroutines.CancellationException) {
             throw c
         } catch (t: Throwable) {
+            asksToWait(t)?.let { emit(it) }
             emit(failed(t, model))
         }
     }.flowOn(Dispatchers.IO)
+
+    /** An answer that ended before its end (B1173). */
+    internal fun brokeOff(said: Boolean) = BackendEvent.Failed(if (said) ProviderTrouble.BROKE_AFTER else ProviderTrouble.BROKE_BEFORE, retryable = true)
+
+    /** For how long the provider asks to be left alone, where it says (B1175). */
+    internal fun asksToWait(t: Throwable): BackendEvent.AsksToWait? =
+        ProviderTrouble.after((t as? AnthropicServiceException)?.headers()?.values("retry-after")?.firstOrNull())?.let(BackendEvent::AsksToWait)
 
     /**
      * One of an answer's blocks as the next request sends it back ([param]). The library has no name for a `fallback` block on
@@ -195,15 +213,17 @@ class AnthropicBackend(
     internal fun failed(t: Throwable, model: String): BackendEvent.Failed = when (t) {
         is AnthropicServiceException -> {
             val status = AnthropicModels.status(t.statusCode(), t.errorType().map { it.asString() }.orElse(null))
-            val said = t.message.orEmpty().replaceFirst("${t.statusCode()}: ", "$status: ")
+            // Its words, and not the whole of what it sent (B1171).
+            val said = ProviderTrouble.said(runCatching { reader.readTree(text(t.body())).let { if (it.isTextual) it.textValue() else if (it.isNull) "" else it.toString() } }.getOrDefault(""))
             when (status) {
-                401 -> BackendEvent.Failed("Anthropic did not accept the key: $said", auth = true)
-                403 -> BackendEvent.Failed("The key cannot use $model: $said", auth = true)
+                401 -> BackendEvent.Failed(ProviderTrouble.worded("Anthropic did not accept the key ($status)", status, said), auth = true)
+                403 -> BackendEvent.Failed(ProviderTrouble.worded("The key cannot use $model ($status)", status, said), auth = true)
                 429 -> BackendEvent.Failed("Anthropic is rate-limiting this key; try again in a moment.", retryable = true)
-                else -> BackendEvent.Failed("Anthropic answered $status: $said", retryable = status >= 500)
+                else -> BackendEvent.Failed(ProviderTrouble.worded("Anthropic answered $status", status, said), retryable = status >= 500)
             }
         }
-        else -> if (Unreachable.isNetwork(t)) BackendEvent.Failed(Unreachable.say(address, t.message ?: t::class.simpleName, t::class.simpleName), retryable = true)
+        // The library's own words say only that a request failed: what it was is under them.
+        else -> if (Unreachable.isNetwork(t)) generateSequence(t) { it.cause }.take(6).last().let { BackendEvent.Failed(Unreachable.say(address, it.message ?: it::class.simpleName, it::class.simpleName), retryable = true) }
         else BackendEvent.Failed(Unreachable.unreadable("Anthropic", t))
     }
 
@@ -327,5 +347,7 @@ class AnthropicBackend(
 
     companion object {
         const val PROVIDER = "anthropic"
+        internal val SILENCE: Duration = Duration.ofMinutes(15)
+        internal val LONGEST: Duration = Duration.ofHours(6)
     }
 }
