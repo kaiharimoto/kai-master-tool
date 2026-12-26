@@ -456,7 +456,9 @@ impl Placed {
         let id = number(0, &format!("press {}", press.name));
         let mut inside = Vec::new();
         if told.holds {
-            let within = Way { parent: id, told: told.is, ..*way };
+            // Only what the control itself was told to be is said already: a heading on a button is a heading still.
+            let said = told.is.filter(|is| is.pressed() == is.what);
+            let within = Way { parent: id, told: said, ..*way };
             self.children.iter().for_each(|child| child.say(&within, &mut inside));
             inside.retain(|said| said.all().iter().any(|said| said.does != Does::Nothing));
         }
