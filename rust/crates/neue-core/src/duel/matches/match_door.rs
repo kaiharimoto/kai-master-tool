@@ -68,7 +68,7 @@ impl SeatDoor for MatchDoor<'_> {
 
     fn settle(&mut self) -> bool {
         // The rules turn an attacked monster up, and neither seat's move: the table does it.
-        if let Some(uid) = DuelBattle::unturned(&self.table.game, self.seat) {
+        if let Some(uid) = DuelBattle::unturned(&self.table.game) {
             let up = DuelAction::Position(action::Position { uid, pos: CardPosition::FaceUpDef });
             if !matches!(self.table.table(Some(1 - self.seat), &[up], None), Ok(true)) {
                 return false;
