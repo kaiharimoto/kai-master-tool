@@ -1,0 +1,64 @@
+diff --git a/rust/crates/neue-core/tests/sync_apart.rs b/rust/crates/neue-core/tests/sync_apart.rs
+index f491270fb0..0ee4cdd9a1 100644
+--- a/rust/crates/neue-core/tests/sync_apart.rs
++++ b/rust/crates/neue-core/tests/sync_apart.rs
+@@ -141,6 +141,10 @@ impl Device {
+         let engine = SyncEngine { store: self, local: self, device: &device, device_name: self.name, clock: &clock };
+         let mut state = self.state.borrow().clone();
+         for (path, version) in self.taken.borrow().iter() {
++            // The mend: newer than what was agreed, and of the lines the last.
++            if self.state.borrow().items.0.iter().any(|(p, v)| p == path && !version.newer_than(v)) {
++                continue;
++            }
+             state.items.0.retain(|(p, _)| p != path);
+             state.items.0.push((path.clone(), version.clone()));
+         }
+@@ -1049,3 +1053,48 @@ fn an_app_ended_as_it_deletes_what_came_deleted_takes_nobodys_change_with_it() {
+         }
+     }
+ }
++
++/// B907 again: the deletion is the older of the two, and the list of the device that made the change is away for one sync.
++#[test]
++fn reva_an_older_deletion_met_while_the_other_list_is_away() {
++    let mut gone = Vec::new();
++    for (path, was, is) in [(MEMORY, "- a\n", "- a\n- b\n"), (DECK, r#"{"name":"a"}"#, r#"{"name":"b"}"#), ("ai/guides/d1.book.json", BOOK_A, BOOK_B)] {
++        for ends in [None, Some(false), Some(true)] {
++            let (desk, tablet, phone) = (Device::new("Desk"), Device::new("Tablet"), Device::new("Phone"));
++            let all = [&desk, &tablet, &phone];
++            desk.put(path, Some(was));
++            settled(&all);
++            desk.now.set(desk.now.get() + 500);
++            desk.put(path, Some(is));
++            phone.put(path, None);
++            desk.sync().expect("sent");
++            phone.sync().expect("sent");
++            carry(&desk, &tablet, |_| true);
++            let guide = path.contains("guides");
++            for left in 1..12 {
++                tablet.left.set(left);
++                let early = tablet.sync().is_err();
++                tablet.left.set(u32::MAX);
++                if tablet.holds(path).as_deref() == Some(is) {
++                    println!("  taken with {left} answers, early {early}");
++                    break;
++                }
++            }
++            let _ = guide;
++            assert_eq!(tablet.holds(path).as_deref(), Some(is));
++            carry(&phone, &tablet, |_| true);
++            tablet.store.borrow_mut().remove("devices/desk.json");
++            tablet.falls.set(ends);
++            let told = tablet.sync();
++            println!("{path} {ends:?}: sync ok {}, holds {:?}", told.is_ok(), tablet.holds(path).is_some());
++            tablet.falls.set(None);
++            settled(&all);
++            if desk.holds(path).as_deref() != Some(is) {
++                gone.push((path, ends, desk.holds(path)));
++            }
++        }
++    }
++    assert!(gone.is_empty(), "{gone:?}");
++}
++const BOOK_A: &str = r#"{"title":"T","chapters":[{"title":"One","id":"c1","summary":"a","sections":[{"title":"S","id":"s1","blocks":[]}]}]}"#;
++const BOOK_B: &str = r#"{"title":"T","chapters":[{"title":"One","id":"c1","summary":"b","sections":[{"title":"S","id":"s1","blocks":[]}]}]}"#;
