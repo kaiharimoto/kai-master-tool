@@ -588,4 +588,8 @@ phone paired, write over each other's feed without end.
 
 **B1200** (review/c `5dee484b8`, Rust alone): yes. Every field for a whole number was matched against Kotlin's, and every character tried.
 
-Expected: improve-a's B923, B1151 and LATER 35.
+**B578, B579** (hunt/platform): Kotlin (`2561dc386`, `87774ba92`, `4f66c62d6`) yes. Rust `a3d1d31e9` not yet: in a line read from the right the
+caret jumps to the right edge behind a Latin letter or a figure (`text::caret`), stands a letter off on a slide (`Laid::caret`), and the arrow
+keys run against the arrow (`Field::goes`; Compose goes by the line's side). Pictures of an English person's app are still to compare.
+
+Expected: B578's second round in Rust; improve-a's B923, B1151 and LATER 35.
