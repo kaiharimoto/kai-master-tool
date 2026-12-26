@@ -90,11 +90,19 @@ tap 'CONTINUE'
 stands "Your unsaved deck was kept as $COPY in the recovered folder." || fail "the next start does not name the copy"
 shot 3-the-copy-offered
 say "The next start names it"
+# Nobody answers, and it goes after its minute; the start after that offers it again.
+for _ in $(seq 40); do look | grep -qF "Your unsaved deck was kept" || break; sleep 3; done
+look | grep -qF "Your unsaved deck was kept" && fail "the offer never went"
+adb shell am force-stop $APP; opened
+stands "Your unsaved deck was kept as $COPY in the recovered folder." || fail "an offer nobody answered is not made again"
+stands 'Dismiss' || fail "it cannot be put away"
+shot 4-offered-again
+say "Unanswered, it is offered again at the start after"
 tap 'Open'
 # The name's own field: the note's words hold the name too.
 stands 'text="Rehearsal deck red"' || fail "Open did not bring the copy in"
 stands 'Main 3' || fail "Open brought it in without its three cards"
-shot 4-the-copy-opened
+shot 5-the-copy-opened
 [ "$(deck)" = "Rehearsal deck $CARDS" ] || fail "Open changed the deck in the library: $(deck)"
 # Saved, it is a deck of its own with its cards, and only then.
 [ "$(sql "select count(*) from deckEntity")" = 1 ] || fail "opened, the copy was written into the library already"
@@ -102,7 +110,7 @@ adb shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_S; OWN=
 for _ in $(seq 10); do OWN="$(sql "select name || ' ' || main from deckEntity where id != 'rehearsal'")"; [ -n "$OWN" ] && break; sleep 1; done
 [ "$OWN" = "Rehearsal deck red $CARDS" ] || fail "saved, the copy is: ${OWN:-nothing}"
 [ "$(deck)" = "Rehearsal deck $CARDS" ] || fail "saving the copy changed the other deck: $(deck)"
-shot 5-saved
+shot 6-saved
 for _ in $(seq 10); do adb shell ls $FILES/operator/guard-restart.txt > /dev/null 2>&1 || break; sleep 1; done
 adb shell ls $FILES/operator/guard-restart.txt > /dev/null 2>&1 && fail "the word was answered, and is there still"
 [ -n "$(runs)" ] || fail "it is gone"
