@@ -989,15 +989,17 @@ impl AiState {
     ///
     /// As it is now, and not as it was when the reading began: an answer or a scheduled run's report may have come since, and what
     /// is on screen is what its next message is kept with (B1295).
-    fn open_previewed(&mut self, app: &App) {
+    fn open_previewed(&mut self, app: &mut App) {
         if self.running() {
             return;
         }
         let Some((id, Read::Here(_))) = self.directory.preview.take() else { return };
         if let Some(session) = self.newest(app, &id) {
-            self.puts_on(session);
+            return self.puts_on(session);
         }
-        self.history_open = false;
+        // Deleted meanwhile, on another device say.
+        app.note(directory::GONE);
+        look(self, app);
     }
 
     fn puts_on(&mut self, session: AiSession) {
