@@ -271,3 +271,4 @@ ports of `store-rows`. What came after is being checked whole.
 - The boxes of the week (`rust-week-boxes.yml`) take a switch trial's files or a release trial's. By default they take run 51838869589, which GitHub keeps until 26 December 20:14 UTC.
 - rel-security's 4600495ca and eb9d0a2f7: yes. ba7e00f8a (`tools/release/operator-try.py`): not yet, a copied folder or a copied mark still lets it reach an app in use; nobody runs it on a computer with a Neue in use until that is mended.
 - The boxes of the week are green on Windows 2022 and 2025, box 13 too (run 51878677937, by the lead).
+- hunt/ai's bad days, second reading (7c8e6259f on dfb476415): yes for Kotlin. The Rust half 24f649eb7 was not read here.
