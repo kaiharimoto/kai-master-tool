@@ -3,10 +3,10 @@
 Neue is free. It is not in an app shop: you fetch a file from its page and open it.
 
 **There is one place to get it:** <https://github.com/kaiharimoto/kai-master-tool/releases>. Before you open a file, look at the address in your browser. It has to begin with
-`https://github.com/kaiharimoto/kai-master-tool/`. Do not open a file that somebody sent you or that came from another page.
+`github.com/kaiharimoto/kai-master-tool/`. Some browsers show `https://` before it. Do not open a file that somebody sent you or that came from another page.
 
 **Your system will ask whether you trust the file.** Neue is not signed: nobody has confirmed to Microsoft, Apple or Google who made it. So your system cannot say that the file is
-safe, and it asks you to decide. The address above is what you can go by. If you are not sure, do not go on.
+safe, and it asks you to decide. (Linux does not ask: it wants only your password.) The address above is what you can go by. If you are not sure, do not go on.
 
 **That is one kind of warning. There is another, and then you stop.** It says that the file *is* harmful, not that it is unknown:
 
@@ -22,7 +22,8 @@ Do not bring the file back, do not turn the protection off, and delete the file 
 ## Which file
 
 The page lists many entries, the newest first. The computer's and the phone's are **separate entries, with numbers of their own**. Find the first one with the name in your row.
-Its files stand at its end, under **Assets**, which is GitHub's word for them. If you see none, press **Assets**. You do not need the two called **Source code**.
+Its files stand at its end, under **Assets**, which is GitHub's word for them. If you see none, press **Assets**. Press the name of your file, and your browser fetches it. You do not need the two called **Source code**.
+Wait until your browser says that it is done: most show it at the top right, and list there what they fetched.
 
 | You have | The entry is called | Its file ends in |
 | --- | --- | --- |
@@ -65,10 +66,11 @@ You do this once.
    ```
 
    `sudo` means that you do it as the computer's administrator. It asks for your password, and shows nothing while you type it.
-3. When it asks whether to go on, press **Y** and Enter. **Setting up neue-master-tool** near the end means that it worked, even if a line after it says "Permission denied".
+3. It lists other packages that Neue needs, often dozens with names you do not know, and how much room they take. That is normal. When it asks whether to go on, press **Y** and Enter.
+4. It writes many lines. Look among the last twenty or so for **Setting up neue-master-tool**. That line means that it worked, even if one after it says "Permission denied".
    If it speaks of **unmet dependencies**, your Ubuntu or Debian is too old for Neue.
 
-**NeueMasterTool** is then among your other apps.
+**NeueMasterTool** is then among your other apps. You can delete the `.deb` in Downloads.
 
 ## Android
 
@@ -107,6 +109,8 @@ Your decks stay. The app makes a [backup](backup.md) before a new version change
 | --- | --- | --- |
 | Windows | Open **Settings**, **Apps**, **Installed apps** (on Windows 10 **Apps & features**). Find **NeueMasterTool**, and choose **Uninstall** | `%APPDATA%\NeueMasterTool`. Type that into the address bar of a folder's window |
 | Mac | Close Neue, and drag it from Applications to the Bin | `Library/Application Support/NeueMasterTool` in your home folder |
-| Linux | `sudo apt remove neue-master-tool` | `.local/share/neue-master-tool` in your home folder |
+| Linux | Close Neue. Open a terminal as you did to install it, type `sudo apt remove neue-master-tool`, and press Enter, then **Y** and Enter | `.local/share/neue-master-tool` in your home folder. Files hides it: press the three lines at the top and choose **Show Hidden Files**, or press Ctrl and H |
+
+No file in that folder is called decks. Your decks, your settings and all else are in it together, so keep or copy the whole folder.
 
 If you want nothing of it left, delete that folder too. **Then your decks are gone**, and so are the backups in it.
