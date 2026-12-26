@@ -47,7 +47,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiHost.kt",
         &[
             "val copy = if (ai.prefs.persona == AiPrefs.PERSONA_CHESSY) ai.crew.act(spec.name, call.input, line) else null",
-            "copy?.let { id -> said.let { a -> ai.crew.done(id, a?.summary ?: \"Stopped\", a?.isError ?: true) } }",
+            "copy?.let { id -> said.let { a -> ai.crew.done(id, a?.let { cameOf(it.summary, it.isError) } ?: \"Stopped\", a?.isError ?: true) } }",
             "if (!answer.isError && spec.name in MoodTracker.finding && !answer.summary.startsWith(\"No \")) ai.mood.found(ai.clock())",
         ],
     ),
