@@ -327,7 +327,8 @@ pub(super) fn attack_band(v: &View<'_>, out: &mut Layers<'_>, attacker: i32) {
 #[allow(clippy::many_single_char_names)] // Places and sizes, each its own letter.
 pub(super) fn battle_chip(v: &View<'_>, out: &mut Layers<'_>) {
     let (kit, s, l) = (v.kit, v.state(), v.layout());
-    let Some(game) = v.duels.in_play().filter(|_| v.duels.replay.is_none() && v.battle_let_go != Some(v.duels.turn()))
+    let Some(game) =
+        v.duels.in_play().filter(|_| v.duels.replay.is_none() && v.duels.battle_let_go != Some(v.duels.turn()))
     else {
         return;
     };

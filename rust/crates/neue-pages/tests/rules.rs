@@ -15,6 +15,7 @@ use neue_core::stored::generated::{NeueTheme, PrepDoc, PrepEvent};
 use neue_pages::banlists::{self, Banlists};
 use neue_pages::builder::{Form, Selection};
 use neue_pages::menus::Ask;
+use neue_pages::phone::{self, PoolStop};
 use neue_pages::shell::PageId;
 
 /// The builder on a deck of its own over the scene's pool, some of whose cards cost Genesys points and one of which is
@@ -558,5 +559,27 @@ fn a_day_is_typed_over_the_keyboard_in_the_drawer() {
         window.settled();
         let day = window.hands.page.press_at("rules:day").expect("the day");
         assert!(day[3] - day[1] > 40.0 && day[3] <= (size.1 - ime) as f32, "{size:?}: {day:?}");
+    }
+}
+
+/// B1246: with the dock at Pool the deck lies under it, so the card a Show picks was not seen: the dock goes to Split.
+#[test]
+fn a_card_shown_is_seen_on_a_phone_whose_pool_covers_the_deck() {
+    for (at, then) in
+        [(PoolStop::Full, PoolStop::Half), (PoolStop::Half, PoolStop::Half), (PoolStop::Peek, PoolStop::Peek)]
+    {
+        let mut window = judged(Form::Phone { tall: true }, (720, 1560), 2.0);
+        window.hands.app.update_settings(|s| s.genesys = true);
+        window.hands.app.builder.prefs.dock = at;
+        window.settled();
+        window.tap("action:legality");
+        window.settled();
+        let dearest = card(&window, 0);
+        window.tap(&format!("show:main:{}", dearest.id.0));
+        window.settled();
+        let state = &window.hands.app.builder;
+        assert_eq!(state.selection, Some(Selection::InDeck(dearest.id, DeckSection::Main, 0)), "{at:?}");
+        assert_eq!(state.prefs.dock, then, "{at:?}");
+        assert_eq!(phone::stop_of(&window.hands.app.settings().phone_dock_stop), then, "{at:?}, kept");
     }
 }
