@@ -1317,6 +1317,11 @@ impl Shell {
         if self.host.take_redraw() {
             self.owed = true;
         }
+        // The first page ahead of its frame, which takes a second or more on a slow phone: a reader takes its place on what it finds as the
+        // window shows, and loses it where the page comes after.
+        if self.reader.waits() {
+            self.tell_page();
+        }
         if self.owed && self.target.is_some() {
             self.draw();
         }

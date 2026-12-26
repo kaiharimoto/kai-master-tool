@@ -104,6 +104,11 @@ impl Reader {
         (std::mem::replace(&mut self.listens, listens) != listens).then_some(listens)
     }
 
+    /// Whether something reads the screen and was told no page yet.
+    pub fn waits(&self) -> bool {
+        self.listens && self.adapter.is_none() && !self.failed
+    }
+
     /// The page as it is now. The first since something began to read the screen puts the adapter on `app`'s view, and not before: one
     /// put on earlier had nothing for a reader quicker than the page. Why the view could not be reached, where it could not.
     pub fn tell(&mut self, app: &AndroidApp, page: TreeUpdate) -> Result<(), String> {

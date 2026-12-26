@@ -47,7 +47,7 @@ def framed(raw):
             for x in range(wide):
                 run = run + 1 if 88 <= reds[x] <= 112 and 182 <= greens[x] <= 204 and 46 <= blues[x] <= 70 else 0
                 best = max(best, (run, x))
-        if best[0] >= 90:
+        if best[0] >= 60:
             rows.append(y)
             edges.append((best[1] - best[0] + 1, best[1]))
     if not rows or rows[-1] - rows[0] < 20:

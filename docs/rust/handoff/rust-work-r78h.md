@@ -482,3 +482,7 @@ frame is looked for in each picture, the words are asked of TalkBack's own log, 
 **The versions again, run 51887731651** (`033b69c92`; Android 8, 15 and 16 as phones): the reader is handed 49 to 50 things at its first look on all three. 15 and 16 green whole. 8 has one red of the walk's: the Kotlin app was
 ended with its keyboard up, a finger met that keyboard, and Android 8's own keyboard crashed; it is left first now. **The takes, run 51886438484**: on the two phones none was begun, for Present lies down there and the
 list's Show is below the edge: it is scrolled to now.
+
+**The talks again, run 51890127471** (`928585f76`, with a finger that reaches TalkBack). On Android 15 TalkBack does at the first page what it does at the Kotlin app's: it stands on the page, speaks, and goes on a thing at a time, to
+the deck's name, "Legal in TCG" and Guide. On 16 it speaks and goes on alike, but stood on nothing until the first swipe, where it stands on the Kotlin app's page: it had taken its place on the empty view at 22.1 seconds, and the page
+came 0.4 seconds later, after the first frame. The first page is told before that frame now, a second and more sooner on that emulator. *Not seen since.* What TalkBack says is not in any log and stays unheard.
