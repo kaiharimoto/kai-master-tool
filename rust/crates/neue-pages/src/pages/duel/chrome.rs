@@ -16,6 +16,7 @@ use neue_core::layout::duel_focus::FocusSlot;
 use neue_core::layout::duel_frames::{STRIP_HEAD, Z_CHAIN, Z_STRIP};
 use neue_core::layout::duel_layout::{DuelLayout, DuelSpot, PhaseKind};
 use neue_core::layout::slot::Slot;
+use neue_core::stored::generated::NeuePreferences;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::Role;
 use neue_kit::kit::{ActionStyle, Kit};
@@ -151,16 +152,21 @@ pub(super) fn aimed(duels: &Duels, s: &DuelState, seat: i32) -> bool {
     })
 }
 
-/// The kit the score column's words are set with: letters larger than their own size no larger than keeps `words` whole beside the
-/// table, and each stack of them within its box, since the column cannot grow and End turn has to be read (B1241).
+/// The kit the score column's words are set with: larger letters no larger than keeps `words` whole beside the table, since the
+/// column cannot grow and End turn has to be read (B1241), and above what this form sets them at itself, each stack of them within
+/// its box.
 fn beside(v: &View<'_>, words: &[(&str, Role)], stacks: &[(&[Role], f32)]) -> Kit {
-    let (kit, l) = (v.kit, v.layout());
-    let edge = l.log.map_or(l.width, |log| log.left) - DECK_EDGE / 2.0;
-    let room = kit.px(edge - l.turn.left);
+    let (kit, l, form) = (v.kit, v.layout(), v.app.builder.form);
+    let own = NeuePreferences::own_text_scale(form.touch(), form.phone());
+    let room = l.log.map_or(l.width, |log| log.left) - l.turn.left;
     let whole = |kit: &Kit| {
         let high = |stack: &[Role]| stack.iter().map(|role| kit.tall(*role)).sum::<f32>();
+        let larger = kit.text_scale > own;
+        // At its own size "End turn" stands a little into the log's margin.
+        let edge = if larger { -DECK_EDGE / 2.0 } else { l.log.map_or(0.0, |_| DECK_EDGE / 2.0) };
+        let room = kit.px(room + edge);
         words.iter().all(|(word, role)| kit.width_of(word, *role) <= room)
-            && stacks.iter().all(|(stack, tall)| high(stack) <= tall * kit.density)
+            && !(larger && stacks.iter().any(|(stack, tall)| high(stack) > tall * kit.density))
     };
     if kit.text_scale <= 1.0 || whole(kit) {
         return kit.clone();
