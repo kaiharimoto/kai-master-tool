@@ -8,15 +8,17 @@ use crate::own_art;
 use crate::pages::present;
 use crate::shell::App;
 
-/// Who asks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Who asks, and what for: kept with the system's dialog, since another may be asked for while it stands and be refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum For {
     /// Ai's next message.
     Ai,
     /// The newest dialog.
     Dialog,
-    /// Present's page.
-    Slide,
+    /// The same, for whoever is thanked there: which of them, and how many had been taken out by then.
+    Thanked(usize, usize),
+    /// Present's page, for what is there.
+    Slide(present::Picks, Option<present::Spot>),
 }
 
 /// The dialog there as something was asked for: how many were open, and how many had been opened by then.
@@ -68,7 +70,8 @@ pub fn picture(app: &mut App, pasted: bool, name: &str, bytes: &[u8]) {
             there
         }
         Some((For::Dialog, stood)) => stood == app.stood() && app.dialog_given(bytes),
-        Some((For::Slide, _)) => present::chosen(app, bytes),
+        Some((For::Thanked(at, gone), stood)) => stood == app.stood() && present::thanked(app, (at, gone), bytes),
+        Some((For::Slide(what, spot), _)) => present::chosen(app, what, spot.as_ref(), bytes),
         // Android may have ended the app under its camera, and this is the one made after: Ai's box is there again.
         None if app.dialog_open() => app.dialog_given(bytes),
         None if pictures::takes(app) => {
@@ -95,7 +98,7 @@ pub fn stands(app: &mut App) -> bool {
 pub fn talk(app: &mut App, name: &str, bytes: &[u8]) {
     app.waits.chosen = None;
     if app.taking.is_some() {
-        app.given(name, bytes);
+        present::talk(app, bytes);
     } else {
         app.note(format!("{name} was not opened. Turn to Present and choose it there again."));
     }

@@ -11,12 +11,12 @@ use neue_core::ai::report::book::guide_book::{self, Chapter, GuideBook};
 use neue_core::kotlinx::{Config, Map, Typed};
 use neue_core::present::present_model::{Element, Presentation, Slide};
 use neue_core::present::profile_plan::{ProfileSource, picture_cards, picture_names};
+use neue_pages::brought;
 use neue_pages::builder::Form;
 use neue_pages::desk::Input;
 use neue_pages::menus::Ask;
 use neue_pages::present::holder::Presentations;
 use neue_pages::present::service::Made;
-
 use neue_pages::shell::PageId;
 
 const CHECK: &str = "present:tool:9";
@@ -286,7 +286,7 @@ fn a_travel_copy_opens_as_a_talk_of_its_own() {
     window.click("present:bar:back");
     window.click("present:import");
     assert_eq!(window.asked(), [Ask::ChooseTalk]);
-    window.hands.app.given("copy.zip", &bytes);
+    brought::talk(&mut window.hands.app, "copy.zip", &bytes);
     window.settled();
     waited(&mut window);
     let after = opened(&window);
@@ -330,7 +330,7 @@ fn an_outline_and_a_brief_are_of_the_saved_deck_and_an_outline_comes_back_as_sli
         window.click("present:bar:back");
         window.click("present:import");
         window.asked();
-        window.hands.app.given("talk.json", bytes);
+        brought::talk(&mut window.hands.app, "talk.json", bytes);
         window.settled();
         waited(window);
     };

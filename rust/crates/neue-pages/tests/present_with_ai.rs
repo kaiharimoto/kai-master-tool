@@ -376,3 +376,59 @@ fn a_picture_whose_slide_has_gone_is_put_nowhere_and_said() {
         w.said()
     );
 }
+
+/// B1317: Picture pressed again under the system's dialog, on another slide, asks for nothing: what comes is for the first.
+#[test]
+fn a_second_ask_under_the_systems_dialog_takes_nothing_of_the_first() {
+    let (mut w, _) = talking();
+    let had = opened(&w);
+    w.click("present:tool:5");
+    brought::opened(&mut w.hands.app, false);
+    let other = had.slides[1].id.clone();
+    w.hands.app.with(|present: &mut Presentations, _| present.turn_to(Some(&other)));
+    w.settled();
+    w.click("present:tool:5");
+    brought::refused(&mut w.hands.app);
+    brings(&mut w);
+    assert!(Arc::ptr_eq(&had, &opened(&w)), "it was put on the slide turned to");
+    assert!(w.says("The picture was not used: what it was chosen for has changed. Choose it there again."));
+}
+
+/// B1317: a picture pasted while the system's dialog stands is one, and the file chosen in it another.
+#[test]
+fn a_paste_under_the_systems_dialog_takes_nothing_of_what_it_brings() {
+    let (mut w, _) = talking();
+    let had = pictures_on(&w);
+    w.click("present:tool:5");
+    brought::opened(&mut w.hands.app, false);
+    w.hands.dispatch(Input::Key("v", true, false, false));
+    brought::opened(&mut w.hands.app, true);
+    brought::picture(&mut w.hands.app, true, "pasted.png", &picture());
+    w.settled();
+    assert_eq!(pictures_on(&w), had + 1, "the one pasted");
+    brings(&mut w);
+    assert_eq!(pictures_on(&w), had + 2, "{:?}", w.said());
+}
+
+/// B1317: a logo is for the one it was chosen for, whoever else was asked for or taken out while the system's dialog stood.
+#[test]
+fn a_logo_goes_to_the_one_it_was_chosen_for() {
+    let (mut w, _) = talking();
+    w.click("present:tool:8");
+    word(&mut w, "Shoutouts");
+    word(&mut w, "Add someone to thank");
+    word(&mut w, "Logo");
+    brought::opened(&mut w.hands.app, false);
+    word(&mut w, "Add someone to thank");
+    word(&mut w, "Paste");
+    brought::refused(&mut w.hands.app);
+    brings(&mut w);
+    assert_eq!(w.said().iter().filter(|said| *said == "Logo, chosen").count(), 1, "{:?}", w.said());
+    word(&mut w, "Logo");
+    brought::opened(&mut w.hands.app, false);
+    word(&mut w, "Remove");
+    word(&mut w, "Add someone to thank");
+    brings(&mut w);
+    assert!(!w.says("Logo, chosen"), "it was for one of those before: {:?}", w.said());
+    assert!(w.says("The picture was not used: what it was chosen for has changed. Choose it there again."));
+}
