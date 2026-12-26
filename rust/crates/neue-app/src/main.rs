@@ -1224,9 +1224,7 @@ impl ApplicationHandler<AppEvent> for Preview {
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
         last_resort::begin();
         // From here on a start that comes waits for the folder, and opens.
-        if let Some(listens) = self.second.take() {
-            listens.stop();
-        }
+        let stopped = self.second.take().map(second::Listens::stop);
         let last = last_resort::last();
         if let Some(app) = &mut self.app {
             app.keeps_first();
@@ -1239,6 +1237,10 @@ impl ApplicationHandler<AppEvent> for Preview {
         }
         if let Some(app) = &mut self.app {
             app.closing();
+        }
+        if let Some(stopped) = stopped {
+            last.at("the word for a second start");
+            stopped.tidy();
         }
         crashes::closed(&last);
     }
@@ -1746,7 +1748,7 @@ mod tests {
         }
         assert!(after.contains("operator.close();"), "{closing}");
         assert!(
-            own().contains("            app.closing();\n        }\n        crashes::closed(&last);"),
+            exiting.contains("            app.closing();\n        }\n        if let Some(stopped) = stopped {"),
             "whichever way it ends"
         );
     }

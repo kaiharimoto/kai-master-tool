@@ -125,16 +125,29 @@ impl Listens {
     pub fn begin(root: &DataRoot, version: &str, send: impl Fn(Asks) -> bool + Send + 'static) -> Result<Self, String> {
         let listens = Listens { root: root.clone(), ear: Ear::open(version, Asked(send))? };
         if let Err(why) = root.write_private(FILE, listens.ear.says().as_bytes()) {
-            listens.stop();
+            listens.stop().tidy();
             return Err(why.to_string());
         }
         Ok(listens)
     }
 
-    /// The app is closing, and answers no start from here on.
-    pub fn stop(self) {
+    /// The app is closing, and answers no start from here on. It touches no disk: one that no longer answers would hold the close up
+    /// before anything is kept.
+    pub fn stop(self) -> Stopped {
         self.ear.shut();
-        let _ = self.root.remove_file(FILE);
+        Stopped(self.root)
+    }
+}
+
+/// The app no longer listens, and its folder still says where it did: a start that reads it finds nobody, and waits for the folder.
+#[must_use]
+#[derive(Debug)]
+pub struct Stopped(DataRoot);
+
+impl Stopped {
+    /// The file taken away, once all there is to keep is kept.
+    pub fn tidy(self) {
+        let _ = self.0.remove_file(FILE);
     }
 }
 
@@ -235,15 +248,19 @@ mod tests {
         let listens = Listens::begin(&root, "1.2.3", send).expect("an ear");
         assert!(ask(&root, "1.2.3"), "up from the taskbar first");
         assert_eq!(*heard.lock().expect("the record"), ["front", "front", "front"]);
-        thread::sleep(FOCUS * 3);
+        let end = Instant::now() + Duration::from_secs(20);
+        while heard.lock().expect("the record").len() < 5 && Instant::now() < end {
+            thread::sleep(STEP / 4);
+        }
         assert_eq!(heard.lock().expect("the record")[3..], ["again", "flash"], "and looked at once more");
         // Another version is a build on its way in, and takes no such answer for its own.
         assert!(!ask(&root, "1.2.4"));
         let was = String::from_utf8(root.read(FILE).expect("said")).expect("words");
-        listens.stop();
-        assert!(root.read(FILE).is_err(), "nothing says where to ask once it has stopped");
-        root.write(FILE, was.as_bytes()).expect("written");
+        let stopped = listens.stop();
+        assert_eq!(root.read(FILE).expect("still there"), was.as_bytes(), "the disk is not touched yet");
         assert!(!ask(&root, "1.2.3"), "an app that is closing answers nobody");
+        stopped.tidy();
+        assert!(root.read(FILE).is_err(), "nothing says where to ask once it has closed");
         assert_eq!(heard.lock().expect("the record").len(), 5);
     }
 
@@ -266,7 +283,7 @@ mod tests {
         assert!(heard.lock().expect("the record").is_empty(), "and the window is asked nothing");
         root.write(FILE, was.as_bytes()).expect("written");
         assert!(ask(&root, "1.2.3"), "who comes after them is answered");
-        listens.stop();
+        listens.stop().tidy();
     }
 
     #[test]
@@ -313,13 +330,20 @@ mod tests {
         assert_eq!(waited(|| Err::<Option<()>, _>("no lock"), long, || true), Err("no lock"));
     }
 
+    /// B1181: on a drive that does not answer, the close stands at what it still has to keep, and says so.
     #[test]
-    fn it_stops_listening_before_anything_of_the_close_is_kept() {
+    fn it_stops_listening_first_and_touches_the_disk_last() {
         let main = include_str!("main.rs");
         let ends = main.split("    fn exiting(").nth(1).expect("it ends");
-        let at = |what: &str| ends.find(what).expect("it is there");
-        assert!(
-            at("last_resort::begin();") < at("listens.stop();") && at("listens.stop();") < at("app.keeps_first();")
-        );
+        let steps = [
+            "last_resort::begin();",
+            "second::Listens::stop",
+            "app.keeps_first();",
+            "app.closing();",
+            "stopped.tidy();",
+            "crashes::closed(&last);",
+        ];
+        let at = steps.map(|step| ends.find(step).unwrap_or_else(|| panic!("{step}")));
+        assert!(at.is_sorted(), "{at:?}");
     }
 }
