@@ -73,12 +73,12 @@ const AT_ONCE: usize = 32;
 /// `DuelNet.HELLO_MS`: how long a device that found the table has to give its code.
 const HELLO: Duration = Duration::from_secs(10);
 /// Why whoever is at the seat, or at the door, is turned away.
-/// What whoever only watches a room is told, as they press what is a player's.
-pub(super) const WATCHING: &str = "You are watching: sit down to play";
 const SILENT: &str = "The table heard nothing. Join again with its code.";
 const TAKEN: &str = "A duel is in play at this table.";
 const NO_CODE: &str = "The code is not this table's.";
 const ELSEWHERE: &str = "This seat was taken up again from elsewhere.";
+/// What whoever only watches a room is told, as they press what is a player's.
+pub(super) const WATCHING: &str = "You are watching: sit down to play";
 /// The header of a guest's table, which has no log of its own.
 const REMOTE: &str = "remote";
 
