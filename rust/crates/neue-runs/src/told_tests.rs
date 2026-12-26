@@ -274,8 +274,8 @@ fn what_waits_of_a_deleted_conversation_is_found_behind_more() {
     }
     crate::tools_tests::press(&mut room, "ai:crew:keep:1@first");
     room.until("it to be gone", |room| {
-        // Windows lets nobody look at a folder on its way out, not even at where it stands.
-        let there = room.root.file_path("ai/crews/first").is_ok_and(|path| path.exists());
+        // By its name in the folder over it: Windows lets nobody look at a folder on its way out, not even at where it stands.
+        let there = room.root.list("ai/crews").is_ok_and(|names| names.iter().any(|name| name == "first"));
         let shown = room.host.lay_out()?.placed.press_at("ai:crew:keep:1@first").is_some();
         (!there && !shown).then_some(())
     });
