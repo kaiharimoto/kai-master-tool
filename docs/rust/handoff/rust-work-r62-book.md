@@ -389,3 +389,15 @@ fn r62_the_later_of_two_stands_though_it_was_so_before() {
 - **No lane holds the new way**: no kept case puts a Field Spell over one's own, so Kotlin's exporter moved no fixture. The twins do
   (`field_over.rs`, `DuelFieldOverTest`), and `duel_corners.rs` through the window.
 - After the switch patch 16 of [referee/](referee/README.md) gives it to the app's players too.
+
+# rust-work/r62-book: a direct attack as it is made (B1076, B1077), in both apps
+
+- **B1077**: `DuelBattle.arrow` says whose arrow stands: the attack declared last, until life points are lost or a monster goes by battle, or the phase
+  ends. What an effect takes (an entry with its tag) is no battle. Any loss counts, not only the printed one, since a person deals a raised ATK by hand:
+  so a cost of life points paid by hand in answer takes the arrow away too early; the log still has the attack.
+- **A guest has no log**: its arrow is kept beside the table as each one comes (`OpenDeck.attack`, `Net::attack`; `arrow_sent`), so nothing new is sent.
+- **B1076**: `DuelLayout.dropWords` places the words of every drop, not of this one alone: over the spot, whole between the rails, and where the card or
+  the hand would cover them the nearest clear place (`ClearOf`, as the opening roll's words).
+- **Pictures**: none of the kept ones moves (`duel_shots`): none has a card carried, nor a battle applied. Eight sizes were drawn with one carried and looked at.
+- **For `BUGS.md`** (the rows are on `hunt/duel`): B1076 and B1077 mended in both. Held by `DropWordsTest`, `DuelBattleTest`, `DuelLayoutTest`;
+  `duel_corners.rs`, `battle_arrow.rs`; the lanes `duel-log` and `duel-layout`, whose answers were written anew.

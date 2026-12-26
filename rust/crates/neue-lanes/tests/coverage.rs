@@ -2829,6 +2829,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/battle.rs", "atk", "outcome reads an attacker's and a target's ATK through it"),
     ("duel/battle.rs", "def", "outcome reads a target's DEF through it"),
     ("duel/battle.rs", "outcome", "DuelBattle::pending and owed weigh the standing attack through it"),
+    (
+        "duel/battle.rs",
+        "arrow_sent",
+        "a guest's table asks it as each table comes: battle_arrow.rs, DuelBattleTest's twin",
+    ),
     ("duel/folds.rs", "EVERY", "sync and state_at keep a table every EVERY entries"),
     ("duel/fork.rs", "UNKNOWN", "DuelFork::table writes every card the seat could not see as it"),
     ("duel/log.rs", "VERSION", "DuelGame::record and the record's default write it"),
