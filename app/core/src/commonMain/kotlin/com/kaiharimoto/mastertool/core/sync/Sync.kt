@@ -208,9 +208,15 @@ interface SyncLocal {
     /**
      * [path] is about to be deleted here, as [version] says, which another device published: [took], but on the disk before the file goes.
      * Gone with nothing said, it would be taken for deleted by this device, and what another made of it before with it (B907). Where it
-     * cannot be written down it throws, and nothing is deleted.
+     * cannot be written down it throws, and nothing is deleted. [was] is what is about to go.
      */
-    suspend fun deletes(path: String, version: Version) = took(path, version)
+    suspend fun deletes(path: String, version: Version, was: Was?) = took(path, version)
+
+    /**
+     * What was agreed, [items], but for the deletions that [deletes] was told of and that a sync that ended there did not do: what was to go
+     * is in [snapshot] as it was ([SyncTaken.stands], B1285).
+     */
+    fun undone(items: Map<String, Version>, snapshot: Map<String, LocalItem>): Map<String, Version> = items
 
     /**
      * What was placed so far, some files together, is waited for by its names too, and only then is what [took] was told written

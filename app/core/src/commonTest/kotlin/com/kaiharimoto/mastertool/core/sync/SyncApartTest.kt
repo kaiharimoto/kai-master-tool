@@ -21,7 +21,8 @@ class SyncApartTest {
         var now = 1_000L
 
         /** What came in a sync that ended early, which the app writes down as it comes (B551). */
-        val taken = LinkedHashMap<String, Version>()
+        val taken = ArrayList<Taken>()
+        private var undone = emptyMap<String, SyncTaken.Undone>()
 
         /** How many of the store's requests are answered before it goes away. */
         var left = Int.MAX_VALUE
@@ -45,7 +46,11 @@ class SyncApartTest {
         override suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean { put("$path.${Sha256.hex(bytes).take(8)}", bytes.decodeToString()); return true }
         override suspend fun keepAside(path: String, bytes: ByteArray, from: String): Boolean { aside += "$from: ${bytes.decodeToString()}"; return true }
 
-        override fun took(path: String, version: Version) { taken[path] = version }
+        override fun took(path: String, version: Version) { taken += Taken("", mapOf(path to version), state.lastSync) }
+        override suspend fun deletes(path: String, version: Version, was: Was?) {
+            taken += Taken("", mapOf(path to version), state.lastSync, was?.let { mapOf(path to it) }.orEmpty())
+        }
+        override fun undone(items: Map<String, Version>, snapshot: Map<String, LocalItem>) = SyncTaken.stands(items, undone, snapshot)
 
         /** The lists it put into its store since its state was last saved. */
         var sent = listOf<Long>()
@@ -57,7 +62,7 @@ class SyncApartTest {
 
         suspend fun sync(): SyncReport {
             now += 10
-            val (next, report) = SyncEngine(this, this, name.lowercase(), name, { now }).run(state.copy(items = state.items + taken))
+            val (next, report) = SyncEngine(this, this, name.lowercase(), name, { now }).run(SyncTaken.over(state, taken).also { undone = it.undone }.state)
             state = next
             taken.clear()
             sent = emptyList()
@@ -173,6 +178,58 @@ class SyncApartTest {
             assertTrue(runCatching { tablet.sync() }.isFailure)
             settled(desk, tablet, phone)
             assertEquals(new, phone[path], "$path, ended after it: $after")
+        }
+    }
+
+    /**
+     * B1285: ended before the deletion was done, it is done by the next sync, however often that ends there; and the other one, whose turn
+     * had not come, with it. What the person changed here since stays, and so does what another device made of it meanwhile.
+     */
+    @Test
+    fun aDeletionThatWasSaidAndNotDoneIsDoneByTheNextSync() = runTest {
+        val other = "ai/USER.md"
+        for ((path, was, new) in listOf(Triple(MEMORY, "- a\n", "- a\n- b\n"), Triple(DECK, "a", "b"))) for (times in 1..3) for (since in listOf("nothing", "here", "there")) {
+            val desk = Device("Desk")
+            val tablet = Device("Tablet")
+            desk.put(path, was)
+            desk.put(other, "- other\n")
+            settled(desk, tablet)
+            desk.put(path, null)
+            desk.put(other, null)
+            desk.sync()
+            carry(desk, tablet)
+            repeat(times) {
+                tablet.falls = false
+                assertTrue(runCatching { tablet.sync() }.isFailure)
+            }
+            assertEquals(was to true, tablet[path] to (tablet[other] != null))
+            tablet.now += 500
+            desk.now = tablet.now
+            if (since == "here") tablet.put(path, new)
+            if (since == "there") desk.put(path, new)
+            settled(desk, tablet)
+            assertEquals(new.takeIf { since != "nothing" } to null, desk[path] to desk[other], "$path, $times: $since")
+        }
+    }
+
+    /** B1285: what was deleted, and is here just as it was because the person put it back before the next sync, stays. */
+    @Test
+    fun whatWasDeletedAndPutBackAsItWasStays() = runTest {
+        for ((path, was) in listOf(MEMORY to "- a\n", DECK to "a")) {
+            val desk = Device("Desk")
+            val tablet = Device("Tablet")
+            desk.put(path, was)
+            settled(desk, tablet)
+            desk.put(path, null)
+            desk.sync()
+            carry(desk, tablet)
+            tablet.falls = true
+            assertTrue(runCatching { tablet.sync() }.isFailure)
+            assertEquals(null, tablet[path])
+            tablet.now += 500
+            tablet.put(path, was)
+            settled(desk, tablet)
+            assertEquals(was, desk[path])
         }
     }
 

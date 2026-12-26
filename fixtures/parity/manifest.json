@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"baae94256b160b99cfe3dad7d6c66b5ef29abd13","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"aab7506d60660952267616d79822c430027db139","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"b1f1b57438d1c7d8a2863bb0521747617d20c8ca695284c95b87e73e91249742"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -352,7 +352,7 @@
 "sync-items":{"file":"sync-items.json","kotlin":"com.kaiharimoto.mastertool.core.sync: SyncedPrefs, SyncPrefs' services and SyncedDeck","cases":86,"sha256":"543fc4d24844877942b35eae3a1c0486e63f23f747f978cebd42f9a11530b0be"},
 "sync-json-merge":{"file":"sync-json-merge.json","kotlin":"com.kaiharimoto.mastertool.core.sync: JsonMerge.threeWay","cases":74,"sha256":"1e29117d7e152d2b7fc8c0f7c0824f8f7e7616b892a56d32eefd3ccace631452"},
 "sync-merges":{"file":"sync-merges.json","kotlin":"com.kaiharimoto.mastertool.core.sync: SyncMerges' playbook, ledger, predictions, feedback, brainMarks and brainArchive, and Sync.rule's paths to them","cases":255,"sha256":"47ce22510af183b2b74195af1f53c6e20ba881f00bf1db425447a772474141fc"},
-"sync-plan":{"file":"sync-plan.json","kotlin":"com.kaiharimoto.mastertool.core.sync: Sync.rule and latest, Version, Manifest, SyncState, SyncPlan, GuideHistory, ManifestCache, InboundPath.guideDeck","cases":218,"sha256":"d11086c0fa33a0d97f51fe6e0d8560eb026312a63bdb8e7a75ce74c6d22e931a"},
+"sync-plan":{"file":"sync-plan.json","kotlin":"com.kaiharimoto.mastertool.core.sync: Sync.rule and latest, Version, Manifest, SyncState, SyncPlan, GuideHistory, ManifestCache, InboundPath.guideDeck","cases":273,"sha256":"ed38052429cb2d908f1c490cf0dc2256edb9f067def42a946f593890df8b53b2"},
 "table-cue":{"file":"table-cue.json","kotlin":"core/duel/search/TableCue.kt","cases":163,"sha256":"42299028b273d6517b8139faeab339fb3fee2dc4f9b7e7b0f5cdbd1fe57129b2"},
 "take-log":{"file":"take-log.json","kotlin":"com.kaiharimoto.mastertool.core.present.record: Take, TakeCodec, TakeTimeline, TakeLog, RenderPlan, Chapters, TakePaths, TakeNames, RecordPrefs","cases":183,"sha256":"6cf6d9531e214ee168a633bfe875bb09f2a6b02c5274415d93c35022218b5fce"},
 "take-media":{"file":"take-media.json","kotlin":"com.kaiharimoto.mastertool.core.present.record: CameraFit, CameraNames, EncoderPick, Yuv420, Wav, SyntheticCamera, TakeRate","cases":57,"sha256":"f6aa598d6f71077e1926ffa1f78e37b0888ca7f49e059f3d32102f73d7659911"},

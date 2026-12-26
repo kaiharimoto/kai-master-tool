@@ -18,9 +18,11 @@ import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncLocal
 import com.kaiharimoto.mastertool.core.sync.SyncStore
+import com.kaiharimoto.mastertool.core.sync.SyncTaken
 import com.kaiharimoto.mastertool.core.sync.SyncedDeck
 import com.kaiharimoto.mastertool.core.sync.SyncedPrefs
 import com.kaiharimoto.mastertool.core.sync.Version
+import com.kaiharimoto.mastertool.core.sync.Was
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Note
@@ -397,11 +399,13 @@ class NeueSyncLocal internal constructor(
         told.clear()
     }
 
-    override suspend fun deletes(path: String, version: Version) {
+    override suspend fun deletes(path: String, version: Version, was: Was?) {
         // What this sync took of it before is written down first: of two lines on a thing the last one stands (B907).
         if (path in told) settle()
-        withContext(Dispatchers.IO) { memory?.deletes(path, version) }
+        withContext(Dispatchers.IO) { memory?.deletes(path, version, was) }
     }
+
+    override fun undone(items: Map<String, Version>, snapshot: Map<String, LocalItem>) = memory?.let { SyncTaken.stands(items, it.undone, snapshot) } ?: items
 
     override fun publishes(at: Long) { memory?.publishes(at) }
 
