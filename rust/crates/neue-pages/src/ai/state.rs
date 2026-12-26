@@ -197,6 +197,9 @@ pub(super) enum Passed {
 /// The rows' heights at a width, by what each says: so a row that has been measured is not measured again.
 pub(super) type Heights = RefCell<(i32, HashMap<u64, i32>)>;
 
+/// A conversation, when it changed, whether a sync was under way and when the last one ended.
+pub(super) type LastWritten = (String, i64, bool, Option<i64>);
+
 /// Ai's panel.
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)] // What is open and what is under way, each read alone.
@@ -206,6 +209,8 @@ pub struct AiState {
     /// How many runs are over, for talk mode to follow ([`super::hearing`]).
     pub(super) ends: Ends,
     session: Option<AiSession>,
+    /// Whether another device wrote the conversation last, and what that was asked for ([`super::talk`]).
+    pub(super) elsewhere: RefCell<Option<(LastWritten, bool)>>,
     /// Counted on each time another conversation, or more of it, is on screen.
     pub(super) told_at: u64,
     rows: Rc<Vec<Entry>>,

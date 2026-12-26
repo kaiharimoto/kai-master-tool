@@ -467,21 +467,48 @@ pub(crate) fn heading(kit: &Kit, state: &BuilderState, card: &Card, large: bool)
     if !unknown_card::holds(card) {
         said.push(lines(kit, &standing.words, Role::Label, !standing.blocked, 2));
     }
-    if card.category() == CardCategory::Monster {
-        let number = |v: Option<i32>| v.map_or("?".to_string(), |v| v.to_string());
-        let rank = if card.frame_type.contains("xyz") { "Rank" } else { "Level" };
-        let mut figures = Vec::new();
-        figures.extend(card.level.map(|level| kit.figure(rank, &level.to_string())));
-        figures.extend(card.link_value.map(|link| kit.figure("Link", &link.to_string())));
-        figures.push(kit.figure("ATK", &number(card.atk)));
-        if card.link_value.is_none() {
-            figures.push(kit.figure("DEF", &number(card.def)));
-        }
-        figures.extend(card.pendulum_scale.map(|scale| kit.figure("Scale", &scale.to_string())));
-        let row = Node::row(kit.px(if large { 40.0 } else { 28.0 }), Bias::START, figures);
+    let figures = figures(card);
+    if !figures.is_empty() {
+        let figures = figures.iter().map(|(label, value)| kit.figure(label, value)).collect();
+        let row = Node::row(kit.px(figures_apart(large)), Bias::START, figures);
         said.push(row.outside(vec![Modifier::Padding(0, kit.px(4.0), 0, 0)]));
     }
     Node::column(kit.px(8.0), Bias::START, said)
+}
+
+fn figures_apart(large: bool) -> f32 {
+    if large { 40.0 } else { 28.0 }
+}
+
+/// A monster's figures, each with what it is; none for another card.
+fn figures(card: &Card) -> Vec<(&'static str, String)> {
+    if card.category() != CardCategory::Monster {
+        return Vec::new();
+    }
+    let number = |v: Option<i32>| v.map_or("?".to_string(), |v| v.to_string());
+    let rank = if card.frame_type.contains("xyz") { "Rank" } else { "Level" };
+    let mut figures = Vec::new();
+    figures.extend(card.level.map(|level| (rank, level.to_string())));
+    figures.extend(card.link_value.map(|link| ("Link", link.to_string())));
+    figures.push(("ATK", number(card.atk)));
+    if card.link_value.is_none() {
+        figures.push(("DEF", number(card.def)));
+    }
+    figures.extend(card.pendulum_scale.map(|scale| ("Scale", scale.to_string())));
+    figures
+}
+
+/// The least width [`heading`] is whole in: its longest word, or its figures beside each other.
+pub(crate) fn heading_least(kit: &Kit, state: &BuilderState, card: &Card, large: bool) -> i32 {
+    let longest = |text: &str, role: Role| text.split(' ').map(|word| kit.width_of(word, role)).max().unwrap_or(0);
+    let standing = state.rules().standing(card, &state.today).words;
+    let words = [(card.name.as_str(), Role::Title), (&card.type_name, Role::Label), (&standing, Role::Label)];
+    let words = words.into_iter().map(|(text, role)| longest(text, role)).max().unwrap_or(0);
+    let row = figures(card)
+        .iter()
+        .map(|(label, value)| kit.width_of(label, Role::Label).max(kit.width_of(value, Role::Text)))
+        .reduce(|row, one| row + kit.px(figures_apart(large)) + one);
+    words.max(row.unwrap_or(0))
 }
 
 /// Shootout's number per copy in each situation the person's hands have rated, with one more copy's; nothing for a card they

@@ -33,7 +33,8 @@ use neue_core::duel::seats::{DuelSeats, KNOW_SEAT};
 use neue_core::duel::selection;
 use neue_core::duel::state::{Attack, DuelState, PileKind, ZoneKind};
 use neue_core::duel::tally::{DuelTally, Tally};
-use neue_core::duel::verbs::{self, Cancels, DuelCardInfo, DuelCatalog, DuelVerb, With};
+use neue_core::duel::text::words::seat_name;
+use neue_core::duel::verbs::{self, Cancels, DuelCardInfo, DuelCatalog, DuelVerb, With, name_of};
 use neue_core::kotlin;
 use neue_core::kotlinx;
 use neue_core::layout::duel_focus::{Eyes, FocusSlot};
@@ -61,6 +62,7 @@ use super::spotlight::{LINES, Spot, read_lines};
 use super::store::{CURRENT, Kept, Store};
 use super::voice::Voice;
 use super::with_ai::WithAi;
+use crate::free_id;
 use crate::library::now;
 use crate::shell::{App, Held};
 
@@ -726,8 +728,9 @@ impl Duels {
         let was = self.turn();
         let done = self.act_tagged(app, actions, seat, &[]);
         // A change held for Ai has not been made: it is said as it is.
-        if done && left.is_some() && self.turn() != was {
-            self.problem = left;
+        if done && self.turn() != was {
+            // Among what is still to be said, which neither the Spotlight nor the next move of a line takes back (B1272).
+            self.unsaid.extend(left);
         }
         done
     }
@@ -747,8 +750,15 @@ impl Duels {
         let game = self.game.as_ref().filter(|_| self.battle_let_go != Some(self.turn()))?;
         let pool = self.pool(app);
         let outcome = DuelBattle::pending(game, &pool)?;
-        let words = DuelBattle::words(&game.state, &outcome, &pool).join(", ");
-        Some(format!("The last attack\u{2019}s battle was not applied: {words}"))
+        // What it comes to, not the chip's words: those say to do it, and its time is past.
+        let s = &game.state;
+        let hurt = outcome.damaged.filter(|_| outcome.damage > 0);
+        let mut left: Vec<String> =
+            hurt.map(|seat| format!("{} damage to {}", outcome.damage, seat_name(s, seat))).into_iter().collect();
+        let gone = outcome.destroyed.iter().filter_map(|uid| s.card(*uid));
+        left.extend(gone.map(|card| format!("{} destroyed", name_of(&pool, card))));
+        let left = left.join(", ");
+        Some(format!("The last attack\u{2019}s battle was not applied: {left}. Undo goes back to it."))
     }
 
     /// [`Duels::act`], each action with the tag of the written effect that made it: a Shortcut's, or a move of the app's own
@@ -1351,8 +1361,13 @@ impl Duels {
     /// Why it was not kept, to be said: it is not on the table either.
     pub fn keep_ruling(&mut self, code: Option<i32>, card: Option<String>, text: &str) -> Result<HouseRuling, String> {
         let at = self.now();
-        let ruling = HouseRuling { id: format!("r{at}"), text: text.to_string(), code, card, at };
-        self.change_rulings(|rulings| rulings.add(ruling.clone())).map(|()| ruling)
+        let mut ruling = HouseRuling { id: String::new(), text: text.to_string(), code, card, at };
+        self.change_rulings(|book| {
+            let taken = |id: &str| book.rulings.iter().any(|r| r.id == id);
+            ruling.id = free_id::at(at, taken, |at| format!("r{at}"));
+            book.add(ruling.clone())
+        })?;
+        Ok(ruling)
     }
 
     /// Why the house rulings on the table may not be all there are: their file is there and does not read.

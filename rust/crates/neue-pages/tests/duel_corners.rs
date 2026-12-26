@@ -873,14 +873,29 @@ fn two_fingers_on_ai_s_panel_take_back_nothing_of_the_duel_it_covers() {
 #[test]
 fn a_battle_left_unapplied_is_said_as_its_phase_ends() {
     const LEFT: &str = "The last attack\u{2019}s battle was not applied:";
-    for (way, left) in [("end", true), ("ep", true), ("end key", true), ("apply", false), ("let go", false)] {
+    let ways = [
+        ("end", true),
+        ("ep", true),
+        ("ep; say a word", true),
+        ("spot end", true),
+        ("spot ep; say a word", true),
+        ("end key", true),
+        ("apply", false),
+        ("let go", false),
+    ];
+    for (way, left) in ways {
         let (mut t, mine) = in_battle(Form::Desk, (1920, 1080), 1.0);
         let (from, to) = (t.card(mine), life(&t));
         t.carry(from, to);
         assert_eq!(t.state().attacks.len(), 1);
         let turn = t.state().turn;
         match way {
-            "end" | "ep" => t.played(way),
+            "end" | "ep" | "ep; say a word" => t.played(way),
+            "spot end" | "spot ep; say a word" => {
+                t.key("slash");
+                t.spot_types(&way[5..]);
+                t.key("enter");
+            }
             "end key" => {
                 t.duels(|d, app| d.go_phase(app, None, true));
             }
@@ -893,6 +908,25 @@ fn a_battle_left_unapplied_is_said_as_its_phase_ends() {
         t.still();
         assert!(t.state().turn > turn || t.state().phase == DuelPhase::End, "{way}: it goes on");
         assert_eq!(t.note().starts_with(LEFT), left, "{way}: {:?}", t.note());
-        assert!(!left || t.note().contains("Apply "), "{way}: {:?}", t.note());
+        if left {
+            assert!(
+                t.note().contains(" damage to ") && t.note().ends_with(". Undo goes back to it."),
+                "{:?}",
+                t.note()
+            );
+            let mut undone = 0;
+            while !t.window.has("duel:battle:apply") && undone < 3 {
+                t.duels(|d, app| d.undo(app));
+                t.still();
+                undone += 1;
+            }
+            assert!(t.window.has("duel:battle:apply"), "{way}: Undo goes back to it");
+            // To the End Phase no turn is opened, and a line of several moves is taken back whole.
+            assert_eq!(
+                undone,
+                if way.contains("ep") { 1 } else { 2 },
+                "{way}: its own step, and the next turn's opening"
+            );
+        }
     }
 }

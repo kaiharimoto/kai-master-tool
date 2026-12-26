@@ -137,6 +137,20 @@ class LoungeMembersTest {
         host.shutdown()
     }
 
+    /** The computer asleep, nobody could come back: a full Lounge gives no friend's place away for the night that went by. */
+    @Test
+    fun aFullLoungeLetsNobodyGoForTheTimeItSlept() = main {
+        val all = List(LoungeRules.MAX_MEMBERS) { Member("G$it") }
+        all[0].session.gone()
+        passes(15_000)
+        clock += 8 * LoungeHost.HOUR_MS
+        assertEquals("The Lounge is full", Member("Ash").last<LoungeWire.Refused>()?.reason)
+        passes(LoungeHost.GONE_MS)
+        assertNotNull(Member("Ash").last<LoungeWire.Welcome>())
+        assertTrue(host.lounge.members.none { it.nick == "G0" })
+        host.shutdown()
+    }
+
     /** Whoever a full Lounge let go of is told nothing of a move from before, though they come back as themselves. */
     @Test
     fun whoeverMadeRoomIsToldNothingOfAnOldMove() = main {

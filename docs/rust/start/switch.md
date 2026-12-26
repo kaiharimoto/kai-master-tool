@@ -5,6 +5,8 @@
 > "The switch" is [R8](../R8.md): the Rust app out as 2.0.0. "Closed" is the day the way back to the Kotlin app closes, which R8 puts 30 days
 > later and only kai decides.
 
+The day itself, step by step, is on [the first page of this folder](README.md).
+
 ## The order
 
 1. **Before the switch**: what is under [What had to be built](#what-had-to-be-built), so that the app can be changed without Kotlin.
@@ -51,7 +53,7 @@ Not in `app/`, and just as needed: `tools/mapper-train/` is built into `neue-pri
 | `cargo xtask stored`, which writes `stored/generated.rs` from Kotlin's `stored-schema` | No: the Rust file is the truth then, and the command would undo it | Goes. `cargo xtask kept <tag>` holds the file to the last release's |
 | `traced-art`, `kotlin-chars` and `cargo xtask traced`, `tables`: numbers written into the code from Kotlin's | No | The commands go. The lanes may stay |
 | **The wrong ports**: 59,000 lines (`neue-lanes/src/mutants/`), 40 minutes on 12 machines | Yes: they show that a lane would notice. But every change to a line one names has to move it | Stay for the formats, sync, the duel's rules, hidden cards, tiers and evidence. For the rest, stop asking at each push; run weekly, and drop one when its line goes |
-| `coverage.rs`: every public function asked by a lane | Yes, as "every rule is tested" | Stays, and takes a unit test as an answer |
+| `coverage.rs`: every public function asked by a lane | Yes, as "every rule is tested" | Stays as it is. A new file with a test of its own that asks all it offers stands in its list `OWN` |
 | **The pins**: 36 files, 19,000 lines, each a line of Kotlin's | No | Go with `app/`, and `tools/rewrite/pins.py` with them. They fail on the day `app/` does |
 | Random inputs from Kotlin (`--stirred`), the engine's trace, the ladder's and Mapper's gates, the exchange of databases | No: each compares with a Kotlin that runs | Go, but for one engine trace, one ladder book and one set of the Mapper's maps, kept in `fixtures/whole/`: they are the only whole ones there are |
 | `fixtures/ui/`: Kotlin's pictures and the words on them, 241 MB | Yes, as what the app looks like. Any page that changes needs new ones | Stay, written by the test that holds them ([below](#what-had-to-be-built)) |
@@ -103,7 +105,7 @@ thing it does, so a tree without the line is half done. After a machine that wen
 - **Two patches are made anew on the last tree before the switch**, since neither goes on by itself any more (tried on `c93e80b3c`):
   `docs/rust/handoff/cover-between-turns.patch` (no. 112 of `docs/IMPROVEMENTS.md`, whole; three files of the duel's page have moved) and
   `docs/rust/handoff/review-history.patch` (the stored half of no. 80; one place in `coverage.rs`). Both were written on `rust-work/r67c` on 25
-  December, as trials of these pages by somebody new to them, and the first lines of each say what it leaves out. Neither is needed for the switch.
+  December, as trials of these pages by somebody new to them, and the first lines of each say what it leaves out. Neither is needed for the switch. A third, `shootout-looks-best.patch` (no. 118, its first half), is for after `switched.sh` and goes on as it is.
 - What is owed in [workflows](workflows.md).
 - `cargo xtask traced`, `tables` and `exchange` still build and have nothing to compare with.
 - `tools/chessy/ears.py` and `tools/avatar/gen.py` write Kotlin files: they have to write the Rust ones.
@@ -115,7 +117,7 @@ thing it does, so a tree without the line is half done. After a machine that wen
 
 | What | Proposed |
 | --- | --- |
-| `tools/rewrite/`, `tools/rust/`, `tools/shoot.sh`, `tools/budgets.*`, `tools/perf/`, `tools/configs/`, `tools/mistakes/` | Go with `app/`, but for `ffmpeg-linux.sh`, `gradle-again.sh`, `slow.sh` and `switch-*`, which move to `tools/release/`, what walks the app and `webdav-servers.sh`, which move to `tools/walk/`, and `tools/mistakes`, which needs no Kotlin |
+| `tools/rewrite/`, `tools/rust/`, `tools/shoot.sh`, `tools/budgets.*`, `tools/perf/`, `tools/configs/`, `tools/mistakes/` | Go with `app/`, but for `ffmpeg-linux.sh`, `gradle-again.sh`, `maven.sh` with its list, `slow.sh` and `switch-*`, which move to `tools/release/`, what walks the app and `webdav-servers.sh`, which move to `tools/walk/`, and `tools/mistakes`, which needs no Kotlin |
 | `tools/release/kotlin-stores.sh` | Stays through the way back, for a Kotlin release made in need, and goes with `app/` |
 | `cargo xtask older <tag>` | Stays, for a Kotlin release too, since a device may be on one: what it puts into that release's tests moves to `rust/crates/xtask/kotlin/` |
 | `tools/guide/`, `tools/soak/` | Stay |
@@ -137,6 +139,7 @@ thing it does, so a tree without the line is half done. After a machine that wen
 | The words behind the lanes' sums | `cargo xtask parity --words --lane <names>` keeps them beside the build, where Rust's sum is the kept one |
 | A writer for `fixtures/tools/` | `NEUE_ANSWERS_WRITE=1` with `neue-pages --test tools`. Each run of the test holds it: what it would write is what is kept, byte for byte |
 | A writer for the pages' pictures and their words | `NEUE_ANSWERS_WRITE=1` with the picture's own test. It writes only what differs. Kotlin's own pictures cannot come out byte for byte, as its Skia is another; the app is held to a whole set of its own instead (`NEUE_ANSWERS_ALL=1`, `NEUE_ANSWERS_FROM`) |
+| A writer for the pages' and the builder's steps, `fixtures/pages/` and `fixtures/builder/` | `NEUE_ANSWERS_WRITE=1` with the page's `_asked` test (`neue-pages/tests/common/scripts.rs`). It writes only the lines that are answered otherwise. Tried on 741 lines damaged on purpose: each came back |
 | `OldDataTest`'s documents | `fixtures/old/documents.json`, written by Kotlin's own test as it runs |
 | What moves out of `app/`, and what goes | `tools/rewrite/after-the-switch.sh` |
 

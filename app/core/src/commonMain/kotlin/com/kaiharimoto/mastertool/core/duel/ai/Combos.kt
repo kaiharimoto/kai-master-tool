@@ -25,6 +25,7 @@ import com.kaiharimoto.mastertool.core.duel.text.DuelNotation
 import com.kaiharimoto.mastertool.core.duel.text.NameScore
 import com.kaiharimoto.mastertool.core.duel.text.ShortcutAnswers
 import com.kaiharimoto.mastertool.core.duel.text.ShortcutLine
+import com.kaiharimoto.mastertool.core.files.FreeId
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -46,7 +47,10 @@ data class Combo(
 )
 
 @Serializable
-data class ComboBook(val combos: List<Combo> = emptyList(), val version: Int = 1)
+data class ComboBook(val combos: List<Combo> = emptyList(), val version: Int = 1) {
+    /** [c] under an id nothing here has: its moment's, or the next free one where two were kept in it (B1269). */
+    fun fresh(c: Combo): Combo = c.copy(id = FreeId.at(c.created, { id -> combos.any { it.id == id } }) { "c$it" })
+}
 
 object ComboCodec {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true; encodeDefaults = false; prettyPrint = true }

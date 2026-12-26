@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.files.WholeFiles
+import com.kaiharimoto.mastertool.core.files.WholeBatch
 import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.neue.sync.KeptAside
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
@@ -105,10 +106,11 @@ class AiFiles(val root: File) {
     /**
      * [text] put in [path]'s place, whole. A file that is there and did not read when it was last asked for is never written
      * over (B428): whoever writes took it for empty, and what it held would be gone. It throws [UnreadableFile] and leaves
-     * the file as it is, until it has been read. [whole] is for a writer that holds all of the file itself.
+     * the file as it is, until it has been read. [whole] is for a writer that holds all of the file itself, and [batch] for
+     * one that wrote it ahead with others.
      */
     @Synchronized
-    fun write(path: String, text: String, whole: Boolean = false) {
+    fun write(path: String, text: String, whole: Boolean = false, batch: WholeBatch? = null) {
         if (!whole && path in unread) {
             // Within reach again, the next try reads it first; this one is refused all the same.
             read(path)
@@ -116,7 +118,7 @@ class AiFiles(val root: File) {
         }
         // In one step, the old file replaced (1.1.52: on Windows a rename onto a file fails, and the delete before the second try
         // left no file at all for a moment — a course read then was gone).
-        file(path).writeWhole(text)
+        if (batch != null) batch.put(file(path), text.encodeToByteArray()) else file(path).writeWhole(text)
         unread.remove(path)
     }
 
