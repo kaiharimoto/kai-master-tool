@@ -73,6 +73,15 @@ class LoungeMembersTest {
         host.shutdown()
     }
 
+    /** So much time, ticked through as the door's clock does: a jump is a computer that slept. */
+    private fun passes(ms: Long) {
+        val until = clock + ms
+        while (clock < until) {
+            clock = minOf(until, clock + 15_000)
+            host.tick()
+        }
+    }
+
     private fun Member.saves(text: String, id: String? = null): String {
         session.hear(LoungeWire.DeckSave(id, "A deck", text))
         return last<LoungeWire.Deck>()!!.id
@@ -97,7 +106,7 @@ class LoungeMembersTest {
         val rest = List(LoungeRules.MAX_MEMBERS - 1) { Member("G$it") }
         rest[0].session.gone()
         // One whose line only blinked keeps their place.
-        clock += LoungeHost.GONE_MS - 2
+        passes(LoungeHost.GONE_MS - 2)
         assertEquals("The Lounge is full", Member("Ash").last<LoungeWire.Refused>()?.reason)
         clock += 2
         assertNotNull(Member("Ash").last<LoungeWire.Welcome>())
@@ -107,7 +116,7 @@ class LoungeMembersTest {
         assertTrue(host.lounge.members.none { it.nick == "Keeps" })
         assertEquals("The Lounge is full", Member("Cy").last<LoungeWire.Refused>()?.reason)
         rest.drop(1).forEach { it.session.gone() }
-        clock += LoungeHost.GONE_MS
+        passes(LoungeHost.GONE_MS)
         assertNotNull(Member("Cy").last<LoungeWire.Welcome>())
         for (n in 0 until LoungeHost.NEW - 19) assertNotNull(Member("H$n").last<LoungeWire.Welcome>())
         assertTrue("new guests" in Member("One more").last<LoungeWire.Refused>()!!.reason)
@@ -115,11 +124,11 @@ class LoungeMembersTest {
         val back = ArrayList<LoungeWire>()
         host.open(out = { back.add(it) }).hear(LoungeWire.Hi(nick = "", token = first.last<LoungeWire.Welcome>()!!.token))
         assertNotNull(back.filterIsInstance<LoungeWire.Welcome>().singleOrNull())
-        clock += LoungeHost.HOUR_MS
+        passes(LoungeHost.HOUR_MS)
         assertNotNull(Member("One more").last<LoungeWire.Welcome>())
         for (n in 1 until LoungeHost.NEW) {
             Member("J$n").session.gone()
-            clock += LoungeHost.GONE_MS
+            passes(LoungeHost.GONE_MS)
         }
         assertTrue("new guests" in Member("Another").last<LoungeWire.Refused>()!!.reason)
         // Closed and opened again, by another passcode perhaps, it counts from nothing.
@@ -139,11 +148,11 @@ class LoungeMembersTest {
         kim.session.hear(LoungeWire.Table(Wire.Intent(9, listOf(DuelAction.Lp(0, set = 1)))))
         repeat(LoungeRules.MAX_MEMBERS - 3) { Member("G$it") }
         kim.session.gone()
-        clock += LoungeHost.GONE_MS
+        passes(LoungeHost.GONE_MS)
         val new = Member("New")
         assertTrue(host.lounge.members.none { it.nick == "Kim" })
         new.session.gone()
-        clock += LoungeHost.GONE_MS
+        passes(LoungeHost.GONE_MS)
         val heard = ArrayList<LoungeWire>()
         val back = host.open(out = { heard.add(it) })
         back.hear(LoungeWire.Hi(nick = "", token = kim.last<LoungeWire.Welcome>()!!.token))
