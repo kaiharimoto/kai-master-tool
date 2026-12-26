@@ -162,6 +162,15 @@ if "fn the_app_in_the_old_one_s_place_opens_by_its_door_all_that_did" in Path(wi
             stop(f"{wiring} has {tail.count(old)} of: {old[:90]}")
         tail = tail.replace(old, new)
     Path(wiring).write_text(head + tail)
+lounge = f"{crates}/neue-app/src/lounge.rs"
+cut(lounge, '        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../app/table");\n', "        let same = served(KOTLINS_BACK)",
+    '''        let theirs = fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/card_back.png")).expect("the picture");
+''')
+# `cargo xtask older` goes on asking the Kotlin releases, since a device may stay on one: what it puts into their tests is kept beside it.
+runner = f"{crates}/xtask/kotlin/OlderReadsTest.kt"
+move("app/core/src/jvmTest/kotlin/com/kaiharimoto/mastertool/core/compat/OlderReadsTest.kt", runner)
+older = f"{crates}/xtask/src/older.rs"
+edit(older, ("&repository().join(&at))?;", f'&repository().join("{runner}"))?;'))
 packaging = f"{crates}/xtask/src/packaging.rs"
 cut(packaging, "    #[test]\n    fn the_preview_s_identities_are_its_own() {", "    /// The app that takes the Kotlin one's place", "")
 edit(packaging,
@@ -187,10 +196,11 @@ edit(f"{APK}/build.gradle.kts",
 
 gone(*[f"{flows}/{name}.yml" for name in (
     "release-neue", "release", "build-app", "android-smoke", "class-archive", "memory-soak", "shots",
-    "android-release-rehearsal", "android-key-rehearsal", "switch-scripts")])
+    "android-release-rehearsal", "android-key-rehearsal", "switch-scripts", "rust-week-boxes")])
 gone("tools/rust", "tools/shoot.sh", "tools/budgets.json", "tools/budgets.py", "tools/configs", "tools/lounge/smoke.sh", "tools/lounge/walk.js",
      "tools/perf/class_archive_proof.ps1", "tools/perf/memory-linux.sh", "tools/perf/soak-linux.sh", "tools/perf/soak_summary.py",
-     "tools/perf/starts-linux.sh", "tools/perf/proposals", "tools/neue-ui", "tools/sync-clocks", "tools/android/walk.sh")
+     "tools/perf/starts-linux.sh", "tools/perf/proposals", "tools/neue-ui", "tools/sync-clocks", "tools/android/walk.sh",
+     "tools/release/kotlin-stores.sh")  # held a Kotlin release before 2.0.0 opened its folder
 # The first pages somebody reads.
 text = Path("README.md").read_text()
 at, to = text.index("# How it is built\n"), text.index("## License\n")
@@ -316,7 +326,7 @@ for file in git("ls-files", "rust", "tools", ".github", "docs/fonts", "docs/rele
     if new != text:
         Path(file).write_text(new)
 # Whatever still names a path in there, and was not known to do it in words or in a made-up one, reads a file that is gone.
-WORDS = {f"{crates}/neue-pages/tests/common/answers.rs", f"{crates}/neue-profile/src/tests.rs", f"{crates}/neue-store/src/ends.rs", f"{crates}/xtask/src/parity.rs"}
+WORDS = {f"{crates}/neue-pages/tests/common/answers.rs", f"{crates}/neue-profile/src/tests.rs", f"{crates}/neue-store/src/ends.rs", f"{crates}/xtask/src/parity.rs", older}
 named = subprocess.run(["git", "grep", "-nE", r"\.\./app/|\.join\(\"app[/\"]|\"app/|/app/(neue|table|core|androidApp|builder|studio|guest)/", "--", "rust/crates", "rust/packaging"],
                        capture_output=True, text=True).stdout.splitlines()
 read = [line for line in named if line.split(":")[0] not in WORDS]
