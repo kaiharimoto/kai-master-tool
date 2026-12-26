@@ -22,6 +22,9 @@ For the sessions that port, review and merge ([the fleet](../../docs/harness/FLE
   `--kotlin DIR` is a tree of Kotlin's (`git worktree add <dir> neue-v1.3.6`), `--newer looks look deck` the words it is too old to
   know. `--wrong leak` (`number`, `life`, `words`, `drop`) spoils what the host sends, and every duel must then be at fault. Twelve
   minutes for ten duels each way, once both are built. No Android SDK.
+- **`long-ago.py <empty folder>`**: replays, combos, rulings, results, puzzles and a duel left in play as seven releases since 1.0.76
+  wrote them, each by its own code, opened by this tree's Kotlin and Rust and compared at every step; the page then opens them all from
+  its folder. What the release itself made of them is told beside it. An hour of a small computer, no Android SDK, `maven.sh` first.
 - **`window-duel.py`**: a whole duel by mouse in the real window on Linux, the program held to half of two cores, and what each press
   took to be seen; the same duel by finger on an emulator is `rust/crates/neue-android/duel.py` (`--here` tries it on this computer).
   Two minutes once both are built. `rust-phone-duel.yml` plays both, as these files change or by hand.
