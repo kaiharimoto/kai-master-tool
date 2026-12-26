@@ -227,6 +227,11 @@ impl Kit {
         self.density * self.letters(size) / size
     }
 
+    /// How tall a line in `role` stands, in pixels.
+    pub fn tall(&self, role: Role) -> f32 {
+        self.sp(role) * role.of().line_height
+    }
+
     /// A length in dp as whole pixels, as `Dp.roundToPx`.
     pub fn px(&self, dp: f32) -> i32 {
         kotlin_round(dp * self.density)
