@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import com.kaiharimoto.mastertool.core.model.UnknownCard
 import com.kaiharimoto.neue.start.followArt
 import com.kaiharimoto.mastertool.core.data.KeepTrying
 import com.kaiharimoto.neue.kit.Ambient
@@ -291,7 +292,7 @@ fun NeueEffects(h: NeueHolders) {
                 if (withContext(Dispatchers.IO) { LoginStart.set(false) } == null) neue.update { it.copy(ai = it.ai.copy(swarmLoginStart = false)) }
             }
         }
-        LaunchedEffect(neue.inspected) { neue.inspected?.let(h.art::want) }
+        LaunchedEffect(neue.inspected) { neue.inspected?.takeUnless(UnknownCard::holds)?.let(h.art::want) }
         // How long opening took (docs/PERFORMANCE.md §2): the settings read and the pool's cards on screen, said once.
         LaunchedEffect(Unit) {
             snapshotFlow { neue.ready && h.builder.index.size > 0 }.first { it }

@@ -181,7 +181,7 @@ class NeueDrag(private val state: DeckBuilderState) {
         }
         if (grouped && active.from != section) return "$name · Place by group"
         val edge = mark ?: return "$name · Original position"
-        val card = state.deck[section].getOrNull(edge.first)?.let { state.index.byId(it)?.name }
+        val card = state.deck[section].getOrNull(edge.first)?.let { state.cardOf(it)?.name }
             ?: return "Drop into the $name deck"
         val verb = if (edge.second) "After" else "Before"
         return if (grouped) "$name · Move set ${verb.lowercase()} $card" else "$name · $verb $card"
