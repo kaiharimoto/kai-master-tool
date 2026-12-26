@@ -68,6 +68,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "alphaOf = { id -> crack * fade * if (state.isolatedKey != null && state.isolatedKey != id) 0.18f else 1f },",
             ".alpha(if (held) 0.3f else if (covered) 0.3f else 1f),",
             "taps = if (state.groupDraft != null) null else taps,",
+            "if (afloat) on.scrolledUncut(scroll, zen) else on.verticalScroll(scroll)",
+            "val past = scroll.maxValue * deep / (1f - deep)",
         ],
     ),
     (
