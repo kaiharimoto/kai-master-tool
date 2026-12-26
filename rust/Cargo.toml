@@ -28,6 +28,7 @@ neue-lanes = { path = "crates/neue-lanes" }
 neue-net = { path = "crates/neue-net" }
 neue-operator = { path = "crates/neue-operator" }
 neue-pages = { path = "crates/neue-pages" }
+neue-pages-common = { path = "crates/neue-pages-common" }
 neue-parity = { path = "crates/neue-parity" }
 neue-prior = { path = "crates/neue-prior" }
 neue-profile = { path = "crates/neue-profile" }
@@ -38,8 +39,6 @@ neue-sound = { path = "crates/neue-sound" }
 neue-specimen = { path = "crates/neue-specimen" }
 neue-store = { path = "crates/neue-store" }
 neue-takes = { path = "crates/neue-takes" }
-# exp, ln, pow and cos to the same bit on every system, for Shootout (neue-core's shootout::math). In the graph already.
-libm = "0.2"
 # zlib for the deck's QR codes (neue-core's ydk::deck_qr), as the specimen's pictures already pull it in. Pure Rust.
 miniz_oxide = "0.8"
 # Reads the specimen's pictures (crates/neue-specimen). Pure Rust, no system library.
@@ -66,6 +65,8 @@ rustix = { version = "1.1", default-features = false, features = ["fs", "process
 # SQLite for the database the Kotlin app keeps (neue-store), built from its own source so every system has one version.
 rusqlite = { version = "0.41", features = ["bundled", "backup"] }
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
+# What zip unpacks with, for a backup whose list of entries is cut off (neue-store's `walked`).
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 tempfile = "3"
 # The toolkit: Skia, at the version whose prebuilt archive exists for these features (docs/rust/R3.md).
 skia-safe = { version = "=0.93.1", features = ["textlayout"] }

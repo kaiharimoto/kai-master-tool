@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
@@ -177,28 +176,22 @@ fun SettingsPage(state: DeckBuilderState, neue: NeueState, host: SettingsHost) {
         }
     }
     val registerBack: ((() -> Unit)?) -> Unit = remember(neue) { { handler -> neue.settingsBack = handler } }
-    val over = remember { SettingsOver() }
-    Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalSettingsOver provides over) {
-            Column(Modifier.fillMaxSize()) {
-                PageHeader(null, "Settings", "Settings", detail = "Stored on this ${if (neue.phone) "phone" else if (neue.touchFirst) "tablet" else "computer"} · v${host.version}")
-                val content: @Composable (SettingsTopic) -> Unit = { topic ->
-                    SettingsControls(topic, state, neue, host)
-                }
-                val captureOffset = neue.studioSettingsScroll
-                if (captureOffset == null) {
-                    SettingsNavigator(
-                        available,
-                        registerBack = registerBack,
-                        rowAvailable = { topic, row -> settingsRowAvailable(topic, row, neue, host) },
-                        content = content,
-                    )
-                } else {
-                    StudioSettingsCapture(captureOffset, available, content)
-                }
-            }
+    Column(Modifier.fillMaxSize()) {
+        PageHeader(null, "Settings", "Settings", detail = "Stored on this ${if (neue.phone) "phone" else if (neue.touchFirst) "tablet" else "computer"} · v${host.version}")
+        val content: @Composable (SettingsTopic) -> Unit = { topic ->
+            SettingsControls(topic, state, neue, host)
         }
-        over.shown.forEach { it() }
+        val captureOffset = neue.studioSettingsScroll
+        if (captureOffset == null) {
+            SettingsNavigator(
+                available,
+                registerBack = registerBack,
+                rowAvailable = { topic, row -> settingsRowAvailable(topic, row, neue, host) },
+                content = content,
+            )
+        } else {
+            StudioSettingsCapture(captureOffset, available, content)
+        }
     }
 }
 
@@ -1022,7 +1015,7 @@ private fun BackupsSection(b: BackupCenter) {
             Action("Restore", { choosing = true }, enabled = b.working == null, reason = "Working")
         }
     }
-    if (choosing) OverSettings {
+    if (choosing) {
         NuDialog(
             title = "Restore a backup",
             onDismiss = { choosing = false },

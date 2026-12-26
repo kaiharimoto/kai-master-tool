@@ -37,7 +37,7 @@ pub(super) const LIFT: &str = "duel:lock:";
 pub(super) const GO_ON: &str = "duel:ask:yes";
 pub(super) const NOT_YET: &str = "duel:ask:no";
 /// The box the card's words scroll in.
-const READ: &str = "scroll:duel:card";
+pub(super) const READ: &str = "scroll:duel:card";
 
 /// `DuelInspector`: the card read, and the keys pinned under it. `tall` is the rail's height, none in a drawer, which has no
 /// height to share.

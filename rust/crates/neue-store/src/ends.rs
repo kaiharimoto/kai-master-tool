@@ -500,3 +500,28 @@ fn a_list_of_sums_leads_nowhere_else() {
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
     assert!(root.read(super::UNSETTLED).is_ok(), "it stays on the list");
 }
+
+/// B1087. A full disk as the copy is settled was called a damaged library, and the person told to move a whole one away.
+#[test]
+fn only_what_is_wrong_with_the_file_is_damage() {
+    use rusqlite::ffi;
+    let said = |code: i32| super::unread(&rusqlite::Error::SqliteFailure(ffi::Error::new(code), None));
+    for code in [ffi::SQLITE_CORRUPT, ffi::SQLITE_NOTADB, ffi::SQLITE_IOERR_SHORT_READ, ffi::SQLITE_ERROR] {
+        assert!(matches!(said(code), Stops::Damaged(_)), "{code}");
+    }
+    for code in [ffi::SQLITE_FULL, ffi::SQLITE_IOERR_SHMSIZE] {
+        assert_eq!(said(code), Stops::NoRoom(0), "{code}");
+    }
+    for code in
+        [ffi::SQLITE_IOERR_WRITE, ffi::SQLITE_IOERR_READ, ffi::SQLITE_CANTOPEN, ffi::SQLITE_READONLY, ffi::SQLITE_BUSY]
+    {
+        assert!(matches!(said(code), Stops::Io(_)), "{code}");
+    }
+    let dir = tempfile::tempdir().expect("a folder");
+    let folder = &dir.path().join("data");
+    home(folder);
+    let library = library(folder);
+    let long = |path: &Path| fs::metadata(path).expect("there").len();
+    let files = long(&folder.join("ai/decks/d1.md")) + long(&folder.join("present/p1/show.json"));
+    assert_eq!(super::takes(super::Home { folder, library: &library }), 2 * long(&library) + files);
+}

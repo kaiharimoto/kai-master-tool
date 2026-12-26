@@ -21,7 +21,7 @@ use neue_core::ai::swarm::swarm_paths;
 use neue_core::sync::sha256;
 use neue_profile::lock::{self, Hold};
 use neue_profile::{DataRoot, names_settled, system_words};
-use rusqlite::Connection;
+use rusqlite::{Connection, ErrorCode};
 
 use crate::check::{DATABASE, Snapshot};
 use crate::schema;
@@ -167,8 +167,10 @@ impl std::fmt::Display for Stops {
             ),
             Self::NoRoom(bytes) => write!(
                 f,
-                "Neue needs {} MB of free space to keep a copy of your decks before it updates them.",
-                bytes.div_ceil(1_000_000)
+                "Neue needs {} MB of free space to keep a copy of your decks before it updates them. Nothing was changed. Make room \
+                 {}, then open Neue again.",
+                bytes.div_ceil(1_000_000),
+                crate::ROOM_ON
             ),
             Self::Io(why) => write!(f, "Your data could not be opened, so nothing was changed: {why}"),
             Self::Asked => {
@@ -525,9 +527,10 @@ pub(crate) fn keep_held(home: Home<'_>, from: &str, watch: &Watch) -> Result<Cop
         moment();
         Ok(Copied { place, version, held: everything, files, links })
     });
-    made.inspect_err(|_| {
+    let made = made.inspect_err(|_| {
         let _ = fs::remove_dir_all(&part);
-    })
+    });
+    made.map_err(|why| if let Stops::NoRoom(needs) = why { Stops::NoRoom(needs.max(takes(home))) } else { why })
 }
 
 /// What the files of the kept copy at `kept` come to now, a line each.
@@ -786,8 +789,6 @@ pub(crate) fn put_back_held(home: Home<'_>, place: &str, watch: &Watch) -> Resul
     if fs::read_to_string(kept.join(SUMS)).ok() != Some(sums(&kept, watch)?) {
         return Err(Stops::Damaged("the kept copy is not as it was made".to_string()));
     }
-    read(&kept.join(DATABASE))?;
-
     let files = if there(&kept.join(FILES))? { files_in(&kept.join(FILES))? } else { Vec::new() };
     let mut puts = Vec::new();
     let agreed = AGREED.map(|name| (kept.join(FILES).join(name), folder.join(name)));
@@ -822,9 +823,16 @@ pub(crate) fn put_back_held(home: Home<'_>, place: &str, watch: &Watch) -> Resul
     }
     stood.retain(|path| path.exists());
 
+    let size = |path: &Path| fs::metadata(path).map_or(0, |meta| meta.len());
+    // What will be written, all of it beside what is there now.
+    let takes: u64 = puts.iter().map(|(from, _)| size(from)).chain(stood.iter().map(|path| size(path))).sum();
+    let takes = takes + size(&kept.join(DATABASE));
+    let room = |why| if let Stops::NoRoom(needs) = why { Stops::NoRoom(needs.max(takes)) } else { why };
+    read(&kept.join(DATABASE)).map_err(room)?;
+
     // Everything that will be written over is safe, and all that takes its place is on the disk, before the first does: a full
     // disk or a power cut is met with nothing changed.
-    let aside = if stood.is_empty() { None } else { Some(set_aside(home, &stood, watch)?) };
+    let aside = if stood.is_empty() { None } else { Some(set_aside(home, &stood, watch).map_err(room)?) };
     let new: Vec<_> = puts.iter().map(|(from, to)| (from.clone(), beside(to, ".putting"))).collect();
     let ready = all(folder, &new, watch)
         .and_then(|()| new.iter().zip(&puts).try_for_each(|((_, new), (_, to))| paused(folder, to, new)))
@@ -840,11 +848,11 @@ pub(crate) fn put_back_held(home: Home<'_>, place: &str, watch: &Watch) -> Resul
     };
     if let Err(why) = ready {
         clear();
-        // What was set aside is only a copy of what still stands in its place.
-        if let (Stops::Asked, Some(aside)) = (&why, &aside) {
+        // What was set aside is only a copy of what still stands in its place, and takes room where there is too little.
+        if let (Stops::Asked | Stops::NoRoom(_), Some(aside)) = (&why, &aside) {
             let _ = fs::remove_dir_all(folder.join(aside));
         }
-        return Err(why);
+        return Err(room(why));
     }
     for path in out.iter().rev() {
         if let Err(error) = fs::remove_file(path).and_then(|()| names_settled(path)) {
@@ -888,7 +896,7 @@ fn paths(pairs: &[(PathBuf, PathBuf)]) -> Vec<&Path> {
 }
 
 /// Where `to` is a Heavy Swarm campaign's log, `new`, which is to take its place, given a line that pauses it (`SwarmFiles.
-/// pauseRestored`): one that ran when the copy was kept and has ended since would go on by itself, and spend.
+/// paused`): one that ran when the copy was kept and has ended since would go on by itself, and spend.
 fn paused(folder: &Path, to: &Path, new: &Path) -> Result<(), Stops> {
     let name = to.strip_prefix(folder).unwrap_or(to).to_string_lossy().replace('\\', "/");
     if name.strip_prefix("ai/").and_then(swarm_paths::campaign_of_log).is_none() {
@@ -959,9 +967,38 @@ fn undo(home: Home<'_>, aside: Option<&str>, puts: &[(PathBuf, PathBuf)], stood:
     Ok(())
 }
 
+/// Why a library did not read. Only what is wrong with the file itself is damage, which a person is told to move out of the way: a disk
+/// that is full as a cut-off write is settled, or one that does not answer, says nothing of the file.
+fn unread(error: &rusqlite::Error) -> Stops {
+    let is = |code: i32| error.sqlite_error().is_some_and(|error| error.extended_code == code);
+    // Where a page ends too early, the file does.
+    let short = is(rusqlite::ffi::SQLITE_IOERR_SHORT_READ);
+    match error.sqlite_error_code() {
+        _ if crate::no_room(error) => Stops::NoRoom(0),
+        Some(
+            ErrorCode::SystemIoFailure
+            | ErrorCode::CannotOpen
+            | ErrorCode::PermissionDenied
+            | ErrorCode::ReadOnly
+            | ErrorCode::OutOfMemory
+            | ErrorCode::DatabaseBusy
+            | ErrorCode::DatabaseLocked,
+        ) if !short => Stops::Io(error.to_string()),
+        _ => Stops::Damaged(error.to_string()),
+    }
+}
+
+/// How much room the copy of `home` takes, its library twice: settling a write that was cut off writes it again.
+fn takes(home: Home<'_>) -> u64 {
+    let size = |path: &Path| fs::metadata(path).map_or(0, |meta| meta.len());
+    let library: u64 = std::iter::once("").chain(BESIDE).map(|suffix| size(&beside(home.library, suffix))).sum();
+    let files: u64 = files_in(home.folder).unwrap_or_default().iter().map(|file| size(&home.folder.join(file))).sum();
+    2 * library + files
+}
+
 /// The copy at `path`: a write that was cut off settled, every page looked at, and everything in it read.
 fn read(path: &Path) -> Result<(i64, Snapshot), Stops> {
-    let damaged = |error: rusqlite::Error| Stops::Damaged(error.to_string());
+    let damaged = |error: rusqlite::Error| unread(&error);
     let connection = Connection::open(path).map_err(damaged)?;
     let version = schema::version(&connection).map_err(damaged)?;
     if version > schema::VERSION {

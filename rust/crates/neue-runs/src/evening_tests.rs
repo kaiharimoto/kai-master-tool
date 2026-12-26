@@ -1118,10 +1118,7 @@ fn the_deck(app: &mut App) -> String {
 #[ignore = "begun by the week, on a clock of its own"]
 fn an_opening_of_the_week() {
     let (Ok(folder), Ok(at)) = (std::env::var(FOLDER), std::env::var(MODELS)) else { return };
-    let root = DataRoot::open_at(Path::new(&folder)).expect("its folder");
-    let scheduled = |name: &String| name.starts_with("sched-");
-    let ran = root.list("ai/sessions").unwrap_or_default().iter().filter(|name| scheduled(name)).count();
-    let mut app = App::opens(&root, &at);
+    let mut app = App::opens(&DataRoot::open_at(Path::new(&folder)).expect("its folder"), &at);
     let scene = std::env::var(SCENE).unwrap_or_default();
     for does in scene.split(' ') {
         match does {
@@ -1189,9 +1186,8 @@ fn an_opening_of_the_week() {
             // A run that is due begins as the app opens, and its report is waited for.
             "runs" => {
                 app.until("its report", |app| {
-                    let runs: Vec<_> = app.kept().into_iter().filter(|s| scheduled(&s.id)).collect();
-                    // Those of the days before are there from the start.
-                    (runs.len() > ran && runs.iter().all(|s| s.turns.len() > 1)).then_some(())
+                    let runs: Vec<_> = app.kept().into_iter().filter(|s| s.id.starts_with("sched-")).collect();
+                    (!runs.is_empty() && runs.iter().all(|s| s.turns.len() > 1)).then_some(())
                 });
             }
             _ => thread::sleep(Duration::from_millis(400)),

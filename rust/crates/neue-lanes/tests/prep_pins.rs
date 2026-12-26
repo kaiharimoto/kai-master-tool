@@ -125,7 +125,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val siding = webs.sidingOf(mine, state)",
             "EventCheck.check(deck, checkedOn(event, deck, state, rules), siding, event.tier) { id -> state.index.byId(id)?.isExtraDeck }",
             "value = EventCheck.coverage(webs.coverage(mine, state)) { state.index.byId(it)?.name ?: \"#${it.value}\" }",
-            "(items + listOfNotNull(coverage)).forEach { item ->",
+            "(items.waiting(state.unjudged(deck)) + listOfNotNull(coverage)).forEach { item ->",
             "Row(horizontalArrangement = Arrangement.spacedBy(NuGrid.unit * 3)) {",
             "Label(if (!item.ok) \"Not yet\" else if (item.warning) \"To do\" else \"Done\", Modifier.width(NuGrid.unit * 16).padding(top = NuGrid.unit / 2))",
             "Column(Modifier.weight(1f)) {",

@@ -194,9 +194,7 @@ jobs:
     # The Intel Mac runs these steps about three times slower than the other three. On 2026-12-23 its tests alone, with
     # their build, took 73 minutes, and what stands after them had no time left in 90. A day later, with every page's tests, they
     # were under way there for more than two hours, and Windows took 44 minutes to build them.
-    # On the evening of the 25th Windows was more than 100 minutes in its tests, and Linux took 98 for the whole job. It is the
-    # machine's time alone: no test is given longer by it.
-    timeout-minutes: ${{ matrix.name == 'macos-x64' && 300 || matrix.name == 'windows' && 240 || 150 }}
+    timeout-minutes: ${{ matrix.name == 'macos-x64' && 300 || matrix.name == 'windows' && 150 || 120 }}
     defaults:
       run:
         shell: bash
