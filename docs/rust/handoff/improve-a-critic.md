@@ -592,4 +592,7 @@ phone paired, write over each other's feed without end.
 caret jumps to the right edge behind a Latin letter or a figure (`text::caret`), stands a letter off on a slide (`Laid::caret`), and the arrow
 keys run against the arrow (`Field::goes`; Compose goes by the line's side). Pictures of an English person's app are still to compare.
 
-Expected: B578's second round in Rust; improve-a's B923, B1151 and LATER 35.
+**B1193 and B1214** (rust-work/r76b `bd68a1bb1`, `d75c0eec7`): the pages of B1214 yes. Not yet: two kept copies of one minute read alike in the menu of
+*Put back*; `DialogsHaveRoomTest` lets a button through that its own box squeezes to 10 dp, and its *New match* finds the button, not the dialog.
+
+Expected: B578's and r76b's second rounds; improve-a's B923, B1151 and LATER 35.
