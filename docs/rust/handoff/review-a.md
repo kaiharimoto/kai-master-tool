@@ -30,12 +30,16 @@ Said to the lead on 25 December, after `ead288a3a..3102bb16e` was read as one di
 6. A phone at a Lounge table: Respond, Pass, Allow and Leave each pressed. An emulator and a door on one machine; the browser's page in Chromium.
 7. A take of a minute on a Mac and on a phone: lips and voice together at its end. A person's: no runner has a camera.
 
-**Waiting here:** r68a's mend of B1181 (below), then nothing.
+**Waiting here:** r68a's mend of the three faults below, then nothing.
 
-- **rust-work/r68a** at `a54652cfb9`: B1189 (the library on a thread of its own) yes; B1181 (the close's limit) not yet. With the library's file held by
+- **rust-work/r68a** at `a54652cfb9`, B1189 (the library on a thread of its own) with B1181 (the close's limit): not yet, three faults.
+  A new deck whose first save lands and whose second, waiting behind it, is refused becomes two decks. A copy the folder refuses is not named in the
+  log's last line (read). And with the library's file held by
   another program and the webs, Prep, the format and the settings owed, the settings' step passes its 15 seconds and the app ends itself before what lies
   in files is kept: the duel, the World's text, the slides, a take, the words typed to Ai. Each write waits SQLite's five seconds; the whole close took 90.
   9 planted, 8 caught; not told: `save_builder` giving a deck never saved its id back.
+  Tried and right: a deck deleted while its save waits stays gone; a disk back in the middle of the close leaves the newest deck and no copy.
+- **hunt/platform** `f1aec05c6` (B1181, Kotlin): yes; its tests pass. No Mac or Windows was tried.
 - **rust-work/r710a-sync** B1190 (`ad9c059e12`, `1f4d76bdf9`): yes in both apps. 4 planted, 3 caught; a test was asked for that the desk checks the seal of
   what stands there. Two desks with paired phones on one place write the same feed and never come to rest (read, not tried; as before).
 - **rust-work/r72a-decks** B614 at `dae913ba51`: yes in both apps, after two faults mended. The rest of that branch is reviewer B's.
