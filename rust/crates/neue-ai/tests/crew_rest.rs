@@ -257,13 +257,14 @@ fn work_that_breaks_down_is_a_failure() {
     assert_eq!(ran, Err("The agent broke off in the app itself.".to_string()));
 }
 
-/// The stall watch rests while a tool works, and only then: a model that says nothing after one is ended.
+/// The stall watch rests while a tool works, and only then: a model that says nothing after one is ended. Its time is long enough
+/// for an agent to begin in on a busy machine: one ended before its tool shows nothing of either.
 #[test]
 fn a_model_that_hangs_after_its_tool_is_stalled() {
     let room = Room::new();
-    room.crews.bound(CrewBounds { stall_ms: 250, ..CrewBounds::default() });
+    room.crews.bound(CrewBounds { stall_ms: 2_000, ..CrewBounds::default() });
     room.hand(|call, _| {
-        thread::sleep(Duration::from_millis(600));
+        thread::sleep(Duration::from_secs(4));
         Ok(ToolResult::new(&call.id, &call.name, "1"))
     });
     room.mind(|_, request, stop| {
