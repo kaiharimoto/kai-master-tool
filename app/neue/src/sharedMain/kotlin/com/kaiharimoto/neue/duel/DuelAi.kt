@@ -319,7 +319,7 @@ private fun cueContext(h: NeueHolders, ask: String, said: String): List<String> 
  */
 internal fun cueTriggered(h: NeueHolders) {
     val duels = h.duel
-    val g = duels.game ?: return
+    val g = duels.game?.takeIf { duels.role == null } ?: return
     val hits = duels.fired
     if (hits.isEmpty() || h.ai.running) return
     duels.fired = emptyList()
