@@ -810,6 +810,19 @@ impl App {
             || crate::ai::hands::back(self)
     }
 
+    /// What has the whole window put away, for a deck another app opened with this one: it came in unseen under a guide, the search
+    /// studio, a card opened large and a phone's Ai (B1318). What was written in them is kept as when they are closed; a dialog
+    /// over a guide stays, with the guide, since what is written in it would be lost.
+    pub fn uncover(&mut self) {
+        (self.menu, self.desk.viewing, self.palette) = (None, None, None);
+        while self.dialogs.last().is_some_and(|top| top.stands() == Stands::Whole && !top.sets_up()) {
+            self.close_dialog();
+        }
+        if self.under_ai() && !crate::ai::hands::setting_up(self) {
+            crate::ai::hands::set_open(self, false);
+        }
+    }
+
     /// What is inside the newest dialog put away, else the dialog. Whether there was one.
     pub(super) fn back_or_close(&mut self) -> bool {
         self.with_dialog(|dialog, app| (After::Stays, dialog.back(app))) == Some(true) || self.close_dialog()
