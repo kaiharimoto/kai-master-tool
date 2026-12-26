@@ -127,6 +127,10 @@ edit(wiring,
     ];
 """),
      ('    assert!(kotlin.len() > 10, "{kotlin:?}");\n    assert_eq!(ours, kotlin);\n', "    assert_eq!(ours, never);\n"))
+# Kotlin's walk of its APK goes with it, and the test that every walk refuses a person's phone asks the others.
+edit(f"{crates}/neue-android/tests/walks.rs",
+     ('    let (walk, kotlins) = (at("rust/crates/neue-android/walk.sh"), at("tools/android/walk.sh"));\n', '    let walk = at("rust/crates/neue-android/walk.sh");\n'),
+     ('        ("kotlins", vec!["bash", &kotlins]),\n', ""), ("[(&str, Vec<&str>); 15]", "[(&str, Vec<&str>); 14]"))
 # A take's words were held to Kotlin's own beside the test's: they stay as the test has them.
 edit(wiring,
      ('    // Kotlin\'s own sentences, and nowhere the name of an error\'s class.\n    let kotlin = include_str!(\n        "../../../../app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/present/record/TakePaths.kt"\n    );\n',
