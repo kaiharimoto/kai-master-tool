@@ -243,5 +243,4 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   "opp" is the other player to who keeps the combo. Every move of sixty old duels said again and played: none that was right is worse.
   4,946 made-up lines (reviewer C's) play as they were but for 61, moves the table does not offer, alike in both apps.
 - Left: a step for counters says neither how many nor which kind (`counter X`), and a combo the second seat kept before B1242 stays wrong.
-- The words of a drop onto one's own Field Spell do not say that the old one goes: a line in `DuelDrop.kt` and `drop.rs`, once B1192 is in the
-  base.
+- A drop of a Field Spell over one's own says that the old one goes: "Set in the Field Zone, <its name> to the GY" (`DuelDrop.gone`, `drop.rs`).
