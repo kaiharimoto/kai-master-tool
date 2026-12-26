@@ -66,10 +66,13 @@ const stands = n => {
   return found;
 };
 
+// What a guest is told where the evening is kept in bounds: no friend at an ordinary one may hear any of it.
+const BOUNDS = /many new guests|keeps no more guests|lounge is full|table's own|not kept|has gone on for|takes no more|not dealt|too many|busy|try again later/i;
+
 const numbers = (of, into) => { for (const [n] of of.matchAll(/\d{9}/g)) if (+n >= first && +n < first + MANY) into.add(+n); };
 
 class Friend {
-  constructor(called) { Object.assign(this, { called, told: new Set(), asked: new Set(), shown: new Set(), sockets: [], reached: true, away: false, says: {}, wrong: [], refused: [], words: 0, log: [], texts: [], knocks: 0 }); }
+  constructor(called) { Object.assign(this, { called, told: new Set(), asked: new Set(), shown: new Set(), sockets: [], reached: true, away: false, says: {}, wrong: [], refused: [], words: 0, met: [], lines: [], log: [], texts: [], knocks: 0 }); }
 
   notes(what) { this.log.push(`${((Date.now() - began) / 1000).toFixed(1)}s ${what}`); }
 
@@ -108,6 +111,7 @@ class Friend {
     const page = this.page = await this.context.newPage();
     page.on('pageerror', e => this.wrong.push(e.message));
     page.on('console', m => { if (m.type() === 'error' && !/40[13]|"interactive-widget" not recognized|Failed to load|WebSocket|NetworkError|Could not connect|can.t establish/i.test(m.text())) this.wrong.push(m.text().slice(0, 300)); });
+    page.on('response', r => { if ([413, 429, 503].includes(r.status())) this.met.push(`${r.status()} at ${new URL(r.url()).pathname}`); });
     page.on('request', r => { const m = r.url().match(/\/art\/\w\/(\d+)\.jpg/); if (m) this.asked.add(+m[1]); });
     await page.addInitScript(hurries, faster);
     await page.routeWebSocket(/\/ws(\?|$)/, ws => this.reaches(ws));
@@ -161,6 +165,9 @@ class Friend {
     if (this.texts.length > 1500) this.texts.shift();
     numbers(text, this.told);
     const w = JSON.parse(text);
+    const words = [w.reason, w.wire && w.wire.reason, w.from === 'table' && w.text].filter(said => said && BOUNDS.test(said));
+    this.met.push(...words);
+    if (w.t === 'said') this.lines.push([w.nick, w.text]);
     if (w.t === 'refused') { this.refused.push(w.reason); return; }
     if (w.t === 'rejected' || w.t === 'welcome') this.notes(`${w.t} ${w.reason || w.you}`);
     if (w.t === 'welcome') socket.joined = true;
@@ -351,7 +358,7 @@ class Friend {
   tells() {
     const { welcome, state, seated, siding, talk } = this.says, v = this.view;
     const table = !v ? null : { turn: v.turn, active: v.active, phase: v.phase, hands: v.seats.map(s => (s.hand || []).length), lp: v.seats.map(s => s.lp), opening: v.opening || null, conceded: v.conceded ?? null };
-    return { log: this.log, asleep: !!this.asleep, knocks: this.knocks, me: welcome ? welcome.you : null, seated: seated || null, table, lounge: state ? state.lounge : null, refused: this.refused.splice(0), away: this.away, wrong: this.wrong.splice(0), open: this.sockets.length, joined: !this.asleep && this.sockets.some(s => s.joined),
+    return { log: this.log, asleep: !!this.asleep, knocks: this.knocks, me: welcome ? welcome.you : null, seated: seated || null, table, lounge: state ? state.lounge : null, refused: this.refused.splice(0), away: this.away, wrong: this.wrong.splice(0), met: this.met.splice(0), lines: this.lines.slice(-40), nick: (((state || {}).lounge || {}).members || []).filter(m => welcome && m.id === welcome.you).map(m => m.nick)[0], open: this.sockets.length, joined: !this.asleep && this.sockets.some(s => s.joined),
       told: [...this.told], asked: [...this.asked], shown: [...this.shown], siding: siding || null, talk: talk || null, peeks: this.peeks(), decks: (this.says['deck-list'] || {}).decks || [] };
   }
 }

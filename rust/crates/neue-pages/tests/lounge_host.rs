@@ -768,6 +768,20 @@ fn a_full_lounge_makes_room_and_takes_so_many_new_names_an_hour() {
     l.joins(24, "Eve");
 }
 
+/// The computer asleep, nobody could come back: a full Lounge gives no friend's place away for the night that went by.
+#[test]
+fn a_full_lounge_lets_nobody_go_for_the_time_it_slept() {
+    let mut l = Lounge::new();
+    (1..17).for_each(|n| drop(l.joins(n, &format!("G{n}"))));
+    l.with(|host, around| host.gone(1, around));
+    l.wait(10);
+    l.now.set(l.now.get() + 8 * 3_600_000);
+    assert_eq!(l.refusal(20, &hi("Ash", None)), "The Lounge is full");
+    l.wait(60);
+    l.joins(20, "Ash");
+    assert!(l.host.lounge.members.iter().all(|m| m.nick != "G1"));
+}
+
 /// What is said is one plain line, and nobody speaks as the table; whoever was kept under its name has a number after it.
 #[test]
 fn a_line_is_one_plain_line_and_the_tables_name_is_its_own() {
