@@ -166,7 +166,7 @@ internal class AiPrep(private val h: NeueHolders) {
         )
         prep.putEvent(e)
         h.neue.go(Page.PREP)
-        return ok("Saved: ${day(e)}.", if (id == null) "Made the event ${e.name}" else "Changed the event ${e.name}")
+        return ok("Saved: ${day(e)}." + replaced(base.notes, ToolArgs.string(i, "notes")), if (id == null) "Made the event ${e.name}" else "Changed the event ${e.name}")
     }
 
     private suspend fun logGame(i: JsonObject): MetaAnswer {
