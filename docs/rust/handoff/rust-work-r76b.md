@@ -862,3 +862,9 @@ Undo, Redo, History, *Put back*, versions, *Before restoring*, *Don't save*, *Un
 - **Over to the other app and back**: no undo steps are kept on the disk by either, so none goes over. Versions, backups and what sync kept beside do.
 - **Not mended, small, no number yet.** Undo in the review of what Ai learned puts a guide's chapter back whole, though somebody edited that same chapter since; crews and trials
   refuse there. The review stands over the page, so only a sync or a crew can come between.
+
+## Paused, B1355 unfinished (26 December)
+
+- **Done, Rust**: Undo in the review of what Ai learned leaves a chapter changed since the review came up, and says so (`book_review::gone_on`, `ai/review.rs`). `ai_lessons`, `study`, `ai_reflect`, `ai_rubric`, `ai_interview` and clippy pass.
+- **To do**: see its test (`undo_leaves_a_chapter_that_was_changed_since_the_review`) fail without `gone_on`; its row in BUGS.md, then `open-bugs.py`; somebody to read it.
+- **Open**: Kotlin has it too (`AiTuning.kt`, `undoEntry` and `putBack`) and can lose a person's words, not for 1.3.8; in both, an edit made in the reader while the lesson still runs is taken back with Ai's.

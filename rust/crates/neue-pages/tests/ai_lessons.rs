@@ -307,6 +307,45 @@ fn a_lessons_review_leaves_the_one_it_came_over() {
     }
 }
 
+/// A chapter somebody went on with once the review was there is theirs: Undo leaves it, says so, and takes back the rest (B1355).
+#[test]
+fn undo_leaves_a_chapter_that_was_changed_since_the_review() {
+    let chapter = |id: &str, says: &str| {
+        format!(
+            r#"{{"id":"{id}","title":"{id}","sections":[{{"id":"{id}-s","title":"Said","blocks":[{{"kind":"text","id":"{id}-b","text":"{says}"}}]}}]}}"#
+        )
+    };
+    let book = |all: &[String]| format!(r#"{{"title":"Lamps","chapters":[{}]}}"#, all.join(","));
+    let was = book(&[chapter("Plan", "Hold two back."), chapter("Fears", "The wind.")]);
+    for all in [true, false] {
+        let path = "guides/d.book.json";
+        let (mut w, made) = begun(&[(path, &was)], "study");
+        answers(&mut w, &made, 1);
+        put(&w, path, &book(&[chapter("Plan", "Hold one."), chapter("Fears", "The rain."), chapter("Ends", "Dark.")]));
+        common::ai::show(&mut w, common::ai::long(1));
+        w.settled();
+        assert!(w.says("New: Ends"), "{:?}", w.said());
+        // From another device, or a crew, while the review waits.
+        let mine =
+            [chapter("Plan", "Hold three, I say."), chapter("Fears", "The rain."), chapter("Ends", "Dark, I say.")];
+        put(&w, path, &book(&mine));
+        if all {
+            press(&mut w, "ai:review:undo-all");
+        } else {
+            for _ in 0..3 {
+                press(&mut w, "ai:review:undo:0:1:0");
+            }
+        }
+        assert!(!w.has("ai:review:keep"));
+        let now = get(&w, path).expect("a guide");
+        assert!(
+            now.contains("Hold three, I say.") && now.contains("Dark, I say.") && now.contains("The wind."),
+            "{now}"
+        );
+        assert!(w.mentions("changed since, and left as the guide has it now."), "{:?}", w.said());
+    }
+}
+
 /// The review of what was learned of a deck alone goes with the deck, on screen or under another: its Undo would write the
 /// deck's files again.
 #[test]
