@@ -139,7 +139,11 @@ internal class SyncMemory(
     }
 
     /** This device's list that says [at] is about to be put into the store. Where that cannot be written down, it is not put there. */
-    fun publishes(at: Long) = AiFiles(dir).write(listsFile.name, "${listsFile.readTextOrNull().orEmpty()}$at\n")
+    fun publishes(at: Long) {
+        AiFiles(dir).write(listsFile.name, "${listsFile.readTextOrNull().orEmpty()}$at\n")
+        // Its name too: the list at the place would else be taken for that of a device put back to an older copy.
+        WholeFiles.settle(dir)
+    }
 
     /** Whether the list that says [at] was put there by a sync that ended before [write]. */
     fun published(at: Long): Boolean = at.toString() in listsFile.readTextOrNull().orEmpty().lines()

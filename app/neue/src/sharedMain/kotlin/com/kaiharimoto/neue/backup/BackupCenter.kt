@@ -249,6 +249,8 @@ class BackupCenter(private val h: NeueHolders) {
             var ahead = 0
             for ((n, entry) in order.withIndex()) {
                 val (name, data) = entry
+                // Nothing else of a campaign is here before the log that says it waits is: one without runs, and spends.
+                if (n == logs.size && n > 0) withContext(Dispatchers.IO) { beside.settle() }
                 if (n == ahead) ahead += ahead(order.drop(n))
                 val file = '/' in name && !name.startsWith("decks/") && InboundPath.restorable(name) != null
                 val (root, rel) = if (name.startsWith("ai/")) h.ai.files.root to name.removePrefix("ai/") else Platform.dataDir to name

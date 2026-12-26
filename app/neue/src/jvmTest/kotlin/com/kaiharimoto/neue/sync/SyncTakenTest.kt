@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.sync
 
+import com.kaiharimoto.mastertool.core.files.WholeFiles
 import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncState
 import com.kaiharimoto.mastertool.core.sync.Version
@@ -116,5 +117,19 @@ class SyncTakenTest {
         assertEquals(listOf(true, false, true), listOf(7L, 8L, 9L).map(memory()::published))
         memory.write(state, "here")
         assertFalse(memory().published(9))
+    }
+
+    @Test
+    fun aListIsWrittenDownWithItsNameBeforeItIsPutThere() {
+        val was = WholeFiles.settle
+        val settled = ArrayList<File>()
+        WholeFiles.settle = { settled += it }
+        try {
+            memory().publishes(5)
+        } finally {
+            WholeFiles.settle = was
+        }
+        assertTrue(memory().published(5))
+        assertEquals(listOf(dir), settled.toList())
     }
 }

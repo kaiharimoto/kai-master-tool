@@ -202,4 +202,39 @@ class FlushedTogetherTest {
         assertEquals(emptyList(), left())
         assertEquals(emptyList(), root.walkTopDown().filter { it.name.endsWith(".tmp") }.map { it.name }.toList())
     }
+
+    /** One without the pause in its log runs, and spends: the log's name is on the disk before anything else of the campaign has its own. */
+    @Test
+    fun aCampaignsPausedLogIsWaitedForBeforeTheRestOfIt() = runBlocking {
+        check("/build/test-home/" in Platform.dataDir.invariantSeparatorsPath)
+        val h = TestHolders.make(scope)
+        val folder = File(h.ai.files.root, "swarm/$stamp").also { made += it }
+        folder.mkdirs()
+        File(folder, "campaign.json").writeText("{}")
+        File(folder, "log.jsonl").writeText("")
+        val before = h.backups.list().map { it.file.name }.toSet()
+        h.backups.backUpNow()
+        until { h.backups.working == null && h.backups.list().any { it.file.name !in before } }
+        backup = h.backups.list().first { it.file.name !in before }.file.also { made += it }
+        folder.deleteRecursively()
+        val happened = Collections.synchronizedList(ArrayList<String>())
+        WholeFiles.settle = { of -> wasSettle(of); if (of == folder) happened += "waited" }
+        WholeFiles.place = { from, to -> wasPlace(from, to); if (to.parentFile == folder) happened += to.name }
+        restores(h)
+        assertEquals(listOf("log.jsonl", "waited", "campaign.json"), happened.toList().take(3))
+    }
+
+    /** The version put aside is the only one there is once the other has the file's place. */
+    @Test
+    fun whatASyncPutsAsideIsOnTheDiskWithItsName() {
+        val flushed = ArrayList<String>()
+        val settled = ArrayList<File>()
+        WholeFiles.flush = { out, of -> wasFlush(out, of); flushed += of.name }
+        WholeFiles.settle = { of -> wasSettle(of); settled += of }
+        com.kaiharimoto.neue.sync.KeptAside.keep("effects/$stamp/1.js", "// mine".encodeToByteArray(), "Desk", "abc")
+        val folder = file("sync/kept/effects/$stamp")
+        assertEquals("// mine", File(folder, "1 (from Desk) abc.js").readText())
+        assertEquals(listOf("1 (from Desk) abc.js"), flushed)
+        assertTrue(folder in settled && folder.parentFile in settled, "$settled")
+    }
 }
