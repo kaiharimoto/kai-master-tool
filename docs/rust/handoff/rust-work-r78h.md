@@ -498,3 +498,6 @@ alone): a flash and a click at one moment every two seconds, and how far apart t
 
 **The talks** (run 51895188475, `f98a81a64`'s app): the page is handed over whole at TalkBack's first look on 15 and 16 (113 things), it speaks, and each swipe goes on. Its green frame before the first swipe is there at one start and not
 at the next, on the Kotlin app's page too (missing on 15 this time, there the time before): it is said now and not held.
+
+**The first copy said aloud** (reviewer C, by the lead). The page over a first copy that takes long is painted and told to no reader. Where something reads the screen, Android says its heading and its promise once as the page is shown, and what
+is done once it is over, if that was five seconds later or more (`waiting::aloud`, `waiting::over`; `ANNOUNCE`, `announceForAccessibility`). The count is not said. *Heard by nobody:* no walk has a copy that long.

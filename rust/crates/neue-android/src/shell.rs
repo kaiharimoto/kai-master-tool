@@ -412,7 +412,8 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Wai
     let mut gone = false;
     let (tell, ended) = mpsc::channel();
     let (kept, watch) = (root.clone(), Watch::default());
-    let mut page = Copying { fonts, watch: watch.clone(), since: Instant::now(), target: None, drawn: None };
+    let mut page =
+        Copying { fonts, watch: watch.clone(), since: Instant::now(), target: None, drawn: None, said: None };
     let run = move || {
         // The activity may be gone; the data is kept all the same.
         let _ = tell.send(neue_store::start::begin_once(&kept, VERSION, &DONE, &watch).map_err(|why| why.to_string()));
@@ -429,6 +430,9 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Wai
         match came {
             Ok(began) => {
                 say(START, &format!("the first start: {}", began.as_ref().map_or("stopped", |_| "done")));
+                if began.is_ok() && !gone {
+                    page.says_over(app);
+                }
                 return (!gone).then_some(began);
             }
             Err(mpsc::TryRecvError::Disconnected) => {
@@ -475,9 +479,18 @@ struct Copying<'a> {
     since: Instant,
     target: Option<Target>,
     drawn: Option<Drew>,
+    /// When it was said aloud, to whoever has the screen read to them.
+    said: Option<Instant>,
 }
 
 impl Copying<'_> {
+    /// Said once the copy is over, where its beginning was said and it took a while: the app opens after it, and is told as ever.
+    fn says_over(&self, app: &AndroidApp) {
+        if reader::on() && self.said.is_some_and(|said| said.elapsed() >= waiting::SAID_OVER_AFTER) {
+            asks::ask(app, what::ANNOUNCE, waiting::over(self.watch.far()), "");
+        }
+    }
+
     /// Drawn where there is a window and it says something else than it did. What cannot be drawn is said in the log, and the copy
     /// goes on.
     fn shows(&mut self, app: &AndroidApp, waited: &mut Waited) {
@@ -518,6 +531,11 @@ impl Copying<'_> {
         gl.present(target)?;
         tells_drawn(app);
         self.drawn = Some(now);
+        // Its heading and what may be counted on, once: the page itself is no reader's, and the count would be said at every file.
+        if self.said.is_none() && reader::on() {
+            asks::ask(app, what::ANNOUNCE, &waiting::aloud(&words), "");
+            self.said = Some(Instant::now());
+        }
         Ok(())
     }
 

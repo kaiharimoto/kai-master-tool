@@ -154,6 +154,8 @@ public final class NeueActivity extends GameActivity {
     static final int BACK = 36;
     /** The page is drawn where Android asked for it ({@link #surfaceRedrawNeededAsync}). */
     static final int DRAWN = 37;
+    /** Words for whatever reads the screen, over a page it is told nothing of: the one over the first copy. */
+    static final int ANNOUNCE = 38;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -743,6 +745,9 @@ public final class NeueActivity extends GameActivity {
                         break;
                     case FEEL:
                         getWindow().getDecorView().performHapticFeedback(feel(first));
+                        break;
+                    case ANNOUNCE:
+                        mSurfaceView.announceForAccessibility(first);
                         break;
                     case DRAWN:
                         drawn();
