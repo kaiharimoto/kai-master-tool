@@ -66,10 +66,10 @@ Keep these three files until you are told that you may delete them. GitHub throw
 **10.** The copy:
 
 ```powershell
-robocopy "$env:APPDATA\NeueMasterTool" "$HOME\neue-copy" /E /XD card-art card-art-hd voice browser secrets cli-run
+robocopy "$env:APPDATA\NeueMasterTool" "$HOME\neue-copy" /E /XD card-art card-art-hd voice browser secrets cli-run /R:1 /W:1
 ```
 
-You see a table at the end, with *Dirs*, *Files* and *Bytes*. **Under FAILED each must be 0.** If one is not, Neue may still be open: close it and paste the line again.
+You see a table at the end, with *Dirs*, *Files* and *Bytes*. **Under FAILED each must be 0.** If one is not, or a line says that a file is being used by another process, Neue may still be open: close it and paste the line again.
 
 You can open Neue again now.
 
@@ -149,6 +149,9 @@ About a quarter of an hour.
 If the counting window is closed, or the power goes, nothing is lost. Open Neue again, and it begins anew.
 
 **The way back today:** close Neue and open `neue-master-tool-1.3.n.msi`. Your decks are there as they are now.
+
+**From today the new Neue counts two weeks.** After them it deletes the full logs of Ai's crews that ended more than 30 days ago, for good, as you decided; one line about each stays. A backup does not hold these logs. To keep them, copy the folder
+`crews` out of `ai` in the data folder before then: Settings › App & support › Diagnostics & performance › *Data folder* › *Open*.
 
 ## Day 2: back to the old one, and forward again
 
