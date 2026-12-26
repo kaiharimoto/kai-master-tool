@@ -37,9 +37,30 @@ They stand in the order I would take them: most given for least changed first.
 **I would take the first four together, on the first day**: they are what a player does most, they were tried most, and together they move the fewest things under a hand that
 knows the app. Then the fifth, once kai has answered its question.
 
-**What it costs to take one in.** All of them lie on the base c5d547556, each alone and all together, and only 2 and 3 meet in one place (`start.rs`); the way they go together is on
-`usability/practice`. The base passes every one of Kotlin's kept pictures and scripts that I ran, so each picture named below as moved is moved by that redesign, on purpose. Taking it means
-drawing those pictures afresh from the Rust app, or letting them go.
+**What it costs to take one in.** All of them lie on the base c5d547556, each by itself, but 14, which lies on 10. The base passes every one of Kotlin's kept pictures and scripts that I ran, so each picture named below as
+moved is moved by that redesign, on purpose. Taking it means drawing those pictures afresh from the Rust app, or letting them go.
+
+### The commits, and how they join
+
+One commit each, in the order I would join them. Tried in this order on the base, two places clash and one more needs four lines; the whole is at this branch's tip.
+
+| | Commit | What it says | Clashes |
+| --- | --- | --- | --- |
+| 1 | 56959d8e7 | Deal another test hand in one press, and keep the ones before it | |
+| 2 | 04666387b | Paste a deck | |
+| 3 | 07311d85d | The setup in three steps | with 2, in `neue-pages/src/start.rs`: the third step offers the paste. Four lines in `imports.rs` go with it |
+| 4 | 20f10fa4d | An event, on one page | |
+| 5 | b048ae6cb | New duel asks who you play | |
+| 6 | 475c4f743 | Ai set up by who you are | |
+| 7 | ed3a56804 | A guide by hand | |
+| 8 | 5a66fbce0 | The index says what each page is for | |
+| 9 | 4567ba75b | An empty deck says what it is | |
+| 10 | 655559218 | The whole hand on a phone | |
+| 11 | 561a19b90 | The siding page keeps still | |
+| 13 | d127afc10 | The card's name where one asks what it can do | with 5, in `neue-pages/tests/duel_page.rs` alone: both add a test in one place; keep both |
+| 14 | 46a151f1a | A duel for two on a phone lying down | none, but it needs 10 |
+
+For any place that clashes, the file at this branch's tip is the two together. Any other two of them join without a word.
 
 ## 1. Another test hand
 
@@ -277,11 +298,12 @@ Lying down the card is read beside the table, and its name was under the picture
 ![A tap on a card in the hand](pictures/ready-name.png)
 
 - **Tried by:** a stranger named the fault: 12 of the 27 presses below went on reading names. With the phone
-  lying down another had to drag for the name after each new hand. Both halves were built after them, and no stranger has met either.
+  lying down another had to drag for the name after each new hand. Both halves were built after them. A fourth, lying down, read all five of its hand with a tap each; then it had scrolled
+  the card's words, and the next card's name was out of sight. A card begins at its name now whatever the one before it was scrolled to.
 - **For someone who knows the app:** the list is a line longer. At a desk nothing changes.
 - **Needs from kai:** nothing.
-- **To take it in:** 2 files, about 25 lines. **Kept pictures it moves:** 1: a card asked what it can do on a phone.
-- Commit 0fb395c3e.
+- **To take it in:** 3 files, about 35 lines. **Kept pictures it moves:** 1: a card asked what it can do on a phone.
+- Commit d127afc10.
 
 ## 14. A duel for two on a phone lying down
 
@@ -292,15 +314,16 @@ now, over the card's words, and the table has their height. On a phone of 800 ×
 | --- | --- |
 | ![The table a stranger found too small](pictures/ready-two-before.png) | ![The same table](pictures/ready-two-lying.png) |
 
-- **Tried by:** nobody yet. A stranger and critic A named the fault, each by themselves; I have played a turn on it.
+- **Tried by:** a stranger and critic A named the fault, each by themselves. Another stranger then played three turns for two friends on it, with an attack and a move typed: 57 presses, 13 of them wrong
+  ([what happened](#the-strangers-on-the-phone)). It stopped at one thing: the log's tab had no line of the log in it. **It has now**: its lines come before its head and Ai's buttons, which stand while Ai has a part in the duel.
 - **For kai to choose from, for each gives something up:**
-  - **(a) as it is built, and what I would take.** On a wide phone (914 across) the log stood beside the table and is a tab beside the card's words now, a press away, with a line
-    of it in sight where there were three. The box for a typed command is half as long. On 800 across the log was a tab before, and had and has no line in sight.
+  - **(a) as it is built, and what I would take.** On a wide phone (914 across) the log stood beside the table and is a tab beside the card's words now, a press away. The box for a typed command is half as long. In
+    that tab the way to Ai's "Your move" is gone while Ai has no part in the duel.
   - **(b) the page's own title row gone as well while a duel for two is played**: a card on the table about 40 wide, by the sum and not built. It gives up Ai's face, *More…* and the page's name, which would be a press away.
   - **(c) as it was, with the log beside the table on a wide phone**: there a card on the table is 28 wide where (a) has 39. A phone 800 across gains nothing from it, and stays too small to play on.
 - **What it leaves alone:** a test hand, which has one row already; larger letters, which keep the rows across; a phone too narrow for the card's column.
-- **To take it in:** 3 files, about 90 lines, on top of 10. **Kept pictures it moves:** none that 10 does not move already.
-- Commit 0fd9dba8c. [More](phone.md)
+- **To take it in:** 4 files, about 120 lines, on top of 10. **Kept pictures it moves:** none that 10 does not move already.
+- Commit 46a151f1a. [More](phone.md)
 
 ## The strangers on the phone
 
@@ -348,3 +371,20 @@ The three presses lost at first went into *More…*, looking for the word "hand"
 
 **Siding, upright**, a third stranger: 47 presses, 4 of them wrong. The place 10, nine out 9, nine in 9, one changed 2, a line of why 2, going second 9, the plan read again 6.
 It also found that *Siding guide · PDF* could be made for ever with *Art* on: a fault of the Rust app as it stands, mended apart from these.
+
+**A duel for two, lying down**, a fourth stranger, with 13 and 14 in it: two friends, one phone, from the Builder to the end of the third turn.
+
+| | Presses | Of them wrong |
+| --- | ---: | ---: |
+| The table for two | 9 | 2 |
+| The first turn: a hand read, a monster, a card face down | 11 | 1 |
+| The phone to the other, and the card face down hidden from them | 4 | 0 |
+| The second turn, a monster by typing "summon heron" | 6 | 0 |
+| The phone back | 2 | 0 |
+| The third turn: an attack, the life points, the end | 10 | 3 |
+| Looking back at who did what | 15 | 7, and given up |
+| **All** | **57** | **13** |
+
+The log is mended since, and nobody has met it so. **What else it stumbled on is in the app as it stands, and is left:** nothing says to hand the phone over, and the other's hand opens at once; a card face down shows through
+to both until *Only this seat's eyes* is on; *Attack* is offered in the Battle Phase alone, and nothing says so before; *A friend* is a friend on another device, and *Both sides* reads as playing alone; no ATK is in sight
+before the damage. "The phone never says when to hand it over." They would play the next one with paper cards while they sit side by side.

@@ -908,6 +908,14 @@ fn a_card_read_on_a_phone_lying_down_begins_with_its_name() {
     let said = page.all().into_iter().filter(|said| said.name == name).map(|said| said.at).collect::<Vec<_>>();
     let within = |at: &[f32; 4]| at[0] >= rail[0] && at[2] <= rail[2] && at[1] >= rail[1] && at[3] <= rail[3];
     assert!(said.iter().any(within), "{said:?} in {rail:?}");
+    // Scrolled to its end, the next one begins with its name again; the same one stays where it was.
+    t.window.hands.app.scrolls.insert("scroll:duel:card".into(), 90.0);
+    t.window.settled();
+    assert!(t.window.hands.page.scroll("scroll:duel:card").expect("it scrolls").0 > 0);
+    let other = t.held(0, true, 1);
+    t.tap_at(t.card(other));
+    t.window.settled();
+    assert_eq!(t.window.hands.page.scroll("scroll:duel:card").expect("it scrolls").0, 0);
 }
 
 /// A card's text on a phone runs past the drawer's foot, and is read to its end (B1033). Its figures, which the table has no
@@ -1008,6 +1016,9 @@ fn a_table_for_two_on_a_phone_lying_down_has_the_height_of_the_page() {
         t.duels(|d, _| d.clear_selection());
         t.tap("duel:bar:log");
         assert!(t.duel().log_tab && t.window.has("duel:say"), "{:?}", t.window.said());
+        // Its lines are what it is for: a stranger met its head and Ai's buttons there, and no line between them.
+        let r = t.window.hands.rect("scroll:duel:log");
+        assert!((r[3] - r[1]) / density >= 80.0, "{size:?}: {r:?} of the log");
         t.tap("duel:bar:table");
         assert!(!t.window.menu().is_empty());
         // One player's table has them in a row of its own, as it was.

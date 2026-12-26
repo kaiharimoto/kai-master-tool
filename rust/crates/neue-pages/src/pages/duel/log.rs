@@ -33,6 +33,7 @@ use super::table::{View, line_of};
 use crate::ai::AiState;
 use crate::ai::at_table::{self as ais, Said};
 use crate::ai::{face, hands};
+use crate::builder::Form;
 use crate::parts::{Writing, written};
 use crate::shell::{App, Drawn};
 
@@ -409,6 +410,15 @@ const LEAST: f32 = 40.0;
 /// The least with room for its head as well.
 pub(super) const HEADED: f32 = 144.0;
 
+/// A log in a tab lower than this on a phone lying down, dp, has its lines before its head and Ai's buttons, which left it none.
+const LOW: f32 = 230.0;
+
+/// Whether Ai has no part in this duel yet: nobody of its sits here, and it is not talking.
+fn alone(v: &View<'_>) -> bool {
+    let duels = v.duels;
+    duels.cue_now(v.app) == AiCue::YourMove && !duels.talking(v.app) && !duels.search_on(v.app, false)
+}
+
 /// `DuelLogRail`: the log `size` pixels big, a soft keyboard over the last `covered` of them (`imePadding`), which the box to
 /// type into stands clear of.
 pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32), covered: i32) -> Node {
@@ -436,7 +446,11 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     )
     .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, y, x, y)]);
     let mut inside = Vec::new();
-    if covered == 0 || height - covered >= kit.px(HEADED) {
+    // The tab over it says what it is, and Combos are under Table. Not Kotlin's.
+    let low_tab = v.app.builder.form == (Form::Phone { tall: false })
+        && v.layout().log_in_inspector
+        && height - covered < kit.px(LOW);
+    if (covered == 0 || height - covered >= kit.px(HEADED)) && !low_tab {
         inside.push(head);
         inside.extend(turn_tally(v, viewer));
     }
@@ -469,7 +483,7 @@ pub(super) fn rail(v: &View<'_>, viewer: Option<i32>, (width, height): (i32, i32
     }
     // Where a soft keyboard leaves little, the box alone stands over it.
     let roomy = covered == 0 || height - covered >= kit.px(HEADED);
-    if !guests && !watching && v.duels.replay.is_none() && roomy {
+    if !guests && !watching && v.duels.replay.is_none() && roomy && !(low_tab && alone(v)) {
         inside.extend(foot(v, width));
     }
     let (said, caret) = written(v.writing, SAY, &v.duels.chat);
