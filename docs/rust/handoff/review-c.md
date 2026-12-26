@@ -194,3 +194,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`hunt/pages` at `43a0a6a04`**: `16911f51d` (B1112, Kotlin) and `fcdcfa2a8` (B1117) agreed to; `5b5a9ab72` (B1109 to B1113, Rust) not
   yet. One must: on a tablet 600 dp wide Ai's panel has the whole page now, and two fingers on it still take back a move of the duel
   under it ([the test](tests/two_fingers_under_ai.md)). One should, both apps: with a menu open, two fingers close it and undo as well.
+- **`033b69c92` on `rust-work/r67b-apps`** (the page told to a screen reader before the reader's road is on the view): agreed to by reading,
+  beside accesskit_android 0.10.0's own source. Its run on Android 8, 15 and 16 is the other half.
