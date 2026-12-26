@@ -528,3 +528,23 @@ The lead's hunt after B1244, in both apps. Begins after `c5d547556`.
   the deck is not read between. Only a deck that comes in another order between the button's down and its up sides what stands there as it is let go, which is
   what the screen then shows. By reading, not by a test.
 - **Not run**: anything of this on a Mac or on Windows, and Kotlin's APK build.
+
+## Two hands on one thing: the person's, Ai's and Claude's (B1311 to B1315)
+
+The lead's seam, over `0357a9490`, by reading first. B1314 and B1315 were taken beyond the three numbers given; no other branch's row was seen under them.
+
+- **Found and mended**, each with a test that failed first: B1311, B1312 and B1314 in both, B1313 in Kotlin, B1315 in Rust. The one half with no test is an undo of
+  Claude's (`OperatorDeckLaw.steps`).
+- **Read in Kotlin, and beside it in Rust where named**: Ai's tools for the deck, the groups, webs, siding, Prep, Present, the World's files, the settings, memory
+  and skills; a proposal's Apply (Rust too); Claude's deck law; the dialogs of Siding, Present (Rust's picture and reasons too), the brain (Rust too) and the guide's
+  home, tagline and text; a card carried as the deck changes; the phone's answers, starts, schedules and swarm.
+- **Sound, and why**: a World file being typed is refused to Ai, and one changed since it read it; memory is merged by entry; the guide's editors compare what they
+  began from under the book's lock; a setting is set on the settings as they are (B427, B636); a drop looks whether the deck is the one it was lifted from; the
+  phone signs what it showed, and the desk compares it; a presentation's edits go onto the one open, and Ai's batch is a step of its own.
+- **Smaller, and left**, a line each:
+  - Ai's `undo` takes back the last step whoever made it, and answers only how many. Redo has it.
+  - A proposal's card does not say that the deck changed since it was made. Apply works on the deck as it is, and says what no longer fits.
+  - `skill_manage` with `create` writes over a skill of Ai's own that the person edited. A Fine Tuning run's review shows it; a chat does not.
+  - In Kotlin a picture being framed goes back to its first crop when Ai changes that same picture.
+  - Ai's `set_siding_plan` replaces a turn's plan whole, as it is meant to, and has no Undo.
+- **Not read**: Shootout's rubric, the playbook, the crews' review and Heavy Swarm's drafts under two hands, seminars, the duel's table, and the Lounge.
