@@ -8,7 +8,9 @@ use neue_core::ai::voice::voice_model::VoiceModel;
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::log::{DuelCodec, DuelHeader, SeatSetup};
 use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::start::start_steps::StartStep;
 use neue_core::stored::generated::NeueTheme;
+use neue_core::update::release_track::{Release, Update};
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_kit::tokens::{Look, tokens};
@@ -587,6 +589,136 @@ fn a_copy_that_does_not_open_is_offered_once() {
     host.app.notes.over(&said);
     host.tick();
     assert!(host.app.notes.said().is_none());
+}
+
+const MARKER: &str = "operator/guard-restart.txt";
+
+/// `words` of a copy called `file`, left for the next start.
+fn left(root: &DataRoot, file: &str) {
+    root.create_dir("operator").expect("a folder");
+    let words = format!("Your unsaved deck was kept as {file} in the recovered folder.");
+    root.write(MARKER, words.as_bytes()).expect("written");
+}
+
+/// A start of the app on Android, or on the desk, with what the last run left said.
+fn started(root: &DataRoot, android: bool) -> Host {
+    let mut host = open(root);
+    host.app.android = android;
+    host.restarted(root);
+    host
+}
+
+fn offered(host: &Host) -> Option<String> {
+    host.app.notes.said().map(|note| note.words().to_string())
+}
+
+/// The note gone by itself, as after its minute.
+fn runs_out(host: &mut Host) {
+    let words = offered(host).expect("a note");
+    host.app.notes.over(&words);
+    host.tick();
+}
+
+/// B1287: nobody can look in the recovered folder on Android, so an offer that ran out unread is made at the next start again, until
+/// it is opened or put away. On the desk it is said once.
+#[test]
+fn on_android_an_offer_nobody_answered_is_made_again_at_every_start() {
+    let (_dir, root) = root();
+    let word = |root: &DataRoot| root.read(MARKER).is_ok();
+    for answer in ["shell:note-away", "shell:note"] {
+        left(&root, "Lantern 20261225-101010.ydkx");
+        for _ in 0..3 {
+            let mut host = started(&root, true);
+            assert!(offered(&host).expect("offered").contains("Lantern 20261225-101010.ydkx"));
+            runs_out(&mut host);
+            assert!(offered(&host).is_none() && word(&root), "it ran out, and nobody answered");
+        }
+        let mut host = started(&root, true);
+        click(&mut host, answer);
+        host.tick();
+        assert!(!word(&root), "{answer}");
+        assert!(offered(&started(&root, true)).is_none(), "{answer}");
+    }
+    left(&root, "Lantern 20261225-101010.ydkx");
+    let mut host = started(&root, false);
+    let page = host.lay_out().expect("laid out");
+    assert!(page.placed.press_at("shell:note").is_some() && page.placed.press_at("shell:note-away").is_none());
+    runs_out(&mut host);
+    assert!(!word(&root), "said once");
+}
+
+/// An old copy is no news where the library holds the same, and opened it lies beside what was saved since.
+#[test]
+fn on_android_a_copy_the_library_holds_is_not_offered() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    host.app.builder.prefs.auto_save = false;
+    let id = host.app.builder.deck_id.clone().expect("a deck");
+    host.app.builder.deck.main.pop().expect("a card");
+    host.app.builder.dirty = true;
+    let copied = host.app.builder.deck.clone();
+    host.closing();
+    let mut next = started(&root, true);
+    assert!(offered(&next).is_some(), "the library has it as it was before");
+    // Changed otherwise and saved since.
+    next.app.builder.deck.main.truncate(3);
+    next.app.builder.dirty = true;
+    next.save();
+    let saved = next.app.builder.deck.clone();
+    let mut next = started(&root, true);
+    click(&mut next, "shell:note");
+    next.tick();
+    assert_eq!((&next.app.builder.deck, &next.app.builder.deck_id), (&copied, &None));
+    let kept = |id: &str| neue_store::decks::by_id(&neue_store::open(&root).expect("opened"), id).expect("read");
+    assert_eq!(kept(&id).expect("there").entry.deck, saved, "written over by an old copy");
+    // The library has what the copy has.
+    let copy = root.files("recovered").expect("listed").remove(0);
+    left(&root, &copy["recovered/".len()..]);
+    let mut same = open(&root);
+    same.app.builder.deck = copied;
+    same.app.builder.dirty = true;
+    same.save();
+    assert!(offered(&started(&root, true)).is_none());
+    assert!(root.read(MARKER).is_err(), "nothing to say any more");
+}
+
+/// Two crashes, and nobody answered in between: the later copy is the one offered, and the first one's note takes nothing from it.
+#[test]
+fn on_android_the_later_of_two_crashes_is_offered() {
+    let (_dir, root) = root();
+    left(&root, "Lantern 20261225-101010.ydkx");
+    let mut host = started(&root, true);
+    let standing = host.standing();
+    host.app.builder.name = "Harbour".into();
+    host.app.builder.dirty = true;
+    host.dispatch(Input::Moved(1.0, 1.0));
+    standing.copy();
+    click(&mut host, "shell:note-away");
+    host.tick();
+    let said = offered(&started(&root, true)).expect("offered");
+    assert!(said.contains("Harbour 20"), "{said}");
+}
+
+/// What a first start and an update ask stands where the offer does: it goes for them, and comes back after.
+#[test]
+fn on_android_an_offer_stands_aside_for_the_setup_and_the_update() {
+    let (_dir, root) = root();
+    left(&root, "Lantern 20261225-101010.ydkx");
+    let mut host = started(&root, true);
+    assert!(offered(&host).is_some());
+    neue_pages::start::show(&mut host.app, vec![StartStep::Art], 0);
+    host.tick();
+    assert!(offered(&host).is_none(), "over the setup's buttons");
+    host.app.close_dialog();
+    host.tick();
+    assert!(offered(&host).is_some(), "it comes back");
+    let update = Update { version_name: "9.9.9".into(), release: Release::default(), installer: None };
+    neue_pages::updates::offer(&mut host.app, update);
+    host.tick();
+    assert!(offered(&host).is_none(), "over the update's");
+    host.app.close_dialog();
+    host.tick();
+    assert!(offered(&host).is_some() && root.read(MARKER).is_ok());
 }
 
 /// Another program holds the library as the app closes: the change is kept all the same, and soon.

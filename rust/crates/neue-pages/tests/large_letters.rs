@@ -320,6 +320,55 @@ fn a_note_is_read_to_its_end() {
     }
 }
 
+const OFFER: &str = "Your unsaved deck was kept as Lantern Parade 20261225-101010.ydkx in the recovered folder.";
+
+/// An offer over which a long word comes has its room all the same, and its buttons: what is said beside it takes the rest.
+#[test]
+fn an_offer_has_its_room_beside_a_long_word() {
+    let word = "Couldn't reach the card database. No cards are cached yet. The deck was not saved: another program holds the \
+                library. It will be tried again.";
+    let (small, low) =
+        ((Form::Phone { tall: true }, (640, 1422), 2.0), (Form::Phone { tall: false }, (1422, 640), 2.0));
+    for letters in LETTERS {
+        for place in [small, low, UPRIGHT, LYING] {
+            let mut w = over(place, letters, PageId::Builder);
+            w.hands.app.notes.say(Note::new(OFFER).with("Open", |_| {}).dismissed(|_| {}).lasting(60_000));
+            w.settled();
+            let offer =
+                |w: &Window| [OFFER, "Dismiss", "Open"].map(|words| said(w, words).pop().map(|read| read.exact));
+            let alone = offer(&w);
+            let line = 20.0 * letters * place.2;
+            let whole = |at: &Option<[f32; 4]>| at.is_some_and(|at| at[3] - at[1] + 1.0 >= line && at[1] >= 0.0);
+            assert!(alone.iter().all(whole), "x{letters} {place:?}: {alone:?}");
+            w.hands.app.builder.say(word);
+            w.settled();
+            assert_eq!(offer(&w), alone, "x{letters} {place:?}");
+            let over = said(&w, word).pop().expect("the word").exact;
+            assert!(alone[0].is_some_and(|at| over[3] <= at[1]), "x{letters} {place:?}: {over:?} over {alone:?}");
+        }
+    }
+}
+
+/// A screen reader hears a note as it comes: one that stood already is the same one still, whatever comes over it and goes.
+#[test]
+fn a_note_is_the_same_one_as_another_comes_and_goes() {
+    let mut w = over(UPRIGHT, 1.0, PageId::Builder);
+    w.hands.app.notes.say(Note::new(OFFER).with("Open", |_| {}).lasting(60_000));
+    w.settled();
+    let id = |w: &Window, words: &str| {
+        let page = w.hands.page.said();
+        page.all().iter().find(|s| s.what == neue_kit::reader::What::Note && s.name == words).expect("told").id
+    };
+    let alone = id(&w, OFFER);
+    w.hands.app.builder.say("Couldn't reach the card database.");
+    w.settled();
+    assert_eq!(id(&w, OFFER), alone);
+    assert_ne!(id(&w, "Couldn't reach the card database."), alone);
+    w.hands.app.builder.toast = None;
+    w.settled();
+    assert_eq!(id(&w, OFFER), alone);
+}
+
 /// B1059: on a phone lying down the pool's own lines took all of its height, at 360 dp with ordinary letters and past it with larger
 /// ones, and it had no card to add. A row of cards stays, and a finger draws the lines over it.
 #[test]

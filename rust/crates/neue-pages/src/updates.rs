@@ -270,6 +270,11 @@ pub fn open(app: &mut App) {
     }
 }
 
+/// Whether the newer version's notes are open.
+pub fn asking(app: &App) -> bool {
+    app.dialog_is::<Newer>()
+}
+
 /// `offer(update)`: the dialog opened on `update` with nobody asked, for a picture and a test.
 pub fn offer(app: &mut App, update: Update) {
     answered(app, false, Ok(Some(update)));
