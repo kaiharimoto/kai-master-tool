@@ -338,6 +338,21 @@ fn a_deck_deleted_takes_its_review_with_it() {
     }
 }
 
+/// A lesson whose deck is deleted while it goes on (B1303): it was answered to its end, a round paid for after another.
+#[test]
+fn a_lesson_ends_with_its_deck() {
+    let (mut w, _made) = begun(&[("guides/d.md", GUIDE)], "study");
+    let answering = |w: &Window| ai(w).running();
+    assert!(answering(&w));
+    neue_pages::library::delete(&mut w.hands.app, "other").expect("deleted");
+    assert!(answering(&w), "another deck's deletion is nothing to it");
+    neue_pages::library::delete(&mut w.hands.app, "d").expect("deleted");
+    assert!(!answering(&w));
+    w.settled();
+    assert!(w.mentions("was deleted."), "{:?}", w.said());
+    assert!(!w.has("ai:review:keep") && get(&w, "guides/d.md").is_none());
+}
+
 #[test]
 fn a_lesson_that_filled_its_room_says_so_however_it_is_left() {
     for finishes in [true, false] {

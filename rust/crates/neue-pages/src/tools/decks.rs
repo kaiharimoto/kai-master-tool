@@ -70,6 +70,15 @@ pub(crate) fn stored(app: &App, id: &str) -> Result<Option<StoredDeck>, String> 
     Ok(read.map_err(|why| why.to_string())?.flatten())
 }
 
+/// What a write for a deck that is not in the library is answered (`DECK_IS_GONE`).
+pub(crate) const DECK_IS_GONE: &str =
+    "That deck is not in the library any more, so nothing is kept for it: nothing was written.";
+
+/// `deckIsGone(id)`: whether the library has no such deck; one that cannot be read is not taken for gone.
+pub(crate) fn is_gone(app: &App, id: &str) -> bool {
+    app.library.as_deref().is_some_and(|library| matches!(decks::by_id(library, id), Ok(None)))
+}
+
 /// The kept decks and webs as they are now, for whoever reads them through the pages' holders.
 pub(crate) fn follow(app: &mut App) {
     app.with(|webs: &mut Webs, app| webs.follow(app));

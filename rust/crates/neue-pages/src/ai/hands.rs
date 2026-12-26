@@ -180,6 +180,21 @@ pub fn stops(app: &mut App) {
     }
 }
 
+/// `losesDeck(deckId)`: the deck called `id` was deleted, whoever did (B1303): an answer in a conversation that is about that deck
+/// to its end, a lesson or its guide being written, is paid for no further.
+pub(crate) fn loses_deck(app: &mut App, id: &str) {
+    let ends = app.held::<AiState>().and_then(|ai| {
+        let session = ai.session().filter(|s| s.pins_guide() && s.deck_id.as_deref() == Some(id))?;
+        let deck = session.deck_name.clone().filter(|name| !neue_core::kotlin::is_blank(name));
+        let deck = deck.map_or_else(|| "the deck".to_string(), |name| format!("\u{201c}{name}\u{201d}"));
+        ai.running().then(|| deck)
+    });
+    if let Some(deck) = ends {
+        stops(app);
+        app.note(format!("{} stopped: {deck} was deleted.", crate::tools::name(app)));
+    }
+}
+
 /// `words` written in the box and sent, as the person's own.
 pub fn say(app: &mut App, words: &str) {
     app.with(|ai: &mut AiState, _| ai.draft = Field::new(words));
