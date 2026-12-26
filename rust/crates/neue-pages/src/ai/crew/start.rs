@@ -11,6 +11,7 @@ use neue_core::ai::providers::model_names;
 use neue_core::ai::providers::prices;
 use neue_core::ai::providers::providers;
 use neue_core::ai::tool_tiers::{ALLOW, ASK, OFF};
+use neue_core::ai::usage::dollars;
 use neue_core::duel::effects::fx_asks;
 use neue_core::kotlin;
 use neue_core::settings::settings_catalog::SettingsTopic;
@@ -110,7 +111,7 @@ pub fn open(app: &mut App, proposal: Option<Proposal>) {
         preset: OFFERED.iter().copied().find(|id| *id == p.preset).unwrap_or(LOOK_ONLY),
         kind: if p.dollars.is_some() && p.minutes.is_none() { DOLLARS } else { CLOCK },
         minutes: p.minutes.unwrap_or(30).to_string(),
-        dollars: p.dollars.map_or_else(|| "2".to_string(), kotlin::double_to_string),
+        dollars: p.dollars.map_or_else(|| "2".to_string(), dollars::typed_sum),
         effects: ASK,
         cards: String::new(),
         inside: false,
@@ -323,7 +324,11 @@ impl Start {
         let mut holds = vec![Self::chosen(kit, KIND, &KINDS.map(kind_name), now)];
         match self.kind {
             CLOCK => holds.push(self.short(kit, MINUTES, "Minutes")),
-            DOLLARS => holds.push(self.short(kit, SPENDS, "Dollars")),
+            DOLLARS => {
+                holds.push(self.short(kit, SPENDS, "Dollars"));
+                // What was understood of a sum typed, seen before Start is pressed (B1195).
+                holds.extend(dollars::understood(&self.dollars).map(|sum| kit.words(&sum, false, false)));
+            }
             _ => {}
         }
         // Why Start waits, under the budget it is about.
@@ -457,7 +462,7 @@ impl Start {
                 let kept: String = match writing.name.as_str() {
                     MINUTES => figures(4),
                     CARDS => figures(3),
-                    SPENDS => text.chars().filter(|c| c.is_ascii_digit() || *c == '.').take(7).collect(),
+                    SPENDS => dollars::kept(text).to_string(),
                     quick::TYPED => kotlin::trim(text).to_string(),
                     _ => text.to_string(),
                 };

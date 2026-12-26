@@ -26,6 +26,7 @@ mod course;
 mod crash;
 mod crew;
 mod deck;
+mod dollars;
 mod duel;
 mod duel_ai;
 mod duel_dice;
@@ -137,6 +138,7 @@ pub const SETS: &[&[Mutant]] = &[
     ai_tools::MUTANTS,
     crash::MUTANTS,
     key_scrub::MUTANTS,
+    dollars::MUTANTS,
     course::MUTANTS,
     crew::MUTANTS,
     exam::MUTANTS,

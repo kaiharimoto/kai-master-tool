@@ -61,8 +61,11 @@ fn a_crew_waits_until_it_is_told_what_to_do_within_what() {
     w.hands.lay_out();
     assert!(w.says("9900") && w.says("At most 24 hours."), "four figures and no more: {:?}", w.said());
     w.click("ai:start:kind:1");
-    write(&mut w, "ai:start:dollars", "x.5");
-    assert!(w.says("2.5") && w.has("ai:start:dollars") && !w.has("ai:start:minutes"));
+    write(&mut w, "ai:start:dollars", ",50");
+    assert!(w.says("2,50") && w.says("$2.50"), "what is typed stays, and what it comes to is said: {:?}", w.said());
+    assert!(w.has("ai:start:dollars") && !w.has("ai:start:minutes"));
+    write(&mut w, "ai:start:dollars", "x");
+    assert!(w.says("2,50x") && !w.says("$2.50"), "nothing typed is let go of, or guessed at: {:?}", w.said());
     assert!(w.why_not(WHY).is_some(), "a model whose price is unknown has no budget in dollars");
     w.click("ai:start:kind:2");
     assert!(!w.has("ai:start:dollars"));
@@ -122,7 +125,7 @@ fn what_ai_proposes_only_fills_it_in() {
         Proposal { brief: "Read three lists.".into(), preset: "overnight".into(), minutes: None, dollars: Some(3.5) };
     start::open(&mut w.hands.app, Some(proposal));
     w.hands.lay_out();
-    assert!(w.says("Ai proposes a swarm") && w.says("Read three lists.") && w.says("3.5"));
+    assert!(w.says("Ai proposes a swarm") && w.says("Read three lists.") && w.says("$3.50"));
     w.is_set(&[("tm", "Overnight"), ("tm", "Dollars"), ("tm", "Off")]);
     assert!(made.0.borrow().begun.is_empty());
     w.click("ai:start:cancel");

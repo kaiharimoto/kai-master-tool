@@ -39,6 +39,7 @@ mod crew;
 mod crew_engine;
 mod cursor;
 mod deck;
+mod dollars;
 mod duel;
 mod duel_ai;
 mod duel_dice;
@@ -221,6 +222,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "crash-loop", at_least: 48, answer: settings::crash_loop },
     LaneRunner { name: "crash-status", at_least: 65, answer: crash::crash_status },
     LaneRunner { name: "key-scrub", at_least: 10, answer: key_scrub::key_scrub },
+    LaneRunner { name: "typed-dollars", at_least: 10, answer: dollars::typed_dollars },
     LaneRunner { name: "days-typed", at_least: 6, answer: siding::days_typed },
     LaneRunner { name: "deck-editor", at_least: 73, answer: deck::deck_editor },
     LaneRunner { name: "deck-file", at_least: 100, answer: runners::deck_file },
