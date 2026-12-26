@@ -18,7 +18,6 @@ use neue_core::world::world::SCOPE_DECK;
 use neue_profile::DataRoot;
 
 use super::Worlds;
-use crate::library;
 use crate::shell::App;
 use crate::webs::Webs;
 use crate::work::{Asked, Came, Tell, Work};
@@ -386,14 +385,6 @@ impl Worlds {
     pub(super) fn hear_library(&mut self) -> bool {
         self.library.hear()
     }
-}
-
-/// `DAY`: a day as the Library says it, `d MMM yyyy`, where the person is.
-pub(crate) fn day(app: &App, at: i64) -> String {
-    const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    let (year, month, day) = library::civil(at.saturating_add((app.zone)(at)).div_euclid(86_400_000));
-    let month = MONTHS[usize::try_from(month - 1).unwrap_or(0) % 12];
-    format!("{day} {month} {year}")
 }
 
 #[cfg(test)]

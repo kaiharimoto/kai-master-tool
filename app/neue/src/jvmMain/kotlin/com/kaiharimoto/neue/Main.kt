@@ -61,6 +61,7 @@ import com.kaiharimoto.neue.platform.InstanceLock
 import com.kaiharimoto.neue.platform.SecondStart
 import com.kaiharimoto.neue.platform.MinimisedStop
 import com.kaiharimoto.neue.platform.NeueFileAccess
+import com.kaiharimoto.neue.platform.EnglishFormats
 import com.kaiharimoto.neue.platform.LastResort
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.UnreadDocuments
@@ -101,6 +102,7 @@ import java.util.TimeZone
  */
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
+    EnglishFormats.keep()
     // One app on one data folder (REDTEAM R9): a second start — the keeper's, a script's, a double-click — leaves before it
     // touches a file, so the log, the crash journal and the operator stay the first one's. It waits for the app before it
     // first (InstanceLock.WAIT_MS): an update's new build starts while the one it replaced may still be letting go.

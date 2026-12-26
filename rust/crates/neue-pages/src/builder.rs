@@ -1575,8 +1575,9 @@ fn upright(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Nod
         Node::space().with(Modifier::Height(frame.height.max(0)))
     }
     .outside(vec![Modifier::Padding(margin, 0, margin, 0), Modifier::FillMaxWidth]);
-    // Zen floats the deck over the whole window, so it stands over the dock then (B1187).
-    let height = i64::from(state.zen.asleep());
+    // Zen floats the deck over the whole window, so it stands over the dock then (B1187), and until it is back at its place, or
+    // its foot goes under the dock's paper on the way (B1058).
+    let height = i64::from(state.zen.floats());
     let Some(dock) = &frame.dock else { return top };
     let stops = PoolStop::ENTRIES
         .iter()
@@ -1596,7 +1597,11 @@ fn upright(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Nod
         .with(Modifier::Ground(Ground::Paper(kit.colors.paper)))
         .with(Modifier::Clip);
     let over = dock.metrics.window_height as i32 - dock.shown;
-    let top = top.outside(vec![Modifier::Above(height), Modifier::Width(width)]);
+    let mut stands = vec![Modifier::Above(height), Modifier::Width(width)];
+    if dock.stop == PoolStop::Full {
+        stands.push(state.zen.homeless());
+    }
+    let top = top.outside(stands);
     Node::place(vec![(0, 0), (0, over)], vec![top, docked]).with(Modifier::FillMaxSize)
 }
 

@@ -60,6 +60,9 @@ class Gone(Exception):
 class Phone:
     """What the emulator and the stand-in share: a page read as names and boxes, and pressed."""
 
+    # Whether Chessy has taken the page over, which she does once.
+    taken_over = False
+
     def page(self):
         raise NotImplementedError
 
@@ -72,6 +75,7 @@ class Phone:
             skip = boxes.get("chessy:takeover:skip")
             if skip and skip[3] > skip[1]:
                 self.press((skip[0] + skip[2]) // 2, (skip[1] + skip[3]) // 2)
+                self.taken_over = True
                 self.wait(3)
                 end = time.time() + seconds
                 continue

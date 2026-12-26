@@ -28,6 +28,7 @@ use neue_pages::brain_work;
 use neue_pages::mapper;
 use neue_pages::reader::shelf;
 use neue_pages::shell::BookLock;
+use neue_pages::tools::Until;
 use neue_pages::tools::crews::Unit;
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
@@ -237,24 +238,17 @@ impl swarm::Home for Brains {
 pub struct Asleep {
     pub sleep: Sleep,
     pub wishes: Wishes,
-    /// What ends the ones that ask a model, by their decks.
-    pub going: Mutex<Vec<(String, Stop)>>,
+}
+
+/// `does` with a Stop that comes with the end of `until`, which may have come already.
+fn ended_by<T>(until: &Until, does: impl FnOnce(&Stop) -> T) -> T {
+    let stop = Stop::new();
+    let ends = stop.clone();
+    let _held = until(Box::new(move || ends.stop()));
+    does(&stop)
 }
 
 impl Asleep {
-    fn going(&self) -> std::sync::MutexGuard<'_, Vec<(String, Stop)>> {
-        self.going.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// `does`, ended by [`Sleeps::stop`] on its deck.
-    fn until_stopped<T>(&self, deck: &str, does: impl FnOnce(&Stop) -> T) -> T {
-        let stop = Stop::new();
-        self.going().push((deck.to_string(), stop.clone()));
-        let done = does(&stop);
-        self.going().retain(|(of, own)| of != deck || !own.stopped());
-        done
-    }
-
     fn profile(&self) -> neue_core::stored::generated::SleepProfile {
         self.wishes.seen().prefs.map_or_else(|| neue_core::kotlinx::constant("{}"), |prefs| prefs.sleep.clone())
     }
@@ -265,18 +259,12 @@ impl Sleeps for Asleep {
         self.sleep.connection(&self.profile()).is_some()
     }
 
-    fn stop(&self, deck: &str) {
-        for (_, stop) in self.going().iter().filter(|(of, _)| of == deck) {
-            stop.stop();
-        }
-    }
-
     fn sleeps(&self, deck: &str) -> Vec<SleepRecord> {
         self.sleep.sleeps(deck)
     }
 
-    fn resume(&self, deck: &str) -> Result<Option<SleepRecord>, String> {
-        self.sleep.resume(deck, &Stop::new())
+    fn resume(&self, deck: &str, until: &Until) -> Result<Option<SleepRecord>, String> {
+        ended_by(until, |stop| self.sleep.resume(deck, stop))
     }
 
     fn suggestion(&self, deck: &str) -> Option<String> {
@@ -287,16 +275,16 @@ impl Sleeps for Asleep {
         self.sleep.light(deck)
     }
 
-    fn with_ai(&self, deck: &str, minutes: i32) -> Result<SleepRecord, String> {
-        self.until_stopped(deck, |stop| self.sleep.with_ai(deck, minutes, &self.profile(), stop))
+    fn with_ai(&self, deck: &str, minutes: i32, until: &Until) -> Result<SleepRecord, String> {
+        ended_by(until, |stop| self.sleep.with_ai(deck, minutes, &self.profile(), stop))
     }
 
     fn estimate(&self, deck: &str) -> String {
         self.sleep.deep_estimate(deck)
     }
 
-    fn deep(&self, deck: &str, minutes: i32) -> Result<SleepRecord, String> {
-        self.until_stopped(deck, |stop| self.sleep.deep(deck, minutes, &self.profile(), stop))
+    fn deep(&self, deck: &str, minutes: i32, until: &Until) -> Result<SleepRecord, String> {
+        ended_by(until, |stop| self.sleep.deep(deck, minutes, &self.profile(), stop))
     }
 
     fn decide(&self, deck: &str, n: i32, op: i32, keep: bool) -> Result<SleepRecord, String> {

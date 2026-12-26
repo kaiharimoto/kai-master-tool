@@ -6,6 +6,7 @@
 //!
 //! Parity lane: `ai-text`.
 
+use crate::everywhere;
 use crate::json::{self, Element};
 use crate::kotlin;
 
@@ -254,7 +255,7 @@ fn places(value: f64) -> i32 {
 /// `ChatChart.fixed(value, places)`: `value` with exactly `places` places (0 to 2).
 #[must_use]
 pub fn fixed(value: f64, places: i32) -> String {
-    let scale = 10f64.powi(places);
+    let scale = everywhere::pow(10.0, f64::from(places));
     let n = crate::ai::double_to_long((value.abs() * scale).round_ties_even());
     let sign = if value < 0.0 && n != 0 { "-" } else { "" };
     if places == 0 {
@@ -272,7 +273,7 @@ pub fn ticks(max: f64, ticks: i32) -> Vec<f64> {
         return vec![0.0];
     }
     let raw = max / f64::from(ticks);
-    let mag = 10f64.powf(raw.log10().floor());
+    let mag = everywhere::pow(10.0, everywhere::log10(raw).floor());
     let step = [1.0, 2.0, 5.0, 10.0].into_iter().find(|f| f * mag >= raw).unwrap_or(10.0) * mag;
     let mut out = Vec::new();
     let mut v = 0.0;
