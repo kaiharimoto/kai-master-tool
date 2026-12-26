@@ -228,6 +228,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "goesOn = stored != null && stored.device.isNotBlank() && holds",
             ".filter { it.device == mark }",
             "Taken(was, came, onDisk?.lastSync ?: 0, gone)",
+            "val gone = SyncTaken.over(stored, lines(mark)).undone.filterNot { here(it.key) }",
             "if (held) carryOver(next)",
             "private val listsFile = File(dir, \"lists.txt\")",
             "fun published(at: Long): Boolean = at.toString() in listsFile.readTextOrNull().orEmpty().lines()",

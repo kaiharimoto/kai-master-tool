@@ -45,7 +45,7 @@ pub(crate) fn meet_afresh(library: &neue_store::Database) -> Result<(), String> 
 
 /// A start on the Kotlin app's own data: what that app agreed with the place it synced to is taken over with the library
 /// it was made for, so that this device goes on as the one it was, and a deck deleted since its last sync stays deleted.
-/// Whether there was anything to take.
+/// Whether there was anything to take. What the app was about to delete as it ended is looked at too ([`memory::began`]).
 ///
 /// Called once the data is kept and before anything syncs; again, it does nothing. Where the agreement does not hold, or could
 /// not be taken, the place is met afresh, as by a new device that deletes nothing.
@@ -54,6 +54,7 @@ pub(crate) fn meet_afresh(library: &neue_store::Database) -> Result<(), String> 
 ///
 /// It could not be read or written down.
 pub fn take_over(root: &DataRoot, library: &neue_store::Database) -> Result<bool, String> {
+    let _ = memory::began(root, library, |path| items::is_here(root, library, path));
     if root.taken() { memory::take_over(root, library) } else { Ok(false) }
 }
 

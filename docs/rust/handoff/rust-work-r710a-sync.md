@@ -478,7 +478,10 @@ A batch is worth no more than a moment's work: its lines wait for its last flush
   waits on the shelf unread gets no line for its deletion.
 - **B1285**: a deletion's line has `was` beside `items`, by path: the sum and the time of what was about to go. `lay_over` hands back what may
   not have been done, and the engine asks `undone` once it has read what is here: the very same thing there still, the line is passed over
-  and what was agreed before it stands. Said twice, the first one's before is kept. 1.3.7 passes over the field.
+  and what was agreed before it stands. Said twice, the first one's before is kept. Once
+  the deletion is done, and its folder settled, a line without `was` follows. Where the app ended before that line, the next start writes it for all that is gone (`memory::began`,
+  `SyncMemory.began`), before a sync or a restore: what is here after that was put back. Only a file put back while the app is closed after such
+  an end is told apart by its sum and time alone. 1.3.7 passes over the field.
 - `two_years.py --full <n> [--full-place]`: a device whose own small disk is full for a day in every other round. It wants root.
 - Four plays so (Rust, today's Kotlin, 1.3.6; and Rust with the synced folder on that disk): 209 rounds, 106 such days, no loss put down to
   the full disk.

@@ -50,6 +50,14 @@ pub struct Undone {
     before: Option<Version>,
 }
 
+impl Undone {
+    /// What was to go, and the version that said so.
+    #[must_use]
+    pub fn said(&self) -> (String, Version) {
+        (self.path.clone(), self.said.clone())
+    }
+}
+
 /// `SyncTaken.over(state, taken)`: `taken` laid over `state`, and which deletions of it may not have been done. The last word on a thing
 /// is what is here, though it be the older: an older deletion, met while the list with the newer edit was away. One left behind once the
 /// state was written, or of an app that did not say which it was laid over, says only what is newer.
@@ -63,6 +71,7 @@ pub fn lay_over(state: &mut SyncState, taken: impl Iterator<Item = Taken>) -> Ve
                 continue;
             }
             let earlier = undone.iter().position(|one| one.path == path).map(|at| undone.remove(at));
+            // A line that does not say what was to go is of what came, or of a deletion that was done.
             if let Some((_, was)) = taken.was.0.iter().find(|(of, _)| *of == path) {
                 // Said twice of the very same, it was not done the first time either.
                 let before = match earlier {
