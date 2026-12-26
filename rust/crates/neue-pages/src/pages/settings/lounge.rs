@@ -15,7 +15,7 @@ use super::rows::Sheet;
 use crate::desk::Input;
 use crate::lounge::center::Center;
 use crate::menus::Ask;
-use crate::parts::{Writing, Wrote, written};
+use crate::parts::{Writing, Wrote, is_figure, written};
 use crate::shell::{App, Field, Held};
 
 const ALL: &str = "settings:lounge:";
@@ -134,7 +134,7 @@ fn keep(app: &mut App, fields: &mut Fields, name: &str) {
             app.update_settings(|s| s.lounge.address = address);
         }
         PORT => {
-            let port = fields.port.parse::<i32>().ok().filter(|n| (1024..=65_535).contains(n));
+            let port = kotlin::to_int_or_null(&fields.port).filter(|n| (1024..=65_535).contains(n));
             if let Some(port) = port {
                 app.update_settings(|s| s.lounge.port = port);
             }
@@ -166,7 +166,7 @@ pub(super) fn takes(app: &mut App, input: &Input<'_>) -> bool {
                     fields.said = None;
                 }
                 if let Some((kept, most)) = fields.kept(&name) {
-                    *kept = typed.chars().filter(|c| name != PORT || c.is_ascii_digit()).take(most).collect();
+                    *kept = typed.chars().filter(|c| name != PORT || is_figure(*c)).take(most).collect();
                     writing.kept(kept.clone());
                 }
                 fields.writing = Some(writing);

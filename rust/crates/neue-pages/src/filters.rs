@@ -19,7 +19,7 @@ use neue_kit::press::Press;
 
 use crate::desk::Input;
 use crate::inspector::attribute_words;
-use crate::parts::{self, Writing, Wrote};
+use crate::parts::{self, Writing, Wrote, figures};
 use crate::shell::Field;
 
 /// The most ATK, DEF or points a range left open reaches (`MAX_STAT`).
@@ -211,13 +211,13 @@ impl Filling {
                     return (true, None);
                 };
                 // Five figures and nothing else.
-                writing.kept(writing.field.text().chars().filter(char::is_ascii_digit).take(5).collect());
+                writing.kept(figures(writing.field.text(), 5));
                 let words = writing.field.text().to_string();
                 let other = if name.ends_with("low") { "high" } else { "low" };
                 let beside = shown(filter, &part, other, self);
                 self.said.insert(name, words);
                 self.said.insert(format!("{part}:{other}"), beside);
-                let bound = |end: &str| self.says(&format!("{part}:{end}")).parse::<i32>().ok();
+                let bound = |end: &str| kotlin::to_int_or_null(self.says(&format!("{part}:{end}")));
                 let range = match (bound("low"), bound("high")) {
                     (None, None) => None,
                     (low, high) => Some(low.unwrap_or(0)..=high.unwrap_or(MOST)),

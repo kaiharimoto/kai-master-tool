@@ -60,6 +60,16 @@ fn a_crew_waits_until_it_is_told_what_to_do_within_what() {
     w.typed("9x90000");
     w.hands.lay_out();
     assert!(w.says("9900") && w.says("At most 24 hours."), "four figures and no more: {:?}", w.said());
+    for _ in 0..4 {
+        w.key("backspace");
+    }
+    w.typed("\u{6f4}\u{6f5}");
+    w.hands.lay_out();
+    assert_eq!(w.why_not(WHY), None, "figures of another script are a number too (B1200)");
+    for _ in 0..2 {
+        w.key("backspace");
+    }
+    w.typed("9900");
     w.click("ai:start:kind:1");
     write(&mut w, "ai:start:dollars", ",50");
     assert!(w.says("2,50") && w.says("$2.50"), "what is typed stays, and what it comes to is said: {:?}", w.said());

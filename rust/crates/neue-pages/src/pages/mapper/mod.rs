@@ -37,7 +37,7 @@ use crate::mapper::runs::{Ask, DESK_HANDS, PHONE_HANDS};
 use crate::mapper::series::Asked;
 use crate::mapper::{Mappers, Only, Show, Tab};
 use crate::pages::sheet::{GOES, OPENS, PLAIN, PRIMARY, tall};
-use crate::parts::{self, Writing, Wrote};
+use crate::parts::{self, Writing, Wrote, figures, is_figure};
 use crate::shell::{App, Bar, Claim, Command, Drawn, Field, Menu, Page, PageId, Room, Row};
 
 pub(super) use compare::{series_chose, series_shown};
@@ -310,9 +310,9 @@ fn write(app: &mut App, name: &str, said: &str) {
         training::type_path(app, said);
         return;
     }
-    let digit = |c: &char| u16::try_from(u32::from(*c)).is_ok_and(kotlin::is_digit);
+    let digit = |c: &char| is_figure(*c);
     app.with(|m: &mut Mappers, _| match name {
-        HANDS_FIELD => m.hands_text = Some(said.chars().filter(digit).take(5).collect()),
+        HANDS_FIELD => m.hands_text = Some(figures(said, 5)),
         SEED_FIELD => m.seed_text = said.chars().filter(|c| digit(c) || *c == '-').take(18).collect(),
         stress::CARD_FIELD => m.adding = said.to_string(),
         NAME_FIELD if m.naming.is_some() => m.naming = Some(first(said, 60)),

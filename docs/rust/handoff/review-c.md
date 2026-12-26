@@ -175,3 +175,8 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **Next**: `rust-work/r62-book`'s referee mends when they come back (what changed since `9b63c2766`, and the 400 again), then what the lead gives.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
+- **B1200**, mine to mend, in Rust alone: a field for a whole number keeps the figures of any script by one function (`parts::figures`)
+  and is read by `kotlin::to_int_or_null`. A new field for a number goes through both. Its reader is to be named by the lead.
+- **B1195** was read by rel-installs and joined. Two wishes of theirs are open, neither a fault: the harness lab could say what it
+  understood while a sum is typed, as the swarm's dialog does, and a refused sum there could say which one still stands.
+- **B1153 and B1154** (`08f7b9765`): agreed to. Rust alone; Kotlin's half of B1154 is as it was, as its row says.

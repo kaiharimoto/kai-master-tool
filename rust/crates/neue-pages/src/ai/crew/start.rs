@@ -28,7 +28,7 @@ use crate::ai::hands;
 use crate::ai::offered::Offered;
 use crate::ai::quick;
 use crate::desk::Input;
-use crate::parts::{self, Writing, Wrote};
+use crate::parts::{self, Writing, Wrote, figures};
 use crate::shell::{After, App, Dialog, Drawn, Field};
 use crate::webs::Webs;
 use crate::work::{Came, Work};
@@ -426,7 +426,8 @@ impl Start {
         let about = match self.effects {
             ALLOW => {
                 holds.push(self.short(kit, CARDS, "Cards"));
-                let cards = self.cards.parse().ok().filter(|n| *n > 0);
+                let cards =
+                    kotlin::to_int_or_null(&self.cards).and_then(|n| usize::try_from(n).ok()).filter(|n| *n > 0);
                 let cost = cards.map_or(String::new(), |n| format!(" \u{2014} {}", effects_cost(app, n)));
                 format!(
                     "It may ask for up to that many cards' effects without asking you first{cost}. The swarm asks; the writing \
@@ -458,10 +459,9 @@ impl Start {
             }
             Wrote::Changed => {
                 let text = writing.field.text();
-                let figures = |most: usize| text.chars().filter(char::is_ascii_digit).take(most).collect();
                 let kept: String = match writing.name.as_str() {
-                    MINUTES => figures(4),
-                    CARDS => figures(3),
+                    MINUTES => figures(text, 4),
+                    CARDS => figures(text, 3),
                     SPENDS => dollars::kept(text).to_string(),
                     quick::TYPED => kotlin::trim(text).to_string(),
                     _ => text.to_string(),
