@@ -190,6 +190,7 @@ pub(super) struct Reader<'a> {
     pub catalog: &'a dyn DuelCatalog,
     pub secret: i64,
     pub any_copy: bool,
+    pub over: bool,
 }
 
 impl Reader<'_> {
@@ -1416,7 +1417,7 @@ impl Reader<'_> {
         {
             return problem(why);
         }
-        let how = With { zone: place_zone, host, ..With::default() };
+        let how = With { zone: place_zone, host, over: self.over, ..With::default() };
         let r = verbs::actions(s, seat, uid, verb, self.catalog, &how, &mut Cancels)?;
         if r.needs_host {
             return problem(format!("Attach {name} to which card? \u{201c}attach {query} to <card>\u{201d}"));

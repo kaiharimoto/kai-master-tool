@@ -44,7 +44,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.kaiharimoto.neue.cards.HoloCache
+import com.kaiharimoto.neue.cards.PlateNumbers
+import com.kaiharimoto.neue.cards.StatPlate
 import com.kaiharimoto.neue.cards.drawFoilStar
 import kotlin.math.PI
 import kotlin.math.sin
@@ -66,7 +70,7 @@ fun TableCard(
     carried: Boolean,
     foil: String,
     /** The card's ATK/DEF, shown on a monster face-up on the field. */
-    stats: TableStats?,
+    stats: PlateNumbers?,
     /**
      * Carried over a Deck's three places (kai, 1.0.93: "have the card itself shrink in size and become semi transparent to
      * see the button choice better"): the card draws small and see-through, shrinking toward this point — where it is held.
@@ -156,6 +160,8 @@ fun TableCard(
             val counters = inst.counters.values.sum()
             val plated = stats != null && wide
             if (stats != null && plated) PlateOn(stats, width, frame.rotation) { rot }
+            // A card too small for a plate tells a screen reader its numbers all the same.
+            if (stats != null && !plated) Box(Modifier.fillMaxSize().semantics { contentDescription = stats.said })
             if (counters > 0) CountMark("$counters", Modifier.align(Alignment.TopEnd).offset(2.dp, (-2).dp))
             // The materials' count leaves the foot to the plate: an Xyz Monster is the card with both.
             if (inst.under.isNotEmpty() && frame.shown) CountMark("${inst.under.size}", Modifier.align(if (plated) Alignment.TopStart else Alignment.BottomStart).offset((-2).dp, 2.dp), outline = true)
@@ -195,7 +201,7 @@ private fun Modifier.cardSize(w: () -> Float): Modifier = layout { measurable, c
  * now): composed in its own scope, so the glide's every frame recomposes the plate alone (1.0.92).
  */
 @Composable
-private fun PlateOn(stats: TableStats, width: State<Float>, rotation: Float, rot: () -> Float) {
+private fun PlateOn(stats: PlateNumbers, width: State<Float>, rotation: Float, rot: () -> Float) {
     val w = width.value
     // Its numbers read upright along the foot of the card as it lies — in Defense, or turned
     // to face the other seat (1.0.78) — so the plate is counter-turned inside the turned card,
@@ -213,7 +219,7 @@ private fun PlateOn(stats: TableStats, width: State<Float>, rotation: Float, rot
     Box(Modifier.fillMaxSize().graphicsLayer { rotationZ = -rot() }, contentAlignment = Alignment.Center) {
         Box(Modifier.requiredSize(boxW.dp, (if (across) w else h).dp)) {
             StatPlate(
-                stats, boxW - frameInset * 2,
+                stats,
                 if (turned && !across) {
                     Modifier.align(Alignment.TopCenter).padding(start = frameInset.dp, end = frameInset.dp, top = (frameInset * 1.15f).dp)
                 } else {
@@ -224,21 +230,8 @@ private fun PlateOn(stats: TableStats, width: State<Float>, rotation: Float, rot
     }
 }
 
-/** A monster's battle numbers as the table shows them; [defense] says which one battles. */
-data class TableStats(val atk: String, val def: String?, val defense: Boolean)
-
-/**
- * A monster's ATK / DEF (1.0.87, kai: the old readout "cuts the bottom of the card off and blends in with
- * the background"; then, of a plate the card's full width, "it feels like the card is being cut off"): a solid
- * ink plate inside the card's frame, over the foot of its text box where its printed ATK and DEF are, paper
- * numerals — so it reads against the card in both themes and the frame and its foil stay whole. The numerals are sized from the card's width to fit; the number that battles (ATK in
- * Attack Position, DEF in Defense) is full paper, the other at the ramp's meta weight. A paper hairline
- * round it keeps it apart from a dark frame (Xyz, Link) and from the plate of a card lying across beside it
- * (a card in Defense is wider than its zone, so two such plates meet).
- */
-@Composable
-private fun StatPlate(stats: TableStats, width: Float, modifier: Modifier) =
-    com.kaiharimoto.neue.cards.StatPlate(stats.atk, stats.def, stats.defense, width, modifier)
+/** How wide a monster's plate is, in dp, on a card [w] wide lying at [rotation]: the box it fills as it lies, inside its frame. */
+internal fun plateWidth(w: Float, rotation: Float): Float = (if (rotation % 180f != 0f) w / CARD_RATIO else w) - w * FRAME_INSET * 2
 
 /**
  * The back of a card: kai's own artwork, the classic app's back (1.0.88; [com.kaiharimoto.neue.cards.ClassicCardBack]).

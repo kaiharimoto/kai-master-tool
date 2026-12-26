@@ -3,22 +3,36 @@ package com.kaiharimoto.neue
 import androidx.compose.runtime.snapshots.Snapshot
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
-import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
+import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.present.Presentation
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.perf.copyAtCrash
-import com.kaiharimoto.neue.platform.LastClose
-import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.perf.keepForRestart
 import com.kaiharimoto.neue.perf.keptAs
 import com.kaiharimoto.neue.perf.leaveWord
-import com.kaiharimoto.neue.perf.sayWhatWasLeft
 import com.kaiharimoto.neue.perf.restartedNote
+import com.kaiharimoto.neue.perf.sayWhatWasLeft
+import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.platform.LastClose
+import com.kaiharimoto.neue.platform.Platform
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,16 +45,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import java.io.File
-import java.nio.file.Files
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /** The app closed in the moment before Auto save comes to a changed deck (B702): the deck is kept, by whichever way out. */
 class ClosingTest {
@@ -92,6 +98,20 @@ class ClosingTest {
             h.closing()
         }
         assertEquals("There are three.", assertNotNull(h.ai.files.loadSession("s-closing")).turns.last().text)
+    }
+
+    /** One that cannot be written then: nobody is left to be told, so the log says it, by its kind, before the app has closed. */
+    @Test
+    fun aConversationThatCannotBeSavedAsTheAppClosesIsInTheLog() = onTheWindow { h ->
+        val input = Json.parseToJsonElement("""{"n":1e400}""") as JsonObject
+        withContext(Dispatchers.Main) {
+            h.ai.commit(AiSession("s-refused", title = "Lanterns", turns = listOf(ChatTurn(Role.ASSISTANT, listOf(Part.ToolUse("c", "calculate", input))))))
+            DiagnosticLog.event("the test closes")
+            h.closing()
+            val since = DiagnosticLog.lastLines(200).takeLastWhile { "the test closes" !in it }
+            assertEquals(1, since.count { "a conversation could not be saved: " in it && "Exception" in it }, "$since")
+            assertTrue(since.none { "Lanterns" in it })
+        }
     }
 
     /** A Stop, and the app closed at once: the swarm's log says that its run is over, though it waits for the conversation first. */
@@ -336,10 +356,11 @@ class ClosingTest {
                 assertEquals(auto, h.deps.preferencesRepository.loadNeue().autoSave, how)
                 assertTrue("not kept in time: the duel" in LastClose.app.words(0, null), how)
             } finally {
-                // Whoever waits at the pipe is let go, and fails: what goes into a pipe is on no disk.
-                if (hangs) java.io.RandomAccessFile(part, "rw").use { delay(100) }
-                // By itself: `deleteRecursively` passes a pipe over, being no file and no folder, and the next write would wait at it for ever.
-                assertTrue(part.delete(), "what stood in the duel's way is gone")
+                // Whoever waits at the pipe is let go, and fails: what goes into a pipe is on no disk. It is taken away before it is
+                // closed: a write that waited its turn behind that one would come to it with nobody there, and wait for ever. And by
+                // itself, since `deleteRecursively` passes a pipe over, being no file and no folder.
+                if (hangs) java.io.RandomAccessFile(part, "rw").use { assertTrue(part.delete(), "what stood in the duel's way is gone"); delay(100) }
+                part.deleteRecursively()
                 // A write that waited behind that one comes after it, and would stand where the next window's pipe goes: this one is last.
                 h.duel.game?.let { withTimeout(10_000) { h.duel.saveNow(it) } }
             }
@@ -349,13 +370,61 @@ class ClosingTest {
         }
     }
 
+    /** A duel whose file cannot be read, and one whose save had failed before the app closed: both said at the table, tried again as it closes, and named. */
+    @Test
+    fun aDuelThatWasNotKeptBeforeTheCloseIsNamed() {
+        for (held in listOf("duel/${Duels.CURRENT}", "duel/.${Duels.CURRENT}.tmp")) onTheWindow { h ->
+            val inTheWay = File(Platform.dataDir, held).also { it.deleteRecursively(); File(it, "x").mkdirs() }
+            try {
+                h.duel.start(DuelHeader("not-kept", 3, List(2) { SeatSetup("Seat $it", List(40) { 14558127 }) }))
+                withTimeout(10_000) { while (h.duel.problem == null) delay(10) }
+                assertTrue("This duel is not kept" in h.duel.problem!!, h.duel.problem)
+                h.closing()
+                assertTrue("not kept in time: the duel" in LastClose.app.words(0, null), held)
+            } finally {
+                inTheWay.deleteRecursively()
+            }
+            h.closing()
+            assertEquals("closed", LastClose.app.words(0, null), "it was owed still, and is kept now")
+            assertTrue("not-kept" in File(Platform.dataDir, "duel/${Duels.CURRENT}").readText())
+        }
+    }
+
+    /** The slides and the World's editor say themselves where they could not be written, and end well: the last line names them too (B576). */
+    @Test
+    fun slidesAndAnEditorsTextThatCannotBeWrittenAreNamed() = onTheWindow { h ->
+        val world = h.world.create("Sandbox", null)
+        h.world.showFile("notes.md")
+        val slides = Presentation(h.present.newId(), "Lanterns")
+        // A folder with something in it where each one's file goes.
+        val held = listOf("present/${slides.id}.json", "world/${world.id}/files/notes.md").onEach { File(Platform.dataDir, "$it/x").mkdirs() }.map { File(Platform.dataDir, it) }
+        fun last() = LastClose.app.words(0, null)
+        try {
+            h.present.create(slides)
+            h.world.personEdited("Seven lanterns")
+            h.closing()
+            assertTrue("not kept in time: the World's editor, the slides" in last(), last())
+        } finally {
+            held.forEach { it.deleteRecursively() }
+        }
+        h.closing()
+        assertFalse("the slides" in last() || "the World's editor" in last(), last())
+        assertEquals("Seven lanterns", held[1].readText())
+        assertTrue(held[0].isFile)
+    }
+
     /** Every way the desktop app is left keeps what waits first: the window's close, Quit, a restart and both updates. */
     @Test
     fun everyWayOutGoesThroughIt() {
         fun source(path: String) = File("src/jvmMain/kotlin/com/kaiharimoto/neue/$path").readText()
         val main = source("Main.kt")
         assertEquals(2, Regex("h\\.closing\\(\\)\\s+exit\\(\\)").findAll(main).count(), "the window's close and the Mac's Quit")
-        assertTrue(Regex("closeApp = \\{\\s+SecondStart\\.stop\\(\\)\\s+DeskLaunch\\.beforeExit\\?\\.invoke\\(\\)\\s+exitApplication").containsMatchIn(main), "a restart and the operator's update")
+        // Before anything of the close can hang (B1181).
+        assertEquals(2, Regex("LastResort\\.begin\\(\\)\\s+h\\.closing\\(\\)").findAll(main).count())
+        assertEquals(2, Regex("LastResort\\.begin\\(\\)\\s+SecondStart\\.stop\\(\\)").findAll(main).count(), "a quit, and a restart")
+        assertTrue(Regex("fun leave\\(\\): Nothing \\{\\s+LastResort\\.begin\\(\\)").containsMatchIn(source("operator/DeskLaunch.jvm.kt")))
+        assertTrue(Regex("fun ending\\(\\): String \\{\\s+LastResort\\.begin\\(\\)").containsMatchIn(source("platform/DiagnosticSystem.jvm.kt")), "the system's signal")
+        assertTrue(Regex("closeApp = \\{\\s+LastResort\\.begin\\(\\)\\s+SecondStart\\.stop\\(\\)\\s+DeskLaunch\\.beforeExit\\?\\.invoke\\(\\)\\s+exitApplication").containsMatchIn(main), "a restart and the operator's update")
         assertTrue("DeskLaunch.beforeExit = { h.closing() }" in main)
         val update = source("platform/Download.jvm.kt")
         assertFalse("exitProcess" in update, "kai's own Update leaves by DeskLaunch.leave")

@@ -34,6 +34,10 @@ For the sessions that port, review and merge ([the fleet](../../docs/harness/FLE
 - **`week-boxes.ps1`**: the grey boxes of kai's page (`docs/release/kais-week.md`), taken out of it as they stand and run on Windows by
   somebody with a space and an accent in their name, on made-up data and a trial's files. `rust-week-boxes.yml`, which nothing starts but a
   dispatch. A box that is new or changed says there what it is to print.
+- **`webdav-servers.sh [<a command>]`**: four real WebDAV servers on this computer alone (wsgidav, rclone, Apache's mod_dav, SabreDAV, which
+  Nextcloud and ownCloud answer with), at pinned versions, for whoever changes the sync's store. With
+  `cargo test --manifest-path rust/Cargo.toml -p neue-net --test webdav_servers -- --ignored` as its command, Rust's store is tried on each. Linux
+  and root; its head says what to install.
 - **`year.py <home> <out>`**: a made-up data folder the size of a year's use, from what `stores.sh --home` wrote.
 - **`hands.py`**: either app started and used through its window on one slow core, and how long each step took
   ([the numbers](../../docs/release/SLOW.md)). `made-up-model.py` is what Ai talks to there.

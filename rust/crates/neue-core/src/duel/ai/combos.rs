@@ -176,6 +176,8 @@ pub struct Playing<'a> {
     pub shortcuts: Option<Shortcuts>,
     /// `guess`.
     pub guess: Option<&'a mut dyn Chooser>,
+    /// `over`: a Field Spell goes over the seat's own, for a person and for Ai at their table (B1192).
+    pub over: bool,
 }
 
 /// `ComboRunner.plan(s, seat, steps, …)`: every step made in turn on the table the ones before it leave.
@@ -184,14 +186,14 @@ pub struct Playing<'a> {
 ///
 /// Where Kotlin throws.
 pub fn plan(s: &Rc<DuelState>, seat: i32, steps: &[String], with: Playing<'_>) -> Result<ComboRun, Thrown> {
-    let Playing { catalog, secret, shortcuts: mut written, mut guess } = with;
+    let Playing { catalog, secret, shortcuts: mut written, mut guess, over } = with;
     let mut state = s.clone();
     let mut run = ComboRun::default();
     for (i, text) in steps.iter().enumerate() {
         if says_it_again(steps, i, &state)? {
             continue;
         }
-        match command::parse(text, &state, seat, catalog, secret, true)? {
+        match command::parse_over(text, &state, seat, catalog, secret, true, over)? {
             Parsed::Problem(p) => {
                 run.fx.clear();
                 return Ok(run.stopped(i, text, &p.text));

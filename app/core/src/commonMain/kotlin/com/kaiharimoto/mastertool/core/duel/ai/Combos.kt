@@ -100,6 +100,8 @@ object ComboRunner {
         shortcuts: Shortcuts? = null,
         /** Who answers a Shortcut's choice its step does not settle; null: the plan stops and asks it back. */
         guess: Chooser? = null,
+        /** A Field Spell goes over the seat's own, for a person and for Ai at their table; never for the app's players (B1192). */
+        over: Boolean = false,
     ): ComboRun {
         var state = s
         val out = mutableListOf<Pair<String, List<DuelAction>>>()
@@ -111,7 +113,7 @@ object ComboRunner {
             if (saysItAgain(steps, i, state)) return@forEachIndexed
             // A combo's steps name cards, never places: copies on the field are taken in turn (anyCopy). [secret] is the
             // duel's (its seed), so `oh2` is the card the brief and DuelView show there (Phase C stage 2; it was 0: another order).
-            when (val p = DuelCommand.parse(text, state, seat, catalog, secret, anyCopy = true)) {
+            when (val p = DuelCommand.parse(text, state, seat, catalog, secret, anyCopy = true, over = over)) {
                 is DuelCommand.Parsed.Problem -> return ComboRun(out, i, "Step ${i + 1} (“$text”): ${p.text}")
                 // A house ruling is not a move: a combo has no use for one.
                 is DuelCommand.Parsed.Ruling -> return ComboRun(out, i, "Step ${i + 1} (“$text”): a ruling is kept with duel_ruling, not played")

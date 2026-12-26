@@ -58,7 +58,7 @@ fn does(g: &DuelGame, uid: i32, verb: DuelVerb, zone: Option<Zone>) -> DuelGame 
 
 fn played(on: &DuelGame, steps: &[&str]) -> Rc<DuelState> {
     let steps: Vec<String> = steps.iter().map(ToString::to_string).collect();
-    let with = Playing { catalog: &Paper, secret: 0, shortcuts: None, guess: None };
+    let with = Playing { catalog: &Paper, secret: 0, shortcuts: None, guess: None, over: false };
     let run = combos::plan(&on.state, 0, &steps, with).expect("read");
     assert!(run.ok(), "{:?}", run.problem);
     run.steps.iter().fold(on.state.clone(), |s, (_, made)| {
@@ -209,7 +209,7 @@ fn life_points_are_said_from_the_side_of_who_keeps_them() {
     assert_eq!(kept(1, &set(0)), ["lp opp =7600"]);
     for (seat, at) in [(0, 0), (0, 1), (1, 0), (1, 1)] {
         for a in [less(at), set(at)] {
-            let with = Playing { catalog: &Paper, secret: 0, shortcuts: None, guess: None };
+            let with = Playing { catalog: &Paper, secret: 0, shortcuts: None, guess: None, over: false };
             let run = combos::plan(&start.state, seat, &kept(seat, &a), with).expect("read");
             let after = rules::apply_all(&start.state, &run.steps[0].1, Some(seat)).expect("a table").expect("made");
             let lp: Vec<i32> = after.seats.iter().map(|x| x.lp).collect();

@@ -19,7 +19,7 @@ use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config};
 use neue_core::kotlinx_class;
 use neue_net::identity::{self, Signs};
-use neue_net::phone_link::{self, Closes, PhoneLink, Shown};
+use neue_net::phone_link::{self, Closes, PhoneLink, Shown, unreachable};
 
 use super::{Files, synced};
 
@@ -167,13 +167,6 @@ impl std::fmt::Debug for PhoneRemote {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("PhoneRemote")
     }
-}
-
-fn unreachable(why: &str) -> String {
-    format!(
-        "The desk did not answer ({why}). Is its door open in Settings › Assistant › Runs & usage › Remote, and \
-         is this phone on the same network?"
-    )
 }
 
 impl PhoneRemote {
@@ -449,6 +442,7 @@ impl PhoneRemote {
             signed
         });
         let broken = sent.is_err() && !declined;
+        let unanswered = link.unanswered();
         // The line this went over, and never one opened since, as Kotlin's might.
         if broken && self.state().turn == turn {
             self.disconnect();
@@ -463,6 +457,7 @@ impl PhoneRemote {
             s.seen.note = match sent {
                 Ok(reply) => reply.refused.map(|why| format!("The desk refused: {why}")).or(reply.ok),
                 Err(why) if declined => Some(why),
+                Err(_) if unanswered => Some(remote_messages::NOT_KNOWN.to_string()),
                 Err(why) => Some(unreachable(&why)),
             };
             done

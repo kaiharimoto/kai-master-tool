@@ -204,7 +204,7 @@ impl Carried<'_> {
                 self.uid,
                 DuelVerb::Activate,
                 self.catalog,
-                &With::default(),
+                &With { over: true, ..With::default() },
                 &mut Cancels,
             )?;
             return Ok(if r.problem.is_some() || r.actions.is_empty() {
@@ -244,6 +244,12 @@ impl Carried<'_> {
         }
         let host = host.ok_or(Thrown::NO_SUCH_ELEMENT)?;
         let host_name = name(host);
+        // Another Field Spell over one's own, which goes to the GY first.
+        let another = self.kind == CardKind::FieldSpell && !matches!(self.from, Place::Zone(_));
+        if let Some(first) = verbs::replaced(self.s, self.seat, &z)?.filter(|_| another && !self.held.unseen) {
+            let on = self.on_empty(z);
+            return Ok(Intent { actions: std::iter::once(first).chain(on.actions).collect(), ..on });
+        }
         if !monster_zone(z.kind) || host.under.contains(&self.uid) {
             return Ok(Intent::default());
         }

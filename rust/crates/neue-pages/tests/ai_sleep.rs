@@ -131,6 +131,18 @@ fn until(w: &mut Window, words: &str) {
     panic!("never {words:?}: {:?}", w.said());
 }
 
+/// The same for what is not in the words alone.
+fn until_it(w: &mut Window, is: impl Fn(&Window) -> bool) {
+    for _ in 0..1_000 {
+        w.settled();
+        if is(w) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(3));
+    }
+    panic!("never: {:?}", w.said());
+}
+
 /// The brain open on what is known of a deck, with three entries.
 fn open(at: (Form, (i32, i32), f32)) -> (Window, Made) {
     let (mut w, _) = window(at);
@@ -172,7 +184,8 @@ fn a_sleep_is_begun_by_a_press_and_its_changes_are_kept_or_undone_one_at_a_time(
     assert!(!w.has("ai:sleep:decide:3"), "what the checks refused is nobody's to keep");
     press(&mut w, "ai:sleep:decide:1");
     until(&mut w, "Kept.");
-    until(&mut w, "kept");
+    // Its changes are read again after the word of it: until they are, the same press would keep it once more.
+    until_it(&mut w, |w| w.says("kept"));
     assert!(w.says("Undo"));
     press(&mut w, "ai:sleep:decide:1");
     until(&mut w, "Undone.");
@@ -222,6 +235,7 @@ fn a_sleep_under_way_waits_for_no_other_and_ends_as_the_brain_is_closed() {
     made.at(|kept| kept.holds = true);
     press(&mut w, "ai:sleep:with-ai");
     assert!(w.says("Sleeping\u{2026}"));
+    until_it(&mut w, |_| !asked(&made).is_empty());
     for off in ["ai:sleep:light", "ai:sleep:with-ai", "ai:sleep:deep"] {
         assert_eq!(w.why_not(off).as_deref(), Some("Sleeping"));
     }

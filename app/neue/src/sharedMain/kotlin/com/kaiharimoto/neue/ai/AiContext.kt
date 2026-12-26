@@ -107,16 +107,14 @@ private suspend fun AiState.summarise(s: AiSession, model: ModelBackend, connect
         runCatching {
             // A run of its own in the traces (the red team, 2026-10: a summary's cost and time were never traced).
             model.turn(TurnRequest(s.system, listOf(ask), emptyList(), connection.model, "low")).turnTracedFor(this, "compact", s.id, connection).collect { e ->
-                if (e is BackendEvent.Finished) {
-                    summary = e.turn?.text?.ifBlank { null } ?: e.text
-                    // Priced when the conversation's rounds are (an advisor's, the review of 1cab99a6): unpriced beside priced rounds
-                    // it counted as nothing. A conversation counted in tokens alone stays so, never priced by its summary alone.
-                    e.usage?.let { u ->
-                        used = u
-                        session?.let { s ->
-                            val priced = if (u.costUsd == null && s.usage.costUsd != null) u.copy(costUsd = Prices.of(connection)?.let { p -> Prices.cost(p, u) }) else u
-                            commit(s.copy(usage = s.usage + priced))
-                        }
+                if (e is BackendEvent.Finished) summary = e.turn?.text?.ifBlank { null } ?: e.text
+                // One that was lost is paid for too. Priced when the conversation's rounds are (an advisor's, the review of 1cab99a6): unpriced beside priced rounds
+                // it counted as nothing. A conversation counted in tokens alone stays so, never priced by its summary alone.
+                e.paid?.let { u ->
+                    used = u
+                    session?.let { s ->
+                        val priced = if (u.costUsd == null && s.usage.costUsd != null) u.copy(costUsd = Prices.of(connection)?.let { p -> Prices.cost(p, u) }) else u
+                        commit(s.copy(usage = s.usage + priced))
                     }
                 }
             }

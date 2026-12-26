@@ -356,8 +356,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "goldfish-combos",
         file: COMBO,
-        from: "catalog, secret, true)?",
-        to: "catalog, secret, false)?",
+        from: "catalog, secret, true, over)?",
+        to: "catalog, secret, false, over)?",
         what: "either copy asked about",
     },
     Mutant {

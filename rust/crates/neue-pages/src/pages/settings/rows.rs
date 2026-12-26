@@ -779,7 +779,7 @@ pub(super) fn chose(app: &mut App, forms: &mut Forms, drawn: &Drawn<'_>, name: &
             ART_FOLDER => art_library::shows_folder(app),
             BACK_UP => backups::back_up(app),
             EXPORT => backups::export(app),
-            BEFORE => backups::ask_before(app),
+            BEFORE => backups::ask_before(app, drawn.under_choice(BEFORE)),
             NOT_BEFORE => backups::not_before(app),
             DIAGNOSTICS => diagnostics::save(app),
             RESTORE => backups::ask(app),

@@ -327,10 +327,7 @@ impl Steps {
             // Kotlin's names three decks that are played; there it is `a name` as well.
             Property::Text if r.value == "The deck\u{2019}s name" => Some("a name".into()),
             Property::Text if cfg!(target_os = "macos") => Some(named_keys(&r.value)),
-            // Rust's Settings has its places under other names, and its sentences say so (B950).
-            Property::Text => {
-                Some(r.value.replace("Settings \u{203a} Data & offline \u{203a} Device sync", "Settings \u{203a} Sync"))
-            }
+            Property::Text => Some(r.value),
         });
         let said: Vec<String> = said.filter(|words| !words.is_empty()).collect();
         said

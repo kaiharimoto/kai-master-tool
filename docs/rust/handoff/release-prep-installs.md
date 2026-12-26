@@ -238,3 +238,42 @@ ports of `store-rows`. What came after is being checked whole.
 - **What is new first, installing last**: `tools/release/notes.sh` writes both. `rust-release.yml` uses it. For `release-neue.yml` it is
   `docs/release/release-neue-yml.patch` (`git apply`), for a Kotlin release after 1.3.7. One line a paragraph in every notes file: GitHub breaks a
   release's lines where the file does.
+
+## Settings pressed by hand, and kai's boxes (26 December)
+
+- **What the switch week asks of a person, pressed in a window** (Xvfb, made-up data, no network), in the released 1.3.6 and in 1.3.7's tree
+  (fcaddb26b): Back up now, Export, Restore from a file (a deleted deck came back), a synced folder chosen, Sync now, *By itself* off, Updates with no
+  network, Diagnostics' file. All drawn, all work. **Two dialogs were empty**, Restore's list and the lab's Compare, the only two of the app that stood in
+  what scrolls (B1188). Mended by improve-a in 2797da86d: read, built and pressed here at a desk's size and a phone's.
+- **B1190** (with a phone paired two open devices on Drive wake each other without end; r710a-sync has it) and **B1191** (a folder that does not open says
+  nothing) are rows in BUGS.md, open in both apps.
+- **kai's boxes**: `rust-week-boxes.yml` runs the PowerShell of `docs/release/kais-week.md` as it stands there, by a person with a space and an accent in
+  their name and no administrator's rights (`week-boxes.ps1`, `as-somebody.ps1 -Plain`). By hand, and at a change of the page. Two runs
+  ended before the first box, by the workflow's own faults. **The third (51875213624, trial 51803459557, Windows 2022 and 2025 alike) ran them all**: every line
+  the page says is so, but for box 13. `neue-check.txt` was empty, since that trial's program says anything short of a plain pass where no file catches it.
+  8f3f592b41 mended that, by reading, after the trial was built: **the boxes are to be run once more on the next release trial**, its number put in the
+  workflow. Seen there for the first time: `msiexec /a` by somebody who is no administrator asks for nothing, and box 16 takes away what it laid. With Neue open
+  box 10 ends too, and FAILED is 0: the table does not say that Neue was open.
+- **Next**: the update from 1.3.6 by the app's own updater, the moment 1.3.7 is out; r713's three scripts for the switch, when it says they are whole.
+- **An update under a person's own letters (B730).** Settled by reading: the mended script (`chcp 65001` before the first path) hands the installer's path to
+  `start` as it hands the program's, and the program's was found in `é` and in Japanese on GitHub's Windows (51831600002). **Not seen**: a real `msiexec` with a
+  real installer in such a folder, since the harness's stand-in notes a file's name and no path. `letters-walk.ps1` puts both installers in the account's own Temp
+  now, by its long name, so the next run shows it. A short name such as "Zoë" is not a case of its own there: no 8.3 name is handed in either way.
+- **A shortcut in letters the old code page has not**: `WScript.Shell` read its target as empty for 日本 太郎. `switch-windows.ps1` asks the shell itself then,
+  and opens both apps by the icon their installer made. **Not run yet**; the runs come with the base after 1.3.7.
+
+### Read for others (26 December, from 02:00 UTC)
+
+- **hunt/ai's bad days of a provider** (dfb476415, 9f457af40, c6e3e1faf): not yet. An answer that broke off after thinking, and before a word, is asked for again up to twice, and what the lost ones cost is not counted; a
+  provider's own number of 500 or more (1113, 1008: no money left) is read as a server's bad moment; an account out of credit at OpenAI (`insufficient_quota`) is asked three times and told as busy. Sent to hunt/ai and the lead.
+- B1195: yes. The mend of the phone's remote is rel-security's 5bb47dd4c, so the patch that stood here is gone.
+- `docs/help/install.md`: the Linux part has what a newcomer missed (the hidden folder, the long list of packages, how to take Neue off).
+- The boxes of the week (`rust-week-boxes.yml`) take a switch trial's files or a release trial's. By default they take run 51838869589, which GitHub keeps until 26 December 20:14 UTC.
+- rel-security's 4600495ca and eb9d0a2f7: yes. ba7e00f8a (`tools/release/operator-try.py`): not yet, a copied folder or a copied mark still lets it reach an app in use; nobody runs it on a computer with a Neue in use until that is mended.
+- The boxes of the week are green on Windows 2022 and 2025, box 13 too (run 51878677937, by the lead).
+- hunt/ai's bad days, second reading (7c8e6259f on dfb476415): yes for Kotlin. The Rust half 24f649eb7 was not read here.
+- `tools/release/operator-try.py`, second reading (8f2b31d0f on `release-prep/security`): yes. The ways in are shut, tried against stand-in servers.
+- **r713's scripts for the switch** (9478edf6c): not yet. After `switched.sh` Kotlin's `EveryStoreTest` is red, as the script moves the `stores.txt` it reads; and a `switched.sh` that stopped half-way passes for one that
+  has run, even after `git reset --hard`, as `fixtures/SWITCHED` stays behind. What the APK's update needs is all there after `after-the-switch.sh` (no APK was built). To read again when r713 has mended both.
+- improve-a's B1159 (2ce34bcad, 0f760c55c): yes to both. Beside it, older: in Rust on Windows an open Settings page can stand still while a campaign's Start waits for the system's word to stay awake; improve-a has it.
+- r710a's 427eb34aa and a2557e15c (WebDAV and Drive): yes. Kotlin's store tried against wsgidav, rclone, Apache's mod_dav and SabreDAV. Some odd 207 answers are still read as an empty folder; r710a has the list and the mend. The servers are `tools/rewrite/webdav-servers.sh` now, and Rust's store passes on all four (`neue-net --test webdav_servers`, at a2557e15c too).
