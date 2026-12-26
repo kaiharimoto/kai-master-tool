@@ -201,6 +201,27 @@ class FlushedTogetherTest {
         assertTrue(order.size > 40)
         assertEquals(emptyList(), left())
         assertEquals(emptyList(), root.walkTopDown().filter { it.name.endsWith(".tmp") }.map { it.name }.toList())
+
+        // Agreed with it now, this device writes down what comes: once the folder of each thing is waited for, and before its list.
+        val later = "duel/replays/$stamp-later.json"
+        val bytes = """{"sent":"later"}""".encodeToByteArray()
+        File(root, "blobs/${Sha256.hex(bytes)}").writeBytes(bytes)
+        val more = Manifest("tablet", "Tablet", 20, items + (later to Version(Sha256.hex(bytes), 20, "tablet")))
+        File(root, "devices/tablet.json").writeText(Sync.json.encodeToString(Manifest.serializer(), more))
+        val told = { later in runCatching { File(Platform.dataDir, "sync/taken.jsonl").readText() }.getOrDefault("") }
+        val happened = Collections.synchronizedList(ArrayList<String>())
+        WholeFiles.settle = { folder ->
+            wasSettle(folder)
+            if (folder == file(later).parentFile && file(later).isFile) happened += if (told()) "waited for after it was told of" else "waited for"
+        }
+        WholeFiles.place = { from, to ->
+            if (to.parentFile == File(root, "devices")) happened += if (told()) "told of before the list" else "not told of"
+            wasPlace(from, to)
+        }
+        withContext(Dispatchers.Main) { h.sync.syncNow() }
+        until { file(later).isFile && !h.sync.running }
+        assertEquals(null, h.sync.problem)
+        assertEquals(listOf("waited for", "told of before the list"), happened.toList())
     }
 
     /** One without the pause in its log runs, and spends: the log's name is on the disk before anything else of the campaign has its own. */
