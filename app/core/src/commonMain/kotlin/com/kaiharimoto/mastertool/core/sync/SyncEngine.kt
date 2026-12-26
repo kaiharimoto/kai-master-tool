@@ -261,7 +261,10 @@ class SyncEngine(
                 }
             }.onFailure { if (it is CancellationException) throw it }
             if (out.isNotEmpty()) store.ahead(out)
-            if (into.isNotEmpty()) local.coming(into)
+            val here = if (into.isEmpty()) emptySet() else local.coming(into)
+            // Said now, for this sync may end before their turn: changed again where they came from, each would be taken for an edit made
+            // here, and a copy of it kept beside the newer one.
+            for (step in steps) if (step is SyncPlan.Step.Take && step.path in here && !step.republish) local.took(step.path, step.version)
         }
 
         /**
