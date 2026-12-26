@@ -35,5 +35,6 @@ suspend fun NeueHolders.deckGone(id: String) {
     if (builder.deckId == id) {
         builder.gone(StartingDeck.pick(deps.deckRepository.all().map { it.entry }, neue.prefs.defaultDeckId))
     }
+    builder.goneBehind(id)
     decksReload++
 }
