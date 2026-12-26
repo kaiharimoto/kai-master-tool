@@ -655,9 +655,9 @@ impl Shell {
                 outcome.redraw |= crate::ai::joined::hear(app);
                 outcome.edited |= before.is_some_and(|before| before != deck(app));
                 outcome.redraw |= stage::tick(app, drawn, time);
-                outcome.redraw |= crate::reader::exports::hear(app);
-                // Pictures come whatever page is on show.
+                // Pictures come whatever page is on show, and what waited for them is made then.
                 outcome.redraw |= crate::art_library::hear(app, time);
+                outcome.redraw |= crate::reader::exports::hear(app);
                 outcome.redraw |= crate::study::hear(app);
                 outcome.redraw |= crate::lab::hear(app);
                 outcome.redraw |= crate::ai::recheck::hear(app);

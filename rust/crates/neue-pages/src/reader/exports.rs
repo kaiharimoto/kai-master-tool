@@ -635,7 +635,8 @@ pub(crate) fn hear(app: &mut App) -> bool {
         };
         exports.under_way.iter().find_map(came)
     };
-    let mut changed = false;
+    // What waits for pictures begins once they are here, whatever page is on show: a siding guide is asked for on another.
+    let mut changed = fetched(app);
     while let Some((what, came)) = app.with(next) {
         changed = true;
         match came {
