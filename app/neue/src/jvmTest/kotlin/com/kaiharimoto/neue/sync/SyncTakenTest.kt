@@ -78,6 +78,11 @@ class SyncTakenTest {
         cut.read("here") { "desk" }
         cut.deletes("decks/a.json", gone)
         assertEquals(gone, memory().read("here") { "desk" }.items["decks/a.json"])
+        // The last word is what is here, though it be the older: met while the list with the newer edit was away.
+        val older = gone.copy(at = 25)
+        cut.took("decks/a.json", came.copy(at = 40))
+        cut.deletes("decks/a.json", older)
+        assertEquals(older, memory().read("here") { "desk" }.items["decks/a.json"])
         val taken = File(dir, "taken.jsonl")
         assertTrue(taken.delete() && taken.mkdir())
         assertTrue(runCatching { cut.deletes("decks/a.json", gone) }.exceptionOrNull() is SyncException)
@@ -110,7 +115,10 @@ class SyncTakenTest {
         repeat(3) { round ->
             val cut = memory()
             val state = cut.read("here") { "desk" }
-            if (round == 0) listOf("decks/a.json", "decks/b.json").forEach { cut.took(it, came) }
+            // Those of an app that did not say which state they were laid over.
+            if (round == 0) File(dir, "taken.jsonl").appendText(listOf("decks/a.json", "decks/b.json").joinToString("") {
+                "\n" + Sync.json.encodeToString(SyncState.serializer(), SyncState(mark!!, mapOf(it to came), lastSync = 7)) + "\n"
+            })
             val was = mark
             assertTrue(runCatching { cut.write(state, "here") }.isFailure)
             assertFalse(mark == was, "the library is marked")

@@ -175,6 +175,40 @@ class SyncApartTest {
         }
     }
 
+    /**
+     * B907: the same where the deletion is the older, and the list of who made the change is away for that one sync. The change came in a
+     * sync that ended early, before this device's own list said so.
+     */
+    @Test
+    fun anOlderDeletionMetWhileTheListWithTheChangeIsAwayTakesItNowhere() = runTest {
+        for ((path, was, new) in listOf(Triple(MEMORY, "- a\n", "- a\n- b\n"), Triple(DECK, "a", "b"))) for (ends in listOf(null, false, true)) {
+            val desk = Device("Desk")
+            val tablet = Device("Tablet")
+            val phone = Device("Phone")
+            desk.put(path, was)
+            settled(desk, tablet, phone)
+            desk.now += 500
+            desk.put(path, new)
+            phone.put(path, null)
+            desk.sync()
+            phone.sync()
+            carry(desk, tablet)
+            // Ended as soon as the change is here.
+            assertTrue((1..11).any { answers ->
+                tablet.left = answers
+                runCatching { tablet.sync() }.isFailure && tablet[path] == new
+            })
+            tablet.left = Int.MAX_VALUE
+            carry(phone, tablet)
+            tablet.store.remove("devices/desk.json")
+            tablet.falls = ends
+            assertEquals(ends != null, runCatching { tablet.sync() }.isFailure)
+            assertEquals(ends != false, tablet[path] == null, "the older is taken")
+            settled(desk, tablet, phone)
+            assertEquals(new, desk[path], "$path, ended after it: $ends")
+        }
+    }
+
     @Test
     fun prepsGamesLoggedOnBothAreAllThere() = runTest {
         fun games(ids: String) = "{\"games\":[" + ids.split(' ').joinToString(",") { "{\"id\":\"$it\"}" } + "]}"
