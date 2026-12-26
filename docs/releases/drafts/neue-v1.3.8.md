@@ -3,7 +3,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 ## Your work is kept
 
 - **A deck you didn't save is copied as Neue closes**, when *Auto save* is off or the save doesn't come through, and when Neue closes after an error. The next time you open it, Neue says so, and *Open* puts the deck back on the builder as a deck of its own. The copy also stays in the `recovered` folder: Settings › Diagnostics & performance › Data folder › *Open*.
-- **What you had half written to Ai is there again** when you open Neue and the conversation you wrote it in. It stays on this device. Pictures you had added are not kept, nor are messages that were waiting for Ai to finish.
+- **What you had half written to Ai is there again** when you open Neue and the conversation you wrote it in. So are messages that were waiting for Ai to finish. They stay on this device. Pictures you had added are not kept.
 - Neue waits a few seconds, as it closes, for Ai's last answer, a swarm you just stopped, the duel's last move and what you just set in Prep. One file that can't be written no longer takes the others with it.
 - The deck you asked for last is the one that opens. Before, one asked for earlier could take its place a moment later.
 - A backup with a file this computer can't write is restored all the same, and the note names what was left out. When the disk is full, it stops and says so.
@@ -43,12 +43,14 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - The arrow of an attack goes once its damage is applied, and what a drag onto the other player will do can be read.
 - **Combos you kept play again as you made them.** A Summon in Defense Position or a card banished face-down stopped them, and a Flip Summon or a Spell from the hand came out differently.
 - **Keep a combo again if a step in it is on the other player's card, or if the player in the second seat kept it and life points change in it.** Such a step could stop the combo or move another card, and the second player's life points went to the wrong side. Those kept from now on are right; the old ones stay as they are.
+- Two combos Ai keeps in one answer are both kept. Before, the second could take the first's place.
 - With both players on *Every move waits*, a Pass no longer asks the other player again, without end. In a game between two devices, the one that opened the table needs this version.
 - *Say the moves aloud* reads the other player's moves. It did nothing before.
 - A guest at a game for two, or in the Lounge, sees what is left in their own Deck when they open it, by name and never in its order. In a game between two devices, both need this version.
 - In the Lounge you see when the other player is away or has left. A friend is asked before a deck is deleted, and can build one on a phone.
 - When your computer slept or the line broke, a friend's page comes back by itself and their seat is kept. If a move was lost on the way, the page says so. The arrow of a battle that may be over is not shown again.
 - The Lounge holds an evening in bounds: names are one plain line, and a duel takes 10,000 moves.
+- Every duel still open as you close the Lounge is kept as a replay of its own. Before, one of them could stand for all.
 - *Copy* in the Lounge gives an address that works for a friend on your network.
 - A replay can be closed, and *Solve* reached, in a small window or with large letters.
 - *Test hand* says which deck it deals.
@@ -70,7 +72,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - A sum for a swarm can be typed with a comma. One that can be read two ways is asked again.
 - A card set face down in a guide shows its back.
 - Present: a slide made from your practice record, an event or your siding plans has the newest game and plan.
-- Present: what you change on a slide while Ai adds to it stays. A recorded take has all of the camera's pictures, and a finished video is kept when the one before is open in a player.
+- Present: what you change on a slide while Ai adds to it stays. A recorded take has all of the camera's pictures, and a finished video is kept when the one before is open in a player. When a recording or its video goes wrong, Neue says why in plain words.
 
 ## The app itself
 

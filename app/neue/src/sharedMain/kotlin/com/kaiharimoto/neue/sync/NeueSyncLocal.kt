@@ -417,8 +417,8 @@ class NeueSyncLocal internal constructor(
 
     private val beside = WholeBatch()
 
-    override suspend fun coming(files: Map<String, ByteArray>) {
-        placeDecks(files)
+    override suspend fun coming(files: Map<String, ByteArray>): Set<String> {
+        val here = placeDecks(files)
         beside.ahead(
             files.mapNotNull { (path, bytes) ->
                 val target = file(path)?.takeIf { InboundPath.safe(path) != null && takes(path, bytes) } ?: return@mapNotNull null
@@ -429,6 +429,7 @@ class NeueSyncLocal internal constructor(
         // Conversations are marked as come from elsewhere before they are here, so that an end in between leaves none that is not.
         val talks = files.keys.filter { it.startsWith("ai/sessions/") && it.endsWith(".json") && it.count { c -> c == '/' } == 2 }.map { it.substringAfterLast('/').removeSuffix(".json") }
         if (talks.isNotEmpty() && h.ai.crews.here) arrived += h.ai.crews.reviews.arrived(talks)
+        return here
     }
 
     /** Decks put in the library as they were [coming], each with what it was made of. */
@@ -436,21 +437,21 @@ class NeueSyncLocal internal constructor(
 
     /**
      * The decks of [files] put in the library in one step. The one on the builder, and one that is not what the sync found, are [put]'s to
-     * look at, and so is each where the step fails.
+     * look at, and so is each where the step fails. Answers the paths of those that are there.
      */
-    private suspend fun placeDecks(files: Map<String, ByteArray>) {
-        val found = stood ?: return
+    private suspend fun placeDecks(files: Map<String, ByteArray>): Set<String> {
+        val found = stood ?: return emptySet()
         val decks = files.mapNotNull { (path, bytes) ->
             val id = SyncedDeck.idOf(path)?.takeIf { it != h.builder.deckId && takes(path, bytes) } ?: return@mapNotNull null
             SyncedDeck.read(bytes)?.let { DeckRepository.ToSave(id, it.name, it.deck, it.extended, it.notes) }
         }
-        if (decks.isEmpty()) return
+        if (decks.isEmpty()) return emptySet()
         val was = found.toMap()
         val saved = runCatching {
             h.deps.deckRepository.saveAll(decks) { d, here ->
                 h.builder.deckId != d.id && was[SyncedDeck.path(d.id)] == here?.let { Sha256.hex(SyncedDeck.of(it).bytes()) }
             }
-        }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return
+        }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return emptySet()
         withContext(Dispatchers.Main) {
             for (deck in saved.filterNotNull()) {
                 val path = SyncedDeck.path(deck.entry.id)
@@ -462,6 +463,7 @@ class NeueSyncLocal internal constructor(
             }
         }
         if (saved.any { it != null }) changed += "decks"
+        return saved.filterNotNull().mapTo(HashSet()) { SyncedDeck.path(it.entry.id) }
     }
 
     /** Conversations of this sync that are marked as come from elsewhere already. */
