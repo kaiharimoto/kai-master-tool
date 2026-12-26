@@ -158,6 +158,15 @@ internal fun DuelPage(h: NeueHolders) {
     LaunchedEffect(live?.cursor, live?.state?.window, prefs.aiPlayer, prefs.aiPlays, prefs.aiSeat, duels.shortcutPart.open, h.searchSeat.thinking, duels.replay, duels.spectating, duels.aiWatch.putBack) {
         h.searchSeat.poke()
     }
+    // On a phone the log is shut, and with it the words that Ai's seat waits after an Undo: said once as it comes to wait (B1202).
+    if (LocalPhone.current) {
+        val waits = remember(live, duels.aiWatch.putBack, h.searchSeat.thinking, h.ai.running, prefs, duels.replay, duels.spectating) {
+            live?.takeIf { duels.aiWatch.putBack }?.let { waitsInTheLog(h, it) }
+        }
+        LaunchedEffect(waits) {
+            if (waits != null && duels.logPlace != DuelLayout.LogPlace.RAIL && !duels.logOpen) neue.note = Note(waits)
+        }
+    }
     // A duel that ends against a known deck is a practice game on Prep (1.0.80).
     // Every finished duel is a result too (Phase C): written as it ends, taken away if Undo takes the end back.
     LaunchedEffect(live?.header?.id, live?.state?.conceded, live?.state?.seats?.map { it.lp }, h.prep.loaded) {
