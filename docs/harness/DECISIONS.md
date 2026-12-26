@@ -1692,3 +1692,6 @@ decisions are at the top of each section, each with its date (UTC).
     B1361 (critic A: a crew's file back after *Forget everything*, the app or the test), B1362 (r713: the Mapper's training of a deleted deck, Kotlin alone). The next free: B1363, LATER 63,
     IMPROVEMENTS 122.
   - Usability's page of redesigns is whole (`docs/usability/ready.md` on usability/practice at 9229dd6a6): thirteen commits, in the order to join them.
+  - **B909 is B1281, mended a second time** (improve-a and r67c, each by itself, and it holds: B1281's 5194871b90, 31a1eb0a39 and 14debb0a38 are on this line with r67c's yes). So cc856c7539 and
+    f6bfe9a18a are NOT joined, B909's row points to B1281, and reviewer A need not read them; the one thing better in them (Kotlin tells of a deck only where it is held as it came) can wait. 1.3.8
+    waits for B1357 and reviewer C's merge alone. Still to join on Monday: f0d627d380 (r67c, the guide's walk) and improve-a's commit on the drafts after c60e97e362 (B1357's line, with its mark).
