@@ -1098,6 +1098,31 @@ fn a_file_windows_has_no_name_for_stops_nothing_there_and_is_not_deleted_on_the_
     assert!(pair.sync(&pair.desk).nothing());
 }
 
+/// The same deleted on the Mac, and the PC's syncs end early: what waits there unread is not sent out again as made on it (B907).
+#[test]
+fn what_waits_unread_and_was_deleted_elsewhere_stays_deleted_wherever_a_sync_ends() {
+    let odd = "world/w/files/con.js";
+    let mut ended = 0;
+    for left in (0..24).filter(|_| !cfg!(windows)) {
+        let mut pair = Pair::new();
+        pair.desk.windows = true;
+        for (path, text) in [(odd, "made up"), ("world/w/files/one.js", "one"), ("ai/MEMORY.md", "- kept")] {
+            pair.phone.write(path, text);
+        }
+        pair.settle();
+        std::fs::remove_file(pair.phone.dir.path().join("data").join(odd)).expect("deleted");
+        // Something of its own goes out after it.
+        pair.desk.write("ai/MEMORY.md", "- kept\n- more");
+        pair.sync(&pair.phone);
+        let place = pair.place();
+        ended += u32::from(pair.desk.sync(&Fails { place: &place, left: Cell::new(left), after: false }).is_err());
+        pair.settle();
+        assert!(pair.phone.read(odd).is_none(), "cut at {left}");
+        assert!(said(&pair, odd).values().all(Option::is_none), "cut at {left}");
+    }
+    assert!(ended > 3 || cfg!(windows), "{ended}");
+}
+
 /// The files of the world `w` on `device`, by the names its disk has.
 fn world(device: &Device) -> BTreeMap<String, String> {
     let files = device.root.files("world/w/files").expect("listed");
