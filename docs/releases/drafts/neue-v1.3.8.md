@@ -22,6 +22,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - **A power cut in or just after a sync or a restore loses nothing.** Before, it could leave a guide empty, or make files look deleted to your other devices.
 - An edit you made on one device stays when another device deleted that deck without having seen the edit. Before, a sync that broke off between the two could take it.
 - **A place you sync with that lost something heals by itself.** A file gone from it is sent again by a device that has it, and a device's list that was cut off is written anew. Before, sync stopped on every device.
+- Notes of Ai's that you clear to nothing stay cleared, once every device has this version.
 - When the server is busy, or a network's sign-in page answers in its place, Neue says so and nothing is taken for deleted.
 - With a phone paired, sync comes to rest. Before, every sync found something to send.
 
