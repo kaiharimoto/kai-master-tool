@@ -3445,7 +3445,7 @@ fn the_hands_of_a_phone_lying_down_start_from_their_top_with_each_new_hand() {
     assert!((now - stood).abs() < 1.0, "{now}, and the first stood at {stood}");
 }
 
-/// B1334: a rule put in on the page was put on the rubric as the page had last read it, and what was written in it since went.
+/// B1345: a rule put in on the page was put on the rubric as the page had last read it, and what was written in it since went.
 #[test]
 fn a_rule_added_leaves_what_was_written_in_the_rubric_meanwhile() {
     let window = Window::over(Form::Desk, (1920, 2400), 1.0, PageId::Builder);

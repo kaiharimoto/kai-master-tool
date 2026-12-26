@@ -841,7 +841,7 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
         }
     }
 
-    /** [change] made on the rubric as it is on the disk now, whoever wrote in it since the page read it (B1334); null leaves it. */
+    /** [change] made on the rubric as it is on the disk now, whoever wrote in it since the page read it (B1345); null leaves it. */
     private fun changeRubric(change: (MemoryDoc) -> MemoryDoc?) {
         val t = rubricTarget() ?: return
         scope.launch {

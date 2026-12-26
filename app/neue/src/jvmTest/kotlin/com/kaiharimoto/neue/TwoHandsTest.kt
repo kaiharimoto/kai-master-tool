@@ -12,6 +12,8 @@ import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.DeckLearning
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
+import com.kaiharimoto.mastertool.core.ai.playbook.Check
+import com.kaiharimoto.mastertool.core.ai.playbook.LinePrint
 import com.kaiharimoto.mastertool.core.ai.playbook.Play
 import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookEdits
 import com.kaiharimoto.mastertool.core.ai.playbook.Source
@@ -210,7 +212,7 @@ class TwoHandsTest {
         }
     }
 
-    /** B1334: a rule put in the rubric on Shootout's page was put on the rubric as the page had last read it, and Ai's or the brain's went. */
+    /** B1345: a rule put in the rubric on Shootout's page was put on the rubric as the page had last read it, and Ai's or the brain's went. */
     @Test
     fun aRuleAddedToTheRubricLeavesTheOneWrittenMeanwhile() = runBlocking {
         val h = TestHolders.make(scope)
@@ -240,7 +242,52 @@ class TwoHandsTest {
         }
     }
 
-    /** B1335: Ai's entry was written over a lesson the person had put in the playbook while the library was asked for the names. */
+    /** B1346's other half: a check ended, the deck was looked up again, and the playbook as it was before that written back. */
+    @Test
+    fun aCheckLeavesTheLessonTaughtAsItEnds() {
+        var left = 0
+        var meanwhile: (() -> Unit)? = null
+        val slow = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) = Dispatchers.IO.dispatch(context) {
+                if (meanwhile != null && --left == 0) meanwhile!!.also { meanwhile = null }()
+                block.run()
+            }
+        }
+        val h = TestHolders.make(scope, library = slow)
+        val learn = AiLearn(h, h.ai)
+        fun entry(title: String) = PlaybookEdits.Draft(
+            kind = Play.Kind.PRINCIPLE, title = title, sources = listOf(Source("duel", "made-up")),
+            body = "Hold the lamp until the other seat has shown what it holds, then light it.",
+        )
+        var checked = 0
+        runBlocking {
+            for (at in 1..4) {
+                val deck = "reed-$at"
+                try {
+                    h.deps.deckRepository.save(deck, "Reed $at", this@TwoHandsTest.deck)
+                    learn.keep(deck, listOf(entry("Checked once")))
+                    // A principle is followed by no engine, so a check of it takes the proof it had away, which is a write.
+                    val kept = learn.book(deck)!!
+                    val old = kept.entries.single().let { it.copy(check = Check(Check.ENGINE, 1L, entry = LinePrint.of(it))) }
+                    learn.save(kept.with(old))
+                    left = at
+                    meanwhile = { learn.keep(deck, listOf(entry("The person's lesson, on doors"))) }
+                    val said = learn.check(deck, listOf(old.id))
+                    if (meanwhile != null) break
+                    checked++
+                    val now = learn.book(deck)!!.entries
+                    assertEquals(setOf("Checked once", "The person's lesson, on doors"), now.map { it.title }.toSet(), "at $at: ${said.content}")
+                    assertEquals(null, now.first { it.id == old.id }.check, "at $at, it was a write: ${said.content}")
+                } finally {
+                    meanwhile = null
+                    DeckLearning.paths(deck).forEach { h.ai.files.delete(it) }
+                }
+            }
+        }
+        assertTrue(checked >= 2, "the person's hand came $checked times")
+    }
+
+    /** B1346: Ai's entry was written over a lesson the person had put in the playbook while the library was asked for the names. */
     @Test
     fun anEntryOfAisLeavesTheLessonTaughtWhileItWasWritten() {
         var left = 0
