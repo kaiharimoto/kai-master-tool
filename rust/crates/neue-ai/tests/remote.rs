@@ -1327,7 +1327,7 @@ fn a_feed_that_says_something_else_is_written() {
     let under = remote_mail::Sealed { cert: own.cert, ..remote_mail::read_sealed(Some(&forged)).expect("sealed") };
     for other in [forged, remote_mail::write_sealed(&under).expect("written")] {
         mail.folder.put(remote_mail::FEED, &other);
-        says("Moss");
+        assert_ne!(says("Moss"), other, "written over");
         assert_eq!(shown(), "Moss");
     }
 }
@@ -1365,12 +1365,8 @@ fn a_crew_at_work_calls_no_sync_unless_a_phone_looks() {
         }
         if open {
             phone.looks(now + 10_000);
-            let shown = task(&phone.folder.get(remote_mail::FEED).expect("there"));
-            assert!(
-                (180..185).contains(&tick) || shown.progress == format!("Step {tick}"),
-                "{tick}: {}",
-                shown.progress
-            );
+            let there = task(&phone.folder.get(remote_mail::FEED).expect("there")).progress;
+            assert!((180..185).contains(&tick) || there == format!("Step {tick}"), "{tick}: {there}");
         } else if tick % 50 == 0 {
             // An end, and a beginning, are at the place at once.
             let there = place.0.borrow().values().filter_map(|b| std::str::from_utf8(b).ok()).any(|text| {
