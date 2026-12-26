@@ -1494,3 +1494,21 @@ decisions are at the top of each section, each with its date (UTC).
     B1124 and the desk-touch lane's ask of two and three fingers (the lead). With the last every law is green again, and the next base is
     whole: it goes out once clippy, Android's lint and the build are clean.
   - The next free number is still B1268, and in `LATER.md` 50.
+- **26 December, 09:55 UTC**, the next base.
+  - **The sync release's run is red a second time by one test of the Rust app** (51919753196, Linux: `world_shots`): a page of Ai World is
+    written down just before the run that pinned it, both fell in one millisecond, and the run's tab took the page's words. It is a fault of
+    both apps, a small one (B1268), mended in both on this base with a test that failed first. In the release's tree the scene alone keeps
+    the two apart, so that no line of either app differs from what was built and walked there. The run goes on until Windows has ended,
+    so that whatever else it knows is known; then the whole of it begins again on the mended tree. No red run goes out.
+  - Reviewer B looks for the next such test on a machine of its own before that run begins, and r78a for whatever else either app tells
+    apart by its millisecond alone.
+  - **B907**: what a sync that ends early has taken in is written down, a deletion as well, and before it is done. Reviewer A showed one more
+    order that loses the edit; the mend waits for it. 1.3.6 loses alike, so 1.3.7 is not held for it.
+  - **B1125**: a second start of the Rust app brings the open window up, as Kotlin's does since B24. hunt/platform reads it; the window
+    walk runs over it (51930312097).
+  - **LATER 36** is a line alone, in both apps, and is said only of turns written before the app was opened. rel-installs reads it.
+  - The referee's page and its wrong ports have reviewer B's yes; the rules have reviewer C's. They wait for the switch.
+  - The usability redesigns stand on their branch with a page to choose from; none is taken in before the rewrite is complete.
+  - Joined, each with a reader's yes: B1245 (critic A), B1246 to B1250 (critic A), the test of a search ended by Undo (the lead). B1261 to
+    B1263 have critic A's yes and are joined next.
+  - The next free number is B1269, and in `LATER.md` 50.
