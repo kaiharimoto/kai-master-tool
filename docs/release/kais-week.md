@@ -139,7 +139,7 @@ About a quarter of an hour.
 | 1 | Close Neue by its window's cross | It is gone | |
 | 2 | In `Neue week`, open `neue-master-tool-1.90.n.msi` | Perhaps "Windows protected your PC". Click *More info*. The name there must be that file's, then *Run anyway* | Another name, or no such button: *Don't run*, and tell Claude |
 | 3 | Wait | A small window comes and goes. Nothing opens by itself | "Files are in use": press *Cancel*, close Neue, do 2 again |
-| 4 | Open Neue by its usual icon | Perhaps a small window that counts files: "Making a copy of your data before the first start". Let it finish. Then Neue | "Another program has it open": the old Neue is still ending, or a backup program reads the file. Wait a minute and open Neue again |
+| 4 | Open Neue by its usual icon | Perhaps a small window that counts files: "Making a copy of your data before the first start". Let it finish. Then Neue | "Another program is using your library": the old Neue is still ending, or a backup program reads the file. Leave the window open, and Neue opens by itself |
 | 5 | Look at the bottom right, soon after it opens | "This is the new Neue. Your … decks are here." **It is the number you wrote down**, or more if you have made one since | If the note is gone already, press *Restore* as in line 20 above and look at the first line, then *Cancel*. If it is smaller, and you deleted none since, close Neue and tell Claude |
 | 6 | Look at the foot of the list on the left | v1.90.n | Tell Claude |
 | 7 | Open the page *Decks*, and *Format* if you have a web | Your decks. *Decks* shows fewer than the number, since those in a web are under *Format* | |

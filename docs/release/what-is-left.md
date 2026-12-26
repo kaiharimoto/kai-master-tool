@@ -23,18 +23,15 @@ Leaving out what is mended on a branch, which is the next table.
 | --- | --- | --- | --- | --- |
 | 1 | "I can't put down my new Field Spell. It says *The Field Zone is taken*." The old one has to be sent away by hand first | B1192 (`review/c`) | Read: `duel/verbs.rs`, `NO_FIELD_ZONE` | The same |
 | 2 | "On my phone the monster's numbers are cut: *600 / 1*." It reads as another number | B1065 (`hunt/duel`) | Read: the plate makes its letters smaller once, and no further (`duel/marks.rs`, `plate`) | The same |
-| 3 | "There is a number in my deck where a card should be, and I can't take it out." With a card newer than the card list, or a wrong number in a file. Undo takes it out, just after it came | B923 | Read: it is drawn as words that hear no press (`builder.rs`, `number_in_place`) | The same |
 | 4 | "The duel page isn't at the bottom of my phone." It is in *More…* | B182 | Read: `shell/rail.rs`, `TABS`. Which pages stand there is kai's to choose | The same |
 | 5 | "The computer never attacks. I set one card and it just sat there." | B1035 | Read: with an unread number the step is none (`battle_plan.rs`, `step`) | The same |
 | 6 | "The app's player lost its own effect", or Set another card than it meant to | B230, B231, B232 | Read: a chain is compared by its length alone (`match_referee.rs`), and a pass is all that is left when time is up (`search_player.rs`, `fallback`). B232 by its row | The same |
 | 7 | "My friend and I finished game one, and there is no game two." Between two devices both leave and join again. In the Lounge a match goes on | B176 | Read: only `lounge/host.rs` deals another game | The same |
 | 8 | "I made the letters larger, and the guide is as small as before." | B899 | Read: the page is laid out by its width. kai's to choose | The same |
 | 9 | "On my small phone the cards in Shootout are tiny", upright and against an opponent | B789 | By its row, measured there | The same |
-| 10 | "Under every card in Shootout it says *Cards*." With a deck that has no groups | B1151 (`usability/practice`) | Read: `deck_bench.rs`, `ALL_CARDS`, drawn by `hand_card` | The same |
 | 11 | "Android wants to open every file with Neue." | B608 | Read: the manifest takes any host and any kind. To be tried on devices before it is narrowed | The same |
 | 12 | "It told me to look under Settings › Ai, and there is no such page." | B950 | Its list says that the app's own sentences are mended in Rust. Left: what Ai and some refusals say | The same, and more |
 | 13 | "I dragged a picture from the browser onto the card and nothing happened." Copy and paste it, or save it first | LATER 15 | By its line: the window's library hands on files alone | **It takes it** |
-| 14 | "It says another program has it open, and closed." Close that program, and open Neue again | LATER 35 | Read: `main.rs`, "Another program has it open." | **It waits, and opens by itself** |
 | 15 | "I changed that on my tablet, and it is the old way again." When two devices change settings or notes before they have synced. Seldom | B1007, B901, B1006 | Read: a merge is sent with the time it was made at (`sync_engine.rs`); how often, by the rows | B901 the same. **The other two came with 1.3.7's mend**, which stopped worse: 1.3.6 takes the later device's settings whole |
 | 16 | "Sync never stops sending." With a phone paired to the desk for Ai. It costs battery and data, and loses nothing | B1190 (`release-prep/installs`) | Read in part: the desk writes the feed itself (`remote/desk.rs`); that it differs each time, by its row | The same |
 | 17 | "I closed Neue while Ai was answering, and my question just stands there." | LATER 36 | By its line | The same |
@@ -43,7 +40,10 @@ Leaving out what is mended on a branch, which is the next table.
 | 20 | "In Chessy's film I can't read *Skip*." For half a second. And small parts of the picture flash | B667, B668 | By their rows. **The flashing is kai's to decide before strangers get the app** | The same |
 | 21 | "With the art full screen there is a strip of frame at the edge." | B887 | By its row | The same |
 
-If you can only mend a few: 1, 2 and 3. Each is small, each is met in the first evenings, and each looks to a newcomer like a broken app.
+**Mended since, on `improve/a`** (their numbers are left out above): 3, a number in the deck that could not be taken out (B923); 10, "Cards" under every card in Shootout (B1151); 14, Neue closing where another
+program has its library open (LATER 35).
+
+If you can only mend a few more: 1 and 2. Both are small, are met in the first evenings, and look to a newcomer like a broken app.
 2 waits for a choice (the number that battles alone, which was tried and holds, or two lines).
 
 ## Mended already, and still called open
@@ -71,8 +71,6 @@ In LATER, **13 is mended too**: Windows ending the session is known by its own l
 
 What somebody would take for a fault of the new Neue, and can do something about:
 
-- Neue closes when another program has its data open. Close that one, and open Neue again. (14)
 - A picture dragged straight from a browser is not taken. Copy it and paste it. (13)
 - Your old Field Spell has to go to the GY by hand before the next one. (1, unless it is mended)
-- A deck shows a number for a card Neue doesn't know yet. (3; what helps is a newer card list, where the card is new)
 - A match between two devices is one game. In the Lounge it goes on to the next. (7)
