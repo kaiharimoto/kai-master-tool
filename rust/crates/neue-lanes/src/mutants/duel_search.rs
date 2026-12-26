@@ -587,7 +587,7 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "search-ladder",
         file: NOTATION,
-        from: r#"            Some(i) if self.kind != Kind::Field => write!(f, "{}", i + 1),"#,
+        from: r#"            Some(i) if self.kind != Kind::Field => write!(f, "{}", nth(i)),"#,
         to: r#"            Some(i) if self.kind != Kind::Field => write!(f, "{i}"),"#,
         what: "a coordinate counted from 0",
     },
