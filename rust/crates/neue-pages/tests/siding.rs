@@ -1612,3 +1612,20 @@ fn an_empty_side_deck_has_the_way_to_its_deck_on_the_builder() {
     assert_eq!(window.hands.shell.page(), PageId::Builder);
     assert_eq!(window.hands.app.builder.deck_id.as_deref(), Some(window.ids()[0].as_str()));
 }
+
+/// B1311: *Save* on an opponent's name and cards put the matchup's plans back as they were when the window was opened.
+#[test]
+fn an_opponent_s_name_saved_leaves_the_plans_made_meanwhile() {
+    let mut window = siding(1);
+    window.click("siding:to:m:m-river");
+    window.click("siding:edit");
+    says(&window, "Edit opponent");
+    let of = kept(&window).by_id(Some("m-river")).cloned().expect("it");
+    let plan = SidePlan { note: "Ai's".into(), ..SidePlan::default() };
+    let next = kept(&window).with_matchup(of.with_plan(Turn::First, plan));
+    let id = window.ids()[0].clone();
+    webs(&mut window, |webs, app| webs.save_siding(app, &id, &next)).expect("saved");
+    window.click("opponent:done");
+    let now = kept(&window).by_id(Some("m-river")).cloned().expect("still there");
+    assert_eq!(now.plan(Turn::First).note, "Ai's");
+}
