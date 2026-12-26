@@ -196,7 +196,7 @@ impl GoldfishPlan<'_> {
 ///
 /// Where Kotlin throws reading a step.
 pub fn needs_inert(combo: &Combo, t: &FxTable, kit: &GoldfishKit) -> Result<Vec<i32>, Thrown> {
-    let with = Playing { catalog: &kit.catalog, secret: t.seed, shortcuts: None, guess: None };
+    let with = Playing { catalog: &kit.catalog, secret: t.seed, shortcuts: None, guess: None, over: false };
     let run = combos::plan(&t.state, 0, &combo.steps, with)?;
     let mut s = t.state.clone();
     let mut out: Vec<i32> = Vec::new();

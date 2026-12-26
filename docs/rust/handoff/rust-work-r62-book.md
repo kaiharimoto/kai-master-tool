@@ -380,3 +380,12 @@ fn r62_the_later_of_two_stands_though_it_was_so_before() {
 
 - **Handed over as patches** in [referee/](referee/README.md), thirteen, with the order of the day. Nothing of them is in a crate here.
 - They were made on a local branch (`referee`, not pushed) cut from here with `hunt/duel` at `f181eb1f3` joined; the patches are all there is of it.
+
+# rust-work/r62-book: a Field Spell over one's own (B1192), in both apps
+
+- **The seam**: a person's line is read with `any_copy` false, and `combos::plan` with it true. So `With::over` (`over` in Kotlin) is asked for by
+  the press, the drop, a person's line, a combo and Ai's `duel_act`, and by nobody else; `Playing::over` false is the road of the search
+  (`SearchSeat`), a match, the puzzles, a World and Ai's list of moves.
+- **No lane holds the new way**: no kept case puts a Field Spell over one's own, so Kotlin's exporter moved no fixture. The twins do
+  (`field_over.rs`, `DuelFieldOverTest`), and `duel_corners.rs` through the window.
+- After the switch patch 16 of [referee/](referee/README.md) gives it to the app's players too.

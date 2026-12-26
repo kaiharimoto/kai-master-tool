@@ -876,7 +876,7 @@ impl Duels {
             return self.use_shortcut(app, uid, None);
         }
         let pool = self.pool(app);
-        let with = With { zone: aim.zone, host: aim.host, direct: aim.direct, ..With::default() };
+        let with = With { zone: aim.zone, host: aim.host, direct: aim.direct, over: true, ..With::default() };
         let r = match verbs::actions(&before, actor, uid, verb, &pool, &with, &mut Cancels) {
             Ok(r) => r,
             Err(thrown) => {

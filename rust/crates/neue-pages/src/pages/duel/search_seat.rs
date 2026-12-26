@@ -320,7 +320,13 @@ impl Door<'_> {
         let (s, seat) = (self.game.state.clone(), self.seat);
         let no = |why: neue_core::duel::Thrown| Unmade::No(why.what.to_string());
         let catalog = self.kit.catalog.clone();
-        let with = combos::Playing { catalog: &catalog, secret: self.game.header.seed, shortcuts: None, guess: None };
+        let with = combos::Playing {
+            catalog: &catalog,
+            secret: self.game.header.seed,
+            shortcuts: None,
+            guess: None,
+            over: false,
+        };
         let plan = combos::plan(&s, seat, ops, with).map_err(no)?;
         if let Some(why) = &plan.problem {
             return Err(Unmade::No(format!("Nothing was played. {why}")));

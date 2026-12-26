@@ -19,7 +19,7 @@ use super::Thrown;
 use super::action::{self, DuelAction, Place, Zone};
 use super::effects::card_script::FxTag;
 use super::effects::fx_engine::{self, Chooser, Decision};
-use super::rules;
+use super::rules::{self, Outcome};
 use super::shortcuts::{self, Shortcuts};
 use super::state::{CardInst, DuelState, PileKind, ZoneKind};
 use super::word::Word;
@@ -574,6 +574,19 @@ pub fn field_zone(card: Option<&CardInst>, catalog: &dyn DuelCatalog) -> Option<
     (monster && known(card, catalog)).then_some("A monster can't go in the Field Zone")
 }
 
+/// `DuelVerbs.replaced(s, seat, z)`: the card in a seat's own Field Zone, sent to its owner's GY as another takes its place;
+/// none for any other zone, and where none is there.
+///
+/// # Errors
+///
+/// A zone that names a card the table does not hold.
+pub fn replaced(s: &DuelState, seat: i32, z: &Zone) -> Result<Option<DuelAction>, Thrown> {
+    let there = if z.kind == ZoneKind::Field && z.seat == seat { s.at(z)? } else { None };
+    let Some(uid) = there else { return Ok(None) };
+    let to = Place::pile(s.card_value(uid)?.owner, PileKind::Gy, None);
+    Ok(Some(DuelAction::Move(action::Move { uid, to, pos: None, how: Some(Word::Known("send")), over: false })))
+}
+
 /// `DuelVerbs.known(card, catalog)`: whether a card's kind is known, and not taken for a monster's because the library has no
 /// such card.
 #[must_use]
@@ -753,6 +766,9 @@ pub struct With<'a> {
     pub shortcuts: Option<&'a Shortcuts>,
     /// `effect`: for a Shortcut, which one.
     pub effect: Option<&'a str>,
+    /// `over`: a Field Spell goes over the seat's own, which goes to its owner's GY, as the rules have it (B1192). Asked for by
+    /// a person's own hand and by Ai's typed moves; the app's players and a match are refused as ever.
+    pub over: bool,
 }
 
 const NO_MONSTER_ZONE: &str = "No free Monster Zone";
@@ -775,6 +791,21 @@ pub fn actions(
     let Some(from) = s.place_of(uid) else { return Ok(VerbResult::no("That card has left the duel")) };
     let kind = kind_of(card, catalog);
     let v = if verb == DuelVerb::Default { default_verb(s, seat, uid, catalog) } else { verb };
+    if with.over
+        && kind == CardKind::FieldSpell
+        && !matches!(from, Place::Zone(_))
+        && matches!(v, DuelVerb::Summon | DuelVerb::Special | DuelVerb::Set | DuelVerb::Activate | DuelVerb::Place)
+        && let Some(first) = replaced(s, seat, &with.zone.unwrap_or(Zone { seat, kind: ZoneKind::Field, index: 0 }))?
+        && let Outcome::Ok(next) = rules::apply(s, &first, Some(seat))?
+    {
+        // The one there gone first, the verb is made on the table that leaves.
+        let mut r = actions(&next, seat, uid, v, catalog, &With { over: false, ..*with }, chooser)?;
+        let lands = |a: &DuelAction| matches!(a, DuelAction::Move(m) if m.uid == uid && matches!(m.to, Place::Zone(z) if z.kind == ZoneKind::Field));
+        if r.actions.iter().any(lands) {
+            r.actions.insert(0, first);
+            return Ok(r);
+        }
+    }
     let owner = card.owner;
     let move_to = |to: Place, pos: Option<CardPosition>, how: &'static str| {
         DuelAction::Move(action::Move { uid, to, pos, how: Some(Word::Known(how)), over: false })
@@ -856,7 +887,7 @@ pub fn actions(
                     VerbResult::no("It is already on the field")
                 }
             } else if spellish(kind) {
-                let named = With { zone, ..With::default() };
+                let named = With { zone, over: with.over, ..With::default() };
                 actions(s, seat, uid, DuelVerb::Activate, catalog, &named, &mut Cancels)?
             } else {
                 let prefer = kind == CardKind::ExtraMonster && link(card, catalog);
