@@ -227,7 +227,7 @@ class PhoneRemote(
             throw e
         } catch (e: Exception) {
             disconnect()
-            note = unreachable(e)
+            note = if (l.unanswered) RemoteMessages.NOT_KNOWN else unreachable(e)
             false
         } finally {
             busy = false
@@ -297,7 +297,7 @@ class PhoneRemote(
     private class Declined(message: String) : Exception(message)
 
     private fun unreachable(e: Throwable): String =
-        "The desk did not answer (${e.message ?: e::class.simpleName}). Is its door open in Settings › Ai › Remote, and is this phone on the same network?"
+        "The desk did not answer (${e.message ?: e::class.simpleName}). Is its door open in Settings › Assistant › Runs & usage › Remote, and is this phone on the same network?"
 
     companion object {
         /** The most a synced file may hold before it is read: a sealed feed at its largest, with room. */
