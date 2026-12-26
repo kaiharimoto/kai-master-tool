@@ -6,12 +6,13 @@
 //! `try_lock`, and the journal reads it on a thread of its own with a bound ([`CrashScene`]).
 
 use std::panic::PanicHookInfo;
+use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::{self, ThreadId};
 
 use neue_core::operator::{operator_log, unattended};
 use neue_host::background;
-use neue_host::crash::{self, Caught, CrashScene, SCENE_THREAD};
+use neue_host::crash::{self, Caught, CrashScene, Repeat, SCENE_THREAD};
 use neue_host::crash_copy::Standing;
 use neue_host::guard::Guard;
 use neue_host::health::{HERE, Health, Memory};
@@ -53,6 +54,8 @@ pub struct Before {
     pub trace: Option<String>,
     /// The trace to show in place of the app, when the last two runs each crashed as they started.
     pub closes: Option<String>,
+    /// The crash that keeps coming back, if one is to be told: said once the journal is written, or never.
+    pub repeats: Option<Receiver<Repeat>>,
 }
 
 /// The run begun: its log, what the last one left, and every crash kept from here on. Called on the window's own thread
@@ -67,6 +70,7 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
     // The loop is read before the journal gains this launch's own entry for a run that never closed.
     let closes = crash::loop_trace(&root, log.previous.as_ref());
     let trace = crash::previous(&root);
+    let (say, repeats) = mpsc::channel();
     {
         let (root, last, log) = (Arc::clone(&root), log.previous.clone(), log.clone());
         let (version, system) = (version.to_string(), system.to_string());
@@ -79,6 +83,9 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
                 log.event("the last run never closed, and a Windows session ended then: not counted as a crash");
             }
             crash::at_launch(&root, last.as_ref().filter(|_| !ended), &version, &system, &[]);
+            if let Some(repeat) = crash::repeat(&root, &version) {
+                let _ = say.send(repeat);
+            }
         };
         // Where it cannot be started, the journal waits for the next launch.
         if versions::new_here(&keeps, &own) {
@@ -103,7 +110,14 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
             panicked(info);
         }));
     }
-    Before { closes: closes.map(|newest| trace.clone().unwrap_or(newest)), trace }
+    Before { closes: closes.map(|newest| trace.clone().unwrap_or(newest)), trace, repeats: Some(repeats) }
+}
+
+/// The crash of this fingerprint has been told, today.
+pub fn told(id: &str) {
+    if let Some(keeper) = KEEPER.get() {
+        crash::tell(&keeper.root, id);
+    }
 }
 
 /// The file that says the person quit, which keeps whatever would start the app again from it (`Unattended.QUIT`).
