@@ -117,6 +117,16 @@ class TableOfOthersTest {
         assertNull(h.duel.keepRefusal)
     }
 
+    /** A replay left open lay over the table its player sat down at, and the friend waited for somebody who saw nothing of it. */
+    @Test
+    fun theTableSatDownAtIsTheOneShown() = main {
+        own()
+        h.duel.openGame("A game", h.duel.game!!)
+        sitsDown()
+        assertNull(h.duel.replay)
+        assertEquals(client.tableNet!!.remote, h.duel.shown)
+    }
+
     private object Waits : MatchPlayer {
         override suspend fun cue(text: String, tools: ToolRunner): CueResult = awaitCancellation()
     }

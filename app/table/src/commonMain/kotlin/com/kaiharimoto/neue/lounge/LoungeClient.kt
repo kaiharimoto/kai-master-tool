@@ -147,6 +147,7 @@ class LoungeClient(
         net.peer = room?.name
         tableNet = net
         duels.network = net
+        duels.closeReplay()
         letsGo()
         // Your own seat at the bottom; a watcher starts with the room's first seat there, and can turn the table.
         duels.bottom = w.seat ?: 0
