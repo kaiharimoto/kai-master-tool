@@ -182,7 +182,7 @@ pub(crate) fn situation(app: &mut App, session: &AiSession, duel: bool) -> Vec<S
         Selection::InPool(id, ..) | Selection::InDeck(id, ..) => *id,
     });
     out.extend(
-        picked.filter(|_| !secret).and_then(|id| b.cards.by_id(id)).map(|card| format!("Selected card: {}", card.name)),
+        picked.filter(|_| !secret).and_then(|id| b.card_of(id)).map(|card| format!("Selected card: {}", card.name)),
     );
     out.extend(on_the_page(app, page));
     out
