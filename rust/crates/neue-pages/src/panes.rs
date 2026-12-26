@@ -8,8 +8,8 @@ use neue_kit::layout::{Modifier, Node, Placed};
 use neue_kit::press::Press;
 
 use crate::builder::{
-    ARRANGE, Arrangement, BuilderState, DOCK, DockPane, EXTRA, FOIL, GROUPS, HIDE, SHOW_COLUMN, SHOW_POOL, SIDE, TEXT,
-    TO_SIDE,
+    ARRANGE, Arrangement, BuilderState, CLEAR, DOCK, DockPane, EXTRA, FOIL, GROUPS, HIDE, PoolScroll, SHOW_COLUMN,
+    SHOW_POOL, SIDE, TEXT, TO_SIDE,
 };
 use crate::phone::{self, PhoneCardSize};
 use crate::shell::{App, Drawn, Menu, Row};
@@ -196,6 +196,14 @@ pub(crate) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
         SIDE => state.prefs.side_visible = !state.prefs.side_visible,
         TEXT => state.prefs.search_effects = !state.prefs.search_effects,
         TO_SIDE => state.prefs.pool_to_side = !state.prefs.pool_to_side,
+        CLEAR => {
+            // A step of the field's own, taken back as any other.
+            state.search().mark();
+            state.search().key("delete");
+            (state.query, state.composing, state.pool_cursor) = (String::new(), None, 0);
+            state.pool_scroll = PoolScroll::default();
+            state.search_focused = true;
+        }
         HIDE => state.hide_pool(),
         inspector::HIDE => state.hide_column(),
         ARRANGE => {

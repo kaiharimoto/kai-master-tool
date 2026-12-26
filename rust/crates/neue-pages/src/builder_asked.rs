@@ -238,7 +238,10 @@ impl<'a> Played<'a> {
 
     fn said(&mut self) -> Value {
         let Some(toast) = self.app.builder.toast.take() else { return Value::Null };
-        let said = json!([toast.words, toast.undo()]);
+        // Ours says as well where the last deck is (`unsaved::begin`), which Kotlin leaves unsaid.
+        let own = "Started a new deck.";
+        let further = toast.words.strip_prefix(own).is_some_and(|rest| rest.ends_with(" is kept in Decks."));
+        let said = json!([if further { own } else { toast.words.as_str() }, toast.undo()]);
         if toast.undo() {
             self.notes.push(toast);
         }
