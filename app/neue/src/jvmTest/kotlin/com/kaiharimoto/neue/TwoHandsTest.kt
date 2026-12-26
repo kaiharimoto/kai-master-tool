@@ -9,7 +9,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.DeckLearning
+import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.operator.OperatorRun
+import com.kaiharimoto.mastertool.core.ai.playbook.Play
+import com.kaiharimoto.mastertool.core.ai.playbook.PlaybookEdits
+import com.kaiharimoto.mastertool.core.ai.playbook.Source
 import com.kaiharimoto.mastertool.core.ai.proposals.Proposal
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalBook
 import com.kaiharimoto.mastertool.core.ai.proposals.ProposalCodec
@@ -25,8 +30,10 @@ import com.kaiharimoto.mastertool.core.siding.Turn
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.web.WebEntry
 import com.kaiharimoto.mastertool.core.web.WebLibrary
+import com.kaiharimoto.neue.ai.AiLearn
 import com.kaiharimoto.neue.ai.saveByHand
 import com.kaiharimoto.neue.pages.SidingPage
+import com.kaiharimoto.neue.shootout.Shootouts
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
 import kotlinx.coroutines.CoroutineDispatcher
@@ -176,6 +183,70 @@ class TwoHandsTest {
             assertEquals("Look last\n", h.ai.files.read(path))
         } finally {
             h.ai.files.file(path).parentFile.deleteRecursively()
+        }
+    }
+
+    /** B1334: a rule put in the rubric on Shootout's page was put on the rubric as the page had last read it, and Ai's or the brain's went. */
+    @Test
+    fun aRuleAddedToTheRubricLeavesTheOneWrittenMeanwhile() = runBlocking {
+        val h = TestHolders.make(scope)
+        withTimeout(10_000) { while (h.builder.index.cards.isEmpty()) delay(10) }
+        withContext(Dispatchers.Main) {
+            val cards = h.builder.index.cards.filter { !it.isExtraDeck }.take(3)
+            h.builder.adoptDeck(Deck(main = cards.flatMap { c -> List(3) { c.id } }), "Fox")
+            var id: String? = null
+            h.builder.save(quiet = true) { id = it }
+            withTimeout(10_000) { while (id == null) delay(10) }
+            val s = h.shootout
+            s.prepare()
+            withTimeout(10_000) { while (s.loading || s.bench == null) delay(10) }
+            val file = Shootouts.reviewPath(s.rubricTarget()!!)
+            try {
+                h.ai.files.write(file, "# Rubric\n\n- Written in the brain\n- Another\n")
+                s.addRubricEntry("The person's")
+                withTimeout(10_000) { while ("The person's" !in h.ai.files.read(file).orEmpty()) delay(10) }
+                assertTrue("Written in the brain" in h.ai.files.read(file)!!, h.ai.files.read(file))
+                s.removeRubricEntry("Another")
+                withTimeout(10_000) { while ("Another" in h.ai.files.read(file).orEmpty()) delay(10) }
+                assertEquals(listOf("Written in the brain", "The person's"), AiMemory.parse(h.ai.files.read(file)!!).entries)
+                withTimeout(10_000) { while (s.rubricText != h.ai.files.read(file)) delay(10) }
+            } finally {
+                h.ai.files.delete(file)
+            }
+        }
+    }
+
+    /** B1335: Ai's entry was written over a lesson the person had put in the playbook while the library was asked for the names. */
+    @Test
+    fun anEntryOfAisLeavesTheLessonTaughtWhileItWasWritten() {
+        var left = 0
+        var meanwhile: (() -> Unit)? = null
+        val slow = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) = Dispatchers.IO.dispatch(context) {
+                if (meanwhile != null && --left == 0) meanwhile!!.also { meanwhile = null }()
+                block.run()
+            }
+        }
+        val h = TestHolders.make(scope, library = slow)
+        val learn = AiLearn(h, h.ai)
+        fun entry(title: String) = PlaybookEdits.Draft(kind = Play.Kind.PRINCIPLE, title = title, body = "Hold the lamp until the other seat has shown what it holds, then light it.", sources = listOf(Source("duel", "made-up")))
+        runBlocking {
+            for (at in 1..6) {
+                val deck = "fox-$at"
+                h.deps.deckRepository.save(deck, "Fox $at", this@TwoHandsTest.deck)
+                left = at
+                var taught = false
+                meanwhile = { learn.keep(deck, listOf(entry("The person's lesson"))); taught = learn.book(deck)?.entries?.size == 1 }
+                val input = buildJsonObject {
+                    put("op", "add")
+                    put("entries", buildJsonArray { add(buildJsonObject { put("kind", "principle"); put("title", "Ai's own"); put("body", "Never spend the last lantern on a door that is already open.") }) })
+                }
+                val said = learn.run("playbook_write", input, deck, { emptyList() }, sourced = false)
+                if (meanwhile != null) break
+                assertTrue(taught && said?.isError == false, "at $at, taught $taught: ${said?.content}")
+                assertEquals(setOf("The person's lesson", "Ai's own"), learn.book(deck)?.entries?.map { it.title }?.toSet(), "at $at")
+            }
+            for (at in 1..6) DeckLearning.paths("fox-$at").forEach { h.ai.files.delete(it) }
         }
     }
 }
