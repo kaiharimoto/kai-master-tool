@@ -340,3 +340,12 @@ makes the whole run refuse at its start, since the manifest no longer fits; `--w
 - **Left on `usability/first-deck`**: a card's whole words on an upright phone.
 - **Not done**: after Stop and another opponent, *No results yet* offers no way on but finding Setup. No row yet.
 - **Not tried** on an emulator or a phone.
+
+## The same maths on every system (26 December)
+
+- **`neue_core::everywhere`** is `exp`, `ln`, `log10`, `pow`, `sin` and `cos` that give the same bits on every system. What picks, rates,
+  groups, orders or calls a thing takes them from there. `what_decides_never_asks_the_system` reads the core for the rest; `LEFT` names
+  what only draws, moves, sounds or works out what a person typed.
+- **Read, and left as they were**: the Mapper's boards, *Cards like this*, the side chooser, `MatchupLedger` and the instruments' lists
+  use only + − × ÷ and a square root, so an equal pair falls alike everywhere.
+- **Left**: Kotlin keeps the JVM's maths, and a script's own `Math` in the World is the system's.
