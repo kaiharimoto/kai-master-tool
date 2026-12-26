@@ -353,7 +353,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: tools/release
+          sparse-checkout: |
+            tools/release
+            tools/android
       - uses: actions/download-artifact@v4
         with:
           name: package-android

@@ -33,8 +33,13 @@ fn played(case: &str, reached: &Reached, words: &[&str]) -> (Output, String) {
     std::fs::write(&adb, says).expect("adb");
     std::fs::set_permissions(&adb, std::fs::Permissions::from_mode(0o755)).expect("adb runs");
     let path = format!("{}:{}", folder.display(), std::env::var("PATH").expect("a path"));
-    let ended =
-        Command::new(words[0]).args(&words[1..]).current_dir(&folder).env("PATH", path).output().expect("it ran");
+    let ended = Command::new(words[0])
+        .args(&words[1..])
+        .current_dir(&folder)
+        .env("PATH", path)
+        .env("NEUE_THROWAWAY", "1")
+        .output()
+        .expect("it ran");
     let heard = std::fs::read_to_string(&asked).unwrap_or_default();
     std::fs::remove_dir_all(&folder).expect("the folder goes");
     (ended, heard)
@@ -66,18 +71,26 @@ fn every_walk_refuses_a_persons_phone_before_it_does_anything() {
     let (day, versions) = (at("rust/crates/neue-android/day.py"), at("rust/crates/neue-android/versions.py"));
     let (walk, kotlins) = (at("rust/crates/neue-android/walk.sh"), at("tools/android/walk.sh"));
     let (update, rotation) = (at("tools/android/rehearse-update.sh"), at("tools/android/rehearse-rotation.sh"));
-    let walks: [(&str, Vec<&str>); 6] = [
+    let (switch, keeps) = (at("tools/rewrite/switch-android.sh"), at("tools/rewrite/switch-android-keeps.sh"));
+    let (start, over) = (at("tools/release/start.sh"), at("tools/rewrite/update-walk-android.py"));
+    let walks: [(&str, Vec<&str>); 10] = [
         ("day", vec!["python3", "-B", &day, "--apk", "made-up.apk", "out"]),
         ("versions", vec!["python3", "-B", &versions, "--apk", "made-up.apk", "out", "--kotlin", "made-up.apk"]),
         ("walk", vec!["bash", &walk, "made-up.apk", "out"]),
         ("kotlins", vec!["bash", &kotlins]),
         ("update", vec!["bash", &update, ".", "1.0.0", "today"]),
         ("rotation", vec!["bash", &rotation, "."]),
+        ("switch", vec!["bash", &switch, "a.apk", "b.apk", "said"]),
+        ("keeps", vec!["bash", &keeps, "a.apk", "b.apk", "said", "pictures"]),
+        ("start", vec!["bash", &start, "android", "1.0.0", "a.apk"]),
+        ("over", vec!["python3", "-B", &over, "--old", "a.apk", "--new", "b.apk"]),
     ];
     for (case, words) in walks {
         let (ended, asked) = played(case, &PHONE, &words);
         assert!(!ended.status.success(), "{case} went on");
         assert!(String::from_utf8_lossy(&ended.stderr).contains("Refused: "), "{case} says why");
+        // Three wait for a device to be there first, which does nothing to it.
+        let asked = asked.trim_start_matches("wait-for-device\n");
         assert_eq!(asked, "get-serialno\n", "{case} asked more of a person's phone than its name");
     }
 }

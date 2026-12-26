@@ -60,7 +60,7 @@ case $system in
   android)
     id=com.kaiharimoto.mastertool
     adb wait-for-device
-    [ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 ] || [ "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1 ] || fail "this is no emulator"
+    "$(dirname "$0")/../android/emulator-only.sh" || exit 2
     adb install "$package" > /dev/null
     # Read to its end: a grep that is content early ends the pipe, and with pipefail that counts as a failure.
     is=$(adb shell dumpsys package "$id" | tr -d '\r' | sed -n 's/^ *versionName=//p' | sort -u)

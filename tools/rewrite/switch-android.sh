@@ -15,8 +15,7 @@ since() { adb shell dumpsys package "$id" | tr -d '\r' | sed -n 's/^ *firstInsta
 front() { adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER "$id" | tr -d '\r' | tail -1; }
 
 adb wait-for-device
-[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 ] || [ "$(adb shell getprop ro.boot.qemu | tr -d '\r')" = 1 ] ||
-  { echo "This is no emulator: nothing was done to it."; exit 2; }
+"$(dirname "$0")/../android/emulator-only.sh" || exit 2
 adb uninstall "$id" > /dev/null 2>&1 || true
 adb install "$kotlin" > /dev/null
 door=$(front) first=$(since) code=$(of versionCode)

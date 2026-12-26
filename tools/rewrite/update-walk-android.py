@@ -132,6 +132,9 @@ def main():
     ask.add_argument("--old", type=Path, required=True)
     ask.add_argument("--new", type=Path, required=True)
     of = ask.parse_args()
+    # Nobody's own phone: it installs, and writes in the app's folder.
+    if subprocess.run(["bash", str(Path(__file__).resolve().parent.parent / "android" / "emulator-only.sh")]).returncode != 0:
+        raise SystemExit(2)
     old, new = version_of(of.old), version_of(of.new)
     if hashlib.sha256(of.old.read_bytes()).digest() == hashlib.sha256(of.new.read_bytes()).digest():
         fail("the two are one")
