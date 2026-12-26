@@ -3,7 +3,7 @@
 after each of the system's calls, and the app started again on what each cut could leave (docs/rust/R8.md).
 
     power_cut_batch.py <folder> --home <a folder Kotlin wrote> --classpath <file> --rust <test program>
-                       [--apps rust,kotlin] [--scenes first,again,restore] [--most 400] [--mixed 4] [--seed 1] [--work 4]
+                       [--apps rust,kotlin] [--scenes first,again,restore,back] [--most 400] [--mixed 4] [--seed 1] [--work 4]
 
 Two made-up devices sync in one folder: a, which has much, and b, which is cut. What b did is taken down by strace, the disks are made by
 power_cut.py, and of them --most are taken by chance. On each, b starts as the app does, and it is asked:
@@ -14,6 +14,12 @@ power_cut.py, and of them --most are taken by chance. On each, b starts as the a
   TAKEN     a, which was never cut, has lost something by it once it syncs
   AGAIN     b meets a conflict, or keeps a copy, that it does not with no cut
   LEFT      a half-written file still lies in b's own folder after its sync, which is said and is no fault
+
+In the scene back the later sync is cut too, and before the next one the person puts a backup back, made while they still had what a has
+since deleted. It is asked then:
+
+  GONE      what was deleted here before the cut and put back by the person is not on both devices: it was deleted a second time
+  APART     the two devices do not hold the same
 
 They are counted apart by what a disk must do to leave them. One that keeps the order names were given in (ext4, NTFS and APFS, whose
 journals do) leaves kill, emptied, zeros, file and torn. One that does not (f2fs on a phone, btrfs, a memory card) leaves the rest too.
@@ -135,6 +141,13 @@ def files(n, word):
             f"effects/{CARD + 100 + n}.js": f"// made up {word}\n{long.replace('- ', '// ')}"}
 
 
+def backed_up(device, now):
+    """The name of a backup made now."""
+    before = set(os.listdir(f"{device.data}/backups"))
+    device.do(now, "backup")
+    return next(one for one in os.listdir(f"{device.data}/backups") if one not in before and one.endswith(".nmtbackup"))
+
+
 def scene(args, name, app, base, out):
     """Both devices brought to the moment before, and b's step taken down."""
     a, b = Device(args, base, "a", "rust"), Device(args, base, "b", app)
@@ -177,7 +190,10 @@ def scene(args, name, app, base, out):
     if name != "first":
         b.sync(now)
         now += MINUTE
-        if name == "again":
+        if name == "back":
+            more["name"] = backed_up(b, now)
+            now += MINUTE
+        if name in ("again", "back"):
             changes(a, range(8, 34), "two")
             a.do(now, "dropdeck", id="cut-1")
             for path in files(1, ""):
@@ -192,10 +208,7 @@ def scene(args, name, app, base, out):
             a.do(now, "settings", text=json.dumps({**settings, "deckZoom": 0.75}))
             a.sync(now)
         else:
-            before = set(os.listdir(f"{b.data}/backups"))
-            b.do(now, "backup")
-            made = [one for one in os.listdir(f"{b.data}/backups") if one not in before and one.endswith(".nmtbackup")]
-            more["name"] = made[0]
+            more["name"] = backed_up(b, now)
             now += MINUTE
             changes(b, range(4, 20), "two")
             changes(b, range(40, 44), "new")
@@ -221,7 +234,7 @@ def scene(args, name, app, base, out):
     trace = f"{out}/trace"
     b.start(now, trace)
     step = "restore" if name == "restore" else "sync"
-    said = b.do(now, step, **more)
+    said = b.do(now, step, **(more if step == "restore" else {}))
     if said.get("problem"):
         raise Fault(f"the step itself: {said['problem']}")
     b.close(now)
@@ -243,6 +256,22 @@ def scene(args, name, app, base, out):
 def after(a, b, plan):
     """b syncs again (where it was restoring it restores again before the last), and then a."""
     now, out = plan["now"] + MINUTE, {}
+    if plan["scene"] == "back":
+        # The person puts the backup back, and closes the app: what it wrote has the time of this.
+        b.start(now)
+        b.do(now, "restore", **plan["more"])
+        b.close(now)
+        now += MINUTE
+        for _ in range(2):
+            for device, which in ((b, "b"), (a, "a")):
+                device.start(now)
+                counts = device.sync(now)
+                if which == "b":
+                    out.setdefault("counts", counts)
+                out[which] = device.do(now, "holds")
+                device.close(now)
+            now += MINUTE
+        return out
     b.start(now)
     out["counts"] = b.sync(now)
     out["b"] = b.do(now, "holds")
@@ -335,6 +364,16 @@ def looked(args, base, out, plan, n, times):
     gone = [path for path in plan["a_was"] if path not in now["a"] and path in plan["a"]]
     if gone:
         return f"TAKEN {some(sorted(gone))} from a"
+    if plan["scene"] == "back":
+        gone = [path for path in plan["was"].keys() - plan["is"].keys() if path not in holds]
+        again = [path for path in gone if now["b"].get(path) != plan["was"][path] or now["a"].get(path) != plan["was"][path]]
+        if again:
+            return f"GONE {some(sorted(again))} again, though the person had put it back"
+        apart = set(differs(now["b"], now["a"])) - set(differs(plan["b"], plan["a"]))
+        if apart:
+            return f"APART {some(sorted(apart))}"
+        how = "deleted and put back" if gone else "not deleted yet"
+        return f"{how}, and well"
     last = ("b_again", "a_again") if plan["scene"] == "restore" else ("b", "a")
     for which in last:
         other = differs(now[which], plan[which])
@@ -355,7 +394,7 @@ def main():
     for name in ("home", "classpath", "rust"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--apps", default="rust,kotlin")
-    parser.add_argument("--scenes", default="first,again,restore")
+    parser.add_argument("--scenes", default="first,again,restore,back")
     for name, usual in (("most", 400), ("mixed", 4), ("seed", 1), ("work", os.cpu_count())):
         parser.add_argument(f"--{name}", type=int, default=usual)
     parser.add_argument("--worker", type=int)
