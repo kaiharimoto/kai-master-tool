@@ -31,7 +31,7 @@ use neue_core::duel::replay::{past, replays};
 use neue_core::duel::rules;
 use neue_core::duel::seats::{DuelSeats, KNOW_SEAT};
 use neue_core::duel::selection;
-use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
+use neue_core::duel::state::{Attack, DuelState, PileKind, ZoneKind};
 use neue_core::duel::tally::{DuelTally, Tally};
 use neue_core::duel::verbs::{self, Cancels, DuelCardInfo, DuelCatalog, DuelVerb, With};
 use neue_core::kotlin;
@@ -563,6 +563,12 @@ impl Duels {
         let played =
             if self.net.guest() { self.net.deck.game().or(self.net.remote.as_ref()) } else { self.game.as_ref() };
         self.replay.as_ref().map(Replay::game).or(played)
+    }
+
+    /// The attack whose arrow stands on what is [`Self::shown`]: a guest has no log to read it from, and keeps it (B1077).
+    pub(super) fn attack_shown(&self) -> Option<Attack> {
+        let guests = self.net.guest() && self.replay.is_none();
+        if guests { self.net.attack.clone() } else { DuelBattle::arrow(self.shown()?) }
     }
 
     /// What the deck `seat` sat down with is called, where it has a name.
@@ -1300,6 +1306,11 @@ impl Duels {
             self.saves.settle(LONGEST);
         }
         !self.saves.owed()
+    }
+
+    /// Whether a move of the duel's is not in its file yet.
+    pub fn unsaved(&self) -> bool {
+        self.saves.owed() || !self.saves.settle(std::time::Duration::ZERO)
     }
 
     /// `keepRuling(code, card, text)`: a ruling agreed at the table.

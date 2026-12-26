@@ -112,8 +112,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-cloud",
         file: DAV,
-        from: "of.trim_end_matches('/') == own.trim_end_matches('/') || ",
-        to: "",
+        from: "if of.trim_end_matches('/') == own.trim_end_matches('/') {",
+        to: "if of == own {",
         what: "the folder itself listed as one of its files",
     },
     Mutant {
@@ -154,15 +154,15 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "sync-cloud",
         file: DAV,
-        from: r#"if r.status != 207 && !said.contains("multistatus") {"#,
-        to: "if false {",
+        from: "        whole(&said)?;\n",
+        to: "",
         what: "a page to sign in on taken for an empty folder",
     },
     Mutant {
         lane: "sync-cloud",
         file: DAV,
-        from: r#"if r.status != 207 && !said.contains("multistatus") {"#,
-        to: "if r.status != 207 {",
+        from: "        whole(&said)?;\n",
+        to: "        whole(&said)?;\n        if r.status != 207 {\n            return Err(SyncError::said(PAGE));\n        }\n",
         what: "a list refused that a server answered with 200",
     },
     Mutant {
@@ -178,5 +178,33 @@ pub const MUTANTS: &[Mutant] = &[
         from: "{}{SOON}",
         to: "{}{AGAIN}",
         what: "a server that is not kept said to be tried again",
+    },
+    Mutant {
+        lane: "sync-cloud",
+        file: DAV,
+        from: r"multistatus(?:\s[^>]*)?/>",
+        to: r"multistatus(?:\s[^>]*)?>",
+        what: "a list that was only begun taken for whole",
+    },
+    Mutant {
+        lane: "sync-cloud",
+        file: DAV,
+        from: r#".filter(|_| !about.contains("propstat"))"#,
+        to: "",
+        what: "a property the folder lacks taken for a folder that is not there",
+    },
+    Mutant {
+        lane: "sync-cloud",
+        file: DAV,
+        from: "code if code >= 400 => return",
+        to: "code if code >= 600 => return",
+        what: "a folder that may not be read taken for an empty one",
+    },
+    Mutant {
+        lane: "sync-cloud",
+        file: DAV,
+        from: r"href(?:\s[^>]*)?>([^<]+)",
+        to: r"href>([^<]+)",
+        what: "an address whose mark names its namespace passed over",
     },
 ];

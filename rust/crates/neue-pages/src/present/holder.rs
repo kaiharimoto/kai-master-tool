@@ -678,6 +678,11 @@ impl Presentations {
         }
     }
 
+    /// Whether a change to a presentation is not in its file yet.
+    pub fn unsaved(&self) -> bool {
+        !self.pending.is_empty()
+    }
+
     /// Nothing is said to be unsaved once nothing that failed is left.
     fn saved(&mut self) {
         if !self.pending.iter().any(|pending| pending.due == Some(i64::MAX)) {

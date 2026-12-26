@@ -32,7 +32,7 @@ fn event(window: &Window) -> PrepEvent {
 
 /// The document as the library keeps it.
 fn kept(window: &Window) -> PrepDoc {
-    neue_store::prefs::prep(window.hands.app.library.as_ref().expect("a library")).expect("read").value
+    neue_store::prefs::prep(window.hands.app.library.as_deref().expect("a library")).expect("read").value
 }
 
 fn ready(mut window: Window, tab: Tab) -> Window {
@@ -760,7 +760,7 @@ fn the_bricks_logged_are_read_against_the_deck_s_first_question() {
         r#"{{"groups":{{"cards":{{"{}":"g"}},"defs":[{{"color":0,"id":"g","name":"Starters","order":0}}],"goals":[{{"id":"o","name":"Opens","asks":{{"g":"AT_LEAST_1"}}}}]}}}}"#,
         main.0
     );
-    let library = window.hands.app.library.as_ref().expect("a library");
+    let library = window.hands.app.library.as_deref().expect("a library");
     let mut stored = window.deck(&id);
     stored.extended = neue_core::json::parse_strict(&extended).expect("a payload").as_object().cloned();
     neue_store::decks::put(library, &stored).expect("kept");
@@ -1417,7 +1417,7 @@ fn ten_rounds_are_enough_to_say_whether_the_odds_beat_a_coin() {
 #[test]
 fn a_document_this_build_cannot_read_is_never_written_over() {
     let mut window = Window::bare(Form::Desk, (1920, 1080), 1.0);
-    let library = window.hands.app.library.as_ref().expect("a library");
+    let library = window.hands.app.library.as_deref().expect("a library");
     let broken = r#"{"events":[{"id":"e","name":"One","date":"2027-01-01","tier":"four"}]}"#;
     neue_store::prefs::upsert(library, "neue.prep", broken).expect("kept");
     // The app opened on it anew.
@@ -1691,7 +1691,7 @@ fn what_is_typed_of_a_round_goes_with_its_tab_and_a_deck_saved_elsewhere_is_ther
     window.go(PageId::Builder);
     let mut other = window.deck(&window.ids()[1]);
     (other.entry.id, other.entry.name) = ("new".into(), "Kept elsewhere".into());
-    neue_store::decks::put(window.hands.app.library.as_ref().expect("a library"), &other).expect("kept");
+    neue_store::decks::put(window.hands.app.library.as_deref().expect("a library"), &other).expect("kept");
     window.go(PageId::Prep);
     tab(&mut window, 0);
     window.click("prep:deck");
@@ -1703,7 +1703,7 @@ fn a_card_the_pool_has_not_got_keeps_its_place_by_its_passcode() {
     let mut window = on(Tab::Drills);
     let mut deck = window.deck(&window.ids()[0]);
     deck.entry.deck.main[0] = neue_core::model::card::CardId(900_009_999);
-    neue_store::decks::put(window.hands.app.library.as_ref().expect("a library"), &deck).expect("kept");
+    neue_store::decks::put(window.hands.app.library.as_deref().expect("a library"), &deck).expect("kept");
     window.go(PageId::Builder);
     window.go(PageId::Prep);
     window.is_set(&[("lq", "#900009999")]);
@@ -1765,7 +1765,7 @@ fn the_bricks_are_read_against_the_list_they_were_drawn_from() {
         stored.entry.deck.main.last().expect("a card").0
     );
     stored.extended = neue_core::json::parse_strict(&extended).expect("a payload").as_object().cloned();
-    neue_store::decks::put(window.hands.app.library.as_ref().expect("a library"), &stored).expect("kept");
+    neue_store::decks::put(window.hands.app.library.as_deref().expect("a library"), &stored).expect("kept");
     webs::reread(&mut window.hands.app);
     window.settled();
     let given = |window: &Window| {

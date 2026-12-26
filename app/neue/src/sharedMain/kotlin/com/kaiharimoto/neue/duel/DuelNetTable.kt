@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.duel
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.kaiharimoto.mastertool.core.duel.Attack
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
@@ -83,6 +84,7 @@ internal class DuelNet(private val d: Duels) : TableNet {
     private var tells = false
     override val closed: DuelGame? get() = deck.closed.takeIf { role == NetRole.GUEST }
     override val deckTold: Boolean get() = deck.names != null
+    override val attack: Attack? get() = deck.attack
     override fun looks(open: Boolean): Boolean {
         if (role != NetRole.GUEST) return true
         if (tells) deck.looks(open)

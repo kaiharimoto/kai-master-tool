@@ -53,10 +53,10 @@ mod world_app;
 pub(crate) mod wrote;
 
 pub(crate) use decks::{follow, print, stored};
-pub(crate) use edits::cut_breaks;
+pub(crate) use edits::Cut;
 pub use edits::{apply_proposal, steps_refused};
 pub use files::soul_of;
-pub(crate) use files::{carry_learning, delete, forget_deck};
+pub(crate) use files::{delete, forget_deck};
 pub(crate) use files::{known as known_file, read as read_file, soul, unknown, unread, write as write_file};
 pub(crate) use guide::stats;
 pub(crate) use memory::{all_skills, window_of};

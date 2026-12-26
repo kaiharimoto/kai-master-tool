@@ -16,12 +16,13 @@ use neue_host::crash::{self, Caught, CrashScene, Repeat, SCENE_THREAD};
 use neue_host::crash_copy::Standing;
 use neue_host::guard::Guard;
 use neue_host::health::{HERE, Health, Memory};
+use neue_host::last::{self, Last};
 use neue_host::log::Log;
 use neue_host::panics;
 use neue_host::session_end;
 use neue_profile::DataRoot;
 
-use crate::{memory, versions};
+use crate::{last_resort, memory, versions};
 
 /// What the hook writes a crash with.
 struct Keeper {
@@ -56,6 +57,8 @@ pub struct Before {
     pub closes: Option<String>,
     /// The crash that keeps coming back, if one is to be told: said once the journal is written, or never.
     pub repeats: Option<Receiver<Repeat>>,
+    /// It was closed, and not all of it could be kept in time.
+    pub cut_short: bool,
 }
 
 /// The run begun: its log, what the last one left, and every crash kept from here on. Called on the window's own thread
@@ -67,6 +70,10 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
     let about = format!("{system} \u{b7} process {} \u{b7} memory {}", std::process::id(), memory::read().words(HERE));
     let log = Log::started(Arc::clone(&root), &about);
     let health = Health::new(log.clone(), version, memory::read);
+    // One whose folder took no last line said elsewhere that it was closed: it did not crash.
+    let unsaid = log.previous.as_ref().filter(|last| !last.closed);
+    let stood = unsaid.is_some_and(|run| last::left_word(&std::env::temp_dir(), &run.session));
+    let cut_short = stood || log.previous.as_ref().is_some_and(last::was_cut_short);
     // The loop is read before the journal gains this launch's own entry for a run that never closed.
     let closes = crash::loop_trace(&root, log.previous.as_ref());
     let trace = crash::previous(&root);
@@ -82,7 +89,10 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
             if ended {
                 log.event("the last run never closed, and a Windows session ended then: not counted as a crash");
             }
-            crash::at_launch(&root, last.as_ref().filter(|_| !ended), &version, &system, &[]);
+            if stood {
+                log.event("the last run was closed while its folder did not answer: not counted as a crash");
+            }
+            crash::at_launch(&root, last.as_ref().filter(|_| !ended && !stood), &version, &system, &[]);
             if let Some(repeat) = crash::repeat(&root, &version) {
                 let _ = say.send(repeat);
             }
@@ -110,7 +120,7 @@ pub fn begun(root: DataRoot, version: &str, system: &str) -> Before {
             panicked(info);
         }));
     }
-    Before { closes: closes.map(|newest| trace.clone().unwrap_or(newest)), trace, repeats: Some(repeats) }
+    Before { closes: closes.map(|newest| trace.clone().unwrap_or(newest)), trace, repeats: Some(repeats), cut_short }
 }
 
 /// The crash of this fingerprint has been told, today.
@@ -168,10 +178,33 @@ pub fn guard() -> Option<Guard> {
     KEEPER.get().map(|keeper| Guard::new(keeper.log.clone(), &keeper.version, &keeper.system))
 }
 
-/// The app closed as a program should.
-pub fn closed() {
+/// The app closed as a program should, but for what `last` could not keep.
+pub fn closed(last: &Last) {
+    last.at("the log's last line");
     if let Some(keeper) = KEEPER.get() {
-        keeper.health.closed();
+        keeper.health.closed(&last.words());
+    }
+    last.at("the program's end");
+}
+
+/// The close came to no end of its own, and `words` say what it leaves: a deck still nowhere copied as a crash's is, and the log's last
+/// line.
+pub fn left(words: &str) {
+    // For whoever started it from a terminal: the log lies in the folder that does not answer.
+    eprintln!("closed{words}");
+    if let Some(keeper) = KEEPER.get() {
+        // Not waited for either.
+        let session = keeper.log.session.clone();
+        let leaves = move || last::leaves_word(&std::env::temp_dir(), &session);
+        let _ = thread::Builder::new().name("the word elsewhere".into()).spawn(leaves);
+    }
+    if last_resort::last().owes_a_deck()
+        && let Some(standing) = STANDING.get()
+    {
+        standing.copy();
+    }
+    if let Some(keeper) = KEEPER.get() {
+        keeper.health.closed(words);
     }
 }
 

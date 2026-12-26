@@ -110,7 +110,7 @@ impl Http for Dav {
             "PROPFIND" => {
                 let inside = kept.files.keys().filter(|name| name.starts_with(&path));
                 let list: Vec<String> = inside.map(|name| format!("<d:href>{name}</d:href>")).collect();
-                let list = list.concat();
+                let list = format!("<d:multistatus>{}</d:multistatus>", list.concat());
                 say(207, list.as_bytes())
             }
             _ => kept.files.get(&path).map_or_else(|| say(404, b""), |file| say(200, file)),
@@ -487,7 +487,7 @@ fn a_setting_that_does_not_travel_sends_nothing() {
     desk.rest();
     let keep = |app: &mut App, change: fn(&mut neue_core::stored::generated::NeuePreferences)| {
         app.update_settings(change);
-        let library = app.library.as_ref().expect("a library");
+        let library = app.library.as_deref().expect("a library");
         neue_store::prefs::save_neue_ui(library, app.settings()).expect("kept");
         sync::follow(app);
         later(2_000);

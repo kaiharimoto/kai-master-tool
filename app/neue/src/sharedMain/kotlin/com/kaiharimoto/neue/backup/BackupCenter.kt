@@ -378,7 +378,9 @@ class BackupCenter(private val h: NeueHolders) {
                         val unread = h.deps.preferencesRepository::unread
                         add(NEUE, (unread(NeuePreferences.KEY) ?: Backups.json.encodeToString(NeuePreferences.serializer(), h.neue.prefs)).encodeToByteArray())
                         add(LAYOUT, (unread(PreferencesRepository.KEY) ?: Backups.json.encodeToString(UiPreferences.serializer(), h.layout.preferences)).encodeToByteArray())
-                        add(WEBS, (unread(WebLibrary.KEY) ?: Backups.json.encodeToString(WebLibrary.serializer(), h.deps.preferencesRepository.loadWebs())).encodeToByteArray())
+                        // The webs as the window has them, as the settings: what is on its way to the disk, or was refused by it, is not stored (B1244).
+                        val webs = if (h.webs.loaded) h.webs.library else h.deps.preferencesRepository.loadWebs()
+                        add(WEBS, (unread(WebLibrary.KEY) ?: Backups.json.encodeToString(WebLibrary.serializer(), webs)).encodeToByteArray())
                         add(PREP, (unread(PrepDoc.KEY) ?: PrepCodec.encode(h.deps.preferencesRepository.loadPrep())).encodeToByteArray())
                         // Never the keys or the CLIs' folder: `secrets/` and `cli-run/` (1.0.99) are not walked, and
                         // their pre-1.0.99 places in Ai's folder are left out here for a device not yet migrated.

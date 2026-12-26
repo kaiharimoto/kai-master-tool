@@ -3,9 +3,9 @@
 
 use super::sim_judge::SimJudge;
 use super::synthetic_deck::{ROLES, SyntheticDeck};
+use crate::everywhere::exp;
 use crate::kotlin::random::Random;
 use crate::shootout::Thrown;
-use crate::shootout::math::everywhere::exp;
 use crate::shootout::model::hand::Hand;
 use crate::shootout::model::model_spec::ModelSpec;
 use crate::shootout::model::trial::{Rated, Stratum, Trial};

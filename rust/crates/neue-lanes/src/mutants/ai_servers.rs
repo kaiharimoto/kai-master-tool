@@ -1457,6 +1457,13 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "ai-cli",
+        file: CLAUDE,
+        from: "                        self.calls += 1;\n                        let name = str(block, \"name\").unwrap_or(\"\");\n                        // The app's own tools are shown by the app as it runs them.\n                        if !name.starts_with(CLAUDE_PREFIX) {\n",
+        to: "                        let name = str(block, \"name\").unwrap_or(\"\");\n                        // The app's own tools are shown by the app as it runs them.\n                        if !name.starts_with(CLAUDE_PREFIX) {\n                            self.calls += 1;\n",
+        what: "a call of the app's own tools taken for none",
+    },
+    Mutant {
+        lane: "ai-cli",
         file: UNREAD,
         from: "after: self.turnings + 1,",
         to: "after: self.turnings,",

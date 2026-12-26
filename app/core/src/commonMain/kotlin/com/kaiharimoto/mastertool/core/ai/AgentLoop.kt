@@ -288,7 +288,7 @@ class AgentLoop(
                 }
                 val f = failed ?: break
                 // Too long: the history, shortened hard, once — and only if it really got shorter.
-                if (!overflowRetried && !said && !backend.runsOwnLoop && Compaction.overflowed(f.message)) {
+                if (!overflowRetried && !said && lost == null && !backend.runsOwnLoop && Compaction.overflowed(f.message)) {
                     val shorter = Compaction.prune(history, keep = 2, max = 300)
                     overflowRetried = true
                     if (shorter != history) {
