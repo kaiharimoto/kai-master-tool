@@ -2523,3 +2523,42 @@ fn the_last_deck_deleted_comes_back_by_undo_as_one_never_saved() {
     app.builder.take_back();
     assert_eq!((app.builder.deck_id.as_deref(), app.builder.deck.main.len()), (None, 2));
 }
+
+/// Deleted elsewhere and here too, the sync ending early after that; and then put back by the person as it was, its own time with it: a web
+/// from a backup, and a note from a copy of the folder.
+#[test]
+fn reva_what_was_put_back_with_its_own_time_stays() {
+    let note = "ai/decks/a.md";
+    let mut gone = Vec::new();
+    for calls in 0..14 {
+        let pair = Pair::new();
+        let id = {
+            let app = &mut *pair.desk.app.borrow_mut();
+            app.with(|webs: &mut Webs, app| webs.create(app, "A field"))
+        };
+        pair.desk.write(note, "- Lead with it.");
+        pair.settle();
+        let phone = &pair.phone;
+        let kept = phone.app.borrow_mut().with(|webs: &mut Webs, _| webs.library().webs[0].clone());
+        let place = phone.root.file_path(note).expect("its place");
+        let time = std::fs::metadata(&place).expect("there").modified().expect("a time");
+        pair.desk.app.borrow_mut().with(|webs: &mut Webs, app| webs.forget(app, &id));
+        std::fs::remove_file(pair.desk.dir.path().join("data").join(note)).expect("deleted");
+        pair.sync(&pair.desk);
+        let cut = Fails { place: &pair.place(), left: Cell::new(calls), after: false };
+        if phone.sync(&cut).is_ok() || phone.read(note).is_some() {
+            continue;
+        }
+        NOW.with(|now| now.set(now.get() + 60_000));
+        phone.app.borrow_mut().with(|webs: &mut Webs, app| webs.adopt(app, kept));
+        phone.write(note, "- Lead with it.");
+        std::fs::File::options().write(true).open(&place).expect("open").set_modified(time).expect("its time");
+        pair.settle();
+        let webs = phone.app.borrow_mut().with(|webs: &mut Webs, _| webs.library().webs.len());
+        println!("REVA cut at {calls}: webs {webs}, note {}", phone.read(note).is_some());
+        if webs == 0 || phone.read(note).is_none() {
+            gone.push((calls, webs, phone.read(note).is_some()));
+        }
+    }
+    assert!(gone.is_empty(), "{gone:?}");
+}

@@ -206,6 +206,7 @@ class BackupCenter(private val h: NeueHolders) {
     private suspend fun restore(named: String, bytes: ByteArray) = lock.withLock {
         if (atATable()) return@withLock
         working = "Restoring"
+        h.sync.began.join()
         // Why, in words, if it goes no further than this.
         var why = Restores.DAMAGED
         try {

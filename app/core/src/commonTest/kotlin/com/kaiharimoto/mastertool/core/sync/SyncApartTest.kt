@@ -233,6 +233,33 @@ class SyncApartTest {
         }
     }
 
+    /** B1285: the same put back with the time it had, as a web of a backup is, after the sync went on from the deletion and then ended early. */
+    @Test
+    fun whatWasDeletedAndPutBackWithItsOwnTimeStays() = runTest {
+        for ((path, was) in listOf("webs/w.json" to "a", MEMORY to "- a\n")) {
+            var cut = 0
+            for (answers in 0..11) {
+                val desk = Device("Desk")
+                val tablet = Device("Tablet")
+                desk.put(path, was)
+                settled(desk, tablet)
+                desk.put(path, null)
+                desk.sync()
+                carry(desk, tablet)
+                val before = tablet.items.getValue(path)
+                tablet.left = answers
+                val early = runCatching { tablet.sync() }.isFailure
+                tablet.left = Int.MAX_VALUE
+                if (!early || tablet[path] != null) continue
+                cut++
+                tablet.items[path] = before
+                settled(desk, tablet)
+                assertEquals(was, desk[path], "$path, after $answers")
+            }
+            assertTrue(cut > 0, path)
+        }
+    }
+
     /**
      * B907: the same where the deletion is the older, and the list of who made the change is away for that one sync. The change came in a
      * sync that ended early, before this device's own list said so.

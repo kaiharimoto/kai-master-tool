@@ -180,6 +180,13 @@ class NeueSyncLocal internal constructor(
         else -> file(path)?.takeIf { it.isFile }?.let { Sha256.hex(it.readBytes()) }
     }
 
+    /** Whether there is anything at [path] on this device, as its own disk says. */
+    suspend fun isHere(path: String): Boolean = when {
+        path.startsWith(SyncedDeck.FOLDER) -> SyncedDeck.idOf(path)?.let { h.deps.deckRepository.byId(it) } != null
+        path.startsWith(WEBS) -> h.deps.preferencesRepository.loadWebs().webs.any { webPath(it.id) == path }
+        else -> withContext(Dispatchers.IO) { file(path)?.exists() != false }
+    }
+
     private fun encoded(web: DeckWeb) = Sync.json.encodeToString(DeckWeb.serializer(), web).encodeToByteArray()
 
     /** The file of the item at [path]; null for what lies in the library. */

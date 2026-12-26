@@ -210,6 +210,18 @@ internal class SyncMemory(
         }
     }
 
+    /**
+     * As the app opens, before the person can put anything back: of what was about to go as it ended, all that is not [here] any more did
+     * go, and that is written down. What is found there after this was made or put back since, whatever its sum and its time (B1285).
+     */
+    suspend fun began(here: suspend (String) -> Boolean) {
+        if (!takenFile.exists()) return
+        val mark = library.mark()?.takeIf { it.isNotEmpty() } ?: return
+        val stored = runCatching { Sync.json.decodeFromString(SyncState.serializer(), stateFile.readText()) }.getOrNull() ?: return
+        val gone = SyncTaken.over(stored, lines(mark)).undone.filterNot { here(it.key) }
+        if (gone.isNotEmpty()) append(line(Taken(mark, gone.mapValues { it.value.said }, stored.lastSync)))
+    }
+
     /** Whether what was agreed is written down to its end: the library has one mark. */
     private fun finished() = markFile.readTextOrNull()?.lines()?.size == 1
 
