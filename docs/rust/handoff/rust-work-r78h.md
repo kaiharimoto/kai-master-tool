@@ -530,3 +530,6 @@ watches too: it is not any more.
 **The first of each kind, from a short long day** (run 51906514330, `eed4f02ce4`, Android 14, a phone; all of it held). Of what takes over 100 ms the most is handed over, which is Skia making its programs, and nearly none the app's own: the first duel
 dealt 718 ms, 637 of it handed over and 2 painted, and the next 146 with 1 handed over; Ai's panel 593 the first time (333 handed over), 311 and less after; the first turn 1,051 (384 handed over, 573 shown), 409 after. It is once in the life of a process.
 Drawing each kind once out of sight at the start would move that, not save it, and make the first frame longer: not done before the switch.
+
+**The takes, all green** (run 51910702858, `7c750445de`; Android 13 and 16 as phones, 14 as a tablet): twelve takes, twelve videos. **Lips and voice** over 66 seconds: a flash stands 22 and 30 milliseconds after its click in the first ten beats and
+the last ten (13), 33 and 0 (14), 6 and 24 (16), the furthest single one 86: they do not drift. How late a real phone's own camera and microphone are is not in it. **B1245**: no error's name reaches a person in Present's takes any more, in either app.
