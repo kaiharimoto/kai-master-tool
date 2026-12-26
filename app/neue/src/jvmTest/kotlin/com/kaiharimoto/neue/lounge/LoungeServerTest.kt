@@ -56,6 +56,10 @@ class LoungeServerTest {
     @Volatile private var passcode: String? = "labrynth-night"
     @Volatile private var unreadable = false
     private var pool = listOf(card(900_000_001))
+    /** The pictures asked of their maker, and the most at one moment. */
+    private val asked = java.util.concurrent.CopyOnWriteArrayList<Int>()
+    private val at = AtomicInteger()
+    private val most = AtomicInteger()
     private val server = LoungeServer(
         host,
         passcodeHash = { if (unreadable) Result.failure(java.io.IOException("locked")) else Result.success(passcode?.let { LoungeAuth.hash(it, ByteArray(16) { i -> i.toByte() }, iterations = 1_000) }) },
@@ -64,6 +68,13 @@ class LoungeServerTest {
         artCache = dir.resolve("art"),
         page = { path -> if (path == "index.html") "<!doctype html><title>The Lounge</title>".encodeToByteArray() else null },
         door = "door-test",
+        fetch = { id ->
+            most.accumulateAndGet(at.incrementAndGet(), ::maxOf)
+            asked.add(id)
+            Thread.sleep(30)
+            at.decrementAndGet()
+            byteArrayOf(1, 2, 3)
+        },
     ).also { it.start(port, lan = false) }
     private val http = HttpClient.newHttpClient()
     private val base = "http://127.0.0.1:$port"
@@ -123,6 +134,26 @@ class LoungeServerTest {
         val r = enter(passcode!!)
         assertEquals(204, r.statusCode())
         return r.headers().firstValue("Set-Cookie").get().substringBefore(';')
+    }
+
+    /** A picture is asked of its maker for a card of the pool's alone, one at a time, and once however many want it. */
+    @Test
+    fun aPictureIsFetchedForACardOfThePoolsAloneAndOneAtATime() {
+        val cookie = cookie()
+        pool = List(4) { card(900_000_001 + it) }
+        val ids = pool.map { it.id.value }
+        fun wants(path: String, cookie: String? = null) = http.sendAsync(
+            HttpRequest.newBuilder(URI("$base$path")).apply { cookie?.let { header("Cookie", it) } }.build(), HttpResponse.BodyHandlers.ofByteArray(),
+        )
+        assertEquals(401, wants("/art/s/${ids[0]}.jpg").get().statusCode())
+        for (other in listOf(1, 2, Int.MAX_VALUE)) assertEquals(404, wants("/art/s/$other.jpg", cookie).get().statusCode())
+        val all = List(5) { ids }.flatten().map { wants("/art/s/$it.jpg", cookie) }
+        for (r in all) assertEquals(200 to 3, r.get().let { it.statusCode() to it.body().size })
+        assertEquals(ids.sorted(), asked.sorted())
+        assertEquals(1, most.get())
+        // Kept, it is asked for no more.
+        assertEquals(200, wants("/art/s/${ids[0]}.jpg", cookie).get().statusCode())
+        assertEquals(ids.size, asked.size)
     }
 
     private fun deck(card: Int) = "#main\n" + List(40) { card }.joinToString("\n") + "\n#extra\n!side\n"

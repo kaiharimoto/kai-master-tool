@@ -52,7 +52,9 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.io.readByteArray
@@ -93,6 +95,8 @@ class LoungeServer(
     private val remote: () -> Int? = { null },
     /** The most that waits to be sent to one page, in characters. */
     private val behind: Long = BEHIND,
+    /** A card's small render from its maker's own address, or null. */
+    private val fetch: (Int) -> ByteArray? = ::fetched,
 ) {
     private var server: EmbeddedServer<*, *>? = null
     private val random = SecureRandom()
@@ -104,6 +108,11 @@ class LoungeServer(
     private val verifying = Semaphore(VERIFYING)
     /** Passcode checks waiting for [verifying]: past [WAITING] the door says it is busy rather than queue them. */
     private val waiting = AtomicInteger()
+    /** Pictures asked of their maker: one at a time, whoever wants them, and no more than [PICTURES] wait. */
+    private val fetching = Mutex()
+    private val picturesWait = AtomicInteger()
+    /** The passcodes of the pool, made once for a pool. */
+    @Volatile private var known: Pair<List<Card>, Set<Int>>? = null
     @Volatile private var poolBody: Packed? = null
     private val packed = ConcurrentHashMap<String, Packed>()
     /** The remote's connections through this door, throttled (2026-12). Asked under its own lock. */
@@ -396,9 +405,24 @@ class LoungeServer(
         if (!signedIn(call)) return call.respond(HttpStatusCode.Unauthorized)
         val id = call.parameters["name"]?.removeSuffix(".jpg")?.toIntOrNull()?.takeIf { it > 0 } ?: return call.respond(HttpStatusCode.NotFound)
         val full = call.parameters["size"] == "f"
-        val bytes = withContext(Dispatchers.IO) {
-            if (full) original(id)?.takeIf { it.isFile }?.readBytes() else small(id)
-        } ?: return call.respond(HttpStatusCode.NotFound)
+        // Only a card of the pool's: nobody has this computer ask for whatever number they like.
+        if (!knows(id)) return call.respond(HttpStatusCode.NotFound)
+        val file = if (full) original(id) else File(artCache, "$id.jpg")
+        suspend fun kept() = withContext(Dispatchers.IO) { file?.takeIf { it.isFile }?.readBytes() }
+        var bytes = kept()
+        if (bytes == null && !full) {
+            if (picturesWait.incrementAndGet() > PICTURES) {
+                picturesWait.decrementAndGet()
+                call.response.header(HttpHeaders.RetryAfter, "5")
+                return call.respond(HttpStatusCode.ServiceUnavailable)
+            }
+            try {
+                bytes = fetching.withLock { kept() ?: withContext(Dispatchers.IO) { small(id) } }
+            } finally {
+                picturesWait.decrementAndGet()
+            }
+        }
+        if (bytes == null) return call.respond(HttpStatusCode.NotFound)
         call.response.header(HttpHeaders.CacheControl, "private, max-age=604800, immutable")
         call.respondBytes(bytes, ContentType.Image.JPEG)
     }
@@ -406,17 +430,19 @@ class LoungeServer(
     /** A card's small render: kept once fetched, so a duel's cards cost YGOPRODeck one fetch each, ever. */
     private fun small(id: Int): ByteArray? {
         val kept = File(artCache, "$id.jpg")
-        if (kept.isFile) return kept.readBytes()
-        val bytes = runCatching {
-            URI("https://images.ygoprodeck.com/images/cards_small/$id.jpg").toURL().openConnection().apply {
-                connectTimeout = 10_000
-                readTimeout = 20_000
-            }.getInputStream().use { it.readBytes() }
-        }.getOrNull() ?: return null
+        val bytes = fetch(id) ?: return null
         runCatching {
             kept.writeWhole(bytes)
         }
         return bytes
+    }
+
+    /** Whether [id] is a card's of the pool's, or another artwork of one. */
+    private fun knows(id: Int): Boolean {
+        val cards = pool()
+        val ids = known?.takeIf { it.first === cards }?.second
+            ?: cards.flatMapTo(HashSet()) { c -> (c.alternateIds + c.id).map { it.value } }.also { known = cards to it }
+        return id in ids
     }
 
     private fun gzipOf(bytes: ByteArray): ByteArray =
@@ -429,6 +455,16 @@ class LoungeServer(
         const val NO_PAGE = "The Lounge's page is not in this build of Neue. kai's released installers carry it."
         private val COMPRESS = setOf("wasm", "mjs", "js", "html", "json", "ttf")
         private const val COOKIE = "lounge"
+        /** The most pictures that wait to be fetched: every card of eight friends' Decks at once. */
+        internal const val PICTURES = 600
+
+        private fun fetched(id: Int): ByteArray? = runCatching {
+            URI("https://images.ygoprodeck.com/images/cards_small/$id.jpg").toURL().openConnection().apply {
+                connectTimeout = 10_000
+                readTimeout = 20_000
+            }.getInputStream().use { it.readBytes() }
+        }.getOrNull()
+
         /** The most bytes read of a passcode sent. */
         private const val ENTER_MOST = 1024
         /** Messages a socket may send at once, and a second after that. */

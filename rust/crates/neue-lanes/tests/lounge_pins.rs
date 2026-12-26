@@ -119,6 +119,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (!signedIn(call)) return call.respond(HttpStatusCode.Unauthorized)",
             "val id = call.parameters[\"name\"]?.removeSuffix(\".jpg\")?.toIntOrNull()?.takeIf { it > 0 } ?: return call.respond(HttpStatusCode.NotFound)",
             "call.response.header(HttpHeaders.CacheControl, \"private, max-age=604800, immutable\")",
+            "if (!knows(id)) return call.respond(HttpStatusCode.NotFound)",
+            "bytes = fetching.withLock { kept() ?: withContext(Dispatchers.IO) { small(id) } }",
             "URI(\"https://images.ygoprodeck.com/images/cards_small/$id.jpg\").toURL().openConnection().apply {",
             "connectTimeout = 10_000",
             "readTimeout = 20_000",
