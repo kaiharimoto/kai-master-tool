@@ -12,7 +12,7 @@ use neue_core::duel::text::Eyes;
 use neue_core::duel::text::answer;
 use neue_core::duel::text::preview::preview;
 use neue_core::duel::text::spotlight::{self, Mode, State};
-use neue_core::duel::voice::duel_aloud;
+use neue_core::duel::voice::duel_aloud::{self, Names};
 use neue_core::duel::voice::duel_speech::{self, Spoken};
 use neue_core::kotlin;
 
@@ -164,6 +164,8 @@ struct Told {
     of: (String, Option<Role>),
     /// How far back the log has gone since it was last read.
     low: usize,
+    /// What was hidden on a guest's table since then.
+    called: Names,
     /// What has been said, by entry.
     said: HashMap<i32, Line>,
     /// How far the log went as it was last looked at, and since when it goes no further.
@@ -369,14 +371,19 @@ impl Duels {
         let Some(told) = self.voice.told.as_mut().filter(|told| told.of == of) else {
             let mut said = HashMap::new();
             // Begun at the table as it stands: what is taken back and made again is not new.
-            duel_aloud::fresh(self.moves_across(app, to.saturating_sub(duel_aloud::BACK)), &mut said);
-            self.voice.told = Some(Told { of, low: to, said, seen: (to, now) });
+            let old = self.moves_across(app, to.saturating_sub(duel_aloud::BACK));
+            duel_aloud::fresh(old, &mut said);
+            self.voice.told = Some(Told { of, low: to, called: self.names(app), said, seen: (to, now) });
             return;
         };
         told.low = told.low.min(to);
-        if told.seen.0 != to {
+        let moved = told.seen.0 != to;
+        if moved {
             told.seen = (to, now);
+            let names = self.names(app);
+            self.voice.told.iter_mut().for_each(|told| told.called.plus(names.clone()));
         }
+        let Some(told) = self.voice.told.as_ref() else { return };
         if told.low == to || now < told.seen.1 + duel_aloud::SETTLE_MS {
             return;
         }
@@ -389,21 +396,28 @@ impl Duels {
             return;
         }
         let from = self.voice.told.as_mut().map_or(to, |told| std::mem::replace(&mut told.low, to));
-        let moves = self.moves_across(app, from);
+        let theirs = self.moves_across(app, from);
+        let names = self.names(app);
         let Some(told) = self.voice.told.as_mut() else { return };
-        let fresh: Vec<String> = duel_aloud::fresh(moves, &mut told.said).into_iter().map(|line| line.text).collect();
+        let called = std::mem::replace(&mut told.called, names);
+        let fresh: Vec<String> =
+            duel_aloud::fresh(theirs, &mut told.said).iter().map(|line| called.open(&line.text)).collect();
         self.read_out(app, &duel_aloud::words(&fresh));
+    }
+
+    /// What the cards of a guest's table are called; nothing at any other.
+    fn names(&self, app: &App) -> Names {
+        let table = self.net.remote.as_ref().filter(|_| self.net.guest());
+        table.map(|g| duel_aloud::names(&g.state, self.my_seat(), &self.pool(app))).unwrap_or_default()
     }
 
     /// What the other player did from entry `from` on, as it may be said here.
     fn moves_across(&self, app: &App, from: usize) -> Vec<Line> {
         let seat = if self.net.role.is_some() { self.my_seat() } else { 1 - app.settings().duel.ai_seat };
-        let pool = self.pool(app);
         if self.net.guest() {
-            let hidden =
-                self.net.remote.as_ref().map(|g| duel_aloud::hidden(&g.state, seat, &pool)).unwrap_or_default();
-            return duel_aloud::sent(&self.net.lines, i32::try_from(from).unwrap_or(i32::MAX), seat, &hidden);
+            return duel_aloud::sent(&self.net.lines, i32::try_from(from).unwrap_or(i32::MAX), seat);
         }
+        let pool = self.pool(app);
         let game = self.game.as_ref().filter(|g| !g.state.solo);
         game.and_then(|g| duel_aloud::moves(g, from, seat, &pool, self.net.role.is_some()).ok()).unwrap_or_default()
     }

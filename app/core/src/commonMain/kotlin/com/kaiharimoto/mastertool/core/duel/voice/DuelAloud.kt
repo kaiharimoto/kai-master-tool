@@ -7,6 +7,8 @@ import com.kaiharimoto.mastertool.core.duel.DuelFolds
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.DuelSight
 import com.kaiharimoto.mastertool.core.duel.DuelState
+import com.kaiharimoto.mastertool.core.duel.PileKind
+import com.kaiharimoto.mastertool.core.duel.Place
 import com.kaiharimoto.mastertool.core.duel.Provenance
 import com.kaiharimoto.mastertool.core.duel.lounge.Viewer
 import com.kaiharimoto.mastertool.core.duel.net.DuelHost
@@ -41,21 +43,48 @@ object DuelAloud {
         return lines.zip(game.entries.subList(at, game.cursor)).filter { (_, e) -> theirs(e) }.map { it.first }
     }
 
+    /** What the cards of a guest's table are called: those the other seat does not see, and all the guest does. */
+    class Names(val hidden: Set<String> = emptySet(), val seen: Set<String> = emptySet()) {
+        /** [other]'s too: a card that was moved lay hidden before the move, and may not after it. */
+        operator fun plus(other: Names) = Names(hidden + other.hidden, seen + other.seen)
+
+        /** The longest first, so that a name within a longer one is not taken for a card of its own. */
+        private val all = (hidden + seen).sortedByDescending { it.length }
+
+        /** [text] with no [hidden] name in it. */
+        fun open(text: String): String {
+            if (hidden.isEmpty()) return text
+            val out = StringBuilder()
+            var at = 0
+            while (at < text.length) {
+                val name = all.firstOrNull { text.startsWith(it, at) }
+                out.append(if (name == null) text[at].toString() else if (name in hidden) "a card" else name)
+                at += name?.length ?: 1
+            }
+            return out.toString()
+        }
+    }
+
+    /**
+     * The [Names] on the table [s] as [seat], a guest, sees it. Not those of its Extra Deck: nobody else moves a card there, and two
+     * players of one deck would hear half its names as "a card".
+     */
+    fun names(s: DuelState, seat: Int, catalog: DuelCatalog): Names {
+        val hidden = HashSet<String>()
+        val seen = HashSet<String>()
+        for (uid in s.cards.keys) {
+            if (!DuelSight.sees(s, uid, seat) || s.placeOf(uid).let { it is Place.Pile && it.kind == PileKind.EXTRA }) continue
+            val name = catalog.info(s.cards.getValue(uid).code)?.name?.takeIf { it.isNotEmpty() } ?: continue
+            (if (DuelSight.sees(s, uid, 1 - seat)) seen else hidden) += name
+        }
+        return Names(hidden, seen)
+    }
+
     /**
      * The same from the [lines] a host sent a guest at [seat], from entry [from] on. They are that seat's to see already; the
-     * host may hear them, so a card of the guest's that lies [hidden] is not named.
+     * host may hear them, so they are said by [Names.open].
      */
-    fun sent(lines: List<Line>, from: Int, seat: Int, hidden: List<String> = emptyList()): List<Line> =
-        lines.filter { it.i >= from && it.seat == 1 - seat && !it.chat }
-            .map { l -> l.copy(text = hidden.fold(l.text) { text, name -> text.replace(name, "a card") }) }
-
-    /** The names of [seat]'s cards in its hand and on its field that the other seat does not see, the longest first. */
-    fun hidden(s: DuelState, seat: Int, catalog: DuelCatalog): List<String> {
-        val of = s.seats[seat]
-        return (of.hand + of.monsters + of.spells + of.field + s.emz).filterNotNull().filter { uid ->
-            !DuelSight.sees(s, uid, 1 - seat) && s.cards[uid]?.controller == seat
-        }.mapNotNull { uid -> s.cards[uid]?.let { catalog.info(it.code)?.name } }.filter { it.isNotEmpty() }.distinct().sortedByDescending { it.length }
-    }
+    fun sent(lines: List<Line>, from: Int, seat: Int): List<Line> = lines.filter { it.i >= from && it.seat == 1 - seat && !it.chat }
 
     /** Those of [moves] not in [said] yet, by entry, and put there: a move taken back and made again is not news. */
     fun fresh(moves: List<Line>, said: MutableMap<Int, Line>): List<Line> = moves.filter { said.put(it.i, it) != it }

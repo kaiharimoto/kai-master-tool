@@ -69,21 +69,36 @@ fn a_guest_is_read_what_it_was_sent() {
         line(6, "Hello", Some(0), true),
         line(7, "The table's.", None, false),
     ];
-    let said = |hidden: &[&str]| {
-        let hidden: Vec<String> = hidden.iter().map(ToString::to_string).collect();
-        duel_aloud::sent(&lines, 4, 1, &hidden).into_iter().map(|l| l.text).collect::<Vec<_>>()
+    let said: Vec<String> = duel_aloud::sent(&lines, 4, 1).into_iter().map(|l| l.text).collect();
+    assert_eq!(said, ["Host targets Paper Lantern."]);
+    let names = |hidden: &[&str], seen: &[&str]| {
+        let all = |names: &[&str]| names.iter().map(ToString::to_string).collect();
+        duel_aloud::Names { hidden: all(hidden), seen: all(seen) }
     };
-    assert_eq!(said(&[]), ["Host targets Paper Lantern."]);
-    assert_eq!(said(&["Paper Lantern", "Paper"]), ["Host targets a card."], "its own face-down card");
+    assert_eq!(
+        names(&["Paper", "Paper Lantern"], &[]).open(&said[0]),
+        "Host targets a card.",
+        "its own face-down card"
+    );
+    let whole = names(&["Paper Lantern"], &["Paper Lantern Keeper"]);
+    assert_eq!(
+        whole.open("Host summons Paper Lantern Keeper, then points at Paper Lantern."),
+        "Host summons Paper Lantern Keeper, then points at a card."
+    );
+    assert_eq!(names(&[], &["Paper"]).open("Paper \u{2192} Zo\u{eb}"), "Paper \u{2192} Zo\u{eb}");
+    let mut both = whole.clone();
+    both.plus(names(&["Kite"], &[]));
+    assert_eq!(both.open("Kite, Paper Lantern"), "a card, a card", "what lay hidden before the move too");
 }
 
 /// What the host's own face-down card is called is theirs to see, and the friend in the room hears it.
 #[test]
 fn at_a_table_of_two_only_what_both_may_see_is_named() {
+    let hidden = |g: &DuelGame| Vec::from_iter(duel_aloud::names(&g.state, 0, &Lanterns).hidden);
     let g = dealt();
     let g = by(&g, Provenance::TABLE, DuelAction::Draw(action::Draw { seat: 0, n: 1 }));
     let uid = g.state.seat(0).expect("a seat").hand[0];
-    assert_eq!(duel_aloud::hidden(&g.state, 0, &Lanterns), ["Paper Lantern"], "in the hand");
+    assert_eq!(hidden(&g), ["Paper Lantern"], "in the hand");
     let to = Place::Zone(Zone { seat: 0, kind: ZoneKind::Spell, index: 0 });
     let laid = action::Move { uid, to, pos: Some(CardPosition::FaceDownAtk), how: Some("set".into()), over: false };
     let g = by(&g, Provenance::PERSON, DuelAction::Move(laid));
@@ -92,7 +107,7 @@ fn at_a_table_of_two_only_what_both_may_see_is_named() {
     let said = |heard| duel_aloud::moves(&g, 0, 0, &Lanterns, heard).expect("read").pop().expect("a line").text;
     assert!(said(false).contains("Paper Lantern"), "{}", said(false));
     assert!(!said(true).contains("Lantern") && said(true).contains("target"), "{}", said(true));
-    assert_eq!(duel_aloud::hidden(&g.state, 0, &Lanterns), ["Paper Lantern"], "on the field");
+    assert_eq!(hidden(&g), ["Paper Lantern"], "on the field");
     // Taken back and made again it is not new; another in its place is.
     let mut known = std::collections::HashMap::new();
     let all = |g: &DuelGame| duel_aloud::moves(g, 0, 0, &Lanterns, true).expect("read");

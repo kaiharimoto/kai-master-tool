@@ -267,10 +267,13 @@ class DuelVoice(private val h: NeueHolders) : TableVoice {
         val guest = d.role == Duels.NetRole.GUEST
         // A guest's log comes with the first table it is sent: before that there is nothing to begin from.
         fun at(): Int? = if (guest) d.remoteLines.lastOrNull()?.let { it.i + 1 } else d.game?.cursor ?: 0
+        fun names(): DuelAloud.Names = if (guest) d.shown?.let { DuelAloud.names(it.state, d.mySeat, d.catalog) } ?: DuelAloud.Names() else DuelAloud.Names()
+        // What was hidden on the table since the log was last read.
+        var called = DuelAloud.Names()
         fun moves(from: Int): List<Line> {
             val g = (if (guest) d.shown else d.game)?.takeIf { guest || !it.state.solo } ?: return emptyList()
             val seat = if (d.role != null) d.mySeat else 1 - h.neue.prefs.duel.aiSeat
-            return if (guest) DuelAloud.sent(d.remoteLines, from, seat, DuelAloud.hidden(g.state, seat, d.catalog))
+            return if (guest) DuelAloud.sent(d.remoteLines, from, seat)
             else DuelAloud.moves(g, from, seat, d.catalog, d.folds(g), heard = d.role != null)
         }
         val said = HashMap<Int, Line>()
@@ -279,6 +282,7 @@ class DuelVoice(private val h: NeueHolders) : TableVoice {
         snapshotFlow { at() }.collectLatest { now ->
             if (now == null) return@collectLatest
             val from = low
+            called += names()
             if (from == null) DuelAloud.fresh(moves(maxOf(0, now - DuelAloud.BACK)), said)
             low = minOf(from ?: now, now)
             if (from == null || now <= from) return@collectLatest
@@ -288,7 +292,8 @@ class DuelVoice(private val h: NeueHolders) : TableVoice {
             while (held || busy || Mic.owner != null || h.ai.aloud || speakJob?.isActive == true || rolls()) delay(LOOK_MS)
             val fresh = DuelAloud.fresh(moves(from), said)
             low = at()
-            say(DuelAloud.words(fresh.map { it.text }))
+            say(DuelAloud.words(fresh.map { called.open(it.text) }))
+            called = names()
         }
     }
 

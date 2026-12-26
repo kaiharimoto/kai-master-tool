@@ -755,6 +755,20 @@ fn what_is_said_aloud_is_new_and_names_no_card_the_other_player_may_not_know() {
     guest.pass(2_000);
     let said = guests.aloud().join(" ");
     assert!(said.contains("target") && said.contains("a card") && !said.contains(&name), "{said:?}, of {name}");
+    // Moved away by the host, it lies hidden no more where it was, and is not named either.
+    both(&mut host, &mut guest, "the host's own hand on it", |host, _| {
+        let moves = Move {
+            uid,
+            to: Place::Pile(action::Pile { seat: 1, kind: PileKind::Deck, at: Some(0) }),
+            pos: None,
+            how: None,
+            over: false,
+        };
+        host.duels(|d, app| d.act(app, &[DuelAction::Move(moves)], Some(0)));
+    });
+    guest.pass(2_000);
+    let said = guests.aloud().join(" ");
+    assert!(said.contains("Deck") && !said.contains(&name), "{said:?}, of {name}");
     host.pass(2_000);
     let said = hosts.aloud().join(" ");
     assert!(said.contains("sets") && !said.contains(&name), "{said:?}");
