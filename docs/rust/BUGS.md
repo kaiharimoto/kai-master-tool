@@ -17,12 +17,13 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 43.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 44.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
 - **B1006** What one device takes out and both have seen gone, then one puts back just as it was, is lost again if the other device changes something else in the same document…
 - **B1007** Where both devices change one setting, the earlier of the two can stand
+- **B1159** Heavy Swarm: a Stop or a Pause in the very moment the loop that looks at waiting drafts is ending is not looked at by it, so a Keep that landed and was not written down…
 
 *Middling*
 
