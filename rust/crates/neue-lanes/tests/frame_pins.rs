@@ -294,7 +294,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "title = \"Delete deck\",",
             "width = 384.dp,",
-            "description = \"\u{201c}$name\u{201d} will be removed from this computer. This cannot be undone.\" + neue.prefs.sync.deletesToo(),",
+            "description = \"\u{201c}$name\u{201d} will be removed from this computer. This cannot be undone.\" + SyncPrefs.deletesToo(h.sync.on),",
             "Action(\"Cancel\", { neue.confirmDelete = null })",
             "Action(\"Delete the deck\", {",
         ],

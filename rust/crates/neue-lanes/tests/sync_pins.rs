@@ -308,7 +308,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "copy(d, \"another device\")",
             "h.neue.note = Note(\"“${d.name}” was changed on another device too. Both are kept: the other is “$name”.\")",
             "h.site.deletedElsewhere(id)",
-            "if (h.builder.deckId == id) h.neue.note = Note(\"“${h.builder.deckName}” was deleted on another device. It is still open here: change it, and it is kept.\")",
+            "if (h.builder.deckId == id) h.neue.note = Note(\"“${h.builder.deckName}” was deleted on another device. It is still open here: change it, and the deck is kept, though not its guide or its playbook.\")",
             "val d = SyncedDeck.read(bytes) ?: return false",
             "h.deps.deckRepository.save(id, d.name, d.deck, d.extended, d.notes)",
             "path == SyncedPrefs.PATH -> if (bytes != null) {",
