@@ -2133,6 +2133,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "FOLDED",
         "in_the_way says it of a name the disk takes for another's; the file's own tests hold it",
     ),
+    (
+        "store/backup.rs",
+        "write_with",
+        "write is this with nothing newer; faults.rs holds a backup of what the library refused",
+    ),
     ("store/backup.rs", "decks_left", "what a restore says of the decks it left; keeping.rs holds its words"),
     ("store/backup.rs", "unnamed", "what a restore says of the names Windows has none of; keeping.rs holds its words"),
     (
