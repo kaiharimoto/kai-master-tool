@@ -315,13 +315,13 @@ internal fun AiState.finish(token: Int, runSession: String) {
             }
         }
         session?.answer()?.let {
-            lastReply = AiState.firstLine(it.text)
+            lastReply = host.firstLineOf(it.text)
             repliedAt = System.currentTimeMillis()
         }
     }
     // Answered out of sight, on a phone or a tablet: a notification says so (1.0.61).
     if (!stopping) {
-        val said = session?.answer()?.text?.let { AiState.firstLine(it) }
+        val said = session?.answer()?.text?.let { host.firstLineOf(it) }
         val (title, line) = WorkNotice.answered(name, said, problem?.first)
         Platform.answered(title, line)
     }

@@ -769,6 +769,9 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         return Secrets.redact(text, g.state, 1 - seat, seat, h.duel.catalog).text
     }
 
+    /** An answer's first line for what stands outside the conversation, a phone's notification: no more than the log writes of it. */
+    internal fun firstLineOf(answer: String): String = AiState.firstLine(asTheLogSays(answer))
+
     /**
      * What <app_context> says: the date, the device, the page, the open deck, the selection. In a duel's cue ([duel]) to a seat
      * that knows its own cards alone, never the builder's deck nor the card chosen there: they are mostly the person's own, whom
