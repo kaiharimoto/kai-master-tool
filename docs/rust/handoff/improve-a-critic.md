@@ -605,4 +605,6 @@ or an accent typed apart, where Skia has no box for the last sign alone. On a sl
 **B1058** (r72a `32c6ab4df`): yes, watched frame by frame at four phone sizes. **improve/a's `92c28d676`, `6e8891e50`, `a6303a735`**: yes.
 **kai's week and what is left** (improve/a `09800afad`): two sentences to mend, the swarm's minutes on day 4 and what *Put back* is said to hold.
 
-Expected: B578's third round; those two sentences.
+**B578, third round in Rust** (`a952a59a8`), and **B581** (`51ad5326e`, `99685ff51`): yes to both.
+
+Expected: the two sentences of kai's week.
