@@ -741,3 +741,31 @@ So the two Kotlin releases to come must pass `tools/release/kotlin-stores.sh <ta
   studies' engine, the backup that is owed, the duel written down as logged). It passes again.
 
 The bound on what a crew leaves (`ef188f4de`) holds: 1.3 to 1.8 MB with nothing beside it, 0.5 to 3.3 MB under eight programs on four cores, against 6.0.
+
+## Every dialog opened, and whether it has room (26 December)
+
+`DialogsHaveRoomTest` (Kotlin) opens dialogs in the app's own window at 1440 by 900, 412 by 915 and 915 by 412, and asks of every text in them
+whether it has a size and a place to be seen in. It finds B1188's two by itself, and found B1205. A window never falls idle there (something on some
+page always asks for the next frame), so the test moves the clock by hand. Drawers, menus and anchored boxes are asked the same.
+
+**What it does not open**, each because of what has to be there first. Read in the code instead: none stands in a part that scrolls.
+
+- The mapper's *The board*, *The starter*, *Weights and filters* and *Through …* (boards of a mapped deck). On a phone the last two stand over the page's
+  body and not over its head, by reading; they are bounded.
+- *Teach Ai …* (a review with lessons), *Choose its substitute*, a hand's *Trust* with hands behind it.
+- The reader's *Edit …*, *Recovered copies* (a copy from another device), *Scope and tools*, *Review passage*, an archetype's.
+- *Your desk* (a phone paired), a study's monitor, a seminar read, the Lounge's lobby once open, the update's notes.
+- Present's *Card choices*, *Frame picture* and a take's *Delete*; the companion's *History*, *Life points* and *Clear match notes*; *Edit opponent*,
+  *Remove …* from a web, *Keep unsaved*, a World's *Rename*.
+
+In Rust a dialog is drawn by the shell over the page, by one layout, and `window_ways.rs` and `reshaped.rs` hold it at every window: nothing was added.
+
+The wrong ports of the lanes this branch touched: search-turn 16, match-run 26, ai-compaction 25, all caught. Four are new, for B175 and B62. One of them was
+not caught at first (a line kept though the turn ended as it is was worth more), so the lane has a search of six moves for every layout now.
+
+## Which kept copy goes back (B1193), and the reviews of B62 and B617
+
+- *Before this Neue*: one copy, as before, with when it was kept. More: a menu, the newest first. It says "kept on", not "left on": the moment known is that of
+  the copy, made as the new Neue first opened, and not the day the old one was last used.
+- A guest's app has the log's words alone, so a name of its own hidden card is taken out of them before they are said ("a card"). Where the other player has a card
+  of the same name in sight, that is said as "a card" too.

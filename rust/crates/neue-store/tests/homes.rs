@@ -993,12 +993,15 @@ fn what_was_kept_is_put_back_by_the_next_start_once_it_is_asked_for() {
 
     assert_eq!(start::ask_back(&root, "backups/before-9"), Err(Stops::Nothing));
     start::ask_back(&root, &kept.place).expect("asked");
-    assert!(start::is_asked(&root));
+    assert!(start::is_asked(&root) && start::asked(&root).as_ref() == Some(&kept.place));
+    assert_eq!(start::kept_at(&root, &kept.place), start::began(&root), "the only one is the last");
+    assert!(start::kept_at(&root, "backups/before-9").is_none());
     start::ask_no_more(&root).expect("taken back");
+    assert_eq!(start::asked(&root), None);
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
     start::ask_back(&root, &kept.place).expect("asked");
     let Ok(Began::PutBack(back)) = start::begin(&root, "2.0.0") else { panic!("put back") };
-    assert_eq!(back.put, 1, "only what had changed");
+    assert_eq!((back.put, &back.place), (1, &kept.place), "only what had changed");
     assert_eq!(fs::read(dir.path().join("ai/MEMORY.md")).expect("it"), b"- made up\n");
     assert!(!start::is_asked(&root) && matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)), "once");
 
