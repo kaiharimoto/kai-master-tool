@@ -41,6 +41,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -178,5 +179,38 @@ class TableOfOthersTest {
         assertFalse(h.ai.running)
         assertNull(h.duel.aiSession)
         h.duel.network = lan
+    }
+
+    /** The app closed with friends at its tables: what they played is among the replays, as it is when the Lounge is closed. */
+    @Test
+    fun theAppClosedKeepsTheRoomsDuels() = main {
+        h.lounge.setPasscode("made-up-words")
+        withTimeout(20_000) { while (!h.lounge.hasPasscode) delay(20) }
+        val port = java.net.ServerSocket(0).use { it.localPort }
+        h.lounge.update { it.copy(port = port, tunnel = false) }
+        h.lounge.openLounge()
+        assertNull(h.lounge.problem)
+        h.lounge.host.let { host ->
+            fun friend(nick: String): Pair<LoungeHost.Session, MutableList<LoungeWire>> {
+                val heard = ArrayList<LoungeWire>()
+                return host.open(out = { heard += it }).also { it.hear(LoungeWire.Hi(nick = nick)) } to heard
+            }
+            val (ash, toAsh) = friend("Ash")
+            val (mira, toMira) = friend("Mira")
+            ash.hear(LoungeWire.Create("Lanterns ${System.nanoTime() % 100_000}"))
+            val room = host.lounge.rooms.single()
+            mira.hear(LoungeWire.Enter(room.id))
+            for ((at, who) in listOf(ash to toAsh, mira to toMira).withIndex()) {
+                who.first.hear(LoungeWire.Sit(at))
+                who.first.hear(LoungeWire.DeckSave(null, "Made up", "#main\n" + List(40) { 900000001 + at }.joinToString("\n") + "\n#extra\n!side\n"))
+                who.first.hear(LoungeWire.Ready(who.second.filterIsInstance<LoungeWire.Deck>().last().id))
+            }
+            assertTrue(host.lounge.rooms.single().playing)
+            ash.hear(LoungeWire.Table(Wire.Intent(1, listOf(DuelAction.Lp(0, delta = -100)))))
+            h.closing()
+            val kept = h.duel.store.list("replays", ".json").filter { room.name in it.text }
+            assertEquals(1, kept.size)
+            assertTrue(toMira.any { it is LoungeWire.Rejected }, "and they are told")
+        }
     }
 }

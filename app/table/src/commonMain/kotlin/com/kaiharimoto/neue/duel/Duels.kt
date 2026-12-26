@@ -1002,6 +1002,32 @@ class Duels(val store: DuelStore) {
     /** [g] written now, waited for. Whether it is in its file. */
     suspend fun saveNow(g: DuelGame): Boolean = write(g)
 
+    /** What is on its way to a file of its own and not there yet, by its path: a finished duel's result, a replay kept. */
+    @Volatile
+    private var sending: Map<String, String> = emptyMap()
+
+    /** [text] written to [path] in its turn, or by the app closing where that has not come ([saveSending]); [then], once it is there. */
+    internal fun send(path: String, text: String, then: () -> Unit = {}) {
+        sending = sending + (path to text)
+        scope.launch {
+            io.withLock { store.write(path, text) }
+            sent(path, text)
+            then()
+        }
+    }
+
+    private fun sent(path: String, text: String) {
+        if (sending[path] == text) sending = sending - path
+    }
+
+    /** What is still on its way, written now and waited for: the app is closing, and holds the thread it would have gone by. */
+    suspend fun saveSending() {
+        for ((path, text) in sending) {
+            io.withLock { store.write(path, text) }
+            sent(path, text)
+        }
+    }
+
     /** The duel written now: the window closing. */
     fun flush() {
         if (owed == null) return

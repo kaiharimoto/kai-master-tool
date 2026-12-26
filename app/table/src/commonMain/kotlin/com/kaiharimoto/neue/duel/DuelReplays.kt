@@ -129,10 +129,7 @@ class DuelReplays(private val d: Duels) {
         }
         val id = nextId()
         val record = g.record(name.ifBlank { "Duel of ${duelStamp(Duels.now())}" }, origin?.first, origin?.second, Duels.now())
-        d.scope.launch {
-            writeReplay(id, record)
-            loadReplays()
-        }
+        d.send(fileOf(id), DuelCodec.encode(record), ::loadReplays)
     }
 
     /**
@@ -158,10 +155,7 @@ class DuelReplays(private val d: Duels) {
     fun keepReplay(name: String, g: DuelGame) {
         val id = nextId()
         val record = g.record(name, saved = Duels.now())
-        d.scope.launch {
-            writeReplay(id, record)
-            loadReplays()
-        }
+        d.send(fileOf(id), DuelCodec.encode(record), ::loadReplays)
     }
 
     /** Opens replay [id], stood at step [at] (a drill's position, F.3) or else where its own moves begin. */
@@ -337,7 +331,9 @@ class DuelReplays(private val d: Duels) {
         d.save()
     }
 
+    private fun fileOf(id: String) = "$replayDir/$id.json"
+
     private suspend fun writeReplay(id: String, record: DuelRecord) {
-        d.io.withLock { d.store.write("$replayDir/$id.json", DuelCodec.encode(record)) }
+        d.io.withLock { d.store.write(fileOf(id), DuelCodec.encode(record)) }
     }
 }
