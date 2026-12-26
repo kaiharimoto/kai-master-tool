@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.ai.HeldBackend
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.ToolSpec
@@ -77,7 +78,28 @@ internal fun AiState.newBackend(
         }
     }
     // A provider's words are kept with the conversation, in the trace and in the log: no key of the app's goes with them.
-    return WithheldBackend(made, SecretStore::values)
+    return heldToSettings(connection, WithheldBackend(made, SecretStore::values))
+}
+
+/**
+ * [made] held to the person's settings as they stand while it answers (B1334): asked nothing more once Ai is off or its
+ * connection is removed, and its provider's own web taken away where reaching out is no longer allowed without asking.
+ */
+internal fun AiState.heldToSettings(connection: AiConnection, made: ModelBackend): ModelBackend {
+    fun kept() = prefs.connections.any { it.id == connection.id }
+    // One tried before it is kept, or a run's own, was never among them.
+    val was = kept()
+    return HeldBackend(
+        made,
+        ended = {
+            when {
+                !prefs.enabled -> HeldBackend.AI_OFF
+                was && !kept() -> HeldBackend.REMOVED
+                else -> null
+            }
+        },
+        web = { prefs.let { p -> ToolTiers.serverWeb(p, connection.heldNow(p)) } },
+    )
 }
 
 /**
@@ -115,7 +137,11 @@ internal fun AiState.ownMcp(tools: List<ToolSpec>, call: suspend (Part.ToolUse) 
 
 /** A backend made by [newBackend], let go. */
 internal fun closeBackend(b: ModelBackend) {
-    ((b as? WithheldBackend)?.inner ?: b).let { (it as? AnthropicBackend)?.close() }
+    when (b) {
+        is HeldBackend -> closeBackend(b.inner)
+        is WithheldBackend -> closeBackend(b.inner)
+        is AnthropicBackend -> b.close()
+    }
 }
 
 /** The app's MCP server, started on first use by a CLI. */
@@ -186,6 +212,9 @@ fun AiState.shutDown() {
     // Whether or not an answer is under way: listening is no part of one.
     shutVoice()
     stop()
+    // What else of Ai's asks a model: each would otherwise go on to a mark, a forfeit or a run that says nothing (B1335).
+    evalJob?.cancel()
+    if (h.duelStarted) h.duel.match?.stop()
     // The study's browser closes too, and nothing waits for a login (1.1.52: it stayed open, Begin still on screen).
     courses.letGo()
     cancelBackground()

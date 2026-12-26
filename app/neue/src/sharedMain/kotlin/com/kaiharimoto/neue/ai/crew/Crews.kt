@@ -21,6 +21,7 @@ import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.operator.OperatorInbox
+import com.kaiharimoto.mastertool.core.ai.HeldBackend
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.ToolRunner
@@ -64,6 +65,8 @@ import com.kaiharimoto.neue.ai.rootCutOff
 import com.kaiharimoto.neue.ai.listModelsOf
 import com.kaiharimoto.neue.ai.budgetFor
 import com.kaiharimoto.neue.ai.closeBackend
+import com.kaiharimoto.neue.ai.heldNow
+import com.kaiharimoto.neue.ai.heldToSettings
 import com.kaiharimoto.neue.ai.newBackend
 import com.kaiharimoto.neue.ai.ownMcp
 import com.kaiharimoto.neue.ai.runsAsCli
@@ -878,7 +881,11 @@ class Crews(private val ai: AiState) {
             null
         }
         val model = try {
-            ai.agentBackends?.invoke(connection) ?: ai.newBackend(connection, served)
+            // What its run's connection, and its own, may do now holds for its provider's web too, as it does for its tools.
+            HeldBackend(ai.agentBackends?.invoke(connection)?.let { ai.heldToSettings(connection, it) } ?: ai.newBackend(connection, served), web = {
+                val p = ai.prefs
+                listOfNotNull(judgedOn, ai.runConnection ?: p.connection).all { ToolTiers.serverWeb(p, it.heldNow(p)) }
+            })
         } catch (t: Throwable) {
             served?.stop()
             throw t

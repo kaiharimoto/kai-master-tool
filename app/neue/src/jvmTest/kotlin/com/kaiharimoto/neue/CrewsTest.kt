@@ -4,6 +4,7 @@ import com.kaiharimoto.mastertool.core.ai.brain.BrainState
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.HeldBackend
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
@@ -13,6 +14,7 @@ import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEngine
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import com.kaiharimoto.neue.ai.rootCutOff
+import com.kaiharimoto.neue.ai.shutDown
 import com.kaiharimoto.neue.ai.recheckMatchups
 import com.kaiharimoto.mastertool.core.ai.brain.BrainChecks
 import com.kaiharimoto.mastertool.core.ai.playbook.Source
@@ -29,6 +31,7 @@ import com.kaiharimoto.mastertool.core.ai.trace.RunTrace
 import com.kaiharimoto.neue.ai.AiUsageTools
 import com.kaiharimoto.mastertool.core.ai.crew.TaskState
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
+import com.kaiharimoto.mastertool.core.prefs.AiPrefs
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 import kotlinx.coroutines.currentCoroutineContext
@@ -159,6 +162,60 @@ class CrewsTest {
                 emit(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(read)), Usage(input = 100, output = 10, costUsd = 1.0)))
             }
         }
+    }
+
+    /** What the provider may do by itself, and whether it is asked at all, follows the settings as they stand at each round (B1334, B1335). */
+    @Test
+    fun anAgentIsHeldToTheSettingsAtEveryRound() = runBlocking {
+        val h = TestHolders.make(scope)
+        val limited = TierCeiling(outward = TierPrefs.OFF)
+        val changes: List<Triple<List<Boolean>, String?, (AiPrefs) -> AiPrefs>> = listOf(
+            Triple(listOf(true, true), null) { it },
+            Triple(listOf(true, false), null) { it.copy(tiers = it.tiers.copy(outward = TierPrefs.ASK)) },
+            Triple(listOf(true, false), null) { p -> p.copy(connections = p.connections.map { it.copy(ceiling = limited) }) },
+            Triple(listOf(true), HeldBackend.AI_OFF) { it.copy(enabled = false) },
+            Triple(listOf(true), HeldBackend.REMOVED) { it.copy(connections = emptyList(), active = null) },
+        )
+        for ((n, change) in changes.withIndex()) {
+            val (web, why, does) = change
+            val conn = AiConnection("c-held-$n", "anthropic", model = "scripted")
+            h.neue.update { it.copy(ai = it.ai.copy(enabled = true, connections = listOf(conn), active = conn.id, tiers = TierPrefs(outward = TierPrefs.ALLOW))) }
+            val given = Collections.synchronizedList(mutableListOf<Boolean>())
+            h.ai.agentBackends = {
+                object : ModelBackend {
+                    override val runsOwnLoop = false
+                    override fun turn(request: TurnRequest) = flow {
+                        given += request.serverWeb
+                        if (request.history.none { it.toolResults.isNotEmpty() }) {
+                            val read = Part.ToolUse("r", "search_cards", JsonObject(mapOf("query" to JsonPrimitive("Ash"))))
+                            emit(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(read)), Usage(input = 10, output = 10)))
+                            withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = does(it.ai)) } }
+                        } else {
+                            emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Report"), Usage(input = 10, output = 10)))
+                        }
+                    }
+                }
+            }
+            val id = "s-held-$n-" + UUID.randomUUID()
+            h.ai.session = AiSession(id, turns = listOf(ChatTurn.user("Read the lists")))
+            assertTrue(!h.tool("agent_spawn", "role" to "scout", "brief" to "read").isError)
+            val task = h.ai.crews.of(id).wait(listOf("t1"), all = true, timeoutMs = 30_000).single()
+            assertEquals(web, given.toList(), "change $n")
+            assertEquals(if (why == null) TaskState.DONE else TaskState.FAILED, task.state, "change $n")
+            assertEquals(why.orEmpty(), task.why)
+        }
+    }
+
+    /** Ai turned off ends what else of its asks a model, though nobody looks at it (B1335). */
+    @Test
+    fun turningAiOffEndsItsTestScores() = runBlocking {
+        val h = TestHolders.make(scope)
+        val scores = scope.launch { awaitCancellation() }
+        withContext(Dispatchers.Main) {
+            h.ai.evalJob = scores
+            h.ai.shutDown()
+        }
+        assertTrue(scores.isCancelled)
     }
 
     @Test
