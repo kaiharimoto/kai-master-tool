@@ -195,3 +195,5 @@ and B1275 to B1277, from the rows on `r62-book` and `r72a-decks`, since that joi
 **26 December, 13:12.** Read for the lead: what changed in Kotlin since the 1.3.7 tree, as one difference (`e35784002` to `0357a9490`), for `neue/ai`, `neue/sync`, `neue/lounge`, `jvmMain`, `androidMain` and `androidApp`. One fault, made by two mends that met (what came is
 written down, and decks put in the library ahead of their turn): a sync folder that had lost one file gave every deck another device then edited a second copy, in both apps. Mended, with `PlacedAheadTest` and
 `decks_put_in_place_before_their_turn_are_not_taken_for_edits_made_here`, each of which falls on the code before. The drafts said that messages waiting for Ai are lost; since B1273 they are kept.
+
+The fault is B1281; r67c reads its two commits.
