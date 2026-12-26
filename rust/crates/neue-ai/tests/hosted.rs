@@ -92,17 +92,20 @@ fn crew(made: Made, room: &Arc<Room>, clock: &Arc<Hand>) -> Crew {
 
 fn start(crew: &Crew, lane: &str, claims: Vec<Claim>) -> Spawned {
     let scout = agent_role::scout();
-    crew.spawn(Spawn {
-        parent: crew_log::ROOT,
-        parent_role: None,
-        role: Some(&scout),
-        brief: "Look",
-        steps: None,
-        lane,
-        model: "m",
-        claims,
-        wait_claims: true,
-    })
+    crew.spawn(
+        Spawn {
+            parent: crew_log::ROOT,
+            parent_role: None,
+            role: Some(&scout),
+            brief: "Look",
+            steps: None,
+            lane,
+            model: "m",
+            claims,
+            wait_claims: true,
+        },
+        None,
+    )
 }
 
 fn begun(crew: &Crew, lane: &str) -> String {
