@@ -174,26 +174,44 @@ pub(super) fn offered(app: &mut App) -> bool {
     any
 }
 
-/// The deck called `id` is gone: a review of what was learned of it alone goes too, since its Undo would write its files again
+/// The deck called `id` is gone: its files go from every review, one of those alone with them, since its Undo would write them again
 /// (`dropReviewsOf`).
 pub(crate) fn deck_gone(app: &mut App, id: &str) {
     let its = deck_learning::paths(id, &[]);
-    let only =
-        |changes: &[MemoryChange]| !changes.is_empty() && changes.iter().all(|change| its.contains(&change.path));
+    let of_it = |changes: &[MemoryChange]| changes.iter().any(|change| its.contains(&change.path));
+    let left = |under: &mut Under| {
+        let any = of_it(&under.changes);
+        under.changes.retain(|change| !its.contains(&change.path));
+        under.before.said.retain(|path, _| !its.contains(path));
+        !any || !under.changes.is_empty()
+    };
     if app.held::<AiState>().is_some() {
         app.with(|ai: &mut AiState, _| {
-            ai.under.retain(|under| !only(&under.changes));
+            ai.under.retain_mut(left);
             // A lesson not left yet would list them all as taken out by it.
             if let Some(lesson) = &mut ai.lesson {
                 lesson.before.said.retain(|path, _| !its.contains(path));
             }
         });
     }
-    if app.dialog_of::<Review>().is_some_and(|open| only(&open.changes)) {
-        app.shut::<Review>();
+    let slot = app.held::<Host>().map(|host| Arc::clone(&host.talk.review));
+    if let Some(slot) = &slot {
+        let waiting = held(slot).take().map(Under::from);
+        if let Some(mut waiting) = waiting
+            && left(&mut waiting)
+        {
+            let before = waiting.before.said.into_iter().collect();
+            *held(slot) = Some(study::Review { before, changes: waiting.changes });
+        }
     }
-    if let Some(slot) = app.held::<Host>().map(|host| Arc::clone(&host.talk.review)) {
-        held(&slot).take_if(|waiting| only(&waiting.changes));
+    // The one before the person is put there again without them.
+    let open = app.dialog_of::<Review>().filter(|open| of_it(&open.changes)).map(Review::leaves);
+    if let Some((mut open, slot)) = open.zip(slot) {
+        let stays = left(&mut open);
+        app.shut::<Review>();
+        if stays {
+            puts(app, slot, open);
+        }
     }
 }
 
