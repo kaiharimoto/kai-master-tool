@@ -1,0 +1,132 @@
+Over 87bc1b6c9 of rust-work/r62-book (Kotlin): three places where a sync or a restore built on what the disk had not been waited for.
+
+diff --git a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/FlushedTogetherTest.kt b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/FlushedTogetherTest.kt
+index f83c05bc9b..ac0b5a4bec 100644
+--- a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/FlushedTogetherTest.kt
++++ b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/FlushedTogetherTest.kt
+@@ -201,4 +201,39 @@ class FlushedTogetherTest {
+         assertEquals(emptyList(), left())
+         assertEquals(emptyList(), root.walkTopDown().filter { it.name.endsWith(".tmp") }.map { it.name }.toList())
+     }
++
++    /** One without the pause in its log runs, and spends: the log's name is on the disk before anything else of the campaign has its own. */
++    @Test
++    fun aCampaignsPausedLogIsWaitedForBeforeTheRestOfIt() = runBlocking {
++        check("/build/test-home/" in Platform.dataDir.invariantSeparatorsPath)
++        val h = TestHolders.make(scope)
++        val folder = File(h.ai.files.root, "swarm/$stamp").also { made += it }
++        folder.mkdirs()
++        File(folder, "campaign.json").writeText("{}")
++        File(folder, "log.jsonl").writeText("")
++        val before = h.backups.list().map { it.file.name }.toSet()
++        h.backups.backUpNow()
++        until { h.backups.working == null && h.backups.list().any { it.file.name !in before } }
++        backup = h.backups.list().first { it.file.name !in before }.file.also { made += it }
++        folder.deleteRecursively()
++        val happened = Collections.synchronizedList(ArrayList<String>())
++        WholeFiles.settle = { of -> wasSettle(of); if (of == folder) happened += "waited" }
++        WholeFiles.place = { from, to -> wasPlace(from, to); if (to.parentFile == folder) happened += to.name }
++        restores(h)
++        assertEquals(listOf("log.jsonl", "waited", "campaign.json"), happened.toList().take(3))
++    }
++
++    /** The version put aside is the only one there is once the other has the file's place. */
++    @Test
++    fun whatASyncPutsAsideIsOnTheDiskWithItsName() {
++        val flushed = ArrayList<String>()
++        val settled = ArrayList<File>()
++        WholeFiles.flush = { out, of -> wasFlush(out, of); flushed += of.name }
++        WholeFiles.settle = { of -> wasSettle(of); settled += of }
++        com.kaiharimoto.neue.sync.KeptAside.keep("effects/$stamp/1.js", "// mine".encodeToByteArray(), "Desk", "abc")
++        val folder = file("sync/kept/effects/$stamp")
++        assertEquals("// mine", File(folder, "1 (from Desk) abc.js").readText())
++        assertEquals(listOf("1 (from Desk) abc.js"), flushed)
++        assertTrue(folder in settled && folder.parentFile in settled, "$settled")
++    }
+ }
+diff --git a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/sync/SyncTakenTest.kt b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/sync/SyncTakenTest.kt
+index 78d6fcd47d..82670003d6 100644
+--- a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/sync/SyncTakenTest.kt
++++ b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/sync/SyncTakenTest.kt
+@@ -1,5 +1,6 @@
+ package com.kaiharimoto.neue.sync
+ 
++import com.kaiharimoto.mastertool.core.files.WholeFiles
+ import com.kaiharimoto.mastertool.core.sync.Sync
+ import com.kaiharimoto.mastertool.core.sync.SyncState
+ import com.kaiharimoto.mastertool.core.sync.Version
+@@ -117,4 +118,18 @@ class SyncTakenTest {
+         memory.write(state, "here")
+         assertFalse(memory().published(9))
+     }
++
++    @Test
++    fun aListIsWrittenDownWithItsNameBeforeItIsPutThere() {
++        val was = WholeFiles.settle
++        val settled = ArrayList<File>()
++        WholeFiles.settle = { settled += it }
++        try {
++            memory().publishes(5)
++        } finally {
++            WholeFiles.settle = was
++        }
++        assertTrue(memory().published(5))
++        assertEquals(listOf(dir), settled.toList())
++    }
+ }
+diff --git a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/backup/BackupCenter.kt b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/backup/BackupCenter.kt
+index ce54517207..128dfc9733 100644
+--- a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/backup/BackupCenter.kt
++++ b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/backup/BackupCenter.kt
+@@ -249,6 +249,8 @@ class BackupCenter(private val h: NeueHolders) {
+             var ahead = 0
+             for ((n, entry) in order.withIndex()) {
+                 val (name, data) = entry
++                // Nothing else of a campaign is here before the log that says it waits is: one without runs, and spends.
++                if (n == logs.size && n > 0) withContext(Dispatchers.IO) { beside.settle() }
+                 if (n == ahead) ahead += ahead(order.drop(n))
+                 val file = '/' in name && !name.startsWith("decks/") && InboundPath.restorable(name) != null
+                 val (root, rel) = if (name.startsWith("ai/")) h.ai.files.root to name.removePrefix("ai/") else Platform.dataDir to name
+diff --git a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/KeptAside.kt b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/KeptAside.kt
+index f58fcfc91a..89464c6533 100644
+--- a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/KeptAside.kt
++++ b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/KeptAside.kt
+@@ -1,6 +1,7 @@
+ package com.kaiharimoto.neue.sync
+ 
+ import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
++import com.kaiharimoto.mastertool.core.files.WholeBatch
+ import com.kaiharimoto.neue.platform.Platform
+ import java.io.File
+ 
+@@ -21,8 +22,11 @@ object KeptAside {
+         val at = File(File(root, path.substringBeforeLast('/', "")), "$stem (from $by) $print.$end")
+         // Belt and braces: whatever the path said, the file stays inside the folder.
+         require(at.canonicalPath.startsWith(root.canonicalPath + File.separator)) { "A path that leaves the folder: $path" }
+-        at.parentFile.mkdirs()
+-        at.writeBytes(bytes)
++        // On the disk, its name too, before the other version takes the file's place: a power cut else leaves neither of the two.
++        WholeBatch().use {
++            it.put(at, bytes)
++            it.settle()
++        }
+     }
+ 
+     /** Whose of [deck] is gone: a deck's files are named by its id, or lie in a folder that is. */
+diff --git a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncMemory.kt b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncMemory.kt
+index f7fb249481..a2ddc4a1d0 100644
+--- a/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncMemory.kt
++++ b/app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/sync/SyncMemory.kt
+@@ -139,7 +139,11 @@ internal class SyncMemory(
+     }
+ 
+     /** This device's list that says [at] is about to be put into the store. Where that cannot be written down, it is not put there. */
+-    fun publishes(at: Long) = AiFiles(dir).write(listsFile.name, "${listsFile.readTextOrNull().orEmpty()}$at\n")
++    fun publishes(at: Long) {
++        AiFiles(dir).write(listsFile.name, "${listsFile.readTextOrNull().orEmpty()}$at\n")
++        // Its name too: the list at the place would else be taken for that of a device put back to an older copy.
++        WholeFiles.settle(dir)
++    }
+ 
+     /** Whether the list that says [at] was put there by a sync that ended before [write]. */
+     fun published(at: Long): Boolean = at.toString() in listsFile.readTextOrNull().orEmpty().lines()

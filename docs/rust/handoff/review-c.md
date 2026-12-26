@@ -264,3 +264,12 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`81f590e51`** (Rust, B1251, B1256): not yet, for one thing. A copy on the siding board is named by its place in the deck, and the deck is
   now read anew between the press and what is made of it: where another device's deck has another order, another card is sided out than the
   one pressed. [A test and the mend](tests/siding_pressed.patch), with which `siding` passes, 56. The backup half is right; `faults` 18.
+
+## Kotlin's half of the power-cut mends (r62-book, `87bc1b6c9`; B1265 to B1267), 26 December
+
+- Not yet, for three places where the Rust app waits and Kotlin does not. In a restore, nothing waits between a campaign's paused log and
+  the rest of the campaign: one with no log runs, and spends. What a sync puts aside (`KeptAside`) is written with no wait at all, for its
+  bytes or its name, before the version that replaces it. And `lists.txt` has its bytes and not its name on the disk before the list goes out.
+- [Three tests and the mend](tests/power_cut_order.patch): each test fails without it; with it 57 of `:neue`'s and the sync's and files'
+  tests of `:core` pass. The rest is right by reading: the backup's bytes, name and folder come before the restore's first file, none of the
+  new waits is on the window's thread, and `took` is told after its folders.
