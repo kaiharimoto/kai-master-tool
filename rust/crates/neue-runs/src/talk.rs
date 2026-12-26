@@ -280,18 +280,11 @@ impl Run for Desktop {
     fn answer(&mut self, _: u64, _: Answer) {}
 
     fn stop(&mut self) -> Option<AiSession> {
-        let talk = self.talk.take()?;
-        self.served = None;
-        // One that ended before it was stopped may have told of its end already: what it left is the last it told.
-        talk.stop().or_else(|| {
-            let told = std::iter::from_fn(|| talk.next());
-            told.filter_map(|told| if let talk::Told::Session(left) = told { Some(*left) } else { None }).last()
-        })
+        self.lets_go(Talk::stop)
     }
 
     fn closes(&mut self) -> Option<AiSession> {
-        let left = self.talk.take().and_then(|talk| talk.leave());
-        self.served = None;
+        let left = self.lets_go(Talk::leave);
         let until = Instant::now() + CLOSING;
         if !self.talker.talks().settle_within(CLOSING) {
             crate::event("closing: a conversation was not kept in time");
@@ -417,6 +410,17 @@ impl Run for Desktop {
 }
 
 impl Desktop {
+    /// The answer under way ended by `ends`, and the conversation as it left it.
+    fn lets_go(&mut self, ends: impl FnOnce(&Talk) -> Option<AiSession>) -> Option<AiSession> {
+        let talk = self.talk.take()?;
+        self.served = None;
+        // One that ended before that may have told of its end already: what it left is the last it told.
+        ends(&talk).or_else(|| {
+            let told = std::iter::from_fn(|| talk.next());
+            told.filter_map(|told| if let talk::Told::Session(left) = told { Some(*left) } else { None }).last()
+        })
+    }
+
     fn read(&self, path: &str) -> Option<String> {
         String::from_utf8(self.root.read(&format!("ai/{path}")).ok()?).ok()
     }
