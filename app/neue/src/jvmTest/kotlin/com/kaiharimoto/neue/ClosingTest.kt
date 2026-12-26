@@ -322,7 +322,7 @@ class ClosingTest {
             h.neue.update { it.copy(autoSave = auto) }
             open(h)
             // Where the duel's half-written file goes (`File.writeWhole`).
-            val part = File(Platform.dataDir, "duel/.${Duels.CURRENT}.tmp").also { it.parentFile.mkdirs(); it.deleteRecursively() }
+            val part = File(Platform.dataDir, "duel/.${Duels.CURRENT}.tmp").also { it.parentFile.mkdirs(); it.delete() }
             // A pipe nobody reads: whoever opens it to write waits for ever.
             if (hangs) assertEquals(0, ProcessBuilder("mkfifo", part.path).start().waitFor()) else assertTrue(part.mkdirs())
             try {

@@ -448,8 +448,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-log",
         file: THROW,
-        from: "Quat { w: a * u2.sin(), x: a * u2.cos(), y: b * u3.sin(), z: b * u3.cos() }.normalized()",
-        to: "Quat { w: a * u2.cos(), x: a * u2.sin(), y: b * u3.sin(), z: b * u3.cos() }.normalized()",
+        from: "Quat { w: a * sin(u2), x: a * cos(u2), y: b * sin(u3), z: b * cos(u3) }.normalized()",
+        to: "Quat { w: a * cos(u2), x: a * sin(u2), y: b * sin(u3), z: b * cos(u3) }.normalized()",
         what: "Shoemake's turn with its first sine and cosine swapped",
     },
     Mutant {

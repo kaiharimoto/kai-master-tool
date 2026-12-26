@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       trial:
-        description: "The run of the release trial (rust-release.yml) whose files are tried"
+        description: "The run of the release trial (rust-release.yml), or of the switch trial, whose files are tried"
         required: true
 
 permissions:
@@ -35,8 +35,9 @@ jobs:
     timeout-minutes: 40
     env:
       GH_TOKEN: ${{ github.token }}
-      # GitHub keeps a trial's files for thirty days: when this one's are gone, the newest trial's number goes here.
-      TRIAL: ${{ inputs.trial || '51803459557' }}
+      # A switch trial's, whose files GitHub drops on 26 December at 20:14 UTC. A release trial's stay for thirty days: the next one's number goes
+      # here. No trial of a program from before 87920597f: its check says nothing to a file where it does not pass (box 13).
+      TRIAL: ${{ inputs.trial || '51838869589' }}
     steps:
       - uses: actions/checkout@v4
       # Before anything is built: the page is here, and the trial's files are.
@@ -46,7 +47,9 @@ jobs:
           test -s docs/release/kais-week.md || { echo "::error::docs/release/kais-week.md is not on this branch"; exit 1; }
           [[ "$TRIAL" =~ ^[0-9]+$ ]] || { echo "::error::the trial is a run's number"; exit 1; }
           mkdir -p out/trial
-          gh run download "$TRIAL" --name package-windows --name package-android --dir out/trial
+          # A release trial's names, or a switch trial's.
+          gh run download "$TRIAL" --name package-windows --name package-android --dir out/trial ||
+            { rm -rf out/trial; gh run download "$TRIAL" --name rust-app-windows --name rust-app-android --dir out/trial; }
           find out/trial -mindepth 2 -type f -exec mv {} out/trial/ \;
           ls -l out/trial
           test "$(ls out/trial/neue-master-tool-1.90.*.msi | wc -l)" -eq 1
