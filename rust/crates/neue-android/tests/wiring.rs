@@ -24,6 +24,17 @@ fn a_key_that_comes_up_and_a_screen_that_loses_the_keys_are_heard() {
     assert!(up < measured);
 }
 
+/// A crash, ours or Java's, is written down first; then the deck nobody saved is copied, and the next start is told of it.
+#[test]
+fn a_crash_copies_the_deck_once_it_is_written_down() {
+    let crashes = include_str!("../src/crashes.rs").split_whitespace().collect::<Vec<_>>().join(" ");
+    let copied = r#", &version, &system, "", &[], &scene()); copy_deck();"#;
+    assert_eq!((crashes.matches(copied).count(), crashes.matches("crash::caught(").count()), (2, 2));
+    let shell = shell();
+    let at = |line: &str| shell.find(line).expect(line);
+    assert!(at("host.restarted(root);") < at("crashes::copies(host.standing());"));
+}
+
 /// What Rust asks of the activity has one number on both sides.
 #[test]
 fn an_ask_has_the_number_java_knows_it_by() {
@@ -219,6 +230,8 @@ fn a_decks_file_is_offered_the_app_and_a_picture_is_not() {
             ("/document/primary:Download/Made up.ydk", "chemical/x-made-up"),
             ("/files/v1.2/deck.ydkx", "chemical/x-made-up"),
             ("/files/web.ydkw", "chemical/x-made-up"),
+            ("/files/v1.2/deck.ydk", "chemical/x-made-up"),
+            ("/files/v1.2/web.ydkw", "chemical/x-made-up"),
         ] {
             assert!(offered(manifest, path, kind), "{whose}: {path} as {kind}");
         }
@@ -285,4 +298,32 @@ fn an_update_is_handed_to_android_only_once_everything_is_kept() {
     let asks = include_str!("../src/asks.rs").split_whitespace().collect::<Vec<_>>().join(" ");
     assert_eq!(asks.matches("host.before_the_installer(); ask(app, what::INSTALL, &name, from);").count(), 1);
     assert_eq!(asks.matches("ask(app, what::INSTALL").count(), 1, "by no other way");
+}
+
+/// Android 16 sends no key for Back: the activity asks for it beforehand, only while the app has something to close, and Rust is told
+/// of the press by a way of its own. Kotlin's `MainActivity` has a callback for the same.
+#[test]
+fn back_is_asked_for_where_no_key_says_it() {
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let java = java.split_whitespace().collect::<Vec<_>>().join(" ");
+    for line in [
+        "getOnBackPressedDispatcher().addCallback(this, takesBack);",
+        "new OnBackPressedCallback(false) { @Override public void handleOnBackPressed() { backPressed(); } };",
+        "case BACK: takesBack.setEnabled(\"on\".equals(first)); break;",
+        "if (wantsBack()) { backPressed(); } else { takesBack.setEnabled(false); getOnBackPressedDispatcher().onBackPressed(); }",
+    ] {
+        assert_eq!(java.matches(line).count(), 1, "{line}");
+    }
+    let shell = shell();
+    let at = |line: &str| shell.find(line).expect(line);
+    // The key is Java's alone, or one press would close two things.
+    assert!(!shell.contains("keys::BACK") && shell.matches("self.back();").count() == 1);
+    // What was pressed closes something first, and only then is Java told whether there is more to close.
+    assert!(
+        at("for _ in 0..platform::BACK_PRESSED.swap(0, Ordering::SeqCst) { self.back(); }") < at("self.follow_back();")
+    );
+    assert_eq!(
+        shell.matches("asks::ask(&self.app, what::BACK, if takes { \"on\" } else { \"off\" }, \"\");").count(),
+        1
+    );
 }

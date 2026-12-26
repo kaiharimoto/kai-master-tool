@@ -328,4 +328,15 @@ makes the whole run refuse at its start, since the manifest no longer fits; `--w
 - **`bugs-below-500.tsv`**, a line for each of the 367. 157 say plainly that they are mended in both and were not looked into: their note says
   "The row's own word". The other 210 were each looked for in the code of both apps, and no test was run again for them.
 - **"Its mend was not followed line by line"**: the function the row names is there, and the row's word for the rest was taken.
-- **States the lead did not name**: *Open in Rust alone*, *Mended. Rust alone had it*, and a few that need a sentence.
+- **B23, mended in both**: `against` is the matchup used for an opponent wherever one is asked for. Which of two was made last is told by
+  their order in the file, the only thing kept of it. A name that two decks of a web share means neither, and is kept as a name.
+- **States the lead did not name**: *Mended. Rust alone had it*, and a few that need a sentence.
+
+## Shootout on a phone lying down (25 December)
+
+- **B105, B1057, B23** are mended in both, on r72a's 65d1ec12f. Upright is r72a's (B1054), lying down is `ShootoutLying.kt` and `beside`.
+- **What is asked begins at its top with each hand.** A card read moves no answer: its words stand under the one hand, under a pair's
+  question, and over the title for theirs over yours, where a press puts them away.
+- **Left on `usability/first-deck`**: a card's whole words on an upright phone.
+- **Not done**: after Stop and another opponent, *No results yet* offers no way on but finding Setup. No row yet.
+- **Not tried** on an emulator or a phone.

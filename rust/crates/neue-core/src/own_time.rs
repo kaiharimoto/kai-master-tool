@@ -33,16 +33,22 @@ impl Own {
     }
 }
 
-/// Time gone by asleep is not work, and work is.
-#[cfg(unix)]
-#[test]
-fn only_what_is_worked_counts() {
-    let own = Own::begin();
-    std::thread::sleep(Duration::from_millis(300));
-    assert!(own.spent() < Duration::from_millis(200), "{:?}", own.spent());
-    let mut n = 1_u64;
-    while own.spent() < Duration::from_millis(20) {
-        n = std::hint::black_box(n.wrapping_mul(31).wrapping_add(7));
+#[cfg(test)]
+mod tests {
+    #[cfg(unix)]
+    use super::*;
+
+    /// Time gone by asleep is not work, and work is.
+    #[cfg(unix)]
+    #[test]
+    fn only_what_is_worked_counts() {
+        let own = Own::begin();
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(own.spent() < Duration::from_millis(200), "{:?}", own.spent());
+        let mut n = 1_u64;
+        while own.spent() < Duration::from_millis(20) {
+            n = std::hint::black_box(n.wrapping_mul(31).wrapping_add(7));
+        }
+        assert!(own.spent() >= Duration::from_millis(20), "{n}");
     }
-    assert!(own.spent() >= Duration::from_millis(20), "{n}");
 }

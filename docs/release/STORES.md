@@ -10,9 +10,9 @@ another thing's own id.
 
 | | Stores |
 | --- | ---: |
-| The Rust app cannot read these yet | 7 |
+| The Rust app cannot read these yet | 6 |
 | The format is ported, and nothing in the app opens the file yet | 2 |
-| The Rust app opens these | 76 |
+| The Rust app opens these | 77 |
 | Made again when missing | 4 |
 | This device's own workings, nothing to move | 4 |
 
@@ -23,7 +23,6 @@ another thing's own id.
 | `neue.lock` | Held while the app is open |
 | `ai/credentials.*, ai/run/ (before 1.0.99)` | The keys' and the command-line apps' old places |
 | `browser/` | The course study's browser, with its logins |
-| `recovered/*.ydkx` | A deck saved in a hurry when memory ran out |
 | `updates/neue-master-tool-*` | The installers kept to go back with, and their scripts |
 | `operator/alive.json, update.log, quit` | What the old app's update script waits for ([R8](../rust/R8.md)) |
 | `operator/keep-running.*, the Startup folder's .vbs, LaunchAgents/*.plist` | Keep Neue running, and start it at log-in |
@@ -72,7 +71,7 @@ another thing's own id.
 | `ai/schedules.json` | Work set to start by itself | `neue-pages/src/ai/memory.rs` |
 | `ai/swarm/*/` | Heavy Swarm's campaigns: drafts, gates and the journal | `neue-ai/src/swarm/mod.rs` |
 | `ai/swarm/desk.lock` | Held by the one app that runs campaigns | `neue-ai/src/swarm/files.rs` |
-| `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, and (Rust alone) what is half written to Ai | `neue-ai/src/crews/start.rs` |
+| `ai/run/` | This device's own: schedules confirmed, routes seen, minutes a phone may use, and what is half written to Ai (`unsent.json`, the same in both apps) | `neue-ai/src/crews/start.rs` |
 | `secrets/` | Keys and tokens: Ai's, sync's, the site's, the Lounge's | `neue-store/src/secrets.rs` |
 | `duel/current.json` | The duel in play | `neue-pages/src/pages/duel/duels.rs` |
 | `duel/logged.txt` | The practice game last logged from the duel in play | `neue-pages/src/pages/duel/records.rs` |
@@ -108,6 +107,7 @@ another thing's own id.
 | `sync/kept/` | The older of two versions of a file that two devices changed | `neue-pages/src/sync/items.rs` |
 | `site/site.json` | Where the guide is published | `neue-pages/src/site.rs` |
 | `lounge/members.json, decks/` | Who has played at the Lounge, and the decks they left | `neue-pages/src/lounge/host.rs` |
+| `recovered/*.ydkx` | A deck nobody had saved, as the app closed or started again | `neue-host/src/guard.rs` |
 | `banlists/*.json` | Banlists by date, and where cards were printed | `neue-pages/src/banlists.rs` |
 | `field/latest.json, archive/` | Tournament lists last read | `neue-pages/src/field.rs` |
 | `logs/neue.log` | What the app did, a line at a time | `neue-host/src/log.rs` |

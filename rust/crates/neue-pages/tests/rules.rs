@@ -520,3 +520,43 @@ fn a_deck_whose_cards_have_not_come_yet_is_neither_legal_nor_failed() {
         assert_eq!(window.hands.app.builder.standing().0, "1 issue");
     }
 }
+
+/// The bar stands clear of the drawer, so the name can be pressed while it is open; what was typed then went nowhere (B1107).
+#[test]
+fn the_deck_s_name_is_typed_with_the_drawer_open() {
+    for form in [Form::Desk, Form::Tablet] {
+        let mut window = judged(form, (1280, 800), 1.0);
+        drawer(&mut window);
+        let was = window.hands.app.builder.name.clone();
+        if form == Form::Tablet {
+            window.tap("action:deck-name");
+        } else {
+            window.click("action:deck-name");
+        }
+        window.typed("xy");
+        let now = &window.hands.app.builder.name;
+        assert!(now.contains("xy") && now.replace("xy", "") == was, "{form:?}: {now:?} of {was:?}");
+        assert!(!window.hands.app.dialog_open(), "the drawer has let go of the keys");
+    }
+}
+
+/// On a tablet lying down the keyboard lay over the day the lists are asked for (B1108).
+#[test]
+fn a_day_is_typed_over_the_keyboard_in_the_drawer() {
+    for (size, ime) in [((1280, 800), 400), ((800, 1280), 480), ((600, 960), 380)] {
+        let mut window = judged(Form::Tablet, size, 1.0);
+        window.hands.app.run(DeskAction::Issues);
+        window.settled();
+        window.tap("rules:on:day");
+        window.settled();
+        if window.has("rules:pick") {
+            window.tap("rules:pick");
+            window.settled();
+        }
+        window.tap("rules:day");
+        window.hands.app.ime = ime;
+        window.settled();
+        let day = window.hands.page.press_at("rules:day").expect("the day");
+        assert!(day[3] - day[1] > 40.0 && day[3] <= (size.1 - ime) as f32, "{size:?}: {day:?}");
+    }
+}

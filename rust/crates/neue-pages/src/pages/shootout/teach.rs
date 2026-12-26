@@ -145,7 +145,8 @@ impl Sheet<'_> {
     }
 
     /// `TeachBanner`: how this session teaches, what Ai has done alone, and the way to a note on the last hand.
-    pub fn teach_banner(&self) -> Option<Node> {
+    /// That way is not here where it is `folded` with the reasons.
+    pub fn teach_banner(&self, folded: bool) -> Option<Node> {
         let (teach, name) = (&self.s.teach, self.name);
         let audit = self.s.dealt.is_some() && self.s.audits();
         let parts: Vec<String> = [
@@ -161,11 +162,12 @@ impl Sheet<'_> {
         .into_iter()
         .flatten()
         .collect();
-        if !self.ai || parts.is_empty() && teach.last_answered.is_none() {
+        let notes = teach.last_answered.is_some() && !folded;
+        if !self.ai || parts.is_empty() && !notes {
             return None;
         }
         let mut row = vec![self.lines(&parts.join(" \u{b7} "), true, 2).weighted(1.0, true)];
-        if teach.last_answered.is_some() && teach.note.is_none() {
+        if notes && teach.note.is_none() {
             row.push(self.act("Note on the last hand", OPENS, NOTE_ON));
         }
         Some(self.row(12.0, row).with(Modifier::FillMaxWidth))
@@ -215,7 +217,7 @@ impl Sheet<'_> {
         } else {
             strips.push(("Your hand", shown(&t.hand, t.turn_draw)));
         }
-        let (width, gap, apart) = if self.phone { (26.0, 3.0, 12.0) } else { (44.0, 4.0, 24.0) };
+        let (width, gap, apart) = if self.phone { (46.0, 3.0, 12.0) } else { (44.0, 4.0, 24.0) };
         let strips = strips.into_iter().enumerate().map(|(which, (words, cards))| {
             let cards = cards
                 .into_iter()

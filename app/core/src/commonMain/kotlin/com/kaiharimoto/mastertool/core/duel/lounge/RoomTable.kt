@@ -51,7 +51,7 @@ data class RoomTable(
 
     /** [seat]'s intent made on the table, if it can be: its refs resolved against its own view first. */
     fun intent(seat: Int, w: Wire.Intent, at: Long, by: Provenance, catalog: DuelCatalog? = null): Made {
-        val (resolved, why) = DuelHost.resolve(game.state, seat, secret, w.actions)
+        val (resolved, why) = DuelHost.resolve(game.state, seat, secret, w.actions, w.deck)
         if (resolved == null) return Made(this, why ?: "No")
         DuelHost.late(game, seat, resolved, w.seen)?.let { return Made(this, it) }
         val moves = catalog?.let { DuelHost.settle(game.state, seat, resolved, it) } ?: resolved
@@ -81,14 +81,18 @@ data class RoomTable(
     fun lines(viewer: Viewer, from: Int, catalog: DuelCatalog, folds: DuelFolds<*>? = null): List<Line> =
         DuelHost.lines(game, from, viewer.sight, catalog, folds)
 
-    /** Everything [viewer] is sent after a change: the table as they see it, the new lines, whose answer is awaited. */
-    fun update(viewer: Viewer, from: Int, catalog: DuelCatalog, folds: DuelFolds<*>? = null): Wire.Update =
+    /**
+     * Everything [viewer] is sent after a change: the table as they see it, the new lines, whose answer is awaited; and to a
+     * player whose own Deck lies [open] on their screen, what is in it.
+     */
+    fun update(viewer: Viewer, from: Int, catalog: DuelCatalog, folds: DuelFolds<*>? = null, open: Boolean = false): Wire.Update =
         Wire.Update(
             cursor = game.cursor,
             view = DuelView.of(game.state, viewer.sight, secret),
             lines = lines(viewer, minOf(from, game.cursor), catalog, folds),
             waitingFor = game.state.window?.responder,
             takeBackFrom = takeBackFrom,
+            deck = (viewer as? Viewer.Seat)?.takeIf { open }?.let { DuelHost.deck(game.state, it.seat, catalog) },
         )
 
     companion object {
