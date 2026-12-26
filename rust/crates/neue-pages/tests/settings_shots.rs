@@ -3,7 +3,7 @@
 //! control, and only there is a shot set aside ([`common::decks::Shot::aside`]). Linux only: the references are Linux's text.
 #![cfg(target_os = "linux")]
 
-mod common;
+use neue_pages_common as common;
 
 use std::collections::BTreeSet;
 

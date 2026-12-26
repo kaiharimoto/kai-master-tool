@@ -204,27 +204,6 @@ fn round(at: &str, system: &str, messages: &[Value], tools: &Value) -> (String, 
     (words, calls, used)
 }
 
-/// The app has read of a call, and written down that the first message was begun on, before the call is made. Ended by force between
-/// the two, it would send the message again. What an agent is told is in no conversation of the app's, and is not waited for.
-fn begun_on(messages: &[Value]) {
-    let Some(said) = messages.iter().rfind(|m| m["role"] == "user").and_then(|m| m["content"].as_str()) else { return };
-    // One of the app's own conversations, where the message is not said to be taken up. This runs in a folder beside them.
-    let waits = |file: fs::DirEntry| {
-        let text = fs::read_to_string(file.path()).unwrap_or_default();
-        let session: Value = serde_json::from_str(&text).unwrap_or_default();
-        let turns = session["turns"].as_array().map(Vec::as_slice).unwrap_or_default();
-        turns.iter().rev().take_while(|t| t["role"] != "ASSISTANT").any(|t| {
-            // What a page shows is said beside the words, the same in every conversation: the words alone tell them apart.
-            let mut own = t["parts"].as_array().into_iter().flatten().filter(|p| p["type"] == "text");
-            t["taken"] != true && own.any(|p| p["text"].as_str().is_some_and(|w| !w.is_empty() && said.contains(w)))
-        })
-    };
-    let over = Instant::now() + Duration::from_secs(20);
-    while Instant::now() < over && fs::read_dir("../ai/sessions").into_iter().flatten().flatten().any(waits) {
-        thread::sleep(Duration::from_millis(3));
-    }
-}
-
 /// What stands after `flag`.
 fn after<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
     args.iter().position(|a| a == flag).and_then(|at| args.get(at + 1)).map(String::as_str)
@@ -282,7 +261,6 @@ fn a_plan_s_app() {
         turns: after(&args, "--max-turns").map(|n| n.parse().expect("a number")),
         used: (0, 0),
         trouble,
-        begun: false,
     };
     one.runs(resume, &server);
 }
@@ -338,8 +316,6 @@ struct One {
     turns: Option<usize>,
     used: (i64, i64),
     trouble: String,
-    /// Its first message is begun on. Words queued behind it are taken up later, when it turns to them.
-    begun: bool,
 }
 
 impl One {
@@ -415,9 +391,6 @@ impl One {
                 self.ends(Ok(&words));
                 return true;
             }
-            if n == 0 && !calls.is_empty() && !std::mem::replace(&mut self.begun, true) {
-                begun_on(&kept.messages);
-            }
             for c in &calls {
                 let name = c["function"]["name"].as_str().expect("a name");
                 let input: Value =
@@ -440,6 +413,8 @@ impl One {
                     &json!({ "type": "item.started", "item": { "id": "item_1", "type": "mcp_tool_call", "server": "neue", "tool": c["function"]["name"], "status": "in_progress" } }),
                 );
             }
+            // The app has read of a call before it is made. Ended by force between the two, it would send the message again.
+            thread::sleep(Duration::from_millis(15));
             if !words.is_empty() {
                 out(
                     &json!({ "type": "item.completed", "item": { "id": "item_2", "type": "agent_message", "text": words } }),

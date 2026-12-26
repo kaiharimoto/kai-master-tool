@@ -11,6 +11,13 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.width
+import kotlin.test.assertTrue
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.duel.CardKind
 import com.kaiharimoto.mastertool.core.duel.DuelAction
@@ -63,17 +70,17 @@ class RoomTableAsksTest {
     private val sent = ArrayList<LoungeWire>()
 
     /** The room's table drawn for [seat] (null watching), once it has been told [what]. */
-    private fun ComposeUiTest.shows(seat: Int?, form: FormFactor, what: Wire.Update.() -> Wire.Update) {
+    private fun ComposeUiTest.shows(seat: Int?, form: FormFactor, wide: Dp = 412.dp, letters: Float = 1f, what: Wire.Update.() -> Wire.Update) {
         val browser = Browser()
         val net = LoungeTableNet(browser.duel, seat, { sent += it })
         net.peer = "Locals"
         browser.duel.network = net
         val viewer = if (seat == null) Viewer.Watcher(publicOnly = false) else Viewer.Seat(seat)
         net.hear(table.update(viewer, 0, catalog).what())
-        val (w, h) = if (form.isPhone) 412.dp to 800.dp else 1280.dp to 752.dp
+        val (w, h) = if (form.isPhone) wide to 800.dp else 1280.dp to 752.dp
         setContent {
             NuTheme(NuLook.LIGHT) {
-                CompositionLocalProvider(LocalPhone provides form.isPhone) {
+                CompositionLocalProvider(LocalPhone provides form.isPhone, LocalDensity provides Density(1f, letters)) {
                     Box(Modifier.requiredSize(w, h)) { RoomTableArea(browser, browser.duel, browser.duel.shown!!, form) }
                 }
             }
@@ -92,6 +99,22 @@ class RoomTableAsksTest {
             waitForIdle()
             assertEquals(listOf<LoungeWire>(LoungeWire.Table(Wire.TakeBack(ask = false, yes = true))), sent.toList(), "$form")
             assertEquals(0, count("asks to take back"), "answered, it is asked no more")
+        }
+    }
+
+    /** The last answers had no width on a phone, with its letters large or a name longer than a word (B960). */
+    @Test
+    fun everyAnswerIsWholeOnAPhone() {
+        for ((words, what) in listOf<Pair<List<String>, Wire.Update.() -> Wire.Update>>(
+            listOf("No", "Allow") to { copy(takeBackFrom = 0) },
+            listOf("Respond", "Pass") to { copy(waitingFor = 1) },
+            listOf("Go on anyway") to { copy(waitingFor = 0) },
+        )) for (letters in listOf(1f, 1.3f)) for (wide in listOf(360.dp, 412.dp)) runComposeUiTest {
+            shows(1, FormFactor.PHONE, wide, letters, what)
+            for (word in words) {
+                val at = onNodeWithText(word).assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertTrue(at.width > (word.length * 5).dp && at.right <= wide, "$word at $wide, letters $letters: $at")
+            }
         }
     }
 
@@ -134,7 +157,7 @@ class RoomTableAsksTest {
     fun nothingIsAskedOfWhoeverWatchesOrAskedThemselves() {
         for (what in listOf<Wire.Update.() -> Wire.Update>({ copy(takeBackFrom = 1) }, { copy(waitingFor = 0) })) {
             runComposeUiTest {
-                shows(null, FormFactor.DESK, what)
+                shows(null, FormFactor.DESK, what = what)
                 assertEquals(0, count("asks to take back") + count("waits: respond") + count("Respond"))
             }
         }

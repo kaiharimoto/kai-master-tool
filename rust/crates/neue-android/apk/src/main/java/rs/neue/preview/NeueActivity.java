@@ -6,7 +6,6 @@ import android.app.DatePickerDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
-import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
@@ -164,8 +163,18 @@ public final class NeueActivity extends GameActivity {
 
     static final String ASK = "NeueAsk";
 
-    /** What the companion's shortcut asks: the preview's own action, never the Kotlin APK's ({@code OPEN_COMPANION}). */
-    static final String COMPANION = "rs.neue.preview.OPEN_COMPANION";
+    /**
+     * What the companion's shortcut asks: the Kotlin APK's own word ({@code OPEN_COMPANION}), since the one it put on somebody's home
+     * screen stays there when this app goes over it, and one put there now is read by the Kotlin APK should that ever go over this.
+     */
+    private static final String COMPANION = "com.kaiharimoto.mastertool.action.DUEL_COMPANION";
+    /** What the preview's shortcut asked, on the home screens that have one. */
+    private static final String PREVIEWS_COMPANION = "rs.neue.preview.OPEN_COMPANION";
+
+    /** Whether the companion's shortcut opened this. */
+    static boolean companion(Intent intent) {
+        return COMPANION.equals(intent.getAction()) || PREVIEWS_COMPANION.equals(intent.getAction());
+    }
 
     /** The deck file's type, as the Kotlin APK writes it ({@code MIME_TYPE}). */
     private static final String MIME_TYPE = "text/plain";
@@ -317,7 +326,7 @@ public final class NeueActivity extends GameActivity {
         if (intent == null) {
             return;
         }
-        if (COMPANION.equals(intent.getAction())) {
+        if (companion(intent)) {
             Say.line(ASK, "the companion's shortcut opened the preview");
             Rust.companion();
             return;
@@ -524,12 +533,13 @@ public final class NeueActivity extends GameActivity {
 
     /** The companion's shortcut asked of the launcher ({@code pinCompanion}); its own dialog asks the person. */
     private void pin() {
-        if (!canPin()) {
+        Intent door = getPackageManager().getLaunchIntentForPackage(getPackageName());
+        if (door == null || !canPin()) {
             Rust.answered(PIN, FAILED, "", "this launcher pins no shortcut");
             return;
         }
-        // The front door, as Kotlin's names the launch activity: a crash still to show comes first there.
-        Intent open = new Intent(COMPANION).setComponent(new ComponentName(this, StartActivity.class))
+        // The front door, by the name the launcher has it under, as Kotlin's: a crash still to show comes first there.
+        Intent open = new Intent(COMPANION).setComponent(door.getComponent())
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         ShortcutInfo shortcut = new ShortcutInfo.Builder(this, "duel-companion").setShortLabel("Companion")
                 .setLongLabel("Duel Companion").setIcon(Icon.createWithResource(this, R.drawable.ic_duel_companion))

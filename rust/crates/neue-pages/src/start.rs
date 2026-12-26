@@ -7,6 +7,7 @@
 
 use neue_core::deck::play_choice::PlayChoice;
 use neue_core::kotlin;
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::start::start_steps::{self as steps, StartState, StartStep};
 use neue_core::stored::generated::{NeueTheme, StartPrefs};
 use neue_kit::kit::{ActionStyle, Kit, Role};
@@ -514,7 +515,8 @@ impl Sheet<'_> {
         let then = if seminar {
             let name = &self.app.settings().ai.name;
             format!(
-                "Record one from the palette or {name}'s panel; Settings \u{203a} Assistant \u{203a} Seminars has the rest."
+                "Record one from the palette or {name}'s panel; {} has the rest.",
+                crate::places::to(SettingsTopic::Teaching, Some("Seminars"), "Assistant \u{203a} Seminars")
             )
         } else {
             "Fast is quickest for short commands. Holding M without the model asks again.".to_string()
@@ -591,7 +593,7 @@ impl Sheet<'_> {
                     self.action(AI_ON, "Set it up", true),
                     self.action(AI_OFF, "Turn it off", false),
                 ]),
-                self.quiet("Off hides every trace of it. Settings \u{203a} Assistant turns it back on."),
+                self.quiet(&format!("Off hides every trace of it. {} turns it back on.", crate::places::to(SettingsTopic::Connections, None, "Assistant"))),
             ],
         )
     }
@@ -615,7 +617,7 @@ impl Sheet<'_> {
                     self.action(PYTHON, "Allow Python", false),
                     self.action(NEXT_TOO, "JavaScript is enough", false),
                 ]),
-                self.quiet("Change it any time in Settings \u{203a} Runs & usage."),
+                self.quiet(&format!("Change it any time in {}.", crate::places::to(SettingsTopic::Runs, Some("Python in Ai World"), "Runs & usage"))),
             ],
         )
     }
@@ -654,10 +656,11 @@ impl Sheet<'_> {
             self.kit.action("Keep this passcode", keep).pressing(press),
             self.action(NEXT_TOO, "Later", false),
         ]));
-        parts.push(self.quiet(
-            "The address friends open and Cloudflare's tunnel are in Settings \u{203a} Lounge hosting; docs/LOUNGE.md walks \
+        let place = crate::places::to(SettingsTopic::Lounge, None, "Lounge hosting");
+        parts.push(self.quiet(&format!(
+            "The address friends open and Cloudflare's tunnel are in {place}; docs/LOUNGE.md walks \
              through them. Open it from Duel \u{203a} New duel \u{203a} The Lounge.",
-        ));
+        )));
         self.column(16.0, parts)
     }
 

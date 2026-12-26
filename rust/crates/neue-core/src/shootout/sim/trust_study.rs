@@ -5,7 +5,6 @@ use super::sim_judge::SimJudge;
 use super::synthetic_deck::{ROLES, SyntheticDeck};
 use crate::kotlin::random::Random;
 use crate::shootout::Thrown;
-use crate::shootout::math::everywhere::exp;
 use crate::shootout::model::hand::Hand;
 use crate::shootout::model::model_spec::ModelSpec;
 use crate::shootout::model::trial::{Rated, Stratum, Trial};
@@ -144,7 +143,7 @@ impl<'w> TrustStudy<'w> {
         let said = self.ai.rate(p, self.n);
         let read = self.ai.last_read();
         let margin = ModelSpec::nominal_cuts().iter().map(|cut| (read - cut).abs()).fold(f64::INFINITY, f64::min);
-        (said, 0.6 + 0.38 * (1.0 - exp(-margin / 0.25)))
+        (said, 0.6 + 0.38 * (1.0 - (-margin / 0.25).exp()))
     }
 
     fn keep_person(&mut self, p: &Rate, mode: &str) -> String {

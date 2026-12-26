@@ -4,7 +4,6 @@
 //!
 //! Parity lane: `shootout-hands`.
 
-use crate::shootout::math::everywhere::{ln, pow};
 use std::sync::LazyLock;
 
 use crate::shootout::math::logistic::Logistic;
@@ -93,11 +92,11 @@ impl Default for Priors {
             plan_sd: 0.5,
             cut_sd: 0.8,
             judge_card_sd: 0.5,
-            precision_log: ln(1.5),
+            precision_log: 1.5_f64.ln(),
             precision_log_sd: 0.5,
-            compare_precision_log: ln(1.2),
+            compare_precision_log: 1.2_f64.ln(),
             compare_precision_log_sd: 0.5,
-            other_precision_drop: ln(2.0),
+            other_precision_drop: 2.0_f64.ln(),
         }
     }
 }
@@ -278,7 +277,7 @@ impl ModelSpec {
         &self.layout
     }
 
-    /// `copies`: the worth of `n` copies, in units of the first: 1, 1 + d, 1 + d + d², …
+    /// `copies`: the worth of `n` copies, in units of the first: 1, 1 + d, 1 + d + d², … The platform's `pow`.
     pub fn copies(&self, n: i32) -> f64 {
         match n {
             0 => 0.0,
@@ -288,7 +287,7 @@ impl ModelSpec {
                 if self.copy_decay == 1.0 {
                     double(n)
                 } else {
-                    (1.0 - pow(self.copy_decay, double(n))) / (1.0 - self.copy_decay)
+                    (1.0 - self.copy_decay.powf(double(n))) / (1.0 - self.copy_decay)
                 }
             }
         }
