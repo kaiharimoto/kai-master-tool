@@ -28,7 +28,8 @@ Found on the way and mended in both apps: B1036 to B1038 (22ec04b3d); in Rust al
 **Open:** the friend's page says "kai" whoever hosts (told to r712), and at a shared table no box applies an attack, in both apps.
 **The app's turns at *Slow*** have been watched by a stranger, who could follow them (`duel-against-the-app.md`, last section).
 **Undo before the app** (26 December): **B1160** is mended in both apps, on the lead's fcde6ddaa: 88fa2aa40 (Kotlin), b64307759 (Rust), 9592ebb2e (pins), 53b123eeb (rows). A table
-reached by Undo or Redo cues nobody until the person has moved or asked. Critic A reads it. B1035's row holds the positions the search's mend is held to.
+reached by Undo or Redo cues nobody until the person has moved or asked. Critic A said yes to these. After that reading, 428db3b63 (Kotlin) and 68eaa8bd2 (Rust): an answer to the person's
+own words goes on through Undo and moves nothing, and no turn Ai has played is asked for again. B1035's row holds the positions the search's mend is held to.
 **The words of sync's deletions, refined** (B1036, B1038): 29e9f5957, 0c9becebc and 5c676875f, on top of 0ff8961f6 to 850d540c5, to be lifted together with them. B1151 is a row alone.
 **Next:** one look at the joined Shootout page (r67c's one hash), and new readers of `docs/help/install.md` on `release-prep/installs`.
 
