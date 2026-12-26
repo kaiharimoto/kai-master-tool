@@ -24,7 +24,7 @@ use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
 use neue_profile::{DataRoot, Refusal};
 use neue_store::adopt::Stops;
-use neue_store::backup::{self as store, Backup, Made, Restored};
+use neue_store::backup::{self as store, Backup, Made, Newer, Restored};
 use neue_store::prefs;
 use neue_store::start::{self, Began};
 
@@ -126,6 +126,7 @@ impl Held for Backups {
 
 /// What a thread needs of the app.
 struct Work {
+    newer: Newer,
     root: DataRoot,
     version: String,
     device: String,
@@ -171,6 +172,7 @@ impl Backups {
     fn start(&mut self, app: &App, does: impl FnOnce(&Work) + Send + 'static) {
         let Some(root) = app.folder.clone() else { return };
         let work = Work {
+            newer: newer(app),
             root,
             version: app.version.clone(),
             device: app.device.clone(),
@@ -276,7 +278,7 @@ impl Work {
         let at = (self.clock)();
         let connection = neue_store::open(&self.root).map_err(|why| Unmade::from(why.to_string()))?;
         let made = Made { version: &self.version, reason, device: &self.device, at };
-        let bytes = store::write(&connection, &self.root, &made)
+        let bytes = store::write_with(&connection, &self.root, &made, &self.newer)
             .map_err(|why| Unmade { why: why.to_string(), full: why.is_full() })?;
         // Files alone: a folder in the way is no backup, and stops this one as it did.
         let there = self.root.files(DIR).unwrap_or_default();
@@ -528,6 +530,13 @@ fn settle(app: &mut App) {
     // One that is not written over because this build cannot read it whole goes into the backup as it is stored.
     let _ = prefs::save_neue_ui(library, app.settings());
     let _ = prefs::save_classic_choices(library, app.builder.format, app.builder.prefs.search_effects);
+}
+
+/// The webs and Prep as the window has them, where [`settle`] did not get them into the library.
+fn newer(app: &App) -> Newer {
+    let webs = app.held::<Webs>().filter(|_| webs::owed(app)).map(|webs| webs.library().clone());
+    let prep = app.held::<prep::Prep>().filter(|_| prep::owed(app)).map(|prep| prep.doc().clone());
+    Newer { webs, prep }
 }
 
 /// Begins `does`, said to be `doing` from now on. A scene keeps nothing, and says so.

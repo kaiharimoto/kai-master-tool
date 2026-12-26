@@ -18,7 +18,7 @@ use neue_core::kotlinx::{self, Failure};
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
 use neue_core::stored::documents;
-use neue_core::stored::generated::{AiPrefs, NeuePreferences, TierPrefs, UiPreferences, WebLibrary};
+use neue_core::stored::generated::{AiPrefs, NeuePreferences, PrepDoc, TierPrefs, UiPreferences, WebLibrary};
 use neue_profile::names::Names;
 use neue_profile::{DataRoot, Refusal};
 use rusqlite::Connection;
@@ -762,6 +762,15 @@ fn travels(folder: &str, rel: &str) -> bool {
 /// The folders, in the order a backup writes them.
 const FOLDERS: &[&str] = &["ai", "custom-art", "present", "duel", "world", "shootout", "deckversions", "effects"];
 
+/// What the window has newer than the library, where the disk refused it or has not answered: none where the library has it.
+#[derive(Debug, Default)]
+pub struct Newer {
+    /// The webs of the page Format.
+    pub webs: Option<WebLibrary>,
+    /// Prep's events, games and drills.
+    pub prep: Option<PrepDoc>,
+}
+
 /// `BackupCenter.write`'s zip: every deck, the four settings documents, the folders that travel, and the manifest
 /// last.
 ///
@@ -769,6 +778,20 @@ const FOLDERS: &[&str] = &["ai", "custom-art", "present", "duel", "world", "shoo
 ///
 /// SQLite fails, the wall refuses a file, a document does not write, or the zip does not.
 pub fn write(connection: &Connection, root: &DataRoot, made: &Made<'_>) -> Result<Vec<u8>, WriteError> {
+    write_with(connection, root, made, &Newer::default())
+}
+
+/// [`write`], with the webs and Prep as the window has them where it has them `newer` (B1256).
+///
+/// # Errors
+///
+/// As [`write`]'s.
+pub fn write_with(
+    connection: &Connection,
+    root: &DataRoot,
+    made: &Made<'_>,
+    newer: &Newer,
+) -> Result<Vec<u8>, WriteError> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     let zipped = |e: zip::result::ZipError| WriteError::Zip(e.to_string());
@@ -808,12 +831,18 @@ pub fn write(connection: &Connection, root: &DataRoot, made: &Made<'_>) -> Resul
     add(&mut zip, backup::CLASSIC_UI, kotlinx::encode(&classic, &backup::CONFIG)?.as_bytes())?;
     let webs = match as_stored(documents::WEBS)? {
         Some(text) => text,
-        None => kotlinx::encode(&prefs::webs(connection)?.value, &backup::CONFIG)?,
+        None => match &newer.webs {
+            Some(webs) => kotlinx::encode(webs, &backup::CONFIG)?,
+            None => kotlinx::encode(&prefs::webs(connection)?.value, &backup::CONFIG)?,
+        },
     };
     add(&mut zip, backup::WEBS, webs.as_bytes())?;
     let prep = match as_stored(documents::PREP)? {
         Some(text) => text,
-        None => documents::prep_text(&prefs::prep(connection)?.value)?,
+        None => match &newer.prep {
+            Some(prep) => documents::prep_text(prep)?,
+            None => documents::prep_text(&prefs::prep(connection)?.value)?,
+        },
     };
     add(&mut zip, backup::PREP, prep.as_bytes())?;
     let mut file_count: usize = 0;
