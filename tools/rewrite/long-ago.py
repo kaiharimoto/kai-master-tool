@@ -54,6 +54,7 @@ def tree_of(ref, to):
 
 
 def kotlin(tree, folder, name, does, args, logs):
+    (tree / TESTS).mkdir(parents=True, exist_ok=True)
     for half, needs in HALVES.items():
         if (tree / CORE / needs).exists():
             shutil.copy(HERE / "long-ago" / f"{half}.kt", tree / TESTS)
@@ -100,7 +101,7 @@ def main():
             run(["cargo", "test", "-p", "neue-lanes", "--test", "long_ago"], TREE / "rust", env, log)
             run(["cargo", "test", "-p", "neue-pages", "--test", "duel_long_ago"], TREE / "rust", env, log)
         compare = [sys.executable, "-I", str(HERE / "long-ago-compare.py"), str(kept)]
-        subprocess.run([*compare, "then", "now"], check=False)
+        subprocess.run([*compare, "then", "now", "8"], check=False)
         failed += subprocess.run([*compare, "now", "rust"], check=False).returncode + same(kept)
     sys.exit(1 if failed else 0)
 
