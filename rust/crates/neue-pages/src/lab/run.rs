@@ -36,6 +36,7 @@ use neue_core::stored::generated::{AiConnection, AiPrefs, LabPrefs};
 use super::bench::Bench;
 use super::files::run_name;
 use super::host::{LabHost, Own};
+use crate::shell::App;
 use crate::study::halt::{Halt, held};
 use crate::study::ways::{Runners, Wanted};
 use crate::tools::{Calls, units};
@@ -469,13 +470,17 @@ impl Run<'_> {
                     went.served = served;
                 }
                 let price = cents(&self.walk.connection, &went.usage, &went.served);
-                if let Some(why) = lab_budget::stop_refusal(&self.before.lab, &went.usage, price) {
+                // What it may spend is asked anew with what else is at work: the person may have lowered it since.
+                let now = |app: &mut App| (super::busy(app), app.settings().lab.clone());
+                let Some((busy, lab)) = self.walk.bench.main.ask(&self.walk.halt, now) else {
+                    return ControlFlow::Break(());
+                };
+                let over = lab_budget::stop_refusal(&lab, &went.usage, price);
+                if let Some(why) = over.or_else(|| (!lab.allowed).then(|| lab_budget::NOT_ALLOWED.to_string())) {
                     return stops(went, BUDGET, why);
                 }
-                match self.walk.bench.main.ask(&self.walk.halt, super::busy) {
-                    None => return ControlFlow::Break(()),
-                    Some(Some(why)) => return stops(went, VOID, why),
-                    Some(None) => {}
+                if let Some(why) = busy {
+                    return stops(went, VOID, why);
                 }
             }
             // The round the first chapter was kept in: how long the run read before it wrote.

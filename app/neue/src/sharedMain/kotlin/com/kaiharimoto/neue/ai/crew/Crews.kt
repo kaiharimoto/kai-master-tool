@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai.crew
 
+import com.kaiharimoto.mastertool.core.ai.crew.CrewCarryOn
 import com.kaiharimoto.mastertool.core.ai.web.OneLine
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEnds
 import com.kaiharimoto.mastertool.core.ai.crew.Assumptions
@@ -20,6 +21,7 @@ import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.AiTools
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.operator.OperatorInbox
+import com.kaiharimoto.mastertool.core.ai.HeldBackend
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.ToolRunner
@@ -63,6 +65,8 @@ import com.kaiharimoto.neue.ai.rootCutOff
 import com.kaiharimoto.neue.ai.listModelsOf
 import com.kaiharimoto.neue.ai.budgetFor
 import com.kaiharimoto.neue.ai.closeBackend
+import com.kaiharimoto.neue.ai.heldNow
+import com.kaiharimoto.neue.ai.heldToSettings
 import com.kaiharimoto.neue.ai.newBackend
 import com.kaiharimoto.neue.ai.ownMcp
 import com.kaiharimoto.neue.ai.runsAsCli
@@ -83,6 +87,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.builtins.ListSerializer
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * One agent of a crew at work, carried in its coroutine's context (as [com.kaiharimoto.neue.ai.course.StudyRun] is for a
@@ -351,9 +356,17 @@ class Crews(private val ai: AiState) {
         conversation?.let { budgeted(it) }?.rootBusy()
     }
 
+    /** The supervisor's look at each conversation's root that is still to come; an answer that begins takes it away (B1301). */
+    internal val looks = ConcurrentHashMap<String, Any>()
+
     /** The root's answer is done: the crew's run ends once no agent works. */
     /** [conversation]'s root answered and nothing cues it again; [why] is why its run ended (G1), kept in the crew's log. */
     fun rootDone(conversation: String?, why: String? = null) {
+        conversation?.let {
+            looks.remove(it)
+            // What the supervisor remembers of its cues is this run's.
+            ai.carryMemos.remove(it)
+        }
         val engine = conversation?.let { budgeted(it) } ?: return
         // The root's last words are on the disk before the log says that it is done (B474): an app ended between the two would
         // take the run for over and never ask for them again. The log's one thread is held, or a later line would go first.
@@ -718,6 +731,8 @@ class Crews(private val ai: AiState) {
     fun stop(conversation: String?) {
         val engine = conversation?.let { synchronized(engines) { engines[it] } } ?: return
         work.launch { engine.cancelAll() }
+        // Its root was to be cued in a moment, and nothing is past a Stop.
+        if (looks.containsKey(conversation)) rootDone(conversation, CrewCarryOn.STOPPED)
     }
 
     /** Whether [conversation]'s crew is open in the app (its engine built), for a stop or a resume to say so (REDTEAM R6). */
@@ -866,7 +881,11 @@ class Crews(private val ai: AiState) {
             null
         }
         val model = try {
-            ai.agentBackends?.invoke(connection) ?: ai.newBackend(connection, served)
+            // What its run's connection, and its own, may do now holds for its provider's web too, as it does for its tools.
+            HeldBackend(ai.agentBackends?.invoke(connection)?.let { ai.heldToSettings(connection, it) } ?: ai.newBackend(connection, served), web = {
+                val p = ai.prefs
+                listOfNotNull(judgedOn, ai.runConnection ?: p.connection).all { ToolTiers.serverWeb(p, it.heldNow(p)) }
+            })
         } catch (t: Throwable) {
             served?.stop()
             throw t

@@ -264,6 +264,7 @@ class Labs(
 
     /** What else of Ai's is running now, or null (AUTONOMY A11: never two at once). The cheap checks, read every round. */
     fun busyNow(): String? = when {
+        !ai.prefs.enabled -> "Ai is off"
         ai.running -> "Ai is answering in the panel"
         ai.evalJob?.isActive == true -> "Test scores are running"
         ai.crews.shown.values.any { it.active.isNotEmpty() || it.asking != null } -> "a swarm is at work"
@@ -338,7 +339,7 @@ class Labs(
 
     private suspend fun runOne(plan: TrialPlan, snap: LabSnapshot, variant: HarnessVariant, connection: AiConnection, pair: Int, seq: Int, dir: String): RunRecord {
         val run = LabRun(
-            h, plan, snap, variant, connection, h.neue.prefs.lab, pair, seq,
+            h, plan, snap, variant, connection, pair, seq,
             save = { book, notes ->
                 // Paid for, so tried again where it is held, and written though the run is being stopped.
                 withContext(NonCancellable + Dispatchers.IO) {

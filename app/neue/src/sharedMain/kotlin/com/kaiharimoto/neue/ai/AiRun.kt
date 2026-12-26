@@ -86,7 +86,8 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
         // Thinking hard at the table is reading more before moving: the playbook, the course, the cards.
         AiSession.MODE_DUEL -> DuelPrefs.steps(h.neue.prefs.duel.aiStrength, AgentLoop.MAX_STEPS)
         // A crew's root takes its rounds from its profile (G1, IMPROVEMENTS #12): an overnight answer is not 24 rounds long.
-        else -> crews.profileOf(start.id)?.sanitised()?.rootRounds ?: AgentLoop.MAX_STEPS
+        // Only while its run counts them (B1302).
+        else -> crews.budgeted(start.id)?.takeIf { it.limited == null }?.let { crews.profileOf(start.id) }?.sanitised()?.rootRounds ?: AgentLoop.MAX_STEPS
     }
     // A matchup learned with the deck (wave 1) is a second study in the same run: half as many rounds again.
     val matchupRounds = if (start.againstId != null && start.mode in AiSession.DECK_MODES) (if (start.mode == AiSession.MODE_TUNE) intensity.questions * 2 else intensity.steps / 2) else 0
@@ -103,6 +104,7 @@ internal fun AiState.respond(start: AiSession, connection: AiConnection, correct
     // This run's own token and conversation (1.0.98, the red team): a Stop ends it at once, and its coroutine's
     // late end can then touch neither a newer run nor a newer conversation.
     val token = ++runToken
+    crews.looks.remove(start.id)
     val runSession = start.id
     ranResults = emptyMap()
     runningCall = null

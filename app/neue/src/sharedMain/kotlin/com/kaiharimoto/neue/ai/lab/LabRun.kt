@@ -20,7 +20,6 @@ import com.kaiharimoto.mastertool.core.ai.lab.LabFacts
 import com.kaiharimoto.mastertool.core.ai.lab.LabHistory
 import com.kaiharimoto.mastertool.core.ai.lab.LabWire
 import com.kaiharimoto.mastertool.core.ai.lab.LabJudge
-import com.kaiharimoto.mastertool.core.ai.lab.LabPrefs
 import com.kaiharimoto.mastertool.core.ai.lab.LabPrompt
 import com.kaiharimoto.mastertool.core.ai.lab.LabSnapshot
 import com.kaiharimoto.mastertool.core.ai.lab.LabTools
@@ -47,7 +46,6 @@ internal class LabRun(
     private val snap: LabSnapshot,
     private val variant: HarnessVariant,
     private val connection: AiConnection,
-    private val prefs: LabPrefs,
     private val pair: Int,
     private val seq: Int,
     /** Writes the run's book and notes to its folder as they change. */
@@ -119,7 +117,9 @@ internal class LabRun(
                                 usage += e.usage
                                 rounds++
                                 if (e.served.isNotBlank()) served = e.served
-                                LabBudget.stopRefusal(prefs, usage, cents(usage, served))?.let { throw Stop(RunRecord.BUDGET, it) }
+                                // What it may spend is read anew: the person may have lowered it since, or allowed no more trials (B1336).
+                                val now = h.neue.prefs.lab
+                                (LabBudget.stopRefusal(now, usage, cents(usage, served)) ?: LabBudget.NOT_ALLOWED.takeIf { !now.allowed })?.let { throw Stop(RunRecord.BUDGET, it) }
                                 stillAlone()?.let { throw Stop(RunRecord.VOID, it) }
                             }
                             // The round the first chapter was kept in: how long the run read before it wrote.
