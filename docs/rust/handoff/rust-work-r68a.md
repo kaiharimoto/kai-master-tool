@@ -487,6 +487,9 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
 - **A deck's first save** is known to have landed or not by all that come after it, so one refused behind it no longer takes its id away, which made a second deck.
 - **Duplicate** goes the same way (`library::duplicates`): the copy stands among the decks at once, its row and files are written by the library's thread, and only
   then is it said to be made. Where one of them is refused the row goes again, what was written of it too, and a note says why. A close waits for it.
+- **A deck's version** is made of all those before it, each a file to read: 60 of them took 9 s where each file was 150 ms late, in front of the settings, and a close
+  could be cut short by it. It is made after all else that waits (`Shelf::ask_last`), one that is there is passed by from its own file alone, and a close
+  that takes over a second gives it up (`library::hurries`): the next opening gives the deck the one it lacks. That close now takes 2 s, and 10 without the last.
 - **What the person is told**: a close that waits longer than a second says "Keeping your work: the drive is slow." on the window and in its title. Where not all
   could be kept in time the next start says so. A folder that is dead takes no last line, so an empty file in the system's own temporary folder
   (`neue-closed-` and the run's start) says that the run was closed, and the next start counts no crash.

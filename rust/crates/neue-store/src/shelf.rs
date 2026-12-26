@@ -41,7 +41,17 @@ type Wakes = Arc<dyn Fn() + Send + Sync>;
 #[derive(Default)]
 struct Waiting {
     jobs: Vec<(Option<&'static str>, Job)>,
+    /// What is done once none of those waits.
+    after: Vec<Job>,
     over: bool,
+}
+
+/// When something is done, of what waits.
+#[derive(Clone, Copy)]
+enum Turn {
+    First,
+    Next,
+    Last,
 }
 
 /// The connection while the thread has it.
@@ -142,7 +152,7 @@ impl Shelf {
     /// For an app that closes: another program that holds the file is waited for once more, as long as ever, and hardly at all by what
     /// is asked after that or waits already, or each write would wait for it anew.
     pub fn waits_once(&mut self) {
-        self.asks(None, true, |library| {
+        self.asks(None, Turn::First, |library| {
             let code = library.execute_batch("BEGIN IMMEDIATE; ROLLBACK").err().and_then(|why| why.sqlite_error_code());
             if matches!(code, Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)) {
                 let _ = library.busy_timeout(HARDLY);
@@ -152,6 +162,11 @@ impl Shelf {
         });
     }
 
+    /// Everything that was asked is done, but for what can wait ([`Shelf::ask_last`]), however long that takes.
+    pub fn settle_first(&mut self) {
+        let _ = self.ask_each(|_| ()).within(Duration::MAX);
+    }
+
     /// `does` done with the library after all that was asked before it, and what comes of it told. The same `what` asked again
     /// before it was begun takes the place of the first, which is then never done: of two saves the last holds all of both.
     pub fn ask<T: Send + 'static>(
@@ -159,18 +174,23 @@ impl Shelf {
         what: &'static str,
         does: impl FnOnce(&Database) -> T + Send + 'static,
     ) -> Asked<T> {
-        self.asks(Some(what), false, does)
+        self.asks(Some(what), Turn::Next, does)
     }
 
     /// The same for what is asked each time anew: none takes the place of another.
     pub fn ask_each<T: Send + 'static>(&mut self, does: impl FnOnce(&Database) -> T + Send + 'static) -> Asked<T> {
-        self.asks(None, false, does)
+        self.asks(None, Turn::Next, does)
+    }
+
+    /// The same for what can wait: it is done after all else, what is asked later too.
+    pub fn ask_last<T: Send + 'static>(&mut self, does: impl FnOnce(&Database) -> T + Send + 'static) -> Asked<T> {
+        self.asks(None, Turn::Last, does)
     }
 
     fn asks<T: Send + 'static>(
         &mut self,
         what: Option<&'static str>,
-        first: bool,
+        turn: Turn,
         does: impl FnOnce(&Database) -> T + Send + 'static,
     ) -> Asked<T> {
         let (tell, told) = channel();
@@ -185,8 +205,11 @@ impl Shelf {
             let mut waiting = held(&away.waiting);
             if !waiting.over {
                 waiting.jobs.retain(|(other, _)| other.is_none() || *other != what);
-                let at = if first { 0 } else { waiting.jobs.len() };
-                waiting.jobs.insert(at, (what, job));
+                match turn {
+                    Turn::First => waiting.jobs.insert(0, (what, job)),
+                    Turn::Next => waiting.jobs.push((what, job)),
+                    Turn::Last => waiting.after.push(job),
+                }
                 return Asked(told);
             }
         }
@@ -221,13 +244,16 @@ fn works(library: Database, waiting: &Mutex<Waiting>, gives: &Sender<Database>, 
     loop {
         let next = {
             let mut waiting = held(waiting);
-            if waiting.jobs.is_empty() {
+            if !waiting.jobs.is_empty() {
+                waiting.jobs.remove(0).1
+            } else if !waiting.after.is_empty() {
+                waiting.after.remove(0)
+            } else {
                 waiting.over = true;
                 // Within the lock: whoever finds it over finds the connection on its way.
                 let _ = gives.send(library);
                 break;
             }
-            waiting.jobs.remove(0).1
         };
         // One that breaks down is told by its silence ([`Answer::Never`]), and the rest are still done.
         let _ = catch_unwind(AssertUnwindSafe(|| next(&library)));

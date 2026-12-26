@@ -178,3 +178,26 @@ fn it_is_asked_before_all_that_waits() {
     wake.send(()).expect("it wakes");
     assert_eq!(waits.within(Duration::from_secs(20)), Answer::Came(Duration::from_secs(5)), "nobody holds it: as ever");
 }
+
+/// What can wait is done after what is asked later, and whoever waits for the rest does not wait for it.
+#[test]
+fn what_can_wait_is_done_last() {
+    let (mut shelf, _) = shelf();
+    let wake = asleep(&mut shelf);
+    let (goes, held) = channel::<()>();
+    shelf.ask_last(move |library| {
+        let _ = held.recv();
+        library.execute("INSERT INTO said VALUES ('last')", []).expect("written");
+    });
+    says(&mut shelf, "deck", "deck");
+    // Only once it is waited for: what is under way is waited for by everybody.
+    let wakes = std::thread::Builder::new().spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        wake.send(()).expect("it wakes");
+    });
+    shelf.settle_first();
+    wakes.expect("begun").join().expect("over");
+    assert!(!shelf.idle(), "it is still at the last");
+    goes.send(()).expect("it goes on");
+    assert_eq!(said(&shelf), ["deck", "last"]);
+}

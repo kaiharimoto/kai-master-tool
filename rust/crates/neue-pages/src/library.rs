@@ -113,6 +113,8 @@ pub(crate) struct Every {
     asked: Option<Asked<Option<Vec<StoredDeck>>>>,
     /// Copies on their way, which stand among them ([`duplicates`]).
     copies: Vec<Copying>,
+    /// The app closes on a slow drive: no version is worth waiting for. The next opening gives a deck the one it lacks.
+    hurries: Arc<AtomicBool>,
     /// How often some came after whoever asked for them had gone on.
     came: u64,
 }
@@ -404,7 +406,7 @@ impl Standing {
     }
 
     /// Its version kept (`keepVersion`): only once the pool is read, since prints are by card.
-    fn keep_version(&self, root: &DataRoot) {
+    fn keep_version(&self, root: &DataRoot, hurries: &AtomicBool) {
         if self.cards.cards().is_empty() {
             return;
         }
@@ -416,7 +418,7 @@ impl Standing {
             parent_deck: None,
             parent_print: None,
         };
-        record(root, &saved, Some(&|id| self.cards.by_id(id)));
+        record_unless(hurries, root, &saved, Some(&|id| self.cards.by_id(id)));
     }
 }
 
@@ -481,15 +483,24 @@ pub fn save_away(app: &mut App, by_hand: bool) {
     let root = app.folder.clone();
     let Some(library) = &mut app.library else { return };
     let standing = Arc::new(standing);
-    let away = Arc::clone(&standing);
+    let (away, written) = (Arc::clone(&standing), Arc::new(AtomicBool::new(false)));
+    let (writes, folder) = (Arc::clone(&written), root.clone());
     let asked = library.ask("the deck", move |library| {
         if let Err(why) = away.write(library) {
             return Err(Unsaved { why, gone: neue_store::gone(library) });
         }
-        let Some(root) = &root else { return Ok(None) };
-        away.keep_version(root);
-        Ok(neue_store::seen(root, library))
+        writes.store(true, Ordering::SeqCst);
+        Ok(folder.and_then(|root| neue_store::seen(&root, library)))
     });
+    // Its version is made of all those before it, each a file to read: whatever else is to be saved goes first.
+    if let Some(root) = root {
+        let (version, hurries) = (Arc::clone(&standing), Arc::clone(&app.every.hurries));
+        library.ask_last(move |_| {
+            if written.load(Ordering::SeqCst) {
+                version.keep_version(&root, &hurries);
+            }
+        });
+    }
     app.saving = Some(Saving { standing, asked, by_hand });
 }
 
@@ -601,7 +612,8 @@ pub fn save_builder(app: &mut App) -> Result<(), String> {
         return Err(why);
     }
     if let Some(root) = &app.folder {
-        Standing { id: app.builder.deck_id.clone().unwrap_or_default(), ..standing }.keep_version(root);
+        Standing { id: app.builder.deck_id.clone().unwrap_or_default(), ..standing }
+            .keep_version(root, &app.every.hurries);
     }
     Ok(())
 }
@@ -927,7 +939,15 @@ pub(crate) fn of_entry(entry: &DeckEntry) -> Saved<'_> {
 /// The versions kept of the deck called `id`, the oldest first (`DeckVersionStore.of`). A file that does not read is passed
 /// by.
 pub fn versions(root: &DataRoot, id: &str) -> Vec<DeckVersion> {
+    versions_unless(&AtomicBool::new(false), root, id).unwrap_or_default()
+}
+
+/// The same, given up between two files once `hurries`: none then.
+pub(crate) fn versions_unless(hurries: &AtomicBool, root: &DataRoot, id: &str) -> Option<Vec<DeckVersion>> {
     let read = |file: &String| {
+        if hurries.load(Ordering::SeqCst) {
+            return None;
+        }
         let text = String::from_utf8(root.read(file).ok()?).ok()?;
         deck_versions::decode(&text)
     };
@@ -939,26 +959,52 @@ pub fn versions(root: &DataRoot, id: &str) -> Vec<DeckVersion> {
         .filter_map(read)
         .collect();
     all.sort_by_key(|v| v.at);
-    all
+    // What was read of them before is not all of them.
+    (!hurries.load(Ordering::SeqCst)).then_some(all)
+}
+
+/// Whether the app closes on a drive that is slow, where no version of a deck is waited for.
+pub fn hurries(app: &App, yes: bool) {
+    app.every.hurries.store(yes, Ordering::SeqCst);
+}
+
+/// Whether the version `saved` would make is held already, by its own file alone: most saves change no card, and a deck of a year has
+/// many versions to read.
+pub(crate) fn holds(root: &DataRoot, saved: &Saved<'_>, cards: Option<deck_versions::Cards<'_, '_>>) -> bool {
+    let print = neue_core::ai::evidence::ledger::fingerprint(saved.deck, cards);
+    let text = root.read(&deck_versions::path(saved.deck_id, &print)).ok();
+    let held = text.and_then(|text| deck_versions::decode(&String::from_utf8(text).ok()?));
+    held.is_some_and(|held| held.print == print)
 }
 
 /// A save's version kept, when its cards changed by card (`DeckVersionStore.record`). Whether one was. A deck with no Main
 /// Deck has none.
 pub fn record(root: &DataRoot, saved: &Saved<'_>, cards: Option<deck_versions::Cards<'_, '_>>) -> bool {
-    let Some((path, text)) = versioned(root, saved, cards) else { return false };
+    record_unless(&AtomicBool::new(false), root, saved, cards)
+}
+
+/// The same, given up once `hurries`.
+fn record_unless(
+    hurries: &AtomicBool,
+    root: &DataRoot,
+    saved: &Saved<'_>,
+    cards: Option<deck_versions::Cards<'_, '_>>,
+) -> bool {
+    let Some((path, text)) = versioned(hurries, root, saved, cards) else { return false };
     root.create_dir(&deck_versions::dir(saved.deck_id)).and_then(|()| root.write(&path, text.as_bytes())).is_ok()
 }
 
-/// The version a save makes, where it goes and what it says; none where its cards are held already.
+/// The version a save makes, where it goes and what it says; none where its cards are held already, or once `hurries`.
 fn versioned(
+    hurries: &AtomicBool,
     root: &DataRoot,
     saved: &Saved<'_>,
     cards: Option<deck_versions::Cards<'_, '_>>,
 ) -> Option<(String, String)> {
-    if saved.deck.main.is_empty() {
+    if saved.deck.main.is_empty() || holds(root, saved, cards) {
         return None;
     }
-    let made = deck_versions::next(&versions(root, saved.deck_id), saved, cards)?;
+    let made = deck_versions::next(&versions_unless(hurries, root, saved.deck_id)?, saved, cards)?;
     Some((deck_versions::path(&made.deck_id, &made.print), deck_versions::encode(&made).ok()?))
 }
 
@@ -1002,18 +1048,22 @@ pub fn sweep_versions(app: &mut App) -> bool {
         }
         if library.idle() {
             let (left, open) = (sweep.left.take(), app.builder.deck_id.clone());
-            sweep.asked = Some(library.ask_each(move |library| swept(library, &root, &cards, left, open.as_deref())));
+            let hurries = Arc::clone(&app.every.hurries);
+            // Last: whatever the person asks for before it is begun goes ahead of it.
+            sweep.asked =
+                Some(library.ask_last(move |library| swept(library, &root, &cards, &hurries, left, open.as_deref())));
         }
         true
     })
 }
 
 /// One turn of it: the decks looked at until one had a version made, and those still left. The deck that is `open` goes first,
-/// before a save can put other cards in the place of those the person left.
+/// before a save can put other cards in the place of those the person left. Once `hurries` the deck it is at is left for later.
 fn swept(
     library: &Database,
     root: &DataRoot,
     cards: &CardIndex,
+    hurries: &AtomicBool,
     left: Option<Vec<String>>,
     open: Option<&str>,
 ) -> Vec<String> {
@@ -1030,7 +1080,11 @@ fn swept(
         // A library that does not answer went with its drive.
         let Ok(stored) = decks::by_id(library, &id) else { return Vec::new() };
         let Some(stored) = stored else { continue };
-        let made = versioned(root, &of_entry(&stored.entry), Some(&|id| cards.by_id(id)));
+        let made = versioned(hurries, root, &of_entry(&stored.entry), Some(&|id| cards.by_id(id)));
+        if hurries.load(Ordering::SeqCst) {
+            left.push(id);
+            break;
+        }
         if let Some((path, text)) = made {
             // Not waited for on the disk: the deck stands in the library, and a file that a power cut left short reads as none
             // and is made again.

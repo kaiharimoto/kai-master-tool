@@ -232,3 +232,22 @@ fn without_cards_it_waits_for_the_first_pool() {
     window.ends();
     assert_eq!(swept(&root), DECKS + 1);
 }
+
+/// A close that is known to be slow gives up the deck it is at, which is not passed by: an app that goes on, as a phone's does, makes
+/// it after all, and nobody waited for the versions it has.
+#[test]
+fn a_slow_close_leaves_the_deck_it_is_at_for_later() {
+    let (_dir, root) = root();
+    let mut window = Window::open(&root);
+    let open = window.host.app.builder.deck_id.clone().expect("a deck");
+    library::hurries(&window.host.app, true);
+    window.turn();
+    window.turn();
+    window.host.app.library.as_ref().expect("one").settle();
+    assert_eq!(swept(&root), 0, "none is made in a hurry");
+    library::hurries(&window.host.app, false);
+    window.until(&root, 1);
+    assert_eq!(library::versions(&root, &open).len(), 1, "the one it was at, first");
+    window.ends();
+    assert_eq!(swept(&root), DECKS + 1);
+}
