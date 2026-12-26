@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai.crew
 
+import com.kaiharimoto.mastertool.core.ai.crew.CrewCarryOn
 import com.kaiharimoto.mastertool.core.ai.web.OneLine
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEnds
 import com.kaiharimoto.mastertool.core.ai.crew.Assumptions
@@ -83,6 +84,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.builtins.ListSerializer
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * One agent of a crew at work, carried in its coroutine's context (as [com.kaiharimoto.neue.ai.course.StudyRun] is for a
@@ -351,9 +353,13 @@ class Crews(private val ai: AiState) {
         conversation?.let { budgeted(it) }?.rootBusy()
     }
 
+    /** The supervisor's look at each conversation's root that is still to come; an answer that begins takes it away (B1301). */
+    internal val looks = ConcurrentHashMap<String, Any>()
+
     /** The root's answer is done: the crew's run ends once no agent works. */
     /** [conversation]'s root answered and nothing cues it again; [why] is why its run ended (G1), kept in the crew's log. */
     fun rootDone(conversation: String?, why: String? = null) {
+        conversation?.let { looks.remove(it) }
         val engine = conversation?.let { budgeted(it) } ?: return
         // The root's last words are on the disk before the log says that it is done (B474): an app ended between the two would
         // take the run for over and never ask for them again. The log's one thread is held, or a later line would go first.
@@ -718,6 +724,8 @@ class Crews(private val ai: AiState) {
     fun stop(conversation: String?) {
         val engine = conversation?.let { synchronized(engines) { engines[it] } } ?: return
         work.launch { engine.cancelAll() }
+        // Its root was to be cued in a moment, and nothing is past a Stop.
+        if (looks.containsKey(conversation)) rootDone(conversation, CrewCarryOn.STOPPED)
     }
 
     /** Whether [conversation]'s crew is open in the app (its engine built), for a stop or a resume to say so (REDTEAM R6). */
