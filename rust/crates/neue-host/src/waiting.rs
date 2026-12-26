@@ -9,6 +9,7 @@ use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Bias, Constraints, Modifier, Node, Placed, measure};
 use neue_kit::reader::{Is, What};
 use neue_kit::tokens::{Look, tokens};
+use neue_store::start::Began;
 use neue_store::watch::Far;
 use skia_safe::Canvas;
 use skia_safe::textlayout::TextAlign;
@@ -77,13 +78,16 @@ pub fn aloud([title, _, promise]: &[String; 3]) -> String {
     format!("{title}. {promise}")
 }
 
-/// Said aloud once it is over, after its heading.
+/// Said aloud once it is over: what the start did, as it answers it, and nothing where it did none of what the page said. A way back that
+/// could not be made has a note of the app's own, with why.
 #[must_use]
-pub fn over(far: Far) -> &'static str {
-    match (far.again, far.back) {
-        (true, _) => "The copy of your data is checked. Neue opens.",
-        (false, true) => "The data that was kept is back. Neue opens.",
-        (false, false) => "The copy of your data is made. Neue opens.",
+pub fn over(began: &Began, far: Far) -> Option<&'static str> {
+    match began {
+        Began::Kept(_) => Some("The copy of your data is made. Neue opens."),
+        Began::PutBack(_) => Some("The data that was kept is back. Neue opens."),
+        // Looked at for as long as a start may wait, and not always to its end: that it is checked is not said.
+        Began::AsEver if far.again => Some("Neue opens."),
+        Began::AsEver | Began::Gone | Began::NotPutBack(_) => None,
     }
 }
 
@@ -130,6 +134,9 @@ fn laid(
 
 #[cfg(test)]
 mod tests {
+    use neue_store::adopt::{Back, Copied, Stops};
+    use neue_store::check::Snapshot;
+
     use super::*;
 
     fn far(done: usize, of: usize) -> Far {
@@ -164,16 +171,45 @@ mod tests {
         assert_eq!(words(Far { again: true, ..far(988, 988) }, true)[1], "Almost done");
     }
 
-    /// Said aloud on Android: what it does and what holds, with no count, and at its end what is done.
+    /// Said aloud on Android: what it does and what holds, with no count.
     #[test]
-    fn it_is_said_aloud_as_it_begins_and_as_it_ends() {
+    fn it_is_said_aloud_as_it_begins() {
         assert_eq!(
             aloud(&words(far(12, 988), false)),
             "Making a copy of your data before the first start. Nothing of yours is changed meanwhile. Keep Neue open until it is done."
         );
-        assert_eq!(over(far(988, 988)), "The copy of your data is made. Neue opens.");
-        assert_eq!(over(Far { back: true, ..far(1, 1) }), "The data that was kept is back. Neue opens.");
-        assert_eq!(over(Far { again: true, ..far(1, 1) }), "The copy of your data is checked. Neue opens.");
+    }
+
+    /// What is said at the end is what the start did, never what the page set out to do.
+    #[test]
+    fn its_end_is_said_as_it_came_out() {
+        let kept = || {
+            Began::Kept(Copied {
+                place: "made-up".into(),
+                version: 4,
+                held: Snapshot { decks: Vec::new(), cards: Vec::new(), saved: None, prefs: Vec::new() },
+                files: 988,
+                links: 0,
+                recovered: 0,
+                unrecovered: 0,
+            })
+        };
+        let (new, back) = (far(988, 988), Far { back: true, ..far(988, 988) });
+        let again = Far { again: true, ..far(988, 988) };
+        for page in [new, back, again] {
+            assert_eq!(over(&kept(), page), Some("The copy of your data is made. Neue opens."));
+            let put = Began::PutBack(Back { put: 988, aside: None, since: 0 });
+            assert_eq!(over(&put, page), Some("The data that was kept is back. Neue opens."));
+            // The app's own note has why.
+            assert_eq!(over(&Began::NotPutBack(Stops::Midway("made up".into())), page), None);
+            assert_eq!(over(&Began::NotPutBack(Stops::Nothing), page), None);
+            assert_eq!(over(&Began::Gone, page), None);
+        }
+        assert_eq!(over(&Began::AsEver, again), Some("Neue opens."));
+        // An activity made anew in the middle, whose copy was another's.
+        assert_eq!(over(&Began::AsEver, new), None);
+        assert_eq!(over(&Began::AsEver, back), None);
+        assert_eq!(over(&Began::AsEver, Far::default()), None);
     }
 
     #[test]

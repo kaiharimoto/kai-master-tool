@@ -430,8 +430,8 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Wai
         match came {
             Ok(began) => {
                 say(START, &format!("the first start: {}", began.as_ref().map_or("stopped", |_| "done")));
-                if began.is_ok() && !gone {
-                    page.says_over(app);
+                if let Some(began) = began.as_ref().ok().filter(|_| !gone) {
+                    page.says_over(app, began);
                 }
                 return (!gone).then_some(began);
             }
@@ -518,9 +518,14 @@ struct Copying<'a> {
 
 impl Copying<'_> {
     /// Said once the copy is over, where its beginning was said and it took a while: the app opens after it, and is told as ever.
-    fn says_over(&self, app: &AndroidApp) {
-        if reader::on() && self.said.is_some_and(|said| said.elapsed() >= waiting::SAID_OVER_AFTER) {
-            asks::ask(app, what::ANNOUNCE, waiting::over(self.watch.far()), "");
+    fn says_over(&self, app: &AndroidApp, began: &Began) {
+        if reader::on()
+            && self.said.is_some_and(|said| said.elapsed() >= waiting::SAID_OVER_AFTER)
+            // As the page last had it: the watch says no more that a copy was looked at again once that is done.
+            && let Some((far, ..)) = self.drawn
+            && let Some(over) = waiting::over(began, far)
+        {
+            asks::ask(app, what::ANNOUNCE, over, "");
         }
     }
 
