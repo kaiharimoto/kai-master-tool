@@ -1,0 +1,156 @@
+//! The app ended by force in the middle of each thing Ai does with the person, and opened again: nothing of theirs is lost, nothing
+//! is asked of a model that nobody asked for, and nothing stands still.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::Duration;
+
+use neue_core::ai::chat::ChatTurn;
+use neue_core::ai::crew::crew_fold::TaskState;
+use neue_core::board::board_card::DuelPhase;
+use neue_core::duel::action::DuelAction;
+use neue_core::search::card_index::CardIndex;
+use neue_pages::ai::crews::Engine as _;
+use neue_pages::ai::{AiState, hands};
+use neue_pages::desk::Input;
+use neue_pages::pages::duel::duels::Duels;
+use neue_pages::shell::PageId;
+
+use crate::crews::tests::{Room, Says, form};
+use crate::table_tests::{cards, table};
+use crate::tools_tests::heard;
+
+/// How often a model was asked.
+fn count(asked: &Mutex<Vec<String>>) -> usize {
+    asked.lock().expect("held").len()
+}
+
+/// A door the model waits behind until it is opened.
+fn door() -> (Arc<AtomicBool>, impl Fn() + Send + Sync + 'static) {
+    let open = Arc::new(AtomicBool::new(false));
+    let seen = open.clone();
+    (open, move || {
+        for _ in 0..4_000 {
+            if seen.load(Ordering::SeqCst) {
+                return;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+    })
+}
+
+fn ticks(room: &mut Room, ms: u64) {
+    for _ in 0..ms / 5 {
+        room.host.dispatch(Input::Tick);
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// The one conversation kept, opened by the person.
+fn opens_the_one(room: &mut Room) {
+    let kept = room.root.files("ai/sessions").expect("its folder");
+    let [file] = &kept[..] else { panic!("{kept:?}") };
+    let id = file.rsplit('/').next().expect("a name").trim_end_matches(".json").to_string();
+    hands::open_kept(&mut room.host.app, &id);
+}
+
+/// Ended while a question of Ai's stood in the chat: what the person says next is answered, each word there once.
+#[test]
+fn a_question_that_waited_is_gone_on_from() {
+    let (mut room, asked) = Room::new(|body| match heard(body) {
+        0 if !body.contains("Paper it is") && !body.contains("Paper, please") => {
+            Says::Calls("ask_user", r#"{"question":"Which lantern?","options":["Paper","Glass"]}"#)
+        }
+        _ => Says::Words("Paper it is."),
+    });
+    room.says("Pick one for me.");
+    room.until("it asks", |room| {
+        let turns = room.talk()?.turns.len();
+        (turns == 2 && room.host.app.held::<AiState>()?.running()).then_some(())
+    });
+    ticks(&mut room, 400);
+    let mut after = room.cut();
+    opens_the_one(&mut after);
+    ticks(&mut after, 200);
+    assert_eq!(count(&asked), 1, "nobody is asked for having opened it");
+    after.says("Paper, please");
+    let talk = after.answered();
+    let said: Vec<String> = talk.turns.iter().flat_map(ChatTurn::person_words).collect();
+    assert_eq!(said, ["Pick one for me.", "Paper, please"]);
+    assert_eq!(talk.turns.last().map(ChatTurn::text).as_deref(), Some("Paper it is."));
+}
+
+/// Ended while an agent waited for the person's yes: nothing is asked of a model until they have it go on, and then it asks again.
+#[test]
+fn an_agent_that_waited_for_a_yes_goes_on_by_the_persons_press() {
+    let (mut room, asked) = Room::new(|body| {
+        if body.contains("Fetch the lanterns page") && !body.contains("agent_spawn") {
+            return if heard(body) == 0 {
+                Says::Calls("web_fetch", r#"{"url":"https://lanterns.example.com/three"}"#)
+            } else {
+                Says::Words("Three to a string.")
+            };
+        }
+        match heard(body) {
+            0 => Says::Calls("agent_spawn", r#"{"role":"scout","brief":"Fetch the lanterns page"}"#),
+            1 => Says::Calls("agent_wait", r#"{"seconds":20}"#),
+            _ => Says::Words("The scout found three."),
+        }
+    });
+    room.host.app.update_settings(|s| s.ai.tiers.outward = "ask".into());
+    let (runs, fields) = (room.runs.clone(), form("Count the lanterns"));
+    let start = thread::Builder::new().name("a start".into()).spawn(move || runs.start(&fields)).expect("a thread");
+    let row = room.until("its question", |room| room.runs.tray().into_iter().next());
+    start.join().expect("ended").expect("begun");
+    ticks(&mut room, 300);
+    let before = count(&asked);
+    let mut after = room.cut();
+    hands::open_kept(&mut after.host.app, &row.conversation);
+    ticks(&mut after, 2_500);
+    let task = |room: &Room| {
+        let crew = room.runs.crews().shown(&row.conversation).expect("its crew");
+        crew.tasks[0].clone()
+    };
+    let stopped = task(&after);
+    assert_eq!((stopped.state, stopped.resumable), (TaskState::Stopped, true), "{stopped:?}");
+    assert_eq!((count(&asked), after.runs.tray().len()), (before, 0), "it waits for the person");
+    assert_eq!(after.runs.resume(&row.conversation, &stopped.id), None);
+    after.until("its end", |room| (task(room).state == TaskState::Done).then_some(()));
+    assert_eq!(task(&after).report, "Three to a string.");
+}
+
+/// Ended in the middle of Ai's own turn at the table: the duel stands as it did, nobody is asked while the person is elsewhere, and
+/// Ai is asked for its turn as they come back to the table.
+#[test]
+fn ais_turn_at_the_table_is_asked_for_again_as_the_table_is_seen() {
+    let (open, waits) = door();
+    let (mut room, asked) = table(move |body| {
+        if heard(body) == 0 {
+            return Says::Calls("duel_act", r#"{"ops":["sp","m1"]}"#);
+        }
+        waits();
+        Says::Words("So.")
+    });
+    room.host.app.update_settings(|s| s.duel.ai_plays = true);
+    room.host.app.with(|d: &mut Duels, app| d.act(app, &[DuelAction::EndTurn], Some(0)));
+    let stands = |room: &Room| {
+        let duels = room.host.app.held::<Duels>()?;
+        duels.state().map(|s| (s.turn, s.active, s.phase))
+    };
+    room.until("it has moved", |room| (stands(room) == Some((2, 1, DuelPhase::Main1))).then_some(()));
+    ticks(&mut room, 1_500);
+    let mut after = room.cut();
+    open.store(true, Ordering::SeqCst);
+    room.until("the first is done", |room| (!room.host.app.held::<AiState>()?.running()).then_some(()));
+    let before = count(&asked);
+    after.host.app.builder.renew_pool(CardIndex::build(cards()));
+    ticks(&mut after, 500);
+    assert_eq!(count(&asked), before, "the person is not at the table");
+    after.host.app.go(PageId::Duel, None);
+    after.until("its turn", |_| (count(&asked) > before).then_some(()));
+    after.until("its answer", |room| (!room.host.app.held::<AiState>()?.running()).then_some(()));
+    assert_eq!(stands(&after), Some((2, 1, DuelPhase::Main1)));
+    let first = asked.lock().expect("held")[before].clone();
+    assert!(first.contains("Turn 2") && first.contains("The table now, as your seat sees it"));
+}
