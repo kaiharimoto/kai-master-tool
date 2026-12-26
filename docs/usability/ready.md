@@ -6,6 +6,9 @@ first day after the switch, and for kai's word. Kotlin's app gets none of them. 
 **Who tried them.** *Strangers* are agents given only the picture of the screen, a hand to click and type with, and a goal in a player's words. They show where words
 mislead. They are no count of people, and a real player may do otherwise. A *press* is a click, a tap, a key with a meaning, or a name typed. The cards in every picture are made up.
 
+**What nobody new has met yet.** Seven of them (1, 2, 3 and 8 to 11) were tried as they stood on 23 and 24 December, and were laid again since on today's app. The counts below are from
+the versions tried; the ones offered here have been tried by their tests and by the one who built them.
+
 They stand in the order I would take them: most given for least changed first.
 
 | | What | Before | Now | kai is asked |
