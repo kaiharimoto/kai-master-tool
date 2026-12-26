@@ -442,9 +442,9 @@ class LoungeServer(
         private const val COOKIE = "lounge"
         /** The most bytes read of a passcode sent. */
         private const val ENTER_MOST = 1024
-        /** Messages a socket may send at once, and a second after that. */
         /** The door's threads: apart from the pool the app's own work fills, core for core, while a Mapper and a goldfish run. */
         private val OWN = Dispatchers.IO.limitedParallelism(16)
+        /** Messages a socket may send at once, and a second after that. */
         private const val BURST = 40
         /** What a page may be behind: a long duel's whole table many times over. */
         private const val BEHIND = 24L * 1024 * 1024
