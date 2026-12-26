@@ -13,10 +13,23 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use rusqlite::ErrorCode;
+
 use crate::Database;
 
 /// What the thread is called.
 pub const THREAD: &str = "the library";
+
+/// How long another program that holds the file is waited for: rusqlite's own.
+const WAITED: Duration = Duration::from_secs(5);
+/// The same once it was waited for that long as the app closes ([`Shelf::waits_once`]).
+const HARDLY: Duration = Duration::from_millis(20);
+
+/// How long `library` waits now for another program that holds its file.
+pub fn waited(library: &Database) -> Duration {
+    let ms: Option<u32> = library.query_row("PRAGMA busy_timeout", [], |row| row.get(0)).ok();
+    ms.map_or(WAITED, |ms| Duration::from_millis(ms.into()))
+}
 
 /// Something to do with the library.
 type Job = Box<dyn FnOnce(&Database) + Send>;
@@ -126,6 +139,19 @@ impl Shelf {
         }
     }
 
+    /// For an app that closes: another program that holds the file is waited for once more, as long as ever, and hardly at all by what
+    /// is asked after that or waits already, or each write would wait for it anew.
+    pub fn waits_once(&mut self) {
+        self.asks(None, true, |library| {
+            let code = library.execute_batch("BEGIN IMMEDIATE; ROLLBACK").err().and_then(|why| why.sqlite_error_code());
+            if matches!(code, Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)) {
+                let _ = library.busy_timeout(HARDLY);
+            } else if waited(library) == HARDLY {
+                let _ = library.busy_timeout(WAITED);
+            }
+        });
+    }
+
     /// `does` done with the library after all that was asked before it, and what comes of it told. The same `what` asked again
     /// before it was begun takes the place of the first, which is then never done: of two saves the last holds all of both.
     pub fn ask<T: Send + 'static>(
@@ -133,17 +159,18 @@ impl Shelf {
         what: &'static str,
         does: impl FnOnce(&Database) -> T + Send + 'static,
     ) -> Asked<T> {
-        self.asks(Some(what), does)
+        self.asks(Some(what), false, does)
     }
 
     /// The same for what is asked each time anew: none takes the place of another.
     pub fn ask_each<T: Send + 'static>(&mut self, does: impl FnOnce(&Database) -> T + Send + 'static) -> Asked<T> {
-        self.asks(None, does)
+        self.asks(None, false, does)
     }
 
     fn asks<T: Send + 'static>(
         &mut self,
         what: Option<&'static str>,
+        first: bool,
         does: impl FnOnce(&Database) -> T + Send + 'static,
     ) -> Asked<T> {
         let (tell, told) = channel();
@@ -158,7 +185,8 @@ impl Shelf {
             let mut waiting = held(&away.waiting);
             if !waiting.over {
                 waiting.jobs.retain(|(other, _)| other.is_none() || *other != what);
-                waiting.jobs.push((what, job));
+                let at = if first { 0 } else { waiting.jobs.len() };
+                waiting.jobs.insert(at, (what, job));
                 return Asked(told);
             }
         }

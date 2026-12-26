@@ -1391,6 +1391,9 @@ impl Host {
     /// so that the person can be told ([`last::SLOW`]) before [`Host::keeps_first`] waits for it with the window standing still.
     pub fn keeps_slowly(&mut self, at_most: Duration) -> bool {
         self.follow();
+        if let Some(library) = &mut self.app.library {
+            library.waits_once();
+        }
         if self.app.builder.prefs.auto_save {
             self.save_away();
         }
@@ -1421,7 +1424,8 @@ impl Host {
             }
         }
         last.at("the deck");
-        if let Some(library) = &self.app.library {
+        if let Some(library) = &mut self.app.library {
+            library.waits_once();
             library.settle();
         }
         self.hears();
@@ -1430,8 +1434,8 @@ impl Host {
         }
         last.done(last::DECK, deck && owes_deck(&self.app) && (self.app.builder.prefs.auto_save || self.told.0));
         last.at("the copy of a deck nobody saved");
-        self.copy_unsaved();
-        last.done(last::COPY, false);
+        let kept = self.copy_unsaved();
+        last.done(last::COPY, !kept);
         last.at("the settings");
         self.keep_settings();
         last.done(last::SETTINGS, settings(self));

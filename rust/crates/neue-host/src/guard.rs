@@ -312,16 +312,19 @@ impl Host {
     /// A copy of a deck with changes nobody saved, as the app goes, and a word of it for the next start (B996). None of a deck
     /// that is in the library as it stands, changed and changed back or not: the library is given a moment to say so, and one
     /// that does not answer is no reason to lose a change. The same deck is copied once, however often the app is told to go.
-    pub(crate) fn copy_unsaved(&mut self) {
-        let Some(root) = self.app.folder.clone().filter(|_| owes_deck(&self.app)) else { return };
+    /// Whether the deck is somewhere now.
+    pub(crate) fn copy_unsaved(&mut self) -> bool {
+        let Some(root) = self.app.folder.clone().filter(|_| owes_deck(&self.app)) else { return true };
         if library::is_kept(&self.app) {
-            return;
+            return true;
         }
         let now = log::now();
         let (stamp, _) = stamps(now, (self.app.zone)(now));
-        if let Some((name, true)) = self.recovered(&root, &stamp) {
-            leave_word(&root, &kept_as(&name));
+        let copied = self.recovered(&root, &stamp);
+        if let Some((name, true)) = &copied {
+            leave_word(&root, &kept_as(name));
         }
+        copied.is_some()
     }
 
     /// The builder's deck as a `.ydkx` in the recovered folder (`recoveryCopy`): its name, and whether it was written now. One

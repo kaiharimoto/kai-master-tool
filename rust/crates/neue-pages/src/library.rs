@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use neue_core::deck::deck_groups_codec;
@@ -23,7 +24,7 @@ use neue_core::search::card_index::CardIndex;
 use neue_core::sync::sha256;
 use neue_profile::DataRoot;
 use neue_store::decks::{self, StoredDeck};
-use neue_store::shelf::{Answer, Asked, Shelf};
+use neue_store::shelf::{Answer, Asked, Shelf, waited};
 use neue_store::{Database, Seen};
 
 use crate::builder::BuilderState;
@@ -346,8 +347,9 @@ pub fn reread(app: &mut App) {
 /// written into its payload beside every key the builder does not own.
 struct Standing {
     id: String,
-    /// It has never been saved: where this one fails it is nowhere, and has no id.
-    fresh: bool,
+    /// Of a deck that was in no library as its first save was asked for: whether it, or one asked for since, came there. Until one
+    /// did the deck is nowhere, and has no id.
+    landed: Option<Arc<AtomicBool>>,
     name: String,
     deck: Deck,
     extended: Option<Object>,
@@ -358,7 +360,7 @@ impl Standing {
     fn of(state: &BuilderState) -> Self {
         Standing {
             id: state.deck_id.clone().unwrap_or_else(new_id),
-            fresh: state.deck_id.is_none(),
+            landed: state.deck_id.is_none().then(Arc::default),
             name: named(&state.name).to_string(),
             deck: state.deck.clone(),
             extended: deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups()),
@@ -379,8 +381,16 @@ impl Standing {
         let notes = decks::by_id(library, &self.id).map_err(|why| why.to_string())?;
         let notes = notes.map(|stored| stored.entry.notes).unwrap_or_default();
         decks::save(library, &self.id, &self.name, &self.deck, self.extended.as_ref(), &notes, now())
-            .map(drop)
-            .map_err(|why| why.to_string())
+            .map_err(|why| why.to_string())?;
+        if let Some(landed) = &self.landed {
+            landed.store(true, Ordering::SeqCst);
+        }
+        Ok(())
+    }
+
+    /// Whether the deck is nowhere yet, as far as is known.
+    fn unborn(&self) -> bool {
+        self.landed.as_ref().is_some_and(|landed| !landed.load(Ordering::SeqCst))
     }
 
     /// Its version kept (`keepVersion`): only once the pool is read, since prints are by card.
@@ -453,7 +463,9 @@ pub fn save_away(app: &mut App, by_hand: bool) {
     let mut by_hand = by_hand;
     if let Some(before) = before {
         by_hand |= before.by_hand;
-        standing.fresh |= before.unborn() && before.standing.id == standing.id;
+        if before.standing.id == standing.id {
+            standing.landed.clone_from(&before.standing.landed);
+        }
     }
     app.builder.stand_on(Some(standing.id.clone()));
     let root = app.folder.clone();
@@ -471,13 +483,6 @@ pub fn save_away(app: &mut App, by_hand: bool) {
     app.saving = Some(Saving { standing, asked, by_hand });
 }
 
-impl Saving {
-    /// Whether the deck is nowhere yet, as far as is known.
-    fn unborn(&self) -> bool {
-        self.standing.fresh && !matches!(self.asked.now(), Answer::Came(Ok(_)))
-    }
-}
-
 /// What came of the save that was asked for, once: the deck is saved from then on where it is still as it was.
 pub fn heard(app: &mut App) -> Option<Heard> {
     let came = match app.saving.as_ref()?.asked.now() {
@@ -492,7 +497,7 @@ pub fn heard(app: &mut App) -> Option<Heard> {
             state.extended.clone_from(&standing.extended);
             state.dirty = false;
         }
-    } else if standing.fresh && state.deck_id.as_deref() == Some(&standing.id) {
+    } else if standing.unborn() && state.deck_id.as_deref() == Some(&standing.id) {
         state.stand_on(None);
     }
     Some(Heard { came, by_hand })
@@ -500,8 +505,6 @@ pub fn heard(app: &mut App) -> Option<Heard> {
 
 /// How long the library is waited for as the app closes, to be asked whether it has the deck.
 const ASKED: std::time::Duration = std::time::Duration::from_secs(1);
-/// How long it is waited for otherwise: rusqlite's own.
-const WAITED: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Whether the library has the builder's deck just as it stands: its cards, its name and what it holds beside them. A deck
 /// changed and changed back is; one the library does not answer for within a moment is not.
@@ -509,9 +512,10 @@ pub fn is_kept(app: &App) -> bool {
     let state = &app.builder;
     // One that was just refused is not waited for again.
     let (Some(library), Some(id), false) = (&app.library, &state.deck_id, state.prefs.auto_save) else { return false };
-    let _ = library.busy_timeout(ASKED);
+    let had = waited(library);
+    let _ = library.busy_timeout(had.min(ASKED));
     let stored = decks::by_id(library, id);
-    let _ = library.busy_timeout(WAITED);
+    let _ = library.busy_timeout(had);
     let Ok(Some(stored)) = stored else { return false };
     let extended = stored.extended.as_ref();
     let now = deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups());
@@ -578,7 +582,7 @@ pub fn save_builder(app: &mut App) -> Result<(), String> {
     let Some(library) = &app.library else { return Err("there is no library to save it in".into()) };
     // One that is under way ends first, and is not heard of: this one is written over it.
     library.settle();
-    let unborn = app.saving.take().is_some_and(|before| before.unborn());
+    let unborn = app.saving.take().is_some_and(|before| before.standing.unborn());
     let standing = Standing::of(&app.builder);
     if let Err(why) = save(library, &mut app.builder) {
         if unborn {
