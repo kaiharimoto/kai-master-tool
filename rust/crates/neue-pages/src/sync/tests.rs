@@ -2341,7 +2341,7 @@ fn what_cannot_be_written_down_as_deleted_is_not_deleted() {
 }
 
 /// A deck left for a new one, changed on the other device meanwhile, and brought back by Undo: it comes as it is now, or the next
-/// save would write the older one over the other device's work (B1314).
+/// save would write the older one over the other device's work (B1331).
 #[test]
 fn undo_brings_back_a_deck_that_came_meanwhile_as_it_came() {
     for at_once in [false, true] {

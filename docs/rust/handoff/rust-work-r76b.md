@@ -846,9 +846,9 @@ Undo, Redo, History, *Put back*, versions, *Before restoring*, *Don't save*, *Un
 
 | Way back | What it does when something came between |
 | --- | --- |
-| Undo or Redo over a deck left (New deck, an import) | **Brought the older deck back over a newer (B1314), mended** |
+| Undo or Redo over a deck left (New deck, an import) | **Brought the older deck back over a newer (B1331), mended** |
 | Undo of an edit, a sort, a group or set deleted | Its own, or nothing once edited since. The button then does nothing and says nothing: left |
-| The note of a cut | **Took back the last edit, whatever it was (B1315), mended** |
+| The note of a cut | **Took back the last edit, whatever it was (B1332), mended** |
 | *Hand erased*, *Written into the guide* | **Went to another deck's hands; took the whole guide back (B1316), mended** |
 | Removed matchup, a game logged by hand or from a duel, what Ai remembered | By its own id or entry; the rest stays |
 | A version put back | The cards alone, one step of Undo; groups and siding stay |
