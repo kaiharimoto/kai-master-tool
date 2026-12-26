@@ -70,4 +70,20 @@ fn a_page_is_read_away_from_the_field_typed_in_whatever_its_boxes_show() {
         settle(&mut hands);
         assert_eq!(hands.app.scrolled(OUTER), at, "the page came back to the field");
     }
+    // Nor does a keyboard that shows a row more, or one less (B1343); put away and back, it does.
+    hands.app.ime = 600;
+    settle(&mut hands);
+    let brought = hands.app.scrolled(OUTER);
+    hands.app.scrolls.insert(OUTER.into(), (brought + 900) as f32);
+    settle(&mut hands);
+    for tall in [720, 560] {
+        hands.app.ime = tall;
+        settle(&mut hands);
+        assert_eq!(hands.app.scrolled(OUTER), brought + 900, "a keyboard {tall} high drew the page back");
+    }
+    hands.app.ime = 0;
+    settle(&mut hands);
+    hands.app.ime = 600;
+    settle(&mut hands);
+    assert_eq!(hands.app.scrolled(OUTER), brought);
 }
