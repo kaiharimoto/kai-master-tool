@@ -28,11 +28,15 @@ fn a_backup_from_a_machine_in_another_language_is_taken_and_one_given_back() {
         let said = json::to_text(&Element::Object(deck.extended.expect("its payload")));
         assert!(said.contains("1234.5") && said.contains("I\u{11e}DIR \u{131}\u{11f}d\u{131}r"), "{said}");
         let settings = prefs::neue_ui(&connection).expect("read").value;
-        assert_eq!((neue_core::kotlin::float_to_string(settings.scale).as_str(), settings.foil.as_str()), ("1.15", "across"));
+        assert_eq!(
+            (neue_core::kotlin::float_to_string(settings.scale).as_str(), settings.foil.as_str()),
+            ("1.15", "across")
+        );
         let webs = prefs::webs(&connection).expect("read").value.webs;
         assert_eq!((webs.len(), webs[0].entries[0].share), (1, Some(25)));
         let made = backup::Made { version: "2.0.0", reason: "By hand", device: "Desk", at: 1_798_243_200_000 };
-        fs::write(folder.join("rust.nmtbackup"), backup::write(&connection, &root, &made).expect("written")).expect("there");
+        fs::write(folder.join("rust.nmtbackup"), backup::write(&connection, &root, &made).expect("written"))
+            .expect("there");
         taken += 1;
     }
     assert!(taken > 0, "no backup in {}", folder.display());
