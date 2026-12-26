@@ -182,10 +182,7 @@ fn a_walk_whose_emulator_ends_goes_on_with_no_other_device() {
 #[test]
 fn a_walk_that_keeps_pictures_of_the_app_itself_takes_the_network_away_first() {
     let read = |path: &str| std::fs::read_to_string(repository().join(path)).expect("the walk");
-    let walks = [
-        ("tools/rewrite/switch-android-keeps.sh", "am start"),
-        ("tools/android/crash-keeps.sh", "\nopened;"),
-    ];
+    let walks = [("tools/rewrite/switch-android-keeps.sh", "am start"), ("tools/android/crash-keeps.sh", "\nopened;")];
     for (path, opens) in walks {
         let text = read(path);
         let (shut, opened) = (text.find("no-network.sh"), text.find(opens));
