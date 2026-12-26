@@ -37,7 +37,8 @@ Read on 25 December, each with the lead's answer sent:
 - **rust-work/r67c** to `ed97f6d23` (Shootout lying down, B23) and `b811de391` (its exp, ln, pow and cos the same on every system): yes. Open: with a phone's
   letters at 200 % the hands are 0 to 15 dp high at 360 dp, in both apps. The 24 exact bits, and four million values, are the same on x86-64 and in WebAssembly.
 - **rust-work/r67b-apps** at `1166ea7fd`, Back on Android in both apps (B1158, B1182): yes by reading, on a green emulator run. Mended on the way:
-  the last Back ended the Rust app's activity, and Android 16's Back keys were all spent. For Kotlin: `aa533a2de` with `ae4252858`.
+  the last Back ended the Rust app's activity, and Android 16's Back keys were all spent. Kotlin never had B1182, so its change was
+  taken back whole (`a1cb0775f`). `de4042734`, the screen reader on Android 8 and 9: yes by reading, on its runs.
 - **release-prep/installs** at `c08e5255a`, the crash copy (B996) in both apps: yes, after one fault was mended (a deck Auto save had just
   written was copied by the next crash, in Rust). A second crash takes the first copy's place in the offer; both files stay.
 - **r76b** `a66bfcf98`, `e8a210603`: yes. The note as the app opens cannot come to somebody with nothing newer: 1,129 stored texts and every
