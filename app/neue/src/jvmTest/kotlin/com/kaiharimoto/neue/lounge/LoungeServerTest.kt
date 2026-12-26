@@ -29,6 +29,7 @@ import java.util.concurrent.CompletionStage
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.test.AfterTest
+import kotlinx.coroutines.CoroutineScope
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -126,6 +128,26 @@ class LoungeServerTest {
     }
 
     private fun deck(card: Int) = "#main\n" + List(40) { card }.joinToString("\n") + "\n#extra\n!side\n"
+
+    /** A Mapper run fills the app's pool of threads but for one, and a goldfish beside it all of them: nobody at a table was heard until one ended. */
+    @Test
+    fun theDoorAnswersWhateverElseTheAppWorksOut() {
+        val ash = Friend(cookie())
+        ash.say(LoungeWire.Hi(nick = "Ash"))
+        ash.next<LoungeWire.Welcome>()
+        val cores = Runtime.getRuntime().availableProcessors()
+        val stop = AtomicBoolean()
+        val busy = CountDownLatch(maxOf(2, cores))
+        val pool = CoroutineScope(Dispatchers.Default)
+        repeat(2 * maxOf(2, cores)) { pool.launch { busy.countDown(); while (!stop.get()) Thread.onSpinWait() } }
+        try {
+            assertTrue(busy.await(10, TimeUnit.SECONDS))
+            repeat(5) { ash.say(LoungeWire.Beat); ash.next<LoungeWire.Beat>() }
+            assertEquals(204, enter(passcode!!).statusCode(), "and somebody new comes in")
+        } finally {
+            stop.set(true)
+        }
+    }
 
     @Test
     fun thePasscodeLetsInAndGuessesWait() {
