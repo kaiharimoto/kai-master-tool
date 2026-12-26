@@ -17,7 +17,7 @@ fn a_row_that_does_not_read_is_told_from_a_library_that_does_not_answer() {
         decks::save(&library, id, "Made up", &deck, None, "", at).expect("kept");
     }
     library.execute("UPDATE deckEntity SET createdAtEpochMs = 'no time' WHERE id = 'b'", []).expect("broken");
-    assert_eq!(decks::ids(&library).expect("read"), ["b", "c", "a"], "the last saved first, the broken one too");
+    assert_eq!(decks::ids(&library).expect("read"), ["a", "c", "b"], "the last saved last, the broken one too");
     assert!(decks::is_its_own_fault(&decks::by_id(&library, "b").expect_err("it does not read")));
     let other = neue_store::open(&root).expect("again");
     other.execute_batch("BEGIN EXCLUSIVE").expect("held");

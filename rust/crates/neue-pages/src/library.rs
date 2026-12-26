@@ -1091,7 +1091,7 @@ fn swept(
 ) -> Turned {
     let began = Instant::now();
     // The last is the next.
-    let left = left.unwrap_or_else(|| decks::ids(library).unwrap_or_default().into_iter().rev().collect());
+    let left = left.unwrap_or_else(|| decks::ids(library).unwrap_or_default());
     let mut turned = Turned { left, without: 0 };
     if let Some(at) = turned.left.iter().position(|id| Some(id.as_str()) == open) {
         let open = turned.left.remove(at);
