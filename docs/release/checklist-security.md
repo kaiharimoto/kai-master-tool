@@ -74,6 +74,7 @@ registered name; several keys for one name are.
 
 | | Door | How | Found |
 | --- | --- | --- | --- |
+| ☑ | The Rust app's phone remote, attacked on a wire | A desk and a phone, each a process of its own and the app's own code, with a third between them that has everything but the keys (`neue-ai/tests/remote_attacked.rs`, `neue-core/tests/remote_signed.rs`) | Nothing passed can be read or played again; altered, doubled, cut or late it is not done; a pairing code is good for one phone; a phone's line without its owner's approval grants nothing; every field of a signed message is in what is signed |
 | ☑ | What is off until asked | Read, and no listening socket on a first start | The Lounge, the operator, the remote, network duels, sync, Python: all off |
 | ☑ | The operator, Ai's local server, the sign-in's return | Read | Loopback only, token or state checked, sizes bounded |
 | ☐ | The Lounge | Read | With the lead |
