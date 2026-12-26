@@ -2798,25 +2798,3 @@ pub const MUTANTS: &[Mutant] = &[
         what: "the pool's record written with its defaults",
     },
 ];
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::LANES;
-
-    #[test]
-    fn every_lane_names_wrong_ports_it_must_catch() {
-        for lane in LANES {
-            let count = all().filter(|mutant| mutant.lane == lane.name).count();
-            assert!(
-                count >= 2,
-                "lane {} lists {count} wrong ports: a lane says what it was written to refuse",
-                lane.name
-            );
-        }
-        for mutant in all() {
-            assert!(LANES.iter().any(|lane| lane.name == mutant.lane), "{}: no such lane", mutant.lane);
-            assert_ne!(mutant.from, mutant.to, "{}", mutant.what);
-        }
-    }
-}

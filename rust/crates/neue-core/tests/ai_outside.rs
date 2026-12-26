@@ -347,7 +347,7 @@ fn every_shape_of_a_videos_address_gives_the_video() {
     ] {
         assert_eq!(you_tube::id(link).as_deref(), Some("aB-CdefgH1I"), "{link}");
     }
-    assert_eq!(you_tube::id("https://ygoprodeck.com/deck/newts-711878"), None);
+    assert_eq!(you_tube::id("https://ygoprodeck.com/deck/newts-123456"), None);
     assert_eq!(you_tube::watch("aB-CdefgH1I"), "https://www.youtube.com/watch?v=aB-CdefgH1I");
     assert_eq!(
         you_tube::oembed("aB-CdefgH1I"),

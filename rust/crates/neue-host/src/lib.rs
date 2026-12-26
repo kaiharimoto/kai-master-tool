@@ -21,6 +21,7 @@
 //! - [`system`]: a desk's file dialogs and its clipboard, asked for as a page asks for them.
 
 pub mod awake;
+pub mod background;
 pub mod builder;
 pub mod companion;
 mod compose;
@@ -1342,6 +1343,13 @@ impl Host {
         self.keep_settings();
     }
 
+    /// An update handed to Android's installer (`NeueUpdates.beforeInstaller`): its prompt only pauses the app, and ends it with no
+    /// word once the person says yes, so everything is kept as it is on leaving, the deck whatever Auto save says.
+    pub fn before_the_installer(&mut self) {
+        self.save();
+        self.out_of_sight();
+    }
+
     /// The duel's last move in its file, waited for.
     fn keep_duel(&mut self) {
         if self.app.held::<Duels>().is_some() && !self.app.with(|duels: &mut Duels, _| duels.close()) {
@@ -1557,6 +1565,9 @@ impl Host {
                 self.follow();
                 self.invalidate();
             }
+        }
+        if open && background::HERE.follow(&mut self.app) {
+            self.invalidate();
         }
         if open && sync::follow(&mut self.app) {
             self.follow();

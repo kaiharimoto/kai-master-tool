@@ -1,12 +1,10 @@
 //! `core/shootout/math/Logistic.kt`: the logistic curve every value is read through, and the normal quantiles of the
 //! reported ranges.
 //!
-//! `exp` and `ln` are [`super::everywhere`]'s, the same number on every system, where Kotlin's are the JVM's `Math`: the two
-//! may differ in the last place, so the lanes hold these within a tolerance (`docs/rust/R4.md`).
+//! `exp` and `ln` here are the platform's, as Kotlin's are the JVM's `Math`: the two may differ in the last place, so
+//! the lanes hold these within a tolerance (`docs/rust/R4.md`).
 //!
 //! Parity lane: `shootout-math`.
-
-use crate::shootout::math::everywhere::{exp, ln};
 
 /// `Logistic`: a hand's value is a log-odds, its win chance the curve at that value (Phase S §2).
 pub struct Logistic;
@@ -15,9 +13,9 @@ impl Logistic {
     /// `of`: 1 / (1 + e^-x), computed so neither tail overflows.
     pub fn of(x: f64) -> f64 {
         if x >= 0.0 {
-            1.0 / (1.0 + exp(-x))
+            1.0 / (1.0 + (-x).exp())
         } else {
-            let it = exp(x);
+            let it = x.exp();
             it / (1.0 + it)
         }
     }
@@ -30,12 +28,12 @@ impl Logistic {
 
     /// `logOf`: ln of the curve at x, exact in the far tail where the curve itself rounds to 0.
     pub fn log_of(x: f64) -> f64 {
-        if x >= 0.0 { -ln(1.0 + exp(-x)) } else { x - ln(1.0 + exp(x)) }
+        if x >= 0.0 { -(1.0 + (-x).exp()).ln() } else { x - (1.0 + x.exp()).ln() }
     }
 
     /// `logit`: where the curve reaches `p`.
     pub fn logit(p: f64) -> f64 {
-        ln(p / (1.0 - p))
+        (p / (1.0 - p)).ln()
     }
 }
 

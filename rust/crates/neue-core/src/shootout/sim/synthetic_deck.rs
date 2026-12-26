@@ -1,7 +1,6 @@
 //! `core/shootout/sim/SyntheticDeck.kt`: forty cards, twenty-four of them different, in four roles, whose true worth is
 //! drawn from a seed.
 
-use crate::shootout::math::everywhere::{cos, ln};
 use std::f64::consts::PI;
 
 use crate::kotlin::random::Random;
@@ -111,8 +110,8 @@ impl SyntheticDeck {
             }
         }
         for j in 0..usize::try_from(judges).expect("one or more") {
-            t[l.precision(j)] = ln(1.0 / 0.6);
-            t[l.compare_precision(j)] = ln(1.0 / (0.6 * 2.0_f64.sqrt()));
+            t[l.precision(j)] = (1.0 / 0.6_f64).ln();
+            t[l.compare_precision(j)] = (1.0 / (0.6 * 2.0_f64.sqrt())).ln();
         }
         // Each stratum's starting point puts its average real hand at the chosen win rate.
         for (s, stratum) in strata.iter().enumerate() {
@@ -134,5 +133,5 @@ impl SyntheticDeck {
 fn gaussian(random: &mut Random) -> f64 {
     let u = at_least(random.next_double(), 1e-300);
     let v = random.next_double();
-    (-2.0 * ln(u)).sqrt() * cos(2.0 * PI * v)
+    (-2.0 * u.ln()).sqrt() * (2.0 * PI * v).cos()
 }

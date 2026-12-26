@@ -7,7 +7,7 @@ use neue_core::ai::crew::schedules::{self as core, CONFIRMED_PATH, Confirmed, PA
 use neue_core::kotlin;
 
 use super::uuid;
-use crate::remote::{Files, kept};
+use crate::remote::{Files, kept, unknown};
 
 /// `DESK_FILE`: under Ai's folder, this device's alone.
 pub const DESK_FILE: &str = "run/desk-id";
@@ -65,7 +65,7 @@ impl Schedules {
 
     /// The list, to be written again: one that is there and does not read is never taken for none.
     fn known(&self) -> Result<Vec<Schedule>, String> {
-        Ok(core::read(kept(&*self.files, PATH)?.as_deref()))
+        core::read_or_none(kept(&*self.files, PATH)?.as_deref()).ok_or_else(|| unknown(PATH))
     }
 
     fn write(&self, next: &[Schedule]) -> Result<(), String> {

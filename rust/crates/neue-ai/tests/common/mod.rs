@@ -79,7 +79,7 @@ pub fn alive(id: &str) -> bool {
     }
 }
 
-pub fn eventually(what: &str, mut so: impl FnMut() -> bool) {
+pub fn eventually(what: &str, so: impl Fn() -> bool) {
     let until = Instant::now() + Duration::from_secs(10);
     while !so() {
         assert!(Instant::now() < until, "not in time: {what}");

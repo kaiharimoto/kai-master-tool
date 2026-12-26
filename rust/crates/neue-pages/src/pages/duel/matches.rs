@@ -577,7 +577,7 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
 pub fn problems(app: &App, duels: Option<&Duels>, choice: &MatchChoice) -> Vec<String> {
     let mut out = Vec::new();
     if !app.settings().ai.enabled {
-        out.push("Ai is off (Settings \u{203a} Ai): there is no Ai to play.".to_string());
+        out.push("Ai is off (Settings \u{203a} Assistant \u{203a} Connections): there is no Ai to play.".to_string());
     }
     if duels.is_some_and(Duels::networked) {
         out.push("This is a networked table: Ai vs Ai is never played on one.".to_string());

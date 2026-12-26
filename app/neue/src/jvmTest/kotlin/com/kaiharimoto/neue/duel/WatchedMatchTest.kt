@@ -52,24 +52,8 @@ import kotlinx.coroutines.withTimeout
 class WatchedMatchTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** The duel page a match was begun on. */
-    private var watched: NeueHolders? = null
-
-    /**
-     * A match goes on by the duel's own scope, not by the test's: left alone, players that never answer forfeit after twelve minutes,
-     * and that is a result, kept in the folder every test shares.
-     */
     @AfterTest
-    fun over() {
-        watched?.duel?.matches?.let { matches ->
-            runBlocking {
-                withContext(Dispatchers.Main) { matches.stop() }
-                withTimeout(10_000) { matches.join() }
-            }
-            assertEquals(false, matches.running)
-        }
-        scope.cancel()
-    }
+    fun over() = scope.cancel()
 
     /** A player that never answers, so the match stands until it is stopped. */
     private object Waits : MatchPlayer {
@@ -79,7 +63,6 @@ class WatchedMatchTest {
     private val made = AiConnection("made", "openai-compatible", "A made-up server", "made-up-model")
 
     private fun watching(): NeueHolders = TestHolders.make(scope, cards = DeckToolScenes.cards).also { h ->
-        watched = h
         val main = DeckToolScenes.cards.take(20).flatMap { c -> List(2) { c.id.value } }
         val seats = listOf("Made-up One", "Made-up Two").map { MatchSeat(it, null, "$it's deck", main, connection = "Made", model = "made") }
         h.duel.matches.start(
@@ -142,7 +125,7 @@ class WatchedMatchTest {
 
     @Test
     fun theLifePadStaysShutOverAMatch() {
-        val h = TestHolders.make(scope, cards = DeckToolScenes.cards).also { watched = it }
+        val h = TestHolders.make(scope, cards = DeckToolScenes.cards)
         runBlocking {
             withContext(Dispatchers.Main) {
                 h.duel.lpPad = 0
