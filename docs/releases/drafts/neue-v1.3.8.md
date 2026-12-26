@@ -14,7 +14,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - A backup has all of it as you left it: the duel's last move, the web you just changed, Prep, a slide's last edit and what you typed in Ai World. Before, it could have them as they were a moment earlier.
 - Saving a deck no longer undoes a siding plan saved in the same moment.
 - **Undo after *New deck* or an import brings the deck back as it is kept now.** Before, it brought back an older one when sync, a backup or Siding had changed the deck meanwhile, and the next save put the older one over the newer.
-- If you deleted that deck meanwhile, *Undo* brings its cards, groups and siding back as a new deck that isn't saved yet. Before, the deleted deck returned to your library and to your other devices, without its guide. <!-- if joined: B1348 -->
+- If you deleted that deck meanwhile, *Undo* brings its cards, groups and siding back as a new deck that isn't saved yet. Before, the deleted deck returned to your library and to your other devices, without its guide.
 - *Undo* on the note about a card's last copy puts that card back and changes nothing else.
 - What you change in Prep before Neue has read it goes with what was there.
 - When the duel you are playing can't be written, the table says so, and the next move tries again.
@@ -26,6 +26,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - When Neue can't read what it synced last, it deletes nothing on your other devices because of it.
 - **A power cut in or just after a sync or a restore loses nothing.** Before, it could leave a guide empty, or make files look deleted to your other devices.
 - An edit you made on one device stays when another device deleted that deck without having seen the edit. Before, a sync that broke off between the two could take it.
+- When Neue ends in the middle of a sync, a deck or a file you deleted stays deleted, and a deck you put back from a backup stays.
 - **A place you sync with that lost something heals by itself.** A file gone from it is sent again by a device that has it, and a device's list that was cut off is written anew. Before, sync stopped on every device.
 - Notes of Ai's that you clear to nothing stay cleared, once every device has this version.
 - When the server is busy, or a network's sign-in page answers in its place, Neue says so and nothing is taken for deleted.
@@ -77,6 +78,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 
 - A scheduled run's report comes even when Neue was closed under it.
 - **A swarm's Stop reaches an agent that is only just starting.** Before, that agent worked on, and its work was paid for.
+- **When you delete a deck, what works on it stops**: a Heavy Swarm campaign, a lesson, and a swarm that studies that deck alone, with its schedule. Before, they went on and were paid for.
 - **A swarm you write to while it runs goes on with its parts**, and every answer in the run counts towards its budget. When the budget is spent, the swarm ends first and says so. If you wrote to Ai while its swarm was working, the swarm could stop there with parts of its work undone. What it wrote is kept: look through it, then start a new swarm with the parts that are left.
 - The time your computer sleeps is no swarm's work. Before, a laptop shut for the night could use up a budget in minutes, and the swarm stopped.
 - The time your computer sleeps no longer counts into a seminar or, on Windows, into a recorded take, so what you did stays with what you said. Those recorded before stay as they are.
@@ -93,6 +95,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - In Ai World's browser, a run's tab has its script's name.
 - A sum for a swarm can be typed with a comma. One that can be read two ways is asked again.
 - A card set face down in a guide shows its back.
+- A guide you put on a site of your own has *Updates* beside *Contents*, once it has a link called *Guide updates* to that site's `/updates/` page. <!-- if joined: pull request 26 -->
 - Present: a slide made from your practice record, an event or your siding plans has the newest game and plan.
 - Present: what you change on a slide while Ai adds to it stays. A recorded take has all of the camera's pictures, and a finished video is kept when the one before is open in a player. When a recording or its video goes wrong, Neue says why in plain words.
 
