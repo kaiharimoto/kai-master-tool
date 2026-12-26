@@ -113,6 +113,85 @@ fn a_duel_dealt_over_another_is_drawn_where_it_lies() {
     }
 }
 
+/// Another hand, and another: `docs/usability/test-hand.md`.
+#[test]
+fn a_new_hand_is_one_press_and_the_ones_before_it_are_kept_as_they_were_left() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    t.click("duel:test");
+    assert!(!t.window.says("Previous hand"), "nothing to go back to yet");
+    let mut left = Vec::new();
+    for i in 0..4 {
+        if i > 0 {
+            t.pass(50);
+            t.click("duel:bar:hand");
+        }
+        t.played("draw");
+        left.push((t.hand(0), t.log()));
+        assert_eq!((left[i].0.len(), t.state().solo), (6, true));
+    }
+    let why = |t: &Table, name: &str| t.window.why_not(name);
+    assert_eq!(why(&t, "duel:bar:hand:after").as_deref(), Some("This is the last hand drawn"));
+    let place = t.window.at("duel:bar:hand:before");
+    for i in [2, 1, 0] {
+        t.click("duel:bar:hand:before");
+        assert!(t.window.says(&format!("Hand {} of 4", i + 1)));
+        assert_eq!(t.window.at("duel:bar:hand:before"), place, "pressed twice in one place, it does one thing");
+        assert_eq!((t.hand(0), t.log()), left[i]);
+    }
+    assert_eq!(why(&t, "duel:bar:hand:before").as_deref(), Some("This is the first hand"));
+    t.click("duel:bar:hand:after");
+    assert_eq!((t.hand(0), t.log()), left[1]);
+    // A new one from the middle loses none of the others.
+    t.click("duel:bar:hand");
+    for i in [3, 2, 1, 0] {
+        t.click("duel:bar:hand:before");
+        assert_eq!((t.hand(0), t.log()), left[i]);
+    }
+    // Another duel is another matter.
+    t.click("duel:bar:new");
+    t.click("duel:setup:deal");
+    assert!(!t.window.says("Previous hand") && !t.window.says("Next hand"));
+}
+
+#[test]
+fn a_new_hand_is_dealt_from_the_deck_as_the_builder_has_it_now() {
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    t.click("duel:test");
+    t.window.hands.app.builder.deck.main.truncate(12);
+    t.click("duel:bar:hand");
+    assert_eq!(t.pile(0, PileKind::Deck).len(), 7);
+}
+
+#[test]
+fn two_at_the_table_have_no_new_hand() {
+    let mut t = Table::desk();
+    assert!(!t.window.says("New hand"));
+    t.duels(|d, _| assert!(!d.state().expect("a duel").solo));
+}
+
+#[test]
+fn a_phone_has_the_other_hands_on_the_page_or_under_table_and_new_duel_there_too() {
+    for (tall, size) in [(true, (1080, 2400)), (false, (2400, 1080))] {
+        let mut t = Table::bare(Form::Phone { tall }, size, 2.625);
+        t.click("duel:test");
+        let first = t.hand(0);
+        t.pass(50);
+        t.click("duel:bar:hand");
+        assert!(!t.window.has("duel:bar:new"));
+        t.click("duel:bar:table");
+        assert!(t.window.menu().iter().any(|row| row.starts_with("New duel")), "{:?}", t.window.menu());
+        if tall {
+            t.key("escape");
+            assert!(t.window.says("Hand 2 of 2") && t.window.why_not("duel:bar:hand:after").is_some());
+            t.tap("duel:bar:hand:before");
+        } else {
+            assert_eq!(t.window.menu()[0], "Previous hand | Hand 2 of 2");
+            t.choose("Previous hand");
+        }
+        assert_eq!(t.hand(0), first, "upright: {tall}");
+    }
+}
+
 #[test]
 fn cancel_and_esc_leave_the_table_as_it_was() {
     let mut t = Table::desk();
