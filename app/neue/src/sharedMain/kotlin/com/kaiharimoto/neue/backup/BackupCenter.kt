@@ -350,11 +350,13 @@ class BackupCenter(private val h: NeueHolders) {
             val temp = File(dir, ".${target.name}.tmp")
             var decks = 0
             var files = 0
-            // Prep's last typed change, written before the stored document is read.
-            h.prep.settle()
             // Written straight to the temporary file — the same entries in the same order as when the
             // whole zip was built in memory first, without holding it (twice) as it was copied out.
             withContext(Dispatchers.IO) {
+                // The duel's last move, the World's text and the slides as they stand: each waits a moment before it is written (B1254).
+                h.flushDuel()
+                h.flushWorld()
+                h.flushPresent()
                 try {
                     ZipOutputStream(temp.outputStream().buffered()).use { zip ->
                         fun add(name: String, data: ByteArray) {
@@ -381,7 +383,9 @@ class BackupCenter(private val h: NeueHolders) {
                         // The webs as the window has them, as the settings: what is on its way to the disk, or was refused by it, is not stored (B1244).
                         val webs = if (h.webs.loaded) h.webs.library else h.deps.preferencesRepository.loadWebs()
                         add(WEBS, (unread(WebLibrary.KEY) ?: Backups.json.encodeToString(WebLibrary.serializer(), webs)).encodeToByteArray())
-                        add(PREP, (unread(PrepDoc.KEY) ?: PrepCodec.encode(h.deps.preferencesRepository.loadPrep())).encodeToByteArray())
+                        // Prep the same (B1254).
+                        val prep = if (h.prep.loaded) h.prep.doc else h.deps.preferencesRepository.loadPrep()
+                        add(PREP, (unread(PrepDoc.KEY) ?: PrepCodec.encode(prep)).encodeToByteArray())
                         // Never the keys or the CLIs' folder: `secrets/` and `cli-run/` (1.0.99) are not walked, and
                         // their pre-1.0.99 places in Ai's folder are left out here for a device not yet migrated.
                         tree(h.ai.files.root).filter { !NeueSyncLocal.privateToDevice(it.first) || SwarmPaths.backedUp(it.first) }.forEach { (rel, f) -> add("ai/$rel", f.readBytes()); files++ }
