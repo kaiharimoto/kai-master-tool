@@ -177,11 +177,12 @@ internal class SyncMemory(
 
     /**
      * What came for the library marked [was] written down for the mark it is to have too, before it has it: ended with the one and
-     * without the state, it is still known for what came.
+     * without the state, it is still known for what came. All of it at once and on the disk: an edit's line there without that of the
+     * deletion after it would say that this device deleted it (B907).
      */
     private fun carryOver(next: String) {
         val again = lines(was)
-        if (again.isNotEmpty()) takenFile.appendText(again.joinToString("") { line(it.copy(device = next)) })
+        if (again.isNotEmpty()) append(again.joinToString("") { line(it.copy(device = next)) })
     }
 
     /** Each of [came] came as its version in the sync that [read] began. Not before something was agreed with its place: until then it is met afresh. */
@@ -191,14 +192,17 @@ internal class SyncMemory(
         runCatching { takenFile.appendText(line(came)) }
     }
 
+    /** [lines] behind what is there, their bytes waited for. */
+    private fun append(lines: String) = FileOutputStream(takenFile, true).use { out ->
+        out.write(lines.encodeToByteArray())
+        out.fd.sync()
+    }
+
     /** [path], which is as [gone] says, is about to go, as [version] says: on the disk before it does (B907). */
     fun deletes(path: String, version: Version, gone: Was?) {
         if (!goesOn) return
         try {
-            FileOutputStream(takenFile, true).use { out ->
-                out.write(line(mapOf(path to version), listOfNotNull(gone?.let { path to it }).toMap()).encodeToByteArray())
-                out.fd.sync()
-            }
+            append(line(mapOf(path to version), listOfNotNull(gone?.let { path to it }).toMap()))
             // Its name too, where it is the first line there is.
             WholeFiles.settle(dir)
         } catch (e: IOException) {
