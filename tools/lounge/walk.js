@@ -25,7 +25,7 @@ const browser = require('playwright')[engine];
   // With a cut: in the steps, the page's socket goes through Playwright, so a step can drop it.
   const sockets = [];
   if (process.argv[4].includes('cut:')) {
-    await p.routeWebSocket(/\/ws$/, ws => { sockets.push([ws, ws.connectToServer()]); });
+    await p.routeWebSocket(/\/ws(\?|$)/, ws => { sockets.push([ws, ws.connectToServer()]); });
   }
   await p.goto(process.argv[2]);
   for (const s of process.argv[4].split(';;')) {

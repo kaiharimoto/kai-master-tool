@@ -29,7 +29,7 @@ use super::files::{desk_id, lock_desk};
 use super::judge::short;
 use super::scheduler::CHECK;
 use super::study::Cut;
-use super::{HAND, Swarms, held};
+use super::{HAND, Moment, Swarms, held};
 use crate::remote::kept;
 
 /// `TICK_MS`.
@@ -70,7 +70,10 @@ pub(crate) struct Campaigns {
     tails: Mutex<BTreeMap<String, (u64, i32)>>,
     desk: OnceLock<String>,
     restored: AtomicBool,
+    /// Held while the system is asked, which can take a program that is started some twenty seconds: never on the window's thread.
     awake: Mutex<Awake>,
+    /// Why it could not be, as it was last known: what the window shows, and never waits for (B1229).
+    awake_why: Mutex<Option<String>>,
     /// Held while one is started.
     starting: Mutex<()>,
 }
@@ -80,7 +83,6 @@ struct Awake {
     held: bool,
     /// Asked for once a run of the app: a failure is said, not tried again at every start.
     asked: bool,
-    why: Option<String>,
 }
 
 impl Swarms {
@@ -329,10 +331,11 @@ impl Swarms {
         why
     }
 
-    /// `awakeWhy`: why the desk could not be held awake, or that another copy of the app runs the campaigns.
+    /// `awakeWhy`: why the desk could not be held awake, or that another copy of the app runs the campaigns: the last known, whatever is
+    /// being asked of the system meanwhile.
     #[must_use]
     pub fn awake_why(&self) -> Option<String> {
-        held(&self.0.campaigns.awake).why.clone()
+        held(&self.0.campaigns.awake_why).clone()
     }
 
     /// `keepAwakeChanged(on)`: the person turned "Keep the computer awake" on or off: asked again on, let go off.
@@ -352,6 +355,7 @@ impl Swarms {
             self.0.home.release_awake();
         }
         *awake = Awake::default();
+        *held(&self.0.campaigns.awake_why) = None;
     }
 
     /// `awake()`: the desk held awake while any campaign runs, if the person asked; let go when none does.
@@ -362,6 +366,7 @@ impl Swarms {
         // A paused campaign's loop waits, and holds nothing.
         let running = loops.iter().any(|id| self.view(id).state == RUNNING);
         if !running {
+            self.0.home.moment(Moment::NoneRuns);
             if awake.held {
                 self.0.home.release_awake();
                 awake.held = false;
@@ -369,8 +374,12 @@ impl Swarms {
             }
         } else if self.0.app.prefs().swarm_keep_awake && !awake.held && !awake.asked {
             awake.asked = true;
-            awake.why = self.0.home.hold_awake();
-            awake.held = awake.why.is_none();
+            let why = self.0.home.hold_awake();
+            awake.held = why.is_none();
+            *held(&self.0.campaigns.awake_why) = why;
+            drop(awake);
+            // Whoever shows it had drawn what was known before.
+            self.0.home.changed();
         }
     }
 
@@ -411,7 +420,7 @@ impl Swarms {
         }
         let holds = lock_desk(&self.0.root);
         if !holds {
-            held(&self.0.campaigns.awake).why = Some(SECOND.to_string());
+            *held(&self.0.campaigns.awake_why) = Some(SECOND.to_string());
             self.0.home.note("another copy of the app holds this desk's campaigns: none is run here");
         }
         let desk = self.desk_id();
@@ -456,7 +465,7 @@ impl Swarms {
             return;
         }
         if !lock_desk(&self.0.root) {
-            held(&self.0.campaigns.awake).why = Some(SECOND.to_string());
+            *held(&self.0.campaigns.awake_why) = Some(SECOND.to_string());
             return;
         }
         let (stop, its) = (Stop::new(), Arc::new(()));

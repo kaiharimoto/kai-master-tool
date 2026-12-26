@@ -193,8 +193,8 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         if (loops.isNotEmpty()) DiagnosticLog.event("heavy-swarm switched off: ${loops.size} campaign loop(s) stopped, their state kept")
         // A declared gate series stops with the switch (§17): it writes nothing after.
         ai.h.playbookSeries.stopDeclared()
-        loops.values.forEach { it.cancel() }
-        loops.clear()
+        // One at a time, off the list and cancelled: one that begins meanwhile is never let go of uncancelled.
+        loops.keys.forEach { loops.remove(it)?.cancel() }
         swarms.units.keys.forEach { ai.crews.stop(it) }
         awakeWhy = null
         awakeAsked.set(false)
@@ -203,7 +203,7 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         // The OS's own calls (PowerShell on Windows waits for its word) never on the frame thread (the off-path review); the
         // login entry and its switch go together, so the switch never says on while the entry is gone.
         work.launch(osCalls) {
-            KeepAwake.release()
+            computer.release()
             if (ai.prefs.swarmLoginStart && LoginStart.set(false) == null) {
                 withContext(Dispatchers.Main) { ai.h.neue.update { it.copy(ai = it.ai.copy(swarmLoginStart = false)) } }
             }
@@ -306,7 +306,12 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             return
         }
         // Looked at and begun as one: a phone's Go on and the desk's at once begin one loop, never two.
-        loops.compute(id) { _, was -> was?.takeIf { it.isActive } ?: work.launch { loop(id) } }
+        loops.compute(id) { _, was ->
+            was?.takeIf { it.isActive } ?: run {
+                swarms.moment(Swarms.Moment.LOOP_BEGINS)
+                work.launch { loop(id) }
+            }
+        }
         awake()
     }
 
@@ -320,22 +325,39 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             if (running && ai.prefs.swarmKeepAwake) {
                 // Asked once a run of the app: a failure is said, not tried again on every Start (the X.1–X.3 review). Turning the
                 // switch off and on asks again.
-                if (!KeepAwake.held && awakeAsked.compareAndSet(false, true)) awakeWhy = KeepAwake.hold()
+                if (!computer.held && awakeAsked.compareAndSet(false, true)) awakeWhy = computer.hold()
             } else if (!running) {
+                swarms.moment(Swarms.Moment.NONE_RUNS)
                 // Held before, a later run asks again.
-                if (KeepAwake.held) awakeAsked.set(false)
-                KeepAwake.release()
+                if (computer.held) awakeAsked.set(false)
+                computer.release()
             }
         }
     }
 
     private val awakeAsked = AtomicBoolean(false)
 
+    /** What holds the computer awake: [KeepAwake], or a test's own. */
+    internal interface Computer {
+        val held: Boolean
+        fun hold(): String?
+        fun release()
+    }
+
+    internal var computer: Computer = object : Computer {
+        override val held get() = KeepAwake.held
+        override fun hold() = KeepAwake.hold()
+        override fun release() = KeepAwake.release()
+    }
+
+    /** The loop of campaign [id] on the list, for a test. */
+    internal fun loopOf(id: String): Job? = loops[id]
+
     /** The person turned "Keep the computer awake" on or off: asked again on, let go off. */
     fun keepAwakeChanged(on: Boolean) {
         awakeAsked.set(false)
         if (on) awake() else {
-            work.launch(osCalls) { KeepAwake.release() }
+            work.launch(osCalls) { computer.release() }
             awakeWhy = null
         }
     }
@@ -373,7 +395,8 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
                 coroutineContext.cancelChildren()
             }
         } finally {
-            // Itself alone: stopped and gone on with before it had ended, another stands in its place.
+            swarms.moment(Swarms.Moment.LOOP_LEAVES)
+            // Itself alone: switched off and on again before it had ended, another stands in its place.
             loops.remove(id, currentCoroutineContext().job)
             awake()
         }

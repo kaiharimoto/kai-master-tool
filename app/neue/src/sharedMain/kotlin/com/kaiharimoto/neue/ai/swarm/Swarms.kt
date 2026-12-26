@@ -208,7 +208,7 @@ class Swarms(private val h: NeueHolders) {
                     DiagnosticLog.note("heavy-swarm", "a look at the waiting drafts failed: ${DiagnosticLog.fault(t)}")
                     continue
                 }
-                handLoopEnds()
+                moment(Moment.HAND_LOOP_ENDS)
                 if (handLooks.isOver()) break
             }
         }
@@ -216,8 +216,23 @@ class Swarms(private val h: NeueHolders) {
 
     private val handLooks = Looks()
 
-    /** A test's seam: what happens between that loop's last look, which found none waiting, and its end. */
-    internal var handLoopEnds: () -> Unit = {}
+    /** The moments another hand could fall into: a test holds them open ([moment]). */
+    internal enum class Moment {
+        /** The last look of the loop over waiting drafts found none, and it has not ended. */
+        HAND_LOOP_ENDS,
+
+        /** A campaign was found with no loop, and none has begun. */
+        LOOP_BEGINS,
+
+        /** A campaign's loop has ended, and is about to leave the list. */
+        LOOP_LEAVES,
+
+        /** No campaign was seen to run, and the computer is still held awake. */
+        NONE_RUNS,
+    }
+
+    /** A test's seam: called in each [Moment]. */
+    internal var moment: (Moment) -> Unit = {}
 
     private suspend fun judgeHandOnce(): Int {
         var left = 0

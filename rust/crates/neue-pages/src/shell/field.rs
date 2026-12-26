@@ -4,7 +4,9 @@
 use neue_core::kotlin::is_whitespace_char;
 use neue_kit::kit::Kit;
 use neue_kit::layout::{Bias, Modifier, Node};
-use neue_kit::text::Caret;
+use neue_kit::text::{Caret, from_the_right};
+
+use crate::letters;
 
 /// A field's value while it is typed into.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -132,14 +134,7 @@ impl Field {
     /// The word at `at` chosen, or the space or the marks between two (a double-click).
     pub fn mark_word(&mut self, at: usize) {
         self.put(at, false);
-        let at = self.caret;
-        let kind = |c: char| (c.is_alphanumeric() || c == '_', is_whitespace_char(c));
-        let Some(of) = self.text[at..].chars().next().or_else(|| self.text[..at].chars().next_back()).map(kind) else {
-            return;
-        };
-        let after: usize = self.text[at..].chars().take_while(|c| kind(*c) == of).map(char::len_utf8).sum();
-        let before: usize = self.text[..at].chars().rev().take_while(|c| kind(*c) == of).map(char::len_utf8).sum();
-        (self.from, self.caret) = (at - before, at + after);
+        (self.from, self.caret) = letters::word_at(&self.text, self.caret);
     }
 
     /// What it says and its caret, as they are.
@@ -244,28 +239,29 @@ impl Field {
         self.put(self.caret + 1, false);
     }
 
+    /// The way an arrow goes in the words: `back` or `on`. In words read from the right, Left goes on (`moveCursorLeft`), whichever
+    /// letter it is over. A field whose words are hidden shows dots.
+    fn way<'a>(&self, key: &'a str) -> &'a str {
+        let right = !self.hidden && from_the_right(&self.text);
+        match key {
+            "left" => ["back", "on"][usize::from(right)],
+            "right" => ["on", "back"][usize::from(right)],
+            // A Mac's Command: the line's ends by their side.
+            "line-left" => ["home", "end"][usize::from(right)],
+            "line-right" => ["end", "home"][usize::from(right)],
+            key => key,
+        }
+    }
+
     /// Where one of the keys that move the caret takes it: by a letter, by a word, to the ends of its line or of it all. None
     /// for any other key.
     fn goes(&self, key: &str, words: bool) -> Option<usize> {
         let (before, after) = self.text.split_at(self.caret);
-        let word = |c: &char| c.is_alphanumeric() || *c == '_';
-        // Over what is between two words, then over the word.
-        let far = |letters: &mut dyn Iterator<Item = char>| {
-            let (mut len, mut inside) = (0, false);
-            for c in letters {
-                if inside && !word(&c) {
-                    break;
-                }
-                inside |= word(&c);
-                len += c.len_utf8();
-            }
-            len
-        };
         Some(match key {
-            "left" if words => self.caret - far(&mut before.chars().rev()),
-            "right" if words => self.caret + far(&mut after.chars()),
-            "left" => self.caret - before.chars().next_back().map_or(0, char::len_utf8),
-            "right" => self.caret + after.chars().next().map_or(0, char::len_utf8),
+            "back" if words => self.caret - letters::last_word(before),
+            "on" if words => self.caret + letters::first_word(after),
+            "back" => self.caret - letters::last(before),
+            "on" => self.caret + letters::first(after),
             "home" if words => 0,
             "end" if words => self.text.len(),
             "home" => before.rfind('\n').map_or(0, |at| at + 1),
@@ -277,11 +273,12 @@ impl Field {
     /// One of the keys that move the caret, by a whole word where `words`, choosing as it goes where `choosing`. Whether it was
     /// one of them.
     pub fn moved(&mut self, key: &str, words: bool, choosing: bool) -> bool {
+        let key = self.way(key);
         let Some(to) = self.goes(key, words) else { return false };
         // Without Shift the first press of an arrow lets go of what is chosen, at the end it points to.
         let to = match self.marking().filter(|_| !choosing && !words) {
-            Some((from, _)) if key == "left" => from,
-            Some((_, to)) if key == "right" => to,
+            Some((from, _)) if key == "back" => from,
+            Some((_, to)) if key == "on" => to,
             _ => to,
         };
         self.put(to, choosing);
@@ -290,7 +287,7 @@ impl Field {
 
     /// What Backspace or Delete is to take with Ctrl held chosen: the rest of the word on its side. What is chosen already stays.
     pub fn mark_rest(&mut self, key: &str) {
-        let way = if key == "backspace" { "left" } else { "right" };
+        let way = if key == "backspace" { "back" } else { "on" };
         if self.marking().is_none() {
             self.moved(way, true, true);
         }
@@ -299,8 +296,8 @@ impl Field {
     /// One of the editing keys, by itself, `undo` and `redo` among them (Ctrl Z and Ctrl Y). Whether it was one of them.
     pub fn key(&mut self, key: &str) -> bool {
         let way = match key {
-            "backspace" => "left",
-            "delete" => "right",
+            "backspace" => "back",
+            "delete" => "on",
             "undo" | "redo" => {
                 self.undo(key == "undo");
                 return true;
@@ -308,8 +305,12 @@ impl Field {
             key => return self.moved(key, false, false),
         };
         let said = self.said();
-        if self.marking().is_none() {
-            self.moved(way, false, true);
+        match way {
+            _ if self.marking().is_some() => {}
+            "back" => self.put(self.caret - letters::taken_back(&self.text[..self.caret]), true),
+            way => {
+                self.moved(way, false, true);
+            }
         }
         if self.taken_out() {
             self.step_from(said);
@@ -458,6 +459,27 @@ mod tests {
         assert!(field.key("delete") && field.text().is_empty(), "a word and the space before it");
         field.mark_word(0);
         assert!(!field.typed("") && field.marking().is_none());
+    }
+
+    /// B578: the arrows go by the side the words are read from, as Compose's do, and Backspace and Delete by the words themselves.
+    #[test]
+    fn in_words_read_from_the_right_left_goes_on() {
+        const HEBREW: &str = "\u{5e9}\u{5ea}\u{5d9} \u{5e7}\u{5dc}\u{5e4}";
+        let mut field = Field::new(HEBREW);
+        assert!(field.key("left") && field.caret().at == 13, "at the end there is nothing to go on to");
+        assert!(field.key("right") && field.caret().at == 11);
+        assert!(field.moved("right", true, false) && field.caret().at == 7);
+        assert!(field.moved("left", true, true) && field.marking() == Some((7, 13)));
+        assert!(field.key("right") && field.caret().at == 7, "let go of at the side it points to");
+        assert!(field.key("backspace") && field.key("delete") && field.text().chars().count() == 5);
+        assert_eq!(field.text(), "\u{5e9}\u{5ea}\u{5d9}\u{5dc}\u{5e4}");
+        assert!(field.key("home") && field.caret().at == 0 && field.key("end") && field.caret().at == 10);
+        assert!(field.moved("line-right", false, false) && field.caret().at == 0, "a Mac's Command");
+        // By the first letter that has a side, and not where the words are dots.
+        let mut other = Field::new("Two \u{5e9}");
+        assert!(other.key("left") && other.caret().at == 4 && other.moved("line-right", false, false));
+        let mut hidden = Field::new("\u{5e9}\u{5ea}").hidden();
+        assert!(hidden.key("left") && hidden.caret().at == 2);
     }
 
     #[test]

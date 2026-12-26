@@ -242,7 +242,9 @@ pub(crate) fn unknown(kit: &Kit, state: &BuilderState, own: &str, card: &Card) -
     let said = vec![
         heading(kit, state, card, false),
         kit.words(&card.description, false, false),
-        kit.action(words, ActionStyle { disabled: state.fetching, ..ActionStyle::default() }).pressing(press),
+        kit.action(words, ActionStyle { disabled: state.fetching, ..ActionStyle::default() })
+            .pressing(press)
+            .outside(vec![kit.flush_start()]),
         copies(kit, state, own, card),
     ];
     Node::column(kit.px(16.0), Bias::START, said).with(Modifier::FillMaxWidth)

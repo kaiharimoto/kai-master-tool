@@ -2,8 +2,9 @@
 
 use neue_pages_common as common;
 
+use common::bench;
 use common::table::{Table, zone};
-use neue_core::board::board_card::CardPosition;
+use neue_core::board::board_card::{CardPosition, DuelPhase};
 use neue_core::duel::action::{ChainAdd, DuelAction, Move};
 use neue_core::duel::effects::fx_ref;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
@@ -13,6 +14,7 @@ use neue_core::layout::duel_focus::FocusSlot;
 use neue_core::layout::duel_layout::DuelSpot;
 use neue_core::model::card::{Card, CardId};
 use neue_core::search::card_index::CardIndex;
+use neue_kit::kit::Role;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Holding, Input};
 use neue_pages::fingers::FingerPhase;
@@ -734,4 +736,103 @@ fn another_field_spell_goes_over_ones_own_and_one_undo_takes_it_back() {
         t.still();
         assert_eq!(there(&t), before, "way {i}, taken back by one Undo");
     }
+}
+
+/// Every screen the duel's table is looked at on, and one that is played by a finger.
+const SCREENS: [(Form, (i32, i32), f32); 8] = [
+    (Form::Desk, (1920, 1080), 1.0),
+    (Form::Desk, (1280, 720), 1.0),
+    (Form::Desk, (900, 800), 1.0),
+    (Form::Tablet, (2560, 1600), 2.0),
+    (Form::Tablet, (1600, 2560), 2.0),
+    (Form::Phone { tall: true }, (1080, 2400), 2.625),
+    (Form::Phone { tall: true }, (720, 1280), 2.0),
+    (Form::Phone { tall: false }, (2400, 1080), 2.625),
+];
+
+/// A monster of the near seat's in the middle, and its Battle Phase.
+fn in_battle(form: Form, size: (i32, i32), density: f32) -> (Table, i32) {
+    let mut t = Table::new(form, size, density);
+    let mine = t.zone_card();
+    bench::phase(&mut t, DuelPhase::Battle);
+    t.still();
+    (t, mine)
+}
+
+/// The middle of the other seat's life points.
+fn life(t: &Table) -> (f32, f32) {
+    let slot = t.duel().layout.borrow().as_ref().and_then(|l| l.score_of(1)).expect("their life points");
+    let ([left, top, ..], d) = (t.felt(), t.window.hands.kit.density);
+    (left + slot.center_x() * d, top + slot.center_y() * d)
+}
+
+/// Where these words stand in the window.
+fn stand(t: &Table, words: &str) -> [f32; 4] {
+    let readings = t.window.hands.page.readings();
+    let all: Vec<_> = readings.into_iter().filter(|r| r.value == words).map(|r| r.exact).collect();
+    assert_eq!(all.len(), 1, "{words:?} is said once");
+    all[0]
+}
+
+/// B1076: a monster carried onto the other player's life points says what letting go does, whole, inside the table and its
+/// rails, clear of the card and of the finger that carries it.
+#[test]
+fn what_letting_go_does_is_read_whole_over_their_life_points_on_every_screen() {
+    for (form, size, density) in SCREENS {
+        let (mut t, mine) = in_battle(form, size, density);
+        let (from, to) = (t.card(mine), life(&t));
+        let whole = {
+            let kit = &t.window.hands.kit;
+            kit.width_of("Attack directly", Role::Label) as f32
+        };
+        if form == Form::Desk {
+            t.lift(from, to);
+        } else {
+            t.window.hands.finger(0, FingerPhase::Down, from);
+            for i in 1..=8_u8 {
+                t.window.hands.clock += 16;
+                let part = f32::from(i) / 8.0;
+                let at = (from.0 + (to.0 - from.0) * part, from.1 + (to.1 - from.1) * part);
+                t.window.hands.finger(0, FingerPhase::Moved, at);
+            }
+        }
+        t.window.hands.lay_out();
+        let r = stand(&t, "Attack directly");
+        let card = t.window.hands.page.whole(&format!("duel:card:{mine}")).expect("the card carried");
+        let told = format!("{form:?} {size:?}: the words at {r:?}, the card at {card:?}, the finger at {to:?}");
+        assert!(r[2] - r[0] >= whole - 0.5, "cut: {told}");
+        let [left, top, right, foot] = t.felt();
+        let (left, right) = {
+            let layout = t.duel().layout.borrow();
+            let l = layout.as_ref().expect("a layout");
+            let at = |x: f32| left + x * density;
+            (l.inspector.map_or(left, |s| at(s.right())), l.log.map_or(right, |s| at(s.left)))
+        };
+        assert!(r[0] >= left && r[1] >= top && r[2] <= right + 1.0 && r[3] <= foot, "outside: {told}");
+        assert!(r[2] <= card[0] || r[0] >= card[2] || r[3] <= card[1] || r[1] >= card[3], "under the card: {told}");
+        let under = r[0] < to.0 && to.0 < r[2] && r[1] < to.1 + 22.0 * density && r[3] > to.1 - 22.0 * density;
+        assert!(!under, "under the finger: {told}");
+    }
+}
+
+/// B1077: the attack's arrow lies over their life points until its damage is applied, and then goes; an Undo brings it back.
+#[test]
+fn the_attacks_arrow_goes_as_its_battle_is_applied() {
+    let (mut t, mine) = in_battle(Form::Desk, (1920, 1080), 1.0);
+    let (from, (x, y)) = (t.card(mine), life(&t));
+    // A little of the table two thirds of the way.
+    let (over, down) = ((from.0 + (x - from.0) * 0.7) as i32, (from.1 + (y - from.1) * 0.7) as i32);
+    let area = [over - 30, down - 30, over + 30, down + 30];
+    let clear = t.window.dark(area);
+    t.carry(from, (x, y));
+    assert_eq!(t.state().attacks.len(), 1);
+    let arrow = t.window.dark(area);
+    assert!(arrow > clear + 1_000, "{arrow} {clear}");
+    t.click("duel:battle:apply");
+    assert_eq!((t.state().phase, t.state().attacks.len()), (DuelPhase::Battle, 1));
+    assert!(t.state().seats[1].lp < 8_000);
+    assert_eq!(t.window.dark(area), clear);
+    t.duels(|d, app| d.undo(app));
+    t.still();
+    assert_eq!(t.window.dark(area), arrow);
 }

@@ -3,8 +3,8 @@
 
 use super::proposal::{Compare, PickerSettings, Proposal, Rate, Reason};
 use super::targets::Targets;
+use crate::everywhere::exp;
 use crate::kotlin::random::Random;
-use crate::shootout::math::everywhere::exp;
 use crate::shootout::math::logistic::Logistic;
 use crate::shootout::model::decks::Decks;
 use crate::shootout::model::fitter::Fit;

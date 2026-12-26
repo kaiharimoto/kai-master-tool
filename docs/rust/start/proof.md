@@ -36,6 +36,9 @@ asks the other way round.
   held to the game's own rules too, read from the log alone: Normal Summons, Tributes, once a turn, Spell Speeds, attacks, battle, draws and
   phases. What breaks one and is known stands in `known` in `xtask/src/duel.rs`, by its bug's number; anything else is red. With `--hands`, 1,000
   tables of any verb on any card, undone, made again and replayed: half a minute.
+- **Sync against real WebDAV servers**: `webdav-servers.sh` begins four on this machine alone (WsgiDAV, rclone, Apache's, and the part Nextcloud answers
+  with) and runs a command beside them. It stands in `tools/rewrite/`, and in `tools/walk/` once `app/` is gone. Its head says what it needs: Linux,
+  root and some packages. By hand, whenever `neue-core`'s WebDAV store or `neue-net`'s carrier changes: `neue-net --test webdav_servers -- --ignored`.
 
 ## What a loaded machine does
 

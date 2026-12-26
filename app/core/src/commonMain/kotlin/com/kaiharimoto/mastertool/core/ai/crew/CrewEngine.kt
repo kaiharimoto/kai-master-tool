@@ -5,6 +5,7 @@ import com.kaiharimoto.mastertool.core.ai.Usage
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -70,6 +71,9 @@ class CrewEngine(
     private val why = HashMap<String, String>()
     private val busy = HashMap<String, Int>()
     private val endSaid = HashSet<String>()
+
+    /** Those a Stop has found and not yet reached: they start nothing meanwhile. */
+    private val calledOff = HashSet<String>()
 
     // O.2, the budget: asked once, stopped once; rounds and time since the stop, per task, for the grace.
     private var asked = false
@@ -171,13 +175,13 @@ class CrewEngine(
     }
 
     /** The root is answering: its time is working time (O.2b), said once a turn. */
-    suspend fun rootBusy() {
-        if (over) return
+    suspend fun rootBusy() = mutex.withLock {
+        if (over) return@withLock
         left = false
         rootOwed = false
         val was = rootIdle
         rootIdle = false
-        if (was || !rootSeen) append(CrewEntry(0, now(), CrewEntry.ROOT, kind = CrewEntry.ROOT_BUSY))
+        if (was || !rootSeen) put(CrewEntry(0, now(), CrewEntry.ROOT, kind = CrewEntry.ROOT_BUSY))
         rootSeen = true
     }
 
@@ -206,11 +210,13 @@ class CrewEngine(
      */
     /** The root's answer is in and nothing cues it again; [why] is why its run ended (G1), kept in the log. */
     suspend fun rootDone(why: String? = null) {
-        if (!rootIdle) append(CrewEntry(0, now(), CrewEntry.ROOT, kind = CrewEntry.ROOT_IDLE, why = why))
-        rootIdle = true
-        left = false
-        rootOwed = false
-        if (why != null) endedWhy = why
+        mutex.withLock {
+            if (!rootIdle) put(CrewEntry(0, now(), CrewEntry.ROOT, kind = CrewEntry.ROOT_IDLE, why = why))
+            rootIdle = true
+            left = false
+            rootOwed = false
+            if (why != null) endedWhy = why
+        }
         endIfIdle()
     }
 
@@ -220,25 +226,28 @@ class CrewEngine(
      * them, instead of standing open until its clock runs out (B459).
      */
     suspend fun takenUp(cutOff: Boolean) {
-        if (!left) return
-        rootOwed = cutOff
-        // Done, it waits for nobody's Go on.
-        left = cutOff
+        mutex.withLock {
+            if (!left) return
+            rootOwed = cutOff
+            // Done, it waits for nobody's Go on.
+            left = cutOff
+        }
         endIfIdle()
     }
 
     /** Why the root's run last ended, for the run's end entry. */
     private var endedWhy: String? = null
 
-    private suspend fun endIfIdle() {
-        if (over || budget == null || !rootIdle || rootOwed) return
+    /** Looked at and ended under the one lock [resume] takes: an agent told to go on meanwhile is seen, or finds the run over (B1228). */
+    private suspend fun endIfIdle() = mutex.withLock {
+        if (over || budget == null || !rootIdle || rootOwed) return@withLock
         val crew = snapshot()
-        if (crew.active.isNotEmpty()) return
+        if (crew.active.isNotEmpty()) return@withLock
         // Left by the app and silent since: an agent that still waits for the person's Go on keeps the run open.
-        if (left && crew.tasks.any { it.state == TaskState.STOPPED && it.resumable }) return
+        if (left && crew.tasks.any { it.state == TaskState.STOPPED && it.resumable }) return@withLock
         over = true
+        put(CrewEntry(0, now(), CrewEntry.SUPERVISOR, kind = CrewEntry.BUDGET, text = "The swarm's run is over.", state = CrewEntry.OVER, why = endedWhy))
         ticker?.cancel()
-        append(CrewEntry(0, now(), CrewEntry.SUPERVISOR, kind = CrewEntry.BUDGET, text = "The swarm's run is over.", state = CrewEntry.OVER, why = endedWhy))
     }
 
     /** The log so far, in order; every view is a fold or a filter of it. */
@@ -379,34 +388,40 @@ class CrewEngine(
         waitClaims: Boolean = true,
         work: suspend (Work) -> Outcome,
     ): Spawned {
-        val grant = mutex.withLock {
+        // Its name, its line in the log and its job, all under one lock: no two have one name, and a Stop finds whatever the log has.
+        val (task, job) = mutex.withLock {
+            // Whoever starts it may have been stopped as it waited here.
+            currentCoroutineContext().ensureActive()
+            if (parent in calledOff) return Spawned(refused = "$parent was stopped. Nothing more is started.")
             stopped?.let { return Spawned(refused = "$it Nothing more is started.") }
             val crew = CrewFold.fold(log.value)
             CrewRules.refusal(crew, parent, parentRole, role, bounds)?.let { return Spawned(refused = it) }
             if (brief.isBlank()) return Spawned(refused = "A brief is needed: what to find, and how to report it.")
             claims.firstOrNull { !Claim.valid(it.resource) }?.let { return Spawned(refused = "“${it.resource}” is not a thing a task can claim.") }
             if (claims.isNotEmpty() && board == null) return Spawned(refused = "This swarm holds no claims: it can only look.")
-            Triple("t${crew.tasks.size + 1}", role!!, CrewRules.steps(role, steps))
-        }
-        val (task, r, s) = grant
-        if (claims.isNotEmpty() && board != null) {
-            // Its starter's claim is shared (one line of work); a task further up its line holding one is refused here —
-            // queued, it would wait on a task that waits on it.
-            val line = ancestors(parent)
-            val shares = if (parent == CrewEntry.ROOT) emptySet() else setOf(holder(parent))
-            val blocked = board.blocker(holder(task), claims, shares)
-            if (blocked != null && blocked.second in line.map(::holder)) {
-                return Spawned(refused = "${blocked.first} is held by a task that started this one: it would wait on itself. Claim it from that task's own work instead.")
+            val task = "t${crew.tasks.size + 1}"
+            val r = role!!
+            val s = CrewRules.steps(role, steps)
+            if (claims.isNotEmpty() && board != null) {
+                // Its starter's claim is shared (one line of work); a task further up its line holding one is refused here —
+                // queued, it would wait on a task that waits on it. The board's lock is inside the engine's, never round it.
+                val line = ancestors(parent)
+                val shares = if (parent == CrewEntry.ROOT) emptySet() else setOf(holder(parent))
+                val blocked = board.blocker(holder(task), claims, shares)
+                if (blocked != null && blocked.second in line.map(::holder)) {
+                    return Spawned(refused = "${blocked.first} is held by a task that started this one: it would wait on itself. Claim it from that task's own work instead.")
+                }
+                if (blocked != null && !waitClaims) return Spawned(refused = "${blocked.first} is being written by ${blocked.second}, and this was not to wait.")
             }
-            if (blocked != null && !waitClaims) return Spawned(refused = "${blocked.first} is being written by ${blocked.second}, and this was not to wait.")
+            put(
+                CrewEntry(
+                    0, now(), task, to = parent, kind = CrewEntry.SPAWNED, text = brief.trim(), role = r.name, parent = parent, steps = s, lane = lane,
+                    model = model.ifBlank { null }, claims = claims.map { it.toString() }.ifEmpty { null },
+                ),
+            )
+            task to jobOf(task, parent, r, brief.trim(), s, lane, resumed = false, lastPart = "", claims = claims, work = work)
         }
-        append(
-            CrewEntry(
-                0, now(), task, to = parent, kind = CrewEntry.SPAWNED, text = brief.trim(), role = r.name, parent = parent, steps = s, lane = lane,
-                model = model.ifBlank { null }, claims = claims.map { it.toString() }.ifEmpty { null },
-            ),
-        )
-        launch(task, parent, r, brief.trim(), s, lane, resumed = false, lastPart = "", claims = claims, work = work)
+        job.start()
         return Spawned(task = task)
     }
 
@@ -431,22 +446,27 @@ class CrewEngine(
      * stands; the work picks its transcript up from there. Why not, or null when it is running again.
      */
     suspend fun resume(task: String, role: AgentRole?, work: suspend (Work) -> Outcome): String? {
-        val v = mutex.withLock {
+        val job = mutex.withLock {
             if (over) return "This swarm's run is over: start a new one."
             stopped?.let { return "$it Nothing more is started." }
-            CrewFold.fold(log.value).task(task)
-        } ?: return "There is no task $task in this swarm."
-        if (v.state != TaskState.STOPPED) return "$task is not stopped: it is ${v.state.word}."
-        if (!v.resumable) return "$task's transcript passed its cap: it cannot be taken up again, only started anew."
-        if (role == null || role.name != v.role) return "$task's role, ${v.role}, is not one this version knows."
-        mutex.withLock { endSaid.remove(task); roundsAfter.remove(task); calls.remove(task) }
-        // Said before it is launched, so nothing reads it as still stopped meanwhile.
-        append(CrewEntry(0, now(), task, kind = CrewEntry.RESUMED))
-        launch(task, v.parent, role, v.brief, v.steps, v.lane, resumed = true, lastPart = v.part, claims = v.claims.mapNotNull(Claim::parse), work = work)
+            val v = CrewFold.fold(log.value).task(task) ?: return "There is no task $task in this swarm."
+            if (v.state != TaskState.STOPPED) return "$task is not stopped: it is ${v.state.word}."
+            if (!v.resumable) return "$task's transcript passed its cap: it cannot be taken up again, only started anew."
+            if (role == null || role.name != v.role) return "$task's role, ${v.role}, is not one this version knows."
+            endSaid.remove(task)
+            roundsAfter.remove(task)
+            calls.remove(task)
+            // Said before it is launched, so nothing reads it as still stopped meanwhile; and before the lock is let go, so that the
+            // run cannot end in between, nor two hands both have it go on (B1228).
+            put(CrewEntry(0, now(), task, kind = CrewEntry.RESUMED))
+            jobOf(task, v.parent, role, v.brief, v.steps, v.lane, resumed = true, lastPart = v.part, claims = v.claims.mapNotNull(Claim::parse), work = work)
+        }
+        job.start()
         return null
     }
 
-    private suspend fun launch(
+    /** The job of [task], among those a Stop finds, and not begun: its caller holds the lock, and starts it once it has let go. */
+    private fun jobOf(
         task: String,
         parent: String,
         r: AgentRole,
@@ -457,8 +477,8 @@ class CrewEngine(
         lastPart: String,
         claims: List<Claim> = emptyList(),
         work: suspend (Work) -> Outcome,
-    ) {
-        val job = scope.launch {
+    ): Job {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             var outcome: Outcome? = null
             var cancelled = false
             var claimed = false
@@ -529,7 +549,8 @@ class CrewEngine(
                 }
             }
         }
-        mutex.withLock { if (!job.isCompleted) jobs[task] = job }
+        jobs[task] = job
+        return job
     }
 
     /** What [of] first makes of the crew as it stands, waited for as long as [timeoutMs]; null when it made nothing of it by then. */
@@ -584,20 +605,30 @@ class CrewEngine(
 
     /** Cancels [ids] and every task they started, deepest first; how many were still running. */
     suspend fun cancel(ids: Collection<String>): Int {
-        val s = snapshot()
+        return cancelled { ids }
+    }
+
+    /** [cancel] of those [which] names in the crew as it stands, looked for under the lock whatever begins takes. */
+    private suspend fun cancelled(which: (CrewSnapshot) -> Collection<String>): Int {
         val all = LinkedHashSet<String>()
-        fun add(id: String) {
-            s.children(id).forEach { add(it.id) }
-            all += id
+        val found = mutex.withLock {
+            val s = snapshot()
+            fun add(id: String) {
+                s.children(id).forEach { add(it.id) }
+                all += id
+            }
+            which(s).forEach(::add)
+            calledOff += all
+            all.mapNotNull { jobs[it] }
         }
-        ids.forEach(::add)
-        val toCancel = mutex.withLock { all.mapNotNull { jobs[it] } }
-        toCancel.forEach { it.cancel() }
-        return toCancel.size
+        // Out of the lock: what a task was in the middle of is let go of here.
+        found.forEach { it.cancel() }
+        withContext(NonCancellable) { mutex.withLock { calledOff -= all } }
+        return found.size
     }
 
     /** Cancels every running task of the crew. */
-    suspend fun cancelAll(): Int = cancel(snapshot().active.map { it.id })
+    suspend fun cancelAll(): Int = cancelled { s -> s.active.map { it.id } }
 
     /** O.2b: [task] can never be taken up again — its transcript is gone or torn — said in the log, with [why]. */
     suspend fun unresumable(task: String, why: String) {
@@ -706,11 +737,12 @@ class CrewEngine(
         job?.cancel()
     }
 
-    private suspend fun append(e: CrewEntry) {
-        mutex.withLock {
-            leaps()
-            write(e)
-        }
+    private suspend fun append(e: CrewEntry) = mutex.withLock { put(e) }
+
+    /** [append], for one that holds the lock. */
+    private fun put(e: CrewEntry) {
+        leaps()
+        write(e)
     }
 
     private fun write(e: CrewEntry) {

@@ -172,7 +172,7 @@ internal object ParitySyncCloud {
         val own = "/dav/files/me/NeueMasterTool/devices/"
         ask("its name", emptyList(), listOf("label"))
         ask("a folder listed", listOf(answer(own, own + "a.json", "${own}sub/", "${own}b%20c.json", "https://cloud.test${own}d.json", " ${own}e.json\n")), listOf("list", "devices"))
-        ask("a folder listed with other marks", listOf(answer(own.dropLast(1), own + "a.json", tag = "href"), answer("https://cloud.test", "https://cloud.test/", "x.json", "/", "", tag = "D:href"), 207 to "<HREF>/a</HREF><d:href></d:href><a:href>/b/c</b:href>"), listOf("list", "/devices/"), listOf("list", "devices"), listOf("list", "blobs"))
+        ask("a folder listed with other marks", listOf(answer(own.dropLast(1), own + "a.json", tag = "href"), answer("https://cloud.test", "https://cloud.test/", "x.json", "/", "", tag = "D:href"), 207 to "<d:multistatus><HREF>/a</HREF><d:href></d:href><a:href>/b/c</b:href></d:multistatus>"), listOf("list", "/devices/"), listOf("list", "devices"), listOf("list", "blobs"))
         ask("a folder listed with an escape that is none", listOf(answer(own, "$own%zz.json"), answer("$own%C3%A9+%e2.json")), listOf("list", "devices"), listOf("list", "devices"))
         ask("a folder that is not there, and what else is said", listOf(404 to "", 401 to "", 403 to "", 507 to "", 500 to "", 301 to "", null), *Array(7) { listOf("list", "devices") })
         val long = "<d:multistatus><d:response><d:href>$own</d:href><d:getcontentlength>9</d:getcontentlength></d:response><d:response><d:href>${own}a.json</d:href><d:getcontentlength> 12 </d:getcontentlength></d:response>" +
@@ -183,7 +183,7 @@ internal object ParitySyncCloud {
         ask("a file written, its folders made once", made + listOf(201 to "", 204 to ""), listOf("write", "blobs/a", "hex:00ff"), listOf("write", "devices/a;b.json", "{}"))
         ask("a file written whose folder went", made + listOf(201 to "", 409 to "") + made + listOf(201 to "", 404 to "") + made + listOf(404 to "", 201 to ""), listOf("write", "blobs/a", "1"), listOf("write", "blobs/b", "2"), listOf("write", "blobs/c", "3"), listOf("write", "blobs/d", "4"))
         ask("a file whose folder went and may not be made", made + listOf(201 to "", 409 to "", 500 to "") + made + listOf(201 to ""), listOf("write", "blobs/a", "1"), listOf("write", "blobs/b", "2"), listOf("write", "blobs/b", "2"))
-        ask("a listing in each server's own marks", listOf(207 to "<:href>/a/none.json</href><:href>/a/one.json</:href><DAV:href>/a/two.json</DAV:href><D:href>/a/three.json</:href><D:href>/a/four.json</DAV:href><D:href></D:href>/five.json</D:href>"), listOf("list", "devices"))
+        ask("a listing in each server's own marks", listOf(207 to "<multistatus><:href>/a/none.json</href><:href>/a/one.json</:href><DAV:href>/a/two.json</DAV:href><D:href>/a/three.json</:href><D:href>/a/four.json</DAV:href><D:href></D:href>/five.json</D:href></multistatus>"), listOf("list", "devices"))
         ask("a file refused", made + listOf(507 to "", 403 to "", 500 to ""), listOf("write", "blobs/a", "1"), listOf("write", "blobs/b", "2"), listOf("write", "blobs/c", "3"))
         ask("folders that cannot be made", listOf(200 to "", 409 to "", 201 to "", 204 to "", 201 to "", 201 to ""), listOf("write", "blobs/a", "1"), listOf("write", "blobs/a", "1"))
         ask("a file deleted", listOf(204 to "", 404 to "", 403 to ""), listOf("delete", "blobs/a"), listOf("delete", "blobs/b"), listOf("delete", "blobs/c"))
@@ -194,6 +194,16 @@ internal object ParitySyncCloud {
         ask("a connection tried with a page in the way", listOf(200 to page, 200 to page, 200 to page, 200 to page), listOf("test"))
         ask("a server that is busy", listOf(429 to "", 503 to page, 429 to "", 503 to ""), listOf("list", "devices"), listOf("read", "blobs/a"), listOf("write", "blobs/a", "1"), listOf("delete", "blobs/a"))
         ask("a connection tried with a server that is busy", listOf(503 to "", 201 to "", 201 to "", 201 to "", 429 to ""), listOf("test"), listOf("test"))
+        fun self(code: Int) = 207 to "<d:multistatus><d:response><d:href>$own</d:href><d:status>HTTP/1.1 $code No</d:status></d:response></d:multistatus>"
+        val codes = listOf(200, 403, 404, 429, 500, 503, 507)
+        ask("what a list says of the folder itself", codes.map(::self), *Array(codes.size) { listOf("list", "devices") })
+        val none = "<d:propstat><d:prop/><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat>"
+        val odd = listOf(
+            "<d:multistatus><d:response><d:href>$own</d:href>$none</d:response><d:response><d:href>${own}a.json</d:href><d:status>HTTP/1.1 403 No</d:status></d:response></d:multistatus>",
+            "<d:multistatus xmlns:d=\"DAV:\"/>", "<multistatus />", "<d:multistatus>", "<d:multistatus xmlns:d=\"DAV:\">", "multistatus", "<d:multistatus></d:multistatus >", "<d:multistatusx/>", "",
+            "<D:multistatus><D:href xmlns:D=\"DAV:\">${own}a.json</D:href><D:hrefx>${own}b.json</D:hrefx><D:href\n>${own}c.json</D:href ></D:multistatus>",
+        )
+        ask("a list that is whole, and one that is not", odd.map { 207 to it }, *Array(odd.size) { listOf("list", "devices") })
         val waits = listOf(null, "", " ", "0", "1", " 60 ", "179", "180", "181", "3600", "99999999999999999999", "-5", "1.5", "+7", "\u0663", "Fri, 31 Dec 1999 23:59:59 GMT")
         a.ask("how long a server asks to be left alone", "waits", "of" to waits) { waits.map(WebDavStore::waitMs) }
         a.ask("where the common services keep theirs", "presets") { listOf(WebDavStore.ROOT, WebDavStore.PRESETS) }
