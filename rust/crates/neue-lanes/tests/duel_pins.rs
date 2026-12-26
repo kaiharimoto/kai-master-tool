@@ -1768,7 +1768,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (at == still && !force) return",
             "val knows = if (prefs.aiKnowledge == DuelBrief.FULL) DuelBrief.FULL else DuelBrief.SELF",
             "val player = SearchPlayer({ prior }, SearchPlayer.Strength.of(prefs.aiStrength), version = version, lines = lines != null)",
-            "still = at.takeIf { d.game?.let { now -> TableCue.looked(now, kind) } == at }",
+            "still = at.takeIf { door?.left != true && d.game?.let { now -> TableCue.looked(now, kind) } == at }",
             "override val waitsOnOther: Boolean get() = duels.game?.state?.window?.opener == seat",
             "override fun seen(): Seen = Seen.of(duels.game ?: error(\"no duel\"), seat, kit, knows, lines)",
             "val g = duels.game ?: return \"There is no duel on the table.\"",
