@@ -103,6 +103,11 @@ pub trait Inbox: Send + Sync {
     /// Those that may be read at this step, taken off the queue: from the front, up to the first with pictures. Called from
     /// the run's own thread, between its steps, and never after [`Run::stop`] has returned.
     fn take(&self) -> Vec<Queued>;
+
+    /// Whether anything is on it that is not in the conversation yet.
+    fn waits(&self) -> bool {
+        false
+    }
 }
 
 /// The person's answer to an [`Asked`].

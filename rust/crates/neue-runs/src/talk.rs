@@ -497,6 +497,10 @@ impl talk::Inbox for Queue {
     fn take(&self) -> Vec<Queued> {
         self.0.take()
     }
+
+    fn waits(&self) -> bool {
+        self.0.waits()
+    }
 }
 
 /// What must not leave with the turns a summary stands for, asked of the window; a run that is stopped waits for it no more.

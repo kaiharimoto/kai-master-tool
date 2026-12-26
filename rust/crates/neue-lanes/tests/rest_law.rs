@@ -80,7 +80,11 @@ const WAKES: &[(&str, &str)] = &[
 /// The files with a thread that waits by the clock, how many waits each holds, and why it draws nothing and ends.
 const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/awake.rs", 1, "a second at a time while Ai's own sleep goes on, until its limit is over or it is"),
-    ("neue-ai/src/crews/carry_on.rs", 2, "once, before a crew's lead is asked to go on"),
+    (
+        "neue-ai/src/crews/carry_on.rs",
+        1,
+        "a moment before a swarm's root is cued, and again while it makes a summary or answers Claude",
+    ),
     (
         "neue-ai/src/crews/clearing.rs",
         2,

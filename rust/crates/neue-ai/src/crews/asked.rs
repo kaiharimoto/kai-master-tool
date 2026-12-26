@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use neue_core::ai::chat::{self, Usage};
 use neue_core::ai::crew::agent_role::{self, AgentRole};
 use neue_core::ai::crew::claim_board::Claim;
+use neue_core::ai::crew::crew_carry_on::STOPPED;
 use neue_core::ai::crew::crew_engine::{Outcome, Spawn, Spawned};
 use neue_core::ai::crew::crew_fold::{self, CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_history::{self, CrewHistory};
@@ -193,6 +194,7 @@ impl Crews {
 
     /// `rootDone(conversation, why)`: the root answered and nothing cues it again; why its run ended is kept in the log.
     pub fn root_done(&self, conversation: &str, why: Option<&str>) {
+        held(&self.0.looks).remove(conversation);
         if let Some(crew) = self.budgeted(conversation) {
             // The root's last words are on the disk before the log says that it is done: an app ended between the two would take
             // the run for over and never ask for them again.
@@ -727,6 +729,11 @@ impl Crews {
     pub fn stop(&self, conversation: &str) {
         if let Some(open) = self.opened(conversation) {
             open.crew.cancel_all();
+        }
+        // Its root was to be cued in a moment, and nothing is past a stop.
+        let looked = held(&self.0.looks).contains_key(conversation);
+        if looked {
+            self.root_done(conversation, Some(STOPPED));
         }
     }
 

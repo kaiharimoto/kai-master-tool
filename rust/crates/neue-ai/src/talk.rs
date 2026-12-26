@@ -50,6 +50,11 @@ pub trait Inbox: Send + Sync {
     /// stand in the conversation (Kotlin's `inFlight`): a command-line app may take seconds to say so, and a stop meanwhile
     /// gives them back to the person's box.
     fn take(&self) -> Vec<Queued>;
+
+    /// Whether anything is on it that no step has told yet.
+    fn waits(&self) -> bool {
+        false
+    }
 }
 
 /// What a conversation needs of the app beside its model and its tools.
@@ -224,17 +229,19 @@ impl Talker {
     /// No thread could be begun.
     pub fn begin(&self, begin: Begin) -> Result<Talk, String> {
         self.talks.wakes(begin.wake.clone());
+        // Before its thread begins: one stopped at once ends its crew's run as well.
+        let root = matches!(begin.work, Work::Answer | Work::Correction);
+        let root = self.crews.as_ref().filter(|_| root);
+        if let Some(crews) = root {
+            crews.root_begins(&begin.session.id);
+        }
         let shared = Arc::new(Shared {
             talks: self.talks.clone(),
             traces: self.traces.clone(),
             crews: self.crews.clone(),
             wake: begin.wake.clone(),
             inbox: begin.inbox.clone(),
-            heard: Mutex::new(Heard {
-                // Before its thread begins: one stopped at once ends its crew's run as well.
-                root: self.crews.is_some() && matches!(begin.work, Work::Answer | Work::Correction),
-                ..Heard::new(begin.session.clone())
-            }),
+            heard: Mutex::new(Heard { root: root.is_some(), ..Heard::new(begin.session.clone()) }),
         });
         // As it was begun it is kept, so that the person's words are on the disk before anybody is asked.
         self.talks.save(&begin.session);
@@ -331,7 +338,12 @@ impl Drop for Talk {
 impl Heard {
     /// How a crew's root ended its answer; none when it is no crew's.
     fn ended(&self, stopped: bool) -> Option<Answered> {
-        self.root.then_some(Answered { out_of_steps: self.out_of_steps, stopped, failed: self.problem.is_some() })
+        self.root.then_some(Answered {
+            out_of_steps: self.out_of_steps,
+            stopped,
+            failed: self.problem.is_some(),
+            waits: false,
+        })
     }
 
     fn new(session: AiSession) -> Self {
@@ -569,9 +581,11 @@ impl Drop for Running {
         self.shared.settled(&mut heard, false);
         let (session, root) = (heard.session.clone(), heard.ended(false));
         let over = Told::Over { problem: heard.problem.take(), out_of_steps: heard.out_of_steps };
-        heard.told.push_back(over);
         drop(heard);
-        self.shared.answered(&session, root);
+        // Before the window hears of it, which sends on at once what waits: an answer begun then is in the run, or after it (B1302).
+        let waits = self.shared.inbox.waits();
+        self.shared.answered(&session, root.map(|how| Answered { waits, ..how }));
+        self.shared.heard().told.push_back(over);
         (self.shared.wake)();
     }
 }

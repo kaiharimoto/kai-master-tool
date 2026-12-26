@@ -157,6 +157,10 @@ impl Queue {
 }
 
 impl Inbox for Queue {
+    fn waits(&self) -> bool {
+        !self.untold().is_empty()
+    }
+
     fn take(&self) -> Vec<Queued> {
         let mut kept = self.kept();
         if !kept.read {

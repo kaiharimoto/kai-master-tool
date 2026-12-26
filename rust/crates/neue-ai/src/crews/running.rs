@@ -244,6 +244,8 @@ pub(super) struct Shared {
     pub full: Mutex<BTreeSet<String>>,
     /// `carryMemos`: what the supervisor remembers of each run's cues.
     pub memos: Mutex<BTreeMap<String, Memo>>,
+    /// The look at each conversation's root that is still to come, by its number.
+    pub looks: Mutex<BTreeMap<String, u64>>,
 }
 
 impl Shared {
@@ -514,6 +516,7 @@ impl Crews {
             reopened: AtomicBool::new(false),
             full: Mutex::default(),
             memos: Mutex::default(),
+            looks: Mutex::default(),
         }))
     }
 

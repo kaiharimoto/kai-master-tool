@@ -4,6 +4,7 @@
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::Poll;
 use std::thread;
@@ -14,6 +15,7 @@ use neue_core::ai::chat::{AiSession, Usage};
 use neue_core::ai::code::code_package::{self, CodePackage};
 use neue_core::ai::code::code_tools;
 use neue_core::ai::crew::agent_role;
+use neue_core::ai::crew::crew_carry_on;
 use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState};
 use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, UNDONE};
@@ -365,6 +367,103 @@ fn a_swarm_claude_begins_is_said_to_be_claudes() {
 
 fn runs_profile(room: &Room, id: &str) -> bool {
     room.runs.crews().profile_of(id).is_some()
+}
+
+/// What the model of [`parts`] is sent last.
+fn last_of(body: &str) -> &str {
+    &body[body.rfind("\"role\":\"user\"").unwrap_or(0)..]
+}
+
+/// A swarm of two parts, its root answering what is sent last by `says`; one it says nothing to marks both done as it is cued.
+fn parts(says: impl Fn(&str) -> Option<Says> + Send + Sync + 'static) -> (Room, String) {
+    let (mut room, _) = Room::new(move |body| {
+        let last = last_of(body);
+        let done = last.contains("\"role\":\"tool\"");
+        says(last).unwrap_or(match (done, last.contains("Not done yet")) {
+            (true, _) => Says::Words("Both are written."),
+            (_, true) => Says::Calls("todo_write", r#"{"items":["[x] Part one","[x] Part two"]}"#),
+            _ => {
+                thread::sleep(Duration::from_millis(400));
+                Says::Words("I wrote part one.")
+            }
+        })
+    });
+    let profile = RunProfile {
+        parts: vec!["Part one".into(), "Part two".into()],
+        ..run_profile::preset(FREE_HAND, "ask", None, None)
+    };
+    let runs = room.runs.clone();
+    let start = begun(move || runs.starts("Write the two parts.", &profile, operator_words::BY));
+    room.until("it works", |room| room.host.app.held::<AiState>()?.running().then_some(()));
+    let id = room.talk().expect("it").id;
+    room.until("it is begun", |_| start.is_finished().then_some(()));
+    assert_eq!(start.join().expect("ended").as_ref(), Ok(&id));
+    (room, id)
+}
+
+fn said(room: &Room, words: &str) -> bool {
+    room.talk().is_some_and(|t| t.turns.iter().any(|t| t.text() == words))
+}
+
+fn over(room: &Room, id: &str) -> bool {
+    room.runs.crews().budgeted(id).is_none()
+}
+
+fn cues(room: &Room) -> usize {
+    room.talk().map_or(0, |t| t.turns.iter().filter(|t| t.by == crew_carry_on::BY).count())
+}
+
+/// The person writes to a swarm's root as it stops short of its parts: the root answers them first, for less or for longer than
+/// the supervisor waits, and the swarm goes on after that, its budget counted all the while, cued once (B1301).
+#[test]
+fn a_swarm_whose_root_is_written_to_as_it_stops_goes_on_after_the_answer() {
+    for long in [200, 2_500] {
+        let (mut room, id) = parts(move |last| {
+            last.contains("How are the sails?").then(|| {
+                thread::sleep(Duration::from_millis(long));
+                Says::Words("They are up.")
+            })
+        });
+        room.says("How are the sails?");
+        room.until("they are answered", |room| {
+            assert!(!over(room, &id), "its run is over while its root answers");
+            said(room, "They are up.").then_some(())
+        });
+        room.until("its parts are done", |room| (said(room, "Both are written.") && over(room, &id)).then_some(()));
+        assert_eq!(cues(&room), 1);
+    }
+}
+
+/// The same as the root has done its last part: the answer to the person is still the run's, and the run is over after it (B1302).
+#[test]
+fn a_swarm_that_is_done_answers_what_was_written_to_it_before_it_is_over() {
+    let last_asked = Arc::new(AtomicBool::new(false));
+    let asked = last_asked.clone();
+    let answered = Arc::new(AtomicBool::new(false));
+    let up = answered.clone();
+    let (mut room, id) = parts(move |last| {
+        if last.contains("How are the sails?") {
+            thread::sleep(Duration::from_millis(2_500));
+            up.store(true, Ordering::SeqCst);
+            return Some(Says::Words("They are up."));
+        }
+        last.contains("\"role\":\"tool\"").then(|| {
+            asked.store(true, Ordering::SeqCst);
+            thread::sleep(Duration::from_millis(600));
+            Says::Words("Both are written.")
+        })
+    });
+    room.until("its last answer is asked for", |_| last_asked.load(Ordering::SeqCst).then_some(()));
+    room.says("How are the sails?");
+    room.until("they are answered", |room| {
+        // Looked at first: it is over before the window hears the answer.
+        let run_over = over(room, &id);
+        assert!(!run_over || answered.load(Ordering::SeqCst), "its run is over while its root answers");
+        said(room, "They are up.").then_some(())
+    });
+    room.until("over", |room| over(room, &id).then_some(()));
+    assert!(said(&room, "Both are written."));
+    assert_eq!(cues(&room), 1);
 }
 
 /// A swarm is not begun over an answer under way, and its brief is not lost: why is said.
