@@ -16,9 +16,10 @@ use neue_core::duel::matches::match_table::{MatchTable, Reaches};
 use neue_core::duel::search::deciders;
 use neue_core::duel::search::ladder::bench;
 use neue_core::duel::search::ladder::greedy_player::GreedyPlayer;
-use neue_core::duel::search::ladder::ladder::{self, LadderBook, LadderGame, LadderRoster};
+use neue_core::duel::search::ladder::ladder::{self, LadderBook, LadderGame, LadderMatch, LadderRoster};
+use neue_core::duel::search::ladder::{ladder_ratings, ladder_words};
 use neue_core::duel::search::search_player::{SearchPlayer, Strength};
-use neue_core::duel::search::search_version;
+use neue_core::duel::search::search_version::{self, GateRecord, SearchVersion};
 use neue_core::duel::search::seat_door::{CueKind, DoorPlayer, FirstChoice, SeatDoor};
 use neue_core::duel::search::seen::Seen;
 use neue_core::duel::search::worlds::{self, Prior};
@@ -405,6 +406,55 @@ fn a_typed_attack_turns_a_set_monster_up_too() {
     let mut t = sat.table(CueKind::Play);
     typed(&mut t, 1, CueKind::Play, &["a m3 om2"]);
     assert!(t.state().card(target).is_some_and(|c| c.face_up()));
+}
+
+/// A version that won its place by games of before the mends keeps it until its deals are played anew, and says so.
+#[test]
+fn a_verdict_of_earlier_rules_stands_and_is_asked_again() {
+    let verdict = GateRecord {
+        wins: 9,
+        losses: 1,
+        ties: 14,
+        p: 0.01,
+        bar: 0.05,
+        pass: true,
+        bench: "b".to_string(),
+        at: 0,
+        pairing: 2,
+    };
+    let version =
+        SearchVersion { verdict: Some(verdict), ..search_version::apply(&search_version::v0(), "hold up", 2, 0) };
+    let versions = search_version::all(&[version]);
+    let roster = LadderRoster::new(versions.clone());
+    let said = |book: &LadderBook, roster: &LadderRoster| {
+        ladder_words::of(&ladder_ratings::reading(book, roster, "b"), roster, None, 0)
+    };
+    let game = |m: LadderMatch, winner: Option<i32>| LadderGame {
+        seed: m.seed.n,
+        players: m.players,
+        winner,
+        how: "lp".to_string(),
+        turns: 3,
+        bench: "b".to_string(),
+        at: 0,
+        pairing: ladder::PAIRING,
+    };
+    let first = ladder::owed(&LadderBook::default(), &roster, "b");
+    let begun = LadderBook { games: vec![game(first[0].clone(), None)], ..LadderBook::default() };
+    assert_eq!(roster.in_use_version().n, 2);
+    assert!(ladder_words::judge(&begun, &versions, "b", 5).is_empty());
+    assert!(said(&begun, &roster).contains("It won under earlier rules"), "{}", said(&begun, &roster));
+    // Every deal played anew, and level.
+    let book = LadderBook { games: first.into_iter().map(|m| game(m, None)).collect(), ..LadderBook::default() };
+    let judged = ladder_words::judge(&book, &versions, "b", 5);
+    let now = judged[0].verdict.clone().expect("judged");
+    assert!(!now.pass && now.current());
+    let roster = LadderRoster::new(search_version::all(&judged));
+    assert_eq!(roster.in_use_version().n, 0);
+    assert!(!said(&book, &roster).contains("earlier rules"));
+    // An older build's record says nothing of how it was played.
+    let text = search_version::encode(&judged[0]).expect("it writes");
+    assert!(text.contains("\"pairing\""));
 }
 
 /// B1192: another Field Spell is Set, activated or placed over one's own, which goes to the GY; the other seat's stays.
