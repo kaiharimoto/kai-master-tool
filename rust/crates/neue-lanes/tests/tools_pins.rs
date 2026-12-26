@@ -19,9 +19,9 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
-        "88eb6cf21ddfc2ed1da31d3359ffc29482f37072518e6c6a0b87e69688a765eb",
+        "c742bb146fd6a3cefde84f4acc78f3e188d958c33d6e913a624039a72a12f58e",
     ),
-    ("tools::webs", "AiWebs.kt", "fa3e48e8b36293f519097677b49075a30d01670e3ff8d03f6e2ea04c0a42c378"),
+    ("tools::webs", "AiWebs.kt", "49d5bef26de7f0c26e0e8efecc2f093b7dee47c6b0b5f242521cb06a5acf93bd"),
     ("study::shelf", "course/ReplayShelf.kt", "87afa5d9270232eca9411e0c2dbc95661a611e3e29110ae5b58bc053602f3a89"),
     (
         "study (engine, run, watch, tools, mod), tools::courses",
@@ -92,7 +92,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "a17c091ab894b1b597ef40cce01e3e74ca83eb6bf9ec8fdd8c5c0d3bbbc32cb0",
     ),
     ("tools::present", "AiPresent.kt", "e9cd40bf8f440367c3587cd73e4755fe0991d926a45665e3dc84a7eca146d734"),
-    ("tools::prep", "AiPrep.kt", "e0de4ef48cde2159d6ef2f06c8c4f1ece49d84bec9488330d240c153931d9880"),
+    ("tools::prep", "AiPrep.kt", "dcefc32dd0eeb95a1d45e411e7ef507009cb5c4caffd6671a245b17eab7b1c52"),
     ("tools::predict", "AiPredict.kt", "34858e9d520e2977767eeb2fab987e93913a23672e22aba373fc3f24945f419f"),
     (
         "tools::shootout, shootout::asks",
@@ -152,7 +152,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "core/duel/search/SearchVersion.kt",
         "9c1f484cb5cb87ec1841d490ae323b8ca126e5cda8b9a0361c5849d67c07df5f",
     ),
-    ("tools::meta", "AiMeta.kt", "46c189ff06b2fe2c926c93f9d41a229f6e42388cba56941ee49e8be951518a3a"),
+    ("tools::meta", "AiMeta.kt", "345302a0fb17677434b22e4bbf4c8663c0352bb488bf129761aaa2f0efc7a113"),
     (
         "tools::past",
         "core/ai/meta/FieldLegality.kt",
@@ -168,7 +168,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::edits (steps_refused) and tools::Law",
         "OperatorDeckLaw.kt",
-        "ae5245c4b688377db9c16a1cc252420073830d3364ddaaeaa30b5a2f1f31874f",
+        "ef2406e52317053908ad0e3f7e233c2ac2afa40a5016a8c75455487f3717cd08",
     ),
 ];
 
