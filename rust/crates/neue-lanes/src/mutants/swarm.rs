@@ -170,6 +170,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "swarm-campaign",
         file: DECISIONS,
+        from: "spent: status == Some(NO_CREDIT),",
+        to: "spent: false,",
+        what: "an account with nothing left asked again all night",
+    },
+    Mutant {
+        lane: "swarm-campaign",
+        file: DECISIONS,
         from: ".min(MAX_BACKOFF_MS).max(tick_ms)",
         to: ".max(tick_ms).min(MAX_BACKOFF_MS)",
         what: "a tick longer than the longest wait cut to it",

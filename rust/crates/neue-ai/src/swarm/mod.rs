@@ -159,6 +159,10 @@ pub trait Home: Send + Sync {
     fn changed(&self);
     /// A test's seam: called between the last look of the loop over waiting drafts, which found none, and its end.
     fn hand_loop_ends(&self) {}
+    /// A test's seam: how long a campaign's loop rests between two steps.
+    fn tick_ms(&self) -> i64 {
+        campaigns::TICK_MS
+    }
 }
 
 /// Heavy Swarm, for the app's life.
