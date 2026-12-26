@@ -133,3 +133,26 @@ fn a_veil_is_nothing_itself_wherever_what_it_lies_under_stands() {
     assert!(all.iter().any(|s| s.does == Does::Press("Close".into())), "the dialog is told");
     assert!(all.iter().all(|s| s.does != Does::Press("veil".into())), "and the veil is not");
 }
+
+/// As a board of the Mapper's is: a word on it says more under a pointer, and is no panel before a veil.
+#[test]
+fn a_word_that_says_more_under_a_pointer_leaves_its_button_a_button() {
+    let words = |words: &str| {
+        Node::space().with(Modifier::Describes(words.into())).outside(vec![Modifier::Width(80), Modifier::Height(20)])
+    };
+    let board = |mark: Press| {
+        let mark = words("Unbeaten").outside(vec![Modifier::Press(mark)]);
+        let board = Node::column(0, Bias::START, vec![words("Two lanterns"), mark]);
+        let board = board.outside(vec![Modifier::Press(Press::new("open"))]);
+        said(&Node::stack((Bias::START, Bias::START), vec![board]))
+    };
+    let more = "No board beats it";
+    for mark in [Press::hold().caption(more), Press::hold().tip(more, None)] {
+        let told = board(mark);
+        assert_eq!((told.len(), told[0].what), (1, What::Button));
+        assert_eq!((told[0].name.as_str(), &told[0].does), ("Two lanterns Unbeaten", &Does::Press("open".into())));
+    }
+    // One that says nothing holds a press off, and what lies behind it is nothing itself.
+    let told = board(Press::hold());
+    assert!(told.iter().all(|s| s.does == Does::Nothing), "{told:?}");
+}
