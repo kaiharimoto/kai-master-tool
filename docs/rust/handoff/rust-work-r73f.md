@@ -170,3 +170,17 @@ the lead's order: first what needs no tool of Ai's, then the seat, its cues, its
   Mended before, and steady now: `the_ring_is_a_square_…` (`7b794fca9`; 0 of 890 beside 48 others) and the sync's "what a thread says
   wakes the window" (`502ac3c65`, by reading alone). **Left**: `PageWidthTest`. Nothing in it can come in another order: about 150
   runs beside seven others passed, and it failed only when so starved that a test of two seconds took its whole minute.
+
+### Late threads (26 December)
+
+A thread that begins late is what a slow Windows or Intel Mac has. **Every thread begun 250 ms late, with no source touched:** a
+library of twenty lines put before the C library's (`LD_PRELOAD`), whose `pthread_create` sleeps `NEUE_LATE` ms before the thread's
+own work. 323 programs were run so: neue-host, neue-ai, neue-net, neue-app, neue-operator, neue-takes, neue-pages, neue-sound.
+Not run so: neue-runs, neue-guest, neue-store, neue-kit, the lanes.
+
+- **The tests that fell** are mended in `d2877dbe7`, `c36c38dc7`, `a5fa3dd6a`, `f56d3a4ae` and `b9109bcb9`. **Left:** neue-sound's
+  `one_that_never_shuts_is_waited_for_once`, whose quarter of a second is what it promises.
+- **Two faults of the app** came of it: B1216 (Kotlin's too) and B1218.
+- **Other dates:** `faketime` with `FAKETIME_DONT_FAKE_MONOTONIC=1`. It cannot move a file's own date, so a test that holds "now"
+  against one falls for nothing (`duel_replays`, `keeping`, `tools`).
+- **Not done:** `cargo xtask mutants --lane ai-cli` after B1216.
