@@ -30,15 +30,13 @@ Said to the lead on 25 December, after `ead288a3a..3102bb16e` was read as one di
 6. A phone at a Lounge table: Respond, Pass, Allow and Leave each pressed. An emulator and a door on one machine; the browser's page in Chromium.
 7. A take of a minute on a Mac and on a phone: lips and voice together at its end. A person's: no runner has a camera.
 
-**Waiting here:** r68a's mend of the three faults below, then nothing.
+**Waiting here:** one case of r68a's close (below); then r67c's staged flushes (B1239).
 
-- **rust-work/r68a** at `a54652cfb9`, B1189 (the library on a thread of its own) with B1181 (the close's limit): not yet, three faults.
-  A new deck whose first save lands and whose second, waiting behind it, is refused becomes two decks. A copy the folder refuses is not named in the
-  log's last line (read). And with the library's file held by
-  another program and the webs, Prep, the format and the settings owed, the settings' step passes its 15 seconds and the app ends itself before what lies
-  in files is kept: the duel, the World's text, the slides, a take, the words typed to Ai. Each write waits SQLite's five seconds; the whole close took 90.
-  9 planted, 8 caught; not told: `save_builder` giving a deck never saved its id back.
-  Tried and right: a deck deleted while its save waits stays gone; a disk back in the middle of the close leaves the newest deck and no copy.
+- **rust-work/r68a** at `f8a6ea02b`, B1189 with B1181: yes to all but one case. A write already under way as the close begins, the library's file held by
+  another program: each of its statements waits five seconds, the deck's step takes 24 s, and the app ends itself at 15 before the World, the slides,
+  a take, the duel and the words to Ai are kept. Enough for a yes: what lies in files is written before anything waits for the library.
+  Mended since `a54652cfb9`: the same with nothing under way, a new deck saved twice, a refused copy left unsaid.
+- **Kotlin's close** at `f77eeedbf7` (`6fd94a43c`, `4b7993526`, the merge `9ef8d729b`): yes; 3 planted, 3 caught.
 - **hunt/platform** `f1aec05c6` (B1181, Kotlin): yes; its tests pass. No Mac or Windows was tried.
 - **rust-work/r710a-sync** B1190 (`ad9c059e12`, `1f4d76bdf9`): yes in both apps. 4 planted, 3 caught; a test was asked for that the desk checks the seal of
   what stands there. Two desks with paired phones on one place write the same feed and never come to rest (read, not tried; as before).
