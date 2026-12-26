@@ -66,3 +66,40 @@ board, about as much again.
 player's own words, so it goes to the other device only when they press *Say what you played*, which each is offered at the end; the
 other's Prep takes it then, and without it the matchup is left for them to name. That holds for the guest's towards the host as well,
 except where it is sent today (`Hello.deckName`).
+
+## What it must promise as well (read for security, 26 December)
+
+**`next`**
+1. It names the game it is ready for; the host takes only the number it waits for, only while a game has ended, and is silent to the rest.
+   One sent just before the deal would otherwise count for the game after.
+2. Being ready is a state and not an event: ten in a row are one, and the other is told of it no more often than a bound.
+3. `first` counts from the chooser alone, and the host works out who that is.
+4. The deck is measured (`too_large`, its side too) before `lounge_match::check` compares it with the first Hello's. A Hello on coming back
+   never replaces what was brought, and makes nobody ready.
+5. The game after a match is dealt from the decks as brought, whatever the last `next` said.
+
+**The result**
+6. Fixed as the game ends and not at the first ready. Until both are ready, only a take-back the other agreed to may change it, and that
+   undoes both readies: whoever lost cannot set their own life points up again and be read as not having lost.
+7. Each app counts its own Prep from its own table. The host's score is a line to show: held to 0 to 3 and two seats as it arrives, and where
+   it is not the guest's own count, that is said.
+
+**Hidden until the match is over, and not the game**
+8. The host's record of game one holds the guest's whole deck. In a match, Keep, open, review, export, the results' list, Save as puzzle, Solve
+   and Ai's duel tools all wait until the match has ended or the table is left. **This is the most important line here.**
+9. `Update.match` goes to the other side with `first` empty until the deal. `sided` is only yes or no.
+10. A refusal goes to its sender alone; the other never hears that there was one.
+11. A new game takes a new secret and new numbers for every copy, drawn apart from the last game's.
+
+**Words from the other device**
+12. `played`, the player's name and the deck's name are a stranger's: one plain line of 60 (`one_line`), shown before Prep takes them, with Undo.
+    A name that is a deck of the field is offered and never taken by itself.
+13. In every tool's answer to Ai these names stand quoted (`one_line::quoted`), as outside words, and prove no number.
+14. `played` is taken once a game, from a table that has ended, and never makes a game of its own.
+
+**Coming and going**
+15. Nothing is dealt while the other's line is down, though both had been ready.
+16. Leaving in the middle of a game writes nothing for either.
+
+**What the page says plainly**: your Side Deck is on the host's device from the start; its app shows it to nobody, and an app that was changed
+could. The sentence about the network is the table's own, told as it is today.
