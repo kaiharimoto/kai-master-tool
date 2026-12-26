@@ -32,6 +32,8 @@ pub struct ManifestCache {
     known: HashMap<String, (String, Manifest)>,
     /// When a sync last looked whether the place still has every file it should.
     looked: Option<i64>,
+    /// What this device's own list held when it did not read.
+    cut: Option<String>,
 }
 
 /// How long a sync goes by the last look.
@@ -48,6 +50,12 @@ impl ManifestCache {
     /// `looksNow(now)`: a list of thousands of files is not asked for at every look, but as the app starts and once an hour.
     fn looks_now(&self, now: i64) -> bool {
         self.looked.is_none_or(|at| !(0..LOOKS_MS).contains(&now.wrapping_sub(at)))
+    }
+
+    /// `cutBefore(bytes)`: whether this device's own list, which holds `bytes` and does not read, was found so by the sync before.
+    fn cut_before(&mut self, bytes: &[u8]) -> bool {
+        let sum = sha256::hex(bytes);
+        self.cut.replace(sum.clone()) == Some(sum)
     }
 
     /// `lookAgain()`: the next sync looks, since the person asked for it.
@@ -90,7 +98,7 @@ impl SyncEngine<'_> {
         state: &SyncState,
         mut known: Option<&mut ManifestCache>,
     ) -> Result<(SyncState, SyncReport), SyncError> {
-        let manifests = self.manifests(state, known.as_deref_mut())?;
+        let (manifests, rewritten) = self.manifests(state, known.as_deref_mut())?;
         // A folder's own program may leave an older copy of a list beside it.
         let mine = manifests.iter().rev().filter(|m| m.device == self.device).max_by_key(|m| m.at);
         let snapshot = self.local.snapshot()?;
@@ -121,7 +129,9 @@ impl SyncEngine<'_> {
             agreed: HashOrdered::of(base.0),
             report: SyncReport::default(),
         };
-        if known.as_ref().is_none_or(|known| known.looks_now((self.clock)())) {
+        // Where its own list is not what it left there, the place may be an older one of itself, and hold less than that names.
+        let older = rewritten || mine.is_some_and(|m| !same(&m.items, &pass.agreed));
+        if older || known.as_ref().is_none_or(|known| known.looks_now((self.clock)())) {
             pass.send_missing()?;
             if let Some(known) = known {
                 known.looked = Some((self.clock)());
@@ -157,10 +167,16 @@ impl SyncEngine<'_> {
         Ok((SyncState { device: self.device.to_string(), items, last_sync: now }, report))
     }
 
-    /// Every device's manifest, those whose stamp has not moved from what was read before.
-    fn manifests(&self, state: &SyncState, mut known: Option<&mut ManifestCache>) -> Result<Vec<Manifest>, SyncError> {
+    /// Every device's manifest, those whose stamp has not moved from what was read before; and whether this device's own was cut off,
+    /// and so is what it agreed last.
+    fn manifests(
+        &self,
+        state: &SyncState,
+        mut known: Option<&mut ManifestCache>,
+    ) -> Result<(Vec<Manifest>, bool), SyncError> {
         let stamps = if known.is_some() { self.store.stamps(DEVICES)? } else { None };
         let mut out = Vec::new();
+        let mut rewritten = false;
         let mut names = self.store.list(DEVICES)?;
         names.retain(|n| n.ends_with(".json"));
         // This device's own first: another's that stops the sync may wait for it.
@@ -180,7 +196,12 @@ impl SyncEngine<'_> {
                 bytes.as_ref().and_then(|b| std::str::from_utf8(b).ok()).and_then(|t| decode::<Manifest>(t).ok());
             // Cut off as it was written: nobody else writes it, so what it said last is written anew (B1161).
             if own(&name) && !read.as_ref().is_some_and(whole) && !bytes.as_deref().is_some_and(newer) {
+                // Not at the first look, which an answer cut short on its way may have spoiled: the list may name what nobody else does.
+                if known.as_deref_mut().is_some_and(|known| !known.cut_before(bytes.as_deref().unwrap_or_default())) {
+                    return Err(SyncError::said(OWN_CUT));
+                }
                 out.push(self.list_again(state)?);
+                rewritten = true;
                 continue;
             }
             let bytes = bytes.ok_or_else(|| SyncError::said("A device list changed during sync. Try again."))?;
@@ -195,10 +216,11 @@ impl SyncEngine<'_> {
             }
             out.push(m);
         }
-        Ok(out)
+        Ok((out, rewritten))
     }
 
-    /// This device's list as it agreed it last, put into the store again.
+    /// This device's list as it agreed it last, put into the store again; where it agreed nothing, what is left of the list stays
+    /// till the end.
     fn list_again(&self, state: &SyncState) -> Result<Manifest, SyncError> {
         let list = Manifest {
             device: self.device.to_string(),
@@ -207,10 +229,15 @@ impl SyncEngine<'_> {
             items: state.items.clone(),
             format: FORMAT,
         };
-        self.store.write(&format!("{DEVICES}/{}.json", self.device), encode(&list)?.as_bytes())?;
+        if !state.items.0.is_empty() {
+            self.store.write(&format!("{DEVICES}/{}.json", self.device), encode(&list)?.as_bytes())?;
+        }
         Ok(list)
     }
 }
+
+/// Said of this device's own list the first time it does not read.
+const OWN_CUT: &str = "This device's own list did not arrive whole from where you sync, so nothing was synced. It is read again at the next sync.";
 
 /// What of `agreed` a list does not name.
 fn lacks(list: &Manifest, agreed: &Map<String, Version>) -> Map<String, Version> {

@@ -4,6 +4,7 @@
 use super::*;
 use neue_core::kotlinx::Map;
 use neue_core::sync::sync::{Manifest, decode, encode};
+use neue_core::sync::sync_engine::ManifestCache;
 
 /// Where the list of `device` lies.
 fn at(pair: &Pair, device: &Device) -> std::path::PathBuf {
@@ -110,4 +111,89 @@ fn two_devices_whose_lists_are_both_cut_off_are_not_kept_waiting_for_each_other(
         pair.settle();
         assert_eq!(pair.phone.decks(), ["Moss", "Reed"]);
     }
+}
+
+/// `device` synced as the app does it, with what it knew of the lists before.
+fn knowing(pair: &Pair, device: &Device, known: &mut ManifestCache) -> Result<SyncReport, SyncError> {
+    let who = Who { switched: false, name: device.name, root: &device.root, version: "1", clock: Rc::new(now) };
+    run_once(&pair.place(), "here", &who, device, Some(known)).0
+}
+
+/// Every file of the place.
+fn files(pair: &Pair) -> BTreeMap<std::path::PathBuf, Vec<u8>> {
+    let folders = ["NeueMasterTool/devices", "NeueMasterTool/blobs"].map(|folder| pair.folder.path().join(folder));
+    let files = folders.iter().flat_map(|folder| std::fs::read_dir(folder).expect("there").flatten());
+    files.map(|file| (file.path(), std::fs::read(file.path()).expect("read"))).collect()
+}
+
+/// As from a server's backup: its lists are whole, and older than what was agreed.
+#[test]
+fn a_place_put_back_to_an_earlier_day_fills_itself_again() {
+    for phone_too in [true, false] {
+        let pair = Pair::new();
+        let mut known = ManifestCache::default();
+        pair.desk.deck("a", "Moss", &[1]);
+        pair.settle();
+        knowing(&pair, &pair.desk, &mut known).expect("synced");
+        let before = files(&pair);
+        pair.desk.deck("a", "Moss, later", &[1, 2]);
+        pair.desk.deck("b", "Reed", &[2]);
+        knowing(&pair, &pair.desk, &mut known).expect("synced");
+        if phone_too {
+            pair.sync(&pair.phone);
+        }
+        for path in files(&pair).keys() {
+            std::fs::remove_file(path).expect("gone");
+        }
+        for (path, bytes) in &before {
+            std::fs::write(path, bytes).expect("put back");
+        }
+        let third = Device::new("Tablet");
+        for _ in 0..4 {
+            knowing(&pair, &pair.desk, &mut known).expect("the desk goes on");
+            pair.sync(&pair.phone);
+            pair.sync(&third);
+        }
+        for device in [&pair.desk, &pair.phone, &third] {
+            assert_eq!(device.decks(), ["Moss, later", "Reed"], "{}", device.name);
+        }
+    }
+}
+
+/// One look that did not read is not enough: an answer may have been cut short on its way.
+#[test]
+fn the_list_is_written_anew_at_the_second_look() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.settle();
+    let own = at(&pair, &pair.desk);
+    let whole = std::fs::read(&own).expect("read");
+    let mut known = ManifestCache::default();
+    std::fs::write(&own, &whole[..9]).expect("cut");
+    let why = knowing(&pair, &pair.desk, &mut known).expect_err("not yet").to_string();
+    assert!(why.contains("read again at the next sync"), "{why}");
+    assert_eq!(std::fs::read(&own).expect("read"), &whole[..9]);
+    knowing(&pair, &pair.desk, &mut known).expect("synced");
+    let _ = list(&own);
+    pair.settle();
+}
+
+/// Where nothing was agreed here (a library lost), the half that is left is not written over with nothing.
+#[test]
+fn a_device_that_agreed_nothing_leaves_the_half_till_it_has_something_to_say() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "Moss", &[1]);
+    pair.settle();
+    let halves = [&pair.desk, &pair.phone].map(|device| at(&pair, device));
+    let half = std::fs::read(&halves[0]).map(|whole| whole[..whole.len() / 2].to_vec()).expect("read");
+    for list in &halves {
+        std::fs::write(list, &half).expect("cut");
+    }
+    pair.desk.lose_the_library();
+    assert!(pair.desk.sync(&pair.place()).is_err(), "the phone's does not read");
+    assert_eq!(std::fs::read(&halves[0]).expect("read"), half);
+    // Its own it writes anew all the same, and the desk goes on by that.
+    assert!(pair.phone.sync(&pair.place()).is_err(), "the desk's does not read");
+    pair.settle();
+    assert_eq!(pair.desk.decks(), ["Moss"]);
 }
