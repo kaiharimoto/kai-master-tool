@@ -418,3 +418,5 @@ black for a moment still, and cannot be made to wait). And three things more:
 crate's `walk.sh`, `tools/android/walk.sh` and the two rehearsals: adb's name for the device and the device's own word, both, or nothing is done. No flag takes it
 off; `tests/walks.rs` plays each against a made-up phone. And: "not tried" ends the versions walk red; whatever ends a walk, its last line is said, its
 log kept and the system's settings put back; crashes are looked for in the whole log; the made-up model must be this walk's own; and a test class walked by name has to have run.
+The reader of the screen is B1196. That Kotlin does not have B1182 was found by the versions walk, which asks the released app the same question: nobody
+mends Kotlin for it by reading its code again.
