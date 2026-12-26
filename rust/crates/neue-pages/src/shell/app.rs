@@ -566,6 +566,8 @@ impl App {
     pub fn introduce(&mut self) -> bool {
         let first =
             self.library.is_some() && !self.previewing && self.builder.form.touch() && !self.settings.touch_intro_seen;
+        // Over the setup it was gone before there was a card to touch.
+        let first = first && !self.dialog_open();
         if first {
             let note = Note::new(desk_words::TOUCH_INTRO).with("All gestures", |app| app.run(DeskAction::Help));
             self.notes.say(note.lasting(12_000));
