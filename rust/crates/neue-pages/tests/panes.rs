@@ -417,7 +417,7 @@ fn the_card_read_is_folded_and_its_copies_stepped() {
     let at = roomy(&hands);
     press(&mut hands, at);
     hands.dispatch(Input::Left);
-    let card = hands.app.builder.inspected().cloned().expect("the card read");
+    let card = hands.app.builder.inspected().map(std::borrow::Cow::into_owned).expect("the card read");
     let home = card.required_section();
     let held = |hands: &Hands| hands.app.builder.copies_in(&card, home);
     let before = held(&hands);

@@ -9,8 +9,9 @@ use neue_core::json::Element;
 use neue_core::kotlinx::{self, Config, Typed};
 use neue_core::stored::generated::NeuePreferences;
 use neue_core::sync::cloud_sign_in::{self, CloudClient, DRIVE};
+use neue_core::sync::cloud_stores::GoogleDriveStore;
 use neue_core::sync::http::{Answer, Http, Request, Unreached};
-use neue_core::sync::sync::{self, LocalItem, SyncState};
+use neue_core::sync::sync::{self, LocalItem, SyncError, SyncState, SyncStore};
 use neue_core::sync::sync_merges;
 use neue_core::sync::synced_prefs::{self, AI_DEVICE, AI_SYNCED, DEVICE, SYNCED};
 
@@ -79,7 +80,7 @@ struct Says(&'static str, RefCell<Vec<Request>>);
 impl Http for Says {
     fn send(&self, request: &Request) -> Result<Answer, Unreached> {
         self.1.borrow_mut().push(request.clone());
-        Ok(Answer { status: 200, body: self.0.into() })
+        Ok(Answer { status: 200, body: self.0.into(), retry_after: None })
     }
 }
 
@@ -103,6 +104,19 @@ fn an_apps_secret_is_sent_where_it_has_one_and_nowhere_where_it_has_none() {
         body(&CloudClient { id: "an-app", secret: "s&1" }),
         format!("client_id=an-app&client_secret=s%261&{rest}")
     );
+}
+
+/// B1168: a network that puts its own page in the way is said in words, and never a parser's.
+#[test]
+fn a_page_in_drives_place_is_said_in_words() {
+    let token = |_: Option<&str>| Ok("token".to_string());
+    for page in ["<html>Sign in to our network</html>", "", "[]"] {
+        let http = Says(page, RefCell::default());
+        let why = GoogleDriveStore::new(&http, &token, "").list("devices").expect_err("no list");
+        let words =
+            "Google Drive answered with a page instead of your files: a network's sign-in page may be in the way.";
+        assert_eq!(why, SyncError::Said(words.into()));
+    }
 }
 
 #[test]

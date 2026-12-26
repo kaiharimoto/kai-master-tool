@@ -104,12 +104,16 @@ fn an_answer_that_fails_says_whether_another_try_is_worth_it() {
         odd,
         answer("200 OK", &format!("data: {{\"error\":{{\"message\":\"bad {KEY}\"}}}}\n\n")),
     ]);
-    assert_eq!(failure(&at), ("HTTP 429: slow down".to_string(), false, true));
-    assert_eq!(failure(&at), ("HTTP 500".to_string(), false, true));
+    let (said, auth, again) = failure(&at);
+    assert!(said.starts_with("HTTP 429: slow down. The provider is busy") && !auth && again, "{said}");
+    assert_eq!(
+        failure(&at),
+        ("HTTP 500. The provider cannot answer just now: try again in a few minutes.".to_string(), false, true)
+    );
     assert_eq!(failure(&at), ("HTTP 404: no model".to_string(), false, false));
     assert_eq!(failure(&at), ("HTTP 307".to_string(), false, false));
     let (said, auth, again) = failure(&at);
-    assert!(said.starts_with("Could not reach 127.0.0.1: ") && !auth && again, "{said}");
+    assert!(said.starts_with("127.0.0.1 closed the connection") && !auth && again, "{said}");
     let (said, auth, again) = failure(&at);
     assert!(said.starts_with("The app could not read 127.0.0.1's answer: ") && !auth && !again, "{said}");
     assert_eq!(failure(&at), ("bad [a key, withheld]".to_string(), false, false));
@@ -176,7 +180,10 @@ fn the_models_are_read_live() {
     let (at, _asked) = server(vec![answer("503 Service Unavailable", "{\"error\":\"Overloaded\"}")]);
     let one = backend(&at, &Stop::new());
     let down = |one: &OpenAiBackend| unreachable::key_tried(&at, &one.models().expect_err("down"));
-    assert_eq!(down(&one), "Could not reach 127.0.0.1: HTTP 503: Overloaded");
+    assert_eq!(
+        down(&one),
+        "Could not reach 127.0.0.1: HTTP 503: Overloaded. The provider cannot answer just now: try again in a few minutes."
+    );
     let gone = "Could not connect to 127.0.0.1: the network did not answer. Check the connection and try again.";
     assert_eq!(down(&backend("http://127.0.0.1:9/v1", &Stop::new())), gone);
     assert!(!format!("{one:?}").contains(KEY));
@@ -240,7 +247,7 @@ fn a_key_in_the_address_is_not_shown() {
     let (at, _asked) = server(vec![half]);
     let (said, _, again) = failure(&format!("{at}?key={KEY}"));
     // Only the host is named: neither the key nor the place it stood in.
-    assert!(said.starts_with("Could not reach 127.0.0.1: ") && !said.contains("key") && again, "{said}");
+    assert!(said.starts_with("127.0.0.1 closed the connection") && !said.contains("key") && again, "{said}");
     assert!(!said.contains(KEY), "{said}");
 }
 

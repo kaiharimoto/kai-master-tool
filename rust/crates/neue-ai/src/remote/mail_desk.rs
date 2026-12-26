@@ -108,7 +108,13 @@ pub fn take(
             if replies.iter().any(|r| r.seq == one.letter.seq) {
                 continue;
             }
+            // One unpaired while the desk went through the letters: asked again before each, as the line asks before each
+            // message.
+            let paired = remote_devices::read(files.read(remote_devices::PATH).as_deref())
+                .iter()
+                .any(|d| d.fingerprint == *phone && d.approval_key == device.approval_key);
             let (done, said) = match &one.came {
+                Ok(_) if !paired => (false, "Refused: this phone is not paired with the desk".to_string()),
                 Err(why) => (false, format!("Refused: {why}")),
                 Ok(message) => match desk.apply(device, message) {
                     Ok(said) => (!said.starts_with("Not done"), said),
@@ -142,14 +148,37 @@ pub fn take(
     }
     // Where this is not written, what stands there says less, and is as true.
     let kept = if owed != before || !judged.is_empty() { write_owed(files, &owed) } else { Ok(()) };
-    // What every phone is shown waits for no one phone's answers.
-    let mut shown = Ok(());
-    for (path, words) in desk.shown() {
-        let one = identity::seal(&*who, &path, &words).and_then(|sealed| files.write(&path, Some(&sealed)));
-        shown = shown.and(one);
-    }
+    // What every phone is shown waits for no one phone's answers. How far the work has come goes with the next sync, and calls none.
+    let shown = show(files, desk, &*who, now, false);
     failed.map_or(Ok(()), Err).and(kept).and(shown)?;
     Ok(answered)
+}
+
+/// `showPhones(now, whole)`: what every phone is shown written, only where it says something else than what stands there sealed (B1190).
+/// Unless `whole`, how far the work has come is nothing else ([`remote_mail::feed_rests`]).
+///
+/// # Errors
+///
+/// The desk could not sign with its identity, or could not write. The others are written all the same.
+pub fn show(files: &dyn Files, desk: &mut dyn Desk, who: &dyn Signs, now: i64, whole: bool) -> Result<(), String> {
+    let own = identity::fingerprint(who.certificate());
+    let mut shown = Ok(());
+    for (path, words) in desk.shown() {
+        let there = synced(files, &path).unwrap_or_default();
+        let there = identity::open_seal(there.as_deref(), &path, &own);
+        let stands = if path == remote_mail::FEED {
+            let stands = if whole { remote_mail::feed_stands } else { remote_mail::feed_rests };
+            stands(there.as_deref(), &words, now)
+        } else {
+            there.as_deref() == Some(&*words)
+        };
+        if stands {
+            continue;
+        }
+        let one = identity::seal(who, &path, &words).and_then(|sealed| files.write(&path, Some(&sealed)));
+        shown = shown.and(one);
+    }
+    shown
 }
 
 /// `reply` owed to `phone`, in the place of what was owed for that letter.

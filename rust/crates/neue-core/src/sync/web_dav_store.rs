@@ -57,8 +57,7 @@ impl<'a> WebDavStore<'a> {
     ///
     /// The server could not be reached or would not.
     pub fn test(&self) -> Result<(), SyncError> {
-        self.make_folders()?;
-        self.list(DEVICES).map(|_| ())
+        self.make_folders().and_then(|()| self.list(DEVICES)).map(|_| ()).map_err(untried)
     }
 
     fn make_folders(&self) -> Result<(), SyncError> {
@@ -92,9 +91,39 @@ impl<'a> WebDavStore<'a> {
 /// A list with an address nobody can read: what else it holds is not known, so nothing is synced by it (B150).
 const UNREAD: &str = "The server's list of files could not be read. Try again, or ask whoever runs it.";
 
+/// `why`, of a server that is not kept yet, so that nothing tries it again by itself.
+#[must_use]
+pub fn untried(why: SyncError) -> SyncError {
+    match why {
+        SyncError::Busy(said, _) => SyncError::Said(format!("{}{SOON}", said.trim_end_matches(AGAIN))),
+        why => why,
+    }
+}
+
+const PAGE: &str = "The server answered with a page instead of a list of files: a network's sign-in page may be in the way, \
+                    or the address is not a WebDAV folder's.";
+const AGAIN: &str = " Sync will try again in a few minutes.";
+const SOON: &str = " Try again in a few minutes.";
+
+/// `WebDavStore.WAIT_MOST_MS`: the longest a server is left alone, however long it asks.
+pub const WAIT_MOST_MS: i64 = 180_000;
+
+/// `WebDavStore.waitMs(header)`: what a `Retry-After` asks for: its seconds, or for a date, which is not read, the longest there is
+/// (B1167).
+#[must_use]
+pub fn wait_ms(header: Option<&str>) -> Option<i64> {
+    let said = header.map(kotlin::trim).filter(|said| !said.is_empty())?;
+    let seconds = said.bytes().all(|b| b.is_ascii_digit()).then(|| said.parse::<i64>().ok()).flatten();
+    Some(seconds.map_or(WAIT_MOST_MS, |s| s.min(WAIT_MOST_MS / 1000) * 1000))
+}
+
 fn check(r: &Answer, doing: &str) -> Result<(), SyncError> {
-    if r.ok() {
-        return Ok(());
+    let busy = |why: &str| Err(SyncError::Busy(format!("{why}{AGAIN}"), wait_ms(r.retry_after.as_deref())));
+    match r.status {
+        _ if r.ok() => return Ok(()),
+        429 => return busy("The server asked the app to slow down."),
+        503 => return busy("The server is busy, or being looked after."),
+        _ => {}
     }
     Err(SyncError::Said(match r.status {
         401 => {
@@ -133,6 +162,10 @@ impl SyncStore for WebDavStore<'_> {
         let href = Regex::new("<(?:[A-Za-z0-9]+:)?href>([^<]+)</(?:[A-Za-z0-9]+:)?href>", false);
         let length = Regex::new(r"<(?:[A-Za-z0-9]+:)?getcontentlength[^>]*>\s*([0-9]+)\s*</", false);
         let said = r.text();
+        // 207 is a list's answer. A page to sign in on answers 200, and is no empty folder: nothing would be kept, and nobody told (B1165).
+        if r.status != 207 && !said.contains("multistatus") {
+            return Err(SyncError::said(PAGE));
+        }
         let hrefs = href.find_all(&said);
         let mut out: Vec<String> = Vec::new();
         let mut long: HashMap<String, i64> = HashMap::new();

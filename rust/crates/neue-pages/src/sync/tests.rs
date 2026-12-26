@@ -4,7 +4,9 @@
 
 mod fortnight;
 mod gone;
+mod lost_file;
 mod over_the_switch;
+mod own_list;
 mod stripped;
 mod three_versions;
 
@@ -527,18 +529,21 @@ fn a_broken_copy_of_a_list_stops_three_syncs_and_no_more() {
         assert_eq!(std::fs::read(&copy).expect("never deleted"), broken);
     }
 
-    // Whole at last, it is read as any copy is; and a device's own list that does not read stops every sync as ever.
+    // Whole at last, it is read as any copy is. With the list itself cut off beside it nothing vouches for what that held, and the other
+    // device waits, until the one it is of writes it anew (B1161): then the copy is passed by as ever.
     std::fs::write(&copy, &held).expect("whole");
     pair.settle();
     std::fs::write(&copy, b"{").expect("broken");
-    let own = std::fs::read(devices.join(&list)).expect("read");
     std::fs::write(devices.join(&list), b"").expect("broken");
-    for device in [&pair.desk, &pair.phone].into_iter().cycle().take(12) {
+    let of = |device: &Device| memory::on_disk(&device.root).expect("agreed").device + ".json";
+    let (own, other) = if of(&pair.desk) == list { (&pair.desk, &pair.phone) } else { (&pair.phone, &pair.desk) };
+    for _ in 0..4 {
         NOW.with(|now| now.set(now.get() + 3_600_000));
-        assert!(device.sync(&pair.place()).is_err(), "nothing vouches for what the list held");
+        assert!(other.sync(&pair.place()).is_err(), "nothing vouches for what the list held");
     }
-    std::fs::write(devices.join(&list), own).expect("back");
     pair.desk.drop_deck("a");
+    assert!(own.sync(&pair.place()).is_err(), "the copy still stops this one");
+    NOW.with(|now| now.set(now.get() + 3_600_000));
     for _ in 0..3 {
         let _ = (pair.desk.sync(&pair.place()), pair.phone.sync(&pair.place()));
     }
@@ -2025,13 +2030,27 @@ fn a_file_rewritten_with_its_length_and_time_stops_one_sync_alone() {
 }
 
 /// Writes and deletions in no order over names that differ in capitals alone, on a disk that has one file for both and one that
-/// has two: nothing that nobody deleted is gone from the phone, no sync stops, and it comes to rest.
+/// has two: nothing that nobody deleted is gone from the phone, no sync stops, and it comes to rest. Among them are
+/// files and folders that take each other's names (B1081).
 #[test]
 fn names_that_fold_shaken() {
     if cfg!(any(windows, target_os = "macos")) {
         return;
     }
-    let names = ["Notes.md", "notes.md", "NOTES.md", "Dir/a.md", "dir/a.md", "dir/B.md", "DIR/b.md", "k.md"];
+    let names = [
+        "Notes.md",
+        "notes.md",
+        "NOTES.md",
+        "Dir/a.md",
+        "dir/a.md",
+        "dir/B.md",
+        "DIR/b.md",
+        "k.md",
+        "dir",
+        "Dir/z",
+        "dir/B.md/q",
+        "k.md/x",
+    ];
     for seed in 0..150u64 {
         let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
         let mut dice = |n: usize| {
@@ -2057,12 +2076,14 @@ fn names_that_fold_shaken() {
                 }
                 2 if held.remove(name).is_some() => {
                     pair.phone.root.remove_file(&at).expect("removed");
-                    // An empty folder is no file's: taken away, so that a file may have its name.
-                    if let Some((folder, _)) = at.rsplit_once('/')
+                    // An empty folder is no file's: taken away with those it was alone in, so that a file may have its name.
+                    let mut inside = at.as_str();
+                    while let Some((folder, _)) = inside.rsplit_once('/')
                         && folder != "world/w/files"
                         && pair.phone.root.list(folder).expect("listed").is_empty()
                     {
                         std::fs::remove_dir(pair.phone.root.file_path(folder).expect("inside")).expect("empty");
+                        inside = folder;
                     }
                 }
                 _ => {}
@@ -2101,13 +2122,14 @@ fn a_guide_saved_here_as_another_devices_comes_is_not_written_over() {
         let items = Items::new(desk, &desk.root, &desk.version, Rc::new(now), &books).expect("read");
         let (root, writer, path) = (desk.root.clone(), books.clone(), at.clone());
         let (began, begins) = std::sync::mpsc::channel();
-        let person = std::thread::spawn(move || {
+        let saves = move || {
             writer.with(|| {
                 began.send(()).expect("told");
                 std::thread::sleep(std::time::Duration::from_millis(60));
                 root.write(&path, b"the person's own").expect("saved");
             });
-        });
+        };
+        let person = std::thread::Builder::new().name("the person's".into()).spawn(saves).expect("a thread");
         begins.recv().expect("under way");
         let came = items.apply_guide(&at, Some(b"another device's"), Some(&was));
         person.join().expect("saved");

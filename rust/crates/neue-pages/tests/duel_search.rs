@@ -500,20 +500,26 @@ fn it_plays_on_under_the_persons_windows() {
 #[test]
 fn it_waits_for_a_shortcut_of_the_persons_to_be_done() {
     let mut t = seated(7);
+    settled(&mut t, false);
     // Its effects were written into the folder after the page was first shown: it looks again as it comes back.
     t.window.go(PageId::Decks);
     t.window.go(PageId::Duel);
     until(&mut t, "the effects", |t| t.duel().shortcuts().is_some());
-    let theirs = t.held(1, true, 0);
-    t.put(theirs, zone(1, ZoneKind::Monster, 2));
-    let uid = t
-        .hand(0)
-        .into_iter()
-        .find(|uid| t.duel().options(*uid).iter().any(|o| o.legal))
-        .unwrap_or_else(|| panic!("{:?}", t.hand(0).iter().map(|u| t.duel().options(*u)).collect::<Vec<_>>()));
+    // Two to choose between, or it would be aimed at the one unasked.
+    for at in [2, 3] {
+        let theirs = t.held(1, true, 0);
+        t.put(theirs, zone(1, ZoneKind::Monster, at));
+    }
+    // A question goes with the table it was asked on, so it is asked in the turn the search is to play: of a Quick-Play
+    // Spell Set a turn before.
+    let uid = t.hand(0).into_iter().find(|uid| t.duel().options(*uid).iter().any(|o| o.label == "Destroy"));
+    let uid = uid.expect("a Quick-Play Spell in the hand");
+    let at = t.hand(0).iter().position(|it| *it == uid).expect("a place") + 1;
+    t.played(&format!("set h{at}"));
+    end(&mut t);
     t.duels(|d, app| assert!(d.use_shortcut(app, uid, None), "{:?}", d.problem));
     assert!(t.duel().choosing().is_some_and(|c| !c.another), "{}", t.note());
-    end(&mut t);
+    settled(&mut t, true);
     t.pass(1_000);
     assert!(idle(&t) && t.state().turn == 2, "it is not cued yet");
     while t.duel().choosing().is_some() {

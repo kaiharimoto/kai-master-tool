@@ -41,6 +41,7 @@ import com.kaiharimoto.mastertool.core.model.Deck
 import kotlinx.serialization.json.JsonObject
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -200,6 +201,38 @@ class SwarmOnPathTest {
             assertEquals(1, h.ai.playbookStored(deck)!!.entries.size, "never applied twice")
             assertEquals(d.state, h.swarm.draft(c.id, "d2")!!.state, "nobody is asked")
             assertTrue(h.swarm.journal(c.id).none { it.draft == "d2" })
+        }
+    }
+
+    /**
+     * A campaign stopped, or paused, in the very moment the loop that looks at waiting drafts is ending: its last look found none,
+     * and it has not ended yet. The Keep that landed is written down all the same (B1159).
+     */
+    @Test
+    fun aStopAsTheWaitingDraftsLoopEndsIsLookedAt() = runBlocking {
+        for (kind in listOf(CampaignKinds.STOPPED, CampaignKinds.PAUSED)) {
+            val h = TestHolders.make(scope)
+            on(h)
+            val deck = "deck-ending-" + UUID.randomUUID().toString().take(6)
+            val c = campaign(h, deck)
+            val d = principleDraft(c, deck)
+            val applied = KeepApply.apply(Playbook(deck), d, 5L).getOrThrow()
+            AiLearn(h = h, ai = h.ai).save(applied.book)
+            val by = DecidedBy(keepers = listOf(Who("a", "openai", "g")))
+            h.swarm.saveDraft(d.copy(decided = JournalEntry(0, 0, c.id, "d1", deck = deck, outcome = JournalOutcome.KEPT, by = by)))
+            line(h, c, JournalEntry(1, 5, c.id, "d1", deck = deck, outcome = JournalOutcome.WAITING, reasons = listOf(KeepJournal.KEEPING), by = by, undo = applied.undo, items = applied.items))
+            val ends = AtomicInteger()
+            h.swarm.handLoopEnds = {
+                // It runs, so the look passed it by: a campaign that runs looks at its own.
+                if (ends.getAndIncrement() == 0) h.swarm.campaigns.run { if (kind == CampaignKinds.STOPPED) stop(c.id) else pause(c.id) }
+            }
+            h.swarm.judgeHandWaiting()
+            withTimeout(20_000) { while (h.swarm.draft(c.id, "d1")!!.state != DraftState.KEPT) delay(20) }
+            assertEquals(1, h.swarm.journal(c.id).count { it.outcome == JournalOutcome.KEPT }, kind)
+            // And it ends then: one look for what was asked, and no more.
+            withTimeout(20_000) { while (ends.get() < 2) delay(20) }
+            h.swarm.judgeHandWaiting()
+            withTimeout(20_000) { while (ends.get() < 3) delay(20) }
         }
     }
 

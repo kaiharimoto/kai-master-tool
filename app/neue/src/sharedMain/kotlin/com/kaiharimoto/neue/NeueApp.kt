@@ -484,7 +484,7 @@ private fun ShellIn(h: NeueHolders) {
                                             checking = h.updates.checking,
                                             onCheckUpdates = { h.updates.check(userInitiated = true) },
                                             onReportIssue = { Platform.reportIssue() },
-                                            onOpenDataDir = { Platform.open(Platform.dataDir) },
+                                            onOpenDataDir = { neue.show(Platform.dataDir) },
                                             onSearchEffects = h::setSearchEffects,
                                             art = h.art,
                                             ai = h.ai,

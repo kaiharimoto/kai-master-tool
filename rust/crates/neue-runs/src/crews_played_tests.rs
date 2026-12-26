@@ -74,6 +74,8 @@ fn counted(of: &Value) -> Option<(String, usize)> {
 /// What is known of a scene from any thread of it.
 struct Scene {
     given: Value,
+    /// The day it began on, which is said as today where midnight comes before it is read.
+    day: String,
     /// What each model was asked, by its rule's name.
     asked: Mutex<BTreeMap<String, Vec<Value>>>,
     crew: Mutex<String>,
@@ -95,7 +97,11 @@ impl Scene {
     /// The conversations' own ids said the same whenever this runs.
     fn named(&self, raw: &str) -> String {
         let crew = self.crew.lock().unwrap().clone();
-        let raw = if crew.is_empty() { raw.to_string() } else { raw.replace(&crew, "<crew>") };
+        let mut raw = if crew.is_empty() { raw.to_string() } else { raw.replace(&crew, "<crew>") };
+        let today = day(library::now());
+        if self.day != today {
+            raw = raw.replace(&self.day, &today);
+        }
         let beside = self.beside.lock().unwrap();
         beside.iter().zip(1..).fold(raw, |raw, (id, n)| raw.replace(id, &format!("<beside {n}>")))
     }
@@ -623,6 +629,7 @@ fn copied(from: &Path, to: &Path) {
 fn played(given: &Value, cards: &[neue_core::model::card::Card]) -> Value {
     let scene = Arc::new(Scene {
         given: given.clone(),
+        day: day(library::now()),
         asked: Mutex::default(),
         crew: Mutex::default(),
         beside: Mutex::default(),
