@@ -39,7 +39,7 @@ neue-sound = { path = "crates/neue-sound" }
 neue-specimen = { path = "crates/neue-specimen" }
 neue-store = { path = "crates/neue-store" }
 neue-takes = { path = "crates/neue-takes" }
-# exp, ln, pow and cos to the same bit on every system, for Shootout (neue-core's shootout::math). In the graph already.
+# exp, ln, pow and their kind to the same bit on every system (neue-core's everywhere). In the graph already.
 libm = "0.2"
 # zlib for the deck's QR codes (neue-core's ydk::deck_qr), as the specimen's pictures already pull it in. Pure Rust.
 miniz_oxide = "0.8"
