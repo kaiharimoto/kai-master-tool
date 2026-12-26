@@ -476,6 +476,32 @@ class LabTrialTest {
     }
 
     /** B1085: what a run cost was written last, so a file refused before it left the money out of the day. */
+    /** What kai lowers in Settings while a run is under way holds for that run, and so does his no to trials (B1336). */
+    @Test
+    fun aBudgetLoweredWhileARunIsUnderWayHolds() = runBlocking {
+        for ((n, lowered) in listOf<(LabPrefs) -> LabPrefs>({ it.copy(runTokens = 5_000, dayTokens = 5_000) }, { it.copy(allowed = false) }).withIndex()) {
+            val h = TestHolders.make(scope)
+            val deckId = "deck-" + UUID.randomUUID().toString().take(8)
+            withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(connections = listOf(conn), active = conn.id), lab = it.lab.copy(allowed = true)) } }
+            seeded(h, deckId)
+            val writer = Writer()
+            val lowering = object : ModelBackend by writer {
+                override fun turn(request: TurnRequest): Flow<BackendEvent> = flow {
+                    if (writer.sent.size == 1) withContext(Dispatchers.Main) { h.neue.update { it.copy(lab = lowered(it.lab)) } }
+                    writer.turn(request).collect { emit(it) }
+                }
+            }
+            val labs = Labs(h, Files.createTempDirectory("lab").toFile(), make = { _, _ -> lowering }, close = {})
+            labs.saveVariant("""{"id":"same","note":"The baseline again."}""")
+            val plan = withContext(Dispatchers.Main) {
+                labs.make(TrialPlan("low-$n", deckId = deckId, connection = conn.id, arms = listOf("baseline", "same"), repeats = 1, why = "A/A"))
+            }.getOrThrow()
+            assertNull(withContext(Dispatchers.Main) { labs.start(plan.id) })
+            withTimeout(60_000) { while (!labs.atRest) delay(50) }
+            assertEquals(2, writer.sent.size, "the round under way is its last")
+        }
+    }
+
     @Test
     fun whatARunCostIsCountedWhateverElseIsRefused() = runBlocking {
         val h = TestHolders.make(scope)

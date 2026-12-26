@@ -300,6 +300,25 @@ class AiPermissionsTest {
         assertTrue(read().any { "world_run" in it }, read().toString())
     }
 
+    /** Python allowed no longer while it runs: that run ends, and a script of the app's own goes on (B1336). */
+    @Test
+    fun pythonForbiddenStopsWhatRunsOfIt() = runBlocking {
+        if (WorldPython.find("") == null) return@runBlocking
+        val h = TestHolders.make(scope)
+        h.neue.update { it.copy(world = it.world.copy(python = true)) }
+        h.tool("world_new", "title" to "Forbidden")
+        suspend fun ran(code: String, lang: String) = coroutineScope {
+            val run = async(Dispatchers.Default) { h.tool("world_run", "code" to code, "lang" to lang) }
+            withTimeout(10_000) { while (h.world.running == null) delay(5) }
+            delay(300)
+            h.neue.update { it.copy(world = it.world.copy(python = false)) }
+            h.world.pythonOff()
+            withTimeout(20_000) { run.await() }.also { h.neue.update { it.copy(world = it.world.copy(python = true)) } }
+        }
+        assertTrue(ran("import time\nwhile True: time.sleep(0.05)", "py").isError)
+        assertFalse(ran("const t = Date.now(); while (Date.now() - t < 900) {} 'done'", "js").isError)
+    }
+
     @Test
     fun aCallIsJudgedByEveryTierItNeeds() = runBlocking {
         val h = TestHolders.make(scope)

@@ -703,19 +703,26 @@ class Worlds(val dir: File) {
         val out = StringBuilder()
         val err = StringBuilder()
         var cut = false
-        val ended = withContext(Dispatchers.IO) {
-            WorldPython.run(python, base, listOf(File(support, "boot.py").absolutePath, script), seconds, onLine = { l, isErr ->
-                if (!isErr && l.startsWith(WorldPrelude.SHOW_MARK)) {
-                    show(api, l.removePrefix(WorldPrelude.SHOW_MARK))
-                } else {
-                    if (!isErr) synchronized(whole) { whole.line(l) }
-                    val sink = if (isErr) err else out
-                    synchronized(sink) {
-                        if (sink.length + l.length > MAX_OUTPUT) cut = true else sink.append(l).append('\n')
+        inPython = true
+        // Turned off while its files were laid out: not begun after all.
+        if (!prefs().python) stop()
+        val ended = try {
+            withContext(Dispatchers.IO) {
+                WorldPython.run(python, base, listOf(File(support, "boot.py").absolutePath, script), seconds, onLine = { l, isErr ->
+                    if (!isErr && l.startsWith(WorldPrelude.SHOW_MARK)) {
+                        show(api, l.removePrefix(WorldPrelude.SHOW_MARK))
+                    } else {
+                        if (!isErr) synchronized(whole) { whole.line(l) }
+                        val sink = if (isErr) err else out
+                        synchronized(sink) {
+                            if (sink.length + l.length > MAX_OUTPUT) cut = true else sink.append(l).append('\n')
+                        }
+                        if (!cut) line(if (isErr) TermLine.Kind.ERR else TermLine.Kind.OUT, l)
                     }
-                    if (!cut) line(if (isErr) TermLine.Kind.ERR else TermLine.Kind.OUT, l)
-                }
-            }, stop = { stopAsked })
+                }, stop = { stopAsked })
+            }
+        } finally {
+            inPython = false
         }
         val ok = ended.code == 0
         val why = when {
@@ -800,6 +807,15 @@ class Worlds(val dir: File) {
     fun stop() {
         stopAsked = true
         skipTyping = true
+    }
+
+    /** Whether what runs is Python: it reads and writes whatever the person may. */
+    @Volatile
+    private var inPython = false
+
+    /** Python is allowed on this computer no longer: a run of it ends. */
+    internal fun pythonOff() {
+        if (inPython) stop()
     }
 
     // ---- Boards -----------------------------------------------------------------------------------------------
