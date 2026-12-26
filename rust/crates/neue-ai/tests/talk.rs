@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use neue_ai::talk::{Begin, Desk, Inbox, Problem, Talk, Talker, Told, Work, offered, pace, window};
 use neue_ai::talks::Talks;
-use neue_ai::traces::Traces;
+use neue_ai::traces::{Clock, Traces};
 use neue_core::ai::agent_loop::{AgentEvent, BackendEvent, TurnRequest};
 use neue_core::ai::chat::{self, AiSession, ChatTurn, Image, Part, Role, SESSION_JSON, StopReason, ToolResult, Usage};
 use neue_core::ai::queued::Queued;
@@ -1024,4 +1024,33 @@ fn a_picture_shown_twice_is_one_file() {
     let mut turn = ChatTurn::user("Look", None, 1, Vec::new());
     turn.parts.push(Part::Image(one));
     assert_eq!(talks.hydrated(vec![turn])[0].images()[0].data.as_deref(), Some("YWJj"));
+}
+
+/// A clock that stands.
+struct Still;
+
+impl Clock for Still {
+    fn now(&self) -> i64 {
+        1_000
+    }
+
+    fn today(&self) -> String {
+        "2099-01-02".into()
+    }
+}
+
+/// B1270: agents begun together are all of the crew's one conversation: one that ends leaves the others' spend counted.
+#[test]
+fn runs_begun_at_once_are_each_counted() {
+    let folder = DataRoot::scratch().expect("a folder");
+    let traces = Traces::new(folder.root().clone(), Arc::new(Still));
+    let on = kotlinx::decode(r#"{"id":"c-1","provider":"anthropic","model":"scripted"}"#, &SESSION_JSON);
+    let on: AiConnection = on.expect("reads");
+    let mut runs: Vec<_> = (0..3).map(|_| traces.begin("agent:scout", "crew", &on)).collect();
+    let other = traces.begin("chat", "another", &on);
+    runs.remove(0).end(false);
+    let mut ids: Vec<String> = traces.read_known(7).expect("read").into_iter().map(|t| t.id).collect();
+    ids.sort();
+    assert_eq!(ids, ["another-1000", "crew-1000", "crew-1000-2", "crew-1000-3"]);
+    drop((runs, other));
 }

@@ -5,6 +5,7 @@
 
 use crate::effects::Effects;
 use crate::effects::asks;
+use crate::free_id;
 use neue_core::duel::effects::fx_asks::{COMBO, FxOffer, cost_words};
 use neue_core::duel::effects::fx_suggest;
 use neue_core::duel::text::hand_words;
@@ -148,7 +149,7 @@ impl Duels {
             if kotlin::is_blank(&called) {
                 called = format!("Line {}", book.combos.len() + 1);
             }
-            book.combos.push(combo(&called, deck, line, at));
+            book.combos.push(free_id::combo(book, combo(&called, deck, line, at)));
         })?;
         self.unsaid.push(format!("Kept \u{201c}{called}\u{201d}: {}", hand_words::steps(steps)));
         Some(book)
@@ -182,7 +183,10 @@ impl Duels {
             return;
         }
         let (at, steps, name) = (self.now(), line.steps.len(), format!("Line from turn {turn}"));
-        if self.change_combos(&deck, |book| book.combos.push(combo(&name, &deck, line, at))).is_none() {
+        if self
+            .change_combos(&deck, |book| book.combos.push(free_id::combo(book, combo(&name, &deck, line, at))))
+            .is_none()
+        {
             return;
         }
         self.unsaid.push(format!("Kept \u{201c}{name}\u{201d}: {}, in Combos", hand_words::steps(steps)));
@@ -287,9 +291,10 @@ impl Duels {
     }
 }
 
+/// A line kept at `at`; its id is the book's to give ([`free_id::combo`]).
 fn combo(name: &str, deck: &str, line: Line, at: i64) -> Combo {
     Combo {
-        id: format!("c{at}"),
+        id: String::new(),
         name: name.into(),
         deck_id: Some(deck.into()),
         needs: line.needs,
