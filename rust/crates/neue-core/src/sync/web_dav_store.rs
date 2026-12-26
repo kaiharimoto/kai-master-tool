@@ -184,13 +184,15 @@ impl SyncStore for WebDavStore<'_> {
         let said = r.text();
         whole(&said)?;
         let hrefs = href.find_all(&said);
+        // A match says its places in characters.
+        let places: Vec<usize> = said.char_indices().map(|(at, _)| at).chain([said.len()]).collect();
         let mut out: Vec<String> = Vec::new();
         let mut long: HashMap<String, i64> = HashMap::new();
         for (i, found) in hrefs.iter().enumerate() {
             let of = path(kotlin::trim(found.group(1)))?;
             // What is said of a file stands between its address and the next one's.
-            let till = hrefs.get(i + 1).map_or(said.len(), |next| next.start);
-            let about = &said[found.start + found.value().len()..till];
+            let till = hrefs.get(i + 1).map_or(said.len(), |next| places[next.start]);
+            let about = &said[places[found.end]..till];
             if of.trim_end_matches('/') == own.trim_end_matches('/') {
                 match own_status(about) {
                     404 => return Ok(Vec::new()),

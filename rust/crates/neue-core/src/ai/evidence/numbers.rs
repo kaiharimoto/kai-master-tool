@@ -96,7 +96,7 @@ pub fn claimed(text: &str) -> Vec<Claimed> {
             }
         }
     }
-    let inside = |at: usize| ranges.iter().any(|r| (r.start..r.start + r.value().len()).contains(&at));
+    let inside = |at: usize| ranges.iter().any(|r| (r.start..r.end).contains(&at));
     for m in DECIMAL.find_all(text).into_iter().filter(|m| !inside(m.start)) {
         out.push((
             m.start,
@@ -194,4 +194,18 @@ pub fn is_estimate(text: &str) -> bool {
 fn decimals_of(n: &str) -> i32 {
     let after = n.find('.').map_or("", |at| &n[at + 1..]);
     i32::try_from(kotlin::length(after)).unwrap_or(i32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// B1290: a range ends where its last letter does, however many bytes its dash is: the number right after it was passed over.
+    #[test]
+    fn a_number_right_after_a_range_is_claimed_too() {
+        for dash in ["-", "\u{2013}"] {
+            let said: Vec<String> = claimed(&format!("20{dash}30% 0.4")).into_iter().map(|c| c.written).collect();
+            assert!(said.iter().any(|w| w == "0.4"), "{said:?}");
+        }
+    }
 }

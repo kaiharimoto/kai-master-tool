@@ -153,6 +153,24 @@ fn a_list_that_is_not_whole_is_no_empty_folder() {
         r#"<D:multistatus xmlns:D="DAV:"><D:response><D:href xmlns:D="DAV:">{own}a.json</D:href></D:response></D:multistatus>"#
     );
     assert_eq!(list(&named), Ok(vec!["a.json".to_string()]));
+    // B1290: what is said of a file is found by its place, wherever a letter past ASCII stands before it.
+    let called = |name: &str| {
+        let size =
+            |n: i32| format!("<d:displayname>{name}</d:displayname><d:getcontentlength>{n}</d:getcontentlength>");
+        let lists = Lists(all(&[
+            of(own, &size(0)),
+            of(&format!("{own}a.json"), &size(12)),
+            of(&format!("{own}b.json"), &size(345)),
+        ]
+        .concat()));
+        let store = WebDavStore::new(&lists, "https://cloud.example/dav", "kai", "word", "WebDAV");
+        store.list("devices").expect("a list");
+        store.lengths("devices").expect("their lengths")
+    };
+    for name in ["plain", "é", &"Gerät".repeat(9), &"端末の一覧".repeat(6), &"\u{1f600}".repeat(20)] {
+        let long = called(name);
+        assert_eq!((long.get("a.json"), long.get("b.json")), (Some(&12), Some(&345)), "{name}");
+    }
 }
 
 #[test]
