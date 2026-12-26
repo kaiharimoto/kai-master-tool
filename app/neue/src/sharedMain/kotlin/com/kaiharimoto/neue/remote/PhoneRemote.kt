@@ -14,6 +14,8 @@ import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.mastertool.core.ai.remote.RemotePairing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -38,6 +40,8 @@ class PhoneRemote(
     private val notify: (RemoteNotices.Notice) -> Unit = { n -> Platform.notice(n.key, n.title, n.line) },
     /** A file's size before it is read (the re-check of f3caf14a), null when there is none. */
     private val size: (String) -> Long? = { null },
+    /** How long each of the desk's answers is waited for. */
+    private val patience: Long = PhoneLink.TIMEOUT_MS.toLong(),
 ) {
     /** A desk this phone paired with. */
     @Serializable
@@ -164,6 +168,7 @@ class PhoneRemote(
         // Not on the home network: through kai's door, when the desk allows it — the same pins, the same rules.
         val got = if (home.isSuccess || d.door.isBlank()) home else runCatching { PhoneLink.openThroughDoor(d.door, keys.tls(d.fingerprint)) { f -> heard(f) } }
         got.onSuccess { l ->
+            l.patience = patience
             val taken = synchronized(turn) {
                 (lines == mine).also { if (it) { link = l; connected = true; note = null } }
             }
@@ -220,14 +225,17 @@ class PhoneRemote(
         } catch (e: Declined) {
             note = e.message
             false
-        } catch (e: CancellationException) {
-            // Withdrawn while the prompt was up (the person left, the screen closed): nothing was signed or sent, and the
-            // line stays — its nonce was never spent.
-            note = "Not approved."
-            throw e
         } catch (e: Exception) {
-            disconnect()
-            note = unreachable(e)
+            // Withdrawn (the person left, the screen closed), and not the desk's own time run out, which is a cancellation too.
+            val withdrawn = e is CancellationException && !currentCoroutineContext().isActive
+            if (l.unanswered || !withdrawn) disconnect()
+            note = when {
+                l.unanswered -> RemoteMessages.NOT_KNOWN
+                // Nothing was signed or sent, and the line stays: its nonce was never spent.
+                withdrawn -> "Not approved."
+                else -> unreachable(e)
+            }
+            if (withdrawn) throw e
             false
         } finally {
             busy = false
@@ -297,7 +305,7 @@ class PhoneRemote(
     private class Declined(message: String) : Exception(message)
 
     private fun unreachable(e: Throwable): String =
-        "The desk did not answer (${e.message ?: e::class.simpleName}). Is its door open in Settings › Ai › Remote, and is this phone on the same network?"
+        "The desk did not answer (${e.message ?: e::class.simpleName}). Is its door open in Settings › Assistant › Runs & usage › Remote, and is this phone on the same network?"
 
     companion object {
         /** The most a synced file may hold before it is read: a sealed feed at its largest, with room. */

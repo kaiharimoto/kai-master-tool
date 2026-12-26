@@ -10,10 +10,14 @@
 //!
 //! Parity lane: `ai-loop`.
 
+use std::collections::HashMap;
 use std::ops::ControlFlow;
+
+use crate::ai::wire::provider_trouble;
 
 use super::chat::{ChatTurn, Part, Role, StopReason, ToolResult, ToolUse, Usage};
 use super::compaction;
+use super::kept_numbers;
 use super::queued::{self, Queued};
 use super::tool_spec::ToolSpec;
 
@@ -76,6 +80,8 @@ pub enum BackendEvent {
     Status(String),
     /// The provider's session, when it keeps one.
     Session(String),
+    /// The provider, about to be said to have failed, asks for this many seconds before it is asked again.
+    AsksToWait(i64),
     /// The answer is complete.
     Finished {
         /// Why it stopped.
@@ -96,6 +102,13 @@ pub enum BackendEvent {
     Taken(usize),
     /// What a run that then failed had used, where it says: spent all the same.
     Spent(Usage),
+    /// What then failed had begun on an answer, its thinking or a call among it: it is paid for, and never asked again by itself.
+    Lost {
+        /// What the provider told of its cost.
+        usage: Option<Usage>,
+        /// Whether that is the whole of it, or only so far.
+        whole: bool,
+    },
     /// It could not answer.
     Failed {
         /// Why.
@@ -294,7 +307,7 @@ impl AgentLoop {
         let handed = own_loop && backend.takes_queue_mid_run();
         let mut resume = request.resume.clone();
         let mut pruned = false;
-        for _ in 0..self.max_steps {
+        for step in 0..self.max_steps {
             // A long run of tools grows the history fast; old results are the first to go.
             if let Some(shorten) = self.shorten.as_mut() {
                 history = shorten(history);
@@ -323,6 +336,8 @@ impl AgentLoop {
                 finished = None;
                 failed = None;
                 let mut said = false;
+                let mut asks = 0;
+                let (mut lost, mut uncounted) = (false, None);
                 let asked = TurnRequest { history: history.clone(), resume: resume.clone(), ..request.clone() };
                 let mut inbox = if handed { self.inbox.as_deref_mut() } else { None };
                 let inbox: Option<&mut dyn FnMut() -> Vec<Queued>> = match inbox.as_mut() {
@@ -341,6 +356,10 @@ impl AgentLoop {
                         resume = Some(id.clone());
                         emit(AgentEvent::Session(id))
                     }
+                    BackendEvent::AsksToWait(seconds) => {
+                        asks = seconds;
+                        ControlFlow::Continue(())
+                    }
                     BackendEvent::Finished { stop, turn, usage, text, served } => {
                         finished = Some((stop, turn, usage, text, served));
                         ControlFlow::Continue(())
@@ -350,19 +369,26 @@ impl AgentLoop {
                         ControlFlow::Continue(())
                     }
                     BackendEvent::Taken(left) => emit(AgentEvent::Taken(left)),
-                    BackendEvent::Spent(used) => {
-                        usage = usage.plus(&used);
+                    BackendEvent::Lost { usage: None, .. } => {
+                        (lost, uncounted) = (true, Some(provider_trouble::UNCOUNTED));
+                        ControlFlow::Continue(())
+                    }
+                    BackendEvent::Spent(ref used) | BackendEvent::Lost { usage: Some(ref used), .. } => {
+                        if let BackendEvent::Lost { whole, .. } = event {
+                            (lost, uncounted) = (true, (!whole).then_some(provider_trouble::COUNTED_IN_PART));
+                        }
+                        usage = usage.plus(used);
                         let measured = !own_loop;
-                        emit(AgentEvent::Round { usage: used, measured, served: String::new() })
+                        emit(AgentEvent::Round { usage: used.clone(), measured, served: String::new() })
                     }
                     BackendEvent::Delivered(turn) => {
                         history.push(turn.clone());
                         emit(AgentEvent::Appended(turn))
                     }
                 })?;
-                let Some((message, _, retryable)) = failed.as_ref() else { break };
+                let Some((message, _, retryable)) = failed.as_mut() else { break };
                 // Too long: the history, shortened hard, once, and only if it really got shorter.
-                if !overflow_retried && !said && !own_loop && compaction::overflowed(message) {
+                if !overflow_retried && !said && !lost && !own_loop && compaction::overflowed(message) {
                     let shorter = compaction::prune(&history, 2, 300);
                     overflow_retried = true;
                     if shorter != history {
@@ -373,14 +399,39 @@ impl AgentLoop {
                         continue;
                     }
                 }
-                // A busy or broken moment on the provider's side: try again, but never after words went out.
+                // A busy or broken moment on the provider's side: try again, but never after words went out, nor after thinking
+                // or a call that is paid for.
                 // An app with a loop of its own has run its tools already: asked again, it would run them again.
-                if *retryable && !said && !own_loop && attempt < self.retry_delays.len() {
+                // One that says for how long is waited for (B1175), unless that is too long to be left waiting without a word.
+                if *retryable
+                    && !said
+                    && !lost
+                    && !own_loop
+                    && attempt < self.retry_delays.len()
+                    && asks <= provider_trouble::PATIENCE
+                {
+                    let own = self.retry_delays[attempt];
+                    let pause = own.max(asks * 1_000);
                     emit(AgentEvent::Retrying)?;
-                    emit(AgentEvent::Status("The provider stumbled; trying again\u{2026}".to_string()))?;
-                    (self.sleep)(self.retry_delays[attempt]);
+                    emit(AgentEvent::Status(if pause == own {
+                        "The provider stumbled; trying again\u{2026}".to_string()
+                    } else {
+                        format!("The provider asks to wait {asks} seconds; then it is asked again\u{2026}")
+                    }))?;
+                    (self.sleep)(pause);
                     attempt += 1;
                     continue;
+                }
+                // What a person can do about it: a wait the provider named, or a conversation it cannot read.
+                let advice = if *retryable && asks > provider_trouble::PATIENCE {
+                    Some(provider_trouble::asks(asks))
+                } else {
+                    let long = !own_loop && compaction::overflowed(message);
+                    long.then(|| provider_trouble::TOO_LONG.to_string())
+                };
+                for more in advice.iter().map(String::as_str).chain(uncounted) {
+                    let said = crate::kotlin::trim_end(message);
+                    *message = format!("{}. {more}", said.strip_suffix('.').unwrap_or(said));
                 }
                 break;
             }
@@ -405,6 +456,8 @@ impl AgentLoop {
             }
             let turn =
                 turn.or_else(|| (!crate::kotlin::is_blank(&text)).then(|| ChatTurn::assistant(&text, (self.now)())));
+            // What no document could hold is kept as text, and its call is told so and not run (B1097).
+            let (turn, refused) = turn.map_or_else(Default::default, writable);
             if let Some(turn) = &turn {
                 history.push(turn.clone());
                 emit(AgentEvent::Appended(turn.clone()))?;
@@ -428,17 +481,27 @@ impl AgentLoop {
                 emit(AgentEvent::Done { stop, usage, out_of_steps: true, served })?;
                 return ControlFlow::Continue(());
             }
+            // Nothing at all, to the person's own words: said, or the question seems never to have been heard (B1172).
+            let silent = turn.as_ref().is_none_or(|t| crate::kotlin::is_blank(&t.text()));
+            if step == 0 && !own_loop && stop == StopReason::End && calls.is_empty() && silent {
+                emit(AgentEvent::Notice(provider_trouble::NOTHING.to_string()))?;
+            }
             if own_loop || stop != StopReason::ToolUse || calls.is_empty() {
                 emit(AgentEvent::Done { stop, usage, out_of_steps: false, served })?;
                 return ControlFlow::Continue(());
             }
             // One after another, on purpose: tools change the one deck on screen, in the order the model wrote them.
             let mut results: Vec<ToolResult> = Vec::with_capacity(calls.len());
-            for batch in self.batches(&calls) {
+            for batch in self.batches(&calls, &refused) {
                 for call in &batch {
                     emit(AgentEvent::ToolRunning(call.clone()))?;
                 }
                 let done = match batch.as_slice() {
+                    [call] if refused.contains_key(&call.id) => {
+                        let mut told = ToolResult::new(&call.id, &call.name, &refused[&call.id]);
+                        told.is_error = true;
+                        vec![Ok(told)]
+                    }
                     [call] => vec![tools.run(call)],
                     calls => tools.run_together(calls),
                 };
@@ -486,15 +549,12 @@ impl AgentLoop {
     }
 
     /// `batches(calls)`: the calls in order, cut into runs, a call that must run alone on its own.
-    fn batches(&self, calls: &[ToolUse]) -> Vec<Vec<ToolUse>> {
+    fn batches(&self, calls: &[ToolUse], refused: &HashMap<String, String>) -> Vec<Vec<ToolUse>> {
+        let together = |call: &ToolUse| (self.together)(call) && !refused.contains_key(&call.id);
         let mut out: Vec<Vec<ToolUse>> = Vec::new();
         for call in calls {
             match out.last_mut() {
-                Some(last)
-                    if (self.together)(call)
-                        && last.len() < TOGETHER
-                        && last.last().is_some_and(|l| (self.together)(l)) =>
-                {
+                Some(last) if together(call) && last.len() < TOGETHER && last.last().is_some_and(together) => {
                     last.push(call.clone());
                 }
                 _ => out.push(vec![call.clone()]),
@@ -502,6 +562,21 @@ impl AgentLoop {
         }
         out
     }
+}
+
+/// `turn` with every number of its calls that no document can hold as text, and what each such call is told, by its id.
+fn writable(mut turn: ChatTurn) -> (Option<ChatTurn>, HashMap<String, String>) {
+    let mut refused = HashMap::new();
+    turn.extra = turn.extra.as_ref().map(kept_numbers::as_text);
+    for part in &mut turn.parts {
+        let Part::ToolUse(call) = part else { continue };
+        call.extra = call.extra.as_ref().map(kept_numbers::as_text);
+        if let Some(why) = kept_numbers::refusal(&call.input) {
+            refused.insert(call.id.clone(), why);
+            call.input = kept_numbers::as_text(&call.input);
+        }
+    }
+    (Some(turn), refused)
 }
 
 /// `AgentLoop.unanswered(call, ran, running, stopped)`: what a call that never got its result is told.
@@ -523,4 +598,31 @@ pub fn unanswered(call: &ToolUse, ran: Option<&ToolResult>, running: bool, stopp
     let mut r = ToolResult::new(&call.id, &call.name, &content);
     r.is_error = true;
     r
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ai::chat::SESSION_JSON;
+    use crate::json;
+    use crate::kotlinx;
+
+    /// A provider's own fields go back to it, and into the saved conversation: such a number in them is kept as text too.
+    #[test]
+    fn a_provider_s_own_field_with_a_number_no_document_holds_is_kept_as_text() {
+        let extra = json::parse(r#"{"mark":-1e400}"#).expect("JSON").as_object().cloned();
+        let call = ToolUse {
+            id: "a".into(),
+            name: "app_state".into(),
+            input: json::Object::default(),
+            extra: extra.clone(),
+            extra_from: "made-up".into(),
+        };
+        let turn = ChatTurn { extra, ..ChatTurn::new(Role::Assistant, vec![Part::ToolUse(call)], 1) };
+        assert!(kotlinx::encode(&turn, &SESSION_JSON).is_err());
+        let (kept, refused) = writable(turn);
+        assert!(refused.is_empty(), "its call is run");
+        let text = kotlinx::encode(&kept.expect("a turn"), &SESSION_JSON).expect("written");
+        assert_eq!(text.matches(r#""mark":"-1e400""#).count(), 2);
+    }
 }

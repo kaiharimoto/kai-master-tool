@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.cli
 
+import com.kaiharimoto.mastertool.core.ai.wire.ProviderTrouble
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Part
@@ -287,6 +288,10 @@ class ClaudeStream {
     var turnings: Int = 0
         private set
 
+    /** How often it called a tool, the app's own among them, which no [BackendEvent.ToolSeen] tells of (B1216). */
+    var calls: Int = 0
+        private set
+
     /** The plan said no more for now (`rate_limit_event`, `rejected`): its own word, never the model's. */
     private var limited = false
 
@@ -368,6 +373,7 @@ class ClaudeStream {
                             if (!streamedThisMessage) words(whole, out)
                         }
                         "tool_use" -> {
+                            calls++
                             val name = block.str("name") ?: ""
                             // The app's own tools are shown by the app as it runs them.
                             if (!name.startsWith(CliNames.CLAUDE_PREFIX)) {
@@ -402,7 +408,8 @@ class ClaudeStream {
                 } else if (isError) {
                     val why = (o["errors"] as? JsonArray)?.firstNotNullOfOrNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }
                     val message = said.ifBlank { why ?: o.str("subtype") ?: "Claude Code stopped with an error." }
-                    BackendEvent.Failed(message, auth = looksLikeAuth(message), retryable = limited)
+                    val (words, passes) = ProviderTrouble.ofAProgram(message)
+                    BackendEvent.Failed(words, auth = looksLikeAuth(message), retryable = limited || passes)
                 } else {
                     BackendEvent.Finished(StopReason.END, turn = null, usage = usage, text = this.said.toString().ifBlank { text.toString().trim() }.ifBlank { said }, served = served)
                 }
@@ -501,7 +508,7 @@ class CodexStream {
     var steps: Int = 0
         private set
 
-    val finished: BackendEvent? get() = result ?: lastError?.let { BackendEvent.Failed(it, auth = ClaudeStream.looksLikeAuth(it)) }
+    val finished: BackendEvent? get() = result ?: lastError?.let { e -> ProviderTrouble.ofAProgram(e).let { (words, passes) -> BackendEvent.Failed(words, auth = ClaudeStream.looksLikeAuth(e), retryable = LIMIT in e || passes) } }
 
     fun line(raw: String): List<BackendEvent> {
         val line = raw.trim()
@@ -547,7 +554,8 @@ class CodexStream {
             }
             "turn.failed" -> {
                 val message = (o["error"] as? JsonObject)?.str("message") ?: lastError ?: "Codex stopped with an error."
-                result = BackendEvent.Failed(message, auth = ClaudeStream.looksLikeAuth(message) || "401" in message, retryable = LIMIT in message)
+                val (words, passes) = ProviderTrouble.ofAProgram(message)
+                result = BackendEvent.Failed(words, auth = ClaudeStream.looksLikeAuth(message) || "401" in message, retryable = LIMIT in message || passes)
             }
         }
         return out

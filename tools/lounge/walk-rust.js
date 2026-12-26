@@ -26,7 +26,7 @@ const fail = why => { console.log(`FAILED: ${why}`); process.exitCode = 1; };
     // WebKit says of the page's own meta line that it does not know one word of it, which harms nobody.
     const known = text => engine === 'webkit' && text === 'Viewport argument key "interactive-widget" not recognized and ignored.';
     page.on('console', m => { if (m.type() === 'error' && !/401/.test(m.text()) && !known(m.text())) fail(`${nick}'s page said: ${m.text()}`); });
-    await page.routeWebSocket(/\/ws$/, ws => {
+    await page.routeWebSocket(/\/ws(\?|$)/, ws => {
       const door = ws.connectToServer();
       door.onMessage(text => { one.told.push(String(text)); ws.send(text); });
       one.sockets.push([ws, door]);

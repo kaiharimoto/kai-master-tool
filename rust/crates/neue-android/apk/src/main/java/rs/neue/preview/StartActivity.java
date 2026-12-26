@@ -11,6 +11,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -102,7 +103,7 @@ public final class StartActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if (NeueActivity.COMPANION.equals(intent.getAction()) || intent.getData() != null || intent.getExtras() != null) {
+        if (NeueActivity.companion(intent) || intent.getData() != null || intent.getExtras() != null) {
             setIntent(intent);
         }
     }
@@ -116,8 +117,8 @@ public final class StartActivity extends Activity {
         Intent builder = new Intent(this, NeueActivity.class);
         Intent from = getIntent();
         if (from != null && (from.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) {
-            if (NeueActivity.COMPANION.equals(from.getAction())) {
-                builder.setAction(NeueActivity.COMPANION);
+            if (NeueActivity.companion(from)) {
+                builder.setAction(from.getAction());
             } else if (from.getData() != null && !BACK.equals(from.getData().getHost())) {
                 builder.setAction(from.getAction());
                 builder.setDataAndType(from.getData(), from.getType());
@@ -240,7 +241,6 @@ public final class StartActivity extends Activity {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(Color.WHITE);
-        page.setFitsSystemWindows(true);
         int pad = dp(this, 24);
         page.setPadding(pad, pad, pad, pad);
 
@@ -271,12 +271,28 @@ public final class StartActivity extends Activity {
         scroll.setPadding(0, dp(this, 12), 0, 0);
         page.addView(scroll, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        setContentView(page);
+        setContentView(between(this, page));
         String first = trace.contains("\n\n") ? trace.substring(trace.indexOf("\n\n") + 2) : trace;
         int end = first.indexOf('\n');
         Say.line(CRASH, "the crash screen shows: " + (end > 0 ? first.substring(0, end) : first));
         // Where its two words stand on the screen, for the walk to touch.
         row.post(() -> Say.line(CRASH, "the crash screen's places: share=" + place(share) + " continue=" + place(proceed)));
+    }
+
+    /**
+     * {@code page} between the system's bars, which Android 15 and later lay over every window. Round it, for a view made to fit
+     * them has its own padding taken for theirs: this page stood at the very edge of the screen.
+     */
+    static View between(Context context, View page) {
+        FrameLayout room = new FrameLayout(context);
+        room.setBackgroundColor(Color.WHITE);
+        room.setFitsSystemWindows(true);
+        if (Build.VERSION.SDK_INT >= 35) {
+            // The clock stands on this white there, and was white itself.
+            room.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        }
+        room.addView(page);
+        return room;
     }
 
     private static String place(View view) {

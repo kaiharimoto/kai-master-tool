@@ -2,7 +2,7 @@
 //! does what Kotlin's does (`SidingPage.kt`, `SidingEditor.kt`, `SidingBoard.kt`, `OpponentDialog.kt`, `SideCoveragePanel.kt`,
 //! `SideChoice.kt`).
 
-mod common;
+use neue_pages_common as common;
 
 use common::window::Window;
 use neue_core::cards::banlist_store::BanlistDoc;
@@ -22,6 +22,7 @@ use neue_pages::menus::Ask;
 use neue_pages::shell::{App, PageId};
 use neue_pages::siding_guide;
 use neue_pages::webs::Webs;
+use neue_store::decks;
 
 /// The page on the first deck of the field, against the web's deck at `against`.
 fn siding(against: usize) -> Window {
@@ -660,6 +661,30 @@ fn an_opponent_made_here_is_renamed_linked_to_a_deck_and_removed() {
     assert_eq!(kept(&window), came);
 }
 
+/// B1096: a deck that still has the old tool's plans, in the library and on the builder.
+#[test]
+fn the_last_plan_taken_out_stays_out() {
+    let mut window = siding(1);
+    let me = window.ids()[0].clone();
+    let old = r#"{"sidingPatterns":{"Marsh":{"out":["900000001"],"in":["900000002"]}}}"#;
+    let old = neue_core::json::parse(old).expect("JSON").as_object().cloned();
+    let stored = window.deck(&me);
+    let app = &mut window.hands.app;
+    let library = app.library.as_ref().expect("a library");
+    decks::save(library, &me, &stored.entry.name, &stored.entry.deck, old.as_ref(), "", 5).expect("kept");
+    (app.builder.deck_id, app.builder.extended) = (Some(me.clone()), old.clone());
+    assert_eq!(deck_siding::read(old.as_ref()).matchups.len(), 1);
+    app.with(|webs: &mut Webs, app| webs.save_siding(app, &me, &DeckSiding::default())).expect("kept");
+    let held = decks::by_id(app.library.as_ref().expect("a library"), &me).expect("read").expect("the deck").extended;
+    for of in [held, app.builder.extended.clone()] {
+        assert_eq!(deck_siding::read(of.as_ref()), DeckSiding::default());
+        assert_eq!(
+            of.expect("a payload").get("sidingPatterns"),
+            old.as_ref().and_then(|old| old.get("sidingPatterns"))
+        );
+    }
+}
+
 #[test]
 fn coverage_counts_every_side_card_and_goes_to_the_decks_with_no_plan() {
     let mut window = siding(1);
@@ -803,7 +828,7 @@ fn a_side_deck_is_chosen_from_the_games_and_nothing_else() {
     let mut long = window.deck(&window.ids()[0]);
     let more: Vec<CardId> = long.entry.deck.main.iter().copied().cycle().take(61).collect();
     long.entry.deck.main = more;
-    neue_store::decks::put(window.hands.app.library.as_ref().expect("a library"), &long).expect("kept");
+    neue_store::decks::put(window.hands.app.library.as_deref().expect("a library"), &long).expect("kept");
     neue_pages::webs::reread(&mut window.hands.app);
     window.settled();
     window.click("siding:choose");
@@ -1146,7 +1171,7 @@ fn with_no_side(form: Form, size: (i32, i32), density: f32) -> Window {
     let ids = window.ids();
     let mut deck = window.deck(&ids[0]);
     deck.entry.deck.side.clear();
-    neue_store::decks::put(window.hands.app.library.as_ref().expect("a library"), &deck).expect("kept");
+    neue_store::decks::put(window.hands.app.library.as_deref().expect("a library"), &deck).expect("kept");
     window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &ids[0], Some(&ids[3])));
     window.settled();
     window

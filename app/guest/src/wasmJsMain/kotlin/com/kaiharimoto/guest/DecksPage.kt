@@ -2,6 +2,7 @@ package com.kaiharimoto.guest
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -43,6 +44,7 @@ import kotlinx.coroutines.delay
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Label
+import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.Choice
@@ -52,6 +54,7 @@ import com.kaiharimoto.neue.kit.flushStart
  * A friend's decks, kept on kai's computer so they follow them to any browser (`docs/LOUNGE.md`): brought as a `.ydk`
  * or `.ydkx` file or a `ydke://` code, built or changed here with the same search Neue's builder uses, and saved back.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DecksPage(client: LoungeClient, cards: CardIndex, held: HeldDeck, modifier: Modifier = Modifier) {
     // What was refused elsewhere is not of a deck, unless one was sent and is not answered: then it may be the answer.
@@ -93,7 +96,7 @@ fun DecksPage(client: LoungeClient, cards: CardIndex, held: HeldDeck, modifier: 
     Column(modifier.verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // The page's head in words (NEUE-UI §6): a Title, what it is, then its presses; no rule under them.
         Title("Your decks")
-        Words("Kept on kai's computer: they are here from any browser you join from." +
+        Words("Kept on kai's computer for this browser. For another one, save them as files." +
             (client.rules.takeIf { it.isNotEmpty() }?.let { " Legal marks a deck legal in $it, kai's rules." } ?: ""), quiet = true)
         Row(Modifier.flushStart(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Action("Upload .ydk", {
@@ -106,35 +109,58 @@ fun DecksPage(client: LoungeClient, cards: CardIndex, held: HeldDeck, modifier: 
             Action("New deck", { held.editing = Editing(null, "New deck", Deck(emptyList(), emptyList(), emptyList())) })
         }
         var code by remember { mutableStateOf("") }
+        val why = if (held.away) AWAY else NO_CODE.takeIf { !code.trim().startsWith("ydke://") }
+        fun add() {
+            if (code.isBlank()) return
+            client.problem = why
+            // It stays, to be put right or sent once the line is back.
+            if (why == null) { client.ask(LoungeWire.DeckSave(null, "Pasted deck", code.trim())); code = "" }
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Field(code, { code = it }, Modifier.widthIn(max = 420.dp).weight(1f, fill = false), placeholder = "Paste a ydke:// code", dense = true)
-            Action("Add", {
-                if (code.isNotBlank()) { client.problem = null; client.ask(LoungeWire.DeckSave(null, "Pasted deck", code.trim())); code = "" }
-            }, enabled = code.startsWith("ydke://") && !held.away, reason = if (held.away) AWAY else "Paste a code that starts ydke://")
+            Field(code, { code = it }, Modifier.widthIn(max = 420.dp).weight(1f, fill = false), placeholder = "Paste a ydke:// code", dense = true, onSubmit = ::add)
+            Action("Add", ::add, enabled = why == null, reason = why)
         }
         client.problem?.let { Words(it, medium = true) }
         if (client.decks.isEmpty()) Words("No decks yet.", quiet = true)
         client.decks.forEach { d ->
-            // A deck a line of words, no box (NEUE-UI §6.9): its name in Medium, its first problem quiet under it.
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Words(d.name, medium = true, maxLines = 1)
-                    d.issues.firstOrNull()?.let { Words(it, quiet = true, maxLines = 1) }
-                }
+            val said: @Composable () -> Unit = {
+                Words(d.name, medium = true, maxLines = 1)
+                d.issues.firstOrNull()?.let { Words(it, quiet = true, maxLines = 1) }
+            }
+            val does: @Composable () -> Unit = {
                 LegalMark(d, client.rules)
                 Label("${d.main} · ${d.extra} · ${d.side}", quiet = true)
                 Action("Edit", { editNext = d.id; client.ask(LoungeWire.DeckGet(d.id)) })
                 Action("Save as file", { exportNext = d.id; client.ask(LoungeWire.DeckGet(d.id)) })
-                Action("Delete", { client.ask(LoungeWire.DeckDelete(d.id)) })
+                // It is kept nowhere else, and there is no way back: a second press is the one that does it (B961).
+                var sure by remember(d.id) { mutableStateOf(false) }
+                LaunchedEffect(sure) { if (sure) { delay(5_000); sure = false } }
+                Action(if (sure) "Delete it?" else "Delete", { if (sure) client.ask(LoungeWire.DeckDelete(d.id)) else sure = true }, primary = sure)
+            }
+            // A deck a line of words, no box (NEUE-UI §6.9): its name in Medium, its first problem quiet under it. On a phone what
+            // can be done to it goes under its name, which had no width beside them (B962).
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                if (maxWidth < NAMED) Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    said()
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) { does() }
+                } else Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f)) { said() }
+                    does()
+                }
             }
         }
     }
 }
 
+/** The least width, in dp, a deck's name has room in beside what can be done to it. */
+private val NAMED = 480.dp
+
+/** Said of anything else that is pasted. */
+private const val NO_CODE = "Paste a code that starts ydke://"
 private const val AWAY = "Not connected to kai's computer just now"
 
 /** The deck being built, held by the page itself: a connection that goes, a passcode or a name asked for again, lose nothing of it. */
@@ -182,63 +208,92 @@ private fun DeckEditor(e: Editing, cards: CardIndex, client: LoungeClient, away:
         delay(400)
         client.ask(LoungeWire.Check(YdkCodec.write(YdkDocument(deckNow))))
     }
-    Row(modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Field(e.name, { e.name = it.take(60) }, Modifier.widthIn(max = 360.dp).weight(1f, fill = false), dense = true)
-                Action(
-                    if (e.sent != null) "Saving…" else "Save", onSave, primary = true,
-                    enabled = main.isNotEmpty() && !away && e.sent == null,
-                    reason = when { away -> AWAY; e.sent != null -> "Waiting for kai's computer"; else -> "An empty Main Deck" },
-                )
-                Action("Cancel", onClose)
-            }
-            client.problem?.let { Words(it, medium = true) }
-            client.checked?.takeIf { client.rules.isNotEmpty() }?.let { ch ->
-                // Legality in words, not marks the family lacks: quiet when legal, Medium when not, each problem a line.
-                if (ch.issues.isEmpty()) Words("Legal in ${client.rules}", quiet = true)
-                else Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Words("Not legal in ${client.rules}:", medium = true)
-                    ch.issues.take(6).forEach { Words("· $it") }
-                    if (ch.issues.size > 6) Words("and ${ch.issues.size - 6} more", quiet = true)
-                }
-            }
-            Words("Click a card here to take one copy out; right-click moves it between the decks and the Side Deck.", quiet = true)
-            Section("Main deck", main, cards) { i -> side += main.removeAt(i) }
-            Section("Extra deck", extra, cards) { i -> side += extra.removeAt(i) }
-            Section("Side deck", side, cards) { i ->
-                val id = side.removeAt(i)
-                if (cards.byId(id)?.isExtraDeck == true) extra += id else main += id
+    val head: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Field(e.name, { e.name = it.take(60) }, Modifier.widthIn(max = 360.dp).weight(1f, fill = false), dense = true)
+            Action(
+                if (e.sent != null) "Saving…" else "Save", onSave, primary = true,
+                enabled = main.isNotEmpty() && !away && e.sent == null,
+                reason = when { away -> AWAY; e.sent != null -> "Waiting for kai's computer"; else -> "An empty Main Deck" },
+            )
+            Action("Cancel", onClose)
+        }
+        // A Save refused is said beside Save, which on a phone is some screens over the deck.
+        client.problem?.let { Words(it, medium = true) }
+    }
+    val theDeck: @Composable () -> Unit = {
+        client.checked?.takeIf { client.rules.isNotEmpty() }?.let { ch ->
+            // Legality in words, not marks the family lacks: quiet when legal, Medium when not, each problem a line.
+            if (ch.issues.isEmpty()) Words("Legal in ${client.rules}", quiet = true)
+            else Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Words("Not legal in ${client.rules}:", medium = true)
+                ch.issues.take(6).forEach { Words("· $it") }
+                if (ch.issues.size > 6) Words("and ${ch.issues.size - 6} more", quiet = true)
             }
         }
-        Column(Modifier.widthIn(min = 320.dp, max = 520.dp).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Words(
+            if (LocalTouchFirst.current) "Tap a card here to take one copy out; hold it to move it between the decks and the Side Deck."
+            else "Click a card here to take one copy out; right-click moves it between the decks and the Side Deck.",
+            quiet = true,
+        )
+        Section("Main deck", main, cards) { i -> side += main.removeAt(i) }
+        Section("Extra deck", extra, cards) { i -> side += extra.removeAt(i) }
+        Section("Side deck", side, cards) { i ->
+            val id = side.removeAt(i)
+            if (cards.byId(id)?.isExtraDeck == true) extra += id else main += id
+        }
+    }
+    val find: @Composable (Boolean) -> Unit = { over ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Label("Find cards")
-            Field(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "A name, or text: words it says", dense = true)
-            Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Action(if (filter.activeFacetCount > 0) "Filters · ${filter.activeFacetCount}" else "Filters", { filters = !filters }, toggled = filters)
-                if (filter.activeFacetCount > 0) Action("Clear", { filter = CardFilter.NONE })
-            }
-            if (filters) FilterPanel(filter, { filter = it }, cards, Modifier.fillMaxWidth())
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Label("Adds to", quiet = true)
-                Choice.row(toSide, listOf(false, true), { if (it) "Side" else "Main / Extra" }, { toSide = it })
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                found.forEach { card ->
-                    val full = copies(card.id) >= 3
-                    Box(Modifier.size(66.dp, 96.dp).cursorPointer(caption = if (full) "Three already" else "Add").muClickable {
-                        if (full) return@muClickable
-                        when {
-                            toSide -> side += card.id
-                            card.isExtraDeck -> extra += card.id
-                            else -> main += card.id
-                        }
-                    }) { NeueCard(card, Modifier.fillMaxSize(), dimmed = full) }
-                }
+            // The deck lies under all that is found: a card added is seen here (B1144).
+            if (over) Label("Main ${main.size} · Extra ${extra.size} · Side ${side.size}", quiet = true)
+        }
+        Field(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "A name, or text: words it says", dense = true)
+        Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Action(if (filter.activeFacetCount > 0) "Filters · ${filter.activeFacetCount}" else "Filters", { filters = !filters }, toggled = filters)
+            if (filter.activeFacetCount > 0) Action("Clear", { filter = CardFilter.NONE })
+        }
+        if (filters) FilterPanel(filter, { filter = it }, cards, Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Label("Adds to", quiet = true)
+            Choice.row(toSide, listOf(false, true), { if (it) "Side" else "Main / Extra" }, { toSide = it })
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            found.forEach { card ->
+                val full = copies(card.id) >= 3
+                Box(Modifier.size(66.dp, 96.dp).cursorPointer(caption = if (full) "Three already" else "Add").muClickable {
+                    if (full) return@muClickable
+                    when {
+                        toSide -> side += card.id
+                        card.isExtraDeck -> extra += card.id
+                        else -> main += card.id
+                    }
+                }) { NeueCard(card, Modifier.fillMaxSize(), dimmed = full) }
             }
         }
     }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        // Beside each other where both have room; on a phone the search took it all, and the deck and its Save had none (B962).
+        if (maxWidth < BESIDE) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                // Over all that is found, so that Save is in reach.
+                head()
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) { find(true) }
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) { theDeck() }
+            }
+        } else Row(Modifier.fillMaxSize()) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                head()
+                theDeck()
+            }
+            Column(Modifier.widthIn(min = 320.dp, max = 520.dp).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { find(false) }
+        }
+    }
 }
+
+/** The least width, in dp, a deck and the search stand beside each other in. */
+private val BESIDE = 760.dp
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

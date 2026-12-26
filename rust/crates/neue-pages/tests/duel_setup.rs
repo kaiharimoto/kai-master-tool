@@ -1,6 +1,6 @@
 //! New duel: whose decks, whose names and where, each kept as it is chosen, and the duel dealt from them.
 
-mod common;
+use neue_pages_common as common;
 
 use common::table::Table;
 use neue_core::model::card::CardId;
@@ -16,7 +16,7 @@ fn app() -> Table {
 fn stocked() -> Table {
     let mut t = app();
     let ids: Vec<CardId> = t.window.hands.app.builder.cards.cards().iter().map(|c| c.id).collect();
-    let library = t.window.hands.app.library.as_ref().expect("a library");
+    let library = t.window.hands.app.library.as_deref().expect("a library");
     let deck = |from: usize| Deck { main: ids[from..from + 5].repeat(8), extra: vec![ids[from]], ..Deck::default() };
     for (id, name, from) in [("own", "Paper Comet", 0), ("other", "Tin Harbour", 7)] {
         let (id, name, notes) = (id.to_string(), name.to_string(), String::new());
@@ -117,6 +117,36 @@ fn names_are_typed_kept_and_never_the_old_ones() {
     t.window.hands.app.update_settings(|s| s.duel.names = vec!["OPPONENT".into()]);
     t.click("duel:bar:new");
     assert!(t.window.says("Player 1") && t.window.says("Player 2"));
+}
+
+/// B189: a table for one says which deck it deals, where a duel for two says who sits there. A deck with no name leaves the
+/// seat's.
+#[test]
+fn a_test_hand_says_which_deck_it_deals() {
+    let mut t = stocked();
+    t.click("duel:test");
+    assert!(t.window.says("Paper Comet") && !t.window.says("Player 1"), "{:?}", t.window.said());
+    t.click("duel:bar:new");
+    t.click("duel:setup:theirs");
+    t.choose("Tin Harbour");
+    t.click("duel:setup:deal");
+    assert!(t.window.says("Player 1") && t.window.says("Player 2"), "{:?}", t.window.said());
+    let mut t = stocked();
+    t.window.hands.app.builder.name = " ".into();
+    t.window.hands.app.update_settings(|s| s.duel.names = vec!["Robin".into()]);
+    t.click("duel:test");
+    assert!(t.window.says("Robin"), "{:?}", t.window.said());
+}
+
+/// Its name goes on under itself where a phone has no room for it beside the table, and is never cut by the window's edge.
+#[test]
+fn a_long_decks_name_stays_in_the_window() {
+    let mut t = Table::bare(Form::Phone { tall: true }, (1080, 2400), 2.625);
+    t.window.hands.app.builder.name = "Radiant Lantern Midrange for Sunday".into();
+    t.click("duel:test");
+    let (width, height) = t.window.hands.size;
+    let edge = t.window.cut([width - 8, height * 4 / 5, width, height * 9 / 10]);
+    assert!(edge.chunks(4).all(|p| p == &edge[..4]), "nothing is written at the window's edge");
 }
 
 /// Two duels of one moment are two deals, and the roll is as it is set.

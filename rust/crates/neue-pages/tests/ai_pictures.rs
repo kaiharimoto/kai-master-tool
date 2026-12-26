@@ -1,7 +1,7 @@
 //! Pictures shown to Ai, as a window hands them to it (`Attachments.kt`, `PictureViews.kt`, `PictureFilesTest`): chosen, pasted
 //! and dropped, waiting beside the box, sent as files of their conversation, drawn with the message and opened large.
 
-mod common;
+use neue_pages_common as common;
 
 use std::time::Duration;
 

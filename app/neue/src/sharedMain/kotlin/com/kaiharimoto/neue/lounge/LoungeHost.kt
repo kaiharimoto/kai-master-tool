@@ -24,10 +24,12 @@ import com.kaiharimoto.mastertool.core.duel.lounge.LoungeResult
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeRules
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeTalk
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
+import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWords
 import com.kaiharimoto.mastertool.core.duel.lounge.Room
 import com.kaiharimoto.mastertool.core.duel.lounge.RoomAiMemo
 import com.kaiharimoto.mastertool.core.duel.lounge.RoomAiTurn
 import com.kaiharimoto.mastertool.core.duel.lounge.RoomTable
+import com.kaiharimoto.mastertool.core.duel.lounge.Seat
 import com.kaiharimoto.mastertool.core.duel.lounge.TalkEntry
 import com.kaiharimoto.mastertool.core.duel.lounge.Viewer
 import com.kaiharimoto.mastertool.core.duel.match.CueResult
@@ -38,6 +40,7 @@ import com.kaiharimoto.mastertool.core.duel.net.Windows
 import com.kaiharimoto.mastertool.core.duel.net.Wire
 import com.kaiharimoto.mastertool.core.duel.record.DuelResult
 import com.kaiharimoto.mastertool.core.duel.record.DuelResults
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -97,12 +100,21 @@ class LoungeHost(
     private val sessions = LinkedHashMap<String, Session>()
     private val seen = HashMap<String, LoungeWire.Seated>()
     private val sentTo = HashMap<String, Int>()
-    /** The last move each member asked for that was answered, on the table they are at. */
+    /** The last move each member asked for that was answered: kept while they are away, so that their page knows what was lost. */
     private val heard = HashMap<String, Int>()
+    /** Why that move was not made, where it was refused: the answer goes with a line that dies. */
+    private val unmade = HashMap<String, String>()
+    /** When this computer was last known to be awake, and when it last woke. */
+    private var awake: Long? = null
+    private var woke: Long? = null
+    /** Whoever has their own Deck open on their screen: the duel and the seat it is open at, and nothing at any other. */
+    private val looks = HashMap<String, Pair<String, Int>>()
     private val dirty = HashSet<String>()
     private var members: List<KeptMember> = emptyList()
     /** Who has no connection any more, and since when: after [AWAY_MS] they leave, and their place and name are free. */
     private val away = HashMap<String, Long>()
+    /** When each guest never seen before was let in, for as long as an hour. */
+    private val newLately = ArrayDeque<Long>()
     private var ticker: Job? = null
     private var roomCount = 0
 
@@ -140,13 +152,29 @@ class LoungeHost(
 
     /** Time went by: seats held too long are let go of, and whoever has been away as long leaves. */
     internal fun tick() {
+        wakes()
         change(LoungeAsk.Tick(now()))
         // Someone whose seat is still held is not gone yet.
         away.filter { (id, since) -> now() - since >= AWAY_MS && lounge.seatOf(id) == null }.keys.forEach {
             away.remove(it)
+            heard.remove(it)
+            unmade.remove(it)
             change(LoungeAsk.Leave(it))
         }
         push()
+    }
+
+    /**
+     * This computer slept, its lid shut: nobody could come back meanwhile, and the line through the tunnel is only now being laid
+     * again. Whoever was away is away from now on, their seat held as long as any, and a game's end stands anew.
+     */
+    private fun wakes() {
+        val at = now()
+        val slept = awake?.let { at - it >= SLEPT_MS } == true
+        awake = at
+        if (!slept) return
+        woke = at
+        away.keys.toList().forEach { away[it] = at; change(LoungeAsk.Drop(it, at)) }
     }
 
     /** The Lounge closed: everyone told, every room's duel kept. */
@@ -154,6 +182,8 @@ class LoungeHost(
         tables.keys.toList().forEach(::stopAi)
         (talks.keys + talkers.keys.map { it.first }).toSet().forEach(::stopTalk)
         tables.keys.toList().forEach { noteEnded(it, moveOn = false, atOnce = true) }
+        // Opened anew, by another passcode perhaps, it counts from nothing.
+        newLately.clear()
         tables.forEach { (room, t) -> keepGame(room, t) }
         tables.clear()
         ended.clear()
@@ -163,6 +193,10 @@ class LoungeHost(
         lounge = Lounge()
         seen.clear()
         away.clear()
+        heard.clear()
+        unmade.clear()
+        awake = null
+        woke = null
         told.clear()
         ticker?.cancel()
         ticker = null
@@ -171,9 +205,13 @@ class LoungeHost(
     // ---- what arrives -------------------------------------------------------------------------------------
 
     private fun handle(s: Session, w: LoungeWire) {
+        wakes()
         val me = s.member
         if (w is LoungeWire.Hi) { hi(s, w); push(); return }
         if (me == null) { s.send(LoungeWire.Refused("Say hi first")); return }
+        // What was still in a line its page has left for another: that page is told that it never came, so it may not come late.
+        if (sessions[me] !== s) return
+        if (w == LoungeWire.Beat) return s.send(w)
         when (w) {
             is LoungeWire.Create -> act(s, LoungeAsk.Create(me, "r${++roomCount}-${(random.nextInt() ushr 8).toString(36)}", w.name))
             is LoungeWire.Enter -> act(s, LoungeAsk.Enter(me, w.room))
@@ -194,7 +232,7 @@ class LoungeHost(
             is LoungeWire.DeckDelete -> { deckFile(me, w.id)?.let { it.delete(); told.remove(it) }; s.send(LoungeWire.DeckList(deckList(me), rulesWords())) }
             LoungeWire.End -> end(s, me)
             is LoungeWire.AskAi -> askAi(s, me, w)
-            is LoungeWire.Table -> table(s, me, w.wire)
+            is LoungeWire.Table -> if (w.wire is Wire.Look || w.wire is Wire.SetWindows) { ownTable(s, me, w.wire); return } else table(s, me, w.wire)
             LoungeWire.Bye -> dropped(s)
             else -> Unit
         }
@@ -210,9 +248,18 @@ class LoungeHost(
         val known = w.token?.let { t -> members.firstOrNull { it.token == Sha256.hex(t) } }
         val id = known?.id ?: "m" + (random.nextLong() ushr 1).toString(36)
         val token = w.token?.takeIf { known != null } ?: ((random.nextLong() ushr 1).toString(36) + (random.nextLong() ushr 1).toString(36))
-        val nick = w.nick.ifBlank { known?.nick.orEmpty() }
+        val nick = w.nick.ifBlank { known?.nick.orEmpty() }.let { if (known != null) LoungeRules.again(lounge, id, it) else it }
         // A seat whose time ran out this moment is let go before anyone is back in it.
         change(LoungeAsk.Tick(now()))
+        while (newLately.firstOrNull()?.let { now() - it >= HOUR_MS } == true) newLately.removeFirst()
+        if (known == null && newLately.size >= NEW) { s.send(LoungeWire.Refused("Many new guests came within the hour: try again later. Whoever was here before comes in as ever.")); return }
+        // Full, whoever holds no seat and has been away for longer than a line blinks makes room: one who keeps no deck here first,
+        // then the longest away.
+        if (lounge.member(id) == null && lounge.members.size >= LoungeRules.MAX_MEMBERS) {
+            away.filter { (them, since) -> now() - since >= GONE_MS && lounge.seatOf(them) == null }.entries.sortedBy { it.value }.map { it.key }
+                .let { gone -> gone.firstOrNull { deckDir(it).list().isNullOrEmpty() } ?: gone.firstOrNull() }
+                ?.let { away.remove(it); heard.remove(it); unmade.remove(it); change(LoungeAsk.Leave(it)) }
+        }
         when (val r = LoungeRules.apply(lounge, LoungeAsk.Join(id, nick))) {
             is LoungeResult.No -> { s.send(LoungeWire.Refused(r.why)); return }
             is LoungeResult.Ok -> lounge = r.lounge
@@ -224,6 +271,7 @@ class LoungeHost(
         s.member = id
         sessions[id] = s
         away.remove(id)
+        if (known == null) newLately += now()
         seen.remove(id)
         val kept = KeptMember(id, lounge.member(id)?.nick ?: nick, Sha256.hex(token))
         members = members.filter { it.id != id } + kept
@@ -248,6 +296,7 @@ class LoungeHost(
     private fun dropped(s: Session) {
         val id = s.member ?: return
         if (sessions[id] !== s) return
+        wakes()
         leaves(id)
         push()
     }
@@ -275,13 +324,15 @@ class LoungeHost(
         sessions.remove(who)?.let { it.send(LoungeWire.Rejected("kai asked you to leave")); it.shut() }
         seen.remove(who)
         away.remove(who)
+        heard.remove(who)
+        unmade.remove(who)
         members = members.filter { it.id != who }
         if (membersHeld) kicked += who
         writeMembers()
     }
 
     private fun say(me: String, text: String) {
-        val t = text.trim().take(MAX_SAY)
+        val t = LoungeWords.plain(text).take(MAX_SAY)
         if (t.isEmpty()) return
         val m = lounge.member(me) ?: return
         post(LoungeWire.Said(me, m.nick, t, m.room, now()))
@@ -322,6 +373,21 @@ class LoungeHost(
                 val m = seat.member ?: seat.aiDeckOf?.takeIf { seat.ai } ?: return
                 val kept = seat.deck?.let { readDeck(m, it) } ?: return
                 LoungeDecks.read(kept.text)?.takeIf { LoungeDecks.tooLarge(it) == null } ?: return
+            }
+        }
+        // The room's rule once more, on the very decks to be dealt: a deck may be another since it was readied, or the rule newer.
+        // Its player keeps the seat, and is told alone which deck and why; Ai stands up from one it may not play.
+        if (match == null && room.legalOnly) {
+            val not = decks.map { issues(it).firstOrNull() }
+            if (not.any { it != null }) {
+                room.seats.forEachIndexed { i, seat ->
+                    val why = not[i] ?: return@forEachIndexed
+                    (seat.member ?: seat.aiDeckOf)?.let { sessions[it] }?.send(LoungeWire.Refused("${seat.deckName}: ${onlyLegal(room, why)}"))
+                }
+                val seats = room.seats.mapIndexed { i, seat -> if (not[i] == null) seat else if (seat.ai) Seat() else seat.copy(ready = false) }
+                lounge = lounge.copy(rooms = lounge.rooms.map { if (it.id == roomId) it.copy(seats = seats) else it })
+                roomSay(roomId, "Not dealt: a deck is not one this room takes. Its player knows which.")
+                return
             }
         }
         val seats = room.seats.mapIndexed { i, seat ->
@@ -387,8 +453,11 @@ class LoungeHost(
     private fun notLegalHere(member: String, deck: Deck): String? {
         val room = lounge.room(lounge.member(member)?.room)?.takeIf { it.legalOnly } ?: return null
         val first = issues(deck).firstOrNull() ?: return null
-        return "${room.name} takes only decks legal in ${rulesWords().ifEmpty { "kai's rules" }}: $first"
+        return onlyLegal(room, first)
     }
+
+    private fun onlyLegal(room: Room, why: String): String =
+        "${room.name} takes only decks legal in ${rulesWords().ifEmpty { "kai's rules" }}: $why"
 
     private fun check(s: Session, text: String) {
         val deck = LoungeDecks.read(text) ?: run { s.send(LoungeWire.Checked(listOf("This is not a deck yet"), rulesWords())); return }
@@ -480,38 +549,87 @@ class LoungeHost(
             standing?.second?.cancel()
             ended[roomId] = id to scope.launch {
                 delay(endStands)
+                wakes()
+                // Slept through, it stands once more: nobody could have taken it back.
+                // not ambient: an end that stands a while before it is written down, one sleep a wake, bounded by `endStands`; it draws nothing
+                while (true) { val left = woke?.let { it + endStands - now() } ?: 0; if (left > 0) delay(left) else break }
                 ended.remove(roomId)
                 noteEnded(roomId, atOnce = true)
                 push()
             }
-            roomSay(roomId, "The game is over. If that was a slip, take it back within ${endStands / 1000} seconds.")
+            roomSay(roomId, "The game is over. If that was a slip, take it back within ${endStands / 1000} seconds: Ctrl Z, or /undo in the log.")
             return
         }
         ended.remove(roomId)?.second?.cancel()
         recorded += id
-        runCatching { record(r.copy(kind = DuelResult.LOUNGE)) }
+        if (keeps(id)) runCatching { record(r.copy(kind = DuelResult.LOUNGE)) }
         if (moveOn) gameOver(roomId, g, r.winner)
+    }
+
+    /** The duels kept within the hour, each with when: no more than [KEEPS] of them are, however fast they are dealt and ended. */
+    private val keptLately = ArrayDeque<Pair<Long, String>>()
+    private var keepsNone = false
+
+    /** Whether the duel [id] is kept, as a record and as a replay: both or neither. */
+    private fun keeps(id: String): Boolean {
+        val at = now()
+        if (keptLately.any { it.second == id }) return true
+        while (keptLately.firstOrNull()?.let { at - it.first >= HOUR_MS } == true) keptLately.removeFirst()
+        if (keptLately.size < KEEPS) {
+            keptLately += at to id
+            keepsNone = false
+            return true
+        }
+        if (!keepsNone) tell("More than $KEEPS duels were played in the Lounge within an hour: the rest of them are not kept among your replays and records.")
+        keepsNone = true
+        return false
     }
 
     private fun keepGame(roomId: String, t: RoomTable) {
         if (t.game.cursor <= t.game.floor) return
+        if (!keeps(t.game.header.id)) { roomSay(roomId, "This duel is not kept: more than $KEEPS were played here within an hour."); return }
         val names = t.game.header.seats.joinToString(" v ") { it.name }
         runCatching { keep("Lounge · ${lounge.room(roomId)?.name ?: "room"} · $names", t.game) }
+    }
+
+    /**
+     * What a player sets for their own screen alone: how much waits for them, which nobody is sent, and their own Deck laid open or
+     * shut, which they are answered. Said again, it is nothing: nobody has the table worked out for them by it.
+     */
+    private fun ownTable(s: Session, me: String, w: Wire) {
+        val (room, seat) = lounge.seatOf(me) ?: run { s.send(LoungeWire.Table(Wire.Refused(0, "Sit down to play"))); return }
+        val t = tables[room.id] ?: run { s.send(LoungeWire.Table(Wire.Refused(0, "No duel is on at this table yet: both players get ready"))); return }
+        if (w is Wire.SetWindows) { tables[room.id] = t.setWindows(seat, w.windows); return }
+        val look = (t.game.header.id to seat).takeIf { (w as? Wire.Look)?.open == true }
+        if (looks[me] == look) return
+        if (look != null) looks[me] = look else looks.remove(me)
+        sendTable(room, t, me, s)
+    }
+
+    /** The table as [member] may see it, with the lines they have not had. */
+    private fun sendTable(room: Room, t: RoomTable, member: String, s: Session) {
+        val seat = room.seated(member)
+        val viewer = seat?.let { Viewer.Seat(it) } ?: Viewer.Watcher(room.publicOnly)
+        val open = seat != null && looks[member] == t.game.header.id to seat
+        s.send(LoungeWire.Table(t.update(viewer, sentTo[member] ?: 0, catalog(), open = open).copy(heard = heard[member] ?: 0, unmade = unmade[member])))
+        sentTo[member] = t.game.cursor
     }
 
     private fun table(s: Session, me: String, w: Wire) {
         // Answered, whichever way: a move refused here can be asked again.
         val asked = (w as? Wire.Intent)?.seq ?: 0
-        if (asked > 0) heard[me] = asked
-        val (room, seat) = lounge.seatOf(me) ?: run { s.send(LoungeWire.Table(Wire.Refused(asked, "Sit down to play"))); return }
-        val t = tables[room.id] ?: run { s.send(LoungeWire.Table(Wire.Refused(asked, "No duel is on at this table yet: both players get ready"))); return }
+        if (asked > 0) { heard[me] = asked; unmade.remove(me) }
+        fun no(why: String) { if (asked > 0) unmade[me] = why; s.send(LoungeWire.Table(Wire.Refused(asked, why))) }
+        val (room, seat) = lounge.seatOf(me) ?: return no("Sit down to play")
+        val t = tables[room.id] ?: return no("No duel is on at this table yet: both players get ready")
         // Ai's move is being made on this table this moment: a person's waits for it, so neither is lost.
-        if (room.id in aiMoving && w !is Wire.SetWindows) { s.send(LoungeWire.Table(Wire.Refused(asked, "A moment: ${ai()?.name ?: "Ai"} is moving"))); return }
+        if (room.id in aiMoving) return no("A moment: ${ai()?.name ?: "Ai"} is moving")
         when (w) {
             is Wire.Intent -> {
                 val made = t.intent(seat, w, now(), Provenance(by = Provenance.GUEST), catalog())
-                made.refused?.let { why -> s.send(LoungeWire.Table(Wire.Refused(w.seq, why))) }
+                made.refused?.let(::no)
                 tables[room.id] = made.table
+                if (t.game.cursor < RoomTable.NEARLY && made.table.game.cursor >= RoomTable.NEARLY) roomSay(room.id, RoomTable.NEARLY_WORDS)
             }
             is Wire.TakeBack -> if (w.ask) tables[room.id] = t.askTakeBack(seat) else {
                 val asker = t.takeBackFrom
@@ -524,7 +642,6 @@ class LoungeHost(
                 val askerMember = asker?.let { room.seats.getOrNull(it)?.member }
                 made.refused?.let { why -> askerMember?.let { sessions[it] }?.send(LoungeWire.Table(Wire.Refused(0, why))) }
             }
-            is Wire.SetWindows -> tables[room.id] = t.setWindows(seat, w.windows)
             else -> return
         }
         dirty += room.id
@@ -793,7 +910,7 @@ class LoungeHost(
 
     /** A line from the table to everyone in [roomId]. */
     private fun roomSay(roomId: String, text: String) {
-        post(LoungeWire.Said(TABLE, "The table", text, roomId, now()))
+        post(LoungeWire.Said(TABLE, LoungeWords.TABLE, text, roomId, now()))
     }
 
     // ---- what goes out -----------------------------------------------------------------------------------
@@ -820,7 +937,7 @@ class LoungeHost(
                 // What was said here lately, so no one walks into a silent room.
                 s.send(LoungeWire.Chat(room?.id, chats[room?.id.orEmpty()]?.toList().orEmpty()))
                 sentTo.remove(m.id)
-                heard.remove(m.id)
+                looks.remove(m.id)
                 room?.id?.let { dirty += it }
             }
         }
@@ -832,10 +949,7 @@ class LoungeHost(
             val t = tables[roomId] ?: return@forEach
             val room = lounge.room(roomId) ?: return@forEach
             lounge.members.filter { it.room == roomId && it.online }.forEach { m ->
-                val s = sessions[m.id] ?: return@forEach
-                val viewer = room.seated(m.id)?.let { Viewer.Seat(it) } ?: Viewer.Watcher(room.publicOnly)
-                s.send(LoungeWire.Table(t.update(viewer, sentTo[m.id] ?: 0, catalog()).copy(heard = heard[m.id] ?: 0)))
-                sentTo[m.id] = t.game.cursor
+                sendTable(room, t, m.id, sessions[m.id] ?: return@forEach)
             }
         }
         dirty.clear()
@@ -883,8 +997,8 @@ class LoungeHost(
         val f = deckFile(me, id) ?: return
         // Only kai's own saves name a library deck; a deck edited here keeps the one it came from.
         val library = w.library?.takeIf { me == HOST } ?: readDeck(me, id)?.library
-        f.parentFile.mkdirs()
-        f.writeText(json.encodeToString(LoungeDecks.Kept.serializer(), LoungeDecks.Kept(LoungeDecks.name(w.name), LoungeDecks.text(w.text, deck), library)))
+        runCatching { f.writeWhole(json.encodeToString(LoungeDecks.Kept.serializer(), LoungeDecks.Kept(LoungeDecks.name(w.name), LoungeDecks.text(w.text, deck), library))) }
+            .onFailure { s.send(LoungeWire.Refused("The deck could not be kept: ${it.message}")); return }
         told.remove(f)
         s.send(LoungeWire.DeckList(deckList(me), rulesWords()))
         s.send(LoungeWire.Deck(id, LoungeDecks.name(w.name), f.readText().let { json.decodeFromString(LoungeDecks.Kept.serializer(), it).text }))
@@ -922,10 +1036,7 @@ class LoungeHost(
             kicked.clear()
         }
         runCatching {
-            dir.mkdirs()
-            val temp = File(dir, "members.json.tmp")
-            temp.writeText(json.encodeToString(ListSerializer(KeptMember.serializer()), members))
-            if (!temp.renameTo(membersFile)) { membersFile.delete(); temp.renameTo(membersFile) }
+            membersFile.writeWhole(json.encodeToString(ListSerializer(KeptMember.serializer()), members))
         }
     }
 
@@ -934,10 +1045,18 @@ class LoungeHost(
         const val HOST = "host"
         /** How long someone with no connection keeps their place and their name: as long as a seat is held. */
         const val AWAY_MS = 3 * 60_000L
+        /** How long somebody is away before their place is given to another in a full Lounge: a page whose line blinked is back by then. */
+        const val GONE_MS = 60_000L
         /** How long a game's end stands before it counts. */
         const val ENDS_MS = 10_000L
+        /** How long without a tick of the door's clock (every quarter-minute) is this computer asleep. */
+        const val SLEPT_MS = 30_000L
         /** The longest line said, and how many lines a room keeps for whoever arrives. */
         const val MAX_SAY = 500
+        const val HOUR_MS = 60 * 60_000L
+        /** The most duels kept of an hour, and the most guests never seen before let in in one. */
+        const val KEEPS = 60
+        const val NEW = 20
         const val CHAT_KEEP = 60
         /** The least time between two sends of an answer being written: four a second. */
         const val STREAM_MS = 250L

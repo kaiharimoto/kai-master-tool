@@ -4,9 +4,9 @@
 //!
 //! `NEUE_BUILDER_ASKED=<folder>` asks the scripts of that folder in place of the committed ones.
 
-mod common;
+use neue_pages_common as common;
 
-use common::steps::{Asked, Plays, Steps, difference, number, parsed, place};
+use common::steps::{Asked, Plays, Steps, by_fingers, difference, number, parsed, place};
 use neue_core::model::card::CardId;
 use neue_core::model::deck::DeckSection;
 use neue_core::siding::deck_siding::{self, Turn};
@@ -79,7 +79,7 @@ impl<'a> Played<'a> {
         let (name, cards, extended) = &self.asked.decks[deck];
         let extended = deck_siding::write(extended.as_ref(), &self.asked.sidings[siding]);
         let app = &mut self.on.window.hands.app;
-        let library = app.library.as_ref().expect("a library");
+        let library = app.library.as_deref().expect("a library");
         let saved = decks::save(library, id, name, cards, extended.as_ref(), "", library::now()).expect("saved");
         if app.builder.deck_id.as_deref() == Some(id) {
             app.builder.load(saved);
@@ -118,8 +118,7 @@ impl Plays for Played<'_> {
             "copy" => self.on.nth("siding:card:", place(&step[1])),
             "right" => {
                 let name = self.on.presses("siding:card:")[place(&step[1])].clone();
-                self.on.window.right_click(&name);
-                self.on.window.settled();
+                self.on.context(&name);
             }
             "back" => {
                 let mut all = self.on.presses(&format!("siding:out:{}:", step[1]));
@@ -219,4 +218,10 @@ fn a_deck_is_sided_as_kotlin_s_page_sides_it() {
     let told: Vec<String> =
         asked.scripts.iter().filter_map(|script| difference(&mut Played::of(&asked, script), script)).collect();
     assert!(told.is_empty(), "{} of {} scripts differ\n{}", told.len(), asked.scripts.len(), told.join("\n"));
+}
+
+#[test]
+fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
+    let asked = Asked::read("siding");
+    by_fingers(&asked, &[], |script| Played::of(&asked, script));
 }

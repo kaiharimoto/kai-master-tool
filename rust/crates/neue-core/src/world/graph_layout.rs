@@ -4,6 +4,7 @@
 //! Parity lane: `world-layout`.
 
 use crate::ai::count;
+use crate::everywhere::{cos, sin};
 use crate::kotlin::random::Random;
 use crate::shootout::{max_of, min_of};
 
@@ -41,8 +42,8 @@ pub fn force(nodes: &[String], edges: &[(String, String)], seed: i64, iterations
         };
         (0..n).map(&mut at).collect()
     };
-    let mut x = round(f64::cos);
-    let mut y = round(f64::sin);
+    let mut x = round(cos);
+    let mut y = round(sin);
     let k = (1.0 / count(n)).sqrt();
     let steps = iterations.clamp(1, 1000);
     for step in 0..steps {

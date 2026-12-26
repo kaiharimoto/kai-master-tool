@@ -27,7 +27,7 @@ use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_kit::text::Caret;
 use neue_kit::tokens::Look;
-use neue_pages::builder::Form;
+use neue_pages::builder::{BuilderState, Form};
 use neue_pages::companion::{Ask, Companion, Field, Page};
 use neue_pages::desk::{self, Input};
 use neue_pages::fingers::{Finger, FingerPhase};
@@ -164,6 +164,8 @@ struct Shell {
     owed: bool,
     /// The layout last said, so it is said again only when it changed, and how many have been said.
     said: String,
+    /// And what its passing note last said, for the walk.
+    noted: String,
     layouts: u32,
     /// The field that had the keys at the last look, which the soft keyboard was asked for, and the text and the caret, in
     /// bytes, the input method was last known to hold.
@@ -171,6 +173,8 @@ struct Shell {
     held: (String, (usize, usize)),
     /// What the screen was last asked for, and whether the sensors were.
     screen: Option<Screen>,
+    /// Whether Back is the app's to take, as Java was last told.
+    takes_back: bool,
     turns: Turns,
     tilting: &'static str,
     /// `TalkBack`, while it is on.
@@ -183,6 +187,52 @@ struct Shell {
     dirty: bool,
     /// The activity is gone: the loop ends.
     gone: bool,
+}
+
+/// What a person reads in the app's place when what it keeps did not open. A folder that was refused says why in whole
+/// sentences; a library that did not open in a folder that `stands` has `SQLite`'s words.
+fn unopened(why: Option<&str>, stands: bool) -> Option<String> {
+    let why = why.filter(|_| neue_core::edition::SWITCHED)?;
+    Some(if stands { format!("Your library could not be opened. It says: {why}.") } else { why.to_string() })
+}
+
+/// Where the last run and the start `began` left off, said: a deck it copied as it crashed among it, and this one's left for a crash to
+/// copy.
+fn picks_up(host: &mut Host, root: Option<&DataRoot>, began: &Began) {
+    backups::began(&mut host.app, began);
+    let Some(root) = root else { return };
+    host.restarted(root);
+    // A deck's name is the person's word: said where a walk reads the log, and nowhere else.
+    if let Some(note) = host.app.notes.said().filter(|_| log::is_watched()) {
+        say(CRASH, &format!("the last run left: {}", note.words()));
+    }
+    crashes::copies(host.standing());
+}
+
+/// What the builder opened with: counts and the deck's name, for a walk's log.
+fn say_opened(state: &BuilderState) {
+    say(
+        START,
+        &format!(
+            "builder: pool {} cards; deck {:?} main {} extra {} side {}; saved as {}",
+            state.cards.size(),
+            state.name,
+            state.deck.main.len(),
+            state.deck.extra.len(),
+            state.deck.side.len(),
+            state.deck_id.as_deref().unwrap_or("nothing yet")
+        ),
+    );
+    if state.cards.size() == 0 {
+        say(START, "the pool is empty: it is fetched from YGOPRODeck (the walk seeds the made-up scene instead)");
+    }
+}
+
+/// What is done beside the window wakes it.
+fn woken(host: &mut Host) {
+    host.app.waker.bind(platform::wake);
+    neue_host::background::HERE.wakes(host.app.waker.clone());
+    host.app.builder.away = Some(host.app.waker.clone());
 }
 
 /// The app's thread, from `android_main` to the activity's end.
@@ -207,28 +257,13 @@ pub fn run(app: &AndroidApp) {
     if let Some(said) = &loaded.said {
         say(START, said);
     }
-    if let Some(why) = loaded.unkept.as_ref().filter(|_| neue_core::edition::SWITCHED) {
-        return stopped(app, why);
+    if let Some(why) = unopened(loaded.unkept.as_deref(), root.is_ok()) {
+        return stopped(app, &why);
     }
-    let state = &loaded.app.builder;
-    say(
-        START,
-        &format!(
-            "builder: pool {} cards; deck {:?} main {} extra {} side {}; saved as {}",
-            state.cards.size(),
-            state.name,
-            state.deck.main.len(),
-            state.deck.extra.len(),
-            state.deck.side.len(),
-            state.deck_id.as_deref().unwrap_or("nothing yet")
-        ),
-    );
-    if state.cards.size() == 0 {
-        say(START, "the pool is empty: it is fetched from YGOPRODeck (the walk seeds the made-up scene instead)");
-    }
+    say_opened(&loaded.app.builder);
     let root = root.ok();
     // An empty pool is fetched whatever its record says (`DeckBuilderState.start`).
-    let empty = state.cards.size() == 0;
+    let empty = loaded.app.builder.cards.size() == 0;
     // The pictures read from the preview's folder or fetched, and the pool brought up to date, off this thread.
     let pictures = root.as_ref().map(|root| {
         fetch::start_pool(Arc::clone(root), empty);
@@ -236,12 +271,10 @@ pub fn run(app: &AndroidApp) {
     });
     let mut host = Host::new(fonts, loaded, pictures, Box::new(|words: &str| say(SAVE, words)));
     host.app.version = VERSION.to_string();
-    host.app.waker.bind(platform::wake);
-    host.app.builder.away = Some(host.app.waker.clone());
+    woken(&mut host);
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
-    host.app.memory = Some(Arc::new(crashes::health));
-    backups::began(&mut host.app, &began);
+    picks_up(&mut host, root.as_deref(), &began);
     given(&mut host, root.as_ref());
     // Every card's original, in the app's own folder, over a network that costs nothing.
     host.opens_art(Arc::new(ways::Originals));
@@ -259,10 +292,12 @@ pub fn run(app: &AndroidApp) {
         density: 1.0,
         owed: false,
         said: String::new(),
+        noted: String::new(),
         layouts: 0,
         typing: None,
         held: (String::new(), (0, 0)),
         screen: None,
+        takes_back: false,
         turns: Turns::default(),
         tilting: "off",
         reader: Reader::default(),
@@ -344,7 +379,7 @@ fn opened(app: &AndroidApp, fonts: &Fonts) -> Option<Opened> {
     }
     // A library that will not open stops the app before anything of the first start is written.
     let root = root.and_then(|root| match neue_store::start::opens(&root) {
-        Err(why) if neue_core::edition::SWITCHED => Err(why.to_string()),
+        Err(why) if neue_core::edition::SWITCHED => Err(neue_store::start::not_opened(&why)),
         _ => Ok(root),
     });
     let mut waited = Waited::default();
@@ -382,7 +417,8 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Wai
     let mut gone = false;
     let (tell, ended) = mpsc::channel();
     let (kept, watch) = (root.clone(), Watch::default());
-    let mut page = Copying { fonts, watch: watch.clone(), since: Instant::now(), target: None, drawn: None };
+    let mut page =
+        Copying { fonts, watch: watch.clone(), since: Instant::now(), target: None, drawn: None, said: None };
     let run = move || {
         // The activity may be gone; the data is kept all the same.
         let _ = tell.send(neue_store::start::begin_once(&kept, VERSION, &DONE, &watch).map_err(|why| why.to_string()));
@@ -399,6 +435,9 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Wai
         match came {
             Ok(began) => {
                 say(START, &format!("the first start: {}", began.as_ref().map_or("stopped", |_| "done")));
+                if let Some(began) = began.as_ref().ok().filter(|_| !gone) {
+                    page.says_over(app, began);
+                }
                 return (!gone).then_some(began);
             }
             Err(mpsc::TryRecvError::Disconnected) => {
@@ -415,6 +454,8 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Wai
                     waited.window = false;
                     page.ends(waited);
                 }
+                // Answered by the first frame there is.
+                MainEvent::RedrawNeeded { .. } => platform::REDRAW.store(true, Ordering::SeqCst),
                 MainEvent::GainedFocus => waited.focused = true,
                 MainEvent::LostFocus => waited.focused = false,
                 MainEvent::Start => waited.in_sight = true,
@@ -423,6 +464,46 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Wai
                 _ => {}
             }
         });
+    }
+}
+
+/// What a frame's time went on, for the walk's log: said of one that takes longer than a person takes for at once.
+struct Spent {
+    since: Instant,
+    on: Vec<(&'static str, Duration)>,
+}
+
+impl Spent {
+    /// The longest a frame may take and nothing is said of it.
+    const LONG: Duration = Duration::from_millis(100);
+
+    fn begins() -> Self {
+        Self { since: Instant::now(), on: Vec::new() }
+    }
+
+    /// The time since the last was spent on `what`.
+    fn on(&mut self, what: &'static str) {
+        let now = Instant::now();
+        self.on.push((what, now - self.since));
+        self.since = now;
+    }
+
+    fn said(&self, frame: u32) {
+        let long: Duration = self.on.iter().map(|(_, took)| *took).sum();
+        if long > Self::LONG {
+            log::say_walk(SURFACE, || {
+                let parts: Vec<String> =
+                    self.on.iter().map(|(what, took)| format!("{what} {}", took.as_millis())).collect();
+                format!("frame {frame} took {} ms: {}", long.as_millis(), parts.join(", "))
+            });
+        }
+    }
+}
+
+/// Android told that a frame stands on the surface, where it waits for one. One that was not put there is not said.
+fn tells_drawn(app: &AndroidApp) {
+    if platform::REDRAW.swap(false, Ordering::SeqCst) {
+        asks::ask(app, what::DRAWN, "", "");
     }
 }
 
@@ -436,9 +517,23 @@ struct Copying<'a> {
     since: Instant,
     target: Option<Target>,
     drawn: Option<Drew>,
+    /// When it was said aloud, to whoever has the screen read to them.
+    said: Option<Instant>,
 }
 
 impl Copying<'_> {
+    /// Said once the copy is over, where its beginning was said and it took a while: the app opens after it, and is told as ever.
+    fn says_over(&self, app: &AndroidApp, began: &Began) {
+        if reader::on()
+            && self.said.is_some_and(|said| said.elapsed() >= waiting::SAID_OVER_AFTER)
+            // As the page last had it: the watch says no more that a copy was looked at again once that is done.
+            && let Some((far, ..)) = self.drawn
+            && let Some(over) = waiting::over(began, far)
+        {
+            asks::ask(app, what::ANNOUNCE, over, "");
+        }
+    }
+
     /// Drawn where there is a window and it says something else than it did. What cannot be drawn is said in the log, and the copy
     /// goes on.
     fn shows(&mut self, app: &AndroidApp, waited: &mut Waited) {
@@ -477,7 +572,13 @@ impl Copying<'_> {
         let words = waiting::words(now.0, false);
         waiting::paint(target.skia.canvas(), self.fonts, (target.size, density), now.2, &words);
         gl.present(target)?;
+        tells_drawn(app);
         self.drawn = Some(now);
+        // Its heading and what may be counted on, once: the page itself is no reader's, and the count would be said at every file.
+        if self.said.is_none() && reader::on() {
+            asks::ask(app, what::ANNOUNCE, &waiting::aloud(&words), "");
+            self.said = Some(Instant::now());
+        }
         Ok(())
     }
 
@@ -508,6 +609,7 @@ const TELLS: System = System {
 
 /// What the app is given to work with, and what it does as it opens (`NeueEffects`).
 fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
+    host.app.memory = Some(Arc::new(crashes::health));
     host.app.unmetered = platform::unmetered;
     neue_pages::feel::played_by(crate::asks::feel);
     neue_runs::logs_to(|words| say(AI, words));
@@ -684,7 +786,10 @@ impl Shell {
                 say(SURFACE, &format!("insets now {:?}", insets()));
                 self.owed = true;
             }
-            MainEvent::RedrawNeeded { .. } => self.owed = true,
+            MainEvent::RedrawNeeded { .. } => {
+                platform::REDRAW.store(true, Ordering::SeqCst);
+                self.owed = true;
+            }
             MainEvent::InputAvailable => self.input(),
             MainEvent::GainedFocus => {
                 self.host.set_focused(true);
@@ -1018,15 +1123,9 @@ impl Shell {
         InputStatus::Handled
     }
 
-    /// A key: Back through the chain; another key of a hardware keyboard through the desk's shortcut table.
+    /// A key of a hardware keyboard, through the desk's shortcut table. Back is none of them: Java tells of it (`backPressed`).
     fn key(&mut self, key: &KeyEvent<'_>) -> InputStatus {
         let code = u32::from(key.key_code()) as i32;
-        if code == keys::BACK {
-            if key.action() == KeyAction::Up {
-                self.back();
-            }
-            return InputStatus::Handled;
-        }
         let Some(name) = keys::name(code) else { return InputStatus::Unhandled };
         if key.action() == KeyAction::Up {
             let outcome = self.host.dispatch(Input::LetGo(Some(name)));
@@ -1261,6 +1360,9 @@ impl Shell {
             }
             self.keyboard = keyboard;
         }
+        for _ in 0..platform::BACK_PRESSED.swap(0, Ordering::SeqCst) {
+            self.back();
+        }
         self.short_of_memory();
         self.follow_companion();
         self.work.follow(&mut self.host.app);
@@ -1271,20 +1373,41 @@ impl Shell {
             self.owed = true;
         }
         self.found();
-        platform::WANTS_BACK.store(self.host.may_go_back(), Ordering::SeqCst);
+        self.follow_back();
         self.saved("auto save");
         if self.host.take_redraw() {
             self.owed = true;
+        }
+        // The first page ahead of its frame, which takes a second or more on a slow phone: a reader takes its place on what it finds as the
+        // window shows, and loses it where the page comes after.
+        if self.reader.waits() {
+            self.tell_page();
         }
         if self.owed && self.target.is_some() {
             self.draw();
         }
         crashes::at(self.host.shell.page().title());
         // Told once it is on the screen, so what is heard is what stands there.
+        self.tell_page();
+    }
+
+    /// The page told to what reads the screen, if it was not yet.
+    fn tell_page(&mut self) {
         if let Some((left, top)) = self.measure()
             && let Some(page) = self.host.telling()
+            && let Err(why) = self.reader.tell(&self.app, neue_host::reader::standing(page, (left, top)))
         {
-            self.reader.tell(neue_host::reader::standing(page, (left, top)));
+            say(LIFE, &format!("the page cannot be read aloud: {why}"));
+        }
+    }
+
+    /// Whether Back has something to close, told to Java as it changes, which asks Android for it only while it has.
+    fn follow_back(&mut self) {
+        let takes = self.host.may_go_back();
+        platform::WANTS_BACK.store(takes, Ordering::SeqCst);
+        if takes != self.takes_back {
+            self.takes_back = takes;
+            asks::ask(&self.app, what::BACK, if takes { "on" } else { "off" }, "");
         }
     }
 
@@ -1303,13 +1426,20 @@ impl Shell {
 
     /// `TalkBack` come or gone, and what it asked done.
     fn follow_reader(&mut self) {
-        match self.reader.follow(&self.app) {
-            Ok(None) => {}
-            Ok(Some(listens)) => {
-                say(LIFE, if listens { "a screen reader listens" } else { "no screen reader listens" });
-                self.host.listens(listens);
-            }
-            Err(why) => say(LIFE, &format!("the page cannot be read aloud: {why}")),
+        // Before it is known whether it is still there: one that looked once and left is told of too.
+        if let Some(things) = self.reader.first_asked() {
+            say(LIFE, &format!("a screen reader asked for the page and was handed {things} things"));
+        }
+        if let Some(listens) = self.reader.follow() {
+            say(LIFE, if listens { "a screen reader listens" } else { "no screen reader listens" });
+            self.host.tells(listens);
+            // Not after a frame, which a slow phone draws for a second: a reader has looked by then.
+            self.tell_page();
+        }
+        if self.host.app.listened != reader::speaks() {
+            self.host.app.listened = reader::speaks();
+            say(LIFE, if reader::speaks() { "a person listens to it" } else { "nobody listens to it" });
+            self.host.invalidate();
         }
         for asked in reader::asked() {
             let outcome = self.host.asked_by_reader(&asked);
@@ -1347,6 +1477,16 @@ impl Shell {
         say(CRASH, &format!("the walk provoked {provoked:?}"));
         match provoked {
             Provoked::Panic => panic!("a made-up panic the walk asked for (neue.crash=rust)"),
+            Provoked::PanicUnsaved => {
+                let builder = &mut self.host.app.builder;
+                builder.prefs.auto_save = false;
+                builder.name = "Lantern Parade".into();
+                builder.dirty = true;
+                // As any input leaves it, and then one that breaks with the deck half changed.
+                self.host.tick();
+                self.host.app.builder.deck.main.clear();
+                panic!("a made-up panic the walk asked for (neue.crash=unsaved)")
+            }
             Provoked::Abort => std::process::abort(),
             Provoked::Export => asks::export(&mut self.host),
             Provoked::ShareText => asks::share(&self.app, &self.host, false),
@@ -1358,20 +1498,27 @@ impl Shell {
     /// One frame: the paper over the whole window, the page inside the system bars, then put on the screen.
     fn draw(&mut self) {
         self.owed = false;
+        let mut spent = Spent::begins();
         let Some((left, top)) = self.measure() else { return };
         if self.host.lay_out().is_none() {
             return;
         }
+        spent.on("laid out");
         self.say_layout(left, top);
+        self.say_note();
         let Some(paper) = self.host.laid().map(|laid| laid.kit.colors.paper) else { return };
         let (Some(gl), Some(target)) = (self.gl.as_mut(), self.target.as_mut()) else { return };
+        spent.on("told the log");
         let canvas = target.skia.canvas();
         neue_kit::grounds::page(canvas, paper, None);
         canvas.save();
         canvas.translate((left as f32, top as f32));
         self.host.paint(canvas);
         target.skia.canvas().restore();
+        spent.on("painted");
+        // Where Skia makes the programs of whatever is drawn for the first time, and hands the pictures over.
         gl.skia.flush_and_submit();
+        spent.on("handed over");
         self.frames += 1;
         crashes::drew();
         // Read back twice a surface: the paper of its first frame, and the first card's picture in the first frame
@@ -1384,11 +1531,14 @@ impl Shell {
             self.pictured = true;
             read.push_str(&format!("; {}", self.read_picture((left, top))));
         }
-        let Some(gl) = self.gl.as_mut() else { return };
-        let Some(target) = self.target.as_ref() else { return };
-        if let Err(why) = gl.present(target) {
-            say(FRAME, &why);
+        spent.on("read back");
+        let (Some(gl), Some(target)) = (self.gl.as_mut(), self.target.as_ref()) else { return };
+        match gl.present(target) {
+            Ok(()) => tells_drawn(&self.app),
+            Err(why) => say(FRAME, &why),
         }
+        spent.on("shown");
+        spent.said(self.frames);
         // The walk's alone: it says what is searched for, and counting the results is work for every frame.
         if !log::is_watched() {
             return;
@@ -1398,7 +1548,7 @@ impl Shell {
         say(
             FRAME,
             &format!(
-                "surface {} frame {} drawn: {}x{} {} density {:.3} insets {:?}; deck main {} extra {} side {}; pool {} of {} query {:?}{}; selection {:?}; viewing {}; dock {}; menu {}; {}{read}",
+                "surface {} frame {} drawn: {}x{} {} density {:.3} insets {:?}; deck main {} extra {} side {}; pool {} of {} query {:?}{}; selection {:?}; viewing {}; dock {}; menu {}; named {:?}; {}{read}",
                 self.surfaces,
                 self.frames,
                 target.size.0,
@@ -1417,9 +1567,21 @@ impl Shell {
                 self.host.app.desk.viewing.map_or("nothing".into(), |c| c.0.to_string()),
                 self.host.app.builder.frame().and_then(|f| f.dock).map_or("none".into(), |d| d.stop.name().to_owned()),
                 self.host.app.menu.as_ref().map_or("none", |menu| menu.name.as_str()),
+                s.name,
                 self.companion_said(),
             ),
         );
+    }
+
+    /// The app's passing note said when it is another: it is gone again before a walk can read it off the screen.
+    fn say_note(&mut self) {
+        let says = self.host.app.notes.said().map_or("", |note| note.words());
+        if says != self.noted {
+            self.noted = says.to_owned();
+            if !says.is_empty() {
+                log::say_walk(log::ASK, || format!("the note says: {says}"));
+            }
+        }
     }
 
     /// The page's layout said when it changed: where its controls and every card drawn stand, in pixels of the screen,

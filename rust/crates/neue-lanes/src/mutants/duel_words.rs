@@ -88,8 +88,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-notation",
         file: NOTATION,
-        from: r#"Some(i) if self.kind != Kind::Field => write!(f, "{}", i + 1),"#,
-        to: r#"Some(i) => write!(f, "{}", i + 1),"#,
+        from: r#"Some(i) if self.kind != Kind::Field => write!(f, "{}", nth(i)),"#,
+        to: r#"Some(i) => write!(f, "{}", nth(i)),"#,
         what: "the Field Zone numbered: fz1",
     },
     Mutant {

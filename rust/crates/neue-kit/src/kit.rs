@@ -490,6 +490,11 @@ impl Kit {
         if self.touch { TOUCH_LINE } else { FIELD_LINE }
     }
 
+    /// A dense field's line: a line on the desk, and no lower to a finger than any other control (B1053).
+    fn dense_line(&self) -> f32 {
+        if self.touch { TOUCH_LINE } else { LINE }
+    }
+
     /// A field with the keys, or without: with them its caret stands at `caret`, and what an input method is composing is
     /// underlined; without them (`caret` none) it is [`Kit::field`] exactly.
     pub fn field_typed(
@@ -575,7 +580,7 @@ impl Kit {
 
     /// [`Kit::dense_field`] with the keys, or without: with them its caret stands at `caret`.
     pub fn dense_typed(&self, value: &str, placeholder: &str, caret: Option<Caret>) -> Node {
-        let mut field = self.field_in(value, None, placeholder, (LINE, Role::Text), caret.is_some());
+        let mut field = self.field_in(value, None, placeholder, (self.dense_line(), Role::Text), caret.is_some());
         if caret.is_some() {
             self.set_typing(&mut field, value, None, caret);
         }
@@ -584,7 +589,7 @@ impl Kit {
 
     /// A dense field (`Field(dense = true)`): on a line, not a field's line.
     pub fn dense_field(&self, value: &str, placeholder: &str) -> Node {
-        self.field_on(value, None, placeholder, LINE)
+        self.field_on(value, None, placeholder, self.dense_line())
     }
 
     /// The words of a field of one line where a page draws its own (`BasicTextField` with `singleLine`): no taller than they
@@ -632,7 +637,8 @@ impl Kit {
         // its value, never as words drawn.
         let mut own = self.nu_text(value, role, self.colors.ink, Some(1), TextAlign::Left);
         set_typing(&mut own, value, None, None, None);
-        let text = Node::stack((Bias::START, Bias::CENTER), vec![own])
+        let start = if crate::text::from_the_right(value) { Bias::END } else { Bias::START };
+        let text = Node::stack((start, Bias::CENTER), vec![own])
             .with(Modifier::FillMaxWidth)
             .with(Modifier::HeightIn(height, INFINITY))
             .outside(vec![Modifier::FillMaxWidth, Modifier::Editable(value.to_string()), Modifier::Silent]);
