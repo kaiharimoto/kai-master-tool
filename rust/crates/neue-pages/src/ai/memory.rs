@@ -122,6 +122,10 @@ pub(super) fn is_entries(path: &str) -> bool {
 /// It could not be read or written, and why. Nothing has been written then.
 pub(crate) fn save_by_hand(root: &DataRoot, path: &str, loaded: Option<&str>, text: &str) -> Result<(), String> {
     let now = on_disk(root, path)?;
+    // A skill is one piece of writing: two changes to it are not laid together, so the later one is stopped and said (B1314).
+    if !is_entries(path) && now.is_some() && now.as_deref() != loaded {
+        return Err("it was changed since you opened it. Copy your words, open it again and put them in".into());
+    }
     let next = if is_entries(path) { merged(loaded, now.as_deref(), text) } else { text.to_string() };
     // One the person cleared is a line break and not nothing: sync takes a file with nothing in it for one a power cut left (B1265).
     to_disk(root, path, if next.is_empty() { "\n" } else { &next })
