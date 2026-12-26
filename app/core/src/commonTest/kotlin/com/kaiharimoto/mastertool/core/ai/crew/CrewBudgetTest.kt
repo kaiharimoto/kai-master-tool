@@ -428,4 +428,17 @@ class CrewBudgetTest {
             assertEquals(listOf(CrewEntry.ASKED), e.entries.value.filter { it.kind == CrewEntry.BUDGET }.map { it.state })
         }
     }
+
+    /** The last agent of a run stopped before it ever began: the run is over with it, and its budget is read no more. */
+    @Test
+    fun aRunEndsWithAnAgentThatNeverBegan() = runTest {
+        val e = engine(RunBudget(RunBudget.DOLLARS, dollars = 1.0), ask = { true })
+        e.rootBusy()
+        e.spawn(CrewEntry.ROOT, null, Roles.SCOUT, "look", null, "api") { CrewEngine.Outcome("never") }
+        e.rootDone()
+        assertEquals(1, e.cancelAll())
+        delay(1)
+        assertEquals("Cancelled before it began.", e.snapshot().task("t1")!!.why)
+        assertTrue(e.ended)
+    }
 }
