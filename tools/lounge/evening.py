@@ -36,8 +36,8 @@ import walk_pretends as pretends  # noqa: E402
 from walk_app import App, fail, free, said  # noqa: E402
 from walk_systems import THIS  # noqa: E402
 
-# Nor is any of the cards' numbers one that a page draws by: read as a fraction, 910,000,128 is one it has in hand all the time.
-FIRST, MANY, CONTROL = 123_457_000, 1000, 40
+# Read as a fraction, 910,000,128 is one that a page draws by, so that one lies in most pages' memory and is nobody's card there.
+FIRST, MANY, CONTROL = 910_000_000, 1000, 40
 BEGINS = 1_798_237_800  # 25 December 2026, 22:30: an evening of three hours has a midnight in it, and a new day's tokens for Ai.
 # What the app may hold, in MB, and how much a page's memory may grow after its first duel.
 HOLDS, GROWS = 250, 1.5
@@ -275,7 +275,8 @@ class Evening:
         self.friends("asks", who, {"t": "ready", "deck": kept[0]["id"]})
 
     def table(self, who):
-        return self.tells(who)["table"]
+        """What `who` sees of it; waited for where it is still on its way to somebody who just sat down."""
+        return self.until(lambda: self.tells(who)["table"], f"showed {who} a table", 20)
 
     def begins(self, name, two):
         """Both at `name`'s table with new decks, the dice thrown and the winner first."""
