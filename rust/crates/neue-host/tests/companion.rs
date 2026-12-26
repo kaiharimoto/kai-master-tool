@@ -152,6 +152,23 @@ fn it_opens_from_more_keeps_its_match_and_back_closes_one_thing_at_a_time() {
     assert_eq!(w.host.companion_back(), Some("closed the companion's dialog"));
 }
 
+/// B1318: a deck another app opened with this one came in under the companion, and nobody saw it.
+#[test]
+fn what_another_app_opened_is_not_covered_and_the_match_goes_on() {
+    let (_dir, root) = root();
+    let mut w = Window::open(&root);
+    w.host.open_companion();
+    w.tap("c:start");
+    w.host.uncovers();
+    assert_eq!(w.page(), None);
+    neue_pages::imports::document(&mut w.host.app, "Marsh.ydk", "#main\n900000001\n");
+    w.host.lay_out().expect("the builder");
+    w.host.open_companion();
+    assert!(w.host.companion.as_ref().and_then(|c| c.session.as_ref()).is_some_and(|s| s.timer.running()));
+    w.host.uncovers();
+    w.host.uncovers();
+}
+
 #[test]
 fn the_round_clock_asks_for_a_frame_a_second_and_nothing_else_does() {
     let (_dir, root) = root();

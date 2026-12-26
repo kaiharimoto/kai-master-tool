@@ -49,6 +49,19 @@ fn an_activity_that_goes_keeps_what_ai_has_said() {
     }
 }
 
+/// A deck another app opened with this one is seen, and one that cannot be read is said (B1318, B1319).
+#[test]
+fn a_file_another_app_opened_is_never_taken_unseen() {
+    let asks = include_str!("../src/asks.rs").split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(asks.contains("fn document(host: &mut Host, from: i32, name: &str, text: &str) { host.uncovers(); let said = imports::document("));
+    assert_eq!(asks.matches("imports::document(").count(), 1, "one way for a deck to come in");
+    assert!(asks.contains("if ended == outcome::FAILED { host.uncovers(); host.app.note(UNREAD); }"));
+    let kotlin = include_str!("../../../../app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/HandedFile.kt");
+    let words =
+        asks.split("const UNREAD: &str = \"").nth(1).and_then(|rest| rest.split('"').next()).expect("its words");
+    assert!(kotlin.contains(&format!("const val UNREAD = \"{words}\"")), "{words}");
+}
+
 /// What Rust asks of the activity has one number on both sides.
 #[test]
 fn an_ask_has_the_number_java_knows_it_by() {

@@ -567,6 +567,16 @@ impl Host {
         }
     }
 
+    /// The companion, which covers the whole window, put away for what another app opened with this one: a deck came in under it unseen,
+    /// and so did the question of the unsaved one it replaces (B1318). Its match goes on, as when it is closed.
+    pub fn uncovers(&mut self) {
+        if let Some(open) = &mut self.companion {
+            open.closed = true;
+            self.after_companion();
+            self.invalidate();
+        }
+    }
+
     /// What the companion asked that only the window can answer, since this was last asked.
     pub fn take_asked(&mut self) -> Vec<Ask> {
         std::mem::take(&mut self.asked)

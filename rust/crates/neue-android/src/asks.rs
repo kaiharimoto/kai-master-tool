@@ -382,6 +382,9 @@ impl Asks {
         if matches!(from, what::OPEN_DOCUMENT | what::SCAN_PICTURE) {
             self.whose.taken(host.app.folder.as_ref());
         }
+        if from == what::HANDED {
+            host.uncovers();
+        }
         say(ASK, &format!("{}: too large", source(from)));
         host.app.note(limits::refused(&opens(from), why));
         host.invalidate();
@@ -503,7 +506,7 @@ impl Asks {
                 say(ASK, "folder: chosen");
                 sync::folder_chosen(&mut host.app, &name);
             }
-            Answer::Ended { ask: what::HANDED, text, .. } => unread(&text),
+            Answer::Ended { ask: what::HANDED, outcome: ended, text, .. } => unread(host, ended, &text),
             Answer::Ended { ask: from, outcome: ended, name, text } => self.other(host, from, ended, (&name, &text)),
         }
         host.invalidate();
@@ -536,8 +539,12 @@ impl Asks {
     }
 }
 
+/// What is said of a file another app opened with this one that could not be read (`HandedFile.UNREAD`).
+const UNREAD: &str = "That file could not be read. Open it again, or keep a copy on this device first.";
+
 /// A deck's file, or a web's, chosen for the builder or opened with this app from another.
 fn document(host: &mut Host, from: i32, name: &str, text: &str) {
+    host.uncovers();
     let said = imports::document(&mut host.app, name, text);
     say(
         ASK,
@@ -553,9 +560,13 @@ fn document(host: &mut Host, from: i32, name: &str, text: &str) {
     host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
 }
 
-/// A file another app handed over that does not read is passed by without a word, as Kotlin passes it.
-fn unread(text: &str) {
+/// Whoever opened a file with this app that cannot be read is told, wherever they are in it (B1319).
+fn unread(host: &mut Host, ended: i32, text: &str) {
     say(ASK, &format!("handed over: not read: {text}"));
+    if ended == outcome::FAILED {
+        host.uncovers();
+        host.app.note(UNREAD);
+    }
 }
 
 /// A file or a photo asked of Android for whoever asked for it here.
