@@ -350,13 +350,18 @@ class BackupCenter(private val h: NeueHolders) {
             val temp = File(dir, ".${target.name}.tmp")
             var decks = 0
             var files = 0
+            // The duel's last move, the World's text and the slides as they stand: each waits a moment before it is written (B1254).
+            // On the window's thread, as every edit is: one made as they are written would be let go of with the save that waits.
+            if (h.duelStarted || h.worldStarted || h.presentStarted) {
+                withContext(Dispatchers.Main) {
+                    h.flushDuel()
+                    h.flushWorld()
+                    h.flushPresent()
+                }
+            }
             // Written straight to the temporary file — the same entries in the same order as when the
             // whole zip was built in memory first, without holding it (twice) as it was copied out.
             withContext(Dispatchers.IO) {
-                // The duel's last move, the World's text and the slides as they stand: each waits a moment before it is written (B1254).
-                h.flushDuel()
-                h.flushWorld()
-                h.flushPresent()
                 try {
                     ZipOutputStream(temp.outputStream().buffered()).use { zip ->
                         fun add(name: String, data: ByteArray) {
