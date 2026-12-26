@@ -156,6 +156,11 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   and a Normal Trap at Spell Speed 3 fails the lane `fx-rules` (12 of 21 cases).
 - **`rust-work/r712`'s `0fce237c3` to `41c17feed`** (a friend looking into their own Deck; the passcode's field): read for its play, its tests in
   both apps run, yes. The Kotlin page cannot be built here; CI's browser job passed at `f6cf361de`, which has the same `GuestApp.kt`.
+- **`rust-work/r62-book`'s `9b63c2766`** (the twelve mends for the day after the switch, `docs/rust/handoff/referee/`): put together with
+  `hunt/duel`'s `fa70d9cc4` on a tree of my own, 400 duels by the judge: 0 broken, 0 known, so B1069 and B232 come out of `known`. Not yet, for five
+  tests that fail over them (`docs/rust/handoff/tests/referee_mends_missing.patch`, over the twelve): an attack that was answered is never
+  fought (8 in the 400); B1069 after an answer; a monster that won its battle can be sent away by the loser; a typed attack on a Set monster
+  does not turn it up; and at the person's table the search leaves such an attack behind and goes on with its turn.
 - **Next**: what the lead gives.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.

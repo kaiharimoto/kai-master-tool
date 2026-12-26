@@ -1,0 +1,120 @@
+diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
+index 37264a10e..ef7c36aa5 100644
+--- a/rust/crates/neue-core/tests/match_mends.rs
++++ b/rust/crates/neue-core/tests/match_mends.rs
+@@ -342,3 +342,67 @@ fn the_ladder_counts_no_game_of_before_the_mends() {
+     assert_eq!((book.games.len(), book.on("b").len()), (2, 1));
+     assert_eq!(ladder::owed(&book, &roster, "b").len(), owed.len() - 1);
+ }
++
++/// A seat's typed lines in one cue, and whether the last was refused.
++fn typed(t: &mut MatchTable, seat: i32, kind: CueKind, ops: &[&str]) -> bool {
++    t.begin_cue(seat, Some(kind));
++    ops.iter().map(|op| MatchDoor::new(t, seat, kind, bench::kit()).ops(&[op]).1).last().unwrap_or_default()
++}
++
++/// Two of equal ATK, one attacks the other, and the other seat answers with a card that touches neither.
++fn answered() -> (MatchTable, i32, i32) {
++    let mut sat = Sat::with([[KNIGHT_2100, FLASH, COLOSSUS, COLOSSUS, COLOSSUS], [KNIGHT_2100; 5]]);
++    let target = sat.monster(0, KNIGHT_2100, 1, CardPosition::FaceUpAtk);
++    let attacker = sat.monster(1, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
++    sat.battle();
++    let mut t = sat.table(CueKind::Play);
++    assert!(!typed(&mut t, 1, CueKind::Play, &["a m3 om2"]));
++    let s = t.state();
++    let at = s.seats[0].hand.iter().position(|u| s.card(*u).is_some_and(|c| c.code == FLASH)).expect("in the hand") + 1;
++    assert!(!typed(&mut t, 0, CueKind::Respond, &[&format!("a h{at}")]));
++    typed(&mut t, 1, CueKind::Chain, &["pass"]);
++    assert!(!typed(&mut t, 0, CueKind::Resolve, &["resolve"]));
++    assert!(t.state().chain.is_empty() && !in_gy(&t, attacker) && !in_gy(&t, target));
++    (t, attacker, target)
++}
++
++/// An attack that was answered is still fought once the chain is done.
++#[test]
++fn an_answered_attack_is_still_fought() {
++    let (mut t, attacker, target) = answered();
++    t.begin_cue(1, Some(CueKind::Play));
++    assert!(MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()).settle(), "the battle is still owed");
++    assert!(in_gy(&t, attacker) && in_gy(&t, target));
++}
++
++/// B1069 after an answer: typed with its own monster first, the other half is refused as before.
++#[test]
++fn two_of_equal_atk_both_leave_after_an_answer_too() {
++    let (mut t, attacker, target) = answered();
++    typed(&mut t, 1, CueKind::Play, &["g m3", "g om2"]);
++    assert!(in_gy(&t, attacker) && in_gy(&t, target));
++}
++
++/// The attacker lost: battle sends nothing of the other player's away.
++#[test]
++fn a_monster_that_won_its_battle_is_not_sent_away_by_it() {
++    let mut sat = Sat::with([[KNIGHT_2100; 5], [PAWN_1500; 5]]);
++    let target = sat.monster(0, KNIGHT_2100, 1, CardPosition::FaceUpAtk);
++    sat.monster(1, PAWN_1500, 2, CardPosition::FaceUpAtk);
++    sat.battle();
++    let mut t = sat.table(CueKind::Play);
++    let last = typed(&mut t, 1, CueKind::Play, &["a m3 om2", "g m3", "lp -600", "g om2"]);
++    assert!(last && !in_gy(&t, target));
++}
++
++/// A typed attack on a Set monster turns it up, as the app's own players' does: neither seat can fight by a card it cannot see.
++#[test]
++fn a_typed_attack_turns_a_set_monster_up_too() {
++    let mut sat = Sat::with([[KNIGHT_2100; 5], [PAWN_1500; 5]]);
++    let target = sat.monster(0, KNIGHT_2100, 1, CardPosition::FaceDownDef);
++    sat.monster(1, PAWN_1500, 2, CardPosition::FaceUpAtk);
++    sat.battle();
++    let mut t = sat.table(CueKind::Play);
++    typed(&mut t, 1, CueKind::Play, &["a m3 om2"]);
++    assert!(t.state().card(target).is_some_and(|c| c.face_up()));
++}
+diff --git a/rust/crates/neue-pages/tests/duel_search.rs b/rust/crates/neue-pages/tests/duel_search.rs
+index 5b67eeaf0..b2bf77e1b 100644
+--- a/rust/crates/neue-pages/tests/duel_search.rs
++++ b/rust/crates/neue-pages/tests/duel_search.rs
+@@ -17,6 +17,7 @@ use neue_core::duel::log::{DuelCodec, DuelGame};
+ use neue_core::duel::provenance::Provenance;
+ use neue_core::duel::search::deciders;
+ use neue_core::duel::state::{PileKind, ZoneKind};
++use neue_pages::desk::Input;
+ use neue_pages::pages::duel::duels::Duels;
+ use neue_pages::shell::PageId;
+ use neue_pages::tools::{Caller, Host};
+@@ -846,3 +847,35 @@ fn ai_acts(t: &mut Table, ops: &str) -> String {
+     t.still();
+     said.into_inner().expect("an answer").content
+ }
++
++/// B1035 at the person's own table: the attack on their Set monster is fought, and not left behind as the search goes on.
++#[test]
++fn an_attack_on_the_persons_set_monster_is_fought() {
++    use neue_core::board::board_card::CardPosition::{FaceDownDef, FaceUpAtk};
++    let mut t = bench::desk(5);
++    settled(&mut t, false);
++    t.duels(|d, app| assert!(d.act(app, &[DuelAction::EndTurn], Some(0))));
++    let atk = |code: i32| fx_ref::cards().iter().find(|c| c.id.0 == code).and_then(|c| c.atk).unwrap_or(0);
++    let s = t.state().clone();
++    let one = |seat: i32, of: std::ops::Range<i32>| {
++        let extra = |uid: i32| s.seats.iter().any(|x| x.extra.contains(&uid));
++        s.cards.values().find(|c| c.owner == seat && !extra(c.uid) && of.contains(&atk(c.code))).expect("a monster").uid
++    };
++    let (theirs, mine) = (one(0, 1..1400), one(1, 2100..9000));
++    for (uid, seat, pos) in [(mine, 1, FaceUpAtk), (theirs, 0, FaceDownDef)] {
++        let to = zone(seat, ZoneKind::Monster, 2);
++        let put = DuelAction::Move(action::Move { uid, to, pos: Some(pos), how: None, over: false });
++        t.duels(|d, app| assert!(d.act(app, &[put], Some(seat))));
++    }
++    settled(&mut t, true);
++    bench::phase(&mut t, DuelPhase::Battle);
++    let attacked = |t: &Table| {
++        t.duel().game.as_ref().is_some_and(|g| g.played().iter().any(|e| matches!(e.action, DuelAction::Attack(_))))
++    };
++    until(&mut t, "its attack", attacked);
++    // Whoever turns the monster up, the turn does not go on before the battle.
++    until(&mut t, "the battle, or the turn gone on without it", |t| {
++        !t.stands(0, theirs) || t.state().phase != DuelPhase::Battle
++    });
++    assert!(!t.stands(0, theirs), "it left the Battle Phase with its attack never fought");
++}
