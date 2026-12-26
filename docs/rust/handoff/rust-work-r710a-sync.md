@@ -424,3 +424,12 @@ r64b's `219cac4c4` (B1185, the books' lock during a sync's write): yes, by readi
 - A feed with the desk's own words, sealed by another's key or put under the desk's certificate, is written over: tests in both apps.
 - **B1163**: an old list handed out under the new one's mark is not kept under it. **B1166**: a 401 asks for a new token once.
 - **B1203** waits until after the switch: its row says why.
+
+## B1165, B1167, B1168: a page in the way, and a server that is busy
+
+- Each has a test in both apps that failed first; what they do is in their rows. 4 wrong ports more in `sync-cloud`.
+- 207 alone was not asked for: a server that says 200 of a true list has worked until now, so a body with `multistatus` in it is a list too.
+- `Retry-After` is heeded where `ready` is: at the looks the app makes by itself. A save here, or *Sync now*, asks at once, as after any failure.
+- It tells while a guide or the remote's page is open, when a WebDAV place is looked at every ten seconds; it is looked at every three minutes else.
+- The Rust app looks at a server's folder before it tries it (`OwnPlace::met`): `untried` words a busy one there as well.
+- Drive's own `Retry-After` is not read; its words said already that sync tries again.

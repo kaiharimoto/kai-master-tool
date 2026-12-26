@@ -305,7 +305,7 @@ class SyncCenter(private val h: NeueHolders) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            checks.failed(h.deps.now())
+            checks.failed(h.deps.now(), (e as? SyncException)?.waitMs)
             problem = if (e is SyncException) e.message else "Sync could not finish: ${e.message ?: e::class.simpleName}"
             // It worked before the app was updated, and stops for good until the address is changed: said once, whoever asked (B665).
             val stopped = e is SyncException && e.message == WebDavStore.NOT_ENCRYPTED && !toldNotEncrypted

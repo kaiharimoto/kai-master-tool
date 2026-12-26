@@ -98,7 +98,12 @@ abstract class CloudStore(
         throw SyncException(CloudErrors.explain(cloud.label, code, body, doing))
     }
 
-    protected suspend fun json(r: HttpResponse): JsonObject = Sync.json.parseToJsonElement(r.bodyAsText()).jsonObject
+    /** What is no JSON is not the service's: a network has put its own page in the way (B1168). */
+    protected suspend fun json(r: HttpResponse): JsonObject {
+        val text = r.bodyAsText()
+        return runCatching { Sync.json.parseToJsonElement(text) as JsonObject }
+            .getOrElse { throw SyncException("${cloud.label} answered with a page instead of your files: a network's sign-in page may be in the way.", it) }
+    }
 }
 
 /**

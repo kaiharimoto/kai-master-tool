@@ -189,6 +189,13 @@ internal object ParitySyncCloud {
         ask("a file deleted", listOf(204 to "", 404 to "", 403 to ""), listOf("delete", "blobs/a"), listOf("delete", "blobs/b"), listOf("delete", "blobs/c"))
         ask("a connection tried", made + listOf(answer(own)), listOf("test")); ask("a connection tried with the wrong password", listOf(401 to ""), listOf("test")); ask("a connection that is not there", emptyList(), listOf("test"))
         for (u in listOf("  https://cloud.test/dav//  ", "https://cloud.test", "https://cloud.test/a%20b", "https://cloud.test:8443/dav/")) ask("an address written so: $u", listOf(answer("/"), 200 to "x"), listOf("list", "devices"), listOf("read", "blobs/a"), url = u)
+        val page = "<html><a href=\"/in\">Sign in</a></html>"
+        ask("a page in the way of a listing", listOf(200 to page, 200 to "", 206 to page, 200 to answer(own, own + "a.json").second, 207 to page), *Array(5) { listOf("list", "devices") })
+        ask("a connection tried with a page in the way", listOf(200 to page, 200 to page, 200 to page, 200 to page), listOf("test"))
+        ask("a server that is busy", listOf(429 to "", 503 to page, 429 to "", 503 to ""), listOf("list", "devices"), listOf("read", "blobs/a"), listOf("write", "blobs/a", "1"), listOf("delete", "blobs/a"))
+        ask("a connection tried with a server that is busy", listOf(503 to "", 201 to "", 201 to "", 201 to "", 429 to ""), listOf("test"), listOf("test"))
+        val waits = listOf(null, "", " ", "0", "1", " 60 ", "179", "180", "181", "3600", "99999999999999999999", "-5", "1.5", "+7", "\u0663", "Fri, 31 Dec 1999 23:59:59 GMT")
+        a.ask("how long a server asks to be left alone", "waits", "of" to waits) { waits.map(WebDavStore::waitMs) }
         a.ask("where the common services keep theirs", "presets") { listOf(WebDavStore.ROOT, WebDavStore.PRESETS) }
         val listed = listOf(answer(own, own + "a.json", "${own}sub/", "${own}b%20c.json", "https://cloud.test${own}d.json").second)
         for ((i, x) in ParityStir.texts("WebDAV listings", listed, listOf("<d:href>", "</d:href>", "<href>", "%", "%41", "://", "/", "a.json", "<", ">", "%zz", "+")).withIndex()) ask("a shaken listing $i", listOf(207 to x), listOf("list", "devices"))
