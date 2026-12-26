@@ -85,12 +85,19 @@ $folders = Join-Path ([IO.Path]::GetTempPath()) ('neue-walk-' + [Guid]::NewGuid(
 New-Item -ItemType Directory $folders | Out-Null
 $data = Join-Path $folders 'data'
 
+# A look that throws while the window is being built is made again: Windows PowerShell's own `ArgumentException` ("Argument
+# types do not match"), or a thing gone between two words of it. It is said, and thrown if it is still so at the end.
 function Wait-For([string] $what, [scriptblock] $asks, [double] $seconds = 15) {
     $end = (Get-Date).AddSeconds($seconds)
     while ($true) {
-        $said = & $asks
+        $said = $null; $threw = $null
+        try { $said = & $asks }
+        catch [ArgumentException], [Windows.Automation.ElementNotAvailableException] {
+            $threw = $_
+            Write-Host "      looking for ${what}: $_ $(($_.ScriptStackTrace -split "`n")[0])"
+        }
         if ($said) { return $said }
-        if ((Get-Date) -gt $end) { throw "never came: $what" }
+        if ((Get-Date) -gt $end) { if ($threw) { throw $threw } else { throw "never came: $what" } }
         Start-Sleep -Milliseconds 150
     }
 }
@@ -259,12 +266,13 @@ function Start-Program([string] $folder, [switch] $Unread) {
     [void]$script:app.Handle
     $window = Wait-For 'the window' { Get-Window } 60
     $script:began = Get-Date
-    if (-not $Unread) { [void](Wait-For 'the page' { (Get-Things).Count -gt 3 } 30) }
+    if (-not $Unread) { [void](Wait-For 'the page' { @(Get-Things).Count -gt 3 } 30) }
     # Nothing after it would mean anything.
-    foreach ($thing in $(if (-not $Unread) { Get-Things })) {
-        if ($thing.Current.Name -like 'Nothing you do here will be kept*') {
+    if (-not $Unread) {
+        $not = Find-Thing 'Nothing you do here will be kept.*'
+        if ($not) {
             Save-Picture 'not-kept'
-            Write-Host "the program opened no folder of its own: $($thing.Current.Name)"
+            Write-Host "the program opened no folder of its own: $($not.Current.Name)"
             $script:app.Kill()
             exit 1
         }
@@ -572,6 +580,7 @@ foreach ($name in $steps.Keys) {
     } catch {
         $script:failed += $name
         Write-Host "FAIL  ${name}: $_"
+        $_.ScriptStackTrace -split "`n" | ForEach-Object { Write-Host "      $($_.Trim())" }
         try {
             Show-Stuck $name
             # How long it lasts: it was two and a half minutes, and then it heard everything at once.
