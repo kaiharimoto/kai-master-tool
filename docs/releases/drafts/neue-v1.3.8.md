@@ -30,6 +30,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 ## Siding, Prep and Shootout
 
 - **One siding plan for one opponent.** Ai no longer makes a second plan for a deck that has one. A deck that already has two shows the one made later, and the other stays in the list beside it. If you changed the older one last, look at both.
+- What you side while Ai writes a siding plan for the same deck stays. So does a plan changed while you have an opponent's *Name and cards* open: *Save* there changes the name and the cards alone.
 - The last siding plan of a deck from the old web tool can be deleted. It came back before.
 - Until the card pool is there, Neue says that a deck isn't checked yet, and no longer that it has forty issues.
 - A number in a deck that the card list doesn't know can be opened, moved and taken out. Before, you couldn't press it. It may be a new card, or a wrong number in the file.
@@ -55,19 +56,25 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - When your computer slept or the line broke, a friend's page comes back by itself and their seat is kept. If a move was lost on the way, the page says so. The arrow of a battle that may be over is not shown again.
 - The Lounge holds an evening in bounds: names are one plain line, and a duel takes 10,000 moves.
 - Every duel still open as you close the Lounge is kept as a replay of its own. Before, one of them could stand for all.
+- Closing Neue closes the Lounge first, so your friends' duels are kept as replays then too. Before, they were lost, and nobody was told. <!-- if joined: B1308 -->
 - *Copy* in the Lounge gives an address that works for a friend on your network.
 - A replay can be closed, and *Solve* reached, in a small window or with large letters.
 - *Test hand* says which deck it deals.
+- While you sit at another player's table, *New duel*, *Test hand* and a what-if from a replay start no duel, and Neue says why. Before, the new duel lay under that table, and your moves there could be refused. <!-- if joined: B1309 -->
+- A combo still playing out in your own duel stops when you sit down at another player's table. Before, its next steps could be played there. <!-- if joined: B1310 -->
+- You can play at another player's table while a match of Ai against Ai goes on. Before, your moves there were refused. <!-- if joined: B1321 -->
 - When a search for the turn's best line is cut short, Neue shows the best it had found.
 
 ## Ai, guides and Present
 
 - A scheduled run's report comes even when Neue was closed under it.
 - **A swarm's Stop reaches an agent that is only just starting.** Before, that agent worked on, and its work was paid for.
-- **A swarm you write to while it runs goes on with its parts.** Before, one message at the wrong moment could end its run, and what it spent after that counted towards no budget. Now every answer in the run counts. When the budget is spent, the swarm ends first and says so.
+- **A swarm you write to while it runs goes on with its parts**, and every answer in the run counts towards its budget. When the budget is spent, the swarm ends first and says so. If you wrote to Ai while its swarm was working, the swarm could stop there with parts of its work undone. What it wrote is kept: look through it, then start a new swarm with the parts that are left.
 - The time your computer sleeps is no swarm's work. Before, a laptop shut for the night could use up a budget in minutes, and the swarm stopped.
 - When a swarm can't start because Ai is answering, the dialog stays open with your words in it.
 - When a conversation can't be saved, Neue says so.
+- When Ai writes over the notes of a web or an event, it is told what they said before, so that you can ask it to put them back.
+- A skill of Ai's that changed while you had it open in *Ai's brain* isn't written over by your *Save*. Neue says so, and your words stay there to copy.
 - When Neue was closed while Ai was answering, the question says that no answer will come. Before, it stood there without a word.
 - An answer that takes longer than ten minutes is no longer cut off while its words still come, so a slow model on your own computer can finish.
 - When a conversation is too long for its model, Neue says how to go on: *Start fresh with a summary*.
