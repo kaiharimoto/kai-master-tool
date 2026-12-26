@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The disks a power cut can leave, made by hand from what a program really asked of the system (tools/rewrite/power-cut.sh).
 
-    power_cut.py <trace> <folder as it was> <folder's path in the trace> <out> [--few [N]] [--after N] [--mixed N] [--most N] [--seed N]
+    power_cut.py <trace> <folder as it was> <folder's path in the trace> <out> [--few [N]] [--after N] [--mixed N] [--most N] [--seed N] [--steps A-B]
     power_cut.py --left <out>        the folders in <out>/left as disks of their own, for a disk that filled
 
 The trace is strace's (-f -y -xx -s 99999999), of a program at work in the folder. Every call that made, wrote, named, removed or
@@ -23,7 +23,8 @@ waited for something is gone through in order, and after each the disk is writte
 But for mixed-n it never loses two names together with others kept: lost-n takes one away, alone-n leaves one, names and least take
 them all. --few takes the first and the last N (3) of the names
 for lost and alone, and the last N of the files for file and torn. --after begins the cuts once the program has said N lines
-with @@ in them (fortnight.py). Of more disks than --most, that many are taken by chance.
+with @@ in them (fortnight.py). Of more disks than --most, that many are taken by chance. With --steps only the
+cuts after those of the calls it counts are made.
 
 Into <out>: blobs/<sum>, states/<n> (a line each: sum, path), states.tsv (state, step, kind, the call) and rules.txt: every name given
 to a file whose bytes had not been waited for, and every name whose folder never was."""
@@ -365,6 +366,7 @@ def main():
     disk = Disk(start, os.path.realpath(root), given("--few", 10**9, 3))
     disk.most, disk.mixed, disk.chance = given("--most", None, None), given("--mixed", 0, 3), random.Random(given("--seed", 1, 1))
     after = given("--after", 0, 0)
+    first, last = map(int, sys.argv[sys.argv.index("--steps") + 1].split("-")) if "--steps" in sys.argv else (0, 10**9)
     begun, early, step = {}, set(), 0
     with open(trace, "rb") as lines:
         for line in lines:
@@ -403,7 +405,7 @@ def main():
             if disk.do(call, args(found.group(3)), int(found.group(4)), found.group(5)):
                 step += 1
                 says = disk.waiting[-1][2] if disk.waiting else call
-                if not after:
+                if not after and first <= step <= last:
                     disk.cut(step, f"{call}: {says}".replace(root, ""))
     # What this made of the calls is what the system made of them, or nothing here means anything.
     real = Disk(f"{out}/is", root, 0)

@@ -3,7 +3,7 @@
 after each of the system's calls, and the app started again on what each cut could leave (docs/rust/R8.md).
 
     power_cut_batch.py <folder> --home <a folder Kotlin wrote> --classpath <file> --rust <test program>
-                       [--apps rust,kotlin] [--scenes first,again,restore,back] [--most 400] [--mixed 4] [--seed 1] [--work 4]
+                       [--apps rust,kotlin] [--scenes first,again,restore,back] [--most 400] [--mixed 4] [--seed 1] [--work 4] [--steps A-B]
 
 Two made-up devices sync in one folder: a, which has much, and b, which is cut. What b did is taken down by strace, the disks are made by
 power_cut.py, and of them --most are taken by chance. On each, b starts as the app does, and it is asked:
@@ -397,6 +397,7 @@ def main():
     parser.add_argument("--scenes", default="first,again,restore,back")
     for name, usual in (("most", 400), ("mixed", 4), ("seed", 1), ("work", os.cpu_count())):
         parser.add_argument(f"--{name}", type=int, default=usual)
+    parser.add_argument("--steps", help="only the cuts after these of the calls, 540-560")
     parser.add_argument("--worker", type=int)
     parser.add_argument("--out")
     args = parser.parse_args()
@@ -415,7 +416,7 @@ def main():
             scene(args, name, app, base, out)
             print(f"{app}, {name}: ", end="", flush=True)
             subprocess.run([sys.executable, f"{HERE}/power_cut.py", f"{out}/trace", f"{out}/was", f"{base}/disk", out, "--few", "2", "--after", "2",
-                            "--mixed", str(args.mixed), "--most", str(args.most), "--seed", str(args.seed)], check=True)
+                            "--mixed", str(args.mixed), "--most", str(args.most), "--seed", str(args.seed)] + (["--steps", args.steps] if args.steps else []), check=True)
             os.remove(f"{out}/trace")
             again = [sys.executable, os.path.abspath(__file__)] + sys.argv[1:] + ["--out", out, "--worker"]
             every = [subprocess.Popen(["unshare", "-m", "--propagation", "private"] + again + [str(n)]) for n in range(args.work)]
