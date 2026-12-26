@@ -212,4 +212,4 @@ r67c, 15:42: **yes** to B1281 in both apps (`5194871b90`, `14debb0a38`).
 
 **26 December, 16:43.** Read and yes: r68a's rest of B1313, B1345 and B1346 (`0f1a44985`; they were B1334 and B1335 there), and B1350 (`72b80f636`). The notes have B1305 to B1307, B1316, B1322, B1329, B1331 and B1332; B1317 is Rust alone and has no line. Next: r713's seam (B1303, B1304, B1320), once it is pushed.
 
-**26 December, 17:17.** Read: Kotlin's half of r713's seam at `2912bfa10`. B1303 and B1304 yes; B1320 wants one line (a campaign put back from a backup). The tests are in `tests/r713-deck-gone.patch`, for r713 to take. Rust's half is next.
+**26 December, 17:17.** Read: Kotlin's half of r713's seam at `2912bfa10`. B1303 and B1304 yes; B1320 wants one line (a campaign put back from a backup). The tests are in `tests/r713-deck-gone.patch`, for r713 to take. Rust's half read and run too: the same, with the same line wanted for B1320.
