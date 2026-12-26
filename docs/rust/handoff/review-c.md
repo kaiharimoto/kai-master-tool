@@ -209,3 +209,13 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   and played again. Written by 1.3.6 and read by it, 3,771 came out as they were; the same read by today's Kotlin, 4,562; written today,
   4,671, the same ones in 1.3.6, today's Kotlin and Rust. None is worse than before, and no hidden card is named. Left: two copies on the
   field at once, the other player's cards, and a card turned over in a pile, which is written as a line nobody reads.
+
+## B1226 and B1238 (rust-work/r67b-apps, 26 December)
+
+- **B1226** (0d92e0386, 17e2035c7): yes. No other words in either app lay a silence to another app. `present_takes` 28 passed and
+  lane `take-log` agrees in 183 cases. Kotlin's own tests and Android were not run.
+- **B1238** (f0b5347ab): not yet, for one thing. `begin_once` answers `Ok(Began::NotPutBack(..))` where a way back could not be made,
+  and `says_over` asks only for `Ok`, so "The data that was kept is back" is said of data that is not back. The end is to be worded
+  from what `Began` says, not from `Far`. The same mends an activity made anew in mid-copy, whose own `Watch` is empty and whose
+  answer is `AsEver`: it says "The copy of your data is made" even of a way back. The rest holds by reading; the 6 waiting tests passed.
+- The generator of the 4,946 combo lines compiles and gives them again: `tests/combo_lines.rs` and `tests/ComboLinesTest.kt`.
