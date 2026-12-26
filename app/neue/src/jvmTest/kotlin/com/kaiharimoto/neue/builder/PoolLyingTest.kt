@@ -8,13 +8,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.test.swipe
@@ -48,7 +51,8 @@ class PoolLyingTest {
 
     @Test
     fun aRowOfThePoolsCardsStaysAndItsLinesScrollOverIt() {
-        for ((size, letters) in listOf(Size(640f, 308f) to 1f, Size(640f, 360f) to 1f, Size(800f, 360f) to 1.3f, Size(800f, 360f) to 2f, Size(640f, 308f) to 2.6f)) runSkikoComposeUiTest(size, Density(1f, letters)) {
+        // The page's own height: a phone's, less its bar.
+        for ((size, letters) in listOf(Size(640f, 260f) to 1f, Size(640f, 312f) to 1f, Size(800f, 312f) to 1.3f, Size(800f, 312f) to 2f, Size(640f, 260f) to 2.6f)) runSkikoComposeUiTest(size, Density(1f, letters)) {
             mainClock.autoAdvance = false
             val at = "${size.width} by ${size.height}, letters $letters"
             val h = TestHolders.make(scope)
@@ -71,22 +75,53 @@ class PoolLyingTest {
             fun row() = cards.fetchSemanticsNodes().maxOfOrNull { it.boundsInRoot.height } ?: 0f
             assertTrue(row() >= 48f, "${row()} dp of a card, $at")
             val search = onNodeWithText("Search ${h.builder.index.size}", substring = true, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center
+            val field = SemanticsMatcher.keyIsDefined(SemanticsActions.SetText)
+            val (own, box) = onAllNodes(field).fetchSemanticsNodes().first { search in it.boundsInRoot }.let { it.id to it.boundsInRoot }
+            // The paper at the end of the lines: a finger here is a mouse to the desk's tips, which come out over a word and stay.
+            val from = Offset(box.right - 10f, search.y)
             for (words in listOf("Advanced", "Side")) {
                 fun whole(): Boolean {
                     val line = onNodeWithText(words, substring = true, useUnmergedTree = true).fetchSemanticsNode()
                     // Its own line high, and all of it in sight.
                     return line.size.height >= 16 * letters && line.boundsInRoot.height >= line.size.height - 1f
                 }
-                // A finger on the search, drawn up a little at a time.
-                repeat(12) {
+                // A finger, drawn up a little at a time.
+                repeat(30) {
                     if (whole()) return@repeat
-                    onAllNodes(isRoot()).onFirst().performTouchInput { swipe(search, search - Offset(0f, 40f), 200) }
+                    onAllNodes(isRoot()).onFirst().performTouchInput { swipe(from, from - Offset(0f, 40f), 200) }
                     mainClock.advanceTimeBy(700)
                     waitForIdle()
                 }
                 assertTrue(whole(), "$words is out of reach, $at")
                 assertTrue(row() >= 48f, "${row()} dp of a card by $words, $at")
             }
+            fun rest() {
+                mainClock.advanceTimeBy(700)
+                waitForIdle()
+            }
+            fun away() = repeat(6) {
+                onAllNodes(isRoot()).onFirst().performTouchInput { swipe(from, from - Offset(0f, 40f), 200) }
+                rest()
+            }
+            // Asked for, and typed in from wherever the lines stand, the search is in sight.
+            fun sought() = onAllNodes(field).fetchSemanticsNodes().first { it.id == own }.let { it.boundsInRoot.height / it.size.height }
+            away()
+            assertTrue(sought() < 0.7f, "${sought()} of the search is still there, $at")
+            runOnUiThread { h.neue.focusSearch() }
+            rest()
+            assertTrue(sought() >= 0.95f, "${sought()} of the search, asked for, $at")
+            away()
+            assertTrue(sought() < 0.7f, "it stays where a finger puts it, $at")
+            onNode(SemanticsMatcher("the search") { it.id == own }).performTextInput("a")
+            rest()
+            assertTrue(sought() >= 0.95f, "${sought()} of the search, typed in, $at")
+
+            // And the filters come into sight as they open, over the same row.
+            runOnUiThread { h.neue.update { it.copy(filtersOpen = true) } }
+            rest()
+            val first = onAllNodes(hasText("Order"), useUnmergedTree = true).fetchSemanticsNodes().maxOfOrNull { it.boundsInRoot.height } ?: 0f
+            assertTrue(first >= 16f, "$first dp of the filters, $at")
+            assertTrue(row() >= 48f, "${row()} dp of a card by the filters, $at")
         }
     }
 }

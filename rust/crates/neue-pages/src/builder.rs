@@ -395,6 +395,8 @@ pub struct BuilderState {
     pub pointed: Option<String>,
     /// The pool's search field has the keyboard.
     pub search_focused: bool,
+    /// How often the search was asked for: each time it is brought into sight (`focusSearchTick`).
+    pub search_asked: u32,
     /// That field while it is written in: where its caret stands, what is chosen of it and its own steps back. What it says is
     /// `query`, and one set by anything else has its caret at the end ([`BuilderState::search`]).
     writing: Field,
@@ -600,6 +602,7 @@ impl BuilderState {
             hovered: None,
             pointed: None,
             search_focused: false,
+            search_asked: 0,
             writing: Field::default(),
             pool_out: false,
             column_out: false,
@@ -1625,19 +1628,11 @@ fn pool(
     let header = pool_header(kit, state, width - gutter, phone);
     // The grid has what the header and the filters leave: its rows are composed against that height.
     let mut header_height = measure(&header, Constraints::up_to(width - gutter, INFINITY)).bounds.height;
-    let mut parts = vec![if matches!(frame.form, Form::Phone { tall: false }) {
-        // Lying down its lines are most of a phone's height, and all of it with larger letters: a row of cards stays, and
-        // they scroll over it (B1059).
-        header_height = header_height.min((height - px(ROW_STAYS)).max(px(HEAD_LEAST)));
-        header.outside(vec![
-            Modifier::Named(HEAD_SCROLL.into()),
-            Modifier::FillMaxWidth,
-            Modifier::HeightIn(0, header_height),
-            Modifier::VerticalScrolled(px(SCROLL_REACH), state.scrolled.get().head),
-        ])
-    } else {
-        header
-    }];
+    let lying = frame.form == (Form::Phone { tall: false });
+    if lying {
+        state.pool_header.set(header_height as f32 / kit.density);
+    }
+    let mut parts = vec![header];
     if state.prefs.filters_open {
         if frame.form == Form::Tablet {
             // The search pop-out, with every filter and the card read large.
@@ -1666,14 +1661,30 @@ fn pool(
         } else {
             px(FILTERS_MOST)
         };
-        let filters = panel.draw().with(Modifier::Padding(pad, pad, pad, pad)).outside(vec![
-            Modifier::Named(FILTERS_SCROLL.into()),
-            Modifier::FillMaxWidth,
-            Modifier::HeightIn(0, most.max(0)),
-            Modifier::VerticalScrolled(px(SCROLL_REACH), state.scrolled.get().filters),
-        ]);
+        let filters = panel.draw().with(Modifier::Padding(pad, pad, pad, pad));
+        let filters = if lying {
+            filters.outside(vec![Modifier::FillMaxWidth])
+        } else {
+            filters.outside(vec![
+                Modifier::Named(FILTERS_SCROLL.into()),
+                Modifier::FillMaxWidth,
+                Modifier::HeightIn(0, most.max(0)),
+                Modifier::VerticalScrolled(px(SCROLL_REACH), state.scrolled.get().filters),
+            ])
+        };
         header_height += measure(&filters, Constraints::up_to(width - gutter, INFINITY)).bounds.height;
         parts.push(filters);
+    }
+    if lying {
+        // Lying down its lines are most of a phone's height, and all of it with larger letters: a row of cards stays, and
+        // they scroll over it, the filters with them (B1059).
+        header_height = header_height.min((height - px(ROW_STAYS)).max(px(HEAD_LEAST)));
+        parts = vec![Node::column(0, Bias::START, parts).outside(vec![
+            Modifier::Named(HEAD_SCROLL.into()),
+            Modifier::FillMaxWidth,
+            Modifier::HeightIn(0, header_height),
+            Modifier::VerticalScrolled(px(SCROLL_REACH), state.scrolled.get().head),
+        ])];
     }
     let grid_width = width - gutter - px(12.0);
     let grid = PoolGrid::for_frame(
