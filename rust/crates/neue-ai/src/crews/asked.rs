@@ -53,6 +53,8 @@ pub struct Ask<'a> {
     pub wait_claims: bool,
     /// A Heavy Swarm campaign's step: its connection stands, and this model wins over the route's (empty for none).
     pub campaign_pin: Option<&'a str>,
+    /// Ends the run that asks, where there is one: stopped, it starts nothing more.
+    pub stop: Option<&'a Stop>,
 }
 
 impl<'a> Ask<'a> {
@@ -70,6 +72,7 @@ impl<'a> Ask<'a> {
             claims: Vec::new(),
             wait_claims: true,
             campaign_pin: None,
+            stop: None,
         }
     }
 }
@@ -278,18 +281,18 @@ impl Crews {
             claims: ask.claims.clone(),
             wait_claims: ask.wait_claims,
         };
-        self.start(ask.conversation, spawn, Job::Agent(Box::new(agent))).1
+        self.start(ask.conversation, spawn, Job::Agent(Box::new(agent)), ask.stop).1
     }
 
     /// Asked of its engine, and what it is to do handed to it: whether by a crew that is still open or no more is the same.
-    fn start(&self, conversation: &str, ask: Spawn<'_>, job: Job) -> (Crew, Spawned) {
+    fn start(&self, conversation: &str, ask: Spawn<'_>, job: Job, stop: Option<&Stop>) -> (Crew, Spawned) {
         let Open { crew, hosting, shut, .. } = self.open_or_begun(conversation);
         if shut {
             let why =
                 "This conversation's swarm could not be read from the disk, so nothing is started in it: try again.";
             return (crew, Spawned { task: None, refused: Some(why.to_string()) });
         }
-        let spawned = crew.spawn(ask);
+        let spawned = crew.spawn(ask, stop);
         if let Some(task) = &spawned.task {
             hosting.hand(task, job);
         }
@@ -442,7 +445,7 @@ impl Crews {
             wait_claims: true,
         };
         let job = Job::Code(Box::new(|task| work(task).map(|report| Outcome { report, ..Outcome::default() })));
-        let (crew, spawned) = self.start(conversation, ask, job);
+        let (crew, spawned) = self.start(conversation, ask, job, None);
         let id = spawned.task.ok_or_else(|| spawned.refused.unwrap_or_else(|| "It could not start.".to_string()))?;
         let ids = [id];
         // Stopped from outside (a seat's cue past its time): the task stops with it, never left running unwatched.
@@ -510,7 +513,7 @@ impl Crews {
                 }
             })
         }));
-        let (crew, spawned) = self.start(&conversation, ask, job);
+        let (crew, spawned) = self.start(&conversation, ask, job, None);
         let Some(id) = spawned.task else {
             return Studied::Refused(spawned.refused.unwrap_or_else(|| "it could not start".to_string()));
         };

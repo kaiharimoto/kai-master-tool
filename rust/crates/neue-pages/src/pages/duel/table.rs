@@ -70,8 +70,6 @@ pub(super) struct View<'a> {
     pub writing: Option<&'a Writing>,
     /// Concede has been pressed and is asked about.
     pub conceding: bool,
-    /// The turn of the log whose battle's chip was let go.
-    pub battle_let_go: Option<u64>,
     /// The log's words, as last read.
     pub log: &'a RefCell<super::log::Kept>,
 }

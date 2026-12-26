@@ -70,7 +70,7 @@ impl Page for Prep {
             let new = kit.action("New event", PRIMARY).pressing(Press::new(NEW)).outside(vec![kit.flush_start()]);
             let line = "Add the event you are preparing for: its date, its size and the field you expect. Then practise \
                         against the field, drill your siding plans and print your decklist here.";
-            return parts::empty(kit, "No event yet.", line, Some(new));
+            return parts::empty_scrolls(kit, app, parts::empty(kit, "No event yet.", line, Some(new)));
         };
         sheet.draw(room)
     }
@@ -333,7 +333,7 @@ impl<'a> Sheet<'a> {
             let on = chosen == Some(i);
             self.kit.chosen_word(words, on, on).pressing(Press::new(format!("{prefix}{i}")))
         };
-        Node::row(0, Bias::CENTER, options.iter().enumerate().map(one).collect())
+        self.kit.across(0, options.iter().enumerate().map(one).collect())
     }
 
     /// `Pick`: a word that is chosen or not, and its count.

@@ -1724,8 +1724,32 @@ fn flow(
     Placed { children: out, ..Placed::leaf(width, constraints.constrain_height(top)) }
 }
 
-/// Words set within what comes in, as wide as they ask.
+/// Words set within what comes in, as wide as they ask; smaller, down to their least, where that keeps them whole.
 fn set(words: &Words, constraints: Constraints) -> Set {
+    let own = set_at(words, constraints);
+    let cut = |set: &Set| set.paragraph.did_exceed_max_lines() || set.tall > constraints.max_height;
+    let may = words.max_lines.is_some() && !words.field && words.spans.is_empty();
+    let Some(least) = words.least.filter(|least| may && *least < words.density && cut(&own)) else { return own };
+    let at = |density: f32| set_at(&Words { density, ..words.clone() }, constraints);
+    let mut whole = at(least);
+    if cut(&whole) {
+        return own;
+    }
+    let (mut from, mut to) = (least, words.density);
+    for _ in 0..4 {
+        let half = f32::midpoint(from, to);
+        let set = at(half);
+        if cut(&set) {
+            to = half;
+        } else {
+            (from, whole) = (half, set);
+        }
+    }
+    whole
+}
+
+/// The same at their own size.
+fn set_at(words: &Words, constraints: Constraints) -> Set {
     let mut paragraph = words.paragraph();
     paragraph.layout(f32::INFINITY);
     let width = if constraints.min_width == constraints.max_width {

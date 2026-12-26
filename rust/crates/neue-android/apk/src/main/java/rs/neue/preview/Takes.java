@@ -77,8 +77,21 @@ final class Takes {
     }
 
     static String why(Throwable e) {
-        String said = e.getMessage();
-        return said != null && !said.isEmpty() ? said : e.getClass().getSimpleName();
+        String said = words(e);
+        return said != null ? said : "it gave no reason";
+    }
+
+    /**
+     * What an error says of itself, or null ({@code TakeNames.words}). The name of its class is no word for a person, nor is that of the error
+     * it was made from, which stands in its message where it was given none.
+     */
+    static String words(Throwable e) {
+        String said = e.getMessage() == null ? "" : e.getMessage().trim();
+        Throwable cause = e.getCause();
+        if (cause != null && said.equals(cause.toString().trim())) {
+            return words(cause);
+        }
+        return said.isEmpty() ? null : said;
     }
 
     /** {@code first} is what, its number and its figures; {@code words} a device's name, or a video's file. */

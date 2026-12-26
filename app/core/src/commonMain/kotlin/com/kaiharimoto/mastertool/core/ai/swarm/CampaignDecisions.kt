@@ -55,7 +55,7 @@ object CampaignDecisions {
         val busy = CrewFailure.busy(failure)
         val limited = busy || status == 429 || status == 529
         return Ended(
-            status = status, ownBudget = ownBudget, keyRefused = CrewFailure.keyRefused(failure), busy = busy,
+            status = status, ownBudget = ownBudget, spent = status == NO_CREDIT, keyRefused = CrewFailure.keyRefused(failure), busy = busy,
             waitedMs = if (limited && busySinceMs != null) (now - busySinceMs).coerceAtLeast(0) else 0,
         )
     }
@@ -71,6 +71,9 @@ object CampaignDecisions {
         e.limited -> Failover.out(e.waitedMs, spent = false, keyRefused = false)
         else -> null
     }
+
+    /** The status that says nothing is left to pay with: waiting mends it for nobody, so the unit moves at once (B483). */
+    private const val NO_CREDIT = 402
 
     /** A limited connection not yet waited out: the unit goes back in the queue, its draft carried, on the same order. */
     fun retryLater(e: Ended): Boolean = !e.ownBudget && e.limited && outage(e) == null

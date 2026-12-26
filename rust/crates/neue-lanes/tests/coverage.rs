@@ -2133,6 +2133,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "FOLDED",
         "in_the_way says it of a name the disk takes for another's; the file's own tests hold it",
     ),
+    (
+        "store/backup.rs",
+        "write_with",
+        "write is this with nothing newer; faults.rs holds a backup of what the library refused",
+    ),
     ("store/backup.rs", "decks_left", "what a restore says of the decks it left; keeping.rs holds its words"),
     ("store/backup.rs", "unnamed", "what a restore says of the names Windows has none of; keeping.rs holds its words"),
     (
@@ -2153,6 +2158,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("operator/unattended.rs", "AT_START_MS", "crash_loop measures by it, which crash-loop asks"),
     ("settings/settings_catalog.rs", "rows", "the table search reads, which settings-catalogue asks row by row"),
     ("stored/in_force.rs", "TEXT_SCALES", "sanitised reads it, which the stored settings' lanes ask"),
+    ("stored/in_force.rs", "own_text_scale", "text_scale_for reads it, which in_force asks"),
     ("update/release_track.rs", "extension", "installer_name says it, which release-track asks"),
     ("update/release_track.rs", "suffix", "installer_name says it, which release-track asks"),
     ("update/release_track.rs", "PREVIEW", "the same track as NEUE's by another word, held by the file's own tests"),

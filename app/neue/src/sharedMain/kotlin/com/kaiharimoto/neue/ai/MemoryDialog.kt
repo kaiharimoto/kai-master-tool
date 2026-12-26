@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -122,6 +123,8 @@ fun MemoryDialog(ai: AiState) {
         },
         width = 1080.dp,
         scrolls = false,
+        // On a phone the files stand over the one read, and both need room.
+        least = if (LocalPhone.current) 300.dp else 180.dp,
         description = "The markdown ${ai.name} thinks with. Read it, or edit it: entries are the lines that start with a dash, and what you save is what it reads next.",
         footer = {
             if (path.startsWith("guides/")) {
@@ -171,7 +174,7 @@ fun MemoryDialog(ai: AiState) {
                         if (!path.startsWith("$BRAIN/")) Choice.row(editing, listOf(false, true), { if (it) "Edit" else "Read" }, { editing = it })
                     }
                     when {
-                        path.startsWith("$BRAIN/") -> BrainPane(ai, path.removePrefix("$BRAIN/"), pane)
+                        path.startsWith("$BRAIN/") -> BrainPane(ai, path.removePrefix("$BRAIN/"), pane, narrow)
                         loaded == null -> Box(Modifier.fillMaxWidth().height(pane)) { Words("Reading…", quiet = true) }
                         editing -> {
                             if (loaded.paged) {
@@ -370,7 +373,7 @@ private const val BRAIN = "brain"
  * edited here. Only checked is proven.
  */
 @Composable
-private fun BrainPane(ai: AiState, deck: String, height: Dp) {
+private fun BrainPane(ai: AiState, deck: String, height: Dp, narrow: Boolean) {
     val scope = rememberCoroutineScope()
     // Sleep (W.3a): the latest sleep, its changes reviewed in place of the items; a change kept or undone reads the brain again.
     var version by remember(deck) { mutableStateOf(0) }
@@ -392,80 +395,87 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp) {
             list.isEmpty() -> Words("Nothing learned about this deck yet.", quiet = true)
             else -> {
                 val counts = BrainItems.count(list)
-                // Counts are shown, never typed: Label, in their row (§6.11).
-                Label(BrainState.entries.filter { counts.of(it) > 0 }.joinToString(" · ") { "${counts.of(it)} ${it.word}" })
-                Words("Only checked is proven: a run of the app proved it on the deck as it is. Said is ${ai.name}'s or a source's word.", quiet = true)
-                // Sleep's actions, the first flush with the words above (board `04-dialog`).
-                Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) {
-                    Action(if (sleeping) "Sleeping…" else "Sleep", {
-                        sleeping = true
-                        scope.launch {
-                            note = ai.sleepLight(deck).fold({ r -> SleepWords.summary(r) }, { it.message })
-                            sleeping = false
-                            reviewing = true
-                            version++
-                        }
-                    }, enabled = !sleeping, reason = "Sleeping")
-                    // With Ai (W.3c): its merges and distils for your review, within the minutes you give it, priced in the review.
-                    Action("Sleep with Ai", {
-                        sleeping = true
-                        scope.launch {
-                            note = ai.sleepWithAi(deck, aiMinutes.toIntOrNull() ?: 10).fold({ r -> SleepWords.summary(r) }, { it.message })
-                            sleeping = false
-                            reviewing = true
-                            version++
-                        }
-                    }, enabled = !sleeping && ai.sleepConnection(ai.prefs.sleep) != null, reason = if (sleeping) "Sleeping" else "No connection for Sleep")
-                    Field(aiMinutes, { aiMinutes = it.filter(Char::isDigit).take(3) }, Modifier.width(56.dp), placeholder = "min", dense = true)
-                    // Sleep's own profile (2026-12): its cap, connection, thinking and parts, set in Settings › Ai › Sleep.
-                    Words(ai.prefs.sleep.copy(connection = ai.prefs.sleepConnection).words(ai.prefs.connections.firstOrNull { it.id == ai.prefs.sleepConnection }?.let { c -> c.label.ifBlank { c.provider } }.orEmpty()), maxLines = 2)
-                    // Deep (W.3d): its cost said first; the person starts it.
-                    Action(if (deepSaid == null) "Deep" else "Start Deep sleep", {
-                        val said = deepSaid
-                        if (said == null) {
-                            scope.launch { deepSaid = ai.deepEstimate(deck) }
-                        } else {
+                val over: @Composable () -> Unit = {
+                    // Counts are shown, never typed: Label, in their row (§6.11).
+                    Label(BrainState.entries.filter { counts.of(it) > 0 }.joinToString(" · ") { "${counts.of(it)} ${it.word}" })
+                    Words("Only checked is proven: a run of the app proved it on the deck as it is. Said is ${ai.name}'s or a source's word.", quiet = true)
+                    // Sleep's actions, the first flush with the words above (board `04-dialog`).
+                    val actions: @Composable () -> Unit = {
+                        Action(if (sleeping) "Sleeping…" else "Sleep", {
                             sleeping = true
-                            deepSaid = null
                             scope.launch {
-                                note = ai.sleepDeep(deck, aiMinutes.toIntOrNull() ?: 10).fold({ r -> SleepWords.summary(r) }, { it.message })
+                                note = ai.sleepLight(deck).fold({ r -> SleepWords.summary(r) }, { it.message })
                                 sleeping = false
                                 reviewing = true
                                 version++
                             }
-                        }
-                    }, opens = deepSaid == null, enabled = !sleeping && ai.sleepConnection(ai.prefs.sleep) != null, reason = if (sleeping) "Sleeping" else "No connection for Sleep")
-                    sleep?.let { r ->
-                        Action(if (reviewing) "Back to what it knows" else "Review sleep ${r.n}", { reviewing = !reviewing })
-                    }
-                }
-                Words(quiet = true, text = "Sleep tidies by code alone: what is said twice becomes one, and what others cover cools. It never loses a source, a number, a check, your own words or a refutation, and nothing changes until you keep it.")
-                // Suggested (W.3e): a line, never a sleep started alone.
-                val suggested by androidx.compose.runtime.produceState<String?>(null, deck, version) { value = withContext(Dispatchers.IO) { ai.sleepSuggestion(deck) } }
-                suggested?.let { Words("Sleep suggested: $it.") }
-                deepSaid?.let { Words(it) }
-                note?.let { Words(it) }
-                // Slice i (W.5a, behind the brain's insights): a hypothesis your later games supported, made an entry by your click.
-                if (ai.prefs.brainInsights) {
-                    val hyps by androidx.compose.runtime.produceState(emptyList<Hypothesis>(), deck, version) { value = withContext(Dispatchers.IO) { ai.hypotheses(deck) } }
-                    hyps.filter { it.status == Hypotheses.SUPPORTED }.forEach { hyp ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Words("Supported by your games: ${hyp.statement}", Modifier.weight(1f), maxLines = 2)
-                            if (hyp.promoted.isBlank()) {
-                                Action("Add to the playbook", {
-                                    scope.launch {
-                                        note = ai.promoteHypothesis(deck, hyp.id).fold({ it }, { it.message })
-                                        version++
-                                    }
-                                })
+                        }, enabled = !sleeping, reason = "Sleeping")
+                        // With Ai (W.3c): its merges and distils for your review, within the minutes you give it, priced in the review.
+                        Action("Sleep with Ai", {
+                            sleeping = true
+                            scope.launch {
+                                note = ai.sleepWithAi(deck, aiMinutes.toIntOrNull() ?: 10).fold({ r -> SleepWords.summary(r) }, { it.message })
+                                sleeping = false
+                                reviewing = true
+                                version++
+                            }
+                        }, enabled = !sleeping && ai.sleepConnection(ai.prefs.sleep) != null, reason = if (sleeping) "Sleeping" else "No connection for Sleep")
+                        Field(aiMinutes, { aiMinutes = it.filter(Char::isDigit).take(3) }, Modifier.width(56.dp), placeholder = "min", dense = true)
+                        // Sleep's own profile (2026-12): its cap, connection, thinking and parts, set in Settings › Ai › Sleep.
+                        Words(ai.prefs.sleep.copy(connection = ai.prefs.sleepConnection).words(ai.prefs.connections.firstOrNull { it.id == ai.prefs.sleepConnection }?.let { c -> c.label.ifBlank { c.provider } }.orEmpty()), maxLines = 2)
+                        // Deep (W.3d): its cost said first; the person starts it.
+                        Action(if (deepSaid == null) "Deep" else "Start Deep sleep", {
+                            val said = deepSaid
+                            if (said == null) {
+                                scope.launch { deepSaid = ai.deepEstimate(deck) }
                             } else {
-                                Label("In the playbook as ${hyp.promoted}", quiet = true)
+                                sleeping = true
+                                deepSaid = null
+                                scope.launch {
+                                    note = ai.sleepDeep(deck, aiMinutes.toIntOrNull() ?: 10).fold({ r -> SleepWords.summary(r) }, { it.message })
+                                    sleeping = false
+                                    reviewing = true
+                                    version++
+                                }
+                            }
+                        }, opens = deepSaid == null, enabled = !sleeping && ai.sleepConnection(ai.prefs.sleep) != null, reason = if (sleeping) "Sleeping" else "No connection for Sleep")
+                        sleep?.let { r ->
+                            Action(if (reviewing) "Back to what it knows" else "Review sleep ${r.n}", { reviewing = !reviewing })
+                        }
+                    }
+                    // Where they are too wide for one line they go on to another: a tablet's too, with letters a little larger.
+                    FlowRow(Modifier.flushStart(), itemVerticalAlignment = Alignment.CenterVertically) { actions() }
+                    Words(quiet = true, text = "Sleep tidies by code alone: what is said twice becomes one, and what others cover cools. It never loses a source, a number, a check, your own words or a refutation, and nothing changes until you keep it.")
+                    // Suggested (W.3e): a line, never a sleep started alone.
+                    val suggested by androidx.compose.runtime.produceState<String?>(null, deck, version) { value = withContext(Dispatchers.IO) { ai.sleepSuggestion(deck) } }
+                    suggested?.let { Words("Sleep suggested: $it.") }
+                    deepSaid?.let { Words(it) }
+                    note?.let { Words(it) }
+                    // Slice i (W.5a, behind the brain's insights): a hypothesis your later games supported, made an entry by your click.
+                    if (ai.prefs.brainInsights) {
+                        val hyps by androidx.compose.runtime.produceState(emptyList<Hypothesis>(), deck, version) { value = withContext(Dispatchers.IO) { ai.hypotheses(deck) } }
+                        hyps.filter { it.status == Hypotheses.SUPPORTED }.forEach { hyp ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Words("Supported by your games: ${hyp.statement}", Modifier.weight(1f), maxLines = 2)
+                                if (hyp.promoted.isBlank()) {
+                                    Action("Add to the playbook", {
+                                        scope.launch {
+                                            note = ai.promoteHypothesis(deck, hyp.id).fold({ it }, { it.message })
+                                            version++
+                                        }
+                                    })
+                                } else {
+                                    Label("In the playbook as ${hyp.promoted}", quiet = true)
+                                }
                             }
                         }
                     }
                 }
+                if (!narrow) over()
                 val r = sleep
                 LazyColumn(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // On a phone what stands over the list goes with it as it scrolls, or nothing of the list would be in sight.
+                    if (narrow) item { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { over() } }
                     if (reviewing && r != null) {
                         item { Words(SleepWords.summary(r)) }
                         items(r.ops.size) { i ->

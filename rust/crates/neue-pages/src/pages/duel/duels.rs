@@ -299,6 +299,8 @@ pub struct Duels {
     unread: Vec<&'static str>,
     /// What of that is still to be said.
     pub unsaid: Vec<String>,
+    /// The turn of the log whose battle's chip was let go.
+    pub battle_let_go: Option<u64>,
     /// The wall's clock, in milliseconds.
     pub clock: fn() -> i64,
     /// How many pings stood on the table when its moments were last looked at.
@@ -506,6 +508,7 @@ impl Duels {
             saves: Saves::default(),
             unread: Vec::new(),
             unsaid: Vec::new(),
+            battle_let_go: None,
             clock: now,
             pinged: 0,
         }
@@ -719,7 +722,33 @@ impl Duels {
 
     /// `act(actions, seat)`: one group by `seat`. False, and the reason said, when the table refuses.
     pub fn act(&mut self, app: &App, actions: &[DuelAction], seat: Option<i32>) -> bool {
-        self.act_tagged(app, actions, seat, &[])
+        let left = self.leaves(app, actions);
+        let was = self.turn();
+        let done = self.act_tagged(app, actions, seat, &[]);
+        // A change held for Ai has not been made: it is said as it is.
+        if done && left.is_some() && self.turn() != was {
+            self.problem = left;
+        }
+        done
+    }
+
+    /// What is said as the person's `actions` leave the Battle Phase with its last attack's battle not applied (B1248):
+    /// nothing once it is applied, or let go with its cross.
+    fn leaves(&self, app: &App, actions: &[DuelAction]) -> Option<String> {
+        let ends = |a: &DuelAction| match a {
+            DuelAction::EndTurn => true,
+            DuelAction::Phase(to) => to.phase != DuelPhase::Battle,
+            _ => false,
+        };
+        let hand = self.acting.is_none() && !self.auto_acting && self.replay.is_none() && !self.spectating();
+        if !hand || self.insert_after.is_some() || !actions.iter().any(ends) {
+            return None;
+        }
+        let game = self.game.as_ref().filter(|_| self.battle_let_go != Some(self.turn()))?;
+        let pool = self.pool(app);
+        let outcome = DuelBattle::pending(game, &pool)?;
+        let words = DuelBattle::words(&game.state, &outcome, &pool).join(", ");
+        Some(format!("The last attack\u{2019}s battle was not applied: {words}"))
     }
 
     /// [`Duels::act`], each action with the tag of the written effect that made it: a Shortcut's, or a move of the app's own

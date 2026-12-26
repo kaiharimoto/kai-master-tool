@@ -1578,6 +1578,8 @@ impl CrewEngine {
                     text: "Cancelled before it began.".to_string(),
                     ..CrewEntry::new(now, &task, crew_log::ENDED)
                 });
+                // The last of them, and the root done: the run is over with it.
+                self.end_if_idle(now);
             }
             Step::Claim(task) => {
                 self.leave_the_board(&task);
