@@ -2,7 +2,10 @@
 # The only whole games there are, as Kotlin played them: the engine's trace (every move of a table and what it left), the ladder's
 # games at Fast and Strong, and the Mapper's maps at the app's own budgets (500 hands a deck, a stress run, three puzzles). Written by Kotlin's last run, just before `switched.sh`, and kept from then on in `fixtures/whole/`.
 #
-#   tools/rewrite/whole-games.sh        writes them: 15 to 25 minutes, silent once Gradle says `:core:jvmTest`, and no Android SDK is used
+# And beside them a made-up folder with one of every store in it, as the Kotlin app writes it (`stores.sh --home`): what `tools/soak/library.py` makes
+# a year's library of.
+#
+#   tools/rewrite/whole-games.sh        writes them: 20 to 30 minutes, silent once Gradle says `:core:jvmTest`, and no Android SDK is used
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 [ ! -e "$root/fixtures/SWITCHED" ] || { echo "whole-games: fixtures/SWITCHED is there: Kotlin writes no answers any more" >&2; exit 1; }
@@ -18,4 +21,6 @@ for file in "${files[@]}"; do
     # With no name and no time in it, so that the same games are the same file.
     gzip -9 -n -c "$at/$file" > "$root/fixtures/whole/$file.gz"
 done
+"$root/tools/rewrite/stores.sh" --home "$at/stores"
+tar -C "$at/stores" --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - home | gzip -9 -n > "$root/fixtures/whole/home.tar.gz"
 du -sh "$root/fixtures/whole"

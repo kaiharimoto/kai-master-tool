@@ -225,15 +225,29 @@ if "EXPECTED_SHA256" in Path(key).read_text():  # gone once the new key is in (t
 WALKS = {"window-walk.py", "window-walk.ps1", "window-duel.py", "operator-walk.py", "operator-walk.sh", "operator-night.py", "walk_app.py", "walk_clock.c",
          "walk_pretends.py", "walk_systems.py", "update-walk.py", "update-walk-android.py", "pack-preview.sh", "power-cut.sh",
          "power_cut.py", "ten-minutes.py", "long-use.py", "made-up-model.py", "hands.py", "first-start.sh", "forget.ps1", "as-somebody.ps1", "letters-walk.ps1", "webdav-servers.sh"}
+# What makes a year's library of the one folder that is kept, for a night of the app on it.
+LIBRARY = {"year.py", "two_years.py", "fortnight.py"}
 for file in git("ls-files", "tools/rewrite").splitlines():
     name = Path(file).name
-    to = "release" if name.startswith("switch-") or name in ("ffmpeg-linux.sh", "gradle-again.sh", "maven.sh", "maven-files.tsv", "slow.sh") else "walk" if name in WALKS else None
+    to = "release" if name.startswith("switch-") or name in ("ffmpeg-linux.sh", "gradle-again.sh", "maven.sh", "maven-files.tsv", "slow.sh") else "walk" if name in WALKS else "soak" if name in LIBRARY else None
     if to:
         move(file, f"tools/{to}/{name}")
         PATHS.append((file, f"tools/{to}/{name}"))
     else:
         gone(file)
 gone(f"{crates}/neue-net/tests/remote_kotlin.rs")
+for name, runs in (("fortnight", "fortnight.sh"), ("two_years", "two-years.sh")):
+    edit(f"tools/soak/{name}.py", (f"tools/rewrite/{runs} builds what this needs and runs it.", "It played the two apps against each other. What is asked of it now is what a year leaves (library.py)."))
+edit("tools/soak/library.py",
+     ("    tools/rewrite/stores.sh --home <folder>             the Kotlin app writes one of everything, at <folder>/home\n",
+      "    tar -xzf fixtures/whole/home.tar.gz -C <folder>     one of everything, as the Kotlin app last wrote it, at <folder>/home\n"),
+     ('sys.path.insert(0, str(HERE.parent / "rewrite"))', "sys.path.insert(0, str(HERE))"))
+edit(f"{flows}/rust-soak.yml",
+     ("  # A folder the Kotlin app writes, with one of everything, made a year's. The runner has an Android SDK, and nothing here may use it.\n",
+      "  # The folder with one of everything that the Kotlin app last wrote, made a year's.\n"),
+     ("      - uses: actions/setup-java@v4\n        with:\n          distribution: temurin\n          java-version: '21'\n\n      - name: The folder\n", "      - name: The folder\n"),
+     ('env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT tools/rewrite/stores.sh --home "$RUNNER_TEMP/kotlin"',
+      'mkdir "$RUNNER_TEMP/kotlin" && tar -xzf fixtures/whole/home.tar.gz -C "$RUNNER_TEMP/kotlin"'))
 PATHS.append(("tools/rewrite/window-walk.*", "tools/walk/window-walk.*"))
 PATHS.append(("tools/rewrite/update-walk*", "tools/walk/update-walk*"))
 PATHS.append(("tools/rewrite/switch-*", "tools/release/switch-*"))

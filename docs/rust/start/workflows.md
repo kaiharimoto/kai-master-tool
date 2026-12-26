@@ -135,4 +135,4 @@ The start page says how to work here, not what each feature is. So these go out 
 4. **The measures for speed** ("Keeping it fast"): Compose's and the JVM's, but for two that the laws hold: at rest nothing is drawn, and motion
 rests.
 
-`switched.sh` keeps today's file as `docs/CLAUDE-kotlin.md` all the same: it is the only place where all of it stands together.
+`switched.sh` keeps today's file as `docs/classic/CLAUDE-kotlin.md` all the same: it is the only place where all of it stands together.
