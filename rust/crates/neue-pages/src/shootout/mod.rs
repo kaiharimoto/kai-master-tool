@@ -695,10 +695,22 @@ impl Shootouts {
         self.input.as_ref().map_or(passcode, |input| input.canonical(passcode))
     }
 
-    /// The group a card is in (`roleOf`).
+    /// `grouped`: whether the deck has groups, of its own or Ai's: the bench gives one that has none a single role, which says
+    /// nothing (B1151).
+    pub fn grouped(&self) -> bool {
+        self.stand.as_ref().is_some_and(|stand| !stand.ungrouped())
+    }
+
+    /// The group a card is in (`roleOf`); none in a deck with no groups.
     pub fn role_of(&self, passcode: i32) -> Option<&str> {
         let own = self.canonical(passcode);
-        self.stand.as_ref()?.own.iter().find(|(id, _)| *id == own).map(|(_, role)| role.as_str())
+        self.stand
+            .as_ref()
+            .filter(|stand| !stand.ungrouped())?
+            .own
+            .iter()
+            .find(|(id, _)| *id == own)
+            .map(|(_, role)| role.as_str())
     }
 
     // ---- the deck and its target ---------------------------------------------------------------------------------

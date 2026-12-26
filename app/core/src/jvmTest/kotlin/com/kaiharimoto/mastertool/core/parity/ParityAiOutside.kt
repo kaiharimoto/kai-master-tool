@@ -111,7 +111,7 @@ internal object ParityAiOutside {
         val asked = from.flatMap { a -> sent.map { a to it } }
         add(case("where an answer sends its reader", "redirect", "at" to words(asked.map { it.first }), "to" to words(asked.map { it.second }), expect = words(asked.map { (a, l) -> UrlGuard.resolved(a, l) })))
         val bodies = listOf("{}", """{"error":{"code":"x"}}""", """{"error":null}""", """{"parse":{"title":"x"}}""", "[]", "\"error\"", "<html>", "", "  ", "null", """{"cardData":{}}""", """{"a":{"error":1}}""")
-        val ages = listOf(0L, -5L, ReplyCache.WEEK - 1, ReplyCache.WEEK, Long.MAX_VALUE)
+        val ages = listOf(0L, -5L, -3_600_000L, -3_600_001L, -ReplyCache.WEEK, ReplyCache.WEEK - 1, ReplyCache.WEEK, Long.MAX_VALUE)
         val readers = listOf<Pair<String, ((String) -> Boolean)?>>("none" to null, "titled" to { it.contains("title") }, "never" to { false })
         add(case("replies kept and served", "cache", "bodies" to words(bodies), "ages" to words(ages), expect = words(bodies.flatMap { b -> readers.map { (_, f) -> "${ReplyCache.keep(b, f)} ${ages.map { ReplyCache.serve(b, it, f) }}" } } + ReplyCache.WEEK)))
     }

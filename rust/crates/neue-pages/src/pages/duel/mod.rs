@@ -111,8 +111,6 @@ pub(crate) struct Duel {
     noting: Option<String>,
     /// Concede has been pressed and is asked about.
     conceding: bool,
-    /// The turn of the log whose battle's chip was let go.
-    battle_let_go: Option<u64>,
     /// Where the pointer is, in the window's pixels; none for a finger, or out of the page.
     at: Option<(f32, f32)>,
     /// How far the clock the page is given is ahead of the wall's.
@@ -182,7 +180,6 @@ impl Duel {
             dice: &self.dice,
             writing: self.writing.as_ref(),
             conceding: self.conceding,
-            battle_let_go: self.battle_let_go,
             log: &self.log,
         }
     }
@@ -255,6 +252,9 @@ impl Duel {
             words.extend(duels.unsaid.drain(..).chain(duels.effects.unsaid.drain(..)));
         }
         words.extend(duels.problem.take());
+        if self.on {
+            words.extend(duels.waits_in_the_log(app));
+        }
         if !words.is_empty() {
             app.note(words.join(" "));
         }
@@ -270,7 +270,7 @@ impl Duel {
             self.glides.get_mut().forget();
             self.glides.get_mut().jumped |= rolls;
             self.dice.get_mut().forget();
-            self.battle_let_go = None;
+            duels.battle_let_go = None;
             self.read = None;
         }
         // A replay put on the table or taken off it: what lies there now was not thrown a moment ago.
@@ -495,6 +495,7 @@ impl Duel {
         self.dice.get_mut().step(time);
         self.on_table(app, |page, app, duels| {
             let ripe = page.scene(app, duels, drawn).is_some_and(|scene| page.hands.ripen(app, duels, &scene, time));
+            duels.voice.rolls = page.dice.borrow().moving();
             moving | ripe | duels.moments(app) | duels.effects.read_on()
         })
     }
@@ -645,7 +646,7 @@ impl Duel {
                 }
             }
             chrome::ATTACK_CANCEL => duels.attacking = None,
-            chrome::BATTLE_NO => self.battle_let_go = Some(duels.turn()),
+            chrome::BATTLE_NO => duels.battle_let_go = Some(duels.turn()),
             chrome::BATTLE_APPLY => duels.apply_battle(app),
             around::FIRST | around::SECOND => {
                 if let Some(winner) = s.opening.as_ref().and_then(|o| o.winner) {
@@ -797,7 +798,7 @@ impl Page for Duel {
         if let Some(replay) = duels.and_then(|d| d.replay.as_ref()) {
             let around = replay_bar::Around {
                 width: room.width,
-                phone: app.builder.form.phone(),
+                phone: parts::headed_under(kit, app, room, replay_bar::LINES),
                 noting: self.noted(),
                 unsolved: duels.and_then(|d| d.solve_refusal(app)),
                 review: duels.and_then(|d| d.review_view(app)),
@@ -813,7 +814,7 @@ impl Page for Duel {
             used = rows.iter().map(|row| measure(row, Constraints::up_to(room.width, INFINITY)).bounds.height).sum();
         }
         let left = Room { top: room.top + used, height: (room.height - used).max(0), ..room };
-        rows.push(self.area(kit, app, left, || around::empty(kit)).weighted(1.0, true));
+        rows.push(self.area(kit, app, left, || around::empty(kit, app)).weighted(1.0, true));
         Node::column(0, Bias::START, rows).with(Modifier::FillMaxSize)
     }
 
@@ -1074,6 +1075,7 @@ impl Page for Duel {
         self.on = true;
         self.on_table(app, |_, app, duels| {
             duels.plays_on();
+            duels.voice.begins_anew();
             duels.warm_the_voice(app);
             if about == Some(ASK_REPLAYS) {
                 library::open(app, duels);

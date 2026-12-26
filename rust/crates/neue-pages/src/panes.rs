@@ -130,6 +130,7 @@ impl BuilderState {
     pub fn focus_search(&mut self) {
         self.bring_pool();
         self.search_focused = true;
+        self.search_asked += 1;
     }
 
     /// The groups put away, or out (`setGroups`).

@@ -70,8 +70,10 @@ cat "$W/leaf.pem" "$W/leaf.key" > "$W/both.pem"
 python3 "$HERE/update-server.py" "$DIR/2-rotated.apk" "$VERSION" "$W/both.pem" > "$DIR/server.txt" 2>&1 &
 sleep 2; adb reverse tcp:443 tcp:8443 > /dev/null && kill -0 $! || fail "GitHub's stand-in did not start: $(tail -1 "$DIR/server.txt")"
 HASH="$(openssl x509 -subject_hash_old -noout -in "$W/ca.pem")"
+# Its pictures are kept in public, so the app is to have no real card on them: where the cards come from nobody answers.
+SHUT="$(printf '127.0.0.2 %s\\n' db.ygoprodeck.com images.ygoprodeck.com ygoprodeck.com yugipedia.com ms.yugipedia.com)"
 adb push "$W/ca.pem" /data/local/tmp/$HASH.0 > /dev/null
-adb shell "printf '127.0.0.1 localhost\n127.0.0.1 github.com\n127.0.0.1 api.github.com\n' > /data/local/tmp/hosts
+adb shell "printf '127.0.0.1 localhost\n127.0.0.1 github.com\n127.0.0.1 api.github.com\n$SHUT' > /data/local/tmp/hosts
   mkdir -p /data/local/tmp/certs && cp /system/etc/security/cacerts/* /data/local/tmp/certs/ && cp /data/local/tmp/$HASH.0 /data/local/tmp/certs/
   mount -t tmpfs tmpfs /system/etc/security/cacerts && cp /data/local/tmp/certs/* /system/etc/security/cacerts/
   chown root:root /system/etc/security/cacerts/* && chmod 644 /system/etc/security/cacerts/* /data/local/tmp/hosts

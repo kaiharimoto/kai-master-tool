@@ -248,12 +248,13 @@ object DuelHost {
     /**
      * Why [actions], made by [seat] at the table as it stood at entry [seen], are not made now, or null. Over a slow line the
      * table a guest acts on is one that was: a Pass would answer a window they never saw, and a link resolved by both players at
-     * once would take the one under it too. Every other move names its cards, and is held to those.
+     * once would take the one under it too. Nor is a window answered that has closed: whoever opened it has gone on. Every other move
+     * names its cards, and is held to those.
      */
     fun late(game: DuelGame, seat: Int, actions: List<DuelAction>, seen: Int?): String? {
         if (seen == null || seen == game.cursor) return null
         val w = game.state.window
-        if (w != null && w.responder == seat && w.entry >= seen && actions.any { it is DuelAction.Answer }) return MOVED_ON
+        if ((w == null || w.responder != seat || w.entry >= seen) && actions.any { it is DuelAction.Answer }) return MOVED_ON
         if (actions.none { it is DuelAction.ChainResolve || it is DuelAction.ChainClear || it is DuelAction.Negate }) return null
         val then = if (seen in 0..game.cursor) game.stateAt(seen).chain else return MOVED_ON
         return if (then == game.state.chain) null else MOVED_ON

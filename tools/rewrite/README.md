@@ -22,12 +22,22 @@ For the sessions that port, review and merge ([the fleet](../../docs/harness/FLE
   `--kotlin DIR` is a tree of Kotlin's (`git worktree add <dir> neue-v1.3.6`), `--newer looks look deck` the words it is too old to
   know. `--wrong leak` (`number`, `life`, `words`, `drop`) spoils what the host sends, and every duel must then be at fault. Twelve
   minutes for ten duels each way, once both are built. No Android SDK.
+- **`long-ago.py <empty folder>`**: replays, combos, rulings, results, puzzles and a duel left in play as seven releases since 1.0.76
+  wrote them, each by its own code, opened by this tree's Kotlin and Rust and compared at every step; the page then opens them all from
+  its folder. What the release itself made of them is told beside it. An hour of a small computer, no Android SDK, `maven.sh` first.
+- **`window-duel.py`**: a whole duel by mouse in the real window on Linux, the program held to half of two cores, and what each press
+  took to be seen; the same duel by finger on an emulator is `rust/crates/neue-android/duel.py` (`--here` tries it on this computer).
+  Two minutes once both are built. `rust-phone-duel.yml` plays both, as these files change or by hand.
 - **`operator-night.py`**: twelve hours of Claude at your desk in twelve minutes, the Rust app's clock and waits hurried
   (`walk_clock.c`): crews and a Heavy Swarm campaign on a pretend model, clients that stop answering, a tunnel that ends, a restart
   and an end by force, and what the app held every half hour. Under `xvfb-run`, as `operator-walk.sh` calls the walk.
 - **`week-boxes.ps1`**: the grey boxes of kai's page (`docs/release/kais-week.md`), taken out of it as they stand and run on Windows by
   somebody with a space and an accent in their name, on made-up data and a trial's files. `rust-week-boxes.yml`, which nothing starts but a
   dispatch. A box that is new or changed says there what it is to print.
+- **`webdav-servers.sh [<a command>]`**: four real WebDAV servers on this computer alone (wsgidav, rclone, Apache's mod_dav, SabreDAV, which
+  Nextcloud and ownCloud answer with), at pinned versions, for whoever changes the sync's store. With
+  `cargo test --manifest-path rust/Cargo.toml -p neue-net --test webdav_servers -- --ignored` as its command, Rust's store is tried on each. Linux
+  and root; its head says what to install.
 - **`year.py <home> <out>`**: a made-up data folder the size of a year's use, from what `stores.sh --home` wrote.
 - **`hands.py`**: either app started and used through its window on one slow core, and how long each step took
   ([the numbers](../../docs/release/SLOW.md)). `made-up-model.py` is what Ai talks to there.

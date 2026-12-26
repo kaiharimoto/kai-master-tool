@@ -338,7 +338,7 @@ pub fn desk_mouse(input: &Value) -> Value {
 // desk-touch
 // -------------------------------------------------------------------------------------------------------------
 
-/// `desk-touch`: the tables, the constants, `resolve`, `holdMs`, `isTap` and `picksUp`.
+/// `desk-touch`: the tables, the constants, `windowAction`, `resolve`, `holdMs`, `isTap` and `picksUp`.
 pub fn desk_touch(input: &Value) -> Value {
     match text(input, "op") {
         "gestures" => {
@@ -376,6 +376,24 @@ pub fn desk_touch(input: &Value) -> Value {
             let gesture = named(TouchGesture::ENTRIES, TouchGesture::name, text(input, "gesture"));
             let action = desk_touch::resolve(target_of(input), gesture, flag(input, "drafting"));
             json!({ "action": name_or_null(action, MouseAction::name) })
+        }
+        "windowAction" => {
+            let context = context_of(field(input, "context"));
+            let answer = |g: &TouchGesture| name_or_null(desk_touch::window_action(*g, &context), DeskAction::name);
+            json!({ "actions": TouchGesture::ENTRIES.iter().map(answer).collect::<Vec<_>>() })
+        }
+        "windowActionBlock" => {
+            let from = count(input, "from");
+            let (mut lines, mut total) = (String::new(), 0);
+            for bits in from..from + count(input, "count") {
+                let context = from_bits(bits);
+                let answers = TouchGesture::ENTRIES.iter().map(|g| desk_touch::window_action(*g, &context));
+                let said: Vec<&str> = answers.map(|a| a.map_or("", DeskAction::name)).collect();
+                total += said.iter().filter(|name| !name.is_empty()).count();
+                lines.push_str(&said.join(","));
+                lines.push('\n');
+            }
+            json!({ "total": total, "sha256": sha256_hex(lines.as_bytes()) })
         }
         "holdMs" => json!({ "hold": desk_touch::hold_ms(long(input, "system")) }),
         "isTap" => json!({

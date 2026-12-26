@@ -166,6 +166,14 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   the desk or Android. `LibraryUnopened` is still mirrored, and "2,50" typed as dollars reads as 250 (older, both apps).
 - **`rust-work/r67b-apps`' walks at `4f012a284`**: read, `versions.py` run against a made-up `adb`, not yet. What it calls green unseen and what it
   leaves behind went to its builder. The device was never real here.
+- **B1195** (a sum of money typed with a comma), built here in both apps: one reader, `core/ai/usage/Dollars.kt` and `ai/usage/dollars.rs`, for the
+  swarm's budget and the lab's three sums, which are all the fields there are; lane `typed-dollars`, 16 wrong ports. A new field for a sum keeps
+  what is typed (`Dollars.kept`) and reads it with `Dollars.read`. The mark's own ruling: "1,000" is a thousand, and "2.500" is refused.
 - **Next**: `rust-work/r62-book`'s referee mends when they come back (what changed since `9b63c2766`, and the 400 again), then what the lead gives.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
+- **B1200**, mine to mend, in Rust alone: a field for a whole number keeps the figures of any script by one function (`parts::figures`)
+  and is read by `kotlin::to_int_or_null`. A new field for a number goes through both. Its reader is to be named by the lead.
+- **B1195** was read by rel-installs and joined. Two wishes of theirs are open, neither a fault: the harness lab could say what it
+  understood while a sum is typed, as the swarm's dialog does, and a refused sum there could say which one still stands.
+- **B1153 and B1154** (`08f7b9765`): agreed to. Rust alone; Kotlin's half of B1154 is as it was, as its row says.

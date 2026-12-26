@@ -2,6 +2,7 @@
 //! pictures, what stands over the page, and what one page keeps for another to read.
 
 use std::any::{Any, TypeId};
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -10,6 +11,7 @@ use neue_core::ai::helping::Models;
 use neue_core::data::pool_sync::PoolProgress;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::desk_words;
+use neue_core::model::unknown_card;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_core::ydk::deck_file;
@@ -141,6 +143,8 @@ pub struct App {
     pub unmetered: fn() -> bool,
     /// What it last said, and when ([`App::on_free_network`]).
     pub(super) network: Cell<Option<(i64, bool)>>,
+    /// Whether Ai's panel had the page's whole room when the window was last laid out, as a small tablet gives it.
+    pub(super) all_ai: Cell<bool>,
     /// How many times their size the device itself sets words (Android's font size); 1 on a desk.
     pub font_scale: f32,
     /// The app's version, as the index says it.
@@ -311,6 +315,7 @@ impl App {
             zone: |_| 0,
             unmetered: || true,
             network: Cell::new(None),
+            all_ai: Cell::new(false),
             font_scale: 1.0,
             version: String::new(),
             syncing: false,
@@ -537,10 +542,10 @@ impl App {
             | crate::pages::present::show_takes(self)
             | crate::pages::present::with_ai::watch(self);
         let taken = shot::follow(self);
-        remote::follow(self);
+        let paired = remote::follow(self);
         let listed = lists::follow(self);
         let found = self.builder.seek() || listed;
-        field::beside(self) || cut || ruled || read || judged || written || presented || taken || found
+        field::beside(self) || cut || ruled || read || judged || written || presented || taken || paired || found
     }
 
     /// The day the deck is checked for made the day it is where the person is, which an app left open goes past (`today`, B142):
@@ -601,7 +606,7 @@ impl App {
             if took != Some(true) && self.takes(name, bytes) {
                 return;
             }
-            match (took, self.builder.inspected().cloned()) {
+            match (took, self.builder.inspected().filter(|card| !unknown_card::holds(card)).map(Cow::into_owned)) {
                 (Some(_), _) => {}
                 (None, Some(card)) => ArtCrop::open(self, &card, Some(bytes.to_vec())),
                 (None, None) => self.note("Point at a card, then drop the picture to make it its art"),
@@ -792,9 +797,10 @@ impl App {
         self.with_dialog(|dialog, app| (After::Stays, dialog.back(app))) == Some(true) || self.close_dialog()
     }
 
-    /// Whether a phone's page is under Ai, which has the whole screen there (`aiSheet`).
-    pub(super) fn under_ai(&self) -> bool {
-        (self.builder.form.phone() && crate::ai::hands::open(self)) || crate::ai::hands::setting_up(self)
+    /// Whether the page is under Ai, which has the whole screen of a phone (`aiSheet`) and the whole page of a small tablet.
+    pub(crate) fn under_ai(&self) -> bool {
+        let whole = self.builder.form.phone() || self.all_ai.get();
+        whole && crate::ai::hands::open(self) || crate::ai::hands::setting_up(self)
     }
 
     /// The page asked for since this was last asked.

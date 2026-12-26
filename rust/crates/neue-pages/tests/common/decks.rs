@@ -599,8 +599,8 @@ impl Shot {
         super::mapper::over_page(&mut framed.app, self);
         super::effects::over_page(&mut framed, self);
         settle(&mut framed);
-        if self.name.starts_with("scores") {
-            scored(&mut framed);
+        if self.page == "ai" || self.name.starts_with("scores") {
+            all_read(&mut framed);
         }
         let pointer = self.rested(&mut framed).or_else(|| self.played(&mut framed));
         settle(&mut framed);
@@ -1145,15 +1145,19 @@ fn looked(framed: &mut Framed) {
     panic!("it never looked");
 }
 
-/// Test scores, once its sets and what is measured beside them have been read on their own thread.
-fn scored(framed: &mut Framed) {
+/// What is open once it is read, on a thread of its own: Test scores with its sets, the notes, the seminars, what the advisor decided.
+fn all_read(framed: &mut Framed) {
     for _ in 0..4_000 {
         let said = super::ours(&framed.lay_out());
-        if !said.iter().any(|r| r.1.starts_with("Reading the")) {
+        // The replays say that there is none until they are read, and every shot of them has some.
+        let waits = |words: &str| {
+            (words.starts_with("Reading") && words.ends_with('\u{2026}')) || words.starts_with("No replay yet.")
+        };
+        if !said.iter().any(|r| waits(&r.1)) {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(5));
         framed.dispatch(Input::Tick);
     }
-    panic!("the questions were never read");
+    panic!("it was never read");
 }

@@ -13,7 +13,7 @@ use neue_kit::fonts::Fonts;
 use neue_kit::text::Caret;
 use neue_pages::art_crop::ArtCrop;
 use neue_pages::art_library::{Library, Ways};
-use neue_pages::desk::Input;
+use neue_pages::desk::{Button, Input};
 use neue_pages::menus::{Ask, From};
 use neue_pages::reader::shelf::Books;
 use neue_pages::shell::PageId;
@@ -111,6 +111,17 @@ fn says(host: &mut Host, words: &str) -> bool {
 fn ask(host: &mut Host, what: Ask) {
     host.app.asked.push(what);
     host.answer_asks();
+}
+
+/// The note's own word pressed: `place` is put on the clipboard.
+fn copies(host: &mut Host, asked: &Rc<RefCell<Asked>>, place: &str) {
+    let at = host.lay_out().expect("laid out").placed.press_at("shell:note").expect("its word");
+    let (x, y) = (f32::midpoint(at[0], at[2]), f32::midpoint(at[1], at[3]));
+    host.dispatch(Input::Moved(x, y));
+    host.dispatch(Input::Pressed(x, y, Button::Primary, false));
+    host.dispatch(Input::Released(x, y, Button::Primary));
+    host.answer_asks();
+    assert_eq!(asked.borrow().said.last().map(String::as_str), Some(format!("copy {place}").as_str()));
 }
 
 /// A red picture, `width` by `height`, as a clipboard holds one.
@@ -373,7 +384,19 @@ fn the_data_folder_is_shown_where_there_is_one() {
     assert_eq!(asked.borrow().shown, 1);
     asked.borrow_mut().refuses = true;
     ask(&mut host, Ask::DataFolder);
-    assert!(says(&mut host, "The data folder could not be opened: there is no file manager"));
+    let place = host.app.folder.as_ref().expect("a folder").describe();
+    let words = format!("The folder could not be opened. It is at {place}");
+    assert!(says(&mut host, &words));
+    copies(&mut host, &asked, &place);
+    // One that started and failed says so later, and puts no dialog away that stands meanwhile.
+    asked.borrow_mut().refuses = false;
+    ask(&mut host, Ask::DataFolder);
+    ask(&mut host, Ask::ImportFile);
+    let before = asked.borrow().said.len();
+    host.answered(Answer::Unopened(PathBuf::from(&place)));
+    assert!(says(&mut host, &words));
+    ask(&mut host, Ask::ImportFile);
+    assert_eq!(asked.borrow().said.len(), before, "the dialog stands");
 }
 
 #[test]
@@ -389,7 +412,7 @@ fn a_video_is_opened_and_a_copy_of_it_kept_one_dialog_at_a_time() {
     assert!(says(&mut host, "Saved Take 1.mp4"));
     asked.borrow_mut().refuses = true;
     ask(&mut host, Ask::Show(video()));
-    assert!(says(&mut host, "It could not be opened: nothing opens it"));
+    assert!(says(&mut host, "Take 1.mp4 could not be opened. It is at /made-up/Take 1.mp4"));
 }
 
 #[test]

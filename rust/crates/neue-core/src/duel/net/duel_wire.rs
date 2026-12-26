@@ -129,6 +129,8 @@ kotlinx_class! {
         "takeBackFrom" => pub take_back_from: Option<i32> = None,
         /// `heard`: the last of this guest's intents that the host has answered; none from an app that does not say.
         "heard" => pub heard: Option<i32> = None,
+        /// `unmade`: why the `heard` one was not made, when it was refused: its answer may have gone with a line that died.
+        "unmade" => pub unmade: Option<String> = None,
         /// `deck`: what is in this seat's own Deck while it lies open on their screen, by name: never its order, a place in it
         /// or a uid. Empty where nothing is told; none when it is not open.
         "deck" => pub deck: Option<Vec<i32>> = None,
@@ -249,7 +251,9 @@ pub fn opens(actions: &[DuelAction], setting: &str) -> bool {
     if setting == OFF {
         return false;
     }
-    let table: Vec<&DuelAction> = actions.iter().filter(|a| !a.social()).collect();
+    // An answer is no move at the table: with two players on [`ALWAYS`] each Pass asked the other one again, without end (B1258).
+    let table: Vec<&DuelAction> =
+        actions.iter().filter(|a| !a.social() && !matches!(a, DuelAction::Answer(_))).collect();
     if table.is_empty() {
         return false;
     }

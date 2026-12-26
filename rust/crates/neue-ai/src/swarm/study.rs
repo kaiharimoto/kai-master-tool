@@ -2,12 +2,12 @@
 //! deletes nothing, writing drafts only; and the units the person starts by hand at the desk (`studyLine`).
 
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::Duration;
 
 use neue_core::ai::chat::{MODE_SWARM, Usage};
 use neue_core::ai::crew::agent_role;
+use neue_core::ai::crew::crew_clock;
 use neue_core::ai::crew::crew_fold::TaskState;
 use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::routes::Resolved;
@@ -22,7 +22,7 @@ use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 
 use super::unit::Unit;
-use super::{HAND, PREFIX, Swarms, held};
+use super::{HAND, Moment, PREFIX, Swarms, held};
 use crate::crews::asked::Ask;
 use crate::crews::hosted::Stopped;
 
@@ -67,6 +67,8 @@ pub(super) struct UnitRan {
     pub connection: AiConnection,
     /// Its own budget ended it: the unit's limit, never the connection's.
     pub budget_spent: bool,
+    /// How long its crew worked: a night the computer slept through is none of it (B485).
+    pub worked: i64,
 }
 
 /// Why a unit, or a judging, came to no end of its own.
@@ -229,24 +231,27 @@ impl Swarms {
 
     /// `judgeHandWaiting()`: drafts of units started by hand left waiting judged again once what each waited on has changed, and
     /// the Keeps of campaigns that do not run finished where the app ended in the middle (B481): one loop, over when none waits
-    /// or Heavy Swarm is off.
+    /// or Heavy Swarm is off, and never while a look is asked for that it has not had (B1159).
     pub fn judge_hand_waiting(&self) {
-        if self.0.hand_waits.swap(true, Ordering::SeqCst) {
-            return;
-        }
+        let Some(mut looking) = self.0.hand_waits.ask() else { return };
         let own = self.clone();
         self.off_the_window("the hand's drafts", move || {
             let (stop, wait) = (own.0.closing.clone(), Duration::from_millis(RETRY_MS.unsigned_abs()));
-            while own.on() && !stop.stopped() {
-                match own.judge_hand_once(&stop) {
-                    Ok(0) | Err(Stopped) => break,
+            while !stop.stopped() {
+                looking.begins();
+                let left = if own.on() { own.judge_hand_once(&stop) } else { Ok(0) };
+                match left {
+                    Ok(0) => {
+                        own.0.home.moment(Moment::HandLoopEnds);
+                        if looking.is_over() {
+                            break;
+                        }
+                    }
+                    Err(Stopped) => break,
+                    Ok(_) if stop.wait(wait) => break,
                     Ok(_) => {}
                 }
-                if stop.wait(wait) {
-                    break;
-                }
             }
-            own.0.hand_waits.store(false, Ordering::SeqCst);
         });
     }
 
@@ -298,6 +303,7 @@ impl Swarms {
             unpriced: false,
             connection: connection.clone(),
             budget_spent: false,
+            worked: 0,
         };
         // A unit whose draft is settled never runs again over it: queued again after a restart between its draft's save and its
         // end, it ends with none of its own, and the settled one stands.
@@ -381,6 +387,7 @@ impl Swarms {
         outside();
         drop(at_work);
         let crew = crews.of(&conversation).snapshot();
+        let at_it = crew_clock::worked(&crews.of(&conversation).entries(), self.now(), true);
         crews.forget_crew(&conversation);
         Ok(UnitRan {
             draft: Some(unit.draft()),
@@ -390,6 +397,7 @@ impl Swarms {
             unpriced: crew.unpriced,
             connection: on,
             budget_spent: crew.limit.is_some(),
+            worked: at_it,
         })
     }
 }

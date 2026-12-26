@@ -40,9 +40,12 @@ fun NetBar(h: TableHost, duels: Duels, overlay: Boolean = false) {
     val room = duels.network as? LoungeTableNet
     val peer = room?.let { duels.shown?.state?.seats?.getOrNull(1 - me)?.name } ?: duels.peer ?: "The other player"
     // Auto-pass, when this player asked for it: the window answers itself after so many seconds.
-    LaunchedEffect(waiting, prefs.autoPass) {
+    LaunchedEffect(waiting, duels.network.window, prefs.autoPass) {
         if (waiting == me && prefs.autoPass > 0) {
             delay(prefs.autoPass * 1000L)
+            // An answer of their own on its way over a slow line is the answer.
+            // not ambient: only while an answer the player gave is on its way, and it draws nothing
+            while (duels.network.asking) delay(250)
             if (duels.waitingFor == me) duels.answerWindow(respond = false)
         }
     }

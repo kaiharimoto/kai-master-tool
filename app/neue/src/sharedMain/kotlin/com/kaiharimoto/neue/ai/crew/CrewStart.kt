@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.crew.CrewForm
+import com.kaiharimoto.mastertool.core.ai.usage.Dollars
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.Route
 import com.kaiharimoto.mastertool.core.ai.crew.Routes
@@ -52,7 +53,7 @@ fun CrewStartDialog(ai: AiState) {
     var preset by remember(p) { mutableStateOf(p?.preset?.takeIf { it in CrewForm.OFFERED } ?: RunProfile.LOOK_ONLY) }
     var kind by remember(p) { mutableStateOf(if (p?.dollars != null && p.minutes == null) RunBudget.DOLLARS else RunBudget.CLOCK) }
     var minutes by remember(p) { mutableStateOf((p?.minutes ?: 30).toString()) }
-    var dollars by remember(p) { mutableStateOf(p?.dollars?.toString() ?: "2") }
+    var dollars by remember(p) { mutableStateOf(p?.dollars?.let { Dollars.typed(it) } ?: "2") }
     var effects by remember(p) { mutableStateOf(TierPrefs.ASK) }
     var effectCards by remember(p) { mutableStateOf("") }
     // Nothing from outside the app (IMPROVEMENTS #74): the person's, never a preset's or a proposal's; off by default.
@@ -117,11 +118,14 @@ fun CrewStartDialog(ai: AiState) {
                 Choice.row(kind, listOf(RunBudget.CLOCK, RunBudget.DOLLARS, RunBudget.PLAN), { budgetName(it) }, { kind = it }, Modifier.flushStart())
                 when (kind) {
                     RunBudget.CLOCK -> Field(minutes, { minutes = it.filter(Char::isDigit).take(4) }, Modifier.width(160.dp), placeholder = "Minutes")
-                    RunBudget.DOLLARS -> Field(dollars, { dollars = it.filter { ch -> ch.isDigit() || ch == '.' }.take(7) }, Modifier.width(160.dp), placeholder = "Dollars")
+                    RunBudget.DOLLARS -> Field(dollars, { dollars = Dollars.kept(it) }, Modifier.width(160.dp), placeholder = "Dollars")
                     else -> Unit
                 }
+                // What was understood of a sum typed, seen before Start is pressed (B1195).
+                if (kind == RunBudget.DOLLARS) Dollars.understood(dollars)?.let { Words(it) }
                 // Why Start is closed, said under the budget it is about; and while Ai answers, which a finger has no hover to read.
                 (if (ai.running) why else read.refusal)?.takeIf { brief.isNotBlank() }?.let { Words(it) }
+
                 Words(
                     "At four fifths of it you are asked once whether to go on; at the end every agent writes its report and stops. " +
                         "What a run used is never refunded: Undo takes back what it wrote, not what it spent.",

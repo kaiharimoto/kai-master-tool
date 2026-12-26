@@ -39,6 +39,8 @@ use neue_pages::ai::setup::{Ran, Ways, secret_name};
 use neue_pages::ai::{AiState, hands};
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
+use neue_pages::study::halt::Halt;
+use neue_pages::tools::Until;
 use neue_pages::tools::crews::Waits;
 use neue_profile::{DataRoot, Scratch};
 use neue_store::secrets::Secrets;
@@ -163,6 +165,32 @@ impl Room {
         };
         let runs = talk::answers(&mut host.app, root.clone(), secrets, &place);
         (Room { host, runs, root, _folder: folder }, asked)
+    }
+
+    /// The app ended by force as it stands, and another opened over what was on the disk at that moment. The first goes on where
+    /// nobody sees it, over a folder that is no longer the person's.
+    pub fn cut(&self) -> Self {
+        let folder = DataRoot::scratch().expect("a folder");
+        let root = folder.root().clone();
+        for of in ["ai", "duel", "logs", "operator"] {
+            for file in self.root.files(of).unwrap_or_default() {
+                // One that was there a moment ago may be gone.
+                let Ok(kept) = self.root.read(&file) else { continue };
+                if let Some((at, _)) = file.rsplit_once('/') {
+                    root.create_dir(at).expect("made");
+                }
+                root.write(&file, &kept).expect("kept");
+            }
+        }
+        let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(&root)), None, Box::new(|_| {}));
+        host.set_window(1400, 900, 1.0);
+        let settings = self.host.app.settings().clone();
+        host.app.update_settings(|s| *s = settings);
+        let secrets = Secrets::new(root.clone(), None);
+        secrets.put(&secret_name("c"), KEY).expect("kept");
+        let runs = talk::answers(&mut host.app, root.clone(), secrets, &crate::Place::desk());
+        runs.launch(host.app.settings().ai.heavy_swarm);
+        Self { host, runs, root, _folder: folder }
     }
 
     /// Ticks until `has` says what it waited for.
@@ -945,5 +973,36 @@ fn both_windows_have_ai_answer_wherever_there_is_a_folder() {
     let begun = begun.expect("the phone's");
     for hands in ["neue_runs::talk::answers(&mut host.app,", "neue_runs::seats::sit(&mut host.app,"] {
         assert!(begun.contains(hands), "{hands}");
+    }
+}
+
+/// A sleep's brain closed between the press and the sleep's own thread: it finds its Stop there as it begins, writes nothing and
+/// asks nobody (B1218). Begun by nobody's Stop, the same one asks.
+#[test]
+fn a_sleep_stopped_before_its_thread_began_asks_nothing() {
+    for stopped in [true, false] {
+        let (mut room, asked) = Room::new(|_| Says::Words("So."));
+        let entry = |n: i32, title: &str| {
+            format!(
+                r#"{{"id":"principle-{n}","kind":"PRINCIPLE","title":"{title}","cards":["Made-up Lantern"],"updatedAt":{n}}}"#
+            )
+        };
+        let (a, b) = (entry(1, "Save the lantern for going second"), entry(2, "Save the lantern going second"));
+        room.root.create_dir("ai/playbooks").expect("made");
+        room.root
+            .write("ai/playbooks/d1.json", format!(r#"{{"deckId":"d1","entries":[{a},{b}]}}"#).as_bytes())
+            .expect("kept");
+        let sleeps = crews::sleeps(&room.host.app).expect("Sleep");
+        let halt = Halt::default();
+        if stopped {
+            halt.stop();
+        }
+        let until: Until = Box::new(move |ends| Box::new(halt.also(ends)));
+        let (says, said) = std::sync::mpsc::channel();
+        thread::spawn(move || drop(says.send(sleeps.with_ai("d1", 10, &until))));
+        let done = room.until("its end", |_| said.try_recv().ok());
+        let asked = asked.lock().expect("asked").len();
+        assert_eq!((done.is_err(), asked == 0), (stopped, stopped), "{done:?}, asked {asked}");
+        assert_eq!(room.root.files("ai/brain/d1").is_ok_and(|f| !f.is_empty()), !stopped);
     }
 }

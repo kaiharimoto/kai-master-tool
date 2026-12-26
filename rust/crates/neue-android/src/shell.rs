@@ -435,8 +435,8 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Wai
         match came {
             Ok(began) => {
                 say(START, &format!("the first start: {}", began.as_ref().map_or("stopped", |_| "done")));
-                if began.is_ok() && !gone {
-                    page.says_over(app);
+                if let Some(began) = began.as_ref().ok().filter(|_| !gone) {
+                    page.says_over(app, began);
                 }
                 return (!gone).then_some(began);
             }
@@ -523,9 +523,14 @@ struct Copying<'a> {
 
 impl Copying<'_> {
     /// Said once the copy is over, where its beginning was said and it took a while: the app opens after it, and is told as ever.
-    fn says_over(&self, app: &AndroidApp) {
-        if reader::on() && self.said.is_some_and(|said| said.elapsed() >= waiting::SAID_OVER_AFTER) {
-            asks::ask(app, what::ANNOUNCE, waiting::over(self.watch.far()), "");
+    fn says_over(&self, app: &AndroidApp, began: &Began) {
+        if reader::on()
+            && self.said.is_some_and(|said| said.elapsed() >= waiting::SAID_OVER_AFTER)
+            // As the page last had it: the watch says no more that a copy was looked at again once that is done.
+            && let Some((far, ..)) = self.drawn
+            && let Some(over) = waiting::over(began, far)
+        {
+            asks::ask(app, what::ANNOUNCE, over, "");
         }
     }
 
@@ -1193,7 +1198,7 @@ impl Shell {
         }
         let hides = self.host.shell.hides(&mut self.host.app);
         let app = &self.host.app;
-        let text = self.host.shell.field(app)?;
+        let text = self.host.shell.field_in_sight(app)?;
         let keys = match () {
             () if hides => Keys::Secret,
             () if app.palette.is_some() => Keys::Palette,
@@ -1349,8 +1354,8 @@ impl Shell {
         let keyboard = platform::KEYBOARD.load(Ordering::SeqCst);
         if keyboard != self.keyboard {
             say(IME, &format!("the soft keyboard is {}", if keyboard == 1 { "shown" } else { "hidden" }));
-            // The keyboard put away lets go of the field (`releasesTypingOnFinger`).
-            if self.keyboard == 1 && keyboard == 0 {
+            // The keyboard put away lets go of the field (`releasesTypingOnFinger`), unless a card opened large put it away.
+            if self.keyboard == 1 && keyboard == 0 && self.host.app.desk.viewing.is_none() {
                 self.let_go_of_keys();
             }
             self.keyboard = keyboard;
@@ -1517,12 +1522,17 @@ impl Shell {
         self.frames += 1;
         crashes::drew();
         // Read back twice a surface: the paper of its first frame, and the first card's picture in the first frame
-        // that has it, since pictures come from the preview's folder or the network after the page is up.
-        let mut read =
-            if self.frames == 1 { format!("; {}", self.read_paper(paper, (left, top))) } else { String::new() };
+        // that has it, since pictures come from the preview's folder or the network after the page is up. For the walk alone: whoever reads
+        // waits until all of the frame is drawn, which took an emulator up to 0.86 seconds, and a person would wait for nothing.
+        let reads = log::is_watched();
+        let mut read = if reads && self.frames == 1 {
+            format!("; {}", self.read_paper(paper, (left, top)))
+        } else {
+            String::new()
+        };
         let first = self.host.app.builder.deck.main.first().copied();
         let builder = self.host.companion.is_none();
-        if builder && !self.pictured && first.is_some_and(|card| self.host.app.faces.has(card.0)) {
+        if reads && builder && !self.pictured && first.is_some_and(|card| self.host.app.faces.has(card.0)) {
             self.pictured = true;
             read.push_str(&format!("; {}", self.read_picture((left, top))));
         }
@@ -1535,7 +1545,7 @@ impl Shell {
         spent.on("shown");
         spent.said(self.frames);
         // The walk's alone: it says what is searched for, and counting the results is work for every frame.
-        if !log::is_watched() {
+        if !reads {
             return;
         }
         let s = &self.host.app.builder;

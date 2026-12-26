@@ -121,6 +121,9 @@ pub fn open(root: &DataRoot) -> Result<Connection, OpenError> {
     let mut connection = Connection::open(path)?;
     // On a Mac a file waited for may still be in the drive's own memory, which a power cut empties. Elsewhere this changes nothing.
     connection.pragma_update(None, "fullfsync", true)?;
+    // Done is done: the folder is waited for too once the journal is gone from it. A disk that keeps names in no order, as an Android
+    // phone's, else has it back after a power cut and plays it, and decks that sync has written down as here are gone from the library.
+    connection.pragma_update(None, "synchronous", "EXTRA")?;
     if root.taken() && schema::version(&connection)? == 0 {
         // Made here, and so never the Kotlin app's that was away ([`start::Began::Gone`]).
         connection.pragma_update(None, "application_id", start::OURS)?;
@@ -130,13 +133,13 @@ pub fn open(root: &DataRoot) -> Result<Connection, OpenError> {
 }
 
 /// Whether `library` can write no more because its file is gone: its drive went away, or another file was put in its place. Not
-/// while it is refused for something else (a full disk, another program at it).
+/// while it is refused for something else (a full disk, another program at it, which is not waited for).
 #[must_use]
 pub fn gone(library: &Database) -> bool {
     use rusqlite::ErrorCode::{CannotOpen, SystemIoFailure};
     /// `SQLITE_READONLY_DBMOVED`.
     const MOVED: i32 = 1032;
-    let Err(rusqlite::Error::SqliteFailure(why, _)) = can_write(library) else { return false };
+    let Err(rusqlite::Error::SqliteFailure(why, _)) = shelf::at_once(library, can_write) else { return false };
     why.extended_code == MOVED || matches!(why.code, SystemIoFailure | CannotOpen)
 }
 

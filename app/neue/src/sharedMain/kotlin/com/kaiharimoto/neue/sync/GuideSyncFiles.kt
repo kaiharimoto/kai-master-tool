@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue.sync
 
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
+import com.kaiharimoto.mastertool.core.files.WholeFiles
 import com.kaiharimoto.mastertool.core.sync.InboundPath
 import com.kaiharimoto.mastertool.core.sync.LocalItem
 import com.kaiharimoto.mastertool.core.sync.Sha256
@@ -11,12 +12,12 @@ import com.kaiharimoto.mastertool.core.sync.Version
 import com.kaiharimoto.neue.ai.AiFiles
 import com.kaiharimoto.neue.ai.BookLocks
 import com.kaiharimoto.neue.ai.GuideArtworkStore
-import kotlinx.coroutines.CancellationException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import kotlinx.coroutines.CancellationException
 
 /** Transfers of distinct packs. Already installed artwork contributes no transfer. */
 data class GuideArtTransfers(val sent: Int = 0, val received: Int = 0, val failed: Int = 0)
@@ -82,9 +83,14 @@ internal class GuideSyncFiles(private val files: AiFiles, private val art: Guide
                 Files.createDirectories(file.parent)
                 val temp = Files.createTempFile(file.parent, ".guide-", ".tmp")
                 try {
-                    Files.write(temp, bytes)
+                    // On the disk before it takes the other's place: a power cut else leaves an empty guide under its name (B1265).
+                    temp.toFile().outputStream().use {
+                        it.write(bytes)
+                        WholeFiles.flush(it, file.toFile())
+                    }
                     checkCurrent()
                     Files.move(temp, file, ATOMIC_MOVE, REPLACE_EXISTING)
+                    WholeFiles.settle(file.parent.toFile())
                 } finally {
                     Files.deleteIfExists(temp)
                 }

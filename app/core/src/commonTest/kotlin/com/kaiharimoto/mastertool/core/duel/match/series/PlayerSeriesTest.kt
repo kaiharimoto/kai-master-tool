@@ -119,6 +119,19 @@ class PlayerSeriesTest {
         assertEquals(0.025, PlayerSeries.spend(1), 1e-12)
     }
 
+    /** A chance is said with four decimals at most, and alike on every computer, whose own arithmetic gives 0.06249999999999998 or 0.0625. */
+    @Test
+    fun aChanceIsSaidShortAndAlikeEverywhere() {
+        for ((said, all) in mapOf(
+            "0.0625" to listOf(0.0625, 0.06249999999999998, 0.0625000000000001),
+            // Half way between two: the even one, whichever side the arithmetic ends on.
+            "0.0312" to listOf(0.03125, 0.031249999999999986, 0.03125000000000002),
+            "0.0938" to listOf(0.09375, 0.09374999999999994, 0.09375000000000008),
+            "0.5" to listOf(0.5, 0.49999999999999994), "1" to listOf(1.0), "0.0001" to listOf(0.0001, 0.00012),
+            "under 0.0001" to listOf(0.0000999, 0.0),
+        )) all.forEach { assertEquals(said, PlayerSeries.chance(it), "$it") }
+    }
+
     /** The review of 789343e2: the plan says its bar as a percentage, never a raw fraction. */
     @Test
     fun theBarIsSaidAsAPercentage() {

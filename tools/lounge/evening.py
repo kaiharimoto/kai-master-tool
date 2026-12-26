@@ -9,7 +9,8 @@ go, two want one name, one has the Lounge open in two tabs; the tunnel ends, and
 in the middle of duels. With `--faster 1 --hours 1` it is one real hour.
 
 After every duel each page is asked what it was sent, which pictures it wanted and what lies in its memory: every card has one owner,
-and nobody may hold another's that were never shown. It needs Linux with xvfb, openbox, xdotool, a C compiler, openssl and
+and nobody may hold another's that were never shown. Nobody meets a bound the Lounge is kept in, by name, by number or by picture, and it is
+said how near the evening came to each. The next day two of them come back to their names and their decks. It needs Linux with xvfb, openbox, xdotool, a C compiler, openssl and
 Playwright, and opens no way out of this machine.
 """
 
@@ -35,13 +36,18 @@ import walk_pretends as pretends  # noqa: E402
 from walk_app import App, fail, free, said  # noqa: E402
 from walk_systems import THIS  # noqa: E402
 
-FIRST, MANY, CONTROL = 910_000_000, 1000, 40
+# Nor is any of the cards' numbers one that a page draws by: read as a fraction, 910,000,128 is one it has in hand all the time.
+FIRST, MANY, CONTROL = 123_457_000, 1000, 40
 BEGINS = 1_798_237_800  # 25 December 2026, 22:30: an evening of three hours has a midnight in it, and a new day's tokens for Ai.
 # What the app may hold, in MB, and how much a page's memory may grow after its first duel.
 HOLDS, GROWS = 250, 1.5
 # So many cards found where they should not be are a hand and no accident.
 HAND = 3
 SPENDS, LIMIT = 15, 900
+# The most the door takes: guests never seen before in an hour, duels kept of an hour, and moves in one duel.
+NEW, KEEPS, MOST = 20, 60, 10_000
+# What they say when a duel ends, whole at everybody's page: a face made of three, a tone on a hand, letters from the right.
+WELL_PLAYED = ("well played \U0001f468\u200d\U0001f469\u200d\U0001f467", "gg \U0001f44d\U0001f3fd", "\u05db\u05dc \u05d4\u05db\u05d1\u05d5\u05d3", "¡qué final!")
 
 
 class Model(pretends.Model):
@@ -106,6 +112,7 @@ class Evening:
                     "WALK_CLOCK_BEGINS": str(BEGINS * 10**9), "TZ": "UTC", "MALLOC_ARENA_MAX": "1", "LD_PRELOAD": str(app.home / "clock.so")}
         self.failed, self.rows, self.next, self.owner, self.whole, self.pages = [], [], CONTROL, {}, {}, {}
         self.strays, self.deals = [0, 0, 0], {}
+        self.new, self.over, self.tunnels = [], [], 0
         self.finished, self.played, self.stop, self.pause = 0, {}, False, threading.Event()
         self.lock, self.busy = threading.RLock(), 0
         self.flows, self.friends, self.saw, self.tables = threading.Event(), None, set(), []
@@ -202,7 +209,9 @@ class Evening:
 
     def comes(self, called, engine, device=None, nick=None, as_=None):
         self.friends("comes", called, self.engine(engine), device, nick or called, as_)
-        self.pages.setdefault(called, [])
+        if called not in self.pages:
+            self.pages[called] = []
+            self.new.append(self.minutes())
 
     def engine(self, wanted):
         return wanted if wanted in self.given.engines else "chromium"
@@ -211,6 +220,8 @@ class Evening:
         t = self.friends("tells", who)
         for why in t["wrong"]:
             self.wrong(f"{who}'s page said: {why}")
+        for bound in t["met"]:
+            self.wrong(f"{who} met a bound: {bound}")
         return t
 
     def room(self, who, t=None):
@@ -343,6 +354,10 @@ class Evening:
         self.does(two[1], "concede", lambda: self.table(two[0]).get("conceded") is not None, "heard the concession")
         with self.lock:
             self.finished += 1
+            self.over.append(self.minutes())
+            words = WELL_PLAYED[self.finished % len(WELL_PLAYED)]
+        self.friends("asks", two[1], {"t": "say", "text": words})
+        self.until(lambda: any(said == words for _, said in self.tells(two[0])["lines"]), f"heard “{words}” whole", 20)
         if waits:
             self.waits(0.5)
 
@@ -363,9 +378,8 @@ class Evening:
         for who in names:
             held = self.friends("holds", who)
             mine, whole = self.tells(who), self.whole.get(who, set())
-            if held is None:
-                continue
-            had = {int(n) for n in held["more"]}
+            # Kotlin's page shows no memory: what it was sent and asked for is looked at all the same.
+            had = {int(n) for n in held["more"]} if held else set()
             control = sorted(n for n in had if n < FIRST + CONTROL)
             if len(control) >= HAND:
                 self.wrong(f"{who}'s memory has {len(control)} more of cards nobody has: it cannot be read this way")
@@ -392,6 +406,9 @@ class Evening:
                 if owner := hidden(card):
                     strays.setdefault(owner, []).append(card)
             for owner, cards in strays.items():
+                if self.given.show:
+                    for card in cards:
+                        print(f"      {who} has {card - FIRST}, {owner}'s, now dealt: {card in self.deals[owner]}", *self.friends("stands", who, card)[:6], *self.friends("sent", who, card), sep="\n         ")
                 cards = [card for card in cards if card in self.deals[owner]]
                 if len(cards) >= HAND:
                     self.wrong(f"{who} holds {len(cards)} cards in memory that are {owner}'s and were never shown")
@@ -403,6 +420,8 @@ class Evening:
             for why in mine["peeks"]:
                 if not whole:
                     self.wrong(f"{who}'s view of the table has {why}")
+            if held is None:
+                continue
             own = sum(self.owner.get(n) == who for n in had)
             theirs = sum(self.owner.get(n) not in (None, who) for n in had)
             self.pages[who].append((held["long"] / 1e6, held["script"] / 1e6, own, theirs))
@@ -470,6 +489,7 @@ class Evening:
         records = self.records()
         if len(records) != self.finished or len({r["id"] for r in records}) != len(records):
             self.wrong(f"{self.finished} duels came to an end, and {len(records)} are written down")
+        self.how_near()
         self.writes_down()
         for row in self.rows:
             if row[1] > HOLDS and not self.given.kotlin:
@@ -481,6 +501,47 @@ class Evening:
         for words in sorted(self.saw):
             self.says(words)
         self.says(f"played: {self.played}, {self.finished} ended, {len(records)} written down")
+
+    def how_near(self):
+        """The busiest hour of each kind and the longest duel, beside what the door takes."""
+        def busiest(at):
+            return max((sum(begins <= n < begins + 60 for n in at) for begins in at), default=0)
+
+        moves = [len(json.loads(path.read_text()).get("entries", [])) for path in (self.app.data / "duel/replays").glob("*.json")]
+        for words, came, takes in (("new guests in an hour", busiest(self.new), NEW), ("duels ended in an hour", busiest(self.over), KEEPS), ("moves in one duel", max(moves, default=0), MOST)):
+            self.says(f"{words}: {came} at the most, of {takes}")
+            if came >= takes:
+                self.wrong(f"an ordinary evening has {came} {words}")
+
+    def another_day(self):
+        """The app closed for the night and opened the next evening: two come back as who they were, to their decks, and play with them."""
+        two = ["Rin", "Ash"]
+        were = {}
+        for who in two:
+            self.friends("returns", who)
+            t = self.until(lambda who=who: (t := self.tells(who))["decks"] and t["nick"] and t, f"told {who} of their decks")
+            were[who] = t["me"], t["nick"], sorted(d["id"] for d in t["decks"])
+            self.friends("leaves", who)
+        self.app.closes()
+        if self.app.more:
+            self.app.more["WALK_CLOCK_BEGINS"] = str((BEGINS + 20 * 3600) * 10**9)
+        self.app.comes_up()
+        self.opens_the_door()
+        for who in two:
+            self.friends("returns", who)
+            t = self.until(lambda who=who: (t := self.tells(who))["decks"] and t["nick"] and t, f"told {who} of their decks the next day")
+            now = t["me"], t["nick"], sorted(d["id"] for d in t["decks"])
+            if now != were[who]:
+                self.wrong(f"{who} was {were[who]}, and came back the next day as {now}")
+        for seat, who in enumerate(two):
+            self.goes_in(who, "Lanterns")
+            self.sits(who, seat, False)
+            self.friends("asks", who, {"t": "ready", "deck": were[who][2][0]})
+        self.until(lambda: all((self.room(who) or {}).get("playing") for who in two), "began a duel the next day with the decks kept")
+        self.rolls(two)
+        self.turns(two, 2)
+        self.looks_in(*two)
+        self.says("the next day Rin and Ash came back to their names and decks, and played with them")
 
     def tries(self, what, does):
         try:
@@ -574,6 +635,7 @@ def harbour(of, n):
 
     # The phone locked: for four minutes with its line held or lost, and for ten.
     for minutes, lost in ((4, n % 2), (10, True)):
+        tunnels = of.tunnels
         of.friends("sleeps", "Noa")
         of.waits(0.7)
         if lost:
@@ -586,7 +648,8 @@ def harbour(of, n):
         time.sleep(0.5)
         if of.pause.is_set():
             raise Trouble("the app is away")
-        if kept != (not lost):
+        # Where the tunnel ended meanwhile, the line was lost at another minute than this says.
+        if kept != (not lost) and of.tunnels == tunnels:
             of.shows("Noa")
             of.wrong(f"Noa's seat was {'kept' if kept else 'given up'} after {minutes} minutes, the line {'lost' if lost else 'held'}")
         if of.at_seat("Noa", 1):
@@ -660,6 +723,7 @@ def quarry(of, n):
     of.does("Tam", "concede", lambda: of.table("Tam").get("conceded") is not None, "heard Tam concede")
     with of.lock:
         of.finished += 1
+        of.over.append(of.minutes())
     of.friends("asks", "Tam", {"t": "end"})
     of.until(lambda: not of.room("Tam").get("playing"), "put Ai's table away", 30)
 
@@ -763,6 +827,7 @@ def evening(of):
     for table in tables:
         table.join(60)
     of.is_well_after()
+    of.tries("the next day", of.another_day)
 
 
 def two_of_a_name(of):
@@ -801,6 +866,7 @@ def the_tunnel_ends(of):
     """The way in is gone: everybody's line drops, in the middle of whatever they do, until the app has begun its tunnel again."""
     runs, all_ = len(of.app.ran()), of.here()
     of.flows.clear()
+    of.tunnels += 1
     try:
         THIS.kills(of.app.ran()[-1])
         for who in all_:
@@ -862,9 +928,10 @@ def goes_and_comes(of, kindly):
             t = of.tells(who)
             if t["knocks"] - before > 1 or t["open"]:
                 of.wrong(f"{who}'s page knocked {t['knocks'] - before} times with a passcode that is no longer known")
-            of.friends("gives", who)
+            # A page of before is told to be loaded anew, and says so.
+            of.friends("again" if t["away"] else "gives", who)
         of.until(lambda: of.tells(who)["joined"], f"let {who} in after the app came back", 60)
-        of.saw.add("a page " + (f"{'joined again by hand' if told else 'asked for the passcode at once'} after the app was {'closed' if kindly else 'ended by force'}"))
+        of.saw.add("a page " + (f"{'joined again by hand' if told or t['away'] else 'asked for the passcode at once'} after the app was {'closed' if kindly else 'ended by force'}"))
 
     of.each(here, finds)
     of.makes_the_rooms()

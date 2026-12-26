@@ -4,6 +4,7 @@
 //! Parity lane: `misplay-review`.
 
 use crate::duel::search::turn_value::{LOSS, WIN};
+use crate::everywhere::exp;
 
 use super::review::Mark;
 
@@ -22,7 +23,7 @@ pub fn of(value: f64) -> f64 {
     } else if value <= LOSS / 2.0 {
         0.0
     } else {
-        1.0 / (1.0 + (-(A + B * value)).exp())
+        1.0 / (1.0 + exp(-(A + B * value)))
     }
 }
 

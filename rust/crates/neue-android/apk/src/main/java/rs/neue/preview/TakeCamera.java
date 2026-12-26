@@ -145,10 +145,14 @@ final class TakeCamera implements LifecycleOwner {
                 }
             });
         } catch (RuntimeException e) {
+            Say.line(Takes.TAG, "a camera would not open: " + e);
             throw new IllegalStateException(chosen + " would not open: " + Takes.why(e), e);
         }
         return chosen;
     }
+
+    /** The last fault of a picture that was logged. */
+    private String logged;
 
     /** On the pictures' own thread. */
     private void picture(ImageProxy proxy) {
@@ -176,6 +180,11 @@ final class TakeCamera implements LifecycleOwner {
             }
             Rust.picture(number, jpeg.bytes(), jpeg.size());
         } catch (RuntimeException e) {
+            // One that comes again at every picture is in the log once.
+            if (!e.toString().equals(logged)) {
+                logged = e.toString();
+                Say.line(Takes.TAG, "camera " + number + "'s picture: " + logged);
+            }
             Takes.tell(number, Takes.STALLS, 0, "The camera's picture: " + Takes.why(e));
         } finally {
             proxy.close();

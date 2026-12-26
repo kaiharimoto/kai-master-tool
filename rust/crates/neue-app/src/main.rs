@@ -27,6 +27,7 @@ mod pointer;
 mod pool;
 mod remote;
 mod report;
+mod second;
 mod shown;
 #[cfg(test)]
 mod soak;
@@ -66,6 +67,7 @@ use neue_pages::{backups, effects, offline, start, updates};
 use neue_sound::aloud::Aloud;
 use neue_sound::desk::DeskVoice;
 use neue_sound::models::{Models, Unfetched};
+use neue_store::OpenError;
 use neue_store::adopt::Stops;
 use neue_store::secrets::Secrets;
 use neue_store::start::Began;
@@ -86,6 +88,7 @@ const _: () = assert!(
 
 use crate::beside::Slides;
 use crate::report::{Ended, Report};
+use crate::second::Taken;
 use crate::shown::Shown;
 
 /// The window's title: the preview's own name, never the Kotlin app's.
@@ -133,6 +136,8 @@ enum AppEvent {
     Stopped,
     /// A page's own thread's: the page reads what it has on the tick that follows (`Host::tick`).
     Woken,
+    /// A second start of the app, which asks for this one's window.
+    Second(second::Asks),
     /// The system's screen reader's: it began to listen, asked for something, or left.
     Reader(accesskit_winit::WindowEvent),
 }
@@ -798,7 +803,7 @@ impl App {
     fn user_event(&mut self, event: AppEvent) {
         let event = match event {
             // Heard before the app is asked ([`Preview::user_event`]).
-            AppEvent::Woken | AppEvent::Stopped => return,
+            AppEvent::Woken | AppEvent::Stopped | AppEvent::Second(_) => return,
             AppEvent::Minute(memory) => {
                 if let Some(guard) = &mut self.guard {
                     self.again |= self.host.guard(guard, &memory);
@@ -1118,6 +1123,8 @@ struct Preview {
     failed: bool,
     /// The system asked the app to stop.
     stopped: bool,
+    /// Its ear for a second start, until it closes.
+    second: Option<second::Listens>,
 }
 
 impl Preview {
@@ -1200,6 +1207,15 @@ impl ApplicationHandler<AppEvent> for Preview {
             event_loop.exit();
             return;
         }
+        if let AppEvent::Second(asks) = &event {
+            let own = self.app.as_ref().and_then(|app| app.shown.as_ref());
+            let shown = self.report.as_ref().map_or(own, Report::shown);
+            second::does(shown.map(|shown| &*shown.window), asks);
+            if let Some(app) = &mut self.app {
+                app.follow_hidden();
+            }
+            return;
+        }
         if let Some(app) = &mut self.app {
             app.user_event(event);
         }
@@ -1207,6 +1223,8 @@ impl ApplicationHandler<AppEvent> for Preview {
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
         last_resort::begin();
+        // From here on a start that comes waits for the folder, and opens.
+        let stopped = self.second.take().map(second::Listens::stop);
         let last = last_resort::last();
         if let Some(app) = &mut self.app {
             app.keeps_first();
@@ -1220,17 +1238,45 @@ impl ApplicationHandler<AppEvent> for Preview {
         if let Some(app) = &mut self.app {
             app.closing();
         }
+        if let Some(stopped) = stopped {
+            last.at("the word for a second start");
+            stopped.tidy();
+        }
         crashes::closed(&last);
     }
 }
 
 /// Why the app itself (`switched`) does not start on `root`: its library is in another program's hands, a newer app's, or does not
-/// read. The preview starts all the same, and says that it keeps nothing.
-fn refused(switched: bool, root: &neue_profile::DataRoot) -> Option<String> {
+/// read. The preview starts all the same, and says that it keeps nothing. One another program has is waited for by `waits`, whose
+/// error is why it still does not open, or none where the person stopped waiting.
+fn refused(
+    switched: bool,
+    root: &neue_profile::DataRoot,
+    waits: impl FnOnce(OpenError) -> Result<(), Option<OpenError>>,
+) -> Result<(), Option<String>> {
     if !switched {
-        return None;
+        return Ok(());
     }
-    neue_store::start::opens(root).err().map(|why| neue_store::start::not_opened(&why))
+    let opened = match neue_store::start::opens(root) {
+        Err(why) if neue_store::start::busy(&why) => waits(why),
+        opened => opened.map_err(Some),
+    };
+    opened.map_err(|why| why.map(|why| neue_store::start::not_opened(&why)))
+}
+
+/// How a start on `root` ends whose library does not open: told why, or in silence where the person closed the window that waited for
+/// it. They know, and what keeps Neue running does not begin it again.
+fn over_no_library(
+    root: &neue_profile::DataRoot,
+    early: &mut Option<EventLoop<AppEvent>>,
+) -> Option<std::process::ExitCode> {
+    let refused = refused(neue_core::edition::SWITCHED, root, |why| waiting::library(root, why, early));
+    Some(if let Some(why) = refused.err()? {
+        stopped_over(Some(root), &why)
+    } else {
+        crashes::quit(root);
+        std::process::ExitCode::SUCCESS
+    })
 }
 
 /// Why what was read is not to be shown: the app itself opens over a library it can keep things in, or not at all.
@@ -1314,22 +1360,25 @@ fn main() -> std::process::ExitCode {
     if let Some(Err(why)) = before.as_ref().map(neue_store::start::is_there) {
         return stopped(&why.to_string());
     }
-    if let Some(why) = before.as_ref().and_then(|root| refused(neue_core::edition::SWITCHED, root)) {
-        return stopped_over(before.as_ref(), &why);
+    let mut early = None;
+    if let Some(ended) = before.as_ref().and_then(|root| over_no_library(root, &mut early)) {
+        return ended;
     }
     // One app on one folder: a second start leaves before it touches a file. Where the folder cannot be locked at all the app
     // starts, as Kotlin's does (`InstanceLock.take`).
-    let held = before.as_ref().map(|root| root.hold(OTHER_WAIT));
-    if matches!(held, Some(Ok(None))) {
-        eprintln!("{TITLE}: already open");
-        system::say(TITLE, &still_open(handed.as_deref()));
+    let held = before.as_ref().map(|root| second::take(root, OTHER_WAIT, || second::ask(root, VERSION)));
+    if let Some(Ok(Taken::Open { shown })) = held {
+        eprintln!("{TITLE}: already open{}", if shown { ", and its window shown" } else { "" });
+        // What it was to open is not opened by that.
+        if !shown || handed.is_some() {
+            system::say(TITLE, &still_open(handed.as_deref()));
+        }
         return std::process::ExitCode::SUCCESS;
     }
     // The Kotlin app's data kept before a byte of it is written, or put back where that was asked for. What cannot be kept is not
     // opened: the program ends, so an update that waits to hear from it puts the old one back.
-    let mut early = None;
     let began = match before.as_ref().map_or(Ok(Began::AsEver), |root| {
-        if root.taken() && !matches!(held, Some(Ok(Some(_)))) {
+        if root.taken() && !matches!(held, Some(Ok(Taken::Held(_)))) {
             return Err(Stops::Io("the folder could not be held for this app alone".to_string()));
         }
         waiting::begin(root, VERSION, &mut early)
@@ -1341,7 +1390,7 @@ fn main() -> std::process::ExitCode {
     };
     let own = before.clone();
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
-    if own.is_some_and(|root| versions::puts_back(&root, VERSION, &launch::Launches::new(root.clone()))) {
+    if own.as_ref().is_some_and(|root| versions::puts_back(root, VERSION, &launch::Launches::new(root.clone()))) {
         // A script waits for this program to go, and starts the version before it.
         crashes::closed(&last_resort::last());
         return std::process::ExitCode::SUCCESS;
@@ -1352,6 +1401,9 @@ fn main() -> std::process::ExitCode {
     };
     #[cfg(unix)]
     stops_when_asked(event_loop.create_proxy());
+    // Not where the folder could not be held: another app may have it too, and says there where it is.
+    let own = own.filter(|_| matches!(held, Some(Ok(Taken::Held(_)))));
+    let second = own.and_then(|root| hears_a_second(&root, event_loop.create_proxy()));
     let minutes = event_loop.create_proxy();
     crashes::watch(move |memory| {
         // The window may have closed; then there is no one to tell.
@@ -1372,6 +1424,7 @@ fn main() -> std::process::ExitCode {
         bar: None,
         failed: false,
         stopped: false,
+        second,
     };
     // Run as one that may have run before, for the window over a first start's copy: `run_app` would find that one's end and end too.
     match event_loop.run_app_on_demand(&mut preview) {
@@ -1387,6 +1440,13 @@ fn main() -> std::process::ExitCode {
             std::process::ExitCode::FAILURE
         }
     }
+}
+
+/// The app on `root`'s folder listening for a second start; none where it cannot, and the log says why.
+fn hears_a_second(root: &neue_profile::DataRoot, proxy: EventLoopProxy<AppEvent>) -> Option<second::Listens> {
+    second::Listens::begin(root, VERSION, move |asks| proxy.send_event(AppEvent::Second(asks)).is_ok())
+        .map_err(|why| crashes::event(&format!("a second start cannot be answered: {why}")))
+        .ok()
 }
 
 /// What the program is started on, by the words after its name: the person's own folder, and with it the file that "Open with" hands over
@@ -1556,9 +1616,11 @@ mod tests {
             let dir = tempfile::tempdir().expect("a folder");
             let folder = dir.path().join("data");
             let root = DataRoot::open_at(&folder).expect("a data folder");
-            assert_eq!(super::refused(true, &root), None, "somebody new");
+            // Nobody waits here: it is told as it is.
+            let refused = |switched| super::refused(switched, &root, |why| Err(Some(why)));
+            assert_eq!(refused(true), Ok(()), "somebody new");
             let library = neue_store::open(&root).expect("made");
-            assert_eq!(super::refused(true, &root), None, "one that opens");
+            assert_eq!(refused(true), Ok(()), "one that opens");
             let holds = match what {
                 "busy" => {
                     library.execute_batch("BEGIN EXCLUSIVE").expect("held");
@@ -1577,12 +1639,19 @@ mod tests {
                 }
             };
             let before = stands(&folder);
-            let why = super::refused(true, &root).expect("stopped");
+            let why = refused(true).expect_err("stopped").expect("why");
             assert!(why.starts_with("Your library could not be opened, and nothing was changed. "), "{why}");
             assert!(why.contains(says), "{what}: {why}");
             assert_eq!(stands(&folder), before, "{what}: nothing was written");
             // The preview.
-            assert_eq!(super::refused(false, &root), None);
+            assert_eq!(refused(false), Ok(()));
+            // Only one in another program's hands is waited for: let go of it opens, and closed over it nothing is said.
+            if what == "busy" {
+                assert_eq!(super::refused(true, &root, |_| Ok(())), Ok(()));
+                assert_eq!(super::refused(true, &root, |_| Err(None)), Err(None));
+            } else {
+                assert!(super::refused(true, &root, |_| panic!("{what}: waited for")).is_err());
+            }
             let loaded = builder::own(Ok(&root));
             assert!(loaded.app.library.is_none(), "{what}: nothing is kept");
             assert_eq!(super::unkept(false, &loaded), None, "{what}: and it opens");
@@ -1595,7 +1664,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         root.write(neue_store::FILE, &[0xA5; 8192]).expect("not a database");
-        assert_eq!(super::refused(true, &root), None);
+        assert_eq!(super::refused(true, &root, |why| Err(Some(why))), Ok(()));
         assert_eq!(super::unkept(true, &builder::own(Ok(&root))), None);
     }
 
@@ -1604,9 +1673,9 @@ mod tests {
     fn the_library_is_asked_before_anything_is_written() {
         let main = own().split("\nfn main() ").nth(1).expect("it starts");
         let at = |line: &str| main.find(line).unwrap_or_else(|| panic!("{line}"));
-        let asked = at("refused(neue_core::edition::SWITCHED, root)");
+        let asked = at("over_no_library(root, &mut early)");
         for later in [
-            "root.hold(OTHER_WAIT)",
+            "second::take(root, OTHER_WAIT",
             "waiting::begin(root, VERSION, &mut early)",
             "crashes::begun(root",
             "run_app_on_demand(",
@@ -1639,7 +1708,8 @@ mod tests {
         let open = super::unkept_copy(Some(&root), &super::Stops::Open);
         assert!(open == super::Stops::Open.to_string() && !open.contains("move"), "{open}");
         // Both ends of a start over a folder that is there go through it, and a folder that is away is left away.
-        assert_eq!(own().matches("return stopped_over(before.as_ref(), ").count(), 2);
+        assert_eq!(own().matches("return stopped_over(before.as_ref(), ").count(), 1);
+        assert_eq!(own().matches("stopped_over(Some(root), &why)").count(), 1);
         assert_eq!(own().matches("system::say(TITLE, &why);\n        crashes::was_told();").count(), 1);
         assert!(own().contains("neue_store::start::is_there(root).is_ok()) {\n        crashes::quit(root);"));
     }
@@ -1678,7 +1748,7 @@ mod tests {
         }
         assert!(after.contains("operator.close();"), "{closing}");
         assert!(
-            own().contains("            app.closing();\n        }\n        crashes::closed(&last);"),
+            exiting.contains("            app.closing();\n        }\n        if let Some(stopped) = stopped {"),
             "whichever way it ends"
         );
     }

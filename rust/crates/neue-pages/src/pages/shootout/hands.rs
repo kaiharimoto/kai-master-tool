@@ -194,8 +194,14 @@ impl Sheet<'_> {
     }
 
     /// `headHeight()`: how high a hand's head stands; the cards have what is left.
-    fn head_height(&self) -> f32 {
-        if self.touch { HEAD_TOUCHED } else { HEAD }
+    pub fn head_height(&self) -> f32 {
+        // Two lines of large letters are taller than a finger's line.
+        let least = if self.touch { HEAD_TOUCHED } else { HEAD };
+        if !self.kit.large() {
+            return least;
+        }
+        let lines = if self.phone { 32.0 } else { 16.0 };
+        least.max(lines * self.kit.sp(Role::Label))
     }
 
     /// `RateHands`: a rating's hands in `room` dp, theirs above.
@@ -309,7 +315,9 @@ impl Sheet<'_> {
     fn loses_a_row(&self, hand: &Hand, roles: bool, (_, height): Room) -> bool {
         let (rated, drawn) = Self::marked(hand);
         let rows = lines(rated, drawn, self.phone);
-        self.phone && large(&rows, roles, (f32::INFINITY, height), self.between(), self.kit.text_scale) < LEAST
+        self.phone
+            && large(&rows, roles && self.s.grouped(), (f32::INFINITY, height), self.between(), self.kit.text_scale)
+                < LEAST
     }
 
     /// Whether a rating's hands lose a row in `room` dp ([`Self::rated`]).
@@ -323,6 +331,8 @@ impl Sheet<'_> {
     /// `Hand`: a hand as card art, each card as large as `room` allows. Where a phone has no room for its rows it stands in as many
     /// as leave the cards the largest, and never loses one (B1054).
     pub fn hand(&self, hand: &Hand, how: How, room: Room, gap: f32) -> Node {
+        // A deck with no groups has no line under its cards, nor room kept for one (B1151).
+        let how = How { roles: how.roles && self.s.grouped(), ..how };
         let (rated, drawn) = Self::marked(hand);
         // Lying down a phone is wide enough for a hand in one row, and has no height for two.
         let mut rows = lines(rated.clone(), drawn.clone(), self.phone && !self.lying());

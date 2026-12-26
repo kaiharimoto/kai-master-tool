@@ -93,6 +93,38 @@ class LoungeMatchFlowTest {
         }
     }
 
+    /**
+     * A phone that slept comes back over another line: it is told which of its moves was heard last, and what was still in the line it
+     * left is not made after it was told that it never came.
+     */
+    @Test
+    fun whoeverComesBackIsToldWhatWasHeardAndNothingComesLate() {
+        val kai = Member()
+        main { host.hostJoin(kai.session, "kai") }
+        val ash = Member().also { it.say(LoungeWire.Hi(nick = "Ash")); it.next<LoungeWire.Welcome>() }
+        val phone = Member().also { it.say(LoungeWire.Hi(nick = "Mira")) }
+        val token = phone.next<LoungeWire.Welcome>().token
+        ash.say(LoungeWire.Create("Den"))
+        phone.say(LoungeWire.Enter(main { host.lounge.rooms.single().id }))
+        for ((at, m) in listOf(ash, phone).withIndex()) {
+            m.say(LoungeWire.Sit(at))
+            m.say(LoungeWire.DeckSave(null, "Mine", deck(1001)))
+            m.say(LoungeWire.Ready(m.next<LoungeWire.Deck>().id))
+        }
+        fun Member.update(where: (Wire.Update) -> Boolean) = next<LoungeWire.Table> { w -> (w.wire as? Wire.Update)?.let(where) == true }.wire as Wire.Update
+        fun draw(seq: Int) = LoungeWire.Table(Wire.Intent(seq, listOf(DuelAction.Chat(1, "move $seq"))))
+        phone.say(draw(1))
+        phone.say(draw(2))
+        assertEquals(2, phone.update { it.heard == 2 }.heard)
+        val awake = Member().also { it.say(LoungeWire.Hi(token = token)) }
+        val back = awake.update { true }
+        assertEquals(2, back.heard, "and not as if nothing had been")
+        phone.say(draw(3))
+        awake.say(draw(4))
+        val lines = generateSequence { awake.update { true } }.first { it.heard == 4 }.lines.map { it.text }
+        assertTrue(lines.any { "move 4" in it } && lines.none { "move 3" in it }, "$lines")
+    }
+
     @Test
     fun aBestOfThreeIsPlayedSidedAndWon() {
         val kai = Member()

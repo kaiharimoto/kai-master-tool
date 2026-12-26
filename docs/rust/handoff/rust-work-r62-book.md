@@ -354,7 +354,7 @@ fn r62_the_later_of_two_stands_though_it_was_so_before() {
 - Reviewer C's list: played are 1, 2, 5 (one deleted, moved, or edited there), 7 (none here), 8, 9 (more than one trip through the older app) and 10.
   3 does not arise, since no version is asked for. 4 and 14: no such field. 6: `three_versions.rs` (one within `duel`).
   11, 12 but for decks, and 13 are not played.
-- **B1088, mended in Rust alone** (Kotlin's half was taken out again: an older app beside it brought settings back): a setting that may be empty, cleared on one device, is cleared on the other. `SyncedPrefs.MAY_BE_EMPTY` names each with a
+- **B1088, mended in both**: a setting that may be empty, cleared on one device, is cleared on the other. `SyncedPrefs.MAY_BE_EMPTY` names each with a
   neighbour that every app that knows it writes always: the neighbour there and the setting not is cleared, neither there is an older app.
   Rust fills in what an older app left out before it applies, the neighbour too, so there the three are looked at first
   (`with_unknown`); without that the random plays lose Material (seen). They follow `look` now, with an older app that knows no look.
@@ -369,11 +369,94 @@ fn r62_the_later_of_two_stands_though_it_was_so_before() {
   then stand, on words the app never made.
 - **The long share** (`for_long`) is the lanes that read what comes from outside, and every reader. The other lanes at 2,000 each were looked at
   one by one: what they said was the app's own numbers made bad (a card's name of 100,000 letters, a window without an end, a runner that
-  feeds a text five letters at a time). Two are not that and are not mended, both by a number no app writes: a zone's index at the very
-  largest number stops the app as the Spotlight names the place (`duel/text/notation.rs:101`, Kotlin's goes round to the least), and a
-  duel's record that says nobody goes first stops the search of a turn (`fx_chain.rs:88`).
+  feeds a text five letters at a time). Two are not that: B1153 and B1154, mended (`neue-core/tests/damaged_duel.rs`).
 - **B1097**: `KeptNumbers` at the agent loop and at the server the command-line apps ask. A document of our own is not changed.
 - **B1098**: ten kinds of document. Those whose text cannot fail (whole numbers, words, switches) still answer with a text alone, and stand in
   `EMPTY_TEXTS` with why (`hurt/again.rs`): a new place that takes a failed text for an empty one fails there.
 - **A conversation that could not be saved** is said by its name, in both apps: `UnkeptConversationTest` (Kotlin), `ai_panel.rs` and
   `talks.rs` (Rust: the note, the waking, once until one is kept again).
+
+# rust-work/r62-book: the referee's and the players' mends, for the day after the switch
+
+- **Handed over as patches** in [referee/](referee/README.md), twenty-two, with the order of the day. Nothing of them is in a crate here.
+- They were made on a local branch (not pushed) on `15657aa4e` of this one; the patches are all there is of it.
+
+# rust-work/r62-book: a Field Spell over one's own (B1192), in both apps
+
+- **The seam**: a person's line is read with `any_copy` false, and `combos::plan` with it true. So `With::over` (`over` in Kotlin) is asked for by
+  the press, the drop, a person's line, a combo and Ai's `duel_act`, and by nobody else; `Playing::over` false is the road of the search
+  (`SearchSeat`), a match, the puzzles, a World and Ai's list of moves.
+- **No lane holds the new way**: no kept case puts a Field Spell over one's own, so Kotlin's exporter moved no fixture. The twins do
+  (`field_over.rs`, `DuelFieldOverTest`), and `duel_corners.rs` through the window.
+- After the switch patch 16 of [referee/](referee/README.md) gives it to the app's players too.
+
+# rust-work/r62-book: a direct attack as it is made (B1076, B1077), in both apps
+
+- **B1077**: `DuelBattle.arrow` says whose arrow stands: the attack declared last, until life points are lost or a monster goes by battle, or the phase
+  ends. What an effect takes (an entry with its tag) is no battle. Any loss counts, not only the printed one, since a person deals a raised ATK by hand:
+  so a cost of life points paid by hand in answer takes the arrow away too early; the log still has the attack.
+- **A guest has no log**: its arrow is kept beside the table as each one comes (`OpenDeck.attack`, `Net::attack`; `arrow_sent`), so nothing new is sent.
+  What follows from that, read by hunt/duel: taking the damage back does not bring a guest's arrow back, and an effect's damage takes it away. One who
+  comes back in the middle of a turn is shown none until the next attack.
+- **B1076**: `DuelLayout.dropWords` places the words of every drop, not of this one alone: over the spot, whole between the rails, and where the card or
+  the hand would cover them the nearest clear place (`ClearOf`, as the opening roll's words).
+  Left: "On top of" a monster with a very long name, on a short window at 200 % or a phone lying down, finds no clear place and is read over the card.
+- **Pictures**: none of the kept ones moves (`duel_shots`): none has a card carried, nor a battle applied. Eight sizes were drawn with one carried and looked at.
+- **For `BUGS.md`** (the rows are on `hunt/duel`): B1076 and B1077 mended in both. Held by `DropWordsTest`, `DuelBattleTest`, `DuelLayoutTest`;
+  `duel_corners.rs`, `battle_arrow.rs`; the lanes `duel-log` and `duel-layout`, whose answers were written anew.
+
+# rust-work/r62-book: a power cut inside a batch (B1239)
+
+- **What it is.** `tools/rewrite/power-cut-batch.sh <empty folder in /dev/shm>` (`power_cut_batch.py`, over `fortnight.sh --build`), and `backup` and
+  `restore` for both twins of the fortnight's device. A first sync received, a later one and a restore, in either app, under strace; on each disk the
+  app is started, looked at, synced again, and then the other device is. `power_cut.py` has new kinds `mixed-n` (any order), and `--after`, `--most`,
+  `--mixed`, `--seed`. The old `power-cut.sh` ends as before with it.
+- **Run over `rust-work/r67c` (27b351bee1)**, some of the disks taken by chance (seed 7 unless said). "In order" is a disk that keeps the order
+  names were given in (ext4, NTFS, APFS); "any order" is one that does not (f2fs, btrfs).
+
+| | Disks | In order | Any order |
+| --- | --- | --- | --- |
+| Rust, first | 500 of 7,425 | well | well |
+| Rust, again | 500 of 4,737 | well | 15 of 349: decks deleted on the other device (1) |
+| Rust, restore | 500 of 5,301 | well | well |
+| Kotlin, first (seed 4) | 110 of 10,174 | 20 of 37: a guide empty or cut short (2) | 18 of 73 the same; 4 cannot sync again (3) |
+| Kotlin, again (seed 6) | 160 of 4,165 | 65 of 93: the same (2) | 3 files deleted on the other device, 12 put back to older ones, of 67 (3) |
+| Kotlin, restore | 150 of 8,608 | well, but see (4) | well, but see (4) |
+
+1. **Rust.** SQLite's own waiting stops before the removal of its journal is on the disk (`synchronous` is FULL). `sync/taken.jsonl` then says that the
+   decks came; the journal is back after the cut, the decks are rolled back, and the next sync takes them for deleted here. Tried here, in no commit of
+   this branch: `connection.pragma_update(None, "synchronous", "EXTRA")?;` beside `fullfsync` in `neue-store/src/lib.rs`, `open`. The same 500 disks of
+   seed 3 had 9 of these, and none with it.
+2. **Kotlin, on any disk.** `GuideSyncFiles.kt:85`, `apply`: `Files.write(temp, bytes)` and then the move, and nobody waits for the bytes. A cut leaves
+   the guide, its notes and its suggestions empty under their own names. The book and the notes come back from the other device at the next sync. The
+   suggestions do not: an empty file reads as an empty document, so every one of them is taken for removed here, and is removed on the other device too
+   (`again`, a disk of kind `emptied` just after the three moves). `main` has the same line.
+3. **Kotlin, any order.** No folder is waited for: `taken.jsonl` or `state.json` says that a file came whose name was lost, and it is taken for deleted
+   or for an older edit made here. In the place, this device's list may be there without a blob it names, and then this device cannot sync.
+4. **Kotlin.** "Before restoring" is given its name before its bytes are on the disk (`BackupCenter.kt`, `write`, the `.tmp`), so that a cut in the
+   restore may leave the way back empty. And `ahead` writes the settings documents of a backup below `prefs/` in the data folder, where nothing puts
+   or reads them: a cut leaves them there (`prefs/.neue.ui.json.*.ahead.tmp`).
+
+What is left of Rust's own half-written files in `sync/` (`state.json.writing-*.tmp`) is never taken away: nothing lists that folder. They are small.
+
+# rust-work/r62-book: what a power cut takes away, mended (B1264 to B1267)
+
+- **The same disks after**, 300 of each, seed 11, both apps, all three scenes: 1,800 disks, none lost, stopped, taken or otherwise. Three of Kotlin's
+  met a conflict that made nothing: this device's list had not been waited for by its name. It is now: 600 more of
+  Kotlin's (seed 12, `again` and `first`) are all well.
+- **What it costs**, counted by strace. A deck's save in Rust waits five times for the disk, where it was four: 50 ms and not 40 at 10 ms a wait, 750 and
+  not 600 at 150. A sync has one more for each step of the library, and 32 decks are one step: a first sync of 72 files and 25 decks waits 444 times
+  in all, some of it four at once, of which at most a dozen are new (0.1 s at 10 ms, under 2 s at 150). A restore has two steps, its
+  decks and its settings: 20 ms and 300 ms more. Kotlin's first sync waits for folders 112 times.
+- **The rule for a file with nothing in it** (`hollow`, both apps). It asks the engine, not the plan, for of notes it must look into the good copy: one
+  with no heading is empty once its last line is taken out, which `sync_apart.rs` plays. Seven new cases of `sync-engine`, four wrong ports.
+- **After r67c's reading.** Noughts alone that another device has sent already are looked at as they are fetched (`noughts`): where this device
+  has a good one, that goes over them, edited here meanwhile or not; where it has none they are taken as before, for a file may be so on
+  purpose. `saveByHand` leaves a line break in a file the person cleared, so that it wins on the other device. Kotlin writes down what came
+  after each thing where the place is not a folder here, as Rust does. Held by `HollowFileTest`, `UnreadFileTest` and three tests of
+  `sync/tests.rs`; two more cases of `sync-engine` and a fifth wrong port.
+- **What it does not catch**: a file cut in its middle that still reads, as notes do. Nothing tells it from one a person shortened. No write of either
+  app's leaves one now.
+- **Not proved: Android's own library.** The Kotlin app there uses the system's SQLite, whose journal and waiting the system chooses, and it lies in
+  another folder than the data. Whether B1264 can be met there needs a device to ask `PRAGMA journal_mode` and `PRAGMA synchronous`.
+- **The workflow**: `rust-power-cut.yml` has a job of its own, `batch`. Its starting rules are as they were. It has not run.

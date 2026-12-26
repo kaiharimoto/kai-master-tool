@@ -535,7 +535,7 @@ pub fn is_kept(app: &App) -> bool {
     // One that was just refused is not waited for again.
     let (Some(library), Some(id), false) = (&app.library, &state.deck_id, state.prefs.auto_save) else { return false };
     let had = waited(library);
-    let _ = library.busy_timeout(had.min(ASKED));
+    let _ = library.busy_timeout(had.min(ASKED).min(library.left()));
     let stored = decks::by_id(library, id);
     let _ = library.busy_timeout(had);
     let Ok(Some(stored)) = stored else { return false };
@@ -1200,10 +1200,10 @@ pub fn civil(days: i64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
-/// A moment's day as `DateFormat.getDateInstance()` says it in English, `Dec 8, 2026`, by the device's own clock.
-pub fn medium_date(app: &App, at: i64) -> String {
-    let (year, month, day) = civil((at + (app.zone)(at)).div_euclid(86_400_000));
-    format!("{} {day}, {year}", short_month(month))
+/// A moment's day as the app says one, `8 Dec 2026` (`d MMM yyyy`), by the device's own clock.
+pub fn written_day(app: &App, at: i64) -> String {
+    let (year, month, day) = civil(at.saturating_add((app.zone)(at)).div_euclid(86_400_000));
+    format!("{day} {} {year}", short_month(month))
 }
 
 /// A month's name as `MMM` writes it in English, January the first.

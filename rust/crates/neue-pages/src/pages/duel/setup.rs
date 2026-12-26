@@ -315,7 +315,7 @@ impl Dialog for Setup {
             WHERE.iter().enumerate().filter(|(i, _)| *i <= JOIN || lounge::center::available(app)).map(|(i, words)| {
                 kit.chosen_word(words, i == self.place, i == self.place).pressing(Press::new(format!("{PLACE}{i}")))
             });
-        let places = Node::row(0, Bias::CENTER, places.collect()).outside(vec![kit.flush_start()]);
+        let places = Node::flow_across(0, Bias::CENTER, 0, places.collect()).outside(vec![kit.flush_start()]);
         let place = Node::column(0, Bias::START, vec![kit.label("Where", false), places]);
         let seated = self.seated.borrow();
         let across = seated.theirs.map_or(NO_ONE, |i| self.choices[i].name.as_str());
@@ -327,7 +327,15 @@ impl Dialog for Setup {
                 Bias::START,
                 vec![
                     self.seat_line(kit, "Across the table", THEIRS, across, 1),
-                    kit.words("Two seats on one screen is a hot-seat: Tab sits you at the other.", false, true),
+                    kit.words(
+                        if kit.has_keys() {
+                            "Two seats on one screen is a hot-seat: Tab sits you at the other."
+                        } else {
+                            "Two seats on one screen is a hot-seat: Table\u{2026} \u{203a} Sit at the other seat changes over."
+                        },
+                        false,
+                        true,
+                    ),
                 ],
             ));
             // The quiet way to a match of two of Ai's instead.

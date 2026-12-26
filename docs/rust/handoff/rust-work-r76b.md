@@ -741,3 +741,52 @@ So the two Kotlin releases to come must pass `tools/release/kotlin-stores.sh <ta
   studies' engine, the backup that is owed, the duel written down as logged). It passes again.
 
 The bound on what a crew leaves (`ef188f4de`) holds: 1.3 to 1.8 MB with nothing beside it, 0.5 to 3.3 MB under eight programs on four cores, against 6.0.
+
+## Every dialog opened, and whether it has room (26 December)
+
+`DialogsHaveRoomTest` (Kotlin) opens dialogs in the app's own window at 1440 by 900, 412 by 915 and 915 by 412, and asks of every text in them
+whether it has a size and a place to be seen in. It finds B1188's two by itself, and found B1214. A window never falls idle there (something on some
+page always asks for the next frame), so the test moves the clock by hand. Drawers, menus and anchored boxes are asked the same.
+
+**What it does not open**, each because of what has to be there first. Read in the code instead: none stands in a part that scrolls.
+
+- The mapper's *The board*, *The starter*, *Weights and filters* and *Through …* (boards of a mapped deck). On a phone the last two stand over the page's
+  body and not over its head, by reading; they are bounded.
+- *Teach Ai …* (a review with lessons), *Choose its substitute*, a hand's *Trust* with hands behind it.
+- The reader's *Edit …*, *Recovered copies* (a copy from another device), *Scope and tools*, *Review passage*, an archetype's.
+- *Your desk* (a phone paired), a study's monitor, a seminar read, the Lounge's lobby once open, the update's notes.
+- Present's *Card choices*, *Frame picture* and a take's *Delete*; the companion's *History*, *Life points* and *Clear match notes*; *Edit opponent*,
+  *Remove …* from a web, *Keep unsaved*, a World's *Rename*.
+
+In Rust a dialog is drawn by the shell over the page, by one layout, and `window_ways.rs` and `reshaped.rs` hold it at every window: nothing was added.
+
+The wrong ports of the lanes this branch touched: search-turn 16, match-run 26, ai-compaction 25, all caught. Four are new, for B175 and B62. One of them was
+not caught at first (a line kept though the turn ended as it is was worth more), so the lane has a search of six moves for every layout now.
+
+## Which kept copy goes back (B1193), and the reviews of B62 and B617
+
+- *Before this Neue*: one copy, as before, with when it was kept. More: a menu, the newest first. It says "kept on", not "left on": the moment known is that of
+  the copy, made as the new Neue first opened, and not the day the old one was last used.
+- A guest's app has the log's words alone, so a name of its own hidden card is taken out of them before they are said ("a card"). Where the other player has a card
+  of the same name in sight, that is said as "a card" too.
+
+## Day 5 walked: three devices at once (26 December)
+
+`tools/rewrite/day_five.py`, on the fortnight's two device programs: the PC on this branch's Rust app, the tablet and the phone on Kotlin as 1.3.7 is
+(`129f1fce3`, built in a checkout of its own), over one synced folder. They are the desktop's Kotlin, told by their names alone: no Android ran, and no Google Drive or WebDAV. To run it:
+`WALK=day_five.py KOTLIN=<a checkout of 129f1fce3> tools/rewrite/fortnight.sh <empty folder> --days 1-12 [--cuts] [--carried]`.
+
+- **The page holds, line by line.** After line 2 all three have the same decks, `Week one` too, and nothing is there twice. Line 5's change is on the PC.
+- **The made-up day**: a deck changed on two, a guide's note and a mark on the tablet, games on all three, two decks and a "(from …)" copy deleted and a crew's end on the
+  PC, the phone off for the afternoon with a game and a deck it had not sent. In the end all three hold the same, nothing is lost, nothing deleted is back, no game or deck stands
+  twice. A deck deleted on the PC and changed on the phone stays, as the phone has it.
+- **What comes late**: with all three at one moment, each sees what the others had sent before it looked, so a thing is everywhere after the second turn, three at most in the days from a
+  seed but for two of four.
+- **Days from a seed**: 18 of eight rounds over one folder and 18 with syncs cut off in their middle; 12 with `--carried`, where each has a copy of the folder that its program
+  carries late and in no order. No loss. A device's list may then come before what it speaks of: the sync says "A file another device sent is missing from the store. Sync that device again, then this
+  one.", and the next one has it (63 times in 12 runs, each over by itself).
+- **One small fault, in both apps, not mended (B1236).** Two devices that settle one clash in the same moment each make the same "(from …)" copy. Whoever deletes it, or changes it, before that
+  device has synced again finds it back once: as it was, or as "(from Desk) (from Tablet)" beside the changed one. Nothing is lost, and deleted again it stays away. The engine takes the other's
+  copy for an edit made without knowing of the deletion, though its content is the one that was deleted. Synced in turn, as the page has it, it does not happen.
+- Where all three programs write in one real folder, two that write the same content in the same instant use one temporary name, and one says "A file could not be saved in the
+  sync folder." Seen in one of 36 runs, over at the next sync. A folder each device has its own copy of cannot do it; one on a server that all write to can.

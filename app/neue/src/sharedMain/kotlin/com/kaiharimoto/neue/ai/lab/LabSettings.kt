@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.lab.LabPrefs
+import com.kaiharimoto.mastertool.core.ai.usage.Dollars
 import com.kaiharimoto.neue.kit.Action
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Label
@@ -79,19 +80,21 @@ fun LabSection(labs: Labs, prefs: LabPrefs, row: @Composable (label: String, hel
                 Words("A run")
                 Field(runM, { runM = it.filter(Char::isDigit).take(4) }, Modifier.widthIn(min = 40.dp, max = 64.dp), dense = true, onSubmit = keep, onFocusChange = { if (!it) keep() })
                 Words("M tokens, dollars")
-                Field(runD, { runD = it.filter { ch -> ch.isDigit() || ch == '.' }.take(7) }, Modifier.widthIn(min = 48.dp, max = 72.dp), dense = true, onSubmit = keep, onFocusChange = { if (!it) keep() })
+                Field(runD, { runD = Dollars.kept(it) }, Modifier.widthIn(min = 48.dp, max = 72.dp), dense = true, onSubmit = keep, onFocusChange = { if (!it) keep() })
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Words("A day")
                 Field(dayM, { dayM = it.filter(Char::isDigit).take(5) }, Modifier.widthIn(min = 40.dp, max = 64.dp), dense = true, onSubmit = keep, onFocusChange = { if (!it) keep() })
                 Words("M tokens, dollars")
-                Field(dayD, { dayD = it.filter { ch -> ch.isDigit() || ch == '.' }.take(7) }, Modifier.widthIn(min = 48.dp, max = 72.dp), dense = true, onSubmit = keep, onFocusChange = { if (!it) keep() })
+                Field(dayD, { dayD = Dollars.kept(it) }, Modifier.widthIn(min = 48.dp, max = 72.dp), dense = true, onSubmit = keep, onFocusChange = { if (!it) keep() })
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Words("In all, dollars")
-                Field(allD, { allD = it.filter { ch -> ch.isDigit() || ch == '.' }.take(7) }, Modifier.widthIn(min = 48.dp, max = 72.dp), dense = true, onSubmit = keep, onFocusChange = { if (!it) keep() })
+                Field(allD, { allD = Dollars.kept(it) }, Modifier.widthIn(min = 48.dp, max = 72.dp), dense = true, onSubmit = keep, onFocusChange = { if (!it) keep() })
             }
             val d = labs.day()
+            // What is no plain sum is not kept, and says so (B1195).
+            listOf(runD, dayD, allD).firstNotNullOfOrNull(Dollars::refusal)?.let { Words(it) }
             // What is only shown, set in Label in its row (NEUE-UI §6.11).
             Label("Spent today: ${d.tokens / 1_000_000.0} M tokens, " + dollars(d.cents.toInt()) + " dollars", quiet = true)
             Label("Spent in all: " + dollars(d.allCents.toInt()) + " of " + dollars(prefs.totalCents) + " dollars", quiet = true)
@@ -110,6 +113,6 @@ fun LabSection(labs: Labs, prefs: LabPrefs, row: @Composable (label: String, hel
     picking?.let { id -> OverSettings { LabPickDialog(labs, id) { picking = null } } }
 }
 
-private fun dollars(cents: Int): String = "${cents / 100}.${(cents % 100).toString().padStart(2, '0')}"
+private fun dollars(cents: Int): String = Dollars.typed(cents.toLong())
 
-private fun cents(text: String): Int? = text.toDoubleOrNull()?.let { kotlin.math.round(it * 100).toInt() }
+private fun cents(text: String): Int? = (Dollars.read(text) as? Dollars.Read.Sum)?.cents?.takeIf { it <= Dollars.MOST }?.toInt()

@@ -5,6 +5,9 @@
 // Each line is a JSON array: what to do, who does it, and the rest. Each is answered by one line. A page's own clock runs as fast as
 // the host's, so its waits are its own ones and only shorter.
 //
+// A phone's line is a phone's: 400 ms each way, and one message in ten a second late or more, with what follows it held up behind it, as
+// TCP does with a packet that was lost; all of it as many times shorter as the hours are.
+//
 // Of every page is kept what it was sent, what pictures it asked for, and what lies in its memory: which cards have come into it
 // since it had the whole pool and no duel. Cards are known by their numbers, which no page of another's may hold until they are shown.
 'use strict';
@@ -63,14 +66,18 @@ const stands = n => {
   return found;
 };
 
+// What a guest is told where the evening is kept in bounds: no friend at an ordinary one may hear any of it.
+const BOUNDS = /many new guests|keeps no more guests|lounge is full|table's own|not kept|has gone on for|takes no more|not dealt|too many|busy|try again later/i;
+
 const numbers = (of, into) => { for (const [n] of of.matchAll(/\d{9}/g)) if (+n >= first && +n < first + MANY) into.add(+n); };
 
 class Friend {
-  constructor(called) { Object.assign(this, { called, told: new Set(), asked: new Set(), shown: new Set(), sockets: [], reached: true, away: false, says: {}, wrong: [], refused: [], words: 0, log: [], texts: [], knocks: 0 }); }
+  constructor(called) { Object.assign(this, { called, told: new Set(), asked: new Set(), shown: new Set(), sockets: [], reached: true, away: false, says: {}, wrong: [], refused: [], words: 0, met: [], lines: [], log: [], texts: [], knocks: 0 }); }
 
   notes(what) { this.log.push(`${((Date.now() - began) / 1000).toFixed(1)}s ${what}`); }
 
   async comes(engine, device, nick, as) {
+    this.slow = !!device;
     const browser = browsers[engine] = browsers[engine] || await playwright[engine].launch();
     const { defaultBrowserType, ...phone } = device ? playwright.devices[device] : { viewport: { width: 1280, height: 800 } };
     if (engine === 'firefox') delete phone.isMobile;
@@ -104,11 +111,13 @@ class Friend {
     const page = this.page = await this.context.newPage();
     page.on('pageerror', e => this.wrong.push(e.message));
     page.on('console', m => { if (m.type() === 'error' && !/40[13]|"interactive-widget" not recognized|Failed to load|WebSocket|NetworkError|Could not connect|can.t establish/i.test(m.text())) this.wrong.push(m.text().slice(0, 300)); });
+    page.on('response', r => { if ([413, 429, 503].includes(r.status())) this.met.push(`${r.status()} at ${new URL(r.url()).pathname}`); });
     page.on('request', r => { const m = r.url().match(/\/art\/\w\/(\d+)\.jpg/); if (m) this.asked.add(+m[1]); });
     await page.addInitScript(hurries, faster);
-    await page.routeWebSocket(/\/ws$/, ws => this.reaches(ws));
+    await page.routeWebSocket(/\/ws(\?|$)/, ws => this.reaches(ws));
     await page.goto(url);
     await page.waitForFunction(drawn, null, { timeout: 90000 });
+    this.kotlin = await page.evaluate(() => !window.Module);
     await wait(500);
   }
 
@@ -117,8 +126,9 @@ class Friend {
     const door = ws.connectToServer(), socket = { ws, door, open: true };
     this.sockets.push(socket);
     this.notes('opens');
-    ws.onMessage(text => { if (socket.open) door.send(text); });
-    door.onMessage(text => { this.hears(String(text), socket); if (socket.open && !this.asleep) ws.send(text); });
+    const [up, down] = [this.line(), this.line()];
+    ws.onMessage(text => up(() => { if (socket.open) door.send(text); }));
+    door.onMessage(text => down(() => { this.hears(String(text), socket); if (socket.open && !this.asleep) ws.send(text); }));
     door.onClose(async (code, reason) => {
       this.notes(`the door closed: ${code} ${reason} (${socket.open})`);
       if (code === 1008) this.knocks++;
@@ -136,12 +146,29 @@ class Friend {
     });
   }
 
+  // One way of a line: what is put on it comes out in its order, each as late as that line makes it.
+  line() {
+    if (!this.slow) return does => does();
+    const waits = [];
+    let last = 0;
+    return does => {
+      let late = 400;
+      for (let again = 1000; Math.random() < 0.1; again *= 2) late += again;
+      last = Math.max(last, Date.now() + late / faster);
+      waits.push(does);
+      setTimeout(() => waits.shift()(), last - Date.now());
+    };
+  }
+
   hears(text, socket) {
     this.words++;
     this.texts.push(text);
     if (this.texts.length > 1500) this.texts.shift();
     numbers(text, this.told);
     const w = JSON.parse(text);
+    const words = [w.reason, w.wire && w.wire.reason, w.from === 'table' && w.text].filter(said => said && BOUNDS.test(said));
+    this.met.push(...words);
+    if (w.t === 'said') this.lines.push([w.nick, w.text]);
     if (w.t === 'refused') { this.refused.push(w.reason); return; }
     if (w.t === 'rejected' || w.t === 'welcome') this.notes(`${w.t} ${w.reason || w.you}`);
     if (w.t === 'welcome') socket.joined = true;
@@ -190,7 +217,7 @@ class Friend {
 
   // Said at the table as they would type it, into the page itself.
   async plays(line) {
-    this.kotlin = await this.page.evaluate(() => !window.Module);
+    await this.shuts();
     await this.page.keyboard.press('/');
     // Kotlin's box takes a moment to open, and what is typed before that is the table's keys.
     await wait(this.kotlin ? 500 : 60);
@@ -200,7 +227,13 @@ class Friend {
     if (!this.kotlin) await this.page.keyboard.press('Escape');
   }
 
+  // Kotlin's box stands open, its words in it, where a line fell as they were said: closed as anybody would who sees it.
+  async shuts() {
+    for (let n = 0; this.kotlin && n < 2; n++) { await this.page.keyboard.press('Escape'); await wait(100); }
+  }
+
   async throws() {
+    await this.shuts();
     await this.page.keyboard.press('Shift+R');
   }
 
@@ -272,8 +305,10 @@ class Friend {
       await this.page.keyboard.press('Enter');
     }
     // Kotlin's page then asks for the name too, with the last one in its field.
-    for (const end = Date.now() + 6000; this.kotlin && Date.now() < end && !this.says.welcome;) await wait(50);
-    if (!this.says.welcome && this.kotlin) await this.page.keyboard.press('Enter');
+    for (let tries = 0; this.kotlin && tries < 5 && !this.says.welcome; tries++) {
+      for (const end = Date.now() + 6000; Date.now() < end && !this.says.welcome;) await wait(50);
+      if (!this.says.welcome) await this.page.keyboard.press('Enter');
+    }
     await this.until(() => this.says.welcome, 'was let in again');
     // Another page laid its cards out otherwise. Those it may have been told of since are counted as in the first one.
     await wait(300);
@@ -332,7 +367,7 @@ class Friend {
   tells() {
     const { welcome, state, seated, siding, talk } = this.says, v = this.view;
     const table = !v ? null : { turn: v.turn, active: v.active, phase: v.phase, hands: v.seats.map(s => (s.hand || []).length), lp: v.seats.map(s => s.lp), opening: v.opening || null, conceded: v.conceded ?? null };
-    return { log: this.log, asleep: !!this.asleep, knocks: this.knocks, me: welcome ? welcome.you : null, seated: seated || null, table, lounge: state ? state.lounge : null, refused: this.refused.splice(0), away: this.away, wrong: this.wrong.splice(0), open: this.sockets.length, joined: !this.asleep && this.sockets.some(s => s.joined),
+    return { log: this.log, asleep: !!this.asleep, knocks: this.knocks, me: welcome ? welcome.you : null, seated: seated || null, table, lounge: state ? state.lounge : null, refused: this.refused.splice(0), away: this.away, wrong: this.wrong.splice(0), met: this.met.splice(0), lines: this.lines.slice(-40), nick: (((state || {}).lounge || {}).members || []).filter(m => welcome && m.id === welcome.you).map(m => m.nick)[0], open: this.sockets.length, joined: !this.asleep && this.sockets.some(s => s.joined),
       told: [...this.told], asked: [...this.asked], shown: [...this.shown], siding: siding || null, talk: talk || null, peeks: this.peeks(), decks: (this.says['deck-list'] || {}).decks || [] };
   }
 }

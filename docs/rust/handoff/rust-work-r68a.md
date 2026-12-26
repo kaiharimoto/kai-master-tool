@@ -469,8 +469,8 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
 - **What goes that way**: Auto save, Ctrl S, the version kept with a save, the settings, Prep and the webs, the look at the file, the shelf's chapters as Decks
   opens, the field, and what a cut would break. A deck is said to be saved only when that was heard of, and one changed meanwhile is still owed.
 - **What does not**: a save that something waits for (before an update, a restart, another deck, a phone going out of sight) is made and waited for.
-- **The close**: the deck, the copy of one that is not in the library (B996), and the settings, before the note that the app was closed; then the rest, and
-  those once more. Another thread looks on
+- **The close**: what lies in files, then the deck, the copy of one that is not in the library (B996), and the settings, before the note that the app was closed; then
+  the Lounge, a study and the rest, and all of those once more. Another thread looks on
   (`neue_host::last`): where one step takes more than 15 s (45 for a take), it copies a deck that is still nowhere, writes the log's last line and ends
   the process as hunt/platform's `last_resort.rs` has it (87b3ce5fd, taken in): the window put away first on Linux, then `_exit`, on Windows `taskkill`. Its
   one clock of 5 + 3 s became these steps, so the trainer's time needs no word of its own.
@@ -481,9 +481,13 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   folder that was stopped under it (`bindfs`, `SIGSTOP`), on Linux alone. Seven pages went on drawing. Closed there by its cross and by SIGTERM it ended after 20 s, three of them for
   the copy and the line,
   where it had never ended before; with the drive back after 6 s and after 11, the card taken out was in the library.
-- **A library another program holds** is waited for once as the app closes, five seconds, and 20 ms by each write after that (`Shelf::waits_once`, which goes before
-  all that waits). Reviewer A measured 90 s without it, and a close ended before the World's text was kept. The worst now is some 11 s, measured, with all of it kept
-  that lies in files, and the deck in `recovered/`. A copy that was refused is named in the last line.
+- **A library another program holds** (reviewer A measured a close of 90 s, ended before the World's text was kept). The order is: the deck and the settings are
+  asked of the library's thread; a copy of the deck goes to `recovered/`; the duel, the World, the slides, a take and the words typed to Ai are written; and only
+  then is the library waited for. Five seconds in all, shared by every statement, one that was under way before too (`Shelf::waits_once`; `tries_again` in
+  the place of SQLite's own wait, which asks nobody). Where the library takes the deck after all, the copy and its word go again. Held throughout, with everything
+  owed and a write under way, the close ends within nine seconds in the test.
+  In the same place: whether the library's drive went (`neue_store::gone`) was asked on the window's thread with a wait of five seconds, at each try for as
+  long as another program held the file and Prep, a web or the settings were owed, and not only as the app closed. It waits for nobody now.
 - **A deck's first save** is known to have landed or not by all that come after it, so one refused behind it no longer takes its id away, which made a second deck.
 - **Duplicate** goes the same way (`library::duplicates`): the copy stands among the decks at once, its row and files are written by the library's thread, and only
   then is it said to be made. Where one of them is refused the row goes again, what was written of it too, and a note says why. A close waits for it.
@@ -499,3 +503,28 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   as they did; the system ends such an app by itself. Neither a Mac nor Windows was tried.
 - **Not measured anew**: how long the window is held on a stick and on a laptop's disk with this in. What it waits for by itself is 40 ms at most (`PATIENCE`), as
   Decks opens and as a cut is weighed.
+
+## Who reads the store while the window has newer (B1251 to B1256)
+
+The lead's hunt after B1244, in both apps. Begins after `c5d547556`.
+
+- **Found and mended**, each with a test that failed first: B1251 and B1256 in Rust, B1252 to B1255 in Kotlin. The rows say what each lost.
+- **The rule in Rust**: `Webs::deck` and `Library::deck` are what the page shows, and may be a read behind on a slow drive. Whoever writes a deck back whole, or
+  hands it out, takes `Webs::as_kept` or `decks::by_id`, which wait for the library's thread. B1251 was the one place that did not.
+- **The rule in Kotlin**: Prep, the webs and the settings are the window's (`h.prep.doc`, `h.webs.library`, `h.neue.prefs`); the store is read only before they
+  are loaded.
+- **Looked at and left**, since nobody can lose anything by it, or it is meant so:
+  - Decks' Export (file, YDKe, text), a web's `.ydkw`, the site and Present's "Refresh from the saved deck" take the deck as saved, in both apps, while the QR
+    code and a share take the one on the builder.
+  - Ai's `duel_setup`, `compare_versions` and Present's `create` with the id of the deck on the builder take it as saved. With Auto save off that can be an
+    older list than the one on the screen, and the answer does not say so.
+  - Kotlin's sync reads files as they are on the disk: an edit still in its debounce goes with the next sync.
+  - Kotlin's copy of a deck out of a web in the milliseconds after its plan was changed can miss that change; the deck itself has it.
+  - Shootout's log, written by a worker in Rust, can lack the last answer in a backup made in that same moment.
+- **The copy before an update** (`keepAll`, `before_the_installer`), a deck's versions, Ai's siding and guide tools and sync's own reading were read and are sound.
+- **Reviewer C's two, mended**: Rust's board names a copy by its place, and the deck is read anew at the press, so the copy pressed is looked for by its card
+  (`board::again`); and `BackupCenter.write` writes what waits on the window's thread.
+- **Kotlin's Siding was asked the same**: it has no such fault. A click hands over the card and which copy of it (`SidingBoard.kt`, `Copy`), never a place, and
+  the deck is not read between. Only a deck that comes in another order between the button's down and its up sides what stands there as it is let go, which is
+  what the screen then shows. By reading, not by a test.
+- **Not run**: anything of this on a Mac or on Windows, and Kotlin's APK build.

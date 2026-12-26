@@ -314,10 +314,11 @@ impl Host {
     /// that does not answer is no reason to lose a change. The same deck is copied once, however often the app is told to go.
     /// Whether the deck is somewhere now.
     pub(crate) fn copy_unsaved(&mut self) -> bool {
-        let Some(root) = self.app.folder.clone().filter(|_| owes_deck(&self.app)) else { return true };
-        if library::is_kept(&self.app) {
+        let owed = self.app.folder.clone().filter(|_| owes_deck(&self.app));
+        let Some(root) = owed.filter(|_| !library::is_kept(&self.app)) else {
+            self.uncopy();
             return true;
-        }
+        };
         let now = log::now();
         let (stamp, _) = stamps(now, (self.app.zone)(now));
         let copied = self.recovered(&root, &stamp);
@@ -325,6 +326,30 @@ impl Host {
             leave_word(&root, &kept_as(name));
         }
         copied.is_some()
+    }
+
+    /// The deck copied while the library is still waited for, so that nothing it waits for can lose it. Where the library takes it after
+    /// all the copy goes again ([`Host::copy_unsaved`]).
+    pub(crate) fn copy_early(&mut self) {
+        let Some(root) = self.app.folder.clone().filter(|_| owes_deck(&self.app)) else { return };
+        let now = log::now();
+        let (stamp, _) = stamps(now, (self.app.zone)(now));
+        if let Some((name, true)) = self.recovered(&root, &stamp) {
+            leave_word(&root, &kept_as(&name));
+            self.early = Some(name);
+            self.last.copied(true);
+        }
+    }
+
+    /// The copy made early is of a deck that is in the library now.
+    fn uncopy(&mut self) {
+        let (Some(name), Some(root)) = (self.early.take(), &self.app.folder) else { return };
+        let _ = root.remove_file(&format!("{RECOVERED}/{name}"));
+        if root.read(MARKER).is_ok_and(|said| said == kept_as(&name).as_bytes()) {
+            let _ = root.remove_file(MARKER);
+        }
+        self.copied = None;
+        self.last.copied(false);
     }
 
     /// The builder's deck as a `.ydkx` in the recovered folder (`recoveryCopy`): its name, and whether it was written now. One
