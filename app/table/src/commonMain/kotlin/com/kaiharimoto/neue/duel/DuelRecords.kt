@@ -91,19 +91,15 @@ class DuelRecords(private val d: Duels) {
     /** A result made away from the duel in play — an Ai vs Ai match's (`docs/phases/C.md` §6) — kept as the table's are. */
     fun keep(r: DuelResult) {
         if (r.id.isBlank()) return
+        // Those being read come after it: the app may be closing, and waits for no reading.
         load()
-        d.scope.launch {
-            reading?.join()
-            write(r)
-        }
+        write(r)
     }
 
     private fun write(r: DuelResult) {
         val id = r.id
         results = (listOf(r) + results.filterNot { it.id == id })
-        d.scope.launch {
-            d.io.withLock { d.store.write(DuelResultCodec.path(id), DuelResultCodec.encode(r)) }
-        }
+        d.send(DuelResultCodec.path(id), DuelResultCodec.encode(r))
     }
 
     private fun forget(id: String) {

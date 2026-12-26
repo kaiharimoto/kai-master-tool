@@ -1135,7 +1135,7 @@ impl AiState {
                 }
                 self.problem = problem;
                 self.ended = (self.does.0 == Work::Answer)
-                    .then(|| Ended::of(self.session.as_ref(), self.problem.as_ref().map(|p| p.message.as_str())));
+                    .then(|| Ended::of(app, self.session.as_ref(), self.problem.as_ref().map(|p| p.message.as_str())));
                 if !failed && matches!(self.does.0, Work::Answer) {
                     let chat = self.session.as_ref().is_some_and(|s| s.mode == MODE_CHAT);
                     self.passed.push(Passed::Answered { chat });

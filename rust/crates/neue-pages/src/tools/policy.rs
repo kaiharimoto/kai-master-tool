@@ -294,9 +294,19 @@ impl Host {
         self.permit(app, j, spec)
     }
 
+    /// Whether what it asks of a tool and what it found are its own to know: at its own table either may name a card of its hand,
+    /// which the log shows only where its thinking is shown.
+    fn keeps_to_itself(&self, app: &mut App) -> bool {
+        self.talk.session.as_ref().is_some_and(|s| s.mode == MODE_DUEL)
+            && !app.settings().duel.ai_thinking
+            && crate::pages::duel::seen_by_both(app).is_some()
+    }
+
     /// The panel told what runs, and a write of a profiled crew's root marked for its crew's review.
     fn show(&mut self, app: &mut App, j: &mut Judged, spec: &ToolSpec) {
-        let (line, tool) = (describe(&spec.name, &j.input), spec.name.clone());
+        let nothing = Object::default();
+        let asked = if self.keeps_to_itself(app) { &nothing } else { &j.input };
+        let (line, tool) = (describe(&spec.name, asked), spec.name.clone());
         self.talk.worked.push(Worked::Began { tool, input: j.input.clone(), line: line.clone() });
         self.talk.working = Some(line);
         self.talk.tool = Some(spec.name.clone());
@@ -602,7 +612,12 @@ impl Host {
         if j.shown {
             self.talk.working = None;
             self.talk.tool = None;
-            let (summary, failed) = (answer.summary.clone(), answer.is_error);
+            let failed = answer.is_error;
+            let summary = match self.keeps_to_itself(app) {
+                true if failed => "Not done".to_string(),
+                true => "Done".to_string(),
+                false => answer.summary.clone(),
+            };
             self.talk.worked.push(Worked::Ended { summary, failed });
             self.talk.found |= !answer.is_error && FINDING.contains(&name) && !answer.summary.starts_with("No ");
             if self.talk.own_loop {
