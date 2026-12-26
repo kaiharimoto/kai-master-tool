@@ -480,3 +480,12 @@ A batch is worth no more than a moment's work: its lines wait for its last flush
 - Four plays so (Rust, today's Kotlin, 1.3.6; and Rust with the synced folder on that disk): 209 rounds, 106 such days, no loss put down to
   the full disk.
 - **B906** is left: what a sync joined before it ended early is taken for this device's own.
+
+## A backup put back, and the app closed or killed within a second
+
+- `two_years.py --restore`: before every other round one device makes a backup, and after it puts that back, to its end, or closed or killed
+  on the way or up to 0.7 s after its end. The others may write meanwhile. It asks that every thing is of the backup or as it was and
+  never half there, that all of the backup is there where the restore ended, and then what every round is asked.
+- In r67c's tree a restore's settings go in by the library's thread. Merged with it, `restores` in `tests/fortnight.rs` closes as
+  `Host::asks_to_keep` does: while `backups::settling`, `library.settled_within(library.left())` and then `follow`. Played so.
+- Merged with r67c, `Items::deletes` calls `settle()` first where `told` holds the same path: the last line on a thing is what stands.

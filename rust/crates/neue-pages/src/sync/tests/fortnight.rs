@@ -4,7 +4,8 @@
 
 use std::io::BufRead as _;
 use std::path::PathBuf;
-use std::time::Duration;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::time::{Duration, Instant};
 
 use neue_core::stored::documents;
 use neue_core::sync::sync::SyncLocal as _;
@@ -12,7 +13,11 @@ use neue_core::sync::synced_prefs;
 use serde_json::{Map, Value, json};
 
 use super::*;
+use crate::backups;
 use crate::prep::Prep;
+
+/// The same clock, for what asks a function.
+static NOW: AtomicI64 = AtomicI64::new(0);
 
 /// The device: its window's half of a sync by one clock, which moves only as it is told.
 struct Switched {
@@ -65,6 +70,7 @@ impl Switched {
             now: Rc::clone(now),
             _held: held,
         };
+        backups::timed(&mut device.app.borrow_mut(), || NOW.load(Ordering::Relaxed));
         device.settings(|settings| {
             settings.sync.service = "folder".into();
             settings.sync.folder = Some(word(said, "place"));
@@ -115,6 +121,38 @@ impl Switched {
             out.insert(path, Value::String(said));
         }
         Value::Object(out)
+    }
+
+    /// What the window does of the backups while one is made or put back, for at most `most`. Whether it came to its end.
+    fn waits_for_backups(app: &mut App, most: Duration) -> bool {
+        let until = Instant::now() + most;
+        loop {
+            backups::follow(app);
+            if backups::working(app).is_none() {
+                return true;
+            }
+            if Instant::now() >= until {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// The last backup made by hand put back, to its end, or for `closes` and then the app is closed, whatever it has come to.
+    fn restores(&self, closes: Option<u64>) -> Value {
+        let mut app = self.app.borrow_mut();
+        backups::reread(&mut app);
+        let kept = app.held::<backups::Backups>().expect("backups").kept();
+        let file = kept.iter().find(|entry| entry.manifest.reason == "By hand").expect("one").file.clone();
+        let bytes = self.root.read(&format!("backups/{file}")).expect("read");
+        backups::restore(&mut app, file, bytes);
+        let ended = Self::waits_for_backups(&mut app, closes.map_or(Duration::from_mins(1), Duration::from_millis));
+        assert!(ended || closes.is_some(), "it takes too long");
+        // The settings go in as the window hears of a restore: what `neue-host` hears before it closes, this hears too.
+        if closes.is_some() {
+            backups::follow(&mut app);
+        }
+        json!({ "ended": ended })
     }
 
     fn does(&self, said: &Value) -> Value {
@@ -175,6 +213,14 @@ impl Switched {
                 let kept = neue_store::start::kept(&self.root);
                 neue_store::start::ask_back(&self.root, kept.last().expect("a kept copy")).expect("asked");
             }
+            "backup" => {
+                backups::back_up(&mut app);
+                assert!(Self::waits_for_backups(&mut app, Duration::from_mins(1)), "it takes too long");
+            }
+            "restore" => {
+                drop(app);
+                return self.restores(said["after"].as_u64());
+            }
             "close" => {}
             what => panic!("no such thing to do: {what}"),
         }
@@ -197,6 +243,7 @@ fn a_device_does_as_it_is_told() {
     for line in std::io::stdin().lock().lines() {
         let said: Value = serde_json::from_str(&line.expect("a line")).expect("what to do");
         now.set(said["now"].as_i64().expect("a time"));
+        NOW.store(now.get(), Ordering::Relaxed);
         // What cannot be done, as on a full disk, is said, as its twin says it; the device goes on.
         let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match &device {
             None => {
@@ -210,8 +257,9 @@ fn a_device_does_as_it_is_told() {
             json!({ "fault": words.or_else(|| why.downcast_ref::<&str>().map(ToString::to_string)).unwrap_or_default() })
         });
         println!("@@{answer}");
-        if said["do"] == "close" {
-            return;
+        if said["do"] == "close" || said["after"].is_u64() {
+            // With whatever is under way, as the app itself ends.
+            std::process::exit(0);
         }
     }
 }
