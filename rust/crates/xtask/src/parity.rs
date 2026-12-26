@@ -24,7 +24,7 @@ const STIR: &str = "cd app && NEUE_PARITY_STIR=0-399 NEUE_PARITY_OUT=<a new fold
 /// port is judged by (`cargo xtask mutants`). The controls hold the comparison itself, which every other run checks.
 ///
 /// With `--write` beside `--lane`, those lanes' answers are written anew from the Rust code where they differ: what was meant
-/// to change. Only once the Rust app is the app (`fixtures/SWITCHED`): until then Kotlin's exporter alone writes them.
+/// to change. Only once the Kotlin app is gone: until then it alone writes them.
 ///
 /// With `--words` beside `--lane`, the words behind those lanes' sums are kept beside the build, so that a change made after it is
 /// told in words.
@@ -114,17 +114,17 @@ pub fn run(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-/// What is there once the Rust app writes the kept answers, and Kotlin's exporter stands aside (`tools/rewrite/switched.sh`).
-const SWITCHED: &str = "fixtures/SWITCHED";
+/// Where Kotlin's own exporter stands while there is one.
+const EXPORTER: &str = "app/core/src/jvmTest/kotlin/com/kaiharimoto/mastertool/core/parity/ParityFixturesTest.kt";
 
 /// How many kinds of change are said of a lane.
 const KINDS: usize = 30;
 
 /// `--write`: the answers of the lanes `names` written from the code as it is, and what changed said.
 fn written(names: Option<&str>) -> Result<(), String> {
-    if !crate::repository().join(SWITCHED).exists() {
+    if crate::repository().join(EXPORTER).exists() {
         return Err(
-            "parity: --write is for when the Rust app is the app (fixtures/SWITCHED). Until then Kotlin writes the answers (docs/rust/R0.md)"
+            "parity: --write is for when the Kotlin app is gone. While it is here it writes the answers (docs/rust/R0.md)"
                 .to_string(),
         );
     }

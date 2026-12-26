@@ -248,17 +248,4 @@ class DuelLayoutTest {
         assertEquals(DuelLayout.LogPlace.DRAWER, DuelLayouter.solve(412f, 800f, true, FormFactor.PHONE).logPlace)
         assertEquals(DuelLayout.LogPlace.RAIL, DuelLayouter.solve(1920f, 984f, true).logPlace)
     }
-
-    /** B998: a phone lying down with one player's larger cards had no column for a question, and its sheet lay over the table. */
-    @Test
-    fun aColumnAskedForIsMadeOnTheSmallestPhoneLyingDown() {
-        listOf(Triple(584f, 360f, false), Triple(584f, 360f, true), Triple(740f, 360f, false)).forEach { (w, h, two) ->
-            val l = DuelLayouter.solve(w, h, two, FormFactor.PHONE, column = true)
-            val room = l.inspector!!
-            assertTrue(room.width >= DuelLayouter.COLUMN_MIN && room.right <= l.field.left, "$w × $h: $room")
-            assertTrue(l.card >= DuelLayouter.MIN_CARD && l.field.right <= w, "$w × $h: ${l.card}")
-        }
-        // Upright it would leave no table.
-        assertEquals(null, DuelLayouter.solve(360f, 640f, false, FormFactor.PHONE, column = true).inspector)
-    }
 }

@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.duel
 
-import androidx.compose.ui.platform.LocalWindowInfo
 import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.layout.DuelLayout
 import com.kaiharimoto.neue.ai.avatar.AiBadge
@@ -11,7 +10,6 @@ import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Labelled
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
-import com.kaiharimoto.neue.kit.softKeyboardVisible
 import com.kaiharimoto.neue.run
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -113,11 +111,7 @@ internal fun DuelPage(h: NeueHolders) {
         // On a desk or a tablet the duel's row is the window's bar (1.0.78), so it folds away in
         // immersive mode; a phone's bar is its own, so the row stays here.
         if (replay != null) ReplayBar(duels, replay, solve = { h.solver.start() }, solveWhy = h.solver.refusal(), review = reviewView(h, replay))
-        else if (phone) {
-            // An answer typed on a phone lying down has the room these rows take: the soft keyboard leaves it nothing else (B1060).
-            val lying = LocalWindowInfo.current.containerSize.let { it.width > it.height }
-            if (duels.shortcutPart.question == null || !lying || !softKeyboardVisible()) PhoneDuelBar(h, duels)
-        }
+        else if (phone) PhoneDuelBar(h, duels)
         if (duels.role != null && phone) NetBar(h.table, duels)
         if (game == null) {
             Box(Modifier.weight(1f).fillMaxWidth()) {

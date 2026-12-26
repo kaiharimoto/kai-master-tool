@@ -40,11 +40,10 @@ import kotlin.test.assertEquals
 /**
  * Seeded duels to their end, over decks dealt from every reference card: by the app's search, by the ladder's greedy player
  * and by a wanderer that makes any move it is offered, with any answer. A duel ends, a move offered is a move made, a link is
- * settled, and no card is lost or doubled. `neue-lanes/src/duel_evening/` is the same evening in Rust: each writes a line a duel,
- * and the lines are the same. The lane `duel-evening` holds a few of them.
+ * settled, and no card is lost or doubled. `duel_evening.rs` is the same evening in Rust: each writes a line a duel, and the
+ * lines are the same.
  *
- * `NEUE_EVENING=1-1000 NEUE_EVENING_OUT=<file>` for a long one, whose prints `fixtures/duel-evening/prints.txt` keeps for
- * `cargo run --release -p xtask -- duel-gate`.
+ * `NEUE_EVENING=1-1000 NEUE_EVENING_OUT=<file>` for a long one.
  */
 class DuelEveningTest {
     @Test
@@ -60,27 +59,24 @@ class DuelEveningTest {
         // What a duel may never come to, whoever plays it. That a seat is refused a move is written on its line and no more.
         val bad = Regex("\\|threw| limit |lost \\[|left standing|another duel|room:|offered (?!phase)")
         assertEquals(emptyList(), played.filter(bad::containsMatchIn))
-    }
-
-    /** `NEUE_HANDS=1-1000 NEUE_HANDS_OUT=<file>` for a long one, whose prints `fixtures/duel-evening/hands.txt` keeps. */
-    @Test
-    fun nothingAHandCanDoLosesACardOrIsNotTakenBack() {
-        val range = System.getenv("NEUE_HANDS")?.split("-")?.map(String::toInt) ?: listOf(1, 40)
-        val lines = (range[0]..range[1]).map(HandsEvening::line)
-        System.getenv("NEUE_HANDS_OUT")?.let { File(it).writeText(lines.joinToString("") { l -> "$l\n" }) }
-        // What no hand may come to; a verb refused in words is written on its line and no more.
-        val bad = Regex("lost \\[|another|by an|stuck|not read back|not ready|that cannot|than was|sided and")
-        assertEquals(emptyList(), lines.filter { bad.containsMatchIn(it.substringAfterLast("| ")) })
+        if (range != null) return
+        val file = File(System.getProperty("user.dir")).resolve("../../fixtures/duel-evening/lines.txt")
+        val now = played.joinToString("") { "$it\n" }
+        if (System.getenv("NEUE_PARITY_WRITE") == "1") {
+            file.parentFile.mkdirs()
+            file.writeText(now)
+        }
+        assertEquals(file.readText(), now, "write it again with NEUE_PARITY_WRITE=1")
     }
 
     private companion object {
         /** A few of each pair of players, and each setting of the other seat's windows. */
-        val SEEDS = listOf(1, 2, 3, 6, 7, 11, 14, 15, 17, 19, 22, 23, 24, 31)
+        val SEEDS = listOf(1, 2, 3, 6, 7, 11, 14, 15, 19, 22, 23, 24)
     }
 }
 
 /** SplitMix64: the same numbers in both apps. */
-internal class Dice(private var state: Long) {
+private class Dice(private var state: Long) {
     fun below(n: Int): Int {
         state += -7046029254386353131L
         var z = state
@@ -196,8 +192,8 @@ private class Watched(private val player: DoorPlayer, private val heard: (String
 
     private inner class At(private val door: SeatDoor) : SeatDoor by door {
         override suspend fun engine(move: FxMove, choose: SeatDoor.Choose): String? {
-            // Refused, the table is as it was.
-            return door.engine(move, choose)?.also { why -> heard("made ${Evening.table(door)?.let { Evening.words(it, move) }}: $why") }
+            val t = Evening.table(door)
+            return door.engine(move, choose)?.also { why -> heard("made ${t?.let { Evening.words(it, move) }}: $why") }
         }
 
         override suspend fun ops(vararg ops: String): Pair<String, Boolean> =
@@ -205,7 +201,7 @@ private class Watched(private val player: DoorPlayer, private val heard: (String
     }
 }
 
-internal object Evening {
+private object Evening {
     val kit get() = Bench.kit
 
     fun table(door: SeatDoor): FxTable? = runCatching {
@@ -233,25 +229,18 @@ internal object Evening {
         s.seats.forEach { x -> listOf(x.hand, x.deck, x.extra, x.gy, x.banished, x.monsters, x.spells, listOf(x.field)).forEach(::put) }
         put(s.emz)
         s.cards.values.forEach { put(it.under) }
-        // What lies under a card that has left the field has gone with nobody.
-        s.cards.values.filter { s.placeOf(it.uid) !is Place.Zone }.forEach { put(it.under) }
         return s.cards.values.filter { !it.token && at[it.uid] != 1 }.map { it.uid }.sorted()
-    }
-
-    /** Two Main Decks, each with its Extra Deck, dealt from every reference card. */
-    fun decks(dice: Dice): List<Pair<List<Int>, List<Int>>> {
-        val all = FxRef.cards.map { it.id.value }
-        fun extra(c: Int) = kit.facts[c]?.extraDeck == true
-        return List(2) {
-            val main = dice.shuffled(all.filter { !extra(it) }.flatMap { c -> List(3) { c } }).take(40)
-            val side = dice.shuffled(all.filter(::extra).flatMap { c -> List(3) { c } }).take(15)
-            main to side
-        }
     }
 
     fun line(n: Int): String {
         val dice = Dice(n * 1_000_003L)
-        val decks = decks(dice)
+        val all = FxRef.cards.map { it.id.value }
+        fun extra(c: Int) = kit.facts[c]?.extraDeck == true
+        val decks = List(2) {
+            val main = dice.shuffled(all.filter { !extra(it) }.flatMap { c -> List(3) { c } }).take(40)
+            val side = dice.shuffled(all.filter(::extra).flatMap { c -> List(3) { c } }).take(15)
+            main to side
+        }
         val names = listOf("SG", "GS", "SS", "WW", "WS", "SW", "WG", "WW")[n % 8]
         val heard = LinkedHashSet<String>()
         val prior = Prior.Field(decks.map { Prior.Strategy(0.5, listOf(it.first)) })
@@ -297,8 +286,6 @@ private class RoomEvening(header: DuelHeader, private val catalog: DuelCatalog, 
     private var plain = table.game
     private val screens = listOf(Viewer.Seat(0), Viewer.Seat(1), Viewer.Watcher(publicOnly = false), Viewer.Watcher(publicOnly = true))
         .map { v -> Screen(v, table.update(v, 0, catalog).lines.map { it.text }, table.game) }
-    /** Every card's name at this table. */
-    private val names = table.game.state.cards.values.map(catalog::nameOf).distinct().sorted()
     private var backs = 0
     private var joins = 0
 
@@ -409,7 +396,6 @@ private class RoomEvening(header: DuelHeader, private val catalog: DuelCatalog, 
         val from = table.game.sharedWith(screen.game)
         val u = table.update(screen.viewer, from, catalog)
         if (u.cursor != table.game.cursor || u.lines.size != table.game.cursor - from) heard("room: ${screen.viewer} was sent too few lines")
-        u.lines.forEachIndexed { i, l -> told(screen.viewer, from + i, l.text) }
         screen.lines = screen.lines.take(from) + u.lines.map { it.text }
         screen.game = table.game
         seen(screen.viewer, u.view)
@@ -418,22 +404,6 @@ private class RoomEvening(header: DuelHeader, private val catalog: DuelCatalog, 
             if (table.update(screen.viewer, 0, catalog).lines.map { it.text } != screen.lines) heard("room: ${screen.viewer} joined again and reads another log")
         }
     }
-
-    /** A line names no card that lies hidden from who reads it, before the move and after, unless a copy lies open to them or the move shows it to them. */
-    private fun told(viewer: Viewer, k: Int, text: String) {
-        val eyes = viewer.sight ?: return
-        for (name in names.filter { says(text, it) }) {
-            val tables = listOf(table.game.stateAt(k), table.game.stateAt(k + 1))
-            val open = tables.any { s -> s.cards.values.any { catalog.nameOf(it) == name && DuelSight.sees(s, it.uid, eyes) } }
-            // A card shown is named to those it is shown to, for that moment.
-            val shown = (table.game.entries[k].action as? DuelAction.Reveal)?.takeIf { it.to == null || it.to == eyes }?.uids.orEmpty().any { u -> tables[0].cards[u]?.let(catalog::nameOf) == name }
-            if (!open && !shown) heard("room: $viewer was told of $name: $text")
-        }
-    }
-
-    /** Whether a line says a name, and not one that only begins with it. */
-    private fun says(text: String, name: String): Boolean =
-        generateSequence(text.indexOf(name)) { text.indexOf(name, it + 1) }.takeWhile { it >= 0 }.any { text.getOrNull(it + name.length)?.isLetter() != true }
 
     /** What is sent can be drawn, holds as many cards as the table, and names none its viewer may not see. */
     private fun seen(viewer: Viewer, v: DuelView) {

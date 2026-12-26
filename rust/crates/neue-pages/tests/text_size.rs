@@ -1,6 +1,6 @@
 //! The builder's words are set at the size chosen for them, and its lines are a finger's where there is one (B315).
 
-use neue_pages_common as common;
+mod common;
 
 use common::window::Window;
 use neue_pages::builder::Form;

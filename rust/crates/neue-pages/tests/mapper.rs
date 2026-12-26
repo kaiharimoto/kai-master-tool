@@ -2,7 +2,7 @@
 //! weights, bounds, cards and presets, the board chosen and its lines, the starters, the keys and the ways back, on the desk
 //! and on a phone, at the window's edges too.
 
-use neue_pages_common as common;
+mod common;
 
 use common::ai::called;
 use common::mapper::{

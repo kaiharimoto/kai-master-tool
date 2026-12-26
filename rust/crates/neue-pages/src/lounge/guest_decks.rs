@@ -112,8 +112,6 @@ pub(super) struct Decks {
     wanted: Option<Wanted>,
     code: String,
     writing: Option<Writing>,
-    /// The deck whose Delete was pressed once.
-    pub(super) deleting: Option<String>,
     /// The connection went and is not back: nothing sent now would arrive.
     pub(super) away: bool,
 }
@@ -203,7 +201,7 @@ impl Decks {
         let gap = kit.px(8.0);
         let is_code = self.code.starts_with("ydke://");
         let paste = vec![
-            self.field(kit, PASTE, &self.code, "Paste a ydke:// code", 420.0).weighted(1.0, false),
+            self.field(kit, PASTE, &self.code, "Paste a ydke:// code", 420.0),
             act(
                 kit,
                 ADD,
@@ -228,9 +226,7 @@ impl Decks {
             end.push(kit.label(&format!("{} \u{b7} {} \u{b7} {}", d.main, d.extra, d.side), true));
             end.push(act(kit, format!("{EDIT}{i}"), "Edit", plain(), None));
             end.push(act(kit, format!("{FILE}{i}"), "Save as file", plain(), None));
-            let sure = self.deleting.as_ref() == Some(&d.id);
-            let (words, style) = if sure { ("Delete it?", primary()) } else { ("Delete", plain()) };
-            end.push(act(kit, format!("{DELETE}{i}"), words, style, None));
+            end.push(act(kit, format!("{DELETE}{i}"), "Delete", plain(), None));
             let said = Node::column(0, Bias::START, said);
             if app.builder.form.phone() {
                 // What a deck can have done to it goes under its name, over as many lines as it needs.
@@ -251,13 +247,14 @@ impl Decks {
             .pressing(Press::field(name))
             .outside(vec![Modifier::WidthIn(0, kit.px(most)), Modifier::FillMaxWidth])
             .named(name)
+            .weighted(1.0, false)
     }
 
     /// `DeckEditor`: the deck beside the search, or over it where there is no room for both.
     fn editor(&self, kit: &Kit, app: &App, client: &Client, e: &Editing, room: Room) -> Node {
         let gap = kit.px(12.0);
         let head = vec![
-            self.field(kit, NAME, &e.name, "", 360.0).weighted(1.0, false),
+            self.field(kit, NAME, &e.name, "", 360.0),
             act(kit, SAVE, if e.awaits { "Saving" } else { "Save" }, primary(), self.unsaveable(e)),
             act(kit, CANCEL, "Cancel", plain(), None),
         ];
@@ -266,11 +263,7 @@ impl Decks {
         if let Some(checked) = client.checked.as_ref().filter(|_| !client.rules.is_empty()) {
             deck.push(standing(kit, &client.rules, &checked.issues));
         }
-        let words = if app.builder.form.touch() {
-            "Tap a card here to take one copy out; hold it to move it between the decks and the Side Deck."
-        } else {
-            "Click a card here to take one copy out; right-click moves it between the decks and the Side Deck."
-        };
+        let words = "Click a card here to take one copy out; right-click moves it between the decks and the Side Deck.";
         deck.push(kit.words(words, false, true));
         for (i, title) in PILES.iter().enumerate() {
             deck.push(pile(kit, app, i, title, &e.piles[i]));
@@ -308,7 +301,6 @@ impl Decks {
 
     /// Something of it was pressed; whether it was its.
     pub(super) fn chose(&mut self, app: &App, client: &mut Client, name: &str, asks: &mut Vec<Asks>) -> bool {
-        let sure = self.deleting.take();
         if !name.starts_with("decks:") {
             return false;
         }
@@ -334,12 +326,7 @@ impl Decks {
                     client.ask(LoungeWire::DeckGet(DeckGet { id: id.clone() }));
                     self.wanted = Some(Wanted::File(id));
                 } else if let Some(id) = deck(at(DELETE)) {
-                    // It is kept nowhere else, and there is no way back: the second press is the one that does it.
-                    if sure.as_ref() == Some(&id) {
-                        client.ask(LoungeWire::DeckDelete(DeckDelete { id }));
-                    } else {
-                        self.deleting = Some(id);
-                    }
+                    client.ask(LoungeWire::DeckDelete(DeckDelete { id }));
                 } else if let Some(e) = &mut self.editing {
                     if let Some(side) = at(TO) {
                         e.to_side = side == 1;

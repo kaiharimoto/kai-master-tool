@@ -307,10 +307,7 @@ impl Asks {
                 Ask::OpenInstaller(name) => {
                     let place = host.app.folder.as_ref().and_then(|root| root.file_path(&installers::file(&name)).ok());
                     match place.as_deref().and_then(std::path::Path::to_str) {
-                        Some(from) => {
-                            host.before_the_installer();
-                            ask(app, what::INSTALL, &name, from);
-                        }
+                        Some(from) => ask(app, what::INSTALL, &name, from),
                         None => host.app.note(format!("{name} could not be opened")),
                     }
                 }

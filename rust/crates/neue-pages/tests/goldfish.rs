@@ -1,7 +1,7 @@
 //! The goldfish pressed as a window presses it (`GoldfishPane.kt`, `GoldfishRuns.kt`): a board made from the deck's art, a run
 //! stopped half way and one seen through, a number's hands, a result kept and read back, and a file that does not read.
 
-use neue_pages_common as common;
+mod common;
 
 use std::fs;
 use std::path::PathBuf;

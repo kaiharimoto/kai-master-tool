@@ -20,7 +20,6 @@ import com.kaiharimoto.mastertool.core.update.NeueReleaseTrack
 import com.kaiharimoto.mastertool.core.update.NeueUpdate
 import com.kaiharimoto.mastertool.core.update.Release
 import com.kaiharimoto.mastertool.core.update.ReleaseAsset
-import com.kaiharimoto.mastertool.core.update.ReleaseNotesText
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -314,15 +313,8 @@ internal object ParitySettings {
 
     private fun update(u: NeueUpdate?): JsonElement = if (u == null) JsonNull else buildJsonArray { add(u.versionName); add(u.release.tagName); add(asset(u.installer)) }
 
-    private val releaseNotes = listOf(
-        "", " \n\n---\n", "Words alone.", "# Made up 1.2.3\n\n- **Windows:** `made-up.msi`. Installs for *your* user.\n- **Linux:** `made-up.deb`.\n\n---\n\n## Fixes\n\n**Decks**\n\n- *Undo* brings it back. (B1)\n  It keeps its colour.",
-        "1. Close it.\n2. Open it.\n\n7) Seven\n8) Eight", "Words over\ntwo lines, 2 * 3 of them.\r\nA third.", "**Two** bold **runs**", "**The *Undo* of `groups`**", "*An `x` in **it***", "- [[Made-up Quill]] is named",
-        "| Switch | Default |\n|---|---|\n| **Studies** | off |\n| `a` | *b* |", "> Said\n> twice\nand on", "```\nleft **as** it is\n\n  so\n```", "```cards\n3 Made-up Quill\n```\nAfter", "An unclosed **star and `tick", "### Three\n#Not one\n###### Six",
-        "- one\n* two\n+ three\n\n- four",
-    )
-
     private fun releaseTrack(): ParityLane = ParityLane(
-        "release-track", "com.kaiharimoto.mastertool.core.update: DesktopOs, CpuArch, NeueReleaseTrack (versionOf, newest, installerFor, apkUpdate, installerName), ReleaseNotesText",
+        "release-track", "com.kaiharimoto.mastertool.core.update: DesktopOs, CpuArch, NeueReleaseTrack (versionOf, newest, installerFor, apkUpdate, installerName)",
         buildList {
             listOf("Windows 11", "windows", "WINNT", "Darwin", "Mac OS X", "macOS", "Linux", "FreeBSD", "", "The Wind", "twin", "iMac").forEach { n -> add(ParityCase("system '$n'", op("os", mapOf("name" to JsonPrimitive(n))), JsonPrimitive(DesktopOs.of(n).name))) }
             listOf("aarch64", "AARCH64", "arm64", "x86_64", "amd64", "AMD64", "x64", "x86", "arm", "", "riscv64").forEach { n -> add(ParityCase("processor '$n'", op("arch", mapOf("name" to JsonPrimitive(n))), JsonPrimitive(CpuArch.of(n)?.name))) }
@@ -373,10 +365,6 @@ internal object ParitySettings {
                 listOf("1.4.97", "1.4.98", "dev", "").forEach { now ->
                     add(ParityCase("a phone's update, $name over '$now'", op("apk", mapOf("release" to (r?.let(::json) ?: JsonNull), "current" to JsonPrimitive(now))), ParityJson.outcome { update(NeueReleaseTrack.apkUpdate(r, now)) }))
                 }
-            }
-            // What the update window says of a release's notes (B1086).
-            releaseNotes.forEachIndexed { i, notes ->
-                add(ParityCase("notes ${i + 1}", op("notes", mapOf("notes" to JsonPrimitive(notes))), buildJsonArray { ReleaseNotesText.lines(notes).forEach { add(buildJsonArray { add(it.text); add(it.heading) }) } }))
             }
             // In its pieces: whole, it begins as the app's own data folder is named, which no fixture may hold.
             DesktopOs.entries.forEach { os -> (listOf<CpuArch?>(null) + CpuArch.entries).forEach { a -> add(ParityCase("a name for ${os.name}, ${a?.name ?: "any"}", op("name", mapOf("version" to JsonPrimitive("1.2.3"), "os" to JsonPrimitive(os.name), "arch" to JsonPrimitive(a?.name))), buildJsonArray { NeueReleaseTrack.installerName("1.2.3", os, a).split("-").forEach { add(it) } })) } }

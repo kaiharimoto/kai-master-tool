@@ -7,7 +7,6 @@ use std::rc::Rc;
 
 use neue_core::duel::lounge::lounge_wire::{DeckSave, LoungeWire};
 use neue_core::duel::record::duel_scores;
-use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::ydk::ydk_codec;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
@@ -185,11 +184,11 @@ impl Dialog for Desk {
         parts.extend(center.problem.as_deref().map(|why| kit.words(why, true, false)));
         let Some(client) = app.held::<Client>().filter(|_| center.is_open()) else {
             if !center.has_passcode {
-                let place = crate::places::to(SettingsTopic::Lounge, None, "Lounge hosting");
-                let words = format!("A passcode, the address and Cloudflare's tunnel are set in {place}.");
+                let words =
+                    "A passcode, the address and Cloudflare's tunnel are set in Settings \u{203a} Lounge hosting.";
                 let goes = ActionStyle { goes: true, ..ActionStyle::default() };
                 let goes = act(kit, SETTINGS, "Settings", goes).outside(vec![kit.flush_start()]);
-                parts.push(Node::column(0, Bias::START, vec![kit.words(&words, false, true), goes]));
+                parts.push(Node::column(0, Bias::START, vec![kit.words(words, false, true), goes]));
             }
             return Some(Node::column(gap, Bias::START, parts).with(Modifier::FillMaxWidth));
         };

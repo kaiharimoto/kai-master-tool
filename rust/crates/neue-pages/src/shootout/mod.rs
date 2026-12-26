@@ -648,17 +648,6 @@ impl Shootouts {
         self.log.as_ref().map(|log| &*log.deck)
     }
 
-    /// `onSetup`: the next hands are chosen, and nothing on the page is of hands already dealt.
-    pub fn on_setup(&self) -> bool {
-        self.view == View::Setup || self.view == View::Versus && self.versus.phase == versus::Phase::Setup
-    }
-
-    /// `deckNamed`: the deck the page's button names, the one its hands and results are of till the page is back on its setup
-    /// (B1080).
-    pub fn deck_named<'a>(&'a self, app: &'a App) -> Option<&'a str> {
-        self.read_deck().filter(|_| !self.on_setup()).or_else(|| self.deck(app))
-    }
-
     /// The deck and the opponent what is kept is kept for (`target`); none before the deck is read.
     fn target(&self) -> Option<(String, Option<String>)> {
         let stand = self.stand.as_ref()?;
@@ -710,7 +699,7 @@ impl Shootouts {
     }
 
     /// Whether a session goes on, or something of one is being worked out: nothing is then read afresh.
-    pub(crate) fn busy(&self) -> bool {
+    fn busy(&self) -> bool {
         self.session.is_some()
             || self.compares()
             || self.thinking
@@ -1053,9 +1042,9 @@ impl Shootouts {
         *deciding = (*deciding != Some(card)).then_some(card);
     }
 
-    /// The keys' way to it: the next card of the hand, each once however many copies it holds, then none.
+    /// The keys' way to it: the next card of the hand, then none.
     pub fn cycle_deciding(&mut self) {
-        let held = match (&self.asking, &self.dealt) {
+        let hand = match (&self.asking, &self.dealt) {
             (Some(asking), _) if asking.trial.kind == RATE => asking.trial.hand.clone(),
             (None, Some(dealt)) if dealt.rates() => {
                 let shown = dealt.mine(self.drawn.0);
@@ -1063,12 +1052,6 @@ impl Shootouts {
             }
             _ => return,
         };
-        let mut hand: Vec<i32> = Vec::new();
-        for card in held {
-            if !hand.contains(&card) {
-                hand.push(card);
-            }
-        }
         let deciding = self.asking.as_mut().map_or(&mut self.marks.decisive, |asking| &mut asking.decisive);
         *deciding = match *deciding {
             None => hand.first().copied(),

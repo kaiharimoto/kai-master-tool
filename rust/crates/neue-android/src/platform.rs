@@ -37,7 +37,6 @@ use raw_window_handle::{AndroidDisplayHandle, AndroidNdkWindowHandle, RawDisplay
 // android-activity declares it `extern "Rust"` and calls it by this name, handing the app over.
 #[allow(clippy::no_mangle_with_rust_abi, clippy::needless_pass_by_value)]
 fn android_main(app: AndroidApp) {
-    crate::crashes::app_thread();
     // android-activity would catch a panic here, finish the activity and leave the process, whose next activity would
     // start on what the panic left behind. The hook has kept the crash by now, so the process ends, as Kotlin's does.
     if catch_unwind(AssertUnwindSafe(|| crate::shell::run(&app))).is_err() {

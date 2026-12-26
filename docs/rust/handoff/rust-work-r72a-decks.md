@@ -142,17 +142,5 @@ index beside it. Three of each are kept, and each page was asked twenty or more:
 a row of it opens, is chosen too. Left out: a swipe on a hand, the camera and the share sheet (Kotlin's desktop has neither, so its page
 does not offer them in a test), and what a grid has below its sight, which Kotlin makes only as it comes into it.
 
-**And by a finger.** `common::steps::by_fingers` plays the same phone scripts with each press a finger's, on a window of 360 by 800 dp, or
-800 by 360 lying, the bar and the tabs there: the list round a thing is scrolled to it, the finger comes down on its middle, a row's
-menu is a held finger's, and what the step answers and leaves must still be Kotlin's. Everything else to press at each step is only
-scrolled to. What is covered, cut off or under 40 dp fails by its name, but for what each page's test names, which is so in Kotlin
-too (B1052, B1053) and must still be met. The page is asked for its words at the height the fixture has, so what is only set otherwise
-at 360 dp is not seen here.
-
-**The World done.** `fixtures/pages/world.json`, played by `neue-pages/tests/world_asked.rs`: the desktop with a mouse and with its keys,
-a window carried, what is typed at the Terminal and in the Editor, scripts run, the Browser's tabs and pages, Instruments and the
-Library with nothing in it. 40 were drawn and agree. Left out: Ai at work there (`fixtures/world/desk.json` has its desk), the apps it
-makes, Effects, Python, a phone's World. What a script's engine says of a mistake is each engine's own, and is not compared.
-
 **Two worktrees must not share a build folder.** Cargo names a crate by its place in the workspace, so one tree's build can be taken
 for the other's. The planted mistakes run in a tree of their own, with a folder of its own, and begin with nothing planted.

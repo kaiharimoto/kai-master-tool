@@ -1,7 +1,7 @@
 //! The Decks page pressed as a window presses it, over a library of its own in a folder of its own: every action, menu row,
 //! key and gesture it has does what Kotlin's does (`DecksPage.kt`, `VersionsDialog.kt`, `CardActions.kt`).
 
-use neue_pages_common as common;
+mod common;
 
 use common::hands::Hands;
 use neue_core::json;
@@ -1706,7 +1706,6 @@ fn a_row_stands_where_it_stands_however_far_the_list_is_scrolled() {
         (Form::Phone { tall: true }, (720, 1560), 2.0),
         (Form::Phone { tall: false }, (1560, 720), 2.0),
         (Form::Tablet, (2560, 1600), 2.0),
-        (Form::Tablet, (1600, 2560), 2.0),
         (Form::Desk, (1000, 720), 1.0),
         (Form::Desk, (1300, 900), 1.0),
         (Form::Desk, (1920, 1080), 1.0),
@@ -1736,22 +1735,4 @@ fn a_row_stands_where_it_stands_however_far_the_list_is_scrolled() {
         }
     }
     assert!(bad.is_empty(), "{bad:?}");
-}
-
-/// On an upright tablet More stood on the tags, and neither could be read (B968).
-#[test]
-fn a_tablet_s_more_stands_beside_the_tags() {
-    for letters in [1.0_f32, 1.3] {
-        let shelf = sixty(Form::Tablet, (1600, 2560), 2.0, letters);
-        let more = shelf.hands.page.press_at("decks:more:d0").expect("More");
-        let tags = ["Made-up archetype", "Made-up others", "Fusion", "Xyz", "Monster-heavy"];
-        let texts = shelf.hands.page.readings();
-        let on = |r: &[f32; 4]| r[0] < more[2] && more[0] < r[2] && r[1] < more[3] && more[1] < r[3];
-        let under: Vec<&str> = texts
-            .iter()
-            .filter(|r| tags.contains(&r.value.as_str()) && on(&r.exact))
-            .map(|r| r.value.as_str())
-            .collect();
-        assert!(under.is_empty(), "letters {letters}: {under:?} under {more:?}");
-    }
 }

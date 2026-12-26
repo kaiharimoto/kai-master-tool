@@ -13,7 +13,6 @@ use neue_core::ai::providers::providers;
 use neue_core::ai::tool_tiers::{ALLOW, ASK, OFF};
 use neue_core::duel::effects::fx_asks;
 use neue_core::kotlin;
-use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::stored::generated::{AiConnection, RoutePrefs};
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
@@ -149,8 +148,7 @@ fn preset_words(id: &str) -> String {
         }
         _ => "Reads the app and nothing else.",
     };
-    let permissions = crate::places::to(SettingsTopic::Permissions, None, "Ai");
-    format!("{words} Never more than {permissions} allows.")
+    format!("{words} Never more than Settings \u{203a} Ai allows.")
 }
 
 fn kind_name(kind: &str) -> &'static str {
@@ -358,8 +356,7 @@ impl Start {
     fn agents(&self, kit: &Kit, app: &App, read: &Read) -> Node {
         let ai = &app.settings().ai;
         let preset = &ai.routes.preset;
-        let place = crate::places::to(SettingsTopic::Runs, Some("Agents' models"), "Ai \u{203a} Agents' models");
-        let all = format!("{} \u{b7} {place}", routes::words(preset));
+        let all = format!("{} \u{b7} Settings \u{203a} Ai \u{203a} Agents' models", routes::words(preset));
         let mut holds = vec![
             kit.words(&all, false, true),
             kit.choice_menu(route::short(preset)).pressing(Press::labelled(AGENTS, "agents' models")),
@@ -400,19 +397,15 @@ impl Start {
             "No web, no rulings or community lists, no course pages, no provider's own search, for the swarm and every agent. \
              What it writes from your own words and the app's stays an inside write: kept by the review, never waiting on your \
              Keep for an outside source."
-                .to_string()
         } else {
-            let permissions = crate::places::to(SettingsTopic::Permissions, None, "Ai");
-            format!(
-                "Off: it may read outside as its preset and {permissions} allow, and a write made after that waits for your \
+            "Off: it may read outside as its preset and Settings \u{203a} Ai allow, and a write made after that waits for your \
              Keep."
-            )
         };
         let name = "Nothing from outside the app";
         let toggle = Self::chosen(kit, INSIDE, &["On", "Off"], Some(usize::from(!self.inside)));
         let toggle =
             toggle.with(Modifier::HeightIn(kit.line(), INFINITY)).outside(vec![Modifier::Describes(name.to_string())]);
-        labelled(kit, name, vec![toggle, kit.words(&about, false, true)])
+        labelled(kit, name, vec![toggle, kit.words(about, false, true)])
     }
 
     fn effects(&self, kit: &Kit, app: &App) -> Node {
@@ -502,9 +495,8 @@ impl Dialog for Start {
     fn describes(&self, app: &App) -> Option<String> {
         Some(format!(
             "{} works on it with agents of its own, at once. What they may do and spend is yours, set here; they never go past \
-             your settings in {}.",
-            app.assistant(),
-            crate::places::to(SettingsTopic::Permissions, None, "Ai")
+             your settings in Settings \u{203a} Ai.",
+            app.assistant()
         ))
     }
 
