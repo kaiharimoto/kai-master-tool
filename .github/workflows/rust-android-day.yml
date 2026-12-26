@@ -44,7 +44,7 @@ on:
         type: boolean
         default: false
       talks:
-        description: 'Not the day: whether TalkBack speaks at the first page, on Android 14 and 16'
+        description: 'Not the day: whether TalkBack speaks at the first page, on Android 15 and 16'
         type: boolean
         default: false
 
@@ -312,13 +312,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [34, 36]
+        api: [35, 36]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: rust-android-versions-apk
           path: rust-apk
+      - name: The Kotlin app people have today
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.assets[] | select(.name | endswith(".apk")) | .browser_download_url' | xargs curl -fsSL -o kotlin.apk
 
       # Hardware acceleration for the emulator; without it an x86_64 image does not boot in time.
       - name: Enable KVM
@@ -337,7 +341,7 @@ jobs:
           profile: pixel_7
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated
-          script: python3 rust/crates/neue-android/talks.py --apk rust-apk/neue-android-debug.apk talks
+          script: python3 rust/crates/neue-android/talks.py --apk rust-apk/neue-android-debug.apk --kotlin kotlin.apk talks
 
       - name: Keep the pictures and the logs
         if: always()
