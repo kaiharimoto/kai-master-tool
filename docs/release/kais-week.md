@@ -61,7 +61,7 @@ Keep these three files until you are told that you may delete them. GitHub throw
 
 ### The new Neue reads a copy of your data
 
-**Close Neue first**, by its window's cross. The rest is in the PowerShell window again.
+**Close Neue first**, by its window's cross; the table that comes does not tell you if you forgot. If you did, close it and paste box 10 again. The rest is in the PowerShell window again.
 
 **10.** The copy:
 
@@ -97,7 +97,7 @@ You see one line that ends in `NeueMasterTool.exe`. If there is none, do 11 agai
 & $neue --copy-check "$HOME\neue-copy" | Out-File "$HOME\neue-check.txt"; Select-String "nothing lost" "$HOME\neue-check.txt"
 ```
 
-You see one line with "nothing lost" in it. **Whether it is good, Claude's answer says and not this line**: more may stand behind it. Go on with 14 and 15 also if no line comes.
+You see one line with "nothing lost" in it. **Whether it is good, Claude's answer says and not this line**: more may stand behind it. The line may go on after "nothing lost", with a number and some names under it in the file. That is no fault of your data. Go on with 14 and 15 also if no line comes.
 
 **14.** The second:
 
@@ -193,7 +193,7 @@ Whatever looks or works differently from before: tell Claude what it was, and at
 | | Do this | You see | If not |
 | --- | --- | --- | --- |
 | 1 | Ask Ai something about a deck | It answers, and knows what you told it before | If it says that it has no connection, tell Claude. Do not set it up again |
-| 2 | In the evening, start a swarm with a small budget, one or two dollars, and leave Neue open for the night. Type the amount with a full stop: `1.50`. With a comma it is read as 150 | In the morning its report is there | Tell Claude |
+| 2 | In the evening, start a swarm with a small budget, one or two dollars, and leave Neue open for the night. | In the morning its report is there | Tell Claude |
 | 3 | Ask Claude, if you use it at your desk, to restart Neue | Neue closes, and opens again by itself | Open it yourself, and tell Claude |
 | 4 | Shut Windows down while Neue is open, and start it again | Neue opens as always, and says nothing of a crash | Tell Claude what it says |
 
