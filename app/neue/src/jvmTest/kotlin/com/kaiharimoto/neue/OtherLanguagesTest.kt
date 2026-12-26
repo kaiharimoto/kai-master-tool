@@ -1,23 +1,33 @@
 package com.kaiharimoto.neue
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.neue.platform.EnglishFormats
+import com.kaiharimoto.neue.kit.Field
+import com.kaiharimoto.neue.theme.LocalNuFonts
+import com.kaiharimoto.neue.theme.LocalNuText
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
+import com.kaiharimoto.neue.theme.NuType
 import java.io.File
 import java.text.SimpleDateFormat
 import java.time.LocalDate
@@ -51,6 +61,32 @@ class OtherLanguagesTest {
             }
         }
         assertTrue(onNodeWithTag("first").getUnclippedBoundsInRoot().left < onNodeWithTag("last").getUnclippedBoundsInRoot().left)
+    }
+
+    /** What a person writes is read from its own side, in a text and in a field: a made-up sentence, "two cards here." */
+    @Test
+    fun whatAPersonWritesIsReadFromItsOwnSide() = runComposeUiTest {
+        val arabic = "بطاقتان هنا."
+        val written = mutableStateOf("")
+        val laid = mutableMapOf<String, ResolvedTextDirection>()
+        setContent {
+            NuTheme(NuLook.LIGHT) {
+                Column(Modifier.size(300.dp, 200.dp)) {
+                    BasicText(written.value, style = LocalNuText.current, onTextLayout = { laid["text"] = it.getParagraphDirection(0) })
+                    BasicText(written.value, style = NuType.code(LocalNuFonts.current), onTextLayout = { laid["code"] = it.getParagraphDirection(0) })
+                    Field(written.value, {}, Modifier.testTag("field"))
+                }
+            }
+        }
+        for ((words, side) in listOf(arabic to ResolvedTextDirection.Rtl, "Two cards here." to ResolvedTextDirection.Ltr, "40 / 15" to ResolvedTextDirection.Ltr)) {
+            written.value = words
+            waitForIdle()
+            val field = mutableListOf<TextLayoutResult>()
+            onNode(hasSetTextAction()).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(field)
+            assertEquals(listOf(side, side, side), listOf(laid["text"], laid["code"], field.single().getParagraphDirection(0)), words)
+        }
+        val slides = File("src/sharedMain/kotlin/com/kaiharimoto/neue/present/paint/SlidePaint.kt").readText()
+        assertEquals(5, Regex("textDirection = TextDirection\\.Content").findAll(slides).count(), "a slide's words, its cells, tabs and figures, and one written in place")
     }
 
     @Test
