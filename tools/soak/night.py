@@ -204,7 +204,9 @@ class Run:
             end = time.time() + 5
             while not self.hands.in_front():
                 if time.time() > end:
-                    raise SystemExit("the app's window did not come in front, and nothing was typed anywhere else")
+                    standing = getattr(self.hands, "standing", lambda: "")()
+                    raise SystemExit("the app's window did not come in front, and nothing was typed anywhere else"
+                                     + (f": {standing}" if standing else ""))
                 time.sleep(0.2)
         does(*given, **how)
 
@@ -316,6 +318,9 @@ class Run:
 
     def ends(self):
         self.did["up"] = self.up()
+        if self.up() and sys.platform == "darwin":
+            told = subprocess.run(["ps", "-o", "rss=", "-p", str(self.app.pid)], capture_output=True, text=True, check=False).stdout
+            self.say(f"ps says {int(told or 0) // 1024} MB, and the system's own count is {self.hands.footprint(self.app.pid) or 0:.0f} MB")
         if self.cover:
             self.cover.terminate()
             time.sleep(1)

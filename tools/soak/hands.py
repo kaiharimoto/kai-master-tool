@@ -164,13 +164,30 @@ class Mac:
         found = []
         for one in shown or []:
             at = one["kCGWindowBounds"]
-            # A window kept on top (cover.py) is of layer 3.
+            # The menu bar is of layer 24, the Dock of 20.
             if 0 <= one.get("kCGWindowLayer", 0) < 20 and at["Width"] > 200 and at["Height"] > 100:
-                found.append((one.get("kCGWindowOwnerPID"), [at[side] for side in ("X", "Y", "Width", "Height")]))
+                found.append((one.get("kCGWindowOwnerPID"), [at[side] for side in ("X", "Y", "Width", "Height")],
+                              one.get("kCGWindowLayer", 0), one.get("kCGWindowOwnerName", "")))
         return found
 
+    @staticmethod
+    def _keys_to():
+        """The process the keys go to, by the system's own list of programs; none where it does not say."""
+        try:
+            told = subprocess.run(["sh", "-c", 'lsappinfo info -only pid "$(lsappinfo front)"'], capture_output=True, text=True,
+                                  errors="replace", timeout=10, check=False).stdout
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        return pid_of(told)
+
+    def standing(self):
+        """What stands on the screen, the one in front first, for whoever reads why the app's window did not."""
+        windows = "; ".join(f"{name} (process {pid}, layer {layer}, {w:.0f} by {h:.0f} at {x:.0f}, {y:.0f})"
+                            for pid, (x, y, w, h), layer, name in self._windows()[:6])
+        return f"the app is process {self.pid}, the keys go to {self._keys_to()}, and on the screen are {windows or 'no windows'}"
+
     def find(self):
-        self.window = next((at for pid, at in self._windows() if pid == self.pid), None)
+        self.window = next((at for pid, at, *_ in self._windows() if pid == self.pid), None)
         return self.window is not None
 
     def front(self):
@@ -178,11 +195,44 @@ class Mac:
         if app is not None:
             app.activateWithOptions_(self.kit.NSApplicationActivateIgnoringOtherApps)
         time.sleep(0.5)
-        self.find()
+        # Since macOS 14 a program is asked to come in front and need not: then as a tool for whoever cannot use a mouse does it.
+        if self.find() and not self.in_front():
+            self._raised()
+            time.sleep(0.5)
+        # And else as a person does, by its title, where that is not under another window.
+        if self.find() and not self.in_front():
+            self._pressed_by_its_title()
+            time.sleep(0.5)
+
+    def _raised(self):
+        access = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
+        core = ctypes.CDLL("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")
+        made, words = access.AXUIElementCreateApplication, core.CFStringCreateWithCString
+        made.restype, made.argtypes = ctypes.c_void_p, [ctypes.c_int]
+        words.restype, words.argtypes = ctypes.c_void_p, [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint32]
+        access.AXUIElementSetAttributeValue.argtypes = [ctypes.c_void_p] * 3
+        utf8 = 0x08000100
+        access.AXUIElementSetAttributeValue(made(self.pid), words(None, b"AXFrontmost", utf8), ctypes.c_void_p.in_dll(core, "kCFBooleanTrue"))
+
+    def _pressed_by_its_title(self):
+        q = self.quartz
+        left, top, width, _ = self.window
+        above = []
+        for pid, at, *_ in self._windows():
+            if pid == self.pid:
+                break
+            above.append(at)
+        for part in (0.5, 0.3, 0.7, 0.15, 0.85, 0.95):
+            x, y = left + width * part, top + 10
+            if not any(ax <= x <= ax + w and ay <= y <= ay + h for ax, ay, w, h in above):
+                for kind in (q.kCGEventLeftMouseDown, q.kCGEventLeftMouseUp):
+                    self._put(q.CGEventCreateMouseEvent(None, kind, (x, y), q.kCGMouseButtonLeft))
+                return
 
     def in_front(self):
-        windows = self._windows()
-        return bool(windows) and windows[0][0] == self.pid
+        """A question of the system's own stands over every window (layer 8) and takes no key that the app's window has."""
+        first = next((pid for pid, _, layer, _ in self._windows() if layer != 8), None)
+        return first == self.pid and self._keys_to() in (self.pid, None)
 
     def screen(self):
         """Its window's own size: a window is not made larger here without a person's leave, so it is moved over where it is."""
@@ -228,6 +278,12 @@ class Mac:
         except (OSError, subprocess.TimeoutExpired):
             return None
         return footprint_of(told)
+
+
+def pid_of(told):
+    """The process in `lsappinfo`'s words, `"pid"=1234`; none where there is none."""
+    found = re.search(r'"?pid"?\s*=\s*(\d+)', told)
+    return found and int(found.group(1))
 
 
 def footprint_of(told):

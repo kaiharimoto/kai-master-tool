@@ -428,3 +428,10 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   A job looks at decks for 8 ms at most, or until one had a version made. The deck that is open goes first: were it saved before the sweep
   came to it, the cards it was left with would have no version. Its files are not forced to the disk (`DataRoot::write_again`), since a
   short one reads as none and is made again; in the place of a file that is there one is forced. A close waits for the one deck under way.
+- **The first half hours at GitHub** (26 December). No bound was moved.
+  - Android: all it did was right. 14.3 wakes a minute in the dark were the script's: `dumpsys meminfo` has the app collect its garbage
+    (logcat: "Explicit concurrent copying GC" in the second of each look). Nobody looks in the last minutes of the dark now, and the wakes
+    are counted there. +29 MB while used was Chessy's takeover after the fifth answer, once: 158 MB before it, 183 at the next rest, 172 with the
+    screen off. The line begins after it, and fewer than four looks are not judged in a night cut short.
+  - The year's library on Linux: passed, 199 MB to 152. Only the upload failed: the app's log folder was root's alone.
+  - The Mac: its window was not in front, and what was is not known. `hands.py` now asks it forward in two more ways and says what stands there.

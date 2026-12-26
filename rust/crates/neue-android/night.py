@@ -38,6 +38,8 @@ RISE = day.GROWS_MB  # MB over the second half, by a line through the minutes at
 DARK = desks.IDLE  # MB while the screen is off, when nothing is done at all
 USED = desks.USED  # MB an hour while it is used, where that came to more than USED_LEAST
 USED_LEAST = desks.USED_LEAST
+# A line through fewer looks than this says nothing, and a night cut short has no more.
+FEW = 4
 # Seconds after the last touch before nothing may be drawn: the app is awake for a minute.
 AWAKE = 75
 
@@ -110,6 +112,9 @@ class Plan:
         self.busy = 60 if here else self.round // 3
         # How often it is looked at, and how long after the last touch it may still draw.
         self.look, self.awake = 5 if here else 60, AWAKE
+        # So long at the end of the dark nobody asks how it is. Android's own answer to that has the app tidy its memory, which wakes
+        # half a dozen of its threads: they were the script's (the first half hour at GitHub, 26 December 2026).
+        self.quiet = min(300, (self.end - self.last) // 3)
 
 
 class Night(day.Day):
@@ -120,6 +125,8 @@ class Night(day.Day):
         os.remove(self.samples.name)
         # Every look: seconds from the start, PSS and native MB, the frames since the look before, and what went on.
         self.looks, self.pids, self.does, self.rested = [], [], 0, []
+        # The first rest after Chessy took the page over, once, after Ai's fifth answer: her pictures are held from then on.
+        self.after_her = None
 
     def now(self):
         return time.time() - self.began
@@ -174,6 +181,8 @@ class Night(day.Day):
         looks = self.looks[first:]
         if looks:
             self.rested.append(looks)
+            if phone.taken_over and self.after_her is None:
+                self.after_her = len(self.rested) - 1
         self.held(not drew and (looks or self.here), f"at rest in {what} it drew " + (f"frames: {'; '.join(drew[:8])}" if drew else f"nothing in {len(looks)} looks"))
 
     def sleeps_through(self):
@@ -183,9 +192,11 @@ class Night(day.Day):
         phone.dark()
         phone.wait(1 if self.here else 15)
         self.held(phone.is_dark(), "the screen is off")
+        ends = self.now() + plan.end - plan.last
+        self.rests(ends - plan.quiet, "the dark")
         began = self.now()
         ticks, woken = (None, None) if self.here else (phone.ticks(), phone.woken())
-        self.rests(began + plan.end - plan.last, "the dark")
+        phone.wait(max(0, ends - self.now()))
         if not self.here:
             after, times = phone.ticks(), phone.woken()
             minutes = max(1, (self.now() - began) / 60)
@@ -235,10 +246,14 @@ class Night(day.Day):
     # What it came to.
 
     def of_the_app(self):
-        """The minute lines of the app's own log: seconds from the first page, MB and frames."""
+        """The minute lines of the app's own log, which is kept: seconds from the first page, MB and frames."""
         rows, first = [], self.phone.clock() - self.now()
         for name in ("neue.1.log", "neue.log"):
-            for line in (self.phone.file(f"logs/{name}") or b"").decode("utf-8", "replace").splitlines():
+            said = (self.phone.file(f"logs/{name}") or b"").decode("utf-8", "replace")
+            if said:
+                with open(os.path.join(self.out, name), "w", encoding="utf-8") as to:
+                    to.write(said)
+            for line in said.splitlines():
                 found = desks.MINUTE.match(line)
                 if found:
                     at = datetime.datetime.strptime(found[1], WRITTEN).timestamp() - first
@@ -276,9 +291,9 @@ class Night(day.Day):
         written = [row for row in app if 0 <= row[0] < plan.last]
         self.held(self.here or len(written) >= due - 2, f"its own log has {len(written)} minute lines of the {due} with the screen on")
 
-        # The last look of each rest, but for the first round, which fills what a page makes once.
+        # The last look of each rest, but for the first round, which fills what a page makes once, and those before Chessy came.
         ends = [[look for look in looks if look[1] is not None][-1:] for looks in self.rested]
-        ends = [look[0] for look in ends if look and look[0][4] != "the dark"][1:]
+        ends = [look[0] for look in ends if look and look[0][4] != "the dark"][max(1, self.after_her or 0):]
         dark = [look for look in weighed if look[4] == "the dark"]
         second = [look for look in ends if look[0] >= plan.end / 2] + dark
         # On the stand-in the lines are drawn, and nothing is measured by them.
@@ -287,6 +302,9 @@ class Night(day.Day):
             ("over the second half", second, lambda rows: desks.rise(rows) > RISE),
             ("with the screen off", dark, lambda rows: desks.rise(rows) > DARK),
         ):
+            if self.minutes < 300 and len(rows) < FEW:
+                self.note(f"- not judged: memory {words}, by {len(rows)} looks alone")
+                continue
             known = desks.climb(rows) is not None
             self.held(self.here or known and not wrong(rows), f"memory {words}: {desks.said(rows)}, by {len(rows)} looks")
 

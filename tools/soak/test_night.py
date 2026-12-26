@@ -198,6 +198,10 @@ class Reading(unittest.TestCase):
         self.assertEqual([hands.footprint_of(told % said) for said in ("85.3M", "1.5G", "512K")], [85.3, 1536, 0.5])
         self.assertIsNone(hands.footprint_of("vmmap: no such process"))
 
+    def test_a_macs_words_on_who_has_the_keys(self):
+        self.assertEqual(hands.pid_of('"pid"=1655\n'), 1655)
+        self.assertIsNone(hands.pid_of("[ NULL ] \n"))
+
 
 class Hands:
     """A window that comes in front when it is asked to, or never does; what was sent, and whether it was in front then."""

@@ -17,7 +17,9 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export DISPLAY=:$((90 + RANDOM % 100))
 Xvfb "$DISPLAY" -screen 0 1600x900x24 -nolisten tcp >/dev/null 2>&1 &
 screen=$!
-trap 'kill $screen 2>/dev/null || true' EXIT
+# What root wrote is given to whoever asked for the night: the app's log folder is its owner's alone.
+out="$3"
+trap 'kill $screen 2>/dev/null || true; [ -z "${SUDO_UID:-}" ] || chown -R "$SUDO_UID:$SUDO_GID" "$out" || true' EXIT
 sleep 2
 openbox >/dev/null 2>&1 &
 sleep 1
