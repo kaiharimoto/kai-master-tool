@@ -438,3 +438,20 @@ fn r62_the_later_of_two_stands_though_it_was_so_before() {
    or reads them: a cut leaves them there (`prefs/.neue.ui.json.*.ahead.tmp`).
 
 What is left of Rust's own half-written files in `sync/` (`state.json.writing-*.tmp`) is never taken away: nothing lists that folder. They are small.
+
+# rust-work/r62-book: what a power cut takes away, mended (B1264 to B1267)
+
+- **The same disks after**, 300 of each, seed 11, both apps, all three scenes: 1,800 disks, none lost, stopped, taken or otherwise. Three of Kotlin's
+  met a conflict that made nothing: this device's list had not been waited for by its name. It is now: 600 more of
+  Kotlin's (seed 12, `again` and `first`) are all well.
+- **What it costs**, counted by strace. A deck's save in Rust waits five times for the disk, where it was four: 50 ms and not 40 at 10 ms a wait, 750 and
+  not 600 at 150. A sync has one more for each step of the library, and 32 decks are one step: a first sync of 72 files and 25 decks waits 444 times
+  in all, some of it four at once, of which at most a dozen are new (0.1 s at 10 ms, under 2 s at 150). A restore has two steps, its
+  decks and its settings: 20 ms and 300 ms more. Kotlin's first sync waits for folders 112 times.
+- **The rule for a file with nothing in it** (`hollow`, both apps). It asks the engine, not the plan, for of notes it must look into the good copy: one
+  with no heading is empty once its last line is taken out, which `sync_apart.rs` plays. Seven new cases of `sync-engine`, four wrong ports.
+- **What it does not catch**: a file cut in its middle that still reads, as notes do. Nothing tells it from one a person shortened. No write of either
+  app's leaves one now.
+- **Not proved: Android's own library.** The Kotlin app there uses the system's SQLite, whose journal and waiting the system chooses, and it lies in
+  another folder than the data. Whether B1264 can be met there needs a device to ask `PRAGMA journal_mode` and `PRAGMA synchronous`.
+- **The workflow**: `rust-power-cut.yml` has a job of its own, `batch`. Its starting rules are as they were. It has not run.
