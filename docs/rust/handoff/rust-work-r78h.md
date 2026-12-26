@@ -500,7 +500,7 @@ alone): a flash and a click at one moment every two seconds, and how far apart t
 at the next, on the Kotlin app's page too (missing on 15 this time, there the time before): it is said now and not held.
 
 **The first copy said aloud** (reviewer C, by the lead). The page over a first copy that takes long is painted and told to no reader. Where something reads the screen, Android says its heading and its promise once as the page is shown, and what
-is done once it is over, if that was five seconds later or more (`waiting::aloud`, `waiting::over`; `ANNOUNCE`, `announceForAccessibility`). The count is not said. *Heard by nobody:* no walk has a copy that long.
+the start did once it is over (never what the page set out to do), if that was five seconds later or more (`waiting::aloud`, `waiting::over`; `ANNOUNCE`, `announceForAccessibility`). The count is not said. *Heard by nobody:* no walk has a copy that long.
 
 **What stands still over 100 ms** (the lead, 26 December), read from the last long day that held (51814223203; 194 frames of 16,000). Frames in general are 71 ms apart there, and 110 for the slowest in twenty: that emulator draws on the
 processor. What stands out is the *first* of its kind: the app's first frame (890 to 1,230 ms after its page was laid out), the first duel dealt (727), Ai's panel opened first (687, and 92 the second time), the first turn of the phone (659). The
