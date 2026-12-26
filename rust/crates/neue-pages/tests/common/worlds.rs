@@ -542,6 +542,11 @@ impl Shot {
             for b in boards.iter_mut().filter(|b| pinned.contains(&b.id)) {
                 b.updated = run.t - i64::from(b.id == pinned[0]);
             }
+            // A page pinned in the very millisecond of its run, and written down before it, would give the run's tab its own
+            // words: the scene's are as far apart as the studio's were.
+            for e in w.activity.iter_mut().filter(|e| e.t == run.t && e.run.is_none()) {
+                e.t -= 1;
+            }
             let run = run.t;
             let page = match self.arg("world-page").unwrap_or("b2") {
                 "home" => world_address::HOME.to_string(),
