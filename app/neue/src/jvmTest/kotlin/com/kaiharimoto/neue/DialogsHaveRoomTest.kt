@@ -129,7 +129,7 @@ class DialogsHaveRoomTest {
         // What scrolls is reached by scrolling, if there is anywhere to see it.
         val seen = if (scroller == null) node.boundsInRoot else scroller.boundsInRoot
         val why = when {
-            own.width < 2f || own.height < 2f -> "is ${own.width.toInt()} by ${own.height.toInt()}"
+            own.width < 2f || own.height < LINE -> "is ${own.width.toInt()} by ${own.height.toInt()}"
             seen.height < minOf(own.height, 40f) - 1f || seen.width < minOf(own.width, 40f) - 1f -> "has ${seen.width.toInt()} by ${seen.height.toInt()} to be seen in, of ${own.width.toInt()} by ${own.height.toInt()}"
             seen.top < -1f || seen.left < -1f || seen.bottom > window.height + 1f || seen.right > window.width + 1f -> "is outside the window: $seen"
             else -> return null
@@ -167,8 +167,8 @@ class DialogsHaveRoomTest {
                 case.opens(on)
                 until("it opens") { h.overlays.dialogOpen }
                 settle()
-                // The title is the dialog's own child, before any action of the same words; the dialog is a node of its own.
-                val dialog = titled(name).firstOrNull { it.id !in there }?.parent ?: error("it is open and its title is not there")
+                // The title is the dialog's own child, before any action of the same words; the dialog is a node of its own, with more in it.
+                val dialog = titled(name).filter { it.id !in there }.mapNotNull { it.parent }.firstOrNull { node -> all(node).count { words(it).isNotEmpty() } > 1 } ?: error("it is open and its title is not there")
                 val texts = all(dialog).count { words(it).isNotEmpty() }
                 println("ROOM ${size.width.toInt()} ${case.title}: $texts texts, ${dialog.boundsInRoot}")
                 all(dialog).filter { words(it).isNotEmpty() }.mapNotNull { unread(it, dialog, size) }
@@ -251,7 +251,7 @@ class DialogsHaveRoomTest {
         Case("Duel companion", Page.BUILDER, matched) { press("More") },
         Case("Next game", Page.BUILDER, matched) { press("Next game") },
         Case("Round timer", Page.BUILDER, matched) { press("Time") },
-        Case("New match", Page.BUILDER, { matched(); press("More") }) { press("New match") },
+        Case("Start a new match?", Page.BUILDER, { matched(); press("More") }) { press("New match") },
         Case("Choose a deck", Page.BUILDER, { matched(); press("Cards") }) { press("Deck") },
         // The reader's, over the whole window.
         Case("Guide tools", Page.BUILDER, guided) { press("More") },
@@ -361,6 +361,8 @@ class DialogsHaveRoomTest {
     }
 
     private companion object {
+        /** Lower than this, no line of the smallest letters stands whole: what a column out of room does to a button. */
+        const val LINE = 14f
         val DESK = Size(1440f, 900f)
         val PHONE = Size(412f, 915f)
         val LYING = Size(915f, 412f)

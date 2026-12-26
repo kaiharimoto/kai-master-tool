@@ -1126,6 +1126,33 @@ fn of_two_copies_the_person_says_which_goes_back() {
     }
 }
 
+/// Two kept in one minute, by one version, are told apart by their seconds.
+#[test]
+fn two_copies_of_one_minute_do_not_read_the_same() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    drop(neue_store::open(&DataRoot::open_taken_at(dir.path()).expect("a made-up one")).expect("a database"));
+    std::fs::create_dir_all(dir.path().join("backups")).expect("made");
+    for _ in 0..2 {
+        std::fs::write(dir.path().join("backups/last-version.txt"), "1.3.7").expect("written");
+        drop(on_a_taken_folder(dir.path(), Form::Desk, (1920, 1080), 1.0));
+    }
+    let root = DataRoot::open_taken_at(dir.path()).expect("the same");
+    for (place, at) in start::kept(&root).iter().zip([1_766_716_807, 1_766_716_841]) {
+        let sums = std::fs::File::options().write(true).open(dir.path().join(place).join("sums.txt")).expect("it");
+        sums.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(at)).expect("set");
+    }
+    drop(root);
+    let mut window = on_a_taken_folder(dir.path(), Form::Desk, (1920, 1080), 1.0);
+    window.go(PageId::Settings);
+    window.click("settings:family:3");
+    window.click("settings:topic:11");
+    window.click("settings:backup:before");
+    let rows: Vec<String> =
+        window.hands.app.menu.as_ref().expect("which").rows.iter().map(|r| r.entry.label.clone()).collect();
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert!(rows[0].ends_with(":40:41") && rows[1].ends_with(":40:07"), "{rows:?}");
+}
+
 /// Shuts by turning every byte over, and opens nothing while it refuses: for now, or for good.
 struct Refuses(Arc<Mutex<Option<bool>>>);
 
