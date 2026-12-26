@@ -484,6 +484,18 @@ impl SeatDoor for Door<'_> {
     }
 
     fn settle(&mut self) -> bool {
+        let own = self.game.state.attacks.last().is_some_and(|a| a.seat == self.seat);
+        // A battle already applied by hand is owed no more, and nobody is asked for it.
+        let left =
+            DuelBattle::unturned(&self.game).is_some() || DuelBattle::owed(&self.game, &self.kit.catalog).is_some();
+        let held = DuelBattle::held_back(&self.game, &self.kit.catalog, &self.kit.book).filter(|_| own && left);
+        if let Some((why, said)) = held {
+            let note = DuelAction::Note(action::Note { text: why, seat: None });
+            if !said {
+                self.until_it_stands(|door| door.commit(std::slice::from_ref(&note), &[]));
+            }
+            return false;
+        }
         // A Set monster it attacked is turned up by the rules, and by neither player: the window makes it the table's move.
         if let Some(uid) = DuelBattle::unturned(&self.game) {
             let up = DuelAction::Position(action::Position { uid, pos: CardPosition::FaceUpDef });
