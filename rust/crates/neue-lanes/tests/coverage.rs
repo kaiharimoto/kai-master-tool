@@ -1550,6 +1550,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "duel_host::resolve refuses a card named where it lies in an open Deck with it",
     ),
     ("duel/net/duel_host.rs", "ONE_AT_A_TIME", "duel_host::resolve refuses a second move inside an open Deck with it"),
+    (
+        "duel/log.rs",
+        "goes_on_from",
+        "the table's own question asks it as the duel moves (`follow_the_table`), held by duel_shortcuts and DuelEffectTableTest",
+    ),
     ("duel/net/duel_mirror.rs", "name_ref", "duel_mirror::opened lays an open Deck out by it"),
     ("duel/net/duel_mirror.rs", "name_of", "duel_host::resolve reads a card named out of an open Deck by it"),
     ("duel/net/duel_mirror.rs", "OPEN", "duel_pins holds Kotlin's words, and lounge_guest says when"),
@@ -3915,6 +3920,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-pages/src", "pages/duel/at_table.rs"),
         ("neue-pages/src", "pages/duel/duels.rs"),
         ("neue-pages/src", "pages/duel/net.rs"),
+        ("neue-pages/src", "pages/duel/shortcuts.rs"),
     ]
     .iter()
     .map(|(folder, file)| {
