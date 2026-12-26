@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.crew
 
+import com.kaiharimoto.mastertool.core.async.Awake
 import com.kaiharimoto.mastertool.core.ai.Usage
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CancellationException
@@ -20,7 +21,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * One crew's supervisor (Phase O, `docs/phases/O.md` §4.2), the part that is code and not a model: it starts tasks within
@@ -89,6 +89,9 @@ class CrewEngine(
     @Volatile private var rootOwed = false
     private var ticker: Job? = null
 
+    /** The clock as the ticker or an entry last had it, null while none beats: what is past it by far, the computer slept through. */
+    private var looked: Long? = null
+
     init {
         if (history.isNotEmpty()) {
             log.value = history.sortedBy { it.seq }
@@ -126,16 +129,33 @@ class CrewEngine(
         }
         if (budget != null && budget.budget.sanitised().kind != RunBudget.NONE) ticker = scope.launch {
             var beat = 0
+            mutex.withLock { looked = now() }
             while (!over) {
                 delay(CrewBudget.TICK_MS)
+                look()
                 // Once a minute while it works, a sign of life: the clock's evidence that the app was running (CrewClock).
                 if (++beat % 4 == 0 && snapshot().active.isNotEmpty()) append(CrewEntry(0, now(), CrewEntry.SUPERVISOR, kind = CrewEntry.ALIVE))
                 check()
                 graceDue()
                 // Spent, and every task ended: nothing is left to watch.
-                if (stopped != null && snapshot().active.isEmpty()) return@launch
+                if (stopped != null && snapshot().active.isEmpty()) break
             }
+            mutex.withLock { looked = null }
         }
+    }
+
+    /** Whether the clock leapt since it was last looked at ([CrewClock.LEAP_MS]): said in the log, and its stop's grace goes on from it. */
+    private suspend fun look() = mutex.withLock { leaps() }
+
+    /** [look], by whoever holds the [mutex]. */
+    private fun leaps() {
+        val before = looked?.takeUnless { over } ?: return
+        val at = now()
+        looked = at
+        if (at - before in -CrewClock.LEAP_MS..CrewClock.LEAP_MS) return
+        if (stopped != null) stoppedAt += at - before
+        write(CrewEntry(0, before, CrewEntry.SUPERVISOR, kind = CrewEntry.ALIVE))
+        write(CrewEntry(0, at, CrewEntry.SUPERVISOR, kind = CrewEntry.ALIVE, text = CrewClock.LEAPT))
     }
 
     /** The budget's words once it is spent, else null: a task told this writes its report and stops. */
@@ -514,7 +534,7 @@ class CrewEngine(
 
     /** What [of] first makes of the crew as it stands, waited for as long as [timeoutMs]; null when it made nothing of it by then. */
     suspend fun <T : Any> until(timeoutMs: Long, of: (CrewSnapshot) -> T?): T? =
-        withTimeoutOrNull(timeoutMs) { log.mapNotNull { of(CrewFold.fold(it)) }.first() }
+        Awake.until(timeoutMs) { log.mapNotNull { of(CrewFold.fold(it)) }.first() }
 
     /**
      * Waits until [ids] have ended — [all] of them, or any one — or [timeoutMs] passes; their views as they stand then.
@@ -527,7 +547,7 @@ class CrewEngine(
         val marks = waiter == CrewEntry.ROOT && budget != null && !over
         if (marks) append(CrewEntry(0, now(), CrewEntry.ROOT, kind = CrewEntry.ROOT_WAITING))
         try {
-            withTimeoutOrNull(timeoutMs) {
+            Awake.until(timeoutMs) {
                 log.first { entries ->
                     val s = CrewFold.fold(entries)
                     val ended = known.map { s.task(it)?.state?.ended == true }
@@ -627,6 +647,7 @@ class CrewEngine(
     private suspend fun check() {
         val b = budget ?: return
         if (over || stopped != null || b.budget.sanitised().kind == RunBudget.NONE) return
+        look()
         checking.withLock {
             if (over || stopped != null) return
             val m = measure(b)
@@ -637,6 +658,8 @@ class CrewEngine(
                     asked = true
                     val q = b.askWords(m)
                     parked.value = true
+                    // The beat waits with it: how long the person takes is no leap.
+                    mutex.withLock { looked = null }
                     append(CrewEntry(0, now(), CrewEntry.SUPERVISOR, to = CrewEntry.PERSON, kind = CrewEntry.BUDGET, text = q, state = CrewEntry.ASKED))
                     val goOn = try {
                         ask(q)
@@ -646,6 +669,7 @@ class CrewEngine(
                         false
                     } finally {
                         parked.value = false
+                        withContext(NonCancellable) { mutex.withLock { looked = now() } }
                     }
                     // The run ended, or was let go of, while it was asked: there is nothing left to go on with or to stop (B93).
                     if (over) return
@@ -684,10 +708,15 @@ class CrewEngine(
 
     private suspend fun append(e: CrewEntry) {
         mutex.withLock {
-            val entry = e.copy(seq = (log.value.lastOrNull()?.seq ?: 0) + 1)
-            log.value = log.value + entry
-            persist(entry)
+            leaps()
+            write(e)
         }
+    }
+
+    private fun write(e: CrewEntry) {
+        val entry = e.copy(seq = (log.value.lastOrNull()?.seq ?: 0) + 1)
+        log.value = log.value + entry
+        persist(entry)
     }
 
     private suspend fun laneOf(lane: String): Semaphore = mutex.withLock {
@@ -698,8 +727,17 @@ class CrewEngine(
 
     /** Ends a task that has written nothing to the log for [CrewBounds.stallMs]. */
     private suspend fun watchdog(task: String) {
+        val beat = bounds.stallMs / 4
+        var before = now()
         while (true) {
-            delay(bounds.stallMs / 4)
+            delay(beat)
+            // What the computer slept through, or its clock was set by, is no quiet of the task's.
+            val at = now()
+            val gone = at - before
+            before = at
+            if (gone !in 0..beat + CrewClock.LEAP_MS) mutex.withLock {
+                lastActive[task]?.let { lastActive[task] = minOf(if (gone > 0) it + gone - beat else it, at) }
+            }
             // A crew parked on the person's answer is waiting, not stalled: its quiet starts again when they answer.
             if (parked.value) {
                 active(task)
