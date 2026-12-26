@@ -164,6 +164,13 @@ impl Words {
         self.at = self.at.min(text.len());
         let before = |at: usize| step(&text, at, false, ctrl);
         let after = |at: usize| step(&text, at, true, ctrl);
+        // In a paragraph read from the right, Left goes on.
+        let turned = matches!(key, "left" | "right") && self.from_the_right(present, raster);
+        let key = match key {
+            "left" if turned => "right",
+            "right" if turned => "left",
+            key => key,
+        };
         let at = match key {
             "enter" if !ctrl => {
                 self.replace(present, &text, (from, to), "\n");
@@ -202,6 +209,16 @@ impl Words {
         true
     }
 
+    /// Whether the paragraph the caret is in is read from the right.
+    fn from_the_right(&self, present: &Presentations, raster: Raster) -> bool {
+        let laid = || {
+            let e = present.slide()?.element(&self.id)?;
+            let show = present.stands.show(present.open()?);
+            laid(present, e, &geometry::of(e, &show.stage(i32::try_from(present.slide_index()).ok()?)), raster)
+        };
+        laid().is_some_and(|(laid, _)| laid.is_from_the_right(self.at))
+    }
+
     /// The unit a key goes to that reads the lines: either end of this one, or the one over or under it.
     fn beside(&self, present: &Presentations, key: &str, raster: Raster) -> Option<usize> {
         let e = present.slide()?.element(&self.id)?;
@@ -209,9 +226,11 @@ impl Words {
         let stage = show.stage(i32::try_from(present.slide_index()).ok()?);
         let (laid, _) = laid(present, e, &geometry::of(e, &stage), raster)?;
         let caret = laid.caret(self.at);
+        let far = f32::from(i16::MAX);
+        let (start, end) = if laid.is_from_the_right(self.at) { (far, 0.0) } else { (0.0, far) };
         let (x, y) = match key {
-            "home" => (0.0, caret.center_y()),
-            "end" => (f32::from(i16::MAX), caret.center_y()),
+            "home" => (start, caret.center_y()),
+            "end" => (end, caret.center_y()),
             "up" => (caret.left, caret.top - caret.height() / 2.0),
             _ => (caret.left, caret.bottom + caret.height() / 2.0),
         };
