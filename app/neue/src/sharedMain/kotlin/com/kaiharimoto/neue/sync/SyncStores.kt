@@ -4,7 +4,6 @@ import com.kaiharimoto.mastertool.core.deck.DeckVersions
 import com.kaiharimoto.mastertool.core.duel.effects.FxPaths
 import com.kaiharimoto.mastertool.core.shootout.store.ShootoutPaths
 import com.kaiharimoto.mastertool.core.sync.Sync
-import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.Version
 import com.kaiharimoto.neue.ai.AiFiles
 import kotlinx.serialization.builtins.MapSerializer
@@ -47,22 +46,8 @@ internal class SyncStores(private val data: File, private val dir: File) {
 
     private fun isThere(folder: String) = File(data, folder).isDirectory
 
-    /**
-     * The marks as they were agreed: none where there were none yet, and null where the file is there and says nothing that reads
-     * (B1100). One that another program holds is asked for again, and then the sync does not begin.
-     */
-    private fun known(): Map<String, String>? {
-        for (again in 1..TRIES) {
-            if (!agreedFile.exists()) return emptyMap()
-            val text = runCatching { agreedFile.readText() }.getOrNull()
-            if (text != null) return runCatching { Sync.json.decodeFromString(MARKS, text) }.getOrNull()
-            if (again < TRIES) Thread.sleep(TRY_AGAIN_MS)
-        }
-        throw SyncException(HELD)
-    }
-
-    /** The same for what comes after: what is not known then is only marked anew. */
-    private fun agreed(): Map<String, String> = runCatching { known() }.getOrNull().orEmpty()
+    private fun agreed(): Map<String, String> =
+        runCatching { Sync.json.decodeFromString(MARKS, agreedFile.readText()) }.getOrDefault(emptyMap())
 
     private fun keep(marks: Map<String, String>) = AiFiles(dir).write(agreedFile.name, Sync.json.encodeToString(MARKS, TreeMap(marks)))
 
@@ -72,12 +57,8 @@ internal class SyncStores(private val data: File, private val dir: File) {
      * this sync runs is known even if it never ends. Answers what still holds of [items].
      */
     fun begin(items: Map<String, Version>): Map<String, Version> {
-        val known = known()
-        val agreed = known.orEmpty()
+        val agreed = agreed()
         val gone = agreed.filter { (folder, marks) -> !knows(marks, markOf(folder)) }.keys.toMutableSet()
-        // Where the marks do not read, a folder that has none of its own went, and may stand there made anew: it would pass for one that
-        // was emptied. One that has its mark is the one that agreed, and what was changed in it since is told on.
-        if (known == null) gone += held(items).filter { markOf(it) == null }
         val unmarked = held(items).filter { it !in agreed }
         // A folder that is not there at all is lost whatever was agreed; but Forget everything took those in Ai's away whole, and never
         // Ai's own.
@@ -89,7 +70,7 @@ internal class SyncStores(private val data: File, private val dir: File) {
         }
         began = there.associateWith { folder -> markOf(folder) ?: newMark().takeIf { putMark(folder, it) } }
         lost = gone
-        val first = if (known == null) emptyList() else unmarked.mapNotNull { folder -> began[folder]?.let { folder to it } }
+        val first = unmarked.mapNotNull { folder -> began[folder]?.let { folder to it } }
         if (first.isNotEmpty()) keep(agreed + first)
         return if (gone.isEmpty()) items else items.filterKeys { storeOf(it) !in gone }
     }
@@ -145,13 +126,6 @@ internal class SyncStores(private val data: File, private val dir: File) {
 
     companion object {
         private val MARKS = MapSerializer(String.serializer(), String.serializer())
-
-        private const val TRIES = 3
-        private const val TRY_AGAIN_MS = 40L
-
-        /** `neue_pages::sync::stores::HELD`. */
-        const val HELD = "What was synced last could not be read on this device, so nothing was synced and nothing was changed. " +
-            "Another program may be holding it. Sync again."
 
         /** Each folder of this device by what its files' paths begin with. */
         private val ROOTS = mapOf(

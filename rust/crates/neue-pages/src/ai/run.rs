@@ -168,23 +168,12 @@ pub trait Run {
     /// nothing ran. [`Run::next`] gives nothing more of it, and what it asked is withdrawn.
     fn stop(&mut self) -> Option<AiSession>;
 
-    /// The app closes: the answer under way let go of as it stands, and whatever is still on its way to the disk waited for, a
-    /// moment at most. The conversation as it was left, as by [`Run::stop`].
-    fn closes(&mut self) -> Option<AiSession> {
-        self.stop()
-    }
-
     /// Forget everything (`forgetSaves`): once this returns, no conversation still waiting to be kept is written any more.
     fn forget(&mut self);
 
     /// The tool results of the turns before `turn` are sent cut short from now on (`clearToolResults`), and the conversation
     /// kept so: while it runs it alone may change it. Whether it runs.
     fn clear_results(&mut self, turn: i32) -> bool;
-
-    /// A scheduled run's report put in the conversation under way, which it alone may change. Whether it runs.
-    fn reported(&mut self, _words: &str, _now: i64) -> bool {
-        false
-    }
 
     /// Whether the connection it runs on reads the queue at its next step; one that does not is sent it at the end.
     fn reads_queue(&self) -> bool;
@@ -207,11 +196,6 @@ pub trait Run {
 
     /// A conversation as it was last kept, one on its way to the disk before the file; none where whoever runs keeps none.
     fn stored(&self, _id: &str) -> Option<AiSession> {
-        None
-    }
-
-    /// The title of a conversation that could not be saved, and why, said once; none while they are.
-    fn unkept(&mut self) -> Option<(String, String)> {
         None
     }
 

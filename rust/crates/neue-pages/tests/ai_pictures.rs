@@ -1,7 +1,7 @@
 //! Pictures shown to Ai, as a window hands them to it (`Attachments.kt`, `PictureViews.kt`, `PictureFilesTest`): chosen, pasted
 //! and dropped, waiting beside the box, sent as files of their conversation, drawn with the message and opened large.
 
-use neue_pages_common as common;
+mod common;
 
 use std::time::Duration;
 
@@ -40,6 +40,19 @@ fn heard(w: &mut Window) {
         std::thread::sleep(Duration::from_millis(5));
     }
     w.settled();
+}
+
+/// A press on the message's picture until it opens large: its file is read on a thread, and before that there is nothing to open.
+fn opens_large(w: &mut Window) -> bool {
+    for _ in 0..400 {
+        w.settled();
+        w.click("ai:shown:0:0");
+        if w.has("ai:shown-close") {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    false
 }
 
 fn give(w: &mut Window, bytes: &[u8]) {
@@ -125,10 +138,7 @@ fn a_sent_picture_is_drawn_from_its_file_and_opened_large() {
     let at = w.hands.page.press_at("ai:shown:0:0").expect("it");
     // Alone in its message it is 160 high, and no wider than its shape or two and a half times that.
     assert_eq!((at[2] - at[0], at[3] - at[1]), (320.0, 160.0));
-    std::thread::sleep(Duration::from_millis(50));
-    w.settled();
-    w.click("ai:shown:0:0");
-    assert!(w.says("Picture") && w.has("ai:shown-close"), "{:?}", w.said());
+    assert!(opens_large(&mut w) && w.says("Picture") && w.has("ai:shown-close"), "{:?}", w.said());
     w.click("ai:shown-close");
     assert!(!w.has("ai:shown-close"));
 }
@@ -370,10 +380,14 @@ fn a_link_out_of_the_pictures_folder_is_not_followed() {
         );
         let session = neue_core::kotlinx::decode(&text, &neue_core::ai::chat::SESSION_JSON).expect("a conversation");
         common::ai::show(&mut w, session);
-        std::thread::sleep(Duration::from_millis(100));
-        w.settled();
-        w.click("ai:shown:0:0");
-        assert_eq!(w.has("ai:shown-close"), opens, "{name}");
+        if opens {
+            assert!(opens_large(&mut w), "{name}");
+        } else {
+            std::thread::sleep(Duration::from_millis(100));
+            w.settled();
+            w.click("ai:shown:0:0");
+            assert!(!w.has("ai:shown-close"), "{name}");
+        }
         w.key("escape");
     }
 }

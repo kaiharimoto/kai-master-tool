@@ -67,17 +67,6 @@ pub fn fork(game: &DuelGame, seat: i32, knows: &str) -> DuelGame {
     DuelFork::table(&src, game.header.seed ^ FORK_SALT, &format!("solve-{}", game.header.id))
 }
 
-/// `nothing(complete)`: said where the line has no step in it: every line was searched, or the search was cut short before it
-/// found a better one.
-#[must_use]
-pub fn nothing(complete: bool) -> &'static str {
-    if complete {
-        "Nothing is worth doing: end the turn as it stands."
-    } else {
-        "The search was cut short before it found anything better than ending the turn as it stands."
-    }
-}
-
 /// `solve(game, seat, kit, knows, budget, by, value, answers, cancelled)`, the search's settings given whole: none when
 /// it cannot be ([`refusal`]).
 #[must_use]

@@ -1,7 +1,7 @@
 //! A course in the panel, its study watched, and the replays kept (`StudyMonitorTest` by name, then what a window does): what is
 //! said is read from the files, and nothing of a course begins, stops or is sat by a press here.
 
-use neue_pages_common as common;
+mod common;
 
 use common::ai::{DESK, Made, connection, courses, open, put, window};
 use common::window::Window;

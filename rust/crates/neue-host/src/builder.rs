@@ -113,7 +113,7 @@ fn from_scene(folder: &Path) -> Result<App, String> {
 
 /// The pool, the settings and the deck to open with, kept in `root`.
 fn from_root(root: &DataRoot) -> Result<App, String> {
-    let connection = neue_store::open(root).map_err(|why| why.to_string())?;
+    let connection = neue_store::open(root).map_err(|why| format!("the database cannot be used: {why}"))?;
     let cards = neue_store::cards::all(&connection).map_err(|why| why.to_string())?;
     let decks = neue_store::decks::all(&connection).map_err(|why| why.to_string())?;
     let stored = neue_store::prefs::neue_ui(&connection).map_err(|why| why.to_string())?.value;
@@ -156,7 +156,7 @@ fn today() -> String {
 /// The pool kept in `root`, read and made ready to search, for the thread that has just brought it up to date: the window stands
 /// still for as long as its own thread reads fourteen thousand cards, a tenth of a second here and more on a small computer.
 pub fn pool_in(root: &DataRoot) -> Result<Arc<CardIndex>, String> {
-    let connection = neue_store::open(root).map_err(|why| why.to_string())?;
+    let connection = neue_store::open(root).map_err(|why| format!("the database cannot be used: {why}"))?;
     let index = CardIndex::build(neue_store::cards::all(&connection).map_err(|why| why.to_string())?);
     Ok(Arc::new(banlists::with_regions(root, &index).unwrap_or(index)))
 }

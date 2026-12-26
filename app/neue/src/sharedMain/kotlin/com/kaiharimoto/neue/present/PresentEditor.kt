@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -131,7 +130,7 @@ internal fun PresentEditor(h: NeueHolders, p: Presentation) {
             SlideSorter(h, p, ctx, show, Modifier.width(if (phone) 132.dp else 196.dp).fillMaxHeight())
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 SlideCanvas(h, p, slide, ctx, show, Modifier.weight(1f).fillMaxWidth())
-                NotesPane(h, p, slide, Modifier.fillMaxWidth().height(if (phone) 120.dp else 112.dp))
+                NotesPane(h, p, slide, Modifier.fillMaxWidth().height(if (phone) 72.dp else 112.dp))
             }
             PropsPanel(h, p, slide, ctx, Modifier.width(if (phone) 260.dp else 336.dp).fillMaxHeight())
         }
@@ -757,10 +756,8 @@ private fun SectionHeading(h: NeueHolders, p: Presentation, s: Slide) {
     } else {
         Box(
             Modifier.padding(top = 6.dp, bottom = 2.dp)
-                .heightIn(min = if (LocalTouchFirst.current) 48.dp else 0.dp)
                 .cursorPointer(caption = "Rename")
                 .muClickable { present.namingSection = s.id },
-            contentAlignment = Alignment.CenterStart,
         ) {
             Label(name.ifBlank { "Untitled section" })
         }

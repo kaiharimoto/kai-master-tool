@@ -131,7 +131,6 @@ fn ready(app: &App, e: &PrepEvent, mine: &StoredDeck) -> String {
     };
     let extra = |id| find(id).map(Card::is_extra_deck);
     let items = prep_plan::check(deck, &validation, &webs::siding_of(app, mine), e.tier, Some(&extra));
-    let items = prep::waiting(items, state.unjudged_of(deck));
     let one = |item: prep_plan::Item| {
         let sign = match (item.ok, item.warning) {
             (false, _) => "\u{2715}",
@@ -153,11 +152,6 @@ fn nobodys(app: &mut App, text: &str, games: &[TestGame]) -> Result<String, Stri
     let mut names: Vec<String> =
         events.iter().map(|e| e.name.clone()).chain(webs.iter().map(|w| w.name.clone())).collect();
     let decks = webs.iter().flat_map(|w| w.entries.iter().map(|e| e.deck_id.clone()));
-    // The matchups its plans are for, named where one is not ready to register.
-    for played in events.iter().filter_map(|e| e.deck_id.as_deref()) {
-        let plans = deck(app, Some(played))?.map(|d| webs::siding_of(app, &d).matchups);
-        names.extend(plans.into_iter().flatten().map(|m| m.name));
-    }
     for id in decks.chain(events.iter().filter_map(|e| e.deck_id.clone())).collect::<Vec<_>>() {
         names.extend(deck(app, Some(&id))?.map(|d| d.entry.name));
     }

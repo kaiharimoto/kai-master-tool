@@ -1,7 +1,7 @@
 //! A take made into a video by the `FFmpeg` that is shipped, on any desk and with that system's own encoders:
 //! `NEUE_FFMPEG=<its folder> cargo test -p neue-pages --test present_ffmpeg -- --ignored`.
 
-use neue_pages_common as common;
+mod common;
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -47,10 +47,6 @@ fn held(t: &Table, video: &Path, lasts: &str, pictures: usize) {
     }
 }
 
-fn rendered(t: &mut Table) {
-    t.until("whole", |t| t.takes().rendering.is_none() && !t.takes().busy());
-}
-
 /// `TakeRenderTest`, whole: a real MP4 out of a take just recorded, read back.
 #[test]
 #[ignore = "it needs FFmpeg beside it"]
@@ -60,7 +56,7 @@ fn a_take_renders_into_a_real_video() {
     let take = t.taken(3_000, &[1_200]);
     t.press("Render");
     t.until("begun", |t| t.says("Rendering Take 1"));
-    rendered(&mut t);
+    t.rendered();
     let video = t.place(&take, "Take 1.mp4");
     held(&t, &video, "0:03", 90);
     if let Some(out) = std::env::var_os("NEUE_RECORD_OUT") {
@@ -83,6 +79,6 @@ fn a_take_kotlin_recorded_renders_here() {
     assert_eq!((begins.len(), begins[0]), (16, 200), "{begins:?}");
     cuts(&t, program);
     t.press("Render");
-    rendered(&mut t);
+    t.rendered();
     held(&t, &t.place(&take, "Take 1.mp4"), "0:01", 30);
 }

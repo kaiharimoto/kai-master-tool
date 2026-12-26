@@ -166,55 +166,14 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 
 ## An evening of whole duels, both apps
 
-- `DuelEveningTest` and `neue-lanes/src/duel_evening/` play the same seeded duels, decks dealt from every reference card, by the
-  app's Search, the ladder's greedy player and a wanderer that makes any move it is offered with any answer. Each writes a line a duel.
-  Two are the lane `duel-evening`; a thousand are `cargo run --release -p xtask -- duel-gate`, held to the prints of Kotlin's lines
-  (`fixtures/duel-evening/prints.txt`), so it needs no Kotlin. `--from 7 --to 7 --logs <folder>` plays one and says each step.
-  Kotlin's: `NEUE_EVENING=1-1000 NEUE_EVENING_OUT=<file>`.
-- A thousand: every one ended, the longest in turn 70. No card lost or doubled, no chain left standing (but under a cost that took the last life points: duel 517), every kept log tells the same
+- `DuelEveningTest` and `neue-core/tests/duel_evening/` play the same seeded duels, decks dealt from every reference card, by the
+  app's Search, the ladder's greedy player and a wanderer that makes any move it is offered with any answer. Each writes a line a duel;
+  twelve are held in `fixtures/duel-evening/`. Any number more: `NEUE_EVENING=1-1000 NEUE_EVENING_OUT=<file>`, and in Rust
+  `NEUE_EVENING_LOGS=<folder>` keeps the logs and says each step.
+- A thousand: every one ended, the longest in turn 64. No card lost or doubled, no chain left standing, every kept log tells the same
   duel, and no move offered that no answer could make, but for one that nobody sees: before the opening roll's winner has chosen, the
   engine lists the turn's phases, and the table refuses them.
 - `room.rs` and `RoomEvening` play each again at the Lounge's room table: moves taken back and made again, a player or a watcher
-  joining again in the middle, four screens each sent only what is theirs. In the same thousand, some 32,000 moves were taken back and
-  49,000 screens sent everything again, and nothing was found. Two faults planted in it (a card named that its seat cannot see, a move
-  not really taken back) were caught.
-- Two more that improve-a planted went by it, so it asks more now: a line sent to a seat names no card of which it sees no copy,
-  before the move or after (but a card shown to it, for that moment), and no material stays under a card that has left the field. All
-  four stand as wrong ports of the lane.
-- `duel_evening/judge.rs` (Rust alone) holds each duel's log to the game's rules without asking the engine: it reads the moves, the table
-  they fold to and the cards' scripts. One Normal Summon or Set a turn and one more a grant; Tributes by Level; once a turn used once;
-  no Spell Speed 1 on the other's turn or on a chain, and none under the link it answers; no Trap or Quick-Play on the turn it was
-  Set; an effect used where its card is; one attack a monster, and what it comes to by the ATK and DEF printed; the turn's card, and
-  what an effect draws by its text; the phases in order. Reviewer A planted six mistakes in the engine that went by the recorded lines'
-  own checks; each shows by these rules alone. `duel-gate --rules` asks for them alone, and `--write` is refused while one is broken. It
-  does not read targets, materials, costs, or what a search finds: those are the lanes' and the prints'.
-- `duel-gate --typed --to 100` (`typed.rs`, Rust alone) plays matches of Ai against Ai through `duel_moves` and `duel_act`, as a
-  model does, and counts what the table lets by (B1068). It never fails: there it is a choice. A room's log is asked to hold the same
-  moves in the same order as the duel it plays again, so what the judge says of one holds of the other.
-- What it found: the app's Search can Set a second monster in a turn (B232). And two monsters of equal ATK destroy the attacker alone
-  in a match (B1069). The gate lets both by, says how often, and must stop doing so when they are mended (`known` in
-  `xtask/src/duel.rs`).
-- `HandsEvening` and `duel_evening/hands.rs` do what the app's players do not: some 160 presses a table, any row or key of the verbs on
-  any card in reach by either seat, with phases, chain, dice, coins, tokens, locks, proposals and battle between; each taken back and
-  made again, and the whole back to the start and forward. Then the replay (stepped both ways, cut, branched), the record, and a match of
-  three with siding. Eight are the lane `duel-hands`; a thousand are `duel-gate --hands`, held to `hands.txt`, in under a minute.
-  Kotlin's: `NEUE_HANDS=1-1000 NEUE_HANDS_OUT=<file>`. No card was lost and nothing was taken back wrongly; reading what each verb came
-  to found B234 to B236. It presses no key itself: `neue-pages/tests/duel_pressed.rs` does, rows and keys, in a small window and on a
-  phone lying down, and Kotlin's page is not walked.
-- `NEUE_EVENING` in Kotlin runs through Gradle's test task, so nothing else of Gradle's runs beside it.
-- Found: B230 to B233, all in how a seat the app plays is cued or plays. When they are mended the prints are written again
-  (`duel-gate --write`), and the "did not resolve" lines are the ones that should go.
-
-## The two apps at one table for two
-
-- `tools/rewrite/pair-duel.py` sits Kotlin's app and Rust's at one table over a real socket, each in its own program, by the real pair
-  code: `Duels.host` and `join` in Kotlin, the setup dialog's own buttons in Rust. No window is opened. It stands between them as the
-  wire. After every step both show one table, one log and one wait, each side reads the other's messages and would write them back the
-  same, and no card the guest may not see is sent by its passcode, its name or its own number, nor the duel's seed.
-- What was played: a duel with everything in it, then random ones, with either app as the host: Rust against 1.3.6 as it is out, against
-  this branch's Kotlin, and with B1095's `look` against 1.3.6 and against itself. An older app passes `look`, `looks` and `deck` by,
-  and its guest is told why its Deck shows backs. A message, a field and a kind of move nobody knows never end the table.
-- The table for two has no rematch and no side decks: for another duel the host leaves it and opens a new one, in both apps. Matches
-  with siding are the Lounge's, whose page comes from the host's own app, so the two sides there are always one version. The host alone
-  keeps the duel's record, in both apps: a guest holds what it was shown and writes nothing.
-- An older release's Kotlin compiles in some twelve minutes the first time (`git worktree add <dir> neue-v1.3.6`).
+  joining again in the middle, four screens each sent only what is theirs. Nothing was found there.
+- Found: B230 to B233, all in how a seat the app plays is cued or plays. When they are mended the fixture is written again, and its
+  "did not resolve" lines are the ones that should go.

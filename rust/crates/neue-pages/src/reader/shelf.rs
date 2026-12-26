@@ -225,10 +225,6 @@ pub fn marks(app: &App, deck: &str) -> BookNotes {
 ///
 /// The file cannot be read, a mark changed elsewhere since, or it would not be written: in the words said to the person.
 pub fn save_marks(app: &App, deck: &str, base: &BookNotes, next: &BookNotes) -> Result<(), String> {
-    app.books.with(|| save_marks_held(app, deck, base, next))
-}
-
-fn save_marks_held(app: &App, deck: &str, base: &BookNotes, next: &BookNotes) -> Result<(), String> {
     let path = book_notes::path(deck);
     let text = read(app, &path);
     if text.is_none() && there(app, &path) {

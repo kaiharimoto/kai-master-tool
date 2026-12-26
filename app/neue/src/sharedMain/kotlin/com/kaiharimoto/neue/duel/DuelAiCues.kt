@@ -11,7 +11,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.duel.DuelGame
-import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.duel.ai.AiCue
 import com.kaiharimoto.mastertool.core.duel.ai.DuelTriggers
 import com.kaiharimoto.mastertool.core.duel.text.DuelCommand
@@ -40,8 +39,6 @@ internal fun AiCues(h: NeueHolders, duels: Duels, game: DuelGame, talking: Boole
         Box(Modifier.fillMaxWidth().padding(8.dp)) { QuestionCard(ai, q, numbered = true) }
         return
     }
-    // A table put back by Undo or Redo: the search does nothing on it by itself, and says that it waits (B1160).
-    if (h.searchSeat.waits()) { SearchWaits(h); return }
     // What Ai's watches wait for, by kind, never by card — behind Thinking, as the rest of its plans are (1.0.85).
     val live = DuelTriggers.alive(duels.watches, game.state.turn)
     if (h.neue.prefs.duel.aiThinking && h.neue.prefs.duel.aiTriggers && live.isNotEmpty() && !duels.aiAnswering) {
@@ -102,24 +99,8 @@ internal fun AiCues(h: NeueHolders, duels: Duels, game: DuelGame, talking: Boole
                 Tip("${ai.name} reads what you did and asks; it moves nothing", kbd = cueKey(DeskAction.DUEL_AI_CATCH_UP), above = true) {
                     Action(Cue.CATCH_UP.shown, { catchUp(h) })
                 }
-                if (aiWaits(h, game)) Words("${ai.name} waits for you", Modifier.weight(1f), quiet = true, maxLines = 1)
-                else Box(Modifier.weight(1f))
+                Box(Modifier.weight(1f))
             }
-        }
-    }
-}
-
-/** The log's foot while the search waits on a table put back: that it does, and the button that asks it to go on. */
-@Composable
-private fun SearchWaits(h: NeueHolders) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Words("Search waits for you", Modifier.weight(1f), maxLines = 1)
-        Tip("Search goes on from the table as it stands", kbd = cueKey(DeskAction.DUEL_AI_ANSWER), above = true) {
-            Action("Go on", { h.searchSeat.poke(force = true) }, primary = true)
         }
     }
 }
@@ -147,17 +128,8 @@ internal fun aiCueNow(h: NeueHolders, game: DuelGame): AiCue {
     )
 }
 
-/** Whether Ai would play its seat's turn by itself, but for the table having been put back by Undo or Redo (B1160). */
-internal fun aiWaits(h: NeueHolders, game: DuelGame): Boolean {
-    val d = h.neue.prefs.duel
-    val s = game.state
-    return h.duel.aiWatch.putBack && d.aiPlays && d.aiPlayer != DuelPrefs.SEARCH && aiAtTable(h) && !s.solo && s.active == d.aiSeat && !s.beforeTurnOne
-}
-
 /** [cue] given, by its button or by its key. */
 internal fun giveCue(h: NeueHolders, cue: AiCue) {
-    // The foot's first button is the search's, while it waits.
-    if (h.searchSeat.waits()) { h.searchSeat.poke(force = true); return }
     val duels = h.duel
     when (cue) {
         AiCue.DONT_WAIT -> duels.dontWait()

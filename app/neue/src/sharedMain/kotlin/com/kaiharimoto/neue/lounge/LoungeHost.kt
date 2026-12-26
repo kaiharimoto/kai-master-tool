@@ -38,7 +38,6 @@ import com.kaiharimoto.mastertool.core.duel.net.Windows
 import com.kaiharimoto.mastertool.core.duel.net.Wire
 import com.kaiharimoto.mastertool.core.duel.record.DuelResult
 import com.kaiharimoto.mastertool.core.duel.record.DuelResults
-import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -100,8 +99,6 @@ class LoungeHost(
     private val sentTo = HashMap<String, Int>()
     /** The last move each member asked for that was answered, on the table they are at. */
     private val heard = HashMap<String, Int>()
-    /** Whoever has their own Deck open on their screen: the duel and the seat it is open at, and nothing at any other. */
-    private val looks = HashMap<String, Pair<String, Int>>()
     private val dirty = HashSet<String>()
     private var members: List<KeptMember> = emptyList()
     /** Who has no connection any more, and since when: after [AWAY_MS] they leave, and their place and name are free. */
@@ -197,7 +194,7 @@ class LoungeHost(
             is LoungeWire.DeckDelete -> { deckFile(me, w.id)?.let { it.delete(); told.remove(it) }; s.send(LoungeWire.DeckList(deckList(me), rulesWords())) }
             LoungeWire.End -> end(s, me)
             is LoungeWire.AskAi -> askAi(s, me, w)
-            is LoungeWire.Table -> if (w.wire is Wire.Look || w.wire is Wire.SetWindows) { ownTable(s, me, w.wire); return } else table(s, me, w.wire)
+            is LoungeWire.Table -> table(s, me, w.wire)
             LoungeWire.Bye -> dropped(s)
             else -> Unit
         }
@@ -487,7 +484,7 @@ class LoungeHost(
                 noteEnded(roomId, atOnce = true)
                 push()
             }
-            roomSay(roomId, "The game is over. If that was a slip, take it back within ${endStands / 1000} seconds: Ctrl Z, or /undo in the log.")
+            roomSay(roomId, "The game is over. If that was a slip, take it back within ${endStands / 1000} seconds.")
             return
         }
         ended.remove(roomId)?.second?.cancel()
@@ -502,29 +499,6 @@ class LoungeHost(
         runCatching { keep("Lounge · ${lounge.room(roomId)?.name ?: "room"} · $names", t.game) }
     }
 
-    /**
-     * What a player sets for their own screen alone: how much waits for them, which nobody is sent, and their own Deck laid open or
-     * shut, which they are answered. Said again, it is nothing: nobody has the table worked out for them by it.
-     */
-    private fun ownTable(s: Session, me: String, w: Wire) {
-        val (room, seat) = lounge.seatOf(me) ?: run { s.send(LoungeWire.Table(Wire.Refused(0, "Sit down to play"))); return }
-        val t = tables[room.id] ?: run { s.send(LoungeWire.Table(Wire.Refused(0, "No duel is on at this table yet: both players get ready"))); return }
-        if (w is Wire.SetWindows) { tables[room.id] = t.setWindows(seat, w.windows); return }
-        val look = (t.game.header.id to seat).takeIf { (w as? Wire.Look)?.open == true }
-        if (looks[me] == look) return
-        if (look != null) looks[me] = look else looks.remove(me)
-        sendTable(room, t, me, s)
-    }
-
-    /** The table as [member] may see it, with the lines they have not had. */
-    private fun sendTable(room: Room, t: RoomTable, member: String, s: Session) {
-        val seat = room.seated(member)
-        val viewer = seat?.let { Viewer.Seat(it) } ?: Viewer.Watcher(room.publicOnly)
-        val open = seat != null && looks[member] == t.game.header.id to seat
-        s.send(LoungeWire.Table(t.update(viewer, sentTo[member] ?: 0, catalog(), open = open).copy(heard = heard[member] ?: 0)))
-        sentTo[member] = t.game.cursor
-    }
-
     private fun table(s: Session, me: String, w: Wire) {
         // Answered, whichever way: a move refused here can be asked again.
         val asked = (w as? Wire.Intent)?.seq ?: 0
@@ -532,7 +506,7 @@ class LoungeHost(
         val (room, seat) = lounge.seatOf(me) ?: run { s.send(LoungeWire.Table(Wire.Refused(asked, "Sit down to play"))); return }
         val t = tables[room.id] ?: run { s.send(LoungeWire.Table(Wire.Refused(asked, "No duel is on at this table yet: both players get ready"))); return }
         // Ai's move is being made on this table this moment: a person's waits for it, so neither is lost.
-        if (room.id in aiMoving) { s.send(LoungeWire.Table(Wire.Refused(asked, "A moment: ${ai()?.name ?: "Ai"} is moving"))); return }
+        if (room.id in aiMoving && w !is Wire.SetWindows) { s.send(LoungeWire.Table(Wire.Refused(asked, "A moment: ${ai()?.name ?: "Ai"} is moving"))); return }
         when (w) {
             is Wire.Intent -> {
                 val made = t.intent(seat, w, now(), Provenance(by = Provenance.GUEST), catalog())
@@ -550,6 +524,7 @@ class LoungeHost(
                 val askerMember = asker?.let { room.seats.getOrNull(it)?.member }
                 made.refused?.let { why -> askerMember?.let { sessions[it] }?.send(LoungeWire.Table(Wire.Refused(0, why))) }
             }
+            is Wire.SetWindows -> tables[room.id] = t.setWindows(seat, w.windows)
             else -> return
         }
         dirty += room.id
@@ -846,7 +821,6 @@ class LoungeHost(
                 s.send(LoungeWire.Chat(room?.id, chats[room?.id.orEmpty()]?.toList().orEmpty()))
                 sentTo.remove(m.id)
                 heard.remove(m.id)
-                looks.remove(m.id)
                 room?.id?.let { dirty += it }
             }
         }
@@ -858,7 +832,10 @@ class LoungeHost(
             val t = tables[roomId] ?: return@forEach
             val room = lounge.room(roomId) ?: return@forEach
             lounge.members.filter { it.room == roomId && it.online }.forEach { m ->
-                sendTable(room, t, m.id, sessions[m.id] ?: return@forEach)
+                val s = sessions[m.id] ?: return@forEach
+                val viewer = room.seated(m.id)?.let { Viewer.Seat(it) } ?: Viewer.Watcher(room.publicOnly)
+                s.send(LoungeWire.Table(t.update(viewer, sentTo[m.id] ?: 0, catalog()).copy(heard = heard[m.id] ?: 0)))
+                sentTo[m.id] = t.game.cursor
             }
         }
         dirty.clear()
@@ -906,8 +883,8 @@ class LoungeHost(
         val f = deckFile(me, id) ?: return
         // Only kai's own saves name a library deck; a deck edited here keeps the one it came from.
         val library = w.library?.takeIf { me == HOST } ?: readDeck(me, id)?.library
-        runCatching { f.writeWhole(json.encodeToString(LoungeDecks.Kept.serializer(), LoungeDecks.Kept(LoungeDecks.name(w.name), LoungeDecks.text(w.text, deck), library))) }
-            .onFailure { s.send(LoungeWire.Refused("The deck could not be kept: ${it.message}")); return }
+        f.parentFile.mkdirs()
+        f.writeText(json.encodeToString(LoungeDecks.Kept.serializer(), LoungeDecks.Kept(LoungeDecks.name(w.name), LoungeDecks.text(w.text, deck), library)))
         told.remove(f)
         s.send(LoungeWire.DeckList(deckList(me), rulesWords()))
         s.send(LoungeWire.Deck(id, LoungeDecks.name(w.name), f.readText().let { json.decodeFromString(LoungeDecks.Kept.serializer(), it).text }))
@@ -945,7 +922,10 @@ class LoungeHost(
             kicked.clear()
         }
         runCatching {
-            membersFile.writeWhole(json.encodeToString(ListSerializer(KeptMember.serializer()), members))
+            dir.mkdirs()
+            val temp = File(dir, "members.json.tmp")
+            temp.writeText(json.encodeToString(ListSerializer(KeptMember.serializer()), members))
+            if (!temp.renameTo(membersFile)) { membersFile.delete(); temp.renameTo(membersFile) }
         }
     }
 

@@ -55,7 +55,7 @@ internal suspend fun sideChoice(h: NeueHolders, me: StoredDeck): SideChoice? {
     val others = web.entries.filter { !it.mine && it.deckId != me.entry.id }.mapNotNull { e -> webs.stored(e.deckId)?.let { it to (e.share ?: 1) } }
     val index = state.index
     val canonical: (Int) -> Int = { code -> index.byId(CardId(code))?.id?.value ?: code }
-    h.prep.read()
+    h.prep.load()
     val games = MatchupLedger.select(h.prep.doc.games, h.prep.doc.sources).filter { it.deckId == me.entry.id }
     val worth = others.flatMap { (them, _) ->
         h.shootout.resultsFor(me, them)?.let { SideWorth.fromShootout(it, them.entry.id) }.orEmpty() +

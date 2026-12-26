@@ -144,12 +144,11 @@ class CliQueueTest {
 
     /**
      * Words queued while a message is under way are not read by it, nor by its end (B470, reviewer B): only the first message begun
-     * after a tool's answer has read them. A run that ends before leaves them unheard. Where that answer came in the moment they
-     * were written, the message after it may have been begun without them (B480).
+     * after a tool's answer has read them. A run that ends before leaves them unheard.
      */
     @Test
     fun wordsWrittenMidMessageAreTakenOnlyByTheNextOne() = runBlocking {
-        for ((mode, want) in listOf("mid" to listOf("taken 0", "delivered"), "read" to listOf("taken 0", "delivered", "taken 0"), "crossed" to listOf("taken 0", "delivered"))) {
+        for ((mode, want) in listOf("mid" to listOf("taken 0", "delivered"), "read" to listOf("taken 0", "delivered", "taken 0"))) {
             var given = false
             val inbox = { if (given) emptyList() else listOf(Queued("Keep three Ash Blossom")).also { given = true } }
             val events = withTimeout(20_000) { backend(program(mode)).turn(request.copy(inbox = inbox)).toList() }
@@ -299,9 +298,9 @@ private object CliQueueFixture {
             System.err.println("No conversation found with session ID: old")
             kotlin.system.exitProcess(1)
         }
-        if (args.first() == "mid" || args.first() == "read" || args.first() == "crossed") {
-            // Long enough for what it was sent to be said to be delivered, and for the two not to cross.
-            if (args.first() != "crossed") Thread.sleep(400)
+        if (args.first() == "mid" || args.first() == "read") {
+            // Long enough for what it was sent to be said to be delivered.
+            Thread.sleep(400)
             println("""{"type":"assistant","message":{"model":"claude-fable-5-2","content":[{"type":"tool_use","id":"t","name":"mcp__neue__get_deck","input":{}}]}}""")
             if (args.first() == "mid") {
                 System.out.flush()
@@ -309,10 +308,6 @@ private object CliQueueFixture {
             }
             println("""{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t","content":"x"}]}}""")
             println("""{"type":"stream_event","event":{"type":"message_start","message":{}}}""")
-            if (args.first() == "crossed") {
-                System.out.flush()
-                kotlin.system.exitProcess(1)
-            }
         }
         println("""{"type":"assistant","message":{"model":"claude-fable-5-2","content":[{"type":"text","text":"Noted."}]}}""")
         println("""{"type":"result","subtype":"success","result":"Noted.","usage":{"input_tokens":1,"output_tokens":1}}""")

@@ -110,6 +110,14 @@ centre() {
 }
 # The form the page is laid out as now.
 form_now() { layout | sed -n 's/.* ends: form \(.*\) page .*/\1/p'; }
+wait_form() {
+  local end=$((SECONDS + $2))
+  while [ "$SECONDS" -lt "$end" ]; do
+    [ "$(form_now)" = "$1" ] && return 0
+    sleep 1
+  done
+  return 1
+}
 # The deck's cards in all, and the pool's results shown, from the last frame drawn.
 frame() { lines | grep -E '^[A-Z]/NeueFrame *: ' | tail -1; }
 total() { frame | sed -n 's/.*deck main \([0-9]*\) extra \([0-9]*\) side \([0-9]*\);.*/\1 \2 \3/p' | awk '{ print $1 + $2 + $3 }'; }
@@ -250,7 +258,9 @@ expect "$m" NeueSurface 'GL made: ' 30 "GLES and Skia"
 expect "$m" NeueFrame 'surface 1 frame 1 drawn: .*paper read back right' 30 "the first frame drawn on the GPU and read back"
 expect "$m" NeueFrame 'surface 1 frame [0-9]+ drawn: .*picture read back right' 30 "the first card's picture drawn"
 expect "$m" NeueLayout 'card:main:0=' 30 "the page laid out, its cards where the walk can touch them"
-form=$(layout | sed -n 's/.* ends: form \(.*\) page .*/\1/p')
+# A layout is said a line at a time, and read in the middle it has no end yet.
+wait_form "$want_form" 10
+form=$(form_now)
 if [ "$form" = "$want_form" ]; then pass "laid out as $form, as $size at $dpi dpi is"; else fail "laid out as $form, where $size at $dpi dpi is $want_form"; fi
 # The pictures kept by the seed arrive in the frames after the first.
 sleep 3
@@ -820,14 +830,6 @@ back_says 'closed the companion' "Back closes the companion"
 # by itself, Auto follows the system, Portrait stands it up. A tablet lies down whichever way it is held.
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
-wait_form() {
-  local end=$((SECONDS + $2))
-  while [ "$SECONDS" -lt "$end" ]; do
-    [ "$(form_now)" = "$1" ] && return 0
-    sleep 1
-  done
-  return 1
-}
 rotate() {
   local n
   n=$(count NeueScreen)
@@ -1153,29 +1155,6 @@ crashed() {
 crashed rust 'panic: a made-up panic the walk asked for' 'a panic kept: last-crash.txt and the journal' 'caught [0-9a-f]+ \(panic @ com\.kaiharimoto\.rs\.neue_android\.shell\(shell\.rs\) > com\.kaiharimoto\.rs\.neue_android\.shell\.'
 crashed java 'java.lang.IllegalStateException: A made-up exception the walk asked for' 'a Java exception kept in the journal' 'caught [0-9a-f]+ \(java\.lang\.IllegalStateException'
 crashed native 'The app ended in native code' 'the walk provoked Abort' 'native [0-9a-f]+ \(native SIGABRT @ com\.kaiharimoto\.rs\.neue_android\.shell\.'
-# Android's own report of the native end, read by the launch after it, and adopted into the journal by the builder. Asked before the next crash,
-# which begins the log afresh.
-if cafter 0 NeueCrash | grep -q 'a native crash kept to show'; then pass "the native end read from Android's exit reasons"; else fail "the native end was not read from Android's exit reasons"; fi
-if cafter 0 NeueCrash | grep -q 'a native end adopted into the journal'; then pass "the native end adopted into the journal"; else fail "the native end was not adopted into the journal"; fi
-# A deck nobody saved, Auto save off, and then a panic with the deck half changed: it is copied as it last stood whole, the next start
-# names the copy, and Open brings it back with all its cards (B996). The deck in the library is another, and stays.
-had=$(total)
-crashed unsaved 'panic: a made-up panic the walk asked for' 'a panic kept: last-crash.txt and the journal' 'caught [0-9a-f]+ \(panic @ com\.kaiharimoto\.rs\.neue_android\.shell'
-cexpect 0 NeueCrash 'the last run left: Your unsaved deck was kept as Lantern Parade [0-9]{8}-[0-9]{6}\.ydkx in the recovered folder\.' 10 "the next start names the copy"
-copy=$(adb shell run-as "$pkg" ls files/neue-rs-preview/recovered 2>/dev/null | tr -d '\r')
-if echo "$copy" | grep -E -q '^Lantern Parade [0-9]{8}-[0-9]{6}\.ydkx$'; then pass "one copy of the deck nobody saved: $copy"; else fail "the recovered folder holds: ${copy:-nothing}"; fi
-shot "43-the-copy-offered"
-if tap_name shell:note; then
-  # Its word is waited for first: the deck in the library has as many cards, so the count alone says nothing of the press.
-  if [ -n "$had" ] && [ "$had" -gt 0 ] && wait_named shell:toast 15 && wait_total "$had" 15; then
-    pass "Open brings the copy in whole: $had cards"
-  else
-    fail "Open did not bring the copy in: $(total) cards, and $had before the crash"
-  fi
-  sleep 2
-  if adb shell run-as "$pkg" ls files/neue-rs-preview/operator/guard-restart.txt > /dev/null 2>&1; then fail "the word was answered, and is there still"; else pass "answered, the word is let go of"; fi
-  shot "44-the-copy-opened"
-fi
 # The frames named on the device: a function of the preview's in the panic's report, and in Android's trace of the abort.
 if grep -q 'at com\.kaiharimoto\.rs\.neue_android\.shell\.run' "$out/crash-rust.txt"; then pass "the panic's frames are named, down to the app's own loop: $(grep -c 'at com.kaiharimoto' "$out/crash-rust.txt") of the preview's own"; else fail "the panic's frames are not named (crash-rust.txt)"; fi
 if grep -q '^signal: SIGABRT' "$out/crash-native.txt" && grep -E -q '^ +#[0-9]+ pc .*neue_android' "$out/crash-native.txt" && grep -q 'BuildId: ' "$out/crash-native.txt"; then
@@ -1183,6 +1162,9 @@ if grep -q '^signal: SIGABRT' "$out/crash-native.txt" && grep -E -q '^ +#[0-9]+ 
 else
   fail "the native crash's report holds no signal or no frames (crash-native.txt)"
 fi
+# Android's own report of the native end, read by the launch after it, and adopted into the journal by the builder.
+if cafter 0 NeueCrash | grep -q 'a native crash kept to show'; then pass "the native end read from Android's exit reasons"; else fail "the native end was not read from Android's exit reasons"; fi
+if cafter 0 NeueCrash | grep -q 'a native end adopted into the journal'; then pass "the native end adopted into the journal"; else fail "the native end was not adopted into the journal"; fi
 lines > "$out/neue-crashes.txt"
 adb logcat -d > "$out/logcat-crashes.txt" 2>&1
 if alive; then pass "running after the crashes"; else fail "the app is gone after the crashes"; fi

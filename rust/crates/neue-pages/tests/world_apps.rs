@@ -1,7 +1,7 @@
 //! `WorldAppsTest.kt`, the tests of its apps by their names, over a folder of the test's own; and what the plan asks of the apps
 //! Ai makes: each shut in with its own storage, two at once, one closed in the middle of a call, one that never answers.
 
-use neue_pages_common as common;
+mod common;
 
 use std::time::{Duration, Instant};
 

@@ -81,9 +81,6 @@ kotlinx_class! {
         "items" => pub items: Map<String, Version> = Map::default(),
         /// The shape's version.
         "format" => pub format: i32 = FORMAT,
-        /// Which version of the app wrote it. Rust's own: the Kotlin app passes over it and writes none, so a list without one is
-        /// that app's.
-        "app" => pub app: Option<String> = None,
     }
 }
 
@@ -237,16 +234,8 @@ pub trait SyncStore {
     fn delete(&self, name: &str) -> Result<(), SyncError>;
 }
 
-/// What an item was before what came, the newest first; none once there is no more of it in the store.
-pub type Ancestors<'a> = &'a mut dyn FnMut() -> Result<Option<Vec<u8>>, SyncError>;
-
 /// `SyncLocal`: this device's side of a sync.
 pub trait SyncLocal {
-    /// Which version of the app this is, for the other devices to show; none where nobody is told.
-    fn app(&self) -> Option<&str> {
-        None
-    }
-
     /// `snapshot()`: every item this device holds, by path.
     ///
     /// # Errors
@@ -260,50 +249,6 @@ pub trait SyncLocal {
     ///
     /// It could not be written.
     fn apply(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError>;
-
-    /// Whether `path` is a document of which an app writes the fields it knows, and leaves out those of a newer one: only of these is
-    /// [`Self::completed`] asked.
-    fn has_fields(&self, _path: &str) -> bool {
-        false
-    }
-
-    /// `bytes`, which stand here for `path` as an app that knows less sent them, with what this device has of the rest; none where that
-    /// is nothing. What this device sends for its own says all it knows of the item.
-    ///
-    /// # Errors
-    ///
-    /// The item could not be read.
-    fn own(&self, _path: &str, _bytes: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
-        Ok(None)
-    }
-
-    /// `bytes` were sent as this device's word for `path`: they stand for it now, and nothing that came before them.
-    ///
-    /// # Errors
-    ///
-    /// It could not be written down.
-    fn sent(&self, _path: &str, _bytes: &[u8]) -> Result<(), SyncError> {
-        Ok(())
-    }
-
-    /// `bytes`, which came for `path`, with what its sender does not know of the item as the newest of its `ancestors` has it; none
-    /// where there is no such thing. Not Kotlin's, which knows no more than what came (`docs/rust/BUGS.md`, B117).
-    ///
-    /// # Errors
-    ///
-    /// The item, or an ancestor, could not be read.
-    fn completed(&self, _path: &str, _bytes: &[u8], _ancestors: Ancestors<'_>) -> Result<Option<Vec<u8>>, SyncError> {
-        Ok(None)
-    }
-
-    /// [`Self::apply`] of `bytes`, which came, where [`Self::completed`] made `whole` of them.
-    ///
-    /// # Errors
-    ///
-    /// It could not be written.
-    fn apply_whole(&self, path: &str, _bytes: &[u8], whole: &[u8]) -> Result<(), SyncError> {
-        self.apply(path, Some(whole))
-    }
 
     /// `applyGuide(path, bytes, expectedHash)`: [`SyncLocal::apply`], unless the person edited the guide since the sync
     /// began. Who owns the files looks again under its own lock.
@@ -480,17 +425,6 @@ pub fn latest(manifests: &[Manifest]) -> HashMap<String, Version> {
     out
 }
 
-/// Another device, as its own list tells of it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Runs {
-    /// Its name.
-    pub name: String,
-    /// Which version of the app wrote the list; none for the Kotlin app, which does not say.
-    pub app: Option<String>,
-    /// When the list last changed.
-    pub at: i64,
-}
-
 /// `SyncReport`: what one sync did, for the line under Sync now.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SyncReport {
@@ -512,8 +446,6 @@ pub struct SyncReport {
     pub at: i64,
     /// The other devices that have synced, by name.
     pub devices: Vec<String>,
-    /// What each of them runs, a device named once.
-    pub runs: Vec<Runs>,
     /// The originals kept of a guide two edits met in.
     pub recoveries: Vec<String>,
     /// The other devices that hold the agreed book, marks and suggestions, by the book's path.

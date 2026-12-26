@@ -231,9 +231,7 @@ object PrepToolScenes {
 
     /** Names anybody gave, with a rate in them: none is one the app worked out (B436). */
     private val named = Scene(
-        "names that state a rate",
-        listOf(Kept("deck-lanterns", "Lanterns", decks[0].deck, SidingCodec.write(DeckToolScenes.grouped, siding.copy(matchups = siding.matchups.map { it.copy(name = "Moths, 62% of the room") })), BEGAN)) + decks.drop(1),
-        "deck-lanterns", webs, session = chat(), banlists = banlists, near = true,
+        "names that state a rate", decks, "deck-lanterns", webs, session = chat(), banlists = banlists, near = true,
         prep = doc.copy(
             events = listOf(events[1].copy(name = "The big one, about 62% ours")), drills = emptyMap(),
             games = games.map { if (it.opponentName == "Somebody's Golems") it.copy(opponent = "Golems, 3 in 4", opponentName = "Golems, 3 in 4") else it },

@@ -151,7 +151,7 @@ pub fn line(e: &CampaignEntry) -> Result<String, Failure> {
 /// `RESTORED`: why a campaign from a backup is paused.
 pub const RESTORED: &str = "restored from a backup: press Go on to run it again";
 
-/// `SwarmFiles.paused`, on the text of a log: it with the line that pauses its campaign at its end, at `now` and for `why`.
+/// `SwarmFiles.pauseRestored`, on the text of a log: it with the line that pauses its campaign at its end, at `now` and for `why`.
 /// The two are written at once, so there is no moment at which a restored campaign could be run. A last line cut off stays alone
 /// lost.
 ///

@@ -49,8 +49,6 @@ pub struct Kept {
     pub cleared: Vec<i32>,
     /// Why it will not begin.
     pub refuses: Option<String>,
-    /// A conversation that could not be saved: its title, and why.
-    pub unkept: Option<(String, String)>,
     /// Whether it leaves the queue until its end.
     pub reads_late: bool,
 }
@@ -89,10 +87,6 @@ impl Run for Made {
     fn clear_results(&mut self, turn: i32) -> bool {
         self.0.borrow_mut().cleared.push(turn);
         true
-    }
-
-    fn unkept(&mut self) -> Option<(String, String)> {
-        self.0.borrow_mut().unkept.take()
     }
 
     fn reads_queue(&self) -> bool {
@@ -319,10 +313,7 @@ fn opens(talk: &Value, app: &mut App) {
                 let at = |id: &str| sets.iter().position(|set| set.id == id).expect("a set");
                 hands::open_scores_on(app, &of.split(',').map(at).collect::<Vec<_>>());
             }
-            "seminars" => {
-                seminars::read(app, of);
-                std::thread::sleep(std::time::Duration::from_millis(100));
-            }
+            "seminars" => seminars::read(app, of),
             "lab" => {
                 lab::reread(app);
                 for _ in 0..400 {
@@ -361,15 +352,8 @@ fn opens(talk: &Value, app: &mut App) {
         Some("replays") => replays::open(app),
         Some("campaign") => campaign::open(app),
         Some("seminar") => seminar::start::open(app),
-        Some("seminars") => {
-            seminars::open(app);
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-        Some("journal") => {
-            journal::open(app);
-            // It is read on a thread of its own.
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
+        Some("seminars") => seminars::open(app),
+        Some("journal") => journal::open(app),
         Some("context") => {
             // The studio's deck has been saved by the time it is asked what is remembered of it.
             app.builder.deck_id = Some("made-up".to_string());

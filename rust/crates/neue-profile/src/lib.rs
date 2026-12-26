@@ -57,10 +57,6 @@ pub mod names;
 
 use lexical::{Lexical, fold};
 
-/// Whether this was built for other crates' tests (the `testing` feature): a data folder outside the system's temporary one is
-/// then refused, so an app built so opens nobody's data. The apps refuse to be built so for a release.
-pub const FOR_TESTS: bool = cfg!(feature = "testing");
-
 /// `Sync.STORE_MARK`: the file in a folder of this device's that says which folder sync last agreed with. It never travels, and whoever
 /// empties the folder leaves it.
 pub const STORE_MARK: &str = ".agreed";
@@ -296,13 +292,6 @@ pub enum Refusal {
         /// The system's words.
         error: String,
     },
-    /// A file was written and could not take its place, as where another program has the one there open: that one is as it was.
-    Held {
-        /// The one there.
-        path: String,
-        /// The system's words.
-        error: String,
-    },
 }
 
 /// Whose folder a refusal speaks of.
@@ -337,7 +326,6 @@ impl fmt::Display for Refusal {
             }
             Self::Outside { path } => write!(f, "{path:?} would leave {WHOSE}'s data folder"),
             Self::Io { path, error } => write!(f, "{path:?} cannot be used: {}", system_words(error)),
-            Self::Held { path, error } => write!(f, "{path:?} could not be replaced: {}", system_words(error)),
         }
     }
 }
@@ -731,46 +719,6 @@ impl Refusal {
     }
 }
 
-/// `inItsPlace`: `from` put where `to` is in one step, or refused with `to` as it was. Another program that holds the file on Windows
-/// refuses the step: it is tried again for a moment, as a virus scanner lets go of it. Nothing is deleted to make room (B1082).
-///
-/// # Errors
-///
-/// The system's, of the last try.
-pub fn in_its_place(from: &Path, to: &Path) -> io::Result<()> {
-    placed(from, to, || std::thread::sleep(std::time::Duration::from_millis(40)))
-}
-
-/// `insist`: `write`, tried again for half a minute where another program holds the file: for work that took hours or money, which must
-/// not end at one refusal. Any other fault, a full disk among them, is given at once. Never on the window's thread.
-///
-/// # Errors
-///
-/// The last try's.
-pub fn insist(write: impl FnMut() -> Result<(), Refusal>) -> Result<(), Refusal> {
-    insisted(write, || std::thread::sleep(std::time::Duration::from_secs(1)))
-}
-
-fn insisted(mut write: impl FnMut() -> Result<(), Refusal>, mut wait: impl FnMut()) -> Result<(), Refusal> {
-    for _ in 0..29 {
-        match write() {
-            Err(Refusal::Held { .. }) => wait(),
-            went => return went,
-        }
-    }
-    write()
-}
-
-fn placed(from: &Path, to: &Path, mut wait: impl FnMut()) -> io::Result<()> {
-    for _ in 0..3 {
-        if fs::rename(from, to).is_ok() {
-            return Ok(());
-        }
-        wait();
-    }
-    fs::rename(from, to)
-}
-
 fn io(path: &Path, error: &io::Error) -> Refusal {
     Refusal::Io { path: path.display().to_string(), error: error.to_string() }
 }
@@ -1105,16 +1053,6 @@ fn names(path: &Path) -> Result<Vec<String>, Refusal> {
     entries.map(name).collect()
 }
 
-/// A file by its path from the data folder, with what its folder said of it as it was listed.
-pub type Listed = (String, fs::Metadata);
-
-/// A path the wall let through: as it is asked for, by its parts, and as it is once every link on the way is resolved.
-struct Stands {
-    path: PathBuf,
-    lexical: Lexical,
-    real: Lexical,
-}
-
 impl DataRoot {
     /// The data folder for this process's environment. The preview's own: decided, checked by every rule of this crate, made
     /// and marked. In the build that takes the Kotlin app's place (the `switched` feature, which the release alone is built with)
@@ -1172,7 +1110,7 @@ impl DataRoot {
     /// A data folder at `dir`, a folder inside this system's temporary folder, checked by every rule against the
     /// Kotlin app's folders of this process's own environment. For other crates' tests (the `testing` feature): it
     /// refuses a folder anywhere else, so a test cannot reach a real data folder through it (W12).
-    #[cfg(any(test, feature = "testing"))]
+    #[cfg(feature = "testing")]
     pub fn open_at(dir: &Path) -> Result<Self, Refusal> {
         let text = dir.to_str().ok_or_else(|| Refusal::Unknown { what: "the folder is not text".to_string() })?;
         let env = Env { chosen: Var::Text(text.to_string()), ..Env::of_process()? };
@@ -1393,13 +1331,8 @@ impl DataRoot {
     ///
     /// Nothing is made. The answer is about this moment: a link put in the path after it is not seen.
     fn inside(&self, relative: &str) -> Result<PathBuf, Refusal> {
-        self.stands(relative).map(|at| at.path)
-    }
-
-    /// [`DataRoot::inside`], with where it stands.
-    fn stands(&self, relative: &str) -> Result<Stands, Refusal> {
         if let Some(library) = self.library.as_deref().filter(|_| is_the_librarys(relative)) {
-            return library.stands(relative);
+            return library.inside(relative);
         }
         let outside = || Refusal::Outside { path: relative.to_string() };
         if relative.is_empty() || relative.contains('\\') || relative.contains('\0') {
@@ -1431,27 +1364,7 @@ impl DataRoot {
         if one_of_several_names(&path) {
             return Err(outside());
         }
-        Ok(Stands { path, lexical, real })
-    }
-
-    /// What [`DataRoot::inside`] asks of `name`, a file just listed in `folder` and seen there as `meta`, no link. Its folder was asked
-    /// already, link by link and by identity, and a file adds only its own name to that: of thousands, none is resolved from the
-    /// top of the disk again.
-    fn holds_file(&self, folder: &Stands, name: &str, meta: &fs::Metadata, relative: &str) -> Result<(), Refusal> {
-        let outside = || Refusal::Outside { path: relative.to_string() };
-        if name.is_empty() || name.contains(['/', '\\', '\0']) {
-            return Err(outside());
-        }
-        let one = Lexical::read(self.real.os(), &self.real.child(name).text()).map_err(|_| outside())?;
-        if one.parts().len() != self.real.parts().len() + 1 {
-            return Err(outside());
-        }
-        if !self.taken {
-            named(&folder.lexical.child(name))?;
-        }
-        let real = folder.real.child(name);
-        if self.taken { clear_of(&real, &self.roots) } else { allowed(&real, &self.roots) }?;
-        if several_names(meta) { Err(outside()) } else { Ok(()) }
+        Ok(path)
     }
 
     /// A file's path inside the folder, checked as [`DataRoot::inside`] checks it, for a library that opens files
@@ -1479,28 +1392,16 @@ impl DataRoot {
     /// Writes a file inside the folder whole: to a file of its own beside it first, then put in its place, so a file
     /// is never seen half written. The folder it is in must be there ([`DataRoot::create_dir`]).
     pub fn write(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
-        self.write_as(relative, bytes, false, || true).map(|_| ())
-    }
-
-    /// [`DataRoot::write`], if `stands` still says so when the new file is whole on the disk, just before it takes the other's
-    /// place; whether it did. For what was worked out from the file there, which somebody else may have written meanwhile.
-    pub fn write_if(&self, relative: &str, bytes: &[u8], stands: impl FnOnce() -> bool) -> Result<bool, Refusal> {
-        self.write_as(relative, bytes, false, stands)
+        self.write_as(relative, bytes, false)
     }
 
     /// The same for what only the person may read (`OwnerOnly`): the file is its owner's alone before the first byte goes in,
     /// where the system keeps such a thing by the file. On Windows it has the access of the person's own folder it is in.
     pub fn write_private(&self, relative: &str, bytes: &[u8]) -> Result<(), Refusal> {
-        self.write_as(relative, bytes, true, || true).map(|_| ())
+        self.write_as(relative, bytes, true)
     }
 
-    fn write_as(
-        &self,
-        relative: &str,
-        bytes: &[u8],
-        private: bool,
-        stands: impl FnOnce() -> bool,
-    ) -> Result<bool, Refusal> {
+    fn write_as(&self, relative: &str, bytes: &[u8], private: bool) -> Result<(), Refusal> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let target = self.inside(relative)?;
         // A name no other write of this process has, so two threads never write into one. Its ending is the one the Kotlin app's sync
@@ -1533,16 +1434,12 @@ impl DataRoot {
             let _ = fs::remove_file(&temporary);
             return Err(Refusal::Outside { path: relative.to_string() });
         }
-        if !stands() {
+        fs::rename(&temporary, &target).map_err(|error| {
             let _ = fs::remove_file(&temporary);
-            return Ok(false);
-        }
-        in_its_place(&temporary, &target).map_err(|error| {
-            let _ = fs::remove_file(&temporary);
-            Refusal::Held { path: target.display().to_string(), error: error.to_string() }
+            io(&target, &error)
         })?;
         let _ = names_settled(&target);
-        Ok(true)
+        Ok(())
     }
 
     /// Adds `bytes` to the end of a file inside the folder, made when it is not there: for a log, which gains a line at a
@@ -1565,7 +1462,7 @@ impl DataRoot {
     pub fn put_in_place(&self, from: &str, to: &str) -> Result<(), Refusal> {
         let (from, to) = (self.inside(from)?, self.inside(to)?);
         let whole = fs::OpenOptions::new().write(true).open(&from).and_then(|file| file.sync_all());
-        whole.and_then(|()| in_its_place(&from, &to)).map_err(|error| io(&to, &error))?;
+        whole.and_then(|()| fs::rename(&from, &to)).map_err(|error| io(&to, &error))?;
         let _ = names_settled(&to);
         Ok(())
     }
@@ -1676,26 +1573,19 @@ impl DataRoot {
     }
 
     /// The same, with the links that were passed by: what lies behind one is not here, and is not gone either.
-    pub fn files_and_links(&self, relative: &str) -> Result<(Vec<String>, Vec<String>), Refusal> {
-        let (files, links) = self.files_seen(relative)?;
-        Ok((files.into_iter().map(|(file, _)| file).collect(), links))
-    }
-
-    /// The same, each file with what its folder says of it as it was listed: its size and its time.
     #[allow(clippy::case_sensitive_file_extension_comparisons)] // As the Kotlin app's backup reads names: case for case.
-    pub fn files_seen(&self, relative: &str) -> Result<(Vec<Listed>, Vec<String>), Refusal> {
+    pub fn files_and_links(&self, relative: &str) -> Result<(Vec<String>, Vec<String>), Refusal> {
         let (mut out, mut links) = (Vec::new(), Vec::new());
         let mut folders = vec![relative.to_string()];
         while let Some(folder) = folders.pop() {
-            let at = self.stands(&folder)?;
-            let path = &at.path;
-            match fs::symlink_metadata(path) {
+            let path = self.inside(&folder)?;
+            match fs::symlink_metadata(&path) {
                 Ok(meta) if meta.is_dir() => {}
                 Ok(_) => continue,
                 Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-                Err(error) => return Err(io(path, &error)),
+                Err(error) => return Err(io(&path, &error)),
             }
-            for name in names(path)? {
+            for name in self.list(&folder)? {
                 if name.starts_with('.') || name.contains(".writing-") {
                     continue;
                 }
@@ -1708,18 +1598,15 @@ impl DataRoot {
                     links.push(child);
                     continue;
                 }
+                self.inside(&child)?;
                 if meta.is_dir() {
-                    // Asked as it is looked into.
                     folders.push(child);
-                    continue;
-                }
-                self.holds_file(&at, &name, &meta, &child)?;
-                if meta.is_file() && !name.ends_with(".tmp") {
-                    out.push((child, meta));
+                } else if meta.is_file() && !name.ends_with(".tmp") {
+                    out.push(child);
                 }
             }
         }
-        out.sort_by(|(a, _), (b, _)| a.cmp(b));
+        out.sort();
         links.sort();
         Ok((out, links))
     }
@@ -1734,48 +1621,6 @@ impl DataRoot {
         let _ = names_settled(&to);
         let _ = names_settled(&from);
         Ok(())
-    }
-
-    /// Whether the file `relative` has no place here: a file stands where one of its folders would, or a folder with anything in it
-    /// but empty folders has its name. A folder of nothing else is in nobody's way: with `clear` it is removed.
-    pub fn no_place(&self, relative: &str, clear: bool) -> Result<bool, Refusal> {
-        fn empty(folder: &Path) -> io::Result<bool> {
-            for entry in fs::read_dir(folder)? {
-                let entry = entry?;
-                if !entry.file_type()?.is_dir() || !empty(&entry.path())? {
-                    return Ok(false);
-                }
-            }
-            Ok(true)
-        }
-        // From the deepest up, by the call that removes none but an empty one.
-        fn removed(folder: &Path) -> io::Result<()> {
-            for entry in fs::read_dir(folder)? {
-                removed(&entry?.path())?;
-            }
-            fs::remove_dir(folder)
-        }
-        let mut above = String::new();
-        for part in relative.split('/').rev().skip(1).collect::<Vec<_>>().into_iter().rev() {
-            above = if above.is_empty() { part.to_string() } else { format!("{above}/{part}") };
-            match fs::metadata(self.inside(&above)?) {
-                Ok(at) if at.is_dir() => {}
-                Ok(_) => return Ok(true),
-                Err(_) => return Ok(false),
-            }
-        }
-        let path = self.inside(relative)?;
-        if !fs::symlink_metadata(&path).is_ok_and(|at| at.is_dir()) {
-            return Ok(false);
-        }
-        if !empty(&path).map_err(|error| io(&path, &error))? {
-            return Ok(true);
-        }
-        if clear {
-            removed(&path).map_err(|error| io(&path, &error))?;
-            let _ = names_settled(&path);
-        }
-        Ok(false)
     }
 
     /// Removes a file inside the folder.
@@ -1847,20 +1692,15 @@ fn identified_or_beside(path: &Lexical, roots: &[Known]) -> Result<(), Refusal> 
 }
 
 /// Whether `path` is a file that is there under more than one name.
-fn one_of_several_names(path: &Path) -> bool {
-    fs::symlink_metadata(path).is_ok_and(|metadata| several_names(&metadata))
-}
-
-/// The same of what was seen of one.
 #[cfg(unix)]
-fn several_names(metadata: &fs::Metadata) -> bool {
+fn one_of_several_names(path: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
-    metadata.is_file() && metadata.nlink() > 1
+    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file() && metadata.nlink() > 1)
 }
 
-/// The same of what was seen of one: not known on this system.
+/// Whether `path` is a file that is there under more than one name: not known on this system.
 #[cfg(not(unix))]
-fn several_names(_: &fs::Metadata) -> bool {
+fn one_of_several_names(_: &Path) -> bool {
     false
 }
 

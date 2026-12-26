@@ -136,9 +136,8 @@ ai/swarm/*/ | Heavy Swarm's campaigns: drafts, gates and the journal | opened | 
   neue/ai/swarm/SwarmScheduler.kt : /ratings.json
 ai/swarm/desk.lock | Held by the one app that runs campaigns | opened | neue-ai/src/swarm/files.rs :: desk.lock
   neue/ai/swarm/SwarmCampaigns.kt : */desk.lock
-ai/run/ | This device's own: schedules confirmed, routes seen, minutes a phone may use, and what is half written to Ai (`unsent.json`, the same in both apps) | opened | neue-ai/src/crews/start.rs :: routes::SEEN_PATH
+ai/run/ | This device's own: schedules confirmed, routes seen, minutes a phone may use, and (Rust alone) what is half written to Ai | opened | neue-ai/src/crews/start.rs :: routes::SEEN_PATH
   core/ai/crew/Schedules.kt : run/confirmed.json
-  core/ai/Unsent.kt : run/unsent.json
   core/ai/crew/Routes.kt : run/routes-seen.json
   neue/remote/RemoteDesk.kt : run/start-minutes.json
 ai/remote/devices.json, desk.json, mail-*  | Phones paired with this computer | format | neue-core/src/ai/remote/remote_devices.rs :: remote/devices.json
@@ -268,7 +267,7 @@ lab/ | Trials of Ai's own workings | opened | neue-pages/src/lab/files.rs :: Lab
   neue/ai/lab/Labs.kt : *.json */book.json */index.html */judge-operator.json */left.html */measures.json */notes.md */right.html */run.json */runs/*/book.json */transcript.json @LabPaths.FOLDER measures.json run.json trial.json
 backups/*.nmtbackup | Backups, the version last seen, and the one a backup is owed from | opened | neue-pages/src/backups.rs :: last-version.txt
   neue/Main.kt : @"backups"
-  neue/backup/BackupCenter.kt : /campaign.json @"backups" last-restored.txt last-version.txt owed.txt
+  neue/backup/BackupCenter.kt : @"backups" last-version.txt owed.txt
 backups/unread/ | Stored documents that did not read, kept whole | opened | neue-pages/src/library.rs :: backups/unread
   neue/platform/UnreadDocuments.kt : *-*.json duel-*.txt @"backups/unread" told.txt
 sync/state.json, seen.json, place.txt, copies.txt, folders.json | What this device last sent and took | opened | neue-pages/src/sync/memory.rs :: state.json
@@ -286,8 +285,8 @@ lounge/members.json, decks/ | Who has played at the Lounge, and the decks they l
   neue/lounge/LoungeHost.kt : *.json members.json
   neue/lounge/LoungeSpending.kt : ai-spend.json
   core/operator/OperatorFiles.kt : members.json
-recovered/*.ydkx | A deck nobody had saved, as the app closed or started again | opened | neue-host/src/guard.rs :: RECOVERED
-  neue/perf/MemoryGuardRunner.kt : *.ydkx @"recovered"
+recovered/*.ydkx | A deck saved in a hurry when memory ran out | none
+  neue/perf/MemoryGuardRunner.kt : @"recovered"
 
 banlists/*.json | Banlists by date, and where cards were printed | opened | neue-pages/src/banlists.rs :: "banlists"
   core/cards/RegionCheck.kt : regions.json

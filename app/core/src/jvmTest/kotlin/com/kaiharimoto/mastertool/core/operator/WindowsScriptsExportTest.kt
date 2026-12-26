@@ -59,8 +59,7 @@ class WindowsScriptsExportTest {
         written.forEach { (file, text) ->
             // The runner replaces these; a script that lost one would be run against the wrong files.
             assertTrue(DIR in text, "$file names no @DIR@ path")
-            // As the app writes them (DeskLaunch), so what runs there is what runs on a person's computer.
-            dir.resolve(file).writeBytes(if (file.endsWith(".vbs")) Unattended.vbsFile(text) else Unattended.cmdFile(text))
+            dir.resolve(file).writeText(text.replace("\r\n", "\n").replace("\n", "\r\n"))
         }
         val hold = constant("HOLD") as? String
         val props = buildString {

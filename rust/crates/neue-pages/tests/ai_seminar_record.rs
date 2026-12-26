@@ -1,7 +1,7 @@
 //! A seminar recorded and written out (`Seminars.kt`), as a window does it: what is stamped and what is not, the bar, the
 //! microphone it keeps to itself, what is there after a stop, an end of the app or a deck deleted, and its sound turned into words.
 
-use neue_pages_common as common;
+mod common;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};

@@ -10,7 +10,6 @@ import com.kaiharimoto.mastertool.core.ai.cli.ClaudeCli
 import com.kaiharimoto.mastertool.core.ai.cli.ClaudeStream
 import com.kaiharimoto.mastertool.core.ai.cli.CliCarry
 import com.kaiharimoto.mastertool.core.ai.cli.CliLaunch
-import com.kaiharimoto.mastertool.core.ai.cli.CliUnread
 import com.kaiharimoto.mastertool.core.ai.cli.CliWeb
 import com.kaiharimoto.mastertool.core.ai.cli.CodexCli
 import com.kaiharimoto.mastertool.core.ai.cli.CodexStream
@@ -26,8 +25,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.channels.ProducerScope
 import java.io.File
@@ -134,7 +131,7 @@ class CliBackend(
             get() = if (named != null) !named && finished !is BackendEvent.Finished && !told else CliCarry.lostSession((finished as? BackendEvent.Failed)?.message) || CliCarry.lostSession(exit?.errTail)
     }
 
-    private suspend fun ProducerScope<BackendEvent>.run(launch: CliLaunch, inbox: (() -> List<Queued>)?, carried: MutableList<List<Queued>>): Run {
+    private suspend fun ProducerScope<BackendEvent>.run(launch: CliLaunch, inbox: (() -> List<Queued>)?, told: MutableList<List<Queued>>): Run {
         val claude = ClaudeStream()
         val codex = CodexStream()
         var exit: ProcessLine.Exit? = null
@@ -146,11 +143,9 @@ class CliBackend(
         // said: the panel gives back whatever it handed out and never saw delivered (`AiState.inFlight`).
         // Looked for only once the model answers: an app that ends before, its sign-in gone, never read it.
         val began = CompletableDeferred<Unit>()
-        // What it was sent and has not begun on yet (B470). What is counted and what is said of it go together: words said to be
-        // delivered and not yet counted would be taken for read.
-        val unread = CliUnread()
-        val told = Mutex()
-        fun clock() = System.nanoTime() / 1_000_000
+        // What it was sent and has not begun on yet, the oldest first (B470): each by the turning after which a message that
+        // begins has read it. Its first message is read by whatever begins first; queued words never by the message under way.
+        val owed = ArrayList<Int>().apply { add(0) }
         val feed = if (inbox != null && wire == Wire.CLAUDE_CLI) Channel<String>(Channel.UNLIMITED) else null
         coroutineScope {
             val watcher = if (feed == null || inbox == null) null else launch {
@@ -158,13 +153,12 @@ class CliBackend(
                 // not ambient: off the frame thread: a Claude Code run's queued messages, sent only when one waits
                 while (isActive && !feed.isClosedForSend) {
                     val taken = inbox()
-                    if (taken.isNotEmpty()) told.withLock {
-                        val at = clock()
-                        if (feed.trySend(ClaudeCli.userLine(QueuedWords.line(taken), emptyList())).isSuccess) {
-                            carried += taken
-                            send(BackendEvent.Delivered(QueuedWords.turn(taken, System.currentTimeMillis())))
-                            unread.written(at)
-                        }
+                    if (taken.isNotEmpty() && feed.trySend(ClaudeCli.userLine(QueuedWords.line(taken), emptyList())).isSuccess) {
+                        // Read after it was written: where the two cross, it is told again rather than never.
+                        val after = claude.turnings + 1
+                        told += taken
+                        send(BackendEvent.Delivered(QueuedWords.turn(taken, System.currentTimeMillis())))
+                        synchronized(owed) { owed += after }
                     }
                     delay(QUEUE_LOOK_MS)
                 }
@@ -173,10 +167,11 @@ class CliBackend(
             AiDesk.lines(launch.args, launch.stdin, workDir, launch.env, feed).collect { line ->
                 when (line) {
                     is ProcessLine.Out -> {
+                        val steps = claude.steps + codex.steps
                         val events = if (wire == Wire.CLAUDE_CLI) claude.line(line.text) else codex.line(line.text)
-                        val at = clock()
-                        told.withLock {
-                            unread.line(claude.steps + codex.steps, claude.turnings, events.any { it is BackendEvent.ToolSeen }, at)?.let { send(BackendEvent.Taken(it)) }
+                        if (claude.steps + codex.steps > steps) {
+                            val left = synchronized(owed) { owed.removeAll { it <= claude.turnings } to owed.size }
+                            if (left.first) send(BackendEvent.Taken(left.second))
                         }
                         events.forEach {
                             if (it is BackendEvent.Session) named = true

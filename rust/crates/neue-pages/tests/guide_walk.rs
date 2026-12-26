@@ -2,7 +2,7 @@
 //! made as the app makes them, each beside Kotlin's page of the same (`GuideBrowserTest`), and the reader's own guide kept by
 //! the app's own **HTML**, both as it is and with a home of its own.
 
-use neue_pages_common as common;
+mod common;
 
 use std::fs;
 use std::path::PathBuf;

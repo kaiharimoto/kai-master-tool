@@ -87,14 +87,7 @@ impl Switched {
 
     fn sync(&self) -> Value {
         let clock = self.clock();
-        let who = Who {
-            switched: true,
-            name: &self.name,
-            root: &self.root,
-            version: "2.0.0",
-            clock,
-            books: &BookLock::default(),
-        };
+        let who = Who { switched: true, name: &self.name, root: &self.root, version: "2.0.0", clock };
         let at = format!("folder:{}", self.place.display());
         match run_once(&FolderPlace::new(&self.place), &at, &who, self, None).0 {
             Ok(r) => json!({"problem": null, "counts": [r.sent, r.received, r.merged, r.conflicts, r.copies]}),
@@ -103,7 +96,7 @@ impl Switched {
     }
 
     fn holds(&self) -> Value {
-        let items = Items::new(self, &self.root, "2.0.0", self.clock(), &BookLock::default()).expect("read");
+        let items = Items::new(self, &self.root, "2.0.0", self.clock()).expect("read");
         let mut out = Map::new();
         for (path, item) in items.snapshot().expect("read") {
             let whole = ["decks/", "webs/", "prefs/"].iter().any(|top| path.starts_with(top));

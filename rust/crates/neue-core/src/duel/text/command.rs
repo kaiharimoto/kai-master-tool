@@ -35,9 +35,6 @@ pub struct Moves {
     pub whole: bool,
 }
 
-/// `DuelCommand.NO_CARD`: what a line that names a card nobody finds is refused with, before whose.
-pub const NO_CARD: &str = "No card ";
-
 /// `Parsed.Problem`: why not. `choices` are "Did you mean" names or coordinates, never a card the seat cannot see, and
 /// `query` the words they replace.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

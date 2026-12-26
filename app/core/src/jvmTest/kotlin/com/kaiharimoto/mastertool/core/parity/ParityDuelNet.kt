@@ -5,10 +5,7 @@ import com.kaiharimoto.mastertool.core.board.DuelPhase
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.DuelGame
-import com.kaiharimoto.mastertool.core.duel.DuelCardInfo
-import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
-import com.kaiharimoto.mastertool.core.duel.Opening
 import com.kaiharimoto.mastertool.core.duel.DuelRecord
 import com.kaiharimoto.mastertool.core.duel.DuelSight
 import com.kaiharimoto.mastertool.core.duel.DuelState
@@ -36,7 +33,6 @@ import com.kaiharimoto.mastertool.core.duel.net.WireCodec
 import com.kaiharimoto.mastertool.core.duel.replay.Past
 import com.kaiharimoto.mastertool.core.duel.replay.ReplayUnit
 import com.kaiharimoto.mastertool.core.duel.replay.Replays
-import com.kaiharimoto.mastertool.core.duel.text.DuelCommand
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -165,8 +161,6 @@ internal object ParityDuelNet {
             hello, Wire.Hello(), hello.copy(proto = 2, token = "a-seat", windows = Windows.ALWAYS), hello.copy(windows = "sometimes", secret = -1),
             Wire.Intent(1, listOf(DuelAction.Draw(0), DuelAction.EndTurn)), Wire.Intent(-3, emptyList(), force = true), Wire.Intent(7, listOf(DuelAction.Dice(1, 2, toss), DuelAction.OpeningRoll(1, toss = DiceThrow(listOf(toss.start))), DuelAction.Move(-2_000_003, Place.Under(-7), CardPosition.FACE_DOWN_DEF, "attach"))),
             Wire.TakeBack(), Wire.TakeBack(ask = false), Wire.TakeBack(ask = false, yes = true), Wire.SetWindows(Windows.SUMMONS), Wire.Bye, Wire.Welcome(1, "a-seat"), Wire.Welcome(0, "", "North", 9),
-            Wire.Look(true), Wire.Look(false), Wire.Welcome(1, "a-seat", looks = true), Wire.Intent(8, listOf(DuelAction.Draw(1)), seen = 2, deck = listOf(T.MAGE, T.MAGE)),
-            DuelHost.update(g, 1, 3, 11L, A.catalog, open = true), DuelHost.update(g, 1, 3, 11L, A.catalog).copy(deck = emptyList()),
             Wire.Refused(4, "No such card"), Wire.Rejected("The code is not this table's."), Wire.Update(0, DuelView.of(DuelState(), null, 0L)), DuelHost.update(g, 1, 3, 11L, A.catalog, takeBackFrom = 0), DuelHost.update(A.game(T.chain), 0, 0, 11L, A.catalog),
         )
     }
@@ -256,11 +250,10 @@ internal object ParityDuelNet {
         )
     }
 
-    private fun resolved(name: String, g: DuelGame, seat: Int, asks: List<List<DuelAction>>, deck: List<Int>? = null): ParityCase = ParityCase(name, buildJsonObject {
-        deck?.let { put("deck", T.ints(it)) }
+    private fun resolved(name: String, g: DuelGame, seat: Int, asks: List<List<DuelAction>>): ParityCase = ParityCase(name, buildJsonObject {
         put("op", "resolve"); put("game", ParityDuelMatch.stateOf(g)); put("seat", seat); put("secret", g.header.seed); put("asks", W.packed(asks.map { strings(it) }))
     }, W.packed(asks.map { a ->
-        val (made, why) = DuelHost.resolve(g.state, seat, g.header.seed, a, deck)
+        val (made, why) = DuelHost.resolve(g.state, seat, g.header.seed, a)
         if (made != null) JsonPrimitive(held(made.joinToString("\n", transform = W::actionText))) else buildJsonObject { put("no", why) }
     }))
 
@@ -326,59 +319,11 @@ internal object ParityDuelNet {
         }))
     }
 
-    /** A Deck laid open: what is told of it, before the roll and after the end too, and the table drawn with it, or with another's. */
-    private fun opened(name: String, g: DuelGame, pool: Map<Int, DuelCardInfo> = A.rich): ParityCase {
-        val catalog = DuelCatalog { pool[it] }
-        val named = DuelHost.deck(g.state, 0, catalog).firstOrNull()?.let { pool[it]?.name } ?: "nothing"
-        val typed = listOf("add $named", "$named to hand", "send $named", "add $named; draw", "draw; add $named", "their $named", "draw", "mill 2", "look 1", "lp -500", "hand", "h1", "add h1", "no such card")
-        val header = DuelHeader(id = "remote")
-        return ParityCase(name, buildJsonObject { put("op", "opened"); put("lines", T.words(typed)); put("game", ParityDuelMatch.stateOf(g)); put("catalog", T.catalogJson(pool)) }, JsonArray((0..1).flatMap { seat ->
-            val view = DuelView.of(g.state, seat, g.header.seed)
-            val told = DuelHost.deck(g.state, seat, catalog)
-            listOf(T.ints(told)) + listOf(g.state.copy(opening = Opening()), g.state.copy(conceded = 1)).map { T.ints(DuelHost.deck(it, seat, catalog)) } +
-                listOf(told, told.drop(1), emptyList()).map { JsonPrimitive(sha(stateText(DuelMirror.game(view, header, it).state))) } +
-                listOf(told, null).map { deck ->
-                    val m = DuelMirror.game(view, header, deck)
-                    T.words(typed.map { line -> "${DuelMirror.asksOfDeck(DuelCommand.parse(line, m.state, seat, catalog), seat)}" })
-                }
-        }))
-    }
-
-    /** Cards named out of an open Deck: each way, each twice, one that is not there, and with a card of it known in its middle. */
-    private fun named(name: String, g: DuelGame, seat: Int): List<ParityCase> {
-        val told = DuelHost.deck(g.state, seat, A.catalog)
-        if (told.isEmpty()) return listOf(resolved("a number beside a named card, in a Deck that says nothing: $name, seat $seat", g, seat, numbers(g, seat), g.state.seats[seat].deck.map { g.state.cards.getValue(it).code }.sorted()))
-        val refs = told.indices.map { DuelMirror.nameRef(seat, it) }
-        val gone = listOf(DuelMirror.nameRef(seat, told.size), DuelMirror.nameRef(1 - seat, 0))
-        val hand = Place.Pile(seat, PileKind.HAND)
-        val asks = some(refs, 6).flatMap { r -> naming(seat, r, refs.last()) } + (refs + gone).map { listOf(DuelAction.Move(it, hand)) } +
-            listOf(refs.map { DuelAction.Move(it, hand) }, listOf(DuelAction.Move(refs[0], hand), DuelAction.Move(refs[0], Place.Pile(seat, PileKind.GY))), listOf(DuelAction.Move(refs[0], hand), DuelAction.Reveal(seat, listOf(refs[0]))))
-        val deck = g.state.seats[seat].deck
-        val known = listOf(0, deck.size / 2, deck.size - 1).map { at -> g.act(listOf(DuelAction.Reveal(seat, listOf(deck[at]), to = 1 - seat)), seat, at = 1L).also { check(it.ok) { "${it.problem}" } }.game }
-        return listOf(resolved("cards named out of an open Deck: $name, seat $seat", g, seat, asks, told), resolved("and of one nobody was told of: $name, seat $seat", g, seat, asks.take(4)), resolved("a number beside a named card: $name, seat $seat", g, seat, numbers(g, seat), told)) +
-            known.mapIndexed { k, x -> resolved("a card known in it, $k: $name, seat $seat", x, seat, refs.map { listOf(DuelAction.Move(it, hand)) } + numbers(x, seat), told) }
-    }
-
-    /** The first card by name, taken with a card given by its number or its veil, each way round: of the hand, and of the Deck. */
-    private fun numbers(g: DuelGame, seat: Int): List<List<DuelAction>> {
-        val s = g.state
-        val takes = DuelAction.Move(DuelMirror.nameRef(seat, 0), Place.Pile(seat, PileKind.HAND))
-        val deck = s.seats[seat].deck
-        val some = s.seats[seat].hand.take(2) + s.seats[1 - seat].hand.take(1) + listOf(0, deck.size / 2, deck.size - 1).mapNotNull(deck::getOrNull)
-        return some.distinct().flatMap { listOf(it, DuelView.veil(g.header.seed, it, s.epoch[it] ?: 0)) }
-            .map { DuelAction.Move(it, Place.Pile(seat, PileKind.GY)) }.flatMap { listOf(listOf(takes, it), listOf(it, takes)) }
-    }
-
     private fun host(): ParityLane = ParityLane(
         "duel-host",
-        "DuelHost.resolve, deck, late, settle, update, guestSeat, knows, tooLarge, clip; Asked; DuelMirror.deckRef, deckOf, nameRef, nameOf, state, game",
+        "DuelHost.resolve, late, settle, update, guestSeat, knows, tooLarge, clip; Asked; DuelMirror.deckRef, deckOf, state, game",
         buildList {
             val tables = listOf("laid to leak" to A.game(T.leak), "the other seat's turn" to A.game(T.leakTheirs), "a full side" to A.game(T.crowd), "a chain of three" to A.game(T.chain), "one player's" to A.game(T.solo), "a die and a coin thrown" to A.game(T.main, DuelAction.Dice(0, 3, toss), DuelAction.Coin(1, true, toss))) + ParityDuelMatch.refereed.filter { "window" in it.first || "an ask" in it.first || "roll" in it.first }
-            for ((name, g) in tables) if (g.state.seats.size == 2) {
-                add(opened("a Deck laid open: $name", g))
-                add(opened("a Deck of cards with one name: $name", g, A.rich.mapValues { it.value.copy(name = "Twin") }))
-                for (seat in 0..1) addAll(named(name, g, seat))
-            }
             for ((name, g) in tables) for (seat in 0..1) {
                 val all = refs(g.state, seat, g.header.seed)
                 val mine = g.state.cards.keys.sorted().firstOrNull { DuelSight.sees(g.state, it, seat) } ?: 1

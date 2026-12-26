@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.duel
 
-import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.neue.platform.UnreadDocuments
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -16,7 +15,17 @@ class FileDuelStore(val dir: File) : DuelStore {
 
     override fun readNow(path: String): String? = runCatching { file(path).takeIf { it.exists() }?.readText() }.getOrNull()
 
-    override suspend fun write(path: String, text: String) = withContext(Dispatchers.IO) { file(path).writeWhole(text) }
+    override suspend fun write(path: String, text: String) = withContext(Dispatchers.IO) {
+        val target = file(path)
+        target.parentFile?.mkdirs()
+        val temp = File(target.parentFile, "${target.name}.tmp")
+        temp.writeText(text)
+        if (!temp.renameTo(target)) {
+            target.delete()
+            temp.renameTo(target)
+        }
+        Unit
+    }
 
     override suspend fun delete(path: String) = withContext(Dispatchers.IO) { file(path).delete(); Unit }
 

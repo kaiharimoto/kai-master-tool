@@ -766,8 +766,6 @@ impl Desk {
             DeskAction::PoolNext => move_selection(state, view, StepDirection::Down),
             DeskAction::SelectLeft => move_selection(state, view, StepDirection::Left),
             DeskAction::SelectRight => move_selection(state, view, StepDirection::Right),
-            // Never a card nobody sees: where the pool is away it comes, with its search (B575).
-            DeskAction::PoolAdd | DeskAction::PoolAddToSide if state.pool_away() => state.focus_search(),
             DeskAction::PoolAdd | DeskAction::PoolAddToSide => {
                 let card = state.results().0.get(state.pool_cursor).map(|c| (*c).clone());
                 if let Some(card) = card {
@@ -1016,7 +1014,6 @@ fn move_selection(state: &mut BuilderState, view: &View<'_>, direction: StepDire
                 }
             }
         }
-        Some(Selection::InPool(..)) if state.pool_away() => state.focus_search(),
         Some(Selection::InPool(_, row)) => {
             let results: Vec<CardId> = state.results().0.iter().map(|c| c.id).collect();
             let columns = pool_columns(state, view).max(1);
@@ -1026,9 +1023,6 @@ fn move_selection(state: &mut BuilderState, view: &View<'_>, direction: StepDire
                 state.pool_cursor = next;
                 reveal(state, view, next);
             }
-        }
-        None if state.pool_away() && matches!(direction, StepDirection::Up | StepDirection::Down) => {
-            state.focus_search();
         }
         None => {
             let count = state.results().0.len();

@@ -15,7 +15,6 @@ use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::chat::{ChatTurn, Image, Part, Role, Usage};
 use neue_core::ai::cli::claude::{self, ClaudeRun, ClaudeStream};
 use neue_core::ai::cli::codex::{CodexRun, CodexStream};
-use neue_core::ai::cli::unread::CliUnread;
 use neue_core::ai::cli::{self, CliLaunch, CliWeb};
 use neue_core::ai::queued::{self, Queued};
 use neue_core::ai::wire::open_ai_chat;
@@ -255,9 +254,9 @@ impl CliBackend {
             CliApp::Codex => Stream::Codex(Box::default()),
         };
         let (mut spoke, mut named) = (false, false);
-        // What it was sent and has not begun on yet.
-        let (mut unread, launched) = (CliUnread::default(), Instant::now());
-        let clock = || i64::try_from(launched.elapsed().as_millis()).unwrap_or(i64::MAX);
+        // What it was sent and has not begun on yet, the oldest first: each by the turning after which a message that begins has
+        // read it. Its first message is read by whatever begins first; queued words never by the message under way.
+        let mut owed = vec![0];
         // Its queue is looked at once the model has begun to answer: its conversation is found then, and somebody is signed
         // in. What is written to one that ends before that is heard by nobody. And until its result: a message written in
         // that very moment is a turn of its own, whose result is read too. What is taken and cannot be written is not said
@@ -267,25 +266,26 @@ impl CliBackend {
             if look.is_some_and(|at| at <= Instant::now()) {
                 look = Some(Instant::now() + QUEUE_LOOK);
                 let taken = inbox.as_mut().map(|inbox| inbox()).unwrap_or_default();
-                let at = clock();
                 if !taken.is_empty() && lines.say(claude::user_line(&queued::line(&taken), &[])) {
                     told.push(queued::line(&taken));
                     if emit(BackendEvent::Delivered(queued::turn(&taken, (self.now)()))).is_break() {
                         return None;
                     }
-                    unread.written(at);
+                    owed.push(stream.turnings() + 1);
                 }
             }
             match lines.next(look.map(|at| at.saturating_duration_since(Instant::now()))) {
                 Next::Quiet => {}
                 Next::Stopped => return None,
                 Next::Line(line) => {
+                    let steps = stream.steps();
                     let events = stream.line(&line);
-                    let calls = events.iter().any(|e| matches!(e, BackendEvent::ToolSeen { .. }));
-                    if let Some(left) = unread.line(stream.steps(), stream.turnings(), calls, clock())
-                        && emit(BackendEvent::Taken(left)).is_break()
-                    {
-                        return None;
+                    if stream.steps() > steps {
+                        let had = owed.len();
+                        owed.retain(|after| *after > stream.turnings());
+                        if owed.len() < had && emit(BackendEvent::Taken(owed.len())).is_break() {
+                            return None;
+                        }
                     }
                     for event in events {
                         named |= matches!(event, BackendEvent::Session(_));

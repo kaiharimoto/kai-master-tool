@@ -449,16 +449,9 @@ impl Shell {
             return outcome;
         }
         outcome.handled = true;
-        if press.name == VEIL
-            && let Some(menu) = app.menu.take()
-        {
-            // The press that closes a menu is spent on it, but where the menu asks for what is under it.
+        if press.name == VEIL && app.menu.take().is_some() {
+            // The press that closes a menu is spent on it.
             outcome.redraw = true;
-            if let Some(name) = beneath(&menu, drawn, at).filter(|_| button == Button::Primary) {
-                self.hands.down = Some(Down { name, ..Down::default() });
-                app.tapped = Tapped { down: time, up: time, at };
-                self.hands.came = at;
-            }
         } else if button == Button::Secondary {
             if let Some(name) = menu_at(app, drawn, at) {
                 outcome.with(self.menu_of(app, drawn, &name, at));
@@ -816,11 +809,8 @@ impl Shell {
             self.hands.rests = opens.filter(|_| handed).map(|name| (name, at, hold));
             return outcome;
         }
-        let menu = if found.is_some_and(|press| press.name == VEIL) { app.menu.take() } else { None };
-        let closed = menu.is_some();
-        let under = menu.and_then(|menu| beneath(&menu, drawn, at));
-        let name = found.filter(|press| !closed && !press.off).map(|press| press.name.clone()).or(under);
-        let name = name.unwrap_or_default();
+        let closed = found.is_some_and(|press| press.name == VEIL) && app.menu.take().is_some();
+        let name = found.filter(|press| !closed && !press.off).map_or(String::new(), |press| press.name.clone());
         let opens = opens.filter(|_| !closed);
         let why = found.filter(|press| !closed && press.off).and_then(|press| press.reason.clone());
         let menu = opens.map(|name| (name, hold));
@@ -1031,10 +1021,7 @@ impl Shell {
     pub fn let_go_of_field(&mut self, app: &mut App) -> bool {
         let mut flags = BackFlags::default();
         self.shown().unwinds(app, &mut flags);
-        // A field that Esc shuts together with its window ([`Page::typing_over`]) says no focus of its own, and is let go of too.
-        let page = self.shown();
-        let typing = page.typing().or(page.typing_over()).is_some();
-        let away = (flags.focus || typing) && !app.covered();
+        let away = (flags.focus || self.shown().typing().is_some()) && !app.covered();
         if away {
             self.shown_mut().unwind(app, Unwind::Focus);
         }
@@ -1153,15 +1140,6 @@ fn menu_at(app: &App, drawn: &Drawn<'_>, at: (f32, f32)) -> Option<String> {
     let under = |r: &[f32; 4]| at.0 >= r[0] && at.0 < r[2] && at.1 >= r[1] && at.1 < r[3];
     let on = presses.iter().rev().filter(|(_, r)| under(r)).map(|(press, _)| press);
     on.take_while(|press| !press.holds()).find(|press| press.menu).map(|press| press.name.clone())
-}
-
-/// What a press that closes `menu` does as well: the thing under it the menu asked for (`MenuSpec.beneath`).
-fn beneath(menu: &super::Menu, drawn: &Drawn<'_>, at: (f32, f32)) -> Option<String> {
-    let of = menu.beneath?;
-    let under = |r: &[f32; 4]| at.0 >= r[0] && at.0 < r[2] && at.1 >= r[1] && at.1 < r[3];
-    let presses = drawn.placed.presses();
-    let found = presses.iter().rev().find(|(press, r)| press.name.starts_with(of) && !press.off && under(r));
-    found.map(|(press, _)| press.name.clone())
 }
 
 /// Whether `list` runs across the page.

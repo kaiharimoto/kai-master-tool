@@ -94,13 +94,7 @@ fn undo(input: &Value) -> Value {
         Ok(b) => json!(book_text(&b)),
         Err(why) => json!(["no", why]),
     };
-    json!([
-        back,
-        keep_apply::landed(&now, &undo),
-        keep_apply::still_in(&now, &undo),
-        keep_apply::left_in(&now, &undo),
-        keep_apply::stands(&now, &undo)
-    ])
+    json!([back, keep_apply::landed(&now, &undo), keep_apply::still_in(&now, &undo), keep_apply::left_in(&now, &undo)])
 }
 
 fn verdict(input: &Value) -> Value {

@@ -1,7 +1,7 @@
 //! Zen in a window, pressed as a person presses it: when it comes and what ends it, whose the pointer is once it has, what a
 //! hand does to the cards, the corner's words, and that none of it asks for a frame while nothing moves or touches the deck.
 
-use neue_pages_common as common;
+mod common;
 
 use common::hands::Hands;
 use neue_core::motion::zen::ZenPhase;
@@ -885,31 +885,4 @@ fn once_it_has_faded_its_corner_is_neither_read_nor_pressed() {
     assert!(hands.page.press_at("zen:leave").is_none(), "nor pressed");
     assert!(!hands.page.readings().iter().any(|r| r.value == "Leave zen"));
     assert_eq!(ticks(&mut hands, 1_000), 0, "and nothing asks for a frame");
-}
-
-/// B966: on a phone the corner cut *Labels* to a letter or two, and with larger letters it and *Groups* were not there.
-#[test]
-fn the_corner_s_words_are_whole_on_a_phone() {
-    let corner = |size: (i32, i32), letters: f32| {
-        let mut hands = Hands::on(common::scene(), Form::Phone { tall: size.0 < size.1 }, size, 1.0);
-        hands.app.font_scale = letters;
-        hands.lay_out();
-        key(&mut hands, "f11");
-        painted(&mut hands);
-        key(&mut hands, "z");
-        hands.wait(3_000);
-        assert_eq!(hands.app.zen.phase(), ZenPhase::Deep);
-        ["leave", "full-screen", "groups", "labels"]
-            .map(|of| hands.page.press_at(&format!("zen:{of}")).expect("a word"))
-    };
-    for letters in [1.0, 1.3] {
-        let large = corner((1_600, 900), letters);
-        for size in [(360, 640), (411, 914), (800, 360)] {
-            let here = corner(size, letters);
-            for (at, whole) in here.iter().zip(&large) {
-                assert!((at[2] - at[0] - whole[2] + whole[0]).abs() < 1.0, "{size:?}, {letters}: {at:?} of {whole:?}");
-                assert!(at[0] >= 0.0 && at[1] >= 0.0 && at[2] <= size.0 as f32 && at[3] <= size.1 as f32, "{at:?}");
-            }
-        }
-    }
 }
