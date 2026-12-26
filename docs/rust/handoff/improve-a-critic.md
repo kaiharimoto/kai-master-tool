@@ -653,4 +653,6 @@ Usability's mends of the redesigns at `77aab46bc`: yes to 1, 4, 8, 9, 10 and 11,
 for two on a phone lying down is not yet to be played. Three mistakes planted: two were caught. No test falls when a siding plan of six cards
 and more runs out of its half.
 
+B1280: yes, Kotlin `1093cd388` and Rust `0dc9a4853`.
+
 Expected: B1276 with 48 dp; then nothing.
