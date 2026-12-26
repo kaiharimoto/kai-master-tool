@@ -375,7 +375,12 @@ class ClosingTest {
         fun source(path: String) = File("src/jvmMain/kotlin/com/kaiharimoto/neue/$path").readText()
         val main = source("Main.kt")
         assertEquals(2, Regex("h\\.closing\\(\\)\\s+exit\\(\\)").findAll(main).count(), "the window's close and the Mac's Quit")
-        assertTrue(Regex("closeApp = \\{\\s+SecondStart\\.stop\\(\\)\\s+DeskLaunch\\.beforeExit\\?\\.invoke\\(\\)\\s+exitApplication").containsMatchIn(main), "a restart and the operator's update")
+        // Before anything of the close can hang (B1181).
+        assertEquals(2, Regex("LastResort\\.begin\\(\\)\\s+h\\.closing\\(\\)").findAll(main).count())
+        assertEquals(2, Regex("LastResort\\.begin\\(\\)\\s+SecondStart\\.stop\\(\\)").findAll(main).count(), "a quit, and a restart")
+        assertTrue(Regex("fun leave\\(\\): Nothing \\{\\s+LastResort\\.begin\\(\\)").containsMatchIn(source("operator/DeskLaunch.jvm.kt")))
+        assertTrue(Regex("fun ending\\(\\): String \\{\\s+LastResort\\.begin\\(\\)").containsMatchIn(source("platform/DiagnosticSystem.jvm.kt")), "the system's signal")
+        assertTrue(Regex("closeApp = \\{\\s+LastResort\\.begin\\(\\)\\s+SecondStart\\.stop\\(\\)\\s+DeskLaunch\\.beforeExit\\?\\.invoke\\(\\)\\s+exitApplication").containsMatchIn(main), "a restart and the operator's update")
         assertTrue("DeskLaunch.beforeExit = { h.closing() }" in main)
         val update = source("platform/Download.jvm.kt")
         assertFalse("exitProcess" in update, "kai's own Update leaves by DeskLaunch.leave")
