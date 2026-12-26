@@ -10,6 +10,7 @@ use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use neue_core::ai::chat::{StopReason, Usage};
 use neue_core::ai::held::{self, HeldBackend, Standing};
 use neue_core::ai::queued::Queued;
+use neue_core::ai::wire::provider_trouble::UNCOUNTED;
 use neue_core::kotlinx;
 use neue_core::stored::generated::{AiConnection, AiPrefs, TierCeiling};
 
@@ -210,4 +211,6 @@ fn a_connection_taken_away_is_asked_no_more_whenever_its_model_is_made() {
     standing.told(&off);
     assert_eq!([standing.ended("one"), standing.ended("new")], [Some(held::AI_OFF); 2]);
     assert!(held::ends(held::AI_OFF) && held::ends(held::REMOVED) && !held::ends(held::WEB_CLOSED));
+    // Cut off in the middle of an answer, what it may have cost is said after it.
+    assert!(held::ends(&format!("{} {UNCOUNTED}", held::REMOVED)) && !held::ends("It says: Ai was turned off."));
 }

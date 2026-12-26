@@ -577,8 +577,11 @@ fn ash_plays_on(r: &mut Room, done: impl Fn(&Room) -> bool) {
 /// nothing more is asked, and the duel stands: Ai's seat has not lost it.
 #[test]
 fn a_friend_is_told_why_ai_stopped_as_the_person_turned_it_off() {
-    for (removed, why) in [(false, "Ai is off on kai's computer"), (true, "kai has no Ai connection set up")] {
+    let (off, none) = ((false, "Ai is off on kai's computer"), (true, "kai has no Ai connection set up"));
+    // Before it says a word, and in the middle of its words.
+    for (speaks, (removed, why)) in [(false, off), (false, none), (true, off), (true, none)] {
         let mut r = thinking();
+        r.script.speaks.store(speaks, Ordering::SeqCst);
         r.window.hands.app.update_settings(
             |s| {
                 if removed { s.ai.connections = Vec::new() } else { s.ai.enabled = false }

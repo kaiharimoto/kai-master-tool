@@ -26,18 +26,19 @@ pub fn stopped(name: &str, work: &[String]) -> Option<String> {
     Some(format!("{name} is off, which stopped {and}{last}."))
 }
 
-/// `CampaignDecisions.cutOff(failure)`: whether a unit's end is no end of its work: Ai was turned off or its connection removed under it. It is
-/// queued again with its draft, as one stopped with its campaign is.
+/// `CampaignDecisions.cutOff(failure)`: whether a unit's end is no end of its work: Ai was turned off or its connection removed
+/// under it. It is queued again with its draft, as one stopped with its campaign is.
 #[must_use]
 pub fn cut_off(failure: &str) -> bool {
-    failure.starts_with(AI_OFF) || failure.starts_with(REMOVED)
+    ends(failure)
 }
 
 /// `ends(why)`: whether `why` a model failed is that it may be asked no more: whoever asks it stops there, and holds it for
-/// neither a forfeit nor a wrong answer.
+/// neither a forfeit nor a wrong answer. It begins with the app's own words, never a model's; what an answer cut off in the
+/// middle may have cost is said after them (`provider_trouble::UNCOUNTED`).
 #[must_use]
 pub fn ends(why: &str) -> bool {
-    [AI_OFF, REMOVED].contains(&why)
+    [AI_OFF, REMOVED].iter().any(|own| why.starts_with(own))
 }
 
 /// Ai's settings as they stand now, for whoever works beside the window: told anew at every change of them.
