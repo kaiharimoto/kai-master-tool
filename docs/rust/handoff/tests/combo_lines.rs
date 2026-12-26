@@ -145,9 +145,10 @@ fn many_lines() {
         let with = Playing { catalog: &Many, secret: 0, shortcuts: None, guess: None };
         let run = combos::plan(&from.state, 0, &steps, with).expect("read");
         let (want, got) = (seen(&g.state), if run.ok() {
-            seen(&run.steps.iter().fold(from.state.clone(), |s, (_, made)| {
+            let end = run.steps.iter().fold(from.state.clone(), |s, (_, made)| {
                 rules::apply_all(&s, made, Some(0)).expect("a table that holds").expect("made")
-            }))
+            });
+            seen(&end)
         } else {
             format!("{:?}", run.problem)
         });
