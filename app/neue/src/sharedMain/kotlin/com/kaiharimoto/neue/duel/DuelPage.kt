@@ -9,6 +9,7 @@ import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.Field
 import com.kaiharimoto.neue.kit.Form
 import com.kaiharimoto.neue.kit.Labelled
+import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.softKeyboardVisible
@@ -129,9 +130,10 @@ internal fun DuelPage(h: NeueHolders) {
         if (duels.role != null && phone) NetBar(h.table, duels)
         if (game == null) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
+                val does = if (LocalTouchFirst.current) "tap it for what it can do" else "right-click it"
                 EmptyState(
                     "No duel yet.",
-                    "Shuffle a deck and draw: one player's table to test a deck, or two to duel across a table. Every card moves by hand — drag it, right-click it, or type what you would say.",
+                    "Shuffle a deck and draw: one player's table to test a deck, or two to duel across a table. Every card moves by hand — drag it, $does, or type what you would say.",
                 ) {
                     // The verbs on a line, the one to press last and in Medium (NEUE-UI §6.2).
                     Row(Modifier.flushStart()) {
