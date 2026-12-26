@@ -78,7 +78,7 @@ registered name; several keys for one name are.
 | ☑ | What is off until asked | Read, and no listening socket on a first start | The Lounge, the operator, the remote, network duels, sync, Python: all off |
 | ☑ | The operator, Ai's local server, the sign-in's return | Read | Loopback only, token or state checked, sizes bounded |
 | ☑ | The operator in the Rust app, attacked while the app ran | Run: `tools/release/operator-try.py` beside the real window, on a made-up folder in a network of its own | It holds: a wrong token, another Origin, the tunnel's header forged, bodies without end, too many calls in one message, every road to the keys, and settings it may not change. Its own token, put into calls, is in no answer and no file. Not run on the Kotlin app |
-| ☐ | The Lounge | Read | With the lead |
+| ☑ | The Lounge in the Rust app, as a friend with the passcode and a page of their own | Read whole, and tried against the host with made-up friends | Nobody reads a hand, a Deck, a file or a key that is not theirs, and nobody comes in without the passcode. What one friend can take up of an evening is bounded. Not run over the internet |
 | ☑ | Deck, web and guide files, codes, room messages, card data, in Rust | Run: 6.2 million damaged ones, and very deep and very long ones | No crash. A 6 MB guide of brackets takes 2 seconds |
 | ☐ | Backups | Read and run | With the lead. In Rust, contents out of proportion are refused |
 | ☐ | Pages Ai reads | Read | Kept to public addresses and marked as other people's words. A public name that points at a private address still gets through: the Rust port should check the address it connects to |
