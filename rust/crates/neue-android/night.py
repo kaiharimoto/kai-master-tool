@@ -49,6 +49,11 @@ WRITTEN = "%Y-%m-%d %H:%M:%S"
 PAGES = ("builder", "decks", "siding", "format", "prep")
 
 
+def middle(looks):
+    """The look that held the middle amount; none of none."""
+    return sorted(looks, key=lambda look: look[1])[len(looks) // 2] if looks else None
+
+
 class Emulator(day.Emulator):
     def weighs(self):
         """What Android counts as the app's, in MB: all of it, and its native heap."""
@@ -298,9 +303,10 @@ class Night(day.Day):
         written = [row for row in app if 0 <= row[0] < plan.last]
         self.held(self.here or len(written) >= due - 2, f"its own log has {len(written)} minute lines of the {due} with the screen on")
 
-        # The last look of each rest, but for the first round, which fills what a page makes once, and those before Chessy came.
-        ends = [[look for look in looks if look[1] is not None][-1:] for looks in self.rested]
-        ends = [look[0] for look in ends if look and look[0][4] != "the dark"][max(1, self.after_her or 0):]
+        # Each rest by the middle one of its looks, for one look alone may fall on a moment: but for the first round's, which fills what a
+        # page makes once, and those before Chessy came.
+        ends = [middle([look for look in looks if look[1] is not None]) for looks in self.rested]
+        ends = [look for look in ends if look and look[4] != "the dark"][max(1, self.after_her or 0):]
         dark = [look for look in weighed if look[4] == "the dark"]
         second = [look for look in ends if look[0] >= plan.end / 2] + dark
         # On the stand-in the lines are drawn, and nothing is measured by them.
