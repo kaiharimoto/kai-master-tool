@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 23:08:11 +0000
-Subject: [PATCH 08/19] An effect that lets the other player choose is that
+Subject: [PATCH 08/22] An effect that lets the other player choose is that
  player's choice (B57)
 
 "Choose one of these" carries who chooses, and nobody read it: the seat that used the effect chose. The question now names the seat, as a
@@ -194,7 +194,7 @@ index 796f0e43b2..3d1706c402 100644
                      kind: DeclareKind::Level,
                      among: vec!["1".to_string(), "2".to_string()],
 diff --git a/rust/crates/neue-pages/src/pages/duel/search_seat.rs b/rust/crates/neue-pages/src/pages/duel/search_seat.rs
-index 498ca8e674..e3e652634f 100644
+index 4dd3d1131d..85202eeeb9 100644
 --- a/rust/crates/neue-pages/src/pages/duel/search_seat.rs
 +++ b/rust/crates/neue-pages/src/pages/duel/search_seat.rs
 @@ -409,9 +409,9 @@ fn crossing(question: Decision) -> Crossing {

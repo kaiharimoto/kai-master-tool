@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 23:08:35 +0000
-Subject: [PATCH 10/19] The app's search attacks a monster it cannot see
+Subject: [PATCH 10/22] The app's search attacks a monster it cannot see
  (B1035)
 
 A Set monster had no numbers, so no attack on it was weighed, and while it stood none was direct. A world with no card to guess it by
@@ -20,7 +20,7 @@ Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
  6 files changed, 72 insertions(+), 7 deletions(-)
 
 diff --git a/rust/crates/neue-core/src/duel/battle.rs b/rust/crates/neue-core/src/duel/battle.rs
-index 54ebd66887..54a19cf28c 100644
+index e0459e766e..e689d591da 100644
 --- a/rust/crates/neue-core/src/duel/battle.rs
 +++ b/rust/crates/neue-core/src/duel/battle.rs
 @@ -11,7 +11,7 @@ use super::state::{Attack, CardInst, DuelState, PileKind, ZoneKind};
@@ -207,10 +207,10 @@ index 697ae56940..c1e0abca07 100644
 +    assert_eq!(t.state().seats[0].lp, 8000);
 +}
 diff --git a/rust/crates/neue-lanes/src/mutants/duel.rs b/rust/crates/neue-lanes/src/mutants/duel.rs
-index 0e493058c6..8c2659aead 100644
+index c2c8a1dd2a..378a42633d 100644
 --- a/rust/crates/neue-lanes/src/mutants/duel.rs
 +++ b/rust/crates/neue-lanes/src/mutants/duel.rs
-@@ -539,8 +539,8 @@ pub const MUTANTS: &[Mutant] = &[
+@@ -560,8 +560,8 @@ pub const MUTANTS: &[Mutant] = &[
      Mutant {
          lane: "duel-log",
          file: BATTLE,

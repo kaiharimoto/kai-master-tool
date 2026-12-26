@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 23:12:42 +0000
-Subject: [PATCH 11/19] A match of Ai against Ai says what was typed past the
+Subject: [PATCH 11/22] A match of Ai against Ai says what was typed past the
  rules' own (B1068)
 
 Its table lets a second Normal Summon by, too few Tributes for the Level, or a second attack by one monster, since a card may allow any of

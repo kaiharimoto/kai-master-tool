@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 00:32:23 +0000
-Subject: [PATCH 17/19] A search version that won under earlier rules says so,
+Subject: [PATCH 17/22] A search version that won under earlier rules says so,
  and is asked again with the next ladder
 
 It stays in use until then. Once its deals are played anew the gate judges it by them, and it goes if they do not carry it.

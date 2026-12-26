@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 00:21:03 +0000
-Subject: [PATCH 14/19] An answered attack is still fought, and its battle
+Subject: [PATCH 14/22] An answered attack is still fought, and its battle
  sends away only what it destroys
 
 What is owed was read from the newest entry, so an attack that any effect answered was never fought though both monsters stood, and of two of
@@ -23,7 +23,7 @@ Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
  9 files changed, 170 insertions(+), 60 deletions(-)
 
 diff --git a/rust/crates/neue-core/src/duel/battle.rs b/rust/crates/neue-core/src/duel/battle.rs
-index 54a19cf28c..dcaca56c94 100644
+index e689d591da..7f09309630 100644
 --- a/rust/crates/neue-core/src/duel/battle.rs
 +++ b/rust/crates/neue-core/src/duel/battle.rs
 @@ -6,12 +6,12 @@
@@ -369,10 +369,10 @@ index d6ff1e0047..ef76f8b72b 100644
      }
      let all = actions_in(field(input, "actions"));
 diff --git a/rust/crates/neue-lanes/src/mutants/duel.rs b/rust/crates/neue-lanes/src/mutants/duel.rs
-index 8c2659aead..ae27974c0f 100644
+index 378a42633d..e4a8baa086 100644
 --- a/rust/crates/neue-lanes/src/mutants/duel.rs
 +++ b/rust/crates/neue-lanes/src/mutants/duel.rs
-@@ -539,9 +539,9 @@ pub const MUTANTS: &[Mutant] = &[
+@@ -560,9 +560,9 @@ pub const MUTANTS: &[Mutant] = &[
      Mutant {
          lane: "duel-log",
          file: BATTLE,
@@ -386,7 +386,7 @@ index 8c2659aead..ae27974c0f 100644
      Mutant {
          lane: "duel-log",
 diff --git a/rust/crates/neue-lanes/src/mutants/duel_match.rs b/rust/crates/neue-lanes/src/mutants/duel_match.rs
-index cf7299e386..328465eaad 100644
+index 034920c084..a96e398762 100644
 --- a/rust/crates/neue-lanes/src/mutants/duel_match.rs
 +++ b/rust/crates/neue-lanes/src/mutants/duel_match.rs
 @@ -408,15 +408,15 @@ pub const MUTANTS: &[Mutant] = &[
@@ -408,7 +408,7 @@ index cf7299e386..328465eaad 100644
          what: "a table with no law held to it",
      },
      Mutant {
-@@ -1019,8 +1019,8 @@ pub const MUTANTS: &[Mutant] = &[
+@@ -1026,8 +1026,8 @@ pub const MUTANTS: &[Mutant] = &[
      Mutant {
          lane: "match-law",
          file: LAW,

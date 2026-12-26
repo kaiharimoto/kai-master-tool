@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 22:41:56 +0000
-Subject: [PATCH 03/19] A trigger that goes on the chain as its last link
+Subject: [PATCH 03/22] A trigger that goes on the chain as its last link
  resolves is a new link to the referee (B230)
 
 One link before and one after was read as the same link not resolved: the table cleared the new one with nothing done, and the other

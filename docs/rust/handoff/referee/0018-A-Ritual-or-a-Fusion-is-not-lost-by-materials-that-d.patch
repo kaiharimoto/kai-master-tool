@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 00:36:38 +0000
-Subject: [PATCH 18/19] A Ritual or a Fusion is not lost by materials that do
+Subject: [PATCH 18/22] A Ritual or a Fusion is not lost by materials that do
  not make it
 
 Where a seat's own cards do not make what its link Summons, the engine refused and the table resolved the link with nothing done. The table

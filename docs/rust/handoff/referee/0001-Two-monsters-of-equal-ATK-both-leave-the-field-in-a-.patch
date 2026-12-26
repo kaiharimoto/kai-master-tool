@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 22:35:16 +0000
-Subject: [PATCH 01/19] Two monsters of equal ATK both leave the field in a
+Subject: [PATCH 01/22] Two monsters of equal ATK both leave the field in a
  match (B1069)
 
 The attacker went to the GY first and the table forgot its attack with it, so the match's law took the monster it had fought for
@@ -23,7 +23,7 @@ Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
  create mode 100644 rust/crates/neue-core/tests/match_mends.rs
 
 diff --git a/rust/crates/neue-core/src/duel/battle.rs b/rust/crates/neue-core/src/duel/battle.rs
-index 9b50572849..54ebd66887 100644
+index d1fa28d573..e0459e766e 100644
 --- a/rust/crates/neue-core/src/duel/battle.rs
 +++ b/rust/crates/neue-core/src/duel/battle.rs
 @@ -123,6 +123,28 @@ impl DuelBattle {
@@ -274,7 +274,7 @@ index d060d254cb..d6ff1e0047 100644
      }
      let all = actions_in(field(input, "actions"));
 diff --git a/rust/crates/neue-lanes/src/mutants/duel_match.rs b/rust/crates/neue-lanes/src/mutants/duel_match.rs
-index 4d06038143..cf7299e386 100644
+index 45e91e7102..034920c084 100644
 --- a/rust/crates/neue-lanes/src/mutants/duel_match.rs
 +++ b/rust/crates/neue-lanes/src/mutants/duel_match.rs
 @@ -408,15 +408,15 @@ pub const MUTANTS: &[Mutant] = &[
@@ -296,7 +296,7 @@ index 4d06038143..cf7299e386 100644
          what: "a table with no law held to it",
      },
      Mutant {
-@@ -1019,7 +1019,8 @@ pub const MUTANTS: &[Mutant] = &[
+@@ -1026,7 +1026,8 @@ pub const MUTANTS: &[Mutant] = &[
      Mutant {
          lane: "match-law",
          file: LAW,
@@ -307,10 +307,10 @@ index 4d06038143..cf7299e386 100644
          to: "",
          what: "a monster no attack met destroyed by battle",
 diff --git a/rust/crates/neue-pages/tests/duel_search.rs b/rust/crates/neue-pages/tests/duel_search.rs
-index 5b67eeaf03..a483643598 100644
+index 04b4941e70..11012c1027 100644
 --- a/rust/crates/neue-pages/tests/duel_search.rs
 +++ b/rust/crates/neue-pages/tests/duel_search.rs
-@@ -792,7 +792,7 @@ fn both_gone(t: &Table, (mine, theirs): (i32, i32), who: &str) {
+@@ -798,7 +798,7 @@ fn both_gone(t: &Table, (mine, theirs): (i32, i32), who: &str) {
  }
  
  /// At the person's table both are destroyed, whoever attacked and whoever settles it: the search, the person's press and the

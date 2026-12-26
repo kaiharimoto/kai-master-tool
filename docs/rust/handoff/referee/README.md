@@ -1,11 +1,10 @@
 # The referee's and the players' mends, for the day after the switch
 
-Nineteen patches, Rust alone, in order, each with the test that failed first. Until the switch nothing of them goes into a crate.
+Twenty-two patches, Rust alone, in order, each with the test that failed first. Until the switch nothing of them goes into a crate.
 
-**The base they need**: the lead's line as of `f4a595bb2` (26 December, 02:33 UTC), with B1192's four commits of this branch joined (`de841f7c9`, `b171c7822`,
-`2bbf94e45`, `b197a3f5c`: a Field Spell over one's own, for a person's hand). There all nineteen apply clean. **Patch 1 not applying is the sign of a wrong
-base**: `git am --abort`, and find what is missing. If a later one does not, the line has moved since, and the file it names says where. `hunt/ai`'s mend of
-`LatestWrites` (B1179) goes in before them.
+**The base they need**: `rust-work/r62-book` at `6153a087b`, which is the lead's base of 26 December, 05:15 UTC (`c93e80b3c`), with B1076 and B1077 joined. There all
+twenty-two apply clean. **Patch 1 not applying is the sign of a wrong base**: `git am --abort`, and find what is missing. If a later one does not, the line has
+moved since, and the file it names says where.
 
 ```bash
 git am docs/rust/handoff/referee/*.patch
@@ -37,6 +36,9 @@ The tests are in `neue-core/tests/match_mends.rs`, one a bug by its number, but 
 | 17 | – | A search version of the person's own whose verdict was won before stays in use. Its row says that it was won under earlier rules, and it is asked again when the ladder is next played (`GateRecord.pairing`, 2 where there is none) |
 | 18 | – | A Ritual or a Fusion whose chosen materials do not make it is not lost: the table looks for others that do, 400 at most, and says so in the log. In a match only |
 | 19 | – | Nothing: tests of what settles a battle and what holds one back, and the new names in `coverage.rs` |
+| 20 | B1035 | The table turns an attacked Set monster up after its own moves too: a match's player who says nothing is passed for by the referee, and the battle was then never fought |
+| 21 | – | Life points set outright ("lp 5900") settle a battle as those taken off do ("lp -2100"): the search dealt the damage once more |
+| 22 | – | An attack answered by hand with a card that has no written effect is not fought by the app, which may not know that it was negated. It says so once in the log, beside the attack, and goes on with its turn; whoever knows applies the battle (`DuelBattle::held_back`) |
 
 ## What was kept and must be written anew, in this order
 
@@ -72,7 +74,7 @@ import re, hashlib
    ```
 
    Twenty-one answers are written: `duel-stores` 1, `ladder-book` 9, `match-run` 2, `search-versions` 2, `search-worlds` 2, one in each of the others but
-   `match-series` and `search-ratings`, which step 2 alone makes whole. The whole run must then say `parity: 406 lanes, 68513 cases, 0 differing` (the numbers of
+   `match-series` and `search-ratings`, which step 2 alone makes whole. The whole run must then say `parity: 407 lanes, 69308 cases, 0 differing` (the numbers of
    that base). Before steps 2 and 3 it says 69 differing, in those twelve lanes and in no other.
 4. **The evening and the hands**: `cargo run --release -p xtask -- duel-gate --out r.txt`, read, then `duel-gate --write` (12 minutes on four threads),
    and `duel-gate --hands --write`. The evening's print here was `1981cb6951a4e245`; the hands' was `3d65c122e156b3fe`, 100 of the 1,000 tables not as kept (patches 14 and 16).
@@ -97,7 +99,7 @@ import re, hashlib
 **The evening, all thousand duels** (`duel-gate --rules`, 13 minutes): 0 rules of the game broken with nothing let by as known, and no link left unresolved. 32 times the
 table chose other materials for a player.
 
-**The ladder, a reading and no verdict** (264 games, bench `d9ee52917657`), the same as with the first thirteen patches. Before: `docs/phases/E.md`, played in Kotlin.
+**The ladder, a reading and no verdict** (264 games, bench `d9ee52917657`), the same as with the first thirteen patches and the first nineteen. Before: `docs/phases/E.md`, played in Kotlin.
 
 | Player | Elo now (95 %) | Before | Points now |
 |---|---|---|---|
@@ -111,14 +113,14 @@ table chose other materials for a player.
 not there. Both are clearly ahead of the greedy player (10 deals to none, 14 even). No two of the searches can be told apart, nor can it be said that
 guessing the other hand helps (4 to 2, p 0.343), or that Strong does.
 
-**Tests**: clippy clean; `match_mends`, `ai_vs_ai`, `field_over`; the pages' duel and ladder tests; the lanes' own. `coverage` is red on `duel/verbs.rs`'s `replaced` alone,
-which the lead has named on their line.
+**Tests**: clippy clean; `match_mends`, `ai_vs_ai`, `field_over`; the pages' duel and ladder tests; the lanes' own. `coverage` among them.
 
 ## Not done
 
-- `cargo xtask mutants` over the moved lanes. Of the 8,535 planted mistakes each still finds its text, but for the one of `goldfish-combos` the lead has moved. The two
+- `cargo xtask mutants` over the moved lanes. Each of the 8,620 planted mistakes still finds its text. The two
   whose text patch 17 changed were tried by hand after step 3, and both are caught.
 - A match played by two real models.
+- In a match a Set monster is turned up though such an unwritten card may have negated the attack (patch 22): the match's table holds no book of the written effects.
 - In a match the first answer is still taken for the other player's choice (B57), and materials are chosen again there only, not at a person's table.
 - Several Field Spells picked and Set at once are not told of B1192.
 - Each patch was tested as it was made and the whole set at the end; after they were put in their last order, and on this base, only the end was built.

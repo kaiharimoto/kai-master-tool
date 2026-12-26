@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 00:25:46 +0000
-Subject: [PATCH 15/19] An attacked Set monster is turned up at every table, by
+Subject: [PATCH 15/22] An attacked Set monster is turned up at every table, by
  the table (B1035)
 
 At a person's own table the search attacked their Set monster and went on with its turn, and the battle was never fought; and a model's typed
@@ -160,7 +160,7 @@ index 2057b5c891..bca686a406 100644
 +    assert!(t.state().card(target).is_some_and(|c| c.face_up()));
 +}
 diff --git a/rust/crates/neue-pages/src/pages/duel/search_seat.rs b/rust/crates/neue-pages/src/pages/duel/search_seat.rs
-index e3e652634f..5109c4271a 100644
+index 85202eeeb9..f482dbbfd2 100644
 --- a/rust/crates/neue-pages/src/pages/duel/search_seat.rs
 +++ b/rust/crates/neue-pages/src/pages/duel/search_seat.rs
 @@ -16,6 +16,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -185,7 +185,7 @@ index e3e652634f..5109c4271a 100644
          let owed = DuelBattle::owed(&self.game, &self.kit.catalog).filter(|o| o.attack.seat == self.seat);
          let line = owed.and_then(|o| {
              let eyes = Eyes { seat: self.seat, catalog: &self.kit.catalog, secret: self.game.header.seed };
-@@ -757,9 +765,20 @@ impl Duels {
+@@ -763,9 +771,20 @@ impl Duels {
              moves.entries.into_iter().map(|e| (e.action, e.fx)).unzip();
          // Insert here is the person's next move, never one of the search's.
          let past = self.insert_after.take();
@@ -209,10 +209,10 @@ index e3e652634f..5109c4271a 100644
          match &self.game {
              Some(g) if made => Answer::Made(written(g)),
 diff --git a/rust/crates/neue-pages/tests/duel_search.rs b/rust/crates/neue-pages/tests/duel_search.rs
-index a483643598..71ae30fbff 100644
+index 11012c1027..0a65dc9831 100644
 --- a/rust/crates/neue-pages/tests/duel_search.rs
 +++ b/rust/crates/neue-pages/tests/duel_search.rs
-@@ -846,3 +846,35 @@ fn ai_acts(t: &mut Table, ops: &str) -> String {
+@@ -852,3 +852,35 @@ fn ai_acts(t: &mut Table, ops: &str) -> String {
      t.still();
      said.into_inner().expect("an answer").content
  }
