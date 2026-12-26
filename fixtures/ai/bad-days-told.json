@@ -93,12 +93,9 @@
     },
     {
         "day": "nothing left to pay with",
-        "requests": 3,
-        "waits": [
-            1,
-            4
-        ],
-        "problem": "HTTP 429: You exceeded your current quota, please check your plan and billing details. The provider is busy, or this key has reached its limit: wait a little and try again, or look at its plan with the provider.",
+        "requests": 1,
+        "waits": [],
+        "problem": "HTTP 429: You exceeded your current quota, please check your plan and billing details. There is no credit left with the provider: add some there, or choose another model.",
         "auth": false,
         "notice": null,
         "box": "",
@@ -108,7 +105,7 @@
         "notes": [],
         "used": "0 0",
         "refused": null,
-        "next": "Good."
+        "next": "HTTP 429: You exceeded your current quota, please check your plan and billing details. There is no credit left with the provider: add some there, or choose another model."
     },
     {
         "day": "the key refused in the middle",
@@ -171,13 +168,109 @@
         "day": "busy after its first words",
         "requests": 1,
         "waits": [],
-        "problem": "The provider answered 503: Overloaded. The provider cannot answer just now: try again in a few minutes.",
+        "problem": "The provider answered 503: Overloaded. The provider cannot answer just now: try again in a few minutes. What it cost is not known.",
         "auth": false,
         "notice": null,
         "box": "",
         "turns": [
             "user: Open the lanterns.",
             "assistant: The lanterns …"
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "cut while it thinks",
+        "requests": 1,
+        "waits": [],
+        "problem": "The connection broke off in the middle of the answer, and none of it could be kept. Send it again if you still want it. What it cost is not known.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "busy while it thinks",
+        "requests": 1,
+        "waits": [],
+        "problem": "The provider answered 503: Overloaded. The provider cannot answer just now: try again in a few minutes. What it cost is not known.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "busy in the middle of a call",
+        "requests": 1,
+        "waits": [],
+        "problem": "The provider answered 503: Overloaded. The provider cannot answer just now: try again in a few minutes. What it cost is not known.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "in arrears, by a number of its own",
+        "requests": 1,
+        "waits": [],
+        "problem": "Your account is in arrears.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "a balance of nothing",
+        "requests": 1,
+        "waits": [],
+        "problem": "HTTP 402: Insufficient Balance. There is no credit left with the provider: add some there, or choose another model.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "0 0",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "a page of words in an error",
+        "requests": 1,
+        "waits": [],
+        "problem": "HTTP 400: No. 2026-12-26 10:00:00 closed lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern lantern l",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
         ],
         "notes": [],
         "used": "0 0",
@@ -725,7 +818,7 @@
         "day": "busy after its first words",
         "requests": 1,
         "waits": [],
-        "problem": "Anthropic answered 529: Overloaded. The provider cannot answer just now: try again in a few minutes.",
+        "problem": "Anthropic answered 529: Overloaded. The provider cannot answer just now: try again in a few minutes. Only part of what it cost is known.",
         "auth": false,
         "notice": null,
         "box": "",
@@ -734,7 +827,71 @@
             "assistant: The lanterns …"
         ],
         "notes": [],
-        "used": "0 0",
+        "used": "100 1",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "cut while it thinks",
+        "requests": 1,
+        "waits": [],
+        "problem": "The connection broke off in the middle of the answer, and none of it could be kept. Send it again if you still want it. Only part of what it cost is known.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "100 1",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "busy while it thinks",
+        "requests": 1,
+        "waits": [],
+        "problem": "Anthropic answered 529: Overloaded. The provider cannot answer just now: try again in a few minutes. Only part of what it cost is known.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "100 1",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "the line lost while it thinks",
+        "requests": 1,
+        "waits": [],
+        "problem": "The connection broke off in the middle of the answer, and none of it could be kept. Send it again if you still want it. Only part of what it cost is known.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "100 1",
+        "refused": null,
+        "next": "Good."
+    },
+    {
+        "day": "cut in the middle of a call",
+        "requests": 1,
+        "waits": [],
+        "problem": "The connection broke off in the middle of the answer, and none of it could be kept. Send it again if you still want it. Only part of what it cost is known.",
+        "auth": false,
+        "notice": null,
+        "box": "",
+        "turns": [
+            "user: Open the lanterns."
+        ],
+        "notes": [],
+        "used": "100 1",
         "refused": null,
         "next": "Good."
     },
@@ -865,39 +1022,33 @@
     },
     {
         "day": "cut in the middle of a character",
-        "requests": 2,
-        "waits": [
-            1
-        ],
-        "problem": null,
+        "requests": 1,
+        "waits": [],
+        "problem": "The connection broke off in the middle of the answer, and none of it could be kept. Send it again if you still want it. Only part of what it cost is known.",
         "auth": false,
         "notice": null,
         "box": "",
         "turns": [
-            "user: Open the lanterns.",
-            "assistant: Good."
+            "user: Open the lanterns."
         ],
         "notes": [],
-        "used": "100 10",
+        "used": "100 1",
         "refused": null,
         "next": "Good."
     },
     {
         "day": "cut in the middle of a character before any word",
-        "requests": 2,
-        "waits": [
-            1
-        ],
-        "problem": null,
+        "requests": 1,
+        "waits": [],
+        "problem": "The connection broke off in the middle of the answer, and none of it could be kept. Send it again if you still want it. Only part of what it cost is known.",
         "auth": false,
         "notice": null,
         "box": "",
         "turns": [
-            "user: Open the lanterns.",
-            "assistant: Good."
+            "user: Open the lanterns."
         ],
         "notes": [],
-        "used": "100 10",
+        "used": "100 1",
         "refused": null,
         "next": "Good."
     },
@@ -905,7 +1056,7 @@
         "day": "cut after its words",
         "requests": 1,
         "waits": [],
-        "problem": "The connection broke off before the answer was whole. Say “go on” for the rest.",
+        "problem": "The connection broke off before the answer was whole. Say “go on” for the rest. Only part of what it cost is known.",
         "auth": false,
         "notice": null,
         "box": "",
@@ -914,7 +1065,7 @@
             "assistant: Hang three ランタン …"
         ],
         "notes": [],
-        "used": "0 0",
+        "used": "100 1",
         "refused": null,
         "next": "Good."
     },

@@ -66,7 +66,12 @@ internal object ParityAiWire {
                 put("text", e.text)
                 put("served", e.served)
             }
-            is BackendEvent.AsksToWait, is BackendEvent.Spent, is BackendEvent.Taken -> error("no provider's stream says it")
+            is BackendEvent.Spent, is BackendEvent.Lost -> {
+                put("k", e::class.simpleName)
+                put("usage", e.paid?.let { JsonPrimitive(sessionJson.encodeToString(Usage.serializer(), it)) } ?: JsonNull)
+                if (e is BackendEvent.Lost) put("whole", e.whole)
+            }
+            is BackendEvent.AsksToWait, is BackendEvent.Taken -> error("no provider's stream says it")
             is BackendEvent.Delivered -> { put("k", "Delivered"); put("turn", ParityAiSession.turnText(e.turn)) }
             is BackendEvent.Failed -> { put("k", "Failed"); put("message", e.message); put("auth", e.auth); put("retryable", e.retryable) }
         }
@@ -181,7 +186,7 @@ internal object ParityAiWire {
         cases += ParityCase(
             "stream: $name",
             buildJsonObject { put("op", "stream"); put("dialect", dialect); put("lines", JsonArray(lines.map(::JsonPrimitive))); put("at", at) },
-            buildJsonObject { put("lines", read); put("finish", eventJson(stream.finish(at))); put("done", stream.done) },
+            buildJsonObject { put("lines", read); put("finish", eventJson(stream.finish(at))); put("done", stream.done); put("lost", stream.soFar.lost()?.let(::eventJson) ?: JsonNull) },
         )
     }
 
@@ -318,6 +323,13 @@ internal object ParityAiWire {
         for (why in listOf("length", "content_filter", "tool_calls")) streamCase(cases, "a call alone, its input cut, then $why", "", listOf(bare(0).replace("\"arguments\":\"\"", "\"arguments\":\"{\\\"a\\\":\""), over(why)))
         for (why in listOf("stop", "content_filter", "length", " ")) streamCase(cases, "no words, then $why", "", listOf(over(why)))
         streamCase(cases, "a thought, then cut off", "", listOf(d("""{"choices":[{"delta":{"reasoning_content":"Hm."}}]}""")))
+        // Lost after it was begun on: what it cost is told, whole once it had said why it ended.
+        val count = """"usage":{"prompt_tokens":9,"completion_tokens":2}"""
+        val busy = d("""{"error":{"code":503,"message":"m"}}""")
+        for ((name, lines) in listOf(
+            "a thought" to listOf(d("""{"choices":[{"delta":{"reasoning_content":"Hm."}}],$count}""")), "a call" to listOf(bare(0)), "words" to listOf(words), "a tag's start" to listOf(d("""{"choices":[{"delta":{"content":"<thi"}}]}""")),
+            "a count alone" to listOf(d("{$count}")), "its end" to listOf(words, over("stop"), d("{$count}")), "its end and no count" to listOf(words, over("stop")),
+        )) streamCase(cases, "$name, then busy", "", lines + busy)
         // One index for two calls, one id for two, and a call's id said again with each piece.
         fun piece(index: Int, id: String?, name: String?, args: String) =
             d("""{"choices":[{"delta":{"tool_calls":[{"index":$index${id?.let { ",\"id\":\"$it\"" }.orEmpty()},"function":{${name?.let { "\"name\":\"$it\"," }.orEmpty()}"arguments":${JsonPrimitive(args)}}}]}}]}""")
@@ -326,7 +338,8 @@ internal object ParityAiWire {
         streamCase(cases, "one id for two calls", "", listOf(piece(0, "a", "x", "{}"), piece(1, "a", "y", "{}"), piece(2, "a", " ", "{}"), over("tool_calls")))
         streamCase(cases, "an id said with every piece", "", listOf(piece(0, "a", "x", "{\"n\":"), piece(0, "a", null, "1}"), over("tool_calls")))
         for (e in listOf("""{"code":429,"message":"m."}""", """{"code":"503"}""", """{"code":400,"type":"overloaded_error","message":"m"}""", """{"type":"overloaded_error","message":"m"}""",
-            """{"code":"rate_limit_exceeded","message":"m"}""", """{"type":"server_error","message":"m"}""", """{"status":"UNAVAILABLE","message":"m"}""", """{"code":null,"type":"unavailable","message":"m"}""")) {
+            """{"code":"rate_limit_exceeded","message":"m"}""", """{"type":"server_error","message":"m"}""", """{"status":"UNAVAILABLE","message":"m"}""", """{"code":null,"type":"unavailable","message":"m"}""",
+            """{"code":"1113","message":"Made-up arrears."}""", """{"code":599,"message":"m"}""", """{"code":600,"message":"m"}""", """{"code":"insufficient_quota","message":"Made-up\\nquota."}""", """{"type":"insufficient_quota"}""")) {
             streamCase(cases, "the error $e", "", listOf(d("""{"error":$e}""")))
         }
         streamCase(cases, "a duplicated key", "", listOf(d("""{"choices":[{"delta":{"content":"first"}}],"choices":[{"delta":{"content":"second"}}]}""")))
@@ -373,13 +386,15 @@ internal object ParityAiWire {
         listOf(
             401 to """{"error":{"message":"Made-up key refused."}}""", 400 to """{"error":"Made-up words."}""", 500 to """{"message":"Made-up top."}""",
             502 to "<html>${"x".repeat(250)}</html>", 503 to "", 429 to "   ", 404 to """{"error":null,"message":"m"}""", 418 to """{"error":{"message":{"x":1}}}""",
+            429 to """{"error":{"code":"insufficient_quota","message":"Made-up quota."}}""", 429 to """{"error":{"type":"insufficient_quota","message":"Made-up quota"}}""", 429 to """{"error":{"message":"insufficient_quota"}}""", 402 to "", 402 to """{"error":{"message":"Made-up balance."}}""", 600 to "", 429 to """{"error":"insufficient_quota"}""",
+            500 to """{"error":{"message":"Two\\r\\nlines.\\u202e 12:00  closed ${"z".repeat(700)}"}}""", 500 to """{"error":{"message":" \\n "}}""",
             500 to """{"error":{"code":1}}""", 500 to """{"error":[1],"message":"from the top"}""", 500 to "[1]", 500 to """{"message":["x"]}""",
             400 to """[{"error":{"code":400,"message":"Made-up key refused.","status":"MADE_UP"}}]""", 500 to "[]", 500 to """[[{"error":"Made-up words."}]]""", 500 to """[{"message":"first"},{"message":"second"}]""",
         ).let { all -> all + ParityStir.documents("refusals", all.map { it.second }).mapIndexed { i, t -> all[i % all.size].first to t } }.forEachIndexed { i, (status, body) ->
             cases += ParityCase(
                 "error ${i + 1}",
                 buildJsonObject { put("op", "error"); put("status", status); put("body", body) },
-                buildJsonObject { put("message", OpenAiWire.errorMessage(status, body)) },
+                buildJsonObject { put("message", OpenAiWire.errorMessage(status, body)); put("again", ProviderTrouble.passes(status) && !ProviderTrouble.noCreditIn(status, body)) },
             )
         }
         for (said in listOf(null, "API key not valid. Please pass a valid API key.", "Made-up")) for (status in listOf(400, 401, 402, 403, 500)) {
@@ -390,7 +405,7 @@ internal object ParityAiWire {
             )
         }
         for (page in listOf("<html><title> Made-up gateway </title></html>", " \n<!doctype html><title></title>", "<title>never closed", "<p>", "<title>${"y".repeat(300)}</title>")) {
-            cases += ParityCase("a page ${page.take(30)}", buildJsonObject { put("op", "error"); put("status", 502); put("body", page) }, buildJsonObject { put("message", OpenAiWire.errorMessage(502, page)) })
+            cases += ParityCase("a page ${page.take(30)}", buildJsonObject { put("op", "error"); put("status", 502); put("body", page) }, buildJsonObject { put("message", OpenAiWire.errorMessage(502, page)); put("again", true) })
         }
         for (words in listOf(
             "", "It broke.", "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}", "API Error: 400 {\"error\":{\"message\":\"Made-up.\"}} \u00b7 more", "API Error (503 {})", "api error: 500 {cut",

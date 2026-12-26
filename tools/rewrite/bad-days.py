@@ -86,6 +86,23 @@ for wire in ("openai", "anthropic"):
         openai({"error": {"code": 503, "message": "Overloaded"}}, done=False)))
     day("busy after its first words", wire, OK + (START + text(0, "The lanterns", stop=False) + event("error", error={"type": "overloaded_error", "message": "Overloaded"}) if a else
         openai(delta({"content": "The lanterns"}), {"error": {"code": 503, "message": "Overloaded"}}, done=False)))
+    if a:
+        think = (START + event("content_block_start", index=0, content_block={"type": "thinking", "thinking": "", "signature": ""}) +
+                 event("content_block_delta", index=0, delta={"type": "thinking_delta", "thinking": "Three, or four?"}))
+    else:
+        think = openai(delta({"reasoning_content": "Three, or four?"}), done=False)
+    day("cut while it thinks", wire, OK + think)
+    day("busy while it thinks", wire, OK + think + (event("error", error={"type": "overloaded_error", "message": "Overloaded"}) if a else
+        openai({"error": {"code": 503, "message": "Overloaded"}}, done=False)))
+    # On the other wire Kotlin's client may lose what it had read with the line, and asks again: either is right.
+    if a: day("the line lost while it thinks", wire, [OK.replace("Connection: close", "Content-Length: 100000") + think, 0, False])
+    if a:
+        day("cut in the middle of a call", wire, OK + START + use(0, "t1", "memory", ONE[:24], stop=False))
+    else:
+        day("busy in the middle of a call", wire, OK + openai(call(0, "t1", "memory", ONE[:24]), {"error": {"code": 503, "message": "Overloaded"}}, done=False))
+        day("in arrears, by a number of its own", wire, OK + openai({"error": {"code": "1113", "message": "Your account is in arrears."}}, done=False))
+        day("a balance of nothing", wire, fails("402 Payment Required", {"error": {"message": "Insufficient Balance", "code": "invalid_request_error"}}))
+        day("a page of words in an error", wire, fails("400 Bad Request", {"error": {"message": "No.\r2026-12-26 10:00:00  closed\n" + "lantern " * 60000}}))
     day("refused", wire, OK + (START + ends("refusal") if a else openai(delta({}, "content_filter"), USED)))
     day("refused in the middle of a call", wire, OK + (START + use(0, "t1", "memory", ONE[:24], stop=False) + ends("refusal") if a else
         openai(call(0, "t1", "memory", ONE[:24]), delta({}, "content_filter"), USED)))

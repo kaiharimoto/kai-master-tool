@@ -34,7 +34,7 @@ object Unreachable {
         val kind = t::class.simpleName.orEmpty().lowercase()
         val low = t.message.orEmpty().lowercase() + " " + kind
         "ioexception" in kind || "socket" in kind || "timeout" in kind || "connect" in kind || "eof" in kind || "ssl" in kind ||
-            lookup.any { it in low } || offline.any { it in low } || "connection reset" in low || "broken pipe" in low
+            lookup.any { it in low } || offline.any { it in low } || "connection reset" in low || "broken pipe" in low || "unexpected end of stream" in low
     }
 
     /** What a failure that is not the network's says (1.0.98): the app could not read the answer. */

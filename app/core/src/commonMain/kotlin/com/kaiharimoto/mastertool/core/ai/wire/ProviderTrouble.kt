@@ -1,5 +1,8 @@
 package com.kaiharimoto.mastertool.core.ai.wire
 
+import com.kaiharimoto.mastertool.core.ai.BackendEvent
+import com.kaiharimoto.mastertool.core.ai.Usage
+import com.kaiharimoto.mastertool.core.ai.web.OneLine
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -15,6 +18,13 @@ object ProviderTrouble {
     /** The same with some of it said, which is kept. */
     const val BROKE_AFTER = "The connection broke off before the answer was whole. Say “go on” for the rest."
 
+    /** The same with none of it said, though it had thought or begun a call. */
+    const val BROKE_WITHIN = "The connection broke off in the middle of the answer, and none of it could be kept. Send it again if you still want it."
+
+    /** What stands after a lost answer's failure where the provider told nothing of its cost, or only what was counted so far. */
+    const val UNCOUNTED = "What it cost is not known."
+    const val COUNTED_IN_PART = "Only part of what it cost is known."
+
     /** An answer that is whole and holds nothing at all. */
     const val NOTHING = "The model answered with nothing. Ask again, or say it another way."
 
@@ -27,10 +37,19 @@ object ProviderTrouble {
     /** The longest wait a provider may ask for, in seconds, that is waited rather than said. */
     const val PATIENCE = 60L
 
-    /** What an error's [body] says: its message where it is JSON, a page's title where it is a page of the web, else its beginning. */
-    fun said(body: String): String? {
+    /** A provider's own [words] as they are shown: one line, and never pages of them. */
+    fun flat(words: String): String = OneLine.flat(words, MOST)
+
+    private fun top(body: String): JsonObject? {
         val json = runCatching { OpenAiWire.json.parseToJsonElement(body) }.getOrNull()
-        val top = ((json as? JsonArray)?.firstOrNull() ?: json) as? JsonObject
+        return ((json as? JsonArray)?.firstOrNull() ?: json) as? JsonObject
+    }
+
+    /** What an error's [body] says: its message where it is JSON, a page's title where it is a page of the web, else its beginning. */
+    fun said(body: String): String? = words(body)?.let(::flat)?.ifEmpty { null }
+
+    private fun words(body: String): String? {
+        val top = top(body)
         val told = when (val e = top?.get("error")) {
             is JsonObject -> e["message"].word()
             is JsonPrimitive -> e.contentOrNull
@@ -44,11 +63,22 @@ object ProviderTrouble {
         return body.take(WORDS).takeIf { it.isNotBlank() }
     }
 
-    /** [before], which names the status, the provider's words [said], and what to do about it. */
-    fun worded(before: String, status: Int, said: String?): String {
+    /** Whether nothing is left to pay with: 402, or a code that says so at whatever status, for some say it with "too many requests". */
+    fun noCredit(status: Int, error: JsonElement?): Boolean = status == 402 ||
+        (error as? JsonObject)?.let { it["code"].word() == NO_CREDIT || it["type"].word() == NO_CREDIT } == true
+
+    /** The same of a refusal's whole [body]. */
+    fun noCreditIn(status: Int, body: String): Boolean = noCredit(status, top(body)?.get("error"))
+
+    /** Whether asking again a little later may go well. */
+    fun passes(status: Int): Boolean = status == 429 || status in 500..599
+
+    /** [before], which names the status, the provider's words [said], and what to do about it; [noCredit] as the function of that name. */
+    fun worded(before: String, status: Int, said: String?, noCredit: Boolean = status == 402): String {
         val advice = when {
+            noCredit -> "There is no credit left with the provider: add some there, or choose another model."
             status == 429 -> "The provider is busy, or this key has reached its limit: wait a little and try again, or look at its plan with the provider."
-            status >= 500 -> "The provider cannot answer just now: try again in a few minutes."
+            status in 500..599 -> "The provider cannot answer just now: try again in a few minutes."
             else -> null
         }
         val all = before + said?.let { ": $it" }.orEmpty()
@@ -66,7 +96,8 @@ object ProviderTrouble {
     fun passing(error: JsonElement): Int? {
         val e = error as? JsonObject ?: return null
         val code = e["code"].word().orEmpty()
-        code.toIntOrNull()?.let { return it.takeIf { it == 429 || it >= 500 } }
+        // Some number their own faults past every status: 1113, an account in arrears.
+        code.toIntOrNull()?.let { return it.takeIf(::passes) }
         val kind = (code + " " + e["type"].word().orEmpty()).lowercase()
         return when {
             "rate_limit" in kind -> 429
@@ -96,7 +127,7 @@ object ProviderTrouble {
         val upTo = message.substring(0, found.range.last + 1)
         val after = message.substring(found.range.last + 1).trimStart(':', ' ', ')')
         val words = if (after.startsWith("{") && '}' in after) said(after.substringBeforeLast('}') + "}")?.let { "$upTo: $it" } ?: upTo else message
-        return worded(words, status, null) to (status == 429 || status >= 500)
+        return worded(words, status, null) to passes(status)
     }
 
     private val STATUS = Regex("(?i)\\b(?:API Error|status)[: (]{1,3}([45][0-9]{2})\\b")
@@ -104,4 +135,32 @@ object ProviderTrouble {
     private fun JsonElement?.word(): String? = (this as? JsonPrimitive)?.contentOrNull
 
     private const val WORDS = 200
+    private const val MOST = 600
+    private const val NO_CREDIT = "insufficient_quota"
+}
+
+/** How far an answer has come while it streams, for the moment it ends before its end. */
+class AnswerSoFar {
+    /** Words of it were shown. */
+    var said = false
+
+    /** It was begun on, if only its thinking or a call. */
+    var begun = false
+
+    /** What the provider told of its cost, and whether that is the whole of it. */
+    var usage: Usage? = null
+    var whole = false
+
+    /** What goes before the failure: what it cost, and, once [begun], that it is not to be asked again by itself. */
+    fun lost(): BackendEvent? = if (begun || said) BackendEvent.Lost(usage, usage != null && whole) else usage?.let(BackendEvent::Spent)
+
+    /** The failure of a connection that ended here (B1173). */
+    fun brokeOff() = BackendEvent.Failed(
+        when {
+            said -> ProviderTrouble.BROKE_AFTER
+            begun -> ProviderTrouble.BROKE_WITHIN
+            else -> ProviderTrouble.BROKE_BEFORE
+        },
+        retryable = true,
+    )
 }

@@ -99,8 +99,22 @@ sealed interface BackendEvent {
     /** What a run that then [Failed] had used, where it says: spent all the same (B468). */
     data class Spent(val usage: Usage) : BackendEvent
 
+    /**
+     * What then [Failed] had begun on an answer, its thinking or a call among it: it is paid for, and never asked again by
+     * itself. [usage]: what the provider told of its cost, the [whole] of it or only so far.
+     */
+    data class Lost(val usage: Usage?, val whole: Boolean) : BackendEvent
+
     /** It could not answer. [auth]: the login or key is the problem, which the wizard can fix. */
     data class Failed(val message: String, val auth: Boolean = false, val retryable: Boolean = false) : BackendEvent
+
+    /** What the provider told that this cost. */
+    val paid: Usage? get() = when (this) {
+        is Finished -> usage
+        is Spent -> usage
+        is Lost -> usage
+        else -> null
+    }
 }
 
 /**
@@ -241,6 +255,7 @@ class AgentLoop(
                 failed = null
                 var said = false
                 var wait: Long? = null
+                var lost: BackendEvent.Lost? = null
                 backend.turn(request.copy(history = history, resume = resume, inbox = handed)).collect { event ->
                     when (event) {
                         is BackendEvent.TextDelta -> {
@@ -258,9 +273,12 @@ class AgentLoop(
                         is BackendEvent.Finished -> finished = event
                         is BackendEvent.Failed -> failed = event
                         is BackendEvent.Taken -> emit(AgentEvent.Taken(event.left))
-                        is BackendEvent.Spent -> {
-                            usage += event.usage
-                            emit(AgentEvent.Round(event.usage, measured = !backend.runsOwnLoop, served = ""))
+                        is BackendEvent.Spent, is BackendEvent.Lost -> {
+                            if (event is BackendEvent.Lost) lost = event
+                            event.paid?.let {
+                                usage += it
+                                emit(AgentEvent.Round(it, measured = !backend.runsOwnLoop, served = ""))
+                            }
                         }
                         is BackendEvent.Delivered -> {
                             history = history + event.turn
@@ -279,11 +297,12 @@ class AgentLoop(
                         continue
                     }
                 }
-                // A busy or broken moment on the provider's side: try again, but never after words went out.
+                // A busy or broken moment on the provider's side: try again, but never after words went out, nor after thinking
+                // or a call that is paid for.
                 // An app with a loop of its own has run its tools already: asked again, it would run them again.
                 // One that says for how long is waited for (B1175), unless that is too long to be left waiting without a word.
                 val asks = wait ?: 0
-                if (f.retryable && !said && !backend.runsOwnLoop && attempt < retryDelays.size && asks <= ProviderTrouble.PATIENCE) {
+                if (f.retryable && !said && lost == null && !backend.runsOwnLoop && attempt < retryDelays.size && asks <= ProviderTrouble.PATIENCE) {
                     val pause = maxOf(retryDelays[attempt], asks * 1_000)
                     emit(AgentEvent.Retrying)
                     emit(AgentEvent.Status(if (pause == retryDelays[attempt]) "The provider stumbled; trying again…" else "The provider asks to wait $asks seconds; then it is asked again…"))
@@ -292,11 +311,15 @@ class AgentLoop(
                     continue
                 }
                 // What a person can do about it: a wait the provider named, or a conversation it cannot read.
-                failed = f.copy(message = f.message + when {
-                    f.retryable && asks > ProviderTrouble.PATIENCE -> " " + ProviderTrouble.asks(asks)
-                    !backend.runsOwnLoop && Compaction.overflowed(f.message) -> f.message.trimEnd().let { if (it.endsWith(".")) " " else ". " } + ProviderTrouble.TOO_LONG
-                    else -> ""
-                })
+                failed = f.copy(message = listOfNotNull(
+                    f.message,
+                    when {
+                        f.retryable && asks > ProviderTrouble.PATIENCE -> ProviderTrouble.asks(asks)
+                        !backend.runsOwnLoop && Compaction.overflowed(f.message) -> ProviderTrouble.TOO_LONG
+                        else -> null
+                    },
+                    lost?.takeUnless { it.whole }?.let { if (it.usage == null) ProviderTrouble.UNCOUNTED else ProviderTrouble.COUNTED_IN_PART },
+                ).reduce { said, more -> said.trimEnd().removeSuffix(".") + ". " + more })
                 break
             }
             failed?.let {

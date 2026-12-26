@@ -103,6 +103,7 @@ internal object ParityAiLoop {
         "failed" -> BackendEvent.Failed(str(o, "message"), o.getValue("auth").jsonPrimitive.boolean, o.getValue("retryable").jsonPrimitive.boolean)
         "taken" -> BackendEvent.Taken(o["left"]?.jsonPrimitive?.int ?: 0)
         "spent" -> BackendEvent.Spent(sessionJson.decodeFromString(Usage.serializer(), str(o, "usage")))
+        "lost" -> BackendEvent.Lost(opt(o, "usage")?.let { sessionJson.decodeFromString(Usage.serializer(), it) }, o.getValue("whole").jsonPrimitive.boolean)
         "delivered" -> BackendEvent.Delivered(sessionJson.decodeFromString(ChatTurn.serializer(), str(o, "turn")))
         else -> null
     }
@@ -221,6 +222,11 @@ internal object ParityAiLoop {
     private fun spent(usage: Usage) = buildJsonObject {
         put("k", "spent")
         put("usage", sessionJson.encodeToString(Usage.serializer(), usage))
+    }
+    private fun lost(usage: Usage?, whole: Boolean) = buildJsonObject {
+        put("k", "lost")
+        put("usage", usage?.let { JsonPrimitive(sessionJson.encodeToString(Usage.serializer(), it)) } ?: JsonNull)
+        put("whole", whole)
     }
     private fun end(text: String = "Made-up answer.", usage: Usage? = null, served: String = "") =
         finished("END", ChatTurn.assistant(text, 9), usage, served = served)
@@ -356,6 +362,11 @@ internal object ParityAiLoop {
         case("out of the turns it was given, its own loop", script(listOf(round(words("text", "a"), finished("MAX_TOKENS", usage = u1, text = "So far.", served = "model-b"))), runsOwnLoop = true, maxSteps = 7))
         case("out of the turns it was given, no words", script(listOf(round(finished("MAX_TOKENS", usage = u1))), runsOwnLoop = true))
         case("spent, then tried again", script(listOf(round(spent(u1), failed("busy", retryable = true)), round(end(usage = u1)))))
+        // Begun on, and paid for: never asked again by itself, and what is not known of its cost is said.
+        for ((what, of) in listOf("whole" to lost(u1, true), "in part" to lost(u1, false), "not at all" to lost(null, false))) {
+            case("lost, its cost known $what", script(listOf(round(words("reasoning", "Hm."), of, failed("busy.", retryable = true)), round(end(usage = u1)))))
+        }
+        case("lost as it was too long", script(listOf(round(lost(u1, false), failed("prompt is too long")), round(end())), history = longHistory))
         case("spent, then failed, its own loop", script(listOf(round(taken, words("text", "a"), spent(u1), failed("busy", retryable = true)), round(end())), runsOwnLoop = true))
         val but = buildJsonObject { put("k", "taken"); put("left", 1) }
         case("taken but for the last, its own loop", script(listOf(round(taken, but, words("text", "a"))), runsOwnLoop = true))

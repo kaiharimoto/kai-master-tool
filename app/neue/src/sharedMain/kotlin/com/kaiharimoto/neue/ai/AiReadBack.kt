@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.ai
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.check.FactCheck
 import com.kaiharimoto.mastertool.core.ai.crew.Taint
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryScope
 import com.kaiharimoto.neue.ai.swarm.Swarms
@@ -29,6 +30,7 @@ internal class ReadBack(val stood: Stood?) : AbstractCoroutineContextElement(Rea
 private fun readOutside(turn: ChatTurn, recorded: Boolean): Boolean = turn.parts.any { part ->
     when (part) {
         is Part.ToolUse -> Taint.readsOutside(part.name) || !recorded && part.name in AiHost.REPORTS
+        is Part.Context -> !recorded && part.text.startsWith(FactCheck.CORRECTS)
         is Part.Activity -> Taint.providerReads(part.name)
         else -> false
     }
