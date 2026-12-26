@@ -144,7 +144,7 @@ fn run_of<'w>(w: &'w Worlds, id: &str) -> Option<&'w WorldEvent> {
     w.activity.iter().rev().filter(|e| e.kind == EventKind::Run).find(pinned)
 }
 
-/// The run that began at `t`: a page it pinned may be written down in the same millisecond, and is no run (B1268).
+/// The run that ended at `t`: a page it pinned may be written down in the same millisecond, and is no run (B1268).
 fn run_at(w: &Worlds, t: i64) -> Option<&WorldEvent> {
     w.activity.iter().find(|e| e.t == t && e.kind == EventKind::Run)
 }
