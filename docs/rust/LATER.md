@@ -11,7 +11,7 @@ code or its test is there, not that I saw it work. Faults have [their own list](
 
 ## Open: nobody has it, or nobody has said so
 
-Most serious first, by the numbers they were first given. Closed since: 1 to 12, 14, 16, 17 and 19 to 21.
+Most serious first, by the numbers they were first given. Closed since: 1 to 12, 14, 16, 17, 19 to 21, and 35 (a window waits for the library and opens by itself, `neue-app/src/waiting.rs`).
 On 24 December the lead gave 13 to `hunt/platform`.
 
 | | What | Said in | What it would take | Week? |
