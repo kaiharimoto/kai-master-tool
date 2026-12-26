@@ -492,6 +492,9 @@ fn follows_the_switches(app: &mut App) {
         crate::pages::duel::matches::stop(app);
         crate::lab::shut(app);
     }
+    if was.1 && !now.1 {
+        crate::world::python_off(app);
+    }
 }
 
 /// What the run has said since the last tick, and what was found behind More. Whether any of it is drawn.

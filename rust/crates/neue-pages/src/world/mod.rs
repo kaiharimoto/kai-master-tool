@@ -208,6 +208,13 @@ pub(crate) fn hear(app: &mut App) -> bool {
     on_worlds(app, Worlds::hear)
 }
 
+/// Python is allowed here no longer: what of it runs is stopped, and a script of the app's own goes on.
+pub(crate) fn python_off(app: &mut App) {
+    if !crate::GUESTS_ALONE && app.held::<Worlds>().is_some() {
+        on_worlds(app, |worlds, _| worlds.python_off());
+    }
+}
+
 /// What waits to be written, written before the app closes: the editor's text and the desktop. Whether the disk took it all.
 pub fn keep(app: &mut App) -> bool {
     app.held::<Worlds>().is_none()

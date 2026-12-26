@@ -563,3 +563,31 @@ fn no_trial_begins_beside_test_scores() {
     let why = does(&mut w, &cards, &played, &steps[start]).expect("why not");
     assert!(why.contains("Test scores are running") && !labs(&mut w, |l, _| l.runs()), "{why}");
 }
+
+/// What kai lowers in Settings while a run is under way holds for that run, and so does his no to trials (B1336).
+#[test]
+fn a_budget_lowered_while_a_run_is_under_way_holds() {
+    let (given, was) = (fixture("trials.json"), fixture("played.json"));
+    let cards = CardIndex::build(was["cards"].as_array().expect("cards").iter().map(card).collect());
+    let given = &given["scenes"][0];
+    let lowers: [fn(&mut App); 2] = [
+        |app| app.update_settings(|s| (s.lab.run_tokens, s.lab.day_tokens) = (1, 1)),
+        |app| app.update_settings(|s| s.lab.allowed = false),
+    ];
+    for lower in lowers {
+        let played = scene(given);
+        let mut w = opens(&cards, &played);
+        for step in given["steps"].as_array().expect("steps") {
+            does(&mut w, &cards, &played, step);
+            if labs(&mut w, |l, _| l.runs()) {
+                break;
+            }
+        }
+        let asked = || played.0.asked.load(Ordering::SeqCst);
+        settle(&mut w, &played, |_| asked() > 0);
+        lower(&mut w.hands.app);
+        let by_then = asked();
+        settle(&mut w, &played, |w| !labs(w, |l, _| l.runs()));
+        assert!(asked() <= by_then + 1, "{} after {by_then}", asked());
+    }
+}

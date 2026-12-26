@@ -144,6 +144,9 @@ fn names(cards: &CardIndex, ids: &[CardId]) -> Vec<String> {
 
 /// `busyNow()`: what else of Ai's is running now: never two at once. Read every round.
 fn busy(app: &mut App) -> Option<String> {
+    if !app.settings().ai.enabled {
+        return Some("Ai is off".to_string());
+    }
     let scores = app.held::<Exams>().is_some_and(Exams::running);
     let crews = app.with(|host: &mut Host, _| {
         let answers = host.talk.run_connection.is_some();
