@@ -1451,8 +1451,12 @@ fn a_desktop_that_was_refused_is_not_written_over_the_one_put_back() {
     std::fs::remove_file(&place).expect("gone");
     std::fs::create_dir(&place).expect("in the way");
     IN_THE_WAY.set(Some(place.clone()));
-    let entries = [(at.as_str(), kept.as_str()), ("manifest.json", MANIFEST)];
-    backups::restore(&mut window.hands.app, "one.nmtbackup".into(), zipped(&entries));
+    let entries = zipped(&[(at.as_str(), kept.as_str()), ("manifest.json", MANIFEST)]);
+    // Of a damaged file nothing is put back, and what is on the desk is owed still.
+    backups::restore(&mut window.hands.app, "half.nmtbackup".into(), entries[..entries.len() / 2].to_vec());
+    assert!(!note(&window).starts_with("Restored "), "{}", note(&window));
+    assert!(place.is_dir() && neue_pages::world::owes(&window.hands.app), "refused, and not let go of");
+    backups::restore(&mut window.hands.app, "one.nmtbackup".into(), entries);
     assert!(note(&window).starts_with("Restored "), "{}", note(&window));
     let open = window
         .hands

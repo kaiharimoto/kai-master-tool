@@ -93,6 +93,8 @@ enum Told {
     Lasting(String),
     /// One made to be kept elsewhere.
     Exported(String, Vec<u8>),
+    /// A backup is read whole, how things are is kept, and its files are put in the place of these from now on.
+    PutsBack,
     /// A backup's decks and files put back: its settings documents go over what the window holds now, once that is written, and what to
     /// say then.
     Restored(Box<Backup>, String),
@@ -405,6 +407,7 @@ impl Work {
         self.say(Told::Working(Some(RESTORING)));
         let connection = neue_store::open(&self.root).map_err(|_| failed(WENT_WRONG))?;
         let now = (self.clock)();
+        self.say(Told::PutsBack);
         let done = store::restore_work(&connection, &self.root, &backup, now);
         let made = date(backup.manifest.at, self.zone, now);
         let out = without(done.decks_left()) + &left_out(&done.unnamed(), &done.unwritten()) + &same(&done.folded());
@@ -563,9 +566,6 @@ fn begin(app: &mut App, doing: Option<&'static str>, does: impl FnOnce(&Work) + 
         return;
     }
     settle(app);
-    if doing == Some(RESTORING) {
-        world::lets_go_of_refused(app);
-    }
     app.with(|backups: &mut Backups, app| {
         backups.working = doing;
         backups.start(app, does);
@@ -866,6 +866,8 @@ pub fn follow(app: &mut App) -> bool {
             Told::Note(words) => app.note(words),
             Told::Lasting(words) => app.notes.beside(Note::new(words).lasting(READ_IN)),
             Told::Exported(name, bytes) => app.asked.push(Ask::KeepDocument { name, bytes, missing: 0 }),
+            // Not before: of a file that turns out damaged nothing is put back, and what was refused is owed still.
+            Told::PutsBack => world::lets_go_of_refused(app),
             // The settings are left: they are written after, and would not fit.
             Told::Full(decks) => {
                 settle(app);
