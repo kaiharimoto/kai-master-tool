@@ -443,9 +443,8 @@ private fun BrainPane(ai: AiState, deck: String, height: Dp, narrow: Boolean) {
                             Action(if (reviewing) "Back to what it knows" else "Review sleep ${r.n}", { reviewing = !reviewing })
                         }
                     }
-                    // A phone's go on to another line.
-                    if (narrow) FlowRow(Modifier.flushStart(), itemVerticalAlignment = Alignment.CenterVertically) { actions() }
-                    else Row(Modifier.flushStart(), verticalAlignment = Alignment.CenterVertically) { actions() }
+                    // Where they are too wide for one line they go on to another: a tablet's too, with letters a little larger.
+                    FlowRow(Modifier.flushStart(), itemVerticalAlignment = Alignment.CenterVertically) { actions() }
                     Words(quiet = true, text = "Sleep tidies by code alone: what is said twice becomes one, and what others cover cools. It never loses a source, a number, a check, your own words or a refutation, and nothing changes until you keep it.")
                     // Suggested (W.3e): a line, never a sleep started alone.
                     val suggested by androidx.compose.runtime.produceState<String?>(null, deck, version) { value = withContext(Dispatchers.IO) { ai.sleepSuggestion(deck) } }
