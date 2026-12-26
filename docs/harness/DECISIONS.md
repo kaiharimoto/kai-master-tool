@@ -1352,3 +1352,19 @@ decisions are at the top of each section, each with its date (UTC).
   - **The source laws are asked after every join without a build** (coverage, rest_law, log_law and the pins compiled alone): five new names had come in unasked on three branches.
   - **B614 joins when reviewer A's Rust tests are green**; Kotlin has its yes.
   - Joined: B1065, B1187, B1161, B1162, B1190, B1153, B1154 (Rust), B1200, the sample guide's move, r78a's eight tests and r64b's.
+- **26 December, 02:45 to 03:40 UTC.**
+  - **The sync release's `rust.yml` (51876577709) was red on Windows by two of the tests' own timings**: an agent had 250 ms to begin in before a stall watch might end it, and a Sleep was looked for before its
+    thread had begun. Linux and the Mac with Apple's processor were green. Both tests are mended, the other timing mends made since are laid on the release's tree with them, and the whole run is made again:
+    a red run is never sent out, though nothing of what a person installs had failed.
+  - **A step's own conclusion is watched, not the job's**: that job stood as "running" for a quarter of an hour after its tests had failed.
+  - **Whole clippy with `--keep-going` after every few joins**: five places of changes read apart did not fit each other, and stood so for two hours. A release's tree is asked the same before its run begins.
+  - **No test asks Yugipedia**: the banlists a test holds are dated now, and a list centre in a test is given a line that fails.
+  - **Combos kept from the log with moves a line cannot say (B1078, B1079) are mended before the switch**, in both apps; every step written from now on is in words that 1.3.6 plays rightly.
+  - **B1216** (on Claude Code, words Ai had read and acted on are told again after a Stop) and **B1217** (a duel's last move, or an event in Prep, lost where the app closes while the one before is being
+    written) are mended in both apps before the switch. Neither holds the sync release.
+  - **B1218** (Rust alone): the Stop of a Sleep is to be made at the press, not on the thread it is to stop.
+  - **At four fifths of its budget a swarm asks whether to go on, the Overnight preset too.** That is a decision about kai's money, so it was put to kai; nothing is built before the answer.
+  - **The mail's own progress calls no whole sync** (r710a's work, reviewer A reads it): an end, a question, a report and a Keep still do at once.
+  - The nights of a Mac and of Android begin with half an hour each, started by the lead once machines are free.
+  - Joined: B62 whole, B614, B617, B1112 (Kotlin), B1117, B1156, B1157, B1179, B1192 for a person, B1193, B1201, B1202, B1204, B1211 to B1215, r67b's Android whole, the old duels' test, r713's pictures, and
+    the greeting that says how many decks are on Format.
