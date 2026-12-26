@@ -25,9 +25,11 @@ import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.ai.Trigger
 import com.kaiharimoto.mastertool.core.duel.ai.Watch
+import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
 import java.util.concurrent.atomic.AtomicInteger
@@ -59,11 +61,12 @@ class AfterUndoTest {
     private fun <T> onMain(block: () -> T): T = runBlocking { withContext(Dispatchers.Main) { block() } }
 
     /** The page by a clock of the test's own: something of it always moves, so it is never idle. */
-    private fun ComposeUiTest.shows(h: NeueHolders) {
+    private fun ComposeUiTest.shows(h: NeueHolders, phone: Boolean = false) {
+        if (phone) h.neue.form = FormFactor.PHONE
         mainClock.autoAdvance = false
         setContent {
-            CompositionLocalProvider(LocalDensity provides Density(1f)) {
-                NuTheme(NuLook.LIGHT) { Box(Modifier.requiredSize(1600.dp, 900.dp)) { DuelPage(h) } }
+            CompositionLocalProvider(LocalDensity provides Density(1f), LocalPhone provides phone) {
+                NuTheme(NuLook.LIGHT) { Box(if (phone) Modifier.requiredSize(411.dp, 860.dp) else Modifier.requiredSize(1600.dp, 900.dp)) { DuelPage(h) } }
             }
         }
         rest()
@@ -256,6 +259,55 @@ class AfterUndoTest {
         assertFalse(h.ai.running)
         assertFalse(h.duel.waitingOnAi)
         assertEquals(1 to 1, h.turn to asks.get())
+    }
+
+    /**
+     * B1202: on a phone the log is shut, and with it the words that Ai's seat waits: after Undo the table stood still, and nothing
+     * said why. They are said once as it comes to wait, and not where the log is open to be read, nor beside a desk's.
+     */
+    private fun ComposeUiTest.waitingSaid(phone: Boolean, log: Boolean) {
+        val h = TestHolders.make(scope)
+        h.deal(DuelPrefs.SEARCH)
+        shows(h, phone)
+        h.endTurn()
+        until("its turn's end") { h.turn == 3 && !h.searchSeat.thinking }
+        if (log) onMain { h.duel.toggleLog() }
+        rest()
+        val told = if (phone && !log) "Search waits for you: move, or press Go on in the Log." else null
+        while (h.turn > 2) onMain { h.neue.note = null; h.duel.undo() }
+        rest()
+        assertEquals(2 to told, h.turn to h.neue.note?.message)
+        // A step further into its turn, and nothing new to say.
+        onMain { h.neue.note = null; h.duel.undo() }
+        rest()
+        assertEquals(2 to null, h.turn to h.neue.note?.message)
+        // In the person's own turn nothing waits; put into the app's again, it comes to wait again.
+        while (h.turn > 1) onMain { h.duel.undo() }
+        rest()
+        assertEquals(null, h.neue.note?.message)
+        while (h.turn < 2) onMain { h.duel.redo() }
+        rest()
+        assertEquals(told, h.neue.note?.message)
+    }
+
+    @Test
+    fun aPhoneIsToldOnceThatTheSearchWaits() = runDesktopComposeUiTest(1600, 900) { waitingSaid(phone = true, log = false) }
+
+    @Test
+    fun aPhoneWithItsLogOpenReadsItThere() = runDesktopComposeUiTest(1600, 900) { waitingSaid(phone = true, log = true) }
+
+    @Test
+    fun aDeskReadsItBesideTheTable() = runDesktopComposeUiTest(1600, 900) { waitingSaid(phone = false, log = false) }
+
+    @Test
+    fun aPhoneIsToldThatAiWaits() = runDesktopComposeUiTest(1600, 900) {
+        val h = seated(CompletableDeferred(Unit))
+        shows(h, phone = true)
+        h.endTurn()
+        answered(h, 1)
+        onMain { h.neue.note = null; h.duel.undo() }
+        rest()
+        assertEquals("${h.ai.name} waits for you: move, or press Your move in the Log.", h.neue.note?.message)
     }
 
     /**
