@@ -839,8 +839,8 @@ fn copied(app: &mut App, copying: &Copying, came: Answer<Result<(), String>>) ->
 }
 
 /// What goes with a copy (`carryMeasurements`, `carryLearning`): it begins as its source's version, and takes its
-/// Shootout's hands and what Ai learned of it. The goldfish's runs, the Mapper's library and the combos go too in
-/// Kotlin; each joins here with its page. What the folder will not take is only not carried.
+/// Shootout's hands, what Ai learned of it, the goldfish's runs, the Mapper's library and the combos. What the folder will
+/// not take is only not carried.
 pub(crate) fn carry(app: &App, from: &str, to: &str) {
     let (Some(library), Some(root)) = (&app.library, &app.folder) else { return };
     let _ = carry_in(library, root, &app.builder.cards, from, to);
@@ -861,7 +861,10 @@ fn carry_in(library: &Database, root: &DataRoot, cards: &CardIndex, from: &str, 
     let saved = Saved { at: now(), parent_deck: Some(from), parent_print: print.as_deref(), ..of_entry(&copy.entry) };
     let versioned = record(root, &saved, cards) || copy.entry.deck.main.is_empty() || !versions(root, to).is_empty();
     let versioned = if versioned { Ok(()) } else { Err("its first version could not be written".to_string()) };
-    versioned.and(shelf::carry(root, from, to)).and(crate::shootout::carry(root, from, to))
+    versioned
+        .and(shelf::carry(root, from, to))
+        .and(crate::shootout::carry(root, from, to))
+        .and(crate::tools::carry_files(root, from, to))
 }
 
 /// The cards chosen for a deck's cover (`prefs.covers`).
