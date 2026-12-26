@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
@@ -260,12 +261,14 @@ object Choice {
         role: Role = Role.RadioButton,
         /** Why an option cannot be chosen now, or null when it can. */
         reasonOf: (T) -> String? = { null },
+        /** Whether the options go on to another line where a phone has no room for them on one. */
+        wraps: Boolean = false,
     ) {
         val f = LocalNuFonts.current
         val c = Nu.colors
         val medium = NuType.textMedium(f)
         val regular = NuType.text(f)
-        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        val all: @Composable (Modifier) -> Unit = { each ->
             options.forEach { option ->
                 val chosen = option == value
                 val words = label(option)
@@ -273,7 +276,7 @@ object Choice {
                 val enabled = reason == null
                 Box(
                     Modifier
-                        .then(if (fill) Modifier.weight(1f) else Modifier)
+                        .then(each)
                         .heightIn(min = lineHeight())
                         // The option shows its words, so the cursor adds none (they were said twice beside it); they are its
                         // name to a screen reader.
@@ -295,6 +298,8 @@ object Choice {
                 }
             }
         }
+        if (wraps) FlowRow(modifier, itemVerticalAlignment = Alignment.CenterVertically) { all(Modifier) }
+        else Row(modifier, verticalAlignment = Alignment.CenterVertically) { all(if (fill) Modifier.weight(1f) else Modifier) }
     }
 
     /**
