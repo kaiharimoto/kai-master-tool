@@ -338,7 +338,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "val margin = if (phone) NuGrid.phoneMargin else NuGrid.margin",
             "val fitted = minOf(width, maxWidth - margin * 2)",
             ".width(fitted + field * 2)",
-            ".heightIn(max = (maxHeight - margin * 2 + field * 2).coerceAtMost(maxHeight).coerceAtLeast(120.dp))",
+            ".heightIn(max = (tall - margin * 2 + field * 2).coerceAtMost(tall).coerceAtLeast(120.dp))",
             "Title(title, maxLines = 2)",
             "if (description != null) Words(description, Modifier.padding(top = NuGrid.unit * 2), maxLines = 6)",
             ".fillMaxHeight().fillMaxWidth(0.85f).widthIn(max = 800.dp).align(Alignment.CenterEnd)",
