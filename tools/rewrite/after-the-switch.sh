@@ -10,7 +10,7 @@
 # is then: `git reset --hard && git clean -fd fixtures rust docs tools .github` puts everything back. Run it on a branch of its own, and after it:
 #
 #   cd rust && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings
-#   cargo test --workspace && cargo xtask parity && cargo xtask notices --check && cargo xtask deps
+#   ../tools/release/every-test.py && cargo xtask parity && cargo xtask notices --check && cargo xtask deps
 #   gradle -p crates/neue-android/apk lint          (needs an SDK, whose licence is kai's)
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"

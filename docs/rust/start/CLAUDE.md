@@ -69,6 +69,8 @@ cargo fmt --all && cargo clippy --workspace --all-targets --locked -- -D warning
 - **Building everything takes memory.** On four cores and 16 GB use `-j 3`, and set `CARGO_PROFILE_DEV_DEBUG=0`. `cargo test -p neue-lanes`
   takes tens of minutes: name the test files you want of it. `cargo run --release -p xtask -- parity` answers every lane in a few minutes,
   after a long first build. Ask by lane while you work, and the whole before you push.
+- **Every test at once** is `tools/release/every-test.py`. `cargo test --workspace` builds 90 GB of programs before it runs one; this needs 15.
+  An ordinary change does not need it here: `rust.yml` runs them all.
 - **Look at what you drew.** Every picture test draws without a screen. `NEUE_SHOTS_OUT=/tmp/shots cargo test -p neue-pages --test zen_shots`
   writes what it drew; the page's states are listed in `fixtures/ui/<page>/shots.json`. For a state of your own, `Window` in
   `neue-pages/tests/common/window.rs` opens the app, clicks by name (`w.click("…")`), reads what is said (`w.says("…")`) and draws.
@@ -98,15 +100,23 @@ is at the end.
 - **To ask something new**, add a line to the lane's file with `"expect":null`, then `--write --lane` that one first: until then the file does
   not fit the manifest, and the whole of parity refuses it.
 
-**The pictures and Ai's conversations** (`fixtures/ui/`, `fixtures/tools/`) are kept the same way, and the test that holds them writes them.
+**The pictures, Ai's conversations and the pages' steps** (`fixtures/ui/`, `fixtures/tools/`, `fixtures/pages/` and `fixtures/builder/`) are kept the same
+way, and the test that holds them writes them.
 **Run it first without writing**: it writes whatever differs, also what was wrong before you came.
 
 ```bash
 NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test settings_shots   # only the pictures that differ, with the words on them
 NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test tools            # only the calls that are answered otherwise
+NEUE_ANSWERS_WRITE=1 cargo test -p neue-pages --test shootout_asked   # only the steps that say or leave something else
 ```
 
-Run the test again without it: it has to pass. **Look at every picture written, beside the old one**, before you commit it. A new state of a page is
+Which test holds a page's pictures: `grep -l '"shootout"' rust/crates/neue-pages/tests/*.rs`, by the page's folder in `fixtures/ui/`. The steps of
+Decks, Format, Prep, Present, Shootout, Siding and World are in the page's `_asked`; the builder's in `cargo test -p neue-pages --lib builder_asked`. A step
+presses by place ("the third there is"), so a new thing to press moves the presses after it, and the script goes another way from there: read whether
+it still does something worth keeping, and where a place is no more, give the step another number in the file by hand.
+
+Run the test again without it: it has to pass. (While a state that was never drawn is written, the test that asks for every state's picture
+may be red once.) **Look at every picture written, beside the old one**, before you commit it. A new state of a page is
 a line in its `shots.json`, most often with a flag of its own that `neue-pages/tests/common/<page>.rs` reads to bring the page there; and a new call a line in the conversation's file with its `tool` and `input` alone; the same command draws and
 answers them. A picture written here is held to every word and every pixel's bound. An older one, drawn by the Kotlin app, is allowed what
 `tests/common/compare.rs` names. Never widen a bound or drop a state to pass.
