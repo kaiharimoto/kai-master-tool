@@ -215,3 +215,5 @@ r67c, 15:42: **yes** to B1281 in both apps (`5194871b90`, `14debb0a38`).
 **26 December, 17:17.** Read: Kotlin's half of r713's seam at `2912bfa10`. B1303 and B1304 yes; B1320 wants one line (a campaign put back from a backup). The tests are in `tests/r713-deck-gone.patch`, for r713 to take. Rust's half read and run too: the same, with the same line wanted for B1320.
 
 **26 December, 17:43.** r713's mends read and run: yes to B1303, B1304 and B1320 in both apps (`6112e9661`, `4fa9b2e9b`). The two tests kept here are in their branch, so the patch is gone.
+
+**26 December, 17:53.** Read and yes: B1352 (`5d9b3d002`, Kotlin) and B1353 (`9058ceac2`, `a27c2369b`). In the notes: what cost money after a deck was deleted, B1348 without its mark, B1285 with B1328 (in no release: no "before"), and a line for pull request 26, marked, since it is still open.
