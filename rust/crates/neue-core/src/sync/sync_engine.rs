@@ -6,6 +6,7 @@
 //! Parity lane: `sync-engine`.
 #![allow(clippy::case_sensitive_file_extension_comparisons)]
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use super::guide_history;
@@ -19,6 +20,7 @@ use super::sync::{
 };
 use super::sync_merges;
 use super::sync_plan::{self, LocalMeta, Step};
+use crate::ai::memory::ai_memory;
 use crate::backup::paths::guide_deck;
 use crate::json::{self, Element, Object};
 use crate::kotlin;
@@ -98,7 +100,41 @@ pub struct SyncEngine<'a> {
     pub clock: &'a dyn Fn() -> i64,
 }
 
+/// The hash of no bytes at all.
+const NOTHING: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+/// Which side's file has nothing in it, where the other's has something.
+enum Hollow {
+    Here,
+    There,
+}
+
+/// Whether `notes` have words above their entries.
+fn headed(notes: &[u8]) -> bool {
+    ai_memory::parse(&String::from_utf8_lossy(notes)).preamble.iter().any(|line| !kotlin::is_blank(line))
+}
+
 impl SyncEngine<'_> {
+    /// A file with nothing in it where the other side has something was cut off as it was written, and is no word that all of it was
+    /// taken out (B1265). But the app leaves a heading above Ai's notes: a file that had none is empty once its last line is taken out.
+    fn hollow(&self, path: &str, item: &LocalItem, there: Option<&Version>) -> Option<Hollow> {
+        let there = there.and_then(Version::content).filter(|hash| *hash != item.hash && sync_plan::judged(path))?;
+        let mine = (item.bytes)().ok()?;
+        let empty = mine.iter().all(|byte| *byte == 0);
+        if !empty && there != NOTHING {
+            return None;
+        }
+        let noughts = empty && !mine.is_empty();
+        let whole = noughts
+            || self.local.rule(path) != ConflictRule::Entries
+            || if empty {
+                self.store.read(&format!("{BLOBS}/{there}")).ok().flatten().is_some_and(|notes| headed(&notes))
+            } else {
+                headed(&mine)
+            };
+        whole.then_some(if empty { Hollow::Here } else { Hollow::There })
+    }
+
     /// `run(state)`: one sync from what was last agreed, `known` the manifests read before; what is agreed now, and what
     /// was done.
     ///
@@ -114,7 +150,7 @@ impl SyncEngine<'_> {
         // A folder's own program may leave an older copy of a list beside it.
         let mine = manifests.iter().rev().filter(|m| m.device == self.device).max_by_key(|m| m.at);
         let snapshot = self.local.snapshot()?;
-        let metas: HashMap<String, LocalMeta> =
+        let mut metas: HashMap<String, LocalMeta> =
             snapshot.iter().map(|(p, i)| (p.clone(), LocalMeta { hash: i.hash.clone(), at: i.at })).collect();
         let base = guide_history::resume(&state.items, mine.filter(|m| self.local.published(m.at)), &metas);
         // What this device agreed and its own list lacks was cut off it: it is what it was, not gone from the place, nor new.
@@ -128,7 +164,19 @@ impl SyncEngine<'_> {
             None => guide_history::peers(&manifests, &base, self.device),
         };
         let base_by: HashMap<String, Version> = base.0.iter().cloned().collect();
-        let steps = sync_plan::plan(&base_by, &metas, &remote, self.device);
+        // One here is as if it were not, and the other's comes; one there is as if it were not, and this one goes.
+        let (mut planned, mut others) = (base_by.clone(), remote.clone());
+        for (path, item) in &snapshot {
+            match self.hollow(path, item, remote.get(path)) {
+                Some(Hollow::Here) => {
+                    metas.remove(path);
+                    planned.remove(path);
+                }
+                Some(Hollow::There) => drop(others.remove(path)),
+                None => {}
+            }
+        }
+        let steps = sync_plan::plan(&planned, &metas, &others, self.device);
         let mut pass = Pass {
             engine: self,
             names: manifests.iter().map(|m| (m.device.as_str(), m.called())).collect(),
@@ -138,6 +186,7 @@ impl SyncEngine<'_> {
             remote,
             listed: None,
             lengths: HashMap::new(),
+            read: RefCell::default(),
             agreed: HashOrdered::of(base.0),
             report: SyncReport::default(),
         };
@@ -149,11 +198,10 @@ impl SyncEngine<'_> {
                 known.looked = Some((self.clock)());
             }
         }
-        for step in steps {
-            pass.step(step)?;
-        }
+        pass.all(steps)?;
         pass.mend()?;
         self.local.sync_guide_art(self.store, &pass.agreed, pass.listed.as_ref())?;
+        self.local.settle();
         let now = (self.clock)();
         let agreed: Vec<(&str, &Version)> = pass.agreed.entries();
         let items = Map(agreed.iter().map(|(p, v)| ((*p).to_string(), (*v).clone())).collect());
@@ -169,6 +217,7 @@ impl SyncEngine<'_> {
                 app: app.map(str::to_string),
             };
             let list = encode(&manifest)?;
+            self.store.settle();
             self.local.publishes(manifest.at)?;
             self.store.write(&format!("{DEVICES}/{}.json", self.device), list.as_bytes())?;
         }
@@ -363,6 +412,12 @@ fn line(v: &Version) -> Vec<String> {
     v.guide.iter().flat_map(|g| g.bases.clone()).collect()
 }
 
+/// So many steps are looked at ahead: their files are held in memory.
+const AHEAD: usize = 32;
+
+/// And no more bytes of them, each way: what is larger goes by itself, as its step comes.
+const AHEAD_BYTES: usize = 16 * 1024 * 1024;
+
 /// One sync under way.
 struct Pass<'a> {
     engine: &'a SyncEngine<'a>,
@@ -377,6 +432,8 @@ struct Pass<'a> {
     listed: Option<HashSet<String>>,
     /// How long each of them is, where the store says.
     lengths: HashMap<String, i64>,
+    /// What was read ahead of its step, by its hash: a folder here may be a share, which is not asked twice.
+    read: RefCell<HashMap<String, Vec<u8>>>,
     agreed: HashOrdered<Version>,
     report: SyncReport,
 }
@@ -480,6 +537,9 @@ impl Pass<'_> {
         if !valid_hash(&v.hash) {
             return Err(SyncError::said("A file has an invalid sync identifier. Check the other device."));
         }
+        if let Some(bytes) = self.read.borrow_mut().remove(&v.hash) {
+            return Ok(bytes);
+        }
         let bytes = self.engine.store.read(&format!("{BLOBS}/{}", v.hash))?.ok_or_else(|| {
             SyncError::said(
                 "A file another device sent is missing from the store. Sync that device again, then this one.",
@@ -501,6 +561,8 @@ impl Pass<'_> {
         }
         if self.snapshot.get(&copy).is_none_or(|i| i.hash != hash) {
             self.engine.local.apply(&copy, Some(bytes))?;
+            // On the disk before what it is a copy of goes: not every disk keeps the order of two files.
+            self.engine.local.settle();
         }
         if self.agreed.get(&copy).and_then(Version::content) != Some(&hash) || !self.holds(&hash)? {
             let now = self.now();
@@ -510,8 +572,27 @@ impl Pass<'_> {
         Ok(())
     }
 
+    /// Whether `theirs` is noughts alone, which some disks leave of a file cut off as it was written, where this device has a good one:
+    /// it is as if it were not there, and this one's went.
+    fn noughts(&mut self, path: &str, theirs: &[u8]) -> Result<bool, SyncError> {
+        let rule = self.engine.local.rule(path);
+        let none = |bytes: &[u8]| bytes.iter().all(|byte| *byte == 0);
+        if theirs.is_empty() || !sync_plan::judged(path) || rule == ConflictRule::Merge || !none(theirs) {
+            return Ok(false);
+        }
+        let at = self.snapshot.get(path).map(|item| item.at);
+        let mine = at.map(|at| self.current(path).map(|mine| (at, mine))).transpose()?;
+        let good = mine.filter(|(_, mine)| !none(mine) && sync_merges::reads(path, rule, mine));
+        good.map_or(Ok(false), |(at, mine)| self.send(path, &mine, at).map(|()| true))
+    }
+
     fn take(&mut self, path: &str, v: &Version, republish: bool) -> Result<(), SyncError> {
         let bytes = if v.content().is_some() { Some(self.fetch(v)?) } else { None };
+        if let Some(theirs) = bytes.as_deref()
+            && self.noughts(path, theirs)?
+        {
+            return Ok(());
+        }
         let rule = self.engine.local.rule(path);
         if let Some(theirs) = bytes.as_deref().filter(|b| rule.is_guide() && guide_merge::read(rule, b).is_none()) {
             // A guide that does not read never takes the place of one that does.
@@ -529,6 +610,10 @@ impl Pass<'_> {
         if rule != ConflictRule::Merge && bytes.as_deref().is_some_and(|b| !sync_merges::reads(path, rule, b)) {
             self.waits(path);
             return Ok(());
+        }
+        if bytes.is_none() && guide_deck(path).is_none() {
+            // Said before it is done, where what comes is said after: ended in between, it comes back (B907).
+            self.engine.local.deletes(path, v)?;
         }
         match bytes.as_deref().map(|came| self.told(path, came, v)).transpose()?.flatten() {
             Some(whole) if self.misread(path, bytes.as_deref().unwrap_or_default(), v, &whole)? => {
@@ -633,6 +718,72 @@ impl Pass<'_> {
         Ok(self.told(path, &sent, &remote)?.map(|_| remote))
     }
 
+    /// Every step in its order, some at a time where the store is a folder here. However they end, what came is on the disk and
+    /// written down.
+    fn all(&mut self, steps: Vec<Step>) -> Result<(), SyncError> {
+        let at_once = if self.engine.store.near() { AHEAD } else { 1 };
+        let mut steps = steps.into_iter().peekable();
+        while steps.peek().is_some() {
+            let some: Vec<Step> = steps.by_ref().take(at_once).collect();
+            if at_once > 1 {
+                self.ahead(&some);
+            }
+            let done = some.into_iter().try_for_each(|step| self.step(step));
+            self.engine.local.settle();
+            self.read.borrow_mut().clear();
+            done?;
+        }
+        Ok(())
+    }
+
+    /// The files of the next `steps` written ahead, those that only go out and those that only come in. What does not read, or has changed
+    /// by the time its step comes, is that step's to meet.
+    fn ahead(&mut self, steps: &[Step]) {
+        let (mut out, mut into) = (Vec::new(), Vec::new());
+        let (mut sent, mut came) = (0, 0);
+        let fits = |all: &mut usize, bytes: &[u8]| {
+            *all += bytes.len();
+            *all <= AHEAD_BYTES
+        };
+        for step in steps {
+            if sent > AHEAD_BYTES || came > AHEAD_BYTES {
+                break;
+            }
+            match step {
+                Step::Send { path, .. } if guide_deck(path).is_none() && !self.engine.local.has_fields(path) => {
+                    let Some(hash) = self.snapshot.get(path).map(|item| item.hash.clone()) else { continue };
+                    if self.holds(&hash).is_ok_and(|held| !held)
+                        && let Ok(bytes) = self.current(path)
+                        && fits(&mut sent, &bytes)
+                    {
+                        out.push((format!("{BLOBS}/{}", sha256::hex(&bytes)), bytes));
+                    }
+                }
+                Step::Take { path, version, .. }
+                    if guide_deck(path).is_none()
+                        && !self.engine.local.has_fields(path)
+                        && version.content().is_some() =>
+                {
+                    let Ok(bytes) = self.fetch(version) else { continue };
+                    let rule = self.engine.local.rule(path);
+                    if fits(&mut came, &bytes)
+                        && (rule == ConflictRule::Merge || sync_merges::reads(path, rule, &bytes))
+                    {
+                        into.push((path.clone(), bytes.clone()));
+                    }
+                    self.read.borrow_mut().insert(version.hash.clone(), bytes);
+                }
+                _ => {}
+            }
+        }
+        if !out.is_empty() {
+            self.engine.store.ahead(out);
+        }
+        if !into.is_empty() {
+            self.engine.local.coming(into);
+        }
+    }
+
     fn step(&mut self, step: Step) -> Result<(), SyncError> {
         match step {
             Step::Agree { path, version } => {
@@ -690,6 +841,9 @@ impl Pass<'_> {
     ) -> Result<(), SyncError> {
         let mine = self.own(path)?;
         let theirs = self.fetch(remote)?;
+        if self.noughts(path, &theirs)? {
+            return Ok(());
+        }
         let rule = self.engine.local.rule(path);
         let (here, there) = (sync_merges::reads(path, rule, &mine), sync_merges::reads(path, rule, &theirs));
         // A guide's other copy is kept beside the one that reads. Of anything else nothing is made.

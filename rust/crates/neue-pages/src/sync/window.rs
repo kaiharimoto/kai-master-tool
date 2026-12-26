@@ -48,6 +48,13 @@ pub(super) enum Came {
     Prep(Box<PrepDoc>),
 }
 
+/// A deck of another device's that is on its way: its id, what it is, and the hash the sync found there.
+pub(super) struct DeckCame {
+    pub id: String,
+    pub deck: SyncedDeck,
+    pub was: Option<String>,
+}
+
 /// How it was put.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Put {
@@ -185,6 +192,28 @@ pub(super) fn put(app: &mut App, came: Came, was: Option<&str>, now: i64) -> Res
 
 fn held(text: &str) -> Put {
     Put { held: Some(sha256::hex(text.as_bytes())), text: Some(text.to_string()), beside: false }
+}
+
+/// Decks that came put in the library in one step (`Window::put_decks`).
+pub(super) fn put_decks(app: &App, came: &[DeckCame], now: i64) -> Vec<Option<Put>> {
+    let none = || came.iter().map(|_| None).collect();
+    let Some(library) = &app.library else { return none() };
+    let one = |came: &DeckCame| -> Result<Option<Put>, SyncError> {
+        let DeckCame { id, deck, was } = came;
+        let here = decks::by_id(library, id).map_err(fault)?;
+        let here = here.as_ref().map(deck_text).transpose()?;
+        if app.builder.deck_id.as_ref() == Some(id) || still(here.as_deref(), was.as_deref()).is_err() {
+            return Ok(None);
+        }
+        let saved = decks::save(library, id, &deck.name, &deck.deck(), deck.extended.as_ref(), &deck.notes, now);
+        Ok(Some(held(&deck_text(&saved.map_err(unwritten)?)?)))
+    };
+    let Ok(step) = library.unchecked_transaction() else { return none() };
+    let put: Result<Vec<_>, _> = came.iter().map(one).collect();
+    match put {
+        Ok(put) if step.commit().is_ok() => put,
+        _ => none(),
+    }
 }
 
 fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str>, now: i64) -> Result<Put, SyncError> {

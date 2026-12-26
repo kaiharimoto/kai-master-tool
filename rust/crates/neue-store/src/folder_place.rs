@@ -9,12 +9,15 @@
 //!
 //! Rust's own shape, held by `tests/folder_place.rs`.
 
+use std::cell::RefCell;
 use std::fs::{self, File};
-use std::io::{self, ErrorKind, Read, Write};
+use std::io::{self, ErrorKind, Read};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use neue_core::sync::sync::{SyncError, SyncStore};
 use neue_core::sync::web_dav_store::ROOT;
+use neue_profile::together::{Ahead, written};
 use neue_profile::{in_its_place, system_words};
 
 /// The most a file in the folder may be: as much as an answer from a server may.
@@ -25,13 +28,22 @@ const GONE: &str = "The sync folder is not there any more. Choose it again in Se
 /// `FileFolderStore`.
 pub struct FolderPlace {
     folder: PathBuf,
+    ahead: RefCell<Ahead>,
+    /// A word no other device has: of the files it writes ahead there.
+    own: String,
 }
+
+/// How the name of a file ends that lies beside its place, waiting for its turn (`WholeBatch.LEFT`).
+pub(crate) const LEFT: &str = ".ahead.tmp";
+
+/// How long after it was written such a one is nobody's: one of today's may be another device's, at it now.
+const A_DAY: Duration = Duration::from_hours(24);
 
 impl FolderPlace {
     /// The place in `folder`, which the person chose.
     #[must_use]
     pub fn new(folder: &Path) -> Self {
-        Self { folder: folder.to_path_buf() }
+        Self { folder: folder.to_path_buf(), ahead: RefCell::default(), own: own() }
     }
 
     /// Where `name`'s file is, its parts plain names. Each folder on the way down from the person's own is a real one.
@@ -89,6 +101,30 @@ fn unsaved(e: &io::Error) -> SyncError {
     SyncError::Said(format!("A file could not be saved in the sync folder: {}", system_words(&e.to_string())))
 }
 
+fn own() -> String {
+    use std::hash::{BuildHasher, RandomState};
+    format!("{:016x}", RandomState::new().hash_one(std::process::id()))
+}
+
+/// Whether `entry` was left by a sync that was ended.
+fn left(entry: &fs::DirEntry) -> bool {
+    let old = |meta: fs::Metadata| meta.modified().ok().and_then(|at| at.elapsed().ok()).is_some_and(|ago| ago > A_DAY);
+    entry.file_name().to_str().is_some_and(|name| name.ends_with(LEFT)) && entry.metadata().is_ok_and(old)
+}
+
+/// Where a file is written before it takes `path`'s place.
+fn beside(path: &Path) -> Option<PathBuf> {
+    Some(path.with_file_name(format!(".{}.tmp", path.file_name()?.to_str()?)))
+}
+
+/// One left by a sync that was cut off, or a link in its place, goes first.
+fn clear(beside: &Path) -> io::Result<()> {
+    match fs::remove_file(beside) {
+        Err(e) if !absent(&e) => Err(e),
+        _ => Ok(()),
+    }
+}
+
 impl SyncStore for FolderPlace {
     fn label(&self) -> String {
         self.folder.display().to_string()
@@ -107,6 +143,10 @@ impl SyncStore for FolderPlace {
         let mut out = Vec::new();
         for entry in entries {
             let entry = entry.map_err(|e| unread(&e))?;
+            if left(&entry) {
+                let _ = fs::remove_file(entry.path());
+                continue;
+            }
             // A name that is no text is no name the app writes.
             let Some(name) = entry.file_name().to_str().map(str::to_string) else { continue };
             let half = Path::new(&name).extension().is_some_and(|end| end == "tmp");
@@ -132,29 +172,51 @@ impl SyncStore for FolderPlace {
         if bytes.len() as u64 > MOST { Err(large()) } else { Ok(Some(bytes)) }
     }
 
+    fn near(&self) -> bool {
+        true
+    }
+
+    fn ahead(&self, files: Vec<(String, Vec<u8>)>) {
+        let files = files.into_iter().filter_map(|(name, bytes)| {
+            // What cannot be is said by `write`, and so is a folder that is gone, which is never made again.
+            let path = self.at(&name).ok()?;
+            path.parent().and_then(|folder| fs::create_dir_all(folder).ok())?;
+            // Another device may be at the same content in the same folder, on a share.
+            let beside = path.with_file_name(format!(".{}.{}{LEFT}", path.file_name()?.to_str()?, self.own));
+            Some((path, beside, bytes))
+        });
+        self.ahead.borrow_mut().write(files.collect());
+    }
+
+    fn settle(&self) {
+        self.ahead.borrow_mut().settle();
+    }
+
     fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError> {
         let path = self.at(name)?;
-        let (Some(folder), Some(file)) = (path.parent(), path.file_name().and_then(|n| n.to_str())) else {
+        let (Some(folder), Some(beside)) = (path.parent(), beside(&path)) else {
             return Err(SyncError::Fault(format!("{name} is no file's name")));
         };
-        fs::create_dir_all(folder).map_err(|e| unsaved(&e))?;
-        let beside = folder.join(format!(".{file}.tmp"));
-        let whole = || {
-            // One left by a sync that was cut off, or a link in its place, goes first.
-            match fs::remove_file(&beside) {
-                Err(e) if !absent(&e) => return Err(e),
-                _ => {}
+        let mut ahead = self.ahead.borrow_mut();
+        let there = ahead.take(&path, bytes).is_some_and(|whole| {
+            let put = in_its_place(&whole, &path).is_ok();
+            if !put {
+                let _ = fs::remove_file(whole);
             }
-            let mut out = File::options().write(true).create_new(true).open(&beside)?;
-            out.write_all(bytes)?;
-            out.sync_all()?;
-            drop(out);
-            in_its_place(&beside, &path)
-        };
-        whole().map_err(|e| {
-            let _ = fs::remove_file(&beside);
-            unsaved(&e)
-        })
+            put
+        });
+        if !there {
+            let put = fs::create_dir_all(folder)
+                .and_then(|()| clear(&beside))
+                .and_then(|()| written(&beside, bytes))
+                .and_then(|()| in_its_place(&beside, &path));
+            put.map_err(|e| {
+                let _ = fs::remove_file(&beside);
+                unsaved(&e)
+            })?;
+        }
+        ahead.named(&path);
+        Ok(())
     }
 
     fn delete(&self, name: &str) -> Result<(), SyncError> {
