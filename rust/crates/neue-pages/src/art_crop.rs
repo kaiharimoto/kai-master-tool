@@ -18,6 +18,7 @@ use skia_safe::{
     MipmapMode, Paint, PathBuilder, SamplingOptions, surfaces,
 };
 
+use crate::brought::{self, For};
 use crate::builder::CARD_RATIO;
 use crate::faces::{self, whole};
 use crate::menus::Ask;
@@ -374,15 +375,15 @@ impl Dialog for ArtCrop {
                 let (Some(face), Some((art, _)), Some(crop), Some(window)) = all else { return After::Stays };
                 return self.keep(app, bake(&face, art, crop, window));
             }
-            CHOOSE => app.asked.push(Ask::ChoosePicture),
-            PASTE => app.asked.push(Ask::PastePicture),
+            CHOOSE => brought::ask(app, For::Dialog, Ask::ChoosePicture),
+            PASTE => brought::ask(app, For::Dialog, Ask::PastePicture),
             _ => {}
         }
         After::Stays
     }
 
     fn pastes(&mut self, app: &mut App) -> bool {
-        app.asked.push(Ask::PastePicture);
+        brought::ask(app, For::Dialog, Ask::PastePicture);
         true
     }
 

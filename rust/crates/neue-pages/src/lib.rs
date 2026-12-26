@@ -61,6 +61,7 @@ pub mod assistant;
 pub mod backups;
 pub mod banlists;
 pub mod brain_work;
+pub mod brought;
 pub mod builder;
 #[cfg(test)]
 mod builder_asked;

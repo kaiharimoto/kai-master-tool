@@ -12,6 +12,7 @@ use neue_core::present::present_model::Presentation;
 
 use super::asked::{self, Asks, Foot, Kept};
 use super::form::{Choice, Form, Hold, Voice, Wide};
+use crate::brought::{self, For};
 use crate::library::now;
 use crate::menus::Ask;
 use crate::present::holder::Presentations;
@@ -221,7 +222,7 @@ impl Module {
             let kept = kept.clone();
             move |app: &mut App| {
                 kept.0.borrow_mut().logo = Some(i);
-                app.asked.push(what.clone());
+                brought::ask(app, For::Dialog, what.clone());
             }
         }
         for (i, thanked) in self.input.shoutouts.iter().enumerate() {

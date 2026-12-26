@@ -24,6 +24,7 @@ use super::list::first_at;
 use super::page::{NUMBERS, PASS, REMINDER, Reader, reminder_path};
 use super::reviewing::{self, Change, Checked, Filter, label};
 use super::shelf::{self, Books};
+use crate::brought::{self, For};
 use crate::desk::Input;
 use crate::library;
 use crate::menus::Ask;
@@ -812,7 +813,7 @@ impl Dialog for Reviews {
                     app.open_dialog(TextEditor::new(app, &self.deck, edit));
                 }
             }
-            IMPORT => app.asked.push(Ask::ChooseFindings),
+            IMPORT => brought::ask(app, For::Dialog, Ask::ChooseFindings),
             EXPORT => {
                 let bytes = guide_review::csv(self.all(), &self.notes).into_bytes();
                 app.asked.push(Ask::KeepDocument { name: "Private guide review.csv".into(), bytes, missing: 0 });

@@ -47,7 +47,7 @@ pub(super) fn cut(app: &mut App) {
 /// What was copied put on the slide; a picture on the system's clipboard when nothing was.
 pub(super) fn paste(app: &mut App) {
     if !app.with(|present: &mut Presentations, _| actions::paste(present)) {
-        app.asked.push(Ask::PastePicture);
+        super::ask_picture(app, super::Picks::New, Ask::PastePicture);
     }
 }
 

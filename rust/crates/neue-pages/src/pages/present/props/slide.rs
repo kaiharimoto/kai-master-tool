@@ -15,6 +15,7 @@ use neue_core::present::stage::webcam_layout::{WebcamZone, preset_name};
 use super::super::form::{Form, Hold, Wide};
 use super::super::menus;
 use super::{Of, camera_note, on_all, on_slide, percent, quiet, sentence, stops, words};
+use crate::menus::Ask;
 use crate::present::holder::Presentations;
 use crate::present::{actions, module_data};
 use crate::shell::App;
@@ -95,7 +96,7 @@ impl Of<'_> {
         };
         let kinds = words(&KINDS, kind, name, |app, kind| match kind {
             "THEME" => put(app, None, None),
-            "PICTURE" => super::super::ask_picture(app, super::super::Picks::Background),
+            "PICTURE" => super::super::ask_picture(app, super::super::Picks::Background, Ask::ChoosePicture),
             kind => {
                 let stops = if kind == Fill::SOLID { vec![] } else { vec!["@bg".into(), "@accent".into()] };
                 put(app, None, Some(&Fill { kind: kind.into(), color: "@bg".into(), stops, ..Fill::new() }));

@@ -8,11 +8,14 @@ use super::super::cards::For;
 use super::super::form::{Form, Hold};
 use super::super::menus;
 use super::{Of, on_elements, quiet, sentence, words};
+use crate::menus::Ask;
 use crate::shell::App;
 
 impl Of<'_> {
     pub(super) fn picture(form: &mut Form, e: &Element) {
-        let replace = form.word("Replace", |app| super::super::ask_picture(app, super::super::Picks::Replace)).opens();
+        let replace = form
+            .word("Replace", |app| super::super::ask_picture(app, super::super::Picks::Replace, Ask::ChoosePicture))
+            .opens();
         let name = |fit: &str| if fit == Element::FIT_COVER { "Fill".to_string() } else { "Fit".to_string() };
         let fits = words(&[Element::FIT_COVER, Element::FIT_CONTAIN], &e.image_fit, name, |app, fit| {
             on_elements(app, "Fit", None, |e| Element { image_fit: fit.into(), ..e });

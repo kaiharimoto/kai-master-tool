@@ -19,7 +19,7 @@ use neue_host::system::Opens;
 use neue_pages::feel::Haptic;
 use neue_pages::imports::{self, Reading};
 use neue_pages::menus::{Ask, From};
-use neue_pages::{installers, study, sync, webs};
+use neue_pages::{brought, installers, study, sync, webs};
 
 use neue_profile::DataRoot;
 
@@ -274,16 +274,18 @@ impl Asks {
                     None => host.app.note(format!("{name} could not be shared")),
                 },
                 Ask::PasteWords => ask(app, what::WORDS, "", ""),
-                Ask::ChoosePicture => ask(app, what::PICTURE, "", ""),
+                Ask::ChoosePicture => chooses(app, host, what::PICTURE),
                 Ask::PastePicture => {
                     self.or_words = false;
+                    brought::opened(&mut host.app, true);
                     ask(app, what::PASTE, "", "");
                 }
                 Ask::PasteForAi => {
                     self.or_words = true;
+                    brought::opened(&mut host.app, true);
                     ask(app, what::PASTE, "", "");
                 }
-                Ask::TakePhoto => ask(app, what::PHOTO, "", ""),
+                Ask::TakePhoto => chooses(app, host, what::PHOTO),
                 Ask::ChooseBackup => ask(app, what::BACKUP, "", ""),
                 Ask::KeepPicture { name, png, missing } => {
                     self.given = ready("picture", missing);
@@ -298,9 +300,9 @@ impl Asks {
                         study::copied(&mut host.app, None);
                     }
                 }
-                Ask::ChooseTalk => ask(app, what::TALK, "", ""),
-                Ask::ChooseArt => ask(app, what::ART, "", ""),
-                Ask::ChooseFindings => ask(app, what::FINDINGS, "", ""),
+                Ask::ChooseTalk => chooses(app, host, what::TALK),
+                Ask::ChooseArt => chooses(app, host, what::ART),
+                Ask::ChooseFindings => chooses(app, host, what::FINDINGS),
                 Ask::OpenGuide { html, finish, tuner } => guide(app, host, &html, finish.as_deref(), tuner),
                 Ask::PickDay { opens_on, ink } => ask(app, what::DAY, &opens_on, if ink { "ink" } else { "paper" }),
                 Ask::ChooseFolder => ask(app, what::CHOOSE_FOLDER, "", ""),
@@ -344,6 +346,10 @@ impl Asks {
     fn picked(&mut self, host: &mut Host, from: i32, name: String, bytes: Vec<u8>) {
         say(ASK, &format!("{}: {}, {} bytes", source(from), given(&name, "a file"), bytes.len()));
         self.or_words = false;
+        if from == what::PASTE {
+            brought::picture(&mut host.app, true, &name, &bytes);
+            return;
+        }
         host.answered(neue_host::system::Answer::Opened(opens(from), name, Ok(bytes)));
     }
 
@@ -450,19 +456,7 @@ impl Asks {
                 webs::file(&mut host.app, into.as_deref(), &name, &text);
             }
             Answer::Ended { ask: from @ (what::OPEN_DOCUMENT | what::HANDED), outcome: outcome::DONE, name, text } => {
-                let said = imports::document(&mut host.app, &name, &text);
-                say(
-                    ASK,
-                    &format!(
-                        "{}: {} read, {} characters: {} {}",
-                        source(from),
-                        given(&name, "a file"),
-                        text.chars().count(),
-                        given(&said, "done"),
-                        counts(host)
-                    ),
-                );
-                host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
+                document(host, from, &name, &text);
             }
             Answer::Codes { ask: from, texts } if matches!(self.whose, Whose::Remote) => {
                 self.whose.taken(host.app.folder.as_ref());
@@ -509,8 +503,7 @@ impl Asks {
                 say(ASK, "folder: chosen");
                 sync::folder_chosen(&mut host.app, &name);
             }
-            // A file another app handed over that does not read is passed by without a word, as Kotlin passes it.
-            Answer::Ended { ask: what::HANDED, text, .. } => say(ASK, &format!("handed over: not read: {text}")),
+            Answer::Ended { ask: what::HANDED, text, .. } => unread(&text),
             Answer::Ended { ask: from, outcome: ended, name, text } => self.other(host, from, ended, (&name, &text)),
         }
         host.invalidate();
@@ -541,6 +534,34 @@ impl Asks {
         }
         say(ASK, &format!("{}: {said}", source(from)));
     }
+}
+
+/// A deck's file, or a web's, chosen for the builder or opened with this app from another.
+fn document(host: &mut Host, from: i32, name: &str, text: &str) {
+    let said = imports::document(&mut host.app, name, text);
+    say(
+        ASK,
+        &format!(
+            "{}: {} read, {} characters: {} {}",
+            source(from),
+            given(name, "a file"),
+            text.chars().count(),
+            given(&said, "done"),
+            counts(host)
+        ),
+    );
+    host.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
+}
+
+/// A file another app handed over that does not read is passed by without a word, as Kotlin passes it.
+fn unread(text: &str) {
+    say(ASK, &format!("handed over: not read: {text}"));
+}
+
+/// A file or a photo asked of Android for whoever asked for it here.
+fn chooses(app: &AndroidApp, host: &mut Host, what: i32) {
+    brought::opened(&mut host.app, false);
+    ask(app, what, "", "");
 }
 
 /// A guide's page kept in the preview's folder, and shown in a window of the app's own (`GuidePreviewActivity`).

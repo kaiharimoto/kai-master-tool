@@ -10,6 +10,7 @@ use super::dialog::After;
 use super::field::Field;
 use super::menu::{Menu, Row};
 use super::page::Drawn;
+use crate::brought::{self, For};
 use crate::desk::{Input, Outcome};
 use crate::menus::Ask;
 use neue_kit::text::Caret;
@@ -251,7 +252,11 @@ impl Shell {
             }
             "v" if ctrl && !shift => self.edits(app, &mut |_| ()).then(|| {
                 let ai = crate::ai::hands::in_the_box(app) && !app.covered();
-                app.asked.push(if ai { Ask::PasteForAi } else { Ask::PasteWords });
+                if ai {
+                    brought::ask(app, For::Ai, Ask::PasteForAi);
+                } else {
+                    app.asked.push(Ask::PasteWords);
+                }
                 Outcome::done()
             }),
             "z" | "y" if ctrl && !(name == "y" && (mac || shift)) => {
