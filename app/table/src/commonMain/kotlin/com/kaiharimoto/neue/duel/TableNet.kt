@@ -38,6 +38,12 @@ interface TableNet {
     /** Whose answer the table waits on now, if anyone's. */
     val waitingFor: Int?
 
+    /** Another number for another window that waits: its time to be answered is its own. */
+    val window: Int get() = 0
+
+    /** Something this player asked of the host has not been answered. */
+    val asking: Boolean get() = false
+
     /** Watching a room's duel, not playing in it: every move refused, the table drawn whole (the Lounge). */
     val watching: Boolean get() = false
 
