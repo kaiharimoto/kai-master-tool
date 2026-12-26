@@ -869,6 +869,7 @@ fn hosted(
     });
     neue_host::background::HERE.wakes(host.app.waker.clone());
     host.app.builder.away = Some(host.app.waker.clone());
+    host.waits_for_no_disk();
     backups::began(&mut host.app, began);
     if let Some(trace) = crashed {
         host.app.notes.say(neue_host::crash::note(trace));

@@ -5,7 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use neue_core::ai::deck_learning;
 use neue_core::ai::exam::author_exam;
@@ -23,7 +23,7 @@ use super::suggestions::Asking;
 use crate::library;
 use crate::shell::{App, Held};
 use crate::sync;
-use crate::work::{Asked, Came, Work};
+use crate::work::{Asked, Came, Tell, Work};
 
 /// What reading keeps while the app is open: where each guide was left, and the step each line and stepper shows.
 #[derive(Debug, Default)]
@@ -132,7 +132,10 @@ pub fn notes_hash(app: &App, deck: &str) -> Option<String> {
 /// `guideChapters`: how many chapters each of `ids`' guides has, for those with any. Titles are no identities: a copy can
 /// share a name with a deck that has a guide.
 pub fn chapters<'a>(app: &App, ids: impl Iterator<Item = &'a str>) -> HashMap<String, usize> {
-    let Some(root) = &app.folder else { return HashMap::new() };
+    app.folder.as_ref().map(|root| chapters_in(root, ids)).unwrap_or_default()
+}
+
+fn chapters_in<'a>(root: &DataRoot, ids: impl Iterator<Item = &'a str>) -> HashMap<String, usize> {
     with_guides(root, ids)
         .into_iter()
         .map(|id| (id.to_string(), count(root, id)))
@@ -203,6 +206,26 @@ pub(crate) fn chapters_so_far<'a>(
         }
     }
     (chapters(app, ids.into_iter()), None)
+}
+
+/// [`chapters`] of a library's decks, counted away from the window: all of them where they come within `patience`, and else the
+/// counting that goes on, which tells them all at its end.
+pub(crate) fn chapters_within(
+    app: &App,
+    ids: Vec<String>,
+    patience: Duration,
+) -> Result<HashMap<String, usize>, Work<HashMap<String, usize>>> {
+    let Some(root) = app.folder.clone() else { return Ok(HashMap::new()) };
+    let (own, theirs) = (root.clone(), ids.clone());
+    let counts = move |_: &Asked, tell: &Tell<_>| tell.say(chapters_in(&own, theirs.iter().map(String::as_str)));
+    match Work::begin("the guides", app.waker.clone(), counts) {
+        Ok(work) => match work.within(patience) {
+            Some(Came::Found(all)) => Ok(all),
+            Some(_) => Ok(HashMap::new()),
+            None => Err(work),
+        },
+        Err(_) => Ok(chapters_in(&root, ids.iter().map(String::as_str))),
+    }
 }
 
 /// Whether the counting that [`chapters_so_far`] began has come to its end now. One that died says nothing: its guides go unlisted.

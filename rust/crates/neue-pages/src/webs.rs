@@ -125,7 +125,11 @@ impl Held for Webs {
             Some(Err(_)) => webs.unread = true,
             None => {}
         }
-        webs.reread(app);
+        webs.from = Some(Stamp::of(app));
+        webs.revision += 1;
+        if let Some(Ok(all)) = app.library.as_deref().map(decks::all) {
+            webs.decks = all;
+        }
         webs
     }
 }
@@ -152,7 +156,7 @@ impl Webs {
     }
 
     /// The saved decks read again when what they were read from has changed since. Whether it had.
-    pub fn follow(&mut self, app: &App) -> bool {
+    pub fn follow(&mut self, app: &mut App) -> bool {
         let stale = self.from.as_ref() != Some(&Stamp::of(app));
         if stale {
             self.reread(app);
@@ -161,12 +165,14 @@ impl Webs {
     }
 
     /// The saved decks read again.
-    pub fn reread(&mut self, app: &App) {
-        self.from = Some(Stamp::of(app));
+    pub fn reread(&mut self, app: &mut App) {
+        let stamp = Stamp::of(app);
+        let known = stamp.only_came(self.from.as_ref());
+        self.from = Some(stamp);
         self.revision += 1;
         // Decks that cannot be read are shown as they were read before.
-        if let Some(library) = &app.library
-            && let Ok(all) = decks::all(library)
+        if app.library.is_some()
+            && let Some(all) = crate::library::every(app, known)
         {
             self.decks = all;
         }

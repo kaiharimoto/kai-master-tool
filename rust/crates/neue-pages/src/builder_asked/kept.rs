@@ -48,7 +48,8 @@ impl<'a> Played<'a> {
             decks::save(&library, &format!("deck-{n}"), &kept.name, &kept.deck, kept.extended.as_ref(), "", 1)
                 .expect("saved");
         }
-        (played.app.library, played.app.folder, played.folder) = (Some(neue_store::shelf::Shelf::new(library)), Some(root), Some(folder));
+        (played.app.library, played.app.folder, played.folder) =
+            (Some(neue_store::shelf::Shelf::new(library)), Some(root), Some(folder));
         played.app.update_settings(|s| s.auto_save_on = false);
         played
     }

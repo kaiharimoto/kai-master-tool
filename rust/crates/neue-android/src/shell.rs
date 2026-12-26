@@ -239,6 +239,7 @@ pub fn run(app: &AndroidApp) {
     host.app.waker.bind(platform::wake);
     neue_host::background::HERE.wakes(host.app.waker.clone());
     host.app.builder.away = Some(host.app.waker.clone());
+    host.waits_for_no_disk();
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
     host.app.memory = Some(Arc::new(crashes::health));

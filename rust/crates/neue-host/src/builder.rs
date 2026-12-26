@@ -21,8 +21,8 @@ use neue_pages::library::{self, UNTITLED};
 use neue_pages::scene;
 use neue_pages::shell::{App, Note};
 use neue_pages::webs;
-use neue_store::shelf::Shelf;
 use neue_profile::DataRoot;
+use neue_store::shelf::Shelf;
 
 /// How long a window that keeps nothing says so.
 const UNKEPT: i64 = 10 * 60 * 1000;

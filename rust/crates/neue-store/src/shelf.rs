@@ -92,6 +92,11 @@ impl Shelf {
         self.wakes = Some(Arc::new(wakes));
     }
 
+    /// Whether what is asked is done away from whoever asks.
+    pub fn waits_for_nobody(&self) -> bool {
+        self.wakes.is_some()
+    }
+
     /// Another connection in the place of this one, which went with its drive.
     pub fn replace(&mut self, library: Database) {
         self.settle();
@@ -271,7 +276,11 @@ mod tests {
         let one = says(&mut shelf, "one", "one");
         says(&mut shelf, "two", "two");
         assert!(!shelf.idle() && !shelf.settled_within(Duration::from_millis(20)));
-        assert_eq!((one.now(), woken.load(Ordering::SeqCst)), (Answer::Waits, 0), "nothing is said to be done before it is");
+        assert_eq!(
+            (one.now(), woken.load(Ordering::SeqCst)),
+            (Answer::Waits, 0),
+            "nothing is said to be done before it is"
+        );
         wake.send(()).expect("it wakes");
         assert_eq!(said(&shelf), ["one", "two"]);
         assert_eq!(one.now(), Answer::Came(1));

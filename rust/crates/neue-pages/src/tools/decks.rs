@@ -109,7 +109,8 @@ fn app_state(app: &mut App) -> Answer {
 }
 
 fn list_decks(app: &mut App, query: Option<&str>) -> Said {
-    let mut all = app.library.as_deref().map(decks::all).transpose().map_err(|why| why.to_string())?.unwrap_or_default();
+    let mut all =
+        app.library.as_deref().map(decks::all).transpose().map_err(|why| why.to_string())?.unwrap_or_default();
     all.sort_by_key(|d| std::cmp::Reverse(d.entry.updated_at));
     let q = query.map(kotlin::lowercase);
     let cards = &app.builder.cards;

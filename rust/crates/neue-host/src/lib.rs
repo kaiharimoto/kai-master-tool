@@ -67,13 +67,13 @@ use neue_pages::cursor;
 use neue_pages::desk::{Ask as Asks, Button, Input, MOST_OF, Outcome};
 use neue_pages::faces::whole;
 use neue_pages::ground::WindowGround;
+use neue_pages::library::{Heard, Unsaved};
 use neue_pages::menus;
 use neue_pages::pages::duel::duels::Duels;
 use neue_pages::phone_preview::{self, Viewport};
 use neue_pages::present::holder::Presentations;
 use neue_pages::present::takes;
 use neue_pages::shell::{App, Beside, Drawn, PageId, Pointer, SETTLES, Shell};
-use neue_pages::library::{Heard, Unsaved};
 use neue_pages::{backups, diagnostics, operator, prep, present, sync, updates, webs, world};
 use neue_store::Seen;
 use neue_store::prefs::{self, SaveError};
@@ -1486,6 +1486,15 @@ impl Host {
         self.looked = Instant::now();
     }
 
+    /// The library is written by a thread of its own from here on, and what the window reads for a page by itself is asked there, so
+    /// that no disk holds the window: a desk's and a phone's, once they can be woken.
+    pub fn waits_for_no_disk(&mut self) {
+        let waker = self.app.waker.clone();
+        if let Some(library) = &mut self.app.library {
+            library.goes_away(move || waker.wake());
+        }
+    }
+
     /// The library's file looked at by the library's own thread, every so often.
     fn looks(&mut self) {
         self.looked = Instant::now();
@@ -1505,13 +1514,18 @@ impl Host {
                 Answer::Never => self.looking = None,
             }
         }
+        if neue_pages::library::came(&mut self.app) {
+            self.invalidate();
+        }
         if let Some(heard) = neue_pages::library::heard(&mut self.app) {
             self.deck_saved(heard);
         }
         let under_way = webs::hear(&mut self.app) | prep::hear(&mut self.app);
         // What the disk refused of them is still owed, and tried again as the settings are; at once where a drive is back.
         if !under_way && (prep::typed(&mut self.app) | webs::typed(&mut self.app)) {
-            self.keep_at = Some(Instant::now() + if prep::owes(&self.app) || webs::owes(&self.app) { TRY_AGAIN } else { KEEP_SETTINGS });
+            self.keep_at = Some(
+                Instant::now() + if prep::owes(&self.app) || webs::owes(&self.app) { TRY_AGAIN } else { KEEP_SETTINGS },
+            );
         }
         let Some(keeping) = &self.keeping else { return };
         let (owed, kept) = match keeping.asked.now() {

@@ -9,28 +9,28 @@ use std::collections::HashMap;
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use neue_core::deck::deck_groups_codec;
 use neue_core::deck::deck_versions::{self, DeckVersion, Saved};
+use neue_core::json::Object;
 use neue_core::kotlin;
 use neue_core::library::deck_library::starting_deck;
 use neue_core::library::deck_tags;
 use neue_core::model::card::CardId;
-use neue_core::json::Object;
 use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
 use neue_core::sync::sha256;
 use neue_profile::DataRoot;
 use neue_store::decks::{self, StoredDeck};
-use neue_store::shelf::{Answer, Asked};
+use neue_store::shelf::{Answer, Asked, Shelf};
 use neue_store::{Database, Seen};
 
 use crate::builder::BuilderState;
 use crate::reader::shelf::{self, Books};
 use crate::shell::{App, Field, Held};
 use crate::webs::Webs;
-use crate::work::Work;
+use crate::work::{Came, Work};
 
 /// `DeckBuilderState`'s first name, a deck saved with no name of its own.
 pub const UNTITLED: &str = "Untitled Deck";
@@ -66,6 +66,8 @@ pub struct Library {
     tall: RefCell<HashMap<String, i32>>,
     /// Those not counted yet, under way.
     counting: Option<Work<()>>,
+    /// All of them, under way, where the window waits for no disk.
+    whole: Option<Work<HashMap<String, usize>>>,
     /// When they were read, which each row's age is counted from.
     read_at: i64,
     /// What they were read from.
@@ -84,13 +86,71 @@ pub struct Library {
 
 /// What a reading was made from: the deck on the builder, whether it is saved, the pool, and the guides as last written.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Stamp(Option<String>, bool, usize, u64);
+pub(crate) struct Stamp(Option<String>, bool, usize, u64, u64);
 
 impl Stamp {
     pub(crate) fn of(app: &App) -> Self {
         let guides = app.held::<Books>().map_or(0, |books| books.version);
-        Stamp(app.builder.deck_id.clone(), app.builder.dirty, app.builder.cards.cards().len(), guides)
+        Stamp(app.builder.deck_id.clone(), app.builder.dirty, app.builder.cards.cards().len(), guides, app.every.came)
     }
+
+    /// Whether all that is new since `was` is that the decks came which were asked for then.
+    pub(crate) fn only_came(&self, was: Option<&Stamp>) -> bool {
+        was.is_some_and(|was| was != self && Stamp(was.0.clone(), was.1, was.2, was.3, self.4) == *self)
+    }
+}
+
+/// How long a page waits for the disk as it opens, where the window does not wait for it: an ordinary one has answered by then, and
+/// the page is whole in its first frame. From one that sleeps it comes when it comes, and what was read before stands until then.
+const PATIENCE: Duration = Duration::from_millis(40);
+
+/// The saved decks as they were last read, and those on their way.
+#[derive(Default)]
+pub(crate) struct Every {
+    /// None until they were read once: there may be some, and nobody is told that there are none.
+    last: Option<Vec<StoredDeck>>,
+    asked: Option<Asked<Option<Vec<StoredDeck>>>>,
+    /// How often some came after whoever asked for them had gone on.
+    came: u64,
+}
+
+/// Every saved deck, the last changed first; none where they cannot be read, and what was read before stands. `known`: those that
+/// just came, and no others.
+pub(crate) fn every(app: &mut App, known: bool) -> Option<Vec<StoredDeck>> {
+    let Some(library) = &mut app.library else { return Some(Vec::new()) };
+    if !library.waits_for_nobody() {
+        return decks::all(library).ok();
+    }
+    if known {
+        return app.every.last.clone();
+    }
+    let asked = library.ask("every deck", |library| decks::all(library).ok());
+    match asked.within(PATIENCE) {
+        Answer::Came(Some(all)) => {
+            app.every.asked = None;
+            app.every.last = Some(all.clone());
+            Some(all)
+        }
+        Answer::Came(None) | Answer::Never => None,
+        Answer::Waits => {
+            app.every.asked = Some(asked);
+            app.every.last.clone()
+        }
+    }
+}
+
+/// Whether the decks came that somebody asked for and did not wait for: the pages that show them read them again.
+pub fn came(app: &mut App) -> bool {
+    let came = match app.every.asked.as_ref().map(Asked::now) {
+        None | Some(Answer::Waits) => return false,
+        Some(Answer::Came(all)) => all,
+        Some(Answer::Never) => None,
+    };
+    app.every.asked = None;
+    let Some(all) = came else { return false };
+    app.every.last = Some(all);
+    app.every.came += 1;
+    true
 }
 
 impl Held for Library {
@@ -104,6 +164,7 @@ impl Held for Library {
             guides: HashMap::new(),
             tall: RefCell::default(),
             counting: None,
+            whole: None,
             read_at: 0,
             from: None,
             filter: Field::default(),
@@ -147,16 +208,16 @@ impl Library {
     }
 
     /// The decks read again, their tags and what is found among them with them.
-    pub fn read(&mut self, app: &App) {
+    pub fn read(&mut self, app: &mut App) {
         self.tall.borrow_mut().clear();
-        self.from = Some(Stamp::of(app));
+        let stamp = Stamp::of(app);
+        let known = stamp.only_came(self.from.as_ref());
+        self.from = Some(stamp);
         self.read_at = (self.clock)();
-        let read = app.library.as_deref().map(decks::all).transpose();
         // A library that cannot be read shows what was read before it.
-        let Ok(read) = read else { return };
+        let Some(mut all) = every(app, known) else { return };
         // A web's decks are left to their web.
         let webs = app.held::<Webs>().map(Webs::library);
-        let mut all = read.unwrap_or_default();
         all.retain(|d| !webs.is_some_and(|webs| webs.holds(&d.entry.id)));
         let cards = &app.builder.cards;
         // A deck of the same cards, in the same pool, has the tags it had.
@@ -170,9 +231,23 @@ impl Library {
         self.tags = tags.collect();
         self.tagged = Some(cards.clone());
         self.all_tags = counted(&self.tags);
-        (self.guides, self.counting) = shelf::chapters_so_far(app, all.iter().map(|d| d.entry.id.as_str()));
+        self.count(app, &all);
         self.decks = Some(all);
         self.find(app);
+    }
+
+    /// How many chapters the guides of `all` have, as far as that is known by now.
+    fn count(&mut self, app: &App, all: &[StoredDeck]) {
+        let ids = all.iter().map(|d| d.entry.id.as_str());
+        if !app.library.as_ref().is_some_and(Shelf::waits_for_nobody) {
+            (self.guides, self.counting) = shelf::chapters_so_far(app, ids);
+            return;
+        }
+        match shelf::chapters_within(app, ids.map(String::from).collect(), PATIENCE) {
+            Ok(guides) => (self.guides, self.counting) = (guides, None),
+            // Those known from before stand until then.
+            Err(counting) => self.whole = Some(counting),
+        }
     }
 
     /// How many chapters the guide of the deck called `id` has; none without one.
@@ -197,6 +272,14 @@ impl Library {
 
     /// The guides as they were counted away from the window, once they all are. Whether they are now.
     pub fn hear(&mut self, app: &App) -> bool {
+        match self.whole.as_ref().and_then(Work::next) {
+            None => {}
+            Some(Came::Found(guides)) => {
+                (self.guides, self.whole) = (guides, None);
+                return true;
+            }
+            Some(_) => self.whole = None,
+        }
         let over = shelf::counted_all(&mut self.counting);
         if over {
             self.guides = shelf::chapters(app, self.decks.iter().flatten().map(|d| d.entry.id.as_str()));
@@ -205,7 +288,7 @@ impl Library {
     }
 
     /// The same when what they were read from has changed since. Whether it had.
-    pub fn follow(&mut self, app: &App) -> bool {
+    pub fn follow(&mut self, app: &mut App) -> bool {
         let stale = self.from.as_ref() != Some(&Stamp::of(app));
         if stale {
             self.read(app);
