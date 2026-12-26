@@ -682,10 +682,18 @@ impl Presentations {
     /// `putBack(p)`: a restore put `p` in its file, and that is what the presentation is from now on, whatever its time. An edit of the
     /// person's that the disk had refused is let go of, or the next write would put it over what came back (B1337): it is the step
     /// Undo goes back to where the presentation is open, and a copy beside it where it is not. What is said of that.
-    fn put_back(&mut self, p: Presentation) -> String {
-        let refused = self.pending.iter().position(|pending| pending.of.id == p.id);
-        let refused = refused.map(|at| self.pending.remove(at).of);
+    fn put_back(&mut self, back: Vec<Presentation>) -> String {
+        // All of them first: a copy that is saved writes whatever else still waits.
+        let mut all = Vec::new();
+        for p in back {
+            let at = self.pending.iter().position(|pending| pending.of.id == p.id);
+            all.push((p, at.map(|at| self.pending.remove(at).of)));
+        }
         self.saved();
+        all.into_iter().map(|(p, refused)| self.put_one_back(p, refused)).collect()
+    }
+
+    fn put_one_back(&mut self, p: Presentation, refused: Option<Arc<Presentation>>) -> String {
         let (back, name) = (Arc::new(p), |p: &Presentation| format!("\u{201c}{}\u{201d}", p.name));
         if let Some(it) = self.library.iter_mut().find(|it| it.id == back.id) {
             *it = Arc::clone(&back);
@@ -978,7 +986,7 @@ pub(crate) fn restored(app: &mut App, backup: &Backup) -> String {
             present.open.iter().chain(present.pending.iter().map(|pending| &pending.of)).any(|it| it.id == p.id)
         };
         let back: Vec<Presentation> = back.filter(here).collect();
-        back.into_iter().map(|p| present.put_back(p)).collect()
+        present.put_back(back)
     })
 }
 
