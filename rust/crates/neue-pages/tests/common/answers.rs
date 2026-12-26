@@ -175,7 +175,7 @@ pub fn picture(stem: &Path, differs: bool, drawn: impl FnOnce() -> Picture, read
 }
 
 /// `path` without its `..`.
-fn tidy(path: &Path) -> PathBuf {
+pub fn tidy(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for part in path.components() {
         if part == std::path::Component::ParentDir {

@@ -1,7 +1,8 @@
 //! A page's steps as Kotlin's own page did them (`fixtures/pages/`): what they are played with, everything a page says, a press by
-//! its name, and where two answers part.
+//! its name, and where two answers part. `NEUE_ANSWERS_WRITE=1` writes them anew where the app answers otherwise ([`super::scripts`]).
 
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use neue_core::json::{self, Element, Object};
 use neue_core::model::card::{Card, CardId};
@@ -21,8 +22,10 @@ use neue_profile::DataRoot;
 use neue_store::{decks, prefs};
 use serde_json::{Map, Value, json};
 
+use super::answers;
 use super::hands::Hands;
 use super::said;
+use super::scripts::Written;
 use super::window::Window;
 
 pub fn number(of: &Value) -> i32 {
@@ -50,26 +53,33 @@ pub struct Asked {
     pub scripts: Vec<Value>,
     /// The whole of it.
     pub all: Value,
+    /// Where it is kept.
+    file: PathBuf,
 }
 
 impl Asked {
     pub fn read(part: &str) -> Self {
-        Self::told(&Self::file(part))
+        let file = Self::file(part);
+        Self::told(&Self::text(&file), file)
     }
 
     /// The same, its days said as what they are on the day this runs.
     pub fn read_today(part: &str) -> Self {
-        Self::told(&said::today(&Self::file(part)))
+        let file = Self::file(part);
+        Self::told(&said::today(&Self::text(&file)), file)
     }
 
-    fn file(part: &str) -> String {
+    fn file(part: &str) -> PathBuf {
         let own = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/pages");
         let folder = std::env::var("NEUE_BUILDER_ASKED").unwrap_or_else(|_| own.to_string());
-        let file = format!("{folder}/{part}.json");
-        std::fs::read_to_string(&file).unwrap_or_else(|why| panic!("{file}: {why}"))
+        format!("{folder}/{part}.json").into()
     }
 
-    fn told(whole: &str) -> Self {
+    fn text(file: &Path) -> String {
+        std::fs::read_to_string(answers::kept(file)).unwrap_or_else(|why| panic!("{}: {why}", file.display()))
+    }
+
+    fn told(whole: &str, file: PathBuf) -> Self {
         let all: Value = serde_json::from_str(whole).expect("JSON");
         assert_eq!(all["format"], 1);
         let rows = |key: &str| all[key].as_array().expect("a list").clone();
@@ -86,6 +96,7 @@ impl Asked {
             sidings: rows("sidings").iter().map(siding).collect(),
             scripts: rows("scripts"),
             all,
+            file,
         }
     }
 }
@@ -146,6 +157,8 @@ pub struct Steps {
     pub fingers: Option<Vec<String>>,
     /// Everything on the page there was to press at some step, which a finger was brought to once.
     sought: HashSet<String>,
+    /// Where the script is kept.
+    file: PathBuf,
 }
 
 /// The least a finger is given to press, in dp.
@@ -210,7 +223,8 @@ impl Steps {
         }
         app.builder.toast = None;
         let places = asked.cards.iter().enumerate().map(|(n, c)| (c.name.clone(), n)).collect();
-        Steps { window, notes: Vec::new(), made: Vec::new(), places, bar, fingers: None, sought: HashSet::new() }
+        let file = asked.file.clone();
+        Steps { window, notes: Vec::new(), made: Vec::new(), places, bar, fingers: None, sought: HashSet::new(), file }
     }
 
     /// Whether it is a phone.
@@ -634,8 +648,26 @@ pub trait Plays {
     fn steps(&mut self) -> &mut Steps;
 }
 
-/// The first difference of a script; none where the page did as Kotlin's.
+/// What is a list of what a step leaves.
+const LISTS: &[&str] = &["words", "events", "games"];
+
+/// The first difference of a script; none where the page did as Kotlin's, nor where answers are written (`NEUE_ANSWERS_WRITE=1`),
+/// which it is played to its end for.
 pub fn difference(played: &mut impl Plays, script: &Value) -> Option<String> {
+    let kotlin = "neue/src/jvmTest/kotlin/com/kaiharimoto/neue/pages/PageFixtureTest.kt";
+    if let Some(mut own) = Written::of(&played.steps().file, kotlin, script, LISTS) {
+        for (n, line) in script["steps"].as_array().expect("steps").iter().enumerate() {
+            if n == 0 {
+                own.begins(line, played.left());
+                continue;
+            }
+            let (answer, said) = (played.played(&line[0], &line[1]), played.said());
+            played.steps().window.hands.lay_out();
+            own.step(n, line, answer, said, played.left());
+        }
+        own.ends();
+        return None;
+    }
     let mut theirs = script["steps"][0].as_object().expect("a state").clone();
     let tell = |n: usize, step: &Value, what: &str, how: String| {
         Some(format!("script {}, step {n}, {step}: {what}\n   {how}", script["script"]))
@@ -652,7 +684,7 @@ pub fn difference(played: &mut impl Plays, script: &Value) -> Option<String> {
                 return tell(n, step, "says", apart(&said, &line[2]));
             }
             for (key, value) in line[3].as_object().expect("a change") {
-                let list = ["words", "events", "games"].contains(&key.as_str());
+                let list = LISTS.contains(&key.as_str());
                 let now = if list { spliced(&theirs[key], value) } else { value.clone() };
                 theirs.insert(key.clone(), now);
             }

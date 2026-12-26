@@ -3,8 +3,10 @@
 //! groups and what was said must be what Kotlin's builder left.
 //!
 //! `NEUE_BUILDER_ASKED=<folder>` asks the scripts of that folder in place of the committed ones.
+//! `NEUE_ANSWERS_WRITE=1` writes them anew where the app answers otherwise, once Kotlin does so no more.
 
 use std::fmt::Write as _;
+use std::path::PathBuf;
 
 use neue_core::deck::deck_groups_codec;
 use neue_core::deck::deck_validator::IssueSeverity;
@@ -13,6 +15,8 @@ use neue_core::json::{self, Element, Object};
 use neue_core::kotlin;
 use neue_core::model::card::{Attribute, BanStatus, Card, CardId};
 use neue_core::model::deck::{Deck, DeckEntry, DeckSection};
+use neue_pages_common::answers;
+use neue_pages_common::scripts::Written;
 use neue_store::decks::StoredDeck;
 use serde_json::{Map, Value, json};
 
@@ -104,6 +108,8 @@ struct Asked {
     cards: Vec<Card>,
     decks: Vec<Kept>,
     scripts: Vec<Value>,
+    /// Where they are kept.
+    file: PathBuf,
 }
 
 impl Asked {
@@ -111,7 +117,7 @@ impl Asked {
         let folder = std::env::var("NEUE_BUILDER_ASKED")
             .unwrap_or_else(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/builder").to_string());
         let file = format!("{folder}/{part}.json");
-        let whole = std::fs::read_to_string(&file).unwrap_or_else(|why| panic!("{file}: {why}"));
+        let whole = std::fs::read_to_string(answers::kept(file.as_ref())).unwrap_or_else(|why| panic!("{file}: {why}"));
         let mut all: Value = serde_json::from_str(&whole).expect("JSON");
         let Value::Array(scripts) = all["scripts"].take() else { panic!("no scripts in {file}") };
         Asked {
@@ -119,6 +125,7 @@ impl Asked {
             cards: all["cards"].as_array().expect("cards").iter().map(card).collect(),
             decks: all["decks"].as_array().expect("decks").iter().map(Kept::read).collect(),
             scripts,
+            file: file.into(),
         }
     }
 }
@@ -440,6 +447,19 @@ fn differences(asked: &Asked, part: &Part) -> Vec<String> {
     for script in &asked.scripts {
         let mut played = (part.begins)(asked, usize::try_from(number(&script["on"])).expect("a deck"));
         let steps = script["steps"].as_array().expect("steps");
+        // Where answers are written (`NEUE_ANSWERS_WRITE=1`), it is played to its end for that.
+        let kotlin = "neue/src/jvmTest/kotlin/com/kaiharimoto/neue/builder/BuilderFixtureTest.kt";
+        if let Some(mut own) = Written::of(&asked.file, kotlin, script, &[]) {
+            own.begins(&steps[0], (part.leaves)(&mut played));
+            for (n, step) in steps.iter().enumerate().skip(1) {
+                let answer = (part.does)(&mut played, &step[0]);
+                let answer = if answer == drops::felt(&step[1]) { step[1].clone() } else { answer };
+                let said = played.said();
+                own.step(n, step, answer, said, (part.leaves)(&mut played));
+            }
+            own.ends();
+            continue;
+        }
         let mut stands = steps[0].as_object().expect("how it stands").clone();
         let mut seen = |n: usize, step: &Value, want: &Map<String, Value>, got: &Map<String, Value>| {
             let off: Vec<String> = want
