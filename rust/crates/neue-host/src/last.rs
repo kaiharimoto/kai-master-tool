@@ -3,9 +3,12 @@
 //! no: whoever writes there waits for ever, and the window with them. So another thread looks on, and ends the process where one
 //! step stands for longer than it may.
 
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
+
+use neue_core::crash::crash_entry::crash_journal::LastRun;
 
 /// How long one step of the close may take. Longer than the five seconds Kotlin gives its library (`CLOSING_MS`): a drive that was
 /// asleep needs up to ten to turn again, and the deck is worth them.
@@ -23,6 +26,46 @@ pub const DECK: &str = "the deck";
 pub const COPY: &str = "the copy of a deck nobody saved";
 /// The settings, and what Prep and a web were typed.
 pub const SETTINGS: &str = "the settings";
+/// The rest, by the names Kotlin's last line gives them.
+pub const DUEL: &str = "the duel";
+/// What a world's editor, its desktop and its apps hold.
+pub const WORLD: &str = "the World's editor";
+/// A presentation's last edits.
+pub const SLIDES: &str = "the slides";
+/// A seminar being recorded.
+pub const SEMINAR: &str = "the seminar";
+/// What was half written to Ai.
+pub const UNSENT: &str = "the words typed to Ai";
+
+/// Said on the window while it stands and waits for the drive.
+pub const SLOW: &str = "Keeping your work: the drive is slow.";
+/// How long the drive is waited for before that is said.
+pub const SOON: Duration = Duration::from_secs(1);
+/// Said at the next start, where not all could be kept in time.
+pub const UNKEPT: &str = "The last time Neue closed, its drive did not answer in time, and not everything was kept. Look at what you changed last.";
+
+/// The file in the system's own temporary folder which says that the run begun at `session` was closed, for one whose data folder
+/// takes no last line.
+fn word_of(folder: &Path, session: &str) -> PathBuf {
+    let digits: String = session.chars().filter(char::is_ascii_digit).collect();
+    folder.join(format!("neue-closed-{digits}"))
+}
+
+/// The run begun at `session` is closing and will not be waited for: said in `folder`, which is not the data folder. Only as a new
+/// file: whatever lies there under the name, a link of somebody else's too, is left alone.
+pub fn leaves_word(folder: &Path, session: &str) {
+    let _ = std::fs::OpenOptions::new().write(true).create_new(true).open(word_of(folder, session));
+}
+
+/// Whether the run begun at `session` said so. It is asked once.
+pub fn left_word(folder: &Path, session: &str) -> bool {
+    std::fs::remove_file(word_of(folder, session)).is_ok()
+}
+
+/// Whether `last` was closed with something not kept in time, as its last line has it.
+pub fn was_cut_short(last: &LastRun) -> bool {
+    last.closed && last.lines.last().is_some_and(|line| line.contains("not kept in time"))
+}
 
 /// How far the close has come, told by the window's thread and looked at by another.
 #[derive(Clone, Default)]
@@ -163,6 +206,24 @@ mod tests {
         assert!(last.words().is_empty() && !last.owes_a_deck());
         last.at("the trainer");
         assert_eq!(last.stood(), " \u{b7} ended while it waited for the trainer");
+    }
+
+    #[test]
+    fn a_run_whose_folder_was_dead_is_known_to_have_closed_once() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let (folder, session) = (dir.path(), "2026-12-26 03:04:16");
+        assert!(!left_word(folder, session));
+        leaves_word(folder, session);
+        leaves_word(folder, session);
+        assert!(!left_word(folder, "2026-12-26 03:04:17"), "another run's");
+        assert!(left_word(folder, session) && !left_word(folder, session));
+    }
+
+    #[test]
+    fn what_the_last_line_said_of_time_is_told_at_the_next_start() {
+        let of = |line: &str| LastRun { session: String::new(), closed: true, lines: vec![line.to_string()] };
+        assert!(was_cut_short(&of("2026-12-26 03:04:16  closed \u{b7} not kept in time: the deck \u{b7} memory 1 MB")));
+        assert!(!was_cut_short(&of("2026-12-26 03:04:16  closed \u{b7} not kept: the deck \u{b7} memory 1 MB")));
     }
 
     #[test]

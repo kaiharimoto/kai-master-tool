@@ -217,10 +217,6 @@ fn turn(host: &mut Host) -> Option<Instant> {
 fn what_a_restore_puts_back_stands_over_what_was_still_to_be_kept() {
     let (_dir, root) = root();
     let mut host = open(&root);
-    let (ended, over) = std::sync::mpsc::channel();
-    host.app.waker.bind(move || {
-        let _ = ended.send(());
-    });
     made(&mut host.app, 3);
     host.dispatch(Input::Tick);
     host.keep_settings();
@@ -234,18 +230,20 @@ fn what_a_restore_puts_back_stands_over_what_was_still_to_be_kept() {
     made(&mut host.app, 6);
     host.dispatch(Input::Tick);
     assert!(host.tick().is_some(), "it is owed");
-    // What the library's thread wrote wakes the window as well.
-    host.app.library.as_ref().expect("one").settle();
-    std::thread::sleep(Duration::from_millis(50));
-    while over.try_recv().is_ok() {}
     backups::restore(&mut host.app, "one.nmtbackup".into(), bytes);
-    over.recv_timeout(Duration::from_mins(1)).expect("its thread ended");
+    let until = Instant::now() + Duration::from_mins(1);
+    // Its thread has ended by then, or nearly: the settings are the window's to put back, once it hears.
+    std::thread::sleep(Duration::from_millis(200));
     made(&mut host.app, 8);
     let bounds = WindowBounds { x: 40.0, y: 60.0, width: 1300.0, height: 800.0, maximised: false };
     host.stands(bounds.clone());
     // The owed save falls due before the window has heard of the restore.
     host.keep_settings();
     made(&mut host.app, 10);
+    while backups::working(&host.app).is_some() {
+        assert!(Instant::now() < until, "the window hears of it");
+        turn(&mut host);
+    }
     turn(&mut host);
     assert_eq!(held(&host.app), backed, "in the app");
     assert_eq!(stored(&root), backed, "and in the store");

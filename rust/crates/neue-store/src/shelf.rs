@@ -15,6 +15,9 @@ use std::time::{Duration, Instant};
 
 use crate::Database;
 
+/// What the thread is called.
+pub const THREAD: &str = "the library";
+
 /// Something to do with the library.
 type Job = Box<dyn FnOnce(&Database) + Send>;
 
@@ -167,7 +170,7 @@ impl Shelf {
         let (gives, back) = channel();
         let waiting = Arc::new(Mutex::new(Waiting::default()));
         let theirs = Arc::clone(&waiting);
-        let began = thread::Builder::new().name("the library".to_string()).spawn(move || {
+        let began = thread::Builder::new().name(THREAD.to_string()).spawn(move || {
             if let Ok(library) = takes.recv() {
                 works(library, &theirs, &gives, &*wakes);
             }
