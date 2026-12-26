@@ -269,3 +269,5 @@ ports of `store-rows`. What came after is being checked whole.
 - B1195: yes. The mend of the phone's remote is rel-security's 5bb47dd4c, so the patch that stood here is gone.
 - `docs/help/install.md`: the Linux part has what a newcomer missed (the hidden folder, the long list of packages, how to take Neue off).
 - The boxes of the week (`rust-week-boxes.yml`) take a switch trial's files or a release trial's. By default they take run 51838869589, which GitHub keeps until 26 December 20:14 UTC.
+- rel-security's 4600495ca and eb9d0a2f7: yes. ba7e00f8a (`tools/release/operator-try.py`): not yet, a copied folder or a copied mark still lets it reach an app in use; nobody runs it on a computer with a Neue in use until that is mended.
+- The boxes of the week are green on Windows 2022 and 2025, box 13 too (run 51878677937, by the lead).
