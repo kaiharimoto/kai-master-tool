@@ -4,6 +4,7 @@
 
 mod fortnight;
 mod gone;
+mod lost_file;
 mod over_the_switch;
 mod own_list;
 mod stripped;

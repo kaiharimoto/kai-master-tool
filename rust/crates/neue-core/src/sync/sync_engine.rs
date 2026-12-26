@@ -30,7 +30,12 @@ use crate::kotlinx::Map;
 #[derive(Debug, Clone, Default)]
 pub struct ManifestCache {
     known: HashMap<String, (String, Manifest)>,
+    /// When a sync last looked whether the place still has every file it should.
+    looked: Option<i64>,
 }
+
+/// How long a sync goes by the last look.
+const LOOKS_MS: i64 = 3_600_000;
 
 impl ManifestCache {
     /// `get(name, stamp)`: the manifest `name` held when its stamp was `stamp`.
@@ -38,6 +43,16 @@ impl ManifestCache {
     pub fn get(&self, name: &str, stamp: Option<&str>) -> Option<&Manifest> {
         let stamp = stamp?;
         self.known.get(name).filter(|(s, _)| s == stamp).map(|(_, m)| m)
+    }
+
+    /// `looksNow(now)`: a list of thousands of files is not asked for at every look, but as the app starts and once an hour.
+    fn looks_now(&self, now: i64) -> bool {
+        self.looked.is_none_or(|at| !(0..LOOKS_MS).contains(&now.wrapping_sub(at)))
+    }
+
+    /// `lookAgain()`: the next sync looks, since the person asked for it.
+    pub fn look_again(&mut self) {
+        self.looked = None;
     }
 
     /// `put(name, stamp, manifest)`.
@@ -73,9 +88,9 @@ impl SyncEngine<'_> {
     pub fn run(
         &self,
         state: &SyncState,
-        known: Option<&mut ManifestCache>,
+        mut known: Option<&mut ManifestCache>,
     ) -> Result<(SyncState, SyncReport), SyncError> {
-        let manifests = self.manifests(state, known)?;
+        let manifests = self.manifests(state, known.as_deref_mut())?;
         // A folder's own program may leave an older copy of a list beside it.
         let mine = manifests.iter().rev().filter(|m| m.device == self.device).max_by_key(|m| m.at);
         let snapshot = self.local.snapshot()?;
@@ -106,6 +121,12 @@ impl SyncEngine<'_> {
             agreed: HashOrdered::of(base.0),
             report: SyncReport::default(),
         };
+        if known.as_ref().is_none_or(|known| known.looks_now((self.clock)())) {
+            pass.send_missing()?;
+            if let Some(known) = known {
+                known.looked = Some((self.clock)());
+            }
+        }
         for step in steps {
             pass.step(step)?;
         }
@@ -748,6 +769,31 @@ impl Pass<'_> {
         let whole =
             self.listed.iter().flatten().find(|held| held.starts_with(hash) && hash.len() < held.len()).cloned();
         Ok(whole.and_then(|hash| self.fetch(&Version { hash, ..Version::default() }).ok()))
+    }
+
+    /// What this device holds as it was agreed, and the place has no longer, put there again under the version it has (B1162): every other
+    /// device stops at it, and nobody else may have it. Before anything is taken in, or two devices that each lack one of the
+    /// other's would both stop first. What another device deleted or changed since is not sent.
+    fn send_missing(&mut self) -> Result<(), SyncError> {
+        let stands = |path: &str, v: &Version| {
+            let here = self.snapshot.get(path).map(|i| i.hash.as_str());
+            v.content().is_some()
+                && here == v.content()
+                && self.remote.get(path).and_then(Version::content) == v.content()
+        };
+        let agreed = self.agreed.entries();
+        let agreed = agreed.into_iter().filter(|(path, v)| stands(path, v));
+        let agreed: Vec<(String, String)> = agreed.map(|(path, v)| (path.to_string(), v.hash.clone())).collect();
+        for (path, hash) in agreed {
+            if self.holds(&hash)? {
+                continue;
+            }
+            // Changed or gone since it was looked at, it is the next sync's.
+            let Some(bytes) = (self.snapshot[&path].bytes)().ok().filter(|b| sha256::hex(b) == hash) else { continue };
+            self.put_blob(&hash, &bytes)?;
+            self.report.sent += 1;
+        }
+        Ok(())
     }
 
     /// A store put back in part can hold a right manifest that names a content it has lost: this device's guides go up again.
