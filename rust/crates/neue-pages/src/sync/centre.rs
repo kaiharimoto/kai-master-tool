@@ -381,6 +381,10 @@ impl Job {
             books: &self.writer,
         };
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.request == Request::Manual {
+            // "Sync that device again", another device says of a file the place lost.
+            known.look_again();
+        }
         let (done, changed, waiting, art, passed) = run_once(place, &self.at, &who, window, Some(&mut known));
         (out.changed, out.waiting, out.art, out.passed) = (changed, waiting, art, passed);
         if let (Ok(report), Some(state)) = (&done, memory::on_disk(&self.root)) {

@@ -370,3 +370,12 @@ and B117's mend, which stops that, would be some 300 lines in an engine that shi
 - Held by `OwnListTest`, `sync/tests/own_list.rs` and `sync_apart.rs`; `sync-engine` written again. `tried.diff` is from before this.
 
 r64b's `219cac4c4` (B1185, the books' lock during a sync's write): yes, by reading.
+
+## B1162 mended, Kotlin apart from Rust
+
+- What this device holds as it was agreed and the place has lost is written there again under the version it has: no list changes, so no device
+  takes it for an edit, and the next device finds it there. What another deleted or changed since is not sent.
+- Before the steps, not after them: two devices that each wait for a file of the other's would both stop first.
+- Asked for by one listing, at most once an hour (`ManifestCache`), as the app starts, and at Sync now, which is what the words on the other
+  device tell the person to do. On Drive the listing is there already.
+- B1163 to B1169 lose no work and stop nothing for good: they stay rows.
