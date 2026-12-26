@@ -112,11 +112,13 @@ object DuelBattle {
 
     /**
      * [arrow] where there is no log to read, at a guest's table: from the one that stood ([was]) and the table [before] and
-     * [now]. Coming to a table in the middle of a battle, the attack declared last.
+     * [now]. Coming to a table in the middle of a turn, none: whether the last
+     * battle was applied is not told there, and a question that still waits names its attack.
      */
     fun arrow(before: DuelState?, now: DuelState, was: Attack?): Attack? {
         val last = now.attacks.lastOrNull()?.takeIf { now.phase == DuelPhase.BATTLE } ?: return null
-        if (before == null || now.attacks.size > before.attacks.size || before.turn != now.turn) return last
+        if (before == null) return null
+        if (now.attacks.size > before.attacks.size || before.turn != now.turn) return last
         val hurt = now.seats.indices.any { i -> now.seats[i].lp < (before.seats.getOrNull(i)?.lp ?: 0) }
         return last.takeIf { !hurt && was != null && it.attacker == was.attacker }
     }
