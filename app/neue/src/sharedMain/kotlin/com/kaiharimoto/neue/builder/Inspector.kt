@@ -62,6 +62,7 @@ import com.kaiharimoto.neue.kit.Tag
 import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Title
 import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.kit.flushStart
 import com.kaiharimoto.neue.kit.collectIsHotAsState
 import com.kaiharimoto.neue.kit.percent
 import com.kaiharimoto.neue.theme.LocalNuFonts
@@ -312,6 +313,7 @@ internal fun UnknownRead(card: Card, state: DeckBuilderState) {
         Action(
             if (state.isSyncing) "Updating cards" else "Update cards",
             { state.refreshCardPool(force = true) },
+            Modifier.flushStart(),
             enabled = !state.isSyncing,
             reason = "Asking YGOPRODeck",
         )

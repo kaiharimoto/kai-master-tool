@@ -195,7 +195,7 @@ fn what_was_made_elsewhere_meanwhile_is_never_written_over() {
         );
         // Saved by hand where nothing is saved unasked, it is a deck of its own there too.
         desk.host.edited(Outcome { save: true, ..Outcome::default() });
-        let library = desk.host.app.library.as_ref().expect("a library");
+        let library = desk.host.app.library.as_deref().expect("a library");
         let mut kept: Vec<(String, usize)> = neue_store::decks::all(library)
             .expect("read")
             .into_iter()
@@ -338,7 +338,7 @@ fn a_library_no_start_has_kept_is_kept_before_it_is_written_to() {
     let kept = start::kept(&root);
     assert_eq!(kept.len(), 1, "{:?}", desk.said);
     assert_eq!(fs::read(data.join(&kept[0]).join("kai_master_tool.db")).expect("kept"), was);
-    let decks = neue_store::decks::all(desk.host.app.library.as_ref().expect("open")).expect("read");
+    let decks = neue_store::decks::all(desk.host.app.library.as_deref().expect("open")).expect("read");
     assert_eq!(decks.iter().map(|d| d.entry.name.as_str()).collect::<Vec<_>>(), ["Made up"]);
 }
 
@@ -350,7 +350,7 @@ fn a_way_back_asked_for_waits_for_the_next_start() {
     let Ok(Began::Kept(kept)) = start::begin(&root, "2.0.0") else { panic!("not kept") };
     root.write("backups/last-version.txt", b"2.0.0").expect("written");
     (desk.host, desk.said) = opened_as(&root);
-    let library = desk.host.app.library.as_ref().expect("a library");
+    let library = desk.host.app.library.as_deref().expect("a library");
     neue_store::decks::save(library, "since", "Made since", &Deck::default(), None, "", 2).expect("saved");
     start::ask_back(&root, &kept.place).expect("asked");
     desk.goes();
@@ -359,7 +359,7 @@ fn a_way_back_asked_for_waits_for_the_next_start() {
     desk.host.keep_settings();
     desk.comes_back();
     desk.host.keep_settings();
-    let decks = neue_store::decks::all(desk.host.app.library.as_ref().expect("open")).expect("read");
+    let decks = neue_store::decks::all(desk.host.app.library.as_deref().expect("open")).expect("read");
     assert_eq!(decks.len(), 2, "{:?}", desk.said);
     assert!(desk.said.borrow().iter().any(|said| said.contains("the library was opened again")));
     assert!(start::is_asked(&root));

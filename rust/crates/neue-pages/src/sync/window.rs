@@ -48,6 +48,13 @@ pub(super) enum Came {
     Prep(Box<PrepDoc>),
 }
 
+/// A deck of another device's that is on its way: its id, what it is, and the hash the sync found there.
+pub(super) struct DeckCame {
+    pub id: String,
+    pub deck: SyncedDeck,
+    pub was: Option<String>,
+}
+
 /// How it was put.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Put {
@@ -139,7 +146,7 @@ pub(super) fn put(app: &mut App, came: Came, was: Option<&str>, now: i64) -> Res
                 None => webs.forget(app, &id),
             });
             // In force here and not kept, it would be gone at the next start, and taken for deleted.
-            let kept = app.library.as_ref().map(prefs::webs).transpose().map_err(fault)?;
+            let kept = app.library.as_deref().map(prefs::webs).transpose().map_err(fault)?;
             let same = kept.is_some_and(|kept| app.with(|webs: &mut Webs, _| kept.value == *webs.library()));
             if !same {
                 return Err(unwritten("the webs"));
@@ -150,7 +157,7 @@ pub(super) fn put(app: &mut App, came: Came, was: Option<&str>, now: i64) -> Res
             still(Some(&synced_prefs::extract(app.settings())?), was)?;
             let next = synced_prefs::taken(app.settings(), &bytes)?;
             // In force here and not kept, they would be gone at the next start, and the older sent over what came.
-            let library = app.library.as_ref().ok_or_else(|| fault("there is none"))?;
+            let library = app.library.as_deref().ok_or_else(|| fault("there is none"))?;
             prefs::save_neue_ui(library, &next).map_err(unwritten)?;
             app.update_settings(|settings| *settings = next);
             Ok(held(&synced_prefs::extract(app.settings())?))
@@ -174,7 +181,7 @@ pub(super) fn put(app: &mut App, came: Came, was: Option<&str>, now: i64) -> Res
             let text = |app: &mut App| app.with(|prep: &mut Prep, _| documents::prep_text(prep.doc()));
             still(Some(&text(app)?), was)?;
             app.with(|prep: &mut Prep, app| prep.commit(app, *doc, false));
-            let kept = app.library.as_ref().map(prefs::prep).transpose().map_err(fault)?;
+            let kept = app.library.as_deref().map(prefs::prep).transpose().map_err(fault)?;
             if kept.is_none_or(|kept| documents::prep_text(&kept.value) != text(app)) {
                 return Err(unwritten("Prep"));
             }
@@ -185,6 +192,28 @@ pub(super) fn put(app: &mut App, came: Came, was: Option<&str>, now: i64) -> Res
 
 fn held(text: &str) -> Put {
     Put { held: Some(sha256::hex(text.as_bytes())), text: Some(text.to_string()), beside: false }
+}
+
+/// Decks that came put in the library in one step (`Window::put_decks`).
+pub(super) fn put_decks(app: &App, came: &[DeckCame], now: i64) -> Vec<Option<Put>> {
+    let none = || came.iter().map(|_| None).collect();
+    let Some(library) = &app.library else { return none() };
+    let one = |came: &DeckCame| -> Result<Option<Put>, SyncError> {
+        let DeckCame { id, deck, was } = came;
+        let here = decks::by_id(library, id).map_err(fault)?;
+        let here = here.as_ref().map(deck_text).transpose()?;
+        if app.builder.deck_id.as_ref() == Some(id) || still(here.as_deref(), was.as_deref()).is_err() {
+            return Ok(None);
+        }
+        let saved = decks::save(library, id, &deck.name, &deck.deck(), deck.extended.as_ref(), &deck.notes, now);
+        Ok(Some(held(&deck_text(&saved.map_err(unwritten)?)?)))
+    };
+    let Ok(step) = library.unchecked_transaction() else { return none() };
+    let put: Result<Vec<_>, _> = came.iter().map(one).collect();
+    match put {
+        Ok(put) if step.commit().is_ok() => put,
+        _ => none(),
+    }
 }
 
 fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str>, now: i64) -> Result<Put, SyncError> {
@@ -252,12 +281,12 @@ pub(super) fn copy(app: &App, deck: &SyncedDeck, from: &str, now: i64) -> Result
 
 /// The library's mark ([`memory`]), as a sync begins.
 pub(super) fn mark(app: &App) -> Result<String, SyncError> {
-    app.library.as_ref().ok_or_else(|| "there is none".to_string()).and_then(memory::mark).map_err(fault)
+    app.library.as_deref().ok_or_else(|| "there is none".to_string()).and_then(memory::mark).map_err(fault)
 }
 
 /// The library marked anew once what was agreed is written down. Whether it is still the one the sync began with.
 pub(super) fn mark_again(app: &App, was: &str, next: &str) -> Result<bool, SyncError> {
-    let library = app.library.as_ref().ok_or_else(|| "there is none".to_string());
+    let library = app.library.as_deref().ok_or_else(|| "there is none".to_string());
     library.and_then(|library| memory::mark_again(library, was, next)).map_err(fault)
 }
 

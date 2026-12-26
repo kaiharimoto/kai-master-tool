@@ -7,6 +7,7 @@ import java.io.IOException
 import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.StandardOpenOption
+import kotlinx.coroutines.runBlocking
 import kotlin.concurrent.thread
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -116,5 +117,88 @@ class WholeFilesTest {
         } finally {
             WholeFiles.pause = pause
         }
+    }
+}
+
+/** Many files written whole, some of them waited for together. */
+class WholeBatchTest {
+    private val dir: File = Files.createTempDirectory("batch").toFile()
+    private val wasPlace = WholeFiles.place
+    private val wasFlush = WholeFiles.flush
+
+    @AfterTest
+    fun clean() {
+        WholeFiles.place = wasPlace
+        WholeFiles.flush = wasFlush
+        dir.deleteRecursively()
+    }
+
+    private fun some(n: Int, words: String) = (0 until n).associate { File(dir, "f${it % 3}/$it.json") to "$words $it".encodeToByteArray() }
+
+    private fun left() = dir.walkTopDown().filter { it.isFile && it.name.endsWith(".tmp") }.map { it.name }.toList()
+
+    /** A disk that has one place for both would have the one's bytes under the other's name. */
+    @Test
+    fun ofTwoThatDifferInCapitalsAloneOneIsWrittenAhead() = runBlocking {
+        val ahead = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        WholeFiles.flush = { _, file -> ahead += file.relativeTo(dir).invariantSeparatorsPath }
+        WholeBatch().use { batch ->
+            batch.ahead(listOf("Notes/a.md", "notes/b.md", "Notes/A.md", "Notes/c.md").associate { File(dir, it) to it.encodeToByteArray() })
+            assertEquals(setOf("Notes/a.md", "Notes/c.md"), ahead.toSet())
+        }
+    }
+
+    @Test
+    fun nothingTakesAPlaceThatIsNotOnTheDiskAndFourAreWaitedForAtOnce() = runBlocking {
+        val flushed = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        val now = java.util.concurrent.atomic.AtomicInteger()
+        val most = java.util.concurrent.atomic.AtomicInteger()
+        WholeFiles.flush = { out, file ->
+            most.accumulateAndGet(now.incrementAndGet(), ::maxOf)
+            Thread.sleep(20)
+            wasFlush(out, file)
+            flushed += file.name
+            now.decrementAndGet()
+        }
+        WholeFiles.place = { from, to ->
+            assertTrue(to.name in flushed, "${to.name} took its place before it was on the disk")
+            wasPlace(from, to)
+        }
+        val files = some(20, "new")
+        WholeBatch().use { batch ->
+            batch.ahead(files)
+            assertTrue(files.keys.none { it.exists() }, "each has its place only once it is put there")
+            files.forEach { (file, bytes) -> batch.put(file, bytes) }
+        }
+        files.forEach { (file, bytes) -> assertEquals(bytes.decodeToString(), file.readText()) }
+        assertEquals(WholeBatch.TOGETHER to 20, most.get() to flushed.size)
+        assertEquals(emptyList(), left())
+    }
+
+    @Test
+    fun whatWentWrongAheadIsWrittenByItselfAndWhatIsNotPutIsTakenAway() = runBlocking {
+        val files = some(4, "new")
+        val (first, second, third, fourth) = files.keys.toList()
+        files.keys.forEach { it.writeWhole("old") }
+        WholeBatch().use { batch ->
+            var once = true
+            WholeFiles.flush = { out, file -> if (file == first && once) { once = false; throw IOException("no room") } else wasFlush(out, file) }
+            batch.ahead(files)
+            batch.put(first, files.getValue(first))
+            // Changed since: what is asked for now is what stands.
+            batch.put(second, "newer".encodeToByteArray())
+            // Held by another program: it stays as it was, and that is said.
+            WholeFiles.place = { _, _ -> throw IOException("held") }
+            assertFailsWith<NotReplaced> { batch.put(third, files.getValue(third)) }
+        }
+        assertEquals(listOf("new 0", "newer", "old", "old"), listOf(first, second, third, fourth).map { it.readText() })
+        assertEquals(emptyList(), left())
+    }
+
+    @Test
+    fun soManyAreHeldAtOnce() {
+        assertEquals(WholeBatch.FILES, WholeBatch.next(List(500) { 10L }) { it }.size)
+        assertEquals(listOf(WholeBatch.BYTES + 1), WholeBatch.next(listOf(WholeBatch.BYTES + 1, 1L)) { it }, "one at least")
+        assertEquals(2, WholeBatch.next(List(9) { WholeBatch.BYTES / 2 }) { it }.size)
     }
 }

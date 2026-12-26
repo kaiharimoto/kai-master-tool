@@ -20,6 +20,7 @@ use neue_core::model::deck::Deck;
 use neue_core::stored::documents;
 use neue_core::stored::generated::{AiPrefs, NeuePreferences, TierPrefs, UiPreferences, WebLibrary};
 use neue_profile::names::Names;
+use neue_profile::together::{self, Together};
 use neue_profile::{DataRoot, Refusal};
 use rusqlite::Connection;
 
@@ -446,11 +447,11 @@ fn text(data: &[u8]) -> Option<&str> {
 }
 
 /// A file put back at its place: its folder made, the wall's checks on every name.
-fn put(root: &DataRoot, name: &str, data: &[u8]) -> Result<(), Refusal> {
+fn put(root: &DataRoot, together: &mut Together, name: &str, data: &[u8]) -> Result<(), Refusal> {
     if let Some((folder, _)) = name.rsplit_once('/') {
         root.create_dir(folder)?;
     }
-    root.write(name, data)
+    together.write(name, data)
 }
 
 /// Why `name` cannot be put back here, if it cannot: this system has no files of that name ([`paths::named`]); a file here has it but for
@@ -497,12 +498,12 @@ pub fn restore(connection: &Connection, root: &DataRoot, backup: &Backup, now: i
 /// written is left and said; where the disk is full it stops there ([`Restored::full`]).
 #[must_use]
 pub fn restore_work(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64) -> Restored {
-    let puts: Puts<'_> = &mut |name, data| put(root, name, data);
+    let puts: Puts<'_> = &mut |together, name, data| put(root, together, name, data);
     work_on(connection, root, backup, now, System { windows: cfg!(windows), names: &Names::default(), puts })
 }
 
 /// What writes a file of a restore: a test's disk is full when it says so.
-type Puts<'a> = &'a mut dyn FnMut(&str, &[u8]) -> Result<(), Refusal>;
+type Puts<'a> = &'a mut dyn FnMut(&mut Together, &str, &[u8]) -> Result<(), Refusal>;
 
 /// What a restore goes by of the system it is on, which a test makes up: whether files are named by Windows' rules, the names
 /// the disk has, and what writes one.
@@ -512,40 +513,49 @@ struct System<'a> {
     puts: Puts<'a>,
 }
 
-/// [`restore_work`] on `system`.
+/// [`restore_work`] on `system`: the decks at once, then the files, written ahead some at a time. A disk that fills has the decks back.
 fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, mut system: System<'_>) -> Restored {
     let mut done = Restored::default();
-    let unpaused = put_logs(root, backup, now, &mut system, &mut done);
+    put_decks(connection, backup, now, &mut done);
+    let mut together = Together::new(root);
+    let unpaused = put_logs(root, backup, now, &mut together, &mut system, &mut done);
+    // Nothing else of a campaign is here before the log that says it waits is: one without runs, and spends.
+    together.settle();
+    let mut files = Vec::new();
     for (name, data) in backup.entries() {
-        if done.full {
-            break;
-        }
-        let route = paths::route(name);
-        let file = matches!(route, paths::Route::Ai | paths::Route::File | paths::Route::AiCampaign);
-        if let Some(why) = file.then(|| in_the_way(root, name, system.windows, system.names)).flatten() {
-            done.left.push((name.to_string(), why.to_string()));
-            continue;
-        }
-        match route {
-            paths::Route::Deck => match text(data).and_then(backup::deck).map(|deck| save_deck(connection, &deck, now))
-            {
-                Some(Ok(true)) => done.decks += 1,
-                Some(Ok(false)) => {
-                    done.left
-                        .push((name.to_string(), "its groups, or those of the deck here, do not read".to_string()));
-                }
-                Some(Err(why)) => done.refused(name, no_room(&why)),
-                None => done.left.push((name.to_string(), "not a deck".to_string())),
-            },
-            // Its log went first.
-            paths::Route::AiCampaign if log_of(name).is_some() => {}
-            paths::Route::AiCampaign if campaign_of(name).is_some_and(|id| unpaused.contains(id)) => {
-                done.refused(name, false);
+        match paths::route(name) {
+            // Its log went first, or is said to be left out where something stands in its way.
+            paths::Route::AiCampaign if log_of(name).is_some() => {
+                let why = in_the_way(root, name, system.windows, system.names);
+                done.left.extend(why.map(|why| (name.to_string(), why.to_string())));
             }
-            paths::Route::Ai | paths::Route::File | paths::Route::AiCampaign => {
-                let data =
-                    if route == paths::Route::AiCampaign { Cow::Borrowed(data) } else { as_put_back(name, data) };
-                match (system.puts)(name, &data) {
+            paths::Route::AiCampaign => {
+                let out = campaign_of(name).is_some_and(|id| unpaused.contains(id));
+                files.push((name, data, out));
+            }
+            paths::Route::Ai | paths::Route::File => files.push((name, data, false)),
+            paths::Route::Deck | paths::Route::None => {}
+        }
+    }
+    let mut left = files.as_slice();
+    while !left.is_empty() && !done.full {
+        let (some, rest) = left.split_at(together::next(left.iter().map(|(_, data, _)| data.len())));
+        left = rest;
+        let written =
+            some.iter().filter(|(name, _, out)| !out && in_the_way(root, name, system.windows, system.names).is_none());
+        let written: Vec<_> = written.map(|(name, data, _)| (*name, as_restored(name, data).into_owned())).collect();
+        together.ahead(written);
+        for (name, data, out) in some {
+            if done.full {
+                break;
+            }
+            // Asked again: one before it may be what stands in its way.
+            if let Some(why) = in_the_way(root, name, system.windows, system.names) {
+                done.left.push(((*name).to_string(), why.to_string()));
+            } else if *out {
+                done.refused(name, false);
+            } else {
+                match (system.puts)(&mut together, name, &as_restored(name, data)) {
                     Ok(()) => {
                         system.names.made(name);
                         done.files += 1;
@@ -553,10 +563,55 @@ fn work_on(connection: &Connection, root: &DataRoot, backup: &Backup, now: i64, 
                     Err(why) => done.refused(name, why.is_full()),
                 }
             }
-            paths::Route::None => {}
         }
     }
+    // Before anything is said of them.
+    together.settle();
     done
+}
+
+/// The bytes the entry `name` of a backup is put back with: a campaign's as they are.
+fn as_restored<'a>(name: &str, data: &'a [u8]) -> Cow<'a, [u8]> {
+    if paths::route(name) == paths::Route::AiCampaign { Cow::Borrowed(data) } else { as_put_back(name, data) }
+}
+
+/// The decks of a backup put back in one step of the library, which a slow disk is waited for once. One that does not read is left out by
+/// name. Where the step itself fails they go one at a time, so that one of them does not keep the others from coming back.
+fn put_decks(connection: &Connection, backup: &Backup, now: i64, done: &mut Restored) {
+    let entries: Vec<(&str, Option<BackupDeck>)> = backup
+        .entries()
+        .filter(|(name, _)| paths::route(name) == paths::Route::Deck)
+        .map(|(name, data)| (name, text(data).and_then(backup::deck)))
+        .collect();
+    let at_once = || -> Result<Vec<bool>, rusqlite::Error> {
+        let step = connection.unchecked_transaction()?;
+        let saved = entries.iter().map(|(_, deck)| deck.as_ref().map_or(Ok(false), |deck| save_deck(&step, deck, now)));
+        let saved = saved.collect::<Result<Vec<_>, _>>()?;
+        step.commit()?;
+        Ok(saved)
+    };
+    let mut at_once = at_once().ok().map(Vec::into_iter);
+    for (name, deck) in &entries {
+        if done.full {
+            break;
+        }
+        let saved = at_once.as_mut().and_then(Iterator::next).map(Ok);
+        let left = match deck {
+            None => "not a deck",
+            Some(deck) => match saved.unwrap_or_else(|| save_deck(connection, deck, now)) {
+                Ok(true) => {
+                    done.decks += 1;
+                    continue;
+                }
+                Ok(false) => "its groups, or those of the deck here, do not read",
+                Err(why) => {
+                    done.refused(name, no_room(&why));
+                    continue;
+                }
+            },
+        };
+        done.left.push(((*name).to_string(), left.to_string()));
+    }
 }
 
 /// The campaign's folder the entry `name` of a backup is in.
@@ -576,6 +631,7 @@ fn put_logs<'a>(
     root: &DataRoot,
     backup: &'a Backup,
     now: i64,
+    together: &mut Together,
     system: &mut System<'_>,
     done: &mut Restored,
 ) -> HashSet<&'a str> {
@@ -603,7 +659,7 @@ fn put_logs<'a>(
         let was = if own { String::from_utf8_lossy(data) } else { Cow::Borrowed("") };
         let text = campaign_log::paused(&was, now, campaign_log::RESTORED).map_err(|_| false);
         // Whether for want of room, where it was not.
-        let written = text.and_then(|text| (system.puts)(&log, text.as_bytes()).map_err(|why| why.is_full()));
+        let written = text.and_then(|text| (system.puts)(together, &log, text.as_bytes()).map_err(|why| why.is_full()));
         match written {
             Ok(()) => {
                 system.names.made(&log);
@@ -637,6 +693,9 @@ fn save_deck(connection: &Connection, deck: &BackupDeck, now: i64) -> Result<boo
 ///
 /// SQLite fails.
 pub fn restore_settings(connection: &Connection, backup: &Backup, done: &mut Restored) -> Result<(), RestoreError> {
+    // One step of the library, which a slow disk is waited for once: all of them, or none.
+    let step = connection.unchecked_transaction()?;
+    let connection = &step;
     let mut outcome = |entry: &str, saved: Result<(), prefs::SaveError>| -> Result<(), RestoreError> {
         match saved {
             Ok(()) => done.settings.push(entry.to_string()),
@@ -682,6 +741,7 @@ pub fn restore_settings(connection: &Connection, backup: &Backup, done: &mut Res
             done.left.push(unread(entry));
         }
     }
+    step.commit()?;
     Ok(())
 }
 
@@ -867,6 +927,10 @@ mod tests {
         zip.finish().expect("a zip").into_inner()
     }
 
+    fn written(root: &DataRoot, name: &str, data: &[u8]) -> Result<(), Refusal> {
+        put(root, &mut Together::new(root), name, data)
+    }
+
     #[test]
     fn a_backup_written_restores_into_another_store_as_it_was() {
         let dir = tempfile::tempdir().expect("a temporary folder");
@@ -1010,12 +1074,12 @@ mod tests {
             ("ai/swarm/hand-d1/journal.jsonl", "{\"n\":4}\n"),
         ];
         for (name, text) in kept.iter().chain(&[("ai/swarm/c1/drafts/d.json", "{}"), ("ai/swarm/desk-id", "desk-1")]) {
-            put(&from_root, name, text.as_bytes()).expect("written");
+            written(&from_root, name, text.as_bytes()).expect("written");
         }
         let backup = read(&write(&from, &from_root, &made("By hand")).expect("written")).expect("read");
         let (to, to_root) = store(&dir.path().join("b"));
         // The same campaign at work here: what the backup holds takes its place, and that waits too.
-        put(&to_root, "ai/swarm/c1/log.jsonl", begun.as_bytes()).expect("written");
+        written(&to_root, "ai/swarm/c1/log.jsonl", begun.as_bytes()).expect("written");
         let done = restore(&to, &to_root, &backup, 900).expect("restored");
         assert_eq!((done.files, done.left.len()), (kept.len(), 0));
         let text = |name: &str| String::from_utf8(to_root.read(name).expect(name)).expect("words");
@@ -1047,7 +1111,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a temporary folder");
         let (connection, root) = store(dir.path());
         let here = campaign_log::paused("", 5, "the person's own").expect("a line");
-        put(&root, "ai/swarm/c1/log.jsonl", here.as_bytes()).expect("written");
+        written(&root, "ai/swarm/c1/log.jsonl", here.as_bytes()).expect("written");
         let bytes = zipped(&[("ai/swarm/c1/campaign.json", b"{}"), ("manifest.json", br#"{"format":1}"#)]);
         restore(&connection, &root, &read(&bytes).expect("one"), 900).expect("restored");
         assert_eq!(root.read("ai/swarm/c1/log.jsonl").expect("its log"), here.as_bytes());
@@ -1067,7 +1131,7 @@ mod tests {
             }
             let dir = tempfile::tempdir().expect("a temporary folder");
             let (connection, root) = store(dir.path());
-            let puts: Puts<'_> = &mut |name, data| put(&root, name, data);
+            let puts: Puts<'_> = &mut |together, name, data| put(&root, together, name, data);
             let done = work_on(&connection, &root, &backup, 900, System { windows, names: &Names::default(), puts });
             assert_eq!(root.read("ai/MEMORY.md").expect("the rest"), b"- kept");
             let left: Vec<(&str, &str)> = done.left.iter().map(|(name, why)| (name.as_str(), why.as_str())).collect();
@@ -1092,8 +1156,8 @@ mod tests {
             }
             let dir = tempfile::tempdir().expect("a temporary folder");
             let (connection, root) = store(dir.path());
-            put(&root, &format!("{at}/Here.md"), b"written since").expect("written");
-            let puts: Puts<'_> = &mut |name, data| put(&root, name, data);
+            written(&root, &format!("{at}/Here.md"), b"written since").expect("written");
+            let puts: Puts<'_> = &mut |together, name, data| put(&root, together, name, data);
             let done =
                 work_on(&connection, &root, &backup, 900, System { windows: false, names: &Names::new(folds), puts });
             let left: Vec<(&str, &str)> = done.left.iter().map(|(name, why)| (name.as_str(), why.as_str())).collect();
@@ -1106,6 +1170,35 @@ mod tests {
             }
             assert_eq!(root.read(&format!("{at}/Here.md")).expect("still here"), b"written since");
         }
+    }
+
+    /// A slow disk is waited for once for all the decks (the library's own count of its steps), and one that cannot be saved is left out
+    /// alone.
+    #[test]
+    fn the_decks_of_a_restore_are_one_step_of_the_library() {
+        let dir = tempfile::tempdir().expect("a temporary folder");
+        let (connection, root) = store(dir.path());
+        let decks: Vec<(String, String)> = (0..30)
+            .map(|n| (format!("decks/d{n}.json"), format!(r#"{{"id":"d{n}","name":"Made-up {n}"}}"#)))
+            .chain([("decks/odd.json".to_string(), "no deck".to_string())])
+            .collect();
+        let mut entries: Vec<(&str, &[u8])> = decks.iter().map(|(n, d)| (n.as_str(), d.as_bytes())).collect();
+        entries.push(("manifest.json", br#"{"format":1}"#));
+        let backup = read(&zipped(&entries)).expect("one");
+        let steps = || {
+            let file = std::fs::read(root.file_path(crate::file(&root)).expect("inside")).expect("the library");
+            u32::from_be_bytes(file[24..28].try_into().expect("four bytes"))
+        };
+        let before = steps();
+        let done = restore_work(&connection, &root, &backup, 900);
+        assert_eq!((steps() - before, done.decks), (1, 30));
+        assert_eq!(done.left, [("decks/odd.json".to_string(), "not a deck".to_string())]);
+        // The library refuses one of them.
+        let refuses = "CREATE TRIGGER refuses BEFORE INSERT ON deckEntity WHEN NEW.id = 'd7' BEGIN SELECT RAISE(ABORT, 'no'); END";
+        connection.execute_batch(refuses).expect("a trigger");
+        let done = restore_work(&connection, &root, &backup, 901);
+        assert_eq!((done.decks, done.unwritten()), (29, vec!["decks/d7.json"]));
+        assert_eq!(decks::by_id(&connection, "d8").expect("asked").map(|deck| deck.entry.updated_at), Some(901));
     }
 
     /// A restore that stops half-way leaves no campaign that runs: its log is down, and paused, before anything else of it.
@@ -1126,16 +1219,15 @@ mod tests {
         let number = if cfg!(windows) { 112 } else { 28 };
         let full = std::io::Error::from_raw_os_error(number).to_string();
         let mut tried = Vec::new();
-        let puts: Puts<'_> = &mut |name, data| {
+        let puts: Puts<'_> = &mut |together, name, data| {
             tried.push(name.to_string());
             let refused = || Refusal::Io { path: name.to_string(), error: full.clone() };
-            if name == "ai/decks/d1.md" { Err(refused()) } else { put(&root, name, data) }
+            if name == "ai/decks/d1.md" { Err(refused()) } else { put(&root, together, name, data) }
         };
         let done = work_on(&connection, &root, &backup, 900, System { windows: false, names: &Names::default(), puts });
         // With no room for one there is none for the next: nothing after it is tried (B1001).
         assert_eq!(tried, ["ai/swarm/c1/log.jsonl", "ai/decks/d1.md"]);
-        assert_eq!((done.full, done.decks, done.left.len()), (true, 1, 0));
-        assert!(decks::by_id(&connection, "d2").expect("asked").is_none());
+        assert_eq!((done.full, done.decks, done.left.len()), (true, 2, 0), "the decks go first, and are all back");
         assert!(root.read("ai/swarm/c1/campaign.json").is_err(), "nothing after it was put back");
         let log = root.read("ai/swarm/c1/log.jsonl").expect("its log is down");
         let all = campaign_log::read(Some(&String::from_utf8_lossy(&log)));
@@ -1200,7 +1292,7 @@ mod tests {
         const FILE_SHARE_READ: u32 = 1;
         let dir = tempfile::tempdir().expect("a temporary folder");
         let (connection, root) = store(dir.path());
-        put(&root, "world/w1/files/a.js", b"here").expect("written");
+        written(&root, "world/w1/files/a.js", b"here").expect("written");
         let at = root.file_path("world/w1/files/a.js").expect("its place");
         let held = std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(at).expect("held");
         let entries: [(&str, &[u8]); 3] = [
@@ -1233,12 +1325,12 @@ mod tests {
             ("manifest.json", br#"{"format":1}"#),
         ];
         let backup = read(&zipped(&entries)).expect("one");
-        let puts: Puts<'_> = &mut |name, data| {
+        let puts: Puts<'_> = &mut |together, name, data| {
             let refused = Refusal::Io { path: name.to_string(), error: "Access is denied. (os error 5)".into() };
             if ["ai/swarm/c1/log.jsonl", "ai/swarm/c4/log.jsonl"].contains(&name) {
                 Err(refused)
             } else {
-                put(&root, name, data)
+                put(&root, together, name, data)
             }
         };
         let done = work_on(&connection, &root, &backup, 900, System { windows: false, names: &Names::default(), puts });

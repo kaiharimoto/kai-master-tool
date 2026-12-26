@@ -33,6 +33,9 @@ impl Window for Switched {
     fn put(&self, came: Came, was: Option<&str>) -> Result<Put, SyncError> {
         window::put(&mut self.app.borrow_mut(), came, was, self.now.get())
     }
+    fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
+        Ok(window::put_decks(&self.app.borrow(), &decks, self.now.get()))
+    }
     fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
         window::copy(&self.app.borrow(), &deck, from, self.now.get())
     }
@@ -55,9 +58,9 @@ impl Switched {
         assert_eq!(asked, matches!(began, neue_store::start::Began::PutBack(_)), "{began:?}");
         let mut app = app(&root);
         // As the app loads its builder (`neue-host`'s `builder`).
-        let classic = prefs::classic_ui(app.library.as_ref().expect("a library")).expect("read").value;
+        let classic = prefs::classic_ui(app.library.as_deref().expect("a library")).expect("read").value;
         (app.builder.format, app.builder.prefs.search_effects) = (classic.format, classic.search_effects);
-        super::super::take_over(&root, app.library.as_ref().expect("a library")).expect("taken over");
+        super::super::take_over(&root, app.library.as_deref().expect("a library")).expect("taken over");
         root.create_dir("backups").and_then(|()| root.write("backups/last-version.txt", b"2.0.0")).expect("written");
         let device = Switched {
             root,
@@ -84,7 +87,7 @@ impl Switched {
     fn settings(&self, change: impl FnOnce(&mut neue_core::stored::generated::NeuePreferences)) {
         let mut app = self.app.borrow_mut();
         app.update_settings(change);
-        prefs::save_neue_ui(app.library.as_ref().expect("a library"), app.settings()).expect("kept");
+        prefs::save_neue_ui(app.library.as_deref().expect("a library"), app.settings()).expect("kept");
     }
 
     fn sync(&self) -> Value {
@@ -121,7 +124,7 @@ impl Switched {
 
     fn does(&self, said: &Value) -> Value {
         let mut app = self.app.borrow_mut();
-        let library = || app.library.as_ref().expect("a library");
+        let library = || app.library.as_deref().expect("a library");
         match word(said, "do").as_str() {
             "deck" => {
                 let was = decks::by_id(library(), &word(said, "id")).expect("read");
@@ -223,13 +226,18 @@ fn a_device_does_as_it_is_told() {
     for line in std::io::stdin().lock().lines() {
         let said: Value = serde_json::from_str(&line.expect("a line")).expect("what to do");
         now.set(said["now"].as_i64().expect("a time"));
-        let answer = match &device {
+        // What cannot be done, as on a full disk, is said, as its twin says it; the device goes on.
+        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match &device {
             None => {
                 device = Some(Switched::open(&folder, &said, &now));
                 json!({})
             }
             Some(device) => device.does(&said),
-        };
+        }));
+        let answer = done.unwrap_or_else(|why| {
+            let words = why.downcast_ref::<String>().cloned();
+            json!({ "fault": words.or_else(|| why.downcast_ref::<&str>().map(ToString::to_string)).unwrap_or_default() })
+        });
         println!("@@{answer}");
         if said["do"] == "close" {
             return;

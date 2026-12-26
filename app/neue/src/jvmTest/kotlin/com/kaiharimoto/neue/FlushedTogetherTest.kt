@@ -1,0 +1,196 @@
+package com.kaiharimoto.neue
+
+import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.files.WholeFiles
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.sync.Manifest
+import com.kaiharimoto.mastertool.core.sync.Sha256
+import com.kaiharimoto.mastertool.core.sync.Sync
+import com.kaiharimoto.mastertool.core.sync.SyncPrefs
+import com.kaiharimoto.mastertool.core.sync.SyncedDeck
+import com.kaiharimoto.mastertool.core.sync.Version
+import com.kaiharimoto.neue.platform.Platform
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.util.Collections
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/** A restore and a first sync wait for the disk some files at a time, and say nothing before it has them. */
+class FlushedTogetherTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val wasPlace = WholeFiles.place
+    private val wasFlush = WholeFiles.flush
+    private val stamp = "ft-" + UUID.randomUUID().toString().take(8)
+    private val made = mutableListOf<File>()
+    private lateinit var backup: File
+
+    @AfterTest
+    fun clean() {
+        WholeFiles.place = wasPlace
+        WholeFiles.flush = wasFlush
+        scope.cancel()
+        made.forEach { it.deleteRecursively() }
+    }
+
+    private fun file(path: String) = File(Platform.dataDir, path).also { made += it }
+
+    private suspend fun until(so: suspend () -> Boolean) = withTimeout(30_000) { while (!so()) delay(5) }
+
+    private fun deck(n: Int) = Deck(listOf(CardId(14558127), CardId(27204311 + n)), emptyList(), emptyList())
+
+    private val replays = (0 until 40).map { "duel/replays/$stamp-$it.json" }
+
+    private fun left() = Platform.dataDir.walkTopDown().filter { it.name.endsWith(".ahead.tmp") }.map { it.name }.toList()
+
+    /** A backup of forty replays and ten decks, and all of them changed since. */
+    private suspend fun backedUp(): NeueHolders {
+        check("/build/test-home/" in Platform.dataDir.invariantSeparatorsPath)
+        val h = TestHolders.make(scope)
+        replays.forEach { file(it).apply { parentFile.mkdirs() }.writeText("""{"was":"$it"}""") }
+        repeat(10) { h.deps.deckRepository.save("$stamp-$it", "Deck $it", deck(it)) }
+        val before = h.backups.list().map { it.file.name }.toSet()
+        h.backups.backUpNow()
+        until { h.backups.working == null && h.backups.list().any { it.file.name !in before } }
+        backup = h.backups.list().first { it.file.name !in before }.file.also { made += it }
+        change(h)
+        return h
+    }
+
+    private suspend fun change(h: NeueHolders) {
+        replays.forEach { file(it).writeText("changed") }
+        repeat(10) { h.deps.deckRepository.save("$stamp-$it", "Changed", deck(99)) }
+        h.neue.note = null
+    }
+
+    private suspend fun restores(h: NeueHolders) {
+        h.backups.restore(h.backups.list().first { it.file == backup })
+        until { h.backups.working != null }
+        until { h.backups.working == null }
+        made += h.backups.list().filter { it.file.lastModified() >= backup.lastModified() && it.file !in made }.map { it.file }
+    }
+
+    @Test
+    fun aRestoreHasEachFileOnTheDiskBeforeItTakesItsPlaceAndAllOfThemBeforeItSaysSo() = runBlocking {
+        val h = backedUp()
+        val flushed = Collections.synchronizedSet(HashSet<String>())
+        val early = Collections.synchronizedList(ArrayList<String>())
+        val now = AtomicInteger()
+        val most = AtomicInteger()
+        WholeFiles.flush = { out, file ->
+            most.accumulateAndGet(now.incrementAndGet(), ::maxOf)
+            Thread.sleep(5)
+            wasFlush(out, file)
+            flushed += file.path
+            now.decrementAndGet()
+        }
+        WholeFiles.place = { from, to ->
+            if (to.extension == "json" && to.path !in flushed) early += to.name
+            if (h.neue.note?.message.orEmpty().startsWith("Restored")) early += "said before ${to.name}"
+            wasPlace(from, to)
+        }
+        restores(h)
+        assertEquals(emptyList<String>(), early.toList())
+        assertEquals(4, most.get(), "four at once, and no more")
+        assertTrue(h.neue.note!!.message.startsWith("Restored "), h.neue.note!!.message)
+        replays.forEach { assertEquals("""{"was":"$it"}""", file(it).readText()) }
+        repeat(10) { assertEquals("Deck $it", h.deps.deckRepository.byId("$stamp-$it")!!.entry.name) }
+        assertEquals(emptyList(), left())
+    }
+
+    /** The program ended between two files, or the disk is full: each file is whole, the old or the new, and the same restore puts the rest back. */
+    @Test
+    fun aRestoreCutShortLeavesEveryFileWhole() = runBlocking {
+        val h = backedUp()
+        for (full in listOf(false, true)) {
+            change(h)
+            val done = AtomicInteger()
+            if (full) WholeFiles.flush = { out, file ->
+                if (stamp in file.path && done.incrementAndGet() > 15) throw IOException("No space left on device")
+                wasFlush(out, file)
+            } else WholeFiles.place = { from, to ->
+                if (stamp in to.path && done.incrementAndGet() > 15) throw object : Error("ended") {}
+                wasPlace(from, to)
+            }
+            restores(h)
+            WholeFiles.flush = wasFlush
+            WholeFiles.place = wasPlace
+            val texts = replays.map { it to file(it).readText() }
+            assertTrue(texts.all { (path, text) -> text == "changed" || text == """{"was":"$path"}""" }, "$texts")
+            assertTrue(texts.any { it.second == "changed" })
+            val said = h.neue.note?.message.orEmpty()
+            assertTrue(if (full) said.startsWith("The disk is full, so the restore stopped before its end: 10 decks are back") else !said.startsWith("Restored"), said)
+            assertEquals(emptyList(), left())
+            restores(h)
+            assertTrue(replays.all { file(it).readText() == """{"was":"$it"}""" })
+        }
+    }
+
+    @Test
+    fun aFirstSyncHasWhatItSpeaksOfOnTheDiskBeforeItSpeaks() = runBlocking {
+        check("/build/test-home/" in Platform.dataDir.invariantSeparatorsPath)
+        val h = TestHolders.make(scope)
+        withContext(Dispatchers.Main) { h.webs.load(); h.prep.load(); h.neue.start() }
+        until { h.neue.ready && h.webs.loaded && h.prep.loaded }
+        val place = Files.createTempDirectory("place").toFile().also { made += it }
+        val talks = (0 until 40).map { "$stamp-$it" }
+        // Another device put forty conversations there.
+        val root = File(place, "NeueMasterTool")
+        val items = talks.associate { id ->
+            val text = Sync.json.encodeToString(AiSession.serializer(), AiSession(id, turns = listOf(ChatTurn.user("How many lanterns in $id?"))))
+            val hash = Sha256.hex(text.encodeToByteArray())
+            File(root, "blobs/$hash").apply { parentFile.mkdirs() }.writeText(text)
+            "ai/sessions/$id.json" to Version(hash, 10, "tablet")
+        } + (0 until 12).associate { n ->
+            val bytes = SyncedDeck("Sent $n", main = listOf(14558127, 27204311 + n)).bytes()
+            File(root, "blobs/${Sha256.hex(bytes)}").writeBytes(bytes)
+            SyncedDeck.path("$stamp-$n") to Version(Sha256.hex(bytes), 10, "tablet")
+        }
+        File(root, "devices/tablet.json").apply { parentFile.mkdirs() }.writeText(Sync.json.encodeToString(Manifest.serializer(), Manifest("tablet", "Tablet", 10, items)))
+        talks.forEach { file("ai/sessions/$it.json"); file("ai/crews/$it") }
+        replays.forEach { file(it).apply { parentFile.mkdirs() }.writeText("""{"mine":"$it"}""") }
+
+        val flushed = Collections.synchronizedSet(HashSet<String>())
+        val wrong = Collections.synchronizedList(ArrayList<String>())
+        val order = Collections.synchronizedList(ArrayList<String>())
+        WholeFiles.flush = { out, file -> wasFlush(out, file); flushed += file.path }
+        WholeFiles.place = { from, to ->
+            if (to.path !in flushed) wrong += "${to.name} was not on the disk"
+            val talk = to.name.removeSuffix(".json")
+            if (talk in talks && !File(h.ai.files.root, "crews/$talk/outside.json").isFile) wrong += "$talk was not marked as come from elsewhere"
+            if (to.startsWith(root)) order += to.parentFile.name
+            wasPlace(from, to)
+        }
+        withContext(Dispatchers.Main) {
+            h.sync.update { SyncPrefs(service = SyncPrefs.FOLDER, folder = place.path, deviceName = "Desk", auto = false) }
+            h.sync.syncNow()
+        }
+        until { h.sync.last != null || h.sync.problem != null }
+        until { !h.sync.running }
+        assertEquals(null, h.sync.problem)
+        assertEquals(emptyList<String>(), wrong.toList())
+        assertTrue(talks.all { file("ai/sessions/$it.json").isFile })
+        val decks = h.deps.deckRepository.all().filter { it.entry.id.startsWith(stamp) }
+        assertEquals((0 until 12).map { "Sent $it" }.toSet(), decks.map { it.entry.name }.toSet())
+        assertEquals(12, decks.size)
+        assertEquals(listOf("devices"), order.dropWhile { it == "blobs" }, "this device's list goes last")
+        assertTrue(order.size > 40)
+        assertEquals(emptyList(), left())
+        assertEquals(emptyList(), root.walkTopDown().filter { it.name.endsWith(".tmp") }.map { it.name }.toList())
+    }
+}

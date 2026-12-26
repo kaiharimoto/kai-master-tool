@@ -97,6 +97,15 @@ interface SyncStore {
 
     suspend fun read(name: String): ByteArray?
     suspend fun write(name: String, bytes: ByteArray)
+
+    /**
+     * What is about to be written, by name, for a store on this computer to write beside its places and wait for together. Only a
+     * help: each is still [write]'s to put in its place, and to say what went wrong.
+     */
+    suspend fun ahead(files: Map<String, ByteArray>) {}
+
+    /** Whether [ahead] is any help, and a file is read here at no cost: a folder on this computer. */
+    val near: Boolean get() = false
     suspend fun delete(name: String)
 }
 
@@ -170,6 +179,9 @@ interface SyncLocal {
 
     /** Writes [bytes] as the item at [path], or deletes it when null. False when it was not placed, and so is not agreed. */
     suspend fun apply(path: String, bytes: ByteArray?): Boolean
+
+    /** What is about to be [apply]'d, by path: a help as [SyncStore.ahead] is. */
+    suspend fun coming(files: Map<String, ByteArray>) {}
 
     /** A guide may have changed while its remote blob was downloading. File owners check under their write lock. */
     suspend fun applyGuide(path: String, bytes: ByteArray?, expectedHash: String?): Boolean {

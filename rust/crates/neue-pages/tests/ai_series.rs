@@ -71,7 +71,7 @@ fn desk(web: bool, checked: bool) -> Window {
     if web {
         let text = r#"{"webs":[{"id":"w1","name":"Lake","entries":[{"deckId":"deck-mine","mine":true},{"deckId":"deck-other","mine":true},{"deckId":"deck-theirs","share":4}]}]}"#;
         let library = kotlinx::constant::<WebLibrary>(text);
-        neue_store::prefs::save_webs(w.hands.app.library.as_ref().expect("a library"), &library).expect("saved");
+        neue_store::prefs::save_webs(w.hands.app.library.as_deref().expect("a library"), &library).expect("saved");
         w.hands.app.with(|webs: &mut Webs, app| *webs = Webs::make(app));
     }
     let main = w.hands.app.with(|webs: &mut Webs, _| webs.deck(MINE).expect("kept").entry.deck.main.clone());
@@ -177,7 +177,7 @@ fn a_deck_another_device_deletes_ends_its_series_too() {
     let app = &mut w.hands.app;
     sync::sync_now(app);
     synced(app);
-    assert_eq!(decks::by_id(app.library.as_ref().expect("a library"), MINE).expect("read"), None);
+    assert_eq!(decks::by_id(app.library.as_deref().expect("a library"), MINE).expect("read"), None);
     until(&mut w, "over", |w| !running(w));
     assert!(read(&w, &format!("ai/{}", record::path(MINE))).is_none(), "nothing is kept of a deck nobody can open");
 }

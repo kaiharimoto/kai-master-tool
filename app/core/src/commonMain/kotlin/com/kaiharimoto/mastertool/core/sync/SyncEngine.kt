@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.sync
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -120,8 +121,12 @@ class SyncEngine(
             return version(path, hash, at)
         }
 
+        // What was read ahead of its step, by its hash: a folder here may be a share, which is not asked twice.
+        val readAhead = HashMap<String, ByteArray>()
+
         suspend fun fetch(v: Version): ByteArray {
             if (!validHash(v.hash)) throw SyncException("A file has an invalid sync identifier. Check the other device.")
+            readAhead.remove(v.hash)?.let { return it }
             val bytes = store.read("${Sync.BLOBS}/${v.hash}") ?: throw SyncException("A file another device sent is missing from the store. Sync that device again, then this one.")
             if (Sha256.hex(bytes) != v.hash) throw SyncException("A file in the store did not arrive whole. Try again in a moment.")
             return bytes
@@ -194,6 +199,39 @@ class SyncEngine(
         }
 
         /**
+         * The files of the next [steps] written ahead where the store is a folder here, those that only go out and those that only
+         * come in. What does not read, or has changed by the time its step comes, is that step's to meet.
+         */
+        suspend fun ahead(steps: List<SyncPlan.Step>) {
+            readAhead.clear()
+            if (!store.near) return
+            fun plain(path: String) = InboundPath.guideDeck(path) == null
+            val out = LinkedHashMap<String, ByteArray>()
+            val into = LinkedHashMap<String, ByteArray>()
+            var sends = 0L
+            var comes = 0L
+            for (step in steps) runCatching {
+                if (sends > AHEAD_BYTES || comes > AHEAD_BYTES) return@runCatching
+                when (step) {
+                    is SyncPlan.Step.Send -> if (plain(step.path) && snapshot.getValue(step.path).hash !in blobs()) {
+                        val bytes = current(step.path)
+                        sends += bytes.size
+                        if (sends <= AHEAD_BYTES) out["${Sync.BLOBS}/${Sha256.hex(bytes)}"] = bytes
+                    }
+                    is SyncPlan.Step.Take -> if (plain(step.path) && step.version.content != null && local.takes(step.path)) {
+                        val bytes = fetch(step.version)
+                        comes += bytes.size
+                        if (comes <= AHEAD_BYTES) into[step.path] = bytes
+                        readAhead[step.version.hash] = bytes
+                    }
+                    else -> Unit
+                }
+            }.onFailure { if (it is CancellationException) throw it }
+            if (out.isNotEmpty()) store.ahead(out)
+            if (into.isNotEmpty()) local.coming(into)
+        }
+
+        /**
          * What this device holds as it was agreed, and the place has no longer, put there again under the version it has (B1162): every
          * other device stops at it, and nobody else may have it. Before anything is taken in, or two devices that each lack one of the
          * other's would both stop first. What another device deleted or changed since is not sent.
@@ -215,7 +253,8 @@ class SyncEngine(
         }
 
         sendMissing()
-        for (step in steps) {
+        for ((n, step) in steps.withIndex()) {
+            if (n % AHEAD == 0) ahead(steps.subList(n, minOf(n + AHEAD, steps.size)))
             when (step) {
                 is SyncPlan.Step.Agree -> if (step.path in snapshot || local.takes(step.path)) agreed[step.path] = step.version else refuse(step.path)
                 is SyncPlan.Step.Send -> {
@@ -364,6 +403,12 @@ class SyncEngine(
     }
 
     companion object {
+        /** So many steps are looked at ahead: their files are held in memory. */
+        private const val AHEAD = 32
+
+        /** And no more bytes of them, each way: what is larger goes by itself, as its step comes. */
+        private const val AHEAD_BYTES = 16L * 1024 * 1024
+
         private fun validHash(hash: String) = hash.length == 64 && hash.all { it in 'a'..'f' || it in '0'..'9' }
 
         private fun decoded(bytes: ByteArray): Manifest =

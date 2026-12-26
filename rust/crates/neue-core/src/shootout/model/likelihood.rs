@@ -5,7 +5,7 @@
 //!
 //! Parity lane: `shootout-fit`.
 
-use crate::shootout::math::everywhere::{exp, ln};
+use crate::everywhere::{exp, ln};
 use crate::shootout::math::logistic::Logistic;
 use crate::shootout::{at_least, max_of};
 

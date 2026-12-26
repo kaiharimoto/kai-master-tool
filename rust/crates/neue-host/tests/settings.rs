@@ -204,14 +204,19 @@ fn stored(root: &DataRoot) -> (f32, i32, bool, String, String) {
     (settings.scale, settings.pool_columns, effects, web, prefs::prep(&db).expect("Prep").value.profile.name)
 }
 
+/// The window's look, what it asked of the library's thread written, and heard of.
+fn turn(host: &mut Host) -> Option<Instant> {
+    host.tick();
+    if let Some(library) = &host.app.library {
+        library.settle();
+    }
+    host.tick()
+}
+
 #[test]
 fn what_a_restore_puts_back_stands_over_what_was_still_to_be_kept() {
     let (_dir, root) = root();
     let mut host = open(&root);
-    let (ended, over) = std::sync::mpsc::channel();
-    host.app.waker.bind(move || {
-        let _ = ended.send(());
-    });
     made(&mut host.app, 3);
     host.dispatch(Input::Tick);
     host.keep_settings();
@@ -226,14 +231,20 @@ fn what_a_restore_puts_back_stands_over_what_was_still_to_be_kept() {
     host.dispatch(Input::Tick);
     assert!(host.tick().is_some(), "it is owed");
     backups::restore(&mut host.app, "one.nmtbackup".into(), bytes);
-    over.recv_timeout(Duration::from_mins(1)).expect("its thread ended");
+    let until = Instant::now() + Duration::from_mins(1);
+    // Its thread has ended by then, or nearly: the settings are the window's to put back, once it hears.
+    std::thread::sleep(Duration::from_millis(200));
     made(&mut host.app, 8);
     let bounds = WindowBounds { x: 40.0, y: 60.0, width: 1300.0, height: 800.0, maximised: false };
     host.stands(bounds.clone());
     // The owed save falls due before the window has heard of the restore.
     host.keep_settings();
     made(&mut host.app, 10);
-    host.tick();
+    while backups::working(&host.app).is_some() {
+        assert!(Instant::now() < until, "the window hears of it");
+        turn(&mut host);
+    }
+    turn(&mut host);
     assert_eq!(held(&host.app), backed, "in the app");
     assert_eq!(stored(&root), backed, "and in the store");
     let said = host.lay_out().expect("a page").placed.readings();
@@ -244,6 +255,40 @@ fn what_a_restore_puts_back_stands_over_what_was_still_to_be_kept() {
     host.keep_settings();
     assert_eq!((held(&host.app), stored(&root)), (backed.clone(), backed));
     assert_eq!(host.app.settings().window, Some(bounds), "this device's own stays as it is now");
+}
+
+/// Closed as a restore's settings go in, or as they are there and the window has not heard: they are what the next start finds.
+#[test]
+fn an_app_that_closes_as_a_restore_ends_leaves_what_was_restored() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    made(&mut host.app, 3);
+    host.keep_settings();
+    turn(&mut host);
+    let backed = stored(&root);
+    let db = neue_store::open(&root).expect("the store");
+    let of = backup::Made { version: "0.0.1", reason: "By hand", device: "made-up", at: 1_797_893_759_000 };
+    let bytes = backup::write(&db, &root, &of).expect("a backup");
+    made(&mut host.app, 6);
+    host.keep_settings();
+    turn(&mut host);
+    assert_ne!(stored(&root), backed);
+    backups::restore(&mut host.app, "one.nmtbackup".into(), bytes);
+    let until = Instant::now() + Duration::from_mins(1);
+    while !backups::settling(&host.app) {
+        assert!(Instant::now() < until, "the window hears of it");
+        if host.app.settings().scale < 1.5 {
+            // The library's thread was the quicker: it was heard of in the same look, and there is nothing left to go wrong.
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+        backups::follow(&mut host.app);
+    }
+    host.app.update_settings(|settings| settings.scale = 1.75);
+    host.dispatch(Input::Tick);
+    host.closing();
+    drop(host);
+    assert_eq!(stored(&root), backed);
 }
 
 #[test]
@@ -287,7 +332,7 @@ fn a_deck_whose_groups_do_not_read_is_edited_and_saved_as_any_other() {
     assert_eq!((stored().as_str(), host.app.builder.deck_id.as_deref()), ("Edited", None));
 
     assert!(neue_pages::library::load(&mut host.app, &id));
-    broken(host.app.library.as_ref().expect("a library"));
+    broken(host.app.library.as_deref().expect("a library"));
     edit(&mut host, "Edited again");
     assert!(says(&mut host, "The deck was not saved"));
     press(&mut host, DeskAction::NewDeck);

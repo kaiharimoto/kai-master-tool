@@ -20,7 +20,7 @@ use skia_safe::textlayout::TextAlign;
 
 use super::{Crews, does};
 use crate::ai::{AiState, feedback};
-use crate::library::medium_date;
+use crate::library::written_day;
 use crate::shell::App;
 
 /// What everything of the block's to press begins with.
@@ -261,7 +261,7 @@ impl<'a> Block<'a> {
             parts.push(self.kit.label("Earlier swarms \u{b7} cleared after 30 days", false));
         }
         for crew in &cleared[cleared.len().saturating_sub(CLEARED)..] {
-            let words = crew_clearing::words(crew, &medium_date(self.app, crew.ended));
+            let words = crew_clearing::words(crew, &written_day(self.app, crew.ended));
             parts.push(self.kit.words(&words, false, false));
         }
         if !all.is_empty() {
