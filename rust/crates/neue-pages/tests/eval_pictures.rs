@@ -15,6 +15,23 @@ fn pixels(image: &Image) -> Vec<[u8; 4]> {
     bytes.chunks_exact(4).map(|p| [p[0], p[1], p[2], p[3]]).collect()
 }
 
+/// Two drawings of one picture, pixel for pixel; if they are not the same, how many are not, by how much at most, and where.
+fn the_same(named: &str, width: i32, one: &[[u8; 4]], other: &[[u8; 4]]) {
+    assert_eq!(one.len(), other.len(), "{named}: two sizes");
+    let apart = |(a, b): (&[u8; 4], &[u8; 4])| a.iter().zip(b).map(|(x, y)| x.abs_diff(*y)).max().unwrap_or(0);
+    let steps: Vec<u8> = one.iter().zip(other).map(apart).collect();
+    let off: Vec<(usize, usize)> =
+        (0..steps.len()).filter(|i| steps[*i] > 0).map(|i| (i % width as usize, i / width as usize)).collect();
+    let ends = |all: &mut dyn Iterator<Item = usize>| all.fold((usize::MAX, 0), |(a, b), v| (a.min(v), b.max(v)));
+    let (x, y) = (ends(&mut off.iter().map(|p| p.0)), ends(&mut off.iter().map(|p| p.1)));
+    let most = steps.iter().max();
+    assert!(
+        off.is_empty(),
+        "{named}: {} pixels are not the same twice, by {most:?} at most, in {x:?} by {y:?}",
+        off.len()
+    );
+}
+
 #[test]
 fn every_picture_is_drawn_the_same_each_time_and_fits_a_model_s_eye() {
     for (i, p) in decklist_pictures::all().iter().enumerate() {
@@ -29,7 +46,8 @@ fn every_picture_is_drawn_the_same_each_time_and_fits_a_model_s_eye() {
         let (png, size) = eval_pictures::png(p).expect("a PNG");
         assert_eq!(size, (width, height));
         assert!(png.starts_with(b"\x89PNG"));
-        assert!(png == eval_pictures::png(p).expect("a PNG").0, "{named}: drawn the same twice");
+        the_same(&named, width, &pixels, &self::pixels(&eval_pictures::draw(p).expect("a picture")));
+        assert!(png == eval_pictures::png(p).expect("a PNG").0, "{named}: written the same twice");
         if let Ok(out) = std::env::var("NEUE_SHOTS_OUT") {
             std::fs::write(format!("{out}/eval-{:02}.png", i + 1), png).expect("written");
         }
