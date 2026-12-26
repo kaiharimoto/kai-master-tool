@@ -197,3 +197,6 @@ written down, and decks put in the library ahead of their turn): a sync folder t
 `decks_put_in_place_before_their_turn_are_not_taken_for_edits_made_here`, each of which falls on the code before. The drafts said that messages waiting for Ai are lost; since B1273 they are kept.
 
 The fault is B1281; r67c reads its two commits.
+
+**26 December, 15:10.** The notes of 1.3.8 and 1.5.14 have a line each, to be taken out alone, for B1285 (both), B1286 with B1287 (one line in each), B1301 with B1302, B1289 and B1291 (desktop), and B1282 with B1293, B1276's bar and
+B1288 (Android), written from the rows and the code on their branches; none is joined here. The faults of B1285, B1286, B1287 and B1291 came with this release's own mends, so their lines say what happens and no "before".
