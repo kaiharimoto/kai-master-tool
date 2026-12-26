@@ -46,8 +46,11 @@ object RemoteDevices {
     /** The pinned phone a TLS peer's certificate [fingerprint] is, or null: an unknown or revoked one gets nothing. */
     fun of(list: List<RemoteDevice>, fingerprint: String): RemoteDevice? = list.firstOrNull { it.fingerprint == fingerprint.lowercase() }
 
+    /** The name a phone gave itself as it is shown: one plain line, so that it can never pose as a row of its own. */
+    fun shown(name: String): String = OneLine.flat(name, 40).ifBlank { "A phone" }
+
     /** Said at the desk as a phone is paired: whoever saw the code may have been first with it, and gives its own name. */
-    fun paired(name: String): String = "A phone was paired just now: ${OneLine.quoted(name, 40)}. If it is not yours, unpair it."
+    fun paired(name: String): String = "A phone was paired just now: ${OneLine.quoted(shown(name))}. If it is not yours, unpair it."
 
     /** What the connection log says of a connection, never a key nor the name its owner gave the phone (B1040): "a paired phone: accepted", "an unknown phone: refused (why)". */
     fun logLine(device: RemoteDevice?, accepted: Boolean, why: String = ""): String =

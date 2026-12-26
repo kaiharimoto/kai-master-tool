@@ -190,6 +190,7 @@ class PhoneRemoteTest {
         assertNull(other.pair(qr, "Somebody's\nphone", 1L))
         assertEquals(listOf("Somebody's\nphone"), told)
         assertEquals("A phone was paired just now: “Somebodys phone”. If it is not yours, unpair it.", RemoteDevices.paired(told.single()))
+        assertEquals(listOf("My lantern (old), 2", "A phone"), listOf("My\nlantern\u202E (old), 2", "\u200B").map(RemoteDevices::shown))
         assertEquals(RemotePairing.NOT_TAKEN, phone.pair(qr, "Kai's phone", 1L))
         assertNull(phone.desk)
         assertNull(files[PhoneRemote.PATH])

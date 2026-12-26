@@ -39,6 +39,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import com.kaiharimoto.mastertool.core.ai.memory.Persona
 import com.kaiharimoto.mastertool.core.ai.providers.Prices
 import com.kaiharimoto.mastertool.core.ai.providers.Providers
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevices
 import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import com.kaiharimoto.mastertool.core.ai.swarm.CampaignView
 import com.kaiharimoto.mastertool.core.ai.swarm.ForReview
@@ -600,7 +601,7 @@ private fun RemoteRows(ai: AiState, neue: NeueState, aiOn: Boolean) {
                 devices.forEach { d ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         val moment = { at: Long -> DateFormat.getDateTimeInstance().format(Date(at)) }
-                        Words(d.name + (if (d.pairedAt > 0) " · paired ${moment(d.pairedAt)}" else "") + (if (d.lastSeen > 0) " · last here ${moment(d.lastSeen)}" else ""), Modifier.weight(1f, fill = false))
+                        Words(RemoteDevices.shown(d.name) + (if (d.pairedAt > 0) " · paired ${moment(d.pairedAt)}" else "") + (if (d.lastSeen > 0) " · last here ${moment(d.lastSeen)}" else ""), Modifier.weight(1f, fill = false))
                         Action("Unpair", { RemoteDoor.revoke(ai, d.fingerprint); devices = RemoteDoor.devices(ai) })
                     }
                 }
