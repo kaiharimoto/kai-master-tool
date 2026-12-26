@@ -353,6 +353,17 @@ class DialogsHaveRoomTest {
     @Test
     fun overWhatIsOpenOnAPhone() = check(scenes, PHONE, phone = true)
 
+    /** B1282: deleting a deck on a phone said that it goes "from this computer". */
+    @Test
+    fun aDeckIsDeletedFromWhatItIsOn() {
+        for (phone in listOf(true, false)) window(if (phone) PHONE else DESK, phone) { on, h ->
+            on.set { h.neue.confirmDelete = "none" to "Lanterns" }
+            settle()
+            val here = if (phone) "device" else "computer"
+            if (titled("“Lanterns” will be removed from this $here.").isEmpty()) listOf("no “$here” on a phone: $phone") else emptyList()
+        }
+    }
+
     @Test
     fun drawersAndMenus() {
         over(DESK, phone = false)
