@@ -1592,3 +1592,18 @@ decisions are at the top of each section, each with its date (UTC).
   - B1282 is a phone's "from this computer"; B1283 `duel_moves` leaving out a Field Spell over one's own (after the switch); B1284 a pattern of the sync's that a
     very long name could exhaust, in Kotlin alone. **B1285**, new with B907 and found by r713 on the cut disks: a deck another device deleted comes back on both where the app ends between the deletion's
     line and the file's going. Nothing is lost. r710a mends it, in both apps: the line is to hold the sum of what was deleted. The next free number is B1286, and in `LATER.md` 53.
+- **26 December, 14:00 UTC**, the hour's look. No pull request, no issue, `main` where it was.
+  - **The release's whole run is now 51955168503**, on 64646ac8d, begun at 13:34: a second test's own fault (a program written and started at once, "Text file busy")
+    was found by the whole run here before GitHub met it. Reviewer B says yes to both mends. A third one, found beside six busy loops, is joined here and does not
+    begin the run again: it fell once in five there, and never in twelve whole runs.
+  - **GitHub's Kotlin tests on the base** (51950644550): 4 of 1,654 fell. The phone's bar is r72a's (Guide gives way to the deck's name on 320 dp). Siding's steps are
+    recorded again. Two were tests that share a folder and a program: mended; critic A looks for more of them.
+  - **The phone's crash walk**: the word under the offer went as it pressed, and *Open* had moved. It is the app's fault too, for a finger: **B1286**, both apps, with
+    reviewer A's no until a reader's order and large letters hold. **B1287**, decided: on Android an offer that ran out unread is made again at the next start, since
+    nobody can reach that folder there.
+  - **B1285** stands in both apps (28 and 46 of 500 cut disks), nothing lost in 3,000. By the sum alone a deck put back from a backup before the next sync would be
+    deleted again, on every device: reviewer A's warning, which r710a holds by a test.
+  - **B1288**: *End turn* is cut in half in a duel for two on a phone lying down.
+  - **The Rust app's whole difference since the release's tree** (some 26,000 lines with its tests) is read as one, in five parts, as Kotlin's was: that reading
+    found what every reading by piece had passed.
+  - The next free number is B1289, and in `LATER.md` 53.
