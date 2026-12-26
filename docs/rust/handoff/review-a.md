@@ -44,7 +44,9 @@ the shelf. Joined with r67c's, a deletion's line must still be written before th
 **B907 joined over the staged flushes** (the lead's, `0357a9490`): yes. Thin by reading, for a power cut alone: `carryOver` and `carry_over` do not wait
 for the bytes of the lines they add. The lead has it.
 
-**Nothing waits here.**
+**Waiting here: B1286** (`release-prep/installs`, `b9ef43d304`, `012ff05a94`): not yet. A note's number for a screen reader is its place in the column, so
+the offer changes it as a word comes and goes; and at twice the letters on a phone lying down a long word over it cuts *Open*. The walk (`daf4f1bf0f`):
+yes. `tests/b1286-notes.patch` (Rust) and `tests/b1286-RevaNotesTest.kt.txt` show both. Then **B1285**, when the lead sends its hash.
 
 A test that plants or reruns wants an empty `rust/target`, or `a_test_can_open_only_a_scratch_folder` fails.
 

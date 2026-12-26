@@ -1,0 +1,44 @@
+package com.kaiharimoto.neue
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import com.kaiharimoto.neue.theme.NuLook
+import com.kaiharimoto.neue.theme.NuTheme
+import kotlin.test.Test
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+class RevaNotesTest {
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun room() {
+        val long = "Couldn't reach the card database. No cards are cached yet. The deck was not saved: another program holds the library. It will be tried again."
+        for ((w, t) in listOf(711 to 320, 838 to 411, 320 to 711)) for (letters in listOf(1f, 1.5f, 2f)) for (word in listOf("Couldn't reach the card database.", long)) runDesktopComposeUiTest(width = w, height = t) {
+            val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+            setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, letters)) {
+                    NuTheme(NuLook.LIGHT) { Box(Modifier.fillMaxSize()) { Toasts(h, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 24.dp)) } }
+                }
+            }
+            runOnIdle {
+                h.neue.note = Note("Your unsaved deck was kept as Lantern Parade.ydkx in the recovered folder.", action = "Open", lastsMs = 60_000) {}
+                h.builder.showToast(word)
+            }
+            waitForIdle()
+            val b = onNodeWithText("Open").getUnclippedBoundsInRoot()
+            println("REVA ${w}x$t x$letters long ${word === long}: Open $b tall ${b.bottom - b.top}")
+        }
+    }
+}
