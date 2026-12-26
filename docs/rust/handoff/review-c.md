@@ -273,3 +273,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - [Three tests and the mend](tests/power_cut_order.patch): each test fails without it; with it 57 of `:neue`'s and the sync's and files'
   tests of `:core` pass. The rest is right by reading: the backup's bytes, name and folder come before the restore's first file, none of the
   new waits is on the window's thread, and `took` is told after its folders.
+- **`d02dd9e55`** over it (noughts already sent take nothing, a file cleared by hand is a line break): yes; `HollowFileTest` and the sync's
+  tests of `:core` pass. The three places above are still open at `84030f8b7`, where the patch applies as it is.
