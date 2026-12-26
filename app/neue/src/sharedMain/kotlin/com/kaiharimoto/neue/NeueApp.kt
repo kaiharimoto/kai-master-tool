@@ -785,11 +785,13 @@ internal fun Toasts(h: NeueHolders, modifier: Modifier) {
     val note = h.updates.message
     val own = h.neue.note
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) {
+        val acts = own?.action != null
+        // The one with an action has its room first, and the others what it leaves: letters may be large, and the window low.
+        val others = if (acts) Modifier.weight(1f, fill = false) else Modifier
         if (note != null) {
             LaunchedEffect(note) { delay(4000); h.updates.message = null }
-            Notice(note, null, {})
+            Notice(note, null, {}, others)
         }
-        val acts = own?.action != null
         if (own != null && !acts) key(own.id) { OwnNote(h, own) }
         if (toast != null) {
             LaunchedEffect(toast.id) { delay(4000); h.builder.consumeToast() }
@@ -800,6 +802,7 @@ internal fun Toasts(h: NeueHolders, modifier: Modifier) {
                     toast.undo?.invoke()
                     h.builder.consumeToast()
                 },
+                modifier = others,
             )
         }
         if (own != null && acts) key(own.id) { OwnNote(h, own) }
