@@ -616,4 +616,10 @@ change to `neue-app/src/main.rs` and `NEUE_PREVIEW_PHONE=360x800`; the window ne
 
 **B1059, second round** (`54e206894`): yes.
 
-Expected: nothing.
+B1241 (`1b4e113da8`), round 1, not yet: phones upright are whole at 200 %. Still cut are "Thinking" on an upright tablet at 130 %
+and up, and on a phone lying down "End turn" and the phase now. Its test takes a word cut in height for a small one.
+
+B1245 (`85adb5b85f`, `b4d0585b44`), round 1, not yet: the new sentence is right; an error without words is still told by its bare
+name from the other branch, on the phone and on Kotlin's desk.
+
+Expected: round 2 of both.
