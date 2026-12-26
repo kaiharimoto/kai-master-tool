@@ -15,6 +15,9 @@ use crate::shell::Waker;
 /// How long the app waits for the last of it as it closes (`NeueEffects.flushNow`).
 pub const LONGEST: Duration = Duration::from_secs(5);
 
+/// How long what may be told only of a duel that is kept waits for it.
+pub const A_MOMENT: Duration = Duration::from_secs(1);
+
 /// What a duel is written from, copied from the table. A fork's header holds the table it began on, which is the window's own to
 /// read, so the header crosses as its text.
 struct Copied {

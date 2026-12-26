@@ -54,7 +54,7 @@ use super::records::Records;
 use super::replays::{Library, Replay};
 use super::reviews::Reviews;
 use super::room;
-use super::saves::{LONGEST, Saves};
+use super::saves::{A_MOMENT, LONGEST, Saves};
 use super::search_seat::SearchSeat;
 use super::shortcuts::Part;
 use super::solve::Solver;
@@ -1345,6 +1345,11 @@ impl Duels {
             self.saves.settle(LONGEST);
         }
         !self.saves.owed()
+    }
+
+    /// Whether the duel's last move is in its file, waited for a moment.
+    pub(super) fn is_kept(&self) -> bool {
+        !self.unread.contains(&CURRENT) && self.saves.settle(A_MOMENT) && !self.saves.owed()
     }
 
     /// Whether a move of the duel's is not in its file yet.

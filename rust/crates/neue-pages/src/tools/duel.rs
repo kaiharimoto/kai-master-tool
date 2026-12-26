@@ -687,20 +687,15 @@ fn peek(d: &mut Duels, app: &App, i: &Object, ai: &str) -> Said {
     let Some(reason) = trimmed(i, "reason") else { return fail("Say why you need to look.") };
     let count = usize::try_from(tool_spec::int(i, "count").unwrap_or(1).clamp(1, 10)).unwrap_or(1);
     let (s, pool) = (&g.state, d.pool(app));
-    let names = |uids: &[i32]| {
-        let one = |uid: &i32| s.card(*uid).map(|c| format!("#{uid} {}", name_of(&pool, c)));
-        let all = uids.iter().filter_map(one).collect::<Vec<_>>().join(", ");
-        if all.is_empty() { "nothing".to_string() } else { all }
-    };
     let whose = words::possessive(&words::seat_name(s, them));
     let side = |seat: i32| usize::try_from(seat).ok().and_then(|i| s.seats.get(i));
-    let top = |seat: i32| side(seat).map(|of| names(&of.deck[..count.min(of.deck.len())])).unwrap_or_default();
-    let (what, seen) = match string(i, "what") {
-        Some("their_hand") => (format!("{whose} hand"), side(them).map(|of| names(&of.hand)).unwrap_or_default()),
+    let top = |seat: i32| side(seat).map(|of| of.deck[..count.min(of.deck.len())].to_vec()).unwrap_or_default();
+    let (what, uids) = match string(i, "what") {
+        Some("their_hand") => (format!("{whose} hand"), side(them).map(|of| of.hand.to_vec()).unwrap_or_default()),
         Some("their_set") => {
             let down = |uid: &i32| s.card(*uid).is_some_and(|c| c.controller == them && !c.face_up());
             let cards: Vec<i32> = s.on_field().into_iter().filter(down).collect();
-            (format!("{whose} set cards"), names(&cards))
+            (format!("{whose} set cards"), cards)
         }
         Some("their_deck_top") => (format!("the top {count} of {whose} deck"), top(them)),
         Some("my_deck_top") => (format!("the top {count} of its own deck"), top(seat)),
@@ -710,7 +705,15 @@ fn peek(d: &mut Duels, app: &App, i: &Object, ai: &str) -> Said {
     let said = secrets::redact(reason, s, them, seat, &pool).text;
     let note = format!("{ai} looked at {what}: {said}");
     drop(pool);
-    d.as_ai(true, |d| d.act(app, &[duel_words::note(&note, seat)], Some(seat)));
+    let seen = match d.looks(app, &note, seat, |s| {
+        uids.iter().filter_map(|uid| Some((*uid, s.card(*uid)?.clone()))).collect::<Vec<_>>()
+    }) {
+        Ok(seen) => seen,
+        Err(why) => return fail(why),
+    };
+    let pool = d.pool(app);
+    let seen = seen.iter().map(|(uid, c)| format!("#{uid} {}", name_of(&pool, c))).collect::<Vec<_>>().join(", ");
+    let seen = if seen.is_empty() { "nothing" } else { &seen };
     Ok(Answer::ok(
         format!("You see {what}: {seen}. (Written in the log: \u{201c}{note}\u{201d}.)"),
         format!("Peeked at {what}"),

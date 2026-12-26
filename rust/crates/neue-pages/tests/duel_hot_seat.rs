@@ -631,3 +631,31 @@ fn the_box_shuts_as_the_table_is_turned() {
     t.duels(|d: &mut Duels, app| d.swap(app));
     assert!(!t.everything().iter().any(|w| w.contains(&name)));
 }
+
+/// What it sees is told by the line that says it looked, and only where that line is in the duel's log and its file.
+#[test]
+fn a_look_at_hidden_cards_is_told_only_where_it_is_written() {
+    const LOOK: &str = r#"{"what": "their_hand", "reason": "to see"}"#;
+    let mut t = dealt_to(SCREENS[0], 0, "Trap Card", 0);
+    t.window.hands.app.update_settings(|s| s.duel.ai_knowledge = "auto".into());
+    let held = t.hand(0).first().map(|uid| t.name(*uid)).expect("a card");
+    let cursor = |t: &Table| t.duel().game.as_ref().expect("a duel").cursor;
+    let refused = |t: &mut Table, why: &str| {
+        let (said, summary, failed) = asks(t, "duel_peek", LOOK);
+        assert!(failed && said.contains(why) && !said.contains(&held) && !summary.contains(&held), "{said}");
+    };
+    let before = cursor(&t);
+    let (said, _, failed) = asks(&mut t, "duel_peek", LOOK);
+    assert!(!failed && said.contains(&held) && cursor(&t) == before + 1, "{said}");
+    // With a replay open the line would be the replay's.
+    let game = t.duel().game.clone().expect("a duel");
+    t.duels(|d, _| assert!(d.open_game("an old one", &game)));
+    refused(&mut t, "A replay is open");
+    assert_eq!(cursor(&t), before + 1);
+    t.duels(|d, _| d.close_replay());
+    // A folder stands where the duel's file goes.
+    let file = t.window.dir.path().join("data").join("duel").join("current.json");
+    std::fs::remove_file(&file).expect("gone");
+    std::fs::create_dir_all(file.join("in the way")).expect("made");
+    refused(&mut t, "could not be kept");
+}
