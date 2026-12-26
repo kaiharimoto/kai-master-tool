@@ -658,4 +658,12 @@ B1280: yes, Kotlin `1093cd388` and Rust `0dc9a4853`.
 r72a's four pairs: yes to B1276's bar (`090ec5b73`, `1b305dd9b`), B1282 (`fcd172442`, `10316dee3`), B1293 (`495bb0ff4`, `c48ed4e87`) and
 B1288 (`fb7fa9212`, `db2a0505f`); the row of B1288 is theirs. With the bar in, the no on the release's pages falls.
 
-Expected: B1276 with 48 dp; then nothing.
+Paused on 26 December, unfinished. Tests that lean on one another, both to be taken by their hash (this branch's tree does not hold them):
+`524572de4` over `0357a9490` (LabTrial, PhoneDialogs, DialogsHaveRoom, UnsentKept) stands in the opposite order; `1be53e3e25` over hunt/duel's
+`e7cf2e71b` (DuelNetTable, TableOfOthers, a test's duel ends with it): its two classes pass, its whole run in a shuffled order was stopped.
+Open: `LoungeMatchFlowTest.howMuchWaitsIsWhoeversWhoSitsThere` falls four times in five (hunt/duel's, told);
+`ClosingTest.aDuelThatWasNotKeptBeforeTheCloseIsNamed` fell once in five runs, not understood; the lead's message of 17:55 and B1361 are
+not read or begun. Usability's `30ff1a315`, `561a19b90`, `0fb395c3e` and `0fd9dba8c` (joined at `a252f1027`) are read and nothing was found;
+they were not run or tried by hand, so there is no yes.
+
+Expected: the lead's word after Monday 28 December, 18:00 UTC.
