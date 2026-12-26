@@ -989,6 +989,14 @@ word on why, never deleted.
   stand one above the other are not told apart by ← and →.
 - **Size**: S. **Release**: after the switch, in the Rust app.
 
+### 119. A switch for the microphone while a take runs
+
+- **What happens now** (found while takes on Android were being tested, 26 December): the microphone is chosen before a take, in the devices' dialog.
+  Somebody who has to cough, or to answer another person, can only pause, or use the phone's own switch.
+- **Change**: one word in the recording bar, *Mute*, and a key. A take already keeps where the microphone went away and came back (a call does
+  that), so the video needs nothing new.
+- **Size**: S. **Release**: after the switch, in the Rust app.
+
 ## Done
 
 ### 1. A crew keeps going until its work is done, not until the orchestrator says so
