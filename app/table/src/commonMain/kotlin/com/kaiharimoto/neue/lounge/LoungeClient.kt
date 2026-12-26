@@ -133,7 +133,7 @@ class LoungeClient(
         // Another room, another conversation.
         if (was?.room != w.room) { talk = emptyList(); aiThinking = false; aiStreaming = "" }
         if (w.room == null) {
-            if (tableNet != null) { tableNet = null; duels.network = away().also { it.readBack() }; duels.line.left() }
+            goesHome()
             return
         }
         if (was != null && was.room == w.room && was.seat == w.seat && tableNet != null) { tableNet?.again(); return }
@@ -145,20 +145,45 @@ class LoungeClient(
             } }
         }
         net.peer = room?.name
+        if (tableNet == null) home = duels.bottom
         tableNet = net
         duels.network = net
-        duels.line.left()
-        // A pile left open was another table's, and the life points' pad another seat's.
-        duels.strip = null
-        duels.lpPad = null
+        duels.closeReplay()
+        letsGo()
         // Your own seat at the bottom; a watcher starts with the room's first seat there, and can turn the table.
         duels.bottom = w.seat ?: 0
     }
 
     /** The connection went: the table is let go, and the member is no one until welcomed again. */
     fun lost() {
-        if (tableNet != null) { tableNet = null; duels.network = away().also { it.readBack() }; duels.line.left() }
+        goesHome()
         seated = null
+    }
+
+    /** The seat had at the member's own table, before a room's. */
+    private var home = 0
+
+    /** The member's own table again, seen from the seat they had there: the room's may have been the other. */
+    private fun goesHome() {
+        if (tableNet == null) return
+        tableNet = null
+        duels.network = away()
+        duels.bottom = home
+        letsGo()
+        duels.network.readBack()
+        duels.sitsAcross()
+    }
+
+    /** What was picked, laid open or begun was on the table before, or another seat's. */
+    private fun letsGo() {
+        // And a line that waited was typed there (B1279).
+        duels.line.left()
+        duels.strip = null
+        duels.lpPad = null
+        duels.clearSelection()
+        duels.attacking = null
+        duels.attaching = null
+        duels.linkTarget = null
     }
 
     companion object {

@@ -168,6 +168,10 @@ class LoungeMatchFlowTest {
         noa.say(LoungeWire.Sit(1, room))
         assertEquals(1, main { host.lounge.room(room)!!.seated(host.lounge.members.single { it.nick == "Noa" }.id) })
         assertEquals(null, asked(6000))
+        // Back at it, her page says what she chose by now; one of an older app says nothing where that is the usual.
+        noa.say(LoungeWire.Enter(null))
+        mira.say(LoungeWire.Sit(1, room))
+        assertEquals(null, asked(5000))
     }
 
     @Test

@@ -209,6 +209,16 @@ internal fun tableGuide(guide: String): String {
     return MemoryBudget.pick(entries, DuelGuide.GUIDE_BUDGET, kind = MemoryKind.GUIDE, scope = "guide").lines()
 }
 
+/**
+ * The seat Ai plays at this screen's own table, or null: it takes its turns, is spoken to there, or [deals] a duel for its own
+ * seat now.
+ */
+internal fun aiSitsAt(h: NeueHolders, deals: Boolean): Int? {
+    val g = h.duel.game ?: return null
+    val d = h.neue.prefs.duel
+    return d.aiSeat.takeIf { aiAtTable(h) && !g.state.solo && (d.aiPlays || h.duel.aiSession != null || deals) }
+}
+
 /** Whether Ai sits at this table: on, and not a networked table (there the log is the other player's). */
 internal fun aiAtTable(h: NeueHolders): Boolean = h.neue.prefs.ai.enabled && h.duel.role == null && h.duel.game != null
 
@@ -220,6 +230,8 @@ internal fun aiAtTable(h: NeueHolders): Boolean = h.neue.prefs.ai.enabled && h.d
 internal fun cueAi(h: NeueHolders, cue: Cue, words: String = ""): Boolean {
     val duels = h.duel
     val g = duels.game ?: return false
+    // Ai sits at this screen's own table alone.
+    if (duels.role != null) return false
     // A cue given while Ai answers waits for it (1.0.85; before, it was dropped with a note).
     if (h.ai.running) {
         duels.queuedCue = cue.name to words
@@ -307,7 +319,7 @@ private fun cueContext(h: NeueHolders, ask: String, said: String): List<String> 
  */
 internal fun cueTriggered(h: NeueHolders) {
     val duels = h.duel
-    val g = duels.game ?: return
+    val g = duels.game?.takeIf { duels.role == null } ?: return
     val hits = duels.fired
     if (hits.isEmpty() || h.ai.running) return
     duels.fired = emptyList()

@@ -416,7 +416,13 @@ impl LoungeHost {
             }
             LoungeWire::Enter(w) => drop(self.act(session, &LoungeAsk::Enter { by, room: w.room })),
             LoungeWire::Sit(w) => {
-                self.act(session, &LoungeAsk::Sit { by, seat: w.seat, now: around.now, room: w.room });
+                let seat_of = |lounge: &Lounge| lounge.seat_of(&me).map(|(room, seat)| (room.id.clone(), seat));
+                let was = seat_of(&self.lounge);
+                let sits = self.act(session, &LoungeAsk::Sit { by, seat: w.seat, now: around.now, room: w.room });
+                if sits && was != seat_of(&self.lounge) {
+                    // Their page says it as they sit down; an older one only where it is not the usual.
+                    self.windows.remove(&me);
+                }
             }
             LoungeWire::Stand => drop(self.act(session, &LoungeAsk::Stand { by })),
             LoungeWire::Ready(w) => self.ready(session, &me, &w.deck, around),

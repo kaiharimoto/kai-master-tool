@@ -223,7 +223,12 @@ class LoungeHost(
         when (w) {
             is LoungeWire.Create -> act(s, LoungeAsk.Create(me, "r${++roomCount}-${(random.nextInt() ushr 8).toString(36)}", w.name))
             is LoungeWire.Enter -> act(s, LoungeAsk.Enter(me, w.room))
-            is LoungeWire.Sit -> act(s, LoungeAsk.Sit(me, w.seat, now(), w.room))
+            is LoungeWire.Sit -> {
+                fun at() = lounge.seatOf(me)?.let { (room, seat) -> room.id to seat }
+                val was = at()
+                // Their page says it as they sit down; an older one only where it is not the usual.
+                if (act(s, LoungeAsk.Sit(me, w.seat, now(), w.room)) && at() != was) chosen.remove(me)
+            }
             LoungeWire.Stand -> act(s, LoungeAsk.Stand(me))
             is LoungeWire.Ready -> ready(s, me, w.deck)
             is LoungeWire.Swap -> act(s, w.yes?.let { LoungeAsk.AnswerSwap(me, it) } ?: LoungeAsk.AskSwap(me))

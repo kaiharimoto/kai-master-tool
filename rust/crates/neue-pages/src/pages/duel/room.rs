@@ -73,8 +73,9 @@ pub(super) struct Room {
     absent: Option<String>,
     /// That was asked, and is not answered yet.
     asked: bool,
-    /// The network the table goes back to.
+    /// The network the table goes back to, and the seat its player had there.
     away: Net,
+    came_from: i32,
 }
 
 impl Room {
@@ -122,7 +123,7 @@ impl Duels {
     pub(crate) fn enters_room(&mut self, seat: Option<i32>, name: &str) {
         self.leaves_room();
         self.replay = None;
-        let away = std::mem::take(&mut self.net);
+        let (away, came_from) = (std::mem::take(&mut self.net), self.bottom);
         self.net.role = Some(Role::Guest);
         self.net.peer = Some(name.to_string());
         self.net.room = Some(Box::new(Room {
@@ -137,13 +138,14 @@ impl Duels {
             absent: None,
             asked: false,
             away,
+            came_from,
         }));
         // A pile left open was another table's, and the life points' pad another seat's.
         (self.strip, self.lp_pad) = (None, None);
         // One's own seat at the bottom; a watcher starts with the first there, and can turn the table.
         self.bottom = seat.unwrap_or(0);
         self.selection = Vec::new();
-        self.attacking = None;
+        (self.attacking, self.attaching, self.link_target) = (None, None, None);
         self.turned();
     }
 
@@ -151,9 +153,10 @@ impl Duels {
     pub(crate) fn leaves_room(&mut self) {
         let Some(room) = self.net.room.take() else { return };
         self.net = room.away;
-        self.bottom = 0;
+        self.bottom = room.came_from;
         self.selection = Vec::new();
-        (self.attacking, self.lp_pad) = (None, None);
+        (self.attacking, self.attaching, self.link_target) = (None, None, None);
+        (self.strip, self.lp_pad) = (None, None);
         self.read_back();
         self.turned();
     }

@@ -567,3 +567,17 @@ How long the host takes to answer one message, on four cores, the network left o
   the name then. The script does as it is told now.
 - **Not seen**: Kotlin's new page (the `web` job's to build), Firefox and WebKit (the workflow's), a real tunnel. A hundred people at the
   door is not an evening and was not tried; the bounds themselves are held by their own tests.
+
+# A table with other people, and what else its host does (26 December, on the lead's base 0357a9490)
+
+Read through both apps: `Duels.kt` and its parts, `DuelNetTable.kt`, `LoungeClient.kt`, `LoungeCenter.kt`, `SearchSeat.kt`, `DuelMatches.kt`, the
+page's effects, and in Rust `duels.rs`, `net.rs`, `room.rs`, `combos.rs`, `with_ai.rs`, `search_seat.rs`, `matches.rs`, `replays.rs`, `center.rs`.
+
+- Mended: B1308, B1309, B1310, B1321, B1322.
+- **Holds, by reading**: another page and back (the network is heard whatever page is on show); a puzzle and *Solve this turn* are refused
+  at a table of two; Ai vs Ai does not begin there; a Deck sided or saved is not the one at the table, which was copied as they sat
+  down; a sync never brings a duel in play; a backup is not put back while a table is open; a duel over the local network is in its file
+  after a crash, and stands at the host's seat when it is read back.
+- **Left**: the duels in the Lounge's rooms are only in memory, so an app that crashes or is ended by force loses them, in both apps. They
+  would need a file each as they are played.
+- **Not seen**: a phone that is locked while it hosts for another device, and two real devices.
