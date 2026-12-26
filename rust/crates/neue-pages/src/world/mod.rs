@@ -35,12 +35,12 @@ use neue_core::world::{world, world_show};
 use neue_script::Host;
 use neue_script::store::AppStore;
 
+pub(crate) use crate::library::written_day as day;
 pub use apps::{AppHost, Apps};
 pub use browser::Browser;
 pub use desk::WorldDesk;
 pub use files::Stamp;
 use files::{Kept, WorldFiles};
-pub(crate) use crate::library::written_day as day;
 pub use known::{Library, Opened};
 pub use mount::WorldMount;
 pub use opening::opens_as_page;

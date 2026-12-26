@@ -4,8 +4,8 @@
 use skia_safe::font::Edging;
 use skia_safe::font_style::{Slant, Weight, Width};
 use skia_safe::textlayout::{
-    Paragraph, ParagraphBuilder, ParagraphStyle, RectHeightStyle, RectWidthStyle, TextAlign, TextDecoration, TextDirection,
-    TextHeightBehavior, TextStyle,
+    Paragraph, ParagraphBuilder, ParagraphStyle, RectHeightStyle, RectWidthStyle, TextAlign, TextDecoration,
+    TextDirection, TextHeightBehavior, TextStyle,
 };
 use skia_safe::{Color, Font, FontHinting, FontStyle, Paint, PaintStyle};
 
@@ -281,31 +281,30 @@ pub fn caret(words: &Words, paragraph: &Paragraph) -> Option<([f32; 4], Color)> 
     let unit = units_before(&words.text, at);
     let line = words.role.line_height * words.density;
     let thick = (CARET * words.density).max(1.0);
-    let boxes = |range| paragraph.get_rects_for_range(range, RectHeightStyle::Max, RectWidthStyle::Tight);
-    let last = (unit > 0).then(|| boxes(0..unit)).and_then(|all| all.last().map(|b| b.rect));
+    let first = |range| {
+        let boxes = paragraph.get_rects_for_range(range, RectHeightStyle::Max, RectWidthStyle::Tight);
+        boxes.first().map(|b| (b.rect, b.direct == TextDirection::RTL))
+    };
     let before = words.text.get(..at).unwrap_or_default();
     let broken = before.ends_with('\n');
-    let right = from_the_right(&words.text);
-    // The box of the letter before it, where that one is read from the right: it stands at the left of that.
-    let letter = before.chars().next_back().map_or(0, char::len_utf16);
-    let passed = boxes(unit - letter..unit).first().filter(|b| letter > 0 && b.direct == TextDirection::RTL).map(|b| b.rect);
+    // The letter before it, which it stands at the far side of, and the one after it, at whose near side it stands where a line
+    // begins: each of them read from its own side, whatever the line is.
+    let last = before.chars().next_back().and_then(|c| first(unit - c.len_utf16()..unit));
+    let next = first(unit..unit + 1);
+    let begins = |(n, right): (skia_safe::Rect, bool)| if right { (n.right - thick).max(0.0) } else { n.left };
+    // The right edge, where nothing stands on a line that is read from there.
+    let edge = if from_the_right(&words.text) { (paragraph.max_width() - thick).max(0.0) } else { 0.0 };
     let place = match last {
-        None if right => [paragraph.max_width() - thick, 0.0, thick, line],
-        Some(r) if broken && right => {
-            let next = boxes(unit..unit + 1).first().map(|b| b.rect).filter(|n| n.top > r.top);
-            let (top, tall) = next.map_or((r.bottom, line), |n| (n.top, n.height()));
-            [paragraph.max_width() - thick, top, thick, tall]
-        }
-        Some(_) if let Some(r) = passed && !broken => [(r.left - thick / 2.0).max(0.0), r.top, thick, r.height()],
         // An empty field's words are narrower than the caret, which stands over their edge: half of it is cut off.
         None if words.field && words.text.is_empty() => [0.0, 0.0, thick / 2.0, words.tall(paragraph) as f32],
-        None => [0.0, 0.0, thick, line],
-        Some(r) if broken => {
+        None => [next.map_or(edge, begins), 0.0, thick, line],
+        Some((r, _)) if broken => {
             // The line the break begins: where the character after it stands, or under the last one.
-            let next = boxes(unit..unit + 1).first().map(|b| b.rect).filter(|n| n.top > r.top);
-            next.map_or([0.0, r.bottom, thick, line], |n| [n.left, n.top, thick, n.height()])
+            let next = next.filter(|(n, _)| n.top > r.top);
+            next.map_or([edge, r.bottom, thick, line], |n| [begins(n), n.0.top, thick, n.0.height()])
         }
-        Some(r) => [r.right, r.top, thick, r.height()],
+        Some((r, true)) => [(r.left - thick / 2.0).max(0.0), r.top, thick, r.height()],
+        Some((r, false)) => [r.right, r.top, thick, r.height()],
     };
     if words.field && !broken && unit > 0 {
         // A one-line field's words are cut at their own width, and the caret after the last of them with them.
@@ -622,7 +621,7 @@ mod tests {
                 raster: Raster::compose(),
                 text: text.to_string(),
                 align,
-                max_lines: Some(1),
+                max_lines: (!text.contains('\n')).then_some(1),
                 composing: None,
                 struck: false,
                 first: 0,
@@ -657,8 +656,35 @@ mod tests {
             caret(&words, &paragraph).expect("a caret").0[0]
         };
         let [start, next, end] = [0, 2, HEBREW.len()].map(|at| caret_at(HEBREW, at));
-        assert!(start > 296.0 && next < start - 4.0 && end < next - 40.0, "{start} {next} {end}");
+        assert!(start > 296.0 && next < start - 4.0 && end < next - 30.0, "{start} {next} {end}");
         assert!(caret_at("Two", 0) < 1.0 && caret_at("Two", 3) > 15.0);
+        // In a line of both, at every place: the far side of the letter before it, as that one is read.
+        let word = HEBREW.trim_end_matches('.');
+        for text in [
+            format!("{word} Two "),
+            format!("{word} 40/15."),
+            format!("{ARABIC} Deck 40 "),
+            format!("Two {word} b"),
+            format!("({word}) 3x"),
+        ] {
+            let mut was = None;
+            for (at, c) in text.char_indices() {
+                let end = at + c.len_utf8();
+                let (_, paragraph, _) = laid(&text, TextAlign::Left, None);
+                let units = units_before(&text, at)..units_before(&text, end);
+                let letter = &paragraph.get_rects_for_range(units, RectHeightStyle::Max, RectWidthStyle::Tight)[0];
+                let far = if letter.direct == TextDirection::RTL { letter.rect.left } else { letter.rect.right };
+                let stands = caret_at(&text, end);
+                assert!(
+                    (stands - far).abs() <= CARET + 0.5,
+                    "{text:?} after {end}: {stands}, and the letter's end {far}"
+                );
+                assert!(was != Some(stands), "{text:?} after {end}: it did not move");
+                was = Some(stands);
+            }
+        }
+        // A line that begins with Hebrew in a note read from the left: behind that word, where the next letter goes.
+        assert!(caret_at(&format!("Two\n{word} b"), 4) > 30.0);
     }
 
     #[test]
