@@ -91,8 +91,14 @@ stands "Your unsaved deck was kept as $COPY in the recovered folder." || fail "t
 shot 3-the-copy-offered
 say "The next start names it"
 # Nobody answers, and it goes after its minute; the start after that offers it again.
-for _ in $(seq 40); do look | grep -qF "Your unsaved deck was kept" || break; sleep 3; done
-look | grep -qF "Your unsaved deck was kept" && fail "the offer never went"
+# A look that failed is empty, and says nothing of it.
+WENT=
+for _ in $(seq 40); do
+  SEEN="$(look)"
+  if grep -qF '<node' <<< "$SEEN" && ! grep -qF "Your unsaved deck was kept" <<< "$SEEN"; then WENT=1; break; fi
+  sleep 3
+done
+[ -n "$WENT" ] || fail "the offer never went"
 adb shell am force-stop $APP; opened
 stands "Your unsaved deck was kept as $COPY in the recovered folder." || fail "an offer nobody answered is not made again"
 stands 'Dismiss' || fail "it cannot be put away"
