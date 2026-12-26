@@ -514,3 +514,25 @@ Walked at both hosts through a proxy that names each visitor's address as the tu
   as the network changes. One that does not left the page at a dead table: mended, see BUGS.md. The page finds out within 35 seconds, and
   the host lets go of the old line after 40, so the other player may read nothing of it at all.
 - **Not walked**: a real phone leaving a real Wi-Fi, and Safari, which is said to keep such a line open the longest.
+
+## A friend's move while kai's window works (26 December)
+
+How long the host takes to answer one message, on four cores, the network left out. A test of mine that is not kept; the debug build.
+
+| At Rust's host | Half within | Nine in ten | The longest |
+|---|---|---|---|
+| Nothing else | 4 ms | 5 ms | 8 ms |
+| A Mapper run of hands (every written card) | 7 ms | 10 ms | 13 ms |
+| The same, and eight threads more that never rest | 7 ms | 13 ms | 27 ms |
+| A run of five hands to its end, its library written | 8 ms | 10 ms | 18 ms |
+
+| At Kotlin's host, over its real door | Half within | The longest |
+|---|---|---|
+| Nothing else | 7 ms | 12 ms |
+| Three of the pool's four threads busy, as a Mapper run keeps them | 9 ms | 17 ms |
+| All four, or more | Before: no answer at all. Now 7 ms | Now 18 ms |
+
+- A Mapper run takes every core but one, and so does a goldfish: the two together fill the pool that all of Kotlin's `Dispatchers.Default`
+  shares. Whatever else of the Kotlin app stands on it waits then too; only the Lounge's door was taken out.
+- A swarm is the network's and not the cores': its agents wait for their providers. Read, not run.
+- **Not measured**: the window's own painting beside it, and a computer short of memory.
