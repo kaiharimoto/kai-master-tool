@@ -93,6 +93,14 @@ jobs:
         with:
           name: week-boxes-given
           path: ${{ runner.temp }}/given
+      # A server lets nobody but an administrator install a program that no administrator handed out, where nothing is said of it; a person's
+      # own Windows lets everybody (Microsoft on DisableMSI). kai's PC is the second, and this makes the runner like it.
+      - name: Let a person install, as a personal Windows does and a server does not
+        shell: powershell
+        run: |
+          $policy = 'HKLM:\Software\Policies\Microsoft\Windows\Installer'
+          New-Item -Force $policy | Out-Null
+          New-ItemProperty -Force $policy -Name DisableMSI -PropertyType DWord -Value 0 | Out-Null
       - name: Run them
         shell: powershell
         env:
