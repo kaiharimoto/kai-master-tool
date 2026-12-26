@@ -145,6 +145,21 @@
   builder is adding the first three and leaves the others open. All six are asked since 24 December (R6, R6.7a).
 - Android's clippy is clean on it, and `neue-lanes`' tests pass.
 
+- **What a thumb feels on a phone** (26 December): nothing is over the Kotlin app's. One core, 1080 by 1920 at 2.625, 14,000 cards and 201 decks, drawn on the
+  processor, in milliseconds; Rust with every picture opened, Kotlin's studio (`--perf=thumb`) with none. `slow.rs` measures them and `rust/budgets.json`
+  holds them. For `docs/release/SLOW.md`'s table, whose words are the lead's:
+
+  | | Rust | Kotlin, first | Kotlin, warm | Budget |
+  | --- | --- | --- | --- | --- |
+  | The pool under a finger, a move, 19 in 20 | 19 | 43 | 40 | 60 |
+  | A card opened large, its wait for a second tap left out | 17 | 84 | 36 | 60 |
+  | The slowest of the tabs' pages (Rust Decks, Kotlin Settings first and Decks warm) | 37 | 114 | 43 | 120 |
+  | A deck opened from Decks (Rust with 40 pictures opened) | 67 | 92 | 66 | 200 |
+
+- **The half hour's night on Android 14** (51892054149) is red by two lines, and both are the walk's: each look at the memory (`dumpsys meminfo`) makes the app
+  collect, which are the wakings counted with the screen off (04:30:07, :31:07, :32:07, :33:07); and the look at 18 minutes fell on Chessy's takeover after the
+  fifth answer (132 MB native, 72 again after it).
+
 ## For `docs/IMPROVEMENTS.md`, for kai to choose
 
 ### Neue offered for a deck's file
