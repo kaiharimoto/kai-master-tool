@@ -276,3 +276,15 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **`d02dd9e55`** over it (noughts already sent take nothing, a file cleared by hand is a line break): yes; `HollowFileTest` and the sync's
   tests of `:core` pass. The three places above are still open at `84030f8b7`, where the patch applies as it is.
 - **Kotlin's whole half at `8f9c4fe79`**: yes. `e2f6078ba` is the patch line for line.
+
+## The core of the Kotlin app since 1.3.7, as one difference (`e35784002` to `0357a9490`, `app/core` without its tests), 26 December
+
+- **Yes.** All 102 files read together. `:core:jvmTest` whole passes. No stored document has a new field, the database's schema is as it was,
+  and what is new on the wires (`beat`, `look`, `looks`, `unmade`, `deck`) is asked only of a host that says it knows it, or read as none.
+- Devices of 1.3.6 and of this app over one store: [15,000 made-up walks](tests/BesideOlderTest.kt), with edits, deletions, clearing and
+  syncs cut off. All end alike and at rest, and nothing anybody wrote is gone. A planted fault is seen.
+- Known, and lost by nobody: notes a person clears to nothing on a 1.3.6 device come back from a newer one, which takes an empty file for
+  one a power cut left (B1265). Cleared on the new app they stay cleared.
+- Small, for a row: `duel_moves` does not list a Field Spell over one's own, which `duel_act` makes since B1192; and `SyncEngine.NAME` could
+  have the `*+` that `BookProse` and `YgoProDeckPlayers` have, by reading.
+- Not read: the tests' sources, and all outside `app/core`.
