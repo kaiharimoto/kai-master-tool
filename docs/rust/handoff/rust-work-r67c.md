@@ -355,3 +355,21 @@ makes the whole run refuse at its start, since the manifest no longer fits; `--w
 - **One fault**, in 1.3.7 as well: a write begun on the window's thread gave its turn back only there, and the close holds that thread.
   A duel's last move and an event on Prep were lost behind a write under way. `core/async/OneAtATime` (4b7993526, Kotlin); `ClosingBehindAWriteTest`.
 - **The drafts of its notes** are `docs/releases/drafts/neue-v1.3.8.md` and `v1.5.14.md`. What each still waits for is at its end.
+
+## What a flush costs a restore and a first sync (26 December)
+
+A made-up year (`year.py`: 988 files, 200 decks), one run each on a cloud server's fast disk, each flush made to wait 0, 10 or 150 ms by a
+preloaded library that also counts them. Kotlin by each release's own holders without a window, Rust by its own sync and restore as an
+optimised build. Seconds; flushes in brackets. A real disk joins some flushes together, so a fixed wait for each is the worst of it.
+
+| | 1.3.6 | 1.3.7 | Kotlin c3e3ed9dd | Rust c3e3ed9dd |
+| --- | --- | --- | --- | --- |
+| A backup restored over the folder | 2.3, 10.9, 123 (800) | 2.4, 10.7, 123 (800) | 2.7, 21.8, 272 (1,786) | 2.5, 32.1, 425 (2,808) |
+| First sync, all of it sent | 2.1, 1.6, – (4) | 1.8, 1.9, 3.9 (12) | 2.2, 15.5, 187 (1,224) | 1.2, 14.4, 189 (1,244) |
+| First sync, all of it received | 2.3, 10.7, 125 (808) | 3.1, 11.6, 127 (820) | 3.6, 27.4, 348 (2,283) | 5.3, 34.9, 433 (2,838) |
+| First start after the update, the window drawn | 3.7, 2.6, 2.8 (8) | 3.0, 2.8, 2.9 (12) | not run | its data alone: 0.3, 1.2, 13.8 (1,015) |
+
+- **Where they come from**: a deck costs the library four in every app. Kotlin since `File.writeWhole` flushes each file once, and
+  `.outside.json` once for each of 500 conversations received; Rust each file, and its folder too where the system is no Windows.
+- **The window's thread** was held 0.11 s at most in Kotlin. In Rust, as a restore ends, 0.28 s at 10 ms and 3.6 s at 150: `put_settings`.
+- **Rust's first start flushes a thousand files side by side**, so they cost a tenth: the way for the others too.

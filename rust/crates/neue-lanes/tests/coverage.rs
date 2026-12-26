@@ -14,6 +14,8 @@ use std::path::Path;
 
 /// How `src/runners.rs` writes the path to what each file of the port offers: the word before `::`.
 const NAMED_AS: &[(&str, &str)] = &[
+    // The maths that is the same on every system; its own tests hold it bit for bit.
+    ("everywhere.rs", "everywhere"),
     // R7.3d, the dice and the coin.
     ("layout/clear_of.rs", "clear_of"),
     ("duel/dice/faces.rs", "faces"),
@@ -1527,6 +1529,13 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    ("duel/matches/series/player_series.rs", "chance", "judge says it in its words, which match-series asks"),
+    ("everywhere.rs", "cos", "a graph is laid out by it, which world-layout asks"),
+    ("everywhere.rs", "exp", "Calc raises e by it and the fit weighs by it, which ai-calc and shootout-fit ask"),
+    ("everywhere.rs", "ln", "Calc's ln is it, which ai-calc asks"),
+    ("everywhere.rs", "log10", "Calc's log10 is it, which ai-calc asks"),
+    ("everywhere.rs", "pow", "Calc raises by it, which ai-calc asks"),
+    ("everywhere.rs", "sin", "a graph is laid out by it, which world-layout asks"),
     ("ai/check/fact_check.rs", "CORRECTS", "fact_check::correction begins with it, which fact-check asks"),
     ("ai/wire/anthropic_stream.rs", "broken_off", "broken_off_by makes it, which anthropic-stream asks"),
     ("ai/wire/provider_trouble.rs", "BROKE_BEFORE", "OpenAiStream::finish says it, which ai-wire's streams ask"),
