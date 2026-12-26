@@ -317,3 +317,41 @@ fn a_save_asked_for_before_the_close_is_waited_for() {
     let id = desk.host.app.builder.deck_id.clone().expect("its id");
     assert_eq!(desk.stored(&id), asked);
 }
+
+/// What is asked of a slow drive as the app closes is asked at once, and the window can say that it waits.
+#[test]
+fn a_close_that_takes_its_time_says_so() {
+    let mut desk = Desk::new();
+    assert!(!desk.host.keeps_slowly(FRAME) && !desk.says(neue_host::last::SLOW));
+    let asleep = desk.falls_asleep();
+    desk.adds(900_000_001);
+    assert!(desk.host.keeps_slowly(Duration::from_millis(50)));
+    assert!(desk.says(neue_host::last::SLOW), "drawn with no word from the drive");
+    let wakes = asleep.wakes_in(Duration::from_millis(200));
+    desk.host.keeps_first();
+    wakes.join().expect("over");
+    assert_eq!(desk.host.last.words(), "");
+    let id = desk.host.app.builder.deck_id.clone().expect("its id");
+    assert_eq!(desk.stored(&id), desk.host.app.builder.deck);
+}
+
+/// Each of the other things that wait is named where its file is refused: a folder stands in the place of each here.
+#[test]
+fn what_a_page_could_not_write_is_named_too() {
+    let mut desk = Desk::new();
+    desk.host.app.with(|_: &mut neue_pages::ai::AiState, _| ());
+    let connection =
+        r#"{"id":"m","provider":"custom","label":"Made up","model":"made-up","baseUrl":"http://127.0.0.1:9/v1"}"#;
+    let connection = neue_core::kotlinx::constant(connection);
+    desk.host.app.update_settings(|s| {
+        s.ai.connections = vec![connection];
+        s.ai.active = Some("m".into());
+        s.ai.enabled = true;
+    });
+    neue_pages::ai::hands::set_open(&mut desk.host.app, true);
+    neue_pages::ai::hands::drafts(&mut desk.host.app, "half a question");
+    std::fs::create_dir_all(desk.root.file_path("ai").expect("its path")).expect("made");
+    std::fs::write(desk.root.file_path("ai/run").expect("its path"), "in the way").expect("written");
+    desk.host.closing();
+    assert_eq!(desk.host.last.words(), " \u{b7} not kept: the words typed to Ai");
+}

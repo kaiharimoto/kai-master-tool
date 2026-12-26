@@ -3689,6 +3689,7 @@ const OWN: &[(&str, &str, &str)] = &[
     ("store/files.rs", "files", "../neue-store/tests/homes.rs"),
     ("store/shelf.rs", "Shelf", "../neue-store/tests/shelf.rs"),
     ("store/shelf.rs", "Asked", "../neue-store/tests/shelf.rs"),
+    ("store/shelf.rs", "shelf", "../neue-store/tests/shelf.rs"),
     ("store/folder_place.rs", "folder_place", "../neue-store/tests/folder_place.rs"),
     ("store/folder_place.rs", "FolderPlace", "../neue-store/tests/folder_place.rs"),
     ("store/secrets.rs", "secrets", "../neue-store/tests/secrets.rs"),

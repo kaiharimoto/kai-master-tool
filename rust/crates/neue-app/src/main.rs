@@ -48,6 +48,7 @@ use neue_host::companion::Matches;
 use neue_host::fullscreen::FullScreen;
 use neue_host::guard::Guard;
 use neue_host::health::Memory;
+use neue_host::last;
 use neue_host::{Host, Leaves};
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
@@ -60,7 +61,7 @@ use neue_pages::mapper::training;
 use neue_pages::pages::duel::net::Network;
 use neue_pages::phone_preview::Viewport;
 use neue_pages::seminars::here::Here;
-use neue_pages::shell::{PageId, Pointer};
+use neue_pages::shell::{Note, PageId, Pointer};
 use neue_pages::{backups, effects, offline, start, updates};
 use neue_sound::aloud::Aloud;
 use neue_sound::desk::DeskVoice;
@@ -550,6 +551,18 @@ impl App {
         });
     }
 
+    /// The deck and the settings kept before all else as the app closes. Where the drive takes its time the window says so, and stands.
+    fn keeps_first(&mut self) {
+        if self.host.keeps_slowly(last::SOON) {
+            self.draw();
+            // The loop is over, and on X11 a frame is handed on by the next thing asked of the window: its title says the same.
+            if let Some(shown) = &self.shown {
+                shown.window.set_title(&format!("{TITLE}: {}", last::SLOW));
+            }
+        }
+        self.host.keeps_first();
+    }
+
     /// The app is closing, by its window, the menu's Quit or the system. As Kotlin's desktop closes (`Main.kt:428-434`,
     /// `NeueEffects.kt:178-186`): it writes its settings, the Prep page, the duel, the slides and the seminar. The deck too,
     /// while Auto save owes it: Kotlin's desktop loses a change made within its second and a half of the close, and only the
@@ -570,7 +583,11 @@ impl App {
         last.at("the lab");
         neue_pages::lab::shut(&mut self.host.app);
         last.at("a seminar");
-        neue_pages::seminars::shut(&mut self.host.app);
+        if neue_pages::seminars::owes(&self.host.app) {
+            last.owes(last::SEMINAR);
+        }
+        let kept = neue_pages::seminars::shut(&mut self.host.app);
+        last.done(last::SEMINAR, !kept);
         // Before what is half written to Ai is kept: what waited behind its answer is put back with it.
         neue_pages::ai::hands::shut(&mut self.host.app);
         self.host.closing();
@@ -1091,6 +1108,8 @@ struct Preview {
     handed: Option<std::path::PathBuf>,
     /// The last run's crash, to be said in a note when no report stood for it.
     crashed: Option<String>,
+    /// The last run was closed, and not all of it could be kept in time.
+    cut_short: bool,
     /// What this start did with the Kotlin app's data, said once the window is open.
     began: Began,
     proxy: EventLoopProxy<AppEvent>,
@@ -1107,6 +1126,9 @@ impl Preview {
         if let Some(source) = self.source.take() {
             match hosted(source, &self.proxy, self.crashed.take().as_deref(), &self.began) {
                 Ok(mut app) => {
+                    if self.cut_short {
+                        app.host.app.notes.say(Note::new(last::UNKEPT.to_string()).lasting(20_000));
+                    }
                     if let Some(file) = self.handed.take() {
                         app.dropped(&file);
                     }
@@ -1187,7 +1209,7 @@ impl ApplicationHandler<AppEvent> for Preview {
         last_resort::begin();
         let last = last_resort::last();
         if let Some(app) = &mut self.app {
-            app.host.keeps_first();
+            app.keeps_first();
         }
         last.at("the note that it was closed");
         // The window's close, the crash report's, or the menu's Quit: not the app ending to start again, nor the system's word.
@@ -1338,6 +1360,7 @@ fn main() -> std::process::ExitCode {
     let report = before.closes.map(|trace| Report::new(&trace, VERSION));
     let mut preview = Preview {
         crashed: before.trace.filter(|_| report.is_none()),
+        cut_short: before.cut_short,
         began,
         report,
         desk: None,

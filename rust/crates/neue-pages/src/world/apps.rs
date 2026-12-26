@@ -257,25 +257,32 @@ impl Apps {
         (self.trying, self.pressing, self.read) = (None, None, None);
     }
 
-    /// Every state that waits to be written, written now.
-    pub(super) fn flush(&mut self, root: Option<&DataRoot>) {
-        self.write_due(root, i64::MAX);
+    /// Every state that waits to be written, written now. Whether nothing was refused.
+    pub(super) fn flush(&mut self, root: Option<&DataRoot>) -> bool {
+        self.write_due(root, i64::MAX)
     }
 
-    fn write_due(&mut self, root: Option<&DataRoot>, now: i64) {
-        let Some((root, world)) = root.zip(self.world.as_deref()) else { return };
+    /// Whether any waits.
+    pub(super) fn waits(&self) -> bool {
+        self.hosts.iter().any(|host| host.save_at.is_some())
+    }
+
+    fn write_due(&mut self, root: Option<&DataRoot>, now: i64) -> bool {
+        let Some((root, world)) = root.zip(self.world.as_deref()) else { return true };
+        let mut kept = true;
         for host in self.hosts.iter_mut().filter(|h| h.save_at.is_some_and(|at| at <= now)) {
             host.save_at = None;
             // One whose app is gone is not written: its folder would come back with it.
-            let _ = AppStore::new(root, world).write_state(&host.slug, &host.state);
+            kept &= AppStore::new(root, world).write_state(&host.slug, &host.state).is_ok();
         }
+        kept
     }
 }
 
 impl Worlds {
     /// The states that wait, written: the page is left, or the app closes.
-    pub(crate) fn keep_apps(&mut self) {
-        self.apps.flush(self.disk.root());
+    pub(crate) fn keep_apps(&mut self) -> bool {
+        self.apps.flush(self.disk.root())
     }
 
     /// Does `ask` with the store of the open world's apps.

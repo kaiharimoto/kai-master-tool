@@ -6,7 +6,7 @@ use std::sync::mpsc::{Sender, channel};
 use std::time::Duration;
 
 use neue_store::Database;
-use neue_store::shelf::{Answer, Asked, Shelf};
+use neue_store::shelf::{self, Answer, Asked, Shelf};
 
 fn shelf() -> (Shelf, Arc<AtomicUsize>) {
     let library = Database::open_in_memory().expect("one");
@@ -139,4 +139,11 @@ fn another_takes_the_place_of_one_that_went() {
     shelf.replace(other);
     says(&mut shelf, "two", "two");
     assert_eq!(said(&shelf), ["two"]);
+}
+
+#[test]
+fn what_is_asked_is_done_by_a_thread_of_that_name() {
+    let (mut shelf, _) = shelf();
+    let who = shelf.ask("who", |_| std::thread::current().name().map(str::to_string));
+    assert_eq!(who.within(Duration::from_secs(20)), Answer::Came(Some(shelf::THREAD.to_string())));
 }

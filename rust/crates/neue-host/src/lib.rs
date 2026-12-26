@@ -1374,23 +1374,47 @@ impl Host {
         let last = self.last.clone();
         let duel = |app: &App| app.held::<Duels>().is_some_and(Duels::unsaved);
         let slides = |app: &App| app.held::<Presentations>().is_some_and(Presentations::unsaved);
-        for (what, owed) in [("the duel", duel(&self.app)), ("the slides", slides(&self.app))] {
+        let (world, unsent) = (world::owes(&self.app), neue_pages::ai::hands::owes_unsent(&self.app));
+        for (what, owed) in [
+            (last::DUEL, duel(&self.app)),
+            (last::WORLD, world),
+            (last::SLIDES, slides(&self.app)),
+            (last::UNSENT, unsent),
+        ] {
             if owed {
                 last.owes(what);
             }
         }
         last.at("the duel");
         self.keep_duel();
-        last.done("the duel", duel(&self.app));
+        last.done(last::DUEL, duel(&self.app));
         last.at("the World");
-        world::keep(&mut self.app);
+        let kept = world::keep(&mut self.app);
+        last.done(last::WORLD, !kept);
         last.at_for("a take or the slides", last::TAKES);
         present::holder::closing(&mut self.app);
-        last.done("the slides", slides(&self.app));
-        last.at("what was being written to Ai");
-        neue_pages::ai::hands::keep_unsent(&mut self.app);
+        last.done(last::SLIDES, slides(&self.app));
+        last.at("the words typed to Ai");
+        let kept = neue_pages::ai::hands::keep_unsent(&mut self.app);
+        last.done(last::UNSENT, !kept);
         // What changed since is owed with the rest.
         self.keeps_first();
+    }
+
+    /// The app is closing: the deck and the settings are asked of the library's thread, and whether that takes longer than `at_most`,
+    /// so that the person can be told ([`last::SLOW`]) before [`Host::keeps_first`] waits for it with the window standing still.
+    pub fn keeps_slowly(&mut self, at_most: Duration) -> bool {
+        self.follow();
+        if self.app.builder.prefs.auto_save {
+            self.save_away();
+        }
+        self.keep_away();
+        let slow = self.app.library.as_ref().is_some_and(|library| !library.settled_within(at_most));
+        if slow {
+            self.app.note(last::SLOW.to_string());
+            self.invalidate();
+        }
+        slow
     }
 
     /// The deck saved where Auto save owes it or the person had asked, one that is not in the library then copied, and the settings:
@@ -1404,7 +1428,7 @@ impl Host {
         let deck = library && owes_deck(&self.app) && (self.app.builder.prefs.auto_save || asked);
         let copy = !deck && self.app.folder.is_some() && owes_deck(&self.app);
         let settings = |host: &Host| host.owed != (false, false) || webs::owed(&host.app) || prep::owed(&host.app);
-        let waits = settings(self) || self.keeping.is_some();
+        let waits = settings(self) || self.keeping.as_ref().is_some_and(|keeping| keeping.owed != (false, false));
         for (what, owed) in [(last::DECK, deck), (last::COPY, copy), (last::SETTINGS, waits)] {
             if owed {
                 last.owes(what);

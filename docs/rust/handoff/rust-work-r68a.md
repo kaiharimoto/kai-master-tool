@@ -481,9 +481,12 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   folder that was stopped under it (`bindfs`, `SIGSTOP`), on Linux alone. Seven pages went on drawing. Closed there by its cross and by SIGTERM it ended after 20 s, three of them for
   the copy and the line,
   where it had never ended before; with the drive back after 6 s and after 11, the card taken out was in the library.
-- **Still so**: where the whole folder is dead, its log takes no last line either, and the next start counts an end without a word. The first opening of Duel,
-  World, Shootout and Present, opening another deck, and a person's *Duplicate* still read or write on the window's thread. Nobody is told that a drive sleeps.
-  On a phone the close and going out of sight wait without an end, as they did; the system ends such an app by itself. Neither a Mac nor Windows was tried.
+- **What the person is told**: a close that waits longer than a second says "Keeping your work: the drive is slow." on the window and in its title. Where not all
+  could be kept in time the next start says so. A folder that is dead takes no last line, so an empty file in the system's own temporary folder
+  (`neue-closed-` and the run's start) says that the run was closed, and the next start counts no crash.
+- **What the last line names**: also the World's editor, the slides, the seminar and the words typed to Ai, in Kotlin's words, each refused or not in time.
+- **Still so**: the first opening of Duel, World, Shootout and Present, opening another deck and *Duplicate* use the disk on the window's thread
+  (`LATER.md` has what each costs). While the app is open nobody is told that a drive sleeps. On a phone the close and going out of sight wait without an end,
+  as they did; the system ends such an app by itself. Neither a Mac nor Windows was tried.
 - **Not measured anew**: how long the window is held on a stick and on a laptop's disk with this in. What it waits for by itself is 40 ms at most (`PATIENCE`), as
   Decks opens and as a cut is weighed.
-- **Red here and not from this**: `present_asked` on the base 922536f18. Its kept answers say *Settings › Data & offline › Device sync* and the page now says *Settings › Sync*.

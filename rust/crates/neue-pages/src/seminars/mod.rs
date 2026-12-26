@@ -168,10 +168,15 @@ pub(crate) fn hear(app: &mut App) -> bool {
 }
 
 /// `flushNow()`: the app is closing. What is recorded is written now, and its recording kept as it stands for the next start.
-pub fn shut(app: &mut App) {
-    if app.held::<Seminars>().is_some() {
-        app.with(|s: &mut Seminars, _| s.shuts());
-    }
+///
+/// Whether the disk took it.
+pub fn shut(app: &mut App) -> bool {
+    app.held::<Seminars>().is_none() || app.with(|s: &mut Seminars, _| s.shuts())
+}
+
+/// Whether one is being recorded, which is to be kept as the app closes.
+pub fn owes(app: &App) -> bool {
+    app.held::<Seminars>().is_some_and(|s| s.live.is_some())
 }
 
 /// `forgetDeck(deck)`: a deck is deleted: nothing writes a seminar of it again, and one being recorded goes, sound and all.
@@ -362,20 +367,21 @@ impl Seminars {
         }
     }
 
-    fn shuts(&mut self) {
+    fn shuts(&mut self) -> bool {
         if let Some((work, _)) = self.reading.take() {
             ends(&work);
         }
-        let (Some(live), Some(files)) = (self.live.take(), &self.files) else { return };
+        let (Some(live), Some(files)) = (self.live.take(), &self.files) else { return true };
         live.line.fate.store(record::LEFT, Ordering::SeqCst);
         let seminar = live.recorder.finish(Vec::new());
         live.keep_duel(files);
         // Both: the synced file as it stands, and the copy that says, next time, that the app closed on it.
         files.keep_working(&seminar);
-        files.keep(&seminar, false);
+        let kept = files.keep(&seminar, false);
         if let Some(sound) = &live.sound {
             ends(sound);
         }
+        kept
     }
 
     /// The seminar goes on without its sound, and says so.
