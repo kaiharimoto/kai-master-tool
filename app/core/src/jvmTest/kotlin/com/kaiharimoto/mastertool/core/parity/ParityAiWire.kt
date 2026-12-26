@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.ai.schema
 import com.kaiharimoto.mastertool.core.ai.wire.AnthropicModels
 import com.kaiharimoto.mastertool.core.ai.wire.OpenAiEndpoint
 import com.kaiharimoto.mastertool.core.ai.wire.OpenAiStream
+import com.kaiharimoto.mastertool.core.ai.wire.ProviderTrouble
 import com.kaiharimoto.mastertool.core.ai.wire.OpenAiWire
 import com.kaiharimoto.mastertool.core.ai.wire.ThinkSplitter
 import com.kaiharimoto.mastertool.core.ai.wire.NoList
@@ -65,7 +66,7 @@ internal object ParityAiWire {
                 put("text", e.text)
                 put("served", e.served)
             }
-            is BackendEvent.Spent, is BackendEvent.Taken -> error("no provider's stream says it")
+            is BackendEvent.AsksToWait, is BackendEvent.Spent, is BackendEvent.Taken -> error("no provider's stream says it")
             is BackendEvent.Delivered -> { put("k", "Delivered"); put("turn", ParityAiSession.turnText(e.turn)) }
             is BackendEvent.Failed -> { put("k", "Failed"); put("message", e.message); put("auth", e.auth); put("retryable", e.retryable) }
         }
@@ -270,6 +271,9 @@ internal object ParityAiWire {
         )
         streamCase(cases, "an event that never closes", "", listOf("data: {\"a\":", "data: 1", "data: }"))
         streamCase(cases, "an event let go at a blank line", "", listOf("data: {\"model\":\"model-x\",", "", "data: \"choices\":[]}"))
+        // Whole, though nothing was said: who answered and what it used are told all the same.
+        streamCase(cases, "an event let go at a blank line, then a last word", "", listOf("data: {\"model\":\"model-x\",", "", "data: \"choices\":[]}", "", "data: [DONE]"))
+        streamCase(cases, "a blank model, then a last word", "", listOf(d("""{"usage":{"prompt_tokens":"50"},"model":"model-y"}"""), d("""{"usage":{"completion_tokens":1.5},"model":"  "}"""), "data: [DONE]"))
         streamCase(cases, "not an object", "", listOf("data: [1,2]", "", "data: \"text\"", "", "event: ping", "data:[DONE]", "  data: {\"choices\":[{\"message\":{\"content\":\"via message\"}}]}  "))
         streamCase(cases, "an error", "", listOf(d("""{"choices":[{"delta":{"content":"partial"}}]}"""), d("""{"error":{"message":"Made-up overload.","type":"x"}}""")))
         streamCase(cases, "an error with no message", "", listOf(d("""{"error":{"code":500}}""")))
@@ -310,6 +314,20 @@ internal object ParityAiWire {
         )) {
             streamCase(cases, "words, then $name", "", listOf(words) + end)
             streamCase(cases, "calls with nothing in them, then $name", "", listOf(bare(0), bare(1)) + end)
+        }
+        for (why in listOf("length", "content_filter", "tool_calls")) streamCase(cases, "a call alone, its input cut, then $why", "", listOf(bare(0).replace("\"arguments\":\"\"", "\"arguments\":\"{\\\"a\\\":\""), over(why)))
+        for (why in listOf("stop", "content_filter", "length", " ")) streamCase(cases, "no words, then $why", "", listOf(over(why)))
+        streamCase(cases, "a thought, then cut off", "", listOf(d("""{"choices":[{"delta":{"reasoning_content":"Hm."}}]}""")))
+        // One index for two calls, one id for two, and a call's id said again with each piece.
+        fun piece(index: Int, id: String?, name: String?, args: String) =
+            d("""{"choices":[{"delta":{"tool_calls":[{"index":$index${id?.let { ",\"id\":\"$it\"" }.orEmpty()},"function":{${name?.let { "\"name\":\"$it\"," }.orEmpty()}"arguments":${JsonPrimitive(args)}}}]}}]}""")
+        streamCase(cases, "one index for two calls", "", listOf(piece(0, "a", "x", "{\"n\":"), piece(0, null, null, "1}"), piece(0, "b", "y", "{\"n\":2"), piece(0, null, null, "}"), over("tool_calls")))
+        streamCase(cases, "one index, another id and no name", "", listOf(piece(0, "a", "x", "{\"n\":"), piece(0, "b", null, "1}"), over("tool_calls")))
+        streamCase(cases, "one id for two calls", "", listOf(piece(0, "a", "x", "{}"), piece(1, "a", "y", "{}"), piece(2, "a", " ", "{}"), over("tool_calls")))
+        streamCase(cases, "an id said with every piece", "", listOf(piece(0, "a", "x", "{\"n\":"), piece(0, "a", null, "1}"), over("tool_calls")))
+        for (e in listOf("""{"code":429,"message":"m."}""", """{"code":"503"}""", """{"code":400,"type":"overloaded_error","message":"m"}""", """{"type":"overloaded_error","message":"m"}""",
+            """{"code":"rate_limit_exceeded","message":"m"}""", """{"type":"server_error","message":"m"}""", """{"status":"UNAVAILABLE","message":"m"}""", """{"code":null,"type":"unavailable","message":"m"}""")) {
+            streamCase(cases, "the error $e", "", listOf(d("""{"error":$e}""")))
         }
         streamCase(cases, "a duplicated key", "", listOf(d("""{"choices":[{"delta":{"content":"first"}}],"choices":[{"delta":{"content":"second"}}]}""")))
 
@@ -363,6 +381,26 @@ internal object ParityAiWire {
                 buildJsonObject { put("op", "error"); put("status", status); put("body", body) },
                 buildJsonObject { put("message", OpenAiWire.errorMessage(status, body)) },
             )
+        }
+        for (said in listOf(null, "API key not valid. Please pass a valid API key.", "Made-up")) for (status in listOf(400, 401, 402, 403, 500)) {
+            cases += ParityCase(
+                "of the key: $status, $said",
+                buildJsonObject { put("op", "ofTheKey"); put("status", status); put("said", opt(said)) },
+                buildJsonObject { put("is", ProviderTrouble.ofTheKey(status, said)); put("worded", ProviderTrouble.worded("It answered $status", status, said)) },
+            )
+        }
+        for (page in listOf("<html><title> Made-up gateway </title></html>", " \n<!doctype html><title></title>", "<title>never closed", "<p>", "<title>${"y".repeat(300)}</title>")) {
+            cases += ParityCase("a page ${page.take(30)}", buildJsonObject { put("op", "error"); put("status", 502); put("body", page) }, buildJsonObject { put("message", OpenAiWire.errorMessage(502, page)) })
+        }
+        for (words in listOf(
+            "", "It broke.", "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}", "API Error: 400 {\"error\":{\"message\":\"Made-up.\"}} \u00b7 more", "API Error (503 {})", "api error: 500 {cut",
+            "API Error: 429 Rate limited.", "unexpected status 503 Service Unavailable: {\"error\":{\"message\":\"m\"}}, url: x", "exceeded retry limit, last status: 429 Too Many Requests", "unexpected status 401 Unauthorized: Missing bearer",
+            "Stream disconnected before completion: made up", "status 5031", "status200 status 404", "API Error: Connection error.", "\u00c9status: 500", "statuses 500", "API Error: 529: {}", "API Error: 529 }{",
+        )) {
+            cases += ParityCase("a program says ${words.take(24)}", buildJsonObject { put("op", "program"); put("message", words) }, ProviderTrouble.ofAProgram(words).let { (said, passes) -> buildJsonObject { put("said", said); put("passes", passes) } })
+        }
+        for (header in listOf(null, "", "0", "2", " 7 ", "2.1", "1.", ".5", ".", "1.2.3", "-3", "1e3", "Wed, 21 Oct 2015 07:28:00 GMT", "999999999", "1234567890")) {
+            cases += ParityCase("retry after $header", buildJsonObject { put("op", "after"); put("header", opt(header)) }, ProviderTrouble.after(header)?.let(::JsonPrimitive) ?: JsonNull)
         }
         cases += ParityCase(
             "the context block and the standard keys",
@@ -443,6 +481,8 @@ internal object ParityAiWire {
             Triple("h.example/x", "  ", null), Triple("https://h.example", null, null), Triple("https://h.example", "Failed to connect to h", "X"),
             Triple("", "something odd", null), Triple("ftp://h.example/", " Temporary failure in name resolution ", null),
             Triple("https://h.example", "Failed to connect: no such host is known", null),
+            Triple("https://h.example", "unexpected end of stream on http://h.example/...", null), Triple("https://h.example", "Peer disconnected", "IOException"), Triple("https://h.example", null, "EOFException"),
+            Triple("https://h.example", "Connection reset", null), Triple("https://h.example", "connection closed before message completed", null),
             Triple("https://h.example/v1?key=made-up", "odd", null), Triple("https://name:word@homehost:1/v1", "odd", null), Triple("https://h.example?key=made-up", "timeout", null),
             Triple("http://[::1]:11434/v1", "odd", null), Triple("http://a:1@homehost\\x", "odd", null), Triple("https://?key=made-up", "odd", null),
         ).forEachIndexed { i, (url, message, kind) ->

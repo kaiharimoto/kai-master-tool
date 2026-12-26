@@ -302,3 +302,9 @@ are still compared. `rust/trials/README.md` has the trials' protocol and what ea
 ```bash
 cd rust && cargo xtask specimen --candidate <folder> --require quarter --report report.json --differences <folder>
 ```
+
+## `ai/`: a provider's bad days
+
+`bad-days.json` is what a provider sends on them, byte for byte, written by `tools/rewrite/bad-days.py` alone; every name in it is
+made up. `bad-days-told.json` is what came of each in the Kotlin app, written by `BadDaysTest` with `NEUE_BAD_DAYS_WRITE=1`. That
+test and Rust's `bad_days_tests` (`neue-runs`) live every day over a connection of their own and are held to it.
