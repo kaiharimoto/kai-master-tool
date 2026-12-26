@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelGame
+import com.kaiharimoto.mastertool.core.duel.DuelState
 import com.kaiharimoto.mastertool.core.duel.ai.DuelTriggers
 import com.kaiharimoto.mastertool.core.duel.ai.Watch
 
@@ -55,6 +56,27 @@ class DuelAiWatch(private val d: Duels) {
     private var late: Int? = null
     /** Stops Ai's answer, set by the page: Don't wait means Ai's late answer never lands (1.0.85). */
     var stopAi: (() -> Unit)? = null
+
+    /**
+     * The one way what Ai's seat cannot see is told to it: [sees] is read off the table and handed back only once the [line]
+     * that says it looked is in this duel's log and in its file. Null, and why it is told nothing, otherwise.
+     */
+    suspend fun <T : Any> looks(line: String, seat: Int, sees: (DuelState) -> T): Pair<T?, String> {
+        // The line would be the replay's, and a match of Ai's takes none.
+        if (d.replay != null) return null to "A replay is open on the table; the person must close it first."
+        if (d.match.live != null) return null to LiveMatch.ON_THE_TABLE
+        val was = d.game ?: return null to "There is no duel on the table."
+        val acted = aiActing
+        aiActing = true
+        val made = try { d.act(listOf(DuelAction.Note(line, seat)), seat, peek = true) } finally { aiActing = acted }
+        fun stands() = d.game?.let { it.header.id == was.header.id && it.cursor > was.cursor } == true
+        val now = d.game
+        if (!made || now == null || !stands()) return null to "That you looked could not be written in the log, so you are told nothing: ${d.problem ?: "the table refused it"}"
+        if (!d.saveNow(now)) return null to "That you looked could not be kept in the duel's file, so you are told nothing."
+        // The table may have ended, or its last move been taken back, while the file was written.
+        if (!stands()) return null to "The duel changed as you looked, so you are told nothing. Read the table again."
+        return sees(was.state) to ""
+    }
 
     fun watch(w: Watch): Watch {
         val kept = w.copy(id = nextWatch++)

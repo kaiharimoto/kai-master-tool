@@ -248,7 +248,7 @@ internal class AiDuel(private val h: NeueHolders) {
         )
     }
 
-    private fun peek(i: JsonObject): MetaAnswer {
+    private suspend fun peek(i: JsonObject): MetaAnswer {
         if (prefs.aiKnowledge != DuelBrief.AUTO) return fail("Knowledge is ${prefs.aiKnowledge}, not auto: a peek is not yours to take. Play with what your seat can see.")
         val g = duels.game ?: return fail("There is no duel on the table.")
         val seat = aiSeat()
@@ -256,19 +256,20 @@ internal class AiDuel(private val h: NeueHolders) {
         val reason = ToolArgs.string(i, "reason")?.trim().orEmpty().ifBlank { return fail("Say why you need to look.") }
         val count = (ToolArgs.int(i, "count") ?: 1).coerceIn(1, 10)
         val s = g.state
-        fun names(uids: List<Int>) = uids.joinToString(", ") { "#$it ${duels.catalog.nameOf(s.cards.getValue(it))}" }.ifBlank { "nothing" }
-        val (what, seen) = when (ToolArgs.string(i, "what")) {
-            "their_hand" -> "${DuelWords.possessive(DuelWords.seatName(s, them))} hand" to names(s.seats[them].hand)
-            "their_set" -> "${DuelWords.possessive(DuelWords.seatName(s, them))} set cards" to names(s.onField().filter { s.cards[it]?.controller == them && s.cards[it]?.faceUp == false })
-            "their_deck_top" -> "the top $count of ${DuelWords.possessive(DuelWords.seatName(s, them))} deck" to names(s.seats[them].deck.take(count))
-            "my_deck_top" -> "the top $count of its own deck" to names(s.seats[seat].deck.take(count))
+        val (what, uids) = when (ToolArgs.string(i, "what")) {
+            "their_hand" -> "${DuelWords.possessive(DuelWords.seatName(s, them))} hand" to s.seats[them].hand
+            "their_set" -> "${DuelWords.possessive(DuelWords.seatName(s, them))} set cards" to s.onField().filter { s.cards[it]?.controller == them && s.cards[it]?.faceUp == false }
+            "their_deck_top" -> "the top $count of ${DuelWords.possessive(DuelWords.seatName(s, them))} deck" to s.seats[them].deck.take(count)
+            "my_deck_top" -> "the top $count of its own deck" to s.seats[seat].deck.take(count)
             else -> return fail("Look at their_hand, their_set, their_deck_top or my_deck_top.")
         }
         // The reason is read by the person: it never names Ai's own hidden cards (Secrets, as everything Ai writes there).
         val said = Secrets.redact(reason, s, them, seat, duels.catalog).text
         // Ai's own entry, marked a peek (Phase C): the records count them.
-        duels.aiActing = true
-        try { duels.act(listOf(DuelAction.Note("${h.ai.name} looked at $what: $said", seat)), seat, peek = true) } finally { duels.aiActing = false }
+        val (seen, why) = duels.aiWatch.looks("${h.ai.name} looked at $what: $said", seat) { then ->
+            uids.joinToString(", ") { "#$it ${duels.catalog.nameOf(then.cards.getValue(it))}" }.ifBlank { "nothing" }
+        }
+        if (seen == null) return fail(why)
         return ok("You see $what: $seen. (Written in the log: “${h.ai.name} looked at $what: $said”.)", "Peeked at $what")
     }
 

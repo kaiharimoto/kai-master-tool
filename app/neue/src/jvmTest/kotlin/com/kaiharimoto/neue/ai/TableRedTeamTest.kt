@@ -18,6 +18,7 @@ import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.duel.Duels
+import com.kaiharimoto.neue.duel.FileDuelStore
 import com.kaiharimoto.neue.duel.OfflineNet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,12 +26,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import java.io.File
 import java.util.Collections
 import java.util.UUID
 import kotlin.test.Test
@@ -80,6 +83,37 @@ class TableRedTeamTest {
         // Its own seat is never refused for being another's.
         val own = h.tool("duel_search", buildJsonObject { put("seat", 1); put("strength", "fast") })
         assertFalse("your own seat only" in own.content, own.content)
+    }
+
+    /** What Ai sees is told by the line that says it looked, and only where that line is in the duel's log and its file. */
+    @Test
+    fun aLookAtHiddenCardsIsToldOnlyWhereItIsWritten() = runBlocking {
+        val h = TestHolders.make(scope)
+        withContext(Dispatchers.Main) {
+            duel(h, DuelBrief.AUTO)
+            val s = h.duel.game!!.state
+            val held = s.seats[0].hand.map { h.builder.index.byId(CardId(s.cards.getValue(it).code))!!.name }.distinct()
+            val look = buildJsonObject { put("what", "their_hand"); put("reason", "to see") }
+            suspend fun refused(why: String) {
+                val r = h.tool("duel_peek", look)
+                assertTrue(r.isError && why in r.content, r.content)
+                held.forEach { assertFalse(it in r.content || it in r.summary, r.content) }
+            }
+            val before = h.duel.game!!.cursor
+            val told = h.tool("duel_peek", look)
+            assertTrue(!told.isError && held.all { it in told.content }, told.content)
+            assertEquals(before + 1, h.duel.game!!.cursor)
+            // With a replay open the line would be the replay's.
+            h.duel.openGame("An old one", h.duel.game!!)
+            refused("A replay is open")
+            assertEquals(before + 1, h.duel.game!!.cursor)
+            h.duel.closeReplay()
+            // A folder stands where the duel's file goes.
+            val file = File((h.duel.store as FileDuelStore).dir, Duels.CURRENT)
+            file.delete()
+            File(file, "in the way").mkdirs()
+            refused("could not be kept")
+        }
     }
 
     @Test
