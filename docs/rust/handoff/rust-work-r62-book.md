@@ -460,3 +460,17 @@ What is left of Rust's own half-written files in `sync/` (`state.json.writing-*.
 - **Not proved: Android's own library.** The Kotlin app there uses the system's SQLite, whose journal and waiting the system chooses, and it lies in
   another folder than the data. Whether B1264 can be met there needs a device to ask `PRAGMA journal_mode` and `PRAGMA synchronous`.
 - **The workflow**: `rust-power-cut.yml` has a job of its own, `batch`. Its starting rules are as they were. It has not run.
+
+# rust-work/r62-book: where it stands at the pause (26 December, 17:55 UTC)
+
+- **Joined already**: B1264 to B1267 (8f9c4fe79). **New here, for the lead to join**: the scene `back`, `--steps`, and the runner's job that plays it
+  (b6b08268ae, 4335b86ca3, 904aa39c68). That job is red until B1285's mend is on the same line.
+- **B1285 and B1328 played** on r710a's 33c78c59d, whose app code is 884ac20bf's (one test file apart). All well: `back` 700 in Rust, 400 in Kotlin
+  (seed 8); `again` 600 on seed 21 and 600 on 34 in each app; `first` 500 in each; `restore` 500 in Rust (seed 21).
+  Before the mend, on 574c534ec, `back` lost 73 of 300 in Rust and 24 of 120 in Kotlin.
+- **Not done**: Kotlin's `restore` (500, seed 21), stopped in the middle; and B1328 taken out by hand, which must make `back` fall in each app:
+  `append_line` back to `append` in `carry_over` (`sync/memory.rs`), `append` back to `takenFile.appendText` in `carryOver` (`SyncMemory.kt`), build
+  anew, then `--scenes back --steps 565-600` in Rust and `--steps 670-731` in Kotlin. In Rust it was seen on 3226f70fd: 3 of 700.
+- **Not covered, by reading**: a file copied back by hand with its old time before the app is opened again after the cut looks like one not
+  deleted yet, and goes.
+- **Next**: those two, when the lead writes after Monday 28 December, 18:00 UTC. Nothing is under way and nothing is uncommitted.
