@@ -487,7 +487,7 @@ fn a_setting_that_does_not_travel_sends_nothing() {
     desk.rest();
     let keep = |app: &mut App, change: fn(&mut neue_core::stored::generated::NeuePreferences)| {
         app.update_settings(change);
-        let library = app.library.as_ref().expect("a library");
+        let library = app.library.as_deref().expect("a library");
         neue_store::prefs::save_neue_ui(library, app.settings()).expect("kept");
         sync::follow(app);
         later(2_000);

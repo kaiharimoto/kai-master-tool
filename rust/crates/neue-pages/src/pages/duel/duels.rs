@@ -1308,6 +1308,11 @@ impl Duels {
         !self.saves.owed()
     }
 
+    /// Whether a move of the duel's is not in its file yet.
+    pub fn unsaved(&self) -> bool {
+        self.saves.owed() || !self.saves.settle(std::time::Duration::ZERO)
+    }
+
     /// `keepRuling(code, card, text)`: a ruling agreed at the table.
     ///
     /// None where the rulings kept cannot be read: nothing is written over them.

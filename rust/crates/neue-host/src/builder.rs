@@ -22,6 +22,7 @@ use neue_pages::scene;
 use neue_pages::shell::{App, Note};
 use neue_pages::webs;
 use neue_profile::DataRoot;
+use neue_store::shelf::Shelf;
 
 /// How long a window that keeps nothing says so.
 const UNKEPT: i64 = 10 * 60 * 1000;
@@ -138,7 +139,7 @@ fn from_root(root: &DataRoot) -> Result<App, String> {
         state.renew_pool(cards);
     }
     let mut app = App::new(state, Faces::new()).with_settings(stored);
-    app.library = Some(connection);
+    app.library = Some(Shelf::new(connection));
     app.folder = Some(root.clone());
     library::set_aside(&mut app);
     webs::start(&mut app);
