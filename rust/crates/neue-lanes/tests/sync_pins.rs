@@ -185,7 +185,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (place(p) != place(prefs)) throw SyncException(\"The sync account changed. Sync again.\")",
             "Cloud.GOOGLE_DRIVE -> GoogleDriveStore(http, token, p.account)",
             "val t = tokens(cloud) ?: throw SyncException(\"Sign in to ${cloud.label} in Settings › Sync.\")",
-            "if (t.access.isNotBlank() && t.expiresAt > h.deps.now()) return t.access",
+            "if (t.access.isNotBlank() && t.expiresAt > h.deps.now() && t.access != refused) return t.access",
             "private fun tokens(cloud: Cloud): CloudTokens? = SecretStore.get(key(cloud))?.let { runCatching { Sync.json.decodeFromString(CloudTokens.serializer(), it) }.getOrNull() }",
             "val folder = withContext(Dispatchers.Main) { SyncPlatform.pickFolder() } ?: return@launch",
             "fun connectWebDav(url: String, user: String, password: String, done: (String?) -> Unit) {",

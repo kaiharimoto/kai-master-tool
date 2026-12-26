@@ -137,4 +137,18 @@ pub const MUTANTS: &[Mutant] = &[
         to: "b'+' => out.push(b' '),",
         what: "a plus in a file name read as a space",
     },
+    Mutant {
+        lane: "sync-cloud",
+        file: STORES,
+        from: "if r.status != 401 {",
+        to: "if r.status != 0 {",
+        what: "a token refused before its hour never asked for anew",
+    },
+    Mutant {
+        lane: "sync-cloud",
+        file: STORES,
+        from: "request.headers[at].1 = format!(\"Bearer {fresh}\");",
+        to: "",
+        what: "a request sent again with the token that was refused",
+    },
 ];

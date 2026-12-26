@@ -79,6 +79,18 @@ fn another_devices_list_that_was_cut_off_stops_a_sync_until_that_device_syncs() 
     }
 }
 
+/// B1163: Drive may name a new list's mark, and hand out the one before it.
+#[test]
+fn an_older_copy_of_a_list_is_not_kept_under_the_new_ones_mark() {
+    let of = |at: i64| decode::<Manifest>(&format!(r#"{{"device":"d1desk","at":{at}}}"#)).expect("a list");
+    let mut known = ManifestCache::default();
+    known.put("d1desk.json", Some("s1"), of(1));
+    known.put("d1desk.json", Some("s2"), of(1));
+    assert_eq!(known.get("d1desk.json", Some("s2")), None, "it is asked for again");
+    known.put("d1desk.json", Some("s2"), of(2));
+    assert_eq!(known.get("d1desk.json", Some("s2")), Some(&of(2)));
+}
+
 #[test]
 fn a_later_versions_list_of_its_own_is_never_written_over() {
     let pair = Pair::new();

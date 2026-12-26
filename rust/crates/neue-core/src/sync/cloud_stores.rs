@@ -74,8 +74,8 @@ fn content(e: Option<&Element>) -> Option<&str> {
     }
 }
 
-/// What gives a current access token, a new one when the last has run out.
-pub type Token<'a> = &'a dyn Fn() -> Result<String, SyncError>;
+/// What gives a current access token, a new one when the last has run out, or is the one given, which the service refused.
+pub type Token<'a> = &'a dyn Fn(Option<&str>) -> Result<String, SyncError>;
 
 /// `GoogleDriveStore`: one sync's view of the folder. The names are read once, so a store lives for one sync.
 pub struct GoogleDriveStore<'a> {
@@ -99,8 +99,21 @@ impl<'a> GoogleDriveStore<'a> {
     }
 
     fn call(&self, mut request: Request) -> Result<Answer, SyncError> {
-        request.headers.push(("Authorization", format!("Bearer {}", (self.token)()?)));
-        self.http.send(&request).map_err(|_| unreached(self.cloud))
+        let token = (self.token)(None)?;
+        let send = |request: &Request| self.http.send(request).map_err(|_| unreached(self.cloud));
+        let at = request.headers.len();
+        request.headers.push(("Authorization", format!("Bearer {token}")));
+        let r = send(&request)?;
+        if r.status != 401 {
+            return Ok(r);
+        }
+        // Its hour may be up by the service's clock and not by this device's: a new one is asked for, once (B1166).
+        let fresh = (self.token)(Some(&token))?;
+        if fresh == token {
+            return Ok(r);
+        }
+        request.headers[at].1 = format!("Bearer {fresh}");
+        send(&request)
     }
 
     fn check(&self, r: &Answer, doing: &str) -> Result<(), SyncError> {
