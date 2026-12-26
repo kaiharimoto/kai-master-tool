@@ -58,6 +58,7 @@ import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.motion.Tilt
 import com.kaiharimoto.mastertool.core.offline.Offline
 import com.kaiharimoto.mastertool.core.prefs.NeuePreferences
+import com.kaiharimoto.mastertool.core.sync.SyncPrefs
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.update.ReleaseNotesText
 import com.kaiharimoto.neue.ai.AiPanel
@@ -466,7 +467,7 @@ private fun ShellIn(h: NeueHolders) {
                                     })
                                     Page.BUILDER -> BuilderPage(state, neue, h.drag, h::setSearchEffects, ai = { m -> AiPanel(h, m, edge = false, builderGroups = builderGroups) })
                                     Page.SIDING -> SidingPage(h.webs, state, neue, h.decksReload, onSave = { h.run(DeskAction.SAVE) }, holders = h)
-                                    Page.FORMAT -> FormatPage(h.deps, h.webs, state, neue, h.decksReload, onOpenDeck = h::openDeck)
+                                    Page.FORMAT -> FormatPage(h.deps, h.webs, state, neue, h.decksReload, syncs = h.sync.on, onOpenDeck = h::openDeck)
                                     Page.PREP -> PrepPage(h.prep, h.webs, state, neue, h.decksReload, { day -> h.legalityRules(neue.prefs.copy(legalAsOf = day), state.format) }, rememberMistakes(h))
                                     Page.PRESENT -> PresentPage(h)
                                     Page.DUEL -> DuelPage(h)
@@ -640,7 +641,7 @@ private fun ShellIn(h: NeueHolders) {
                         title = "Delete deck",
                         onDismiss = { neue.confirmDelete = null },
                         width = 384.dp,
-                        description = "“$name” will be removed from this computer. This cannot be undone." + neue.prefs.sync.deletesToo(),
+                        description = "“$name” will be removed from this computer. This cannot be undone." + SyncPrefs.deletesToo(h.sync.on),
                         footer = {
                             Action("Cancel", { neue.confirmDelete = null })
                             Action("Delete the deck", {

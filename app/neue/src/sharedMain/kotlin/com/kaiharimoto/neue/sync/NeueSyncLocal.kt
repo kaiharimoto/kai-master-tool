@@ -226,7 +226,7 @@ class NeueSyncLocal internal constructor(
             h.site.deletedElsewhere(id)
             // Open here, it stays: what the person sees is not taken from under them, and a change to it keeps it (B1038).
             // Said last: what is up on the site is said in Settings as well.
-            if (h.builder.deckId == id) h.neue.note = Note("“${h.builder.deckName}” was deleted on another device. It is still open here: change it, and it is kept.")
+            if (h.builder.deckId == id) h.neue.note = Note("“${h.builder.deckName}” was deleted on another device. It is still open here: change it, and the deck is kept, though not its guide or its playbook.")
             stands(path, null)
             return true
         }
