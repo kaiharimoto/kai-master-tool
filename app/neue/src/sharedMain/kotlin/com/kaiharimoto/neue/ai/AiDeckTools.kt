@@ -635,6 +635,8 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
         val a = applyOps(before, ops)
         // Claude at the desk (the review of G2, A1): a change that takes back or does again what kai decided is kai's.
         if (OperatorDeckLaw.operating()) OperatorDeckLaw.change(h, state.deckId, before, a.deck)?.let { return fail(it) }
+        // Asking takes a moment, and the person may have changed the deck in it.
+        if (state.deck != before) return fail(OperatorDeckLaw.CHANGED)
         val done = a.done
         val deck = a.deck
         state.setCards(deck, if (done.isNotEmpty()) "${ai.name}: ${done.take(3).joinToString(", ")}${if (done.size > 3) "…" else ""}" else null)

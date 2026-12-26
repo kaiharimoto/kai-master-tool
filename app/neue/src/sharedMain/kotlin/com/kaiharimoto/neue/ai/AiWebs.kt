@@ -208,19 +208,21 @@ internal class AiWebs(private val h: NeueHolders, private val ai: AiState) {
     private suspend fun setSidingPlan(i: JsonObject): MetaAnswer {
         val deckId = ToolArgs.string(i, "deck_id")!!
         val s = stored(deckId) ?: return fail("No deck $deckId.")
-        val deck = webs.deckOf(s, state)
         val against = ToolArgs.string(i, "against")!!
         val turn = if (ToolArgs.string(i, "turn") == "second") Turn.SECOND else Turn.FIRST
         val web = webs.webOf(deckId)
-        val siding = webs.sidingOf(s, state)
+        val planned = webs.sidingOf(s, state)
         // A deck by its id, or by its name in the web, or as a plan is linked to it: a second plan would stand unused beside the first (B23).
         val named = { name: String? -> name?.trim().equals(against.trim(), ignoreCase = true) }
         val called = web?.takeUnless { it.has(against) }?.entries.orEmpty().map { it.deckId }.filter { it != deckId && named(stored(it)?.entry?.name) }
         if (called.size > 1) return fail("${called.size} decks of “${web?.name}” are called “${against.trim()}”: ${called.joinToString(", ")}. Give the id of the one that is meant.")
         val opponent = web?.takeIf { it.has(against) }?.let { against }
             ?: called.firstOrNull()
-            ?: siding.matchups.lastOrNull { it.deckId == against || it.deckId != null && named(it.name) }?.deckId
-        val opponentName = opponent?.let { id -> stored(id)?.entry?.name ?: siding.matchups.firstOrNull { it.deckId == id }?.name } ?: against
+            ?: planned.matchups.lastOrNull { it.deckId == against || it.deckId != null && named(it.name) }?.deckId
+        val opponentName = opponent?.let { id -> stored(id)?.entry?.name ?: planned.matchups.firstOrNull { it.deckId == id }?.name } ?: against
+        // As they are now, and nothing waited for from here on: what was sided while the names were read stays (B1313).
+        val deck = webs.deckOf(s, state)
+        val siding = webs.sidingOf(s, state)
         val existing = siding.against(opponent, opponentName)
         val notes = mutableListOf<String>()
         var plan = SidePlan(note = ToolArgs.string(i, "why") ?: existing?.plan(turn)?.note.orEmpty())
