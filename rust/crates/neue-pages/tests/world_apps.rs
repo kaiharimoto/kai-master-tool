@@ -701,3 +701,34 @@ fn a_state_that_was_refused_is_tried_again_after_a_while_and_not_at_every_look()
     until(&mut w, "it heard", |_| true);
     assert_eq!(std::fs::read_to_string(&at).expect("written"), ONE);
 }
+
+/// B1299: an app's window closed while the disk refuses: what it held was gone with it.
+#[test]
+fn an_app_closed_while_the_disk_refuses_keeps_its_state_until_it_is_taken() {
+    let (mut w, at) = refused();
+    on(&mut w, |x, _| x.close_app("counter"));
+    assert!(on(&mut w, |x, _| x.apps.live("counter").is_none()), "its window is gone");
+    // Opened again meanwhile, it goes on.
+    on(&mut w, |x, app| {
+        x.app_host(app, "counter");
+    });
+    assert_eq!(stat(&mut w, "counter").0, "1");
+    on(&mut w, |x, _| x.close_app("counter"));
+    std::fs::remove_dir(&at).expect("out of the way");
+    AT.set(5_020_000);
+    until(&mut w, "it heard", |_| true);
+    assert_eq!(std::fs::read_to_string(&at).expect("written"), ONE);
+    on(&mut w, |x, app| {
+        x.app_host(app, "counter");
+    });
+    until(&mut w, "its screen", |x| x.apps.live("counter").is_some_and(|h| h.tree.is_some()));
+    assert_eq!(live(&mut w, "counter", |h| h.answered), 0, "it was let go of, and begins from its file");
+    // One whose app is gone is not waited for.
+    let (mut w, at) = refused();
+    let folder = at.parent().expect("its folder").to_path_buf();
+    std::fs::remove_dir_all(&folder).expect("gone");
+    on(&mut w, |x, _| x.close_app("counter"));
+    AT.set(5_020_000);
+    until(&mut w, "it heard", |_| true);
+    assert!(!folder.exists(), "its folder does not come back");
+}
