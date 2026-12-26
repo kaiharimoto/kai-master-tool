@@ -595,4 +595,6 @@ keys run against the arrow (`Field::goes`; Compose goes by the line's side). Pic
 **B1193 and B1214** (rust-work/r76b `bd68a1bb1`, `d75c0eec7`): the pages of B1214 yes. Not yet: two kept copies of one minute read alike in the menu of
 *Put back*; `DialogsHaveRoomTest` lets a button through that its own box squeezes to 10 dp, and its *New match* finds the button, not the dialog.
 
-Expected: B578's and r76b's second rounds; improve-a's B923, B1151 and LATER 35.
+**B1193 and B1214, second round** (`38715e074`): yes to both.
+
+Expected: B578's second round; improve-a's B923, B1151 and LATER 35.
