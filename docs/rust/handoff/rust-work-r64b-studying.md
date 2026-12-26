@@ -410,3 +410,14 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   no lock: a save of the person's in between was gone with no word. Sync now holds the book's lock for the guide and the two files beside it
   (`Items.books`), as do a chapter marked reviewed, marks and notes, review decisions and suggestions. `DataRoot::write_if` asks once more
   when the new file is whole beside the old, and sync uses it for every kind of file.
+- **Tests a slow machine outran** (b11e13166, c61507a5f, 26e21188a, 8bffec14c): found with 8 copies of each test program at once beside
+  4 busy loops on 4 cores. Each waits for the very thing it looks at now. Red only at 24 copies, and left: `a_body_made_to_be_slow_is_not`,
+  `a_model_that_hangs_after_its_tool_is_stalled`, `a_silent_caller_gives_its_place_to_whoever_comes`, the browser's.
+- **The calendar**: every crate but neue-pages and neue-sound under fifteen clocks, New Year to 2038, both clock changes, Kiritimati and
+  Niue. No fault of the app's. libfaketime does not move the disk's dates for Rust (`statx`): a small library before it has to, or whatever
+  compares a file's date with the clock is red for nothing. `whole_crews_run_as_kotlin_ran_them` is red from 2033 on, where moments begin
+  with another digit than the test sorts out by.
+- **The last pictures**: Settings, the duel, `ways` and `present` by touch drawn again from Kotlin at bc39cd54b (a finger's 48 dp line,
+  B1052, B1053); Rust agrees whole. The Mapper's have not moved by a pixel. Ai's, World's and zen's are r713's.
+- **A night on a Mac** (7fa265c2d, `rust-soak.yml`, `macos`): not proved. Its first half hour never got a machine. Open: whether GitHub's Mac
+  lets `hands.py` press keys. Ask the lead before starting any workflow.
