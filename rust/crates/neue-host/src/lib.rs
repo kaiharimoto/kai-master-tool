@@ -33,6 +33,7 @@ pub mod fullscreen;
 pub mod guard;
 pub mod health;
 pub mod kept;
+pub mod last;
 #[cfg(unix)]
 pub mod lent;
 pub mod log;
@@ -82,6 +83,7 @@ use skia_safe::{Canvas, Image};
 
 use crate::builder::Loaded;
 use crate::companion::Matches;
+use crate::last::Last;
 
 /// Auto save (kai, 1.0.18): a changed deck is saved this long after the last change.
 pub const AUTO_SAVE: Duration = Duration::from_millis(1_500);
@@ -234,6 +236,8 @@ pub struct Host {
     /// What the library's own thread was asked and has not said yet: how its file stands, and the settings.
     looking: Option<Asked<Option<Seen>>>,
     keeping: Option<Keeping>,
+    /// What the close has still to write, for whoever looks on.
+    pub last: Last,
     /// The data folder held again, where the drive it was held on went away.
     hold: Option<neue_profile::lock::Hold>,
     /// What is owed then: the settings' own document, and the two choices the classic row keeps.
@@ -345,6 +349,7 @@ impl Host {
             looked: Instant::now(),
             looking: None,
             keeping: None,
+            last: Last::default(),
             hold: None,
             owed: (false, false),
             told: (false, false),
@@ -1337,16 +1342,55 @@ impl Host {
     /// World's editor and desktop with it, a take under way is kept, and the deck is saved where Auto save owes it. Kotlin's
     /// desktop loses a deck changed within Auto save's second and a half of the close.
     pub fn closing(&mut self) {
+        self.keeps_first();
+        let last = self.last.clone();
+        let duel = |app: &App| app.held::<Duels>().is_some_and(Duels::unsaved);
+        let slides = |app: &App| app.held::<Presentations>().is_some_and(Presentations::unsaved);
+        for (what, owed) in [("the duel", duel(&self.app)), ("the slides", slides(&self.app))] {
+            if owed {
+                last.owes(what);
+            }
+        }
+        last.at("the duel");
+        self.keep_duel();
+        last.done("the duel", duel(&self.app));
+        last.at("the World");
+        world::keep(&mut self.app);
+        last.at_for("a take or the slides", last::TAKES);
+        present::holder::closing(&mut self.app);
+        last.done("the slides", slides(&self.app));
+        last.at("what was being written to Ai");
+        neue_pages::ai::hands::keep_unsent(&mut self.app);
+        // What changed since is owed with the rest.
+        self.keeps_first();
+    }
+
+    /// The deck, where Auto save owes it, and the settings: before anything else as the app closes, which may take its time or fail,
+    /// and once more after it.
+    pub fn keeps_first(&mut self) {
+        let last = self.last.clone();
+        self.follow();
+        let deck = |host: &Host| host.app.builder.prefs.auto_save && host.app.library.is_some() && owes_deck(&host.app);
+        let settings = |host: &Host| host.owed != (false, false) || webs::owed(&host.app) || prep::owed(&host.app);
+        // One the person asked for is on its way, whatever Auto save says.
+        let asked = neue_pages::library::being_saved(&self.app);
+        if deck(self) || asked {
+            last.owes("the deck");
+        }
+        if settings(self) || self.keeping.is_some() {
+            last.owes("the settings");
+        }
+        last.at("the deck");
         if self.app.builder.prefs.auto_save {
             self.save();
         }
-        self.keep_duel();
-        world::keep(&mut self.app);
-        present::holder::closing(&mut self.app);
-        neue_pages::ai::hands::keep_unsent(&mut self.app);
-        // What changed since the last input is owed with the rest.
-        self.follow();
+        if !asked {
+            last.done("the deck", deck(self));
+        }
+        last.at("the settings");
         self.keep_settings();
+        last.done("the deck", deck(self) || (asked && self.told.0));
+        last.done("the settings", settings(self));
     }
 
     /// The app out of sight on a phone (`MainActivity.onStop`), which may end it there and not say so: what is owed is written,

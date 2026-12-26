@@ -665,6 +665,11 @@ pub fn owes(app: &App) -> bool {
     app.held::<Prep>().is_some_and(|of| of.typed && of.failed)
 }
 
+/// Whether anything typed is not in the library yet, for whatever reason.
+pub fn owed(app: &App) -> bool {
+    app.held::<Prep>().is_some_and(|of| of.typed || of.writing.is_some())
+}
+
 /// What came of a write that was under way, and whether any is still.
 pub fn hear(app: &mut App) -> bool {
     if app.held::<Prep>().is_none_or(|prep| prep.writing.is_none()) {

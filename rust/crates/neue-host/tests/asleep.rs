@@ -261,3 +261,60 @@ fn decks_opens_at_once_and_reads_when_it_can() {
     drop(asleep);
     desk.until("the third", |host| shown(host) == Some(3));
 }
+
+/// B1181. The close waits for the drive, and whoever looks on meanwhile can say what it still has to write.
+#[test]
+fn a_close_waits_for_the_disk_and_says_what_it_owes() {
+    let mut desk = Desk::new();
+    let asleep = desk.falls_asleep();
+    desk.adds(900_000_001);
+    desk.host.app.update_settings(|s| s.scale = 1.25);
+    let last = desk.host.last.clone();
+    let looks = std::thread::Builder::new()
+        .spawn(move || {
+            let until = Instant::now() + LONG;
+            while last.words().is_empty() && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let owed = last.words();
+            drop(asleep);
+            owed
+        })
+        .expect("begun");
+    desk.host.closing();
+    assert_eq!(looks.join().expect("over"), " \u{b7} not kept in time: the deck, the settings");
+    assert_eq!(desk.host.last.words(), "", "it woke, and all of it is there");
+    let library = neue_store::open(&desk.root).expect("opened");
+    assert_eq!(prefs::neue_ui(&library).expect("read").value.scale.to_string(), "1.25");
+}
+
+/// B576. What another program keeps from being written is named, and holds up nothing that comes after it.
+#[test]
+fn a_close_names_what_was_refused_and_goes_on() {
+    let mut desk = Desk::new();
+    desk.host.app.library.as_deref().expect("one").busy_timeout(Duration::from_millis(20)).expect("set");
+    let asleep = desk.falls_asleep();
+    desk.adds(900_000_001);
+    desk.host.closing();
+    assert_eq!(desk.host.last.words(), " \u{b7} not kept: the deck");
+    drop(asleep);
+    desk.host.closing();
+    assert_eq!(desk.host.last.words(), "");
+}
+
+/// A save the person asked for, with Auto save off, is waited for as the app closes; what was not asked for is not written.
+#[test]
+fn a_save_asked_for_before_the_close_is_waited_for() {
+    let mut desk = Desk::new();
+    desk.host.app.builder.prefs.auto_save = false;
+    let asleep = desk.falls_asleep();
+    desk.adds(900_000_001);
+    desk.asks_to_save();
+    let asked = desk.host.app.builder.deck.clone();
+    let wakes = asleep.wakes_in(Duration::from_millis(300));
+    desk.host.closing();
+    wakes.join().expect("over");
+    assert_eq!(desk.host.last.words(), "");
+    let id = desk.host.app.builder.deck_id.clone().expect("its id");
+    assert_eq!(desk.stored(&id), asked);
+}

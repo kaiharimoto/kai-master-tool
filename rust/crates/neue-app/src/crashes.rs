@@ -14,6 +14,7 @@ use neue_host::background;
 use neue_host::crash::{self, Caught, CrashScene, SCENE_THREAD};
 use neue_host::guard::Guard;
 use neue_host::health::{HERE, Health, Memory};
+use neue_host::last::Last;
 use neue_host::log::Log;
 use neue_host::panics;
 use neue_host::session_end;
@@ -145,11 +146,32 @@ pub fn guard() -> Option<Guard> {
     KEEPER.get().map(|keeper| Guard::new(keeper.log.clone(), &keeper.version, &keeper.system))
 }
 
-/// The app closed as a program should.
-pub fn closed() {
+/// The app closed as a program should, but for what `last` could not keep.
+pub fn closed(last: &Last) {
+    last.at("the log's last line");
     if let Some(keeper) = KEEPER.get() {
-        keeper.health.closed();
+        keeper.health.closed(&last.words());
     }
+    last.at("the program's end");
+}
+
+/// The close begins. Whatever it waits for that never answers, the process ends (B1181).
+pub fn ends_whatever_stands(last: &Last) {
+    last.looks_on(
+        |words| {
+            if let Some(keeper) = KEEPER.get() {
+                keeper.health.closed(words);
+            }
+        },
+        || {
+            // What is run as a program ends may stand as well.
+            let _ = thread::Builder::new().name("the end".into()).spawn(|| {
+                thread::sleep(std::time::Duration::from_secs(2));
+                std::process::abort();
+            });
+            std::process::exit(0);
+        },
+    );
 }
 
 /// The page in view is `title` now.

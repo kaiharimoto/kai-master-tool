@@ -101,7 +101,7 @@ fn nothing_sent_holds_a_word_of_the_persons() {
     crash::leave(&root, "here", &trace);
     let caught = Caught { trace, headline: format!("panic: {message}"), thread: "main".into() };
     crash::caught(&root, &caught, "1.2.3", "here", &log.session, &log.last_lines(), &CrashScene::default());
-    health.closed();
+    health.closed(" \u{b7} not kept: the deck");
 
     let sent = neue_store::diagnostics::files(&root);
     let kinds: Vec<&str> = sent.iter().map(|(name, _)| name.split('/').next().unwrap_or_default()).collect();

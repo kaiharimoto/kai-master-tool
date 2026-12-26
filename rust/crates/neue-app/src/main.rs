@@ -47,6 +47,7 @@ use neue_host::companion::Matches;
 use neue_host::fullscreen::FullScreen;
 use neue_host::guard::Guard;
 use neue_host::health::Memory;
+use neue_host::last::Last;
 use neue_host::{Host, Leaves};
 use neue_kit::fonts::Fonts;
 use neue_kit::kit::Kit;
@@ -554,18 +555,29 @@ impl App {
     /// APK saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     ///
     /// The trainer is told last: it is given the time to keep its checkpoint, and none of the person's Python is left behind.
+    ///
+    /// The deck and the settings are kept before all of it, and what each step waits for is named, for the last line of the log.
     fn closing(&mut self) {
+        self.host.keeps_first();
+        let last = self.host.last.clone();
+        last.at("the Lounge");
         neue_pages::lounge::center::shut(&mut self.host.app);
+        last.at("a study");
         // A study stops where it is and goes on from there; its browser goes with the app.
         neue_pages::study::shut(&mut self.host.app);
         neue_net::browser::close_all();
+        last.at("the lab");
         neue_pages::lab::shut(&mut self.host.app);
+        last.at("a seminar");
         neue_pages::seminars::shut(&mut self.host.app);
         self.host.closing();
+        last.at("the sound");
         neue_pages::sound::closing(&mut self.host.app);
+        last.at("the operator");
         if let Some(operator) = &self.operator {
             operator.close();
         }
+        last.at("the trainer");
         training::close(&self.host.app);
     }
 
@@ -1168,6 +1180,8 @@ impl ApplicationHandler<AppEvent> for Preview {
     }
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        let last = self.app.as_ref().map_or_else(Last::default, |app| app.host.last.clone());
+        crashes::ends_whatever_stands(&last);
         // The window's close, the crash report's, or the menu's Quit: not the app ending to start again, nor the system's word.
         let again = self.app.as_ref().is_some_and(|app| app.again || app.goes.is_some());
         if !(again || self.stopped || self.failed) {
@@ -1176,7 +1190,7 @@ impl ApplicationHandler<AppEvent> for Preview {
         if let Some(app) = &mut self.app {
             app.closing();
         }
-        crashes::closed();
+        crashes::closed(&last);
     }
 }
 
@@ -1615,15 +1629,20 @@ mod tests {
     fn closing_keeps_what_is_owed_and_shuts_the_door() {
         let closing = own().split("    fn closing(&mut self) {\n").nth(1).expect("it closes");
         let closing = closing.split("\n    }\n").next().expect("its end");
-        // The Lounge is closed first, and what runs is stopped: whatever they keep then is owed like anything else.
-        assert!(closing.starts_with("        neue_pages::lounge::center::shut(&mut self.host.app);"), "{closing}");
+        // The deck and the settings first. The Lounge is closed then, and what runs is stopped: whatever they keep is owed like
+        // anything else.
+        assert!(
+            closing.starts_with("        self.host.keeps_first();\n")
+                && closing.contains("last.at(\"the Lounge\");\n        neue_pages::lounge::center::shut("),
+            "{closing}"
+        );
         let (before, after) = closing.split_once("self.host.closing();").expect("what is owed is kept");
         for shut in ["study::shut(", "browser::close_all(", "lab::shut(", "seminars::shut("] {
             assert!(before.contains(shut) && !after.contains(shut), "{shut}: {closing}");
         }
         assert!(after.contains("operator.close();"), "{closing}");
         assert!(
-            own().contains("            app.closing();\n        }\n        crashes::closed();"),
+            own().contains("            app.closing();\n        }\n        crashes::closed(&last);"),
             "whichever way it ends"
         );
     }
