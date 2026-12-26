@@ -455,6 +455,37 @@ fn a_question_the_app_ended_on_says_that_no_answer_comes() {
     quiet(&w, "stopped");
 }
 
+/// The desk may still be at work on what a phone's sync brought: a phone never asks for it a second time.
+#[test]
+fn a_question_another_device_is_at_work_on_says_nothing() {
+    let (mut w, _) = open(DESK);
+    let at = |id: &str, updated: i64| {
+        let turns = json!([asked("How do I open?")]);
+        session(&json!({"id": id, "createdAt": 0, "updatedAt": updated, "turns": turns}))
+    };
+    let version = |device: &str| json!({"hash": "h", "at": 5_000, "device": device});
+    let write = |w: &Window, name: &str, items: Value| {
+        let state = json!({"device": "d-here", "items": items}).to_string();
+        let root = w.hands.app.folder.as_ref().expect("a folder");
+        root.create_dir("sync").and_then(|()| root.write(name, state.as_bytes())).expect("written");
+    };
+    let state = "sync/state.json";
+    write(&w, state, json!({"ai/sessions/desks.json": version("d-there"), "ai/sessions/own.json": version("d-here")}));
+    show(&mut w, at("desks", 4_000));
+    assert!(!w.says(NONE), "the desk may be at work on it");
+    show(&mut w, at("own", 4_000));
+    assert!(w.says(NONE));
+    show(&mut w, at("never-synced", 4_000));
+    assert!(w.says(NONE));
+    // Gone on with here since, it is this one's to say.
+    show(&mut w, at("desks", 9_000));
+    assert!(w.says(NONE));
+    // Brought by a sync that has not ended, as the desk goes on with one that was ours.
+    write(&w, "sync/taken.jsonl", json!({"ai/sessions/own.json": {"hash": "i", "at": 6_000, "device": "d-there"}}));
+    show(&mut w, at("own", 5_500));
+    assert!(!w.says(NONE));
+}
+
 #[test]
 fn a_thought_folded_is_its_first_two_lines_that_say_anything() {
     let (mut w, _) = open(DESK);

@@ -62,6 +62,26 @@ pub(crate) fn on_disk(root: &DataRoot) -> Option<SyncState> {
     text(root, STATE).and_then(|text| sync::decode::<SyncState>(&text).ok())
 }
 
+/// `lastSynced(dir)`: the versions this device and its place had last, by its files alone, what came in a sync that has not ended with
+/// them; none where it never synced. To be looked at: what a sync goes by is [`read`]'s.
+pub(crate) fn last_synced(root: &DataRoot) -> Option<SyncState> {
+    let mut state = on_disk(root)?;
+    let taken = text(root, TAKEN).unwrap_or_default();
+    lay_over(&mut state, taken.lines().filter_map(|line| sync::decode::<SyncState>(line).ok()));
+    Some(state)
+}
+
+/// What came in `taken` laid over `state`, the newer of two.
+fn lay_over(state: &mut SyncState, taken: impl Iterator<Item = SyncState>) {
+    for (path, version) in taken.flat_map(|taken| taken.items.0) {
+        match state.items.0.iter_mut().find(|(known, _)| *known == path) {
+            Some(known) if version.newer_than(&known.1) => known.1 = version,
+            Some(_) => {}
+            None => state.items.0.push((path, version)),
+        }
+    }
+}
+
 /// Whether what is kept was agreed with `place`, by the library marked `mark`.
 fn holds(root: &DataRoot, place: &str, mark: &str) -> bool {
     text(root, PLACE).as_deref() == Some(place)
@@ -143,13 +163,7 @@ pub(crate) fn resume(root: &DataRoot, state: &mut SyncState, place: &str, mark: 
     // says nothing newer than it does.
     let ours =
         lines.lines().filter_map(|line| sync::decode::<SyncState>(line).ok()).filter(|taken| taken.device == mark);
-    for (path, version) in ours.flat_map(|taken| taken.items.0) {
-        match state.items.0.iter_mut().find(|(known, _)| *known == path) {
-            Some(known) if version.newer_than(&known.1) => known.1 = version,
-            Some(_) => {}
-            None => state.items.0.push((path, version)),
-        }
-    }
+    lay_over(state, ours);
     true
 }
 

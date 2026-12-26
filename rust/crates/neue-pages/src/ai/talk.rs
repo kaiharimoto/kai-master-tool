@@ -5,6 +5,7 @@ use crate::effects;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
+use neue_core::ai::chat::AiSession;
 use neue_core::ai::check::fact_check::{Check, Claim, OPINION, Verdict};
 use neue_core::ai::proposals::proposals::{self, APPLIED, DECLINED, OPEN, Proposal, ProposalOp};
 use neue_core::ai::unanswered;
@@ -18,12 +19,13 @@ use skia_safe::textlayout::TextAlign;
 
 use super::answer::{Sheet, opens};
 use super::crews::block::Block;
+use super::directory::file;
 use super::face;
 use super::rows::{Entry, Reply, Who, check_line};
 use super::run::Asked;
 use super::state::{AiState, Ask, Place, Writing};
 use crate::shell::{App, choosing};
-use crate::{ai_face, assistant, chessy};
+use crate::{ai_face, assistant, chessy, sync};
 
 /// The box the conversation scrolls in.
 pub const SCROLL: &str = "scroll:ai";
@@ -273,10 +275,24 @@ impl Talk<'_> {
         if ai.running() || ai.asks.is_some() || ai.problem.is_some() || !ai.queue.is_empty() {
             return None;
         }
-        if self.crew().is_some_and(|crew| crew.carries_on()) {
-            return None;
+        let words = unanswered::words(&session.turns, &session.mode, ai.opened_at)?;
+        let carried = self.crew().is_some_and(|crew| crew.carries_on());
+        (!carried && !self.elsewhere(session)).then_some(words)
+    }
+
+    /// Whether another device wrote `session` last, and may still be at work on the answer. The disk is asked once, and again as a sync
+    /// begins or ends.
+    fn elsewhere(&self, session: &AiSession) -> bool {
+        let asked = (session.id.clone(), session.updated_at, sync::running(self.app), sync::last_at(self.app));
+        let mut kept = self.ai.elsewhere.borrow_mut();
+        if let Some((of, was)) = &*kept
+            && *of == asked
+        {
+            return *was;
         }
-        unanswered::words(&session.turns, &session.mode, ai.opened_at)
+        let now = sync::elsewhere(self.app, &file(&session.id), session.updated_at);
+        *kept = Some((asked, now));
+        now
     }
 
     fn items(&self) -> Vec<Item<'_>> {
