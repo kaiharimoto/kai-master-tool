@@ -30,7 +30,13 @@ Said to the lead on 25 December, after `ead288a3a..3102bb16e` was read as one di
 6. A phone at a Lounge table: Respond, Pass, Allow and Leave each pressed. An emulator and a door on one machine; the browser's page in Chromium.
 7. A take of a minute on a Mac and on a phone: lips and voice together at its end. A person's: no runner has a camera.
 
-**Waiting here:** r67c's staged flushes for a restore and a sync (B1239), when the lead sends the hash.
+**The base `c5d547556`**: neue-pages whole, 3,728 passed and 2 failed, both explained and mended by the lead (a day written the old way in
+`settings_remote`; the World's graph laid out by another cosine than Kotlin's, `world_shots`). The wrong ports of its 16 joined lanes: 766 of 766
+caught. **B1244** (`4adaf71c4`): yes by reading, its test still to run.
+
+**In hand: r67c's staged flushes** (B1239), the store, the shelf and the restore; r710a has the sync's half. Read to `edc9c58f3`, right. Not yet a yes:
+`neue-host/tests/faults.rs` fails there (`backups::at_once` returns before a restore's settings are in; a helper of tests, r67c has it), and Kotlin's
+tests are to run. A test that plants or reruns wants an empty `rust/target`, or `a_test_can_open_only_a_scratch_folder` fails.
 
 - **rust-work/r68a** at `c6c952b2b`, B1189 with B1181 and B576's Rust half, the close whole: yes. Four faults were mended on the way: the app ended itself
   before what lies in files was kept, with a library another program held (twice: with nothing under way, and with a write under way); a new deck saved
