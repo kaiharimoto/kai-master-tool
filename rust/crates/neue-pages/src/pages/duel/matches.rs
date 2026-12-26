@@ -596,7 +596,7 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
     m.cut = Box::new(move || clock.cut());
     let stopped = |words: String| End { result: None, words, stopped: true };
     let end = match m.run() {
-        Ok(Some(end)) => End { result: end.result, words: end.words, stopped: false },
+        Ok(Some(end)) => End { result: end.result, words: end.words, stopped: end.stopped },
         Ok(None) => {
             let turn = m.table.state().turn;
             let _ = m.table.say("Stopped by the person: no result is kept.");

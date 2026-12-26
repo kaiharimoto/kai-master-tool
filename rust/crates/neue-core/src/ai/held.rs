@@ -1,8 +1,9 @@
 //! `core/ai/HeldBackend.kt`: a model held to the person's settings as they stand at each step (B1334). A run lasts through a
 //! night, and what it began under may have been changed since.
 
+use std::collections::BTreeSet;
 use std::ops::ControlFlow;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
 use super::queued::Queued;
@@ -17,23 +18,54 @@ pub const REMOVED: &str = "The connection it ran on was removed.";
 pub const WEB_CLOSED: &str =
     "It reached for the web by itself, which the settings no longer allow, so it was stopped there.";
 
+/// `ends(why)`: whether `why` a model failed is that it may be asked no more: whoever asks it stops there, and holds it for
+/// neither a forfeit nor a wrong answer.
+#[must_use]
+pub fn ends(why: &str) -> bool {
+    [AI_OFF, REMOVED].contains(&why)
+}
+
 /// Ai's settings as they stand now, for whoever works beside the window: told anew at every change of them.
 #[derive(Debug, Clone, Default)]
-pub struct Standing(Arc<Mutex<Option<Arc<AiPrefs>>>>);
+pub struct Standing(Arc<Mutex<Told>>);
+
+#[derive(Debug, Default)]
+struct Told {
+    now: Option<Arc<AiPrefs>>,
+    /// Every connection that was ever among the person's.
+    ever: BTreeSet<String>,
+}
 
 impl Standing {
     /// The settings now; none before any were told.
     #[must_use]
     pub fn now(&self) -> Option<Arc<AiPrefs>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
+        self.told_so_far().now.clone()
     }
 
     /// They are `prefs` from now on.
     pub fn told(&self, prefs: &AiPrefs) {
-        let mut now = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if now.as_deref() != Some(prefs) {
-            *now = Some(Arc::new(prefs.clone()));
+        let mut told = self.told_so_far();
+        if told.now.as_deref() != Some(prefs) {
+            told.now = Some(Arc::new(prefs.clone()));
+            told.ever.extend(prefs.connections.iter().map(|c| c.id.clone()));
         }
+    }
+
+    fn told_so_far(&self) -> MutexGuard<'_, Told> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Why a model of the connection `id` may be asked no more; none while it may. One tried before it is kept, or a run's own,
+    /// was never among the person's; one that was is held to it, by a model made after it was removed too.
+    #[must_use]
+    pub fn ended(&self, id: &str) -> Option<&'static str> {
+        let told = self.told_so_far();
+        let prefs = told.now.as_ref()?;
+        if !prefs.enabled {
+            return Some(AI_OFF);
+        }
+        (told.ever.contains(id) && !prefs.connections.iter().any(|c| c.id == id)).then_some(REMOVED)
     }
 }
 
@@ -68,6 +100,17 @@ pub struct HeldBackend<B> {
     pub ended: Ended,
     /// `web`.
     pub web: Web,
+}
+
+impl<B: ModelBackend> HeldBackend<B> {
+    /// `heldToSettings(connection, made)`: `inner`, a model of `connection`, held to what `standing` tells.
+    pub fn held_to(inner: B, connection: &AiConnection, standing: &Standing) -> Self {
+        let (now, id) = (standing.clone(), connection.id.clone());
+        let ended = move || now.ended(&id).map(str::to_string);
+        let (now, on) = (standing.clone(), connection.clone());
+        let web = move || now.now().is_none_or(|prefs| tool_tiers::server_web(&prefs, Some(&held_now(&on, &prefs))));
+        Self { inner, ended: Box::new(ended), web: Box::new(web) }
+    }
 }
 
 /// `reachesWeb(tool)`.

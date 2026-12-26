@@ -11,6 +11,7 @@ use neue_core::ai::agent_loop::{AgentEvent, AgentLoop, Thrown, ToolRunner, TurnR
 use neue_core::ai::ai_tools;
 use neue_core::ai::chat::{ChatTurn, Role, ToolResult, ToolUse, Usage};
 use neue_core::ai::evidence::ledger;
+use neue_core::ai::held;
 use neue_core::ai::lab::guide_measures::{self, Against};
 use neue_core::ai::lab::harness_variant::{self, HarnessVariant};
 use neue_core::ai::lab::lab_book::{self, Beside};
@@ -156,10 +157,18 @@ impl Walk {
         let (one, two) = if lab_judge::first_of(plan.seed, pair, &plan.arms) == a.0 { (a, b) } else { (b, a) };
         let session = format!("lab-{}-judge-{pair}", plan.id);
         let first = self.verdict(judge, ai, (&one, &two), &session)?;
-        let second = self.verdict(judge, ai, (&two, &one), &session)?;
+        let second = match first.gone {
+            None => self.verdict(judge, ai, (&two, &one), &session)?,
+            Some(_) => Verdict { spent: Usage::default(), ..first.clone() },
+        };
         let spent = first.spent.plus(&second.spent);
         let price = prices::of(&judge.provider, &judge.model).map(|p| prices::cost(p, &spent) * 100.0);
         self.spends(&spent, price);
+        // One asked no more has read nothing: the pair waits, and is never kept as read without a verdict.
+        if let Some(why) = &second.gone {
+            bench.log("refused", &plan.id, &format!("pair {pair}"), &format!("not judged: {why}"));
+            return Ok(());
+        }
         let or_none = |said: &Option<String>| said.clone().unwrap_or_else(|| "none".into());
         let mut all = bench.files.judged(&plan.id);
         let weak = plan.judge_weak();
@@ -197,7 +206,7 @@ impl Walk {
         let history = vec![ChatTurn::user(&brief, None, 0, Vec::new())];
         let mut request = TurnRequest::new(lab_judge::INSTRUCTIONS, history, Vec::new());
         request.model.clone_from(&judge.model);
-        let (mut said, mut spent) = (String::new(), Usage::default());
+        let (mut said, mut spent, mut gone) = (String::new(), Usage::default(), None);
         let mut agent = self.agent(1);
         // A judge that cannot be reached says nothing: no verdict.
         if let Ok(model) = self.bench.ways.model(self.wanted(judge, ai, ("lab-judge", session.into()), false)) {
@@ -209,6 +218,7 @@ impl Walk {
                         said = turn.text();
                     }
                     AgentEvent::Done { usage, .. } => spent = usage,
+                    AgentEvent::Failed { message, .. } if held::ends(&message) => gone = Some(message),
                     _ => {}
                 }
                 if self.halt.stopped() { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
@@ -219,7 +229,7 @@ impl Walk {
             return Err(Halted);
         }
         let won = |key: &str| lab_judge::winner(lab_judge::verdict(&said, key).as_deref(), &first.0, &second.0);
-        Ok(Verdict { teaches: won("teaches"), reads: won("reads"), why: units(&said, 600), spent })
+        Ok(Verdict { teaches: won("teaches"), reads: won("reads"), why: units(&said, 600), spent, gone })
     }
 
     fn wanted(&self, connection: &AiConnection, ai: &AiPrefs, of: (&'static str, String), effort: bool) -> Wanted {
@@ -253,11 +263,14 @@ impl Walk {
 }
 
 /// A judge's reading of one order.
+#[derive(Clone)]
 struct Verdict {
     teaches: Option<String>,
     reads: Option<String>,
     why: String,
     spent: Usage,
+    /// Why it may be asked no more.
+    gone: Option<String>,
 }
 
 struct NoTools;
@@ -499,7 +512,11 @@ impl Run<'_> {
                 }
                 went.end = if out_of_steps { OUT_OF_STEPS } else { DONE }.into();
             }
-            AgentEvent::Failed { message, .. } => (went.end, went.why) = (FAILED.into(), units(&message, 300)),
+            // Asked no more is not failed: the run is made again when its model may be asked.
+            AgentEvent::Failed { message, .. } => {
+                let end = if held::ends(&message) { VOID } else { FAILED };
+                (went.end, went.why) = (end.into(), units(&message, 300));
+            }
             _ => {}
         }
         ControlFlow::Continue(())

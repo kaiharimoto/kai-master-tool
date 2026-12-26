@@ -8,13 +8,12 @@ use neue_ai::offers;
 use neue_ai::open_ai::OpenAiBackend;
 use neue_core::ai::agent_loop::ModelBackend;
 use neue_core::ai::crew::routes;
-use neue_core::ai::held::{self, HeldBackend, Standing};
+use neue_core::ai::held::{HeldBackend, Standing};
 use neue_core::ai::providers::providers::{self, Provider, Wire};
-use neue_core::ai::tool_tiers;
 use neue_core::ai::wire::unreachable;
 use neue_core::ai::withheld::WithheldBackend;
 use neue_core::kotlin;
-use neue_core::stored::generated::{AiConnection, AiPrefs};
+use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 use neue_pages::ai::setup::secret_name;
 use neue_profile::DataRoot;
@@ -60,25 +59,7 @@ impl Models {
         stop: &Stop,
     ) -> Result<Box<dyn ModelBackend + Send>, String> {
         let inner = self.made(connection, served, stop)?;
-        let kept = |prefs: &AiPrefs, id: &str| prefs.connections.iter().any(|c| c.id == id);
-        // One tried before it is kept, or a run's own, was never among them.
-        let was = self.standing.now().is_some_and(|prefs| kept(&prefs, &connection.id));
-        let (now, id) = (self.standing.clone(), connection.id.clone());
-        let ended = move || {
-            let prefs = now.now()?;
-            let why = if !prefs.enabled {
-                held::AI_OFF
-            } else if was && !kept(&prefs, &id) {
-                held::REMOVED
-            } else {
-                return None;
-            };
-            Some(why.to_string())
-        };
-        let (now, on) = (self.standing.clone(), connection.clone());
-        let web =
-            move || now.now().is_none_or(|prefs| tool_tiers::server_web(&prefs, Some(&held::held_now(&on, &prefs))));
-        Ok(Box::new(HeldBackend { inner, ended: Box::new(ended), web: Box::new(web) }))
+        Ok(Box::new(HeldBackend::held_to(inner, connection, &self.standing)))
     }
 
     fn made(
