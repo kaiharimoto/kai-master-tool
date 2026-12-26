@@ -884,6 +884,7 @@ pub(crate) fn gone(app: &mut App, id: &str) {
             app.builder.new_deck();
         }
     }
+    app.builder.gone_behind(id);
 }
 
 /// Everything kept for a deck deleted with it: its Shootout's hands, the Mapper's boards, the goldfish's, its versions, and all

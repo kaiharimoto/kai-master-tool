@@ -847,6 +847,7 @@ Undo, Redo, History, *Put back*, versions, *Before restoring*, *Don't save*, *Un
 | Way back | What it does when something came between |
 | --- | --- |
 | Undo or Redo over a deck left (New deck, an import) | **Brought the older deck back over a newer (B1331), mended** |
+| Undo over a deck deleted since | **Brought it back under its old id, here and on every device (B1348), mended**: a deck of its own, never saved |
 | Undo of an edit, a sort, a group or set deleted | Its own, or nothing once edited since. The button then does nothing and says nothing: left |
 | The note of a cut | **Took back the last edit, whatever it was (B1332), mended** |
 | *Hand erased*, *Written into the guide* | **Went to another deck's hands; took the whole guide back (B1316), mended** |
@@ -861,4 +862,4 @@ Undo, Redo, History, *Put back*, versions, *Before restoring*, *Don't save*, *Un
 - **Over to the other app and back**: no undo steps are kept on the disk by either, so none goes over. Versions, backups and what sync kept beside do.
 - **Not mended, small, no number yet.** (1) Undo in the review of what Ai learned puts a guide's chapter back whole, though somebody edited that same chapter since; crews and trials
   refuse there. The review stands over the page, so only a sync or a crew can come between. (2) In Kotlin, a deck read from a QR code and undone leaves its covers owed: the next deck saved for the
-  first time gets them. (3) A deck deleted while a new one stands comes back with Undo, without its guide, and is kept again.
+  first time gets them.

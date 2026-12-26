@@ -240,6 +240,15 @@ impl BuilderState {
         }
     }
 
+    /// `goneBehind`: deck `id` was deleted. Undo and Redo bring its cards back as a deck of its own, never saved, and not under the
+    /// id of the one that is gone, which the next save would bring back here and on every other device (B1348).
+    pub(crate) fn gone_behind(&mut self, id: &str) {
+        let entries = self.history.undo.iter_mut().chain(&mut self.history.redo);
+        for who in entries.filter_map(|entry| entry.identity.as_mut()).filter(|who| who.id.as_deref() == Some(id)) {
+            who.id = None;
+        }
+    }
+
     /// `setCards`: another deck's cards in place of this one's, as one step of undo, `said` as it is done. The same cards
     /// are nothing at all.
     pub fn set_cards(&mut self, next: Deck, said: &str) {

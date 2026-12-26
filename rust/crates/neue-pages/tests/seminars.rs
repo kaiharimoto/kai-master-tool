@@ -994,35 +994,24 @@ fn deck_again(w: &mut Window) {
 /// A deck deleted and brought back in the same run is taught as any other (B344).
 #[test]
 fn a_deck_that_came_back_is_taught_and_nothing_of_it_is_lost() {
-    for undone in [true, false] {
-        let desk = Desk::new(Some(voice()));
-        let mut w = records(&desk);
-        library::delete(&mut w.hands.app, DECK).expect("deleted");
-        assert!(!its(&w).recording());
-        if undone {
-            // The note's own Undo, as the person presses it.
-            w.settled();
-            assert!(w.says("Started a new deck."));
-            w.click("shell:toast");
-            w.settled();
-            assert_eq!(w.hands.app.builder.deck_id.as_deref(), Some(DECK));
-        } else {
-            deck_again(&mut w);
-        }
-        desk.pass(1_000);
-        with(&mut w, Seminars::start);
-        until(&mut w, "the sound", |w| raw(w).is_some_and(|long| long > 44));
-        // What was discarded with the deck is let go of by now, and takes nothing of this one with it.
-        std::thread::sleep(Duration::from_millis(100));
-        assert!(working(&w).is_some(), "a working copy at once");
-        desk.pass(61_000);
-        with(&mut w, Seminars::stop);
-        until(&mut w, "the word", |w| w.said().iter().any(|said| said == "Seminar kept: 1:01"));
-        let s = one(&root(&w), DECK);
-        assert_eq!(s.duration_ms, 61_000);
-        let left: Vec<String> = kept(&root(&w)).into_keys().filter(|path| a_sound(path)).collect();
-        assert_eq!(left, [format!("seminar-audio/{DECK}/{}.wav", s.id)]);
-    }
+    let desk = Desk::new(Some(voice()));
+    let mut w = records(&desk);
+    library::delete(&mut w.hands.app, DECK).expect("deleted");
+    assert!(!its(&w).recording());
+    deck_again(&mut w);
+    desk.pass(1_000);
+    with(&mut w, Seminars::start);
+    until(&mut w, "the sound", |w| raw(w).is_some_and(|long| long > 44));
+    // What was discarded with the deck is let go of by now, and takes nothing of this one with it.
+    std::thread::sleep(Duration::from_millis(100));
+    assert!(working(&w).is_some(), "a working copy at once");
+    desk.pass(61_000);
+    with(&mut w, Seminars::stop);
+    until(&mut w, "the word", |w| w.said().iter().any(|said| said == "Seminar kept: 1:01"));
+    let s = one(&root(&w), DECK);
+    assert_eq!(s.duration_ms, 61_000);
+    let left: Vec<String> = kept(&root(&w)).into_keys().filter(|path| a_sound(path)).collect();
+    assert_eq!(left, [format!("seminar-audio/{DECK}/{}.wav", s.id)]);
     // One that a backup brought back is written out, and what it says is kept.
     let desk = Desk::new(None);
     let mut w = window(&desk);
