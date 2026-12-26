@@ -1,0 +1,177 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 00:36:38 +0000
+Subject: [PATCH 18/19] A Ritual or a Fusion is not lost by materials that do
+ not make it
+
+Where a seat's own cards do not make what its link Summons, the engine refused and the table resolved the link with nothing done. The table
+now finds some that do, the same for the same table, and says so in the log.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
+---
+ .../neue-core/src/duel/matches/match_table.rs | 76 +++++++++++++++++--
+ rust/crates/neue-core/tests/match_mends.rs    | 29 ++++++-
+ 2 files changed, 97 insertions(+), 8 deletions(-)
+
+diff --git a/rust/crates/neue-core/src/duel/matches/match_table.rs b/rust/crates/neue-core/src/duel/matches/match_table.rs
+index f8450fe9aa..3d74a279c9 100644
+--- a/rust/crates/neue-core/src/duel/matches/match_table.rs
++++ b/rust/crates/neue-core/src/duel/matches/match_table.rs
+@@ -17,7 +17,7 @@ use crate::duel::ai::combos::{self, Playing};
+ use crate::duel::ai::duel_moves::{self, Asked};
+ use crate::duel::ai::{duel_guide, duel_position};
+ use crate::duel::battle::DuelBattle;
+-use crate::duel::effects::fx_engine::{self, Chooser, Decision, FxMove, FxPlay};
++use crate::duel::effects::fx_engine::{self, Chooser, Decision, Done, FxMove, FxPlay};
+ use crate::duel::effects::fx_fold;
+ use crate::duel::effects::fx_state::FxTable;
+ use crate::duel::effects::goldfish::kit::GoldfishKit;
+@@ -37,6 +37,7 @@ use crate::duel::verbs::{self, DuelCatalog, name_of};
+ use crate::duel::view::DuelSight;
+ use crate::json::Object;
+ use crate::kotlin;
++use crate::kotlin::random::Random;
+ 
+ use super::match_law;
+ use super::match_referee::MatchRules;
+@@ -198,6 +199,62 @@ impl Chooser for Choosing<'_> {
+     }
+ }
+ 
++/// How many answers the table tries where a seat's own do not make its move.
++const TRIES: i32 = 400;
++
++/// A seat's move made with answers the table finds: the first of every choice, then others in an order that is the same for the
++/// same table and tells nobody anything. None where no answer tried makes it.
++fn answered_again(t: &FxTable, s: &Rc<DuelState>, seat: i32, wanted: &FxMove) -> Option<(Done, i32)> {
++    struct Any {
++        random: Option<Random>,
++        s: Rc<DuelState>,
++        seat: i32,
++        theirs: i32,
++    }
++    impl Any {
++        fn below(&mut self, n: usize) -> i32 {
++            let n = i32::try_from(n).unwrap_or(i32::MAX);
++            self.random.as_mut().filter(|_| n > 1).map_or(0, |r| r.next_int_until(n))
++        }
++    }
++    impl Chooser for Any {
++        fn choose(&mut self, d: &Decision) -> Vec<i32> {
++            let own = deciders::of(d, &self.s, self.seat) == self.seat;
++            self.theirs += i32::from(!own);
++            if !own || self.random.is_none() {
++                return deciders::first(d);
++            }
++            match d {
++                Decision::Cards(c) => {
++                    let count = i32::try_from(c.among.len()).unwrap_or(i32::MAX);
++                    let (least, most) = (c.min.min(count), c.max.min(count));
++                    let size = least + self.below(usize::try_from(most - least + 1).unwrap_or(1));
++                    let mut left: Vec<i32> = (0..count).collect();
++                    let mut out = Vec::new();
++                    for _ in 0..size {
++                        let at = self.below(left.len());
++                        out.push(left.remove(usize::try_from(at).unwrap_or(0)));
++                    }
++                    out
++                }
++                Decision::Zone { among, .. } => vec![self.below(among.len())],
++                Decision::Position { among, .. } => vec![self.below(among.len())],
++                Decision::Option { among, .. } | Decision::Declare { among, .. } => vec![self.below(among.len())],
++                Decision::YesNo { .. } => vec![self.below(2)],
++                Decision::Order { .. } => deciders::first(d),
++            }
++        }
++    }
++    (0..TRIES).find_map(|k| {
++        let random = (k > 0).then(|| Random::new(i64::from(k)));
++        let mut any = Any { random, s: s.clone(), seat, theirs: 0 };
++        match fx_engine::play(t, seat, wanted, &mut any) {
++            FxPlay::Done(made) => Some((made, any.theirs)),
++            _ => None,
++        }
++    })
++}
++
+ /// The codes of the cards a choice offers that the seat sees, or knows as its own Deck's; none for the rest.
+ fn seen_codes(d: &Decision, s: &DuelState, seat: i32) -> Vec<Option<i32>> {
+     let Decision::Cards(d) = d else { return Vec::new() };
+@@ -319,13 +376,20 @@ impl MatchTable {
+             seed: g.header.seed,
+         }
+         .current();
+-        let mut chooser = Choosing { s, seat, choose, theirs: 0 };
+-        let made = match fx_engine::play(&table, seat, wanted, &mut chooser) {
+-            FxPlay::Done(made) => made,
+-            FxPlay::Refused(why) => return Ok(Some(why)),
++        let mut chooser = Choosing { s: s.clone(), seat, choose, theirs: 0 };
++        let first = fx_engine::play(&table, seat, wanted, &mut chooser);
++        let (made, theirs) = match first {
++            FxPlay::Done(made) => (made, chooser.theirs),
++            FxPlay::Refused(why) => {
++                // Its own link is resolved all the same: an effect is not lost by cards that do not make what it Summons.
++                let resolves = match_law::resolving(&s, seat, self.cue.kind);
++                let again = resolves.then(|| answered_again(&table, &s, seat, wanted)).flatten();
++                let Some((made, theirs)) = again else { return Ok(Some(why)) };
++                self.say(&format!("{}'s cards did not make it: the table chose others that do.", seat_name(&s, seat)))?;
++                (made, theirs)
++            }
+             FxPlay::Cancelled => return Ok(Some("It was not made.".to_string())),
+         };
+-        let theirs = chooser.theirs;
+         let windows = self.windows(seat);
+         let by = self.by(seat);
+         let tags: Vec<_> = made.tags.into_iter().map(Some).collect();
+diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
+index 85733d12fa..3e5f8a9aa6 100644
+--- a/rust/crates/neue-core/tests/match_mends.rs
++++ b/rust/crates/neue-core/tests/match_mends.rs
+@@ -9,7 +9,7 @@ use neue_core::duel::effects::card_script::{Op, Rel};
+ use neue_core::duel::effects::fx_engine::{self, Chooser, Decision, FxMove, FxPlay};
+ use neue_core::duel::effects::fx_ref;
+ use neue_core::duel::effects::fx_state::FxTable;
+-use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
++use neue_core::duel::log::{DuelEntry, DuelGame, DuelHeader, SeatSetup};
+ use neue_core::duel::matches::match_door::MatchDoor;
+ use neue_core::duel::matches::match_referee::{self, Cued, MatchMemo, MatchRules, Next};
+ use neue_core::duel::matches::match_table::{MatchTable, Reaches};
+@@ -20,7 +20,7 @@ use neue_core::duel::search::ladder::ladder::{self, LadderBook, LadderGame, Ladd
+ use neue_core::duel::search::ladder::{ladder_ratings, ladder_words};
+ use neue_core::duel::search::search_player::{SearchPlayer, Strength};
+ use neue_core::duel::search::search_version::{self, GateRecord, SearchVersion};
+-use neue_core::duel::search::seat_door::{CueKind, DoorPlayer, FirstChoice, SeatDoor};
++use neue_core::duel::search::seat_door::{Choose, CueKind, DoorPlayer, FirstChoice, SeatDoor};
+ use neue_core::duel::search::seen::Seen;
+ use neue_core::duel::search::worlds::{self, Prior};
+ use neue_core::duel::state::{PileKind, ZoneKind};
+@@ -477,3 +477,28 @@ fn a_field_spell_takes_the_place_of_ones_own() {
+         assert_eq!((t.state().seats[0].field, t.state().seats[1].field), (Some(theirs), Some(new)), "{op}");
+     }
+ }
++
++/// A Ritual Summon is not lost by materials that do not make it: the table takes some that do, and says so.
++#[test]
++fn a_summon_is_made_with_other_materials_where_those_chosen_do_not() {
++    const ORACLE: i32 = 900_000_023;
++    const RITE: i32 = 900_000_031;
++    /// One of two Level 4s, which alone is too little for a Level 6.
++    struct Pawn;
++    impl Choose for Pawn {
++        fn choose(&mut self, d: &Decision, cards: &[Option<i32>]) -> Vec<i32> {
++            let at = cards.iter().position(|c| *c == Some(PAWN_1500));
++            at.map_or_else(|| deciders::first(d), |i| vec![i32::try_from(i).expect("a hand")])
++        }
++    }
++    let mut t = Sat::with([[COLOSSUS; 5], [RITE, ORACLE, PAWN_1500, PAWN_1500, KNIGHT_2100]]).table(CueKind::Play);
++    activated(&mut t, RITE, CueKind::Play);
++    t.begin_cue(1, Some(CueKind::Resolve));
++    let why = MatchDoor::new(&mut t, 1, CueKind::Resolve, bench::kit()).engine(&FxMove::Pass, &mut Pawn);
++    assert_eq!(why, None);
++    let s = t.state();
++    let stands = |u: &i32| s.card(*u).is_some_and(|c| c.code == ORACLE);
++    assert!(s.chain.is_empty() && s.seats[1].monsters.iter().flatten().any(stands));
++    let said = |e: &DuelEntry| matches!(&e.action, DuelAction::Note(n) if n.text.contains("the table chose others"));
++    assert!(t.game.played().iter().any(said));
++}

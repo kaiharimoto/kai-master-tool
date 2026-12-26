@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 23:12:42 +0000
-Subject: [PATCH 11/13] A match of Ai against Ai says what was typed past the
+Subject: [PATCH 11/19] A match of Ai against Ai says what was typed past the
  rules' own (B1068)
 
 Its table lets a second Normal Summon by, too few Tributes for the Level, or a second attack by one monster, since a card may allow any of
@@ -14,21 +14,21 @@ Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
  .../neue-core/src/duel/matches/ai_match.rs    |  21 ++-
  .../neue-core/src/duel/record/duel_results.rs |   5 +
  .../neue-core/src/duel/record/duel_scores.rs  |  13 +-
- .../neue-core/src/duel/record/hand_count.rs   | 157 ++++++++++++++++++
+ .../neue-core/src/duel/record/hand_count.rs   | 161 ++++++++++++++++++
  rust/crates/neue-core/src/duel/record/mod.rs  |   1 +
  rust/crates/neue-core/tests/ai_vs_ai.rs       |  67 +++++++-
  rust/crates/neue-core/tests/match_mends.rs    |   4 +-
  .../neue-lanes/src/duel_evening/typed.rs      |  11 +-
  rust/crates/neue-lanes/tests/duel_judge.rs    |  19 +++
  rust/crates/xtask/src/duel.rs                 |   2 +-
- 10 files changed, 284 insertions(+), 16 deletions(-)
+ 10 files changed, 288 insertions(+), 16 deletions(-)
  create mode 100644 rust/crates/neue-core/src/duel/record/hand_count.rs
 
 diff --git a/rust/crates/neue-core/src/duel/matches/ai_match.rs b/rust/crates/neue-core/src/duel/matches/ai_match.rs
-index c3fdb2afb..ee8942700 100644
+index 0c576d9f08..1cf3b8be89 100644
 --- a/rust/crates/neue-core/src/duel/matches/ai_match.rs
 +++ b/rust/crates/neue-core/src/duel/matches/ai_match.rs
-@@ -22,6 +22,7 @@ use crate::duel::effects::goldfish::kit::GoldfishKit;
+@@ -23,6 +23,7 @@ use crate::duel::effects::goldfish::kit::GoldfishKit;
  use crate::duel::log::DuelGame;
  use crate::duel::provenance::Provenance;
  use crate::duel::record::duel_results::{self, CONCEDE, DuelResult, Engine, LIMIT, LP};
@@ -36,7 +36,7 @@ index c3fdb2afb..ee8942700 100644
  use crate::duel::search::seat_door::{CueKind, DoorPlayer};
  use crate::duel::text::words::seat_name;
  use crate::kotlin;
-@@ -485,15 +486,23 @@ impl AiMatch {
+@@ -487,15 +488,23 @@ impl AiMatch {
              noted.filter(|n| g.state.conceded.is_some() && (n.contains("forfeits") || n.contains("decked out")));
          let said = limit.map(|why| match_referee::limit_words(&g.state, why)).or(forfeit);
          let end = (Some(ending), said.as_deref());
@@ -62,7 +62,7 @@ index c3fdb2afb..ee8942700 100644
          if limit.is_none() {
              self.table.say(&words)?;
          }
-@@ -501,6 +510,14 @@ impl AiMatch {
+@@ -503,6 +512,14 @@ impl AiMatch {
      }
  }
  
@@ -78,7 +78,7 @@ index c3fdb2afb..ee8942700 100644
  fn end_words(r: &DuelResult, g: &DuelGame) -> String {
      let name = |seat: i32| seat_name(&g.state, seat);
 diff --git a/rust/crates/neue-core/src/duel/record/duel_results.rs b/rust/crates/neue-core/src/duel/record/duel_results.rs
-index 43f670445..2e9a859a8 100644
+index 43f670445f..2e9a859a8d 100644
 --- a/rust/crates/neue-core/src/duel/record/duel_results.rs
 +++ b/rust/crates/neue-core/src/duel/record/duel_results.rs
 @@ -17,6 +17,8 @@ use crate::kotlinx_class;
@@ -108,7 +108,7 @@ index 43f670445..2e9a859a8 100644
          })
          .collect();
 diff --git a/rust/crates/neue-core/src/duel/record/duel_scores.rs b/rust/crates/neue-core/src/duel/record/duel_scores.rs
-index cec3c0b0b..13052b8e1 100644
+index cec3c0b0bd..13052b8e1b 100644
 --- a/rust/crates/neue-core/src/duel/record/duel_scores.rs
 +++ b/rust/crates/neue-core/src/duel/record/duel_scores.rs
 @@ -15,6 +15,7 @@ use crate::prep::prep_model;
@@ -168,10 +168,10 @@ index cec3c0b0b..13052b8e1 100644
  /// `practice(…)`'s own words about a duel handed over.
 diff --git a/rust/crates/neue-core/src/duel/record/hand_count.rs b/rust/crates/neue-core/src/duel/record/hand_count.rs
 new file mode 100644
-index 000000000..fc264aa67
+index 0000000000..caf4219ee4
 --- /dev/null
 +++ b/rust/crates/neue-core/src/duel/record/hand_count.rs
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,161 @@
 +//! What a match's log counts of the game's own rules, where its seats typed their moves and the table held them to none
 +//! ([`HandCount`], B1068). A card may allow any of it, so it is a count beside the result and never a verdict.
 +//!
@@ -195,7 +195,7 @@ index 000000000..fc264aa67
 +        "normals" => pub normals: i32 = 0,
 +        /// Of those made, the ones with fewer Tributes than the Level asks.
 +        "tributes" => pub tributes: i32 = 0,
-+        /// Attacks by a monster that had attacked already that turn.
++        /// Attacks by a monster that had attacked already that turn, one declared again after a replay among them.
 +        "attacks" => pub attacks: i32 = 0,
 +    }
 +}
@@ -217,7 +217,7 @@ index 000000000..fc264aa67
 +        }
 +    }
 +
-+    /// "3 Normal Summons or Sets past the one of its own turn, 1 with too few Tributes for its Level, 2 second attacks by one monster".
++    /// "3 Normal Summons or Sets past the one of its own turn, 1 Normal Summon or Set with too few Tributes for its Level, 2 second attacks by one monster".
 +    #[must_use]
 +    pub fn words(&self) -> String {
 +        let s = |n: i32| if n == 1 { "" } else { "s" };
@@ -231,7 +231,11 @@ index 000000000..fc264aa67
 +            ));
 +        }
 +        if tributes > 0 {
-+            said.push(format!("{tributes} with too few Tributes for its Level"));
++            said.push(format!(
++                "{tributes} Normal Summon{} or Set{} with too few Tributes for its Level",
++                s(tributes),
++                s(tributes)
++            ));
 +        }
 +        if attacks > 0 {
 +            said.push(format!("{attacks} second attack{} by one monster", s(attacks)));
@@ -330,7 +334,7 @@ index 000000000..fc264aa67
 +    }
 +}
 diff --git a/rust/crates/neue-core/src/duel/record/mod.rs b/rust/crates/neue-core/src/duel/record/mod.rs
-index 38607c507..a0bee6cf3 100644
+index 38607c507b..a0bee6cf3e 100644
 --- a/rust/crates/neue-core/src/duel/record/mod.rs
 +++ b/rust/crates/neue-core/src/duel/record/mod.rs
 @@ -5,3 +5,4 @@
@@ -339,7 +343,7 @@ index 38607c507..a0bee6cf3 100644
  pub mod duel_scores;
 +pub mod hand_count;
 diff --git a/rust/crates/neue-core/tests/ai_vs_ai.rs b/rust/crates/neue-core/tests/ai_vs_ai.rs
-index 52b6d4edc..c4a11968d 100644
+index 52b6d4edc0..c4a11968d0 100644
 --- a/rust/crates/neue-core/tests/ai_vs_ai.rs
 +++ b/rust/crates/neue-core/tests/ai_vs_ai.rs
 @@ -13,8 +13,8 @@ use neue_core::ai::ai_tools;
@@ -433,7 +437,7 @@ index 52b6d4edc..c4a11968d 100644
  
  #[test]
 diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
-index c1e0abca0..1bf7094b7 100644
+index c1e0abca07..1bf7094b7c 100644
 --- a/rust/crates/neue-core/tests/match_mends.rs
 +++ b/rust/crates/neue-core/tests/match_mends.rs
 @@ -298,9 +298,7 @@ fn an_effect_that_lets_the_other_seat_choose_asks_the_other_seat() {
@@ -448,7 +452,7 @@ index c1e0abca0..1bf7094b7 100644
              let FxPlay::Done(made) = fx_engine::play(&t, seat, &m, &mut asked) else { panic!("{m:?} is made") };
              t = FxTable { state: made.state, fx: Rc::new(made.fx), ..t };
 diff --git a/rust/crates/neue-lanes/src/duel_evening/typed.rs b/rust/crates/neue-lanes/src/duel_evening/typed.rs
-index 3f9d29364..08510f373 100644
+index 3f9d293649..08510f3736 100644
 --- a/rust/crates/neue-lanes/src/duel_evening/typed.rs
 +++ b/rust/crates/neue-lanes/src/duel_evening/typed.rs
 @@ -13,6 +13,7 @@ use neue_core::duel::matches::match_referee::MatchRules;
@@ -488,7 +492,7 @@ index 3f9d29364..08510f373 100644
 +    (g.cursor, judge::judged(&g.record("", None, None, 0), g.floor, &kit), counted)
  }
 diff --git a/rust/crates/neue-lanes/tests/duel_judge.rs b/rust/crates/neue-lanes/tests/duel_judge.rs
-index b85061a4d..c8cc03ef8 100644
+index b85061a4d0..c8cc03ef8c 100644
 --- a/rust/crates/neue-lanes/tests/duel_judge.rs
 +++ b/rust/crates/neue-lanes/tests/duel_judge.rs
 @@ -6,10 +6,12 @@ use neue_core::duel::action::{self, DuelAction};
@@ -526,7 +530,7 @@ index b85061a4d..c8cc03ef8 100644
 +    assert!(all.normals > 0 && all.tributes > 0 && all.attacks > 0, "{all:?}");
 +}
 diff --git a/rust/crates/xtask/src/duel.rs b/rust/crates/xtask/src/duel.rs
-index 38830b64f..770ff6c74 100644
+index 38830b64f1..770ff6c74b 100644
 --- a/rust/crates/xtask/src/duel.rs
 +++ b/rust/crates/xtask/src/duel.rs
 @@ -66,7 +66,7 @@ fn typed(numbers: &[i32]) {

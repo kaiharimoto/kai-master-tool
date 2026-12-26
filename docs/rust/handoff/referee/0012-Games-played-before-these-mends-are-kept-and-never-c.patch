@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 23:23:40 +0000
-Subject: [PATCH 12/13] Games played before these mends are kept and never
+Subject: [PATCH 12/19] Games played before these mends are kept and never
  counted with later ones
 
 The ladder's book and a paired series on a device hold games played by the referee and the players as they were. They are told apart as
@@ -17,7 +17,7 @@ Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
  4 files changed, 35 insertions(+), 5 deletions(-)
 
 diff --git a/rust/crates/neue-core/src/duel/matches/match_table.rs b/rust/crates/neue-core/src/duel/matches/match_table.rs
-index 07e1c74c2..0c6479c47 100644
+index 79f057a061..090cec869d 100644
 --- a/rust/crates/neue-core/src/duel/matches/match_table.rs
 +++ b/rust/crates/neue-core/src/duel/matches/match_table.rs
 @@ -136,8 +136,9 @@ pub const WAIT: &str =
@@ -33,7 +33,7 @@ index 07e1c74c2..0c6479c47 100644
  /// `seatName(i)`.
  #[must_use]
 diff --git a/rust/crates/neue-core/src/duel/matches/series/series_compare.rs b/rust/crates/neue-core/src/duel/matches/series/series_compare.rs
-index 27dc0b9d9..6d11f9085 100644
+index 27dc0b9d9a..6d11f90859 100644
 --- a/rust/crates/neue-core/src/duel/matches/series/series_compare.rs
 +++ b/rust/crates/neue-core/src/duel/matches/series/series_compare.rs
 @@ -371,7 +371,12 @@ pub fn words(run: &SeriesRun, r: &SeriesReading, playing: bool) -> String {
@@ -51,7 +51,7 @@ index 27dc0b9d9..6d11f9085 100644
      }
      let many = r.opponents.len() > 1;
 diff --git a/rust/crates/neue-core/src/duel/search/ladder/ladder.rs b/rust/crates/neue-core/src/duel/search/ladder/ladder.rs
-index e34f24a08..c67563fd0 100644
+index e34f24a08e..c67563fd01 100644
 --- a/rust/crates/neue-core/src/duel/search/ladder/ladder.rs
 +++ b/rust/crates/neue-core/src/duel/search/ladder/ladder.rs
 @@ -8,6 +8,7 @@ use std::rc::Rc;
@@ -74,7 +74,7 @@ index e34f24a08..c67563fd0 100644
  kotlinx_class! {
      /// `LadderGame`: one game on the ladder.
 diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
-index 1bf7094b7..3a2f4d403 100644
+index 1bf7094b7c..3a2f4d4032 100644
 --- a/rust/crates/neue-core/tests/match_mends.rs
 +++ b/rust/crates/neue-core/tests/match_mends.rs
 @@ -16,6 +16,7 @@ use neue_core::duel::matches::match_table::{MatchTable, Reaches};

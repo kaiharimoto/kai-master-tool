@@ -1,11 +1,11 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 23:08:11 +0000
-Subject: [PATCH 08/13] An effect that lets the other player choose asks the
- other player (B57)
+Subject: [PATCH 08/19] An effect that lets the other player choose is that
+ player's choice (B57)
 
 "Choose one of these" carries who chooses, and nobody read it: the seat that used the effect chose. The question now names the seat, as a
-choice of cards does.
+choice of cards does. At a match's table the first answer is still taken for them, as it is of a choice of cards, and said so.
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
@@ -22,7 +22,7 @@ Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
  9 files changed, 52 insertions(+), 12 deletions(-)
 
 diff --git a/rust/crates/neue-core/src/duel/effects/fx_engine.rs b/rust/crates/neue-core/src/duel/effects/fx_engine.rs
-index 3f27ea1ac..35f828a57 100644
+index 3f27ea1acc..35f828a570 100644
 --- a/rust/crates/neue-core/src/duel/effects/fx_engine.rs
 +++ b/rust/crates/neue-core/src/duel/effects/fx_engine.rs
 @@ -175,6 +175,8 @@ pub enum Decision {
@@ -35,7 +35,7 @@ index 3f27ea1ac..35f828a57 100644
      Declare {
          kind: DeclareKind,
 diff --git a/rust/crates/neue-core/src/duel/effects/fx_steps.rs b/rust/crates/neue-core/src/duel/effects/fx_steps.rs
-index 2d55f50cf..435eb3113 100644
+index 2d55f50cfd..435eb3113c 100644
 --- a/rust/crates/neue-core/src/duel/effects/fx_steps.rs
 +++ b/rust/crates/neue-core/src/duel/effects/fx_steps.rs
 @@ -1646,7 +1646,8 @@ impl<'s, 'c> Ctx<'s, 'c> {
@@ -49,7 +49,7 @@ index 2d55f50cf..435eb3113 100644
          let pick = open[usize::try_from(a[0]).expect("a legal answer")];
          self.steps(&o.options[pick])
 diff --git a/rust/crates/neue-core/src/duel/search/deciders.rs b/rust/crates/neue-core/src/duel/search/deciders.rs
-index cfba8b48e..452175daa 100644
+index cfba8b48e0..452175daa3 100644
 --- a/rust/crates/neue-core/src/duel/search/deciders.rs
 +++ b/rust/crates/neue-core/src/duel/search/deciders.rs
 @@ -11,7 +11,7 @@ use crate::duel::state::DuelState;
@@ -62,7 +62,7 @@ index cfba8b48e..452175daa 100644
      };
      if let Some(by) = by {
 diff --git a/rust/crates/neue-core/src/duel/shortcuts.rs b/rust/crates/neue-core/src/duel/shortcuts.rs
-index 2ad22c962..c8ad656da 100644
+index 2ad22c962f..c8ad656da8 100644
 --- a/rust/crates/neue-core/src/duel/shortcuts.rs
 +++ b/rust/crates/neue-core/src/duel/shortcuts.rs
 @@ -310,7 +310,7 @@ impl Shortcuts {
@@ -75,7 +75,7 @@ index 2ad22c962..c8ad656da 100644
                      if !fx_engine::legal(&ask, &a) {
                          return ShortcutResult::cancelled();
 diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
-index ae5dd529d..6a2256442 100644
+index ae5dd529d6..6a2256442f 100644
 --- a/rust/crates/neue-core/tests/match_mends.rs
 +++ b/rust/crates/neue-core/tests/match_mends.rs
 @@ -5,12 +5,15 @@ use std::rc::Rc;
@@ -144,7 +144,7 @@ index ae5dd529d..6a2256442 100644
 +    }
 +}
 diff --git a/rust/crates/neue-lanes/src/duel_search.rs b/rust/crates/neue-lanes/src/duel_search.rs
-index ec1e48ac3..d2d392eec 100644
+index ec1e48ac31..d2d392eeca 100644
 --- a/rust/crates/neue-lanes/src/duel_search.rs
 +++ b/rust/crates/neue-lanes/src/duel_search.rs
 @@ -319,7 +319,7 @@ fn deciders_made(mine: i32, theirs: i32, gone: i32) -> Vec<Decision> {
@@ -157,7 +157,7 @@ index ec1e48ac3..d2d392eec 100644
              kind: DeclareKind::Attribute,
              among: vec!["LIGHT".to_string()],
 diff --git a/rust/crates/neue-lanes/src/duel_shortcuts.rs b/rust/crates/neue-lanes/src/duel_shortcuts.rs
-index 718d3fa9a..5b36d514f 100644
+index 718d3fa9a6..5b36d514fe 100644
 --- a/rust/crates/neue-lanes/src/duel_shortcuts.rs
 +++ b/rust/crates/neue-lanes/src/duel_shortcuts.rs
 @@ -366,7 +366,7 @@ fn decision_in(v: &Value) -> Decision {
@@ -170,7 +170,7 @@ index 718d3fa9a..5b36d514f 100644
              kind: *DeclareKind::ENTRIES.iter().find(|k| k.serial_name() == text(v, "kind")).expect("a declaration"),
              among: words(v, "among"),
 diff --git a/rust/crates/neue-lanes/src/effects.rs b/rust/crates/neue-lanes/src/effects.rs
-index 796f0e43b..3d1706c40 100644
+index 796f0e43b2..3d1706c402 100644
 --- a/rust/crates/neue-lanes/src/effects.rs
 +++ b/rust/crates/neue-lanes/src/effects.rs
 @@ -299,7 +299,7 @@ pub(crate) fn decision_el(d: &Decision) -> Value {
@@ -194,10 +194,10 @@ index 796f0e43b..3d1706c40 100644
                      kind: DeclareKind::Level,
                      among: vec!["1".to_string(), "2".to_string()],
 diff --git a/rust/crates/neue-pages/src/pages/duel/search_seat.rs b/rust/crates/neue-pages/src/pages/duel/search_seat.rs
-index 5f046be72..4c5a66ec7 100644
+index 498ca8e674..e3e652634f 100644
 --- a/rust/crates/neue-pages/src/pages/duel/search_seat.rs
 +++ b/rust/crates/neue-pages/src/pages/duel/search_seat.rs
-@@ -402,9 +402,9 @@ fn crossing(question: Decision) -> Crossing {
+@@ -409,9 +409,9 @@ fn crossing(question: Decision) -> Crossing {
              let effect = apart(effect);
              Box::new(move || Decision::YesNo { why, effect: whole(effect), by })
          }

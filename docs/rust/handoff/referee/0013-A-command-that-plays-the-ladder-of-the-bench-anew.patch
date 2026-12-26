@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 23:24:41 +0000
-Subject: [PATCH 13/13] A command that plays the ladder of the bench anew
+Subject: [PATCH 13/19] A command that plays the ladder of the bench anew
 
 Test scores plays it in the app alone; ladder-play does so here, side by side, and says what its book then reads.
 
@@ -15,7 +15,7 @@ Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
 
 diff --git a/rust/crates/xtask/src/ladder_play.rs b/rust/crates/xtask/src/ladder_play.rs
 new file mode 100644
-index 000000000..8daf893a6
+index 0000000000..8daf893a63
 --- /dev/null
 +++ b/rust/crates/xtask/src/ladder_play.rs
 @@ -0,0 +1,65 @@
@@ -85,7 +85,7 @@ index 000000000..8daf893a6
 +    Ok(())
 +}
 diff --git a/rust/crates/xtask/src/main.rs b/rust/crates/xtask/src/main.rs
-index a155e0683..4bc1acfa0 100644
+index 029219b371..2693dd991e 100644
 --- a/rust/crates/xtask/src/main.rs
 +++ b/rust/crates/xtask/src/main.rs
 @@ -6,6 +6,8 @@
@@ -97,7 +97,7 @@ index a155e0683..4bc1acfa0 100644
  //! - `mapper-gate --trace <folder>`: the Gameplay Mapper in neue-core against Kotlin's at the app's own budgets, every
  //!   map, library, stress result and puzzle answer held; built in release.
  //! - `duel-gate`: a thousand whole duels between the app's own players, held to the prints of Kotlin's, and
-@@ -53,6 +55,7 @@ mod guest;
+@@ -55,6 +57,7 @@ mod guest;
  mod kept;
  mod kit_page;
  mod ladder;
@@ -105,7 +105,7 @@ index a155e0683..4bc1acfa0 100644
  mod mapper;
  mod mutants;
  mod notices;
-@@ -92,6 +95,7 @@ fn fresh(given: &str, committed: &Path, how: &str) -> Result<PathBuf, String> {
+@@ -96,6 +99,7 @@ fn fresh(given: &str, committed: &Path, how: &str) -> Result<PathBuf, String> {
  const USAGE: &str = "cargo xtask parity [--fresh <folder> | --lane <name>[,<name>…] [--write | --words] | --stirred <folder>]
  cargo xtask trace-gate --trace <folder> [--min-moves <n>] [--min-actions <n>]
  cargo run --release -p xtask -- ladder-gate --trace <folder> [--min-games <n>] [--min-cues <n>] [--min-decisions <n>] [--jobs <n>]
@@ -113,7 +113,7 @@ index a155e0683..4bc1acfa0 100644
  cargo run --release -p xtask -- mapper-gate --trace <folder> [--min-hands <n>] [--min-moves <n>] [--jobs <n>] [--show <n>]
  cargo run --release -p xtask -- duel-gate [--from <n>] [--to <n>] [--jobs <n>] [--out <file>] [--logs <folder>] [--hands] [--rules] [--write]
  cargo xtask deps
-@@ -117,6 +121,7 @@ fn main() -> ExitCode {
+@@ -122,6 +126,7 @@ fn main() -> ExitCode {
          Some("parity") => parity::run(&args[1..]),
          Some("trace-gate") => trace::run(&args[1..]),
          Some("ladder-gate") => ladder::run(&args[1..]),

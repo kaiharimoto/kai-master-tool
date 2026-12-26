@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 23:03:37 +0000
-Subject: [PATCH 07/13] The app's search is not told what lies face-down on the
+Subject: [PATCH 07/19] The app's search is not told what lies face-down on the
  chain (B97)
 
 The engine's link carried the card's number, its effect and its targets to a seat that sees only its back. Such a link is one nobody can
@@ -15,7 +15,7 @@ Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
  2 files changed, 45 insertions(+), 3 deletions(-)
 
 diff --git a/rust/crates/neue-core/src/duel/search/seen.rs b/rust/crates/neue-core/src/duel/search/seen.rs
-index 9476e4daa..d1f5bf4cc 100644
+index 9476e4daa7..d1f5bf4ccc 100644
 --- a/rust/crates/neue-core/src/duel/search/seen.rs
 +++ b/rust/crates/neue-core/src/duel/search/seen.rs
 @@ -4,16 +4,19 @@
@@ -90,7 +90,7 @@ index 9476e4daa..d1f5bf4cc 100644
      if let Some(Place::Zone(z)) = s.place_of(uid) { Some(z) } else { None }
  }
 diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
-index 96e7220a8..ae5dd529d 100644
+index 96e7220a80..ae5dd529d6 100644
 --- a/rust/crates/neue-core/tests/match_mends.rs
 +++ b/rust/crates/neue-core/tests/match_mends.rs
 @@ -257,3 +257,18 @@ fn a_hidden_card_set_this_turn_waits_in_the_searchs_worlds_too() {

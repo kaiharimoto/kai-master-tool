@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 22:41:57 +0000
-Subject: [PATCH 04/13] A search out of time resolves its own link instead of
+Subject: [PATCH 04/19] A search out of time resolves its own link instead of
  typing a pass (B231)
 
 Nobody takes a typed pass on a seat's own link, so the table took it away with nothing done. The engine now resolves it, with the first of
@@ -16,7 +16,7 @@ Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
  3 files changed, 42 insertions(+), 3 deletions(-)
 
 diff --git a/rust/crates/neue-core/src/duel/search/search_player.rs b/rust/crates/neue-core/src/duel/search/search_player.rs
-index 4b40ea2fa..75bb4d092 100644
+index 4b40ea2fa6..75bb4d0927 100644
 --- a/rust/crates/neue-core/src/duel/search/search_player.rs
 +++ b/rust/crates/neue-core/src/duel/search/search_player.rs
 @@ -23,7 +23,7 @@ use super::carry::Carry;
@@ -45,7 +45,7 @@ index 4b40ea2fa..75bb4d092 100644
          door.ops(&["pass"]);
      }
 diff --git a/rust/crates/neue-core/src/duel/search/seat_door.rs b/rust/crates/neue-core/src/duel/search/seat_door.rs
-index 11caf837e..ff397fcd4 100644
+index 11caf837ea..ff397fcd4d 100644
 --- a/rust/crates/neue-core/src/duel/search/seat_door.rs
 +++ b/rust/crates/neue-core/src/duel/search/seat_door.rs
 @@ -98,3 +98,10 @@ impl Choose for FirstChoice {
@@ -60,7 +60,7 @@ index 11caf837e..ff397fcd4 100644
 +    door.engine(&m, choose)
 +}
 diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
-index de0733739..ce393f13f 100644
+index de07337399..ce393f13fc 100644
 --- a/rust/crates/neue-core/tests/match_mends.rs
 +++ b/rust/crates/neue-core/tests/match_mends.rs
 @@ -5,6 +5,7 @@ use std::rc::Rc;

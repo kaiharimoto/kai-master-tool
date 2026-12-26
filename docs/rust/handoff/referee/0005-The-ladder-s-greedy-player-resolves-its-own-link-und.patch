@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 22:42:00 +0000
-Subject: [PATCH 05/13] The ladder's greedy player resolves its own link under
+Subject: [PATCH 05/19] The ladder's greedy player resolves its own link under
  one that has just resolved (B233)
 
 It passed there, where only the next link is resolved, and lost the effect.
@@ -14,7 +14,7 @@ Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
  2 files changed, 21 insertions(+), 3 deletions(-)
 
 diff --git a/rust/crates/neue-core/src/duel/search/ladder/greedy_player.rs b/rust/crates/neue-core/src/duel/search/ladder/greedy_player.rs
-index 04b8fefd8..98a37bd19 100644
+index 04b8fefd8c..98a37bd193 100644
 --- a/rust/crates/neue-core/src/duel/search/ladder/greedy_player.rs
 +++ b/rust/crates/neue-core/src/duel/search/ladder/greedy_player.rs
 @@ -14,7 +14,7 @@ use crate::duel::effects::fx_state::FxTable;
@@ -39,7 +39,7 @@ index 04b8fefd8..98a37bd19 100644
              CueKind::Play => play(door),
              _ => {
 diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
-index ce393f13f..2cc6cd34b 100644
+index ce393f13fc..2cc6cd34b3 100644
 --- a/rust/crates/neue-core/tests/match_mends.rs
 +++ b/rust/crates/neue-core/tests/match_mends.rs
 @@ -11,6 +11,7 @@ use neue_core::duel::matches::match_door::MatchDoor;

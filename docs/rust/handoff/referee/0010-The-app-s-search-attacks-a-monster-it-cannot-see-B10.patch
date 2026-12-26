@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 23:08:35 +0000
-Subject: [PATCH 10/13] The app's search attacks a monster it cannot see
+Subject: [PATCH 10/19] The app's search attacks a monster it cannot see
  (B1035)
 
 A Set monster had no numbers, so no attack on it was weighed, and while it stood none was direct. A world with no card to guess it by
@@ -20,7 +20,7 @@ Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
  6 files changed, 72 insertions(+), 7 deletions(-)
 
 diff --git a/rust/crates/neue-core/src/duel/battle.rs b/rust/crates/neue-core/src/duel/battle.rs
-index 54ebd6688..54a19cf28 100644
+index 54ebd66887..54a19cf28c 100644
 --- a/rust/crates/neue-core/src/duel/battle.rs
 +++ b/rust/crates/neue-core/src/duel/battle.rs
 @@ -11,7 +11,7 @@ use super::state::{Attack, CardInst, DuelState, PileKind, ZoneKind};
@@ -84,7 +84,7 @@ index 54ebd6688..54a19cf28 100644
                  _ => return None,
              }
 diff --git a/rust/crates/neue-core/src/duel/matches/match_door.rs b/rust/crates/neue-core/src/duel/matches/match_door.rs
-index b807bf4fd..67caaa271 100644
+index b807bf4fd7..67caaa2717 100644
 --- a/rust/crates/neue-core/src/duel/matches/match_door.rs
 +++ b/rust/crates/neue-core/src/duel/matches/match_door.rs
 @@ -3,6 +3,8 @@
@@ -111,7 +111,7 @@ index b807bf4fd..67caaa271 100644
          let Some(o) = DuelBattle::owed(game, &*self.table.catalog).filter(|o| o.attack.seat == self.seat) else {
              return false;
 diff --git a/rust/crates/neue-core/src/duel/search/search_player.rs b/rust/crates/neue-core/src/duel/search/search_player.rs
-index 75bb4d092..75ee7bf7d 100644
+index 75bb4d0927..75ee7bf7d6 100644
 --- a/rust/crates/neue-core/src/duel/search/search_player.rs
 +++ b/rust/crates/neue-core/src/duel/search/search_player.rs
 @@ -17,6 +17,7 @@ use crate::duel::mapper::map_search;
@@ -147,7 +147,7 @@ index 75bb4d092..75ee7bf7d 100644
                          break;
                      }
 diff --git a/rust/crates/neue-core/src/duel/search/worlds.rs b/rust/crates/neue-core/src/duel/search/worlds.rs
-index a25140726..21bf1bf70 100644
+index a25140726d..21bf1bf705 100644
 --- a/rust/crates/neue-core/src/duel/search/worlds.rs
 +++ b/rust/crates/neue-core/src/duel/search/worlds.rs
 @@ -69,6 +69,10 @@ pub struct World {
@@ -176,7 +176,7 @@ index a25140726..21bf1bf70 100644
      let dealt = DuelGame {
          header: DuelHeader { start: Some((*state).clone()), ..fork.header.clone() },
 diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
-index 697ae5694..c1e0abca0 100644
+index 697ae56940..c1e0abca07 100644
 --- a/rust/crates/neue-core/tests/match_mends.rs
 +++ b/rust/crates/neue-core/tests/match_mends.rs
 @@ -298,7 +298,9 @@ fn an_effect_that_lets_the_other_seat_choose_asks_the_other_seat() {
@@ -207,7 +207,7 @@ index 697ae5694..c1e0abca0 100644
 +    assert_eq!(t.state().seats[0].lp, 8000);
 +}
 diff --git a/rust/crates/neue-lanes/src/mutants/duel.rs b/rust/crates/neue-lanes/src/mutants/duel.rs
-index 0e493058c..8c2659aea 100644
+index 0e493058c6..8c2659aead 100644
 --- a/rust/crates/neue-lanes/src/mutants/duel.rs
 +++ b/rust/crates/neue-lanes/src/mutants/duel.rs
 @@ -539,8 +539,8 @@ pub const MUTANTS: &[Mutant] = &[

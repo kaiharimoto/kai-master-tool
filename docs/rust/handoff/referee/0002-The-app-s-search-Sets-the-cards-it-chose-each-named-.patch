@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 22:41:56 +0000
-Subject: [PATCH 02/13] The app's search Sets the cards it chose, each named by
+Subject: [PATCH 02/19] The app's search Sets the cards it chose, each named by
  where it then is (B232)
 
 Every card was named by its place in the hand before the first was Set, and the hand had closed up by then: another card was Set, or
@@ -16,7 +16,7 @@ Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
  3 files changed, 58 insertions(+), 14 deletions(-)
 
 diff --git a/rust/crates/neue-core/src/duel/search/search_player.rs b/rust/crates/neue-core/src/duel/search/search_player.rs
-index f8c5347fc..4b40ea2fa 100644
+index f8c5347fce..4b40ea2fa6 100644
 --- a/rust/crates/neue-core/src/duel/search/search_player.rs
 +++ b/rust/crates/neue-core/src/duel/search/search_player.rs
 @@ -9,12 +9,15 @@
@@ -74,7 +74,7 @@ index f8c5347fc..4b40ea2fa 100644
  fn coord(s: &DuelState, uid: i32, seat: i32) -> Option<String> {
      notation::coord_of(s, uid, seat, 0)
 diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
-index 0c20dec32..55063e649 100644
+index 0c20dec32a..55063e649e 100644
 --- a/rust/crates/neue-core/tests/match_mends.rs
 +++ b/rust/crates/neue-core/tests/match_mends.rs
 @@ -10,12 +10,21 @@ use neue_core::duel::matches::match_door::MatchDoor;
@@ -129,7 +129,7 @@ index 0c20dec32..55063e649 100644
 +    assert_eq!(s.seats[1].monsters.iter().flatten().count(), 0);
 +}
 diff --git a/rust/crates/xtask/src/duel.rs b/rust/crates/xtask/src/duel.rs
-index 39df854a6..38830b64f 100644
+index 39df854a60..38830b64f1 100644
 --- a/rust/crates/xtask/src/duel.rs
 +++ b/rust/crates/xtask/src/duel.rs
 @@ -21,7 +21,6 @@ use std::time::Instant;

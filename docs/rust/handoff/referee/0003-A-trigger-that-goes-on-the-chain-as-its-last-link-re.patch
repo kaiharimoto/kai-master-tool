@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 22:41:56 +0000
-Subject: [PATCH 03/13] A trigger that goes on the chain as its last link
+Subject: [PATCH 03/19] A trigger that goes on the chain as its last link
  resolves is a new link to the referee (B230)
 
 One link before and one after was read as the same link not resolved: the table cleared the new one with nothing done, and the other
@@ -15,7 +15,7 @@ Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
  2 files changed, 34 insertions(+), 2 deletions(-)
 
 diff --git a/rust/crates/neue-core/src/duel/matches/match_referee.rs b/rust/crates/neue-core/src/duel/matches/match_referee.rs
-index dc4499aeb..8d0b7d692 100644
+index dc4499aebb..8d0b7d6920 100644
 --- a/rust/crates/neue-core/src/duel/matches/match_referee.rs
 +++ b/rust/crates/neue-core/src/duel/matches/match_referee.rs
 @@ -265,7 +265,11 @@ pub fn after(
@@ -32,7 +32,7 @@ index dc4499aeb..8d0b7d692 100644
              } else if links == links_before && links > 0 {
                  out.push(Does { seat: Some(seat), actions: Vec::new(), note: Some(RESOLVE_FOR.to_string()) });
 diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
-index 55063e649..de0733739 100644
+index 55063e649e..de07337399 100644
 --- a/rust/crates/neue-core/tests/match_mends.rs
 +++ b/rust/crates/neue-core/tests/match_mends.rs
 @@ -7,7 +7,7 @@ use neue_core::board::board_card::{CardPosition, DuelPhase};

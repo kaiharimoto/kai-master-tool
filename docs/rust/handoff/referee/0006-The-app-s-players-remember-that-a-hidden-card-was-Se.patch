@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 23:03:34 +0000
-Subject: [PATCH 06/13] The app's players remember that a hidden card was Set
+Subject: [PATCH 06/19] The app's players remember that a hidden card was Set
  this turn (B13)
 
 Seen.cut left it out with everything else of a card the seat cannot name, so the search feared a Trap on the turn it was Set. Anybody at
@@ -15,7 +15,7 @@ Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
  2 files changed, 74 insertions(+), 10 deletions(-)
 
 diff --git a/rust/crates/neue-core/src/duel/search/seen.rs b/rust/crates/neue-core/src/duel/search/seen.rs
-index fc9b78e67..9476e4daa 100644
+index fc9b78e678..9476e4daa7 100644
 --- a/rust/crates/neue-core/src/duel/search/seen.rs
 +++ b/rust/crates/neue-core/src/duel/search/seen.rs
 @@ -5,7 +5,7 @@
@@ -83,7 +83,7 @@ index fc9b78e67..9476e4daa 100644
  #[must_use]
  pub fn cut(fx: &FxState, s: &DuelState, viewer: Option<i32>) -> FxState {
 diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
-index 2cc6cd34b..96e7220a8 100644
+index 2cc6cd34b3..96e7220a80 100644
 --- a/rust/crates/neue-core/tests/match_mends.rs
 +++ b/rust/crates/neue-core/tests/match_mends.rs
 @@ -5,7 +5,8 @@ use std::rc::Rc;

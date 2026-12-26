@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 22:35:16 +0000
-Subject: [PATCH 01/13] Two monsters of equal ATK both leave the field in a
+Subject: [PATCH 01/19] Two monsters of equal ATK both leave the field in a
  match (B1069)
 
 The attacker went to the GY first and the table forgot its attack with it, so the match's law took the monster it had fought for
@@ -23,7 +23,7 @@ Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
  create mode 100644 rust/crates/neue-core/tests/match_mends.rs
 
 diff --git a/rust/crates/neue-core/src/duel/battle.rs b/rust/crates/neue-core/src/duel/battle.rs
-index 9b5057284..54ebd6688 100644
+index 9b50572849..54ebd66887 100644
 --- a/rust/crates/neue-core/src/duel/battle.rs
 +++ b/rust/crates/neue-core/src/duel/battle.rs
 @@ -123,6 +123,28 @@ impl DuelBattle {
@@ -56,7 +56,7 @@ index 9b5057284..54ebd6688 100644
      #[must_use]
      pub fn actions(s: &DuelState, o: &BattleOutcome) -> Vec<DuelAction> {
 diff --git a/rust/crates/neue-core/src/duel/matches/match_law.rs b/rust/crates/neue-core/src/duel/matches/match_law.rs
-index 30fe66609..6708684bf 100644
+index 30fe666091..6708684bf8 100644
 --- a/rust/crates/neue-core/src/duel/matches/match_law.rs
 +++ b/rust/crates/neue-core/src/duel/matches/match_law.rs
 @@ -10,7 +10,7 @@ use crate::duel::Thrown;
@@ -111,7 +111,7 @@ index 30fe66609..6708684bf 100644
  
      fn battle(&self) -> bool {
 diff --git a/rust/crates/neue-core/src/duel/matches/match_table.rs b/rust/crates/neue-core/src/duel/matches/match_table.rs
-index edab6c15c..07e1c74c2 100644
+index 3ac855baa4..79f057a061 100644
 --- a/rust/crates/neue-core/src/duel/matches/match_table.rs
 +++ b/rust/crates/neue-core/src/duel/matches/match_table.rs
 @@ -16,6 +16,7 @@ use crate::duel::ai::brief::{self, Told};
@@ -133,7 +133,7 @@ index edab6c15c..07e1c74c2 100644
  
      /// `movesSince(from, seat)`: the moves a seat's session has made since entry `from`, words apart.
 diff --git a/rust/crates/neue-core/tests/ai_vs_ai.rs b/rust/crates/neue-core/tests/ai_vs_ai.rs
-index ee16d2dea..52b6d4edc 100644
+index ee16d2deab..52b6d4edc0 100644
 --- a/rust/crates/neue-core/tests/ai_vs_ai.rs
 +++ b/rust/crates/neue-core/tests/ai_vs_ai.rs
 @@ -206,7 +206,7 @@ fn life(seat: i32, delta: i32, exactly: Option<i32>) -> DuelAction {
@@ -147,7 +147,7 @@ index ee16d2dea..52b6d4edc 100644
  // ---- MatchFairnessTest ----------------------------------------------------------------------------------------------
 diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
 new file mode 100644
-index 000000000..0c20dec32
+index 0000000000..0c20dec32a
 --- /dev/null
 +++ b/rust/crates/neue-core/tests/match_mends.rs
 @@ -0,0 +1,109 @@
@@ -261,7 +261,7 @@ index 000000000..0c20dec32
 +    assert!(in_gy(&t, attacker) && in_gy(&t, target) && !in_gy(&t, other));
 +}
 diff --git a/rust/crates/neue-lanes/src/duel_match.rs b/rust/crates/neue-lanes/src/duel_match.rs
-index d060d254c..d6ff1e004 100644
+index d060d254cb..d6ff1e0047 100644
 --- a/rust/crates/neue-lanes/src/duel_match.rs
 +++ b/rust/crates/neue-lanes/src/duel_match.rs
 @@ -90,7 +90,7 @@ pub fn match_law(input: &Value) -> Value {
@@ -274,7 +274,7 @@ index d060d254c..d6ff1e004 100644
      }
      let all = actions_in(field(input, "actions"));
 diff --git a/rust/crates/neue-lanes/src/mutants/duel_match.rs b/rust/crates/neue-lanes/src/mutants/duel_match.rs
-index 4d0603814..cf7299e38 100644
+index 4d06038143..cf7299e386 100644
 --- a/rust/crates/neue-lanes/src/mutants/duel_match.rs
 +++ b/rust/crates/neue-lanes/src/mutants/duel_match.rs
 @@ -408,15 +408,15 @@ pub const MUTANTS: &[Mutant] = &[
@@ -307,7 +307,7 @@ index 4d0603814..cf7299e38 100644
          to: "",
          what: "a monster no attack met destroyed by battle",
 diff --git a/rust/crates/neue-pages/tests/duel_search.rs b/rust/crates/neue-pages/tests/duel_search.rs
-index 5b67eeaf0..a48364359 100644
+index 5b67eeaf03..a483643598 100644
 --- a/rust/crates/neue-pages/tests/duel_search.rs
 +++ b/rust/crates/neue-pages/tests/duel_search.rs
 @@ -792,7 +792,7 @@ fn both_gone(t: &Table, (mine, theirs): (i32, i32), who: &str) {
@@ -320,7 +320,7 @@ index 5b67eeaf0..a48364359 100644
  fn two_monsters_of_equal_atk_both_go_at_the_persons_table() {
      let mut t = bench::desk(5);
 diff --git a/rust/crates/xtask/src/duel.rs b/rust/crates/xtask/src/duel.rs
-index 171050c11..39df854a6 100644
+index 171050c117..39df854a60 100644
 --- a/rust/crates/xtask/src/duel.rs
 +++ b/rust/crates/xtask/src/duel.rs
 @@ -21,7 +21,7 @@ use std::time::Instant;
