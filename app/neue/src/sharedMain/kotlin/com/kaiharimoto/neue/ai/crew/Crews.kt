@@ -359,7 +359,11 @@ class Crews(private val ai: AiState) {
     /** The root's answer is done: the crew's run ends once no agent works. */
     /** [conversation]'s root answered and nothing cues it again; [why] is why its run ended (G1), kept in the crew's log. */
     fun rootDone(conversation: String?, why: String? = null) {
-        conversation?.let { looks.remove(it) }
+        conversation?.let {
+            looks.remove(it)
+            // What the supervisor remembers of its cues is this run's.
+            ai.carryMemos.remove(it)
+        }
         val engine = conversation?.let { budgeted(it) } ?: return
         // The root's last words are on the disk before the log says that it is done (B474): an app ended between the two would
         // take the run for over and never ask for them again. The log's one thread is held, or a later line would go first.

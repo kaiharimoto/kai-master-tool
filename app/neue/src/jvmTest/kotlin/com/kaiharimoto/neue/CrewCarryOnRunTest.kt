@@ -39,7 +39,7 @@ class CrewCarryOnRunTest {
      * A root that stops early: to its brief it answers at once; cued by the supervisor, it marks both parts done in its plan,
      * then answers.
      */
-    private class Hasty : ModelBackend {
+    private class Hasty(private val idle: Boolean = false) : ModelBackend {
         override val runsOwnLoop = false
 
         /** Its last answer is asked for. */
@@ -58,6 +58,12 @@ class CrewCarryOnRunTest {
                     // Longer than the supervisor waits before it cues.
                     delay(2_500)
                     emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant(UP), Usage(input = 100, output = 10)))
+                }
+                // One that changes nothing, however often it is cued.
+                idle -> {
+                    last = request.history.count { it.by == CrewCarryOn.BY } == CrewCarryOn.NO_CHANGE
+                    delay(400)
+                    emit(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Still looking."), Usage(input = 100, output = 10)))
                 }
                 cued && !answered -> {
                     val plan = Part.ToolUse("p1", "todo_write", JsonObject(mapOf("items" to JsonArray(listOf(JsonPrimitive("[x] Part one"), JsonPrimitive("[x] Part two"))))))
@@ -124,6 +130,36 @@ class CrewCarryOnRunTest {
             assertTrue(said("Both parts are written."))
             assertEquals(1, h.ai.session!!.turns.count { it.by == CrewCarryOn.BY })
         }
+    }
+
+    /**
+     * Written to as the supervisor gives its root up, the root answers that in the run, and the run is over after it for the same
+     * reason: it is not cued on, and nothing of its cues is remembered (B1302).
+     */
+    @Test
+    fun aRootGivenUpOnAnswersWhatWasWrittenBeforeItsRunIsOver() = runBlocking {
+        val h = TestHolders.make(scope)
+        val conn = AiConnection("c-idle", "anthropic", model = "scripted")
+        withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(enabled = true, connections = listOf(conn), active = conn.id)) } }
+        val model = Hasty(idle = true)
+        h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to model
+        val profile = RunProfile.preset(RunProfile.FREE_HAND).copy(budget = RunBudget(RunBudget.CLOCK, minutes = 30), parts = listOf("Part one"))
+        val id = withContext(Dispatchers.Main) { h.ai.startCrew("Write the part.", profile) }!!
+        fun said(words: String) = h.ai.session?.turns.orEmpty().any { it.text == words }
+        withTimeout(60_000) {
+            while (!model.last) delay(10)
+            withContext(Dispatchers.Main) { h.ai.submit(SAILS) }
+            while (true) {
+                val over = h.ai.crews.budgeted(id) == null
+                if (said(UP)) break
+                assertTrue(!over, "its run is over while its root answers")
+                delay(20)
+            }
+            while (h.ai.crews.budgeted(id) != null || h.ai.running) delay(50)
+        }
+        assertEquals(CrewCarryOn.NO_CHANGE, h.ai.session!!.turns.count { it.by == CrewCarryOn.BY })
+        assertTrue("changed nothing" in h.ai.crews.of(id).snapshot().overWhy.orEmpty())
+        assertTrue(!h.ai.carryMemos.containsKey(id))
     }
 
     private companion object {

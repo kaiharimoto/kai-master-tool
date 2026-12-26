@@ -38,20 +38,14 @@ internal fun AiState.carryOn(runSession: String): String? {
         memo = carryMemos[runSession] ?: CrewCarryOn.Memo(),
     )
     return when {
-        // What the person wrote meanwhile is still this run's to answer, and that answer's end decides (B1302).
-        next is CrewCarryOn.Next.End && next.reason == CrewCarryOn.DONE && (queued.isNotEmpty() || inFlight.isNotEmpty()) -> {
-            looks(runSession) { crews.rootDone(runSession, next.reason) }
+        // Done, or given up on: what the person wrote meanwhile is still this run's to answer, and at that answer's end it is asked
+        // again, by the same count of cues (B1302).
+        next is CrewCarryOn.Next.End && (next.why != null || next.reason == CrewCarryOn.DONE) && (queued.isNotEmpty() || inFlight.isNotEmpty()) -> {
+            looks(runSession) { crews.rootDone(runSession, ends(runSession, next)) }
             null
         }
-        next is CrewCarryOn.Next.End -> {
-            carryMemos.remove(runSession)
-            next.why?.let { why ->
-                DiagnosticLog.event("crew $runSession: $why")
-                h.operator.tell(OperatorInbox.NOTICE, "crew $runSession: $why", listOf("crew:$runSession"))
-            }
-            // Why it ended, kept in the crew's log (G1): its caller lets the run end with it.
-            next.reason
-        }
+        // Why it ended, kept in the crew's log (G1): its caller lets the run end with it.
+        next is CrewCarryOn.Next.End -> ends(runSession, next)
         else -> {
             next as CrewCarryOn.Next.Cue
             looks(runSession) { there ->
@@ -64,6 +58,15 @@ internal fun AiState.carryOn(runSession: String): String? {
             null
         }
     }
+}
+
+/** The reason a run ends for, said to Claude where the supervisor gave it up. */
+private fun AiState.ends(runSession: String, end: CrewCarryOn.Next.End): String {
+    end.why?.let { why ->
+        DiagnosticLog.event("crew $runSession: $why")
+        h.operator.tell(OperatorInbox.NOTICE, "crew $runSession: $why", listOf("crew:$runSession"))
+    }
+    return end.reason
 }
 
 /**
