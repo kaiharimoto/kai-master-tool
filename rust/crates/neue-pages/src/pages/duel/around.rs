@@ -56,12 +56,7 @@ pub(super) fn empty(kit: &Kit, app: &App) -> Node {
         "Shuffle a deck and draw: one player's table to test a deck, or two to duel across a table. Every card moves by \
          hand \u{2014} drag it, {does}, or type what you would say."
     );
-    let said = parts::empty(
-        kit,
-        "No duel yet.",
-        &about,
-        Some(kit.across(0, row).with(kit.flush_start())),
-    );
+    let said = parts::empty(kit, "No duel yet.", &about, Some(kit.across(0, row).with(kit.flush_start())));
     parts::empty_scrolls(kit, app, said)
 }
 
