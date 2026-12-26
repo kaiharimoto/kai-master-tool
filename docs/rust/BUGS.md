@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 45.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 50.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -49,7 +49,9 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
 *Small*
 
-- **B238** With the text at 130 % and a window 1,000 dp wide, the duel table's own bar loses its command line and cuts *Full screen*, the life points' *Half* is 2 dp wide, and the…
+- **B1065** On a phone a monster's ATK and DEF do not both fit the plate under its card, and the second is cut
+- **B1068** A match of Ai against Ai is played by typing, and its table holds what is typed to no rule that is counted
+- **B1069** In a match between two seats of Ai's, and on the ladder, two monsters of equal ATK fight and only the attacker is destroyed
 - **B950** Some fifty sentences send to places Settings does not have
 - **B475** A siding matchup whose name states a rate ("Moths, 62% of the room") can still prove it
 - **B57** The engine: an effect's "who chooses" is never read. A note about trigger order is written before the next trigger is judged. The Fusion search spends its budget after…
@@ -72,6 +74,9 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B789** On a phone 360 dp wide and up to about 760 dp high, a Shootout hand against an opponent leaves the cards no room
 - **B923** A card the pool does not know (a new one, or a wrong number in a file) shows its number in the deck and hears no hand
 - **B887** With a card's *Art* full screen and the pointer in a far corner, or the phone tipped all the way, a strip of the card's frame shows at that edge, about a fiftieth of the…
+- **B1075** On a phone lying down (838 × 411 dp) the phase a duel is in, and the next, are cut through the middle of their letters
+- **B1076** A monster carried onto the other player's life points
+- **B1077** After a battle is applied the attack's arrow goes on standing over the life points it changed, through their middle, until the Battle Phase ends
 
 **In the Kotlin app alone, or in its tests: 64.** They go when it does: B502, B514, B352, B963, B964, B965, B967, B204, B550, B558, B574, B26, B27, B28, B154, B610, B814, B790, B794, B153, B730, B86, B56, B77, B79, B80, B98, B101, B155, B991, B188, B191, B192, B995, B605, B615, B642, B650, B652, B653, B662, B674, B675, B676, B677, B690, B691, B692, B693, B694, B716, B874, B755, B940, B861, B862, B882, B63, B64, B65, B66, B67, B90, B619.
 
@@ -860,6 +865,9 @@ These need odd input, or are only words.
 | B923 | A card the pool does not know (a new one, or a wrong number in a file) shows its number in the deck and hears no hand: it cannot be taken out, moved, given a group or read. The only ways out are Undo, or the file changed elsewhere and brought in again. | `neue/builder/DeckColumn.kt` (`card == null`); `neue-pages/src/builder.rs` (`number_in_place`) | Open in both |
 | B887 | With a card's *Art* full screen and the pointer in a far corner, or the phone tipped all the way, a strip of the card's frame shows at that edge, about a fiftieth of the window. The art is made large enough to slide, and not for the four degrees it also turns. Seen in both. | `layout/Showcase.kt` (`art`); `neue/builder/Showcase.kt` | Open in both: left in Kotlin, and in Rust until after the switch |
 | B1093 | In the Rust app a deck that belongs to a web lost its name in the builder's bar: it was 6 pixels wide in every window up to 1,480. The bar did not count the room the web's switcher takes, so it folded nothing into *More*. Seen in the window. | `neue-pages/src/pages/builder.rs` (`bar`); Kotlin's `builder/BuilderPage.kt` (`BuilderBar`) is right | Rust only. Mended: the switcher's 208 dp are taken off first, with a test at every width from 1,240 to 1,920 |
+| B1075 | On a phone lying down (838 × 411 dp) the phase a duel is in, and the next, are cut through the middle of their letters: *Main 1* over *Next* over half of *Battle*. | `DuelLayout.phaseBoxes` (`PHASE_MIN`), `duel_layout.rs`; `fixtures/ui/duel/lying.png` | Open in both. After the switch: the column's height is the layout's, which a lane holds to Kotlin's |
+| B1076 | A monster carried onto the other player's life points: what letting go will do, *Attack directly*, cannot be read. On a phone upright it is cut by the screen's edge, at a desk it lies under the card and the log. | `DuelTable.kt` (the highlight under a carried card); `pages/duel/table.rs` | Open in both. Seen in Rust by finger and by mouse, read in Kotlin |
+| B1077 | After a battle is applied the attack's arrow goes on standing over the life points it changed, through their middle, until the Battle Phase ends. | `DuelTable.kt` (`arrows`); `pages/duel/marks.rs` | Open in both. Seen in Rust on a phone, a tablet and at a desk, read in Kotlin |
 
 ## In tests, CI and tools
 
