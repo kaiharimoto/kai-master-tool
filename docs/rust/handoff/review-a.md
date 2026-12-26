@@ -49,6 +49,8 @@ for the bytes of the lines they add. The lead has it.
 **B1285 with B1328** (`rust-work/r710a-sync`, `884ac20bf`): yes, for 1.3.8. No test holds that Kotlin's `SyncCenter.began` calls `memory.began`.
 `BackupRoundTripTest.aDocumentThatDoesNotRead...` wavers by itself: it takes the first backup of a folder that other tests write in.
 
+**B909** (`cc856c7539`, `f6bfe9a18a`, on the same branch): yes, both apps.
+
 **Nothing waits here.**
 
 A test that plants or reruns wants an empty `rust/target`, or `a_test_can_open_only_a_scratch_folder` fails.
