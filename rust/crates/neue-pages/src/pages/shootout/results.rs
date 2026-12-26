@@ -138,35 +138,39 @@ fn one_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
     Some(Menu::new("shootoutone", at, r.strata.iter().map(row).collect()))
 }
 
-/// The card that looks best while none is called, in a sentence that says what that is worth; none before ten hands, nor where no card has been seen twice
-/// and come out for the better. Two whose numbers read the same are both said: neither is the best of them.
+/// What the numbers say while no card is called, in a sentence that says what that is worth: the card with the highest of them all, where
+/// it was seen twice and even its 80 % range is over nothing; else that none stands out. None before ten hands. Two whose numbers read
+/// the same are both said: neither is the best of them.
 fn best_so_far(r: &ShootoutResults, name: &dyn Fn(i32) -> String) -> Option<String> {
     if r.kept < FEWEST {
         return None;
     }
-    let seen = r.cards.iter().flat_map(|c| c.cells.iter().map(move |(s, cell)| (c.card, *s, cell)));
-    let mut good: Vec<_> = seen.filter(|(_, _, cell)| cell.trials >= SEEN && cell.estimate.value >= WORTH).collect();
-    good.sort_by(|a, b| b.2.estimate.value.total_cmp(&a.2.estimate.value));
-    let &(best, stratum, cell) = good.first()?;
-    let worth = words::points(cell.estimate.value);
-    let same = |of: &&(i32, Stratum, &CardCell)| of.1 == stratum && words::points(of.2.estimate.value) == worth;
-    let level: Vec<i32> = good.iter().filter(same).map(|of| of.0).collect();
+    let hands = words::hands(r.kept);
+    let none = || Some(format!("No card stands out yet after {hands}."));
+    let rated = r.cards.iter().flat_map(|c| c.cells.iter().map(move |(s, cell)| (c.card, *s, cell)));
+    let rated: Vec<(i32, Stratum, &CardCell)> = rated.filter(|(.., cell)| cell.trials > 0).collect();
+    let highest = |a: &&(i32, Stratum, &CardCell), b: &&(i32, Stratum, &CardCell)| {
+        a.2.estimate.value.total_cmp(&b.2.estimate.value)
+    };
+    let Some(&(_, stratum, top)) = rated.iter().max_by(highest) else { return none() };
+    let worth = words::points(top.estimate.value);
+    let level: Vec<_> = rated.iter().filter(|(.., cell)| words::points(cell.estimate.value) == worth).collect();
+    if level.iter().any(|(_, s, cell)| *s != stratum || cell.trials < SEEN || cell.estimate.range80().0 <= 0.0) {
+        return none();
+    }
     let who = match level[..] {
-        [_] => format!("{} looks best", name(best)),
-        [one, two] => format!("{} and {} look best", name(one), name(two)),
-        // Three or more level with one another say nothing yet.
-        _ => return None,
+        [(one, ..)] => format!("{} looks best", name(*one)),
+        [(one, ..), (two, ..)] => format!("{} and {} look best", name(*one), name(*two)),
+        _ => return none(),
     };
     let place = if r.strata.len() > 1 { format!(", {}", words::place(stratum)) } else { String::new() };
-    Some(format!("{who} so far{place}. After {} that is still a guess.", words::hands(r.kept)))
+    Some(format!("{who} so far{place}. After {hands} that is still a guess."))
 }
 
-/// How many hands it takes before a card is named at all.
+/// How many hands it takes before anything is said of the cards.
 const FEWEST: usize = 10;
-/// In how many hands a card was held before anything is said of it.
+/// In how many hands a card was held before it is named.
 const SEEN: usize = 2;
-/// How much better than another it has to look, in points, for a sentence of its own.
-const WORTH: f64 = 0.5;
 
 impl Sheet<'_> {
     pub fn results(&self, room: Room) -> Node {

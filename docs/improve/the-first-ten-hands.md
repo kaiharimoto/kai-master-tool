@@ -6,9 +6,10 @@ axis. A stranger found the best card, by looking for it.
 **What will happen**, in the Rust app alone:
 - **The page opens with what the numbers say already**: "Lantern looks best so far, going first. After 10 hands that is still a guess." The line about
   how many cards are known comes under it, quietly.
-- The sentence is made by the app, from the same fit as the numbers under it, never by Ai. The card is the one with the highest number, in any
-  situation on the page, of those that were in two hands at least and look half a point better or more. Two that read the same are both named; of three
-  or more level nothing is said, and nothing before ten hands.
+- The sentence is made by the app, from the same fit as the numbers under it, never by Ai. **A card is named only where it has the highest number on
+  the page**, was in two hands at least, and even its 80 % range is over nothing. Two that read the same are both named.
+- **Where none does**: "No card stands out yet after 10 hands." Nothing is said before ten.
+  (The first build named the best of the cards seen twice, and critic A found a wrong one so: three cards stood over it on the same page.)
 - **Once a card is called, the calls stand there as before** and the sentence is gone.
 - **On a phone, two hands to choose from** are answered with *The upper one* and *The lower one*, as they already are lying down. "← This one" pointed
   at neither.
@@ -18,5 +19,5 @@ studio's pictures hold those words, and only Kotlin can draw them again until th
 
 **Touches.** `pages/shootout/results.rs` (`best_so_far`), `pages/shootout/trial.rs`. **Lanes and pictures that move.** None.
 
-**Proof.** `the_first_hands_say_which_card_looks_best_and_that_it_is_a_guess`: after the studio's ten answers the card named has the highest number, and after
-120 the call stands alone. **Not tried:** a new reader on it, and the page looked at.
+**Proof.** `the_first_hands_name_a_card_only_where_it_stands_out`: the studio's answers at 10 to 20 hands, each held to the highest of every number, and at 120
+the call alone. **Not tried:** a new reader on it, and the page looked at.
