@@ -1,7 +1,8 @@
 //! `PhoneRemoteTest`, transcribed by name, against the desk's real door on this device; and the mail between a desk and a
 //! phone with no line, which Kotlin tests in part (`RemoteMailTest`, `MailSealTest`). Every name and key is made up.
 
-use std::collections::BTreeMap;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -18,6 +19,10 @@ use neue_core::ai::remote::remote_mail;
 use neue_core::ai::remote::remote_messages::{self, Answer, RemoteMessage, Schedule, Start, Stop};
 use neue_core::ai::remote::remote_notices::Notice;
 use neue_core::ai::remote::remote_pairing;
+use neue_core::ai::swarm::swarm_feed::{CampaignCard, SwarmFeed};
+use neue_core::sync::sha256;
+use neue_core::sync::sync::{DEVICES, LocalItem, SyncError, SyncLocal, SyncState, SyncStore};
+use neue_core::sync::sync_engine::{ManifestCache, SyncEngine};
 use neue_net::identity::{self, Identity, Signs};
 use neue_net::remote_server::{self, RemoteServer};
 
@@ -1049,5 +1054,159 @@ fn nothing_is_signed_that_the_owner_was_not_shown() {
     for m in &all {
         let words = remote_messages::words(m, "A made-up phone", "");
         assert_eq!(remote_messages::approves(m).is_some(), words.is_some_and(|w| !w.is_empty()), "{m:?}");
+    }
+}
+
+// ---- At rest ----
+
+/// A place as Google Drive is one: it says of each file what is in it, by a mark.
+#[derive(Default)]
+struct Place(RefCell<BTreeMap<String, Vec<u8>>>);
+
+impl SyncStore for Place {
+    fn label(&self) -> String {
+        "made up".into()
+    }
+    fn list(&self, folder: &str) -> Result<Vec<String>, SyncError> {
+        let under = format!("{folder}/");
+        Ok(self.0.borrow().keys().filter_map(|name| name.strip_prefix(&under)).map(String::from).collect())
+    }
+    fn stamps(&self, folder: &str) -> Result<Option<HashMap<String, String>>, SyncError> {
+        let mark = |name: String| {
+            let mark = sha256::hex(&self.0.borrow()[&format!("{folder}/{name}")]);
+            (name, mark)
+        };
+        Ok(Some(self.list(folder)?.into_iter().map(mark).collect()))
+    }
+    fn read(&self, name: &str) -> Result<Option<Vec<u8>>, SyncError> {
+        Ok(self.0.borrow().get(name).cloned())
+    }
+    fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError> {
+        self.0.borrow_mut().insert(name.into(), bytes.to_vec());
+        Ok(())
+    }
+    fn delete(&self, name: &str) -> Result<(), SyncError> {
+        self.0.borrow_mut().remove(name);
+        Ok(())
+    }
+}
+
+/// A device that looks every twenty seconds, and syncs whole where another's list is another, or after three minutes.
+struct Looks<'a> {
+    id: &'static str,
+    folder: Kept,
+    place: &'a Place,
+    known: ManifestCache,
+    state: SyncState,
+    others: Option<HashMap<String, String>>,
+    full: i64,
+    syncs: usize,
+}
+
+impl SyncLocal for Kept {
+    fn snapshot(&self) -> Result<HashMap<String, LocalItem>, SyncError> {
+        let mail = held(&self.0).clone().into_iter().filter(|(name, _)| name.starts_with("mail/"));
+        Ok(mail.map(|(name, text)| (format!("ai/{name}"), LocalItem::of(text.into_bytes(), 0))).collect())
+    }
+    fn apply(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
+        let text = bytes.map(|bytes| std::str::from_utf8(bytes).expect("words"));
+        self.write(path.strip_prefix("ai/").expect("mail"), text).map_err(SyncError::Said)
+    }
+}
+
+impl<'a> Looks<'a> {
+    fn new(id: &'static str, folder: Kept, place: &'a Place) -> Self {
+        let (known, state) = (ManifestCache::default(), SyncState::new(id));
+        Self { id, folder, place, known, state, others: None, full: 0, syncs: 0 }
+    }
+
+    /// Whether it synced whole.
+    fn looks(&mut self, now: i64) -> bool {
+        let others = || {
+            let mut all = self.place.stamps(DEVICES).expect("asked").expect("marks");
+            all.remove(&format!("{}.json", self.id));
+            Some(all)
+        };
+        if now < self.full && self.others == others() {
+            return false;
+        }
+        let clock = || now;
+        let engine =
+            SyncEngine { store: self.place, local: &self.folder, device: self.id, device_name: self.id, clock: &clock };
+        self.state = engine.run(&self.state, Some(&mut self.known)).expect("synced").0;
+        (self.others, self.full) = (others(), now + 180_000);
+        self.syncs += 1;
+        true
+    }
+}
+
+/// B1190: the desk writes what its phones are shown only where that says something else, so that sync comes to rest.
+#[test]
+fn an_hour_with_a_phone_paired_and_nothing_changed_is_quiet() {
+    for state in ["", "paused", "running"] {
+        let mail = Mail::new();
+        let place = Place::default();
+        let mut desk = Looks::new("d1desk", mail.folder.clone(), &place);
+        let mut phone = Looks::new("d2phone", Kept::default(), &place);
+        let mut seen = Mailed::default();
+        let began = now();
+        let mut oldest = 0;
+        for tick in 0..180 {
+            let now = began + tick * 20_000;
+            if desk.looks(now) {
+                // Its hour is another at each sync, as Heavy Swarm says it.
+                let card = CampaignCard {
+                    state: state.into(),
+                    ..neue_core::kotlinx::constant(r#"{"id":"c1","name":"Study","deck":"d1","state":""}"#)
+                };
+                let swarm = SwarmFeed { at: now, campaigns: vec![card], ..SwarmFeed::default() };
+                let feed = RemoteFeed { swarm: Some(swarm).filter(|_| !state.is_empty()), ..RemoteFeed::default() };
+                let page = ("mail/desk/swarm/c1/page-0.json".to_string(), "[]".to_string());
+                seen.shown = vec![(remote_mail::FEED.into(), remote_feed::encode(&feed).expect("a feed")), page];
+                mail.take(&mut seen, now).expect("written");
+            }
+            phone.looks(now + 10_000);
+            let Some(text) = phone.folder.get(remote_mail::FEED) else { continue };
+            let words =
+                identity::open_seal(Some(&text), remote_mail::FEED, &identity::fingerprint(mail.one.who.certificate()));
+            let feed = remote_feed::decode(&words.expect("the desk's")).expect("a feed");
+            oldest = oldest.max(now + 10_000 - feed.swarm.map_or(now, |swarm| swarm.at));
+        }
+        // A campaign that runs is told of again every quarter of an hour, and each time is two or three syncs more.
+        let (most, files) = if state == "running" { (36, 9) } else { (25, 5) };
+        assert!(
+            (20..=most).contains(&desk.syncs) && (20..=most).contains(&phone.syncs),
+            "{state}: {} {}",
+            desk.syncs,
+            phone.syncs
+        );
+        assert!(place.0.borrow().len() <= files, "{state}: {} files", place.0.borrow().len());
+        assert!(
+            state != "running" || oldest < 25 * 60_000,
+            "a phone believes one that runs for half an hour: {oldest}"
+        );
+    }
+}
+
+/// What changed is written, and what stands there in the desk's name and is not the desk's is put right.
+#[test]
+fn a_feed_that_says_something_else_is_written() {
+    let mail = Mail::new();
+    let mut desk = Mailed::default();
+    let mut says = |deck: &str| {
+        let feed = RemoteFeed { deck_name: deck.into(), ..RemoteFeed::default() };
+        desk.shown = vec![(remote_mail::FEED.into(), remote_feed::encode(&feed).expect("a feed"))];
+        mail.take(&mut desk, now()).expect("taken");
+        mail.folder.get(remote_mail::FEED).expect("written")
+    };
+    let first = says("Fern");
+    assert_eq!(says("Fern"), first);
+    let second = says("Moss");
+    let shown = || mail.one.phone.synced().expect("the desk's").expect("one").deck_name;
+    assert!(second != first && shown() == "Moss");
+    for other in ["{}", &second[..second.len() / 2], &second.replace("Moss", "Reed")] {
+        mail.folder.put(remote_mail::FEED, other);
+        says("Moss");
+        assert_eq!(shown(), "Moss");
     }
 }

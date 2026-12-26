@@ -145,6 +145,17 @@ pub fn take(
     // What every phone is shown waits for no one phone's answers.
     let mut shown = Ok(());
     for (path, words) in desk.shown() {
+        // Written only where it says something else than what stands there sealed (B1190).
+        let there = synced(files, &path).unwrap_or_default();
+        let there = identity::open_seal(there.as_deref(), &path, &own);
+        let stands = if path == remote_mail::FEED {
+            remote_mail::feed_stands(there.as_deref(), &words, now)
+        } else {
+            there.as_deref() == Some(&*words)
+        };
+        if stands {
+            continue;
+        }
         let one = identity::seal(&*who, &path, &words).and_then(|sealed| files.write(&path, Some(&sealed)));
         shown = shown.and(one);
     }
