@@ -167,6 +167,20 @@ fn a_card_is_sided_out_and_in_for_the_turn_chosen_and_kept_in_the_deck() {
 }
 
 #[test]
+fn the_deck_stays_where_it_is_as_the_first_card_is_sided() {
+    let mut window = siding(3);
+    for turn in 0..2 {
+        window.click(&format!("siding:turn:{turn}"));
+        let places = |window: &Window| ["siding:card:main:0", "siding:card:side:0"].map(|card| window.at(card));
+        let stood = places(&window);
+        window.click("siding:card:main:0");
+        assert_eq!(places(&window), stood, "the next click finds the card it was meant for");
+        window.click("siding:card:side:0");
+        assert_eq!(places(&window), stood);
+    }
+}
+
+#[test]
 fn the_copy_under_the_pointer_is_ringed_and_no_other() {
     let mut window = siding(3);
     let dark = |window: &Window, at: usize| {
