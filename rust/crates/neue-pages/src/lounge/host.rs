@@ -51,6 +51,9 @@ const MAX_SAY: usize = 500;
 const CHAT_KEEP: usize = 60;
 /// How long somebody away keeps their place: as long as a seat in a duel is held for them.
 const AWAY_MS: i64 = 3 * 60_000;
+/// `GONE_MS`: how long somebody is away before their place is given to another in a full Lounge: a page whose line blinked is back by
+/// then.
+const GONE_MS: i64 = 60_000;
 /// How long a game's end stands before it is written down.
 const ENDS_MS: i64 = 10_000;
 /// The most guests whose tokens are kept, for coming back to their decks.
@@ -321,6 +324,8 @@ impl LoungeHost {
         self.decks = HashMap::new();
         self.ended = HashMap::new();
         self.away = HashMap::new();
+        // Opened anew, by another passcode perhaps, it counts from nothing.
+        self.new_lately.clear();
     }
 
     /// Time went by: seats held too long are let go of, and whoever has been away as long.
@@ -461,7 +466,7 @@ impl LoungeHost {
         }
         // A seat whose time ran out this moment is let go before anyone is back in it.
         self.change(&LoungeAsk::Tick { now: around.now });
-        self.makes_room(&id);
+        self.makes_room(&id, around.now);
         if !self.act(session, &LoungeAsk::Join { id: id.clone(), nick, host: false }) {
             return;
         }
@@ -492,14 +497,17 @@ impl LoungeHost {
         self.send(session, LoungeWire::Welcome(Welcome { you: id, token, proto: lounge_wire::PROTO }));
     }
 
-    /// In a full Lounge, whoever is away and holds no seat makes room for `id`: one who keeps no deck here first, then the longest
-    /// away.
-    fn makes_room(&mut self, id: &str) {
+    /// In a full Lounge, whoever holds no seat and has been away for longer than a line blinks makes room for `id`: one who keeps
+    /// no deck here first, then the longest away.
+    fn makes_room(&mut self, id: &str, now: i64) {
         if self.lounge.member(id).is_some() || self.lounge.members.len() < lounge_rules::MAX_MEMBERS {
             return;
         }
-        let mut gone: Vec<(&String, &i64)> =
-            self.away.iter().filter(|(id, _)| self.lounge.seat_of(id).is_none()).collect();
+        let mut gone: Vec<(&String, &i64)> = self
+            .away
+            .iter()
+            .filter(|(id, since)| now.saturating_sub(**since) >= GONE_MS && self.lounge.seat_of(id).is_none())
+            .collect();
         gone.sort_by_key(|(id, since)| (**since, (*id).clone()));
         let none = gone.iter().find(|(id, _)| self.deck_ids(id).is_empty());
         if let Some(id) = none.or(gone.first()).map(|(id, _)| (*id).clone()) {

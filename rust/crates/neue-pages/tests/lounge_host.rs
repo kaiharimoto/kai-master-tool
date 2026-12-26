@@ -623,18 +623,24 @@ fn a_full_lounge_makes_room_and_takes_so_many_new_names_an_hour() {
     gone(&mut l, 1);
     (2..17).for_each(|n| drop(l.joins(n, &format!("G{n}"))));
     gone(&mut l, 2);
+    // One whose line only blinked keeps their place, and comes back to it.
+    l.wait(50);
+    assert_eq!(l.refusal(20, &hi("Ash", None)), "The Lounge is full");
+    l.wait(10);
     l.joins(20, "Ash");
     assert!(here(&l, "Keeps") && !here(&l, "G2") && l.host.lounge.members.len() == 16);
     l.joins(21, "Bo");
     assert!(!here(&l, "Keeps"));
     assert_eq!(l.refusal(22, &hi("Cy", None)), "The Lounge is full");
     (3..17).for_each(|n| gone(&mut l, n));
+    l.wait(60);
     l.joins(22, "Cy");
     l.joins(23, "Di");
     assert!(l.refusal(24, &hi("Eve", None)).starts_with("Many new guests came"));
     // Whoever was here before comes in as ever.
     assert!(l.back(25, "", Some(&keeps)).0.starts_with('m') && here(&l, "Keeps"));
-    l.wait(60 * 60);
+    // Closed and opened again, by another passcode perhaps, it counts from nothing.
+    l.with(LoungeHost::close);
     l.joins(24, "Eve");
 }
 

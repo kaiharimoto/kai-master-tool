@@ -161,6 +161,8 @@ class LoungeHost(
         tables.keys.toList().forEach(::stopAi)
         (talks.keys + talkers.keys.map { it.first }).toSet().forEach(::stopTalk)
         tables.keys.toList().forEach { noteEnded(it, moveOn = false, atOnce = true) }
+        // Opened anew, by another passcode perhaps, it counts from nothing.
+        newLately.clear()
         tables.forEach { (room, t) -> keepGame(room, t) }
         tables.clear()
         ended.clear()
@@ -222,9 +224,10 @@ class LoungeHost(
         change(LoungeAsk.Tick(now()))
         while (newLately.firstOrNull()?.let { now() - it >= HOUR_MS } == true) newLately.removeFirst()
         if (known == null && newLately.size >= NEW) { s.send(LoungeWire.Refused("Many new guests came within the hour: try again later. Whoever was here before comes in as ever.")); return }
-        // Full, whoever is away and holds no seat makes room: one who keeps no deck here first, then the longest away.
+        // Full, whoever holds no seat and has been away for longer than a line blinks makes room: one who keeps no deck here first,
+        // then the longest away.
         if (lounge.member(id) == null && lounge.members.size >= LoungeRules.MAX_MEMBERS) {
-            away.filterKeys { lounge.seatOf(it) == null }.entries.sortedBy { it.value }.map { it.key }
+            away.filter { (them, since) -> now() - since >= GONE_MS && lounge.seatOf(them) == null }.entries.sortedBy { it.value }.map { it.key }
                 .let { gone -> gone.firstOrNull { deckDir(it).list().isNullOrEmpty() } ?: gone.firstOrNull() }
                 ?.let { away.remove(it); change(LoungeAsk.Leave(it)) }
         }
@@ -1006,6 +1009,8 @@ class LoungeHost(
         const val HOST = "host"
         /** How long someone with no connection keeps their place and their name: as long as a seat is held. */
         const val AWAY_MS = 3 * 60_000L
+        /** How long somebody is away before their place is given to another in a full Lounge: a page whose line blinked is back by then. */
+        const val GONE_MS = 60_000L
         /** How long a game's end stands before it counts. */
         const val ENDS_MS = 10_000L
         /** The longest line said, and how many lines a room keeps for whoever arrives. */
