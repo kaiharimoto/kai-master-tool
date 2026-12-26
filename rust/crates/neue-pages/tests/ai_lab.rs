@@ -262,7 +262,7 @@ fn a_run_that_does_not_count_makes_no_pair() {
 fn with_deck(w: &Window) {
     let (deck, cards) = (w.hands.app.builder.deck.clone(), w.hands.app.builder.cards.clone());
     let print = ledger::fingerprint(&deck, Some(&|id| cards.by_id(id)));
-    let library = w.hands.app.library.as_ref().expect("a library");
+    let library = w.hands.app.library.as_deref().expect("a library");
     decks::save(library, "made-up", "Lanterns", &deck, None, "", 1).expect("kept");
     for path in ["lab/trials/paper/trial.json", "lab/trials/paper/snapshot.json"] {
         let text = kept(w, path).expect("the trial");

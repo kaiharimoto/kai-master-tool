@@ -15,12 +15,13 @@ use neue_host::crash::{self, Caught, CrashScene, SCENE_THREAD};
 use neue_host::crash_copy::Standing;
 use neue_host::guard::Guard;
 use neue_host::health::{HERE, Health, Memory};
+use neue_host::last::Last;
 use neue_host::log::Log;
 use neue_host::panics;
 use neue_host::session_end;
 use neue_profile::DataRoot;
 
-use crate::{memory, versions};
+use crate::{last_resort, memory, versions};
 
 /// What the hook writes a crash with.
 struct Keeper {
@@ -154,10 +155,27 @@ pub fn guard() -> Option<Guard> {
     KEEPER.get().map(|keeper| Guard::new(keeper.log.clone(), &keeper.version, &keeper.system))
 }
 
-/// The app closed as a program should.
-pub fn closed() {
+/// The app closed as a program should, but for what `last` could not keep.
+pub fn closed(last: &Last) {
+    last.at("the log's last line");
     if let Some(keeper) = KEEPER.get() {
-        keeper.health.closed();
+        keeper.health.closed(&last.words());
+    }
+    last.at("the program's end");
+}
+
+/// The close came to no end of its own, and `words` say what it leaves: a deck still nowhere copied as a crash's is, and the log's last
+/// line.
+pub fn left(words: &str) {
+    // For whoever started it from a terminal: the log lies in the folder that does not answer.
+    eprintln!("closed{words}");
+    if last_resort::last().owes_a_deck()
+        && let Some(standing) = STANDING.get()
+    {
+        standing.copy();
+    }
+    if let Some(keeper) = KEEPER.get() {
+        keeper.health.closed(words);
     }
 }
 

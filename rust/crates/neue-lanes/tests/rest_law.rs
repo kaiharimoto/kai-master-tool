@@ -98,6 +98,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-ai/src/swarm/mod.rs", 1, "for its turn, until whoever has it is done or it is stopped itself"),
     ("neue-ai/src/talks.rs", 1, "for the conversations' files as the app closes, a few seconds at most"),
     ("neue-android/src/fetch.rs", 1, "between two requests, no faster than the site allows"),
+    (
+        "neue-app/src/last_resort.rs",
+        2,
+        "once, for the window to be put away and for Windows to end the process, as the app ends",
+    ),
     ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
     ("neue-app/src/waiting.rs", 1, "once, for the first copy to be done before a window is made for it"),
     (
@@ -116,6 +121,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ),
     ("neue-host/src/health.rs", 1, "a line a minute in the log, for as long as the app runs"),
     ("neue-host/src/kept.rs", 1, "between two pictures for a guide's page, no faster than the site allows"),
+    (
+        "neue-host/src/last.rs",
+        2,
+        "for the close to get on, ten looks a second from its start until the process is over",
+    ),
     ("neue-host/src/session_end.rs", 1, "once, for Windows to answer how its session ended, or five seconds"),
     (
         "neue-net/src/browser/mod.rs",
@@ -226,6 +236,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ),
     ("neue-pages/src/tools/duel.rs", 1, "once a move of a line Ai plays out, so that it is watched"),
     ("neue-pages/src/tools/present.rs", 1, "for the pictures of a slide Ai looks at, twenty seconds at most"),
+    ("neue-pages/src/work.rs", 1, "for something done beside the window, the moment it is worth waiting for"),
     ("neue-pages/src/world/known.rs", 1, "for the typing to pause, until it does or the asking is stopped"),
     ("neue-prior/src/desk.rs", 1, "for a Python to say its version, until it does or its time is up"),
     ("neue-prior/src/process.rs", 4, "for the trainer the person started, until it ends, is stopped or its time is up"),
@@ -242,6 +253,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-sound/src/recognised.rs", 1, "for what a phone hears, while somebody speaks to it"),
     ("neue-sound/src/source.rs", 1, "for a microphone's next piece, while it is listened to"),
     ("neue-sound/src/waits.rs", 1, "for a microphone to be shut, no longer than whoever waits said"),
+    ("neue-store/src/shelf.rs", 2, "for the library's thread, no longer than whoever waits said"),
     ("neue-takes/src/microphone.rs", 1, "silence at the clock's pace, while a take has no microphone"),
     ("neue-takes/src/phone.rs", 3, "for Java, and for its encoder, while a take or its video wants them"),
     ("neue-takes/src/program.rs", 3, "for a camera's next picture, and for FFmpeg to end, while either is wanted"),
@@ -308,6 +320,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ("wake(", "neue-core/src/look/material/cadence.rs", 1, "where Material's own clock is woken, and no window"),
     ("wake(", "neue-host/src/background.rs", 1, "work behind the window broke down, and a note says it"),
     ("wake(", "neue-host/src/companion.rs", 1, "the match was kept, or could not be"),
+    ("wake(", "neue-host/src/lib.rs", 1, "the library's thread wrote something, or read it"),
     (
         "wake(",
         "neue-operator/src/window.rs",
@@ -336,7 +349,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     ),
     ("wake(", "neue-pages/src/backups.rs", 1, "a backup ended"),
     ("wake(", "neue-pages/src/banlists.rs", 2, "a list came"),
-    ("wake(", "neue-pages/src/field.rs", 2, "the field came"),
+    ("wake(", "neue-pages/src/field.rs", 3, "the field came, or was read off the disk"),
     ("wake(", "neue-pages/src/ground.rs", 1, "Material's clock, as somebody came back"),
     ("wake(", "neue-pages/src/lab/bench.rs", 1, "a trial got further"),
     ("wake(", "neue-pages/src/lab/mod.rs", 1, "an experiment asked something of the window"),

@@ -250,7 +250,7 @@ fn a_web_s_file_is_opened_for_the_web_that_asked_or_as_a_web_of_its_own() {
     let (mut host, asked) = scene();
     let dir = tempfile::tempdir().expect("a folder");
     let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
-    host.app.library = Some(neue_store::open(&root).expect("the database"));
+    host.app.library = Some(neue_store::shelf::Shelf::new(neue_store::open(&root).expect("the database")));
     ask(&mut host, Ask::Web { into: None, from: From::File });
     let field = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/format/field.ydkw");
     let field = std::fs::read(field).expect("the web");

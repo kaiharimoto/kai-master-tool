@@ -13,6 +13,7 @@ mod beside;
 mod crashes;
 mod icon;
 mod keys;
+mod last_resort;
 mod launch;
 mod left_tunnel;
 mod lounge;
@@ -520,6 +521,7 @@ impl App {
         self.wear_mark();
         let Some(shown) = &self.shown else { return };
         shown.window.set_visible(true);
+        last_resort::puts_away(&shown.window);
         if let Some(rate) = shown.window.current_monitor().and_then(|screen| screen.refresh_rate_millihertz()) {
             self.host.set_frames(f64::from(rate) / 1_000.0);
         }
@@ -554,20 +556,31 @@ impl App {
     /// APK saves a changed deck as it leaves the screen (`MainActivity.kt:472`).
     ///
     /// The trainer is told last: it is given the time to keep its checkpoint, and none of the person's Python is left behind.
+    ///
+    /// The deck and the settings are kept before all of it ([`Host::keeps_first`]), and what each step waits for is named, for the
+    /// last line of the log.
     fn closing(&mut self) {
+        let last = self.host.last.clone();
+        last.at("the Lounge");
         neue_pages::lounge::center::shut(&mut self.host.app);
+        last.at("a study");
         // A study stops where it is and goes on from there; its browser goes with the app.
         neue_pages::study::shut(&mut self.host.app);
         neue_net::browser::close_all();
+        last.at("the lab");
         neue_pages::lab::shut(&mut self.host.app);
+        last.at("a seminar");
         neue_pages::seminars::shut(&mut self.host.app);
         // Before what is half written to Ai is kept: what waited behind its answer is put back with it.
         neue_pages::ai::hands::shut(&mut self.host.app);
         self.host.closing();
+        last.at("the sound");
         neue_pages::sound::closing(&mut self.host.app);
+        last.at("the operator");
         if let Some(operator) = &self.operator {
             operator.close();
         }
+        last.at("the trainer");
         training::close(&self.host.app);
     }
 
@@ -855,6 +868,7 @@ fn hosted(
         crashes::event(words);
     });
     let mut host = Host::new(fonts.clone(), loaded, pictures, say);
+    host.last = last_resort::last();
     let answers = proxy.clone();
     host.set_system(Box::new(system::Desk::new(move |answer| {
         // The window may have closed; then there is no one to tell.
@@ -1170,6 +1184,12 @@ impl ApplicationHandler<AppEvent> for Preview {
     }
 
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
+        last_resort::begin();
+        let last = last_resort::last();
+        if let Some(app) = &mut self.app {
+            app.host.keeps_first();
+        }
+        last.at("the note that it was closed");
         // The window's close, the crash report's, or the menu's Quit: not the app ending to start again, nor the system's word.
         let again = self.app.as_ref().is_some_and(|app| app.again || app.goes.is_some());
         if !(again || self.stopped || self.failed) {
@@ -1178,7 +1198,7 @@ impl ApplicationHandler<AppEvent> for Preview {
         if let Some(app) = &mut self.app {
             app.closing();
         }
-        crashes::closed();
+        crashes::closed(&last);
     }
 }
 
@@ -1301,7 +1321,7 @@ fn main() -> std::process::ExitCode {
     let before = before.map(|root| crashes::begun(root, VERSION, &updates::system(VERSION))).unwrap_or_default();
     if own.is_some_and(|root| versions::puts_back(&root, VERSION, &launch::Launches::new(root.clone()))) {
         // A script waits for this program to go, and starts the version before it.
-        crashes::closed();
+        crashes::closed(&last_resort::last());
         return std::process::ExitCode::SUCCESS;
     }
     let Some(mut event_loop) = early.or_else(event_loop) else {
@@ -1403,6 +1423,8 @@ fn stops_when_asked(proxy: EventLoopProxy<AppEvent>) {
     // Where it cannot be started the system ends the process itself, as it would have.
     let _ = std::thread::Builder::new().name("the closing line".into()).spawn(move || {
         for _ in signals.forever() {
+            // The window's thread may be held already, and never come to its own.
+            last_resort::begin();
             if proxy.send_event(AppEvent::Stopped).is_err() {
                 return;
             }
@@ -1617,15 +1639,23 @@ mod tests {
     fn closing_keeps_what_is_owed_and_shuts_the_door() {
         let closing = own().split("    fn closing(&mut self) {\n").nth(1).expect("it closes");
         let closing = closing.split("\n    }\n").next().expect("its end");
-        // The Lounge is closed first, and what runs is stopped: whatever they keep then is owed like anything else.
-        assert!(closing.starts_with("        neue_pages::lounge::center::shut(&mut self.host.app);"), "{closing}");
+        // The deck and the settings first, whatever else may stand. The Lounge is closed then, and what runs is stopped: whatever they keep is owed like
+        // anything else.
+        assert!(
+            closing.starts_with("        let last = self.host.last.clone();\n")
+                && closing.contains("last.at(\"the Lounge\");\n        neue_pages::lounge::center::shut("),
+            "{closing}"
+        );
+        let exiting = own().split("    fn exiting(").nth(1).expect("it ends");
+        let at = |what: &str| exiting.find(what).expect("it is there");
+        assert!(at("last_resort::begin();") < at("keeps_first();") && at("keeps_first();") < at("quitting();"));
         let (before, after) = closing.split_once("self.host.closing();").expect("what is owed is kept");
         for shut in ["study::shut(", "browser::close_all(", "lab::shut(", "seminars::shut(", "hands::shut("] {
             assert!(before.contains(shut) && !after.contains(shut), "{shut}: {closing}");
         }
         assert!(after.contains("operator.close();"), "{closing}");
         assert!(
-            own().contains("            app.closing();\n        }\n        crashes::closed();"),
+            own().contains("            app.closing();\n        }\n        crashes::closed(&last);"),
             "whichever way it ends"
         );
     }

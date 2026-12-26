@@ -107,7 +107,7 @@ fn app(root: &DataRoot) -> App {
     let library = neue_store::open(root).expect("a library");
     let settings = prefs::neue_ui(&library).expect("settings").value;
     let mut app = App::new(builder(), Faces::new()).with_settings(settings);
-    (app.library, app.folder) = (Some(library), Some(root.clone()));
+    (app.library, app.folder) = (Some(neue_store::shelf::Shelf::new(library)), Some(root.clone()));
     crate::library::set_aside(&mut app);
     app
 }
@@ -164,7 +164,7 @@ impl Device {
     fn deck(&self, id: &str, name: &str, cards: &[i32]) {
         let deck = Deck { main: cards.iter().copied().map(CardId).collect(), ..Deck::default() };
         let app = self.app.borrow();
-        decks::save(app.library.as_ref().expect("a library"), id, name, &deck, None, "", now()).expect("saved");
+        decks::save(app.library.as_deref().expect("a library"), id, name, &deck, None, "", now()).expect("saved");
     }
 
     fn drop_deck(&self, id: &str) {
@@ -188,7 +188,7 @@ impl Device {
     /// The names of its decks, in order.
     fn decks(&self) -> Vec<String> {
         let app = self.app.borrow();
-        let all = decks::all(app.library.as_ref().expect("a library")).expect("read");
+        let all = decks::all(app.library.as_deref().expect("a library")).expect("read");
         let mut names: Vec<String> = all.into_iter().map(|d| d.entry.name).collect();
         names.sort();
         names
@@ -386,7 +386,7 @@ fn every_order_of_edits_settles_and_loses_nothing() {
                 let decks = pair.desk.decks();
                 let has = |cards: &[i32]| {
                     let app = pair.desk.app.borrow();
-                    let all = decks::all(app.library.as_ref().expect("a library")).expect("read");
+                    let all = decks::all(app.library.as_deref().expect("a library")).expect("read");
                     all.iter().any(|d| d.entry.deck.main.iter().map(|c| c.0).eq(cards.iter().copied()))
                 };
                 for (of, name, cards) in [(mine, "Desk", 7), (theirs, "Phone", 8)] {
@@ -1613,7 +1613,7 @@ fn settings_that_cannot_be_kept_here_are_said_and_nothing_older_goes_out_over_th
     pair.sync(&pair.phone);
     // The desk's row was written by a newer app: it is read, and never written over.
     let app = pair.desk.app.borrow();
-    let library = app.library.as_ref().expect("a library");
+    let library = app.library.as_deref().expect("a library");
     prefs::upsert(library, "neue.ui", r#"{"from a later year":1}"#).expect("written");
     drop(app);
     pair.desk.restart();
@@ -1685,7 +1685,7 @@ fn a_settings_document_that_does_not_read_is_not_sent_for_the_persons() {
     ] {
         let kept = {
             let app = pair.desk.app.borrow();
-            let library = app.library.as_ref().expect("a library");
+            let library = app.library.as_deref().expect("a library");
             let kept = prefs::get(library, key).expect("read");
             prefs::upsert(library, key, "{").expect("written");
             kept
@@ -1693,7 +1693,7 @@ fn a_settings_document_that_does_not_read_is_not_sent_for_the_persons() {
         let why = pair.desk.sync(&pair.place()).expect_err("stopped").to_string();
         assert!(why.starts_with(&format!("{what} this device cannot be read")), "{why}");
         let app = pair.desk.app.borrow();
-        let library = app.library.as_ref().expect("a library");
+        let library = app.library.as_deref().expect("a library");
         assert_eq!(prefs::get(library, key).expect("read").as_deref(), Some("{"), "nor written over");
         prefs::upsert(library, key, kept.as_deref().unwrap_or("{}")).expect("put back");
     }
@@ -1721,7 +1721,7 @@ fn groups_that_do_not_read_are_kept_and_brought_back() {
     };
     let groups = |device: &Device| {
         let app = device.app.borrow();
-        let all = decks::all(app.library.as_ref().expect("a library")).expect("the decks");
+        let all = decks::all(app.library.as_deref().expect("a library")).expect("the decks");
         all.iter().filter(|d| d.extended.as_ref().is_some_and(|x| x.get("notes").is_some())).count()
     };
     let pair = Pair::new();
@@ -1744,7 +1744,7 @@ fn groups_that_do_not_read_are_kept_and_brought_back() {
     full.desk.root.write("backups", b"in the way").expect("written");
     broken(&full);
     let app = full.desk.app.borrow();
-    assert_eq!(decks::unread(app.library.as_ref().expect("a library")).expect("read").len(), 1);
+    assert_eq!(decks::unread(app.library.as_deref().expect("a library")).expect("read").len(), 1);
 }
 
 #[test]

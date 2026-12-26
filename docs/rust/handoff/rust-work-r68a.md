@@ -455,3 +455,35 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   hold that a shutdown left is passed by the same way.
 - **An update's script says that it waits** before it does, in `operator/update.log`, on Windows and the Mac: where nothing follows, it was cut off there. The line is
   no outcome, so `desk_status` goes on saying the last one.
+
+## The library on a thread of its own (B1189), and a close with an end (B1181, B576's Rust half)
+
+- **What it was**: every save of the deck and of the settings, and the look at the library's file after it, was made between two frames. With 6,000 cards a
+  changed deck held the window for 92 ms on a stick and 130 on a laptop's disk, 240 at the worst, and for as long as a sleeping drive slept.
+- **What it is**: `neue_store::shelf::Shelf` holds the one connection. While something is written, a thread has it; it comes back once nothing waits. What is
+  asked is done in order. The same asked again before it was begun takes the first's place, so of two saves the last is written.
+  **Whoever reads the library waits for it**, by reading, so sync, a backup, the operator and Export find every save that was asked for before.
+  `Host::new` turns it on, so the desk, the phone and every test with a host run it alike; there is no switch to forget. Without a host (the pages' own
+  tests) all of it is done at once on the thread that asks. With it on in every test, one fault came out: a note that Prep or a web was not saved was said and
+  never drawn until something else moved. Mended.
+- **What goes that way**: Auto save, Ctrl S, the version kept with a save, the settings, Prep and the webs, the look at the file, the shelf's chapters as Decks
+  opens, the field, and what a cut would break. A deck is said to be saved only when that was heard of, and one changed meanwhile is still owed.
+- **What does not**: a save that something waits for (before an update, a restart, another deck, a phone going out of sight) is made and waited for.
+- **The close**: the deck, the copy of one that is not in the library (B996), and the settings, before the note that the app was closed; then the rest, and
+  those once more. Another thread looks on
+  (`neue_host::last`): where one step takes more than 15 s (45 for a take), it copies a deck that is still nowhere, writes the log's last line and ends
+  the process as hunt/platform's `last_resort.rs` has it (87b3ce5fd, taken in): the window put away first on Linux, then `_exit`, on Windows `taskkill`. Its
+  one clock of 5 + 3 s became these steps, so the trainer's time needs no word of its own.
+  The line names what was refused and what was still to be written: `closed · not kept in time: the deck · ended while it waited for the deck · memory …`.
+  15 s and not Kotlin's five, because a drive that slept may need ten to turn, and the deck is worth them. Until then the window stands, and does not answer:
+  one that is gone would tell the person to pull the stick out.
+- **How it is held**: `neue-host/tests/asleep.rs`, on a disk that waits because another connection holds the file; `neue-store/tests/shelf.rs`; `last.rs` on its own; and the real app over a
+  folder that was stopped under it (`bindfs`, `SIGSTOP`), on Linux alone. Seven pages went on drawing. Closed there by its cross and by SIGTERM it ended after 20 s, three of them for
+  the copy and the line,
+  where it had never ended before; with the drive back after 6 s and after 11, the card taken out was in the library.
+- **Still so**: where the whole folder is dead, its log takes no last line either, and the next start counts an end without a word. The first opening of Duel,
+  World, Shootout and Present, opening another deck, and a person's *Duplicate* still read or write on the window's thread. Nobody is told that a drive sleeps.
+  On a phone the close and going out of sight wait without an end, as they did; the system ends such an app by itself. Neither a Mac nor Windows was tried.
+- **Not measured anew**: how long the window is held on a stick and on a laptop's disk with this in. What it waits for by itself is 40 ms at most (`PATIENCE`), as
+  Decks opens and as a cut is weighed.
+- **Red here and not from this**: `present_asked` on the base 922536f18. Its kept answers say *Settings › Data & offline › Device sync* and the page now says *Settings › Sync*.

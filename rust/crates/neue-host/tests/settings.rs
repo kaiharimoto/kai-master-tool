@@ -204,6 +204,15 @@ fn stored(root: &DataRoot) -> (f32, i32, bool, String, String) {
     (settings.scale, settings.pool_columns, effects, web, prefs::prep(&db).expect("Prep").value.profile.name)
 }
 
+/// The window's look, what it asked of the library's thread written, and heard of.
+fn turn(host: &mut Host) -> Option<Instant> {
+    host.tick();
+    if let Some(library) = &host.app.library {
+        library.settle();
+    }
+    host.tick()
+}
+
 #[test]
 fn what_a_restore_puts_back_stands_over_what_was_still_to_be_kept() {
     let (_dir, root) = root();
@@ -225,6 +234,10 @@ fn what_a_restore_puts_back_stands_over_what_was_still_to_be_kept() {
     made(&mut host.app, 6);
     host.dispatch(Input::Tick);
     assert!(host.tick().is_some(), "it is owed");
+    // What the library's thread wrote wakes the window as well.
+    host.app.library.as_ref().expect("one").settle();
+    std::thread::sleep(Duration::from_millis(50));
+    while over.try_recv().is_ok() {}
     backups::restore(&mut host.app, "one.nmtbackup".into(), bytes);
     over.recv_timeout(Duration::from_mins(1)).expect("its thread ended");
     made(&mut host.app, 8);
@@ -233,7 +246,7 @@ fn what_a_restore_puts_back_stands_over_what_was_still_to_be_kept() {
     // The owed save falls due before the window has heard of the restore.
     host.keep_settings();
     made(&mut host.app, 10);
-    host.tick();
+    turn(&mut host);
     assert_eq!(held(&host.app), backed, "in the app");
     assert_eq!(stored(&root), backed, "and in the store");
     let said = host.lay_out().expect("a page").placed.readings();
@@ -287,7 +300,7 @@ fn a_deck_whose_groups_do_not_read_is_edited_and_saved_as_any_other() {
     assert_eq!((stored().as_str(), host.app.builder.deck_id.as_deref()), ("Edited", None));
 
     assert!(neue_pages::library::load(&mut host.app, &id));
-    broken(host.app.library.as_ref().expect("a library"));
+    broken(host.app.library.as_deref().expect("a library"));
     edit(&mut host, "Edited again");
     assert!(says(&mut host, "The deck was not saved"));
     press(&mut host, DeskAction::NewDeck);
