@@ -133,7 +133,7 @@ jobs:
           for n in $(seq "$TIMES"); do
             began=warm
             if [ "${RUNNER_OS}" = Windows ] && [ "$TIMES" = 500 ] && [ $((n % 2)) = 1 ]; then
-              began=cold; net stop FontCache > cold.txt 2>&1 || true; rm -rf "$cache"/* 2>> cold.txt; left=$(ls -A "$cache" 2>/dev/null | wc -l)
+              began=cold; net stop FontCache > cold.txt 2>&1 || true; rm -rf "$cache"/* 2>> cold.txt; left=$( (ls -A "$cache" 2>/dev/null || true) | wc -l)
               net start FontCache >> cold.txt 2>&1 || true
               [ "$n" = 1 ] && { cat cold.txt; echo "left in the cache: $left"; }
             fi

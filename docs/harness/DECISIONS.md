@@ -1529,7 +1529,7 @@ decisions are at the top of each section, each with its date (UTC).
     wide as the window. hunt/pages has the first two, hunt/platform the third.
   - **LATER 36** waits for one thing: a conversation another device is still answering must not be said to have no answer coming.
   - **The letters of a picture on Windows** (`eval_pictures`): the third look (51924207125) ended after an hour and three quarters by a fault of its own script
-    (a stop of the font service that was not running), with no failure until then, its first run and every other one begun with the
+    (a stop of the font service, or a look into its folder, that failed), with no failure until then, its first run and every other one begun with the
     font cache thrown away. So that is not the cause, as far as it says. Both failures were the first run on a machine: the soak can now
     ask one test on twenty fresh ones, and does once the release has let the machines go.
   - B1125 joined after all: hunt/platform tried the mended close on a frozen disk, and says yes. B1272 is a line that ends the turn by
