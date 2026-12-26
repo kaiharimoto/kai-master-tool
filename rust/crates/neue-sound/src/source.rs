@@ -96,7 +96,7 @@ mod tests {
         assert_eq!(source.next(Duration::from_millis(1)), None);
         running.recv().expect("the device");
         // However long the machine takes over it: how long a device is given is asked below.
-        source.shut_within(Duration::from_secs(60));
+        source.shut_within(Duration::from_mins(1));
         assert!(shut.is_done());
         assert!(device.join().expect("the device").is_err(), "nothing is sent: it is only let go of");
         // One that hangs is given a moment.
