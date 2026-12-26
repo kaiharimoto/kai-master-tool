@@ -356,41 +356,87 @@ fn what_a_page_could_not_write_is_named_too() {
     assert_eq!(desk.host.last.words(), " \u{b7} not kept: the words typed to Ai");
 }
 
-/// Another program holds the library for good. It is waited for once, and what lies in files of its own is kept all the same.
+/// Another program holds the library for good, and a write is under way as the close begins, or none is. What lies in files of its own is
+/// kept before anybody waits, the deck beside the library too, and the end comes in time and names what was not taken.
 #[test]
 fn a_held_library_holds_up_nothing_else_at_the_close() {
     use neue_pages::prep::Prep;
     use neue_pages::webs::Webs;
     use neue_pages::world::Worlds;
+    for under_way in [true, false] {
+        let mut desk = Desk::new();
+        desk.host.app.with(|w: &mut Worlds, app| {
+            w.create(app, "Lamps", None, "user");
+            w.write(app, "lamps.js", "print(1);", "user").expect("a file");
+            w.open_in_editor(app, "lamps.js");
+        });
+        desk.settles();
+        // As it comes, and not as long as the other tests here have it wait.
+        desk.host.app.library.as_deref().expect("one").busy_timeout(Duration::from_secs(5)).expect("set");
+        let held = desk.falls_asleep();
+        desk.host.app.update_settings(|s| s.scale = 1.25);
+        desk.host.app.builder.prefs.search_effects = !desk.host.app.builder.prefs.search_effects;
+        if under_way {
+            desk.host.dispatch(Input::Tick);
+            desk.turns(neue_host::KEEP_SETTINGS + Duration::from_millis(300));
+            assert!(!desk.host.app.library.as_ref().expect("one").idle(), "it waits already");
+        }
+        desk.adds(900_000_001);
+        desk.host.app.with(|prep: &mut Prep, app| prep.new_event(app));
+        desk.host.app.with(|webs: &mut Webs, app| webs.create(app, "Lake"));
+        desk.host.app.with(|w: &mut Worlds, _| w.person_edited("print(2);".to_string()));
+        let file = |desk: &mut Desk| {
+            let worlds = desk.root.files("world").expect("listed");
+            let at = worlds.iter().find(|file| file.ends_with("lamps.js")).expect("the file");
+            String::from_utf8(desk.root.read(at).expect("read")).expect("words")
+        };
+        let copies = |desk: &Desk| desk.root.files("recovered").unwrap_or_default().len();
+        let (last, root) = (desk.host.last.clone(), desk.root.clone());
+        let looks = std::thread::Builder::new().spawn(move || {
+            // The first step that waits for the library: by then the files are there.
+            let until = Instant::now() + LONG;
+            while !last.words().contains("the deck") && Instant::now() < until {
+                std::thread::yield_now();
+            }
+            std::thread::sleep(Duration::from_secs(2));
+            let text = |at: &String| String::from_utf8(root.read(at).expect("read")).expect("words");
+            let worlds = root.files("world").expect("listed");
+            (worlds.iter().any(|at| text(at) == "print(2);"), root.files("recovered").unwrap_or_default().len())
+        });
+        let began = Instant::now();
+        desk.host.keeps_slowly(Duration::from_millis(50));
+        desk.host.keeps_first();
+        desk.host.closing();
+        let took = began.elapsed();
+        assert_eq!(looks.expect("begun").join().expect("over"), (true, 1), "before the library is waited for");
+        assert!(took < Duration::from_secs(9), "{took:?}");
+        assert_eq!(desk.host.last.words(), " \u{b7} not kept: the deck, the settings");
+        assert_eq!((file(&mut desk).as_str(), copies(&desk)), ("print(2);", 1));
+        // Let go of in time after all: it is in the library, and needs no copy.
+        drop(held);
+        desk.host.closing();
+        assert_eq!((desk.host.last.words().as_str(), copies(&desk)), ("", 0));
+        assert!(!desk.root.file_path("operator/guard-restart.txt").expect("its path").exists());
+    }
+}
+
+/// With Auto save off, a deck nobody saved is copied while the library is held, and once only.
+#[test]
+fn a_deck_nobody_saved_is_copied_once_behind_a_held_library() {
     let mut desk = Desk::new();
-    desk.host.app.with(|w: &mut Worlds, app| {
-        w.create(app, "Lamps", None, "user");
-        w.write(app, "lamps.js", "print(1);", "user").expect("a file");
-        w.open_in_editor(app, "lamps.js");
-        w.person_edited("print(2);".to_string());
-    });
+    desk.host.app.update_settings(|s| s.auto_save_on = false);
+    desk.host.dispatch(Input::Tick);
     desk.settles();
-    // As it comes, and not as long as the other tests here have it wait.
     desk.host.app.library.as_deref().expect("one").busy_timeout(Duration::from_secs(5)).expect("set");
     let held = desk.falls_asleep();
     desk.adds(900_000_001);
     desk.host.app.update_settings(|s| s.scale = 1.25);
-    desk.host.app.builder.prefs.search_effects = !desk.host.app.builder.prefs.search_effects;
-    desk.host.app.with(|prep: &mut Prep, app| prep.new_event(app));
-    desk.host.app.with(|webs: &mut Webs, app| webs.create(app, "Lake"));
-    let began = Instant::now();
     desk.host.keeps_slowly(Duration::from_millis(50));
     desk.host.keeps_first();
     desk.host.closing();
-    let took = began.elapsed();
-    assert!(took < neue_host::last::LIMIT, "{took:?}");
-    assert_eq!(desk.host.last.words(), " \u{b7} not kept: the deck, the settings");
-    assert_eq!(desk.host.app.with(|w: &mut Worlds, _| w.peek("lamps.js").expect("the file")), "print(2);");
-    let copies = desk.root.files("recovered").expect("listed");
-    assert_eq!(copies.len(), 1, "and the deck beside the library: {copies:?}");
+    assert_eq!(desk.root.files("recovered").expect("listed").len(), 1);
+    assert_eq!(desk.host.last.words(), " \u{b7} not kept: the settings");
     drop(held);
-    desk.host.closing();
-    assert_eq!(desk.host.last.words(), "");
 }
 
 /// A deck's first save lands and the one behind it is refused: it is the same deck still, and not a second one with the next save.

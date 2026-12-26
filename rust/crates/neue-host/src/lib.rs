@@ -243,6 +243,8 @@ pub struct Host {
     hold: Option<neue_profile::lock::Hold>,
     /// The deck copied last because nobody had saved it ([`Host::copy_unsaved`]).
     copied: Option<guard::Copied>,
+    /// Its file, where that was before the library had its say ([`Host::copy_early`]).
+    early: Option<String>,
     /// What the last run left to be said ([`Host::restarted`]).
     left: Option<guard::Left>,
     /// The deck nobody saved, for a crash's hook, and which one was left there last ([`crash_copy`]).
@@ -360,6 +362,7 @@ impl Host {
             last: Last::default(),
             hold: None,
             copied: None,
+            early: None,
             left: None,
             standing: crash_copy::Standing::default(),
             stood: None,
@@ -1357,34 +1360,10 @@ impl Host {
     /// not, or that could not be saved, is copied beside the library.
     pub fn closing(&mut self) {
         self.keeps_first();
-        let last = self.last.clone();
-        let duel = |app: &App| app.held::<Duels>().is_some_and(Duels::unsaved);
-        let slides = |app: &App| app.held::<Presentations>().is_some_and(Presentations::unsaved);
-        let (world, unsent) = (world::owes(&self.app), neue_pages::ai::hands::owes_unsent(&self.app));
-        for (what, owed) in [
-            (last::DUEL, duel(&self.app)),
-            (last::WORLD, world),
-            (last::SLIDES, slides(&self.app)),
-            (last::UNSENT, unsent),
-        ] {
-            if owed {
-                last.owes(what);
-            }
+        // Whoever goes on after all waits for the library as ever.
+        if let Some(library) = &self.app.library {
+            library.waits_as_ever();
         }
-        last.at("the duel");
-        self.keep_duel();
-        last.done(last::DUEL, duel(&self.app));
-        last.at("the World");
-        let kept = world::keep(&mut self.app);
-        last.done(last::WORLD, !kept);
-        last.at_for("a take or the slides", last::TAKES);
-        present::holder::closing(&mut self.app);
-        last.done(last::SLIDES, slides(&self.app));
-        last.at("the words typed to Ai");
-        let kept = neue_pages::ai::hands::keep_unsent(&mut self.app);
-        last.done(last::UNSENT, !kept);
-        // What changed since is owed with the rest.
-        self.keeps_first();
     }
 
     /// The app is closing: the deck and the settings are asked of the library's thread, and whether that takes longer than `at_most`,
@@ -1403,7 +1382,7 @@ impl Host {
     /// The deck, where Auto save owes it, and the settings asked of the library's thread, before whatever can wait there.
     fn asks_to_keep(&mut self) {
         self.follow();
-        if let Some(library) = &mut self.app.library {
+        if let Some(library) = &self.app.library {
             library.waits_once();
         }
         if self.app.builder.prefs.auto_save {
@@ -1412,37 +1391,77 @@ impl Host {
         self.keep_away();
     }
 
-    /// The deck saved where Auto save owes it or the person had asked, one that is not in the library then copied, and the settings:
-    /// in that order, before anything else as the app closes, which may take its time or fail, and once more after it.
+    /// The app is closing, and this comes before anything else there that may take its time or fail; and once more after it. The deck and
+    /// the settings are asked of the library's thread, and what lies in files is kept while they wait there: another program can hold
+    /// the library, and nothing of the person's work stands behind that. Then they are waited for.
     pub fn keeps_first(&mut self) {
-        let last = self.last.clone();
         self.asks_to_keep();
-        let library = self.app.library.is_some();
+        self.keeps_files();
+        self.keeps_library();
+    }
+
+    /// The deck and the settings, by what the last line calls them, that are not in the library.
+    fn owed_there(&self) -> [(&'static str, bool); 4] {
+        let owes = owes_deck(&self.app);
         // One the person asked for is on its way, whatever Auto save says.
-        let asked = neue_pages::library::being_saved(&self.app);
-        let deck = library && owes_deck(&self.app) && (self.app.builder.prefs.auto_save || asked);
-        let copy = !deck && self.app.folder.is_some() && owes_deck(&self.app);
-        let settings = |host: &Host| host.owed != (false, false) || webs::owed(&host.app) || prep::owed(&host.app);
-        let copying = neue_pages::library::copies_wait(&self.app);
-        let waits = settings(self) || self.keeping.as_ref().is_some_and(|keeping| keeping.owed != (false, false));
-        for (what, owed) in
-            [(last::DECK, deck), (last::COPY, copy), (last::DUPLICATE, copying), (last::SETTINGS, waits)]
-        {
-            if owed {
-                last.owes(what);
-            }
+        let asked = self.app.builder.prefs.auto_save || neue_pages::library::being_saved(&self.app);
+        let deck = owes && asked && self.app.library.is_some();
+        let settings = self.owed != (false, false)
+            || self.keeping.as_ref().is_some_and(|keeping| keeping.owed != (false, false))
+            || webs::owed(&self.app)
+            || prep::owed(&self.app);
+        [
+            (last::DECK, deck),
+            (last::COPY, owes && !deck && self.app.folder.is_some()),
+            (last::DUPLICATE, neue_pages::library::copies_wait(&self.app)),
+            (last::SETTINGS, settings),
+        ]
+    }
+
+    /// What waits to be written in files of its own as the app closes, and a copy of the deck where the library has not taken it yet.
+    fn keeps_files(&mut self) {
+        let last = self.last.clone();
+        let duel = |app: &App| app.held::<Duels>().is_some_and(Duels::unsaved);
+        let slides = |app: &App| app.held::<Presentations>().is_some_and(Presentations::unsaved);
+        let files = [
+            (last::DUEL, duel(&self.app)),
+            (last::WORLD, world::owes(&self.app)),
+            (last::SLIDES, slides(&self.app)),
+            (last::UNSENT, neue_pages::ai::hands::owes_unsent(&self.app)),
+        ];
+        for (what, _) in self.owed_there().into_iter().chain(files).filter(|(_, owed)| *owed) {
+            last.owes(what);
         }
+        if self.app.library.as_ref().is_some_and(|library| !library.idle()) {
+            last.at("the copy of a deck nobody saved");
+            self.copy_early();
+        }
+        last.at("the duel");
+        self.keep_duel();
+        last.done(last::DUEL, duel(&self.app));
+        last.at("the World");
+        let kept = world::keep(&mut self.app);
+        last.done(last::WORLD, !kept);
+        last.at_for("a take or the slides", last::TAKES);
+        present::holder::closing(&mut self.app);
+        last.done(last::SLIDES, slides(&self.app));
+        last.at("the words typed to Ai");
+        let kept = neue_pages::ai::hands::keep_unsent(&mut self.app);
+        last.done(last::UNSENT, !kept);
+    }
+
+    /// What the library was asked for as the app closes, waited for: the deck, a copy of one that is not there, and the settings.
+    fn keeps_library(&mut self) {
+        let last = self.last.clone();
+        let deck = self.owed_there()[0].1;
         last.at("the deck");
         if let Some(library) = &mut self.app.library {
             library.settle_first();
         }
         self.hears();
         // What came of them is known, whatever is still to be done there.
-        if !owes_deck(&self.app) {
-            last.done(last::DECK, false);
-        }
-        if !settings(self) {
-            last.done(last::SETTINGS, false);
+        for (what, _) in self.owed_there().into_iter().filter(|(what, owed)| !*owed && *what != last::COPY) {
+            last.done(what, false);
         }
         last.at("the versions of the decks");
         if let Some(library) = &self.app.library {
@@ -1450,8 +1469,14 @@ impl Host {
         }
         neue_pages::library::hurries(&self.app, false);
         last.at("the deck");
-        if self.app.builder.prefs.auto_save {
-            self.save();
+        // Once more what was refused, and what changed since.
+        self.follow();
+        if self.app.builder.prefs.auto_save && owes_deck(&self.app) {
+            self.save_away();
+            if let Some(library) = &self.app.library {
+                library.settle();
+            }
+            self.hears();
         }
         last.done(last::DECK, deck && owes_deck(&self.app) && (self.app.builder.prefs.auto_save || self.told.0));
         last.at("the copy of a deck nobody saved");
@@ -1459,7 +1484,7 @@ impl Host {
         last.done(last::COPY, !kept);
         last.at("the settings");
         self.keep_settings();
-        last.done(last::SETTINGS, settings(self));
+        last.done(last::SETTINGS, self.owed_there()[3].1);
     }
 
     /// The app out of sight on a phone (`MainActivity.onStop`), which may end it there and not say so: what is owed is written,

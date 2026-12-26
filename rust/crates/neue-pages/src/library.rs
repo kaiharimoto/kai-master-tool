@@ -534,7 +534,7 @@ pub fn is_kept(app: &App) -> bool {
     // One that was just refused is not waited for again.
     let (Some(library), Some(id), false) = (&app.library, &state.deck_id, state.prefs.auto_save) else { return false };
     let had = waited(library);
-    let _ = library.busy_timeout(had.min(ASKED));
+    let _ = library.busy_timeout(had.min(ASKED).min(library.left()));
     let stored = decks::by_id(library, id);
     let _ = library.busy_timeout(had);
     let Ok(Some(stored)) = stored else { return false };

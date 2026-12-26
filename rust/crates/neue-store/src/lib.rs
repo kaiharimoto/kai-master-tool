@@ -130,13 +130,13 @@ pub fn open(root: &DataRoot) -> Result<Connection, OpenError> {
 }
 
 /// Whether `library` can write no more because its file is gone: its drive went away, or another file was put in its place. Not
-/// while it is refused for something else (a full disk, another program at it).
+/// while it is refused for something else (a full disk, another program at it, which is not waited for).
 #[must_use]
 pub fn gone(library: &Database) -> bool {
     use rusqlite::ErrorCode::{CannotOpen, SystemIoFailure};
     /// `SQLITE_READONLY_DBMOVED`.
     const MOVED: i32 = 1032;
-    let Err(rusqlite::Error::SqliteFailure(why, _)) = can_write(library) else { return false };
+    let Err(rusqlite::Error::SqliteFailure(why, _)) = shelf::at_once(library, can_write) else { return false };
     why.extended_code == MOVED || matches!(why.code, SystemIoFailure | CannotOpen)
 }
 

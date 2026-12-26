@@ -5,15 +5,13 @@
 //! waits any more. Whoever reads the library meanwhile waits for it, by reading ([`Deref`]), and so finds every save that was asked
 //! for before. A second connection would find the file held by the first, and could read it as it was before a save.
 
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell, RefCell};
 use std::ops::{Deref, DerefMut};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
-
-use rusqlite::ErrorCode;
 
 use crate::Database;
 
@@ -24,11 +22,64 @@ pub const THREAD: &str = "the library";
 const WAITED: Duration = Duration::from_secs(5);
 /// The same once it was waited for that long as the app closes ([`Shelf::waits_once`]).
 const HARDLY: Duration = Duration::from_millis(20);
+/// Between two tries.
+const TRIES: Duration = Duration::from_millis(5);
 
 /// How long `library` waits now for another program that holds its file.
 pub fn waited(library: &Database) -> Duration {
     let ms: Option<u32> = library.query_row("PRAGMA busy_timeout", [], |row| row.get(0)).ok();
     ms.map_or(WAITED, |ms| Duration::from_millis(ms.into()))
+}
+
+/// The moment after which nobody waits for another program any more; none while each waits for itself.
+type Limit = Arc<Mutex<Option<Instant>>>;
+
+thread_local! {
+    /// How long the library of this thread waits for another program that holds the file, and the moment all share.
+    static WAITS: RefCell<Option<(Duration, Limit)>> = const { RefCell::new(None) };
+    /// Since when the statement under way has waited.
+    static SINCE: Cell<Option<Instant>> = const { Cell::new(None) };
+    /// Nobody is waited for now ([`at_once`]).
+    static AT_ONCE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// `does` done with `library` with no wait for another program that holds its file, on whichever thread it is.
+pub(crate) fn at_once<T>(library: &Database, does: impl FnOnce(&Database) -> T) -> T {
+    if WAITS.with_borrow(Option::is_some) {
+        AT_ONCE.set(true);
+        let done = does(library);
+        AT_ONCE.set(false);
+        return done;
+    }
+    let had = waited(library);
+    let _ = library.busy_timeout(Duration::ZERO);
+    let done = does(library);
+    let _ = library.busy_timeout(had);
+    done
+}
+
+/// Between two tries of a statement for a file that another program holds, the `times`th: whether it is tried again. SQLite's own wait
+/// asks nobody, and one under way as the app closes would be waited for to its end.
+fn tries_again(times: i32) -> bool {
+    if AT_ONCE.get() {
+        return false;
+    }
+    let now = Instant::now();
+    if times == 0 {
+        SINCE.set(Some(now));
+    }
+    let began = SINCE.get().unwrap_or(now);
+    let until = WAITS.with_borrow(|waits| {
+        let (long, limit) = waits.as_ref()?;
+        let shared = *limit.lock().unwrap_or_else(PoisonError::into_inner);
+        let own = began + *long;
+        Some(shared.map_or(own, |shared| own.min(shared.max(began + HARDLY))))
+    });
+    let goes_on = until.is_some_and(|until| now < until);
+    if goes_on {
+        thread::sleep(TRIES);
+    }
+    goes_on
 }
 
 /// Something to do with the library.
@@ -49,7 +100,6 @@ struct Waiting {
 /// When something is done, of what waits.
 #[derive(Clone, Copy)]
 enum Turn {
-    First,
     Next,
     Last,
 }
@@ -66,6 +116,7 @@ pub struct Shelf {
     away: Option<Away>,
     /// Whom to tell where work is done away from the window; none where it is done at once, on the thread that asks.
     wakes: Option<Wakes>,
+    limit: Limit,
 }
 
 /// What was asked of the library, as it comes.
@@ -110,7 +161,7 @@ impl Shelf {
     /// `library`, written to at once by whoever asks, until it is told otherwise ([`Shelf::goes_away`]).
     #[must_use]
     pub fn new(library: Database) -> Self {
-        Shelf { here: OnceCell::from(library), away: None, wakes: None }
+        Shelf { here: OnceCell::from(library), away: None, wakes: None, limit: Limit::default() }
     }
 
     /// From here on what is asked is done on a thread of its own, and `wakes` is called as each is done.
@@ -149,17 +200,24 @@ impl Shelf {
         }
     }
 
-    /// For an app that closes: another program that holds the file is waited for once more, as long as ever, and hardly at all by what
-    /// is asked after that or waits already, or each write would wait for it anew.
-    pub fn waits_once(&mut self) {
-        self.asks(None, Turn::First, |library| {
-            let code = library.execute_batch("BEGIN IMMEDIATE; ROLLBACK").err().and_then(|why| why.sqlite_error_code());
-            if matches!(code, Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)) {
-                let _ = library.busy_timeout(HARDLY);
-            } else if waited(library) == HARDLY {
-                let _ = library.busy_timeout(WAITED);
-            }
-        });
+    /// For an app that closes: whoever else holds the file is waited for once, as long as ever, by all that is asked and by what is
+    /// under way together, and hardly at all after that. Said again it is the same moment still.
+    pub fn waits_once(&self) {
+        self.limit().get_or_insert_with(|| Instant::now() + WAITED);
+    }
+
+    /// The app goes on after all: each waits for itself again.
+    pub fn waits_as_ever(&self) {
+        *self.limit() = None;
+    }
+
+    /// How long another program that holds the file is still waited for, by one that is asked now.
+    pub fn left(&self) -> Duration {
+        self.limit().map_or(WAITED, |until| until.saturating_duration_since(Instant::now()).max(HARDLY))
+    }
+
+    fn limit(&self) -> MutexGuard<'_, Option<Instant>> {
+        self.limit.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Everything that was asked is done, but for what can wait ([`Shelf::ask_last`]), however long that takes.
@@ -206,7 +264,6 @@ impl Shelf {
             if !waiting.over {
                 waiting.jobs.retain(|(other, _)| other.is_none() || *other != what);
                 match turn {
-                    Turn::First => waiting.jobs.insert(0, (what, job)),
                     Turn::Next => waiting.jobs.push((what, job)),
                     Turn::Last => waiting.after.push(job),
                 }
@@ -220,10 +277,10 @@ impl Shelf {
         let (hands, takes) = channel::<Database>();
         let (gives, back) = channel();
         let waiting = Arc::new(Mutex::new(Waiting::default()));
-        let theirs = Arc::clone(&waiting);
+        let (theirs, limit) = (Arc::clone(&waiting), Arc::clone(&self.limit));
         let began = thread::Builder::new().name(THREAD.to_string()).spawn(move || {
             if let Ok(library) = takes.recv() {
-                works(library, &theirs, &gives, &*wakes);
+                works(library, limit, &theirs, &gives, &*wakes);
             }
         });
         if began.is_ok() {
@@ -240,7 +297,17 @@ impl Shelf {
 }
 
 /// The thread: one thing after another, and the connection given back once nothing waits.
-fn works(library: Database, waiting: &Mutex<Waiting>, gives: &Sender<Database>, wakes: &(dyn Fn() + Send + Sync)) {
+fn works(
+    mut library: Database,
+    limit: Limit,
+    waiting: &Mutex<Waiting>,
+    gives: &Sender<Database>,
+    wakes: &(dyn Fn() + Send + Sync),
+) {
+    // As long as it waited before, but for the moment all share.
+    let long = waited(&library);
+    WAITS.set(Some((long, limit)));
+    let _ = library.busy_handler(Some(tries_again));
     loop {
         let next = {
             let mut waiting = held(waiting);
@@ -251,6 +318,7 @@ fn works(library: Database, waiting: &Mutex<Waiting>, gives: &Sender<Database>, 
             } else {
                 waiting.over = true;
                 // Within the lock: whoever finds it over finds the connection on its way.
+                let _ = library.busy_timeout(long);
                 let _ = gives.send(library);
                 break;
             }

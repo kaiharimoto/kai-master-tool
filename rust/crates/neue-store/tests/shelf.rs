@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Sender, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use neue_store::Database;
 use neue_store::shelf::{self, Answer, Asked, Shelf};
@@ -148,35 +148,75 @@ fn what_is_asked_is_done_by_a_thread_of_that_name() {
     assert_eq!(who.within(Duration::from_secs(20)), Answer::Came(Some(shelf::THREAD.to_string())));
 }
 
-/// Another program that holds the file is waited for once, and not by each write; and as ever where it lets go.
-#[test]
-fn who_holds_the_file_is_waited_for_once_as_the_app_closes() {
+/// A shelf over a file, and another program that can hold it.
+fn shared() -> (tempfile::TempDir, Shelf, Database) {
     let dir = tempfile::tempdir().expect("a folder");
     let path = dir.path().join("library.db");
     let other = Database::open(&path).expect("one");
+    other.execute_batch("CREATE TABLE said (word TEXT)").expect("made");
     let library = Database::open(&path).expect("one");
-    library.busy_timeout(Duration::from_millis(400)).expect("set");
     let mut shelf = Shelf::new(library);
-    shelf.waits_once();
-    assert_eq!(shelf::waited(&shelf), Duration::from_millis(400), "nobody holds it");
-    other.execute_batch("BEGIN EXCLUSIVE").expect("held");
-    shelf.waits_once();
-    assert!(shelf::waited(&shelf) < Duration::from_millis(400));
-    other.execute_batch("ROLLBACK").expect("let go of");
-    shelf.waits_once();
-    assert!(shelf::waited(&shelf) >= Duration::from_secs(5), "as ever");
+    shelf.goes_away(|| ());
+    (dir, shelf, other)
 }
 
-/// What waits already is spared as well.
+fn tries(shelf: &mut Shelf) -> Asked<bool> {
+    shelf.ask_each(|library| library.execute("INSERT INTO said VALUES ('a word')", []).is_ok())
+}
+
+/// Another program that holds the file is waited for by all together as the app closes, by a write that was under way before too.
 #[test]
-fn it_is_asked_before_all_that_waits() {
-    let (mut shelf, _) = shelf();
-    shelf.busy_timeout(Duration::from_millis(20)).expect("set");
-    let wake = asleep(&mut shelf);
-    let waits = shelf.ask("a write", shelf::waited);
+fn who_holds_the_file_is_waited_for_once_as_the_app_closes() {
+    let (_dir, mut shelf, other) = shared();
+    shelf.busy_timeout(Duration::from_mins(5)).expect("set");
+    other.execute_batch("BEGIN EXCLUSIVE").expect("held");
+    let mut asked = vec![tries(&mut shelf)];
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(asked[0].now(), Answer::Waits, "under way, with five minutes of its own");
+    let began = Instant::now();
     shelf.waits_once();
-    wake.send(()).expect("it wakes");
-    assert_eq!(waits.within(Duration::from_secs(20)), Answer::Came(Duration::from_secs(5)), "nobody holds it: as ever");
+    for _ in 0..20 {
+        asked.push(tries(&mut shelf));
+        shelf.waits_once();
+    }
+    for one in &asked {
+        assert_eq!(one.within(Duration::from_secs(30)), Answer::Came(false));
+    }
+    let took = began.elapsed();
+    assert!(took >= Duration::from_secs(4) && took < Duration::from_secs(9), "{took:?}");
+    assert!(shelf.left() < Duration::from_millis(100));
+    // It goes on after all: each waits for itself, as long as it did.
+    shelf.waits_as_ever();
+    assert_eq!(shelf::waited(&shelf), Duration::from_mins(5));
+    let one = tries(&mut shelf);
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(one.now(), Answer::Waits);
+    other.execute_batch("ROLLBACK").expect("let go of");
+    assert_eq!(one.within(Duration::from_secs(30)), Answer::Came(true));
+}
+
+/// Whether its drive went is asked without a wait, on either thread, and a file that is held is not gone.
+#[test]
+fn a_held_library_is_not_gone_and_nobody_waits_to_know() {
+    let (_dir, mut shelf, other) = shared();
+    shelf.busy_timeout(Duration::from_mins(5)).expect("set");
+    other.execute_batch("BEGIN EXCLUSIVE").expect("held");
+    let began = Instant::now();
+    assert!(!neue_store::gone(&shelf));
+    assert_eq!(shelf.ask_each(neue_store::gone).within(Duration::from_secs(30)), Answer::Came(false));
+    assert!(began.elapsed() < Duration::from_secs(4), "{:?}", began.elapsed());
+    assert_eq!(shelf::waited(&shelf), Duration::from_mins(5), "and the next waits as ever");
+}
+
+/// Without a close each write waits as long as the library was told to, and no longer.
+#[test]
+fn a_write_waits_as_long_as_it_was_told() {
+    let (_dir, mut shelf, other) = shared();
+    shelf.busy_timeout(Duration::from_millis(300)).expect("set");
+    other.execute_batch("BEGIN EXCLUSIVE").expect("held");
+    let began = Instant::now();
+    assert_eq!(tries(&mut shelf).within(Duration::from_secs(30)), Answer::Came(false));
+    assert!(began.elapsed() >= Duration::from_millis(300) && began.elapsed() < Duration::from_secs(4));
 }
 
 /// What can wait is done after what is asked later, and whoever waits for the rest does not wait for it.

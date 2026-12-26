@@ -374,10 +374,10 @@ impl Seminars {
         let (Some(live), Some(files)) = (self.live.take(), &self.files) else { return true };
         live.line.fate.store(record::LEFT, Ordering::SeqCst);
         let seminar = live.recorder.finish(Vec::new());
-        live.keep_duel(files);
+        let mut kept = live.keep_duel(files);
         // Both: the synced file as it stands, and the copy that says, next time, that the app closed on it.
-        files.keep_working(&seminar);
-        let kept = files.keep(&seminar, false);
+        kept &= files.keep_working(&seminar);
+        kept &= files.keep(&seminar, false);
         if let Some(sound) = &live.sound {
             ends(sound);
         }
@@ -615,13 +615,17 @@ fn picked(app: &App) -> Option<CardId> {
 
 impl Live {
     /// `keepDuel`: the duel on the table kept whole beside the sound, once anything was played.
-    fn keep_duel(&self, files: &Files) {
-        let Some(game) = self.watched.as_ref().filter(|game| game.played().len() > game.floor) else { return };
+    /// Whether the disk took it.
+    fn keep_duel(&self, files: &Files) -> bool {
+        let Some(game) = self.watched.as_ref().filter(|game| game.played().len() > game.floor) else { return true };
         let id = if kotlin::is_blank(&game.header.id) { "duel" } else { &game.header.id };
         let path = seminar::duel(&self.deck, &self.id, id);
         match DuelCodec::encode(&game.record("Seminar", None, None, files.ways.now())) {
             Ok(text) => files.write_here(&path, &text),
-            Err(why) => files.event(&format!("A seminar's duel could not be written: {why}")),
+            Err(why) => {
+                files.event(&format!("A seminar's duel could not be written: {why}"));
+                false
+            }
         }
     }
 

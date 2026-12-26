@@ -81,6 +81,8 @@ struct Told {
     limit: Duration,
     /// Somebody looks on already.
     watched: bool,
+    /// The deck lies beside the library.
+    copied: bool,
     /// What is still to be written, and what the disk refused.
     owed: Vec<&'static str>,
     refused: Vec<&'static str>,
@@ -121,11 +123,16 @@ impl Last {
         }
     }
 
+    /// The deck lies beside the library, or no longer does.
+    pub fn copied(&self, yes: bool) {
+        self.told().copied = yes;
+    }
+
     /// Whether the deck is still nowhere but in memory, as far as the close has come.
     pub fn owes_a_deck(&self) -> bool {
         let told = self.told();
         // A window's thread that was stuck before the close never came to say what it owes.
-        told.turn < 2 || told.owed.iter().any(|what| [DECK, COPY].contains(what))
+        told.turn < 2 || (!told.copied && told.owed.iter().any(|what| [DECK, COPY].contains(what)))
     }
 
     /// What the log's last line says of it: nothing where all was kept.

@@ -469,8 +469,8 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
 - **What goes that way**: Auto save, Ctrl S, the version kept with a save, the settings, Prep and the webs, the look at the file, the shelf's chapters as Decks
   opens, the field, and what a cut would break. A deck is said to be saved only when that was heard of, and one changed meanwhile is still owed.
 - **What does not**: a save that something waits for (before an update, a restart, another deck, a phone going out of sight) is made and waited for.
-- **The close**: the deck, the copy of one that is not in the library (B996), and the settings, before the note that the app was closed; then the rest, and
-  those once more. Another thread looks on
+- **The close**: what lies in files, then the deck, the copy of one that is not in the library (B996), and the settings, before the note that the app was closed; then
+  the Lounge, a study and the rest, and all of those once more. Another thread looks on
   (`neue_host::last`): where one step takes more than 15 s (45 for a take), it copies a deck that is still nowhere, writes the log's last line and ends
   the process as hunt/platform's `last_resort.rs` has it (87b3ce5fd, taken in): the window put away first on Linux, then `_exit`, on Windows `taskkill`. Its
   one clock of 5 + 3 s became these steps, so the trainer's time needs no word of its own.
@@ -481,9 +481,13 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   folder that was stopped under it (`bindfs`, `SIGSTOP`), on Linux alone. Seven pages went on drawing. Closed there by its cross and by SIGTERM it ended after 20 s, three of them for
   the copy and the line,
   where it had never ended before; with the drive back after 6 s and after 11, the card taken out was in the library.
-- **A library another program holds** is waited for once as the app closes, five seconds, and 20 ms by each write after that (`Shelf::waits_once`, which goes before
-  all that waits). Reviewer A measured 90 s without it, and a close ended before the World's text was kept. The worst now is some 11 s, measured, with all of it kept
-  that lies in files, and the deck in `recovered/`. A copy that was refused is named in the last line.
+- **A library another program holds** (reviewer A measured a close of 90 s, ended before the World's text was kept). The order is: the deck and the settings are
+  asked of the library's thread; a copy of the deck goes to `recovered/`; the duel, the World, the slides, a take and the words typed to Ai are written; and only
+  then is the library waited for. Five seconds in all, shared by every statement, one that was under way before too (`Shelf::waits_once`; `tries_again` in
+  the place of SQLite's own wait, which asks nobody). Where the library takes the deck after all, the copy and its word go again. Held throughout, with everything
+  owed and a write under way, the close ends within nine seconds in the test.
+  In the same place: whether the library's drive went (`neue_store::gone`) was asked on the window's thread with a wait of five seconds, at each try for as
+  long as another program held the file and Prep, a web or the settings were owed, and not only as the app closed. It waits for nobody now.
 - **A deck's first save** is known to have landed or not by all that come after it, so one refused behind it no longer takes its id away, which made a second deck.
 - **Duplicate** goes the same way (`library::duplicates`): the copy stands among the decks at once, its row and files are written by the library's thread, and only
   then is it said to be made. Where one of them is refused the row goes again, what was written of it too, and a note says why. A close waits for it.
