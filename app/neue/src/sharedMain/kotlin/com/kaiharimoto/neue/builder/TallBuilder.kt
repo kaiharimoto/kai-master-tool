@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,8 +34,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.zIndex
 import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.mastertool.core.layout.PhoneDeck
 import com.kaiharimoto.mastertool.core.layout.PhoneCardSize
@@ -51,8 +48,6 @@ import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.theme.NuMotion
-import com.kaiharimoto.neue.zen.LocalZen
-import com.kaiharimoto.neue.zen.zenQuiet
 import kotlin.math.roundToInt
 
 /** The dock selector and tab row are each a full touch target. */
@@ -130,24 +125,11 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
         }
         // Read where the dock is laid out, never in composition: a glide relays the dock, it does not recompose the page.
         fun live() = dragging ?: dock.value
-        // Zen floats the deck over the whole window, so it stands over the dock then, as it does over the desk's panes; under
-        // a dock at Pool it has no room of its own, and is laid out as at Split while nobody can see it there (B1187).
-        val zen = LocalZen.current
-        val afloat by remember(zen) { derivedStateOf { zen.asleep || zen.deep > 0f } }
-        val fitted = if (afloat && settled == PoolStop.FULL) PoolStop.HALF else settled
-        val deckHeight = with(density) { PoolDock.deckHeight(fitted, metrics).toDp() }
+        val deckHeight = with(density) { PoolDock.deckHeight(settled, metrics).toDp() }
 
-        // Over the dock until it is back at its place, or its foot goes under the dock's paper on the way (B1058). Under a dock at
-        // Pool it has no place to come back to: it goes as the pool comes, and comes as the pool goes. The layer is the page's
-        // size, since one of the deck's own would cut what floats past it.
-        Box(
-            Modifier.zIndex(if (afloat) 1f else 0f).fillMaxSize()
-                .graphicsLayer { alpha = if (settled == PoolStop.FULL) (zen.deep / POOL_FADE).coerceIn(0f, 1f) else 1f },
-        ) {
-            DeckColumn(state, neue, drag, Modifier.fillMaxWidth().height(deckHeight))
-        }
+        DeckColumn(state, neue, drag, Modifier.fillMaxWidth().height(deckHeight))
 
-        Box(
+        Column(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
@@ -162,7 +144,6 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
                 // The dock's paper over the deck, no rule along its top (board `09-phone-builder`).
                 .hold(),
         ) {
-        Column(Modifier.fillMaxSize()) {
             val grab = rememberDraggableState { delta ->
                 val from = live()
                 dragging = (from - delta).coerceIn(PoolDock.height(PoolStop.PEEK, metrics), PoolDock.height(PoolStop.FULL, metrics))
@@ -191,15 +172,13 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Row(Modifier.zenQuiet().fillMaxSize().padding(horizontal = PhoneDeck.MARGIN_DP.dp)) {
+                Row(Modifier.fillMaxSize().padding(horizontal = PhoneDeck.MARGIN_DP.dp)) {
                     DockTab("Deck", settled == PoolStop.PEEK, Modifier.weight(1f)) { choose(PoolStop.PEEK) }
                     DockTab("Split", settled == PoolStop.HALF, Modifier.weight(1f)) { choose(PoolStop.HALF) }
                     DockTab("Pool", settled == PoolStop.FULL, Modifier.weight(1f)) { choose(PoolStop.FULL) }
                 }
             }
             PhonePool(state, neue, drag, onSearchEffects, Modifier.fillMaxWidth().weight(1f), onHeader = { header = it })
-        }
-        ZenShield(zen.asleep)
         }
     }
 }
@@ -228,7 +207,7 @@ fun PhonePool(
     var lastRead by remember { mutableStateOf<com.kaiharimoto.mastertool.core.model.Card?>(null) }
     neue.inspected?.let { if (it != lastRead) SideEffect { lastRead = it } }
     Column(modifier) {
-        Row(Modifier.zenQuiet().fillMaxWidth().height(DOCK_TABS).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().height(DOCK_TABS).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (editingFromChat) DockTab("Chat", false, Modifier.weight(1f)) {
                 focus.clearFocus()
                 neue.showBuilderAiGroups(false)
@@ -239,7 +218,7 @@ fun PhonePool(
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when {
-                tab == DockPane.GROUPS && groups -> GroupsPanel(state, neue, Modifier.zenQuiet().fillMaxSize(), fillWidth = true)
+                tab == DockPane.GROUPS && groups -> GroupsPanel(state, neue, Modifier.fillMaxSize(), fillWidth = true)
                 tab == DockPane.CARD -> CardPart(state, neue, Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp), shown = lastRead)
                 else -> PoolPane(state, neue, drag, onSearchEffects, Modifier.fillMaxSize(), onHeader = onHeader)
             }
@@ -263,9 +242,6 @@ private fun DockTab(label: String, active: Boolean, modifier: Modifier, count: I
         if (count != null) Words(" $count", medium = active, quiet = !active, maxLines = 1)
     }
 }
-
-/** How far toward the middle a deck with no place of its own is whole. */
-private const val POOL_FADE = 0.5f
 
 /** The phone dock's three tabs (LAYOUT.md §7). */
 private enum class DockPane { CARDS, GROUPS, CARD }

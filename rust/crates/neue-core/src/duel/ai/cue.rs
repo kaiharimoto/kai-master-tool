@@ -3,10 +3,6 @@
 //!
 //! Parity lanes: `duel-command`, `duel-brief`.
 
-/// `AiCue.BY`: `ChatTurn.by` of a cue the duel hands Ai (B62): the app's words, a button's or a watch's, never the person's. What
-/// the person typed or said at the table is theirs, and carries none.
-pub const BY: &str = "app:duel";
-
 /// `AiCue`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AiCue {

@@ -2,8 +2,8 @@
 //! slipping now and then.
 
 use super::synthetic_deck::SyntheticDeck;
-use crate::everywhere::ln;
 use crate::kotlin::random::Random;
+use crate::shootout::math::everywhere::ln;
 use crate::shootout::model::hand::Hand;
 use crate::shootout::model::hand_value::HandValue;
 use crate::shootout::model::model_spec::ModelSpec;

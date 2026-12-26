@@ -4,7 +4,6 @@ use neue_core::ai::agent_loop::{BackendEvent, TurnRequest};
 use neue_core::ai::chat::{ChatTurn, Context, Image, Part, Reasoning, Role, ToolResult, ToolUse};
 use neue_core::ai::cli::claude::{self, ClaudeRun, ClaudeStream};
 use neue_core::ai::cli::codex::{self, CodexRun, CodexStream};
-use neue_core::ai::cli::unread::CliUnread;
 use neue_core::ai::cli::{self, CliLaunch, CliWeb};
 use neue_core::ai::compaction;
 use neue_core::ai::library::library_catalog::{self, LibraryDoc, LibraryKind, Shelf};
@@ -438,10 +437,8 @@ fn heard(e: &BackendEvent) -> String {
         }
         BackendEvent::Failed { message, auth, retryable } => format!("failed {auth} {retryable} {message}"),
         BackendEvent::Delivered(_) => "delivered".to_string(),
-        BackendEvent::AsksToWait(seconds) => format!("asks for {seconds}"),
         BackendEvent::Taken(left) => format!("taken but {left}"),
         BackendEvent::Spent(u) => format!("spent {}", usage(u)),
-        BackendEvent::Lost { usage: u, .. } => format!("lost {}", or_null(u.as_ref().map(usage))),
     }
 }
 
@@ -497,21 +494,6 @@ fn carry(input: &Value) -> Value {
     json!(said)
 }
 
-/// What a command-line app was written and has not begun on, a step at a time.
-fn unread(input: &Value) -> Value {
-    let mut unread = CliUnread::default();
-    let told = |s: &Vec<&str>| {
-        let now = i64::from(int(s[1]));
-        if s[0] == "w" {
-            unread.written(now);
-            return "-".to_string();
-        }
-        let of = |n: &str| usize::try_from(int(n)).expect("a count");
-        or_null(unread.line(of(s[2]), of(s[3]), s[0] == "call", now).map(|left| left.to_string()))
-    };
-    steps(input, "script").iter().map(told).collect()
-}
-
 /// `ai-cli`.
 pub fn ai_cli(input: &Value) -> Value {
     let own = || CliWeb { search: text(input, "search") == "true", fetch: text(input, "fetch") == "true" };
@@ -562,12 +544,11 @@ pub fn ai_cli(input: &Value) -> Value {
             }
             let used = or_null(s.used().map(usage));
             out.push(format!(
-                "{} {} used {used} steps {} turnings {} calls {}",
+                "{} {} used {used} steps {} turnings {}",
                 or_null(s.finished().map(heard)),
                 s.model_served(),
                 s.steps(),
-                s.turnings(),
-                s.calls()
+                s.turnings()
             ));
             json!(out)
         }
@@ -578,7 +559,6 @@ pub fn ai_cli(input: &Value) -> Value {
             out.push(format!("{} steps {}", or_null(s.finished().as_ref().map(heard)), s.steps()));
             json!(out)
         }
-        "cli-unread" => unread(input),
         "claude-login" => words(input, "of").iter().map(|t| or_null(claude::logged_in(t))).collect(),
         "codex-login" => steps(input, "of").iter().map(|w| codex::logged_in(int(w[0]), w[1]).to_string()).collect(),
         "failures" => words(input, "of")

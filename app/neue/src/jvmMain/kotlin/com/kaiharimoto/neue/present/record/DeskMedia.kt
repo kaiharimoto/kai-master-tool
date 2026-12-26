@@ -7,7 +7,6 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.async.thread
-import com.kaiharimoto.mastertool.core.present.record.CameraFrames
 import com.kaiharimoto.mastertool.core.present.record.SyntheticCamera
 import com.kaiharimoto.mastertool.core.present.record.WavWriter
 import com.kaiharimoto.neue.platform.LiveCamera
@@ -95,7 +94,7 @@ internal fun Frame.bgra(): Bgra? {
 /**
  * A camera's frames written into a Matroska file as MJPEG (1.1.13): cheap to make while the person talks, and read
  * back frame by frame when the take is rendered. Each frame is placed at its moment on the take's clock — a frame
- * the camera was late with stands where it arrived, and of two in one slot the second goes into the next ([CameraFrames.place]).
+ * the camera was late with stands where it arrived, and two in one slot keep the first.
  */
 internal class CameraWriter(file: File, private val width: Int, private val height: Int) {
     private val recorder = FFmpegFrameRecorder(file, width, height, 0).apply {
@@ -112,7 +111,8 @@ internal class CameraWriter(file: File, private val width: Int, private val heig
 
     @Synchronized
     fun write(frame: Bgra, atMs: Long) {
-        val slot = CameraFrames.place(atMs, last, FPS) ?: return
+        val slot = (atMs * FPS + 500) / 1000
+        if (slot <= last) return
         last = slot
         recorder.frameNumber = slot.toInt()
         recorder.recordImage(frame.width, frame.height, Frame.DEPTH_UBYTE, 4, frame.stride, avutil.AV_PIX_FMT_BGRA, ByteBuffer.wrap(frame.bytes))
@@ -160,7 +160,7 @@ internal class DeskCamera(
             } catch (e: Throwable) {
                 failures++
                 if (failures > 30) {
-                    errorState.value = TakeFault.of("The camera stopped", e)
+                    errorState.value = "The camera stopped: ${e.message ?: e::class.simpleName}"
                     break
                 }
                 Thread.sleep(30)
@@ -171,7 +171,7 @@ internal class DeskCamera(
             runCatching { pictureState.value = f.bitmap() }
             synchronized(lock) {
                 val w = writer
-                if (w != null && !paused()) runCatching { w.write(f, clock()) }.onFailure { errorState.value = TakeFault.of("The camera's file", it) }
+                if (w != null && !paused()) runCatching { w.write(f, clock()) }.onFailure { errorState.value = "The camera's file: ${it.message}" }
             }
         }
     }
@@ -190,7 +190,7 @@ internal class DeskCamera(
                 writer = cw
                 true
             }.getOrElse {
-                errorState.value = TakeFault.of("The camera's file could not be begun", it)
+                errorState.value = "The camera's file could not be begun: ${it.message}"
                 false
             }
         }
@@ -286,7 +286,7 @@ internal class DeskMic(override val name: String, private val line: TargetDataLi
         } catch (e: Exception) {
             // A line closed under its read is the microphone let go of; anything else is said, and written down.
             if (running) {
-                errorState.value = TakeFault.of("The microphone stopped", e)
+                errorState.value = "The microphone stopped: ${e.message ?: e::class.simpleName}"
                 throw e
             }
         }
@@ -328,7 +328,7 @@ internal class DeskMic(override val name: String, private val line: TargetDataLi
             try {
                 write(w)
             } catch (e: Exception) {
-                errorState.value = TakeFault.of("The sound's file", e)
+                errorState.value = "The sound's file: ${e.message ?: e::class.simpleName}"
                 writer = null
                 w.close()
             }

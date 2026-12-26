@@ -1,7 +1,7 @@
 //! The deck's groups in numbers: opened from Groups' own menu, turned by hand, and turning by themselves only while that is
 //! on, nobody points at them and somebody is there.
 
-use neue_pages_common as common;
+mod common;
 
 use common::window::Window;
 use neue_pages::builder::Form;

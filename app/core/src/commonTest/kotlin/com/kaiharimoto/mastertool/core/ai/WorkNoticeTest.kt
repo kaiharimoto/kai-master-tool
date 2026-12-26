@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 class WorkNoticeTest {
     @Test
     fun whileItWorksItSaysWhatItIsDoing() {
-        assertEquals("Ai is working" to "Reading Robin Vale's results", WorkNotice.working("Ai", "Reading Robin Vale's results"))
+        assertEquals("Ai is working" to "Reading Kaihuang Zhang's results", WorkNotice.working("Ai", "Reading Kaihuang Zhang's results"))
         assertTrue(WorkNotice.working("Ai", " ").second.startsWith("Answering"))
     }
 

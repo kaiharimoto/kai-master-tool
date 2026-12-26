@@ -4,7 +4,7 @@
 //! Kotlin's, by passcode in every section, with the same selection, history, search, lens and arrangement; at the end
 //! the page stands where the studio's did, every named element at its bounds, and its pixels are within R3's bound.
 
-use neue_pages_common as common;
+mod common;
 
 use std::collections::BTreeSet;
 

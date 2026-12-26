@@ -16,8 +16,6 @@ use crate::parts;
 use crate::siding_guide;
 use crate::webs::{self, Webs};
 
-/// The table's width, in dp, under which each opponent is a few lines and not a row.
-const TABLE: f32 = 560.0;
 /// Reads the matchups from the side of one of the person's decks, by its id.
 pub(super) const OWN: &str = "format:own:";
 /// Opens the plan against a deck, by its id.
@@ -72,12 +70,10 @@ pub(super) fn table(sheet: &Sheet<'_>, web: &DeckWeb, decks: &[&StoredDeck], wid
     top.push(kit.words(&plans, false, false).with(Modifier::Padding(unit, 0, unit, 0)));
     top.push(siding_guide::button(kit, app, GUIDE));
     let gap = kit.px(6.0);
-    // A name beside two plans has no room on an upright tablet: a phone's rows are for it too.
-    let stacked = sheet.phone || parts::under(kit, width, TABLE);
     let mut lines = vec![Node::flow(gap, Along::Start, gap, top)];
     if opponents.is_empty() {
         lines.push(kit.words("There is nobody else in this web to side against yet.", false, true));
-    } else if !stacked {
+    } else if !sheet.phone {
         lines.push(heads(kit));
     }
     for o in opponents {
@@ -89,7 +85,7 @@ pub(super) fn table(sheet: &Sheet<'_>, web: &DeckWeb, decks: &[&StoredDeck], wid
             .pressing(Press::new(format!("{SIDE}{}", o.entry.id)));
         let who = who(sheet, o, share);
         let plan = |turn: Turn| matchup.map(|m| m.plan(turn));
-        lines.push(if stacked {
+        lines.push(if sheet.phone {
             let pad = kit.px(10.0);
             let said = Turn::ENTRIES.map(|t| summary(kit, Some(t.title()), plan(t)));
             let [first, second] = said;

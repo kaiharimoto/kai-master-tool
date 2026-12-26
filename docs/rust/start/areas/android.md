@@ -40,8 +40,5 @@ dialog does so by itself; what is a page's own it says in `unwinds` and puts awa
 - **The two builds mixed up.** `-PneueTakesOver=<version>` makes the APK that replaces the app, with its id and its key. Without it the build is
   the preview, which stands beside it.
 
-**With no phone at hand**: Settings › Diagnostics & performance › Phone preview draws the phone's layout in a second window, on the same deck and
-settings (`docs/PHONE.md`). It has no Java, no permissions and no soft keyboard.
-
 Its tests: `neue-android/tests/`; `neue-pages --test fingers --test phone --test large_letters`; the walk, by `rust-android.yml`.
 **Green tests on a desk say nothing of the Java, the permissions or the libraries.**

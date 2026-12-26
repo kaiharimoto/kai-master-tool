@@ -309,7 +309,7 @@ impl Room {
         let now = library::now();
         let (id, name) = ("lantern-deck".to_string(), "Lanterns".to_string());
         let entry = DeckEntry { id: id.clone(), name, deck, created_at: now, updated_at: now, notes: String::new() };
-        decks::put(app.library.as_deref().expect("a library"), &StoredDeck { entry, extended: None }).expect("kept");
+        decks::put(app.library.as_ref().expect("a library"), &StoredDeck { entry, extended: None }).expect("kept");
         assert!(library::load(app, &id));
         let secrets = Secrets::new(root.clone(), None);
         if priced {

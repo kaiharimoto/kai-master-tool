@@ -29,21 +29,6 @@ class LoungeRulesTest {
         .then(LoungeAsk.Enter("kai", "r1"))
         .then(LoungeAsk.Enter("mira", "r1"))
 
-    /** A name is one plain line, and never one that shows nothing or is the table's own; a guest kept under such a one still comes in. */
-    @Test
-    fun aNameIsWhatIsSeenOfIt() {
-        assertEquals("One Two", LoungeWords.plain(" \u202eOne\n\u200b\u0007 Two\u3164 "))
-        for (none in listOf("", "\u3164", "\u200d", " \u2060\ufe0f")) assertEquals("", LoungeWords.plain(none))
-        assertEquals("\ud83d\ude00\u200d\ud83d\ude00", LoungeWords.plain("\ud83d\ude00\u200d\ud83d\ude00"))
-        val l = Lounge()
-        assertTrue("table's own" in l.refuses(LoungeAsk.Join("a", "the TABLE")))
-        assertTrue("nickname" in l.refuses(LoungeAsk.Join("a", "\u3164")))
-        assertEquals("The table 2", LoungeRules.again(l, "a", "The table"))
-        assertEquals("The table 3", LoungeRules.again(l.then(LoungeAsk.Join("b", "the table 2")), "a", "The table"))
-        assertEquals("Guest 2", LoungeRules.again(l, "a", "\u3164"))
-        assertEquals("Ash", LoungeRules.again(l, "a", "Ash"))
-    }
-
     @Test
     fun nicknamesAreShortPlainAndOneEach() {
         assertEquals("Ash K", LoungeRules.nick("  Ash   K "))
@@ -176,17 +161,6 @@ class LoungeRulesTest {
         val refused = sat.then(LoungeAsk.Join("lee", "Lee"))
         assertTrue("sits there" in refused.refuses(LoungeAsk.Sit("lee", 1, 0, "r1")))
         assertFalse(refused.room("r1")!!.barred("lee"))
-    }
-
-    /** The table says whose line dropped and who got up, to everybody but them. */
-    @Test
-    fun aPlayerWhoIsNotAtTheirSeatIsAbsent() {
-        val on = three().then(LoungeAsk.Sit("ash", 0, 0)).then(LoungeAsk.Sit("mira", 1, 0)).then(LoungeAsk.Playing("r1", true))
-        assertNull(on.room("r1")!!.absent("mira"))
-        val gone = on.then(LoungeAsk.Drop("ash", 5)).room("r1")!!
-        assertEquals(listOf(0 to Room.AWAY, 0 to Room.AWAY, null), listOf("mira", "kai", "ash").map(gone::absent))
-        assertEquals(1 to Room.LEFT, on.then(LoungeAsk.Enter("mira", null)).room("r1")!!.absent("ash"))
-        assertNull(on.then(LoungeAsk.Enter("mira", null)).then(LoungeAsk.Playing("r1", false)).room("r1")!!.absent("ash"))
     }
 
     @Test

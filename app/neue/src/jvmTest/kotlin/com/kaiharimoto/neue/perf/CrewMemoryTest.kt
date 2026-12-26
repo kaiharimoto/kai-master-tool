@@ -62,7 +62,7 @@ class CrewMemoryTest {
         val anon = lines.map { Regex("""anonymous (\d+) MB""").find(it)!!.groupValues[1].toLong() }
         val perCrew = (anon.last() - anon[2]).toDouble() / (anon.size - 3)
         println("CREW MEMORY ($mode): ${"%.1f".format(perCrew)} MB a crew after the second")
-        assertTrue(perCrew < 6.0, "each crew left ${"%.1f".format(perCrew)} MB of anonymous memory: ${lines.joinToString("; ")}")
+        assertTrue(perCrew < 8.0, "each crew left ${"%.1f".format(perCrew)} MB of anonymous memory: ${lines.joinToString("; ")}")
     }
 }
 

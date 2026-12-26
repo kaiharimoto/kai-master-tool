@@ -963,7 +963,7 @@ fn search_versions_whole(input: &Value) -> Value {
         }
         "file" => {
             let v = search_version::decode(text(input, "text"));
-            json!({ "version": v.as_ref().map(version_el), "written": v.as_ref().map(|v| search_version::encode(v).expect("it writes")) })
+            json!({ "version": v.as_ref().map(version_el), "written": v.as_ref().map(search_version::encode) })
         }
         _ => {
             let files: Vec<SearchVersion> = list(input, "files").iter().map(version_of).collect();

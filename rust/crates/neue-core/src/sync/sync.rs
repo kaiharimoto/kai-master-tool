@@ -81,9 +81,6 @@ kotlinx_class! {
         "items" => pub items: Map<String, Version> = Map::default(),
         /// The shape's version.
         "format" => pub format: i32 = FORMAT,
-        /// Which version of the app wrote it. Rust's own: the Kotlin app passes over it and writes none, so a list without one is
-        /// that app's.
-        "app" => pub app: Option<String> = None,
     }
 }
 
@@ -139,8 +136,6 @@ pub fn encode<T: kotlinx::Typed>(of: &T) -> Result<String, Failure> {
 pub enum SyncError {
     /// `SyncException`: worded for the person.
     Said(String),
-    /// `SyncException(message, waitMs = …)`: the same, of a server that is busy, and how long it asked to be left alone.
-    Busy(String, Option<i64>),
     /// Anything else Kotlin would have thrown there.
     Fault(String),
 }
@@ -154,7 +149,7 @@ impl SyncError {
 
 impl fmt::Display for SyncError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let (Self::Said(what) | Self::Busy(what, _) | Self::Fault(what)) = self;
+        let (Self::Said(what) | Self::Fault(what)) = self;
         f.write_str(what)
     }
 }
@@ -231,18 +226,6 @@ pub trait SyncStore {
     /// The file could not be written.
     fn write(&self, name: &str, bytes: &[u8]) -> Result<(), SyncError>;
 
-    /// `near`: whether [`SyncStore::ahead`] is any help, and a file is read here at no cost: a folder on this computer.
-    fn near(&self) -> bool {
-        false
-    }
-
-    /// `ahead(files)`: what is about to be written, by name, for a store on this computer to write beside its places and wait for
-    /// together. Only a help: each is still [`SyncStore::write`]'s to put in its place, and to say what went wrong.
-    fn ahead(&self, _files: Vec<(String, Vec<u8>)>) {}
-
-    /// Everything written has its name on the disk, before a list says it is there: a folder's to wait for.
-    fn settle(&self) {}
-
     /// `delete(name)`.
     ///
     /// # Errors
@@ -251,16 +234,8 @@ pub trait SyncStore {
     fn delete(&self, name: &str) -> Result<(), SyncError>;
 }
 
-/// What an item was before what came, the newest first; none once there is no more of it in the store.
-pub type Ancestors<'a> = &'a mut dyn FnMut() -> Result<Option<Vec<u8>>, SyncError>;
-
 /// `SyncLocal`: this device's side of a sync.
 pub trait SyncLocal {
-    /// Which version of the app this is, for the other devices to show; none where nobody is told.
-    fn app(&self) -> Option<&str> {
-        None
-    }
-
     /// `snapshot()`: every item this device holds, by path.
     ///
     /// # Errors
@@ -274,50 +249,6 @@ pub trait SyncLocal {
     ///
     /// It could not be written.
     fn apply(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError>;
-
-    /// Whether `path` is a document of which an app writes the fields it knows, and leaves out those of a newer one: only of these is
-    /// [`Self::completed`] asked.
-    fn has_fields(&self, _path: &str) -> bool {
-        false
-    }
-
-    /// `bytes`, which stand here for `path` as an app that knows less sent them, with what this device has of the rest; none where that
-    /// is nothing. What this device sends for its own says all it knows of the item.
-    ///
-    /// # Errors
-    ///
-    /// The item could not be read.
-    fn own(&self, _path: &str, _bytes: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
-        Ok(None)
-    }
-
-    /// `bytes` were sent as this device's word for `path`: they stand for it now, and nothing that came before them.
-    ///
-    /// # Errors
-    ///
-    /// It could not be written down.
-    fn sent(&self, _path: &str, _bytes: &[u8]) -> Result<(), SyncError> {
-        Ok(())
-    }
-
-    /// `bytes`, which came for `path`, with what its sender does not know of the item as the newest of its `ancestors` has it; none
-    /// where there is no such thing. Not Kotlin's, which knows no more than what came (`docs/rust/BUGS.md`, B117).
-    ///
-    /// # Errors
-    ///
-    /// The item, or an ancestor, could not be read.
-    fn completed(&self, _path: &str, _bytes: &[u8], _ancestors: Ancestors<'_>) -> Result<Option<Vec<u8>>, SyncError> {
-        Ok(None)
-    }
-
-    /// [`Self::apply`] of `bytes`, which came, where [`Self::completed`] made `whole` of them.
-    ///
-    /// # Errors
-    ///
-    /// It could not be written.
-    fn apply_whole(&self, path: &str, _bytes: &[u8], whole: &[u8]) -> Result<(), SyncError> {
-        self.apply(path, Some(whole))
-    }
 
     /// `applyGuide(path, bytes, expectedHash)`: [`SyncLocal::apply`], unless the person edited the guide since the sync
     /// began. Who owns the files looks again under its own lock.
@@ -368,23 +299,6 @@ pub trait SyncLocal {
     /// `path` is here as `version`, which another device published: agreed, whatever becomes of the rest of this sync. Not
     /// Kotlin's, which agrees nothing of a sync that ends early (`docs/rust/BUGS.md`, B551). A guide is not told of.
     fn took(&self, _path: &str, _version: &Version) {}
-
-    /// `coming(files)`: what is about to be [`SyncLocal::apply`]'d, by path: a help as [`SyncStore::ahead`] is.
-    fn coming(&self, _files: Vec<(String, Vec<u8>)>) {}
-
-    /// Everything applied so far has its name on the disk, and only then is what [`SyncLocal::took`] said written down.
-    fn settle(&self) {}
-
-    /// `path` is about to be deleted here, as `version` says, which another device published: [`Self::took`], but on the disk before the
-    /// file goes. Gone with nothing said, it would be taken for deleted by this device, and what another made of it before with it (B907).
-    ///
-    /// # Errors
-    ///
-    /// It could not be written down: it is not deleted.
-    fn deletes(&self, path: &str, version: &Version) -> Result<(), SyncError> {
-        self.took(path, version);
-        Ok(())
-    }
 
     /// This device's list is about to be put into the store, saying `at`. Written down, and let go once what was agreed is saved, it
     /// tells a sync that ended in between from a device put back to an older copy of itself: [`Self::published`] knows only the
@@ -511,17 +425,6 @@ pub fn latest(manifests: &[Manifest]) -> HashMap<String, Version> {
     out
 }
 
-/// Another device, as its own list tells of it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Runs {
-    /// Its name.
-    pub name: String,
-    /// Which version of the app wrote the list; none for the Kotlin app, which does not say.
-    pub app: Option<String>,
-    /// When the list last changed.
-    pub at: i64,
-}
-
 /// `SyncReport`: what one sync did, for the line under Sync now.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SyncReport {
@@ -543,8 +446,6 @@ pub struct SyncReport {
     pub at: i64,
     /// The other devices that have synced, by name.
     pub devices: Vec<String>,
-    /// What each of them runs, a device named once.
-    pub runs: Vec<Runs>,
     /// The originals kept of a guide two edits met in.
     pub recoveries: Vec<String>,
     /// The other devices that hold the agreed book, marks and suggestions, by the book's path.

@@ -129,23 +129,6 @@ pub fn all(connection: &Connection) -> rusqlite::Result<Vec<StoredDeck>> {
     statement.query_map([], stored)?.collect()
 }
 
-/// Every saved deck's id, the last saved last: whether the rest of its row reads is not asked.
-///
-/// # Errors
-///
-/// SQLite fails.
-pub fn ids(connection: &Connection) -> rusqlite::Result<Vec<String>> {
-    let mut statement = connection.prepare("SELECT id FROM deckEntity ORDER BY updatedAtEpochMs")?;
-    statement.query_map([], |row| row.get(0))?.collect()
-}
-
-/// Whether a deck was refused for its own row, which holds what does not read, and not because the library does not answer.
-#[must_use]
-pub fn is_its_own_fault(why: &rusqlite::Error) -> bool {
-    use rusqlite::ErrorCode::{CannotOpen, DatabaseBusy, DatabaseLocked, SystemIoFailure};
-    !matches!(why.sqlite_error_code(), Some(CannotOpen | DatabaseBusy | DatabaseLocked | SystemIoFailure))
-}
-
 /// `hasAny`: whether the library holds any deck.
 ///
 /// # Errors

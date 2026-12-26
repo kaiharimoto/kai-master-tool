@@ -111,7 +111,7 @@ fn tested(op: &str, input: &Value, name: &dyn Fn(i32) -> String) -> Value {
         "paths" => texts(input, "ids").iter().map(|id| json!(hypotheses::path(id))).collect(),
         "stored" => {
             let all = hypotheses::read(maybe(input, "text"));
-            json!([all.len(), hypotheses::write(&all).expect("it writes")])
+            json!([all.len(), hypotheses::write(&all)])
         }
         "alphas" => list(input, "ks").iter().map(|k| double_bits(hypotheses::alpha_for(int_of(k)))).collect(),
         "register" => {

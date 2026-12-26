@@ -77,7 +77,7 @@ impl Known {
         let cards = app.builder.cards.cards().to_vec();
         let rules = app.builder.rules();
         let limit = |card: &Card| (card.id.0, i32::try_from(rules.status_of(card).max_copies()).unwrap_or(3));
-        let decks = app.library.as_deref().and_then(|library| neue_store::decks::all(library).ok()).unwrap_or_default();
+        let decks = app.library.as_ref().and_then(|library| neue_store::decks::all(library).ok()).unwrap_or_default();
         let cover = |stored: &neue_store::decks::StoredDeck| {
             let name = kotlin::trim(&stored.entry.name).to_lowercase();
             let first = parts::known_by(app, stored).first().map(|card| card.name.clone())?;

@@ -164,7 +164,7 @@ private fun SolvedLine(solver: TurnSolver, s: TurnSolve.Solved) {
     Space()
     Labelled("The line") {
         if (words.isEmpty()) {
-            Words(TurnSolve.nothing(r.complete))
+            Words("Nothing is worth doing: end the turn as it stands.")
         } else {
             words.forEachIndexed { i, w ->
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -179,7 +179,7 @@ private fun SolvedLine(solver: TurnSolver, s: TurnSolve.Solved) {
     Column {
         Words(TurnSolve.ASSUMES, quiet = true)
         Label(
-            (if (r.complete) "Every line searched" else if (words.isEmpty()) "Not every line searched" else "The search was cut short: the best line found") +
+            (if (r.complete) "Every line searched" else "The search was cut short: the best line found") +
                 " · ${r.moves} moves · ${r.positions} tables",
             quiet = true,
         )

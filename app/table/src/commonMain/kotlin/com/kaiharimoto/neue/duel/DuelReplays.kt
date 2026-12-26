@@ -16,6 +16,7 @@ import com.kaiharimoto.mastertool.core.duel.replay.ReplayUnit
 import com.kaiharimoto.mastertool.core.duel.replay.Replays
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -25,14 +26,7 @@ import kotlinx.coroutines.withContext
  */
 class DuelReplays(private val d: Duels) {
     /** The replay open on the table, if any: the table shows it instead of the duel in play. */
-    private var open by mutableStateOf<Replay?>(null)
-    var replay: Replay?
-        get() = open
-        set(value) {
-            open = value
-            // A question half answered was for the duel in play (B614).
-            if (value != null) d.shortcutPart.follow()
-        }
+    var replay by mutableStateOf<Replay?>(null)
     var replays by mutableStateOf<List<ReplayInfo>>(emptyList())
     var libraryOpen by mutableStateOf(false)
     /** Where the duel in play came from, when it is a "what if" played on from a replay. */
@@ -110,14 +104,6 @@ class DuelReplays(private val d: Duels) {
     /** Why a replay of [record] may not be reviewed now: it is the networked duel still going (R8); else null. */
     fun reviewRefusal(record: DuelRecord): String? = NetReplay.reviewRefusal(d.network.role != null, live(), record.header)
 
-    private var lastKept = 0L
-
-    /** The id of a replay kept now. The Lounge closed keeps every room's game in one millisecond, each in a file of its own (B1271). */
-    private fun nextId(): String {
-        lastKept = maxOf(lastKept + 1, Duels.now())
-        return "r$lastKept"
-    }
-
     /** The duel in play kept as a replay, under [name]; refused, in words, while a networked duel goes on ([keepRefusal]). */
     fun saveReplay(name: String) {
         val g = d.game ?: return
@@ -125,7 +111,7 @@ class DuelReplays(private val d: Duels) {
             d.problem = it
             return
         }
-        val id = nextId()
+        val id = "r${Duels.now()}"
         val record = g.record(name.ifBlank { "Duel of ${duelStamp(Duels.now())}" }, origin?.first, origin?.second, Duels.now())
         d.scope.launch {
             writeReplay(id, record)
@@ -141,20 +127,19 @@ class DuelReplays(private val d: Duels) {
         val g = d.game ?: return
         if (!NetReplay.keepsLeft(g, origin?.second ?: 0)) return
         val now = Duels.now()
-        val id = nextId()
         val record = g.record("Duel of ${duelStamp(now)}", origin?.first, origin?.second, now)
         d.scope.launch {
             val print = DuelCodec.print(record)
             val there = withContext(Dispatchers.Default) { d.store.list(replayDir, ".json").any { f -> DuelCodec.decode(f.text)?.let(DuelCodec::print) == print } }
             if (there) return@launch
-            writeReplay(id, record)
+            writeReplay("r$now", record)
             loadReplays()
         }
     }
 
     /** A game played elsewhere — an Ai vs Ai match (`docs/phases/C.md` §6) — kept as a replay under [name]. */
     fun keepReplay(name: String, g: DuelGame) {
-        val id = nextId()
+        val id = "r${Duels.now()}"
         val record = g.record(name, saved = Duels.now())
         d.scope.launch {
             writeReplay(id, record)
@@ -288,7 +273,6 @@ class DuelReplays(private val d: Duels) {
      */
     fun insertPast(at: Int, actions: List<DuelAction>, seat: Int?): Boolean {
         if (!d.aiWatch.aiActing && d.aiWatch.waitingOnAi) { d.problem = "Ai is answering your move — Don't wait first."; return false }
-        d.aiWatch.lateMove(actions)?.let { d.problem = it; return false }
         val g = d.game ?: return false
         val k = at.coerceIn(g.floor, g.cursor)
         val stamped = Past.stamp(g.header, g.played, k, actions)
@@ -299,7 +283,6 @@ class DuelReplays(private val d: Duels) {
         val inserted = Replays.insert(record, k, stamped, seat, Duels.now(), by = d.provenance())
         d.game = DuelGame.of(inserted)
         d.problem = null
-        if (!d.aiWatch.aiActing) d.aiWatch.personMoved(g)
         d.save()
         return true
     }

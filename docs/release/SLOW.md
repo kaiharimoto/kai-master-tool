@@ -106,28 +106,17 @@ by Skia (below).
 | The builder on a phone's screen, first | 307 ms | 233 ms | 800 |
 | The same laid out again | 2 ms | 2 ms | 8 |
 | The same drawn again | 2 ms | 2 ms | 25 |
-| A finger drawing the phone's pool, a move, 19 in 20 ‡ | | 19 ms | 60 |
-| A card opened large on the phone, its wait for a second tap left out ‡ | | 17 ms | 60 |
-| The slowest of the phone's tabs ‡ | | 37 ms | 120 |
-| A deck opened from Decks on the phone, 201 decks there ‡ | | 67 ms | 200 |
 | A card carried over the deck, a move, 19 in 20 † | | 11 ms | 35 |
 | A card carried over the duel's table, a move, 19 in 20 † | | 7 ms | 20 |
 | The builder's window resized, a step, 19 in 20 † | | 60 ms | 180 |
 | The duel's window resized, a step, 19 in 20 † | | 11 ms | 35 |
 | A turn of the wheel over a script of 2,000 lines, three windows open in the World, 19 in 20 † | | 11 ms | 35 |
 | The Mapper, a hand | 1.9 s | 1.7 s | 4.5 s |
-| The most memory held (**255 MB on GitHub's Linux**, 25 December) | 192 MB | 201 MB | 300 MB |
-| kai's window (2,560 by 1,380 at 1.25, the app at 1.25, Dark, Chessy docked), drawn whole † | | 23 ms | 75 |
-| The same, 19 in 20 † | | 24 to 49 ms | 150 |
-| The most memory held with that window, a program of its own † | | 179 MB | 250 MB |
+| The most memory held | 192 MB | 201 MB | 300 MB |
 
-† Measured on 25 December, painting included. The Kotlin app took 166 to 284 ms for kai's window on CI's machines, and was held to 570. The builder resized is the dear one, about 17 steps a second on one slow core: every
+† Measured on 25 December, painting included. The builder resized is the dear one, about 17 steps a second on one slow core: every
 card has a new size, so each is drawn again. With the World's row the most memory held in the run is 258 MB, from 221 that day:
 the words set lately are kept, up to a number, and 2,400 more turns of the wheel took no more.
-
-‡ Measured on 26 December, with 14,000 cards and every picture opened. Kotlin's, with none opened, took 40, 36, 43 and 66 ms once
-warm and 43, 84, 114 and 92 the first time (`--perf=thumb`, the studio). Drawn on the processor: a phone's graphics chip draws
-faster, and what a real one takes has not been measured.
 
 **Compare by instructions, not by the clock**, when the question is whether a change made something slower: this machine's own
 speed moves by half within two hours, and one unchanged program read 7.7 and then 11.5 ms for the duel's row. `valgrind
@@ -203,13 +192,9 @@ and several times that on an old laptop.
 
 ## The budget
 
-`rust/budgets.json`, about three times what was measured, since CI's machines differ by nearly that. **A bound is only ever made tighter.** The three
-of kai's window (`kaisMs`, `kaisP95Ms`, `kaisPeakMb`) come from this machine alone and are not proved yet: the first run of `rust.yml` on
-GitHub's Linux says its numbers in the step *On a slow computer*. Write them here, and bring the bounds down to three times those where
-that is less. The three of a year's library (`year…`: two hundred decks opened for the first time, and the pool's wheel turned while
-each is given its first version, B1225) stood at 94 ms, 19 ms and 161 MB on this machine, and are three times that, the memory apart.
-`tools/rewrite/slow.sh`
-holds the app to it in under two minutes, and `rust.yml` runs it at every push, on Linux:
+`rust/budgets.json`, about three times what was measured, since CI's machines differ by nearly that. `tools/rewrite/slow.sh`
+holds the app to it in under a minute, and the switch's trial runs it. It is worth a job of its own in `rust.yml` once the
+lead agrees:
 
 ```
 cd rust && cargo build --release --locked -p neue-host --example slow

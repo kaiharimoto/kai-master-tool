@@ -190,7 +190,7 @@ mod aloud {
 
     /// A program that leaves `file` behind once it has run for `seconds`.
     fn leaves(file: &std::path::Path, seconds: &'static str) -> Arc<Aloud> {
-        let script = format!("echo >> '{0}.begun'; sleep {seconds}; echo > '{0}'", file.display());
+        let script = format!("sleep {seconds}; echo > '{}'", file.display());
         Arc::new(Aloud::made_up(move |_, _| Start {
             program: "sh",
             arguments: vec!["-c".to_string(), script.clone()],
@@ -204,18 +204,10 @@ mod aloud {
         let folder = tempfile::tempdir().expect("a folder");
         let file = folder.path().join("ran");
         let aloud = leaves(&file, "0.5");
-        let begun = |n: usize| {
-            let lines = || std::fs::read(folder.path().join("ran.begun")).unwrap_or_default().len();
-            let since = Instant::now();
-            while lines() < n {
-                assert!(since.elapsed() < Duration::from_secs(20), "it never began");
-                thread::sleep(Duration::from_millis(2));
-            }
-        };
         let first = reading(&aloud);
-        begun(1);
+        thread::sleep(Duration::from_millis(100));
         let second = reading(&aloud);
-        begun(2);
+        thread::sleep(Duration::from_millis(100));
         aloud.stop();
         assert!(first.join().is_ok() && second.join().is_ok());
         thread::sleep(Duration::from_millis(700));
@@ -259,10 +251,11 @@ mod aloud {
             hush: Some(hush),
         }));
         let read = reading(&aloud);
-        let since = Instant::now();
-        while std::fs::read(&said).unwrap_or_default().is_empty() {
-            assert!(since.elapsed() < Duration::from_secs(20), "it never spoke");
-            thread::sleep(Duration::from_millis(2));
+        // Until it has begun, however long a busy computer takes to start it.
+        let begun = Instant::now();
+        while !std::fs::read_to_string(&said).is_ok_and(|said| said.ends_with('\n')) {
+            assert!(begun.elapsed() < Duration::from_secs(20), "it never began");
+            thread::sleep(Duration::from_millis(5));
         }
         aloud.stop();
         read.join().expect("read");

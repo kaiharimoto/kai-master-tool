@@ -1100,7 +1100,7 @@ pub fn ai_memory(input: &Value) -> Value {
             let hits = context_windows::recall(&sessions, text(input, "query"), limit);
             let one = |h: &context_windows::Hit| {
                 json!({
-                    "session": h.session, "title": h.title, "at": h.at, "who": h.who.serial_name(), "speaker": h.speaker(),
+                    "session": h.session, "title": h.title, "at": h.at, "who": h.who.serial_name(),
                     "excerpt": h.excerpt, "score": h.score,
                 })
             };

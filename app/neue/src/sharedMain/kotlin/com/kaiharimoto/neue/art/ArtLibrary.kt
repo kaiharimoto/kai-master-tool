@@ -274,8 +274,6 @@ class ArtLibrary(
         }
         recount()
         ensureWorkers()
-        // Workers let run before the cards came found nothing and sleep (B888).
-        wake.trySend(Unit)
     }
 
     /** These cards are on screen: take them next. */

@@ -2,7 +2,6 @@
 //! the studio's reference shots of it.
 
 #![allow(dead_code)]
-#![allow(missing_docs)] // Tests' own hands and scenes, which no page of documentation is made of.
 
 pub mod afloat;
 pub mod ai;
@@ -28,7 +27,6 @@ pub mod place;
 pub mod players;
 pub mod present;
 pub mod said;
-pub mod scripts;
 pub mod shootout;
 pub mod shortcut;
 pub mod steps;

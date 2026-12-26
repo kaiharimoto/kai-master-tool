@@ -1,7 +1,7 @@
 //! What Present's tools do that Kotlin's own answers (`fixtures/tools/present.json`) do not hold: a slide shown as a picture to a
 //! model that sees, nothing touched while a talk is shown, and an edit held to the talk the person was asked of.
 
-use neue_pages_common as common;
+mod common;
 
 use std::time::Duration;
 

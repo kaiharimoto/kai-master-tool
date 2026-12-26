@@ -700,8 +700,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "prep-odds",
         file: MATCH,
-        from: "return above * pow(if u < 1e-300 { 1e-300 } else { u }, 1.0 / shape);",
-        to: "return above * pow(if u < 1e-300 { 1e-300 } else { u }, shape);",
+        from: "return above * (if u < 1e-300 { 1e-300 } else { u }).powf(1.0 / shape);",
+        to: "return above * (if u < 1e-300 { 1e-300 } else { u }).powf(shape);",
         what: "the boost under 1 by the wrong power",
     },
     Mutant {

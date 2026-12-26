@@ -11,7 +11,6 @@
 use super::super::regret::jcompare;
 use super::bench;
 use super::ladder::{self, GREEDY, LadderBook, LadderGame, LadderQuestion, LadderRoster};
-use crate::everywhere::{exp, ln};
 
 /// `Elo.BASE`: the rating the anchor stands at.
 pub const BASE: f64 = 1000.0;
@@ -91,7 +90,7 @@ pub fn fit(players: &[String], games: &[(String, String, f64)], anchor: &str) ->
                 }
             }
             let next = if d > 0.0 { won[i] / d } else { pi[i] };
-            moved = super::super::regret::jmax(moved, (ln(next) - ln(pi[i])).abs());
+            moved = super::super::regret::jmax(moved, (next.ln() - pi[i].ln()).abs());
             pi[i] = next;
         }
         let a = pi[0];
@@ -102,9 +101,9 @@ pub fn fit(players: &[String], games: &[(String, String, f64)], anchor: &str) ->
             break;
         }
     }
-    let theta: Vec<f64> = pi.iter().map(|p| ln(*p)).collect();
+    let theta: Vec<f64> = pi.iter().map(|p| p.ln()).collect();
     let se = errors(&theta, &count);
-    let scale = 400.0 / ln(10.0);
+    let scale = 400.0 / 10.0_f64.ln();
     ids.iter()
         .enumerate()
         .map(|(i, p)| {
@@ -137,7 +136,7 @@ fn errors(theta: &[f64], count: &[Vec<f64>]) -> Vec<f64> {
             if i == j || count[i][j] == 0.0 {
                 continue;
             }
-            let p = 1.0 / (1.0 + exp(theta[j] - theta[i]));
+            let p = 1.0 / (1.0 + (theta[j] - theta[i]).exp());
             let w = count[i][j] * p * (1.0 - p);
             h[i - 1][i - 1] += w;
             if j > 0 {
@@ -214,11 +213,11 @@ pub fn sign_test(wins: i32, losses: i32) -> f64 {
     let mut logs = Vec::with_capacity(usize::try_from(m + 1).unwrap_or(0));
     for k in 0..=m {
         if k > 0 {
-            log_c += ln(f64::from(m - k + 1)) - ln(f64::from(k));
+            log_c += f64::from(m - k + 1).ln() - f64::from(k).ln();
         }
-        logs.push(log_c - f64::from(m) * ln(2.0));
+        logs.push(log_c - f64::from(m) * 2.0_f64.ln());
     }
-    let sum = (wins..=m).fold(0.0, |s, k| s + exp(logs[usize::try_from(k).expect("not below 0")]));
+    let sum = (wins..=m).fold(0.0, |s, k| s + logs[usize::try_from(k).expect("not below 0")].exp());
     sum.clamp(0.0, 1.0)
 }
 

@@ -1,7 +1,7 @@
 //! The assistant beside the app: its face in the bar, at the box, in the log and in an empty conversation; what it wears as Ai
 //! works; what a hand on it does; the commands that call Chessy up; and that none of it asks for a frame it does not need.
 
-use neue_pages_common as common;
+mod common;
 
 use common::ai::{DESK, Made, draft, open, send, tell, window};
 use common::window::Window;

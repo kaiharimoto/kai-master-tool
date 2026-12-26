@@ -70,7 +70,6 @@ pub(super) struct Room {
     after: Option<&'static str>,
     /// What this player is asked before the table is left; none where nothing is lost by leaving.
     asks_first: Option<&'static str>,
-    absent: Option<String>,
     /// That was asked, and is not answered yet.
     asked: bool,
     /// The network the table goes back to.
@@ -129,12 +128,9 @@ impl Duels {
             talk: None,
             after: None,
             asks_first: None,
-            absent: None,
             asked: false,
             away,
         }));
-        // A pile left open was another table's, and the life points' pad another seat's.
-        (self.strip, self.lp_pad) = (None, None);
         // One's own seat at the bottom; a watcher starts with the first there, and can turn the table.
         self.bottom = seat.unwrap_or(0);
         self.selection = Vec::new();
@@ -148,7 +144,7 @@ impl Duels {
         self.net = room.away;
         self.bottom = 0;
         self.selection = Vec::new();
-        (self.attacking, self.lp_pad) = (None, None);
+        self.attacking = None;
         self.read_back();
         self.turned();
     }
@@ -170,10 +166,9 @@ impl Duels {
         said: Vec<(i64, String)>,
         after: Option<&'static str>,
         asks_first: Option<&'static str>,
-        absent: Option<String>,
     ) {
         let Some(room) = self.net.room.as_mut() else { return };
-        (room.said, room.after, room.asks_first, room.absent) = (said, after, asks_first, absent);
+        (room.said, room.after, room.asks_first) = (said, after, asks_first);
         room.asked &= asks_first.is_some();
         self.net.peer = Some(name.to_string());
     }
@@ -203,11 +198,6 @@ impl Duels {
         true
     }
 
-    /// `absent`: a player who is not at their seat, and what became of them.
-    pub(super) fn absent(&self) -> Option<String> {
-        self.net.room.as_ref()?.absent.clone()
-    }
-
     /// `leaving`: what this player is asked, once they pressed Leave and until they answer.
     pub fn leaving(&self) -> Option<&'static str> {
         self.net.room.as_ref().filter(|room| room.asked)?.asks_first
@@ -227,9 +217,6 @@ impl Duels {
             return;
         }
         self.net.asks.hears(&wire);
-        if let Some(why) = self.net.asks.lost() {
-            self.problem = Some(why);
-        }
         match wire {
             Wire::Update(update) => {
                 self.shown_by_the_host(update);
@@ -256,7 +243,6 @@ impl Duels {
     /// What the table asks of the Lounge, to be carried there.
     pub(crate) fn asks_of_room(&mut self, app: &App) -> Vec<LoungeWire> {
         self.says_what_waits(app);
-        self.looks_in_the_deck(app);
         self.net.room.as_mut().map(|room| std::mem::take(&mut room.asks)).unwrap_or_default()
     }
 

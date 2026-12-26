@@ -92,7 +92,7 @@ object KeyScrub {
      * two and passed over; one with none, or one that cannot be gone over, is left out whole. */
     fun line(text: String, most: Int): String = runCatching {
         val cut = if (text.length <= LINE) text else text.take(LINE).dropLastWhile { !it.isWhitespace() }.ifEmpty { PLACE }
-        scrub(cut).replace('\n', ' ').replace('\r', ' ').take(most)
+        scrub(cut).replace('\n', ' ').take(most)
     }.getOrDefault(PLACE)
 
     /** [scrub] for a trace or a file: where it cannot be gone over at once, line by line, and a line that cannot is left out. */

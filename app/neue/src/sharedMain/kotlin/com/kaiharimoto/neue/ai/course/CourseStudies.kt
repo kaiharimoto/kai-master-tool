@@ -495,8 +495,7 @@ class CourseStudies(private val ai: AiState) {
             // Whatever was chosen since the study was begun, and however it came to go on (B225).
             if (overCodex) return block(course, CODEX)
             // Stopped by the model or the network: it waits, then goes on from the same part (after a restart too).
-            // Never longer than it was ever set for: the clock may have stood ahead then, and been put right since.
-            val wait = (course.retryAt - System.currentTimeMillis()).coerceAtMost(StudyRetry.LONGEST_MS)
+            val wait = course.retryAt - System.currentTimeMillis()
             if (wait > 0 && course.state == Course.State.STUDYING) {
                 line = course.note.ifBlank { "Waiting to go on." }
                 rest(wait)

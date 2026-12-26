@@ -171,10 +171,6 @@ impl Typed for Blocks {
     fn same(&self, other: &Self) -> bool {
         self.0.same(&other.0)
     }
-
-    fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
-        Vec::<Block>::samples(maker)
-    }
 }
 
 /// `(value as? JsonPrimitive)?.contentOrNull`.
@@ -1232,10 +1228,6 @@ macro_rules! blocks {
                     (Self::Unknown(a), Self::Unknown(b)) => a == b,
                     _ => false,
                 }
-            }
-
-            fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
-                crate::kotlinx_kinds!(maker, $( $serial: $body ),*)
             }
         }
     };

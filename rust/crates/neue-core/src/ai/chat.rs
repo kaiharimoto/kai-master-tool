@@ -157,10 +157,6 @@ impl Typed for ToolResult {
     fn same(&self, other: &Self) -> bool {
         self.fields().same(&other.fields()) && self.pictures.len() == other.pictures.len()
     }
-
-    fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
-        ToolResultFields::samples(maker)
-    }
 }
 
 kotlinx_class! {
@@ -250,10 +246,6 @@ impl Typed for Image {
     fn same(&self, other: &Self) -> bool {
         self.fields().same(&other.fields()) && self.data == other.data
     }
-
-    fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
-        ImageFields::samples(maker)
-    }
 }
 
 /// `Part`: one piece of a turn, read and written by its `"type"`.
@@ -333,20 +325,6 @@ impl Typed for Part {
             (Self::Image(a), Self::Image(b)) => a.same(b),
             _ => false,
         }
-    }
-
-    fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
-        crate::kotlinx_kinds!(
-            maker,
-            "text": Text,
-            "context": Context,
-            "tool_use": ToolUse,
-            "tool_result": ToolResult,
-            "activity": Activity,
-            "opaque": Opaque,
-            "reasoning": Reasoning,
-            "image": Image,
-        )
     }
 }
 

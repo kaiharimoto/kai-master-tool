@@ -27,12 +27,6 @@ enum class AiCue {
 
     companion object {
         /**
-         * [com.kaiharimoto.mastertool.core.ai.ChatTurn.by] of a cue the duel hands Ai (B62): the app's words, a button's or a
-         * watch's, never the person's. What the person typed or said at the table is theirs, and carries none.
-         */
-        const val BY = "app:duel"
-
-        /**
          * The cue for the table as it stands: [waiting] (Ai answers a watch, or a held phase change waits on it) before
          * [running] (Ai busy with anything else), before [responding], before the chain — whose top link is [topSeat]'s,
          * against Ai's [aiSeat]; a [solo] table has no other side to pass to.

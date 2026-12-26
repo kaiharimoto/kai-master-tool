@@ -241,7 +241,7 @@ impl Ways for Gate {
 impl Http for Gate {
     fn send(&self, _: &Request) -> Result<Back, Unreached> {
         self.wait();
-        Ok(Back { status: 404, body: Vec::new(), retry_after: None })
+        Ok(Back { status: 404, body: Vec::new() })
     }
 }
 

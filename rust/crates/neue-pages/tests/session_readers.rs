@@ -1,7 +1,7 @@
 //! A seat's conversation is its own (`SessionReadersLawTest`): its reasoning about a hidden hand is never found by a search of the
 //! stored conversations nor recalled, stored or open, and nothing of Ai's reads them around that rule.
 
-use neue_pages_common as common;
+mod common;
 
 use std::path::Path;
 

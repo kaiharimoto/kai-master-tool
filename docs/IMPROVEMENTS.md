@@ -872,8 +872,7 @@ word on why, never deleted.
 - **What happens**: about forty sentences of the app name kai: the Lounge tells every friend "Ai is not in this room: kai can let
   it in from the room's page", whoever owns the computer; the harness lab's window, Claude's own tools and the refusals they give
   say "kai's pick", "ask kai". For kai they are right. For anybody else, once the app is free to the public, they name somebody
-  they have never heard of, and a friend in the Lounge is sent to the wrong person. Four of Ai's skills also quote kai's own words
-  (`DeckSkills.kt`), and anybody who unpacks an installer can read them.
+  they have never heard of, and a friend in the Lounge is sent to the wrong person.
 - **Change**: in the Lounge, the host's own name as the room has it. In what Claude is told, "the owner of this app", with the
   name they gave in their profile where there is one. In the lab's window, "you". The files' own words (`by: "kai"`) stay
   readable. Held by a law that refuses the name in what the app says.
@@ -959,51 +958,6 @@ word on why, never deleted.
   name says so.
 - **Size**: S, in `Providers.recommended` and `neue-core/src/ai/providers`, with the lane `ai-providers`.
 - **Release**: after the switch (Rust), with the setup in three steps.
-
-### 116. Neue offered for a deck's file
-
-- **What happens now**: a `.ydk` file double-clicked asks "How do you want to open this?", and Neue is not among the answers. Somebody who finds
-  the program by hand gets the deck since B574; nobody is led there. Drop, Import and the phone's own opening work.
-- **Change**: the installers of the Rust app register it for `.ydk` and `.ydkx`: on Windows as one of the programs offered ("Open with"), without
-  taking the files from another that has them; on a Mac and Linux by their own lists of types. And a file opened while the app is open goes to
-  the window there is, where a person is told today to drop it.
-- **To build with it**: a Mac hands a file over by an event and not by a word after the program's name; Linux' `.desktop` file has no `%f` (reviewer B).
-- **To know**: what an installer registers has a name that is kept for good. An uninstall takes it away again.
-- **Size**: M. **Release**: the Rust app, before many people have it.
-
-### 117. The number that battles, under a card on the narrowest phones
-
-- **What happens now** (left by B1065, 2026-12-26): on a phone 360 dp wide a card on the duel table is under 40 dp, and its plate is left out. The
-  opened card and a screen reader say its ATK and DEF; the table does not.
-- **Change**: one number, the one that battles, would fit. Whether it is worth covering that much of so small a card is for a person who holds such
-  a phone to say.
-- **Size**: S. **Release**: after the switch.
-
-### 118. What the first ten hands of Shootout say, in a sentence
-
-- **What happens now** (a stranger on a phone, 26 December, `docs/usability/shootout.md` on `usability/practice`): after ten hands the results open
-  with ten quiet lines about 80 %, 95 %, an axis and a hollow square. The best card was found, but by looking for it.
-- **Change**: the page opens with what the numbers say already: "Lantern looks best so far. After 10 hands that is a guess." The sentence is the
-  app's own, from the same fit and its called results, never Ai's. The lines about the axis come under it.
-- **With it, small**: the hint on a phone says that a long swipe is the clear answer (one meant as "Likely not" was kept as "Bricks"); two hands that
-  stand one above the other are not told apart by ← and →.
-- **Size**: S. **Release**: after the switch, in the Rust app.
-
-### 119. A switch for the microphone while a take runs
-
-- **What happens now** (found while takes on Android were being tested, 26 December): the microphone is chosen before a take, in the devices' dialog.
-  Somebody who has to cough, or to answer another person, can only pause, or use the phone's own switch.
-- **Change**: one word in the recording bar, *Mute*, and a key. A take already keeps where the microphone went away and came back (a call does
-  that), so the video needs nothing new.
-- **Size**: S. **Release**: after the switch, in the Rust app.
-
-### 120. The Lounge's guests, in Settings
-
-- **What happens now**: the host keeps the names and decks of the friends who have been at the Lounge, two hundred of them at most, and Settings shows
-  none of it.
-- **Change**: a list under Settings › The Lounge: who, when they were last there, how many decks, and *Let go* for each, asked twice, since their decks
-  at this Lounge go with them.
-- **Size**: S. **Release**: after the switch, in the Rust app.
 
 ## Done
 

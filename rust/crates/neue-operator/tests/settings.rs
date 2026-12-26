@@ -285,13 +285,6 @@ fn keep_neue_running_is_made_to_match_its_switch_and_what_was_left_is_taken_away
     for (left, can, want) in [(false, true, &[][..]), (true, true, &[false]), (true, false, &[false])] {
         let starts = Arc::new(Starts { can, left: left.into(), ..Starts::default() });
         let mut h = Seat::over(None, Some(Arc::clone(&starts) as Arc<dyn Launch>));
-        let began = Instant::now();
-        while starts.asked.lock().expect("the record").len() < want.len() {
-            assert!(began.elapsed() < Duration::from_secs(10), "never asked. left: {left}, can: {can}");
-            h.follow();
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        // And nothing more after it.
         for _ in 0..40 {
             h.follow();
             std::thread::sleep(Duration::from_millis(5));

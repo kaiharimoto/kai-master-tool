@@ -6,7 +6,7 @@
 use crate::ai::{double_to_int, first_max};
 use crate::duel::record::duel_results::DuelResult;
 use crate::kotlin;
-use crate::kotlinx::{self, Config, Failure};
+use crate::kotlinx::{self, Config};
 use crate::kotlinx_class;
 use crate::prep::backtest::{self, Call, Score};
 use crate::prep::{prep_model, prep_plan};
@@ -106,13 +106,10 @@ pub fn read_or_none(text: Option<&str>) -> Option<Vec<Prediction>> {
 }
 
 /// `Predictions.write(predictions)`.
-///
-/// # Errors
-///
-/// It holds a number that no document can hold.
-pub fn write(predictions: &[Prediction]) -> Result<String, Failure> {
+#[must_use]
+pub fn write(predictions: &[Prediction]) -> String {
     let log = PredictionLog { version: VERSION, predictions: predictions.to_vec() };
-    kotlinx::encode(&log, &JSON)
+    kotlinx::encode(&log, &JSON).unwrap_or_default()
 }
 
 /// `Predictions.settle(…)`: every open prediction that can now be known, settled.

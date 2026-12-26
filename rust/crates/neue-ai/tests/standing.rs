@@ -121,10 +121,9 @@ fn a_schedule_runs_here_only_as_this_desk_said_yes_to_it() {
     let other = Schedule { brief: "Something else.".into(), ..ours };
     room.put(schedules::PATH, &schedules::write(&[other]).expect("written"));
     assert_eq!(here(), [("n1".into(), false, false)]);
-    // A list that does not read is said, and not written over.
+    // A list that does not read is not written over.
     room.put(schedules::PATH, "{");
-    let why = kept.pause("n1", true).expect_err("not kept");
-    assert!(why.contains("cannot read what it says, so nothing was written"), "{why}");
+    kept.pause("n1", true).expect("nothing to do");
     assert_eq!(room.get(schedules::PATH).as_deref(), Some("{"));
 }
 

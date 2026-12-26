@@ -14,7 +14,7 @@ class GuideFactsTest {
 
     @Test
     fun theFortyCardsAreTheRolesAndTheirCopies() {
-        assertEquals(40, facts.deckSize, "the sample's list is forty cards")
+        assertEquals(40, facts.deckSize, "the Las Vegas list is forty cards")
         assertEquals(40, facts.cells.size)
         assertEquals(facts.roles.sumOf { it.count }, facts.cells.size)
         facts.roles.forEachIndexed { i, r -> assertEquals(r.count, facts.cells.count { it == i }, r.name) }

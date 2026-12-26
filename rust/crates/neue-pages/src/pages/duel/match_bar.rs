@@ -124,8 +124,8 @@ pub(super) fn status(kit: &Kit, duels: &Duels) -> Vec<Node> {
     row
 }
 
-/// `PhoneMatchBar`: the same on a phone and in a crowded window, `side` in from its edges, in words that wrap and are never cut.
-pub(super) fn phone(kit: &Kit, duels: &Duels, side: i32) -> Option<Node> {
+/// `PhoneMatchBar`: the same on a phone, in words that wrap and are never cut.
+pub(super) fn phone(kit: &Kit, duels: &Duels) -> Option<Node> {
     let (m, bottom) = (&duels.matches, duels.bottom);
     let g = m.live()?;
     let gap = kit.px(8.0);
@@ -148,7 +148,7 @@ pub(super) fn phone(kit: &Kit, duels: &Duels, side: i32) -> Option<Node> {
     } else if !m.sessions.is_empty() {
         rows.push(Node::flow(gap, Along::Start, kit.px(6.0), reads(kit, m, bottom)));
     }
-    let (x, y) = (side, kit.px(6.0));
+    let (x, y) = (kit.px(12.0), kit.px(6.0));
     Some(Node::column(0, Bias::START, rows).outside(vec![Modifier::FillMaxWidth, Modifier::Padding(x, y, x, y)]))
 }
 

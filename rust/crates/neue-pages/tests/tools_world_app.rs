@@ -1,7 +1,7 @@
 //! `world_app` where Kotlin's own answers (`fixtures/tools/world.json`) do not go: the person is writing, two calls come at once,
 //! and the one who asked no longer waits.
 
-use neue_pages_common as common;
+mod common;
 
 use std::time::Duration;
 

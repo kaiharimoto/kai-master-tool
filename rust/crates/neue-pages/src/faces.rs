@@ -13,7 +13,6 @@ use neue_core::deck::card_marks::CornerMark;
 use neue_core::layout::art_frame::ArtFrame;
 use neue_core::model::card::Card;
 use neue_core::model::deck::DeckSection;
-use neue_core::model::unknown_card;
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node, Painter, Rect};
 use skia_safe::canvas::SrcRectConstraint;
@@ -1122,9 +1121,6 @@ pub(crate) fn back(faces: &Faces, uid: i32) -> Painter {
 
 /// `card`'s face in `slot` as a node `width` × `height` pixels, read as the card's name.
 pub fn face(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32, height: i32, shown: Shown) -> Node {
-    if unknown_card::holds(card) {
-        return number(kit, card, (width, height), shown);
-    }
     let shines = shown.shines && faces.shine.get().style != Style::Off;
     let draw = if shines { foiled(kit, faces, slot, card, width) } else { picture(kit, faces, slot, card, width) };
     let drawn = faces.drawn_in(slot, card);
@@ -1158,14 +1154,6 @@ pub fn face(kit: &Kit, faces: &Faces, slot: Slot, card: &Card, width: i32, heigh
     }
     chain.extend([Modifier::Draw(draw), Modifier::Clip]);
     Node::stack((Bias::END, Bias::END), marks).outside(chain)
-}
-
-/// A number the card list does not know: itself, quiet, no grey box and no hatch, and the line round it while it is picked out.
-fn number(kit: &Kit, card: &Card, (width, height): (i32, i32), shown: Shown) -> Node {
-    let mut chain = vec![Modifier::Width(width), Modifier::Height(height)];
-    chain.extend(shown.selected.then(|| Modifier::Draw(frame(kit))));
-    chain.extend(shown.dimmed.then_some(Modifier::Alpha(DIMMED)));
-    Node::stack((Bias::CENTER, Bias::CENTER), vec![kit.label(&card.name, true)]).outside(chain)
 }
 
 /// A face named as a pointer finds it: inside its layer, so a raised card is hit where it is drawn, as Compose tests a

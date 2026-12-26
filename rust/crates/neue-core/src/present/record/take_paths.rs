@@ -73,9 +73,8 @@ pub fn size(bytes: i64) -> String {
     format!("{} KB", (bytes / 1000).max(1))
 }
 
-/// `TakeNames.TAKEN`: said while Android gives silence for the microphone. It does not say why: another app has it, or the
-/// person switched it off for every app (B1226).
-pub const TAKEN: &str = "The microphone is off, or another app has it: this part of the take has no sound.";
+/// `TakeNames.TAKEN`: said while another app has the microphone.
+pub const TAKEN: &str = "Another app has the microphone: this part of the take has no sound.";
 
 /// `TakeNames.told(events, durationMs)`: what a take in the list says of itself: where it has no sound and why, and why it
 /// ended early.
@@ -91,7 +90,7 @@ pub fn told(events: &[TakeEvent], duration_ms: i64) -> Vec<String> {
     });
     let left = events.iter().any(|e| e.kind == TakeEvent::LEFT);
     place
-        .map(|place| format!("The microphone was off, or another app had it, so there is no sound {place}."))
+        .map(|place| format!("Another app had the microphone, so there is no sound {place}."))
         .into_iter()
         .chain(left.then(|| "It ended as the app went out of sight.".to_string()))
         .collect()

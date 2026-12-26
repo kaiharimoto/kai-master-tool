@@ -8,7 +8,6 @@ use crate::board::board_card::DuelPhase;
 use crate::duel::action::Zone;
 use crate::duel::state::{PileKind, ZoneKind};
 
-use super::clear_of;
 use super::form_factor::FormFactor;
 use super::slot::Slot;
 use super::{at_least, coerce, float, max, min};
@@ -25,8 +24,6 @@ pub const CAP_TABLET: f32 = 112.0;
 pub const CAP_PHONE: f32 = 96.0;
 /// `INSPECTOR_MIN`.
 pub const INSPECTOR_MIN: f32 = 260.0;
-/// The least of a column that is made for a question beside a phone's table.
-const COLUMN_MIN: f32 = 200.0;
 /// `INSPECTOR_MAX`.
 pub const INSPECTOR_MAX: f32 = 380.0;
 /// `LOG_MIN`.
@@ -45,10 +42,6 @@ pub const PHASES_FULL: f32 = 7.2 * PHASE_MIN + 6.0 * PHASE_SPACING;
 pub const HAND_SCALE: f32 = 1.25;
 /// `HAND_CUT`: the share of a hand's card past the window's edge.
 pub const HAND_CUT: f32 = 0.2;
-/// `DROP_WORDS`: how far over a spot the words of a drop begin, dp (B1076).
-pub const DROP_WORDS: f32 = 22.0;
-/// `FINGER`: how much round the pointer is under a finger, dp.
-pub const FINGER: f32 = 22.0;
 
 /// `DuelSpot`: somewhere a card or a control sits on the table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -221,25 +214,6 @@ impl DuelLayout {
         1_i32.wrapping_sub(self.bottom)
     }
 
-    /// `dropWords(spot, wide, high, held, x, y)`: where the words of what letting go will do stand, for a card held over a spot
-    /// (B1076): over the spot, and whole between the rails; where the card held (none where it gets out of the way) or the
-    /// hand under the pointer would cover them, the nearest place that is clear of both.
-    #[must_use]
-    pub fn drop_words(&self, spot: &Slot, (wide, high): (f32, f32), held: Option<Slot>, (x, y): (f32, f32)) -> Slot {
-        let from = self.inspector.map_or(0.0, |s| s.right());
-        let room =
-            Slot { left: from, top: 0.0, width: self.log.map_or(self.width, |s| s.left) - from, height: self.height };
-        let want = Slot {
-            left: spot.left.min(room.right() - wide).max(room.left),
-            top: (spot.top - DROP_WORDS).min(self.height - high).max(0.0),
-            width: wide,
-            height: high,
-        };
-        let Some(held) = held else { return want };
-        let hand = Slot { left: x - FINGER, top: y - FINGER, width: FINGER * 2.0, height: self.height - y + FINGER };
-        clear_of::place_by(want, &[held, hand], room, 4.0, 8.0)
-    }
-
     /// `phasesCompact`: the column is too short for every phase, and shows the one now, Next phase and End turn.
     #[must_use]
     pub fn phases_compact(&self) -> bool {
@@ -338,8 +312,6 @@ pub struct Asked {
     pub form: FormFactor,
     pub bottom: i32,
     pub want_rails: bool,
-    /// Whether a window lying down has the inspector's column at the cost of smaller cards.
-    pub column: bool,
 }
 
 impl Asked {
@@ -393,8 +365,8 @@ struct Rails {
     drawers: bool,
 }
 
-/// Both rails, the inspector alone with the log a tab of it, or drawers. A `column` is made where neither fits.
-fn rails(c: f32, room: f32, margin: f32, wanted: bool, column: bool) -> Rails {
+/// Both rails, the inspector alone with the log a tab of it, or drawers.
+fn rails(c: f32, room: f32, margin: f32, wanted: bool) -> Rails {
     let mut out = Rails { inspector: 0.0, log: 0.0, log_in_inspector: false, drawers: !wanted };
     if !wanted {
         return out;
@@ -406,10 +378,6 @@ fn rails(c: f32, room: f32, margin: f32, wanted: bool, column: bool) -> Rails {
         out.log = LOG_MIN + min(spare, LOG_MAX - LOG_MIN);
     } else if grid(c) + INSPECTOR_MIN + margin <= room {
         out.inspector = INSPECTOR_MIN + min(room - grid(c) - INSPECTOR_MIN - margin, INSPECTOR_MAX - INSPECTOR_MIN);
-        out.log_in_inspector = true;
-    } else if column {
-        // What the smallest cards leave of it, on the smallest phones.
-        out.inspector = (room - margin - grid(MIN_CARD)).clamp(COLUMN_MIN, INSPECTOR_MIN);
         out.log_in_inspector = true;
     } else {
         out.drawers = true;
@@ -471,7 +439,7 @@ pub fn solve(asked: &Asked) -> DuelLayout {
     let (mut c, far_scale, far_hand) = asked.by_height();
 
     let room = width - margin * 2.0;
-    let rails = rails(c, room, margin, asked.want_rails, asked.column && width > height);
+    let rails = rails(c, room, margin, asked.want_rails);
     // Too narrow for the grid even with no rails: the width decides the card.
     let table_room = room
         - rails.inspector
@@ -599,7 +567,7 @@ mod tests {
     use super::*;
 
     fn solved(width: f32, height: f32, form: FormFactor) -> DuelLayout {
-        solve(&Asked { width, height, two_sided: true, form, bottom: 0, want_rails: true, column: false })
+        solve(&Asked { width, height, two_sided: true, form, bottom: 0, want_rails: true })
     }
 
     /// B338: the opening roll's panel lay over the card's words on a phone lying down.
@@ -617,23 +585,6 @@ mod tests {
         }
         // Where there is less room than it wants, it takes what there is.
         assert!((solved(300.0, 700.0, phone).over_table(300.0, 4.0).1 - 292.0).abs() < 0.01);
-    }
-
-    /// B998: a phone lying down with one player's larger cards had no column for a question, and its sheet lay over the table.
-    #[test]
-    fn a_column_asked_for_is_made_on_the_smallest_phone_lying_down() {
-        let form = FormFactor::Phone;
-        for (width, height, two_sided) in [(584.0, 360.0, false), (584.0, 360.0, true), (740.0, 360.0, false)] {
-            let asked = Asked { width, height, two_sided, form, bottom: 0, want_rails: true, column: true };
-            let l = solve(&asked);
-            let room = l.inspector.as_ref().expect("a column");
-            assert!(room.width >= COLUMN_MIN && room.right() <= l.field.left, "{width}: {room:?}");
-            assert!(l.card >= MIN_CARD && l.field.right() <= width, "{width}: {}", l.card);
-        }
-        // Upright it would leave no table.
-        let upright =
-            Asked { width: 360.0, height: 640.0, two_sided: false, form, bottom: 0, want_rails: true, column: true };
-        assert!(solve(&upright).inspector.is_none());
     }
 
     /// B883: on a phone lying down the log is beside the table or a tab, and there is no drawer for a button to open.

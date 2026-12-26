@@ -21,7 +21,7 @@ const SLEEP: &str = "ai/memory/sleep.rs";
 const SWARM: &str = "pages/settings/swarm.rs";
 
 /// What asks, and where it may: a press's own file. Sleep's are the brain's pane's.
-const LAW: [(&str, &[&str]); 25] = [
+const LAW: [(&str, &[&str]); 24] = [
     ("engine.start(", &["ai/crew/start.rs"]),
     ("engine.keep(", &[BLOCK]),
     ("engine.undo(", &[BLOCK]),
@@ -48,8 +48,6 @@ const LAW: [(&str, &[&str]); 25] = [
     ("swarm.switched(", &[SWARM]),
     ("swarm.keep_awake(", &[SWARM]),
     ("swarm.login_start(", &[SWARM]),
-    // Good, Not good and Not now, which Claude reads and nobody gives for the person.
-    ("feedback::tap(", &[BLOCK, "ai/swarm/journal.rs"]),
 ];
 
 /// Who may have what runs them at all: another name for it would be another way round the list.

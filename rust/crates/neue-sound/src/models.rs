@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use neue_core::ai::voice::voice_model::VoiceModel;
-use neue_profile::{DataRoot, in_its_place, system_words};
+use neue_profile::DataRoot;
 use sha2::{Digest, Sha256};
 
 /// How a file is fetched: the pieces of what an address holds, handed over as they come until one is answered with false. The
@@ -167,10 +167,10 @@ impl Models {
         let part = self.path(&format!("{FOLDER}/{}", own.name))?;
         self.fetched(&part, url, whole, goes_on).inspect_err(|_| drop(fs::remove_file(&part)))?;
         let target = self.path(&format!("{FOLDER}/{name}"))?;
-        in_its_place(&part, &target).map_err(|_| {
-            let _ = fs::remove_file(&part);
-            "The model could not be put in place.".to_string()
-        })
+        if target.exists() {
+            let _ = fs::remove_file(&target);
+        }
+        fs::rename(&part, &target).map_err(|_| "The model could not be put in place.".to_string())
     }
 
     /// A part of `name` no other download is writing: one that was stopped ends only when its next piece comes, and may still
@@ -191,7 +191,7 @@ impl Models {
         (bytes, sha256): (u64, &str),
         goes_on: &mut dyn FnMut(u64) -> bool,
     ) -> Result<(), String> {
-        let mut out = File::create(part).map_err(|why| disk(&why))?;
+        let mut out = File::create(part).map_err(|why| why.to_string())?;
         let mut digest = Sha256::new();
         let mut done = 0;
         let mut ended = None;
@@ -203,7 +203,7 @@ impl Models {
                 return false;
             }
             if let Err(why) = out.write_all(piece) {
-                ended = Some(disk(&why));
+                ended = Some(why.to_string());
                 return false;
             }
             digest.update(piece);
@@ -221,18 +221,13 @@ impl Models {
             Unfetched::Failed(why) => why,
         })?;
         // On the disk before it is given its name: a file of the right length is taken for a whole one.
-        out.sync_all().map_err(|why| disk(&why))?;
+        out.sync_all().map_err(|why| why.to_string())?;
         drop(out);
         if figures(digest) != sha256 {
             return Err(DAMAGED.to_string());
         }
         Ok(())
     }
-}
-
-/// What the disk refused, in the system's own words.
-fn disk(why: &std::io::Error) -> String {
-    system_words(&why.to_string()).to_string()
 }
 
 #[cfg(test)]
@@ -349,27 +344,6 @@ mod tests {
             assert_eq!((second, first.join().expect("it ends")), (Ok(()), Err("Stopped.".into())));
         });
         assert_eq!(data.root().list(FOLDER).expect("listed"), ["m.bin"], "and no part of either is left");
-    }
-
-    /// The one that was there was deleted before the new one could take its place (B1084).
-    #[test]
-    fn a_model_that_cannot_be_put_in_its_place_leaves_what_was_there() {
-        let data = DataRoot::scratch().expect("a folder");
-        // What no system puts a file over.
-        data.root().create_dir("voice/m.bin/in it").expect("made");
-        let models = Models::new(data.root().clone(), whole);
-        let sha = sha256::hex_text(std::str::from_utf8(WORDS).expect("words"));
-        let done = models.download_as("m.bin", "made up", (30, &sha), &mut |_| true);
-        assert_eq!(done, Err("The model could not be put in place.".into()));
-        assert_eq!(data.root().list(FOLDER).expect("listed"), ["m.bin"], "and no part of the new one is left");
-        assert!(data.root().list("voice/m.bin").is_ok(), "it is there still");
-    }
-
-    /// The disk's refusal was said with the number the system gives it (B1016).
-    #[cfg(unix)]
-    #[test]
-    fn a_full_disk_is_said_in_words() {
-        assert_eq!(disk(&std::io::Error::from_raw_os_error(28)), "No space left on device");
     }
 
     #[test]

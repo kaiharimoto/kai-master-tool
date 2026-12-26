@@ -13,8 +13,8 @@ use std::sync::LazyLock;
 use subtle::ConstantTimeEq as _;
 
 use crate::ai::chat::{ToolResult, ToolUse};
+use crate::ai::compaction;
 use crate::ai::tool_spec::{ToolSpec, content_or_null};
-use crate::ai::{compaction, kept_numbers};
 use crate::json::{self, Element, Object};
 use crate::kotlin;
 use crate::kotlin::regex::Regex;
@@ -391,9 +391,6 @@ impl McpServerCore {
                     return Answer::Ready(error(id, INVALID_PARAMS, &format!("No tool named {name}")));
                 }
                 let input = params.get("arguments").and_then(Element::as_object).cloned().unwrap_or_default();
-                if let Some(why) = kept_numbers::refusal(&input) {
-                    return Answer::Ready(error(id, INVALID_PARAMS, &why));
-                }
                 let call = ToolUse {
                     id: format!("mcp-{}", self.next_call),
                     name,
