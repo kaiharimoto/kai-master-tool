@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.async.OneAtATime
 import com.kaiharimoto.mastertool.core.board.DuelPhase
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.dice.Toss
@@ -53,8 +54,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /** A saved replay, as the library lists it. */
 data class ReplayInfo(val id: String, val name: String, val saved: Long, val entries: Int, val decks: String, val parent: String?, /** Every step of its log, the deal's own included: what a review counts. */ val steps: Int = entries, /** The print of those steps ([DuelCodec.print]). */ val print: String = "")
@@ -90,7 +89,7 @@ data class Placed(val uid: Int, val kind: ZoneKind, val seat: Int, val until: Lo
  */
 class Duels(val store: DuelStore) {
     val scope = Background.scope("the duel", Dispatchers.Main)
-    val io = Mutex()
+    val io = OneAtATime()
 
     // The parts (each its own file beside this one). Every member they hold stays reachable here under its own name.
     /**
@@ -990,7 +989,7 @@ class Duels(val store: DuelStore) {
                 if (there == OnDisk.Unread || there == OnDisk.Busy) {
                     if (unkept != g.header.id) problem = if (there == OnDisk.Unread) NOT_KEPT else NOT_KEPT_NOW
                     unkept = g.header.id
-                    return
+                    return@withLock
                 }
                 ours = true
             }

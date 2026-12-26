@@ -139,6 +139,8 @@ internal object TestHolders {
         exported: Exported = Exported.PutAway,
         opened: (JdbcSqliteDriver) -> Unit = {},
         library: CoroutineDispatcher = Dispatchers.IO,
+        /** What the settings, the webs and Prep are read and written on. */
+        settings: CoroutineDispatcher = Dispatchers.IO,
         stored: Map<String, String> = emptyMap(),
         unread: Unread = Unread.NOWHERE,
         under: (MasterToolDatabase) -> Unit = {},
@@ -175,7 +177,7 @@ internal object TestHolders {
         // Nothing here may reach the network: the pool's refresh is answered with an error.
         val offline = HttpClientFactory.create(MockEngine { respondError(HttpStatusCode.ServiceUnavailable) })
         val decks = DeckRepository(database = database, clock = clock, ioDispatcher = library, unread = unread)
-        val preferences = PreferencesRepository(database = database, ioDispatcher = Dispatchers.IO, unread = unread)
+        val preferences = PreferencesRepository(database = database, ioDispatcher = settings, unread = unread)
         runBlocking { fill(decks, preferences) }
         val deps = AppDependencies(
             cardRepository = CardRepository(database = database, api = YgoProDeckApi(offline), clock = clock, ioDispatcher = Dispatchers.IO),
