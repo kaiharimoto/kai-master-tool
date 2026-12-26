@@ -169,6 +169,9 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **B1195** (a sum of money typed with a comma), built here in both apps: one reader, `core/ai/usage/Dollars.kt` and `ai/usage/dollars.rs`, for the
   swarm's budget and the lab's three sums, which are all the fields there are; lane `typed-dollars`, 16 wrong ports. A new field for a sum keeps
   what is typed (`Dollars.kept`) and reads it with `Dollars.read`. The mark's own ruling: "1,000" is a thousand, and "2.500" is refused.
+- **`rust-work/r67b-apps` at `7c3258e67`**: read against `4f012a284`, not yet. The guard is asked once, and `day.py` goes on with another device
+  once the emulator has ended (played with a made-up `adb`: 41 commands to a tablet; none with ANDROID_SERIAL set). And B1196's mend counts any
+  accessibility service as a listener, which stops zen.
 - **Next**: `rust-work/r62-book`'s referee mends when they come back (what changed since `9b63c2766`, and the 400 again), then what the lead gives.
 - **Two worktrees and one `CARGO_TARGET_DIR`**: Cargo names a crate by its place in the workspace, so one tree's build is taken for the
   other's where its files are older. Touch the sources after changing trees.
