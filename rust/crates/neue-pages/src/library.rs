@@ -555,6 +555,10 @@ fn lies_beside(stored: &StoredDeck, extended: Option<&Object>) -> bool {
 pub fn holds_copy(app: &App, name: &str, text: &str) -> bool {
     let Some(library) = &app.library else { return false };
     let copy = ydk_codec::parse(text).document;
+    // No deck of the library's is so large, and Open says why.
+    if copy.deck.too_many().is_some() {
+        return false;
+    }
     let had = waited(library);
     let _ = library.busy_timeout(had.min(ASKED).min(library.left()));
     let all = decks::all(library);
