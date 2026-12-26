@@ -357,3 +357,16 @@ and B117's mend, which stops that, would be some 300 lines in an engine that shi
 - Not played: a service's clock a day off. By reading, only Drive's own times are compared, with each other, between two files of one name.
 
 8e158adc3 (B576, the deck saved first as the app closes): yes, by reading and its own 8 tests.
+
+## B1161 mended, Kotlin apart from Rust
+
+- A device's own list that does not read (or is listed and cannot be had) is written anew from what it agreed last, before any other list is
+  read, so two devices whose lists are both cut off do not wait for each other. One in a later version's format is left, and stops the sync.
+- An own list that reads and names less than was agreed: what it lacks stands as agreed, neither new nor gone.
+- Another's list that does not read still stops the sync. The words name the device where the half still says it, the file, and the cure. A
+  device on an older app cannot cure its own: it is to be brought up to date first, which the words say.
+- A device gone for good: its half list is deleted by hand, and the words name the file. Google's folder is hidden, but keeps no halves.
+- No MOVE for the list: servers behind a proxy often refuse it, and the plain write would have to stay beside it.
+- Held by `OwnListTest`, `sync/tests/own_list.rs` and `sync_apart.rs`; `sync-engine` written again. `tried.diff` is from before this.
+
+r64b's `219cac4c4` (B1185, the books' lock during a sync's write): yes, by reading.
