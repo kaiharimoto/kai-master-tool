@@ -203,8 +203,8 @@ fn a_sleep_is_begun_by_a_press_and_its_changes_are_kept_or_undone_one_at_a_time(
 fn what_sleep_offers_is_reached_on_a_phone_held_either_way_and_a_tablet() {
     let lying = (Form::Phone { tall: false }, (800, 360));
     let upright = (Form::Phone { tall: true }, (360, 740));
-    let tablet = (Form::Tablet, (1280, 800));
-    for ((form, size), letters) in [lying, upright, tablet].into_iter().flat_map(|at| [(at, 1.0), (at, 1.3)]) {
+    let tablets = [(1280, 800), (800, 1280)].map(|size| (Form::Tablet, size));
+    for ((form, size), letters) in [lying, upright].into_iter().chain(tablets).flat_map(|at| [(at, 1.0), (at, 1.3)]) {
         let (mut w, _) = open(DESK);
         for name in ["ai:sleep:light", "ai:sleep:with-ai", "ai:sleep:minutes", "ai:sleep:deep"] {
             w.hands.brings(form, size, letters, name);

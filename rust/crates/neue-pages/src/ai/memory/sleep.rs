@@ -218,7 +218,7 @@ impl Sleeping {
     }
 
     /// What is asked of it and what it says, over the list.
-    pub fn draw(&self, kit: &Kit, app: &App, writing: Option<&Writing>, narrow: bool) -> Vec<Node> {
+    pub fn draw(&self, kit: &Kit, app: &App, writing: Option<&Writing>) -> Vec<Node> {
         let why = if self.asleep { "Sleeping" } else { "No connection for Sleep" };
         let without = self.asleep || !self.sleeps.connected();
         let action = |words: &str, name: &str, opens: bool, off: bool| {
@@ -241,9 +241,8 @@ impl Sleeping {
             let words = if self.reviewing { "Back to what it knows".into() } else { format!("Review sleep {}", r.n) };
             action(&words, REVIEW, false, false)
         }));
-        // On a narrow window they go on to another line, where Kotlin's run out of sight.
-        let actions =
-            if narrow { Node::flow_across(0, Bias::CENTER, 0, actions) } else { Node::row(0, Bias::CENTER, actions) };
+        // Where they are too wide for one line they go on to another.
+        let actions = Node::flow_across(0, Bias::CENTER, 0, actions);
         let about = "Sleep tidies by code alone: what is said twice becomes one, and what others cover cools. It never loses \
                      a source, a number, a check, your own words or a refutation, and nothing changes until you keep it.";
         let mut parts = vec![actions.outside(vec![kit.flush_start()]), kit.words(about, false, true)];
