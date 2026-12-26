@@ -8,10 +8,6 @@ through one folder. **1.3.7 was not out, so 1.3.6 stood for it.** Everything mar
 **The short of it**: the move, the way back and forward again, and the sync on day 5 lost nothing. But the page's own rescue for a wrong deck does not
 bring the deck back, and the app says that it did. That one has to change before day 1. The Kotlin app's own list of backups was empty besides (B1188).
 
-> **kai's own page is [kais-week.md](../../release/kais-week.md)**, written after this on the lead's word. It takes these findings and critic A's fourteen in. Three things in it differ from R8, on purpose: sync is day 5 and the
-> tablet and the phone are day 6, so that they still have the old app while the PC is looked at; the check's answer goes to a file, whose verdict is looked up; and `msiexec` is started by `Start-Process -Wait` with its quotes
-> written out, which waits and stands a space in a user's name. **None of its PowerShell has been run on Windows: that is wanted before kai gets the page.**
-
 ## 1. "A deck is missing or wrong": the page's rescue brings the wrong data back, and says all is well (seen)
 
 "If something is wrong", the row *A deck or a note is missing or wrong*: "Run the Kotlin installer. If it is wrong there too: 1.90.n again, Settings ›
