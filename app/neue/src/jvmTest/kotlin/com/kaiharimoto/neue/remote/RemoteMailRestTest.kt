@@ -1,0 +1,126 @@
+package com.kaiharimoto.neue.remote
+
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevices
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMail
+import com.kaiharimoto.mastertool.core.model.Deck
+import com.kaiharimoto.mastertool.core.sync.LocalItem
+import com.kaiharimoto.mastertool.core.sync.ManifestCache
+import com.kaiharimoto.mastertool.core.sync.Sha256
+import com.kaiharimoto.mastertool.core.sync.Sync
+import com.kaiharimoto.mastertool.core.sync.SyncEngine
+import com.kaiharimoto.mastertool.core.sync.SyncLocal
+import com.kaiharimoto.mastertool.core.sync.SyncState
+import com.kaiharimoto.mastertool.core.sync.SyncStore
+import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.ai.SecretStore
+import com.kaiharimoto.neue.sync.SyncChecks
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import java.io.File
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+/** B1190: with a phone paired, the desk writes what its phones are shown only where that says something else, so that sync comes to rest. */
+class RemoteMailRestTest {
+    private val h = TestHolders.make(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    private val files = h.ai.files
+    private val feed = files.file(RemoteMail.FEED)
+
+    /** A place as Google Drive is one: it says of each file what is in it, by a mark. */
+    private class Place : SyncStore {
+        val files = HashMap<String, ByteArray>()
+        override val label = "made up"
+        override suspend fun list(folder: String) = files.keys.filter { it.startsWith("$folder/") }.map { it.removePrefix("$folder/") }
+        override suspend fun stamps(folder: String) = list(folder).associateWith { Sha256.hex(files.getValue("$folder/$it")) }
+        override suspend fun read(name: String) = files[name]
+        override suspend fun write(name: String, bytes: ByteArray) { files[name] = bytes }
+        override suspend fun delete(name: String) { files.remove(name) }
+    }
+
+    /** A device that looks every twenty seconds, as the app does with Drive ([SyncChecks]); [folder] is its mail. */
+    private class Device(val id: String, val folder: File, val place: Place) : SyncLocal {
+        val checks = SyncChecks()
+        val known = ManifestCache()
+        var state = SyncState(id)
+        var syncs = 0
+        override suspend fun snapshot() = folder.walk().filter { it.isFile && !it.name.startsWith(".") }
+            .associate { f -> "ai/mail/" + f.relativeTo(folder).invariantSeparatorsPath to LocalItem.of(f.readBytes(), f.lastModified()) }
+        override suspend fun apply(path: String, bytes: ByteArray?): Boolean {
+            val f = File(folder, path.removePrefix("ai/mail/"))
+            if (bytes == null) f.delete() else { f.parentFile.mkdirs(); f.writeBytes(bytes) }
+            return true
+        }
+
+        /** Whether it synced whole. */
+        suspend fun looks(now: Long): Boolean {
+            suspend fun others() = place.stamps(Sync.DEVICES) - "$id.json"
+            if (checks.canProbe(now) && checks.unchanged(others())) return false
+            state = SyncEngine(place, this, id, id, { now }, known).run(state).first
+            syncs++
+            checks.complete(now, others())
+            return true
+        }
+    }
+
+    private fun pair(): String {
+        files.file("mail").deleteRecursively()
+        files.write(RemoteDevices.PATH, RemoteDevices.write(listOf(RemoteDevice("A made-up phone", "ab".repeat(32), "key", 0))))
+        return RemoteServer.identity(SecretStore::get, SecretStore::put, "Neue Master Tool").fingerprint
+    }
+
+    @AfterTest
+    fun unpaired() {
+        files.file("mail").deleteRecursively()
+        files.file(RemoteDevices.PATH).delete()
+    }
+
+    @Test
+    fun anHourWithAPhonePairedAndNothingChangedIsQuiet() = runBlocking {
+        pair()
+        val place = Place()
+        val desk = Device("d1desk", files.file("mail"), place)
+        val phone = Device("d2phone", kotlin.io.path.createTempDirectory("mail").toFile(), place)
+        val began = System.currentTimeMillis()
+        for (tick in 0 until 180) {
+            val now = began + tick * 20_000L
+            if (desk.looks(now)) h.ai.remoteMailDesk(now)
+            phone.looks(now + 10_000)
+        }
+        assertTrue(desk.syncs in 20..25 && phone.syncs in 20..25, "${desk.syncs} and ${phone.syncs} whole syncs")
+        assertTrue(place.files.size <= 4, "${place.files.size} files in the place")
+        assertEquals(feed.readText(), File(phone.folder, "desk/feed.json").readText(), "and the phone has it")
+        phone.folder.deleteRecursively()
+        Unit
+    }
+
+    @Test
+    fun whatChangedIsWrittenAndWhatIsNotTheDesksIsPutRight() = runBlocking {
+        val print = pair()
+        fun shown() = RemoteFeed.decode(assertNotNull(MailSeal.open(feed.readText(), RemoteMail.FEED, print)))!!
+        h.ai.remoteMailDesk()
+        val first = feed.readText()
+        h.ai.remoteMailDesk(System.currentTimeMillis() + 86_400_000)
+        assertEquals(first, feed.readText(), "nothing is another")
+        h.deps.deckRepository.save("b1190", "Fern", Deck())
+        h.builder.load("b1190")
+        for (i in 0 until 100) { if (h.builder.deckId == "b1190") break; kotlinx.coroutines.delay(20) }
+        h.ai.remoteMailDesk()
+        assertEquals("Fern", shown().deckName)
+        // Somebody else's in its place, or half of it.
+        val second = feed.readText()
+        for (other in listOf("{}", second.take(second.length / 2), second.replace("Fern", "Moss"))) {
+            assertNotEquals(second, other)
+            feed.writeText(other)
+            h.ai.remoteMailDesk()
+            assertEquals("Fern", shown().deckName)
+        }
+    }
+}

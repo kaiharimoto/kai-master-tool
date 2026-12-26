@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.ai.remote
 
+import com.kaiharimoto.mastertool.core.ai.swarm.Campaign
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.MapSerializer
@@ -30,6 +31,24 @@ object RemoteMail {
 
     /** Under `ai/`: the desk's feed for its phones, written at each sync. */
     const val FEED = "mail/desk/feed.json"
+
+    /**
+     * How old the hour in a feed that stands may be while a campaign runs: a phone believes one that runs for half an hour from it
+     * (`SWARM_FEED_FRESH_MS`), and leaves its deck's guide alone meanwhile. No phone reads the hour otherwise.
+     */
+    const val HOUR_MS = 15 * 60_000L
+
+    /**
+     * Whether the feed that [stands] sealed in sync says what [next] does, its hour aside, so that nothing is to be written at [now]
+     * (B1190): sealed anew at every sync, though nothing in it changed, it was something to send each time, and two open devices woke
+     * each other without end.
+     */
+    fun feedStands(stands: String?, next: String, now: Long): Boolean {
+        val feed = RemoteFeed.decode(next) ?: return false
+        val at = stands?.let(RemoteFeed::decode)?.let { it.swarm?.at ?: 0L } ?: return false
+        if (RemoteFeed.encode(feed.copy(swarm = feed.swarm?.copy(at = at))) != stands) return false
+        return feed.swarm?.campaigns.orEmpty().none { it.state == Campaign.RUNNING } || now - at in 0 until HOUR_MS
+    }
 
     /** Under `ai/`: what the desk did with [phone]'s letters, the latest last. */
     fun replies(phone: String) = "mail/desk/replies-${folder(phone)}.json"
