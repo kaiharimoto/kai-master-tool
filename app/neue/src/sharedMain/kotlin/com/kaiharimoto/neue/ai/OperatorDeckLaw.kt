@@ -51,17 +51,21 @@ internal object OperatorDeckLaw {
         )?.said
     }
 
+    /** Said where the person changed the deck as a change of Claude's was asked of the law: theirs is never taken back by it (B1313). */
+    const val CHANGED = "The person changed the deck while this was checked, so nothing was done. Read it again with get_deck, then send what still fits."
+
     /** Why [steps] undos (or redos) of the builder are kai's to do, step by step on the same deck, or null. */
     suspend fun steps(h: NeueHolders, redo: Boolean, steps: Int = 1): String? {
         var id = h.builder.deckId
-        var deck = h.builder.deck
+        val stood = h.builder.deck
+        var deck = stood
         for ((next, nextId) in h.builder.peekHistory(redo, steps)) {
             // A step onto another deck (an undo of an import) changes no deck's cards: the open deck is another.
             if (id != null && nextId == id) change(h, id, deck, next)?.let { return it }
             deck = next
             id = nextId
         }
-        return null
+        return CHANGED.takeIf { h.builder.deck != stood }
     }
 
     /** Why deleting [deck] is kai's to do, or null. */
