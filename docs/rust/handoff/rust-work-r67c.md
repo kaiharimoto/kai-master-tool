@@ -376,14 +376,16 @@ optimised build. Seconds; flushes in brackets. A real disk joins some flushes to
 
 ### Four waited for at once (B1239, 26 December)
 
-The same year and the same waits, one run each. Kotlin 7096fd506 (restore, sent) and e518738a0 (received), Rust the commit this note came
-with, as an optimised build.
+The same year and the same waits, one run each, both apps at cec101794 over c5d547556, Rust as an optimised build. Seconds at 10 and
+150 ms a flush; flushes in brackets. The last column is Rust with `synchronous=EXTRA`, as r62-book adds it for B1264.
 
-| | Kotlin | Rust |
-| --- | --- | --- |
-| A backup restored over the folder | 2.3, 5.0, 41 (994) | 1.6, 4.2, 42 (1,010) |
-| First sync, all of it sent | 2.7, 7.4, 58 (1,224) | 0.9, 4.9, 59 (1,246) |
-| First sync, all of it received | not run, 7.3, 68 (1,511) | 3.8, 8.2, 66 (1,122) |
+| | Kotlin | Rust | Rust, EXTRA |
+| --- | --- | --- | --- |
+| A backup restored over the folder | 5.4, 41 (994) | 4.8, 42 (1,010) | 5.0, 43 (1,013) |
+| First sync, all of it sent | 6.9, 58 (1,224) | 5.2, 60 (1,246) | 5.5, 60 (1,248) |
+| First sync, all of it received | 8.1, 68 (1,511) | 8.8, 68 (1,122) | 10.2, 68 (1,132) |
+
+The window was held 0.16 s at most in Kotlin; in Rust, as a restore ends, 58 ms at 10 ms a flush and 0.6 s at 150 (0.76 with EXTRA).
 
 - **How**: `WholeBatch` (`core/files/WholeFiles.kt`), `Together` and `Ahead` (`neue-profile/src/together.rs`). The next files are written
   beside their places, four waited for at once, and each is put in its place in its turn, looked at once more as it is. A sync does so for
@@ -400,9 +402,8 @@ with, as an optimised build.
 - **What such an end leaves** (`*.ahead.tmp`, `*.writing-*.tmp`) goes at the next look: here at once, in the place a day later, since
   another device may be at it. The switch does not take Kotlin's for a file the person was saving (`adopt.rs`).
 - **Two devices, or two names**: a file written ahead has a name of its device's own, and of two that differ in capitals alone one is.
-- **The settings of a restore** go in by the library's own thread (`Shelf`) in one step, and over what the window wrote meanwhile. The window is held 43 ms
-  at 10 ms and 0.6 s at 150: `settle`, which writes what it holds first. What is the same is no longer written. (Timed before its last
-  change, which only compares more.)
+- **The settings of a restore** go in by the library's own thread (`Shelf`) in one step, and over what the window wrote meanwhile. What is
+  the same as it was is no longer written. What still holds the window is `settle`, which writes what it holds first.
 - **After reviewer A and r710a**: a sync holds no more than 16 MB ahead each way, and reads nothing in the place twice; a guide's original
   is on the disk before the guide that takes its place (Rust's folders); and an app closed as a restore's settings go in no longer writes
   the older ones over them (`backups::settling`).
@@ -412,3 +413,10 @@ with, as an optimised build.
   32 steps together, before any of them is in its place.
 - **No test of its own**: that a folder is waited for before `taken.jsonl` is written, but in the engine's order (`sync_ahead.rs`). The
   power cut inside a batch on some 40,000 disks is r62-book's (`rust-work/r62-book`), over ce33e3382: no half file and no half restore.
+
+## Kotlin's whole tests over the next base (26 December)
+
+At 801fee545 (c5d547556 and B1239's half): `:neue` 1,605, one failed and one skipped; `:core` 5,595, none failed and one skipped. The one
+was `AfterUndoTest.aSearchUnderWayEndsWithUndo`, a test's own: the search thinks for half a second, once, and the test looked for that
+between two frames. With frames of a second it fails each time. Mended by looking and undoing on the window's own thread (c72e41691); the
+lead's line has r78a's mend of the same.
