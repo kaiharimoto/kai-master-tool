@@ -406,6 +406,9 @@ class Evening:
                 if owner := hidden(card):
                     strays.setdefault(owner, []).append(card)
             for owner, cards in strays.items():
+                if self.given.show:
+                    for card in cards:
+                        print(f"      {who} has {card - FIRST}, {owner}'s, now dealt: {card in self.deals[owner]}", *self.friends("stands", who, card)[:6], *self.friends("sent", who, card), sep="\n         ")
                 cards = [card for card in cards if card in self.deals[owner]]
                 if len(cards) >= HAND:
                     self.wrong(f"{who} holds {len(cards)} cards in memory that are {owner}'s and were never shown")
