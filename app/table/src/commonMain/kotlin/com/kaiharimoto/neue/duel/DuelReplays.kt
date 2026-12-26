@@ -283,6 +283,7 @@ class DuelReplays(private val d: Duels) {
         val inserted = Replays.insert(record, k, stamped, seat, Duels.now(), by = d.provenance())
         d.game = DuelGame.of(inserted)
         d.problem = null
+        if (!d.aiWatch.aiActing) d.aiWatch.personMoved(g)
         d.save()
         return true
     }

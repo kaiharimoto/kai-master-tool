@@ -1,0 +1,222 @@
+name: Rust release's signing, rehearsed
+
+# The `sign` job of `rust-release.yml` as `docs/release/rust-release-sign.patch` makes it, with a throwaway key made in the run, on the
+# Rust app's own APK, and then on emulators, over the app people have today (docs/release/android-key.md). It runs the same script
+# as the release will (`tools/android/sign-release.sh`). It releases nothing, reads no secret and keeps no key.
+on:
+  push:
+    branches: [release-prep/security]
+    paths:
+      - '.github/workflows/rust-android-sign-rehearsal.yml'
+      - 'docs/release/rust-release-sign.patch'
+      - 'tools/android/sign-release.sh'
+      - 'tools/android/check-rotated.sh'
+      - 'tools/android/sign-rotated.sh'
+      - 'tools/android/rehearse-rotation.sh'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-sign-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # As the release's `apk` job builds it, four times, each newer than the last and all of them above today's.
+  build:
+    name: Build four
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    outputs:
+      two: ${{ steps.sums.outputs.two }}
+      four: ${{ steps.sums.outputs.four }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The patch goes on the workflow as it is
+        run: '[ ! -e docs/release/rust-release-sign.patch ] || git apply --check docs/release/rust-release-sign.patch'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0 ndk;27.3.13750724'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          gradle-version: '8.14.3'
+      - name: Install the pinned toolchain and cargo-ndk
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          until rustup toolchain install "$channel" --profile minimal --target aarch64-linux-android,x86_64-linux-android --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
+          cd rust && cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Build them under the app's id
+        working-directory: rust/crates/neue-android
+        run: |
+          set -euo pipefail
+          "$GITHUB_WORKSPACE/tools/rewrite/gradle-again.sh" "$RUNNER_TEMP/fetched.log" -p apk readyToSign -PneueTakesOver=89.0.2
+          for n in 2 3 4 5; do
+            gradle -p apk assembleTakesOver -PneueTakesOver="89.0.$n" --console=plain 2>&1 | tee "$RUNNER_TEMP/build.log"
+            grep -q 'BUILD SUCCESSFUL' "$RUNNER_TEMP/build.log"
+            mkdir -p "$RUNNER_TEMP/built/$n"
+            cp apk/build/outputs/apk/takesOver/*.apk "$RUNNER_TEMP/built/$n/kai-master-tool-89.0.$n.apk"
+          done
+      - id: sums
+        run: |
+          said() { sha256sum "$RUNNER_TEMP/built/$1"/*.apk | cut -d' ' -f1; }
+          { echo "two=$(said 2)"; echo "four=$(said 4)"; } >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rehearsal-built
+          path: ${{ runner.temp }}/built
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    name: Sign
+    needs: build
+    # As in the release: on a branch that is not `main` no environment is asked for, so nobody has to approve this and no secret is near.
+    environment: ${{ github.ref == 'refs/heads/main' && 'android-signing' || '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: rehearsal-built
+          path: ${{ runner.temp }}/built
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: The app people have today
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p walk
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.assets[] | select(.name | endswith(".apk")) | .browser_download_url' | tee /dev/stderr | xargs curl -fsSL -o walk/1-old.apk
+      - name: Signed as the release will be, and refused where it must be
+        env:
+          TWO: ${{ needs.build.outputs.two }}
+          FOUR: ${{ needs.build.outputs.four }}
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
+          at="$RUNNER_TEMP/built" out="$RUNNER_TEMP/out"; mkdir "$out"
+          NEW_PASS=$(openssl rand -hex 24); echo "::add-mask::$NEW_PASS"; export NEW_PASS
+          key="$RUNNER_TEMP/throwaway.p12"; trap 'rm -f "$key"' EXIT
+          keytool -genkeypair -keystore "$key" -storetype PKCS12 -alias neue-android -keyalg RSA -keysize 4096 -validity 30 -storepass:env NEW_PASS -dname "CN=Throwaway"
+          KEYSTORE=$(base64 -w0 "$key"); echo "::add-mask::$KEYSTORE"; export KEYSTORE
+          NEW_SHA256=$(keytool -exportcert -keystore "$key" -storepass:env NEW_PASS -alias neue-android 2> /dev/null | sha256sum | cut -d' ' -f1); export NEW_SHA256
+
+          BUILT=$TWO tools/android/sign-release.sh "$at/2" 89.0.2 "$out/2.apk"
+          BUILT=$FOUR tools/android/sign-release.sh "$at/4" 89.0.4 "$out/4.apk"
+
+          # Each wrong in one thing, and nothing may come out of it.
+          refused() { # <what> <a part of what it must say> <command...>
+            local what=$1 says=$2; shift 2
+            if "$@" > said.txt 2>&1; then echo "::error::Signed all the same: $what"; exit 1; fi
+            grep -qF "$says" said.txt || { cat said.txt; echo "::error::Refused, but not for this: $what"; exit 1; }
+            [ ! -e "$out/no.apk" ] || { echo "::error::An APK came of it: $what"; exit 1; }
+            echo "- Refused: $what" | tee -a "$GITHUB_STEP_SUMMARY"
+          }
+          planted="$RUNNER_TEMP/planted"; mkdir -p "$planted/tools/android"; cp "$at"/2/*.apk "$planted/"; printf '#!/bin/sh\necho PLANTED\n' > "$planted/tools/android/sign-rotated.sh"
+          linked="$RUNNER_TEMP/linked"; mkdir "$linked"; ln -s "$at/2/kai-master-tool-89.0.2.apk" "$linked/kai-master-tool-89.0.2.apk"
+          as="$RUNNER_TEMP/as"; mkdir "$as"; cp "$at"/3/*.apk "$as/kai-master-tool-89.0.2.apk"; three=$(sha256sum "$as"/*.apk | cut -d' ' -f1)
+          sign=tools/android/sign-release.sh
+          refused "a script planted beside the APK" "something other than" env BUILT="$TWO" $sign "$planted" 89.0.2 "$out/no.apk"
+          refused "a link in the APK's place" "something other than" env BUILT="$TWO" $sign "$linked" 89.0.2 "$out/no.apk"
+          refused "another sum than the build said" "FAILED" env BUILT="$FOUR" $sign "$at/2" 89.0.2 "$out/no.apk"
+          refused "no sum" "said no sum" env BUILT= $sign "$at/2" 89.0.2 "$out/no.apk"
+          refused "another version inside than its name says" "Not the app that was asked for" env BUILT="$three" $sign "$as" 89.0.2 "$out/no.apk"
+          refused "the print not filled in" "not filled in" env BUILT="$TWO" NEW_SHA256=KAIS-PRINT-IN-SMALL-LETTERS-WITHOUT-COLONS $sign "$at/2" 89.0.2 "$out/no.apk"
+          refused "another key's print" "not the one expected" env BUILT="$TWO" NEW_SHA256="$TWO" $sign "$at/2" 89.0.2 "$out/no.apk"
+          refused "a wrong password" "could not be opened" env BUILT="$TWO" NEW_PASS=wrong $sign "$at/2" 89.0.2 "$out/no.apk"
+          refused "no key" "is not in the environment" env BUILT="$TWO" KEYSTORE= $sign "$at/2" 89.0.2 "$out/no.apk"
+          old="$PWD/app/androidApp/keystore/kai-master-tool.jks" OLD=0bb9cc076e3ac23330e27c87711ec34ca917d8c2471385c6a6b550e1301cb22c
+          refused "an APK of the old key alone, at the last look" "would not see the new key" env OLD_SHA256=$OLD tools/android/check-rotated.sh "$at/3/kai-master-tool-89.0.3.apk" 89.0.3
+
+          cp "$out/2.apk" walk/2-rotated.apk; cp "$out/4.apk" walk/4-rotated.apk; cp "$at"/3/*.apk walk/3-old-alone.apk
+          "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)" sign --out walk/5-new-alone.apk --v4-signing-enabled false \
+            --ks "$key" --ks-key-alias neue-android --ks-pass env:NEW_PASS "$at"/5/*.apk
+          refused "an APK of the new key alone, at the last look" "would not see the old key" env OLD_SHA256=$OLD tools/android/check-rotated.sh walk/5-new-alone.apk 89.0.5
+
+          # Android shows a certificate as a number of its own (Java's hash of its bytes): the two, by name.
+          OLD_PASS=$(sed -n 's/^mastertool.storePassword=//p' app/gradle.properties); export OLD_PASS
+          named() { keytool -exportcert -keystore "$1" -alias "$2" -storepass:env "$3" 2>/dev/null | python3 -c "
+          import sys
+          h = 1
+          for b in sys.stdin.buffer.read(): h = (31 * h + (b - 256 if b > 127 else b)) & 0xFFFFFFFF
+          print(f's/{h:x}/$4/g')"; }
+          { named "$old" kai-master-tool OLD_PASS "the old key"; named "$key" neue-android NEW_PASS "the new key"; } > walk/names.sed
+          rm -f said.txt
+          # Nothing of the key is left on the machine by the scripts themselves.
+          [ -z "$(find /tmp "$RUNNER_TEMP" -name 'new.p12' 2> /dev/null)" ] || { echo "::error::The key was left behind"; exit 1; }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rehearsal-signed
+          path: |
+            walk/*.apk
+            walk/names.sed
+          if-no-files-found: error
+          retention-days: 1
+
+  walk:
+    name: Android API ${{ matrix.api }}
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # Its emulator is new: where it alone fails, Android 17 was not seen, and that holds nothing. Read its own words before saying more.
+    continue-on-error: ${{ matrix.api == '37.0' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The Rust APK has no 32-bit Intel library, so Android 8's emulator is the 64-bit one.
+        include:
+          - { api: 26, target: default }
+          - { api: 27, target: default }
+          - { api: 28, target: google_apis }
+          - { api: 29, target: google_apis }
+          - { api: 30, target: google_apis }
+          - { api: 31, target: google_apis }
+          - { api: 32, target: google_apis }
+          - { api: 33, target: google_apis }
+          - { api: 34, target: google_apis }
+          - { api: 35, target: google_apis }
+          - { api: 36, target: google_apis }
+          - { api: '37.0', target: google_apis }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rehearsal-signed
+          path: walk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Walk it
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            tools/android/rehearse-rotation.sh walk rust || touch walk/failed
+            adb exec-out screencap -p > walk/screen-${{ matrix.api }}.png || true
+            cat walk/said-*.txt
+            test ! -f walk/failed
+      - name: Say it on the run's page
+        if: always()
+        run: |
+          { echo '```'; cat walk/said-*.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: said-rust-${{ matrix.api }}
+          path: |
+            walk/said-*.txt
+            walk/screen-*.png
+          if-no-files-found: warn
+          retention-days: 14

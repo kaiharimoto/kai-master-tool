@@ -53,6 +53,7 @@ pub mod exam;
 pub mod feedback;
 pub mod fx_tools;
 pub mod helping;
+pub mod kept_numbers;
 pub mod lab;
 pub mod latest_writes;
 pub mod learn_tools;

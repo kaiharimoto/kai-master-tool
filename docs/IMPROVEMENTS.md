@@ -872,7 +872,8 @@ word on why, never deleted.
 - **What happens**: about forty sentences of the app name kai: the Lounge tells every friend "Ai is not in this room: kai can let
   it in from the room's page", whoever owns the computer; the harness lab's window, Claude's own tools and the refusals they give
   say "kai's pick", "ask kai". For kai they are right. For anybody else, once the app is free to the public, they name somebody
-  they have never heard of, and a friend in the Lounge is sent to the wrong person.
+  they have never heard of, and a friend in the Lounge is sent to the wrong person. Four of Ai's skills also quote kai's own words
+  (`DeckSkills.kt`), and anybody who unpacks an installer can read them.
 - **Change**: in the Lounge, the host's own name as the room has it. In what Claude is told, "the owner of this app", with the
   name they gave in their profile where there is one. In the lab's window, "you". The files' own words (`by: "kai"`) stay
   readable. Held by a law that refuses the name in what the app says.
@@ -969,6 +970,14 @@ word on why, never deleted.
 - **To build with it**: a Mac hands a file over by an event and not by a word after the program's name; Linux' `.desktop` file has no `%f` (reviewer B).
 - **To know**: what an installer registers has a name that is kept for good. An uninstall takes it away again.
 - **Size**: M. **Release**: the Rust app, before many people have it.
+
+### 117. The number that battles, under a card on the narrowest phones
+
+- **What happens now** (left by B1065, 2026-12-26): on a phone 360 dp wide a card on the duel table is under 40 dp, and its plate is left out. The
+  opened card and a screen reader say its ATK and DEF; the table does not.
+- **Change**: one number, the one that battles, would fit. Whether it is worth covering that much of so small a card is for a person who holds such
+  a phone to say.
+- **Size**: S. **Release**: after the switch.
 
 ## Done
 

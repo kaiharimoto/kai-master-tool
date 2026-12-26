@@ -44,6 +44,8 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -121,8 +123,8 @@ data class MenuEntry(
     val onClick: (() -> Unit)? = null,
 )
 
-/** A menu open at a point in the window, one at a time. */
-data class MenuSpec(val at: Offset, val entries: List<MenuEntry>)
+/** A menu open at a point in the window, one at a time. [beneath] hears where a press that closes it fell; most menus spend it. */
+data class MenuSpec(val at: Offset, val entries: List<MenuEntry>, val beneath: ((Offset) -> Unit)? = null)
 
 /**
  * Something anchored above the page but inside the window's own layer: a
@@ -183,16 +185,17 @@ fun OverlayLayer(overlays: Overlays) {
  * that closes it on a press anywhere else — the press is spent on closing.
  */
 @Composable
-fun AnchoredBox(at: Offset, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+fun AnchoredBox(at: Offset, onDismiss: () -> Unit, beneath: ((Offset) -> Unit)? = null, content: @Composable () -> Unit) {
     Box(Modifier.fillMaxSize()) {
         Box(
-            Modifier.fillMaxSize().pointerInput(Unit) {
+            Modifier.fillMaxSize().pointerInput(beneath) {
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent()
                         if (event.type == PointerEventType.Press) {
                             event.changes.forEach { it.consume() }
                             onDismiss()
+                            beneath?.invoke(event.changes.first().position)
                         }
                     }
                 }
@@ -218,7 +221,7 @@ fun MenuLayer(spec: MenuSpec?, onDismiss: () -> Unit) {
     // In the window's own layer rather than a Popup, so the cursor is drawn over it.
     // Esc reaches it through the window's key handler (NeueState.dismissTop).
     // Taller than the window (a phone lying down, v1.3.5), the menu scrolls inside it.
-    AnchoredBox(spec.at, onDismiss) { Box(Modifier.verticalScroll(rememberScrollState())) { Menu(spec.entries, onDismiss) } }
+    AnchoredBox(spec.at, onDismiss, spec.beneath) { Box(Modifier.verticalScroll(rememberScrollState())) { Menu(spec.entries, onDismiss) } }
 }
 
 /**
@@ -300,6 +303,8 @@ fun NuDialog(
             .imePadding(),
         contentAlignment = Alignment.Center,
     ) {
+        // In what scrolls there is no end to the height, and the middle would be given none of it (B1188): the window's is taken there.
+        val tall = if (constraints.hasBoundedHeight) maxHeight else with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
         val phone = maxWidth < 600.dp
         val margin = if (phone) NuGrid.phoneMargin else NuGrid.margin
         val fitted = minOf(width, maxWidth - margin * 2)
@@ -308,7 +313,7 @@ fun NuDialog(
         val field = margin
         // Where a soft keyboard leaves too little of the window, the title and the actions go with what they stand round:
         // between them its words had no room at all on a phone lying down.
-        val low = maxHeight < LOW
+        val low = tall < LOW
         val rows = rememberScrollState()
         // The field with the keys is brought back into sight as the dialog turns low, where a keyboard comes in one step (Android
         // before 11): what scrolls is another box from then on, which keeps no field in sight that it did not show before.
@@ -326,7 +331,7 @@ fun NuDialog(
         Column(
             modifier
                 .width(fitted + field * 2)
-                .heightIn(max = (maxHeight - margin * 2 + field * 2).coerceAtMost(maxHeight).coerceAtLeast(120.dp))
+                .heightIn(max = (tall - margin * 2 + field * 2).coerceAtMost(tall).coerceAtLeast(120.dp))
                 // A press on the dialog's own words is the dialog's, never the veil's.
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .hold()

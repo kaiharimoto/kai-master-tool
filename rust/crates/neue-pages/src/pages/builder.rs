@@ -88,6 +88,7 @@ impl Page for Builder {
             filters: app.scrolled(FILTERS_SCROLL),
             card: app.scrolled(CARD_SCROLL),
             groups: app.scrolled(GROUPS_SCROLL),
+            row: app.scrolled(builder::ACROSS),
         });
         let docked = |size| ai::panel::draw(kit, app, size, ai::panel::Place::Column);
         builder::body(kit, &app.builder, &app.faces, (room.width, room.height), &docked)
@@ -159,6 +160,10 @@ impl Page for Builder {
             STANDING => app.run(DeskAction::Issues),
             SETS => app.menu = Some(sets::menu(app, drawn.below(SETS))),
             NAME => {
+                // The bar stands clear of the drawer, which has the keys while it is open.
+                if app.dialog_is::<Legality>() {
+                    app.close_dialog();
+                }
                 app.builder.let_go_of_search();
                 self.writing = Some(Writing::new(NAME, &app.builder.name, false));
             }

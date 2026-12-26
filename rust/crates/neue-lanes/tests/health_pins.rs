@@ -134,7 +134,8 @@ const PINS: &[(&str, &[&str])] = &[
             r#""Neue restarted itself at $at because its memory had grown to $gb, and opened again on the deck you saved last. ""#,
             r#"private const val KEPT_AS = "Your unsaved deck was kept as ""#,
             r#"private const val KEPT_IN = " in the recovered folder.""#,
-            r#"called.replace(Regex("[^A-Za-z0-9 _.-]"), "").ifBlank { "deck" }"#,
+            r#"FileNames.safe("$called.ydkx").removeSuffix(".ydkx")"#,
+            "} while (after != null && withContext(Dispatchers.IO) { File(data, MARKER).isFile })",
             // Said in the port's own words.
             r#"", unsaved deck kept in the recovered folder""#,
             r"it.kind == CrashEntry.GUARD && it.id == id && it.at >= since",

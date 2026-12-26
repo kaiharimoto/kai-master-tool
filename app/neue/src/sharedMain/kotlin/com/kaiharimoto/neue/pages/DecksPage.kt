@@ -181,7 +181,12 @@ fun DecksPage(
      * rec 5): the builder saves them first, or asks. The one there already is never read again over changes not saved yet.
      */
     fun openDeck(id: String) {
-        if (id == state.deckId) neue.go(Page.BUILDER) else state.load(id) { neue.go(Page.BUILDER) }
+        if (id == state.deckId) {
+            state.stay()
+            neue.go(Page.BUILDER)
+        } else {
+            state.load(id) { neue.go(Page.BUILDER) }
+        }
     }
 
     fun exportMenu(stored: StoredDeck, at: Offset) {

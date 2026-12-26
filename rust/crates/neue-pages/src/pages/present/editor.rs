@@ -32,10 +32,12 @@ const NOTED: &str = "present:notes:next";
 const REHEARSED: &str = "present:notes:rehearse";
 const FIRST: &str = "present:first";
 
+/// The page's width, in dp, under which its panes are a phone's: beside the desk's an upright tablet's slide is a stamp.
+const PANES: f32 = 900.0;
 /// The panes' widths and the notes' height, in dp: a desk's and a phone's.
 const SORTER: (f32, f32) = (196.0, 132.0);
 const PROPS: (f32, f32) = (336.0, 260.0);
-const NOTES_HIGH: (f32, f32) = (112.0, 72.0);
+const NOTES_HIGH: (f32, f32) = (112.0, 120.0);
 
 /// The editor's hands.
 #[derive(Default)]
@@ -61,10 +63,6 @@ pub(super) struct Seen<'a> {
     pub writing: Option<&'a Writing>,
 }
 
-fn of(app: &App, sides: (f32, f32)) -> f32 {
-    if app.builder.form.phone() { sides.1 } else { sides.0 }
-}
-
 /// The page, `room` pixels.
 pub(super) fn body(
     kit: &Kit,
@@ -82,7 +80,10 @@ pub(super) fn body(
     };
     let seen = Seen { app, present, p, slide, writing };
     let high = (room.height - kit.px(bar::HIGH)).max(1);
-    let (left, right, foot) = (kit.px(of(app, SORTER)), kit.px(of(app, PROPS)), kit.px(of(app, NOTES_HIGH)));
+    let small = parts::headed_under(kit, app, room, PANES);
+    let of = |(desk, phone): (f32, f32)| kit.px(if small { phone } else { desk });
+    let foot = kit.px(if app.builder.form.phone() { NOTES_HIGH.1 } else { NOTES_HIGH.0 });
+    let (left, right) = (of(SORTER), of(PROPS));
     let middle = (room.width - left - right).max(1);
     let sheet = canvas::Sheet { kit, app, present, writing: editor.words.as_ref() };
     let made = Node::column(

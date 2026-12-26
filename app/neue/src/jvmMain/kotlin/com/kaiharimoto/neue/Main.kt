@@ -68,6 +68,7 @@ import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.neue.platform.ReleaseNotesFile
 import com.kaiharimoto.neue.platform.SessionRest
 import com.kaiharimoto.neue.platform.WindowFrames
+import com.kaiharimoto.neue.perf.copyAtCrash
 import com.kaiharimoto.neue.platform.crashFile
 import com.kaiharimoto.neue.platform.writeCrash
 import com.kaiharimoto.neue.present.play.PresentAudience
@@ -131,6 +132,7 @@ fun main() {
     Background.thread("the class archive") { ClassArchiveCare.atStart(Platform.dataDir) }
     Thread.setDefaultUncaughtExceptionHandler { _, error ->
         Platform.writeCrash(error)
+        DeskLaunch.atCrash?.invoke()
         exitProcess(1)
     }
     // This start lets a person's quit go: Keep Neue running may start the app again once it closes without one (K.2b).
@@ -190,6 +192,7 @@ fun main() {
                 WindowExceptionHandler { error ->
                     LastResort.begin()
                     Platform.writeCrash(error)
+                    DeskLaunch.atCrash?.invoke()
                     window.dispose()
                     exitProcess(1)
                 }
@@ -208,8 +211,9 @@ fun main() {
                 Window(onCloseRequest = quit, title = "Neue Master Tool", state = rememberWindowState(size = DpSize(760.dp, 520.dp))) {
                     val backups = remember { File(Platform.dataDir, "backups") }
                     LibraryUnopened(
-                        libraryFile.absolutePath, backups.absolutePath,
+                        libraryFile, backups.absolutePath,
                         backed = remember { backups.list().orEmpty().any { it.endsWith(".nmtbackup") } },
+                        damaged = Opening.damaged(failed),
                         why = failed.message ?: failed::class.simpleName.orEmpty(),
                     )
                 }
@@ -369,7 +373,11 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     // A restart, the operator's update and kai's own close through DeskLaunch, which keeps what waits first (B702).
     DisposableEffect(h) {
         DeskLaunch.beforeExit = { h.closing() }
-        onDispose { DeskLaunch.beforeExit = null }
+        DeskLaunch.atCrash = { h.copyAtCrash() }
+        onDispose {
+            DeskLaunch.beforeExit = null
+            DeskLaunch.atCrash = null
+        }
     }
     // Measuring only (docs/PERFORMANCE.md §2.2d): a soak's crews, with -Dneue.soak.crews and a server on this machine.
     if (com.kaiharimoto.neue.perf.SoakCrews.asked) LaunchedEffect(Unit) { com.kaiharimoto.neue.perf.SoakCrews.run(h) }

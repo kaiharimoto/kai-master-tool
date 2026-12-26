@@ -297,7 +297,8 @@ class AgentLoop(
                 usage += it
                 emit(AgentEvent.Round(it, measured = !backend.runsOwnLoop, served = done.served))
             }
-            val turn = done.turn ?: done.text.takeIf { it.isNotBlank() }?.let { ChatTurn.assistant(it, now()) }
+            // What no document could hold is kept as text, and its call is told so and not run (B1097).
+            val (turn, refused) = (done.turn ?: done.text.takeIf { it.isNotBlank() }?.let { ChatTurn.assistant(it, now()) })?.let(KeptNumbers::kept) ?: (null to emptyMap())
             if (turn != null) {
                 history = history + turn
                 emit(AgentEvent.Appended(turn))
@@ -323,9 +324,9 @@ class AgentLoop(
             // the order it meant. Only calls the caller says may run [together] do, a few at a time, each run of them
             // between the others in its place (O.1); their results go back in the order they were asked.
             val results = ArrayList<Part.ToolResult>(calls.size)
-            for (batch in batches(calls)) {
+            for (batch in batches(calls, refused.keys)) {
                 batch.forEach { emit(AgentEvent.ToolRunning(it)) }
-                val done = if (batch.size == 1) listOf(runOne(batch[0])) else coroutineScope { batch.map { async { runOne(it) } }.awaitAll() }
+                val done = if (batch.size == 1) listOf(refused[batch[0].id]?.let { Part.ToolResult(batch[0].id, batch[0].name, it, isError = true) } ?: runOne(batch[0])) else coroutineScope { batch.map { async { runOne(it) } }.awaitAll() }
                 done.forEach { emit(AgentEvent.ToolDone(it)); results += it }
             }
             // Every result in one turn: splitting them teaches a model to stop calling tools together. Pictures a
@@ -350,7 +351,8 @@ class AgentLoop(
     }
 
     /** [calls] in order, cut into runs: each call that must run alone on its own, neighbours that may run [together] at most [TOGETHER] a run. */
-    private fun batches(calls: List<Part.ToolUse>): List<List<Part.ToolUse>> {
+    private fun batches(calls: List<Part.ToolUse>, refused: Set<String>): List<List<Part.ToolUse>> {
+        val together = { call: Part.ToolUse -> together(call) && call.id !in refused }
         val out = mutableListOf<MutableList<Part.ToolUse>>()
         for (call in calls) {
             val last = out.lastOrNull()

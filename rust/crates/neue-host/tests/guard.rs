@@ -135,7 +135,7 @@ fn over_the_line_and_in_use_the_person_is_told_with_a_button() {
     desk.host.closing();
     let kept = desk.root.files("recovered").expect("the folder");
     let [copy] = &kept[..] else { panic!("{kept:?}") };
-    assert!(copy.starts_with("recovered/Lantern Parade   2 20"), "{copy}");
+    assert!(copy.starts_with("recovered/Lantern  Parade   \u{2116} 2 20"), "{copy}");
     let text = String::from_utf8(desk.root.read(copy).expect("the copy")).expect("words");
     let read = neue_core::ydk::ydk_codec::parse(&text).document;
     assert_eq!(read.deck.main.len(), cards);
@@ -151,7 +151,15 @@ fn over_the_line_and_in_use_the_person_is_told_with_a_button() {
         said.contains(" because its memory had grown to 8.8 GB, and opened again on the deck you saved last."),
         "{said}"
     );
-    assert!(said.contains("Your unsaved deck was kept as Lantern Parade   2 20"), "{said}");
+    assert!(said.contains("Your unsaved deck was kept as Lantern  Parade   \u{2116} 2 20"), "{said}");
+    // Another's note takes its place, and it comes back once that one is gone. It is let go of when it has gone by itself.
+    host.app.note("Something else");
+    host.tick();
+    host.app.notes.over("Something else");
+    host.tick();
+    assert_eq!(host.app.notes.said().expect("again").words(), said);
+    host.app.notes.over(&said);
+    host.tick();
     let (mut host, _) = run(&desk.root);
     host.restarted(&desk.root);
     assert!(host.app.notes.said().is_none());

@@ -484,6 +484,8 @@ fn a_deck_changed_as_the_app_closes_is_kept_where_auto_save_owes_it() {
         );
         let decks = next.app.builder.deck_id.clone();
         click(&mut next, "shell:note");
+        next.tick();
+        assert!(root.read("operator/guard-restart.txt").is_err(), "answered, and let go of");
         assert_eq!(next.app.builder.deck, changed);
         assert!(copy.starts_with(&format!("recovered/{} 20", next.app.builder.name)), "{copy}");
         assert!(
@@ -516,6 +518,64 @@ fn a_deck_that_is_as_the_library_has_it_leaves_no_copy_as_the_app_closes() {
         host.closing();
         assert_eq!(root.files("recovered").expect("listed").len(), 1);
     }
+}
+
+/// What a crash's hook copies, with Auto save on or off: the deck as it stood between two inputs, and none where nothing is unsaved.
+/// The library is not asked, so it may be held; and what the input that broke had half changed is not in the copy.
+#[test]
+fn a_crash_copies_the_deck_as_it_last_stood_whole() {
+    for auto in [true, false] {
+        let (_dir, root) = root();
+        let mut host = open(&root);
+        host.app.builder.prefs.auto_save = auto;
+        let standing = host.standing();
+        host.dispatch(Input::Moved(1.0, 1.0));
+        standing.copy();
+        assert_eq!(root.files("recovered").expect("listed"), [""; 0], "nothing is unsaved");
+        host.app.builder.name = "Zo\u{eb}".into();
+        host.app.builder.dirty = true;
+        let whole = host.app.builder.deck.clone();
+        host.dispatch(Input::Moved(2.0, 2.0));
+        let held = neue_store::open(&root).expect("opened");
+        held.execute_batch("BEGIN EXCLUSIVE").expect("held");
+        host.app.builder.deck.main.clear();
+        let began = Instant::now();
+        standing.copy();
+        assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
+        drop(held);
+        let copies = root.files("recovered").expect("listed");
+        assert!(copies.len() == 1 && copies[0].starts_with("recovered/Zo\u{eb} 20"), "{copies:?}");
+        let text = String::from_utf8(root.read(&copies[0]).expect("read")).expect("words");
+        assert_eq!(neue_core::ydk::ydk_codec::parse(&text).document.deck, whole);
+        let mut next = open(&root);
+        next.restarted(&root);
+        assert!(next.app.notes.said().expect("told").words().contains("Zo\u{eb} 20"));
+        // Saved, there is nothing to copy any more.
+        host.app.builder.deck = whole;
+        host.save();
+        root.remove_file(&copies[0]).expect("gone");
+        standing.copy();
+        assert_eq!(root.files("recovered").expect("listed"), [""; 0]);
+    }
+}
+
+/// A copy that cannot be read is said to be so, once: the press was the answer, and it is not offered again.
+#[test]
+fn a_copy_that_does_not_open_is_offered_once() {
+    let (_dir, root) = root();
+    root.create_dir("operator").expect("a folder");
+    let words = "Your unsaved deck was kept as Lantern 20261225-101010.ydkx in the recovered folder.";
+    root.write("operator/guard-restart.txt", words.as_bytes()).expect("written");
+    let mut host = open(&root);
+    host.restarted(&root);
+    click(&mut host, "shell:note");
+    host.tick();
+    let said = host.app.notes.said().expect("why").words().to_string();
+    assert!(said.contains("could not be read"), "{said}");
+    assert!(root.read("operator/guard-restart.txt").is_err());
+    host.app.notes.over(&said);
+    host.tick();
+    assert!(host.app.notes.said().is_none());
 }
 
 /// Another program holds the library as the app closes: the change is kept all the same, and soon.
