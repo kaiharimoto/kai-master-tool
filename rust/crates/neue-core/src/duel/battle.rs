@@ -187,13 +187,15 @@ impl DuelBattle {
     }
 
     /// `arrow(before, now, was)`: [`DuelBattle::arrow`] where there is no log to read, at a guest's table: from the one that stood
-    /// and the table before and now. Coming to a table in the middle of a battle, the attack declared last.
+    /// and the table before and now. Coming to a table in the middle of a turn, none: whether the last
+    /// battle was applied is not told there, and a question that still waits names its attack.
     #[must_use]
     pub fn arrow_sent(before: Option<&DuelState>, now: &DuelState, was: Option<&Attack>) -> Option<Attack> {
         let last = now.attacks.last().filter(|_| now.phase == DuelPhase::Battle)?;
-        let Some(before) = before.filter(|b| now.attacks.len() <= b.attacks.len() && b.turn == now.turn) else {
+        let before = before?;
+        if now.attacks.len() > before.attacks.len() || before.turn != now.turn {
             return Some(last.clone());
-        };
+        }
         let hurt = now.seats.iter().zip(before.seats.iter()).any(|(now, before)| now.lp < before.lp);
         was.filter(|was| !hurt && was.attacker == last.attacker).map(|_| last.clone())
     }

@@ -396,8 +396,11 @@ fn r62_the_later_of_two_stands_though_it_was_so_before() {
   ends. What an effect takes (an entry with its tag) is no battle. Any loss counts, not only the printed one, since a person deals a raised ATK by hand:
   so a cost of life points paid by hand in answer takes the arrow away too early; the log still has the attack.
 - **A guest has no log**: its arrow is kept beside the table as each one comes (`OpenDeck.attack`, `Net::attack`; `arrow_sent`), so nothing new is sent.
+  What follows from that, read by hunt/duel: taking the damage back does not bring a guest's arrow back, and an effect's damage takes it away. One who
+  comes back in the middle of a turn is shown none until the next attack.
 - **B1076**: `DuelLayout.dropWords` places the words of every drop, not of this one alone: over the spot, whole between the rails, and where the card or
   the hand would cover them the nearest clear place (`ClearOf`, as the opening roll's words).
+  Left: "On top of" a monster with a very long name, on a short window at 200 % or a phone lying down, finds no clear place and is read over the card.
 - **Pictures**: none of the kept ones moves (`duel_shots`): none has a card carried, nor a battle applied. Eight sizes were drawn with one carried and looked at.
 - **For `BUGS.md`** (the rows are on `hunt/duel`): B1076 and B1077 mended in both. Held by `DropWordsTest`, `DuelBattleTest`, `DuelLayoutTest`;
   `duel_corners.rs`, `battle_arrow.rs`; the lanes `duel-log` and `duel-layout`, whose answers were written anew.
