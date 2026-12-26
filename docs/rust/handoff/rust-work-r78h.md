@@ -486,3 +486,7 @@ list's Show is below the edge: it is scrolled to now.
 **The talks again, run 51890127471** (`928585f76`, with a finger that reaches TalkBack). On Android 15 TalkBack does at the first page what it does at the Kotlin app's: it stands on the page, speaks, and goes on a thing at a time, to
 the deck's name, "Legal in TCG" and Guide. On 16 it speaks and goes on alike, but stood on nothing until the first swipe, where it stands on the Kotlin app's page: it had taken its place on the empty view at 22.1 seconds, and the page
 came 0.4 seconds later, after the first frame. The first page is told before that frame now, a second and more sooner on that emulator. *Not seen since.* What TalkBack says is not in any log and stays unheard.
+
+**The takes on the tablet** (the same run): all three were kept and made into a video by the phone, 797, 360 and 303 pictures for 26.6, 12.0 and 10.1 seconds, which is thirty a second. Put away, the take ends as the app is left; with 419 MB
+free none begins, and as the room goes one is stopped and kept, each said to the person. The walk did not listen to the takes' own lines, so it waited a quarter of an hour for each video and **looked at none of them**: it listens now.
+One thing for both apps: with the phone's own switch for the microphone off, the show says "another app has the microphone", which is not so (`TakePaths.TAKEN`).

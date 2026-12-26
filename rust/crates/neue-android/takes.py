@@ -234,7 +234,6 @@ class Takes(day.Day):
         said = phone.shell("cmd sensor_privacy enable 0 microphone").strip()
         phone.wait(4)
         phone.picture("one-microphone-off")
-        off = "enabled" in phone.shell("dumpsys sensor_privacy")
         phone.shell("cmd sensor_privacy disable 0 microphone")
         phone.wait(3)
         self.next()
@@ -243,8 +242,8 @@ class Takes(day.Day):
         self.ends_the_show()
         phone.picture("one-kept")
         kinds = ("MIC_OFF", "MIC_ON")
-        if said or not off:
-            self.skip(f"one: the phone's microphone turned off, which this image does not do: {said[:160] or 'it says nothing'}")
+        if said:
+            self.skip(f"one: the phone's microphone turned off, which this image does not do: {said[:160]}")
             kinds = ()
         self.renders("one", self.keeps("one", [0, 1, 2], *kinds))
 
