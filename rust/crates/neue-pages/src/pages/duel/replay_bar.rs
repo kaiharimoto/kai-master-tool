@@ -28,6 +28,8 @@ pub(super) const NOTE_FIELD: &str = "duel:replay:note:field";
 /// What everything pressed in the bar begins with.
 pub(super) const BAR: &str = "duel:replay:";
 const NOTE: &str = "duel:replay:note";
+/// The page's width, in dp, under which it has a phone's lines: Close was off the end of a small tablet's with large letters.
+pub(super) const LINES: f32 = 600.0;
 const SPEED: &str = "duel:replay:speed:";
 
 /// The rows, dp: a desk's one, each of a phone's three, and the timeline.

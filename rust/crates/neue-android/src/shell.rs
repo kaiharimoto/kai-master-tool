@@ -1522,12 +1522,17 @@ impl Shell {
         self.frames += 1;
         crashes::drew();
         // Read back twice a surface: the paper of its first frame, and the first card's picture in the first frame
-        // that has it, since pictures come from the preview's folder or the network after the page is up.
-        let mut read =
-            if self.frames == 1 { format!("; {}", self.read_paper(paper, (left, top))) } else { String::new() };
+        // that has it, since pictures come from the preview's folder or the network after the page is up. For the walk alone: whoever reads
+        // waits until all of the frame is drawn, which took an emulator up to 0.86 seconds, and a person would wait for nothing.
+        let reads = log::is_watched();
+        let mut read = if reads && self.frames == 1 {
+            format!("; {}", self.read_paper(paper, (left, top)))
+        } else {
+            String::new()
+        };
         let first = self.host.app.builder.deck.main.first().copied();
         let builder = self.host.companion.is_none();
-        if builder && !self.pictured && first.is_some_and(|card| self.host.app.faces.has(card.0)) {
+        if reads && builder && !self.pictured && first.is_some_and(|card| self.host.app.faces.has(card.0)) {
             self.pictured = true;
             read.push_str(&format!("; {}", self.read_picture((left, top))));
         }
@@ -1540,7 +1545,7 @@ impl Shell {
         spent.on("shown");
         spent.said(self.frames);
         // The walk's alone: it says what is searched for, and counting the results is work for every frame.
-        if !log::is_watched() {
+        if !reads {
             return;
         }
         let s = &self.host.app.builder;

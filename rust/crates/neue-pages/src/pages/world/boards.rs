@@ -328,6 +328,7 @@ impl Paints<'_> {
             struck: false,
             first: 0,
             field: false,
+            least: None,
         }
     }
 

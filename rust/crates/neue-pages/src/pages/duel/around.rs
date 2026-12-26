@@ -22,6 +22,7 @@ use super::shortcut_window;
 use super::table::{Layers, View, line_of};
 use super::{log, online, rails};
 use crate::parts;
+use crate::shell::App;
 
 pub(super) const TAB: &str = "duel:tab:";
 pub(super) const SHUT: &str = "duel:drawer:close";
@@ -42,7 +43,7 @@ const EDGE: f32 = 4.0;
 const LOG_DRAWER: f32 = 480.0;
 
 /// The page before there is a duel.
-pub(super) fn empty(kit: &Kit) -> Node {
+pub(super) fn empty(kit: &Kit, app: &App) -> Node {
     let opens = ActionStyle { opens: true, ..ActionStyle::default() };
     let first = ActionStyle { primary: true, ..ActionStyle::default() };
     let row = vec![
@@ -55,7 +56,8 @@ pub(super) fn empty(kit: &Kit) -> Node {
         "Shuffle a deck and draw: one player's table to test a deck, or two to duel across a table. Every card moves by \
          hand \u{2014} drag it, {does}, or type what you would say."
     );
-    parts::empty(kit, "No duel yet.", &about, Some(Node::row(0, Bias::CENTER, row).with(kit.flush_start())))
+    let said = parts::empty(kit, "No duel yet.", &about, Some(kit.across(0, row).with(kit.flush_start())));
+    parts::empty_scrolls(kit, app, said)
 }
 
 /// Everything round the table, over it, in the order it stands: each with its corner in pixels of the table's own room.

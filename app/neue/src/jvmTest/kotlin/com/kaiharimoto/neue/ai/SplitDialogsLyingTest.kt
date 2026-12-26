@@ -5,13 +5,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
 import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.layout.Posture
@@ -57,6 +61,9 @@ class SplitDialogsLyingTest {
         }
         val list = SemanticsMatcher.keyIsDefined(SemanticsActions.ScrollToIndex)
         waitUntil(timeoutMillis = 5_000) { onAllNodes(list, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        // Where the title goes with what stands under it, a finger on it has moved it out of the way.
+        onRoot().performTouchInput { swipe(Offset(320f, 45f), Offset(320f, 5f)) }
+        waitForIdle()
         val all = onAllNodes(list, useUnmergedTree = true).fetchSemanticsNodes().maxBy { it.size.height }
         assertTrue(all.boundsInRoot.height >= 40f, "$what: ${all.boundsInRoot.height} dp in sight")
         assertTrue(all.boundsInRoot.height >= all.size.height - 1f, "$what: its foot is out of sight, ${all.boundsInRoot} of ${all.size}")

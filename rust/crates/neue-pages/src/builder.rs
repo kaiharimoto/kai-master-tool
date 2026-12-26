@@ -1632,6 +1632,20 @@ fn pool(
     if lying {
         state.pool_header.set(header_height as f32 / kit.density);
     }
+    // With the largest letters on a small phone held upright it took all there is, and no card was in sight. Lying down it
+    // scrolls with the filters, further down.
+    let header = if phone && !lying && kit.large() && height - header_height < px(LEAST_CARDS) {
+        header_height = header_height.min((height - px(LEAST_CARDS)).max(height / 2));
+        header
+            .outside(vec![
+                Modifier::FillMaxWidth,
+                Modifier::Height(header_height),
+                Modifier::VerticalScrolled(px(SCROLL_REACH), state.scrolled.get().header),
+            ])
+            .named(HEADER_SCROLL)
+    } else {
+        header
+    };
     let mut parts = vec![header];
     if state.prefs.filters_open {
         if frame.form == Form::Tablet {
@@ -1716,6 +1730,8 @@ fn pool(
         .outside(vec![state.zen.away()])
 }
 
+/// The least of a phone's pool its cards have, in dp.
+const LEAST_CARDS: f32 = 72.0;
 /// The most of the pool's height its filters take (`FILTERS_MOST`), and the most of a phone's (`PHONE_FILTER_SHARE`).
 const FILTERS_MOST: f32 = 380.0;
 const PHONE_FILTER_SHARE: f32 = 0.45;
@@ -1730,6 +1746,8 @@ pub(crate) struct Scrolled {
     pub head: i32,
     /// The pool's filters.
     pub filters: i32,
+    /// What stands over the pool's cards, on a phone whose letters leave them no room under it.
+    pub header: i32,
     /// The side column's card.
     pub card: i32,
     /// The groups over it.
@@ -1744,6 +1762,8 @@ pub(crate) const CARD_SCROLL: &str = "scroll:column-card";
 pub(crate) const GROUPS_SCROLL: &str = "scroll:column-groups";
 /// The box the pool's own lines scroll in, on a phone lying down.
 pub(crate) const HEAD_SCROLL: &str = "scroll:pool-head";
+/// The box what stands over the pool's cards scrolls in.
+pub(crate) const HEADER_SCROLL: &str = "scroll:pool-header";
 /// The box the pool's filters scroll in.
 pub(crate) const FILTERS_SCROLL: &str = "scroll:pool-filters";
 

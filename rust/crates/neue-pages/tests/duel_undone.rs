@@ -131,7 +131,10 @@ fn a_search_under_way_ends_with_undo() {
     let mut t = seated("search");
     t.window.hands.app.update_settings(|s| s.duel.ai_pace = 300);
     end(&mut t);
-    until(&mut t, "its first move", |t| t.duel().search.busy());
+    // Each of its moves is the window's to make, and none is made between this look and the step back.
+    until(&mut t, "it is at its turn", |t| t.duel().search.busy());
+    t.duels(|d, app| d.undo(app));
+    assert!(idle(&t), "it ended with the step back");
     back_to(&mut t, 1);
     rests(&mut t);
     assert_eq!(t.state().turn, 1);

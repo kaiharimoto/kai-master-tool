@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use neue_core::ai::chat::{MODE_SWARM, Usage};
 use neue_core::ai::crew::agent_role;
+use neue_core::ai::crew::crew_clock;
 use neue_core::ai::crew::crew_fold::TaskState;
 use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::routes::Resolved;
@@ -66,6 +67,8 @@ pub(super) struct UnitRan {
     pub connection: AiConnection,
     /// Its own budget ended it: the unit's limit, never the connection's.
     pub budget_spent: bool,
+    /// How long its crew worked: a night the computer slept through is none of it (B485).
+    pub worked: i64,
 }
 
 /// Why a unit, or a judging, came to no end of its own.
@@ -300,6 +303,7 @@ impl Swarms {
             unpriced: false,
             connection: connection.clone(),
             budget_spent: false,
+            worked: 0,
         };
         // A unit whose draft is settled never runs again over it: queued again after a restart between its draft's save and its
         // end, it ends with none of its own, and the settled one stands.
@@ -383,6 +387,7 @@ impl Swarms {
         outside();
         drop(at_work);
         let crew = crews.of(&conversation).snapshot();
+        let at_it = crew_clock::worked(&crews.of(&conversation).entries(), self.now(), true);
         crews.forget_crew(&conversation);
         Ok(UnitRan {
             draft: Some(unit.draft()),
@@ -392,6 +397,7 @@ impl Swarms {
             unpriced: crew.unpriced,
             connection: on,
             budget_spent: crew.limit.is_some(),
+            worked: at_it,
         })
     }
 }

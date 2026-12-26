@@ -137,6 +137,32 @@ class DuelNetTest {
         assertFalse(Windows.opens(listOf(DuelAction.Chat(0, "hi")), Windows.ALWAYS))
     }
 
+    /** B1258: with every move waiting, an answer is no move: a Pass asks nobody again, and whoever responds may go on to. */
+    @Test
+    fun anAnswerAsksNobodyAgain() {
+        val every = mapOf(0 to Windows.ALWAYS, 1 to Windows.ALWAYS)
+        val begun = DuelGame.start(header())
+        val asked = DuelHost.act(begun, 0, listOf(DuelAction.Draw(0)), every).game
+        assertEquals(1, asked.state.window?.responder)
+        // Whoever holds a window passes, as one that passes by itself does.
+        var g = asked
+        var passes = 0
+        while (passes < 20) {
+            val holds = g.state.window?.responder ?: break
+            g = DuelHost.act(g, holds, listOf(DuelAction.Answer(holds, respond = false)), every).game
+            passes++
+        }
+        assertEquals(1, passes, "one Pass and it is over")
+        // Who presses Respond makes their move, without waiting for the player they respond to.
+        val responds = DuelHost.act(asked, 1, listOf(DuelAction.Answer(1, respond = true)), every).game
+        assertNull(responds.state.window)
+        val made = DuelHost.act(responds, 1, listOf(DuelAction.ChainAdd(1, begun.state.seats[1].hand[0])), every)
+        assertTrue(made.ok, made.problem)
+        assertEquals(0, made.game.state.window?.responder, "and that is a move, which is asked about")
+        assertFalse(Windows.opens(listOf(DuelAction.Answer(1, true), DuelAction.Chat(1, "hm")), Windows.ALWAYS))
+        assertTrue(Windows.opens(listOf(DuelAction.Answer(1, true), DuelAction.Draw(1)), Windows.ALWAYS))
+    }
+
     /** Over a slow line a Pass answers only a window its player saw, and a link goes once when both resolve it. */
     @Test
     fun aMoveMadeForATableThatMovedOnIsNotMadeAtThisOne() {

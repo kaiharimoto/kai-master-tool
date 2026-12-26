@@ -262,8 +262,7 @@ impl Sheet<'_> {
             let press = if state == on { press } else { press.caption(does) };
             self.kit.chosen_word(word, state == on, state == on).pressing(press)
         });
-        Node::row(0, Bias::CENTER, words.into())
-            .outside(vec![Modifier::Describes(name.to_string()), self.kit.flush_start()])
+        self.kit.across(0, words.into()).outside(vec![Modifier::Describes(name.to_string()), self.kit.flush_start()])
     }
 
     /// `RatioResult`: how far it is, then each swap with its call, and the ways to look further.

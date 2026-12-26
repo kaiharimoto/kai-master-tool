@@ -26,7 +26,6 @@ use super::{
     ASK, AT_LEAST, BOARD, BODY, BOUND, CHECK, DELETE, NAME, NAME_CANCEL, NAME_FIELD, NAME_SAVE, OFF, ONLY, ORDER, OWN,
     PLOT, PLOT_X, PLOT_Y, PRESET, QUERY_BODY, RUN, SHOW, SIDE_BODY, STALE, Sheet, TUNE, WEIGH,
 };
-use crate::builder::Form;
 use crate::cursor;
 use crate::mapper::Show;
 use crate::pages::sheet::{CHOSEN, OPENS, PLAIN, PRIMARY, tall, whole};
@@ -201,7 +200,7 @@ impl Sheet<'_> {
 
     /// Whether it is a phone lying down, whose page scrolls (`lyingDown`).
     pub(super) fn lying(&self) -> bool {
-        self.app.builder.form == (Form::Phone { tall: false })
+        parts::lying(self.app)
     }
 
     fn margin(&self) -> f32 {
@@ -256,7 +255,7 @@ impl Sheet<'_> {
                 let place = Show::ALL.iter().position(|show| *show == options[i]).unwrap_or(0);
                 self.kit.chosen_word(words, on, on).pressing(Press::new(format!("{SHOW}{place}")))
             };
-            let ways = Node::row(0, Bias::CENTER, words.into_iter().enumerate().map(row).collect());
+            let ways = self.kit.across(0, words.into_iter().enumerate().map(row).collect());
             self.line(8.0, vec![order.weighted(1.0, true), ways])
         } else {
             let at = Order::ENTRIES.iter().position(|order| *order == m.order);

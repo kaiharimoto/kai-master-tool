@@ -218,10 +218,10 @@ impl Hands {
             self.dispatch(Input::Typed("a"));
             self.lay_out();
         }
-        // A list of its own is given 240 dp at the most, so all of the dialog is a short way.
+        // A list of its own is given little more than it can be used in, so all of the dialog is a short way.
         let whole = (0..3).find_map(|at| self.page.scroll(&format!("scroll:dialog:{at}")));
         let (_, most) = whole.expect("it scrolls whole");
-        assert!(most <= 320, "{most} dp to its foot");
+        assert!(most <= 360, "{most} dp to its foot");
         let Some(action) = action else { return };
         for _ in 0..8 {
             let r = self.page.press_at(action).filter(|r| r[3] <= 140.0 && r[3] - r[1] >= 20.0);

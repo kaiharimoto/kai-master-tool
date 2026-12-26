@@ -52,9 +52,8 @@ RISE, IDLE = 30, 10
 # And while it is used: through the last minute of each round's rest alone, before the crew and again after it, this many MB an hour
 # where that has come to more than USED_LEAST in all. The still last hour would flatten what only use lets go.
 USED, USED_LEAST = 12, 10
-# The bounds above were set from nights of one deck. What a year's library asks for is read off its first night, and written here
-# before its second: until then those lines are said, and nothing is held to them.
-YEARS_ARE_KNOWN = False
+# A year's library is held to the same, since its first nights of five hours asked for no more (26 December 2026, Linux and Windows):
+# at most 6.2 MB an hour while used, 4.2 over the second half and none behind. Its crews left 28 MB on Linux and 11 on Windows.
 # The most MB the crews' part may leave behind, from the last rest before it to the first after.
 CREWS = 36
 # The fewest frames in the busiest minute of a round, and the most seconds the model may be left unasked, by the average, while a
@@ -515,19 +514,14 @@ def read(out):
         wrong.append(f"frames were drawn at rest: {'; '.join(drew[:12])}")
     if len(quiet) < 3 or not behind:
         wrong.append(f"only {len(quiet)} minutes were at rest: too few to say")
-    judged = YEARS_ARE_KNOWN or not did.get("library")
-    memory = list(of_memory(used, second, behind))
-    wrong += memory if judged else []
+    wrong += of_memory(used, second, behind)
     left = ends(after)[0][1] - ends(before)[-1][1] if ends(before) and ends(after) else None
     if left is not None and left > CREWS:
-        (wrong if judged else memory).append(f"the crews left {left} MB behind, past {CREWS}")
+        wrong.append(f"the crews left {left} MB behind, past {CREWS}")
 
     on = " with a year's library" if did.get("library") else ""
     text = [f"### A night of the Rust app: {did['minutes']} minutes on {sys.platform}{on}", "",
             "**Passed.**" if not wrong else "**Failed.** " + "; ".join(wrong) + ".", ""]
-    if not judged:
-        text += ["Its memory is held to nothing yet: what a year's library may ask for is read off this night. By the bounds of a night of "
-                 f"one deck {'; '.join(memory) if memory else 'it would pass'}.", ""]
     if did["minutes"] < 300:
         text += ["This was not a whole night: it shows that the night runs, and not that nothing leaks. A leak of 12 MB an hour is "
                  f"{did['minutes'] / 5:.0f} MB in it.", ""]

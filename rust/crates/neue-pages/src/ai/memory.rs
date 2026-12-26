@@ -34,7 +34,6 @@ use super::lazy::Lazy;
 use super::review;
 use super::state::AiState;
 use crate::ai::hands;
-use crate::builder::Form;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Field, Waker};
@@ -121,10 +120,11 @@ pub(super) fn is_entries(path: &str) -> bool {
 /// # Errors
 ///
 /// It could not be read or written, and why. Nothing has been written then.
-pub(super) fn save_by_hand(root: &DataRoot, path: &str, loaded: Option<&str>, text: &str) -> Result<(), String> {
+pub(crate) fn save_by_hand(root: &DataRoot, path: &str, loaded: Option<&str>, text: &str) -> Result<(), String> {
     let now = on_disk(root, path)?;
     let next = if is_entries(path) { merged(loaded, now.as_deref(), text) } else { text.to_string() };
-    to_disk(root, path, &next)
+    // One the person cleared is a line break and not nothing: sync takes a file with nothing in it for one a power cut left (B1265).
+    to_disk(root, path, if next.is_empty() { "\n" } else { &next })
 }
 
 /// `MemoryReview.merge`, and what the person changed above the first entry with it: a change there alone is no entry's, and
@@ -558,14 +558,19 @@ impl Dialog for Memory {
         true
     }
 
+    /// The files, the head of the one read, and some lines of it; the files stand over it on a narrow window.
+    fn least(&self, kit: &Kit, app: &App, room: i32) -> f32 {
+        kit.text_scale * if parts::under(kit, room, BESIDE) && !parts::lying(app) { 300.0 } else { 180.0 }
+    }
+
     fn fitted(&self) -> bool {
         true
     }
 
     fn body_in(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
         // On a phone lying down the files stand beside the one read: under them one line of it was left (B1262).
-        let lying = app.builder.form == Form::Phone { tall: false };
-        if !lying && (app.builder.form.phone() || (width as f32 / kit.density) < BESIDE) {
+        let lying = parts::lying(app);
+        if !lying && parts::under(kit, width, BESIDE) {
             let gap = kit.px(12.0);
             let most = (height * 3 / 10).min(kit.px(LIST_OVER));
             let list = self.files(kit, app, (width, most));

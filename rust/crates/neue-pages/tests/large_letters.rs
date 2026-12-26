@@ -3,6 +3,7 @@
 
 use neue_pages_common as common;
 
+use common::decks::{Scene, settle, shots_of};
 use common::window::Window;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::input::{desk_touch, desk_words, duel_input, mapper_input, present_input, shootout_input};
@@ -83,7 +84,7 @@ fn what_an_empty_siding_page_asks_for_is_reached_by_scrolling() {
             let mut window = over(place, letters, PageId::Siding);
             for name in ["siding:save", "siding:new"] {
                 let found = (0..80).any(|step| {
-                    window.hands.app.scrolls.insert("scroll:siding:empty".to_string(), step as f32 * 30.0);
+                    window.hands.app.scrolls.insert("scroll:empty".to_string(), step as f32 * 30.0);
                     window.hands.lay_out();
                     window.hands.page.press_at(name).is_some_and(|at| at[3] - at[1] > 100.0)
                 });
@@ -368,5 +369,111 @@ fn a_row_of_the_pool_s_cards_stays_on_a_phone_lying_down() {
         window.settled();
         assert!(!said(&window, "Order").is_empty(), "{size:?}, x{letters}: {:?}", window.said());
         assert!(row(&window) >= 48.0, "{size:?}, x{letters}: {} dp of a card by the filters", row(&window));
+    }
+}
+
+/// A studio's scene in a window of `size` dp with letters `letters` times theirs, as Android sets them.
+fn scene_in(page: &str, shot: &str, (form, size): (Form, (i32, i32)), letters: f32) -> Scene {
+    let shot = shots_of(page).into_iter().find(|s| s.name == shot).expect(shot);
+    let mut scene = shot.scene();
+    neue_pages::places::as_the_studio(false);
+    let window = &mut scene.framed;
+    (window.size, window.density, window.app.font_scale) = (size, 1.0, letters);
+    window.app.builder.form = form;
+    window.app.scrolls.clear();
+    window.app.update_settings(|s| s.text_scale = Some(1.0));
+    settle(window);
+    settle(window);
+    scene
+}
+
+/// A page, its scene, the window it stands in, and what is pressed there.
+type Pressed = (&'static str, &'static str, (Form, (i32, i32)), &'static [&'static str]);
+
+/// What is done on a page is somewhere a finger comes to and as large as one, with the largest letters: some were pushed off
+/// their row's end by the words before them, and some had no height left under what stood over them.
+#[test]
+fn what_is_pressed_has_its_place_with_the_largest_letters() {
+    let phone = (Form::Phone { tall: true }, (360, 740));
+    let lying = (Form::Phone { tall: false }, (740, 360));
+    let (small, upright) = ((Form::Tablet, (600, 960)), (Form::Tablet, (800, 1280)));
+    let across = (Form::Tablet, (1280, 800));
+    let all: [Pressed; 21] = [
+        ("format", "format-tablet", small, &["format:view:0", "format:view:1", "format:view:2"]),
+        ("prep", "none", lying, &["prep:new"]),
+        ("duel", "empty", lying, &["duel:bar:new", "duel:test"]),
+        ("duel", "host-phone", phone, &["duel:setup:windows:0", "duel:setup:windows:2"]),
+        ("duel", "replay", small, &["duel:replay:close", "duel:replay:solve"]),
+        ("mapper", "library", lying, &["mapper:tune"]),
+        ("present", "camera", lying, &["present:bar:present", "present:notes:rehearse"]),
+        ("present", "camera", small, &["present:bar:present", "present:notes:rehearse"]),
+        ("present", "camera", upright, &["present:bar:present", "present:notes:rehearse"]),
+        ("world", "avatar-caret", upright, &["world:skip", "world:editor:take"]),
+        ("world", "avatar-caret", small, &["world:skip", "world:editor:take"]),
+        ("ways", "narrow-pool", lying, &["pool:text", "pool:side"]),
+        ("building", "list-empty", lying, &["pool:new-list"]),
+        ("ai", "course-more", phone, &["ai:box", "ai:send", "ai:course:control"]),
+        ("ai", "course-more", across, &["ai:box", "ai:send", "ai:course:control"]),
+        ("ai", "queue-lying", lying, &["ai:box", "ai:stop"]),
+        ("ai", "crew-phone", phone, &["ai:start:preset:0", "ai:start:preset:3"]),
+        ("ai", "campaign-two-phone", phone, &["ai:campaign:only:1:1", "ai:campaign:model:1:1"]),
+        ("ai", "lab", phone, &["ai:lab:reads:left", "ai:lab:reads:right"]),
+        ("reader", "suggest-change", across, &["suggest:ask:delete|start"]),
+        ("siding", "siding-extra", across, &["siding:card:main:0", "siding:card:side:0"]),
+    ];
+    let mut lost = Vec::new();
+    for (page, shot, at, names) in all {
+        let scene = scene_in(page, shot, at, 2.0);
+        let placed = scene.framed.lay_out();
+        let (wide, tall) = (at.1.0 as f32, at.1.1 as f32);
+        for name in names {
+            let Some(r) = placed.whole(name) else {
+                lost.push(format!("{page} {shot} {:?}: no {name}", at.1));
+                continue;
+            };
+            let round = placed.standing("scroll:", name).unwrap_or_default();
+            let across = round.iter().any(|(list, ..)| list.contains("across"));
+            let reached = across || r[0] >= -1.0 && r[2] <= wide + 1.0;
+            let reached = reached && (!round.is_empty() || r[1] >= -1.0 && r[3] <= tall + 1.0);
+            if !reached || r[2] - r[0] < 24.0 || r[3] - r[1] < 24.0 {
+                lost.push(format!("{page} {shot} {:?}: {name} at {r:?}", at.1));
+            }
+        }
+    }
+    assert!(lost.is_empty(), "{}", lost.join("\n"));
+}
+
+/// A monster's other number was 3.9 to 1 on Material's grey, at High contrast too.
+#[test]
+fn both_of_a_monster_s_numbers_are_read_on_every_look() {
+    use neue_core::stored::generated::NeueTheme;
+    let shot = shots_of("duel").into_iter().find(|s| s.name == "field").expect("the field");
+    for (look, theme) in [("light", NeueTheme::Paper), ("dark", NeueTheme::Ink), ("material", NeueTheme::Ink)] {
+        for contrast in ["standard", "high"] {
+            let mut scene = shot.scene();
+            scene.framed.density *= 2.0;
+            scene.framed.size = (scene.framed.size.0 * 2, scene.framed.size.1 * 2);
+            scene.framed.app.update_settings(|s| {
+                (s.theme, s.look, s.material_motion) = (theme, Some(look.to_string()), false);
+                s.contrast = contrast.to_string();
+            });
+            settle(&mut scene.framed);
+            let picture = scene.framed.drawn();
+            let all = scene.framed.lay_out().readings();
+            let read = all.iter().find(|r| r.value == "2600").expect("a defence");
+            let [left, top, right, foot] = read.exact.map(|at| at.round() as u32);
+            let part = |c: u8| {
+                let c = f64::from(c) / 255.0;
+                if c <= 0.040_45 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+            };
+            let light = |x: u32, y: u32| {
+                let p = picture.rgb(x, y);
+                0.2126 * part(p[0]) + 0.7152 * part(p[1]) + 0.0722 * part(p[2])
+            };
+            let all = (top..foot).flat_map(|y| (left..right).map(move |x| (x, y))).map(|(x, y)| light(x, y));
+            let (least, most) = all.fold((1.0_f64, 0.0_f64), |(least, most), at| (least.min(at), most.max(at)));
+            let seen = (most + 0.05) / (least + 0.05);
+            assert!(seen >= 4.5, "{look}, {contrast}: {seen:.2}");
+        }
     }
 }

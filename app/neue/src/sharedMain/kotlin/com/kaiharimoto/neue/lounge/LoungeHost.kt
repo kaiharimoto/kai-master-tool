@@ -40,6 +40,7 @@ import com.kaiharimoto.mastertool.core.duel.net.Windows
 import com.kaiharimoto.mastertool.core.duel.net.Wire
 import com.kaiharimoto.mastertool.core.duel.record.DuelResult
 import com.kaiharimoto.mastertool.core.duel.record.DuelResults
+import com.kaiharimoto.mastertool.core.files.FreeId
 import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
@@ -402,8 +403,10 @@ class LoungeHost(
             if (why != null) { roomSay(roomId, "Ai cannot sit down to play: $why"); return }
         }
         val at = now()
-        val header = if (match != null) DuelHeader(id = "lounge-$at", seed = random.nextLong(), seats = seats, created = at, first = LoungeMatch.firstNext(match))
-        else DuelHeader(id = "lounge-$at", seed = random.nextLong(), seats = seats, created = at, openingRoll = true)
+        // Its record is a file of this name: two rooms dealt in one millisecond have one each (B1271).
+        val id = FreeId.at(at, { own -> tables.values.any { it.game.header.id == own } }) { "lounge-$it" }
+        val header = if (match != null) DuelHeader(id = id, seed = random.nextLong(), seats = seats, created = at, first = LoungeMatch.firstNext(match))
+        else DuelHeader(id = id, seed = random.nextLong(), seats = seats, created = at, openingRoll = true)
         tables[roomId] = RoomTable.start(header, at)
         ended.remove(roomId)?.second?.cancel()
         if (match != null) {

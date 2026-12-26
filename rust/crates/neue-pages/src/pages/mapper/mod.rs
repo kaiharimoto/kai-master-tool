@@ -120,8 +120,11 @@ const SEED_FIELD: &str = "mapper:in:seed";
 const NAME_FIELD: &str = "mapper:in:name";
 /// The scrolling boxes: the library's or the starters', the weights', and the one beside them.
 const BODY: &str = "scroll:mapper";
-/// The whole page, on a phone lying down.
-const PAGE: &str = "scroll:mapper:page";
+/// The box all of the page scrolls in, where its head leaves its tab no room.
+const WHOLE: &str = "scroll:mapper:whole";
+/// The least height a tab can be used in, dp.
+const LEAST_TAB: f32 = 300.0;
+const LARGE_TAB: f32 = 460.0;
 const QUERY_BODY: &str = "scroll:mapper:query";
 const SUITE_BODY: &str = "scroll:mapper:suite";
 const SIDE_BODY: &str = "scroll:mapper:beside";
@@ -672,7 +675,9 @@ impl Page for Mapper {
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let Some(sheet) = Sheet::of(kit, app, self.writing.as_ref()) else { return Node::space() };
         let m = sheet.m;
-        m.narrow.set((room.width as f32 / kit.density) < PANES_ROOM);
+        // Letters a little larger fit in the panes, whose words wrap; twice their size they do not.
+        let large = if kit.large() { kit.text_scale } else { 1.0 };
+        m.narrow.set((room.width as f32 / kit.density) < PANES_ROOM * large);
         let sheet = Sheet { phone: narrow(app), ..sheet };
         let moment = moment(app, m);
         let mut above = Vec::new();
@@ -683,6 +688,8 @@ impl Page for Mapper {
         if !matches!(m.tab, Tab::Puzzles | Tab::Training) {
             above.extend(sheet.run_line(moment));
         }
+        let taken: i32 = above.iter().map(|node| tall(node, room.width)).sum();
+        let least = kit.px(if large > 1.0 { LARGE_TAB * large } else { LEAST_TAB });
         // On a phone lying down the page's own lines and a tab's took all of its height, and no board or starter had a row
         // (B1261): the page scrolls there, and what a tab lists under them is as high as the page.
         let lying = sheet.lying();
@@ -693,8 +700,16 @@ impl Page for Mapper {
             }
             _ => false,
         };
-        let taken: i32 = if lying { 0 } else { above.iter().map(|node| tall(node, room.width)).sum() };
-        let room = Room { height: (room.height - taken).max(0), ..room };
+        // A phone's head may leave its tab no room standing up as well, with large letters: all of the page scrolls then.
+        let short = !lying && sheet.phone && room.height - taken < if large > 1.0 { least } else { least / 2 };
+        let whole = room;
+        let high = match () {
+            () if lying && large > 1.0 && !lists => room.height.max(least),
+            () if lying => room.height,
+            () if short => least,
+            () => (room.height - taken).max(0),
+        };
+        let room = Room { height: high, ..room };
         let body = match (m.tab, moment) {
             (Tab::Puzzles, _) => sheet.puzzles_tab(),
             (Tab::Training, _) => sheet.training_tab(),
@@ -724,13 +739,15 @@ impl Page for Mapper {
             (Tab::Starters, _) => sheet.starters_tab(room),
             (Tab::Stress, _) => sheet.stress_tab(),
         };
-        if lying {
+        if short || lying {
             let mut size = vec![Modifier::FillMaxWidth];
-            size.extend((!lists).then_some(Modifier::Height(room.height)));
+            size.extend((short || !lists).then_some(Modifier::Height(high)));
             above.push(body.outside(size));
+            let scrolled = Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(WHOLE));
             return Node::column(0, Bias::START, above)
-                .outside(vec![Modifier::FillMaxSize, Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(PAGE))])
-                .named(PAGE);
+                .with(Modifier::Width(whole.width))
+                .outside(vec![Modifier::FillMaxSize, scrolled])
+                .named(WHOLE);
         }
         above.push(body.outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true));
         Node::column(0, Bias::START, above).with(Modifier::FillMaxSize)
@@ -751,7 +768,7 @@ impl Page for Mapper {
     fn open(&mut self, app: &mut App, _about: Option<&str>) {
         *self = Mapper::default();
         app.scrolls.remove(BODY);
-        app.scrolls.remove(PAGE);
+        app.scrolls.remove(WHOLE);
         app.with(|_: &mut Effects, _| ());
         app.with(|z: &mut Puzzles, _| z.load());
         read_deck(app);

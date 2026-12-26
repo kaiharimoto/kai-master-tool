@@ -49,6 +49,7 @@ use neue_profile::DataRoot;
 use super::decks::stored;
 use super::{Answer, Desk, Group, Reply, duel_words, ladder};
 use crate::effects;
+use crate::free_id;
 use crate::library::{civil, now};
 use crate::pages::duel::Duels;
 use crate::pages::duel::setup;
@@ -852,10 +853,10 @@ fn save(d: &Duels, deck: &str, book: &ComboBook, i: &Object) -> Said {
         return fail("Name cards in a combo's steps, not #uids: uids change with every shuffle.");
     }
     let at = now();
-    let id = string(i, "combo_id").map_or_else(|| format!("c{at}"), String::from);
+    let given = string(i, "combo_id");
     let name = string(i, "name").unwrap_or("Combo").to_string();
     let c = Combo {
-        id: id.clone(),
+        id: given.unwrap_or_default().to_string(),
         name: name.clone(),
         deck_id: Some(deck.to_string()),
         needs: tool_spec::strings(i, "needs"),
@@ -863,6 +864,8 @@ fn save(d: &Duels, deck: &str, book: &ComboBook, i: &Object) -> Said {
         notes: string(i, "notes").unwrap_or_default().to_string(),
         created: at,
     };
+    let c = if given.is_some() { c } else { free_id::combo(book, c) };
+    let id = c.id.clone();
     put(d, deck, book, c)?;
     Ok(Answer::ok(format!("Kept \u{201c}{name}\u{201d} (id {id}) with the deck."), "Kept a combo"))
 }
@@ -886,15 +889,18 @@ fn record(d: &Duels, app: &App, seat: i32, (deck, book): (&str, &ComboBook), i: 
     }
     let needs = combo_recorder::needs(&start, seat, &span, &pool)?;
     let at = now();
-    let (id, name) = (format!("c{at}"), string(i, "name").unwrap_or("Recorded line").to_string());
+    let name = string(i, "name").unwrap_or("Recorded line").to_string();
+    let notes = string(i, "notes").unwrap_or_default().to_string();
+    let c = Combo { id: String::new(), name, deck_id: Some(deck.to_string()), needs, steps, notes, created: at };
+    let c = free_id::combo(book, c);
+    let Combo { id, name, needs, steps, .. } = &c;
     let said = format!(
         "Recorded \u{201c}{name}\u{201d} (id {id}): needs {}; {} steps:\n{}",
         needs.join(", "),
         steps.len(),
         steps.join("\n")
     );
-    let notes = string(i, "notes").unwrap_or_default().to_string();
-    put(d, deck, book, Combo { id, name, deck_id: Some(deck.to_string()), needs, steps, notes, created: at })?;
+    put(d, deck, book, c)?;
     Ok(Answer::ok(said, "Recorded a combo"))
 }
 
