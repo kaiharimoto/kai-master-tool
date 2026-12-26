@@ -388,7 +388,7 @@ impl AgentLoop {
                 })?;
                 let Some((message, _, retryable)) = failed.as_mut() else { break };
                 // Too long: the history, shortened hard, once, and only if it really got shorter.
-                if !overflow_retried && !said && !own_loop && compaction::overflowed(message) {
+                if !overflow_retried && !said && !lost && !own_loop && compaction::overflowed(message) {
                     let shorter = compaction::prune(&history, 2, 300);
                     overflow_retried = true;
                     if shorter != history {
