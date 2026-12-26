@@ -162,6 +162,9 @@
 - **B578, round three, and B581** (critic A's must): the caret after an emoji of several signs or an accent typed apart stood at the line's start, in English too.
   It asks back sign by sign now, as Compose does, in a field, the guide's editors (the same field) and on a slide. The keys go by whole letters (`letters.rs`).
 - **B1225** (r64b's, read at `79f8d10c0`, its six tests run here): yes. A deck cannot be without its version longer than Kotlin's, whose sweep runs beside the window too.
+- **B1125** (hunt/pages `8a8a2f1d5`, a second start brings the window up): not yet. As the app closes, `Listens::stop` takes `neue.open` away on the
+  window's thread before the deck and the settings are asked to be kept. On a frozen disk, a card taken out just before: the window never says that the
+  drive is slow, and the last line does not say that the deck was not kept. With the file left until after the close both are said. The rest is right.
 - **Next**: the walks of the lead's runs, and what the readers send back.
 
 ## For `docs/IMPROVEMENTS.md`, for kai to choose
