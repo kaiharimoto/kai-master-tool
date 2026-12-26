@@ -1475,7 +1475,7 @@ fn a_deletion_of_the_deck_open_here_is_said() {
     pair.desk.drop_deck("a");
     pair.settle();
     assert!(pair.phone.decks().is_empty());
-    assert!(said().contains("Moss\u{201d} was deleted on another device. It is still open here"), "{}", said());
+    assert!(said().contains("Moss\u{201d} was deleted on another device. It is still open here: change it, and the deck is kept, though not its guide"), "{}", said());
     assert_eq!(pair.phone.app.borrow().builder.deck_id.as_deref(), Some("a"));
 }
 
