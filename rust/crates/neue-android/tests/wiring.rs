@@ -373,3 +373,24 @@ fn the_reader_of_the_screen_has_its_class_in_the_apk() {
     assert_eq!(platform.matches("InjectingAdapter::new(").count(), 1);
     assert!(platform.contains("jni_str!(\"reads\")"));
 }
+
+/// However early a reader of the screen looks, it finds the page: the page is kept first, then its road put on the view, and only then is
+/// Android told that what stands there changed. On Android 15 one that was quicker got a page with nothing in it.
+#[test]
+fn the_page_stands_before_a_reader_can_ask_for_it() {
+    let reader = include_str!("../src/reader.rs");
+    assert_eq!(reader.matches("platform::reads(").count(), 1);
+    let tell = reader.split("pub fn tell(").nth(1).expect("it tells");
+    let kept = tell.find(" = Some(page.clone());").expect("the page is kept");
+    assert!(kept < tell.find("platform::reads(").expect("the road is put on"));
+    let shell = shell();
+    let follow = shell.split("fn follow_reader(&mut self) {").nth(1).expect("it follows");
+    // Said of what asked before what has left is forgotten, and told with no frame waited for.
+    assert!(follow.find("first_asked()").expect("said") < follow.find("self.reader.follow()").expect("followed"));
+    assert!(follow.contains("self.host.tells(listens); // Not after a frame"));
+    let java = include_str!("../apk/src/main/java/rs/neue/preview/NeueActivity.java");
+    let road = java.split("public void reads() {").nth(1).expect("the road");
+    let at = |line: &str| road.find(line).expect(line);
+    assert!(at("Rust.reads(mSurfaceView);") < at("page.post(() -> {"));
+    assert!(at("page.post(() -> {") < at("notifySubtreeAccessibilityStateChanged(page, page,"));
+}
