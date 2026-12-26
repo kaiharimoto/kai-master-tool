@@ -483,3 +483,19 @@ Walked in Chromium at both hosts with four friends at two tables, three on the R
 - The page knocks every 15 seconds for an hour after it gave up. *Join again* stays beside it.
 - **Not walked**: a real lid, Windows' own sleep, and cloudflared laying its line again, which adds to the time it takes to be back.
   `GuestApp.kt` is not compiled here: the web job has to run on it.
+
+## The Lounge on a phone's line (26 December)
+
+Two whole games at once, four friends on the Rust page, at both hosts, through a proxy of mine: 400 ms each way, and one packet in ten
+comes only after TCP's own wait of a second, doubled for each further loss, with what follows held up behind it (no `tc` here). Every
+key and button was pressed again a quarter of a second later. 82 moves were answered: half within 0.8 seconds, nine in ten within 1.8, the
+longest after 4.6.
+
+- **While nothing comes** a friend sees nothing at all: the table stands as it was, and *Online* beside it. Pressing again says "That is on
+  its way: the table has not answered yet". Left as it is: a sign of its own is a page drawn anew, and the lead's to decide. My pick would be
+  those same words by themselves once something has waited for two seconds.
+- **Pressed twice, made once**, now after anything pressed between too. *Respond* and *Pass* are one answer: the first.
+- **The time to respond** is counted on the page of whoever responds, from the moment they are told, so a slow line takes none of it, and
+  no friend in a browser has any (*Pass by myself after* is set in the app alone). What did run out is mended.
+- **An undo** asked over it comes back; with it the other player's *Respond* or *Pass*, which stood in the way of every one.
+- An app or a page of before still sends both answers; a host of now refuses the second ("The table moved on while that was on its way").
