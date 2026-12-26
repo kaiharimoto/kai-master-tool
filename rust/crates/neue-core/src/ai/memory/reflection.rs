@@ -2,7 +2,8 @@
 //! model is asked. Quiet, with the memory tools alone; no skill is written, for a skill changes how a whole kind of work is
 //! done and is written where the person sees it.
 
-use crate::ai::chat::{AiSession, ChatTurn, MODE_CHAT, Role};
+use crate::ai::chat::{AiSession, ChatTurn, MODE_CHAT, Part, Role};
+use crate::ai::crew::taint;
 use crate::ai::{take, take_last};
 
 /// `REFLECT_AFTER`: how many messages of the person's a conversation needs before it is read back.
@@ -26,6 +27,17 @@ pub fn unread(session: &AiSession) -> usize {
 #[must_use]
 pub fn due(session: &AiSession) -> bool {
     session.mode == MODE_CHAT && unread(session) >= AFTER
+}
+
+/// `readOutside`: whether `session` holds something read from outside the app: by one of its tools, or by the provider on its own
+/// side. Such a one is not read back by itself.
+#[must_use]
+pub fn read_outside(session: &AiSession) -> bool {
+    session.turns.iter().flat_map(|turn| &turn.parts).any(|part| match part {
+        Part::ToolUse(call) => taint::reads_outside(&call.name),
+        Part::Activity(seen) => taint::provider_reads(&seen.name),
+        _ => false,
+    })
 }
 
 fn fresh(session: &AiSession) -> impl Iterator<Item = &ChatTurn> {

@@ -1,7 +1,7 @@
 //! What a conversation taught, kept once it is over (`AiState.reflect`): a short pass, out of sight, by which the model writes
 //! what will still matter to memory. A note says how many things were remembered, with Undo, which takes back those and
 //! nothing anyone else wrote. Only a conversation long enough to teach something, and only on a connection of the app's
-//! own: a plan's command-line app would run a whole session for it.
+//! own: a plan's command-line app would run a whole session for it. Never one that read from outside the app.
 
 use std::sync::Arc;
 
@@ -18,7 +18,7 @@ use super::state::AiState;
 use super::{directory, review};
 use crate::shell::{App, Note};
 use crate::tools::helpers::Ends;
-use crate::tools::{self, Caller, Host, Runner};
+use crate::tools::{self, Caller, Host, ReadBack, Runner, Stood};
 use crate::work::{Came, Work};
 
 /// How long the note stands, in milliseconds.
@@ -27,15 +27,15 @@ const LASTS: i64 = 10_000;
 /// The conversations left since they were last looked at, and those being read back.
 #[derive(Default)]
 pub(super) struct Reflections {
-    left: Vec<AiSession>,
+    left: Vec<(AiSession, ReadBack)>,
     under_way: Vec<(Work<Vec<MemoryChange>>, Ends)>,
 }
 
 impl Reflections {
-    /// `session` was on screen and is left.
-    pub(super) fn left(&mut self, session: &AiSession) {
+    /// `session` was on screen and is left, `about` a deck or web at its last message.
+    pub(super) fn left(&mut self, session: &AiSession, about: Option<Stood>) {
         if reflection::due(session) {
-            self.left.push(session.clone());
+            self.left.push((session.clone(), ReadBack(about)));
         }
     }
 
@@ -88,8 +88,8 @@ pub(super) fn hear(ai: &mut AiState, app: &mut App) -> bool {
         ai.reflections.end();
         return false;
     }
-    for session in std::mem::take(&mut ai.reflections.left) {
-        begins(ai, app, session);
+    for (session, back) in std::mem::take(&mut ai.reflections.left) {
+        begins(ai, app, session, back);
     }
     let mut any = false;
     let mut goes_on = Vec::new();
@@ -108,12 +108,36 @@ pub(super) fn hear(ai: &mut AiState, app: &mut App) -> bool {
     any
 }
 
-fn begins(ai: &mut AiState, app: &mut App, session: AiSession) {
+/// `mayReadBack(finished)`: whether it is read back by itself. A conversation that read from outside the app is not (B1157): as
+/// its record and its own turns say, and those of the one it carries on from. One that cannot be read is taken to have.
+fn may_be_read_back(app: &mut App, root: &DataRoot, session: &AiSession) -> bool {
+    if session.id.starts_with(tools::SWARM)
+        || app.with(|host: &mut Host, app| host.crews.held_to_keep(app, &session.id))
+        || reflection::read_outside(session)
+    {
+        return false;
+    }
+    let mut seen = vec![session.id.clone()];
+    let mut from = session.carried_from.clone();
+    while let Some(id) = from.filter(|id| !seen.contains(id)) {
+        match directory::load(root, &id) {
+            Some(before) if !reflection::read_outside(&before) => from = before.carried_from,
+            _ => return false,
+        }
+        seen.push(id);
+    }
+    true
+}
+
+fn begins(ai: &mut AiState, app: &mut App, session: AiSession, back: ReadBack) {
     let prefs = app.settings().ai.clone();
     let on = prefs.connection().filter(|c| session.connection.as_deref() == Some(&c.id)).cloned();
     let (Some(connection), Some(models), Some(root)) = (on, app.models.clone(), app.folder.clone()) else { return };
     // One deleted while it was on screen is not read back, nor kept again by being so.
     if ai.own_loop(&connection) || !directory::is_kept(&root, &session.id) {
+        return;
+    }
+    if !may_be_read_back(app, &root, &session) {
         return;
     }
     // Read once: left again, it is read back for what is new.
@@ -139,7 +163,7 @@ fn begins(ai: &mut AiState, app: &mut App, session: AiSession) {
     let until = ending.clone();
     let mut runner = Runner {
         calls,
-        caller: Arc::new(Caller::default),
+        caller: Arc::new(move || Caller { read_back: Some(back.clone()), ..Caller::default() }),
         until: Box::new(move |end| {
             until.also(end);
             Box::new(())

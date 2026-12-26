@@ -61,7 +61,7 @@ pub(crate) use files::{known as known_file, read as read_file, soul, unknown, un
 pub(crate) use guide::stats;
 pub(crate) use memory::{all_skills, window_of};
 pub use outside::read_by;
-pub(crate) use policy::scope;
+pub(crate) use policy::{SWARM, scope};
 pub(crate) use webs::fold_into_web;
 
 use std::collections::VecDeque;
@@ -76,6 +76,7 @@ use neue_core::ai::asked::{Asked, Said};
 use neue_core::ai::chat::{Activity, AiSession, ChatTurn, Image, ToolResult, ToolUse};
 use neue_core::ai::crew::crew_log;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
+use neue_core::ai::memory::memory_scope::MemoryScope;
 use neue_core::json::{Element, Object, to_text};
 use neue_core::stored::generated::{AiConnection, AiPrefs};
 
@@ -219,6 +220,8 @@ pub struct Caller {
     pub agent: Option<Agent>,
     /// A step of a course study.
     pub study: Option<Study>,
+    /// A conversation being read back once it is over.
+    pub read_back: Option<ReadBack>,
     /// Claude at the desk.
     pub operator: Option<Operator>,
     /// `ClaudeLine`: the conversation Claude opened whose own run this is, and which alone may send Claude a word. Given by the
@@ -229,6 +232,22 @@ pub struct Caller {
     /// How the policy let the call through: its alone to say, whatever it was made with.
     pub within: Within,
 }
+
+/// `Stood`: what a conversation was about at its last message, as that message told Ai.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stood {
+    /// Whose notes.
+    pub scope: Option<MemoryScope>,
+    /// The deck whose guide it is, when it is kept.
+    pub deck: Option<String>,
+    /// That deck's name.
+    pub deck_name: String,
+}
+
+/// `ReadBack`: a conversation being read back, whose notes go to the deck and web it was about, whatever is open by then
+/// (B1156). None known: the person's notes and Ai's own alone.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReadBack(pub Option<Stood>);
 
 /// What a call that was let through is held to as it runs (`KeptLists`, `ReadOutside`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

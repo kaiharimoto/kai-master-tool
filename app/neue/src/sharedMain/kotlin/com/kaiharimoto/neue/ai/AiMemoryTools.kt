@@ -122,6 +122,25 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
     }
 
     /**
+     * [memoryTarget] of a conversation read back once it is over ([ReadBack], B1156): the deck and web it was about at its last
+     * message, never what is open by now, and none where that is not known or gone since. A deck put in a web since has its
+     * notes there.
+     */
+    private suspend fun targetNow(scope: String, id: String? = null, study: StudyRun? = null): Triple<MemoryKind, String?, String>? {
+        val back = currentCoroutineContext()[ReadBack] ?: return memoryTarget(scope, id, study)
+        if (id != null || scope == "user" || scope == "agent") return memoryTarget(scope, id, study)
+        val stood = back.stood ?: return null
+        if (scope == "guide") return stood.deckId?.takeIf { stored(it) != null }?.let { Triple(MemoryKind.GUIDE, it, stood.deckName) }
+        val at = stood.scope ?: return null
+        val web = if (at.kind == MemoryKind.WEB) webs.library.byId(at.id) ?: return null else webs.library.webOf(at.id)
+        return when {
+            web != null -> Triple(MemoryKind.WEB, web.id, web.name)
+            scope == "deck" && stored(at.id) != null -> Triple(MemoryKind.DECK, at.id, at.name)
+            else -> null
+        }
+    }
+
+    /**
      * The guide's ledger after a write (1.0.98): each new entry judged against what this conversation computed and what
      * the person said ([Evidence.judge]); an entry that kept a number from the one it replaces, or from the guide as it
      * was, keeps that number's proof. A failure is the refusal, in words for Ai.
@@ -170,6 +189,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
         // A course study keeps to the deck's guide: no notes on the person, no lessons of Ai's from someone else's words.
         if (study != null && scope != "guide") return fail("A course study writes the deck's guide only.")
         // An agent's write lands where its claim was judged (the review of 7e31419e), whatever is open now.
+        val back = currentCoroutineContext()[ReadBack]
         val pinnedTarget = pinned?.let { r ->
             val id = r.substringAfter(':', "").takeIf { it.isNotBlank() } ?: return fail("Nothing to write to.")
             when (r.substringBefore(':')) {
@@ -179,14 +199,15 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
                 else -> return fail("Nothing to write to.")
             }
         }
-        val (kind, id, name) = pinnedTarget ?: memoryTarget(scope, study = study) ?: return fail(
-            if (scope == "web") "No web is in scope: the open deck is in no web, and none is on screen." else "Save the deck first; a deck never saved has no notes or guide yet.",
+        val (kind, id, name) = pinnedTarget ?: targetNow(scope, study = study) ?: return fail(
+            if (back != null) "The deck or web that conversation was about is not known, or gone: only the scopes user and agent are written to now."
+            else if (scope == "web") "No web is in scope: the open deck is in no web, and none is on screen." else "Save the deck first; a deck never saved has no notes or guide yet.",
         )
         // A file that is there and cannot be read is not an empty one: nothing is written over it (B428).
         val began = try { ai.files.readToChange(AiMemory.path(kind, id)) } catch (e: UnreadableFile) { return fail(e.message.orEmpty()) }
         val doc = began?.let(AiMemory::parse) ?: MemoryDoc.blank(AiMemory.title(kind, name))
         val inWebForDeck = scope == "deck" && kind == MemoryKind.WEB
-        val entry = text?.let { if (inWebForDeck && !it.startsWith("[")) "[${state.deckName}] $it" else it }
+        val entry = text?.let { if (inWebForDeck && !it.startsWith("[")) "[${back?.stood?.deckName ?: state.deckName}] $it" else it }
         val write = when (action) {
             "add" -> AiMemory.add(doc, entry ?: return fail("add needs text."), kind.limit, kind.entryLimit)
             "replace" -> AiMemory.replace(doc, old ?: return fail("replace needs old_text."), entry ?: return fail("replace needs text."), kind.limit, kind.entryLimit)
@@ -241,7 +262,7 @@ internal class AiMemoryTools(private val h: NeueHolders, private val ai: AiState
      * out — by [query], [label] or range ([from], [count]), each entry numbered by its place in the file.
      */
     private suspend fun memoryRead(scope: String, id: String?, query: String?, label: String?, from: Int?, count: Int?, study: StudyRun? = null): MetaAnswer {
-        val (kind, fid, name) = memoryTarget(scope, id, study) ?: return fail("Nothing in scope for $scope.")
+        val (kind, fid, name) = targetNow(scope, id, study) ?: return fail("Nothing in scope for $scope.")
         val doc = try {
             withContext(Dispatchers.IO) { ai.files.memoryToChange(kind, fid, name) }
         } catch (e: UnreadableFile) {
