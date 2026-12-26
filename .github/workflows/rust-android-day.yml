@@ -8,6 +8,9 @@ name: Rust preview, a long day on a phone
 # With `versions` it is another walk (rust/crates/neue-android/versions.py): the app on Android 8 to 16, a job each, looked at where the
 # versions differ, with the Kotlin app's pictures beside its own. By hand alone.
 #
+# With `takes` it is a third (rust/crates/neue-android/takes.py): three takes of a presentation recorded with the emulator's camera and
+# microphone, one of them left in the middle and one on a phone with no room, and each video held to its take frame by frame.
+#
 # The day takes about an hour and a half, so it runs as its own files change or by hand, never with every push. Everything in it is made
 # up, and nothing is released.
 
@@ -29,18 +32,22 @@ on:
         description: 'Not the day: the app on Android 8, 9, 11, 13, 15 and 16'
         type: boolean
         default: false
+      takes:
+        description: 'Not the day: takes recorded, and their videos looked at, on Android 13, 14 and 16'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: rust-android-${{ inputs.versions && 'versions' || 'day' }}-${{ github.ref }}
+  group: rust-android-${{ inputs.versions && 'versions' || inputs.takes && 'takes' || 'day' }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   day:
     name: A long day on a phone
-    if: ${{ !inputs.versions }}
+    if: ${{ !inputs.versions && !inputs.takes }}
     runs-on: ubuntu-latest
     timeout-minutes: 200
     steps:
@@ -113,7 +120,7 @@ jobs:
 
   apk:
     name: The APK for every version
-    if: ${{ inputs.versions }}
+    if: ${{ inputs.versions || inputs.takes }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -165,6 +172,7 @@ jobs:
   versions:
     name: Android API ${{ matrix.api }} (${{ matrix.profile }})
     needs: apk
+    if: ${{ inputs.versions }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     strategy:
@@ -215,4 +223,55 @@ jobs:
         with:
           name: rust-android-${{ matrix.api }}-${{ matrix.profile }}
           path: versions/
+          if-no-files-found: warn
+
+  takes:
+    name: Takes on Android API ${{ matrix.api }} (${{ matrix.profile }})
+    needs: apk
+    if: ${{ inputs.takes }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 33, profile: pixel_7 }
+          - { api: 34, profile: pixel_tablet }
+          - { api: 36, profile: pixel_7 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: rust-android-versions-apk
+          path: rust-apk
+      # Every frame of each video is read.
+      - name: ffmpeg
+        run: sudo apt-get update -q > /dev/null && sudo apt-get install -y -q --no-install-recommends ffmpeg > /dev/null && ffmpeg -version | head -1
+
+      # Hardware acceleration for the emulator; without it an x86_64 image does not boot in time.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: The takes
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          # The disk a phone with no room is made of.
+          disk-size: 6000M
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back emulated
+          script: python3 rust/crates/neue-android/takes.py --apk rust-apk/neue-android-debug.apk takes
+
+      - name: Keep the videos, the pictures and the logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-android-takes-${{ matrix.api }}-${{ matrix.profile }}
+          path: takes/
           if-no-files-found: warn

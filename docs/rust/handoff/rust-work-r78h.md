@@ -435,7 +435,7 @@ stands ready now from when anything begins to read the screen (`reader.rs`, `STA
 - On Android 9 the emulator ends as its camera is opened, phone and tablet, each time. Not tried there, and red with it.
 
 **Held to the one emulator** (reviewer C): the guard says the name it let through, and every script holds adb to it (`ANDROID_SERIAL`), so that a walk whose emulator ends goes on with
-nothing else that is there; `tests/walks.rs` plays that for all twelve. **Who listens**: the page is told to whatever reads the screen, a keeper of passwords too, but a person
+nothing else that is there; `tests/walks.rs` plays that for all thirteen. **Who listens**: the page is told to whatever reads the screen, a keeper of passwords too, but a person
 listens only where a service speaks, shows braille or has the finger explore (`Rust.reading(on, speaks)`), and only that keeps zen from coming by itself. The base bc39cd54b is joined.
 
 What telling the page costs, measured in a release build on a cloud machine, milliseconds in the middle of 120 frames, each with a change (the 95th in a hundred is within 0.05 of it):
@@ -454,3 +454,10 @@ is some times slower at all of it, and the notices Android's own thread sends to
 the new app opened by it, but the check of that day would have said so without; now home has to stand first, and Android's word that the launcher does not answer is waited out before the press. *The
 Files app's refusal*: the Files app never came up in that trial, and the companion was still on the screen; four ways to it are tried now, the refusal is waited for a minute, and each way it can fail is "not
 tried" by its own words. Both played on a made-up phone, neither run since. *A logout* is the Mac's (B1115): `switch-mac.sh` asks it, by r68a. Android has none of its own.
+
+**Takes on Android** (the lead, 26 December). `takes.py`, a script of its own, begun by hand with rust-android-day.yml's `takes`: Android 13 and 16 as a phone, 14 as a tablet. A presentation of
+three plain colours, and three takes of about 20 seconds with the emulator's camera and microphone: one whole, one with the app put away for ten seconds in the middle, one on a phone with hardly any
+room. Each video is read frame by frame against what the take wrote down: its size, length and frames, the colour of the slide at each change (a quarter of a second either way), something that is not the
+slide where the camera stands, sound, and no sound where the microphone was off. Neither app has a switch for the microphone while a take runs, so the phone's own (its quick settings) is what is turned.
+The app says its passing notes in a debug build's log, where a walk has to know which one stood. Read against made-up videos, right and wrong ones; **not run on an emulator yet**. `walk.sh` had
+recorded and rendered a take on Android 14 before, of one blank slide: 380 frames, 12.67 seconds for a take of 12.65, its camera in its corner.
