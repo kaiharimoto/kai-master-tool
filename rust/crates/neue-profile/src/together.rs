@@ -191,6 +191,12 @@ impl Together {
         self.write_if(relative, bytes, || true).map(drop)
     }
 
+    /// Whether a file was put in its place whose folder is still to be waited for: nothing may tell of it yet.
+    #[must_use]
+    pub fn owes(&self) -> bool {
+        !self.ahead.folders.is_empty()
+    }
+
     /// Every file put in its place so far has its name on the disk: what tells of them may be written.
     pub fn settle(&mut self) {
         self.ahead.settle();
@@ -270,7 +276,9 @@ mod tests {
             assert_eq!(&root.read(at).expect("there"), bytes);
         }
         assert_eq!(waits().1.len(), 20, "and none is waited for again");
+        assert!(together.owes());
         together.settle();
+        assert!(!together.owes());
         let folders: Vec<PathBuf> = waits().1[20..].iter().map(|(path, _)| path.clone()).collect();
         assert_eq!(folders.len(), if cfg!(unix) { 2 } else { 0 });
         together.settle();
