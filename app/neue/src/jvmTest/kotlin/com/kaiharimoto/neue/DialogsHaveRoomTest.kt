@@ -140,6 +140,8 @@ class DialogsHaveRoomTest {
     /** The app's window, a deck saved and open in it, and [wrong]: what of it cannot be read. */
     private fun window(size: Size, phone: Boolean, wrong: ComposeUiTest.(Opening, NeueHolders) -> List<String>) = runSkikoComposeUiTest(size) {
         mainClock.autoAdvance = false
+        // A long list of replays, of duels or of courses, scrolls its dialog's title and actions away on a phone lying down.
+        nothingLeftIn("duel", "ai/courses", "ai/replays")
         val h = TestHolders.make(scope)
         until("the pool") { h.builder.index.size > 0 }
         runOnUiThread {

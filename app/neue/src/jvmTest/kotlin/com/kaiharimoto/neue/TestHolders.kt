@@ -236,6 +236,15 @@ internal object TestHolders {
 }
 
 /**
+ * [folders] of the tests' own data folder emptied, for a test that takes them to be empty: every test of a run has the same one, and
+ * one before it may have left a duel in play or a campaign at work.
+ */
+internal fun nothingLeftIn(vararg folders: String) {
+    check("/build/test-home/" in Platform.dataDir.invariantSeparatorsPath) { "${Platform.dataDir} is not the tests' own" }
+    folders.forEach { File(Platform.dataDir, it).deleteRecursively() }
+}
+
+/**
  * The saved deck [id] on the builder, and its loading over. Its id stands there a moment before the rest of it does, and an edit
  * made between, from another thread than the builder's own as a test's is, is put away: so the load itself is waited for.
  */
