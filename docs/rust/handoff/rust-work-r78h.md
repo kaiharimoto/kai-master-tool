@@ -420,3 +420,8 @@ off; `tests/walks.rs` plays each against a made-up phone. And: "not tried" ends 
 log kept and the system's settings put back; crashes are looked for in the whole log; the made-up model must be this walk's own; and a test class walked by name has to have run.
 The reader of the screen is B1196. That Kotlin does not have B1182 was found by the versions walk, which asks the released app the same question: nobody
 mends Kotlin for it by reading its code again.
+
+**The app's own walk, read** (51865973904 on 1166ea7fd, Android 14, both red). The last Back kept the activity on both. What failed: a native end asked after too late,
+a note not waited for, and the soft keyboard that did not come back to a card's name once it was put away (a fault of the app's): all three mended by rel-installs already
+(b60bdf059, a08d0da35, be8dee19a), whose branch is joined here at bb14ccb90. On the phone the walk pressed Speak as the keyboard came up under the finger, met its emoji, and stayed
+under Ai's panel for eleven more failures; and it read a layout half said. Both mended in the walk.
