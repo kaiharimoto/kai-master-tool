@@ -4,7 +4,7 @@
 use neue_core::kotlin;
 use neue_core::present::present_model::{Element, Para, RunStyle};
 use neue_core::present::themes::{Theme, slide_fonts};
-use neue_kit::text::{Raster, asked};
+use neue_kit::text::{Raster, asked, byte_of_unit, from_the_right, letter_after, letter_before, read_from_its_side};
 use skia_safe::font_style::{FontStyle, Slant, Weight, Width};
 use skia_safe::textlayout::{
     LineMetrics, Paragraph, ParagraphBuilder, ParagraphStyle, RectHeightStyle, RectWidthStyle, StrutStyle, TextAlign,
@@ -159,11 +159,12 @@ impl Setting<'_> {
             let biggest = sizes.reduce(f32::max).unwrap_or(look.size) * fit;
             let line = biggest * p.line_height.clamp(0.8, 3.0);
             let mut style = ParagraphStyle::new();
-            style.set_text_align(match p.align.as_str() {
+            let align = match p.align.as_str() {
                 Para::ALIGN_CENTER => TextAlign::Center,
                 Para::ALIGN_RIGHT => TextAlign::Right,
                 _ => TextAlign::Left,
-            });
+            };
+            read_from_its_side(&mut style, &p.text(), align);
             style.set_text_style(&self.span(first, &look, fit, line));
             style.set_strut_style(strut(line, true));
             let mut made = ParagraphBuilder::new(&style, self.faces.collection());
@@ -300,7 +301,7 @@ impl Setting<'_> {
         style.set_half_leading(false);
         let mut all = ParagraphStyle::new();
         all.set_text_height_behavior(TextHeightBehavior::DisableAll);
-        all.set_text_align(if label.middle { TextAlign::Center } else { TextAlign::Left });
+        read_from_its_side(&mut all, label.words, if label.middle { TextAlign::Center } else { TextAlign::Left });
         all.set_text_style(&style);
         if let Some(under) = under {
             all.set_strut_style(under.clone());
@@ -465,16 +466,26 @@ impl Laid {
             return Rect::default();
         };
         let unit = (at - from).min(set.own);
-        let ends = |from: usize, to: usize| set.boxes(from..to);
-        let (x, r) = match (unit, ends(set.before + unit, set.before + unit + 1).first()) {
-            (unit, Some(r)) if unit < set.own || set.own == 0 => (r.left, *r),
-            _ => {
-                let last = ends((set.before + unit).saturating_sub(1), set.before + unit).last().copied();
-                let r = last.unwrap_or_default();
-                (r.right, r)
+        let at = set.before + unit;
+        let (before, after) = set.words.split_at(byte_of_unit(&set.words, at));
+        let at = before.encode_utf16().count();
+        let next = letter_after(&set.paragraph, after, at).filter(|_| unit < set.own || set.own == 0);
+        let last = (unit > 0 || next.is_none()).then(|| letter_before(&set.paragraph, before, at).0).flatten();
+        // At the far side of the letter before it, as a field has it, or the near side of the one after it where a line begins.
+        let (x, r) = match (last, next) {
+            (Some((r, right)), Some((n, to))) if right != to || r.top.to_bits() == n.top.to_bits() => {
+                (if right { r.left } else { r.right }, r)
             }
+            (_, Some((r, right))) => (if right { r.right } else { r.left }, r),
+            (Some((r, right)), None) => (if right { r.left } else { r.right }, r),
+            (None, None) => (0.0, Rect::default()),
         };
         Rect::new(x, r.top, x, r.bottom).with_offset((set.at.0, top + set.at.1))
+    }
+
+    /// Whether the paragraph the unit `at` is in is read from the right.
+    pub fn is_from_the_right(&self, at: usize) -> bool {
+        self.each().filter(|(.., from)| *from <= at).last().is_some_and(|(set, ..)| from_the_right(&set.words))
     }
 
     /// The boxes behind the units `from` to `to` of the words, a line each.
@@ -578,6 +589,7 @@ mod tests {
     use neue_core::present::present_model::Run;
     use neue_core::present::themes;
     use skia_safe::surfaces;
+    use skia_safe::textlayout::TextDirection;
 
     use super::*;
 
@@ -721,6 +733,71 @@ mod tests {
             assert_eq!(shown(0.0)[0], zero);
             assert_eq!((shown(0.13)[0], shown(0.26)[0], shown(0.38)[0], shown(0.5)[0]), (1, 2, 2, 6));
             assert_eq!((shown(0.5)[1], shown(0.76)[1], shown(1.0)[1]), (4, 5, 6), "its number stands from the first");
+        });
+    }
+
+    /// The far side of the letter at `units`, however many signs it is of.
+    fn far_side(one: &Set, units: std::ops::Range<usize>) -> f32 {
+        let boxes = one.paragraph.get_rects_for_range(units, RectHeightStyle::Max, RectWidthStyle::Tight);
+        let right = boxes[0].direct == TextDirection::RTL;
+        let sides = boxes.iter().map(|b| if right { b.rect.left } else { b.rect.right });
+        sides.reduce(if right { f32::min } else { f32::max }).expect("a side") + one.at.0
+    }
+
+    /// B578: a letter drawn as one of several signs has a box as a whole and none for a part.
+    #[test]
+    fn the_caret_stands_after_an_emoji_of_several_signs() {
+        const LINES: [&[&str]; 6] = [
+            &["a", "b", " ", "\u{1f469}\u{200d}\u{1f680}", "c"],
+            &["\u{1f44d}\u{1f3fd}", "o", "k"],
+            &["\u{1f1eb}\u{1f1f7}", "\u{1f1ef}\u{1f1f5}", "!"],
+            &["a", "\u{2764}\u{fe0f}"],
+            &["a", " ", "e\u{301}", "x", "e\u{301}"],
+            &["\u{5e9}\u{5c1}\u{5b8}", "\u{5dc}", " ", "\u{1f469}\u{200d}\u{1f680}", " ", "o", "e\u{301}"],
+        ];
+        with(themes::PAPER, |set| {
+            for (line, list) in LINES.into_iter().flat_map(|line| [(line, Para::LIST_NONE), (line, Para::LIST_BULLET)])
+            {
+                let laid = set.text(&[Para { list: list.into(), ..para(&line.concat(), 40.0) }], "", 1.0, 1.0, 900.0);
+                let one = &laid.0[0];
+                let (mut unit, mut was) = (0, laid.caret(0).left);
+                for letter in line {
+                    let from = unit;
+                    unit += kotlin::length(letter) as usize;
+                    let stands = laid.caret(unit).left;
+                    let far = far_side(one, one.before + from..one.before + unit);
+                    assert!((stands - far).abs() < 0.6, "{line:?} after {unit}: {stands}, and the letter's end {far}");
+                    for within in from + 1..unit {
+                        let at = laid.caret(within).left;
+                        let between = at >= was.min(stands) - 0.6 && at <= was.max(stands) + 0.6;
+                        assert!(between, "{line:?} at {within}: {at}, not between {was} and {stands}");
+                    }
+                    was = stands;
+                }
+            }
+        });
+    }
+
+    /// B578: the caret in words read from the right, alone and among others.
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn the_caret_stands_by_its_letter_whichever_side_that_is_read_from() {
+        const HEBREW: &str = "\u{5e9}\u{5ea}\u{5d9} \u{5e7}\u{5dc}\u{5e4}";
+        with(themes::PAPER, |set| {
+            let laid = |text: &str| set.text(&[para("First", 40.0), para(text, 40.0)], "", 1.0, 1.0, 900.0);
+            for text in [HEBREW.to_string(), format!("Two {HEBREW} b"), format!("{HEBREW} Two 40.")] {
+                let (laid, long) = (laid(&text), kotlin::length(&text) as usize);
+                let right = from_the_right(&text);
+                assert_eq!((laid.is_from_the_right(3), laid.is_from_the_right(6)), (false, right));
+                let start = laid.caret(6).left;
+                assert!(if right { start > 899.0 } else { start < 1.0 }, "{text}: {start}");
+                let one = &laid.0[1];
+                for unit in 1..=long {
+                    let far = far_side(one, unit - 1..unit);
+                    let stands = laid.caret(6 + unit).left;
+                    assert!((stands - far).abs() < 0.6, "{text} after {unit}: {stands}, and the letter's end {far}");
+                }
+            }
         });
     }
 

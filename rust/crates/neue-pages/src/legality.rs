@@ -9,7 +9,7 @@ use neue_core::model::deck::DeckSection;
 use neue_core::prep::dates::parse_day;
 use neue_core::stored::generated::{NeueTheme, PrepDoc};
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Bias, Modifier, Node};
+use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 use neue_kit::text::Caret;
@@ -19,7 +19,7 @@ use skia_safe::textlayout::TextAlign;
 use crate::builder::{BuilderState, Selection, section_word};
 use crate::desk::Input;
 use crate::menus::Ask;
-use crate::parts::{self, Writing, Wrote};
+use crate::parts::{self, Writing, Wrote, figures};
 use crate::prep::Prep;
 use crate::shell::{After, App, Dialog, Field, Stands};
 
@@ -137,7 +137,7 @@ impl Legality {
         let px = |dp: f32| kit.px(dp);
         let one = |words: &str, name: &str, on: bool| kit.chosen_word(words, on, on).pressing(Press::new(name));
         let against = vec![one("Forbidden & Limited", LIST, !genesys), one("Genesys", GENESYS, genesys)];
-        let mut parts = vec![kit.section("Check against"), Node::row(0, Bias::CENTER, against)];
+        let mut parts = vec![kit.section("Check against"), Node::flow(0, Along::Start, 0, against)];
         if genesys {
             parts.push(cap_head(kit).outside(vec![Modifier::Padding(0, px(8.0), 0, 0)]));
             let (said, caret) = parts::written(self.writing.as_ref(), CAP, &self.cap);
@@ -269,9 +269,13 @@ impl Dialog for Legality {
 
     fn body(&self, kit: &Kit, app: &App, _room: i32) -> Option<Node> {
         let state = &app.builder;
-        let issues = state.issues();
+        let waits = state.unjudged();
+        // Nothing is said of a deck whose cards nobody knows yet.
+        let issues = if waits.is_some() { Vec::new() } else { state.issues() };
         let mut body = vec![self.picker(kit, app)];
-        if issues.is_empty() {
+        if let Some(waits) = waits {
+            body.push(empty(kit, &format!("{waits}."), "The deck is checked once its cards are here."));
+        } else if issues.is_empty() {
             let line = format!("In {}.", state.rules().words());
             body.push(empty(kit, "Legal.", &line));
         }
@@ -334,7 +338,7 @@ impl Dialog for Legality {
         if let (Some(section), Ok(id)) = (section, id.parse::<i32>()) {
             let at = app.builder.deck.section(section).iter().position(|card| card.0 == id);
             // Chosen as the card it is, whatever picture it is in.
-            let card = app.builder.cards.by_id(CardId(id)).map(|card| card.id);
+            let card = app.builder.card_of(CardId(id)).map(|card| card.id);
             if let (Some(at), Some(card)) = (at, card) {
                 app.builder.selection = Some(Selection::InDeck(card, section, at));
             }
@@ -390,10 +394,9 @@ pub(crate) fn cap_field(kit: &Kit, said: &str, caret: Option<Caret>) -> Node {
 
 /// A cap being typed: its digits, four at most, which are what it says, and the cap itself once they are in range.
 pub(crate) fn cap_typed(app: &mut App, writing: &mut Writing) -> String {
-    let digits = writing.field.text().chars().filter(char::is_ascii_digit).take(4);
-    writing.kept(digits.collect());
+    writing.kept(figures(writing.field.text(), 4));
     let said = writing.field.text().to_string();
-    if let Some(cap) = said.parse::<i32>().ok().filter(|cap| CAPS.contains(cap)) {
+    if let Some(cap) = kotlin::to_int_or_null(&said).filter(|cap| CAPS.contains(cap)) {
         app.update_settings(|s| s.genesys_cap = cap);
     }
     said
@@ -457,8 +460,12 @@ fn held(state: &BuilderState, issue: &DeckIssue) -> Option<(DeckSection, CardId)
 pub(crate) fn standing(kit: &Kit, state: &BuilderState, keys: Option<&str>) -> Node {
     let rules = state.rules();
     let words = rules.words();
-    let (issues, notes) = state.failing();
+    let waits = state.unjudged().is_some();
+    let (issues, notes) = if waits { (0, 0) } else { state.failing() };
     let tip = match (issues, notes) {
+        _ if waits => {
+            "The deck is checked once the card pool is here. Click to choose what it is checked against".to_string()
+        }
         (0, 0) => format!("Legal in {words}. Click to choose what it is checked against"),
         (0, 1) => format!("Legal in {words}, with a note. Click to read"),
         (0, notes) => format!("Legal in {words}, with {notes} notes. Click to read"),

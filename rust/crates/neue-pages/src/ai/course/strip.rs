@@ -3,6 +3,7 @@
 
 use neue_core::ai::course::course::Course;
 use neue_core::kotlin;
+use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -65,9 +66,10 @@ pub(in crate::ai) fn draw(kit: &Kit, app: &App) -> Option<Node> {
         let waiting = course.chapters.iter().filter(|c| c.has_video && !c.watched).count();
         if waiting > 0 && !studies.can_watch {
             let said = format!(
-                "{waiting} chapter video{} without captions wait for the voice model: download it in Settings \u{203a} Voice, \
+                "{waiting} chapter video{} without captions wait for the voice model: download it in {}, \
                  and they are watched next.",
-                s(waiting)
+                s(waiting),
+                crate::places::to(SettingsTopic::Teaching, Some("Seminar speech model"), "Voice")
             );
             parts.push(kit.words(&said, true, false));
         }

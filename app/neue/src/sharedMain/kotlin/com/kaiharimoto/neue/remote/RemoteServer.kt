@@ -76,6 +76,8 @@ class RemoteServer(
     /** How long a pinned phone's line may be silent both ways, and how often a feed that did not change is said again. */
     private val idleMs: Int = IDLE_MS,
     private val againMs: Long = AGAIN_MS,
+    /** Told of each phone as it is paired. */
+    private val paired: (RemoteDevice) -> Unit = {},
 ) : Closeable {
     private val lock = Any()
     private val nonces = Nonces()
@@ -372,6 +374,7 @@ class RemoteServer(
         when (outcome) {
             is RemotePairing.Outcome.Paired -> {
                 log("Remote: a phone was paired")
+                RemoteDevices.of(loadDevices(), outcome.fingerprint)?.let(paired)
                 send(writer, buildJsonObject { put("paired", true) }.toString())
             }
             is RemotePairing.Outcome.Refused -> {

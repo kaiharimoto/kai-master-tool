@@ -44,7 +44,8 @@ class GoldfishPlan(
         if (ComboRunner.missing(t.state, 0, combo, kit.catalog).isNotEmpty()) return GoldfishSearch.Found(HandEnd.NO_LINE)
         var cur = t
         val line = ArrayList<LineStep>()
-        for (text in combo.steps) {
+        for ((i, text) in combo.steps.withIndex()) {
+            if (ComboRunner.saysItAgain(combo.steps, i, cur.state)) continue
             val expected = expected(cur, text) ?: return GoldfishSearch.Found(HandEnd.NO_LINE, line, moves = spent)
             val found = match(cur, expected) ?: return GoldfishSearch.Found(if (spent >= budget) HandEnd.UNDECIDED else HandEnd.NO_LINE, line, moves = spent)
             line += found.first

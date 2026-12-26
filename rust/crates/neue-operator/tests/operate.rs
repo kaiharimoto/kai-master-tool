@@ -347,7 +347,7 @@ fn proposal(id: &str, card: &str, state: &str, decided: i64) -> Proposal {
 fn a_setting_is_kept_before_it_is_said_to_be_applied() {
     let mut h = Seat::new();
     h.ok(names::SET_PREFS, r#"{"patch":{"theme":"INK","operator":{"keepRunning":true}}}"#);
-    let library = h.host.app.library.as_ref().expect("a library");
+    let library = h.host.app.library.as_deref().expect("a library");
     let kept = neue_store::prefs::neue_ui(library).expect("read").value;
     assert_eq!((kept.theme, kept.operator.keep_running), (NeueTheme::Ink, true));
 }
@@ -386,7 +386,7 @@ fn settings_are_patched_whole_or_not_at_all() {
     assert_eq!(h.host.app.settings().operator, OperatorPrefs { keep_running: true, ..before.clone() });
     // On the disk before it is answered: the app ended by force a moment later came back with the switch off, and took away what
     // was to keep it running (B567).
-    let library = h.host.app.library.as_ref().expect("a library");
+    let library = h.host.app.library.as_deref().expect("a library");
     assert!(neue_store::prefs::neue_ui(library).expect("it reads").value.operator.keep_running);
     assert!(h.note().contains("Keep Neue running is now on"));
     h.ok(names::SET_PREFS, r#"{"patch":{"operator":{"keepRunning":false}}}"#);
@@ -706,7 +706,7 @@ fn the_log_reads_every_store_and_the_law_refuses_a_reversal_of_kais() {
     h.law(names::ACTION, r#"{"action":"UNDO"}"#, &p2);
     h.law(names::AI_TOOL, &format!(r#"{{"tool":"delete_deck","input":{{"deck_id":"{DECK}"}}}}"#), &p2);
     assert_eq!(h.host.app.builder.deck, deck, "nothing was undone");
-    let library = h.host.app.library.as_ref().expect("a library");
+    let library = h.host.app.library.as_deref().expect("a library");
     assert!(neue_store::decks::by_id(library, DECK).expect("it reads").is_some(), "nothing was deleted");
     // More of what kai added is no reversal.
     h.ok(names::AI_TOOL, r#"{"tool":"edit_deck","input":{"ops":[{"op":"add","card":"900000060"}]}}"#);
@@ -996,7 +996,7 @@ fn a_call_that_acts_is_written_down_before_it_is_done() {
     assert_eq!(asks.join().expect("answered"), Some(Ok("Applied.".to_string())));
     // And what it left to be kept is kept by the window's next turns, with nobody touching anything.
     let kept = |h: &Seat| {
-        let library = h.host.app.library.as_ref().expect("a library");
+        let library = h.host.app.library.as_deref().expect("a library");
         neue_store::prefs::neue_ui(library).expect("it reads").value.theme
     };
     let began = std::time::Instant::now();
@@ -1145,7 +1145,7 @@ fn a_worlds_python_is_never_run_from_the_editor() {
 
 /// The deck in the library.
 fn library(h: &Seat) -> Deck {
-    let library = h.host.app.library.as_ref().expect("a library");
+    let library = h.host.app.library.as_deref().expect("a library");
     neue_store::decks::by_id(library, DECK).expect("it reads").expect("the deck").entry.deck
 }
 
@@ -1442,6 +1442,35 @@ fn a_file_that_is_there_and_does_not_read_is_never_written_over() {
     }
     let said = h.says.lock().expect("the log").join("\n");
     assert_eq!(said.matches("could not be read, so it is left as it is").count(), 1, "{said}");
+}
+
+/// Words that are an object and no record of changes: left as they are too, whatever is applied (B1102).
+#[test]
+fn a_record_of_settings_that_says_nothing_known_is_not_written_over() {
+    let mut h = Seat::new();
+    let odd = r#"{"changes":3}"#;
+    h.write("operator/settings.json", odd);
+    h.host.app.update_settings(|s| s.operator.on = true);
+    h.law(names::SET_PREFS, r#"{"patch":{"theme":"INK"}}"#, "is not known: operator/settings.json");
+    h.ok(names::SET_PREFS, r#"{"patch":{"operator":{"on":false}}}"#);
+    assert_eq!(h.read("operator/settings.json").as_deref(), Some(odd));
+}
+
+/// `aChangeThatCouldNotBeWrittenDownIsKnownAndGoesWithTheNext` (B1102): held at the moment it is written down.
+#[test]
+fn a_change_that_could_not_be_written_down_is_known_and_goes_with_the_next() {
+    let mut h = Seat::new();
+    let store = h.dir.path().join("data/operator/settings.json");
+    std::fs::create_dir_all(&store).expect("a folder in its place");
+    h.host.app.update_settings(|s| s.operator.on = true);
+    // Turning the server off is never held, whatever is known.
+    h.ok(names::SET_PREFS, r#"{"patch":{"operator":{"on":false}}}"#);
+    assert!(store.is_dir());
+    std::fs::remove_dir(&store).expect("let go");
+    h.host.app.update_settings(|s| s.operator.on = true);
+    h.ok(names::SET_PREFS, r#"{"patch":{"duel":{"facing":true}}}"#);
+    let kept = decision_log::read_changes(h.read("operator/settings.json").as_deref());
+    assert_eq!(kept.iter().map(|c| c.path.as_str()).collect::<Vec<_>>(), ["operator.on", "duel.facing"]);
 }
 
 #[test]
@@ -1889,6 +1918,7 @@ fn an_update_that_cannot_go_back_or_would_cut_something_short_is_not_made() {
 fn a_restart_closes_the_app_once_its_answer_is_out() {
     let mut h = Seat::new();
     h.host.app.builder.prefs.auto_save = false;
+    h.host.app.builder.name.push_str(" Two");
     h.host.app.builder.dirty = true;
     let said = h.ok(names::RESTART, r#"{"force":true}"#);
     assert!(said.starts_with("Restarting: this build closes now and opens again."), "{said}");

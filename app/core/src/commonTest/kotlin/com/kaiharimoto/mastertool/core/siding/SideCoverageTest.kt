@@ -45,6 +45,16 @@ class SideCoverageTest {
         assertEquals(listOf("Yubel", "K9"), byCard.getValue(100).against)
     }
 
+    /** B79: those of one share stood in the order of a map keyed by a turn, which is another each time the app is opened. */
+    @Test
+    fun cardsOfOneShareStandByTurnAndThenByNumber() {
+        val all = SidePlan(out = ids(9, 7, 8), into = ids(103, 101, 102))
+        val c = SideCoverage.of(deck, listOf(SideCoverage.Opponent("Yubel", 50, Matchup("a", "Yubel", "d-a", first = all, second = all)))) { false }
+        fun stand(vararg cards: Int) = Turn.entries.flatMap { t -> cards.map { CardId(it) to t } }
+        assertEquals(stand(7, 8, 9), c.outAgainstMost.map { it.card to it.turn })
+        assertEquals(stand(101, 102, 103), c.inAgainstMost.map { it.card to it.turn })
+    }
+
     @Test
     fun cardsMovedAgainstMostOfTheFieldAreNamedAndUnplannedShareIsSaid() {
         assertEquals(listOf(CardId(1) to Turn.FIRST), c.outAgainstMost.map { it.card to it.turn }, "out against 80 % going first")

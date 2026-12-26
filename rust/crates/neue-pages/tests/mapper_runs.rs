@@ -1,7 +1,7 @@
 //! Gameplay Mapper's holder: its runs off the frame's thread, what they keep when they are stopped, and the files that are left
 //! alone.
 
-mod common;
+use neue_pages_common as common;
 
 use std::rc::Rc;
 use std::sync::Arc;
@@ -487,6 +487,8 @@ fn a_run_whose_deck_another_device_deleted_leaves_nothing() {
     neue_pages::sync::sync_now(app(&mut w));
     synced(app(&mut w));
     assert_eq!(mapper(&w).running().map(|r| r.kind), Some(Kind::Hands), "it is still at it");
+    // Stopped, it writes what it has as one that came to its end does, a minute of a busy machine sooner.
+    on(&mut w, |m, _, _| m.stop());
     over_with(&mut w);
     w.settled();
     let left: Vec<_> =

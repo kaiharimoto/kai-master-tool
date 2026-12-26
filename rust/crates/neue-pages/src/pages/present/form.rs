@@ -872,3 +872,44 @@ impl Sheet<'_> {
             ])
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use neue_core::model::deck::Deck;
+
+    use super::*;
+    use crate::builder::BuilderState;
+    use crate::faces::Faces;
+    use neue_core::deck::deck_groups_codec::StoredGroups;
+
+    /// What `less`, `more` and a drag to each of `to` put, of an amount as it stands.
+    fn puts(amount: (f32, (f32, f32), f32), to: &[f32]) -> Vec<f32> {
+        let builder = BuilderState::new(Vec::new(), Deck::default(), "abc", StoredGroups::default(), "2026-12-15");
+        let mut app = App::new(builder, Faces::new());
+        let mut form = Form::default();
+        let put = Rc::new(RefCell::new(Vec::new()));
+        let kept = Rc::clone(&put);
+        let hold = form.step("Amount", amount, String::new(), move |_, v| kept.borrow_mut().push(v));
+        let Hold::Step { acts, .. } = hold else { panic!("a step") };
+        for act in [acts.0, acts.1] {
+            let Act::Do(deed) = &form.acts[act] else { panic!("a press") };
+            deed(&mut app);
+        }
+        let Act::Slide(_, _, slide) = &form.acts[acts.2] else { panic!("a drag") };
+        for at in to {
+            slide(&mut app, *at);
+        }
+        put.take()
+    }
+
+    #[test]
+    fn an_amount_goes_by_equal_steps_between_its_ends() {
+        assert_eq!(puts((20.0, (14.0, 240.0), 2.0), &[0.0, 300.0]), [18.0, 22.0, 14.0, 240.0]);
+        // Half way between two steps it goes to the even one, as Kotlin's `round` does.
+        assert_eq!(puts((25.0, (14.0, 240.0), 2.0), &[15.0, 17.0]), [22.0, 26.0, 14.0, 18.0]);
+        // A step the way is not made up of is made one that it is.
+        assert_eq!(puts((0.0, (0.0, 9.0), 4.0), &[4.0, 7.0]), [0.0, 4.5, 4.5, 9.0]);
+    }
+}

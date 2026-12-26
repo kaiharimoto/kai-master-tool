@@ -141,9 +141,11 @@ impl RegionDoc {
         RegionNames::new(&self.tcg, &self.ocg)
     }
 
-    /// `stale`: old enough to read again, a week, or never read whole. The difference wraps as a `Long` does.
+    /// `stale`: old enough to read again, a week, never read whole, or read in a time still to come, by a clock that was wrong
+    /// (B577). The difference wraps as a `Long` does.
     #[must_use]
     pub fn stale(&self, now: i64) -> bool {
-        self.tcg.is_empty() || self.ocg.is_empty() || now.wrapping_sub(self.checked) > WEEK_MS
+        let old = self.checked > now || now.wrapping_sub(self.checked) > WEEK_MS;
+        self.tcg.is_empty() || self.ocg.is_empty() || old
     }
 }

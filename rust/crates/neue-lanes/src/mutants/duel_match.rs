@@ -597,6 +597,13 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "match-run",
         file: MATCH,
+        from: "ChatTurn { by: by.clone(), ..ChatTurn::user(text, None, at, Vec::new()) }",
+        to: "ChatTurn::user(text, None, at, Vec::new())",
+        what: "a cue that passes for the person's own words",
+    },
+    Mutant {
+        lane: "match-run",
+        file: MATCH,
         from: "(self.cut)().map_or_else(|| Ok(CueResult::default()), |cut| Err((cut, CueResult::default())))",
         to: "Ok(CueResult::default())",
         what: "a seat the app plays never out of time",
@@ -1031,5 +1038,12 @@ pub const MUTANTS: &[Mutant] = &[
             && to.is_pile(PileKind::Gy)",
         to: "self.battle()",
         what: "a monster banished by battle",
+    },
+    Mutant {
+        lane: "duel-records",
+        file: RESULTS,
+        from: "let mut r = of(game, ended, id, false, end, cards)?;",
+        to: "let mut r = of(game, ended, id, false, end, cards.and(None))?;",
+        what: "a match's Decks read by the artwork, not the card",
     },
 ];

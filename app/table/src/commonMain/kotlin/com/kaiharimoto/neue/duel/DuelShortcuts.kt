@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.board.CardPosition
 import com.kaiharimoto.mastertool.core.duel.DuelGame
+import com.kaiharimoto.mastertool.core.duel.DuelSight
+import com.kaiharimoto.mastertool.core.duel.DuelState
 import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.Place
 import com.kaiharimoto.mastertool.core.duel.ShortcutAsking
@@ -15,7 +17,9 @@ import com.kaiharimoto.mastertool.core.duel.ShortcutStep
 import com.kaiharimoto.mastertool.core.duel.Shortcuts
 import com.kaiharimoto.mastertool.core.duel.ZoneKind
 import com.kaiharimoto.mastertool.core.duel.effects.DeclareKind
+import com.kaiharimoto.mastertool.core.duel.nameOf
 import com.kaiharimoto.mastertool.core.duel.effects.Decision
+import com.kaiharimoto.mastertool.core.duel.effects.FxSource
 import com.kaiharimoto.mastertool.core.duel.effects.FxMarks
 import com.kaiharimoto.mastertool.core.duel.effects.FxPlayedUse
 import com.kaiharimoto.mastertool.core.duel.effects.FxTag
@@ -111,7 +115,54 @@ class DuelShortcuts constructor(private val d: Duels) {
     }
 
     /** [uid]'s Shortcut used (U, the strip, the inspector, a finger's menu): [effect] by id or name, or asked which. */
-    fun use(uid: Int, effect: String? = null): Boolean = start(ShortcutAsking.use(uid, d.seatFor(uid), effect))
+    fun use(uid: Int, effect: String? = null): Boolean {
+        // Whether anything is written for it would say what it is.
+        if (d.shown?.state?.let { seenBy(it, uid, d.eyes.viewers) } == false) { d.problem = UNSEEN; return false }
+        return start(ShortcutAsking.use(uid, d.seatFor(uid), effect))
+    }
+
+    // ---- whose eyes ----------------------------------------------------------------------------------------------
+
+    /**
+     * Whether the window may name [uid] in a question of [seat]'s (B154): the eyes at the table's screen see it, or it is in
+     * that seat's own Deck or Extra Deck, as a search shows it, and the seat is one of them. Whoever chooses may have seen more
+     * than whoever is looking. With no table drawn the choosing seat's eyes are the only ones there are.
+     */
+    fun names(s: DuelState, uid: Int, seat: Int): Boolean {
+        val eyes = d.eyes.viewers.ifEmpty { setOf(seat) }
+        if (eyes.any { DuelSight.sees(s, uid, it) }) return true
+        val p = s.placeOf(uid)
+        return seat in eyes && s.cards[uid]?.owner == seat && p is Place.Pile && (p.kind == PileKind.DECK || p.kind == PileKind.EXTRA)
+    }
+
+    /** [uid]'s name where [names] lets it be said, else where it is. */
+    fun nameFor(s: DuelState, uid: Int?, seat: Int): String {
+        val c = uid?.let { s.cards[it] } ?: return "it"
+        return if (names(s, c.uid, seat)) d.catalog.nameOf(c)
+        else ShortcutWindow.coord(s, c.uid, seat, d.shown?.header?.seed ?: 0L)?.let { "the card in $it" } ?: "a card"
+    }
+
+    /** [q] as its words may read it: a card [names] would not name is none they know. */
+    fun told(s: DuelState, q: Decision, seat: Int): Decision {
+        fun veiled(u: Int) = if (names(s, u, seat)) u else 0
+        fun unnamed(u: Int) = "an effect of ${nameFor(s, u, seat)}"
+        return when (q) {
+            is Decision.Cards -> q.copy(among = q.among.map(::veiled))
+            is Decision.Zone -> q.copy(card = q.card?.let(::veiled)?.takeIf { it != 0 })
+            is Decision.Position -> q.copy(card = veiled(q.card))
+            // These two name the card whose effect waits, in the engine's own words.
+            is Decision.YesNo -> q.effect?.takeIf { !names(s, it.uid, seat) }?.let { q.copy(why = "Use ${unnamed(it.uid)}?") } ?: q
+            is Decision.Order -> q.copy(labels = q.labels.mapIndexed { i, l -> q.triggers.getOrNull(i)?.takeIf { !names(s, it.uid, seat) }?.let { unnamed(it.uid) } ?: l })
+            is Decision.Option, is Decision.Declare -> q
+        }
+    }
+
+    /** Whether [name], one of a declaration's own list, is one the screen's eyes have seen: the seat that declares may have seen more. */
+    fun declares(s: DuelState, q: Decision.Declare, name: String): Boolean {
+        val seat = asking?.seat ?: d.bottom
+        if (q.kind != DeclareKind.NAME || d.eyes.viewers.isEmpty() || seat in d.eyes.viewers) return true
+        return s.cards.values.any { seenBy(s, it.uid, d.eyes.viewers) && d.catalog.nameOf(it) == name }
+    }
 
     /** The chain resolved as written: its newest link, or with [all] the whole chain (§5½ 3). */
     fun resolve(all: Boolean): Boolean {
@@ -127,6 +178,42 @@ class DuelShortcuts constructor(private val d: Duels) {
      */
     private var foreign: CompletableDeferred<List<Int>?>? = null
 
+    /** The table the question standing was asked on: its answers are places in that one's lists. */
+    private var askedOn: DuelGame? = null
+
+    /** A card put in a zone inside the other seat's move, in the position its chip said: the answer to that effect's next question. */
+    private class Carried(val card: Int?, val effect: FxSource?, val position: CardPosition, val on: DuelGame?)
+
+    private var carried: Carried? = null
+
+    /** The other seat's move is over: what was chosen inside it answers nothing any more. */
+    fun moveOver() { carried = null }
+
+    /** What [q] is answered with by the zone just chosen, on the table it was chosen on and of the effect that asked for it. */
+    private fun settled(q: Decision): List<Int>? {
+        val put = carried ?: return null
+        carried = null
+        if (q !is Decision.Position || q.card != put.card || q.effect != put.effect || put.position !in q.among) return null
+        if (d.replayer.replay != null || put.on == null || d.game?.goesOnFrom(put.on) != true) return null
+        return listOf(q.among.indexOf(put.position))
+    }
+
+    /**
+     * The table shows something else: the question standing goes with the one it was asked on, but for words said meanwhile
+     * (B614). An undo, a move of the other seat's, another duel or a replay would each have been given its answer. A choice
+     * inside the other seat's move goes back to it unanswered, and that move is made again on the table as it is.
+     */
+    internal fun follow() {
+        val was = askedOn ?: return
+        val over = d.replayer.replay != null
+        val now = d.game
+        if (!over && now != null && now.goesOnFrom(was)) return
+        val own = foreign == null
+        foreign?.let { foreign = null; it.complete(null) }
+        close()
+        if (own && !over && now?.header?.id == was.header.id) d.problem = MOVED
+    }
+
     /** Whether the window stands on a choice of another seat's move. */
     val askingForAnother: Boolean get() = foreign != null
 
@@ -137,6 +224,7 @@ class DuelShortcuts constructor(private val d: Duels) {
     suspend fun askFor(q: Decision, chooser: Int): List<Int>? {
         foreign?.complete(null)
         close()
+        settled(q)?.let { return it }
         val source = when (q) {
             is Decision.Cards -> q.effect?.uid
             is Decision.Zone -> q.effect?.uid
@@ -150,14 +238,16 @@ class DuelShortcuts constructor(private val d: Duels) {
         // What the window reads of the use: the card whose effect asks, and the seat that answers.
         asking = ShortcutAsking(ShortcutAsk.Use(source ?: 0), chooser)
         question = step
+        askedOn = d.game
         reset(step)
         val wait = CompletableDeferred<List<Int>?>()
         foreign = wait
         return try {
             wait.await()
         } finally {
+            // Another asked meanwhile has the window.
             if (foreign === wait) foreign = null
-            close()
+            if (foreign == null && question === step) close()
         }
     }
 
@@ -201,6 +291,7 @@ class DuelShortcuts constructor(private val d: Duels) {
                 if (q is Decision.Position && pos != null && pos in q.among) return advance(a.answer(listOf(q.among.indexOf(pos))))
                 asking = a
                 question = st
+                askedOn = g
                 reset(st)
                 true
             }
@@ -332,6 +423,7 @@ class DuelShortcuts constructor(private val d: Duels) {
 
     /** The window shut, its answers let go: nothing is committed. */
     fun close() {
+        askedOn = null
         asking = null
         question = null
         picks = emptyList()
@@ -383,6 +475,7 @@ class DuelShortcuts constructor(private val d: Duels) {
         val q = question?.decision as? Decision.Zone ?: return false
         if (i !in q.among.indices) return false
         settles = position
+        carried = if (foreign != null && q.positions.size > 1) position?.let { Carried(q.card, q.effect, it, askedOn) } else null
         return answer(listOf(i))
     }
 
@@ -471,7 +564,8 @@ class DuelShortcuts constructor(private val d: Duels) {
             is Decision.Cards -> {
                 val i = q.among.indexOfFirst { u ->
                     ShortcutWindow.coord(s, u, seat, secret)?.equals(w, ignoreCase = true) == true ||
-                        s.cards[u]?.let { d.catalog.info(it.code)?.name }?.equals(w, ignoreCase = true) == true
+                        // Any candidate's name would tell which face-down card is which.
+                        (names(s, u, q.by ?: seat) && s.cards[u]?.let { d.catalog.info(it.code)?.name }?.equals(w, ignoreCase = true) == true)
                 }
                 if (i >= 0) { togglePick(i); true } else false
             }
@@ -490,7 +584,7 @@ class DuelShortcuts constructor(private val d: Duels) {
             }
             is Decision.Position -> com.kaiharimoto.mastertool.core.duel.text.AnswerChooser.positionOf(w)?.let { choosePosition(it) } ?: false
             is Decision.Declare -> {
-                val i = q.among.indexOfFirst { it.equals(w, ignoreCase = true) }
+                val i = q.among.indexOfFirst { it.equals(w, ignoreCase = true) && declares(s, q, it) }
                 if (i >= 0) answer(listOf(i)) else false
             }
             is Decision.Order -> false
@@ -596,13 +690,17 @@ class DuelShortcuts constructor(private val d: Duels) {
     /** The question's ask in words, for the line and Ai: what a Shortcut waits on when the window is open. */
     fun waitingWords(): String? = question?.let { st ->
         val s = d.shown?.state ?: return@let null
-        ShortcutWindow.sentence(st.decision, s, asking?.seat ?: d.bottom, d.catalog)
+        val seat = asking?.seat ?: d.bottom
+        ShortcutWindow.sentence(told(s, st.decision, seat), s, seat, d.catalog)
     }
 
     /** Whether the line [ask] should open the window: a Shortcut line at a table with written effects. */
     fun line(ask: ShortcutAsk): Boolean = start(ShortcutAsking(ask, d.bottom))
 
     companion object {
+        private const val MOVED = "The table moved on, so the Shortcut you had begun was let go: ask for it again"
+        private const val UNSEEN = "Shortcut is for a card you can see"
+
         /** Uses followed for undo and redo: the newest, a session's worth. */
         private const val MOST_USES = 200
 

@@ -2,7 +2,7 @@
 //! candidates judged once their deals are played.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-mod common;
+use neue_pages_common as common;
 
 use std::time::{Duration, Instant};
 
@@ -60,7 +60,7 @@ fn open(at: (Form, (i32, i32), f32), book: Option<&LadderBook>, versions: &[Sear
         put(&w, BOOK, &ladder_of::encode(book));
     }
     for v in versions {
-        put(&w, &format!("duel/search/value-{}.json", v.n), &search_version::encode(v));
+        put(&w, &format!("duel/search/value-{}.json", v.n), &search_version::encode(v).expect("written"));
     }
     hands::open_scores(&mut w.hands.app);
     read(&mut w);
