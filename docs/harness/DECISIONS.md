@@ -1568,3 +1568,13 @@ decisions are at the top of each section, each with its date (UTC).
   - Two slips of my own joins, found by the checks: a test of Kotlin's called what came by its old shape, and two files that read a store were not named.
   - The scripts of the switch stop at the power cut's workflow, which has a second job since: r713's, once this is out.
   - The next free number is B1279, and in `LATER.md` 53.
+- **26 December, 13:00 UTC**, the hour's look. No pull request, no issue, `main` where it was. The base went out at 12:39 (0357a9490): clippy, Android's lint, the
+  stores and Kotlin's compile were clean, and its tests go on here.
+  - **The release's third whole run** has one test red on the Intel Mac; Linux, Windows and the Apple Mac are green whole. The log is read when the job ends.
+  - **The last Kotlin release before kai's week** (1.3.8 / 1.5.14) is what kai falls back on, so its whole difference since 1.3.7 (some 330 files) is read as one:
+    the core by reviewer C, Ai, sync, the Lounge, the desk and Android by improve-a, the pages by critic A, the table by hunt/duel.
+  - **The Mac's five hours** (51910700994) passed one bound by 0.7 MB an hour: a step of 18 MB at one moment, as the third round opens. The bound and the place its
+    line begins stay: neither is moved after a red night. It is asked again with every kind of memory written down each minute.
+  - B1279 was a press inside a button's own room for a finger, and no fault: its number is free. B1280 is the builder's first words standing on Duel, in both apps.
+  - 113 (7564523ff, 58f3019e6) and 118 (30911ac4e, 6d8dc0a0e) of improve-a have critic A's yes, and wait for the switch. 84 is joined.
+  - The next free number is B1279, then B1281, and in `LATER.md` 53.
