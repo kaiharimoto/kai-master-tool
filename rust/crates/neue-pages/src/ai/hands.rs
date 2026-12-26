@@ -40,7 +40,7 @@ use super::video_key;
 use crate::menus::Ask;
 use crate::prep::Prep;
 use crate::reader::page;
-use crate::shell::{App, Drawn, Field};
+use crate::shell::{App, Drawn, Field, Held};
 
 /// What everything of the panel's to press begins with.
 pub const OWN: &str = "ai:";
@@ -467,11 +467,39 @@ pub fn talking(app: &App) -> bool {
     open(app) && app.held::<AiState>().is_none_or(|ai| !ai.wizard_open && !ai.history_open && !ai.groups_shown)
 }
 
+/// Whether Ai, and Python in the World, were on at the last tick.
+#[derive(Default)]
+struct WereOn(Option<(bool, bool)>);
+
+impl Held for WereOn {
+    fn make(_: &App) -> Self {
+        WereOn::default()
+    }
+}
+
+/// What the person has turned off, by whichever way, stops what goes on of it (B1335): of Ai's, what would otherwise go on to a
+/// mark, a forfeit or a run that says nothing.
+fn follows_the_switches(app: &mut App) {
+    let now = (app.settings().ai.enabled, app.settings().world.python);
+    let was = app.with(|were: &mut WereOn, _| were.0.replace(now)).unwrap_or(now);
+    if was.0 && !now.0 {
+        setup::put_away(app);
+        stops(app);
+        hearing::off(app);
+        if app.held::<super::exams::Exams>().is_some() {
+            app.with(|exams: &mut super::exams::Exams, _| exams.stop());
+        }
+        crate::pages::duel::matches::stop(app);
+        crate::lab::shut(app);
+    }
+}
+
 /// What the run has said since the last tick, and what was found behind More. Whether any of it is drawn.
 pub fn hear(app: &mut App) -> bool {
     if crate::GUESTS_ALONE {
         return false;
     }
+    follows_the_switches(app);
     let campaigns = super::swarm::campaigns::hear(app);
     let lab = super::lab::hear(app);
     let run = app.held::<AiState>().is_some() && (AiState::hear(app) | lessons::wrapped(app));

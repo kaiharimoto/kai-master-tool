@@ -8,11 +8,13 @@ use neue_ai::offers;
 use neue_ai::open_ai::OpenAiBackend;
 use neue_core::ai::agent_loop::ModelBackend;
 use neue_core::ai::crew::routes;
+use neue_core::ai::held::{self, HeldBackend, Standing};
 use neue_core::ai::providers::providers::{self, Provider, Wire};
+use neue_core::ai::tool_tiers;
 use neue_core::ai::wire::unreachable;
 use neue_core::ai::withheld::WithheldBackend;
 use neue_core::kotlin;
-use neue_core::stored::generated::AiConnection;
+use neue_core::stored::generated::{AiConnection, AiPrefs};
 use neue_net::live::Stop;
 use neue_pages::ai::setup::secret_name;
 use neue_profile::DataRoot;
@@ -30,11 +32,19 @@ pub struct Models {
     /// Whether a plan's command-line app runs on this device.
     desk: bool,
     pub secrets: Secrets,
+    /// Ai's settings as they stand while a model answers.
+    standing: Standing,
 }
 
 impl Models {
     pub fn new(root: DataRoot, secrets: Secrets, desk: bool) -> Self {
-        Self { root, desk, secrets }
+        Self { root, desk, secrets, standing: Standing::default() }
+    }
+
+    /// Every model held to what the person's settings are while it answers, which `standing` tells.
+    pub fn held_to(mut self, standing: Standing) -> Self {
+        self.standing = standing;
+        self
     }
 
     /// `newBackend(connection, tools)`: a model of its own, its requests ended by `stop`; `served` is the app's tools as a
@@ -44,6 +54,34 @@ impl Models {
     ///
     /// Why there is none to be had, in words.
     pub fn backend(
+        &self,
+        connection: &AiConnection,
+        served: Option<&McpHandle>,
+        stop: &Stop,
+    ) -> Result<Box<dyn ModelBackend + Send>, String> {
+        let inner = self.made(connection, served, stop)?;
+        let kept = |prefs: &AiPrefs, id: &str| prefs.connections.iter().any(|c| c.id == id);
+        // One tried before it is kept, or a run's own, was never among them.
+        let was = self.standing.now().is_some_and(|prefs| kept(&prefs, &connection.id));
+        let (now, id) = (self.standing.clone(), connection.id.clone());
+        let ended = move || {
+            let prefs = now.now()?;
+            let why = if !prefs.enabled {
+                held::AI_OFF
+            } else if was && !kept(&prefs, &id) {
+                held::REMOVED
+            } else {
+                return None;
+            };
+            Some(why.to_string())
+        };
+        let (now, on) = (self.standing.clone(), connection.clone());
+        let web =
+            move || now.now().is_none_or(|prefs| tool_tiers::server_web(&prefs, Some(&held::held_now(&on, &prefs))));
+        Ok(Box::new(HeldBackend { inner, ended: Box::new(ended), web: Box::new(web) }))
+    }
+
+    fn made(
         &self,
         connection: &AiConnection,
         served: Option<&McpHandle>,

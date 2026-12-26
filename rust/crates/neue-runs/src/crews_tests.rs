@@ -4,12 +4,13 @@
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::Poll;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use neue_ai::crews::asked::Ask;
 use neue_ai::crews::reviews::Follows;
 use neue_core::ai::chat::{AiSession, Usage};
 use neue_core::ai::code::code_package::{self, CodePackage};
@@ -21,6 +22,7 @@ use neue_core::ai::crew::crew_form::Fields;
 use neue_core::ai::crew::crew_review::{CrewWrite, KEPT, UNDONE};
 use neue_core::ai::crew::run_profile::{self, CLOCK, FREE_HAND, RunBudget, RunProfile};
 use neue_core::ai::evidence::ledger::{self, Status};
+use neue_core::ai::held;
 use neue_core::ai::providers::providers::{Os, Provider};
 use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::ai::swarm::keep::keep_journal::JournalOutcome;
@@ -634,6 +636,58 @@ fn stop_reaches_an_agent_at_work() {
     assert!(pressed.elapsed() < Duration::from_secs(7), "it waited for the model: {:?}", pressed.elapsed());
     assert_eq!(room.crew(&id).tasks[0].state, TaskState::Cancelled);
     assert!(crews::at_work(&room.host.app).is_empty());
+}
+
+/// Ai turned off, or its connection removed, while an agent works in a conversation nobody looks at: its model is asked nothing
+/// more, and it says why (B1335).
+#[test]
+fn an_agent_in_another_conversation_is_asked_nothing_more_once_ai_is_off() {
+    for (removed, why) in [(false, held::AI_OFF), (true, held::REMOVED)] {
+        let rounds = Arc::new(AtomicUsize::new(0));
+        let of = rounds.clone();
+        let (mut room, _) = Room::new(move |body| {
+            if !body.contains("You are a helper") {
+                return Says::Words("Begun.");
+            }
+            of.fetch_add(1, Ordering::SeqCst);
+            thread::sleep(Duration::from_millis(60));
+            // Never the same three times running: that ends it too.
+            if of.load(Ordering::SeqCst).is_multiple_of(2) {
+                Says::Calls("calculate", r#"{"expression":"1+1"}"#)
+            } else {
+                Says::Calls("calculate", r#"{"expression":"1+2"}"#)
+            }
+        });
+        let crews = room.runs.crews().clone();
+        let profile = run_profile::preset(FREE_HAND, "ask", None, None);
+        crews.begin("elsewhere", &profile).expect("begun");
+        let scout = agent_role::scout();
+        let spawned = begun(move || crews.spawn(&Ask::new("elsewhere", Some(&scout), "count")).refused);
+        room.until("it is begun", |_| spawned.is_finished().then_some(()));
+        assert_eq!(spawned.join().expect("ended"), None);
+        room.until("it is at work", |_| (rounds.load(Ordering::SeqCst) > 1).then_some(()));
+        room.host.app.update_settings(|s| if removed { s.ai.connections.clear() } else { s.ai.enabled = false });
+        let asked = rounds.load(Ordering::SeqCst);
+        room.until("it ended", |room| (room.runs.shown("elsewhere")?.active().count() == 0).then_some(()));
+        let task = room.crew("elsewhere").tasks.remove(0);
+        assert_eq!((task.state, task.why.as_str()), (TaskState::Failed, why));
+        assert!(rounds.load(Ordering::SeqCst) <= asked + 1, "one under way, and no more");
+    }
+}
+
+/// Turned off by whichever way, Ai's own answer ends too: the switch is not the only one.
+#[test]
+fn an_answer_ends_as_ai_is_turned_off_by_whichever_way() {
+    let (mut room, _) = Room::new(|_| {
+        thread::sleep(Duration::from_secs(6));
+        Says::Words("Too late.")
+    });
+    room.says("How many lanterns?");
+    room.until("it works", |room| room.host.app.held::<AiState>()?.running().then_some(()));
+    let at = Instant::now();
+    room.host.app.update_settings(|s| s.ai.enabled = false);
+    room.until("it ended", |room| (!room.host.app.held::<AiState>()?.running()).then_some(()));
+    assert!(at.elapsed() < Duration::from_secs(4), "it waited for the model");
 }
 
 /// What Settings does to a campaign, given its id.

@@ -1,0 +1,138 @@
+//! `core/ai/HeldBackend.kt`'s tests, and what is Rust's own beside it: a model held to the settings as they stand (B1334,
+//! B1335).
+
+use std::cell::RefCell;
+use std::ops::ControlFlow;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+
+use neue_core::ai::agent_loop::{BackendEvent, ModelBackend, TurnRequest};
+use neue_core::ai::chat::{StopReason, Usage};
+use neue_core::ai::held::{self, HeldBackend, Standing};
+use neue_core::ai::queued::Queued;
+use neue_core::kotlinx;
+use neue_core::stored::generated::{AiConnection, AiPrefs, TierCeiling};
+
+/// Says its events, and turns `off` after the first `most` of them; each request's own web is kept.
+struct Says(bool, Vec<BackendEvent>, usize, Arc<AtomicBool>, RefCell<Vec<bool>>);
+
+impl ModelBackend for Says {
+    fn runs_own_loop(&self) -> bool {
+        self.0
+    }
+
+    fn turn(
+        &mut self,
+        request: &TurnRequest,
+        _: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        self.4.borrow_mut().push(request.server_web);
+        for (n, event) in self.1.iter().enumerate() {
+            if n == self.2 {
+                self.3.store(true, SeqCst);
+            }
+            emit(event.clone())?;
+        }
+        ControlFlow::Continue(())
+    }
+}
+
+fn whole() -> BackendEvent {
+    let usage = Some(Usage::default());
+    BackendEvent::Finished { stop: StopReason::End, turn: None, usage, text: String::new(), served: String::new() }
+}
+
+fn seen(name: &str) -> BackendEvent {
+    BackendEvent::ToolSeen { name: name.to_string(), summary: String::new() }
+}
+
+fn text(words: &str) -> BackendEvent {
+    BackendEvent::TextDelta(words.to_string())
+}
+
+/// What two turns come to, `off` being one of Ai or of its web: the events told, and the web each was given.
+fn told(own_loop: bool, events: &[BackendEvent], most: usize, ai: bool) -> (Vec<BackendEvent>, Vec<bool>) {
+    let off = Arc::new(AtomicBool::new(false));
+    let (one, two) = (off.clone(), off.clone());
+    let mut held = HeldBackend {
+        inner: Says(own_loop, events.to_vec(), most, off, RefCell::default()),
+        ended: Box::new(move || (ai && one.load(SeqCst)).then(|| held::AI_OFF.to_string())),
+        web: Box::new(move || !two.load(SeqCst)),
+    };
+    let mut request = TurnRequest::new("", Vec::new(), Vec::new());
+    request.server_web = true;
+    let mut out = Vec::new();
+    for _ in 0..2 {
+        let end = held.turn(&request, None, &mut |event| {
+            out.push(event);
+            ControlFlow::Continue(())
+        });
+        assert!(end.is_continue(), "it says why, as any failure does");
+    }
+    let web = held.inner.4.borrow().clone();
+    (out, web)
+}
+
+fn failed(why: &str) -> BackendEvent {
+    BackendEvent::Failed { message: why.to_string(), auth: false, retryable: false }
+}
+
+#[test]
+fn its_web_is_asked_about_at_every_round() {
+    let events = [text("a"), whole()];
+    assert_eq!(told(false, &events, 9, false).1, [true, true]);
+    let (out, web) = told(false, &events, 1, false);
+    assert_eq!((out, web), ([events.clone(), events].concat(), vec![true, false]), "the round it came in goes on");
+}
+
+#[test]
+fn a_plans_app_is_ended_where_it_reaches_for_the_web_and_not_before() {
+    let events = [text("a"), seen("TodoWrite"), text("b"), seen("WebSearch"), whole()];
+    let lost = BackendEvent::Lost { usage: None, whole: false };
+    let (out, web) = told(true, &events, 1, false);
+    assert_eq!(out[..6], [&events[..4], &[lost, failed(held::WEB_CLOSED)]].concat());
+    // The next is begun without it, and what it says it ran is no reach of its own.
+    assert_eq!((web, out.len()), (vec![true, false], 6 + events.len()));
+    assert_eq!(told(true, &events, 9, false).0.len(), 2 * events.len());
+}
+
+#[test]
+fn it_is_asked_nothing_more_once_it_is_ended() {
+    let events = [text("a"), text("b"), whole()];
+    let lost = BackendEvent::Lost { usage: None, whole: false };
+    let (out, web) = told(false, &events, 1, true);
+    assert_eq!(out, [text("a"), text("b"), lost, failed(held::AI_OFF), failed(held::AI_OFF)]);
+    assert_eq!(web.len(), 1, "the second was never asked");
+    // An answer that came whole is kept, and paid for.
+    assert_eq!(told(false, &events, 2, true).0, [text("a"), text("b"), whole(), failed(held::AI_OFF)]);
+}
+
+/// A limit is the stricter of what it was and what the person has set since; one of a connection no longer kept stays, and says
+/// so elsewhere.
+#[test]
+fn a_limit_only_ever_tightens() {
+    let of = |id: &str, outward: &str| -> AiConnection {
+        kotlinx::constant(&format!(r#"{{"id":"{id}","provider":"ollama","ceiling":{{"outward":"{outward}"}}}}"#))
+    };
+    let mut prefs: AiPrefs = kotlinx::constant("{}");
+    for (was, now, holds) in [("allow", "off", "off"), ("off", "allow", "off"), ("ask", "allow", "ask")] {
+        prefs.connections = vec![of("one", now)];
+        assert_eq!(held::held_now(&of("one", was), &prefs).ceiling.outward, holds);
+        assert_eq!(held::held_now(&of("two", was), &prefs).ceiling.outward, was);
+    }
+    let more: TierCeiling = kotlinx::constant(r#"{"write":"ask"}"#);
+    let limited = held::limited(of("one", "off"), &more).ceiling;
+    assert_eq!((limited.write.as_str(), limited.outward.as_str()), ("ask", "off"));
+}
+
+/// The settings as they were last told, everywhere they are read.
+#[test]
+fn what_is_told_once_is_known_everywhere() {
+    let here = Standing::default();
+    let there = here.clone();
+    assert!(there.now().is_none());
+    here.told(&kotlinx::constant(r#"{"enabled":false}"#));
+    assert!(!there.now().expect("told").enabled);
+    assert_ne!(held::REMOVED, held::AI_OFF);
+}

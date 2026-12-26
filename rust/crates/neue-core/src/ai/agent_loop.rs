@@ -149,6 +149,25 @@ pub trait ModelBackend {
     ) -> ControlFlow<()>;
 }
 
+impl<B: ModelBackend + ?Sized> ModelBackend for Box<B> {
+    fn runs_own_loop(&self) -> bool {
+        (**self).runs_own_loop()
+    }
+
+    fn takes_queue_mid_run(&self) -> bool {
+        (**self).takes_queue_mid_run()
+    }
+
+    fn turn(
+        &mut self,
+        request: &TurnRequest,
+        inbox: Option<&mut dyn FnMut() -> Vec<Queued>>,
+        emit: &mut dyn FnMut(BackendEvent) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
+        (**self).turn(request, inbox, emit)
+    }
+}
+
 /// `ToolRunner`: runs one of the app's tools; a failure is what it threw.
 pub trait ToolRunner {
     /// `run(call)`.

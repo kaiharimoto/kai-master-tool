@@ -4,6 +4,7 @@ use neue_core::ai::ai_settings::{self, FORMAT, Refused, SEARCH_EFFECTS};
 use neue_core::ai::asked::{Asked, Said};
 use neue_core::ai::card_words::{self, Resolved};
 use neue_core::ai::chat::MODE_DUEL;
+use neue_core::ai::held::held_now;
 use neue_core::ai::memory::persona;
 use neue_core::ai::{tool_spec, tool_tiers};
 use neue_core::deck::play_choice::PlayChoice;
@@ -15,7 +16,7 @@ use neue_core::kotlinx::Typed;
 use neue_core::operator::{decision_log, operator_reach};
 use neue_core::stored::generated::NeuePreferences;
 
-use super::policy::{held_now, page_name};
+use super::policy::page_name;
 use super::{Answer, Desk, Group, Reply, edits, files, must, units};
 use crate::rules;
 use crate::shell::{App, PageId};

@@ -29,7 +29,7 @@ use super::model::Models;
 pub fn sit(app: &mut App, root: DataRoot, secrets: Secrets) {
     let clock = Arc::new(Here { ahead: app.zone });
     // No program plays a seat, on a desk either.
-    let models = Models::new(root.clone(), secrets, false);
+    let models = Models::new(root.clone(), secrets, false).held_to(app.ai_now.clone());
     let desk = Desk { talks: Talks::new(root.clone()).logged(crate::event), traces: Traces::new(root, clock), models };
     app.with(|to: &mut Connections, _| to.0 = Some(Rc::new(desk)));
 }
