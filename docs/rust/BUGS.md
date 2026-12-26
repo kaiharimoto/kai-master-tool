@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 42.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 43.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -69,6 +69,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1164** A deck deleted on one device while the place seems empty to another (a server's disk not mounted, a list that came short) comes back on every device
 - **B1169** A WebDAV server that lists names in capitals
 - **B1236** A deck changed on two devices that settle it in the same moment
+- **B1283** Ai's list of its moves at a person's table (`duel_moves`) leaves out a Field Spell played over its own old one, though the move itself is made since B1192
 
 **In the Kotlin app alone, or in its tests: 68.** They go when it does: B514, B352, B963, B964, B965, B967, B969, B1104, B1105, B1106, B1111, B1118, B1120, B1121, B1122, B204, B550, B558, B574, B26, B27, B28, B610, B814, B1127, B86, B56, B77, B80, B98, B101, B155, B991, B175, B188, B191, B192, B605, B615, B642, B650, B652, B653, B662, B675, B676, B677, B690, B691, B692, B694, B716, B874, B755, B940, B861, B862, B882, B1241, B1272, B1103, B63, B64, B65, B66, B67, B90, B619.
 
@@ -965,6 +966,7 @@ These need odd input, or are only words.
 | B1217 | A duel's last move, or an event just set on Prep, was lost where the app was closed while the write before it was still on its way to the disk, and the window stood for some seconds first: the close holds the window's thread, and a write begun there gave its turn back only there. In 1.3.7 and before. Shown by a test for each. | `neue/prep/Prep.kt` (`write`), `neue/duel/Duels.kt` (`io`) | Kotlin alone: Rust writes on the spot as it closes, by reading. Mended on `rust-work/r67c` (4b7993526, `core/async/OneAtATime`): the turn is taken and given back on a thread of its own, in order (`ClosingBehindAWriteTest`) |
 | B1236 | A deck changed on two devices that settle it in the same moment: each makes the copy "Moss (from Desk)" by itself. Delete that copy, or change it, before the other device has synced again, and it is back once: as it was, or beside the changed one as "Moss (from Desk) (from Tablet)". Nothing is lost, and deleted again it stays away. With the devices synced in turn it does not happen. Found by walking day 5 with three devices (`tools/rewrite/day_five.py`). | `core/sync/SyncEngine.kt`, `SyncPlan.kt`; `neue-core/src/sync` | Open in both, small, left until after the week. The other device's copy is taken for a change made without knowing of the deletion, though its content is the one that was deleted |
 | B1238 | In the Rust app on Android, the page that stands over a long first copy of a person's data was drawn and told to no screen reader: whoever listens heard nothing until it was over. | Rust `neue-android/src/shell.rs` (`Copying`), `neue-host/src/waiting.rs` | Mended: its heading and its promise are said aloud as it is shown, and as it ends what the start did, where that took five seconds or more; a way back that could not be made is left to the note that says why; both only where something reads the screen. Heard by nobody yet. |
+| B1283 | Ai's list of its moves at a person's table (`duel_moves`) leaves out a Field Spell played over its own old one, though the move itself is made since B1192. Ai has to think of it unprompted. Found by reading, in review. | `core/duel/ai/DuelMoves.kt` (`menu`, whose `ComboRunner.plan` is not told `over`); `neue-core/src/duel/ai/duel_moves.rs` (`over: false`) | Open in both until after the switch, with the players' part of B1192: a match's, a puzzle's and Ai World's lists come from the same place, and theirs must stay as their tables are |
 
 ## In tests, CI and tools
 
@@ -1195,3 +1197,4 @@ These need odd input, or are only words.
 | In Settings on a phone or a tablet, somebody who hears the screen and does not see it could not sync (B1243): a row that is one switch was read as its name alone ("Status"), without what the last sync did, and *Sync now* in it was told to nobody. The same for 34 controls in such rows. A card opened large is read a thing at a time now, headed by its name. [More](bugs/B1243.md) | `neue-kit/src/reader.rs` | 26 December, Rust |
 | In the Rust app a save stood on the window's own thread (B1189): while another program held the library, or its drive was slow, the window stood still at every save, at a deck copied and at a version made. The library is written on a thread of its own now, in the order things were asked, and the page shows what was asked at once. | `neue-store/src/shelf.rs`, `neue-pages/src/library.rs`; `neue-pages/tests/keeping.rs` | 26 December, Rust |
 | An app closed while its drive did not answer could stand open for minutes without a word, or end with work unkept that another drive would have taken (B1181). The Kotlin app is ended by force 3 seconds past its close now. The Rust app keeps what lies in files first and then the library, all within five seconds, says on the window that it waits, and at the next start names what it could not keep. | `neue/platform/LastResort.kt`; `neue-host/src/last.rs`, `neue-app/src/last_resort.rs`, `neue-pages/src/library.rs`; `LastResortTest`, `neue-host/tests/asleep.rs` | 26 December, both |
+| In the Kotlin app another device's list that was damaged after a very long name (a hundred thousand signs or so) ended the sync in a stack overflow, where it should say whose list does not read (B1284). No device was seen to have such a name. | `sync/SyncEngine.kt` (`NAME`); `OwnListTest` | 26 December, Kotlin: the pattern gives nothing back. The Rust app never had it |

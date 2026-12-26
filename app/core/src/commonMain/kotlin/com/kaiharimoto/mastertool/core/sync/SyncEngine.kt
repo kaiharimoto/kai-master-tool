@@ -479,7 +479,8 @@ class SyncEngine(
 
         private const val OWN_CUT = "This device's own list did not arrive whole from where you sync, so nothing was synced. It is read again at the next sync."
 
-        private val NAME = Regex("\"name\":(\"(?:[^\"\\\\]|\\\\.)*\")")
+        // `*+` gives nothing back: with `*` Java goes a call deeper for each sign, and a very long name ended the sync there (B1284).
+        private val NAME = Regex("\"name\":(\"(?:[^\"\\\\]|\\\\.)*+\")")
 
         /** What is said of another device's list that does not read: whose it is, where its beginning still says so, and what cures it. */
         private fun unread(name: String, bytes: ByteArray): String {
