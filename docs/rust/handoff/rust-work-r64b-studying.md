@@ -422,8 +422,8 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
 - **A night on a Mac** (7fa265c2d, `rust-soak.yml`, `macos`): not proved. Its first half hour never got a machine. Open: whether GitHub's Mac
   lets `hands.py` press keys. Ask the lead before starting any workflow.
 - **A night on Android and on a year's library** (28b60fcf7, 79fbea9d7): `neue-android/night.py` with `rust-android-day.yml`'s `night`, and
-  `tools/soak/library.py` with `rust-soak.yml`'s `library: large`. Tried here for ten and twelve minutes. The year's bounds are written
-  into `night.py` (`YEARS_ARE_KNOWN`) from its first whole night.
+  `tools/soak/library.py` with `rust-soak.yml`'s `library: large`. Tried here for ten and twelve minutes. A year's library is held to
+  the desk's bounds: its first nights of five hours asked for no more.
 - **Every deck's first version** (B1225): `library::sweep_versions` goes through the shelf, one job at a time and only while it is idle.
   A job looks at decks for 8 ms at most, or until one had a version made. The deck that is open goes first: were it saved before the sweep
   came to it, the cards it was left with would have no version. Its files are not forced to the disk (`DataRoot::write_again`), since a
