@@ -248,6 +248,7 @@ fn put_deck(app: &mut App, id: &str, deck: Option<&SyncedDeck>, was: Option<&str
         crate::study::deck_gone(app, id);
         crate::ai::playbook_series::deck_gone(app, id);
         crate::site::deleted_elsewhere(app, id);
+        app.builder.gone_behind(id);
         // Open here, it stays: what the person sees is not taken from under them, and a change to it keeps it (B1038).
         // Said last: what is up on the site is said in Settings as well.
         if app.builder.deck_id.as_deref() == Some(id) {

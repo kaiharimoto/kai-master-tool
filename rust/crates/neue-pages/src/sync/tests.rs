@@ -2432,3 +2432,54 @@ fn undo_brings_back_a_deck_that_came_meanwhile_as_it_came() {
         assert_eq!(app.builder.deck_id, None);
     }
 }
+
+/// A deck left for a new one and deleted meanwhile, here or on the other device, comes back by Undo as a deck of its own, never
+/// saved: under its old id the next save would bring it back on every device (B1348).
+#[test]
+fn undo_does_not_bring_back_a_deleted_deck_under_its_id() {
+    for elsewhere in [false, true] {
+        let pair = Pair::new();
+        pair.desk.deck("a", "Moss", &[1, 2]);
+        pair.desk.deck("b", "Reed", &[3]);
+        pair.settle();
+        {
+            let app = &mut *pair.phone.app.borrow_mut();
+            assert!(crate::library::load(app, "a"));
+            app.builder.new_deck();
+            if !elsewhere {
+                crate::library::delete(app, "a").expect("deleted");
+            }
+        }
+        if elsewhere {
+            pair.desk.drop_deck("a");
+            pair.sync(&pair.desk);
+        }
+        pair.sync(&pair.phone);
+        {
+            let app = &mut *pair.phone.app.borrow_mut();
+            app.builder.undo();
+            assert_eq!((app.builder.deck_id.as_deref(), app.builder.name.as_str()), (None, "Moss"));
+            assert_eq!((app.builder.deck.main.len(), app.builder.dirty), (2, true));
+            crate::library::save_builder(app).expect("saved");
+            assert_ne!(app.builder.deck_id.as_deref(), Some("a"));
+        }
+        pair.settle();
+        for device in [&pair.desk, &pair.phone] {
+            let app = device.app.borrow();
+            assert!(decks::by_id(app.library.as_deref().expect("a library"), "a").expect("read").is_none());
+        }
+    }
+}
+
+/// The last deck deleted leaves a new one on the builder, and its Undo is no other.
+#[test]
+fn the_last_deck_deleted_comes_back_by_undo_as_one_never_saved() {
+    let pair = Pair::new();
+    pair.desk.deck("a", "Moss", &[1, 2]);
+    let app = &mut *pair.desk.app.borrow_mut();
+    assert!(crate::library::load(app, "a"));
+    crate::library::delete(app, "a").expect("deleted");
+    assert!(app.builder.deck.main.is_empty());
+    app.builder.take_back();
+    assert_eq!((app.builder.deck_id.as_deref(), app.builder.deck.main.len()), (None, 2));
+}
