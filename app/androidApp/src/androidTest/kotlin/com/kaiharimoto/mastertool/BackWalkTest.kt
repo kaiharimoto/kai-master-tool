@@ -19,8 +19,8 @@ import org.junit.runner.RunWith
 
 /**
  * One press of Back closes one thing (B1182): the keyboard, then the dialog under it, then the page. Android 16 hands Back over by
- * asking and sends no key, but for the end of a press that put the keyboard away, and that end closed the dialog too. So this is
- * run on Android 16 as well (`android-smoke.yml`, *android16*); it holds on every version. Photographed: `back-*.png`.
+ * asking, and in the Rust app the end of a press that put the keyboard away closed what was under it too. This app was never seen to
+ * do so, and is held here to go on that way. So this is run on Android 16 as well (`android-smoke.yml`, *android16*); it holds on every version. Photographed: `back-*.png`.
  *
  * It waits by the clock and polls, as [NeueSmokeTest] does: a field's caret blinks, and the app never falls idle.
  */
