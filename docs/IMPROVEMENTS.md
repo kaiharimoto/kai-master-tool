@@ -997,6 +997,14 @@ word on why, never deleted.
   that), so the video needs nothing new.
 - **Size**: S. **Release**: after the switch, in the Rust app.
 
+### 120. The Lounge's guests, in Settings
+
+- **What happens now**: the host keeps the names and decks of the friends who have been at the Lounge, two hundred of them at most, and Settings shows
+  none of it.
+- **Change**: a list under Settings › The Lounge: who, when they were last there, how many decks, and *Let go* for each, asked twice, since their decks
+  at this Lounge go with them.
+- **Size**: S. **Release**: after the switch, in the Rust app.
+
 ## Done
 
 ### 1. A crew keeps going until its work is done, not until the orchestrator says so
