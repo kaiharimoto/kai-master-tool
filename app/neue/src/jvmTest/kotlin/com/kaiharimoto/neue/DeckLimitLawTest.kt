@@ -35,7 +35,7 @@ class DeckLimitLawTest {
             }
         }
         assertTrue(wrong.isEmpty(), "These make a deck of any size: $wrong")
-        assertEquals(setOf("DeckBuilderState.kt", "AiWebs.kt", "AiDeckTools.kt", "Webs.kt", "FormatPage.kt"), met.toSet())
+        assertEquals(setOf("DeckBuilderState.kt", "AiWebs.kt", "AiDeckTools.kt", "Webs.kt", "FormatPage.kt", "MemoryGuardRunner.kt"), met.toSet())
         assertEquals(own, readers, "each of them still reads one")
     }
 }
