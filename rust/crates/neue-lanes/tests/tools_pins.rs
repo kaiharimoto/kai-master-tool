@@ -79,7 +79,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::memory (how full it is)",
         "AiContext.kt",
-        "8781ef829ee8f581026cdb220cb1cc3915abc23cfbd8cf45f3b40bfddf3c0332",
+        "aaacb39b010d99de157a0a1cfeac1d9f9fe6fb7a848af143e24d278592ca476c",
     ),
     (
         "tools::numbers, tools::rulings, tools::outside",

@@ -441,6 +441,7 @@ fn heard(e: &BackendEvent) -> String {
         BackendEvent::AsksToWait(seconds) => format!("asks for {seconds}"),
         BackendEvent::Taken(left) => format!("taken but {left}"),
         BackendEvent::Spent(u) => format!("spent {}", usage(u)),
+        BackendEvent::Lost { usage: u, .. } => format!("lost {}", or_null(u.as_ref().map(usage))),
     }
 }
 

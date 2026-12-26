@@ -96,13 +96,14 @@ fn turn(input: &Value) -> Vec<BackendEvent> {
         match stream.line(line) {
             Ok(events) => out.extend(events),
             Err(why) => {
-                out.push(failed(&why));
+                out.extend(stream.lost(&why, failed(&why)));
                 return out;
             }
         }
     }
     if cut {
-        out.push(failed(&anthropic_stream::broken_off_by("Stream failed", io("made-up end"))));
+        let why = anthropic_stream::broken_off_by("Stream failed", io("made-up end"));
+        out.extend(stream.lost(&why, failed(&why)));
     } else {
         out.extend(stream.finish(77));
     }

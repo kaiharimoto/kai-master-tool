@@ -1527,6 +1527,28 @@ const NAMED_AS: &[(&str, &str)] = &[
 /// An entry is a claim, and the test holds the part of it that text can hold: the port's own code uses the name
 /// somewhere besides where it is declared, and no runner names it (an entry a runner has made needless fails).
 const THROUGH: &[(&str, &str, &str)] = &[
+    ("ai/check/fact_check.rs", "CORRECTS", "fact_check::correction begins with it, which fact-check asks"),
+    ("ai/wire/anthropic_stream.rs", "broken_off", "broken_off_by makes it, which anthropic-stream asks"),
+    ("ai/wire/provider_trouble.rs", "BROKE_BEFORE", "OpenAiStream::finish says it, which ai-wire's streams ask"),
+    ("ai/wire/provider_trouble.rs", "BROKE_AFTER", "OpenAiStream::finish says it, which ai-wire's streams ask"),
+    ("ai/wire/provider_trouble.rs", "BROKE_WITHIN", "OpenAiStream::finish says it, which ai-wire's streams ask"),
+    ("ai/wire/provider_trouble.rs", "broke_off", "OpenAiStream::finish says it, which ai-wire's streams ask"),
+    ("ai/wire/provider_trouble.rs", "REFUSED", "OpenAiStream::finish says it, which ai-wire's streams ask"),
+    ("ai/wire/provider_trouble.rs", "passing", "OpenAiStream::finish says it, which ai-wire's streams ask"),
+    ("ai/wire/provider_trouble.rs", "flat", "OpenAiStream::finish says it, which ai-wire's streams ask"),
+    ("ai/wire/provider_trouble.rs", "UNCOUNTED", "AgentLoop::run says it, which ai-loop asks"),
+    ("ai/wire/provider_trouble.rs", "COUNTED_IN_PART", "AgentLoop::run says it, which ai-loop asks"),
+    ("ai/wire/provider_trouble.rs", "NOTHING", "AgentLoop::run says it, which ai-loop asks"),
+    ("ai/wire/provider_trouble.rs", "TOO_LONG", "AgentLoop::run says it, which ai-loop asks"),
+    ("ai/wire/provider_trouble.rs", "PATIENCE", "AgentLoop::run says it, which ai-loop asks"),
+    ("ai/wire/provider_trouble.rs", "asks", "AgentLoop::run says it, which ai-loop asks"),
+    ("ai/wire/provider_trouble.rs", "said", "open_ai_chat::error_message says a refusal by it, which ai-wire asks"),
+    (
+        "ai/wire/provider_trouble.rs",
+        "worded_when",
+        "open_ai_chat::error_message says a refusal by it, which ai-wire asks",
+    ),
+    ("ai/wire/provider_trouble.rs", "no_credit", "no_credit_in is it for a whole body, which ai-wire asks"),
     ("ai/course/browse_guard.rs", "is_link", "course-guard's click reaches it through click_refusal"),
     (
         "ai/swarm/keep/keeper_verdict.rs",
@@ -3250,6 +3272,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ),
     (
         "ai/memory/reflection.rs",
+        "read_outside",
+        "`AiState.mayReadBack` is in :neue, where no lane can call it: neue-runs/src/read_back_tests.rs asks what is read back",
+    ),
+    (
+        "ai/memory/reflection.rs",
         "AFTER",
         "`AiState.reflect` is in :neue, where no lane can call it: neue-pages/tests/ai_reflect.rs reads a conversation back through it",
     ),
@@ -3905,6 +3932,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-ai/src", "remote/phone_remote.rs"),
         ("neue-pages/src", "backups.rs"),
         ("neue-pages/src", "lounge/guest.rs"),
+        ("neue-pages/src", "ai/reflect.rs"),
         ("neue-pages/src", "ai/setup.rs"),
         ("neue-pages/src", "ai/unsent.rs"),
         ("neue-host/src", "builder.rs"),
