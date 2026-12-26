@@ -1657,6 +1657,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "read",
         "ComboBook::decode is it, an empty book where it reads nothing, which duel-combos asks",
     ),
+    (
+        "duel/ai/combos.rs",
+        "says_it_again",
+        "combos::plan and a goldfish's line leave such a step out, which goldfish-combos asks",
+    ),
     ("duel/dice/runs.rs", "TOSSES_KEPT", "TossRuns::of keeps so many: Kotlin's own constant is private"),
     // R6.8a, what decides behind the operator.
     (
