@@ -193,7 +193,7 @@ Whatever looks or works differently from before: tell Claude what it was, and at
 | | Do this | You see | If not |
 | --- | --- | --- | --- |
 | 1 | Ask Ai something about a deck | It answers, and knows what you told it before | If it says that it has no connection, tell Claude. Do not set it up again |
-| 2 | In the evening, in Ai's panel press *Swarm…*. Write what it should look into, choose *Overnight* and *Minutes*, type `20`, and press *Start the swarm* | After about 16 minutes it asks: "Go on with the swarm?" **Every agent waits until you say yes**, so stay until then. In the morning its report is there | Tell Claude |
+| 2 | In the evening, in Ai's panel press *Swarm…*. Write what it should look into, choose *Overnight* and *Minutes*, type `20`, and press *Start the swarm* | After about 16 minutes it asks: "Go on with the swarm?" Press *Do it*. **Every agent waits until you do**, so stay until then. In the morning its report is there | Tell Claude |
 | 3 | Ask Claude, if you use it at your desk, to restart Neue | Neue closes, and opens again by itself | Open it yourself, and tell Claude |
 | 4 | Shut Windows down while Neue is open, and start it again | Neue opens as always, and says nothing of a crash | Tell Claude what it says |
 
