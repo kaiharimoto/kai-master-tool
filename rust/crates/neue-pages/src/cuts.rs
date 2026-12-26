@@ -8,11 +8,19 @@ use neue_store::shelf::{Answer, Asked};
 use crate::shell::{App, Held, Note};
 use crate::tools::Cut;
 
-/// The deck on the builder as it was last looked at, and the cuts whose lines are still being looked for, each with the deck it left.
+/// The deck on the builder as it was last looked at, and the cuts whose lines are still being looked for.
 #[derive(Default)]
 struct Stood {
     deck: Option<(Option<String>, Deck)>,
-    asked: Vec<(Deck, Asked<Vec<Of>>)>,
+    asked: Vec<(Edit, Asked<Vec<Of>>)>,
+}
+
+/// An edit of a saved deck: its id, and its cards before and after.
+#[derive(Clone)]
+struct Edit {
+    id: Option<String>,
+    before: Deck,
+    after: Deck,
 }
 
 impl Held for Stood {
@@ -33,14 +41,15 @@ pub(crate) fn follow(app: &mut App) -> bool {
     let before = app.with(|stood: &mut Stood, _| stood.deck.replace((id.clone(), deck.clone())));
     let Some((_, before)) = before.filter(|(was, _)| id.is_some() && *was == id) else { return heard };
     let Some(cut) = Cut::of(app, id.as_deref(), &before, &deck) else { return heard };
+    let edit = Edit { id, before, after: deck };
     let root = app.folder.clone();
     // The deck's files are read where the library is written, so that no disk holds the window.
     let Some(library) = &mut app.library else {
         let broke = cut.breaks(root.as_ref());
-        return says(app, &deck, &broke) || heard;
+        return says(app, edit, &broke) || heard;
     };
     let asked = library.ask_each(move |_| cut.breaks(root.as_ref()));
-    app.with(|stood: &mut Stood, _| stood.asked.push((deck, asked)));
+    app.with(|stood: &mut Stood, _| stood.asked.push((edit, asked)));
     hear(app) || heard
 }
 
@@ -48,27 +57,28 @@ pub(crate) fn follow(app: &mut App) -> bool {
 fn hear(app: &mut App) -> bool {
     let came = app.with(|stood: &mut Stood, _| {
         let mut came = Vec::new();
-        stood.asked.retain(|(deck, asked)| match asked.now() {
+        stood.asked.retain(|(edit, asked)| match asked.now() {
             Answer::Waits => true,
             Answer::Came(broke) => {
-                came.push((deck.clone(), broke));
+                came.push((edit.clone(), broke));
                 false
             }
             Answer::Never => false,
         });
         came
     });
-    came.into_iter().fold(false, |said, (deck, broke)| says(app, &deck, &broke) || said)
+    came.into_iter().fold(false, |said, (edit, broke)| says(app, edit, &broke) || said)
 }
 
-/// What the cut that left `deck` broke. Its Undo stands only while it is what an undo would take back.
-fn says(app: &mut App, deck: &Deck, broke: &[Of]) -> bool {
+/// What the cut `edit` broke, with the way back from that edit and no other: none where the deck has gone on already.
+fn says(app: &mut App, edit: Edit, broke: &[Of]) -> bool {
     if broke.is_empty() {
         return false;
     }
     let words: Vec<String> = broke.iter().map(deck_dependents::words).collect();
     let note = Note::new(words.join(" \u{b7} "));
-    let undoes = app.builder.deck == *deck;
-    app.notes.say(if undoes { note.with("Undo", |app| app.builder.undo()) } else { note });
+    let stands = app.builder.deck == edit.after;
+    let back = move |app: &mut App| app.builder.put_back(edit.id.as_deref(), &edit.before, &edit.after);
+    app.notes.say(if stands { note.with("Undo", back) } else { note });
     true
 }
