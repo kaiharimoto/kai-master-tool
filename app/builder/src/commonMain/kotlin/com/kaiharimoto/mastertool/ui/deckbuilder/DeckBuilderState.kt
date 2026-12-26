@@ -1173,6 +1173,42 @@ class DeckBuilderState(
         extended = if (next.isEmpty()) null else JsonObject(next)
     }
 
+    /**
+     * [stored] was put in the library where the builder did not do it, by sync or from a backup. Where Undo or Redo would bring
+     * that deck back, it is this one they bring, and not what it was, which the next save would put over it (B1314). Its steps
+     * from before are of a deck that is no more.
+     */
+    fun cameElsewhere(stored: StoredDeck) {
+        for (stack in listOf(undoStack, redoStack)) {
+            if (stack.none { it.identity?.id == stored.entry.id }) continue
+            val kept = ArrayDeque<HistoryEntry>()
+            var its = false
+            // The newest first: a step that brings a deck back stands over the steps made on it.
+            for (entry in stack.asReversed()) {
+                if (entry.identity != null) its = entry.identity.id == stored.entry.id
+                when {
+                    entry.identity == null -> if (!its) kept.addFirst(entry)
+                    its -> kept.addFirst(HistoryEntry(stored.entry.deck, DeckIdentity(stored.entry.name, stored.entry.id, stored.extended), DeckGroupsCodec.read(stored.extended)))
+                    else -> kept.addFirst(entry)
+                }
+            }
+            stack.clear()
+            stack.addAll(kept)
+        }
+        canUndo = undoStack.isNotEmpty()
+        canRedo = redoStack.isNotEmpty()
+    }
+
+    /** What deck [id] holds beside its cards, changed the same in every step that would bring it back (B1314). */
+    fun changeBehind(id: String, change: (JsonObject?) -> JsonObject?) {
+        for (stack in listOf(undoStack, redoStack)) {
+            stack.forEachIndexed { i, entry ->
+                val who = entry.identity?.takeIf { it.id == id } ?: return@forEachIndexed
+                stack[i] = entry.copy(identity = who.copy(extended = change(who.extended)))
+            }
+        }
+    }
+
     /** The extended payload with the current breakdown written into it. */
     private fun extendedForWrite() =
         DeckGroupsCodec.write(extended, currentStoredGroups())
