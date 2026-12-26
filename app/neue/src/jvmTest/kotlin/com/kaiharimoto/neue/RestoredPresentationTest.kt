@@ -128,4 +128,28 @@ class RestoredPresentationTest {
             was.forEach { assertEquals("As it was", PresentCodec.decode(File(folder, "${it.id}.json").readText())?.name) }
         }
     }
+
+    /** A write that waited for its turn at the file as the restore ended landed on what came back, and the note said it was a copy. */
+    @Test
+    fun aWriteAlreadyOnItsWayIsNotPutOverWhatCameBack() = runBlocking {
+        val h = TestHolders.make(scope)
+        val of = h.present.javaClass
+        val turn = of.getDeclaredField("pendingSeq").apply { isAccessible = true }
+        val writes = of.getDeclaredMethod("writeFile", Presentation::class.java, Long::class.java).apply { isAccessible = true }
+        onPage {
+            h.present.create(Presentation(id = id, name = "As it was", slides = listOf(Slide(id = "s"))))
+            assertTrue(h.present.flushNow())
+            val kept = file.readText()
+            h.present.rename("Changed since")
+            val (late, its) = h.present.open to turn.getLong(h.present)
+            file.writeText(kept)
+            h.present.putBack(listOf(PresentCodec.decode(kept)!!))
+            writes.invoke(h.present, late, its)
+            assertEquals("As it was", onDisk())
+            // What is changed after is written as ever.
+            h.present.rename("Changed after")
+            assertTrue(h.present.flushNow())
+        }
+        assertEquals("Changed after", onDisk())
+    }
 }

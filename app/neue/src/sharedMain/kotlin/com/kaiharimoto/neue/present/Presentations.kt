@@ -406,7 +406,21 @@ class Presentations(
      * disk had refused is let go of, or the next write would put it over what came back (B1337): it is the step Undo goes back to where
      * the presentation is open, and a copy beside it where it is not. What is said of that.
      */
-    internal fun putBack(back: List<Presentation>): String {
+    internal fun putBack(back: List<Presentation>): String = takenBack(back.filter(::isStill))
+
+    /**
+     * Whether [p] is still what its file holds. The file has a new turn then, so that an older write already on its way is passed over
+     * and does not land on what came back (B1337). One that came first is an edit made since, and stays.
+     */
+    private fun isStill(p: Presentation): Boolean {
+        val turn = ++seq
+        return synchronized(fileLock) {
+            val there = runCatching { File(dir, "${p.id}.json").readText() }.getOrNull()
+            (there != null && read(there, p.id) == p).also { if (it) written[p.id] = turn }
+        }
+    }
+
+    private fun takenBack(back: List<Presentation>): String {
         // All of them first: a copy that is saved writes whatever else still waits.
         val refused = back.associate { p ->
             val waiting = pending?.takeIf { it.id == p.id }
