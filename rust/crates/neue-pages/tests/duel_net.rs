@@ -603,6 +603,34 @@ fn a_window_passes_by_itself_when_that_was_asked_for() {
     assert_eq!(host.duel().waiting_for(), None);
 }
 
+/// Both on "Every move waits", both passing by themselves: they went on alone and filled the log (B1258).
+#[test]
+fn windows_that_pass_by_themselves_end_with_one_pass() {
+    let (mut host, mut guest, _) = seated();
+    let heard = |host: &mut Table, guest: &mut Table| {
+        for _ in 0..60 {
+            for t in [&mut *host, &mut *guest] {
+                t.window.hands.dispatch(Input::Tick);
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    };
+    for t in [&mut host, &mut guest] {
+        t.window.hands.app.update_settings(|s| (s.duel.auto_pass, s.duel.windows) = (5, "always".to_string()));
+    }
+    heard(&mut host, &mut guest);
+    both(&mut host, &mut guest, "a move", |host, _| host.played("lp -100"));
+    assert_eq!(host.duel().waiting_for(), Some(1));
+    let made = |host: &Table| host.duel().game.as_ref().expect("a duel").cursor;
+    let was = made(&host);
+    for _ in 0..4 {
+        host.pass(6_000);
+        guest.pass(6_000);
+        heard(&mut host, &mut guest);
+    }
+    assert_eq!((made(&host) - was, host.duel().waiting_for()), (1, None));
+}
+
 #[test]
 fn a_move_is_taken_back_only_when_the_other_player_gives_it_back() {
     let (mut host, mut guest, _) = seated();

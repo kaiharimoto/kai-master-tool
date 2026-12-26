@@ -433,7 +433,7 @@ pub const LANES: &[LaneRunner] = &[
     LaneRunner { name: "desk-menu-bar", at_least: 52, answer: cursor::desk_menu_bar },
     LaneRunner { name: "desk-mouse", at_least: 71, answer: input::desk_mouse },
     LaneRunner { name: "desk-shortcuts", at_least: 1086, answer: input::desk_shortcuts },
-    LaneRunner { name: "desk-touch", at_least: 309, answer: input::desk_touch },
+    LaneRunner { name: "desk-touch", at_least: 458, answer: input::desk_touch },
     LaneRunner { name: "desk-words", at_least: 3, answer: cursor::desk_words },
     LaneRunner { name: "effect-kinds", at_least: 145, answer: search::effect_kinds },
     LaneRunner { name: "effect-matching", at_least: 85, answer: search::effect_matching },

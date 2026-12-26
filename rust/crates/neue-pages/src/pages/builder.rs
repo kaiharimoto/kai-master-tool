@@ -15,7 +15,8 @@ use neue_kit::tokens::tokens;
 
 use crate::ai;
 use crate::builder::{
-    self, Arrangement, BuilderState, CARD_SCROLL, FILTER, FILTERS_SCROLL, GROUPS_SCROLL, SEARCH, Scrolled,
+    self, Arrangement, BuilderState, CARD_SCROLL, FILTER, FILTERS_SCROLL, GROUPS_SCROLL, HEAD_SCROLL, HEADER_SCROLL,
+    SEARCH, Scrolled,
 };
 use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome, View};
@@ -36,6 +37,9 @@ pub(super) struct Builder {
     writing: Option<Writing>,
     /// Whether a group was being drawn up when the page was last looked at.
     drawing: bool,
+    /// The search's words, how often it was asked for, whether it has the keys, and whether the filters were open, when the
+    /// page was last looked at.
+    lines: Option<(String, u32, bool, bool)>,
 }
 
 /// What the bar's other actions are called.
@@ -88,7 +92,9 @@ impl Page for Builder {
         let written = self.writing.as_ref().map(|w| (w.name.clone(), w.field.text().to_string(), w.field.caret()));
         app.builder.typing.replace(written);
         app.builder.scrolled.set(Scrolled {
+            head: app.scrolled(HEAD_SCROLL),
             filters: app.scrolled(FILTERS_SCROLL),
+            header: app.scrolled(HEADER_SCROLL),
             card: app.scrolled(CARD_SCROLL),
             groups: app.scrolled(GROUPS_SCROLL),
             row: app.scrolled(builder::ACROSS),
@@ -273,6 +279,7 @@ impl Page for Builder {
     }
 
     fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+        let brought = self.brings_into_sight(app, drawn);
         // A group begun on the deck or by a key has its fields even with Ai open.
         let drawing = app.builder.draft.is_some();
         let turned = std::mem::replace(&mut self.drawing, drawing) != drawing && drawing && ai::hands::show_groups(app);
@@ -287,8 +294,8 @@ impl Page for Builder {
                 self.leave(app);
             }
         }
-        let Some(frame) = app.builder.frame() else { return turned };
-        app.desk.settle(&mut app.builder, &View { page: drawn.placed, frame: &frame }) || turned
+        let Some(frame) = app.builder.frame() else { return turned || brought };
+        app.desk.settle(&mut app.builder, &View { page: drawn.placed, frame: &frame }) || turned || brought
     }
 
     fn wakes(&self, app: &App) -> Option<i64> {
@@ -486,6 +493,28 @@ fn kept(state: &BuilderState, name: &str) -> Option<String> {
             let group = state.groups.groups.by_id(id).filter(|_| state.draft.is_none())?;
             Some(group.name.clone())
         }
+    }
+}
+
+impl Builder {
+    /// Where a phone lying down has the pool's lines scrolled: what is typed in the search is seen, wherever they stood, and
+    /// so are the filters as they open. Whether they moved.
+    fn brings_into_sight(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
+        let state = &app.builder;
+        let now = (state.query.clone(), state.search_asked, state.search_focused, state.prefs.filters_open);
+        let head = state.pool_header.get() * drawn.density;
+        let was = self.lines.replace(now.clone()).unwrap_or_else(|| now.clone());
+        if state.form != (builder::Form::Phone { tall: false }) || was == now {
+            return false;
+        }
+        let by = if now.3 && !was.3 {
+            head
+        } else if now.2 && (&now.0, now.1, now.2) != (&was.0, was.1, was.2) {
+            0.0
+        } else {
+            return false;
+        };
+        app.scrolls.insert(HEAD_SCROLL.into(), by) != Some(by)
     }
 }
 

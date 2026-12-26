@@ -927,3 +927,29 @@ fn what_a_device_agreed_and_its_list_lacks_is_not_brought_back() {
     settled(&[&desk, &tablet]);
     assert_eq!(tablet.holds(DECK), None);
 }
+
+/// B906: two edits made one by a sync that then ends early. The other device takes its line out again: it is gone everywhere.
+#[test]
+#[ignore = "B906, for after the switch"]
+fn what_a_sync_that_ended_early_joined_is_not_taken_for_this_devices_own() {
+    let mut back = Vec::new();
+    for asked in 0..40 {
+        let (desk, tablet) = two(MEMORY, "- a\n");
+        desk.put(MEMORY, Some("- a\n- b\n- c\n"));
+        desk.sync().expect("sent");
+        tablet.put(MEMORY, Some("- a\n- t\n"));
+        carried(&[&desk, &tablet]);
+        tablet.left.set(asked);
+        let ended = tablet.sync().is_err();
+        tablet.left.set(u32::MAX);
+        desk.put(MEMORY, Some("- a\n- c\n"));
+        desk.sync().expect("sent");
+        settled(&[&desk, &tablet]);
+        let held = desk.holds(MEMORY).expect("there");
+        assert!(held.contains("- t") && held.contains("- a"), "{asked}: {held}");
+        if held.contains("- b") {
+            back.push((asked, ended));
+        }
+    }
+    assert!(back.is_empty(), "back, by how many requests were answered: {back:?}");
+}

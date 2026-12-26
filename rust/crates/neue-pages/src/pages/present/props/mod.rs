@@ -56,7 +56,7 @@ pub(super) fn draw(kit: &Kit, seen: &Seen<'_>, (width, height): (i32, i32)) -> N
         .iter()
         .enumerate()
         .map(|(i, tab)| kit.chosen_word(tab.title(), *tab == on, *tab == on).pressing(Press::new(format!("{TAB}{i}"))));
-    let tabs = Node::row(0, Bias::CENTER, tabs.collect()).outside(vec![kit.flush_start()]);
+    let tabs = kit.across(0, tabs.collect()).outside(vec![kit.flush_start()]);
     let tabs = Node::stack((Bias::START, Bias::START), vec![tabs]).outside(vec![
         Modifier::Width(width),
         Modifier::Named(TABS.into()),

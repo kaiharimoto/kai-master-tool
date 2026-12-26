@@ -1,0 +1,204 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 04:49:38 +0000
+Subject: [PATCH 22/22] An attack answered by a card with no written effect is
+ left to the players, and said to be
+
+What such a card did by hand is not in the log, and it may have negated the attack: the search fought on and sent both monsters away. It
+now says so once beside the attack and goes on with its turn; whoever knows applies the battle. By the lead's rule, found by reviewer C.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
+---
+ rust/crates/neue-core/src/duel/battle.rs      | 28 ++++++++++++++--
+ .../neue-core/src/duel/matches/match_door.rs  |  6 ++++
+ rust/crates/neue-core/tests/match_mends.rs    | 33 +++++++++++++++++++
+ rust/crates/neue-lanes/tests/coverage.rs      |  2 ++
+ .../neue-pages/src/pages/duel/search_seat.rs  |  9 +++++
+ rust/crates/neue-pages/tests/duel_search.rs   | 28 ++++++++++++++++
+ 6 files changed, 104 insertions(+), 2 deletions(-)
+
+diff --git a/rust/crates/neue-core/src/duel/battle.rs b/rust/crates/neue-core/src/duel/battle.rs
+index f611524f5f..b182264fc5 100644
+--- a/rust/crates/neue-core/src/duel/battle.rs
++++ b/rust/crates/neue-core/src/duel/battle.rs
+@@ -6,6 +6,7 @@
+ use std::cmp::Ordering;
+ 
+ use super::action::{self, DuelAction, Place};
++use super::effects::script_book::ScriptBook;
+ use super::log::{DuelEntry, DuelGame};
+ use super::state::{Attack, CardInst, DuelState, PileKind, ZoneKind};
+ use super::text::words::seat_name;
+@@ -192,12 +193,35 @@ impl DuelBattle {
+                 Some(set) => game.state_at(i).ok().and_then(|s| s.seat(l.seat).ok().map(|x| set.wrapping_sub(x.lp))),
+             };
+             let by = by.unwrap_or(0);
+-            Some(l.seat) == o.damaged
+-                && ((e.seat == Some(attack.seat) && by < 0) || by == o.damage.wrapping_neg())
++            Some(l.seat) == o.damaged && ((e.seat == Some(attack.seat) && by < 0) || by == o.damage.wrapping_neg())
+         };
+         (!Self::by_hand(game, at).iter().any(|(i, e)| dealt(*i, e))).then_some(o)
+     }
+ 
++    /// Why the app does not fight a battle that is still owed: a card that has no written effect in `book` was chained by hand since
++    /// the attack, and what that did is not in the log. It may have negated the attack, so whoever knows applies the battle.
++    /// The words, said beside the attack so that nobody waits for it, and whether they were.
++    #[must_use]
++    pub fn held_back(game: &DuelGame, catalog: &dyn DuelCatalog, book: &ScriptBook) -> Option<(String, bool)> {
++        let (at, attack) = Self::unfought(game)?;
++        let since = &game.played()[at + 1..];
++        let unwritten = |e: &DuelEntry| match &e.action {
++            DuelAction::ChainAdd(link) if e.fx.is_none() => {
++                let card = link.uid.and_then(|u| game.state.card(u));
++                (!card.is_some_and(|c| book.has(c.code))).then_some(card)
++            }
++            _ => None,
++        };
++        let answer = since.iter().find_map(unwritten)?;
++        let by = answer.filter(|c| c.face_up()).map_or_else(|| "a card".to_string(), |c| name_of(catalog, c));
++        let who = game.state.card(attack.attacker).map_or_else(String::new, |c| name_of(catalog, c));
++        let words = format!(
++            "{who}'s attack was answered by {by}, whose effect is not written here. If the attack goes on, apply its battle by hand."
++        );
++        let said = since.iter().any(|e| matches!(&e.action, DuelAction::Note(n) if n.text == words));
++        Some((words, said))
++    }
++
+     /// The monster the newest attack finds face-down, once nothing is waited for: its battle turns it up, and neither seat
+     /// does (B1035).
+     #[must_use]
+diff --git a/rust/crates/neue-core/src/duel/matches/match_door.rs b/rust/crates/neue-core/src/duel/matches/match_door.rs
+index b807bf4fd7..e813c3a2d0 100644
+--- a/rust/crates/neue-core/src/duel/matches/match_door.rs
++++ b/rust/crates/neue-core/src/duel/matches/match_door.rs
+@@ -69,6 +69,12 @@ impl SeatDoor for MatchDoor<'_> {
+         let Some(o) = DuelBattle::owed(game, &*self.table.catalog).filter(|o| o.attack.seat == self.seat) else {
+             return false;
+         };
++        if let Some((why, said)) = DuelBattle::held_back(game, &*self.table.catalog, &self.kit.book) {
++            if !said {
++                let _ = self.table.say(&why);
++            }
++            return false;
++        }
+         let eyes = Eyes { seat: self.seat, catalog: &*self.table.catalog, secret: game.header.seed };
+         let Some(line) = spotlight::battle_line(&game.state, &o, eyes) else { return false };
+         !self.ops(&[&line]).1
+diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
+index 4d9714c055..eeb8a71333 100644
+--- a/rust/crates/neue-core/tests/match_mends.rs
++++ b/rust/crates/neue-core/tests/match_mends.rs
+@@ -576,3 +576,36 @@ fn a_battle_settled_by_life_points_set_is_not_fought_again() {
+     assert!(!MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()).settle());
+     assert_eq!(t.state().seats[0].lp, 5900);
+ }
++
++/// An attack answered by a card that has no written effect is left to whoever knows what it did, and that is said once; one
++/// answered by a card that has is fought.
++#[test]
++fn a_battle_answered_by_an_unwritten_card_is_left_to_the_players() {
++    for (answer, fought) in [(PAWN_1500, false), (FLASH, true)] {
++        let mut sat = Sat::with([[KNIGHT_2100, PAWN_1500, FLASH, COLOSSUS, COLOSSUS], [KNIGHT_2100; 5]]);
++        assert_eq!(bench::kit().book.has(answer), fought);
++        let target = sat.monster(0, KNIGHT_2100, 1, CardPosition::FaceUpAtk);
++        let attacker = sat.monster(1, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
++        sat.battle();
++        sat.by(Some(1), &[DuelAction::Attack(action::Attack { seat: 1, attacker, target: Some(target) })]);
++        let uid = sat.of(0, answer, PileKind::Hand);
++        let link = action::ChainAdd { seat: 0, uid: Some(uid), note: "".into(), targets: Vec::new() };
++        sat.by(Some(0), &[DuelAction::ChainAdd(link)]);
++        sat.by(Some(0), &[DuelAction::ChainResolve]);
++        let mut t = sat.table(CueKind::Play);
++        for _ in 0..2 {
++            assert_eq!(MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()).settle(), fought);
++            if fought {
++                break;
++            }
++        }
++        assert_eq!(in_gy(&t, target) && in_gy(&t, attacker), fought);
++        let said = |e: &&DuelEntry| matches!(&e.action, DuelAction::Note(n) if n.text.contains("is not written here"));
++        assert_eq!(t.game.played().iter().filter(said).count(), usize::from(!fought));
++        // The players' own hand is not held back.
++        if !fought {
++            let (words, refused) = MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()).ops(&["g m3; g om2"]);
++            assert!(!refused, "{words}");
++        }
++    }
++}
+diff --git a/rust/crates/neue-lanes/tests/coverage.rs b/rust/crates/neue-lanes/tests/coverage.rs
+index f9cc71fbee..5e6a7af2b3 100644
+--- a/rust/crates/neue-lanes/tests/coverage.rs
++++ b/rust/crates/neue-lanes/tests/coverage.rs
+@@ -378,6 +378,7 @@ const NAMED_AS: &[(&str, &str)] = &[
+     ("duel/matches/ai_match.rs", "AiMatch"),
+     ("duel/matches/ai_match.rs", "AgentPlayer"),
+     ("duel/record/duel_scores.rs", "duel_scores"),
++    ("duel/record/hand_count.rs", "hand_count"),
+     ("duel/matches/series/match_series.rs", "match_series"),
+     ("duel/matches/series/series_compare.rs", "series_compare"),
+     ("duel/matches/series/series_compare.rs", "SeriesCoverage"),
+@@ -1604,6 +1605,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
+         "unturned",
+         "Rust's own (B1035): the table turns it up by it, which match-table and match_mends.rs ask",
+     ),
++    ("duel/battle.rs", "held_back", "Rust's own: a search's door asks it before it fights, in match_mends.rs"),
+     ("duel/battle.rs", "destroyed", "Rust's own (B1069): match_law::refusal is told by it, which match_mends.rs asks"),
+     ("duel/record/hand_count.rs", "and", "Rust's own (B1068): a player's matches together, which ai_vs_ai.rs asks"),
+     ("duel/record/hand_count.rs", "beside", "Rust's own (B1068): the words after a result, which ai_vs_ai.rs asks"),
+diff --git a/rust/crates/neue-pages/src/pages/duel/search_seat.rs b/rust/crates/neue-pages/src/pages/duel/search_seat.rs
+index 008f7b6a07..49857a81db 100644
+--- a/rust/crates/neue-pages/src/pages/duel/search_seat.rs
++++ b/rust/crates/neue-pages/src/pages/duel/search_seat.rs
+@@ -484,6 +484,15 @@ impl SeatDoor for Door<'_> {
+     }
+ 
+     fn settle(&mut self) -> bool {
++        let own = self.game.state.attacks.last().is_some_and(|a| a.seat == self.seat);
++        let held = DuelBattle::held_back(&self.game, &self.kit.catalog, &self.kit.book).filter(|_| own);
++        if let Some((why, said)) = held {
++            let note = DuelAction::Note(action::Note { text: why, seat: None });
++            if !said {
++                self.until_it_stands(|door| door.commit(std::slice::from_ref(&note), &[]));
++            }
++            return false;
++        }
+         // A Set monster it attacked is turned up by the rules, and by neither player: the window makes it the table's move.
+         if let Some(uid) = DuelBattle::unturned(&self.game) {
+             let up = DuelAction::Position(action::Position { uid, pos: CardPosition::FaceUpDef });
+diff --git a/rust/crates/neue-pages/tests/duel_search.rs b/rust/crates/neue-pages/tests/duel_search.rs
+index 0a65dc9831..7c551f3ed7 100644
+--- a/rust/crates/neue-pages/tests/duel_search.rs
++++ b/rust/crates/neue-pages/tests/duel_search.rs
+@@ -884,3 +884,31 @@ fn an_attack_on_the_persons_set_monster_is_fought() {
+     });
+     assert!(!t.stands(0, theirs), "it left the Battle Phase with its attack never fought");
+ }
++
++/// An attack the person answered by hand with a card that has no written effect: the search does not fight it, says so once in
++/// the log beside it, and goes on with its turn.
++#[test]
++fn an_attack_answered_by_an_unwritten_card_is_left_to_the_person() {
++    let mut t = bench::desk(5);
++    settled(&mut t, false);
++    let (mine, theirs) = even(&mut t, 1);
++    let written = t.duel().effects.written().expect("the bench's effects").book.clone();
++    let s = t.state().clone();
++    let blank = |u: &&i32| s.card(**u).is_some_and(|c| !written.has(c.code));
++    let hand = s.seats[0].hand.iter().chain(s.seats[0].deck.iter()).find(blank).copied();
++    let link = action::ChainAdd { seat: 0, uid: hand, note: "it is negated".into(), targets: Vec::new() };
++    for a in [DuelAction::ChainAdd(link), DuelAction::ChainResolve] {
++        t.duels(|d, app| assert!(d.act(app, &[a], Some(0)), "{:?}", d.problem));
++    }
++    let says = |t: &Table| {
++        let g = t.duel().game.as_ref().expect("a duel");
++        let held = |a: &DuelAction| matches!(a, DuelAction::Note(n) if n.text.contains("is not written here"));
++        g.played().iter().filter(|e| held(&e.action)).count()
++    };
++    settled(&mut t, true);
++    until(&mut t, "the turn handed back", |t| t.state().active == 0 && idle(t));
++    assert_eq!(says(&t), 1);
++    for uid in [mine, theirs] {
++        assert!(!matches!(t.state().place_of(uid), Some(action::Place::Pile(p)) if p.kind == PileKind::Gy), "{uid}");
++    }
++}
