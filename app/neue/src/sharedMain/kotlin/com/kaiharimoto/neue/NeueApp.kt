@@ -623,7 +623,7 @@ private fun ShellIn(h: NeueHolders) {
                         title = "Remove your picture",
                         onDismiss = { neue.confirmRemoveArt = null },
                         width = 384.dp,
-                        description = "Your picture for “${card.name}” will be deleted from this ${if (neue.touchFirst) "tablet" else "computer"}. This cannot be undone.",
+                        description = "Your picture for “${card.name}” will be deleted from this ${if (neue.touchFirst) "device" else "computer"}. This cannot be undone.",
                         footer = {
                             Action("Cancel", { neue.confirmRemoveArt = null })
                             Action("Remove the picture", {

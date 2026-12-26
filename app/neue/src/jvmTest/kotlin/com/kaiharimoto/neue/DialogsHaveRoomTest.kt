@@ -360,7 +360,13 @@ class DialogsHaveRoomTest {
             on.set { h.neue.confirmDelete = "none" to "Lanterns" }
             settle()
             val here = if (phone) "device" else "computer"
-            if (titled("“Lanterns” will be removed from this $here.").isEmpty()) listOf("no “$here” on a phone: $phone") else emptyList()
+            val deck = titled("“Lanterns” will be removed from this $here.").isNotEmpty()
+            // And the person's own picture of a card, which said "tablet" on a phone (B1293).
+            val card = h.builder.index.byId(CardId(12580477))!!
+            on.set { h.neue.confirmDelete = null; h.neue.confirmRemoveArt = card to 1 }
+            settle()
+            val art = titled("Your picture for “${card.name}” will be deleted from this $here.").isNotEmpty()
+            listOfNotNull("the deck's words".takeIf { !deck }, "the picture's words".takeIf { !art }).map { "$it have no “$here”, on a phone: $phone" }
         }
     }
 

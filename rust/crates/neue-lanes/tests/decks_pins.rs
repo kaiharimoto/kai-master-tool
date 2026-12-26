@@ -254,7 +254,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "description = \"“$name” will be removed from this ${if (neue.touchFirst) \"device\" else \"computer\"}. This cannot be undone.\" + SyncPrefs.deletesToo(h.sync.on),",
             "Action(\"Delete the deck\", {",
             "title = \"Remove your picture\",",
-            "description = \"Your picture for “${card.name}” will be deleted from this ${if (neue.touchFirst) \"tablet\" else \"computer\"}. This cannot be undone.\",",
+            "description = \"Your picture for “${card.name}” will be deleted from this ${if (neue.touchFirst) \"device\" else \"computer\"}. This cannot be undone.\",",
             "neue.chooseArt(card, card.id.value)",
             "h.customArt.remove(card.id.value, k)",
             "neue.prefs.arts[card.id.value]?.takeIf { it > 0 }?.let { CardId(it) },",
