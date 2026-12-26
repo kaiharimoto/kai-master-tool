@@ -46,6 +46,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -81,11 +82,11 @@ class AfterUndoTest {
         }
     }
 
-    private fun NeueHolders.deal(player: String, connections: List<AiConnection> = emptyList(), pace: Int = 0) = onMain {
+    private fun NeueHolders.deal(player: String, connections: List<AiConnection> = emptyList()) = onMain {
         neue.update {
             it.copy(
                 ai = it.ai.copy(enabled = true, factCheck = false, connections = connections, active = connections.firstOrNull()?.id),
-                duel = it.duel.copy(aiPlays = true, aiSeat = 1, aiPlayer = player, aiPace = pace, aiStrength = "fast", openingRoll = false),
+                duel = it.duel.copy(aiPlays = true, aiSeat = 1, aiPlayer = player, aiPace = 0, aiStrength = "fast", openingRoll = false),
             )
         }
         duel.openingRoll = false
@@ -144,17 +145,27 @@ class AfterUndoTest {
         assertTrue(says("Search waits for you"))
     }
 
-    /** A move of the search's still to come when Undo is pressed is not made on the table put back. */
+    /**
+     * A move of the search's still to come when Undo is pressed is not made on the table put back. The whole of its turn may be
+     * over between two looks from here, so Undo is pressed on the main thread, right behind the search's beginning: it thinks
+     * on another, and each of its moves waits for the main thread behind this.
+     */
     @Test
     fun aSearchUnderWayEndsWithUndo() = runDesktopComposeUiTest(1600, 900) {
         val h = TestHolders.make(scope)
-        h.deal(DuelPrefs.SEARCH, pace = 400)
+        h.deal(DuelPrefs.SEARCH)
         shows(h)
-        h.endTurn()
-        until("its thinking") { h.searchSeat.thinking }
-        onMain { h.duel.undo() }
-        assertFalse(h.searchSeat.thinking)
-        while (h.turn > 1) onMain { h.duel.undo() }
+        runBlocking {
+            withContext(Dispatchers.Main) {
+                assertTrue(h.duel.act(listOf(DuelAction.EndTurn), 0), "${h.duel.problem}")
+                h.searchSeat.poke()
+                yield()
+                assertEquals(true to 2, h.searchSeat.thinking to h.turn, "it is at its turn")
+                h.duel.undo()
+                assertFalse(h.searchSeat.thinking)
+                while (h.turn > 1) h.duel.undo()
+            }
+        }
         val was = h.duel.game!!.cursor
         repeat(3) { rest() }
         assertEquals(1 to was, h.turn to h.duel.game!!.cursor)
