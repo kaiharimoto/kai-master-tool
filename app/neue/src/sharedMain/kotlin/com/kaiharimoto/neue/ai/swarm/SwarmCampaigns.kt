@@ -169,7 +169,10 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
 
     fun resume(id: String) {
         // Gone on with here, it is this desk's from now: never paused again at launch for being another's (the X.1–X.3 review).
-        campaign(id)?.takeIf { it.desk != deskId }?.let { save(it.copy(desk = deskId)) }
+        val c = campaign(id)
+        c?.takeIf { it.desk != deskId }?.let { save(it.copy(desk = deskId)) }
+        // Its deck may have been deleted and put back since the app opened: what is studied there is judged again.
+        c?.let { swarms.found(it.deck) }
         append(id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.RESUMED) }
         run(id)
         awake()

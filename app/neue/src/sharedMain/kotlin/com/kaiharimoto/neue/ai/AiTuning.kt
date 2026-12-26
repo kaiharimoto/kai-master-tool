@@ -494,6 +494,8 @@ internal fun AiState.dropReviewsOf(its: Set<String>) {
     fun List<MemoryChange>?.only() = this != null && all { it.path in its }
     reviewsUnder.removeAll { it.changes.only() }
     if (review.only()) nextReview()
+    // A lesson not left yet would list them all as taken out by it.
+    tuneBefore = tuneBefore?.minus(its)
 }
 
 /**

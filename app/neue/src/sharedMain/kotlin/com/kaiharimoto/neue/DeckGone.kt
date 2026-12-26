@@ -7,17 +7,26 @@ import com.kaiharimoto.neue.ai.losesDeck
 import com.kaiharimoto.neue.sync.KeptAside
 import com.kaiharimoto.neue.versions.forgetVersions
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /**
  * The deck [id] has been deleted, whichever way the person took: from the library, by Ai at their word, out of its web, or
  * with its web (B426: those last two left all of this behind). Everything kept for it goes with it, a guide of it on the
  * person's site comes down (only ever down, never up; `NEUE.md` §4φ), and the builder never stays on a deck that is gone,
- * where the next save would bring it back.
+ * where the next save would bring it back. Never cut short: the run of Ai's that deletes a deck may be the one that ends with it.
  */
-suspend fun NeueHolders.deckGone(id: String) {
+suspend fun NeueHolders.deckGone(id: String): Unit = withContext(NonCancellable) {
     // Before any file of it goes, what would write one again: the study of a course for it, its exam, a run of its playbook (B342).
     ai.losesDeck(id)
+    // The builder next, before anything here is waited for: Auto save would bring the deck back.
+    if (neue.prefs.defaultDeckId == id || id in neue.prefs.covers) {
+        neue.update { it.copy(defaultDeckId = it.defaultDeckId?.takeIf { d -> d != id }, covers = it.covers - id) }
+    }
+    // Never kept first: that would write the deleted deck again. Nor is the builder left empty while there is one to open.
+    if (builder.deckId == id) {
+        builder.gone(StartingDeck.pick(deps.deckRepository.all().map { it.entry }, neue.prefs.defaultDeckId))
+    }
     ai.courses.deckGone(id)
     if (playbookSeriesStarted) playbookSeries.deckGone(id)
     swarmLoses(id)
@@ -32,13 +41,6 @@ suspend fun NeueHolders.deckGone(id: String) {
     // And what sync put aside of any of it (B900): a deck's files are named by its id, or lie in a folder that is.
     withContext(Dispatchers.IO) { KeptAside.forget(id) }
     site.forgetDeck(id)
-    if (neue.prefs.defaultDeckId == id || id in neue.prefs.covers) {
-        neue.update { it.copy(defaultDeckId = it.defaultDeckId?.takeIf { d -> d != id }, covers = it.covers - id) }
-    }
-    // Never kept first: that would write the deleted deck again. Nor is the builder left empty while there is one to open.
-    if (builder.deckId == id) {
-        builder.gone(StartingDeck.pick(deps.deckRepository.all().map { it.entry }, neue.prefs.defaultDeckId))
-    }
     decksReload++
 }
 
