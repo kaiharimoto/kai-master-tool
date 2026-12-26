@@ -174,7 +174,8 @@ A site can keep a history of significant changes at `/updates/`, separate from t
 labelled **Guide updates** to an existing text block such as Start here. Use the site's full HTTPS address ending in
 `/updates/`. The shared Kotlin and Rust home template promotes that link to **Updates** next to Contents and adds
 a return path in the footer. It does so only on the matching origin. Other sites, previews and older apps keep the
-ordinary text link. No new book field, request or publish permission is involved.
+ordinary text link. No new book field, request or publish permission is involved. Where the header has no room for it (a phone's page
+at 200 %), or a reference's way back is in its place, only the footer has it.
 
 For a small unread marker, a site may include a `guide-edition` meta tag with the latest public entry's stable
 `YYYY-MM-DD/slug`. The first visit establishes a baseline in local storage. Opening the site's history should set
