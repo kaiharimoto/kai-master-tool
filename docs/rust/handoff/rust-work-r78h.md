@@ -511,3 +511,18 @@ is not reachable by `skia-safe` 0.93; whether a real phone keeps them by itself 
 **Kotlin's packages from the mirror.** Maven Central refused the APK's build three times in nine minutes (429, run 51900558186), so the Android walks run `maven.sh` first. The first try of it failed the long day (51903581014, and the takes
 beside it): the list had coroutines-android 1.8.1's description and not its jar, and a package that Gradle finds in the folder it asks for nowhere else. Six files are listed more, each held to Maven Central's own copy, and the debug APK and the one in
 the old app's place are built from an empty Gradle home by them. Where the list lacks a file again, `gradle-again.sh` says which, takes the folder away and asks Maven Central.
+
+**The takes on phones, and what a first frame costs** (run 51906512339, `eed4f02ce4`; Android 13 and 16 as phones, 14 as a tablet). Eight of nine takes were made into videos, and all eight are right by every frame: lengths within 0.03 seconds,
+slides within 0.03, the camera in its zone. The ninth: Android's own encoder on 13 ended after 104 pictures ("previous call to queue exceeded timeout") while the emulator, just begun, was busy; the take was kept, and the two after it were rendered. The person is told
+"could not be rendered: IllegalStateException". On 16 the emulator's microphone gives nothing but stillness. Lips and voice were not reached (the walk left the app as it looked for Present). The walk asks once more for a video, and finds its way, now.
+
+A first frame, in milliseconds, at the first start after installing, and at the second:
+
+| | laid out | painted | handed over | read back | shown |
+| --- | --- | --- | --- | --- | --- |
+| A phone, 13 | 704, 79 | 11, 10 | 527, 182 | 73, 39 | 85, 60 |
+| A phone, 16 | 793, 152 | 67, 26 | 652, 421 | 45, 73 | 76, 97 |
+| A tablet, 14 | 277, 55 | 7, 26 | 547, 287 | 82, 79 | 133, 63 |
+
+The second frame has the cards' pictures: 113 to 797 handed over. In a process that has drawn before, a first frame on a new window takes 119 or less. The reading back was the walk's own, up to 861 in the second frame, and it was done where nobody
+watches too: it is not any more.
