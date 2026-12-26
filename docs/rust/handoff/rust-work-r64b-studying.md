@@ -432,6 +432,6 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   - Android: all it did was right. 14.3 wakes a minute in the dark were the script's: `dumpsys meminfo` has the app collect its garbage
     (logcat: "Explicit concurrent copying GC" in the second of each look). Nobody looks in the last minutes of the dark now, and the wakes
     are counted there. +29 MB while used was Chessy's takeover after the fifth answer, once: 158 MB before it, 183 at the next rest, 172 with the
-    screen off. The line begins after it, and fewer than four looks are not judged in a night cut short.
+    screen off. Her whole pictures go a minute after she does; of the native heap's 102 MB at the end 30 were free, kept by the allocator. The line begins after it, and fewer than four looks are not judged in a night cut short.
   - The year's library on Linux: passed, 199 MB to 152. Only the upload failed: the app's log folder was root's alone.
   - The Mac: its window was not in front, and what was is not known. `hands.py` now asks it forward in two more ways and says what stands there.
