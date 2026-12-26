@@ -8,6 +8,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - Neue waits a few seconds, as it closes, for Ai's last answer, a swarm you just stopped, the duel's last move and what you just set in Prep. One file that can't be written no longer takes the others with it.
 - The deck you asked for last is the one that opens. Before, one asked for earlier could take its place a moment later.
 - A backup with a file this computer can't write is restored all the same, and the note names what was left out. When the disk is full, it stops and says so.
+- A presentation you put back from a backup stays as the backup had it. Before, a change to it that couldn't be saved just then could be written over it afterwards. Neue says that it let go of that change. <!-- if joined: B1337 -->
 - The weekly backup is made again after a clock that ran ahead is put right.
 - Restoring a backup, and the first sync with a new place, are several times faster on a slow drive.
 - A backup has all of it as you left it: the duel's last move, the web you just changed, Prep, a slide's last edit and what you typed in Ai World. Before, it could have them as they were a moment earlier.
