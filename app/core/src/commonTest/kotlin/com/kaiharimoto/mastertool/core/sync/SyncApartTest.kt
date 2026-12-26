@@ -33,7 +33,14 @@ class SyncApartTest {
         override suspend fun delete(name: String) { store.remove(name) }
 
         override suspend fun snapshot() = items.mapValues { (_, v) -> v.first.encodeToByteArray().let { b -> LocalItem(Sha256.hex(b), v.second) { b } } }
-        override suspend fun apply(path: String, bytes: ByteArray?): Boolean { put(path, bytes?.decodeToString()); return true }
+        /** The app ends as the next thing is deleted here: before it is, or after. */
+        var falls: Boolean? = null
+        override suspend fun apply(path: String, bytes: ByteArray?): Boolean {
+            val after = falls.takeIf { bytes == null }
+            if (after != false) put(path, bytes?.decodeToString())
+            if (after != null) { falls = null; throw SyncException("The app was ended.") }
+            return true
+        }
         override suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean { put("$path.${Sha256.hex(bytes).take(8)}", bytes.decodeToString()); return true }
         override suspend fun keepAside(path: String, bytes: ByteArray, from: String): Boolean { aside += "$from: ${bytes.decodeToString()}"; return true }
 
@@ -111,6 +118,95 @@ class SyncApartTest {
         assertEquals(setOf("b", "c"), desk.items.values.map { it.first }.toSet())
         assertEquals(2, desk.items.size)
         for ((one, other) in listOf(null to "c", "c" to null)) assertEquals(listOf("c"), unseen(DECK, "a", one, other).second.items.values.map { it.first }, "an edit beats a deletion")
+    }
+
+    /**
+     * B907: one device changes a file while another deletes it, and a third hears of the two in either order, its syncs ending early: the
+     * change is there on all of them, as where nothing ends early.
+     */
+    @Test
+    fun aChangeBeatsADeletionOnADeviceWhoseSyncsEndEarly() = runTest {
+        val gone = ArrayList<String>()
+        for ((path, was, new) in listOf(Triple(MEMORY, "- a\n", "- a\n- b\n"), Triple(DECK, "a", "b"))) for (first in 0..2) for (second in 0..2) for (one in 0..8) for (two in 0..8) for (editLater in listOf(false, true)) {
+            val desk = Device("Desk")
+            val tablet = Device("Tablet")
+            val phone = Device("Phone")
+            desk.put(path, was)
+            settled(desk, tablet, phone)
+            (if (editLater) desk else phone).now += 500
+            desk.put(path, new)
+            phone.put(path, null)
+            desk.sync()
+            phone.sync()
+            for ((from, left) in listOf(first to one, second to two)) {
+                if (from != 1) carry(desk, tablet)
+                if (from != 0) carry(phone, tablet)
+                tablet.left = left
+                runCatching { tablet.sync() }
+                tablet.left = Int.MAX_VALUE
+            }
+            settled(desk, tablet, phone)
+            if (desk[path] != new) gone += "$path $first $second $one $two $editLater"
+        }
+        assertEquals(emptyList(), gone)
+    }
+
+    /** B907: ended between the deletion here and what says that it came, on either side of it: a change that did not know of it stands. */
+    @Test
+    fun anAppEndedAsItDeletesWhatCameDeletedTakesNobodysChangeWithIt() = runTest {
+        for ((path, was, new) in listOf(Triple(MEMORY, "- a\n", "- a\n- b\n"), Triple(DECK, "a", "b"))) for (after in listOf(false, true)) {
+            val desk = Device("Desk")
+            val tablet = Device("Tablet")
+            val phone = Device("Phone")
+            desk.put(path, was)
+            settled(desk, tablet, phone)
+            phone.now += 500
+            desk.put(path, new)
+            phone.put(path, null)
+            desk.sync()
+            phone.sync()
+            carry(desk, tablet)
+            tablet.sync()
+            carry(phone, tablet)
+            tablet.falls = after
+            assertTrue(runCatching { tablet.sync() }.isFailure)
+            settled(desk, tablet, phone)
+            assertEquals(new, phone[path], "$path, ended after it: $after")
+        }
+    }
+
+    /**
+     * B907: the same where the deletion is the older, and the list of who made the change is away for that one sync. The change came in a
+     * sync that ended early, before this device's own list said so.
+     */
+    @Test
+    fun anOlderDeletionMetWhileTheListWithTheChangeIsAwayTakesItNowhere() = runTest {
+        for ((path, was, new) in listOf(Triple(MEMORY, "- a\n", "- a\n- b\n"), Triple(DECK, "a", "b"))) for (ends in listOf(null, false, true)) {
+            val desk = Device("Desk")
+            val tablet = Device("Tablet")
+            val phone = Device("Phone")
+            desk.put(path, was)
+            settled(desk, tablet, phone)
+            desk.now += 500
+            desk.put(path, new)
+            phone.put(path, null)
+            desk.sync()
+            phone.sync()
+            carry(desk, tablet)
+            // Ended as soon as the change is here.
+            assertTrue((1..11).any { answers ->
+                tablet.left = answers
+                runCatching { tablet.sync() }.isFailure && tablet[path] == new
+            })
+            tablet.left = Int.MAX_VALUE
+            carry(phone, tablet)
+            tablet.store.remove("devices/desk.json")
+            tablet.falls = ends
+            assertEquals(ends != null, runCatching { tablet.sync() }.isFailure)
+            assertEquals(ends != false, tablet[path] == null, "the older is taken")
+            settled(desk, tablet, phone)
+            assertEquals(new, desk[path], "$path, ended after it: $ends")
+        }
     }
 
     @Test

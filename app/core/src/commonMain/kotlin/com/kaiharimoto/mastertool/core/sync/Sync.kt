@@ -203,6 +203,13 @@ interface SyncLocal {
     fun took(path: String, version: Version) {}
 
     /**
+     * [path] is about to be deleted here, as [version] says, which another device published: [took], but on the disk before the file goes.
+     * Gone with nothing said, it would be taken for deleted by this device, and what another made of it before with it (B907). Where it
+     * cannot be written down it throws, and nothing is deleted.
+     */
+    fun deletes(path: String, version: Version) = took(path, version)
+
+    /**
      * This device's list is about to be put into the store, saying [at]. Written down, and let go once what was agreed is saved, it
      * tells a sync that ended in between from a device put back to an older copy of itself: [published] knows only the first.
      */

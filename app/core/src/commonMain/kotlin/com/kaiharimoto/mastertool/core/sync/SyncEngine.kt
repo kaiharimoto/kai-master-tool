@@ -157,6 +157,8 @@ class SyncEngine(
             }
             // Settings and Prep are looked at by who holds them (`takes`).
             if (bytes != null && rule != ConflictRule.MERGE && !SyncMerges.reads(path, rule, bytes)) return waits(path)
+            // Said before it is done, where what comes is said after: ended in between, it comes back (B907).
+            if (bytes == null && InboundPath.guideDeck(path) == null) local.deletes(path, v)
             if (!install(path, bytes)) return refuse(path)
             if (bytes != null && path.startsWith("${Sync.GUIDE_RECOVERY}/") && path.endsWith("/${v.hash}.json")) recoveries += path
             received++

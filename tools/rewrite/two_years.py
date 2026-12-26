@@ -3,7 +3,7 @@
 
     two_years.py <folder> --home <a folder Kotlin wrote> --classpath <file> --rust <test program> --cut <librename-cut.so>
                  [--devices rk,kk,rkr] [--minutes 60] [--seed 1] [--late] [--before] [--older <file>] [--one-name <n>]
-                 [--full <n> [--full-place]]
+                 [--full <n> [--full-place]] [--restore]
 
 The devices are fortnight.py's own (FortnightDevice, and its twin in Rust), a letter each: k for Kotlin's app, r for one switched to
 Rust's after its first sync, and o for a Kotlin app of the release before (--older, its class path), which is brought up to the others'
@@ -23,6 +23,10 @@ With --full the device of that number (from 1) keeps its data on a small disk of
 round: it syncs, is written in, has things deleted on it and is opened anew meanwhile, and what of that is refused is no fault. Then
 there is room again, and the round is asked what every round is. With --full-place its copy of the synced folder (--late) lies on
 that disk too. It wants root, for the disk.
+
+With --restore one of the devices makes a backup before every other round, and puts it back after it: to its end, or it is closed or
+killed on the way or a moment after, and opened again. The others may write meanwhile. What it holds then is of the backup or as it was,
+nothing of it is half there or gone, and all of the backup where the restore ended; and that is what it wrote, by the rules of any round.
 
 After each round everything arrives, all sync until there is no more to say, and it is asked that all hold the same, and of every
 thing touched: what the last to know of it wrote is there, nothing that was written over or deleted is back, no version of a deck
@@ -306,7 +310,10 @@ class Years:
         self.gone, self.kept, self.by, self.crossed, self.unseen, self.back = set(), set(), {}, False, [], set()
         self.times = {"k": [], "r": []}
         self.told = {"at once": 0, "during a sync": 0, "refused for a while": 0, "decks gone whole": 0, "taken back": 0, "edits": 0, "renamed in capitals": 0, "beside one in capitals": 0,
-                     "days with a full disk": 0, "done on it": 0, "refused on it": 0, "opened on it": 0, "not opened on it": 0}
+                     "days with a full disk": 0, "done on it": 0, "refused on it": 0, "opened on it": 0, "not opened on it": 0,
+                     "put back": 0, "put back to the end": 0, "things put back": 0}
+        # How long a restore takes, by whose app it is.
+        self.takes = {}
         self.refusals = {}
         os.makedirs(f"{self.base}/place")
         os.makedirs(f"{self.base}/tmp")
@@ -825,11 +832,85 @@ class Years:
                 self.fault(f"{d.name} ({d.engine}) does not read {sorted(unread)}")
             d.close(self.now)
 
+    # ---- a backup put back
+
+    def restores(self, d, then):
+        """`d` puts back the backup it made when it held `then`. Everybody has agreed on what stands now."""
+        r = self.r
+        self.fresh()
+        base = dict(self.devices[0].book)
+        others = [o for o in self.devices if o is not d]
+        self.now += 60 * MINUTE
+        for _ in range(r.randint(0, 4)):
+            self.edit(r.choice(others), self.any())
+        if r.random() < 0.3:
+            self.syncs([r.choice(others)], False)
+        for o in others:
+            o.last = None
+        d.last = None
+        before, letter = dict(d.book), d.engine[0]
+        again = r.random() < 0.3
+        ways = [r.choice(["end", "close", "close", "kill", "kill"])] + ["end"] * again
+        ended = False
+        for way in ways:
+            self.now += MINUTE
+            most = self.takes.get(letter, 4.0)
+            # On the way, or within a second of its end.
+            after = r.uniform(0, most) if r.random() < 0.6 else most + r.uniform(-0.3, 0.7)
+            after = max(after, 0)
+            began = time.monotonic()
+            if way == "kill":
+                d.tells(self.now, "restore")
+                time.sleep(after)
+                d.proc.kill()
+                ended = False
+            elif way == "close":
+                ended = d.do(self.now, "restore", after=int(after * 1000))["ended"]
+            else:
+                ended = d.do(self.now, "restore")["ended"]
+                self.takes[letter] = time.monotonic() - began
+            self.told["put back"] += 1
+            self.told["put back to the end"] += ended
+            if way != "end":
+                d.proc.wait()
+                d.start("kotlin" if letter == "k" else "rust", self.now)
+            d.restamped(self.now)
+            self.say(f"  {d.name} puts its backup back: {way} after {after:.2f} of {most:.2f}, {'ended' if ended else 'not ended'}")
+        self.looks(d)
+        for path in sorted(set(before) | set(then) | set(d.book)):
+            if path.startswith(OWN):
+                continue
+            is_, was, back = (parts(path, held.get(path)) for held in (d.book, before, then))
+            back = back or was
+            if ended and is_ != back:
+                self.fault(f"{path} is not as in the backup on {d.name} ({d.engine}): {told(is_, back)}")
+            elif is_ not in (was, back):
+                self.fault(f"{path} is half there on {d.name} ({d.engine}): {told(is_, was)}, {told(is_, back)}")
+            if is_ != was or d.book.get(path) != before.get(path):
+                self.told["things put back"] += 1
+                # What others made of it meanwhile meets an older one, whose own times are older.
+                if path in self.files:
+                    self.back.add(path)
+                self.notes(d, path, before.get(path), d.book.get(path))
+        for _ in range(r.randint(0, 3)):
+            self.now += MINUTE
+            self.edit(r.choice(self.devices), self.any())
+        self.settle()
+        self.judged(base)
+
+    def fresh(self):
+        self.wrote, self.over, self.files, self.kept, self.by, self.crossed, self.back = {}, {}, set(), set(), {}, False, set()
+
     def round(self):
         r = self.r
         self.say(f"round {self.rounds}")
         base = dict(self.devices[0].book)
-        self.wrote, self.over, self.files, self.kept, self.by, self.crossed, self.back = {}, {}, set(), set(), {}, False, set()
+        self.fresh()
+        keeps = None
+        if self.args.restore and self.rounds % 2:
+            keeps = r.choice([d for d in self.devices if d.args.classpath == self.args.classpath])
+            keeps.do(self.now, "backup")
+            then = dict(keeps.book)
         about = [self.any() for _ in range(3)]
         if r.random() < 0.3:
             self.now += MINUTE
@@ -848,6 +929,13 @@ class Years:
             self.full_day()
         self.settle()
         self.judged(base)
+        if keeps:
+            self.restores(keeps, then)
+
+
+def told(one, other):
+    """How two differ, in a few words."""
+    return [(str(k)[:40], one.get(k), other.get(k)) for k in sorted(set(one) | set(other), key=str) if one.get(k) != other.get(k)][:3]
 
 
 def main():
@@ -864,6 +952,7 @@ def main():
     p.add_argument("--one-name", type=int, default=0, help="the device, from 2, whose disk has one file for two names that differ in capitals")
     p.add_argument("--full", type=int, default=0, help="the device, from 1, whose disk is full for a day in every other round")
     p.add_argument("--full-place", action="store_true", help="its copy of the synced folder lies on that disk too")
+    p.add_argument("--restore", action="store_true", help="a device puts a backup back after every other round, and is closed or killed on the way")
     args = p.parse_args()
     if args.full_place and not (args.full and args.late):
         p.error("--full-place wants --full and --late")

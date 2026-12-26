@@ -545,6 +545,10 @@ impl Pass<'_> {
             self.waits(path);
             return Ok(());
         }
+        if bytes.is_none() && guide_deck(path).is_none() {
+            // Said before it is done, where what comes is said after: ended in between, it comes back (B907).
+            self.engine.local.deletes(path, v)?;
+        }
         match bytes.as_deref().map(|came| self.told(path, came, v)).transpose()?.flatten() {
             Some(whole) if self.misread(path, bytes.as_deref().unwrap_or_default(), v, &whole)? => {
                 self.report.received += 1;

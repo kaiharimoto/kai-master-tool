@@ -122,6 +122,23 @@ class FortnightDevice {
                     if (f.isFile && read(f.readText()) == null) put(path, JsonPrimitive("does not read"))
                 }
             }
+            "backup" -> {
+                val before = h.backups.revision
+                h.backups.backUpNow()
+                until("a backup") { h.backups.revision > before && h.backups.working == null }
+            }
+            // The last made by hand put back, to its end, or for so long and then the app is closed, whatever it has come to.
+            "restore" -> {
+                val before = h.backups.revision
+                h.backups.restore(h.backups.list().first { it.manifest.reason == "By hand" })
+                // One backup is made first.
+                fun ended() = h.backups.revision > before + 1 && h.backups.working == null
+                val closes = said["after"]?.jsonPrimitive?.long
+                if (closes == null) until("a restore") { ended() } else withTimeoutOrNull(closes) { while (!ended()) delay(1) }
+                val ended = ended()
+                if (closes != null) withContext(Dispatchers.Main) { h.closing() }
+                return buildJsonObject { put("ended", JsonPrimitive(ended)) }
+            }
             "close" -> {
                 kept()
                 scope.cancel()
@@ -148,6 +165,8 @@ class FortnightDevice {
                 buildJsonObject { put("fault", JsonPrimitive(why.toString())) }
             }
             println("@@$answer")
+            // Closed as the app itself is, with whatever is under way.
+            if ("after" in said) Runtime.getRuntime().halt(0)
             if (said.getValue("do").jsonPrimitive.content == "close") return
         }
     }

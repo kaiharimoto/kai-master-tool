@@ -33,6 +33,8 @@ struct Device {
     /// How many of the store's requests are answered before it goes away.
     left: Cell<u32>,
     now: Cell<i64>,
+    /// The app ends as the next thing is deleted here: before it is, or after.
+    falls: Cell<Option<bool>>,
 }
 
 impl SyncStore for Device {
@@ -65,6 +67,13 @@ impl SyncLocal for Device {
         Ok(self.items.borrow().iter().map(|(k, (b, at))| (k.clone(), LocalItem::of(b.clone(), *at))).collect())
     }
     fn apply(&self, path: &str, bytes: Option<&[u8]>) -> Result<(), SyncError> {
+        if let Some(after) = self.falls.get().filter(|_| bytes.is_none()) {
+            self.falls.set(None);
+            if after {
+                self.put(path, None);
+            }
+            return Err(SyncError::said("The app was ended."));
+        }
         self.put(path, bytes.map(|b| std::str::from_utf8(b).expect("words")));
         Ok(())
     }
@@ -103,6 +112,7 @@ impl Device {
             sent: RefCell::default(),
             left: Cell::new(u32::MAX),
             now: Cell::new(1_000),
+            falls: Cell::default(),
         }
     }
 
@@ -952,4 +962,124 @@ fn what_a_sync_that_ended_early_joined_is_not_taken_for_this_devices_own() {
         }
     }
     assert!(back.is_empty(), "back, by how many requests were answered: {back:?}");
+}
+
+/// B907: one device changes a file while another deletes it, and a third hears of the two in either order, its syncs ending early: the change is
+/// there on all of them, as where nothing ends early.
+#[test]
+fn a_change_beats_a_deletion_on_a_device_whose_syncs_end_early() {
+    let mut gone = Vec::new();
+    let book = |words: &str| {
+        format!(
+            r#"{{"title":"T","chapters":[{{"title":"One","id":"c1","summary":"{words}","sections":[{{"title":"S","id":"s1","blocks":[]}}]}}]}}"#
+        )
+    };
+    let kinds = [
+        (MEMORY, "- a\n".to_string(), "- a\n- b\n".to_string()),
+        (
+            DECK,
+            r#"{"name":"Lanterns","main":[900000001]}"#.into(),
+            r#"{"name":"Lanterns b","main":[900000001]}"#.into(),
+        ),
+        ("ai/guides/d1.book.json", book("as it was"), book("changed b")),
+    ];
+    for (path, was, is) in &kinds {
+        for first in 0..3 {
+            for second in 0..3 {
+                for (one, two_) in (4..7).flat_map(|one| (4..7).map(move |two_| (one, two_))) {
+                    for edit_later in [false, true] {
+                        let (desk, tablet, phone) = (Device::new("Desk"), Device::new("Tablet"), Device::new("Phone"));
+                        let all = [&desk, &tablet, &phone];
+                        desk.put(path, Some(was));
+                        desk.put(VOICE, Some("a voice"));
+                        settled(&all);
+                        if edit_later {
+                            desk.now.set(desk.now.get() + 500);
+                        } else {
+                            phone.now.set(phone.now.get() + 500);
+                        }
+                        desk.put(path, Some(is));
+                        phone.put(path, None);
+                        desk.sync().expect("sent");
+                        phone.sync().expect("sent");
+                        for (from, left) in [(first, one), (second, two_)] {
+                            if from != 1 {
+                                carry(&desk, &tablet, |_| true);
+                            }
+                            if from != 0 {
+                                carry(&phone, &tablet, |_| true);
+                            }
+                            tablet.left.set(left);
+                            let _ = tablet.sync();
+                            tablet.left.set(u32::MAX);
+                        }
+                        settled(&all);
+                        if desk.holds(path).is_none_or(|held| !held.contains(" b")) {
+                            gone.push((*path, first, second, one, two_, edit_later));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(gone.is_empty(), "{} times gone: {:?}", gone.len(), &gone[..gone.len().min(12)]);
+}
+
+/// B907: ended between the deletion here and what says that it came, on either side of it: a change that did not know of it stands.
+#[test]
+fn an_app_ended_as_it_deletes_what_came_deleted_takes_nobodys_change_with_it() {
+    for (path, was, is) in [(MEMORY, "- a\n", "- a\n- b\n"), (DECK, r#"{"name":"a"}"#, r#"{"name":"b"}"#)] {
+        for after in [false, true] {
+            let (desk, tablet, phone) = (Device::new("Desk"), Device::new("Tablet"), Device::new("Phone"));
+            let all = [&desk, &tablet, &phone];
+            desk.put(path, Some(was));
+            settled(&all);
+            phone.now.set(phone.now.get() + 500);
+            desk.put(path, Some(is));
+            phone.put(path, None);
+            desk.sync().expect("sent");
+            phone.sync().expect("sent");
+            carry(&desk, &tablet, |_| true);
+            tablet.sync().expect("taken");
+            carry(&phone, &tablet, |_| true);
+            tablet.falls.set(Some(after));
+            assert!(tablet.sync().is_err());
+            settled(&all);
+            assert_eq!(phone.holds(path).as_deref(), Some(is), "{path}, ended after it: {after}");
+        }
+    }
+}
+
+/// B907: the same where the deletion is the older, and the list of who made the change is away for that one sync. The change came in a sync
+/// that ended early, before this device's own list said so.
+#[test]
+fn an_older_deletion_met_while_the_list_with_the_change_is_away_takes_it_nowhere() {
+    for (path, was, is) in [(MEMORY, "- a\n", "- a\n- b\n"), (DECK, r#"{"name":"a"}"#, r#"{"name":"b"}"#)] {
+        for ends in [None, Some(false), Some(true)] {
+            let (desk, tablet, phone) = (Device::new("Desk"), Device::new("Tablet"), Device::new("Phone"));
+            let all = [&desk, &tablet, &phone];
+            desk.put(path, Some(was));
+            settled(&all);
+            desk.now.set(desk.now.get() + 500);
+            desk.put(path, Some(is));
+            phone.put(path, None);
+            desk.sync().expect("sent");
+            phone.sync().expect("sent");
+            carry(&desk, &tablet, |_| true);
+            // Ended as soon as the change is here.
+            let cut = (1..12).any(|answers| {
+                tablet.left.set(answers);
+                tablet.sync().is_err() && tablet.holds(path).as_deref() == Some(is)
+            });
+            assert!(cut);
+            tablet.left.set(u32::MAX);
+            carry(&phone, &tablet, |_| true);
+            tablet.store.borrow_mut().remove("devices/desk.json");
+            tablet.falls.set(ends);
+            assert_eq!(tablet.sync().is_err(), ends.is_some());
+            assert_eq!(tablet.holds(path).is_none(), ends != Some(false), "the older is taken");
+            settled(&all);
+            assert_eq!(desk.holds(path).as_deref(), Some(is), "{path}, ended after it: {ends:?}");
+        }
+    }
 }

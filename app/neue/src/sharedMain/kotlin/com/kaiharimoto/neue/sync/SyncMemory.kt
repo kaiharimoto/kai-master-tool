@@ -2,10 +2,13 @@ package com.kaiharimoto.neue.sync
 
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
 import com.kaiharimoto.mastertool.core.sync.Sync
+import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncState
 import com.kaiharimoto.mastertool.core.sync.Version
 import com.kaiharimoto.neue.ai.AiFiles
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.util.UUID
 
 /**
@@ -140,12 +143,16 @@ internal class SyncMemory(
 
     /**
      * What came whole in syncs that ended early, laid over [stored]: agreed all the same. A line cut off in the middle is passed over,
-     * and so are those of another agreement: each says which library's it is by the mark it had. One left behind once the state was
-     * written says nothing newer than it does.
+     * and so are those of another agreement: each says which library's it is by the mark it had. The last word on a thing is what is here,
+     * though it be the older: an older deletion, met while the list with the newer edit was away. One left behind once the state was
+     * written, or of an app that did not say which it was laid over, says only what is newer.
      */
     private fun resumed(stored: SyncState): SyncState {
         val items = stored.items.toMutableMap()
-        lines(was).forEach { it.items.forEach { (path, v) -> if (items[path]?.let(v::newerThan) != false) items[path] = v } }
+        lines(was).forEach {
+            val over = it.lastSync == stored.lastSync
+            it.items.forEach { (path, v) -> if (over || items[path]?.let(v::newerThan) != false) items[path] = v }
+        }
         return if (items == stored.items) stored else stored.copy(items = items)
     }
 
@@ -154,7 +161,10 @@ internal class SyncMemory(
         .mapNotNull { line -> line.ifBlank { null }?.let { runCatching { Sync.json.decodeFromString(SyncState.serializer(), it) }.getOrNull() } }
         .filter { it.device == mark }
 
-    private fun line(mark: String, items: Map<String, Version>) = "\n" + Sync.json.encodeToString(SyncState.serializer(), SyncState(mark, items)) + "\n"
+    private fun line(taken: SyncState) = "\n" + Sync.json.encodeToString(SyncState.serializer(), taken) + "\n"
+
+    /** That [path] is as [version] says, laid over the state as it is kept. */
+    private fun line(path: String, version: Version) = line(SyncState(was, mapOf(path to version), onDisk?.lastSync ?: 0))
 
     /**
      * What came for the library marked [was] written down for the mark it is to have too, before it has it: ended with the one and
@@ -162,14 +172,27 @@ internal class SyncMemory(
      */
     private fun carryOver(next: String) {
         val again = lines(was)
-        if (again.isNotEmpty()) takenFile.appendText(again.joinToString("") { line(next, it.items) })
+        if (again.isNotEmpty()) takenFile.appendText(again.joinToString("") { line(it.copy(device = next)) })
     }
 
     /** [path] came as [version] in the sync that [read] began. Not before something was agreed with its place: until then it is met afresh. */
     fun took(path: String, version: Version) {
         if (!goesOn) return
         // One that cannot be written down is only as it was before.
-        runCatching { takenFile.appendText(line(was, mapOf(path to version))) }
+        runCatching { takenFile.appendText(line(path, version)) }
+    }
+
+    /** [path] is about to go, as [version] says: on the disk before it does (B907). */
+    fun deletes(path: String, version: Version) {
+        if (!goesOn) return
+        try {
+            FileOutputStream(takenFile, true).use { out ->
+                out.write(line(path, version).encodeToByteArray())
+                out.fd.sync()
+            }
+        } catch (e: IOException) {
+            throw SyncException("What was synced could not be written down on this device: ${e.message}", e)
+        }
     }
 
     /** Whether what was agreed is written down to its end: the library has one mark. */

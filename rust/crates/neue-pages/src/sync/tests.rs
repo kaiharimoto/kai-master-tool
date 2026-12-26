@@ -737,7 +737,8 @@ fn a_device_put_back_to_an_older_copy_takes_nothing_out() {
     }
 }
 
-/// A line is a word on the library whose mark it says, and on no other; and one older than the state is no word on it.
+/// A line is a word on the library whose mark it says, and on no other; and on the state it was laid over it is the last word, though it be
+/// the older. Of another state's it says only what is newer.
 #[test]
 fn a_line_under_another_librarys_mark_is_passed_over() {
     let pair = Pair::new();
@@ -747,16 +748,23 @@ fn a_line_under_another_librarys_mark_is_passed_over() {
     let kept = memory::on_disk(root).expect("a state");
     let was = kept.items.0.iter().find(|(path, _)| path == "decks/a.json").expect("agreed").1.clone();
     let version = |at: i64| Version { hash: "f".repeat(64), at, ..was.clone() };
-    memory::took(root, "another", vec![("decks/a.json".to_string(), version(was.at + 9))]);
-    memory::took(root, &mark, vec![("decks/a.json".to_string(), version(was.at - 1))]);
+    let (now, before) = ((mark.clone(), kept.last_sync), (mark.clone(), kept.last_sync - 1));
+    memory::took(root, &("another".into(), kept.last_sync), vec![("decks/a.json".to_string(), version(was.at + 9))]);
+    memory::took(root, &before, vec![("decks/a.json".to_string(), version(was.at - 1))]);
     let resumed = |state: &SyncState| {
         let mut state = state.clone();
         assert!(memory::resume(root, &mut state, "here", &mark));
         state.items.0
     };
     assert_eq!(resumed(&kept), kept.items.0);
-    memory::took(root, &mark, vec![("decks/a.json".to_string(), version(was.at + 1))]);
-    assert!(resumed(&kept).contains(&("decks/a.json".to_string(), version(was.at + 1))));
+    let holds = |version: Version| resumed(&kept).contains(&("decks/a.json".to_string(), version));
+    memory::took(root, &before, vec![("decks/a.json".to_string(), version(was.at + 1))]);
+    assert!(holds(version(was.at + 1)));
+    for (over, at) in [(&now, was.at + 20), (&now, was.at + 10), (&now, was.at - 5)] {
+        let gone = Version { hash: String::new(), at, deleted: true, ..was.clone() };
+        memory::deletes(root, over, "decks/a.json", &gone).expect("written");
+        assert!(holds(gone), "the last word, at {at}");
+    }
 }
 
 /// A journal says nothing to a library it was not written for, nor to one that meets its place afresh.
@@ -2197,4 +2205,25 @@ fn decks_that_come_together_are_one_step_of_the_library_and_the_persons_own_is_n
     let held = pair.phone.decks();
     assert_eq!((held.len(), held.iter().filter(|name| name.starts_with("Kite")).count()), (41, 40), "{held:?}");
     assert!(held.iter().any(|name| name.starts_with("Mine")), "{held:?}");
+}
+
+/// B907: what another device deleted goes from here only once it is written down that it was another that did.
+#[test]
+fn what_cannot_be_written_down_as_deleted_is_not_deleted() {
+    let pair = Pair::new();
+    for (id, name) in [("a", "Moss"), ("b", "Fern")] {
+        pair.desk.deck(id, name, &[1]);
+    }
+    pair.settle();
+    pair.desk.drop_deck("a");
+    pair.sync(&pair.desk);
+    // As on a full disk, where a file can go and no word be written.
+    let taken = pair.phone.dir.path().join("data/sync/taken.jsonl");
+    std::fs::create_dir(&taken).expect("in the way");
+    let why = pair.phone.sync(&pair.place()).expect_err("not written down").to_string();
+    assert!(why.starts_with("What was synced could not be written down"), "{why}");
+    assert_eq!(pair.phone.decks(), ["Fern", "Moss"]);
+    std::fs::remove_dir(&taken).expect("away");
+    pair.settle();
+    assert_eq!((pair.phone.decks(), pair.desk.decks()), (vec!["Fern".to_string()], vec!["Fern".to_string()]));
 }
