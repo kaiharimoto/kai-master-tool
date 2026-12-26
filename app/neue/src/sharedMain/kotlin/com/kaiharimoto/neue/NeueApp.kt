@@ -768,8 +768,9 @@ private fun PoolSource(h: NeueHolders) {
 private fun AutoSave(h: NeueHolders) {
     val state = h.builder
     val on = h.neue.prefs.autoSave
-    LaunchedEffect(on, state.dirty, state.deck, state.deckName, state.groups, state.goals) {
-        if (!on || !state.unkept()) return@LaunchedEffect
+    val restoring = h.backups.restoring
+    LaunchedEffect(on, restoring, state.dirty, state.deck, state.deckName, state.groups, state.goals) {
+        if (!on || restoring || !state.unkept()) return@LaunchedEffect
         delay(1_500)
         state.save(quiet = true) { h.decksReload++ }
     }
