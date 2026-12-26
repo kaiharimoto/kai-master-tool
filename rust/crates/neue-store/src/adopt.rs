@@ -3,8 +3,9 @@
 //! a person made. What cannot be copied and read is left as it was, and why is said. [`put_back`] is the way back: what was
 //! kept in its place again, and what stood there set aside, never deleted.
 //!
-//! **The door is shut.** Both refuse a folder the Kotlin app uses on this machine ([`Stops::NotYet`]), as everything of the
-//! preview's does: only made-up homes and copies are opened. The switch opens it, once `docs/rust/R8.md`'s steps are done.
+//! **By a folder's name alone the door is shut.** [`keep`] and [`put_back`] refuse a folder the Kotlin app uses on this machine
+//! ([`Stops::NotYet`]): only made-up homes and copies are opened so. The app that takes its place comes by [`crate::start`], whose
+//! folder `neue_profile::DataRoot::open` gave it (`docs/rust/R8.md`, "The door").
 //!
 //! The database is copied with what lies beside it. A write that was cut off, by a crash or by Android ending the app,
 //! leaves a journal or a log there, and the file alone does not show it. SQLite settles that on the copy, never on the

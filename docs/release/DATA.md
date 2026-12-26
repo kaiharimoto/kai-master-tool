@@ -48,7 +48,7 @@ A store Kotlin gains is kept without anybody asking, and a test fails for one th
 
 `adopt::put_back` is the way back. What it will write over is copied to `backups/replaced/` first, a file made since stays, and a file keeps the
 time it was changed, by which sync tells the newer. `--move-check` tries both on a copy
-([the steps](../rust/R8.md#trying-it-on-kais-own-computer)).
+([how](../rust/R8.md#the-same-on-a-copy-of-a-real-folder)).
 
 Everything it writes is on the disk before the first file takes its place, and the database goes last. Ended half way, it is done again at the
 next start. Refused half way, it is undone. Where it cannot be undone either, the next two starts try again, and then the app opens and says
@@ -246,9 +246,8 @@ Nothing here opens an installer, Windows or a Mac: `rust-switch-trial.yml` does.
 
 ## Still open
 
-- **The files the core cannot read yet**, the first table of [the list](STORES.md). Four belong to slices already marked
-  done: the ladder's book, saved puzzles, and the Mapper's boards and stress suites have their logic ported and not their
-  file's reader. R7.5 needs them.
+- **Seven kinds of files that nothing in the Rust app reads**, the first table of [the list](STORES.md): locks, scripts and installers, the keys' old places, the course study's browser, and a deck saved as memory ran out. They stay in the
+  folder and are kept or left out as said above.
 - **Keys on Android.** The Rust app reads Kotlin's file on a desk, and on Android asks the Keystore for the same key by its name. No device has
   shown that an app installed over the old one is given it.
-- **The door itself**, and the start on Android ([what is missing](../rust/R8.md#what-a-folder-must-pass)).
+- **A real person's folder.** None has been through any of this ([kai's week](kais-week.md)).
