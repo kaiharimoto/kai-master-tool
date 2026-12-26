@@ -65,7 +65,12 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
     val feed = withContext(Dispatchers.Main) { desk.feed() }.let { f ->
         if (h.neue.prefs.ai.heavySwarm && h.swarmStarted) f.copy(swarm = SwarmFeed.decode(SwarmFeed.encode(h.swarm.feed()))) else f
     }
-    files.write(RemoteMail.FEED, MailSeal.seal(identity, RemoteMail.FEED, RemoteFeed.encode(feed)), whole = true)
+    // Written only where it says something else than what stands there sealed (B1190).
+    suspend fun put(path: String, words: String, stands: (String?) -> Boolean) = withContext(Dispatchers.IO) {
+        val there = if (files.file(path).length() > PhoneRemote.SYNCED_MOST) null else MailSeal.open(files.read(path), path, identity.fingerprint)
+        if (!stands(there)) files.write(path, MailSeal.seal(identity, path, words), whole = true)
+    }
+    RemoteFeed.encode(feed).let { words -> put(RemoteMail.FEED, words) { RemoteMail.feedStands(it, words, now) } }
     // Heavy Swarm's journal in sealed pages (Phase X, X.md §5.7): 50 entries a page, the newest 400; each file one writer.
     if (h.neue.prefs.ai.heavySwarm && h.swarmStarted) {
         val swarm = h.swarm
@@ -75,8 +80,8 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
             val standing = KeepJournal.standing(all)
             val rows = KeepJournal.decisions(all).map { e -> SwarmFeed.row(e, KeeperCalibration.of(e).id, e.n in reversed, standing[e.draft]) }
             SwarmFeed.pages(rows).forEachIndexed { k, page ->
-                val path = SwarmFeed.pagePath(c, k)
-                files.write(path, MailSeal.seal(identity, path, SwarmFeed.encodePage(page)), whole = true)
+                val words = SwarmFeed.encodePage(page)
+                put(SwarmFeed.pagePath(c, k), words) { it == words }
             }
         }
     }

@@ -194,7 +194,13 @@ internal object ParityRemote {
         val r = SplitMix(71)
         repeat(40) { made(r) }
         ParityStir.made("remote mail") { _, s -> made(s); listOf(Unit) }
-        c.ask("values", {}, list(RemoteMail.MAX_AGE_MS, RemoteMail.MOST))
+        // What stands is left alone where the next says the same, and for how long while a campaign runs (B1190).
+        val at = 1_000_000L
+        val runs = SwarmFeed(at, listOf(SwarmFeed.CampaignCard("c1", "Study", "d1", "running", spend = "Today: $1")))
+        val fed = listOf(RemoteFeed(), RemoteFeed(deck = "d1"), RemoteFeed(swarm = SwarmFeed(at)), RemoteFeed(swarm = SwarmFeed(at + 60_000)), RemoteFeed(swarm = runs), RemoteFeed(swarm = runs.copy(at = at + 60_000)), RemoteFeed(swarm = runs.copy(campaigns = runs.campaigns.map { it.copy(state = "paused") }))).map(RemoteFeed::encode)
+        val hour = RemoteMail.HOUR_MS
+        for (was in fed + null + "" + """{"later":1}""") for (next in fed + "") for (t in listOf(at - 1, at, at + hour - 1, at + hour)) c.ask("stands", { put("was", opt(was)); put("next", next); put("now", t) }, JsonPrimitive(RemoteMail.feedStands(was, next, t)))
+        c.ask("values", {}, list(RemoteMail.MAX_AGE_MS, RemoteMail.MOST, RemoteMail.HOUR_MS))
         return ParityLane("remote-mail", "com.kaiharimoto.mastertool.core.ai.remote.RemoteMail", c.all)
     }
 

@@ -1,4 +1,4 @@
-{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"b727d6cbcc2e843dfb01b72b11d2f7eef0cdd544","lanes":{
+{"format":1,"generator":"com.kaiharimoto.mastertool.core.parity.ParityFixturesTest","commit":"c5a4d9fad7144341af13bf0e8bde03e48bc686ac","lanes":{
 "ai-advisor":{"file":"ai-advisor.json","kotlin":"com.kaiharimoto.mastertool.core.ai.advisor.Advisor","cases":69,"sha256":"42d8269263b4366240535cb64f4cd86fd4508d7a231dc357ebe902cdef5d4509"},
 "ai-brain":{"file":"ai-brain.json","kotlin":"com.kaiharimoto.mastertool.core.ai.brain: BrainCheck, BrainChecks, BrainState, BrainItem, BrainCounts, BrainItems","cases":105,"sha256":"b1f1b57438d1c7d8a2863bb0521747617d20c8ca695284c95b87e73e91249742"},
 "ai-calc":{"file":"ai-calc.json","kotlin":"com.kaiharimoto.mastertool.core.ai.calc.Calc","cases":219,"sha256":"913298377eaf74376702853d0548e5d80fa6c0afe27fd9b5d5f54da42fc8d555"},
@@ -289,7 +289,7 @@
 "release-track":{"file":"release-track.json","kotlin":"com.kaiharimoto.mastertool.core.update: DesktopOs, CpuArch, NeueReleaseTrack (versionOf, newest, installerFor, apkUpdate, installerName)","cases":239,"sha256":"77426fb38fc9a2d065fe7932cf30390184bba780f153a0133c613be21bf60619"},
 "remote-door":{"file":"remote-door.json","kotlin":"com.kaiharimoto.mastertool.core.ai.remote.DoorThrottle, Slots, RemotePairing, PairingWindow, ApprovalKeyPlan","cases":162,"sha256":"832ade463500be54549d01d4e3651bea9963d0d238364e59512a03a70946926d"},
 "remote-feed":{"file":"remote-feed.json","kotlin":"com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed, RemoteNotices, and core.ai.swarm.SwarmFeed","cases":93,"sha256":"9217322f11b8a46f3dfa2de6578e624293fe933e951767fa79f91b570c1fb0de"},
-"remote-mail":{"file":"remote-mail.json","kotlin":"com.kaiharimoto.mastertool.core.ai.remote.RemoteMail","cases":91,"sha256":"092345e9db82331c4042fca7727c4cbcfdda690960bedfbe71c3bae5e6d6bed7"},
+"remote-mail":{"file":"remote-mail.json","kotlin":"com.kaiharimoto.mastertool.core.ai.remote.RemoteMail","cases":411,"sha256":"fcad7a850589f59e25b5b52f6eaecf914b93b5873235368becdfd6a1badfe8d6"},
 "remote-messages":{"file":"remote-messages.json","kotlin":"com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage, RemoteMessages, RemoteApproval, Nonces, RemoteDevices","cases":209,"sha256":"40a51231197e9005e671b574ac25f94104baa8dcf0fa5e1a5431d5d79601279f"},
 "replay-convert":{"file":"replay-convert.json","kotlin":"core/duel/replay/DbConvert.kt: a DuelingBook replay as our own duel log, a game at a time","cases":69,"sha256":"5ad1b528cb45b68b5b807c4f8c530e82cf93b087139977ab76d08b92a2bf420f"},
 "search-battle":{"file":"search-battle.json","kotlin":"core/duel/search/BattlePlan.kt","cases":18,"sha256":"214477bd76798425ec59727364764323026ce3aabe4f5ed83a3f72889b9f54ef"},
