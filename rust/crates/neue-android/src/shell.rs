@@ -27,7 +27,7 @@ use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_kit::text::Caret;
 use neue_kit::tokens::Look;
-use neue_pages::builder::Form;
+use neue_pages::builder::{BuilderState, Form};
 use neue_pages::companion::{Ask, Companion, Field, Page};
 use neue_pages::desk::{self, Input};
 use neue_pages::fingers::{Finger, FingerPhase};
@@ -164,6 +164,8 @@ struct Shell {
     owed: bool,
     /// The layout last said, so it is said again only when it changed, and how many have been said.
     said: String,
+    /// And what its passing note last said, for the walk.
+    noted: String,
     layouts: u32,
     /// The field that had the keys at the last look, which the soft keyboard was asked for, and the text and the caret, in
     /// bytes, the input method was last known to hold.
@@ -207,6 +209,25 @@ fn picks_up(host: &mut Host, root: Option<&DataRoot>, began: &Began) {
     crashes::copies(host.standing());
 }
 
+/// What the builder opened with: counts and the deck's name, for a walk's log.
+fn say_opened(state: &BuilderState) {
+    say(
+        START,
+        &format!(
+            "builder: pool {} cards; deck {:?} main {} extra {} side {}; saved as {}",
+            state.cards.size(),
+            state.name,
+            state.deck.main.len(),
+            state.deck.extra.len(),
+            state.deck.side.len(),
+            state.deck_id.as_deref().unwrap_or("nothing yet")
+        ),
+    );
+    if state.cards.size() == 0 {
+        say(START, "the pool is empty: it is fetched from YGOPRODeck (the walk seeds the made-up scene instead)");
+    }
+}
+
 /// The app's thread, from `android_main` to the activity's end.
 pub fn run(app: &AndroidApp) {
     log::start();
@@ -232,25 +253,10 @@ pub fn run(app: &AndroidApp) {
     if let Some(why) = unopened(loaded.unkept.as_deref(), root.is_ok()) {
         return stopped(app, &why);
     }
-    let state = &loaded.app.builder;
-    say(
-        START,
-        &format!(
-            "builder: pool {} cards; deck {:?} main {} extra {} side {}; saved as {}",
-            state.cards.size(),
-            state.name,
-            state.deck.main.len(),
-            state.deck.extra.len(),
-            state.deck.side.len(),
-            state.deck_id.as_deref().unwrap_or("nothing yet")
-        ),
-    );
-    if state.cards.size() == 0 {
-        say(START, "the pool is empty: it is fetched from YGOPRODeck (the walk seeds the made-up scene instead)");
-    }
+    say_opened(&loaded.app.builder);
     let root = root.ok();
     // An empty pool is fetched whatever its record says (`DeckBuilderState.start`).
-    let empty = state.cards.size() == 0;
+    let empty = loaded.app.builder.cards.size() == 0;
     // The pictures read from the preview's folder or fetched, and the pool brought up to date, off this thread.
     let pictures = root.as_ref().map(|root| {
         fetch::start_pool(Arc::clone(root), empty);
@@ -281,6 +287,7 @@ pub fn run(app: &AndroidApp) {
         density: 1.0,
         owed: false,
         said: String::new(),
+        noted: String::new(),
         layouts: 0,
         typing: None,
         held: (String::new(), (0, 0)),
@@ -438,6 +445,8 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Wai
                     waited.window = false;
                     page.ends(waited);
                 }
+                // Answered by the first frame there is.
+                MainEvent::RedrawNeeded { .. } => platform::REDRAW.store(true, Ordering::SeqCst),
                 MainEvent::GainedFocus => waited.focused = true,
                 MainEvent::LostFocus => waited.focused = false,
                 MainEvent::Start => waited.in_sight = true,
@@ -446,6 +455,13 @@ fn kept_first(app: &AndroidApp, root: &DataRoot, fonts: &Fonts, waited: &mut Wai
                 _ => {}
             }
         });
+    }
+}
+
+/// Android told that a frame stands on the surface, where it waits for one. One that was not put there is not said.
+fn tells_drawn(app: &AndroidApp) {
+    if platform::REDRAW.swap(false, Ordering::SeqCst) {
+        asks::ask(app, what::DRAWN, "", "");
     }
 }
 
@@ -500,6 +516,7 @@ impl Copying<'_> {
         let words = waiting::words(now.0, false);
         waiting::paint(target.skia.canvas(), self.fonts, (target.size, density), now.2, &words);
         gl.present(target)?;
+        tells_drawn(app);
         self.drawn = Some(now);
         Ok(())
     }
@@ -708,7 +725,10 @@ impl Shell {
                 say(SURFACE, &format!("insets now {:?}", insets()));
                 self.owed = true;
             }
-            MainEvent::RedrawNeeded { .. } => self.owed = true,
+            MainEvent::RedrawNeeded { .. } => {
+                platform::REDRAW.store(true, Ordering::SeqCst);
+                self.owed = true;
+            }
             MainEvent::InputAvailable => self.input(),
             MainEvent::GainedFocus => {
                 self.host.set_focused(true);
@@ -1302,10 +1322,16 @@ impl Shell {
         }
         crashes::at(self.host.shell.page().title());
         // Told once it is on the screen, so what is heard is what stands there.
+        self.tell_page();
+    }
+
+    /// The page told to what reads the screen, if it was not yet.
+    fn tell_page(&mut self) {
         if let Some((left, top)) = self.measure()
             && let Some(page) = self.host.telling()
+            && let Err(why) = self.reader.tell(&self.app, neue_host::reader::standing(page, (left, top)))
         {
-            self.reader.tell(neue_host::reader::standing(page, (left, top)));
+            say(LIFE, &format!("the page cannot be read aloud: {why}"));
         }
     }
 
@@ -1334,13 +1360,20 @@ impl Shell {
 
     /// `TalkBack` come or gone, and what it asked done.
     fn follow_reader(&mut self) {
-        match self.reader.follow(&self.app) {
-            Ok(None) => {}
-            Ok(Some(listens)) => {
-                say(LIFE, if listens { "a screen reader listens" } else { "no screen reader listens" });
-                self.host.listens(listens);
-            }
-            Err(why) => say(LIFE, &format!("the page cannot be read aloud: {why}")),
+        // Before it is known whether it is still there: one that looked once and left is told of too.
+        if let Some(things) = self.reader.first_asked() {
+            say(LIFE, &format!("a screen reader asked for the page and was handed {things} things"));
+        }
+        if let Some(listens) = self.reader.follow() {
+            say(LIFE, if listens { "a screen reader listens" } else { "no screen reader listens" });
+            self.host.tells(listens);
+            // Not after a frame, which a slow phone draws for a second: a reader has looked by then.
+            self.tell_page();
+        }
+        if self.host.app.listened != reader::speaks() {
+            self.host.app.listened = reader::speaks();
+            say(LIFE, if reader::speaks() { "a person listens to it" } else { "nobody listens to it" });
+            self.host.invalidate();
         }
         for asked in reader::asked() {
             let outcome = self.host.asked_by_reader(&asked);
@@ -1404,6 +1437,7 @@ impl Shell {
             return;
         }
         self.say_layout(left, top);
+        self.say_note();
         let Some(paper) = self.host.laid().map(|laid| laid.kit.colors.paper) else { return };
         let (Some(gl), Some(target)) = (self.gl.as_mut(), self.target.as_mut()) else { return };
         let canvas = target.skia.canvas();
@@ -1427,8 +1461,9 @@ impl Shell {
         }
         let Some(gl) = self.gl.as_mut() else { return };
         let Some(target) = self.target.as_ref() else { return };
-        if let Err(why) = gl.present(target) {
-            say(FRAME, &why);
+        match gl.present(target) {
+            Ok(()) => tells_drawn(&self.app),
+            Err(why) => say(FRAME, &why),
         }
         // The walk's alone: it says what is searched for, and counting the results is work for every frame.
         if !log::is_watched() {
@@ -1439,7 +1474,7 @@ impl Shell {
         say(
             FRAME,
             &format!(
-                "surface {} frame {} drawn: {}x{} {} density {:.3} insets {:?}; deck main {} extra {} side {}; pool {} of {} query {:?}{}; selection {:?}; viewing {}; dock {}; menu {}; {}{read}",
+                "surface {} frame {} drawn: {}x{} {} density {:.3} insets {:?}; deck main {} extra {} side {}; pool {} of {} query {:?}{}; selection {:?}; viewing {}; dock {}; menu {}; named {:?}; {}{read}",
                 self.surfaces,
                 self.frames,
                 target.size.0,
@@ -1458,9 +1493,21 @@ impl Shell {
                 self.host.app.desk.viewing.map_or("nothing".into(), |c| c.0.to_string()),
                 self.host.app.builder.frame().and_then(|f| f.dock).map_or("none".into(), |d| d.stop.name().to_owned()),
                 self.host.app.menu.as_ref().map_or("none", |menu| menu.name.as_str()),
+                s.name,
                 self.companion_said(),
             ),
         );
+    }
+
+    /// The app's passing note said when it is another: it is gone again before a walk can read it off the screen.
+    fn say_note(&mut self) {
+        let says = self.host.app.notes.said().map_or("", |note| note.words());
+        if says != self.noted {
+            self.noted = says.to_owned();
+            if !says.is_empty() {
+                log::say_walk(log::ASK, || format!("the note says: {says}"));
+            }
+        }
     }
 
     /// The page's layout said when it changed: where its controls and every card drawn stand, in pixels of the screen,

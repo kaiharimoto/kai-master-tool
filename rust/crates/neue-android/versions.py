@@ -2,7 +2,7 @@
 """The app on one version of Android, looked at where the versions differ. Android 8 is the oldest it runs on, and walk.sh and day.py
 go on Android 14 alone.
 
-    versions.py --apk <apk> <out-folder> [--kotlin <the Kotlin app's apk>]     on the emulator `adb` reaches
+    versions.py --apk <apk> <out-folder> [--kotlin <the Kotlin app's apk>]     on the emulator `adb` reaches, and on nothing else
     versions.py --here <out-folder>                                            on the stand-in: the script tried, nothing measured
 
 What is looked at: the surface and its GL; the page between the system's bars, upright and lying down; Back by its key and by a
@@ -10,7 +10,9 @@ finger's swipe, with something open and with nothing; a field low on the page ov
 duel and its dialog; the system's picker; a file another app hands over; the scanner; Ai at work out of sight, the question for
 notifications and the notification; the app ended by the system and opened again; and a crash told at the next start.
 
-What could not be looked at on a version is said as not tried, and is no yes. The pictures are for a person to look at, the Kotlin
+Walked on GitHub are 8, 9, 11, 13, 15 and 16 (rust-android-day.yml); 10 and 12 by nobody, and 14 by walk.sh and day.py.
+
+What could not be looked at on a version is said as not tried, and is no yes: the walk ends red with it. The pictures are for a person to look at, the Kotlin
 app's beside them where it is given. Everything in the app is made up, as day.py's is.
 """
 
@@ -19,6 +21,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
 
 import day
@@ -35,7 +38,14 @@ class Device(day.Emulator):
 
     def __init__(self, out, apk):
         self.keyboard, self.at = 0, (0, 0)
+        self.all = None
         super().__init__(out, apk)
+
+    def made_ready(self, out, apk):
+        super().made_ready(out, apk)
+        # Everything the phone logs, as it is said: an emulator that ends has no log left to ask for.
+        self.keeps()
+        threading.Thread(target=self.keeps_on, daemon=True).start()
         self.api = int(self.shell("getprop ro.build.version.sdk"))
         self.shell(f"pm clear-permission-flags {self.pkg} android.permission.CAMERA user-set user-fixed")
         self.shell(f"pm grant {self.pkg} android.permission.CAMERA")
@@ -48,6 +58,56 @@ class Device(day.Emulator):
         if ends:
             self.at, self.keyboard = (int(ends[1]), int(ends[2])), int(ends[3])
 
+    def keeps(self, *since):
+        with open(os.path.join(self.out, "logcat-live.txt"), "ab") as to:
+            self.all = subprocess.Popen(["adb", "logcat", *since, "-b", "main,system,crash", "-v", "threadtime"], stdout=to,
+                                        stderr=subprocess.STDOUT)
+
+    def keeps_on(self):
+        while not self.done:
+            time.sleep(1)
+            if self.all.poll() is not None and not self.done:
+                self.keeps("-T", "1")
+
+    def named(self, name, seconds=25):
+        # A new emulator is slow over its first dialog and its first duel.
+        return super().named(name, seconds)
+
+    def front(self):
+        # `am start -W` never comes back on Android 8 where the app was running already.
+        self.shell(f"am start -n {self.activity}")
+        self.comes(self.in_front, 20)
+
+    def more(self, name):
+        # A tablet has every page in its index.
+        if f"shell:go:{name}" in self.page()["boxes"]:
+            self.tap(f"shell:go:{name}")
+        else:
+            super().more(name)
+
+    def words(self):
+        """What the screen says to a reader of it: words, what kind of thing, and where."""
+        self.shell("rm -f /sdcard/versions.xml; uiautomator dump /sdcard/versions.xml > /dev/null 2>&1")
+        said = self.shell("cat /sdcard/versions.xml 2> /dev/null")
+        found = []
+        for node in re.findall(r"<node [^>]*>", said):
+            text, kind = re.search(r' text="([^"]*)"', node), re.search(r' class="([^"]*)"', node)
+            at = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node)
+            if text and kind and at:
+                l, t, r, b = map(int, at.groups())
+                found.append((text[1], kind[1], ((l + r) // 2, (t + b) // 2)))
+        return found
+
+    def read_aloud(self):
+        """What a reader of the screen is told of this app's page: its words, one a thing."""
+        self.shell("rm -f /sdcard/versions.xml; uiautomator dump /sdcard/versions.xml > /dev/null 2>&1")
+        said = self.shell("cat /sdcard/versions.xml 2> /dev/null")
+        told = []
+        for node in re.findall(r"<node [^>]*>", said):
+            if f'package="{self.pkg}"' in node:
+                told += [words for words in re.findall(r' (?:text|content-desc)="([^"]+)"', node)[:1]]
+        return told
+
     def top(self):
         """The activity the person looks at. Android 10 and later call it by another word than those before."""
         said = self.shell("dumpsys activity activities")
@@ -56,6 +116,43 @@ class Device(day.Emulator):
 
     def in_front(self):
         return self.pkg in self.top()
+
+    def left(self):
+        """Whether another app is what the person looks at. No answer from Android is no yes."""
+        top = self.top()
+        return bool(top) and self.pkg not in top
+
+    def answers(self):
+        """Whether the phone still answers, and what the app says is still read."""
+        return self.there() and self.cat.poll() is None and self.all.poll() is None
+
+    def there(self):
+        """Whether the phone itself still answers."""
+        return self.adb("get-state").strip() == "device"
+
+    def colours(self, name):
+        """How many colours Android shows where `name` stands: a page of paper alone has one."""
+        l, t, r, b = self.named(name)
+        raw = self.adb("exec-out", "screencap", text=False)
+        wide, tall = int.from_bytes(raw[:4], "little"), int.from_bytes(raw[4:8], "little")
+        head = len(raw) - wide * tall * 4
+        return len({raw[at:at + 3] for y in range(t, min(b, tall)) for at in range(head + (y * wide + l) * 4, head + (y * wide + r) * 4, 4)})
+
+    def keyboards_top(self):
+        """Where Android itself has the keyboard begin; None where it does not say."""
+        said = self.shell("dumpsys window displays") + self.shell("dumpsys window")
+        at = re.search(r"InsetsSource.*type=(?:ITYPE_IME|ime)\b.*?frame=\[-?\d+,(\d+)\]\[\d+,\d+\].*visible=true", said)
+        if not at and "InsetsSource" not in said:
+            # Before Android 11: what is left for a page over the keyboard.
+            at = re.search(r"mContent=[(\[]\d+,\d+[)\]]-?[(\[]\d+,(\d+)[)\]]", said)
+        return int(at[1]) if at else None
+
+    def ends_early(self):
+        # What is left of the phone may not answer, and the last line is still owed.
+        try:
+            super().ends_early()
+        except (OSError, subprocess.TimeoutExpired) as why:
+            print(f"nothing more to keep: {why}", flush=True)
 
     def comes(self, asks, seconds):
         """Whether `asks` is so within so many seconds."""
@@ -72,13 +169,13 @@ class Device(day.Emulator):
         return int.from_bytes(raw[:4], "little"), int.from_bytes(raw[4:8], "little")
 
     def bars(self, name):
-        """Where the system's bars leave off, as left, top, right and bottom of what is free; None where Android's words for it are others."""
+        """Where the system's bars leave off, as left, top, right and bottom of what is free; None unless both bars were found."""
         said = self.shell("dumpsys window displays") + self.shell("dumpsys window")
         with open(os.path.join(self.out, f"bars-{name}.txt"), "w", encoding="utf-8") as to:
             to.write(said)
         wide, tall = self.screen()
         left, top, right, bottom = 0, 0, wide, tall
-        found = False
+        found = set()
         # Android 11 and later: each bar a source of insets, with its frame.
         kinds = r"type=(?:ITYPE_)?(STATUS_BAR|statusBars|NAVIGATION_BAR|navigationBars|(?:\w+_)?DISPLAY_CUTOUT|displayCutout)\b"
         for line in said.splitlines():
@@ -88,7 +185,7 @@ class Device(day.Emulator):
             l, t, r, b = map(int, bar.groups()[1:])
             if r <= l or b <= t:
                 continue
-            found = True
+            found.add(re.sub(r"[^a-z]", "", bar[1].lower())[:6])
             if r - l >= wide and t == 0:
                 top = max(top, b)
             elif r - l >= wide and b == tall:
@@ -98,9 +195,9 @@ class Device(day.Emulator):
             elif b - t >= tall and r == wide:
                 right = min(right, l)
         if found:
-            return left, top, right, bottom
+            return (left, top, right, bottom) if {"status", "naviga"} <= found else None
         # Before it: what is left of the display once the bars stand.
-        stable = re.search(r"mStable=(?:Rect\()?\[?(-?\d+), ?(-?\d+)(?: - |\]\[)(-?\d+), ?(-?\d+)", said)
+        stable = re.search(r"mStable=(?:Rect)?[(\[]?(-?\d+), ?(-?\d+)(?: - |\]\[|\)-\()(-?\d+), ?(-?\d+)", said)
         return tuple(map(int, stable.groups())) if stable else None
 
     def button(self, *ids):
@@ -120,26 +217,52 @@ class Versions(day.Day):
 
     def __init__(self, phone, out, here, kotlin):
         super().__init__(phone, out, 1, here)
-        self.kotlin, self.untried = kotlin, 0
+        self.kotlin, self.untried, self.known, self.short = kotlin, 0, 0, []
         self.api = 0 if here else phone.api
+
+    def comes_home(self):
+        # On a tablet Ai's panel stands beside the page, and Back is not its to take: its badge puts it away.
+        page = self.phone.page()
+        if "ai:name" in page["boxes"] and not page["form"].startswith("phone"):
+            self.phone.tap("ai:badge", 2)
+        super().comes_home()
 
     def skip(self, words):
         self.untried += 1
         self.note(f"- not tried: {words}")
 
+    def knows(self, words):
+        """Something not tried, or not right, whose cause is known and is none that a walk can mend: said and counted, and not red."""
+        self.known += 1
+        self.note(f"- known: {words}")
+
+    def step(self, name, does):
+        def told():
+            try:
+                does()
+            except Exception:
+                self.short.append(name)
+                raise
+        super().step(name, told)
+
     def between(self, when):
-        """The page stands between the system's bars, and touches none of them."""
+        """The page fills what the system's bars leave free, and touches none of them."""
         if self.here:
             return
         phone = self.phone
         bars = phone.bars(when.replace(" ", "-"))
         if bars is None:
-            self.skip(f"{when}: where the bars stand, which this Android says in words of its own")
+            words = f"{when}: where the bars stand, which this Android did not say of both"
+            if phone.api >= 30:
+                # These do say it, in words that are known.
+                self.held(False, words)
+            else:
+                self.skip(words)
             return
         left, top, right, bottom = bars
         wide, tall = phone.page()["size"]
         x, y = phone.at
-        clear = x >= left and y >= top and x + wide <= right and y + tall <= bottom
+        clear = (x, y, x + wide, y + tall) == bars
         self.held(clear, f"{when}: the page is {x},{y} to {x + wide},{y + tall}, and the bars leave {left},{top} to {right},{bottom}")
 
     def opens(self):
@@ -149,6 +272,8 @@ class Versions(day.Day):
             gl = next((words for tag, words in list(phone.said) if tag == "NeueSurface" and "GL made" in words), "")
             self.held(bool(gl), f"the surface: {gl or 'no GL was made'}")
             self.held(phone.paper() == "#ffffff", f"Android shows its paper as {phone.paper()}")
+            colours = phone.colours("card:main:0")
+            self.held(colours >= 500, f"Android shows a card where the app says it is: {colours} colours")
         phone.wait(3)
         phone.picture("1-builder")
         self.between("upright" if phone.page()["form"].startswith("phone") else "a tablet")
@@ -162,9 +287,36 @@ class Versions(day.Day):
             phone.press(x, y)
         else:
             phone.swipe(x, y, x, y, 900)
-        phone.wait(2)
-        if phone.page()["viewing"] == "nothing":
+        # A new emulator drew the frame after the tap for a second and a half (run 51882550203), and the card opens after it.
+        if not phone.comes(lambda: phone.page()["viewing"] not in ("nothing", ""), 12):
             raise Gone("the pool's card did not open large")
+        phone.wait(1)
+
+    def takes_out(self):
+        """A card out of the deck: what brings it back is Undo, which only the app that goes on running knows."""
+        phone = self.phone
+        for _ in range(3):
+            l, t, r, b = phone.named("card:main:0")
+            phone.double((l + r) // 2, (t + b) // 2)
+            phone.wait(2)
+            if phone.page()["viewing"] == "nothing":
+                break
+            # Two taps too far apart for one double-tap opened it: the emulator's doing.
+            phone.back()
+            phone.wait(1)
+        if phone.page()["total"] != self.cards - 1:
+            raise Gone(f"no card was taken out: the deck holds {phone.page()['total']} cards, and held {self.cards}")
+
+    def undoes(self, when):
+        phone = self.phone
+        less = phone.page()["total"]
+        if "action:undo" in phone.page()["boxes"]:
+            phone.tap("action:undo", 2)
+        else:
+            phone.more("undo")
+            phone.wait(2)
+        back = phone.page()["total"]
+        self.held(less == self.cards - 1 and back == self.cards, f"{when} it holds {less} cards, and Undo makes them {back}")
 
     def backs(self, how, does):
         """Back closes what is open and the app stays; with nothing open it is the system's, and the app is left as it was."""
@@ -182,14 +334,45 @@ class Versions(day.Day):
             phone.front()
             phone.wait(4)
             return
+        self.takes_out()
         if self.here:
+            self.undoes("a card taken out,")
             return
+        was, since = phone.pid(), phone.mark()
         does()
-        left = phone.comes(lambda: not phone.in_front(), 6)
-        self.held(left, f"Back by {how} with nothing open {'leaves the app' if left else 'does nothing'}")
+        left = phone.comes(phone.left, 6)
+        now = phone.pid()
+        self.held(left and bool(was) and now == was, f"Back by {how} with nothing open {'leaves the app' if left else 'does nothing'}"
+                  + ("" if now == was else f", and its process was {was or 'none'} and is {now or 'none'}"))
+        if left:
+            kept = not phone.says("NeueLife", "destroyed", since, 3)
+            self.held(kept, "the app is kept behind as it was" if kept else "the activity ended with it: Undo, the place and Ai's answer are gone")
         phone.front()
-        self.held(phone.stands("card:main:0", 20) and phone.page()["total"] == self.cards,
-                  f"opened again it holds {phone.page()['total']} cards")
+        phone.named("card:main:0")
+        phone.wait(2)
+        self.undoes("opened again")
+        self.comes_home()
+
+    def one_at_a_time(self, how, does):
+        """Two things open, and each Back closes one of them: the new duel's dialog over the Duel page, then the page."""
+        phone = self.phone
+        self.comes_home()
+        phone.more("duel")
+        phone.wait(2)
+        phone.tap("duel:bar:new", 2)
+        phone.named("duel:setup:deal")
+        for closed, left in (("the dialog", "duel:bar:new"), ("the page", "card:main:0")):
+            since = phone.mark()
+            does()
+            phone.wait(3)
+            names = phone.page()["boxes"]
+            right = left in names and "duel:setup:deal" not in names and phone.in_front()
+            if not self.here:
+                with phone.lock:
+                    told = [words for tag, words in phone.said[since:] if tag == "NeueBack"]
+                right = right and len(told) == 1
+            self.held(right, f"one Back by {how} closes {closed} alone" + ("" if self.here else f" (the app heard {len(told)}: {'; '.join(told)[:120]})"))
+        self.comes_home()
 
     def swiped(self):
         """Back as a finger does it, from the edge of the screen."""
@@ -201,6 +384,14 @@ class Versions(day.Day):
             return
         way = "com.android.internal.systemui.navbar.gestural"
         phone.shell(f"cmd overlay enable-exclusive --category {way}")
+        try:
+            self.swiped_there(way)
+        finally:
+            phone.shell("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton")
+            phone.wait(5)
+
+    def swiped_there(self, way):
+        phone = self.phone
         phone.wait(6)
         if f"[x] {way}" not in phone.shell("cmd overlay list"):
             self.skip("Back by a swipe: this image does not turn its gestures on")
@@ -208,9 +399,9 @@ class Versions(day.Day):
         phone.picture("3-gestures")
         self.between("with gestures")
         tall = phone.screen()[1]
-        self.backs("a swipe", lambda: phone.swipe(1, tall // 2, 500, tall // 2, 180))
-        phone.shell("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton")
-        phone.wait(5)
+        swipe = lambda: phone.swipe(1, tall // 2, 500, tall // 2, 180)
+        self.backs("a swipe", swipe)
+        self.one_at_a_time("a swipe", swipe)
 
     def writes(self):
         """A field low on a page: the keyboard comes up under it, and what is typed is there once the app is out of sight."""
@@ -224,6 +415,10 @@ class Versions(day.Day):
         self.event.append("lantern")
         phone.back()
         phone.wait(2)
+        alone = phone.stands("prep:in:name", 5)
+        self.held(alone, "Back puts the keyboard away " + ("alone" if alone else "and the page under it too"))
+        if not alone:
+            return
         x = sum(phone.named("prep:in:name")[::2]) // 2
         y, tall = (0, 0) if self.here else phone.at, phone.page()["size"][1]
         top = y[1]
@@ -240,6 +435,11 @@ class Versions(day.Day):
             phone.wait(1.5)
             foot, edge = phone.named("prep:in:check-in")[3], phone.at[1] + phone.page()["size"][1] - phone.keyboard
             self.held(up and foot <= edge, f"the field ends at {foot}, and the keyboard, {phone.keyboard} high, begins at {edge}")
+            top = phone.keyboards_top()
+            if top is None:
+                self.skip("where Android itself has the keyboard, which it did not say")
+            else:
+                self.held(top == edge, f"Android itself has the keyboard begin at {top}")
         phone.types("nine")
         phone.wait(1)
         self.event.append("nine")
@@ -259,14 +459,12 @@ class Versions(day.Day):
         self.comes_home()
         phone.more("duel")
         phone.wait(2)
-        if phone.stands("duel:bar:new", 4):
-            phone.tap("duel:bar:new", 2)
-            if not phone.stands("duel:setup:deal", 5):
-                raise Gone("the duel's dialog did not open")
-            phone.picture("6-a-dialog")
-            phone.back()
-            phone.wait(1.5)
-            self.held(not phone.stands("duel:setup:deal", 1), "Back closes the dialog")
+        phone.tap("duel:bar:new", 2)
+        phone.named("duel:setup:deal")
+        phone.picture("6-a-dialog")
+        phone.back()
+        phone.wait(1.5)
+        self.held(not phone.stands("duel:setup:deal", 1) and phone.stands("duel:bar:new", 5), "Back closes the dialog, and the Duel page stands")
         self.comes_home()
         self.duels(1)
 
@@ -304,12 +502,16 @@ class Versions(day.Day):
             self.held(shown, f"the picker for a {entry}: {phone.top()[:120]}")
             phone.picture(f"8-picker-{entry}")
             phone.back()
-            self.held(phone.says("NeueAsk", r"(document|picture): put away, nothing read", since, 15) and phone.comes(phone.in_front, 5),
+            self.held(phone.says("NeueAsk", rf"{'document' if entry == 'file' else 'picture'}: put away, nothing read", since, 15) and phone.comes(phone.in_front, 5),
                       f"put away, the app is back with no {entry}")
 
     def scans(self):
         """The scanner's camera, and Back out of it."""
         phone = self.phone
+        if phone.api == 28:
+            # Known, and why: so it is said by name and takes nothing from the rest. The emulator is started with no camera there.
+            self.knows("not tried: the scanner on Android 9: this emulator ends as its camera opens (runs 51865970254 and 51870876053)")
+            return
         self.comes_home()
         since = phone.mark()
         if phone.stands("action:import", 1):
@@ -318,7 +520,11 @@ class Versions(day.Day):
             phone.more("import")
             phone.wait(2)
         phone.tap("menu:import:camera", 3)
-        self.held(phone.says("NeueScan", r"frame \d+ analysed", since, 40), "the scanner reads the camera's pictures")
+        reads = phone.says("NeueScan", r"frame \d+ analysed", since, 40)
+        if not reads and not phone.there():
+            self.skip("the scanner: the emulator itself ended as its camera was opened")
+            return
+        self.held(reads, "the scanner reads the camera's pictures")
         phone.picture("9-scanner")
         phone.back()
         self.held(phone.says("NeueScan", "Back: the scanner closes with nothing read", since, 15) and phone.comes(phone.in_front, 5)
@@ -358,10 +564,30 @@ class Versions(day.Day):
         phone.shell("cmd statusbar collapse")
         phone.front()
         self.held(phone.stands("ai:answer:28", 25), "the answer is on the page")
+        phone.wait(3)
         phone.picture("12-ai")
         phone.back()
         phone.wait(1)
         self.comes_home()
+
+    def returns(self):
+        """Brought back from the home screen, the app is never seen black before it has drawn."""
+        phone = self.phone
+        self.comes_home()
+        for n in range(3):
+            phone.home()
+            phone.wait(4)
+            phone.shell(f"am start -n {phone.activity}")
+            seen, end = [], time.time() + 4
+            while time.time() < end:
+                if phone.in_front():
+                    seen.append(phone.paper())
+            if phone.api < 28 and "#000000" in seen and seen[-1] == "#ffffff":
+                # Android 8 shows the window before it has heard that a frame is drawn, and cannot be made to wait (B1184).
+                self.knows("Android 8's own (B1184): brought back, it was black for a moment")
+                continue
+            self.held(bool(seen) and "#000000" not in seen and seen[-1] == "#ffffff", f"brought back, its paper was {', '.join(dict.fromkeys(seen)) or 'never looked at'}")
+        phone.wait(1)
 
     def ends_and_opens(self):
         """What was done is in the app's files, and there again in a process of its own."""
@@ -371,14 +597,18 @@ class Versions(day.Day):
         self.away += 1
         phone.wait(4)
         self.kept("out of sight")
+        was = phone.pid()
         self.held(phone.ended(), "the system ended the process out of sight")
         phone.front()
         phone.wait(3)
-        self.held(phone.stands("card:main:0", 40) and phone.page()["total"] == self.cards,
-                  f"opened again in a new process with {phone.page()['total']} cards")
+        stands, now = phone.stands("card:main:0", 40), phone.pid()
+        self.held(stands and phone.page()["total"] == self.cards and bool(was) and bool(now) and now != was,
+                  f"opened again with {phone.page()['total']} cards, by process {now or 'none'} after {was or 'none'}")
+        phone.wait(2)
+        phone.picture("15-opened-again")
 
     def handed(self):
-        """A deck another app opens with this one, by Android's own ACTION_VIEW."""
+        """A deck opened with this app by Android's own ACTION_VIEW. The file is lent by the app itself: no other app's grant is tried."""
         phone = self.phone
         here = os.path.join(self.out, "walk-view.ydk")
         with open(here, "w", encoding="utf-8") as to:
@@ -387,20 +617,55 @@ class Versions(day.Day):
         phone.shell(f"run-as {phone.pkg} mkdir -p cache/shared")
         phone.shell(f"run-as {phone.pkg} cp /data/local/tmp/walk-view.ydk cache/shared/walk-view.ydk")
         since = phone.mark()
-        said = phone.shell(f"am start -W -a android.intent.action.VIEW -c android.intent.category.DEFAULT -t text/plain -p {phone.pkg} "
+        said = phone.shell(f"am start -a android.intent.action.VIEW -c android.intent.category.DEFAULT -t text/plain -p {phone.pkg} "
                            f"-d content://{phone.pkg}.fileprovider/shared/walk-view.ydk")
         read = phone.says("NeueAsk", r"handed over: walk-view\.ydk read, .*Imported 4 cards", since, 20)
-        self.held(read, "a deck another app hands over opens" if read else f"a deck handed over did not open: {said.strip()[-200:]}")
+        self.held(read, "a deck handed over opens (the app's own file: another app's lending is not tried)" if read else f"a deck handed over did not open: {said.strip()[-200:]}")
         phone.wait(2)
         phone.picture("13-handed-over")
         self.cards = phone.page()["total"]
+
+    def reads_aloud(self):
+        """Something that reads the screen is turned on, as TalkBack is: it is told the page, and the app goes on."""
+        phone = self.phone
+        self.comes_home()
+        was, since = phone.pid(), phone.mark()
+        told = phone.read_aloud()
+        phone.wait(2)
+        now = phone.pid()
+        self.held(bool(was) and now == was, "the app goes on as a reader of the screen is turned on" if now == was
+                  else "the app ended as a reader of the screen was turned on")
+        with phone.lock:
+            says = [words for tag, words in phone.said[since:] if tag == "NeueLife" and "screen reader" in words]
+        handed = next((int(n) for n in re.findall(r"was handed (\d+) things", " ".join(says))), 0)
+        self.held(handed >= 10, f"the app handed its first look {handed} things ({'; '.join(says) or 'it says nothing of a reader'})")
+        self.held(len(told) >= 10, f"the reader is told {len(told)} things of the page: {'; '.join(told)[:160]}")
+
+    def stood(self):
+        """Nothing crashed, hung or panicked, asked of a phone that answers and a log still read."""
+        phone = self.phone
+        if not phone.answers():
+            raise Gone("the phone does not answer, or the app's log is no longer read")
+        # All of the walk's own keeping, for the phone's holds its last few megabytes alone.
+        with open(os.path.join(self.out, "logcat-live.txt"), encoding="utf-8", errors="replace") as of:
+            said = of.read().splitlines()
+        self.held(len(said) > 1000, f"the phone's log was kept, {len(said)} lines of it")
+        crashed = [line for line in said if re.search(r"(Process: |>>> )" + re.escape(phone.pkg) + r"\b", line)]
+        self.held(not crashed, "nothing crashed of itself" if not crashed else f"it crashed: {crashed[0][:300]}")
+        hung = [line for line in said if f"ANR in {phone.pkg}" in line]
+        self.held(not hung, "it never stopped answering" if not hung else f"it stopped answering: {hung[0][:300]}")
+        with phone.lock:
+            panics = [words for tag, words in phone.said if tag == "NeuePanic" and "the walk asked for" not in words]
+        # The place it panicked at is said on the line before, which the walk's own has too.
+        panics = [words for words in panics if not re.match(r"panicked at crates/neue-android/src/shell\.rs:\d+:\d+:$", words)]
+        self.held(not panics, "nothing panicked" if not panics else f"it panicked: {panics[0][:300]}")
 
     def crashes(self):
         """A crash the walk asks for, told at the next start in the platform's own views, and put away there."""
         phone = self.phone
         # As a new document's: a second plain launch of a running app only brings it to the front, and drops what it carries.
         since = phone.mark()
-        phone.shell(f"am start -W -f 0x18000000 -n {phone.activity} --es neue.crash rust")
+        phone.shell(f"am start -f 0x18000000 -n {phone.activity} --es neue.crash rust")
         self.held(phone.says("NeueCrash", "a panic kept", since, 30), "a crash is written down")
         phone.wait(4)
         since = phone.mark()
@@ -416,7 +681,9 @@ class Versions(day.Day):
         if not self.here:
             bars = phone.bars("a-crash")
             if bars:
-                self.held(t >= bars[1] and b <= bars[3], f"its Continue stands from {t} to {b}, and the bars leave {bars[1]} to {bars[3]}")
+                self.held(t >= bars[1] and b <= bars[3] and l > bars[0] and r < bars[2], f"its Continue stands from {t} to {b}, and the bars leave {bars[1]} to {bars[3]}")
+            else:
+                self.skip("whether the crash screen's Continue is clear of the bars, which this Android did not say of both")
         phone.press((l + r) // 2, (t + b) // 2)
         self.held(phone.stands("card:main:0", 40), "Continue opens the builder")
 
@@ -441,7 +708,35 @@ class Versions(day.Day):
                 phone.picture(f"kotlin-{n}")
                 break
             phone.picture(f"kotlin-{n}")
+        self.kotlins_back(app)
         phone.shell(f"am force-stop {app}")
+
+    def kotlins_back(self, app):
+        """The same question of the Kotlin app: does Back with the keyboard up put away the keyboard alone? Said, and held against nobody."""
+        phone = self.phone
+        tab = next((at for text, _, at in phone.words() if text == "Settings"), None)
+        if not tab:
+            self.note("- the Kotlin app: no way to its Settings was found")
+            return
+        phone.press(*tab)
+        phone.wait(4)
+        field = next((at for text, kind, at in phone.words() if kind.endswith("EditText") and not text), None)
+        if not field:
+            self.note("- the Kotlin app: no field was found in its Settings")
+            return
+        phone.press(*field)
+        phone.wait(3)
+        phone.types("a")
+        phone.wait(2)
+        phone.picture("kotlin-5-keyboard")
+        there = lambda: any(text == "a" and kind.endswith("EditText") for text, kind, _ in phone.words())
+        if not there():
+            self.note("- the Kotlin app: what was typed in its Settings is not there")
+            return
+        phone.back()
+        phone.wait(3)
+        phone.picture("kotlin-6-after-back")
+        self.note(f"- the Kotlin app: Back with the keyboard up {'puts it away alone' if there() else 'leaves the page under it too'}")
 
     def lives(self):
         phone = self.phone
@@ -450,6 +745,7 @@ class Versions(day.Day):
         self.step("opened", self.opens)
         self.cards = phone.page()["total"]
         self.step("Back", lambda: self.backs("the key", phone.back))
+        self.step("Back, twice", lambda: self.one_at_a_time("the key", phone.back))
         self.step("Back by a swipe", self.swiped)
         self.step("the keyboard", self.writes)
         self.step("Settings and the duel", self.looks)
@@ -460,19 +756,24 @@ class Versions(day.Day):
             return
         self.step("the picker", self.picks)
         self.step("Ai out of sight", self.works)
+        self.step("brought back", self.returns)
         self.step("ended and opened", self.ends_and_opens)
-        self.step("the scanner", self.scans)
         self.step("a file handed over", self.handed)
+        self.step("read aloud", self.reads_aloud)
         phone.wait(2)
-        crashed = phone.adb("logcat", "-d", "-b", "crash").strip()
-        self.held(phone.pkg not in crashed, "nothing crashed of itself" if phone.pkg not in crashed else f"the crash buffer: {crashed[:600]}")
-        with phone.lock:
-            panics = [words for tag, words in phone.said if tag == "NeuePanic"]
-        self.held(not panics, "nothing panicked" if not panics else f"it panicked: {panics[0][:300]}")
+        self.step("crashes looked for", self.stood)
         self.step("a crash", self.crashes)
         if self.kotlin:
             self.step("the Kotlin app", self.beside)
-        phone.ends()
+            phone.front()
+        # Last: on Android 9 the emulator itself ended as its camera was opened (run 51858506650), and with it all that was to follow.
+        self.step("the scanner", self.scans)
+        if phone.answers():
+            self.step("crashes looked for at the end", self.stood)
+        if phone.answers():
+            phone.ends()
+        else:
+            phone.ends_early()
 
 
 def main():
@@ -484,28 +785,24 @@ def main():
     given = asked.parse_args()
     if given.here == bool(given.apk):
         asked.error("one of --apk and --here")
-    os.makedirs(given.out, exist_ok=True)
-    model = subprocess.Popen([sys.executable, os.path.join(day.HERE, "walk-model.py"), str(day.PORT), str(2 if given.here else ANSWERS),
-                              os.path.join(given.out, "model.txt")])
-    try:
-        phone = day.StandIn(given.out, None) if given.here else Device(given.out, given.apk)
-        walk = Versions(phone, given.out, given.here, given.kotlin)
+    if not given.here:
+        day.emulator_or_nothing()
+
+    def title(phone):
         on = "the stand-in" if given.here else f"Android {phone.shell('getprop ro.build.version.release').strip()} (API {phone.api})"
-        walk.note(f"## The Rust app on {on}\n")
-        try:
-            walk.lives()
-        except (Gone, subprocess.TimeoutExpired) as why:
-            walk.held(False, f"the walk ends here: {why}")
-            phone.ends_early()
-    finally:
-        model.kill()
-    walk.note(f"\n{walk.failed} failed, {walk.untried} not tried.")
-    walk.summary.close()
-    if os.environ.get("GITHUB_STEP_SUMMARY"):
-        with open(os.path.join(given.out, "summary.md"), encoding="utf-8") as of, \
-                open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as to:
-            to.write(of.read())
-    sys.exit(1 if walk.failed else 0)
+        return f"## The Rust app on {on}\n"
+
+    def last(walk):
+        walk.note(f"\n{walk.failed} failed, {walk.untried} not tried" + (f", {walk.known} known" if walk.known else "") + "."
+                  + (f" Ended before their last check, so what follows in them was not looked at: {', '.join(walk.short)}." if walk.short else ""))
+        if walk.untried:
+            print(f"::warning::{walk.untried} things were not tried, and what was not looked at is not green", flush=True)
+        return not walk.failed and not walk.untried
+
+    right = day.walks(given.out, 2 if given.here else ANSWERS,
+                      lambda: day.StandIn(given.out, None) if given.here else Device(given.out, given.apk),
+                      lambda phone: Versions(phone, given.out, given.here, given.kotlin), title, last)
+    sys.exit(0 if right else 1)
 
 
 if __name__ == "__main__":

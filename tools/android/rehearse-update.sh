@@ -13,6 +13,8 @@
 #               note and a message to Ai written on (B1092, B790). The first is 1.5.12 and must lose the deck's name,
 #               or the walk proves nothing; this branch's must keep all three
 set -uo pipefail
+ANDROID_SERIAL=$("$(dirname "$0")/emulator-only.sh") || exit 2
+export ANDROID_SERIAL
 DIR="$1"; VERSION="$2"; FROM="${3%-unsaved}"; [ "$FROM" = "$3" ] && UNSAVED= || UNSAVED=yes; [ "$FROM" = mended ] && FIRST=1-old.apk || FIRST=today.apk; HERE="$(cd "$(dirname "$0")" && pwd)"; APP=com.kaiharimoto.mastertool
 DB=/data/data/$APP/databases/kai_master_tool.db; SAID="$DIR/said-update.txt"; SHOTS="$DIR/update"; mkdir -p "$SHOTS"
 say() { echo "$*" | tee -a "$SAID"; }
