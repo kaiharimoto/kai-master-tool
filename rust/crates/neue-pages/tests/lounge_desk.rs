@@ -13,6 +13,8 @@ use common::players::connected;
 use common::table::{Table, onto, zone};
 use common::window::Window;
 use neue_core::duel::action::{Draw, DuelAction, OpeningRoll};
+use neue_core::duel::ai::combos::Combo;
+use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
 use neue_core::duel::lounge::lounge_auth;
 use neue_core::duel::lounge::lounge_wire::{
     self, Create, Enter, LoungeWire, Ready, RoomSet, Say, Sit, Table as TableWire,
@@ -24,6 +26,7 @@ use neue_pages::desk::Input;
 use neue_pages::lounge::center::{self, Center, PASSCODE, TUNNEL};
 use neue_pages::lounge::client::Client;
 use neue_pages::menus::Ask;
+use neue_pages::pages::duel::net::{OTHERS, THEIRS_TO_KEEP};
 use neue_pages::shell::PageId;
 use neue_store::secrets::Secrets;
 
@@ -264,6 +267,62 @@ fn a_table_of_ones_own_is_ones_own_again_when_the_room_is_left() {
     t.put(uid, to);
     t.put(uid, onto(0, PileKind::Gy));
     assert!(t.pile(0, PileKind::Gy).contains(&uid), "a table of one's own is one's own again");
+}
+
+/// A duel of the window's own, left under the room's.
+fn own(t: &mut Table) -> DuelHeader {
+    let seat = |name: &str, card| SeatSetup { name: name.into(), main: vec![card; 40], ..SeatSetup::default() };
+    let seats = vec![seat("Ash", 900_000_003), seat("Kim", 900_000_004)];
+    let header = DuelHeader { id: "own".into(), seed: 5, seats, ..DuelHeader::default() };
+    let game = DuelGame::start(&header, 0).unwrap();
+    t.duels(|d, _| d.game = Some(game));
+    header
+}
+
+/// `TableOfOthersTest.noDuelIsDealtAtATableOfOthers`, `.theDuelUnderATableOfOthersIsNotKeptInItsPlace`.
+#[test]
+fn no_duel_is_dealt_at_a_table_of_others_nor_the_one_under_it_kept_for_it() {
+    let (mut t, _door, mira, _kim) = dealt();
+    roll(&mut t, &mira);
+    let header = own(&mut t);
+    t.duels(|d, app| {
+        d.start(app, &DuelHeader { id: "test-hand".into(), ..header.clone() });
+        assert_eq!(d.problem.take().as_deref(), Some(OTHERS));
+        assert_eq!(d.game.as_ref().unwrap().header.id, "own");
+        let game = d.game.clone().unwrap();
+        d.open_game("A game", &game);
+        d.branch(app);
+        assert_eq!(d.problem.take().as_deref(), Some(OTHERS));
+        assert!(d.replay.is_some(), "it is still there to play on from");
+        d.close_replay();
+    });
+    let gives = DuelAction::Concede(neue_core::duel::action::Concede { seat: 0 });
+    t.duels(|d, app| assert!(d.do_one(app, gives)));
+    tick(&mut t);
+    assert_eq!(t.duel().keep_refusal(), Some(THEIRS_TO_KEEP), "over, it is the host's to keep");
+}
+
+/// `TableOfOthersTest.nothingMeantForTheOwnDuelIsPlayedAtATableOfOthers`.
+#[test]
+fn a_combo_under_way_is_not_played_on_at_a_table_of_others() {
+    let (mut t, _door, mira, _kim) = dealt();
+    roll(&mut t, &mira);
+    let life = t.state().seats[0].lp;
+    own(&mut t);
+    t.duels(|d, app| {
+        // Begun at the table left under it, and its next step due here.
+        let at_the_room = d.net.role.take();
+        let steps = vec!["lp me -100".to_string(); 3];
+        let (id, needs, notes) = (String::new(), Vec::new(), String::new());
+        let combo = Combo { id, name: "Lanterns".into(), deck_id: None, needs, steps, notes, created: 0 };
+        d.play_out(app, &combo, 0, 0);
+        d.net.role = at_the_room;
+        assert!(d.playing.is_some());
+        d.moments(app);
+        assert!(d.playing.is_none());
+    });
+    tick(&mut t);
+    assert_eq!(t.state().seats[0].lp, life);
 }
 
 #[test]
