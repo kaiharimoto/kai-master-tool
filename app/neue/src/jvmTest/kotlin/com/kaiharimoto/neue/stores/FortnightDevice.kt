@@ -122,6 +122,16 @@ class FortnightDevice {
                     if (f.isFile && read(f.readText()) == null) put(path, JsonPrimitive("does not read"))
                 }
             }
+            // For a power cut in a restore (tools/rewrite/power-cut-batch.sh): what is asked for has begun once its note is another.
+            "backup", "restore" -> {
+                val before = h.neue.note
+                withContext(Dispatchers.Main) {
+                    if (what == "backup") h.backups.backUpNow() else h.backups.restore(h.backups.list().single { it.file.name == word("name") })
+                }
+                until(what) { h.neue.note !== before && h.backups.working == null }
+                kept()
+                return buildJsonObject { put("said", JsonPrimitive(h.neue.note?.message)) }
+            }
             "close" -> {
                 kept()
                 scope.cancel()
