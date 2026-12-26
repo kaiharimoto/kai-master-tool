@@ -689,7 +689,7 @@ class Duels(val store: DuelStore) {
         if (uid in selection && selection.size > 1 && verb != DuelVerb.ATTACK) return picking.verbAll(verb, host)
         // A card that plays itself (§5½ 4): its default gesture uses its Shortcut, asked in the window like any other.
         if (!blind && verb == DuelVerb.DEFAULT && autoPlays() != null && defaultVerb(uid, actor) == DuelVerb.SHORTCUT) return shortcutPart.use(uid)
-        val r = DuelVerbs.actions(g.state, actor, uid, verb, catalog, zone, host, direct)
+        val r = DuelVerbs.actions(g.state, actor, uid, verb, catalog, zone, host, direct, over = true)
         if (r.needsHost) {
             attaching = uid
             problem = null
@@ -1038,8 +1038,8 @@ class Duels(val store: DuelStore) {
     suspend fun combos(deckId: String): ComboBook = combosPart.combos(deckId)
     fun combosNow(deckId: String): ComboBook = combosPart.combosNow(deckId)
     suspend fun changeCombos(deckId: String, change: (ComboBook) -> ComboBook): ComboBook? = combosPart.changeCombos(deckId, change)
-    suspend fun playOut(steps: List<String>, seat: Int, paceMs: Long, viewer: Int? = seat, guard: Boolean = false): PlayReport =
-        combosPart.playOut(steps, seat, paceMs, viewer, guard)
+    suspend fun playOut(steps: List<String>, seat: Int, paceMs: Long, viewer: Int? = seat, guard: Boolean = false, over: Boolean = true): PlayReport =
+        combosPart.playOut(steps, seat, paceMs, viewer, guard, over)
 
     /** What playing a batch out came to: each step's real effect, how many were played, whether any was. */
     data class PlayReport(val text: String, val done: Int, val played: Boolean) {
