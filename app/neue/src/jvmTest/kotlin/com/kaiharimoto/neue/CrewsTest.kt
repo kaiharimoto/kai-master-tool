@@ -577,7 +577,12 @@ class CrewsTest {
         val conv = sched.read().first { it.id == mine.id }.lastConversation
         assertTrue(conv.isNotBlank(), "it ran")
         val crews = File(h.ai.files.root, CrewLog.FOLDER)
-        withTimeout(5_000) { while (crews.walkTopDown().none { it.name.startsWith("log-") }) delay(20) }
+        withTimeout(5_000) { while (File(crews, conv).listFiles().orEmpty().none { it.name.startsWith("log-") }) delay(20) }
+        // An earlier app's crew goes too. The folder is every test's, and another test's app may still be writing its own there.
+        val earlier = "s-earlier-" + UUID.randomUUID()
+        File(crews, "$earlier/t1/${Crews.TRANSCRIPT}").apply { parentFile.mkdirs() }.writeText("[]")
+        File(crews, "$earlier/log-1000.jsonl").writeText("")
+        fun left() = listOf(conv, earlier).flatMap { id -> File(crews, id).walkTopDown().filter { it.exists() }.toList() }
 
         // What sync put aside of Ai's own files goes with them.
         val aside = File(h.ai.files.root.absoluteFile.parentFile, "sync/kept/ai/SOUL (from Desk) 1a2b3c4d.md").apply { parentFile.mkdirs(); writeText("the other version") }
@@ -586,8 +591,10 @@ class CrewsTest {
 
         assertTrue(!aside.exists(), "the other version of its voice")
         assertEquals(listOf("f-theirs"), Schedules.read(h.ai.files.read(Schedules.PATH)).map { it.id }, "the other desk's kept")
+        // The folder is emptied again behind what was being written, and nothing comes back after it.
+        withTimeout(5_000) { while (left().isNotEmpty()) delay(20) }
         delay(300)
-        assertTrue(!crews.exists() || crews.walkTopDown().none { it.isFile }, "no crew log or transcript left: ${crews.walkTopDown().toList()}")
+        assertEquals(emptyList(), left(), "no crew log or transcript left")
         assertTrue(h.ai.crews.shown.isEmpty())
         assertTrue(sched.desk != was, "a new desk after")
         // A crew begun after it writes again.

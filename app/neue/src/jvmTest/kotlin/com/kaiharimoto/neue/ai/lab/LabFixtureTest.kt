@@ -128,6 +128,7 @@ class LabFixtureTest {
                 settle { h.builder.deckId == DECK && (scene["web"] == null || h.webs.library.webs.isNotEmpty()) }
                 val labs = Labs(h, make = { c, effort -> Scripted(c, effort) }, close = {})
                 scene.getValue("steps").jsonArray.map { it.jsonObject }.forEach { step ->
+                    val spent = labs.day()
                     val said = withContext(Dispatchers.Main) { does(h, labs, step) }
                     if ("start" in step && said == null) {
                         settle { step["does"] == null || asked.get() >= at }
@@ -137,8 +138,8 @@ class LabFixtureTest {
                         }
                         at = -1
                         settle { !labs.busyRunning }
-                        // One stopped is still writing what it has.
-                        settle { step["does"] == null || labs.runs(step.str("start")).all { it.second != null } }
+                        // One stopped is still writing what it has, and counts what it spent last of all.
+                        settle { step["does"] == null || labs.day() != spent }
                     }
                     note(step.keys.first(), "said" to (said?.let(::text) ?: JsonNull), "last" to text(labs.said))
                 }
