@@ -1073,16 +1073,16 @@ pub const MUTANTS: &[Mutant] = &[
         lane: "duel-combos",
         file: RECORDER,
         from: "if p.kind == PileKind::Hand)
-        && s.card(a.uid)",
+            && self.s.card(a.uid)",
         to: ")
-        && s.card(a.uid)",
+            && self.s.card(a.uid)",
         what: "a monster put down from anywhere a Normal Summon",
     },
     Mutant {
         lane: "duel-combos",
         file: RECORDER,
-        from: "verbs::kind_of(c, catalog) == CardKind::Monster",
-        to: "verbs::kind_of(c, catalog) != CardKind::Spell",
+        from: "verbs::kind_of(c, self.reader.catalog) == CardKind::Monster",
+        to: "verbs::kind_of(c, self.reader.catalog) != CardKind::Spell",
         what: "a card of the Extra Deck, or a Trap, Normal Summoned",
     },
     Mutant {
