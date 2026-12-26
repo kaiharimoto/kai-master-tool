@@ -7,6 +7,7 @@ use neue_core::ai::queued::Queued;
 use skia_safe::Image;
 
 use super::run::Inbox;
+use super::unsent::Waiting;
 
 /// The most pictures one message takes (`PictureFit.MOST`).
 pub const PICTURES: usize = neue_core::ai::vision::picture_fit::MOST;
@@ -54,6 +55,8 @@ pub struct Message {
     pub text: String,
     /// Its pictures.
     pub pictures: Vec<Attached>,
+    /// When it was queued.
+    pub at: i64,
 }
 
 impl Message {
@@ -93,12 +96,19 @@ impl Queue {
         self.kept().waiting.is_empty()
     }
 
+    /// Everything not yet in the conversation, in order, left where it is: what the run took and has not shown first.
+    pub(super) fn untold(&self) -> Vec<Waiting> {
+        let kept = self.kept();
+        let all = kept.flying.iter().flatten().chain(&kept.waiting);
+        all.map(|m| Waiting { at: m.at, text: m.text.clone() }).collect()
+    }
+
     /// A message put at the end.
-    pub fn push(&self, text: &str, pictures: Vec<Attached>) {
+    pub fn push(&self, text: &str, pictures: Vec<Attached>, at: i64) {
         let mut kept = self.kept();
         kept.last += 1;
         let id = kept.last;
-        kept.waiting.push(Message { id, text: text.to_string(), pictures });
+        kept.waiting.push(Message { id, text: text.to_string(), pictures, at });
     }
 
     /// The message called `id` taken off it (`editQueued`, `removeQueued`); none when it has gone already.
