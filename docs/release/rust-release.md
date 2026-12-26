@@ -46,7 +46,8 @@ licences, which `rust.yml` holds. With `publish` the first job refuses where one
 
       On `main` the job waits for kai's Approve, after the desk's packages have started. It alone opens the key, runs only this repository's scripts and pinned
       actions, and may write nowhere. `publish` refuses an APK without both keys, and the first job refuses a print that is not filled in. A trial from
-      another branch gets no key and starts the APK as built; such an APK does not go over one that has the new key.
+      another branch gets no key and starts the APK as built; such an APK does not go over one that has the new key. Rehearsed whole on
+      25 December ([what it showed](android-key.md#what-the-rehearsal-showed)); the job in the workflow itself, with kai's Approve, runs for the first time with kai's key.
 - [ ] **Signing on the Mac**, if kai pays for it ([signing](SIGNING.md)): `release-neue.yml`'s three steps, before the package is made.
 
 ## What was tried, and what was not

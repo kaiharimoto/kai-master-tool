@@ -164,4 +164,10 @@ made-up release, fetched it and took the new key on Android 10, with the deck ke
 From the next version the app goes to the installer by itself: tried on Android 8.0 and 9 to 16, nothing was asked, and each
 took the update with the deck kept.
 
-**Not tried:** Android 8.1; a real tablet or phone.
+**The Rust app, signed as its release will be** (`rust-android-sign-rehearsal.yml`, run 51865571004, 25 December 2026): four builds of it over the released
+1.5.12, a throwaway key again, on Android 8.0, 8.1 and every one from 9 to 17. Each did what the table says. Android 8.1 is as 8.0. The Rust app opened the old
+app's folder each time, after a copy of the library was made, and the deck stayed. An app signed by the new key alone, which nobody plans, is taken over it from Android 9 on
+and refused on 8. Before that the signing itself refused all eleven wrong things it was given: a planted script, another sum, another key, no key and the like.
+It is to be run once more when 1.5.13 is the released one.
+
+**Not tried:** a real tablet or phone; the update to the Rust app pressed inside the old one, with the new key.
