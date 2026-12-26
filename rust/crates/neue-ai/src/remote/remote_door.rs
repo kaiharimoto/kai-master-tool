@@ -156,13 +156,14 @@ impl RemoteDoor {
         mail_desk::take(&**files, &mut desk, || around.identity(), around.now())
     }
 
-    /// `remoteTells(now)`: before each sync, and each look whether one is needed: where the desk is another than it was at the last, what
+    /// `remoteTells(whole, now)`: before each sync, and each look whether one is needed: where the desk is another than it was at the last, what
     /// its phones are shown is written, so that this sync carries it. At rest nothing else would say so (B1190). It asks no network.
+    /// Unless `whole`, how far the work has come is no news: it would call a sync of its own.
     ///
     /// # Errors
     ///
     /// As [`mail_desk::show`]'s.
-    pub fn tells(&self) -> Result<(), String> {
+    pub fn tells(&self, whole: bool) -> Result<(), String> {
         let Its { app, files, around, through, said } = &self.its;
         if !app.ai_on() || remote_devices::read(files.read(remote_devices::PATH).as_deref()).is_empty() {
             return Ok(());
@@ -170,10 +171,10 @@ impl RemoteDoor {
         let mut desk = RemoteDesk::new(&**app, &**files).through(through.load(Ordering::SeqCst));
         let words = remote_feed::encode(&desk.feed()).map_err(|why| why.what)?;
         let mut said = said.lock().unwrap_or_else(PoisonError::into_inner);
-        if remote_mail::feed_stands(said.as_deref(), &words, around.now()) {
+        if !whole && remote_mail::feed_rests(said.as_deref(), &words, around.now()) {
             return Ok(());
         }
-        mail_desk::show(&**files, &mut desk, &*around.identity()?, around.now())?;
+        mail_desk::show(&**files, &mut desk, &*around.identity()?, around.now(), whole)?;
         *said = Some(words);
         Ok(())
     }

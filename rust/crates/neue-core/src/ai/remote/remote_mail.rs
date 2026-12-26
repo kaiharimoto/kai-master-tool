@@ -48,6 +48,27 @@ pub fn feed_stands(stands: Option<&str>, next: &str, now: i64) -> bool {
     remote_feed::encode(&feed).ok().as_deref() == stands && (!runs || (0..HOUR_MS).contains(&now.wrapping_sub(at)))
 }
 
+/// `RemoteMail.feedRests(stands, next, now)`: [`feed_stands`] with how far the work has come aside: what a crew's tasks say as they go,
+/// and a campaign's lanes and spend. A crew that works all night with no phone looking is no news every twenty seconds; its end, a
+/// question or a change that waits is.
+#[must_use]
+pub fn feed_rests(stands: Option<&str>, next: &str, now: i64) -> bool {
+    feed_stands(stands.map(aside).as_deref(), &aside(next), now)
+}
+
+fn aside(text: &str) -> String {
+    let Some(mut feed) = remote_feed::decode(text) else { return text.to_string() };
+    for task in feed.crews.iter_mut().flat_map(|crew| &mut crew.tasks) {
+        task.progress.clear();
+    }
+    for card in feed.swarm.iter_mut().flat_map(|swarm| &mut swarm.campaigns) {
+        (card.running, card.queued) = (0, 0);
+        card.spend.clear();
+        card.providers.clear();
+    }
+    remote_feed::encode(&feed).unwrap_or_else(|_| text.to_string())
+}
+
 /// `RemoteMail.folder(phone)`: the first sixteen hex of its fingerprint, safe as a path.
 #[must_use]
 pub fn folder(phone: &str) -> String {

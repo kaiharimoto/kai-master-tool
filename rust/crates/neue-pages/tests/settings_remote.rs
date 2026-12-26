@@ -118,7 +118,7 @@ impl Desk for Door {
         Ok(())
     }
 
-    fn tells(&self) -> Result<(), String> {
+    fn tells(&self, _: bool) -> Result<(), String> {
         self.told.fetch_add(1, Ordering::SeqCst);
         Ok(())
     }

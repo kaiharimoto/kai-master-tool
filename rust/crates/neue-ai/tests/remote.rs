@@ -1218,16 +1218,27 @@ impl<'a> Looks<'a> {
 
     /// Whether it synced whole.
     fn looks(&mut self, now: i64) -> bool {
+        self.looks_as(now, |_| ())
+    }
+
+    /// As [`Looks::looks`], for a desk that `tells` its phones before a look, and before a sync all it has to say.
+    fn looks_as(&mut self, now: i64, mut tells: impl FnMut(bool)) -> bool {
         let others = || {
             let mut all = self.place.stamps(DEVICES).expect("asked").expect("marks");
             all.remove(&format!("{}.json", self.id));
             Some(all)
         };
         let left = |path: &str| self.state.items.0.iter().find(|(p, _)| p == path).and_then(|(_, v)| v.content());
-        let waits = self.folder.snapshot().expect("read").iter().any(|(path, item)| left(path) != Some(&*item.hash));
-        if !waits && now < self.full && self.others == others() {
-            return false;
+        if now < self.full {
+            let feed = format!("ai/{}", remote_mail::FEED);
+            tells(left(&feed).is_some_and(|left| self.known.took_elsewhere(self.id, &feed, left)));
+            let waits =
+                self.folder.snapshot().expect("read").iter().any(|(path, item)| left(path) != Some(&*item.hash));
+            if !waits && self.others == others() {
+                return false;
+            }
         }
+        tells(true);
         let clock = || now;
         let engine =
             SyncEngine { store: self.place, local: &self.folder, device: self.id, device_name: self.id, clock: &clock };
@@ -1307,6 +1318,69 @@ fn a_feed_that_says_something_else_is_written() {
         says("Moss");
         assert_eq!(shown(), "Moss");
     }
+    // The very words the desk would write, sealed by another's key, and under the desk's own certificate: its phones refuse both.
+    let print = identity::fingerprint(mail.one.who.certificate());
+    let words = identity::open_seal(Some(&second), remote_mail::FEED, &print).expect("the desk's");
+    let another = Identity::make("Another", now()).expect("made");
+    let forged = identity::seal(&another, remote_mail::FEED, &words).expect("sealed");
+    let own = remote_mail::read_sealed(Some(&second)).expect("sealed");
+    let under = remote_mail::Sealed { cert: own.cert, ..remote_mail::read_sealed(Some(&forged)).expect("sealed") };
+    for other in [forged, remote_mail::write_sealed(&under).expect("written")] {
+        mail.folder.put(remote_mail::FEED, &other);
+        says("Moss");
+        assert_eq!(shown(), "Moss");
+    }
+}
+
+/// An hour of a crew that says something else at every look: with its phone shut that calls no sync, though an end does at once; with
+/// the phone open it is shown as it goes. It was 180 whole syncs with the phone shut.
+#[test]
+fn a_crew_at_work_calls_no_sync_unless_a_phone_looks() {
+    let mail = Mail::new();
+    let place = Place::default();
+    let mut desk = Looks::new("d1desk", mail.folder.clone(), &place);
+    let mut phone = Looks::new("d2phone", Kept::default(), &place);
+    let mut shows = Mailed::default();
+    let print = identity::fingerprint(mail.one.who.certificate());
+    let began = now();
+    let state = |tick: i64| if tick % 100 < 50 { "running" } else { "done" };
+    let task = |text: &str| {
+        let words = identity::open_seal(Some(text), remote_mail::FEED, &print).expect("the desk's");
+        remote_feed::decode(&words).expect("a feed").crews[0].tasks[0].clone()
+    };
+    let mut syncs = [0, 0];
+    for tick in 0..360 {
+        let now = began + tick * 20_000;
+        // Open once, shut for an hour, and open for one.
+        let open = tick == 0 || tick >= 180;
+        let feed = format!(
+            r#"{{"crews":[{{"conversation":"s1","title":"","tasks":[{{"id":"t1","role":"worker","state":"{}","progress":"Step {tick}"}}]}}]}}"#,
+            state(tick)
+        );
+        shows.shown = vec![(remote_mail::FEED.into(), feed)];
+        let tells = |whole| mail_desk::show(&mail.folder, &mut shows, &*mail.one.who, now, whole).expect("written");
+        if desk.looks_as(now, tells) {
+            mail.take(&mut shows, now).expect("written");
+            syncs[usize::from(tick >= 180)] += 1;
+        }
+        if open {
+            phone.looks(now + 10_000);
+            let shown = task(&phone.folder.get(remote_mail::FEED).expect("there"));
+            assert!(
+                (180..185).contains(&tick) || shown.progress == format!("Step {tick}"),
+                "{tick}: {}",
+                shown.progress
+            );
+        } else if tick % 50 == 0 {
+            // An end, and a beginning, are at the place at once.
+            let there = place.0.borrow().values().filter_map(|b| std::str::from_utf8(b).ok()).any(|text| {
+                remote_mail::read_sealed(Some(text)).is_some() && task(text).progress == format!("Step {tick}")
+            });
+            assert!(there, "{tick}");
+        }
+    }
+    assert!((18..=28).contains(&syncs[0]), "{syncs:?}");
+    println!("whole syncs in an hour of a crew: {} with the phone shut, {} with it open", syncs[0], syncs[1]);
 }
 
 /// At rest nothing but the desk itself says that a question waits: its phone has it at its next look all the same.
@@ -1324,8 +1398,8 @@ fn what_is_new_at_a_quiet_moment_is_on_the_phone_within_a_minute() {
         let feed = RemoteFeed { deck_name: named.clone(), ..RemoteFeed::default() };
         shows.shown = vec![(remote_mail::FEED.into(), remote_feed::encode(&feed).expect("a feed"))];
         // As the door does before each look (`RemoteDoor::tells`).
-        mail_desk::show(&mail.folder, &mut shows, &*mail.one.who, now).expect("written");
-        if desk.looks(now) {
+        let tells = |whole| mail_desk::show(&mail.folder, &mut shows, &*mail.one.who, now, whole).expect("written");
+        if desk.looks_as(now, tells) {
             mail.take(&mut shows, now).expect("written");
         }
         phone.looks(now + 10_000);

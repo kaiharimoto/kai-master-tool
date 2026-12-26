@@ -148,25 +148,27 @@ pub fn take(
     }
     // Where this is not written, what stands there says less, and is as true.
     let kept = if owed != before || !judged.is_empty() { write_owed(files, &owed) } else { Ok(()) };
-    // What every phone is shown waits for no one phone's answers.
-    let shown = show(files, desk, &*who, now);
+    // What every phone is shown waits for no one phone's answers. How far the work has come goes with the next sync, and calls none.
+    let shown = show(files, desk, &*who, now, false);
     failed.map_or(Ok(()), Err).and(kept).and(shown)?;
     Ok(answered)
 }
 
-/// `showPhones(now)`: what every phone is shown written, only where it says something else than what stands there sealed (B1190).
+/// `showPhones(now, whole)`: what every phone is shown written, only where it says something else than what stands there sealed (B1190).
+/// Unless `whole`, how far the work has come is nothing else ([`remote_mail::feed_rests`]).
 ///
 /// # Errors
 ///
 /// The desk could not sign with its identity, or could not write. The others are written all the same.
-pub fn show(files: &dyn Files, desk: &mut dyn Desk, who: &dyn Signs, now: i64) -> Result<(), String> {
+pub fn show(files: &dyn Files, desk: &mut dyn Desk, who: &dyn Signs, now: i64, whole: bool) -> Result<(), String> {
     let own = identity::fingerprint(who.certificate());
     let mut shown = Ok(());
     for (path, words) in desk.shown() {
         let there = synced(files, &path).unwrap_or_default();
         let there = identity::open_seal(there.as_deref(), &path, &own);
         let stands = if path == remote_mail::FEED {
-            remote_mail::feed_stands(there.as_deref(), &words, now)
+            let stands = if whole { remote_mail::feed_stands } else { remote_mail::feed_rests };
+            stands(there.as_deref(), &words, now)
         } else {
             there.as_deref() == Some(&*words)
         };
