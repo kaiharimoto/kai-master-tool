@@ -195,7 +195,10 @@ impl Sheet<'_> {
                     if theirs { ("← This one", "This one →") } else { ("The upper one", "The lower one") };
                 below.push(self.flush(self.flow((12.0, 0.0), vec![this(one, 'l'), this(other, 'r')])));
             } else {
-                let row = vec![ask.weighted(1.0, true), this("← This one", 'l'), this("This one →", 'r')];
+                // A phone has them one over the other, and no keys for the arrows to stand for.
+                let (one, other) =
+                    if self.phone { ("The upper one", "The lower one") } else { ("← This one", "This one →") };
+                let row = vec![ask.weighted(1.0, true), this(one, 'l'), this(other, 'r')];
                 below.push(self.row(12.0, row).with(Modifier::FillMaxWidth));
             }
         }
