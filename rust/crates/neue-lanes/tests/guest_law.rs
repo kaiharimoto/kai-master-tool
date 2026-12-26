@@ -204,8 +204,8 @@ const BEHIND: &[(&str, &[&str], &str)] = &[
     ("store.rs", &["tools::unknown"], "words about a file read, and a friend has no folder"),
     (
         "voice.rs",
-        &["ai::hearing::mic_taken", "ai::hearing::model"],
-        "a setting, and a microphone a friend's page has none of",
+        &["ai::hearing::mic_taken", "ai::hearing::model", "ai::hearing::reads"],
+        "a setting, a microphone a friend's page has none of, and whether an answer is read aloud, which none is there",
     ),
 ];
 
