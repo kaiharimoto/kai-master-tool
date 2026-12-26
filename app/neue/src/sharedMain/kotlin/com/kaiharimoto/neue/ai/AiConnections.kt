@@ -17,6 +17,7 @@ import com.kaiharimoto.mastertool.core.ai.wire.OpenAiEndpoint
 import com.kaiharimoto.mastertool.core.ai.wire.Unreachable
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.mastertool.core.prefs.AiPrefs
+import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -209,6 +210,16 @@ fun AiState.rename(to: String) {
 
 /** Ai off: every trace gone, nothing running, nothing listening. */
 fun AiState.shutDown() {
+    val agents = crews.stopAll()
+    val work = listOfNotNull(
+        "its answer".takeIf { job?.isActive == true },
+        if (agents == 0) null else if (agents == 1) "an agent" else "$agents agents",
+        "a course study".takeIf { courses.running },
+        "an exam".takeIf { exams.running },
+        "Test scores".takeIf { evalJob?.isActive == true },
+        "a match".takeIf { h.duelStarted && h.duel.match?.running == true },
+        "a trial".takeIf { h.stopTrial() },
+    )
     // Whether or not an answer is under way: listening is no part of one.
     shutVoice()
     stop()
@@ -223,4 +234,5 @@ fun AiState.shutDown() {
     backend?.second?.let(::closeBackend)
     backend = null
     wizardOpen = false
+    HeldBackend.stopped(name, work)?.let { h.neue.note = Note(it) }
 }

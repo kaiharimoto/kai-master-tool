@@ -45,6 +45,13 @@ class HeldBackend(val inner: ModelBackend, private val ended: () -> String? = { 
         const val REMOVED = "The connection it ran on was removed."
         const val WEB_CLOSED = "It reached for the web by itself, which the settings no longer allow, so it was stopped there."
 
+        /** What is said as [name] is turned off with [work] going on: one sentence, or null when nothing was. */
+        fun stopped(name: String, work: List<String>): String? = when (work.size) {
+            0 -> null
+            1 -> "$name is off, which stopped ${work[0]}."
+            else -> "$name is off, which stopped ${work.dropLast(1).joinToString(", ")} and ${work.last()}."
+        }
+
         private fun reachesWeb(tool: String): Boolean = tool.lowercase().replace("_", "") in setOf("websearch", "webfetch")
     }
 }

@@ -206,16 +206,38 @@ class CrewsTest {
         }
     }
 
-    /** Ai turned off ends what else of its asks a model, though nobody looks at it (B1335). */
+    /** Ai turned off stops all of it, in whichever conversation it began, waiting tasks too, and says so in one sentence (B1335). */
     @Test
-    fun turningAiOffEndsItsTestScores() = runBlocking {
+    fun turningAiOffStopsAllOfIt() = runBlocking {
         val h = TestHolders.make(scope)
+        val conn = AiConnection("c-off", "anthropic", model = "scripted")
+        h.neue.update { it.copy(ai = it.ai.copy(enabled = true, connections = listOf(conn), active = conn.id)) }
+        h.ai.agentBackends = {
+            object : ModelBackend {
+                override val runsOwnLoop = false
+                override fun turn(request: TurnRequest) = flow<BackendEvent> { awaitCancellation() }
+            }
+        }
+        val ids = listOf("s-off-a-", "s-off-b-").map { it + UUID.randomUUID() }
+        for (id in ids) {
+            h.ai.session = AiSession(id, turns = listOf(ChatTurn.user("Read the lists")))
+            assertTrue(!h.tool("agent_spawn", "role" to "scout", "brief" to "read").isError)
+        }
         val scores = scope.launch { awaitCancellation() }
         withContext(Dispatchers.Main) {
             h.ai.evalJob = scores
+            h.neue.update { it.copy(ai = it.ai.copy(enabled = false)) }
             h.ai.shutDown()
         }
         assertTrue(scores.isCancelled)
+        assertEquals("${h.ai.name} is off, which stopped 2 agents and Test scores.", h.neue.note?.message)
+        for (id in ids) assertEquals(TaskState.CANCELLED, h.ai.crews.of(id).wait(listOf("t1"), all = true, timeoutMs = 30_000).single().state)
+        // With nothing at work, nothing is said.
+        withContext(Dispatchers.Main) {
+            h.neue.note = null
+            h.ai.shutDown()
+        }
+        assertEquals(null, h.neue.note)
     }
 
     @Test

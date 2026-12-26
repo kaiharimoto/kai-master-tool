@@ -37,6 +37,13 @@ class HeldBackendTest {
     private fun seen(name: String) = BackendEvent.ToolSeen(name, "")
 
     @Test
+    fun whatWasStoppedIsSaidInOneSentence() {
+        assertEquals(null, HeldBackend.stopped("Ai", emptyList()))
+        assertEquals("Ai is off, which stopped its answer.", HeldBackend.stopped("Ai", listOf("its answer")))
+        assertEquals("Ai is off, which stopped its answer, 2 agents and a match.", HeldBackend.stopped("Ai", listOf("its answer", "2 agents", "a match")))
+    }
+
+    @Test
     fun itsWebIsAskedAboutAtEveryRound() = runTest {
         val events = listOf(text("a"), whole)
         told(false, events, 9, ai = false)

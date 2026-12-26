@@ -735,6 +735,14 @@ class Crews(private val ai: AiState) {
         if (looks.containsKey(conversation)) rootDone(conversation, CrewCarryOn.STOPPED)
     }
 
+    /** Every crew stopped, whichever conversation began it, waiting tasks and all (Ai turned off, B1335): how many agents were at work. */
+    fun stopAll(): Int {
+        val open = synchronized(engines) { engines.toMap() }
+        val at = open.values.sumOf { it.snapshot().active.size }
+        open.keys.forEach(::stop)
+        return at
+    }
+
     /** Whether [conversation]'s crew is open in the app (its engine built), for a stop or a resume to say so (REDTEAM R6). */
     fun has(conversation: String): Boolean = synchronized(engines) { conversation in engines }
 
