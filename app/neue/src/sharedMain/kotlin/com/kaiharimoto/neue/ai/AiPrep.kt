@@ -6,7 +6,6 @@ import com.kaiharimoto.mastertool.core.prep.MatchupLedger
 import com.kaiharimoto.mastertool.core.prep.Backtest
 import com.kaiharimoto.neue.prep.ledger
 import com.kaiharimoto.neue.prep.ledgerWords
-import com.kaiharimoto.neue.prep.waiting
 import kotlin.math.roundToInt
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -108,7 +107,7 @@ internal class AiPrep(private val h: NeueHolders) {
                 val d = webs.deckOf(mine, state)
                 appendLine()
                 appendLine("Ready to register:")
-                EventCheck.check(d, onDay(e, d), webs.sidingOf(mine, state), e.tier) { id -> state.index.byId(id)?.isExtraDeck }.waiting(state.unjudged(d)).forEach { item ->
+                EventCheck.check(d, onDay(e, d), webs.sidingOf(mine, state), e.tier) { id -> state.index.byId(id)?.isExtraDeck }.forEach { item ->
                     appendLine("- ${if (!item.ok) "✕" else if (item.warning) "·" else "✓"} ${item.title}${if (item.detail.isNotBlank()) ": " + item.detail.replace("\n", "; ") else ""}")
                 }
             }

@@ -237,7 +237,6 @@ pub fn run(app: &AndroidApp) {
     let mut host = Host::new(fonts, loaded, pictures, Box::new(|words: &str| say(SAVE, words)));
     host.app.version = VERSION.to_string();
     host.app.waker.bind(platform::wake);
-    neue_host::background::HERE.wakes(host.app.waker.clone());
     host.app.builder.away = Some(host.app.waker.clone());
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
@@ -345,7 +344,7 @@ fn opened(app: &AndroidApp, fonts: &Fonts) -> Option<Opened> {
     }
     // A library that will not open stops the app before anything of the first start is written.
     let root = root.and_then(|root| match neue_store::start::opens(&root) {
-        Err(why) if neue_core::edition::SWITCHED => Err(neue_store::start::not_opened(&why)),
+        Err(why) if neue_core::edition::SWITCHED => Err(why.to_string()),
         _ => Ok(root),
     });
     let mut waited = Waited::default();

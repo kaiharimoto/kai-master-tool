@@ -1304,7 +1304,7 @@ class NeueSmokeTest {
 private const val SYNTHETIC = "Synthetic camera"
 
 /** A phone, as Android draws the line: a smallest width under 600dp. */
-internal fun isPhone(app: MasterToolApplication) = app.resources.configuration.smallestScreenWidthDp < 600
+private fun isPhone(app: MasterToolApplication) = app.resources.configuration.smallestScreenWidthDp < 600
 
 /** What a read came to, so a read of null is not taken for no activity to read. */
 private class Got<T>(val value: T)
@@ -1314,7 +1314,7 @@ private class Got<T>(val value: T)
  * arrive a frame after the activity resumes, turning the screen upright makes a new activity, and an emulator's own
  * dialog can pause it. Then a crash the activity left is said, so a real end is never taken for a slow one.
  */
-internal fun <T> onNeue(app: MasterToolApplication, read: (MainActivity) -> T, ms: Long = 10_000): T {
+private fun <T> onNeue(app: MasterToolApplication, read: (MainActivity) -> T, ms: Long = 10_000): T {
     val end = SystemClock.uptimeMillis() + ms
     while (true) {
         var got: Got<T>? = null
@@ -1336,7 +1336,7 @@ internal fun <T> onNeue(app: MasterToolApplication, read: (MainActivity) -> T, m
 }
 
 /** Finishes every MainActivity of the walk, whatever its stage: a walk that opened a second screen leaves two. */
-internal fun finishAll() {
+private fun finishAll() {
     InstrumentationRegistry.getInstrumentation().runOnMainSync {
         val registry = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
         androidx.test.runner.lifecycle.Stage.values().filter { it != androidx.test.runner.lifecycle.Stage.DESTROYED }
@@ -1345,7 +1345,7 @@ internal fun finishAll() {
 }
 
 /** How many MainActivities are short of destroyed. */
-internal fun alive(): Int {
+private fun alive(): Int {
     var n = 0
     InstrumentationRegistry.getInstrumentation().runOnMainSync {
         val registry = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
@@ -1359,7 +1359,7 @@ internal fun alive(): Int {
  * The app as a launch finds it (2026-12, one set of holders a process): the holders an earlier walk made let go, once that
  * walk's activity is destroyed, so the next activity makes them afresh. Waits out a finished activity's last moments.
  */
-internal fun coldStart(app: MasterToolApplication) {
+private fun coldStart(app: MasterToolApplication) {
     val end = SystemClock.uptimeMillis() + 20_000
     while (true) {
         var failed: Throwable? = null
@@ -1374,7 +1374,7 @@ internal fun coldStart(app: MasterToolApplication) {
  * Starts Neue by an intent; the caller waits for it by the clock (2026-12: the tablet walk hung three times inside
  * `ActivityScenario.launch`, which waits for the main thread to fall idle — and an app still drawing never does).
  */
-internal fun launchByClock(app: android.content.Context) {
+private fun launchByClock(app: android.content.Context) {
     app.startActivity(
         android.content.Intent(app, MainActivity::class.java)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP),
@@ -1405,7 +1405,7 @@ private fun <T> readActivity(read: (MainActivity) -> T): T? {
 /** The PIN the remote walk sets for its own length, and clears. */
 private const val PIN = "1234"
 
-internal fun skipStart(app: MasterToolApplication) = runBlocking {
+private fun skipStart(app: MasterToolApplication) = runBlocking {
     val prefs = app.preferencesRepository.loadNeue()
     app.preferencesRepository.saveNeue(prefs.copy(start = com.kaiharimoto.mastertool.core.start.StartPrefs(seen = "999.0.0")))
 }
@@ -1487,7 +1487,7 @@ private fun seedPool(
  * Backs while hide_error_dialogs was set. It is the emulator's, not Neue's: the walk
  * answers it, Wait, before each gesture and each Back. True when there was one.
  */
-internal fun answerSystemDialogs(): Boolean {
+private fun answerSystemDialogs(): Boolean {
     val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
     var answered = false
     repeat(3) {

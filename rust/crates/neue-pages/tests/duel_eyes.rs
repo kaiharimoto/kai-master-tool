@@ -1,7 +1,7 @@
 //! What each seat sees at one screen: with only the acting seat's eyes, nothing on the page, in a menu, by the pointer, in the
 //! log, in a note or read aloud names a card that seat has not seen.
 
-use neue_pages_common as common;
+mod common;
 
 use common::ear::Ear;
 use common::shortcut;

@@ -1,7 +1,7 @@
 //! The search pop-out as a person uses it (`SearchStudioTest`): a search of its own, a card picked and read large, and
 //! nothing changed but by what says it will.
 
-use neue_pages_common as common;
+mod common;
 
 use common::window::Window;
 use neue_core::model::card::{Attribute, Card, CardCategory, CardId};

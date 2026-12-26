@@ -6,7 +6,7 @@ use neue_core::duel::coach::review::Judged;
 use neue_core::duel::replay::replays::ReplayUnit;
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
+use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 
 use super::charts::{self, Timeline};
@@ -16,7 +16,7 @@ use super::replays::{Replay, SPEEDS};
 use super::reviews::{ReviewView, mark_of};
 use super::table::line_of;
 use crate::library::fixed;
-use crate::parts::{self, Writing, written};
+use crate::parts::{Writing, written};
 use crate::shell::App;
 
 /// The timeline's own box, in which every press is the arbiter's.
@@ -42,8 +42,6 @@ pub(super) type Noting<'a> = Option<(&'a str, Option<&'a Writing>)>;
 
 /// What stands round the replay itself, which its bar is drawn from.
 pub(super) struct Around<'a> {
-    /// The page's width, in pixels.
-    pub width: i32,
     pub phone: bool,
     pub noting: Noting<'a>,
     /// Why its turn cannot be solved from here.
@@ -232,28 +230,22 @@ pub(super) fn bar(kit: &Kit, r: &Replay, around: &Around<'_>) -> Node {
         rows.push(line(PHONE_ROW, 6.0, third));
     } else {
         let wide = if r.kept { 180.0 } else { 300.0 };
-        let mut start = vec![head, name.outside(vec![Modifier::Width(kit.px(wide))])];
-        start.extend(steps(kit, r, false));
+        let mut row = vec![head, name.outside(vec![Modifier::Width(kit.px(wide))])];
+        row.extend(steps(kit, r, false));
         let speeds = SPEEDS.iter().enumerate().map(|(i, speed)| {
             let words = if *speed < 1.0 { "0.5\u{d7}".to_string() } else { format!("{speed:.0}\u{d7}") };
             let on = r.speed.total_cmp(speed).is_eq();
             kit.chosen_word(&words, on, on).pressing(Press::new(format!("{SPEED}{i}")))
         });
-        start.extend([Node::row(0, Bias::CENTER, speeds.collect()), stands]);
+        row.push(Node::row(0, Bias::CENTER, speeds.collect()));
+        row.extend([stands, gap()]);
         let field = note(kit, noting);
         let wide = Modifier::Width(kit.px(220.0));
-        let mut end = vec![if noting.is_some() { field.outside(vec![wide]) } else { field }];
-        end.extend(edits(kit, r, around));
-        end.extend(keep(kit, r));
-        end.push(close(kit));
-        // Where one line does not hold them all, the replay's steps and what is done with it have a line each: Close was the last
-        // of a row, and nothing else closes a replay (B237).
-        let row = parts::ends(kit, around.width - 2 * side, kit.px(6.0), start, Node::space(), end);
-        rows.push(Node::stack((Bias::START, Bias::CENTER), vec![row]).outside(vec![
-            Modifier::FillMaxWidth,
-            Modifier::HeightIn(kit.px(ROW), INFINITY),
-            Modifier::Padding(side, 0, side, 0),
-        ]));
+        row.push(if noting.is_some() { field.outside(vec![wide]) } else { field });
+        row.extend(edits(kit, r, around));
+        row.extend(keep(kit, r));
+        row.push(close(kit));
+        rows.push(line(ROW, 6.0, row));
     }
     let drawn = charts::timeline(
         kit,

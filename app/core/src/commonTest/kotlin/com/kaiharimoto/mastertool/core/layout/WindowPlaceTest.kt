@@ -43,22 +43,6 @@ class WindowPlaceTest {
     }
 
     @Test
-    fun oneLargerThanTheScreenThatIsLeftIsMadeToFitIt() {
-        val laptop = Screen(0f, 0f, 1366f, 768f)
-        val large = WindowBounds(-2400f, 40f, 2400f, 1300f)
-        assertEquals(1366f to 688f, WindowPlace.again(large, listOf(laptop), laptop))
-        assertEquals(2400f to 1300f, WindowPlace.again(large, listOf(laptop, Screen(-2560f, 0f, 2560f, 1440f)), laptop), "its screen is there")
-        assertEquals(2400f to 1300f, WindowPlace.again(large, emptyList(), null), "a system that names none")
-        assertEquals(1100f to 640f, WindowPlace.again(WindowBounds(-2400f, 40f, 1100f, 640f), listOf(laptop), laptop))
-    }
-
-    @Test
-    fun theLeastIsWhatTheSmallestScreenHasRoomFor() {
-        assertEquals(1024f to 640f, WindowPlace.least(listOf(main, Screen(1920f, 0f, 1280f, 720f))))
-        assertEquals(1024f to 680f, WindowPlace.least(emptyList<Screen>()))
-    }
-
-    @Test
     fun oneHangingOffAnEdgeOpensThereWhileItsBarCanBeTakenHoldOf() {
         assertTrue(opens(1824f, 40f, main))
         assertFalse(opens(1825f, 40f, main))

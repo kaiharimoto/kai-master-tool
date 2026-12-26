@@ -2,7 +2,7 @@
 //! hands judged beside the person and alone.
 //! Nothing of the person's answer to a hand, and nothing kept after it, is ever handed with the hand.
 
-use neue_pages_common as common;
+mod common;
 
 use std::fs;
 use std::path::PathBuf;
@@ -19,7 +19,7 @@ use neue_core::ai::code::code_package::CodePackage;
 use neue_core::ai::helping::{Asker, Ending, Models, Question, Takes, Watched};
 use neue_core::json::{Element, Object, parse};
 use neue_core::kotlinx::{self, Config};
-use neue_core::shootout::store::shootout_log::{self, AI, PERSON, ShootoutLog, StoredTrial, TrustSettings};
+use neue_core::shootout::store::shootout_log::{self, AI, PERSON, ShootoutLog, StoredTrial};
 use neue_core::shootout::store::shootout_paths;
 use neue_core::shootout::store::shootout_priors::{self, ShootoutPriors};
 use neue_core::shootout::teach::judge_ablation::{self, Run};
@@ -528,37 +528,6 @@ fn ai_takes_alone_only_what_it_earned_and_is_sure_of() {
     assert!(solo.iter().all(|t| t.judge == AI && t.of.is_none() && t.ai.is_some()));
     let blind = new.iter().filter(|t| t.judge == PERSON);
     assert!(blind.clone().all(|t| !t.saw_ai && t.ai.is_none()));
-}
-
-#[test]
-fn a_bar_raised_or_judging_alone_turned_off_in_a_session_is_gone_by_from_the_next_hand() {
-    for raised in [true, false] {
-        let sure = Made::new(|_, _| Ok(vec![r#"{"answer":"3","prefer":"left","sure":0.95,"why":"x"}"#.into()]));
-        let mut window = taught(&sure, "anthropic", &Ask { teach: Some("solo".into()), ..Ask::of(60, View::Setup) });
-        begin(&mut window, Mode::Judge);
-        let go = |window: &mut Window, hands: usize| {
-            for _ in 0..hands {
-                let n = s(window).judged();
-                answers(window);
-                until(window, "the next", |w| s(w).judged() > n && (s(w).dealt.is_some() || s(w).asking.is_some()));
-                skip_why(window);
-            }
-        };
-        go(&mut window, 6);
-        let taken = s(&window).teach.solo;
-        assert!(taken > 0, "it took none");
-        window.hands.app.with(|s: &mut Shootouts, app| {
-            let was = s.trusts();
-            let next = if raised { TrustSettings { bar: 0.95, ..was } } else { TrustSettings { solo: false, ..was } };
-            s.set_trust(app, next);
-        });
-        settle(&mut window);
-        // The hand on screen was chosen already; from the one after it, all are the person's.
-        go(&mut window, 1);
-        let (taken, asked) = (s(&window).teach.solo, sure.count());
-        go(&mut window, 6);
-        assert_eq!((s(&window).teach.solo, sure.count()), (taken, asked), "raised: {raised}");
-    }
 }
 
 #[test]

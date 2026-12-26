@@ -2,7 +2,7 @@
 //! trials and the same made-up model, and the same words sent to it, the same answers from the lab, and the same files left in
 //! the lab's folder and in Ai's.
 
-use neue_pages_common as common;
+mod common;
 
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;

@@ -2439,8 +2439,8 @@ pilot and filters by one (`player`), over the recent pages only. The `ygoprodeck
 skill says which to use. Pages are HTML and change without notice: `YgoProDeckLiveTest` reads a
 real player when `NEUE_LIVE_YGOPRODECK` names one. First principles bars `ygopro_player` too.
 
-**1.0.60, a search that matches one player** (kai told Ai to look for them by their
-whole name, and it found nobody). When the player search matches exactly one player, the site answers with a
+**1.0.60, a search that matches one player** (kai: "I told Ai to look for kaihuang zhang and it
+couldn't find me"). When the player search matches exactly one player, the site answers with a
 **303 to that player's page** instead of a list of one. The client followed it, and the list's
 rows were then looked for on the player's page, so the more exactly a name was given, the surer
 it was to find nobody. `YgoProDeckDecks.players` now keeps the address a request lands on, and a
@@ -2587,7 +2587,7 @@ and extensive, which is good, and why we need Ai").
   `Drawing`, which the app paints and the HTML will. `BookArt` turns each block into drawings for a
   width — a line a row per step, its board after each play a frame per step (`frameStates`). The
   round-two `Graphics` moved onto the ink (`book/Graphics.kt`); `ReaderGuidePdf` and its three
-  directions are gone, and `BookSample.labrynth` is a sample list written as a book.
+  directions are gone, and `BookSample.labrynth` is the Las Vegas list written as a book.
 - **The PDF** (`BookPdf`, phone pages, 400 × 866 pt): the cover kai chose — the engine's hub as a
   picture (`BookPdf.hero`), the name, the big idea — and **the table of contents** under it, every
   chapter and section with its page, each a link. Laid out twice: once to learn where each section

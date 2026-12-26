@@ -31,8 +31,6 @@ image-webp = "0.2"
 zip = { workspace = true }
 
 [dev-dependencies]
-# What the tests share, built once and not once a program.
-neue-pages-common = { workspace = true }
 # A library and a data folder of a test's own.
 tempfile = { workspace = true }
 sha2 = { workspace = true }

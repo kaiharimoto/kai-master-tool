@@ -352,62 +352,11 @@ Every other stop of a sync (`SyncException`) was read: each looks at the files o
   Ai's tools and the person's presses are on one thread, and what is made holds nothing of the open talk while it is made.
 - **Found beside it, the app's, in both**: a reading of the folder that ends after a save put the older copy in the list. `Presentations.since`
   and Rust's `written` keep what was saved meanwhile; a file from elsewhere that is newer stands.
-- **B1063 beside it**, Kotlin alone: `present_edit`'s `add_module` and `refresh_module` and the slide's own *Refresh* ask the database before they take
-  the open talk. `PresentOpsTest` holds the database's answer back until the person has done something.
+- **Read, not mended**: `present_edit`'s `add_module` and `refresh_module` ask the database between taking the open talk and putting it
+  back (`AiPresent.edit`, Kotlin). What the person does to it in those milliseconds is lost. Undo has it.
 
 ## The walk of 233f49192 (run 51803461639)
 
 - **Windows** failed in the walk's script: "left its tunnel running" named a number that an earlier tunnel had. The app's own last tunnel had another,
   which it wrote down, and that one had ended. Windows gives a number out again soon, so a tunnel is now known by its program too
   (`App.tunnel_lives`). That the number was another's is worked out from the log and `tunnel.txt`, not seen.
-- **Both Macs** walk whole, 70 answers each, and pass the unhurried night of 12 hours, 756 calls. It is played fifty times
-  faster, so the app itself was open for some 14 minutes: what grows by real time would not show. No wait was refused for clients that were gone (B991).
-  The one crash counted is the end by force that the script makes.
-- **Their memory** is under the bound, and on Apple's chip only just: 125 MB at the first half hour, 290.5 at its highest (4.0 h), against
-  295 allowed, so 165 more where 170 may be. It was 186 more the last time. It is level from 3.5 h to the close at 6 h (288 to 290), and 276 to 281 after
-  each later start. The Intel Mac has 91 at first and 221 at its highest, and comes down again to 120 to 150.
-  One run each: a pass by 5 MB may be a failure the next time, and that would not by itself be a new fault.
-
-## What stands in the memory at the end of the night
-
-Read on Linux, in the same unhurried night of 12 hours, with counters that were not kept: the app's own, Skia's, and the C library's
-(what is in use, and what was let go of and not handed back to the system).
-
-- **No cache without an end was found.** What is in use is level over the last two real minutes of the first start (44.3 to 44.5 MB), and
-  comes to 24 to 25 MB, less the pictures of the window, once Chessy's whole pictures are let go of, at the second start and the third alike.
-
-| What | In use | Its end |
-| --- | --- | --- |
-| The app before Chessy comes | 9 to 10 MB | level |
-| Chessy's 78 whole pictures | 63 MB | let go of a minute after the last copy was made of one (seen at each start) |
-| Her smaller copies, 78 to 90 | 13 MB, then 4 | twice what a painting needs; 4 MB may stay |
-| `desk_screenshot`'s last pictures | 21 to 24 MB | six are kept for `compare_to`, as in Kotlin |
-| Glyphs (Skia) | 0.6 MB, 158 fonts | Skia's own limit |
-| Skia's other cache | nothing | the app draws on the processor |
-| Her grids (116), words set (at most 1,000) | not weighed; they are in what is left | the grids by her sizes, the words by `set.rs` |
-
-- **What the system still counts** is mostly memory let go of: 113 to 121 MB at the first start when 44 are in use. It creeps while what
-  is in use stands still, so it is pieces left between others, in the C library's hands.
-- **The Macs**: the Intel one goes down by 58 MB a minute after she comes, which is her whole pictures; Apple's chip does not go down. The same
-  program lets go of them there too, so it is taken to be the system's count and not the app's hold. **That is worked out, not seen**: the
-  night now prints `vmmap`'s summary on a Mac before the first close and at the end (`inside`), and nothing is held to it.
-- **Not met in this night**: cards' pictures (it has none; `soak.rs` with `NEUE_SOAK_WHOLE=1` is for those), and what grows by real time over hours.
-
-## Two that ran the Kotlin app out of its stack from a guide (B34, the rest of B401)
-
-- **They do not close the app**, as was said at first: Ai's tools, the editor's save and the writing pass all catch it, and what was asked for is not done.
-  That was read, not run. The reply's table, B401's first half, is another: it is drawn.
-- **B34**: `BookMath` refuses a formula nested past 300, in the words Rust had. Before, `BookWriter`'s check of what Ai wrote ran out of its stack.
-  Where a formula is drawn, that was caught already and it was set as plain words.
-- **B401**: `BookProse.NUMBER` and `ChapterPass`' percentages end in `*+` in place of `*`: the same matches, without a call deeper for each part.
-  The test reads 20,000 numbers joined by commas, and ran out of its stack before.
-- **Two fixtures written with these are not of these**: `backup-paths` (`freeName`, B1064) and `guide-export` (a chapter whose name only begins with "swarm")
-  stood behind their exporters at `330065ae54`, so `ParityFixturesTest` would have failed there. Rust gives the new answers.
-
-## The walk of 330065ae54 (run 51814147697)
-
-- **Windows** walks whole, 70 answers, and passes its night of 12 hours, 756 calls, for the first time. It goes past the close that failed in the
-  run before, and no tunnel is left. That the number then was another program's fits with this; it was not itself seen.
-- **Its memory** is private bytes, which say what the process holds: 21 MB at first, 126 at most (4.0 h), and down to 60 to 67 a real minute and
-  more after Chessy came, as her whole pictures go. The same at each later start: 108 or 109, then 43 to 50. So what the app lets go of there is given back.
-- **The Mac with Apple's chip was not walked**: GitHub had no machine for it. Its second reading is still owed, and so is `vmmap`'s.

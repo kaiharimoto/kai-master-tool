@@ -1,9 +1,7 @@
 //! What another device sent that this one cannot hold as it came: a deck, a web or a Prep written by a newer app in a shape
 //! this one does not read, a kind of file this one does not know, or a document whose newer settings are lost as it is read.
 //! Each is kept whole beside the library, and stands for the item in the next sync, so what this device has in its place, or
-//! has nothing in its place of, is never sent back over it, nor taken for its deletion. What this device made of a document is
-//! kept beside it: that tells what is changed here from what this version never knew, so an edit goes out with the newer app's
-//! own settings in it still, and they are read once this app is brought up to date.
+//! has nothing in its place of, is never sent back over it, nor taken for its deletion.
 //!
 //! Rust's own. Kotlin sends an unchanged document back without what it could not read, and takes a kind it does not know,
 //! or a web it cannot read, for one deleted here (`docs/rust/BUGS.md`, B147 and beside it).
@@ -67,16 +65,14 @@ impl Shelf {
         &self.items
     }
 
-    /// `bytes` put on it for `path`, and the document this device `made` of them, kept before this returns.
-    pub fn put(&mut self, path: &str, bytes: &[u8], made: Option<&str>, item: Shelved) -> Result<(), SyncError> {
+    /// `bytes` put on it for `path`, kept before this returns.
+    pub fn put(&mut self, path: &str, bytes: &[u8], item: Shelved) -> Result<(), SyncError> {
         let fault =
             |why: neue_profile::Refusal| SyncError::Said(format!("A file could not be kept on this device: {why}"));
         self.root.create_dir(FOLDER).map_err(fault)?;
-        for (name, bytes) in [(&item.hash, Some(bytes)), (&item.held, made.map(str::as_bytes))] {
-            let at = format!("{FOLDER}/{name}");
-            if let Some(bytes) = bytes.filter(|_| self.root.size(&at).is_err()) {
-                self.root.write(&at, bytes).map_err(fault)?;
-            }
+        let at = format!("{FOLDER}/{}", item.hash);
+        if self.root.size(&at).is_err() {
+            self.root.write(&at, bytes).map_err(fault)?;
         }
         self.items.retain(|(p, _)| p != path);
         self.items.push((path.to_string(), item));
@@ -101,20 +97,6 @@ impl Shelf {
         }
     }
 
-    /// What this device made of `item` as it came; none for one put here before that was kept.
-    pub fn made(&self, item: &Shelved) -> Option<Vec<u8>> {
-        let bytes = self.root.read(&format!("{FOLDER}/{}", item.held)).ok()?;
-        (sha256::hex(&bytes) == item.held).then_some(bytes)
-    }
-
-    /// `path`'s looked at by this `version` of the app.
-    pub fn looked_at(&mut self, path: &str, version: &str) {
-        for (_, item) in self.items.iter_mut().filter(|(p, item)| p == path && item.by != version) {
-            item.by = version.to_string();
-            self.dirty = true;
-        }
-    }
-
     /// It as the item a sync sees.
     pub fn item(&self, item: &Shelved) -> LocalItem {
         let (root, of) = (self.root.clone(), item.clone());
@@ -132,7 +114,7 @@ impl Shelf {
         kept.map_err(|why| SyncError::Said(format!("A file could not be kept on this device: {why}")))?;
         self.dirty = false;
         for name in self.root.list(FOLDER).unwrap_or_default() {
-            if self.items.iter().all(|(_, item)| item.hash != name && item.held != name) {
+            if self.items.iter().all(|(_, item)| item.hash != name) {
                 let _ = self.root.remove_file(&format!("{FOLDER}/{name}"));
             }
         }

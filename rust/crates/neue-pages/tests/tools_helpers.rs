@@ -1,7 +1,7 @@
 //! The tools of Ai's that run a model of their own, as a run calls them: a made-up model stands behind them, the tools it uses
 //! are the app's own and answered by the window meanwhile, and a call withdrawn ends all of it.
 
-use neue_pages_common as common;
+mod common;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};

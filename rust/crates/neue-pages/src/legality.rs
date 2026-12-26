@@ -9,7 +9,7 @@ use neue_core::model::deck::DeckSection;
 use neue_core::prep::dates::parse_day;
 use neue_core::stored::generated::{NeueTheme, PrepDoc};
 use neue_kit::kit::{ActionStyle, Kit, Role};
-use neue_kit::layout::{Along, Bias, Modifier, Node};
+use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::reader::{Is, What};
 use neue_kit::text::Caret;
@@ -137,7 +137,7 @@ impl Legality {
         let px = |dp: f32| kit.px(dp);
         let one = |words: &str, name: &str, on: bool| kit.chosen_word(words, on, on).pressing(Press::new(name));
         let against = vec![one("Forbidden & Limited", LIST, !genesys), one("Genesys", GENESYS, genesys)];
-        let mut parts = vec![kit.section("Check against"), Node::flow(0, Along::Start, 0, against)];
+        let mut parts = vec![kit.section("Check against"), Node::row(0, Bias::CENTER, against)];
         if genesys {
             parts.push(cap_head(kit).outside(vec![Modifier::Padding(0, px(8.0), 0, 0)]));
             let (said, caret) = parts::written(self.writing.as_ref(), CAP, &self.cap);
@@ -269,13 +269,9 @@ impl Dialog for Legality {
 
     fn body(&self, kit: &Kit, app: &App, _room: i32) -> Option<Node> {
         let state = &app.builder;
-        let waits = state.unjudged();
-        // Nothing is said of a deck whose cards nobody knows yet.
-        let issues = if waits.is_some() { Vec::new() } else { state.issues() };
+        let issues = state.issues();
         let mut body = vec![self.picker(kit, app)];
-        if let Some(waits) = waits {
-            body.push(empty(kit, &format!("{waits}."), "The deck is checked once its cards are here."));
-        } else if issues.is_empty() {
+        if issues.is_empty() {
             let line = format!("In {}.", state.rules().words());
             body.push(empty(kit, "Legal.", &line));
         }
@@ -461,12 +457,8 @@ fn held(state: &BuilderState, issue: &DeckIssue) -> Option<(DeckSection, CardId)
 pub(crate) fn standing(kit: &Kit, state: &BuilderState, keys: Option<&str>) -> Node {
     let rules = state.rules();
     let words = rules.words();
-    let waits = state.unjudged().is_some();
-    let (issues, notes) = if waits { (0, 0) } else { state.failing() };
+    let (issues, notes) = state.failing();
     let tip = match (issues, notes) {
-        _ if waits => {
-            "The deck is checked once the card pool is here. Click to choose what it is checked against".to_string()
-        }
         (0, 0) => format!("Legal in {words}. Click to choose what it is checked against"),
         (0, 1) => format!("Legal in {words}, with a note. Click to read"),
         (0, notes) => format!("Legal in {words}, with {notes} notes. Click to read"),

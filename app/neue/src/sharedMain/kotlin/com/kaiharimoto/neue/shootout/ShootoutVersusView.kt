@@ -278,7 +278,7 @@ private fun VersusTrial(h: NeueHolders, phone: Boolean) {
         if (phone) Words(progressLine(h), quiet = true, maxLines = 2)
         if (v.sessionMs >= VersusRun.SESSION_MS) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Words("Ten minutes in: a good place to stop. Every answer is kept.", Modifier.weight(1f, fill = false))
+                Words("Ten minutes in: a good place to stop. Every answer is kept.")
                 Action("Stop and see the results", v::stop)
             }
         }
