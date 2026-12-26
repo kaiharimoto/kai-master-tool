@@ -205,3 +205,7 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   beside it: the page over a long first copy is told to no screen reader.
 - **B1191 and B1194** (`47e6e778c`, `97262465c` on `rust-work/r72a-decks`): agreed to, both apps. The rule that had no test in B1194 has one
   for Rust, [here](tests/hands_from_their_top.md), for its builder to take; Kotlin's holds by reading.
+- **B1078 and B1079** (`78aeae203` Kotlin, `66bf2fa91` Rust, on `hunt/duel`): agreed to. 4,946 made-up lines of one to five moves were kept
+  and played again. Written by 1.3.6 and read by it, 3,771 came out as they were; the same read by today's Kotlin, 4,562; written today,
+  4,671, the same ones in 1.3.6, today's Kotlin and Rust. None is worse than before, and no hidden card is named. Left: two copies on the
+  field at once, the other player's cards, and a card turned over in a pile, which is written as a line nobody reads.
