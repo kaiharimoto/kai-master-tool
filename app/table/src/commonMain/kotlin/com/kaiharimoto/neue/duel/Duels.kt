@@ -520,6 +520,7 @@ class Duels(val store: DuelStore) {
                 aiWatch.readBack()
                 if (game != null) replayer.origin = record.parent?.let { it to (record.parentAt ?: 0) }
                 network.readBack()
+                sitsAcross()
             }
         }
     }
@@ -552,6 +553,8 @@ class Duels(val store: DuelStore) {
         spot.closeSpotlight()
         replayer.closeReplay()
         bottom = 0
+        // Across from Ai, where it deals for its own seat or plays there.
+        sitsAcross(byAi)
         picking.clearSelection()
         chainMenu = null
         linkTarget = null
@@ -941,11 +944,26 @@ class Duels(val store: DuelStore) {
     /** Ai is playing the other seat (set by the page): the person cannot sit there and see its hand (1.0.85). */
     var aiEngaged = false
 
+    /** The seat Ai plays at this screen's own table, set by the app, or null; asked whether Ai deals a duel for its own seat now. */
+    var aiSits: (deals: Boolean) -> Int? = { null }
+
+    /**
+     * The person never sits at the seat Ai plays, whichever way the duel came to the table, a new one or one played on, and
+     * whenever Ai sat down to it: from there they would look into its hand.
+     */
+    fun sitsAcross(deals: Boolean = false) {
+        if (network.role != null || spectating || aiSits(deals) != bottom) return
+        spot.closeSpotlight()
+        bottom = 1 - bottom
+        strip = null
+        attacking = null
+    }
+
     fun swap() {
         if (networked || spectating) return
         val g = game ?: return
         if (g.state.solo) return
-        if (aiEngaged) { problem = "Ai plays the other seat: sitting there would show you its hand."; return }
+        if (aiSits(false)?.let { it != bottom } ?: aiEngaged) { problem = "Ai plays the other seat: sitting there would show you its hand."; return }
         attacking = null
         // What the box shows — an answer about a hand, a line typed — was the other seat's (the red team).
         spot.closeSpotlight()

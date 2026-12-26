@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelCardInfo
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
+import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.ai.DuelBrief
@@ -185,6 +186,39 @@ class TableOfOthersTest {
         // From one seat there to the other, and out.
         client.hear(LoungeWire.Seated("r1", null))
         client.hear(LoungeWire.Seated(null, null))
+        assertEquals(1, h.duel.bottom)
+    }
+
+    /** From the seat Ai plays they would look into its hand: they sit across from it, whichever way the duel came to the table. */
+    @Test
+    fun thePersonSitsAcrossFromAi() = main {
+        fun plays(on: Boolean, seat: Int) = h.neue.update { it.copy(ai = it.ai.copy(enabled = true), duel = it.duel.copy(aiPlays = on, aiSeat = seat, knowledge = DuelPrefs.KNOW_SEAT)) }
+        plays(true, 0)
+        own()
+        assertEquals(1, h.duel.bottom)
+        assertEquals(setOf(1), h.duel.viewers(h.neue.prefs.duel))
+        h.duel.swap()
+        assertEquals(1, h.duel.bottom, "never to its seat")
+        assertTrue(h.duel.problem.orEmpty().startsWith("Ai plays the other seat"), "${h.duel.problem}")
+        h.duel.openGame("An old one", h.duel.game!!)
+        h.duel.bottom = 0
+        h.duel.branch()
+        assertEquals(1, h.duel.bottom, "one played on from a replay")
+        // From its seat they may always turn away.
+        h.duel.bottom = 0
+        h.duel.swap()
+        assertEquals(1, h.duel.bottom)
+        sitsDown(0)
+        client.lost()
+        assertEquals(1, h.duel.bottom)
+        // Two people at one screen: a new duel begins at the first seat, and the table is turned as they like.
+        plays(false, 0)
+        own("two")
+        assertEquals(0, h.duel.bottom)
+        h.duel.swap()
+        assertEquals(1, h.duel.bottom)
+        // One that Ai deals for its own seat.
+        h.duel.start(DuelHeader("dealt", 7, seats(900000003, 900000004)), byAi = true)
         assertEquals(1, h.duel.bottom)
     }
 

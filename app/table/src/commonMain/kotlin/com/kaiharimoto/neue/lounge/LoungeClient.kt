@@ -171,6 +171,7 @@ class LoungeClient(
         duels.bottom = home
         letsGo()
         duels.network.readBack()
+        duels.sitsAcross()
     }
 
     /** What was picked, laid open or begun was on the table before, or another seat's. */

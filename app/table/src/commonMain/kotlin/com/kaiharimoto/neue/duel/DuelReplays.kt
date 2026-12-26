@@ -327,6 +327,7 @@ class DuelReplays(private val d: Duels) {
         origin = r.id to r.at
         d.network.dealt()
         closeReplay()
+        d.sitsAcross()
         d.picking.clearSelection()
         d.save()
     }
