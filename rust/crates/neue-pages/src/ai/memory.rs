@@ -34,6 +34,7 @@ use super::lazy::Lazy;
 use super::review;
 use super::state::AiState;
 use crate::ai::hands;
+use crate::builder::Form;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Field, Waker};
