@@ -1578,6 +1578,7 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "goes_on_from",
         "the table's own question asks it as the duel moves (`follow_the_table`), held by duel_shortcuts and DuelEffectTableTest",
     ),
+    ("duel/log.rs", "taken_back", "the lounge-table lane takes a move back through the room's table, an answered one too"),
     ("duel/net/duel_mirror.rs", "name_ref", "duel_mirror::opened lays an open Deck out by it"),
     ("duel/net/duel_mirror.rs", "name_of", "duel_host::resolve reads a card named out of an open Deck by it"),
     ("duel/net/duel_mirror.rs", "OPEN", "duel_pins holds Kotlin's words, and lounge_guest says when"),
