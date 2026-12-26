@@ -115,6 +115,9 @@
   `switched.sh`. The page forgets the lanes `search-ratings` and `duel-stores`, and that `rust.yml` also unpacks the ladder's games.
 - **`hunt/platform`'s B576**: `0b1f45183` passed, run. `f2598bbf8` not yet, for the duel alone: the log's last line says "closed" where the duel's
   file could not be read, or an earlier save of it had failed.
+- **`rust-work/r67c`'s one maths for every system** (`5a1c9b0c7`): right and no slower. Not yet for its list: `ai/calc`, `present/themes.rs` and
+  `json.rs` still ask the system. A sweep of 58,000 ladders, marks, memories and fields against Kotlin had no difference. The sign test's last
+  digits moved, which `PlayerSeries` prints whole: 294 of 1,225 results. Its thrown die was not swept.
 - **Passed on `rust-work/r76b`**: B752 (`5f54589c8b`), run.
 - **Passed on `rust-work/r712`**: `120b19c32`, `5fa95bfa1`, `066ca2bcf`, `d38b98afd`, run; the browser's page is CI's to compile.
 - **Passed on `rust-work/r67b-apps`**: B790 in Kotlin, `451ce9a38` with `7c50eb522`.
