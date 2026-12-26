@@ -597,4 +597,9 @@ keys run against the arrow (`Field::goes`; Compose goes by the line's side). Pic
 
 **B1193 and B1214, second round** (`38715e074`): yes to both.
 
-Expected: B578's second round; improve-a's B923, B1151 and LATER 35.
+**B1151, B923, LATER 35** (improve/a): yes to each, `1f84bce880` with a should: where its window cannot be made, the wait for the library is unseen.
+**B580** (hunt/platform `010f6f0f0`, `181e34398`): yes.
+**B578, second round in Rust** (`5d850b78f`): the three are mended; not yet, since the caret goes to the line's start behind an emoji of several signs
+or an accent typed apart, where Skia has no box for the last sign alone. On a slide that is older.
+
+Expected: B578's third round.
