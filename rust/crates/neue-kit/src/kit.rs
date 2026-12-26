@@ -149,6 +149,9 @@ pub fn action_words(label: &str, opens: bool, goes: bool) -> String {
 /// The least of a menu's hint worth showing, in dp: under it there are two letters and an ellipsis.
 const HINT_LEAST: f32 = 40.0;
 
+/// Letters larger than this many times their size are set down to be whole where they would be cut ([`Words::least`]).
+const LARGE: f32 = 1.3;
+
 impl Kit {
     /// The kit in a look, at a density, with Compose's raster settings for this system.
     pub fn new(fonts: Fonts, colors: Colors, density: f32) -> Self {
@@ -267,6 +270,7 @@ impl Kit {
             caret: None,
             chosen: None,
             field: false,
+            least: self.large().then_some(self.density),
             spans: Vec::new(),
         })
     }
@@ -315,11 +319,27 @@ impl Kit {
             caret: None,
             chosen: None,
             field: false,
+            least: None,
             spans: Vec::new(),
         }
         .paragraph();
         paragraph.layout(f32::INFINITY);
         crate::text::asked(&paragraph) as i32
+    }
+
+    /// Whether letters are so large that what was laid out for them at their own size may not hold them.
+    pub fn large(&self) -> bool {
+        self.text_scale > LARGE
+    }
+
+    /// Words to choose from or to press, `space` pixels apart on one line, each centred on it; with large letters those that do
+    /// not fit go on to another.
+    pub fn across(&self, space: i32, children: Vec<Node>) -> Node {
+        if self.large() {
+            Node::flow_across(space, crate::layout::Bias::CENTER, 0, children)
+        } else {
+            Node::row(space, crate::layout::Bias::CENTER, children)
+        }
     }
 
     /// Text (14/20): everything read. `medium` is "this one"; `quiet` is off, not chosen, a placeholder.

@@ -1603,6 +1603,19 @@ fn pool(
     let header = pool_header(kit, state, width - gutter, phone);
     // The grid has what the header and the filters leave: its rows are composed against that height.
     let mut header_height = measure(&header, Constraints::up_to(width - gutter, INFINITY)).bounds.height;
+    // With large letters on a phone lying down it took all there is, and no card was in sight.
+    let header = if phone && kit.large() && height - header_height < px(LEAST_CARDS) {
+        header_height = header_height.min((height - px(LEAST_CARDS)).max(height / 2));
+        header
+            .outside(vec![
+                Modifier::FillMaxWidth,
+                Modifier::Height(header_height),
+                Modifier::VerticalScrolled(px(SCROLL_REACH), state.scrolled.get().header),
+            ])
+            .named(HEADER_SCROLL)
+    } else {
+        header
+    };
     let mut parts = vec![header];
     if state.prefs.filters_open {
         if frame.form == Form::Tablet {
@@ -1671,6 +1684,8 @@ fn pool(
         .outside(vec![state.zen.away()])
 }
 
+/// The least of a phone's pool its cards have, in dp.
+const LEAST_CARDS: f32 = 72.0;
 /// The most of the pool's height its filters take (`FILTERS_MOST`), and the most of a phone's (`PHONE_FILTER_SHARE`).
 const FILTERS_MOST: f32 = 380.0;
 const PHONE_FILTER_SHARE: f32 = 0.45;
@@ -1679,6 +1694,8 @@ const PHONE_FILTER_SHARE: f32 = 0.45;
 pub(crate) struct Scrolled {
     /// The pool's filters.
     pub filters: i32,
+    /// What stands over the pool's cards, on a phone whose letters leave them no room under it.
+    pub header: i32,
     /// The side column's card.
     pub card: i32,
     /// The groups over it.
@@ -1691,6 +1708,8 @@ pub(crate) struct Scrolled {
 pub(crate) const CARD_SCROLL: &str = "scroll:column-card";
 /// The groups'.
 pub(crate) const GROUPS_SCROLL: &str = "scroll:column-groups";
+/// The box what stands over the pool's cards scrolls in.
+pub(crate) const HEADER_SCROLL: &str = "scroll:pool-header";
 /// The box the pool's filters scroll in.
 pub(crate) const FILTERS_SCROLL: &str = "scroll:pool-filters";
 

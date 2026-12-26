@@ -121,7 +121,7 @@ impl Desk {
         let unit = kit.px(neue_kit::tokens::tokens().grid.unit as f32);
         let mut row = vec![kit.words(&at, false, false).outside(vec![Modifier::Padding(unit, 0, unit, 0)])];
         row.extend(set.then(|| act(kit, COPY, "Copy", ActionStyle::default())));
-        let mut parts = vec![Node::row(0, Bias::CENTER, row).outside(vec![kit.flush_start()])];
+        let mut parts = vec![kit.across(0, row).outside(vec![kit.flush_start()])];
         parts.extend(center.tunnel.as_deref().map(|words| kit.words(words, false, true)));
         labelled(kit, "The address", parts)
     }

@@ -797,7 +797,7 @@ impl Page for Duel {
         if let Some(replay) = duels.and_then(|d| d.replay.as_ref()) {
             let around = replay_bar::Around {
                 width: room.width,
-                phone: app.builder.form.phone(),
+                phone: parts::headed_under(kit, app, room, replay_bar::LINES),
                 noting: self.noted(),
                 unsolved: duels.and_then(|d| d.solve_refusal(app)),
                 review: duels.and_then(|d| d.review_view(app)),
@@ -813,7 +813,7 @@ impl Page for Duel {
             used = rows.iter().map(|row| measure(row, Constraints::up_to(room.width, INFINITY)).bounds.height).sum();
         }
         let left = Room { top: room.top + used, height: (room.height - used).max(0), ..room };
-        rows.push(self.area(kit, app, left, || around::empty(kit)).weighted(1.0, true));
+        rows.push(self.area(kit, app, left, || around::empty(kit, app)).weighted(1.0, true));
         Node::column(0, Bias::START, rows).with(Modifier::FillMaxSize)
     }
 

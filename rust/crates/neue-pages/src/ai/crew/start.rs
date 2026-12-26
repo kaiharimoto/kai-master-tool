@@ -16,7 +16,7 @@ use neue_core::kotlin;
 use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::stored::generated::{AiConnection, RoutePrefs};
 use neue_kit::kit::{ActionStyle, Kit};
-use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
+use neue_kit::layout::{INFINITY, Modifier, Node};
 use neue_kit::press::Press;
 
 use super::route;
@@ -303,7 +303,7 @@ impl Start {
             let chosen = now == Some(i);
             kit.chosen_word(words, chosen, chosen).pressing(Press::new(format!("{of}{i}")))
         });
-        Node::row(0, Bias::CENTER, words.collect()).outside(vec![kit.flush_start()])
+        kit.across(0, words.collect()).outside(vec![kit.flush_start()])
     }
 
     /// A short field: what is typed, or what it is for.

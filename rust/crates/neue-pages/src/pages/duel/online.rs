@@ -118,7 +118,7 @@ fn leaving(kit: &Kit, words: &str, across: i32, over_table: bool) -> Node {
     let stay = ActionStyle { primary: true, ..ActionStyle::default() };
     let presses =
         vec![action(kit, GO, "Leave the duel", ActionStyle::default(), None), action(kit, STAY, "Stay", stay, None)];
-    let presses = Node::row(0, Bias::CENTER, presses).outside(vec![kit.flush_start()]);
+    let presses = kit.across(0, presses).outside(vec![kit.flush_start()]);
     let mut room = vec![Modifier::Width(across)];
     room.extend(over_table.then(|| over(kit)));
     room.push(Modifier::Padding(kit.px(12.0), kit.px(8.0), kit.px(4.0), 0));
@@ -160,7 +160,7 @@ fn choices(kit: &Kit, name: &str, now: usize, options: &[String]) -> Node {
         .iter()
         .enumerate()
         .map(|(i, words)| kit.chosen_word(words, i == now, i == now).pressing(Press::new(format!("{name}{i}"))));
-    Node::row(0, Bias::CENTER, words.collect()).outside(vec![kit.flush_start()])
+    kit.across(0, words.collect()).outside(vec![kit.flush_start()])
 }
 
 /// `OnlineSetup`: a table opened, its code to share; or the code of one typed.
@@ -217,7 +217,7 @@ pub(super) fn setup(kit: &Kit, app: &App, with: &Setup<'_>) -> Vec<Node> {
     let mut row = vec![kit.action("Join the table", style).pressing(press)];
     let unit = kit.px(tokens().grid.unit as f32);
     row.extend(status(Role::Guest).map(|s| kit.words(s, false, false).with(Modifier::Padding(unit, 0, unit, 0))));
-    let row = Node::row(0, Bias::CENTER, row).outside(vec![kit.flush_start()]);
+    let row = kit.across(0, row).outside(vec![kit.flush_start()]);
     parts.push(Node::column(0, Bias::START, vec![field, row]).with(Modifier::FillMaxWidth));
     parts
 }

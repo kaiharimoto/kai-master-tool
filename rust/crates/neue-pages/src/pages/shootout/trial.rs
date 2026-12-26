@@ -10,7 +10,7 @@ use neue_core::shootout::bench::trial_draws::Shown as Hand;
 use neue_core::shootout::model::trial::{Answer, Stratum};
 use neue_core::shootout::store::shootout_log::{RATE, StoredTrial};
 use neue_kit::grounds::Ground;
-use neue_kit::kit::ActionStyle;
+use neue_kit::kit::{ActionStyle, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::press::Press;
 
@@ -37,6 +37,9 @@ const SKIP: &str = "shootout:why:skip";
 const DONE: &str = "shootout:why:done";
 /// An answer's own line, a finger's least, in dp.
 const ANSWER_ROW: f32 = 44.0;
+/// The least height a hand's cards are read in, dp, and the box a page too short for that scrolls in.
+const LEAST_HAND: f32 = 96.0;
+const TRIAL: &str = "scroll:shootout:trial";
 /// A card's words in the strip they are read in, by its passcode.
 const READ_ON: &str = "scroll:shootout:read:";
 /// The words of the card being read, over the title of two hands lying down: a press puts them away.
@@ -164,7 +167,7 @@ impl Sheet<'_> {
                 below.push(if folded { self.why_folded(question) } else { question });
             }
             let shown = s.teach.verdict.as_ref().filter(|_| self.ai).and_then(answer_of);
-            below.push(self.answers(s.thinking, alone, ANSWER, shown));
+            below.push(self.answers(s.thinking, alone, ANSWER, (shown, self.across(room))));
             if self.lying() && !self.one_hand() {
                 below.push(self.strip_beside(self.last_said(alone, false).as_deref()));
             }
@@ -233,6 +236,11 @@ impl Sheet<'_> {
         (self.px(across), self.px(down), self.px(gap))
     }
 
+    /// How wide what stands round a hand is, in pixels.
+    fn across(&self, room: Room) -> i32 {
+        (room.width - 2 * self.edges().0).max(0)
+    }
+
     /// What `above` and `below` leave of `room` for the hands, dp.
     fn left(&self, above: &[Node], below: &[Node], room: Room) -> (f32, f32) {
         let (across, down, gap) = self.edges();
@@ -240,6 +248,12 @@ impl Sheet<'_> {
         let taken: i32 = above.iter().chain(below).map(|node| tall(node, width) + gap).sum();
         let height = (room.height - 2 * down - taken).max(0);
         (width as f32 / self.kit.density, height as f32 / self.kit.density)
+    }
+
+    /// The least height the hands on the page can be read in, dp.
+    fn least_hands(&self) -> f32 {
+        let hands = if self.one_hand() { 1.0 } else { 2.0 };
+        hands * (LEAST_HAND + self.head_height())
     }
 
     /// `above`, then what is left of `room` for the hands, then `below`: a hand is as large as it can be.
@@ -254,12 +268,24 @@ impl Sheet<'_> {
             return self.beside(above, below, room, hands);
         }
         let (across, down, gap) = self.edges();
-        let hands = hands(self.left(&above, &below, room));
+        let (width, left) = self.left(&above, &below, room);
+        let least = self.least_hands();
         let mut parts = above;
-        parts.push(hands.outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true));
+        let padded = Modifier::Padding(across, down, across, down);
+        if self.kit.large() && left < least {
+            // With large letters what is said round the hands left them nothing: the page scrolls, and they are seen.
+            let hands = hands((width, least)).outside(vec![Modifier::FillMaxWidth, Modifier::Height(self.px(least))]);
+            parts.push(hands);
+            parts.extend(below);
+            let scrolled = Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(TRIAL));
+            return Node::column(gap, Bias::START, parts)
+                .with(Modifier::FillMaxWidth)
+                .outside(vec![Modifier::FillMaxSize, scrolled, padded])
+                .named(TRIAL);
+        }
+        parts.push(hands((width, left)).outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true));
         parts.extend(below);
-        Node::column(gap, Bias::START, parts)
-            .outside(vec![Modifier::FillMaxSize, Modifier::Padding(across, down, across, down)])
+        Node::column(gap, Bias::START, parts).outside(vec![Modifier::FillMaxSize, padded])
     }
 
     /// [`Self::filled`] on a phone lying down, which has no height for what is asked under the hands: `above` over them, and
@@ -282,10 +308,17 @@ impl Sheet<'_> {
         if alone {
             taken += self.px(READ_LYING) + gap;
         }
-        let height = (room.height - 2 * down - taken).max(0);
-        let hands = hands((left as f32 / self.kit.density, height as f32 / self.kit.density));
+        let height = (room.height - 2 * down - taken).max(0) as f32 / self.kit.density;
+        let least = self.least_hands() - if alone { self.head_height() } else { 0.0 };
+        // Lying down they are smaller, and one line more is worth its place.
+        let short = self.kit.large() && height < least * 0.8;
+        let hands = hands((left as f32 / self.kit.density, if short { least } else { height }));
         let mut cards = above;
-        cards.push(hands.outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true));
+        cards.push(if short {
+            hands.outside(vec![Modifier::FillMaxWidth, Modifier::Height(self.px(least))])
+        } else {
+            hands.outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true)
+        });
         if alone {
             // Under the one hand, whose cards the width holds small: the answers stay where they are while a card is read.
             let told =
@@ -299,7 +332,13 @@ impl Sheet<'_> {
                 Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(&about)),
             ])
             .named(about);
-        let mut over = vec![Node::column(gap, Bias::START, cards).with(Modifier::FillMaxSize)];
+        let cards = Node::column(gap, Bias::START, cards);
+        let mut over = vec![if short {
+            let scrolled = Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(TRIAL));
+            cards.with(Modifier::FillMaxWidth).outside(vec![Modifier::FillMaxSize, scrolled]).named(TRIAL)
+        } else {
+            cards.with(Modifier::FillMaxSize)
+        }];
         if let Some(reading) = self.s.reading.filter(|_| !alone && !self.is_pair()) {
             let words = self.words_strip(Some(reading), None);
             over.push(words.outside(vec![
@@ -440,18 +479,19 @@ impl Sheet<'_> {
 
     /// A first visit's answers: the scale, still.
     pub fn still_answers(&self, alone: bool) -> Node {
-        self.answers(true, alone, STILL, None)
+        self.answers(true, alone, STILL, (None, 0))
     }
 
     /// The scale of a hand being judged.
-    pub fn answer_scale(&self, thinking: bool, alone: bool) -> Node {
-        self.answers(thinking, alone, ANSWER, None)
+    pub fn answer_scale(&self, thinking: bool, alone: bool, room: Room) -> Node {
+        self.answers(thinking, alone, ANSWER, (None, self.across(room)))
     }
 
     /// `AnswerScale`: the five answers, best to worst, each a word and its band in tens, under its key at a desk; Ai's own, once
     /// it is shown, under its name.
-    fn answers(&self, off: bool, alone: bool, prefix: &str, ai: Option<Answer>) -> Node {
-        if self.lying() && prefix == ANSWER {
+    fn answers(&self, off: bool, alone: bool, prefix: &str, (ai, room): (Option<Answer>, i32)) -> Node {
+        let (gap, tall) = if self.phone { (4.0, 64.0) } else { (8.0, 72.0) };
+        if prefix == ANSWER && (self.lying() || !self.answers_fit(alone, room, gap)) {
             return self.answers_listed(off, alone, ai);
         }
         let one = |(i, answer): (usize, &Answer)| {
@@ -489,9 +529,19 @@ impl Sheet<'_> {
                 ])
                 .weighted(1.0, true)
         };
-        let (gap, tall) = if self.phone { (4.0, 64.0) } else { (8.0, 72.0) };
         Node::row(self.px(gap), Bias::START, words::SCALE.iter().enumerate().map(one).collect())
             .outside(vec![Modifier::FillMaxWidth, Modifier::Height(self.px(tall))])
+    }
+
+    /// Whether each word of the five answers has room in a fifth of a line `room` pixels wide.
+    fn answers_fit(&self, alone: bool, room: i32, gap: f32) -> bool {
+        if self.kit.large() {
+            // A line of the band and one of the answer are as high as they stand in, or more.
+            return false;
+        }
+        let inside = (room - 4 * self.px(gap)) / 5 - 2 * self.px(if self.phone { 4.0 } else { 12.0 });
+        let fits = |word: &str| self.kit.width_of(word, Role::Text) <= inside;
+        words::SCALE.iter().all(|answer| words::label(*answer, alone).split(' ').all(fits))
     }
 
     /// The question over its five answers, each on a line of its own a finger can press, whose own height parts them from it:

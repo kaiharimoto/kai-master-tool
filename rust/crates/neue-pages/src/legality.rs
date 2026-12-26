@@ -165,7 +165,7 @@ impl Legality {
             let on = m == mode;
             kit.chosen_word(&words, on, on).pressing(Press::new(format!("{ON}{name}")))
         });
-        parts.push(Node::row(0, Bias::CENTER, modes.collect()));
+        parts.push(kit.across(0, modes.collect()));
         if mode == Mode::Day && app.android {
             parts.push(picked_day(kit, &app.settings().legal_as_of));
         } else if mode == Mode::Day {

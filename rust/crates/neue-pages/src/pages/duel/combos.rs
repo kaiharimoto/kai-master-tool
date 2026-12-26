@@ -360,7 +360,7 @@ pub(super) fn switch(kit: &Kit, on: bool, name: &str, press: &str) -> Node {
         let press = if state == on { press } else { press.caption(does) };
         kit.chosen_word(word, state == on, state == on).pressing(press)
     });
-    let row = Node::row(0, Bias::CENTER, words.into());
+    let row = kit.across(0, words.into());
     row.outside(vec![Modifier::Describes(name.into()), kit.flush_start()])
 }
 

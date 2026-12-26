@@ -194,8 +194,14 @@ impl Sheet<'_> {
     }
 
     /// `headHeight()`: how high a hand's head stands; the cards have what is left.
-    fn head_height(&self) -> f32 {
-        if self.touch { HEAD_TOUCHED } else { HEAD }
+    pub fn head_height(&self) -> f32 {
+        // Two lines of large letters are taller than a finger's line.
+        let least = if self.touch { HEAD_TOUCHED } else { HEAD };
+        if !self.kit.large() {
+            return least;
+        }
+        let lines = if self.phone { 32.0 } else { 16.0 };
+        least.max(lines * self.kit.sp(Role::Label))
     }
 
     /// `RateHands`: a rating's hands in `room` dp, theirs above.

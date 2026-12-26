@@ -83,12 +83,14 @@ const SIDE_AS: &str = "siding:side-as";
 const LIST: &str = "scroll:siding:list";
 const PLANS: &str = "scroll:siding:plans";
 const BODY: &str = "scroll:siding:body";
-const EMPTY: &str = "scroll:siding:empty";
 const THEIR: &str = "scroll:siding:theirs";
 
 /// Sizes in dp: under this a page is one column, and from this their plan stands beside the deck; the matchups' column,
 /// and their plan's.
 const NARROW: f32 = 700.0;
+/// Letters from here on are large, and how high, dp, the desk's page is then at least for each of their size.
+const LARGE: f32 = 1.3;
+const LEAST_BOARD: f32 = 540.0;
 const WIDE: f32 = 1100.0;
 const MATCHUPS: f32 = 224.0;
 const THEIR_WIDTH: f32 = 320.0;
@@ -605,13 +607,7 @@ fn unsaved(kit: &Kit, app: &App, room: Room) -> Node {
         "A side plan is kept with its deck, so the deck needs saving first. Then add the decks you expect to face.";
     said.push(parts::empty(kit, "Save this deck to side it.", line, Some(save)));
     // It scrolls: with large letters on a phone its one action was under the page's foot (B529).
-    empty_scrolls(kit, app, Node::column(0, Bias::START, said))
-}
-
-/// A page's few words, which scroll where they are taller than the page.
-fn empty_scrolls(kit: &Kit, app: &App, said: Node) -> Node {
-    let scrolls = Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(EMPTY));
-    said.outside(vec![Modifier::FillMaxSize, scrolls]).named(EMPTY)
+    parts::empty_scrolls(kit, app, Node::column(0, Bias::START, said))
 }
 
 /// A matchup's two marks, going first and then second: sided with a reason, sided, or not yet.
@@ -680,7 +676,7 @@ impl<'a> Sheet<'a> {
             };
             let primary = ActionStyle { primary: true, ..ActionStyle::default() };
             let new = self.kit.action("New opponent", primary).pressing(Press::new(NEW));
-            empty_scrolls(self.kit, self.app, parts::empty(self.kit, "No matchups yet.", &line, Some(new)))
+            parts::empty_scrolls(self.kit, self.app, parts::empty(self.kit, "No matchups yet.", &line, Some(new)))
         } else {
             self.body(left)
         };
@@ -779,6 +775,18 @@ impl<'a> Sheet<'a> {
 
     /// The desk's: the plans take what they need, up to half the height, and the deck to side from fills the rest.
     fn matchup(&self, room: (i32, i32), wide: bool) -> Node {
+        // With large letters the plans and the board's own lines left its cards 15 dp: as high as they need, it scrolls.
+        let least = self.px(LEAST_BOARD * self.kit.text_scale);
+        if self.kit.text_scale > LARGE && room.1 < least {
+            let whole = self.matchup_in((room.0, least), wide).outside(vec![Modifier::Height(least)]);
+            let scrolled = Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(BODY));
+            return whole.outside(vec![Modifier::FillMaxSize, scrolled]).named(BODY);
+        }
+        self.matchup_in(room, wide)
+    }
+
+    /// The same, in a room high enough for it.
+    fn matchup_in(&self, room: (i32, i32), wide: bool) -> Node {
         let (across, top, foot, gap) = (self.px(24.0), self.px(16.0), self.px(12.0), self.px(16.0));
         let width = room.0 - 2 * across;
         let mut parts = self.plans(width, false);
@@ -817,7 +825,7 @@ impl<'a> Sheet<'a> {
                 let on = *t == model.turn;
                 self.kit.chosen_word(t.title(), on, on).pressing(Press::new(format!("{TURN}{i}")))
             });
-            out.push(Node::row(0, Bias::CENTER, turns.collect()));
+            out.push(self.kit.across(0, turns.collect()));
             out.push(plans::turn(self, model.turn, width));
         } else {
             let gap = self.px(16.0);

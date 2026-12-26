@@ -12,7 +12,8 @@ use neue_kit::tokens::tokens;
 
 use crate::ai;
 use crate::builder::{
-    self, Arrangement, BuilderState, CARD_SCROLL, FILTER, FILTERS_SCROLL, GROUPS_SCROLL, SEARCH, Scrolled,
+    self, Arrangement, BuilderState, CARD_SCROLL, FILTER, FILTERS_SCROLL, GROUPS_SCROLL, HEADER_SCROLL, SEARCH,
+    Scrolled,
 };
 use crate::deck_files::{self, Which};
 use crate::desk::{Input, Outcome, View};
@@ -86,6 +87,7 @@ impl Page for Builder {
         app.builder.typing.replace(written);
         app.builder.scrolled.set(Scrolled {
             filters: app.scrolled(FILTERS_SCROLL),
+            header: app.scrolled(HEADER_SCROLL),
             card: app.scrolled(CARD_SCROLL),
             groups: app.scrolled(GROUPS_SCROLL),
             row: app.scrolled(builder::ACROSS),

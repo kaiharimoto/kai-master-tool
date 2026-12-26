@@ -723,7 +723,7 @@ impl<'a> Sheet<'a> {
         let one = |(i, words): (usize, &&str)| {
             self.kit.chosen_word(words, i == chosen, i == chosen).pressing(Press::new(format!("{prefix}{i}")))
         };
-        Node::row(0, Bias::CENTER, options.iter().enumerate().map(one).collect())
+        self.kit.across(0, options.iter().enumerate().map(one).collect())
     }
 
     /// A key's name, where there are keys.
