@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{self, DuelAction};
+use neue_core::duel::ai::cue::AiCue;
 use neue_core::duel::ai::{brief, combos};
 use neue_core::duel::battle::DuelBattle;
 use neue_core::duel::effects::card_script::FxTag;
@@ -593,6 +594,12 @@ impl Duels {
             self.keep_the_question(app);
             return;
         }
+        // A table put back by Undo or Redo waits for the person's move, or for them to ask.
+        if force {
+            self.go_on();
+        } else if self.ai.answer.put_back {
+            return;
+        }
         // Not while the person is at a Shortcut of their own.
         if self.choosing().is_some() {
             return;
@@ -637,6 +644,30 @@ impl Duels {
             Ok(work) => self.search.cue = Some(Cue { work, answers, sent: at.1, at, engine, gone: false }),
             Err(why) => self.problem = Some(format!("The search could not be asked: {why}")),
         }
+    }
+
+    /// `waits()`: whether the search has something to do on a table put back, and waits for the person to move or to ask it.
+    pub(super) fn search_waits(&self, app: &App) -> bool {
+        if !self.ai.answer.put_back || self.search.busy() || !self.search_on(app, false) {
+            return false;
+        }
+        // The foot has Ai's answer to say first, where it is at one.
+        if matches!(self.cue_now(app), AiCue::Busy | AiCue::DontWait) {
+            return false;
+        }
+        let seat = app.settings().duel.ai_seat;
+        let Some(g) = self.game.as_ref().filter(|g| may_wait(&g.state, seat)) else { return false };
+        if g.state.chain.is_empty() || g.state.proposal.is_some() || g.state.window.is_some() {
+            return true;
+        }
+        // Whose move it is on a chain is the engine's to say.
+        let now = self.shortcuts();
+        let Some((now, fx)) = now.as_ref().and_then(|now| Some((now, now.fx.clone()?))) else {
+            return g.state.chain.last().is_some_and(|link| link.seat != seat);
+        };
+        let (book, facts) = (now.book.clone(), now.facts.clone());
+        let t = FxTable { state: g.state.clone(), fx, book, facts, seed: g.header.seed };
+        table_cue::of(&t.current(), seat).is_some()
     }
 
     /// `stop()`: the search stopped where it stands.
@@ -986,7 +1017,10 @@ mod tests {
         };
         let moves = DuelRecord { entries: vec![entry], cursor: 1, ..game.record("", None, None, 0) };
         let moves = DuelCodec::encode(&moves).expect("a record");
+        // Undo itself ends a search under way: this is any other road to a table as long as the last.
+        let under_way = duels.search.cue.take();
         another_of_the_same_length(&app, &mut duels);
+        duels.search.cue = under_way;
         let was = duels.game.as_ref().expect("a duel").entries.len();
         let Answer::Moved(record) = duels.moved_by_the_search(&app, &moves) else { panic!("it was made") };
         assert_eq!(duels.game.as_ref().expect("a duel").entries.len(), was);

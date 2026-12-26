@@ -30,12 +30,15 @@ fn material() -> Host {
 fn frames(host: &mut Host) -> usize {
     let end = Instant::now() + Duration::from_millis(400);
     let mut count = 0;
-    while Instant::now() < end {
-        let next = host.tick();
+    loop {
+        let wakes = host.tick().map_or(end, |at| at.min(end));
         count += usize::from(host.take_redraw());
-        std::thread::sleep(next.map_or(end, |at| at.min(end)).saturating_duration_since(Instant::now()));
+        std::thread::sleep(wakes.saturating_duration_since(Instant::now()));
+        // A moment it named inside this time is given to it, however late a busy machine wakes for it.
+        if wakes >= end {
+            return count;
+        }
     }
-    count
 }
 
 #[test]
