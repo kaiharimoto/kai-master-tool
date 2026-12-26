@@ -148,9 +148,11 @@ class Takes(day.Day):
         """The show of the presentation `name`, from Present's list."""
         phone = self.phone
         self.comes_home()
-        if not phone.stands(f"present:show:{name}", 3):
+        if "scroll:present:library" not in phone.page()["boxes"]:
             phone.shell("input keycombination KEYCODE_CTRL_LEFT KEYCODE_6")
             phone.wait(4)
+        # A phone lies down on Present, and the list's tiles are taller than what is left of it: their Show is below the edge.
+        phone.drawn_to(f"present:show:{name}", "scroll:present:library")
         phone.tap(f"present:show:{name}", 4)
 
     def records(self):

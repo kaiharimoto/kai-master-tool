@@ -478,3 +478,7 @@ app's first page and the next three things. **Not run yet**, and that the image 
 seconds, so it is not silent; the reader had been handed nothing at its first look there too. But TalkBack's green frame, which stands on the first thing of Android's own Settings, stood on nothing of the app's. Whether
 that is the same fault, mended since, is what the next run says. The three swipes after it say nothing: `input`'s go past TalkBack, straight to the app, and one opened a card. The finger is the emulator's own now, the
 frame is looked for in each picture, the words are asked of TalkBack's own log, and the Kotlin app is asked the same beside it. Android 15 and 16.
+
+**The versions again, run 51887731651** (`033b69c92`; Android 8, 15 and 16 as phones): the reader is handed 49 to 50 things at its first look on all three. 15 and 16 green whole. 8 has one red of the walk's: the Kotlin app was
+ended with its keyboard up, a finger met that keyboard, and Android 8's own keyboard crashed; it is left first now. **The takes, run 51886438484**: on the two phones none was begun, for Present lies down there and the
+list's Show is below the edge: it is scrolled to now.
