@@ -637,9 +637,9 @@ fn plates(form: Form, size: (i32, i32), letters: f32) -> Vec<(&'static str, [f32
         let (first, second) = (at(&atk.to_string()), at(&def.to_string()));
         let told = at(&format!("{atk} ATK, {def} DEF"));
         assert_eq!(
-            told.is_some(),
-            first.is_some() != second.is_some(),
-            "{both}: a number is alone, and both are not told"
+            told.is_none(),
+            first.is_some() && second.is_some(),
+            "{both}: a number is not shown, and both are not told"
         );
         let shows = if told.is_none() {
             both

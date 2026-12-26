@@ -219,3 +219,7 @@ hint that is written as one of the shortcuts is (`CHORDS`, `menu::entry`), on a 
 
 B1276, the bar. The name's least room grows with the letters (`NAME_LEAST`, 34 dp at their own size, for "Unt…"): at a fixed 48 dp one letter
 of it stood at 200 %, or none. At 320 dp with an update the guide is there, as `BuilderBarTest` asks.
+
+B1288. The boxes of the phases are still the layout's (a lane holds them); where one of them is under `PHASE_MIN`, or the letters are larger,
+the page shares the column out itself: `phaseBoxes` in `DuelChrome.kt`, `boxes_by_words` in `chrome.rs`. B1241 stays open in Kotlin for the
+life points and for an upright phone and a tablet. `lying`, `phone-360` and the `shortcut-lying-*` pictures were drawn again.

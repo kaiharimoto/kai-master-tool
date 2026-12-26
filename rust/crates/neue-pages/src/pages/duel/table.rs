@@ -491,6 +491,11 @@ fn card(v: &View<'_>, f: &CardFrame, (inst, stats): (&CardInst, Option<&Stats>),
         let line = Node::space().with(Modifier::Width(w)).with(Modifier::Height(h)).with(faces::lined(kit));
         on.push(((0, 0), line));
     }
+    // A card too small for a plate has its numbers read where it is drawn all the same.
+    if let Some(stats) = stats.filter(|_| f.look != CardLook::Back && at.w < PLATE_LEAST) {
+        let read = Node::space().with(Modifier::Width(w)).with(Modifier::Height(h));
+        on.push(((0, 0), read.with(Modifier::Describes(stats.said()))));
+    }
     let stats = stats.filter(|_| f.look != CardLook::Back && at.w >= PLATE_LEAST);
     if let Some(stats) = stats {
         on.push(((0, 0), plate_on(kit, stats, at, f.rotation, (w, h))));
