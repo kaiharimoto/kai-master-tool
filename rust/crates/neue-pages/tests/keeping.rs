@@ -1377,15 +1377,16 @@ fn what_still_reads_of_a_damaged_backup_is_offered_and_put_back() {
     };
 
     restore(&mut window, &hurt);
-    let said = "One of its decks is damaged (\u{201c}Here\u{201d}). The one deck that reads, and what else is in it, can be put back. What is \
-                damaged is left out, and what you have here of it stays. How things are now is backed up first.";
+    let said = "One of its decks is damaged (\u{201c}Here\u{201d}). 1 of its 3 decks can be put back, with what else is in it. That takes the \
+                place of what you have here of the same decks and files. What cannot be read is left out, and what you have \
+                here of it stays. How things are now is backed up first.";
     assert!(window.mentions(said), "{:?}", window.said());
     window.click("hurt:cancel");
     assert!(window.kept().iter().all(|d| d.entry.id != "g2") && kept(&window).is_empty(), "nothing before the yes");
 
     restore(&mut window, &hurt);
     window.click("hurt:yes");
-    assert_eq!(note(&window), "Restored 1 decks from 9 Oct 2025, 08:53. What was damaged in it was left out");
+    assert_eq!(note(&window), "Restored 1 decks from 9 Oct 2025, 08:53. What could not be read of it was left out");
     assert_eq!((window.deck("g1").entry.name.as_str(), window.deck("g2").entry.name.as_str()), ("Here", "Beside it"));
     assert_eq!(kept(&window).len(), 1, "of how things were");
 
@@ -1393,12 +1394,14 @@ fn what_still_reads_of_a_damaged_backup_is_offered_and_put_back() {
     let mut window = desk();
     restore(&mut window, &whole[..place(b"ai/MEMORY.md") + 14]);
     assert!(
-        window.mentions("The file ends before it should, so what stood after that is not in it. The 2 decks that read"),
+        window.mentions(
+            "It can be read only part of the way, so nobody can say what else was in it. Its 2 decks can be put back"
+        ),
         "{:?}",
         window.said()
     );
     window.click("hurt:yes");
-    assert_eq!(note(&window), "Restored 2 decks from the backup. What was damaged in it was left out");
+    assert_eq!(note(&window), "Restored 2 decks from the backup. What could not be read of it was left out");
     assert_eq!(window.deck("g1").entry.name, "There");
 }
 

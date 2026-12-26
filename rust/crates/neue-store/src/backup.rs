@@ -163,8 +163,12 @@ fn read_within(bytes: &[u8], mut room: Room) -> Result<Backup, ReadError> {
 pub struct Rest {
     /// All that reads of it. What it says of itself is empty where that is lost: it was made at no time.
     pub backup: Backup,
-    /// The entries that do not read, by name.
+    /// The entries that do not read, by name, but for those of what is left out whole.
     pub damaged: Vec<String>,
+    /// How many Heavy Swarm campaigns are left out whole, and how many course studies: each is safe only with all of its files.
+    pub campaigns: usize,
+    /// The course studies.
+    pub courses: usize,
     /// Whether the file ends before it should, so that nobody can say what else was in it.
     pub cut: bool,
 }
@@ -176,6 +180,31 @@ impl Rest {
         let decks = self.backup.entries().filter(|(name, _)| paths::route(name) == paths::Route::Deck);
         decks.filter(|(_, data)| text(data).and_then(backup::deck).is_some()).count()
     }
+}
+
+/// Where the course studies are, each in a folder of its own.
+const COURSES: &str = "ai/courses/";
+
+/// The folder of the campaign or the course study the entry `name` is of.
+fn whole_of(name: &str) -> Option<&str> {
+    let rest = |within: usize| name.get(within..)?.find('/').and_then(|ends| name.get(..within + ends));
+    if name.starts_with(COURSES) {
+        return rest(COURSES.len());
+    }
+    campaign_of(name).and_then(|_| rest("ai//".len() + swarm_paths::ROOT.len()))
+}
+
+/// The folders of `entries` that are safe only as a whole and are not whole: a campaign whose log is lost would run again and spend, and a
+/// course study goes by its `course.json`, which counts chapters as noted whose notes are files of their own. One is broken by any of
+/// its files that is `damaged`, a campaign by a log that is not there, and in a file that was `cut` the one it was cut in, whose files stand together.
+fn broken_wholes(entries: &[(String, Vec<u8>)], damaged: &[String], cut: bool) -> HashSet<String> {
+    let named = |of: &str, file: &str| entries.iter().any(|(name, _)| name.strip_prefix(of) == Some(file));
+    let mut broken: HashSet<String> = damaged.iter().filter_map(|name| whole_of(name)).map(str::to_string).collect();
+    let campaigns = entries.iter().filter_map(|(name, _)| name.strip_suffix("/campaign.json"));
+    broken.extend(campaigns.filter(|of| !named(of, "/log.jsonl")).map(str::to_string));
+    let last = entries.last().filter(|_| cut).and_then(|(name, _)| whole_of(name));
+    broken.extend(last.map(str::to_string));
+    broken
 }
 
 /// [`read`] of a backup that is damaged: all of it that reads, each entry held to its length and its sum as ever, and what does not
@@ -211,22 +240,20 @@ pub fn read_rest(bytes: &[u8]) -> Result<Rest, ReadError> {
         }
     }
     let mut entries = entries.all;
-    // A campaign without its log would run again, so it is damaged as a whole.
-    let logs: HashSet<String> = damaged.iter().filter_map(|name| log_of(name)).map(str::to_string).collect();
-    entries.retain(|(name, _)| {
-        let stays = campaign_of(name).is_none_or(|id| !logs.contains(id));
-        if !stays {
-            damaged.push(name.clone());
-        }
-        stays
-    });
+    let said_whole = entries.iter().any(|(name, _)| name == backup::MANIFEST) || !damaged.is_empty();
+    // It is written last, so a file with none and nothing damaged was cut off between two entries.
+    cut |= !said_whole;
+    let broken = broken_wholes(&entries, &damaged, cut);
+    let stays = |name: &str| whole_of(name).is_none_or(|of| !broken.contains(of));
+    entries.retain(|(name, _)| stays(name));
+    damaged.retain(|name| stays(name));
+    let campaigns = broken.iter().filter(|of| !of.starts_with(COURSES)).count();
     let said = entries.iter().find(|(name, _)| name == backup::MANIFEST).and_then(|(_, data)| text(data));
     let manifest = said.and_then(backup::manifest);
     let says_itself = manifest.is_some();
-    // It is written last, so a file with none and nothing damaged was cut off between two entries.
-    cut |= !says_itself && damaged.is_empty();
     let manifest = manifest.or_else(|| backup::manifest("{}")).ok_or(ReadError::NotABackup)?;
-    let rest = Rest { backup: Backup { manifest, entries }, damaged, cut };
+    let rest =
+        Rest { backup: Backup { manifest, entries }, damaged, cut, campaigns, courses: broken.len() - campaigns };
     if rest.backup.entries().all(|(name, _)| name == backup::MANIFEST) {
         return Err(ReadError::Zip("nothing in it reads".to_string()));
     }
@@ -1338,7 +1365,7 @@ mod tests {
         assert_eq!(hurt(place(b"decks/b.json") - 30).damaged, ["decks/b.json"]);
         // A campaign without its log would run again: none of it comes back.
         let night = hurt(place(b"one line"));
-        assert_eq!(night.damaged, [log, "ai/swarm/night/campaign.json"]);
+        assert_eq!((night.damaged.len(), night.campaigns, night.courses), (0, 1, 0));
         assert!(said(&night).iter().all(|name| !name.contains("swarm")));
         // What it says of itself hurt: its decks show what it is.
         let nameless = hurt(place(br#"{"format""#) + 2);
@@ -1353,10 +1380,47 @@ mod tests {
             let rest = read_rest(&whole[..at]).expect("what stands before the cut");
             assert_eq!((said(&rest), rest.damaged.len(), rest.cut, rest.decks()), (all[..2].to_vec(), 0, true, 2));
         }
+        // Cut between a campaign and its log, or right after its log: it is not known to be whole.
+        for at in [place(log.as_bytes()) - 30, place(b"manifest.json") - 30] {
+            let rest = read_rest(&whole[..at]).expect("what stands before the cut");
+            assert_eq!((said(&rest), rest.cut, rest.campaigns), (all[..3].to_vec(), true, 1));
+        }
         // Any other zip is none, cut or hurt; nor is one with nothing left that shows it.
         assert!(matches!(read_rest(&whole[..place(b"Lanterns")]), Err(ReadError::Zip(_))));
         assert!(matches!(read_rest(&zipped(&[("a.txt", b"made up")])), Err(ReadError::NotABackup)));
         assert!(matches!(read_rest(b"not a zip"), Err(ReadError::Zip(_))));
+    }
+
+    /// A course study counts on notes that are files of their own: one of them lost, none of it comes back, and its neighbour does.
+    #[test]
+    fn a_course_that_lost_a_note_is_left_out_whole() {
+        let names: [(&str, &[u8]); 6] = [
+            ("decks/a.json", br#"{"id":"a","name":"Lanterns"}"#),
+            ("ai/courses/one/course.json", b"{}"),
+            ("ai/courses/one/notes/1.md", b"first note"),
+            ("ai/courses/two/course.json", b"{}"),
+            ("ai/courses/two/notes/1.md", b"other note"),
+            ("manifest.json", br#"{"format":1,"decks":1,"at":7}"#),
+        ];
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let plain = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        for (name, data) in names {
+            zip.start_file(name, plain).expect("an entry");
+            zip.write_all(data).expect("its bytes");
+        }
+        let whole = zip.finish().expect("a zip").into_inner();
+        let place = |of: &[u8]| whole.windows(of.len()).position(|at| at == of).expect("it is there");
+        let said = |rest: &Rest| rest.backup.entries().map(|(name, _)| name.to_string()).collect::<Vec<_>>();
+        let mut hurt = whole.clone();
+        hurt[place(b"first note")] ^= 0x10;
+        let rest = read_rest(&hurt).expect("the rest");
+        assert_eq!((rest.courses, rest.campaigns, rest.damaged.len()), (1, 0, 0));
+        assert_eq!(said(&rest), [names[0].0, names[3].0, names[4].0, names[5].0]);
+        let rest = read_rest(&whole[..place(b"other note")]).expect("what stands before the cut");
+        assert_eq!(
+            (said(&rest), rest.courses, rest.cut),
+            (names[..3].iter().map(|n| n.0.to_string()).collect(), 1, true)
+        );
     }
 
     /// As Windows refuses a file another program has open: it stays, and the rest comes back (B1085).

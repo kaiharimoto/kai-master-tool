@@ -421,7 +421,7 @@ impl Work {
 }
 
 /// What is said of a restore of a damaged backup, after how many decks came back.
-const LOST: &str = ". What was damaged in it was left out";
+const LOST: &str = ". What could not be read of it was left out";
 
 /// What is damaged of `rest`, and what of it can be put back. A deck is called what the one of its id here is called (`known`), since
 /// its own name went with it.
@@ -461,20 +461,34 @@ fn hurt_words(rest: &Rest, known: &HashMap<String, String>) -> String {
         };
         said.push(format!("{many} damaged ({}).", names(&files)));
     }
+    let whole = |many: usize, one: &str| match many {
+        0 => None,
+        1 => Some(format!("a {one}")),
+        n => Some(format!("{n} {one}s").replace("studys", "studies")),
+    };
+    let wholes = [whole(rest.campaigns, "Heavy Swarm campaign"), whole(rest.courses, "course study")];
+    let wholes: Vec<String> = wholes.into_iter().flatten().collect();
+    if !wholes.is_empty() {
+        said.push(format!("Not all of {} can be read, so none of it is put back.", wholes.join(" and ")));
+    }
     if rest.cut {
-        said.push("The file ends before it should, so what stood after that is not in it.".to_string());
+        said.push("It can be read only part of the way, so nobody can say what else was in it.".to_string());
     }
     if said.is_empty() {
         said.push("Some of it is damaged.".to_string());
     }
-    let left = match rest.decks() {
-        0 => "What else is in it".to_string(),
-        1 => "The one deck that reads, and what else is in it,".to_string(),
-        n => format!("The {n} decks that read, and what else is in it,"),
-    };
-    said.push(format!(
-        "{left} can be put back. What is damaged is left out, and what you have here of it stays. How things are now is backed up first."
-    ));
+    let (reads, all) = (rest.decks(), usize::try_from(rest.backup.manifest.decks).unwrap_or(0));
+    said.push(match reads {
+        0 => "What else is in it can be put back.".to_string(),
+        n if all > n => format!("{n} of its {all} decks can be put back, with what else is in it."),
+        1 => "One deck can be put back, with what else is in it.".to_string(),
+        n => format!("Its {n} decks can be put back, with what else is in it."),
+    });
+    said.push(
+        "That takes the place of what you have here of the same decks and files. What cannot be read is left out, and what you \
+         have here of it stays. How things are now is backed up first."
+            .to_string(),
+    );
     said.join(" ")
 }
 
