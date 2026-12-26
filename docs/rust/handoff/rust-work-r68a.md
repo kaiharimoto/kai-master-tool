@@ -503,3 +503,23 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   as they did; the system ends such an app by itself. Neither a Mac nor Windows was tried.
 - **Not measured anew**: how long the window is held on a stick and on a laptop's disk with this in. What it waits for by itself is 40 ms at most (`PATIENCE`), as
   Decks opens and as a cut is weighed.
+
+## Who reads the store while the window has newer (B1251 to B1256)
+
+The lead's hunt after B1244, in both apps. Begins after `c5d547556`.
+
+- **Found and mended**, each with a test that failed first: B1251 and B1256 in Rust, B1252 to B1255 in Kotlin. The rows say what each lost.
+- **The rule in Rust**: `Webs::deck` and `Library::deck` are what the page shows, and may be a read behind on a slow drive. Whoever writes a deck back whole, or
+  hands it out, takes `Webs::as_kept` or `decks::by_id`, which wait for the library's thread. B1251 was the one place that did not.
+- **The rule in Kotlin**: Prep, the webs and the settings are the window's (`h.prep.doc`, `h.webs.library`, `h.neue.prefs`); the store is read only before they
+  are loaded.
+- **Looked at and left**, since nobody can lose anything by it, or it is meant so:
+  - Decks' Export (file, YDKe, text), a web's `.ydkw`, the site and Present's "Refresh from the saved deck" take the deck as saved, in both apps, while the QR
+    code and a share take the one on the builder.
+  - Ai's `duel_setup`, `compare_versions` and Present's `create` with the id of the deck on the builder take it as saved. With Auto save off that can be an
+    older list than the one on the screen, and the answer does not say so.
+  - Kotlin's sync reads files as they are on the disk: an edit still in its debounce goes with the next sync.
+  - Kotlin's copy of a deck out of a web in the milliseconds after its plan was changed can miss that change; the deck itself has it.
+  - Shootout's log, written by a worker in Rust, can lack the last answer in a backup made in that same moment.
+- **The copy before an update** (`keepAll`, `before_the_installer`), a deck's versions, Ai's siding and guide tools and sync's own reading were read and are sound.
+- **Not run**: anything of this on a Mac or on Windows, and Kotlin's APK build.
