@@ -80,6 +80,18 @@ impl SyncStore for OwnPlace<'_> {
         self.place.stamps(folder)
     }
 
+    fn near(&self) -> bool {
+        self.place.near()
+    }
+
+    fn ahead(&self, files: Vec<(String, Vec<u8>)>) {
+        self.place.ahead(files);
+    }
+
+    fn settle(&self) {
+        self.place.settle();
+    }
+
     fn read(&self, name: &str) -> Result<Option<Vec<u8>>, SyncError> {
         self.place.read(name)
     }

@@ -477,7 +477,10 @@ fn cut_off(folder: &Path) -> Result<Vec<(PathBuf, PathBuf)>, Stops> {
     let mut found = Vec::new();
     for half in files_in(folder)?.into_iter().filter(|path| persons(path)) {
         let name = half.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-        let Some(own) = name.strip_suffix(".tmp") else { continue };
+        // What a restore or a sync wrote ahead there was in the backup or the place, not the person's (`WholeBatch.LEFT`).
+        let Some(own) = name.strip_suffix(".tmp").filter(|_| !name.ends_with(crate::folder_place::LEFT)) else {
+            continue;
+        };
         let own = Path::new(own.strip_prefix('.').unwrap_or(own));
         if own.extension().is_none() {
             continue;

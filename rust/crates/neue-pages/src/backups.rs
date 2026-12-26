@@ -16,8 +16,10 @@ use std::time::UNIX_EPOCH;
 
 use neue_core::backup::{self as rules, BackupManifest};
 use neue_core::kotlin;
+use neue_core::model::card::Format;
 use neue_core::prep::dates;
 use neue_core::stored::documents;
+use neue_core::stored::generated::NeuePreferences;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, Modifier, Node};
 use neue_kit::press::Press;
@@ -72,6 +74,13 @@ pub struct Entry {
     pub manifest: BackupManifest,
 }
 
+/// The settings documents of a backup that did not read, in words; or why none could be put in place.
+type Put = Result<Vec<&'static str>, store::RestoreError>;
+
+/// What the window holds of what a restore's settings go over.
+#[derive(PartialEq)]
+struct Stood(NeuePreferences, Format, bool);
+
 /// What a thread did.
 enum Told {
     /// What it is doing now, or nothing.
@@ -84,8 +93,12 @@ enum Told {
     Lasting(String),
     /// One made to be kept elsewhere.
     Exported(String, Vec<u8>),
-    /// A backup's decks and files put back: its settings documents are the window's to put in place, and what to say then.
+    /// A backup's decks and files put back: its settings documents go over what the window holds now, once that is written, and what to
+    /// say then.
     Restored(Box<Backup>, String),
+    /// Those put in place too, or why not, with what the window held as they were begun, and how much was written to the library once
+    /// they were.
+    Settled(Box<Backup>, String, Put, Box<Stood>, u64),
     /// It stopped before its end for want of room, with so many decks back: what did change is read again all the same.
     Full(usize),
 }
@@ -103,6 +116,8 @@ pub struct Backups {
     /// `cameFrom`: the backup last put back, by its name, which the next one made does not let go of (B1000).
     came_from: Arc<Mutex<Option<String>>>,
     clock: fn() -> i64,
+    /// Whether a restore's settings are on their way into the library.
+    settling: bool,
     /// Whether what is asked for is done before it returns: a test's.
     at_once: bool,
 }
@@ -117,6 +132,7 @@ impl Held for Backups {
             turn: Arc::default(),
             came_from: Arc::default(),
             clock: library::now,
+            settling: false,
             at_once: false,
         };
         made.read(app);
@@ -365,7 +381,8 @@ impl Work {
         let done = self.put_back(name, bytes);
         self.say(match done {
             Ok((_, done, _)) if done.full => Told::Full(done.decks),
-            Ok((backup, _, said)) => Told::Restored(Box::new(backup), said),
+            // Its settings are still to come.
+            Ok((backup, _, said)) => return self.say(Told::Restored(Box::new(backup), said)),
             Err(said) => Told::Note(said),
         });
         self.say(Told::Working(None));
@@ -837,9 +854,9 @@ pub fn follow(app: &mut App) -> bool {
     if app.held::<Backups>().is_none() {
         return false;
     }
-    let told: Vec<Told> = app.with(|backups: &mut Backups, _| backups.told.1.try_iter().collect());
-    let any = !told.is_empty();
-    for one in told {
+    let mut any = false;
+    while let Some(one) = app.with(|backups: &mut Backups, _| backups.told.1.try_recv().ok()) {
+        any = true;
         match one {
             Told::Working(doing) => app.with(|backups: &mut Backups, _| backups.working = doing),
             Told::Changed => reread(app),
@@ -852,8 +869,38 @@ pub fn follow(app: &mut App) -> bool {
                 read_back(app, kept_pages::From::Backup);
                 app.note(full(decks));
             }
+            // By the library's own thread: the window waits for no slow disk here either.
             Told::Restored(backup, said) => {
-                let settings = put_settings(app, &backup);
+                settle(app);
+                let stood = Box::new(stood(app));
+                let tell = app.with(|backups: &mut Backups, _| {
+                    backups.settling = true;
+                    backups.told.0.clone()
+                });
+                if let Some(library) = &mut app.library {
+                    let _ = library.ask_each(move |library| {
+                        let put = settings(library, &backup);
+                        // The window may have closed.
+                        let _ = tell.send(Told::Settled(backup, said, put, stood, library.total_changes()));
+                    });
+                } else {
+                    let _ = tell.send(Told::Settled(backup, said, Ok(Vec::new()), stood, 0));
+                }
+                // A test's is done before it returns.
+                if app.with(|backups: &mut Backups, _| backups.at_once)
+                    && let Some(library) = &app.library
+                {
+                    library.settle();
+                }
+            }
+            Told::Settled(backup, said, settings, before, written) => {
+                // What was changed here since is written, or would be, over them.
+                prep::keep(app);
+                webs::keep_typed(app);
+                let stands = app.library.as_ref().is_some_and(|library| library.total_changes() == written);
+                let settings = if stands && stood(app) == *before { settings } else { put_settings(app, &backup) };
+                app.with(|backups: &mut Backups, _| (backups.working, backups.settling) = (None, false));
+                reread(app);
                 read_back(app, kept_pages::From::Backup);
                 let connect = store::to_connect(&backup, app.settings());
                 app.note(match settings {
@@ -879,12 +926,26 @@ pub fn follow(app: &mut App) -> bool {
 /// Said after a restore where Ai was connected and here it is not.
 const CONNECT: &str = "Connect Ai again in Settings: a backup does not bring that";
 
+/// Whether the settings of a restore are on their way into the library, or there and not yet heard of: what the window holds of them is
+/// the older, and an app that closes now does not write it over them.
+pub fn settling(app: &App) -> bool {
+    app.held::<Backups>().is_some_and(|backups| backups.settling)
+}
+
+fn stood(app: &App) -> Stood {
+    Stood(app.settings().clone(), app.builder.format, app.builder.prefs.search_effects)
+}
+
 /// The settings documents of `backup` put in place through the window's own library: over what the window holds now, written
 /// first, so this device's own parts are the ones in force and nothing changed meanwhile is written over them later. What of
 /// them did not read, in words.
-fn put_settings(app: &mut App, backup: &Backup) -> Result<Vec<&'static str>, store::RestoreError> {
+fn put_settings(app: &mut App, backup: &Backup) -> Put {
     settle(app);
-    let Some(library) = &app.library else { return Ok(Vec::new()) };
+    app.library.as_ref().map_or_else(|| Ok(Vec::new()), |library| settings(library, backup))
+}
+
+/// The settings documents of `backup` put in `library`: which of them did not read, in words.
+fn settings(library: &neue_store::Database, backup: &Backup) -> Put {
     let mut done = Restored::default();
     store::restore_settings(library, backup, &mut done)?;
     let mut left: Vec<&str> = done.left.iter().filter_map(|(entry, _)| in_words(entry)).collect();
@@ -1093,6 +1154,47 @@ mod tests {
     fn a_way_back_with_no_room_says_what_it_needs_the_room_for() {
         let said = why_not(&Stops::NoRoom(2_000_001));
         assert!(said.starts_with("it needs 3 MB of free space") && !said.contains("update"), "{said}");
+    }
+
+    /// The settings go in away from the window. What the window writes of its own as they do is written over all the same.
+    #[test]
+    fn what_the_window_writes_as_the_settings_go_in_does_not_stay() {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
+        let mut app = crate::sync::app_in(&root);
+        at_once(&mut app, || 1_000);
+        let scale = |app: &App| {
+            let kept = prefs::neue_ui(app.library.as_ref().expect("a library")).expect("read").value.scale;
+            assert!((kept - app.settings().scale).abs() < f32::EPSILON, "shown as it is kept");
+            app.settings().scale
+        };
+        app.update_settings(|settings| settings.scale = 1.5);
+        let web = app.with(|webs: &mut Webs, app| webs.create(app, "Lake"));
+        back_up(&mut app);
+        let file = app.with(|backups: &mut Backups, _| backups.kept()[0].file.clone());
+        let backup = store::read(&root.read(&format!("{DIR}/{file}")).expect("there")).expect("one");
+        for meanwhile in ["nothing", "changed", "changed and written", "a web renamed"] {
+            app.update_settings(|settings| settings.scale = 1.25);
+            settle(&mut app);
+            let before = Box::new(stood(&app));
+            let library = app.library.as_ref().expect("a library");
+            let (put, written) = (settings(library, &backup), library.total_changes());
+            if meanwhile == "a web renamed" {
+                app.with(|webs: &mut Webs, app| webs.rename(app, &web, "Dune"));
+            } else if meanwhile != "nothing" {
+                app.update_settings(|settings| settings.scale = 2.0);
+            }
+            if meanwhile == "changed and written" {
+                settle(&mut app);
+            }
+            let told = Told::Settled(Box::new(backup.clone()), "Restored".into(), put, before, written);
+            app.with(|backups: &mut Backups, _| backups.told.0.send(told)).expect("told");
+            follow(&mut app);
+            assert!((scale(&app) - 1.5).abs() < f32::EPSILON, "{meanwhile}: {}", scale(&app));
+            let webs = prefs::webs(app.library.as_ref().expect("a library")).expect("read").value.webs;
+            assert_eq!(webs.iter().map(|web| web.name.as_str()).collect::<Vec<_>>(), ["Lake"], "{meanwhile}");
+            assert_eq!(app.notes.said().map(|note| note.words().to_string()).as_deref(), Some("Restored"));
+        }
     }
 
     /// As `RestoresTest.whatWasLeftOutIsSaidByName`.

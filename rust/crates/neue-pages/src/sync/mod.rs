@@ -13,6 +13,8 @@ mod shelf;
 mod stores;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::app as app_in;
 mod window;
 
 pub use centre::*;

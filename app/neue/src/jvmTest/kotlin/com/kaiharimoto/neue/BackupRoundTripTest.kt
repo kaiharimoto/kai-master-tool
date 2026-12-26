@@ -697,13 +697,14 @@ class BackupRoundTripTest {
         b.restore(BackupCenter.Entry(f, BackupManifest()))
         waitFor("stopped") { h.neue.note != null && b.working == null }
         assertEquals(
-            "The disk is full, so the restore stopped before its end: 1 deck is back, and your settings stay as they were. Make room and restore it again",
+            "The disk is full, so the restore stopped before its end: 2 decks are back, and your settings stay as they were. Make room and restore it again",
             h.neue.note?.message,
         )
         assertEquals(listOf("log.jsonl", "a.js"), tried, "the log first, and nothing after the one that did not fit")
         assertEquals(theme, h.neue.prefs.theme)
-        assertTrue(h.decksReload > reads, "the deck that is back is seen")
-        assertEquals(null, runBlocking { h.deps.deckRepository.byId("$id-2") })
+        assertTrue(h.decksReload > reads, "the decks that are back are seen")
+        // The decks go in one step of the library, before the files.
+        assertEquals("After it", runBlocking { h.deps.deckRepository.byId("$id-2") }?.entry?.name)
         val log = CampaignLog.read(File(h.ai.files.root, "swarm/$id/log.jsonl").readText())
         assertEquals(listOf(4 to "started", 5 to CampaignKinds.PAUSED), log.map { it.n to it.kind })
         File(Platform.dataDir, "world/$id").deleteRecursively()

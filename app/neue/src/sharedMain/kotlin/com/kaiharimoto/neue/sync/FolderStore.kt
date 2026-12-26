@@ -1,6 +1,6 @@
 package com.kaiharimoto.neue.sync
 
-import com.kaiharimoto.mastertool.core.files.writeWhole
+import com.kaiharimoto.mastertool.core.files.WholeBatch
 import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncStore
 import kotlinx.coroutines.Dispatchers
@@ -17,7 +17,10 @@ class FileFolderStore(private val folder: File) : SyncStore {
     override val label: String = folder.path
 
     override suspend fun list(folder: String): List<String> = withContext(Dispatchers.IO) {
-        File(root, folder).listFiles().orEmpty().filter { it.isFile && !it.name.startsWith(".") && !it.name.endsWith(".tmp") }.map { it.name }
+        val all = File(root, folder).listFiles().orEmpty()
+        // Left by a sync that was ended; one of today's may be another device's, at it now.
+        all.filter { it.name.endsWith(WholeBatch.LEFT) && System.currentTimeMillis() - it.lastModified() > A_DAY_MS }.forEach { it.delete() }
+        all.filter { it.isFile && !it.name.startsWith(".") && !it.name.endsWith(".tmp") }.map { it.name }
     }
 
     override suspend fun read(name: String): ByteArray? = withContext(Dispatchers.IO) {
@@ -28,13 +31,29 @@ class FileFolderStore(private val folder: File) : SyncStore {
         if (!this@FileFolderStore.folder.isDirectory) throw SyncException("The sync folder is not there any more. Choose it again in Settings › Sync.")
         val target = File(root, name)
         try {
-            target.writeWhole(bytes)
+            beside.put(target, bytes)
         } catch (e: java.io.IOException) {
             throw SyncException("A file could not be saved in the sync folder: ${e.message}", e)
         }
     }
 
+    override val near = true
+
+    private val beside = WholeBatch()
+
+    override suspend fun ahead(files: Map<String, ByteArray>) {
+        // A folder that is gone is said by [write], and never made again by this.
+        if (folder.isDirectory) beside.ahead(files.mapKeys { File(root, it.key) })
+    }
+
+    /** What was written ahead and never put in its place, taken away: the sync is over. */
+    fun close() = beside.close()
+
     override suspend fun delete(name: String) {
         withContext(Dispatchers.IO) { File(root, name).delete() }
+    }
+
+    private companion object {
+        const val A_DAY_MS = 86_400_000L
     }
 }

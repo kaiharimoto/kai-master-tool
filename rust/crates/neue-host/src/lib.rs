@@ -1402,6 +1402,18 @@ impl Host {
         if self.app.builder.prefs.auto_save {
             self.save_away();
         }
+        if backups::settling(&self.app) {
+            // Heard of first, they go over whatever was changed here, and written, since they were asked for.
+            if self.app.library.as_ref().is_some_and(|library| library.settled_within(library.left())) {
+                backups::follow(&mut self.app);
+            }
+        }
+        if backups::settling(&self.app) {
+            // Those of a restore are the ones to be there.
+            self.app.take_unsaved();
+            self.owed = (false, false);
+            return;
+        }
         self.keep_away();
     }
 
