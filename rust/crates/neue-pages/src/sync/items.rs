@@ -734,13 +734,14 @@ impl SyncLocal for Items<'_> {
     fn coming(&self, files: Vec<(String, Vec<u8>)>) {
         self.place_decks(&files);
         // Only what has a place here, with nothing in its way; the rest is looked at as its turn comes.
-        let files = files.iter().filter_map(|(path, bytes)| {
-            let at = place(path, self.window.windows())?;
+        let files = files.into_iter().filter_map(|(path, bytes)| {
+            let at = place(&path, self.window.windows())?;
             let free = matches!(self.root.no_place(&at, false), Ok(false));
-            (free && matches!(self.names.other(&self.root, &at, false), Ok(false))).then(|| (at, bytes.clone()))
+            (free && matches!(self.names.other(&self.root, &at, false), Ok(false))).then_some((at, bytes))
         });
-        let files: Vec<(String, Vec<u8>)> = files.collect();
-        self.together.borrow_mut().ahead(files.iter().map(|(at, bytes)| (at.as_str(), bytes.clone())));
+        let mut files: Vec<(String, Vec<u8>)> = files.collect();
+        let files = files.iter_mut().map(|(at, bytes)| (at.as_str(), std::mem::take(bytes)));
+        self.together.borrow_mut().ahead(files);
     }
 
     fn settle(&self) {

@@ -400,6 +400,11 @@ with, as an optimised build.
 - **The settings of a restore** go in by the library's own thread (`Shelf`) in one step, and over what the window wrote meanwhile. The window is held 43 ms
   at 10 ms and 0.6 s at 150: `settle`, which writes what it holds first. What is the same is no longer written. (Timed before its last
   change, which only compares more.)
+- **After reviewer A and r710a**: a sync holds no more than 16 MB ahead each way, and reads nothing in the place twice; a guide's original
+  is on the disk before the guide that takes its place (Rust's folders); and an app closed as a restore's settings go in no longer writes
+  the older ones over them (`backups::settling`).
+- **Known, and left**: a sync that stops in the middle of a part may leave decks in the library whose turn never came. The next one
+  finds them agreed. One that this app writes otherwise than its sender did is then kept twice, as a copy beside.
 - **Not as asked**: `.outside.json` is one file for each conversation, so it cannot be written once a sync. Kotlin marks those of the next
   32 steps together, before any of them is in its place.
 - **No test of its own**: that a folder is waited for before `taken.jsonl` is written, but in the engine's order (`sync_ahead.rs`); a power

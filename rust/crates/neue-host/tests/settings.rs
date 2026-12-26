@@ -257,6 +257,40 @@ fn what_a_restore_puts_back_stands_over_what_was_still_to_be_kept() {
     assert_eq!(host.app.settings().window, Some(bounds), "this device's own stays as it is now");
 }
 
+/// Closed as a restore's settings go in, or as they are there and the window has not heard: they are what the next start finds.
+#[test]
+fn an_app_that_closes_as_a_restore_ends_leaves_what_was_restored() {
+    let (_dir, root) = root();
+    let mut host = open(&root);
+    made(&mut host.app, 3);
+    host.keep_settings();
+    turn(&mut host);
+    let backed = stored(&root);
+    let db = neue_store::open(&root).expect("the store");
+    let of = backup::Made { version: "0.0.1", reason: "By hand", device: "made-up", at: 1_797_893_759_000 };
+    let bytes = backup::write(&db, &root, &of).expect("a backup");
+    made(&mut host.app, 6);
+    host.keep_settings();
+    turn(&mut host);
+    assert_ne!(stored(&root), backed);
+    backups::restore(&mut host.app, "one.nmtbackup".into(), bytes);
+    let until = Instant::now() + Duration::from_mins(1);
+    while !backups::settling(&host.app) {
+        assert!(Instant::now() < until, "the window hears of it");
+        if host.app.settings().scale < 1.5 {
+            // The library's thread was the quicker: it was heard of in the same look, and there is nothing left to go wrong.
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+        backups::follow(&mut host.app);
+    }
+    host.app.update_settings(|settings| settings.scale = 1.75);
+    host.dispatch(Input::Tick);
+    host.closing();
+    drop(host);
+    assert_eq!(stored(&root), backed);
+}
+
 #[test]
 fn a_seeded_scene_opens_on_its_page_and_asks_nothing_of_anyone() {
     let (_dir, root) = root();

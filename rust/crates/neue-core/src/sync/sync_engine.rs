@@ -6,6 +6,7 @@
 //! Parity lane: `sync-engine`.
 #![allow(clippy::case_sensitive_file_extension_comparisons)]
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use super::guide_history;
@@ -138,6 +139,7 @@ impl SyncEngine<'_> {
             remote,
             listed: None,
             lengths: HashMap::new(),
+            read: RefCell::default(),
             agreed: HashOrdered::of(base.0),
             report: SyncReport::default(),
         };
@@ -366,6 +368,9 @@ fn line(v: &Version) -> Vec<String> {
 /// So many steps are looked at ahead: their files are held in memory.
 const AHEAD: usize = 32;
 
+/// And no more bytes of them, each way: what is larger goes by itself, as its step comes.
+const AHEAD_BYTES: usize = 16 * 1024 * 1024;
+
 /// One sync under way.
 struct Pass<'a> {
     engine: &'a SyncEngine<'a>,
@@ -380,6 +385,8 @@ struct Pass<'a> {
     listed: Option<HashSet<String>>,
     /// How long each of them is, where the store says.
     lengths: HashMap<String, i64>,
+    /// What was read ahead of its step, by its hash: a folder here may be a share, which is not asked twice.
+    read: RefCell<HashMap<String, Vec<u8>>>,
     agreed: HashOrdered<Version>,
     report: SyncReport,
 }
@@ -483,6 +490,9 @@ impl Pass<'_> {
         if !valid_hash(&v.hash) {
             return Err(SyncError::said("A file has an invalid sync identifier. Check the other device."));
         }
+        if let Some(bytes) = self.read.borrow_mut().remove(&v.hash) {
+            return Ok(bytes);
+        }
         let bytes = self.engine.store.read(&format!("{BLOBS}/{}", v.hash))?.ok_or_else(|| {
             SyncError::said(
                 "A file another device sent is missing from the store. Sync that device again, then this one.",
@@ -504,6 +514,8 @@ impl Pass<'_> {
         }
         if self.snapshot.get(&copy).is_none_or(|i| i.hash != hash) {
             self.engine.local.apply(&copy, Some(bytes))?;
+            // On the disk before what it is a copy of goes: not every disk keeps the order of two files.
+            self.engine.local.settle();
         }
         if self.agreed.get(&copy).and_then(Version::content) != Some(&hash) || !self.holds(&hash)? {
             let now = self.now();
@@ -648,6 +660,7 @@ impl Pass<'_> {
             }
             let done = some.into_iter().try_for_each(|step| self.step(step));
             self.engine.local.settle();
+            self.read.borrow_mut().clear();
             done?;
         }
         Ok(())
@@ -657,12 +670,21 @@ impl Pass<'_> {
     /// by the time its step comes, is that step's to meet.
     fn ahead(&mut self, steps: &[Step]) {
         let (mut out, mut into) = (Vec::new(), Vec::new());
+        let (mut sent, mut came) = (0, 0);
+        let fits = |all: &mut usize, bytes: &[u8]| {
+            *all += bytes.len();
+            *all <= AHEAD_BYTES
+        };
         for step in steps {
+            if sent > AHEAD_BYTES || came > AHEAD_BYTES {
+                break;
+            }
             match step {
                 Step::Send { path, .. } if guide_deck(path).is_none() && !self.engine.local.has_fields(path) => {
                     let Some(hash) = self.snapshot.get(path).map(|item| item.hash.clone()) else { continue };
                     if self.holds(&hash).is_ok_and(|held| !held)
                         && let Ok(bytes) = self.current(path)
+                        && fits(&mut sent, &bytes)
                     {
                         out.push((format!("{BLOBS}/{}", sha256::hex(&bytes)), bytes));
                     }
@@ -674,9 +696,12 @@ impl Pass<'_> {
                 {
                     let Ok(bytes) = self.fetch(version) else { continue };
                     let rule = self.engine.local.rule(path);
-                    if rule == ConflictRule::Merge || sync_merges::reads(path, rule, &bytes) {
-                        into.push((path.clone(), bytes));
+                    if fits(&mut came, &bytes)
+                        && (rule == ConflictRule::Merge || sync_merges::reads(path, rule, &bytes))
+                    {
+                        into.push((path.clone(), bytes.clone()));
                     }
+                    self.read.borrow_mut().insert(version.hash.clone(), bytes);
                 }
                 _ => {}
             }

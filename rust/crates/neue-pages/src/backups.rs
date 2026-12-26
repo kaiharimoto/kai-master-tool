@@ -116,6 +116,8 @@ pub struct Backups {
     /// `cameFrom`: the backup last put back, by its name, which the next one made does not let go of (B1000).
     came_from: Arc<Mutex<Option<String>>>,
     clock: fn() -> i64,
+    /// Whether a restore's settings are on their way into the library.
+    settling: bool,
     /// Whether what is asked for is done before it returns: a test's.
     at_once: bool,
 }
@@ -130,6 +132,7 @@ impl Held for Backups {
             turn: Arc::default(),
             came_from: Arc::default(),
             clock: library::now,
+            settling: false,
             at_once: false,
         };
         made.read(app);
@@ -861,7 +864,10 @@ pub fn follow(app: &mut App) -> bool {
             Told::Restored(backup, said) => {
                 settle(app);
                 let stood = Box::new(stood(app));
-                let tell = app.with(|backups: &mut Backups, _| backups.told.0.clone());
+                let tell = app.with(|backups: &mut Backups, _| {
+                    backups.settling = true;
+                    backups.told.0.clone()
+                });
                 if let Some(library) = &mut app.library {
                     let _ = library.ask_each(move |library| {
                         let put = settings(library, &backup);
@@ -878,7 +884,7 @@ pub fn follow(app: &mut App) -> bool {
                 webs::keep_typed(app);
                 let stands = app.library.as_ref().is_some_and(|library| library.total_changes() == written);
                 let settings = if stands && stood(app) == *before { settings } else { put_settings(app, &backup) };
-                app.with(|backups: &mut Backups, _| backups.working = None);
+                app.with(|backups: &mut Backups, _| (backups.working, backups.settling) = (None, false));
                 reread(app);
                 read_back(app, kept_pages::From::Backup);
                 let connect = store::to_connect(&backup, app.settings());
@@ -904,6 +910,12 @@ pub fn follow(app: &mut App) -> bool {
 
 /// Said after a restore where Ai was connected and here it is not.
 const CONNECT: &str = "Connect Ai again in Settings: a backup does not bring that";
+
+/// Whether the settings of a restore are on their way into the library, or there and not yet heard of: what the window holds of them is
+/// the older, and an app that closes now does not write it over them.
+pub fn settling(app: &App) -> bool {
+    app.held::<Backups>().is_some_and(|backups| backups.settling)
+}
 
 fn stood(app: &App) -> Stood {
     Stood(app.settings().clone(), app.builder.format, app.builder.prefs.search_effects)

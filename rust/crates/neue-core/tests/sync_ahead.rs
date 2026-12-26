@@ -14,6 +14,9 @@ struct Scene {
     store: RefCell<BTreeMap<String, Vec<u8>>>,
     here: RefCell<BTreeMap<String, Vec<u8>>>,
     did: RefCell<Vec<String>>,
+    /// What was read of the place, and how much was about to come at once.
+    read: RefCell<Vec<String>>,
+    most: Cell<usize>,
     /// The content whose reading fails.
     gone: Cell<Option<usize>>,
 }
@@ -38,6 +41,7 @@ impl SyncStore for Scene {
         Ok(self.store.borrow().keys().filter_map(within).collect())
     }
     fn read(&self, name: &str) -> Result<Option<Vec<u8>>, SyncError> {
+        self.read.borrow_mut().push(name.into());
         let gone = self.gone.get().map(|n| format!("blobs/{}", sha256::hex(&text(n))));
         if gone.as_deref() == Some(name) {
             Err(SyncError::said("cut off"))
@@ -83,6 +87,7 @@ impl SyncLocal for Scene {
     fn coming(&self, files: Vec<(String, Vec<u8>)>) {
         let here = self.here.borrow();
         assert!(files.iter().all(|(path, _)| !here.contains_key(path)), "none is in its place yet");
+        self.most.set(self.most.get().max(files.iter().map(|(_, bytes)| bytes.len()).sum()));
         self.does(format!("{} coming", files.len()));
     }
     fn settle(&self) {
@@ -161,4 +166,44 @@ fn nothing_is_asked_for_ahead_of_a_place_far_away() {
     assert!(!did.iter().any(|what| what.ends_with(" coming") || what.ends_with(" ahead")));
     let puts = did.iter().enumerate().filter(|(_, what)| *what == "put");
     assert!(puts.clone().count() == MANY && puts.into_iter().all(|(at, _)| did[at + 2] == "settled"), "{did:?}");
+}
+
+/// Pictures of a presentation: no more of them are held at once than a restore holds, and none is asked for twice, large or not.
+#[test]
+fn no_more_is_held_ahead_than_there_is_room_for() {
+    const MB: usize = 1024 * 1024;
+    let sizes = [5, 5, 5, 5, 1, 20, 1, 5, 5, 5, 5, 5];
+    let other = Scene { near: true, ..Scene::default() };
+    let pictures = sizes
+        .iter()
+        .enumerate()
+        .map(|(n, mb)| (format!("present/p/pictures/{n:02}.png"), format!("{n}").repeat(mb * MB).into_bytes()));
+    other.here.borrow_mut().extend(pictures);
+    other.sync("d1").expect("sent");
+    let scene = Scene { near: true, store: RefCell::new(other.store.take()), ..Scene::default() };
+    scene.sync("d2").expect("received");
+    assert_eq!(*scene.here.borrow(), other.here.take());
+    assert!((1..=16 * MB).contains(&scene.most.get()), "{}", scene.most.get());
+    let mut read = scene.read.take();
+    read.retain(|name| name.starts_with("blobs/"));
+    read.sort();
+    let all = read.len();
+    read.dedup();
+    assert_eq!((read.len(), all), (sizes.len(), sizes.len()), "each once");
+}
+
+/// Two books for one deck: what each was is kept beside, and is on the disk before the book that takes their place.
+#[test]
+fn a_guides_original_is_on_the_disk_before_the_guide_is_replaced() {
+    let book = |title: &str| format!(r#"{{"deckId":"d","title":"{title}","chapters":[]}}"#).into_bytes();
+    let path = "ai/guides/d.book.json";
+    let other = Scene { near: true, ..Scene::default() };
+    other.here.borrow_mut().insert(path.into(), book("Lanterns"));
+    other.sync("d1").expect("sent");
+    let scene = Scene { near: true, store: RefCell::new(other.store.take()), ..Scene::default() };
+    scene.here.borrow_mut().insert(path.into(), book("Kites"));
+    assert_eq!(scene.sync("d2").expect("both kept").recoveries.len(), 2);
+    let did = scene.did.take();
+    let puts: Vec<usize> = did.iter().enumerate().filter(|(_, what)| *what == "put").map(|(at, _)| at).collect();
+    assert!(puts.len() >= 2 && puts.iter().all(|at| did[at + 1] == "settled"), "{did:?}");
 }

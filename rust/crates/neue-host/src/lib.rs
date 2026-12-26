@@ -1402,6 +1402,12 @@ impl Host {
         if self.app.builder.prefs.auto_save {
             self.save_away();
         }
+        if backups::settling(&self.app) {
+            // Those of a restore are the ones to be there.
+            self.app.take_unsaved();
+            self.owed = (false, false);
+            return;
+        }
         self.keep_away();
     }
 
