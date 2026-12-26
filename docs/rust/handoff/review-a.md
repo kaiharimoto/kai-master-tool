@@ -49,9 +49,11 @@ for the bytes of the lines they add. The lead has it.
 **B1285 with B1328** (`rust-work/r710a-sync`, `884ac20bf`): yes, for 1.3.8. No test holds that Kotlin's `SyncCenter.began` calls `memory.began`.
 `BackupRoundTripTest.aDocumentThatDoesNotRead...` wavers by itself: it takes the first backup of a folder that other tests write in.
 
-**B909** (`cc856c7539`, `f6bfe9a18a`, on the same branch): yes, both apps.
+**B909** (`cc856c7539`, `f6bfe9a18a`, on the same branch): yes, both apps, read whole and told to the lead and r710a. Stopped at the pause before they
+ended: `sync_pins` and `coverage` at `f6bfe9a18a`, Rust's plant (the line in `place_decks` taken out), and two of B1285's four plants in Rust. Run those
+first.
 
-**Nothing waits here.**
+**Paused on 26 December, by the lead's word, until the lead writes after Monday 28 December, 18:00 UTC.** Nothing else waits here.
 
 A test that plants or reruns wants an empty `rust/target`, or `a_test_can_open_only_a_scratch_folder` fails.
 
