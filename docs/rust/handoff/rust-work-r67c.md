@@ -349,3 +349,9 @@ makes the whole run refuse at its start, since the manifest no longer fits; `--w
 - **Read, and left as they were**: the Mapper's boards, *Cards like this*, the side chooser, `MatchupLedger` and the instruments' lists
   use only + − × ÷ and a square root, so an equal pair falls alike everywhere.
 - **Left**: Kotlin keeps the JVM's maths, and a script's own `Math` in the World is the system's.
+
+## The release after 1.3.7, read as one difference (26 December)
+
+- **One fault**, in 1.3.7 as well: a write begun on the window's thread gave its turn back only there, and the close holds that thread.
+  A duel's last move and an event on Prep were lost behind a write under way. `core/async/OneAtATime` (4b7993526, Kotlin); `ClosingBehindAWriteTest`.
+- **The drafts of its notes** are `docs/releases/drafts/neue-v1.3.8.md` and `v1.5.14.md`. What each still waits for is at its end.
