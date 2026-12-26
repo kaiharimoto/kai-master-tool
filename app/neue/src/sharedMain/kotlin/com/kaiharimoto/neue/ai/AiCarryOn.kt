@@ -134,7 +134,8 @@ internal fun AiState.resumeRoot(conversation: String) {
     val waits = {
         h.operator.tell(OperatorInbox.NOTICE, "swarm $conversation's root was cut off when the app closed: open its conversation in the panel to carry it on", listOf("crew:$conversation"))
     }
-    if (session?.id != conversation) {
+    // An answer or a summary under way there is somebody at work: no look waits through it.
+    if (session?.id != conversation || running) {
         waits()
         return
     }
