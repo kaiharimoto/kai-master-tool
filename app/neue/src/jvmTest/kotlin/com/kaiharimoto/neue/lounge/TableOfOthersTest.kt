@@ -174,6 +174,20 @@ class TableOfOthersTest {
         assertEquals(0, h.duel.bottom)
     }
 
+    /** They had turned their own table round: a room, whichever seat was had there, leaves it as it was. */
+    @Test
+    fun theSeatHadBeforeARoomIsTheSeatComeBackTo() = main {
+        own()
+        h.duel.swap()
+        assertEquals(1, h.duel.bottom)
+        sitsDown(0)
+        assertEquals(0, h.duel.bottom)
+        // From one seat there to the other, and out.
+        client.hear(LoungeWire.Seated("r1", null))
+        client.hear(LoungeWire.Seated(null, null))
+        assertEquals(1, h.duel.bottom)
+    }
+
     /** Ai sits at this screen's own table alone, though it was set to play the other seat there. */
     @Test
     fun aiIsHandedNoTableOfTwoPeople() = main {

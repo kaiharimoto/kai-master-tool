@@ -145,6 +145,7 @@ class LoungeClient(
             } }
         }
         net.peer = room?.name
+        if (tableNet == null) home = duels.bottom
         tableNet = net
         duels.network = net
         duels.closeReplay()
@@ -159,12 +160,15 @@ class LoungeClient(
         seated = null
     }
 
-    /** The member's own table again, seen from its first seat: the room's may have been the other. */
+    /** The seat had at the member's own table, before a room's. */
+    private var home = 0
+
+    /** The member's own table again, seen from the seat they had there: the room's may have been the other. */
     private fun goesHome() {
         if (tableNet == null) return
         tableNet = null
         duels.network = away()
-        duels.bottom = 0
+        duels.bottom = home
         letsGo()
         duels.network.readBack()
     }
