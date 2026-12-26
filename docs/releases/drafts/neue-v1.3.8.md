@@ -8,6 +8,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - Neue waits a few seconds, as it closes, for Ai's last answer, a swarm you just stopped, the duel's last move and what you just set in Prep. One file that can't be written no longer takes the others with it.
 - The deck you asked for last is the one that opens. Before, one asked for earlier could take its place a moment later.
 - A backup with a file this computer can't write is restored all the same, and the note names what was left out. When the disk is full, it stops and says so.
+- When you restore a backup, what you had changed in the open deck and not saved is first kept in the backup called *Before restoring*. The restored deck is the one that opens. <!-- if joined: B1357 -->
 - A presentation you put back from a backup stays as the backup had it. Before, a change to it that the disk had just refused could be written over it later, without a word. That change isn't lost: *Undo* brings it back where the presentation is open, and otherwise it is kept beside it as a copy. The note after the restore says which.
 - The weekly backup is made again after a clock that ran ahead is put right.
 - Restoring a backup, and the first sync with a new place, are several times faster on a slow drive.
@@ -95,7 +96,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - In Ai World's browser, a run's tab has its script's name.
 - A sum for a swarm can be typed with a comma. One that can be read two ways is asked again.
 - A card set face down in a guide shows its back.
-- A guide you put on a site of your own has *Updates* beside *Contents*, once it has a link called *Guide updates* to that site's `/updates/` page. <!-- if joined: pull request 26 -->
+- A guide you put on a site of your own has *Updates* beside *Contents*, once it has a link called *Guide updates* to that site's `/updates/` page.
 - Present: a slide made from your practice record, an event or your siding plans has the newest game and plan.
 - Present: what you change on a slide while Ai adds to it stays. A recorded take has all of the camera's pictures, and a finished video is kept when the one before is open in a player. When a recording or its video goes wrong, Neue says why in plain words.
 
