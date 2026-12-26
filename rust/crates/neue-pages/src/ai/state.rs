@@ -488,7 +488,16 @@ impl AiState {
         self.queued_turns = session.as_ref().map_or(0, queued_turns);
         self.rows = Rc::new(session.as_ref().map_or_else(Vec::new, rows::rows));
         self.unsettled = self.rows.iter().any(|row| matches!(row, Entry::Proposed(_)));
+        if let Some(session) = &session {
+            self.directory.follows(session);
+        }
         self.session = session;
+    }
+
+    /// `stored(id)`: the newest there is of a conversation: the one on screen, one still on its way to the disk, or its file.
+    pub(super) fn newest(&self, app: &App, id: &str) -> Option<AiSession> {
+        let on = self.session().filter(|on| on.id == id).cloned();
+        on.or_else(|| self.run.as_ref()?.stored(id)).or_else(|| directory::load(app.folder.as_ref()?, id))
     }
 
     /// What was half written to `session` when the app was last left, back in the box. Where that holds other words
