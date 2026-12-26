@@ -39,6 +39,9 @@ caught. **B1244** (`4adaf71c4`): yes, its test run.
 **B907** (`rust-work/r710a-sync`): yes at `84af3f52ec` (Rust) and `7a985ca519` (Kotlin). Not held by a test: the deletion of an item that waits unread on
 the shelf. Joined with r67c's, a deletion's line must still be written before the file goes.
 
+**r78a's B1269 to B1271** (`69c69d79a`, `acaab10b8`): yes. Left to mend: a trace's id is given twice where a thread comes with an earlier time than the
+last (`idOf`, `id_of`); r78a has it.
+
 **Nothing waits here.**
 
 A test that plants or reruns wants an empty `rust/target`, or `a_test_can_open_only_a_scratch_folder` fails.
