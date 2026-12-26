@@ -483,7 +483,7 @@ fn import(app: &mut App, i: &Object, d: &TournamentDeck) -> Result<Answer, Strin
         ));
     }
     let id = library::new_id();
-    let library = app.library.as_ref().ok_or("there is no library to keep it in")?;
+    let library = app.library.as_deref().ok_or("there is no library to keep it in")?;
     decks::save(library, &id, &name, &d.deck, None, &notes, now()).map_err(|why| format!("{why}"))?;
     library::reread(app);
     Ok(Answer::ok(

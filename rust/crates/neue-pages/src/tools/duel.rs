@@ -436,7 +436,7 @@ fn opponent(app: &mut App, i: &Object) -> Said {
         duels(app, |d, _| d.ai.opponent = None);
         return Ok(Answer::ok("Forgotten: the search guesses from the field again.", "Forgot the opponent's deck"));
     }
-    let library = app.library.as_ref().and_then(|l| neue_store::decks::all(l).ok()).unwrap_or_default();
+    let library = app.library.as_deref().and_then(|l| neue_store::decks::all(l).ok()).unwrap_or_default();
     let listed = || {
         let one = |d: &neue_store::decks::StoredDeck| format!("{} ({})", d.entry.name, d.entry.id);
         format!(" The library: {}", library.iter().map(one).collect::<Vec<_>>().join("; "))

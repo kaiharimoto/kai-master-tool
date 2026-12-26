@@ -644,7 +644,7 @@ fn the_decks_to_bring_are_in_the_order_they_were_last_changed() {
     let forty = (0..40).collect::<Vec<usize>>();
     for (id, name, at) in [("a", "Middle", 5), ("b", "Newest", 9), ("c", "Oldest", 2)] {
         t.window.keep(id, name, &forty, None);
-        let library = t.window.hands.app.library.as_ref().unwrap();
+        let library = t.window.hands.app.library.as_deref().unwrap();
         let mut deck = neue_store::decks::all(library).unwrap().into_iter().find(|d| d.entry.id == id).unwrap();
         deck.entry.updated_at = at;
         neue_store::decks::put(library, &deck).unwrap();

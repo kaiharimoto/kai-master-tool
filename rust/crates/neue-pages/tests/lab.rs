@@ -217,7 +217,7 @@ fn keeps(app: &App, id: &str, name: &str, deck: Deck) {
     let at = library::now();
     let entry =
         DeckEntry { id: id.into(), name: name.into(), deck, created_at: at, updated_at: at, notes: String::new() };
-    decks::put(app.library.as_ref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
+    decks::put(app.library.as_deref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
 }
 
 fn lanterns(cards: &CardIndex, main: &[usize]) -> Deck {
@@ -236,7 +236,7 @@ fn opens(cards: &CardIndex, played: &Played) -> Window {
     keeps(app, "tide-deck", "Tide", Deck { main, extra, side: Vec::new() });
     if given["web"] == true {
         let webs = r#"{"webs":[{"id":"web-1","name":"The regional","entries":[{"deckId":"lantern-deck","mine":true},{"deckId":"tide-deck","share":20}]}]}"#;
-        prefs::save_webs(app.library.as_ref().unwrap(), &stored(webs)).expect("kept");
+        prefs::save_webs(app.library.as_deref().unwrap(), &stored(webs)).expect("kept");
         app.with(|webs: &mut Webs, app| *webs = Held::make(app));
     }
     app.update_settings(|s| {

@@ -142,7 +142,7 @@ impl Tune {
             let path = format!("ai/{}", ai_memory::path(MemoryKind::Guide, Some(id)));
             String::from_utf8(app.folder.as_ref()?.read(&path).ok()?).ok()
         });
-        let kept = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
+        let kept = app.library.as_deref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
         let decks = kept.iter().map(|of| of.entry.id.clone()).collect();
         let mut others: Vec<(String, String)> = kept
             .into_iter()

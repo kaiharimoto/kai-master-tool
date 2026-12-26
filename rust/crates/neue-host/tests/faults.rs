@@ -62,7 +62,7 @@ fn change(host: &mut Host) {
 fn a_deck_that_could_not_be_saved_is_said_and_saved_later() {
     let (_dir, root) = root();
     let (mut host, _said) = open(&root);
-    host.app.library.as_ref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
+    host.app.library.as_deref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
     let other = held(&root);
     change(&mut host);
     host.edited(Outcome { edited: true, ..Outcome::default() });
@@ -77,14 +77,14 @@ fn a_deck_that_could_not_be_saved_is_said_and_saved_later() {
 fn settings_that_could_not_be_kept_are_still_owed() {
     let (_dir, root) = root();
     let (mut host, _said) = open(&root);
-    host.app.library.as_ref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
+    host.app.library.as_deref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
     let other = held(&root);
     host.app.update_settings(|s| s.scale = 1.25);
     host.stands(neue_core::kotlinx::constant(r#"{"x":1,"y":2,"width":800,"height":600}"#));
     host.keep_settings();
     drop(other);
     host.keep_settings();
-    let kept = prefs::neue_ui(host.app.library.as_ref().expect("one")).expect("read").value;
+    let kept = prefs::neue_ui(host.app.library.as_deref().expect("one")).expect("read").value;
     assert_eq!(kept.scale.to_string(), "1.25");
 }
 
@@ -94,7 +94,7 @@ fn settings_the_disk_refused_are_tried_again_by_themselves_and_said_once() {
     use neue_core::model::card::Format;
     let (_dir, root) = root();
     let (mut host, _said) = open(&root);
-    host.app.library.as_ref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
+    host.app.library.as_deref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
     host.app.update_settings(|s| s.scale = 1.25);
     host.app.builder.format = Format::Ocg;
     host.dispatch(neue_pages::desk::Input::Tick);
@@ -111,7 +111,7 @@ fn settings_the_disk_refused_are_tried_again_by_themselves_and_said_once() {
     }
     drop(other);
     host.keep_settings();
-    let library = host.app.library.as_ref().expect("one");
+    let library = host.app.library.as_deref().expect("one");
     assert_eq!(prefs::neue_ui(library).expect("read").value.scale.to_string(), "1.25");
     assert_eq!(prefs::classic_ui(library).expect("read").value.format, Format::Ocg);
     assert!(host.tick().is_none(), "nothing is owed any more");
@@ -154,7 +154,7 @@ fn prep_and_webs_that_could_not_be_read_are_never_written_over() {
     let web = before.app.with(|webs: &mut Webs, app| webs.create(app, "Lake"));
     drop(before);
     let (mut host, _said) = open(&root);
-    host.app.library.as_ref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
+    host.app.library.as_deref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
     let other = held(&root);
     host.app.with(|_: &mut Prep, _| ());
     host.app.with(|webs: &mut Webs, app| *webs = Webs::make(app));
@@ -301,7 +301,7 @@ fn prep_and_webs_that_could_not_be_written_are_said_once_and_written_later() {
     let (_dir, root) = root();
     let (mut host, _said) = open(&root);
     host.app.with(|_: &mut Prep, _| ());
-    host.app.library.as_ref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
+    host.app.library.as_deref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
     let other = held(&root);
     host.app.with(|prep: &mut Prep, app| prep.new_event(app));
     host.app.with(|webs: &mut Webs, app| webs.create(app, "Lake"));
@@ -331,7 +331,7 @@ fn a_damaged_library_is_set_aside_and_a_backup_is_put_back_into_a_new_one() {
         let (_dir, root) = root();
         let (mut host, _said) = open(&root);
         let decks = |host: &Host| {
-            neue_store::decks::all(host.app.library.as_ref().expect("a library"))
+            neue_store::decks::all(host.app.library.as_deref().expect("a library"))
                 .expect("read")
                 .into_iter()
                 .map(|d| d.entry)
@@ -395,7 +395,7 @@ fn a_save_by_hand_that_failed_is_not_made_later_unasked() {
     let (_dir, root) = root();
     let (mut host, _said) = open(&root);
     host.app.builder.prefs.auto_save = false;
-    host.app.library.as_ref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
+    host.app.library.as_deref().expect("one").busy_timeout(Duration::from_millis(10)).expect("set");
     let other = held(&root);
     change(&mut host);
     host.edited(Outcome { edited: true, save: true, ..Outcome::default() });

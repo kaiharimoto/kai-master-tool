@@ -53,9 +53,9 @@ impl Switched {
         assert_eq!(asked, matches!(began, neue_store::start::Began::PutBack(_)), "{began:?}");
         let mut app = app(&root);
         // As the app loads its builder (`neue-host`'s `builder`).
-        let classic = prefs::classic_ui(app.library.as_ref().expect("a library")).expect("read").value;
+        let classic = prefs::classic_ui(app.library.as_deref().expect("a library")).expect("read").value;
         (app.builder.format, app.builder.prefs.search_effects) = (classic.format, classic.search_effects);
-        super::super::take_over(&root, app.library.as_ref().expect("a library")).expect("taken over");
+        super::super::take_over(&root, app.library.as_deref().expect("a library")).expect("taken over");
         root.create_dir("backups").and_then(|()| root.write("backups/last-version.txt", b"2.0.0")).expect("written");
         let device = Switched {
             root,
@@ -82,7 +82,7 @@ impl Switched {
     fn settings(&self, change: impl FnOnce(&mut neue_core::stored::generated::NeuePreferences)) {
         let mut app = self.app.borrow_mut();
         app.update_settings(change);
-        prefs::save_neue_ui(app.library.as_ref().expect("a library"), app.settings()).expect("kept");
+        prefs::save_neue_ui(app.library.as_deref().expect("a library"), app.settings()).expect("kept");
     }
 
     fn sync(&self) -> Value {
@@ -112,7 +112,7 @@ impl Switched {
 
     fn does(&self, said: &Value) -> Value {
         let mut app = self.app.borrow_mut();
-        let library = || app.library.as_ref().expect("a library");
+        let library = || app.library.as_deref().expect("a library");
         match word(said, "do").as_str() {
             "deck" => {
                 let was = decks::by_id(library(), &word(said, "id")).expect("read");

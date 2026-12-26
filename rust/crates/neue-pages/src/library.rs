@@ -17,12 +17,14 @@ use neue_core::kotlin;
 use neue_core::library::deck_library::starting_deck;
 use neue_core::library::deck_tags;
 use neue_core::model::card::CardId;
-use neue_core::model::deck::DeckEntry;
+use neue_core::json::Object;
+use neue_core::model::deck::{Deck, DeckEntry};
 use neue_core::search::card_index::CardIndex;
 use neue_core::sync::sha256;
 use neue_profile::DataRoot;
-use neue_store::Database;
 use neue_store::decks::{self, StoredDeck};
+use neue_store::shelf::{Answer, Asked};
+use neue_store::{Database, Seen};
 
 use crate::builder::BuilderState;
 use crate::reader::shelf::{self, Books};
@@ -149,7 +151,7 @@ impl Library {
         self.tall.borrow_mut().clear();
         self.from = Some(Stamp::of(app));
         self.read_at = (self.clock)();
-        let read = app.library.as_ref().map(decks::all).transpose();
+        let read = app.library.as_deref().map(decks::all).transpose();
         // A library that cannot be read shows what was read before it.
         let Ok(read) = read else { return };
         // A web's decks are left to their web.
@@ -255,23 +257,161 @@ pub fn reread(app: &mut App) {
     app.with(|library: &mut Library, app| library.read(app));
 }
 
-/// The deck on the builder saved whole (`DeckBuilderState.save`): under its id, or a new one on its first save, its name or
-/// Untitled Deck, its groups written into its payload beside every key the builder does not own, and its notes kept.
+/// The deck on the builder as it stood when its save was asked for (`DeckBuilderState.Standing`), so that what is done to the
+/// builder next is never written under its id: under its id, or a new one on its first save, its name or Untitled Deck, its groups
+/// written into its payload beside every key the builder does not own.
+struct Standing {
+    id: String,
+    /// It has never been saved: where this one fails it is nowhere, and has no id.
+    fresh: bool,
+    name: String,
+    deck: Deck,
+    extended: Option<Object>,
+    cards: Arc<CardIndex>,
+}
+
+impl Standing {
+    fn of(state: &BuilderState) -> Self {
+        Standing {
+            id: state.deck_id.clone().unwrap_or_else(new_id),
+            fresh: state.deck_id.is_none(),
+            name: named(&state.name).to_string(),
+            deck: state.deck.clone(),
+            extended: deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups()),
+            cards: Arc::clone(&state.cards),
+        }
+    }
+
+    /// Whether the builder still has this deck as it was, so that it is saved once this is.
+    fn is_still(&self, state: &BuilderState) -> bool {
+        state.deck_id.as_deref() == Some(&self.id)
+            && state.deck == self.deck
+            && named(&state.name) == self.name
+            && deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups()) == self.extended
+    }
+
+    /// Written, its notes kept.
+    fn write(&self, library: &Database) -> Result<(), String> {
+        let notes = decks::by_id(library, &self.id).map_err(|why| why.to_string())?;
+        let notes = notes.map(|stored| stored.entry.notes).unwrap_or_default();
+        decks::save(library, &self.id, &self.name, &self.deck, self.extended.as_ref(), &notes, now())
+            .map(drop)
+            .map_err(|why| why.to_string())
+    }
+
+    /// Its version kept (`keepVersion`): only once the pool is read, since prints are by card.
+    fn keep_version(&self, root: &DataRoot) {
+        if self.cards.cards().is_empty() {
+            return;
+        }
+        let saved = Saved {
+            deck_id: &self.id,
+            deck: &self.deck,
+            name: &self.name,
+            at: now(),
+            parent_deck: None,
+            parent_print: None,
+        };
+        record(root, &saved, Some(&|id| self.cards.by_id(id)));
+    }
+}
+
+/// The deck on the builder saved whole (`DeckBuilderState.save`), its notes kept ([`Standing`]).
 ///
 /// # Errors
 ///
 /// The library cannot be written, said in words.
 pub fn save(library: &Database, state: &mut BuilderState) -> Result<(), String> {
-    let id = state.deck_id.clone().unwrap_or_else(new_id);
-    let name = named(&state.name);
-    let extended = deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups());
-    let notes = decks::by_id(library, &id).map_err(|why| why.to_string())?;
-    let notes = notes.map(|stored| stored.entry.notes).unwrap_or_default();
-    decks::save(library, &id, name, &state.deck, extended.as_ref(), &notes, now()).map_err(|why| why.to_string())?;
-    state.stand_on(Some(id));
-    state.extended = extended;
+    let standing = Standing::of(state);
+    standing.write(library)?;
+    state.stand_on(Some(standing.id));
+    state.extended = standing.extended;
     state.dirty = false;
     Ok(())
+}
+
+/// A save of the deck on the builder that was asked for and not heard of yet ([`save_away`]).
+pub struct Saving {
+    standing: Arc<Standing>,
+    asked: Asked<Result<Option<Seen>, Unsaved>>,
+    /// The person asked for it, and is told.
+    by_hand: bool,
+}
+
+/// Why a deck was not saved.
+#[derive(Debug)]
+pub struct Unsaved {
+    /// In words.
+    pub why: String,
+    /// The library went away with its drive.
+    pub gone: bool,
+}
+
+/// What came of a save that was asked for.
+#[derive(Debug)]
+pub struct Heard {
+    /// The library's file after it, or why it was not written.
+    pub came: Result<Option<Seen>, Unsaved>,
+    /// Whether the person asked for it.
+    pub by_hand: bool,
+}
+
+/// Whether the deck on the builder is being saved as it stands.
+pub fn being_saved(app: &App) -> bool {
+    app.saving.as_ref().is_some_and(|saving| saving.standing.is_still(&app.builder))
+}
+
+/// The deck on the builder saved, and its version kept, by the library's own thread ([`neue_store::shelf`]): [`heard`] says what came
+/// of it, and until then the deck is not said to be saved. One that waits still is not written: this one has all of it.
+pub fn save_away(app: &mut App, by_hand: bool) {
+    let before = app.saving.take();
+    let mut standing = Standing::of(&app.builder);
+    let mut by_hand = by_hand;
+    if let Some(before) = before {
+        by_hand |= before.by_hand;
+        standing.fresh |= before.unborn() && before.standing.id == standing.id;
+    }
+    app.builder.stand_on(Some(standing.id.clone()));
+    let root = app.folder.clone();
+    let Some(library) = &mut app.library else { return };
+    let standing = Arc::new(standing);
+    let away = Arc::clone(&standing);
+    let asked = library.ask("the deck", move |library| {
+        if let Err(why) = away.write(library) {
+            return Err(Unsaved { why, gone: neue_store::gone(library) });
+        }
+        let Some(root) = &root else { return Ok(None) };
+        away.keep_version(root);
+        Ok(neue_store::seen(root, library))
+    });
+    app.saving = Some(Saving { standing, asked, by_hand });
+}
+
+impl Saving {
+    /// Whether the deck is nowhere yet, as far as is known.
+    fn unborn(&self) -> bool {
+        self.standing.fresh && !matches!(self.asked.now(), Answer::Came(Ok(_)))
+    }
+}
+
+/// What came of the save that was asked for, once: the deck is saved from then on where it is still as it was.
+pub fn heard(app: &mut App) -> Option<Heard> {
+    let came = match app.saving.as_ref()?.asked.now() {
+        Answer::Waits => return None,
+        Answer::Came(came) => came,
+        Answer::Never => Err(Unsaved { why: "the save broke down".into(), gone: false }),
+    };
+    let Saving { standing, by_hand, .. } = app.saving.take()?;
+    let state = &mut app.builder;
+    if came.is_ok() {
+        if standing.is_still(state) {
+            state.extended.clone_from(&standing.extended);
+            state.dirty = false;
+        }
+    } else if standing.fresh && state.deck_id.as_deref() == Some(&standing.id) {
+        state.stand_on(None);
+    }
+    Some(Heard { came, by_hand })
 }
 
 /// Where what does not read is kept (`UnreadDocuments`).
@@ -329,8 +469,19 @@ pub fn set_aside(app: &mut App) {
 /// The library cannot be written, said in words.
 pub fn save_builder(app: &mut App) -> Result<(), String> {
     let Some(library) = &app.library else { return Err("there is no library to save it in".into()) };
-    save(library, &mut app.builder)?;
-    keep_version(app);
+    // One that is under way ends first, and is not heard of: this one is written over it.
+    library.settle();
+    let unborn = app.saving.take().is_some_and(|before| before.unborn());
+    let standing = Standing::of(&app.builder);
+    if let Err(why) = save(library, &mut app.builder) {
+        if unborn {
+            app.builder.stand_on(None);
+        }
+        return Err(why);
+    }
+    if let Some(root) = &app.folder {
+        Standing { id: app.builder.deck_id.clone().unwrap_or_default(), ..standing }.keep_version(root);
+    }
     Ok(())
 }
 
@@ -346,7 +497,7 @@ pub fn named(name: &str) -> &str {
 
 /// The deck called `id` put on the builder (`DeckBuilderState.load`). Whether it was there.
 pub fn load(app: &mut App, id: &str) -> bool {
-    let stored = app.library.as_ref().and_then(|library| decks::by_id(library, id).ok().flatten());
+    let stored = app.library.as_deref().and_then(|library| decks::by_id(library, id).ok().flatten());
     let Some(stored) = stored else { return false };
     app.builder.load(stored);
     true
@@ -398,7 +549,7 @@ pub fn keep_standing(app: &mut App) -> bool {
 ///
 /// The library cannot be written, said in words.
 pub fn duplicate(app: &mut App, id: &str) -> Result<String, String> {
-    let library = app.library.as_ref().ok_or("there is no library")?;
+    let library = app.library.as_deref().ok_or("there is no library")?;
     let stored = decks::by_id(library, id).map_err(|why| why.to_string())?.ok_or("the deck is gone")?;
     let (entry, copy) = (&stored.entry, new_id());
     decks::save(
@@ -470,7 +621,7 @@ pub fn set_covers(app: &mut App, id: &str, cards: Option<Vec<i32>>) {
 ///
 /// The library cannot be written, said in words.
 pub fn delete(app: &mut App, id: &str) -> Result<(), String> {
-    let library = app.library.as_ref().ok_or("there is no library")?;
+    let library = app.library.as_deref().ok_or("there is no library")?;
     decks::delete(library, id).map_err(|why| why.to_string())?;
     gone(app, id);
     Ok(())
@@ -490,7 +641,7 @@ pub(crate) fn gone(app: &mut App, id: &str) {
     }
     // The builder is never left empty while the library has a deck to open.
     if app.builder.deck_id.as_deref() == Some(id) {
-        let left = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
+        let left = app.library.as_deref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
         let left: Vec<DeckEntry> = left.into_iter().map(|d| d.entry).collect();
         let next = starting_deck(&left, app.settings().default_deck_id.as_deref()).map(String::from);
         if !next.is_some_and(|next| load(app, &next)) {
@@ -582,24 +733,6 @@ pub fn record(root: &DataRoot, saved: &Saved<'_>, cards: Option<deck_versions::C
     written.is_ok()
 }
 
-/// The version of the deck the builder just saved (`keepVersion`): only once the pool is read, since prints are by card.
-fn keep_version(app: &App) {
-    let state = &app.builder;
-    let (Some(root), Some(id)) = (&app.folder, &state.deck_id) else { return };
-    if state.cards.cards().is_empty() {
-        return;
-    }
-    let saved = Saved {
-        deck_id: id,
-        deck: &state.deck,
-        name: named(&state.name),
-        at: now(),
-        parent_deck: None,
-        parent_print: None,
-    };
-    record(root, &saved, Some(&|id| state.cards.by_id(id)));
-}
-
 /// Every deck given a version for the cards it holds now (`sweepVersions`): the deck as the person left it.
 pub fn sweep_versions(app: &App) {
     let (Some(library), Some(root)) = (&app.library, &app.folder) else { return };
@@ -614,7 +747,7 @@ pub fn sweep_versions(app: &App) {
 
 /// The names of the decks there are, by id.
 pub fn names(app: &App) -> HashMap<String, String> {
-    let all = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
+    let all = app.library.as_deref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
     all.into_iter().map(|d| (d.entry.id, d.entry.name)).collect()
 }
 

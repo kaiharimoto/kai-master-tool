@@ -20,7 +20,7 @@ fn id(of: &Value) -> String {
 
 /// Whether the library is written to.
 fn refuses(played: &Played<'_>, on: bool) {
-    let library = played.app.library.as_ref().expect("a library");
+    let library = played.app.library.as_deref().expect("a library");
     for what in ["INSERT", "UPDATE"] {
         library.execute_batch(&format!("DROP TRIGGER IF EXISTS refused_{what}")).expect("let go");
         if on {
@@ -48,7 +48,7 @@ impl<'a> Played<'a> {
             decks::save(&library, &format!("deck-{n}"), &kept.name, &kept.deck, kept.extended.as_ref(), "", 1)
                 .expect("saved");
         }
-        (played.app.library, played.app.folder, played.folder) = (Some(library), Some(root), Some(folder));
+        (played.app.library, played.app.folder, played.folder) = (Some(neue_store::shelf::Shelf::new(library)), Some(root), Some(folder));
         played.app.update_settings(|s| s.auto_save_on = false);
         played
     }
@@ -133,7 +133,7 @@ impl<'a> Played<'a> {
         let mut out: Map<String, Value> =
             self.stands().into_iter().filter(|(key, _)| kept.contains(&key.as_str())).collect();
         let named = |id: &str| if id.starts_with("deck-") { id.to_string() } else { "new".to_string() };
-        let library = self.app.library.as_ref().expect("a library");
+        let library = self.app.library.as_deref().expect("a library");
         let mut fresh = Vec::new();
         for stored in decks::all(library).expect("read") {
             let entry = &stored.entry;

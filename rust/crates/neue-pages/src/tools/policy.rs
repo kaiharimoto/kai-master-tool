@@ -551,7 +551,7 @@ impl Host {
         if id.is_empty() || app.builder.deck_id.as_deref() == Some(id) {
             return Some(app.builder.name.clone());
         }
-        Some(decks::by_id(app.library.as_ref()?, id).ok()??.entry.name)
+        Some(decks::by_id(app.library.as_deref()?, id).ok()??.entry.name)
     }
 
     /// `outsideRefusal`: why a task of a crew under a profile that read from outside the app may not do this at all.
@@ -865,7 +865,7 @@ fn consequence(app: &mut App, spec: &ToolSpec, input: &Object) -> Result<(String
     let string = |key: &str| tool_spec::string(input, key);
     let deck = |app: &App| -> Result<String, String> {
         let id = string("deck_id").ok_or("NullPointerException")?;
-        let stored = app.library.as_ref().map(|l| decks::by_id(l, id)).transpose().map_err(|why| why.to_string())?;
+        let stored = app.library.as_deref().map(|l| decks::by_id(l, id)).transpose().map_err(|why| why.to_string())?;
         Ok(stored.flatten().map_or_else(|| "this deck".to_string(), |s| s.entry.name))
     };
     let web = |app: &mut App| {

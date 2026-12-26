@@ -72,7 +72,7 @@ impl Shelf {
         for deck in decks(&hands) {
             decks::put(&db, &deck).expect("a deck kept");
         }
-        hands.app.library = Some(db);
+        hands.app.library = Some(neue_store::shelf::Shelf::new(db));
         hands.app.folder = Some(root);
         hands.app.builder.dirty = false;
         neue_pages::webs::start(&mut hands.app);
@@ -149,7 +149,7 @@ impl Shelf {
     }
 
     fn kept(&self) -> Vec<StoredDeck> {
-        decks::all(self.hands.app.library.as_ref().expect("a library")).expect("the decks")
+        decks::all(self.hands.app.library.as_deref().expect("a library")).expect("the decks")
     }
 
     fn deck(&self, id: &str) -> StoredDeck {
@@ -389,7 +389,7 @@ fn a_deck_whose_cards_or_whose_pool_changed_is_tagged_anew() {
         entry: neue_core::model::deck::DeckEntry { deck: monster, ..shelf.deck("c").entry },
         extended: None,
     };
-    decks::put(shelf.hands.app.library.as_ref().expect("a library"), &changed).expect("a deck kept");
+    decks::put(shelf.hands.app.library.as_deref().expect("a library"), &changed).expect("a deck kept");
     neue_pages::library::reread(&mut shelf.hands.app);
     assert_eq!(tags(&shelf), [["Monster-heavy"], ["Spell-heavy"], ["Monster-heavy"]]);
     // As many cards, every one of them a trap.

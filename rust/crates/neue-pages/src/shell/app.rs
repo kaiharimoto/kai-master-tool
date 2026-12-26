@@ -15,7 +15,9 @@ use neue_core::stored::generated::{NeuePreferences, NeueTheme};
 use neue_core::ydk::deck_file;
 use neue_kit::tokens::Look;
 use neue_profile::DataRoot;
-use neue_store::Database;
+use neue_store::shelf::Shelf;
+
+use crate::library::Saving;
 
 use super::ambient::Ambient;
 use super::choosing;
@@ -106,7 +108,9 @@ pub struct App {
     /// The cards' pictures.
     pub faces: Faces,
     /// The preview's own library, its settings and its other documents; none for a scene, which is never written.
-    pub library: Option<Database>,
+    pub library: Option<Shelf>,
+    /// The builder's deck on its way to the library ([`crate::library::save_away`]).
+    pub saving: Option<Saving>,
     /// Whoever can reach a model for a page; none where the data folder could not be used as the window opened, and for a scene.
     pub models: Option<Arc<dyn Models>>,
     /// The preview's own folder, for what a page keeps in files; none for a scene.
@@ -289,6 +293,7 @@ impl App {
             desk: Desk::new(),
             faces,
             library: None,
+            saving: None,
             models: None,
             folder: None,
             unread: RefCell::default(),

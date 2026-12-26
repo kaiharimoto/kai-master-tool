@@ -287,7 +287,7 @@ fn a_deck_whose_groups_do_not_read_is_edited_and_saved_as_any_other() {
     assert_eq!((stored().as_str(), host.app.builder.deck_id.as_deref()), ("Edited", None));
 
     assert!(neue_pages::library::load(&mut host.app, &id));
-    broken(host.app.library.as_ref().expect("a library"));
+    broken(host.app.library.as_deref().expect("a library"));
     edit(&mut host, "Edited again");
     assert!(says(&mut host, "The deck was not saved"));
     press(&mut host, DeskAction::NewDeck);

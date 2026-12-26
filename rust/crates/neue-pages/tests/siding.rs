@@ -803,7 +803,7 @@ fn a_side_deck_is_chosen_from_the_games_and_nothing_else() {
     let mut long = window.deck(&window.ids()[0]);
     let more: Vec<CardId> = long.entry.deck.main.iter().copied().cycle().take(61).collect();
     long.entry.deck.main = more;
-    neue_store::decks::put(window.hands.app.library.as_ref().expect("a library"), &long).expect("kept");
+    neue_store::decks::put(window.hands.app.library.as_deref().expect("a library"), &long).expect("kept");
     neue_pages::webs::reread(&mut window.hands.app);
     window.settled();
     window.click("siding:choose");
@@ -1146,7 +1146,7 @@ fn with_no_side(form: Form, size: (i32, i32), density: f32) -> Window {
     let ids = window.ids();
     let mut deck = window.deck(&ids[0]);
     deck.entry.deck.side.clear();
-    neue_store::decks::put(window.hands.app.library.as_ref().expect("a library"), &deck).expect("kept");
+    neue_store::decks::put(window.hands.app.library.as_deref().expect("a library"), &deck).expect("kept");
     window.hands.app.with(|webs: &mut Webs, app| webs.side(app, &ids[0], Some(&ids[3])));
     window.settled();
     window
