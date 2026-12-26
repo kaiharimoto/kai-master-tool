@@ -158,4 +158,13 @@ class ChapterPassTest {
             }
         }
     }
+
+    /** A passage of numbers joined by commas is gone through once, whether a % follows or not. */
+    @Test
+    fun percentagesAreFoundOnceThroughALongRunOfNumbers() {
+        assertEquals(listOf("12%", "3,5%", "5%", "58.9%"), percentages("58.9% of 100 hands, 3,5% or 12%, 1..5% and 7 %, 8.% 9"))
+        val many = List(200_000) { "1" }.joinToString(",")
+        assertEquals(emptyList(), percentages(many))
+        assertEquals(listOf("$many%"), percentages("$many%"))
+    }
 }

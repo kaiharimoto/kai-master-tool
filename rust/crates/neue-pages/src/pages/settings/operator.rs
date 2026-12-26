@@ -200,9 +200,9 @@ impl Sheet<'_> {
         let prefs = &app.settings().operator;
         let set = !kotlin::is_blank(&prefs.hostname);
         let help = format!(
-            "Claude on claude.ai reaches this app through the Cloudflare tunnel the Lounge uses (its token is in Settings \
-             \u{203a} Lounge). The tunnel starts with the app and starts itself again if it stops. Off, every call through the \
-             tunnel is refused, even with the token. {}",
+            "Claude on claude.ai reaches this app through the Cloudflare tunnel the Lounge uses (its token is in \
+             Settings \u{203a} Sharing & integrations \u{203a} Lounge hosting). The tunnel starts with \
+             the app and starts itself again if it stops. Off, every call through the tunnel is refused, even with the token. {}",
             view.tunnel.as_deref().unwrap_or_default()
         );
         let toggle = self.toggle(&DOOR);

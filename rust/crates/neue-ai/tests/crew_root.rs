@@ -4,7 +4,6 @@
 mod crew_room;
 mod scripted;
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
@@ -204,28 +203,19 @@ fn a_stop_an_error_and_another_conversation_end_the_crews_run() {
     for (id, how) in [("s-stop", "stop"), ("s-fail", "fail"), ("s-left", "left")] {
         room.crews.begin(id, &free(&["Part one"])).expect("begun");
         *held(&room.desk.plan) = vec!["[ ] Part one".into()];
-        let stopped = Arc::new(AtomicBool::new(false));
-        let by_then = Arc::clone(&stopped);
         let mind = move |_: &TurnRequest| match how {
             "fail" => BackendEvent::Failed { message: "made up".into(), auth: false, retryable: false },
             "stop" => {
-                // It has nothing to say until the stop is over, so a stop that waited for it would wait for its whole time.
-                let began = Instant::now();
-                while !by_then.load(Ordering::Acquire) && began.elapsed() < Duration::from_secs(5) {
-                    std::thread::sleep(Duration::from_millis(2));
-                }
-                by_then.store(true, Ordering::Release);
+                std::thread::sleep(Duration::from_millis(200));
                 words("late")
             }
             _ => words("One."),
         };
         let running = run(&room, &asking(id, "Go"), &Asked::default(), mind);
         if how == "stop" {
+            let began = Instant::now();
             assert!(running.0.stop().is_some());
-            assert!(
-                !stopped.swap(true, Ordering::AcqRel),
-                "answered at once, and not once its model had said its last"
-            );
+            assert!(began.elapsed() < Duration::from_millis(150));
         } else {
             if how == "left" {
                 *held(&room.desk.panel_shows) = Some(("another".into(), false));

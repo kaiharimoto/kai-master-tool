@@ -154,8 +154,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/out"
           for version in "$OLD" "$NEW"; do
-            gradle -p apk assembleDebug -PneuePreview="$version" --console=plain 2>&1 | tee build.log
-            grep -q 'BUILD SUCCESSFUL' build.log
+            "$GITHUB_WORKSPACE/tools/rewrite/gradle-again.sh" build.log -p apk assembleDebug -PneuePreview="$version"
             cp apk/build/outputs/apk/debug/neue-android-debug.apk "$RUNNER_TEMP/out/neue-rs-preview-$version.apk"
             "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$RUNNER_TEMP/out/neue-rs-preview-$version.apk" > badging.txt
             grep "^package: name='rs.neue.preview' .*versionName='$version'" badging.txt

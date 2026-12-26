@@ -2,7 +2,7 @@
 //!
 //! The log's minute, the hours each version ran, the file a person sends, the frame times, the memory guard, keeping the
 //! computer awake and the app at rest are `:neue`'s and `:table`'s, which no lane can call: `neue_host::{health, log, guard,
-//! awake}`, `neue_store::diagnostics`, `neue_pages::diagnostics` and `neue_pages::shell::{ambient, meter}` are their ports.
+//! awake, background}`, `neue_store::diagnostics`, `neue_pages::diagnostics` and `neue_pages::shell::{ambient, meter}` are their ports.
 //! What `:core` decides of them is held by lanes (`frame-stats`, `operator-updates`, `crash`). When one of these lines
 //! changes, this fails, and the port, its tests and the pin change together.
 
@@ -25,7 +25,14 @@ const PINS: &[(&str, &[&str])] = &[
             r#"fun doingNow(): List<String> = TreeMap(doing).map { (k, v) -> "$k: $v" }"#,
             "doing[what] = KeyScrub.line(line, 200)",
             "fun event(text: String) = write(KeyScrub.line(text, 600))",
+            r#"event("failed in the background · $where · ${fault(e)}")"#,
             r#"f.appendText("${at.format(stamp)}  $line\n")"#,
+        ],
+    ),
+    (
+        "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueEffects.kt",
+        &[
+            r#"neue.note = Note("Something in ${f.where} failed: ${f.what}. The app carries on, and it is written in the log.", lastsMs = 9000)"#,
         ],
     ),
     (

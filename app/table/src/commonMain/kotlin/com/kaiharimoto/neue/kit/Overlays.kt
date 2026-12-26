@@ -44,8 +44,6 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -302,8 +300,6 @@ fun NuDialog(
             .imePadding(),
         contentAlignment = Alignment.Center,
     ) {
-        // In what scrolls there is no end to the height, and the middle would be given none of it (B1188): the window's is taken there.
-        val tall = if (constraints.hasBoundedHeight) maxHeight else with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
         val phone = maxWidth < 600.dp
         val margin = if (phone) NuGrid.phoneMargin else NuGrid.margin
         val fitted = minOf(width, maxWidth - margin * 2)
@@ -312,7 +308,7 @@ fun NuDialog(
         val field = margin
         // Where a soft keyboard leaves too little of the window, the title and the actions go with what they stand round:
         // between them its words had no room at all on a phone lying down.
-        val low = tall < LOW
+        val low = maxHeight < LOW
         val rows = rememberScrollState()
         // The field with the keys is brought back into sight as the dialog turns low, where a keyboard comes in one step (Android
         // before 11): what scrolls is another box from then on, which keeps no field in sight that it did not show before.
@@ -330,7 +326,7 @@ fun NuDialog(
         Column(
             modifier
                 .width(fitted + field * 2)
-                .heightIn(max = (tall - margin * 2 + field * 2).coerceAtMost(tall).coerceAtLeast(120.dp))
+                .heightIn(max = (maxHeight - margin * 2 + field * 2).coerceAtMost(maxHeight).coerceAtLeast(120.dp))
                 // A press on the dialog's own words is the dialog's, never the veil's.
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                 .hold()

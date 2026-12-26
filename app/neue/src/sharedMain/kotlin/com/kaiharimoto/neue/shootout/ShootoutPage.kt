@@ -155,7 +155,7 @@ internal fun KeyCap(text: String) {
 @Composable
 private fun HeaderActions(h: NeueHolders, phone: Boolean) {
     val s = h.shootout
-    val chosen = s.deckId ?: h.builder.deckId
+    val chosen = s.deckNamed
     if (s.decks.isNotEmpty()) {
         Choice.menu(chosen, s.decks.map { it.id }, { id -> s.decks.firstOrNull { it.id == id }?.name ?: "Choose a deck" }, { id ->
             s.chooseDeck(if (id == h.builder.deckId) null else id)
@@ -303,7 +303,7 @@ private fun TrialView(h: NeueHolders, phone: Boolean) {
         TeachBanner(h)
         if (s.sessionMs >= ShootoutRun.SESSION_MS) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Words("Ten minutes in: a good place to stop. Every answer is kept.")
+                Words("Ten minutes in: a good place to stop. Every answer is kept.", Modifier.weight(1f, fill = false))
                 Action("Stop and see the results", s::stop)
             }
         }
@@ -947,7 +947,7 @@ internal fun dismissShootout(h: NeueHolders): Boolean {
         s.asking != null -> s.closeWhy(false)
         s.reading != null -> s.reading = null
         s.running -> s.stop()
-        s.view == Shootouts.View.RESULTS || s.view == Shootouts.View.EXAM -> s.view = Shootouts.View.SETUP
+        s.view == Shootouts.View.RESULTS || s.view == Shootouts.View.EXAM -> s.toSetup()
         else -> return false
     }
     return true

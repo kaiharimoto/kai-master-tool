@@ -42,6 +42,8 @@ const DIR: &str = "backups";
 const MARKER: &str = "backups/last-version.txt";
 /// The version a backup is owed from, for as long as one is: a first that could not be made, or was cut off (B116).
 const OWED: &str = "backups/owed.txt";
+/// Says which backup was last put back, by its name.
+const LAST: &str = "backups/last-restored.txt";
 /// How many are kept (`Backups.toDelete`'s `keep`).
 const KEPT: usize = 10;
 /// Its kind to the system (`deliverFile`).
@@ -51,7 +53,7 @@ const LEAVE_FIRST: &str = "Leave the table first: a backup is not put back while
 const NOT_MADE: &str = "The backup could not be made";
 
 /// Where what was kept of the Kotlin app's data is put back, as a note says it.
-const KEPT_IN: &str = "Settings \u{203a} Backups";
+const KEPT_IN: &str = "Settings \u{203a} Data & offline \u{203a} Backups & restore";
 /// How long a note of a few lines stays.
 const READ_IN: i64 = 30_000;
 
@@ -83,6 +85,8 @@ enum Told {
     Exported(String, Vec<u8>),
     /// A backup's decks and files put back: its settings documents are the window's to put in place, and what to say then.
     Restored(Box<Backup>, String),
+    /// It stopped before its end for want of room, with so many decks back: what did change is read again all the same.
+    Full(usize),
 }
 
 /// `BackupCenter`.
@@ -249,11 +253,11 @@ impl Work {
 
     /// `write(reason)`: one made and put in the folder, the oldest let go past ten. Its name.
     fn write(&self, reason: &str) -> Result<String, String> {
-        self.write_and(reason, true)
+        self.write_and(reason, true).map_err(|unmade| unmade.why)
     }
 
     /// `write(reason, trims)`: one made and put in the folder, and where it `trims` the oldest let go past ten. Its name.
-    fn write_and(&self, reason: &str, trims: bool) -> Result<String, String> {
+    fn write_and(&self, reason: &str, trims: bool) -> Result<String, Unmade> {
         self.say(Told::Working(Some(BACKING_UP)));
         let made = self.made(reason, trims);
         self.say(Told::Working(None));
@@ -261,11 +265,18 @@ impl Work {
         made
     }
 
-    fn made(&self, reason: &str, trims: bool) -> Result<String, String> {
+    /// The backup last put back, by its name: since the app opened, or before.
+    fn came_from(&self) -> Option<String> {
+        let here = self.came_from.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        here.or_else(|| Some(kotlin::trim(&String::from_utf8(self.root.read(LAST).ok()?).ok()?).to_string()))
+    }
+
+    fn made(&self, reason: &str, trims: bool) -> Result<String, Unmade> {
         let at = (self.clock)();
-        let connection = neue_store::open(&self.root).map_err(|why| why.to_string())?;
+        let connection = neue_store::open(&self.root).map_err(|why| Unmade::from(why.to_string()))?;
         let made = Made { version: &self.version, reason, device: &self.device, at };
-        let bytes = store::write(&connection, &self.root, &made).map_err(|why| format!("{why:?}"))?;
+        let bytes = store::write(&connection, &self.root, &made)
+            .map_err(|why| Unmade { why: why.to_string(), full: why.is_full() })?;
         // Files alone: a folder in the way is no backup, and stops this one as it did.
         let there = self.root.files(DIR).unwrap_or_default();
         let taken: Vec<String> =
@@ -273,12 +284,15 @@ impl Work {
         let name = rules::free_name(&rules::file_name(&stamp(at, (self.zone)(at)), reason), &taken);
         let wrote = self.root.create_dir(DIR).and_then(|()| self.root.write(&format!("{DIR}/{name}"), &bytes));
         // Why, without the long name of the file it was being written to.
-        wrote.map_err(|why| match why {
-            Refusal::Io { error, .. } => neue_profile::system_words(&error).to_string(),
-            other => other.to_string(),
+        wrote.map_err(|why| Unmade {
+            full: why.is_full(),
+            why: match why {
+                Refusal::Io { error, .. } => neue_profile::system_words(&error).to_string(),
+                other => other.to_string(),
+            },
         })?;
         if trims {
-            let came_from = self.came_from.lock().unwrap_or_else(PoisonError::into_inner).clone();
+            let came_from = self.came_from();
             // Neither the one just made, which goes by a name before the others' where a clock was ahead, nor the last put back.
             let (stay, others): (Vec<String>, Vec<String>) =
                 files(&self.root).into_iter().partition(|file| *file == name || Some(file) == came_from.as_ref());
@@ -328,9 +342,11 @@ impl Work {
         let decks = neue_store::decks::has_any(&library).map_err(|why| why.to_string())?;
         drop(library);
         let has_data = decks || self.root.read("ai/MEMORY.md").is_ok();
-        let newest = files(&self.root).into_iter().next();
-        let last_at = newest.map(|file| Backups::bare_entry(&self.root, file).manifest.at);
-        match rules::due(from, &self.version, last_at, (self.clock)(), has_data) {
+        // Only the newest is read, but where a clock was ahead of this one (B1070).
+        let now = (self.clock)();
+        let mut made_at = files(&self.root).into_iter().map(|file| Backups::bare_entry(&self.root, file).manifest.at);
+        let last_at = made_at.find(|at| *at <= now);
+        match rules::due(from, &self.version, last_at, now, has_data) {
             Some(reason) => self.write(&reason).map(drop),
             None => Ok(()),
         }
@@ -343,56 +359,116 @@ impl Work {
         self.say(Told::Working(Some(RESTORING)));
         let done = self.put_back(name, bytes);
         self.say(match done {
-            Ok((backup, said)) => Told::Restored(Box::new(backup), said),
+            Ok((_, done, _)) if done.full => Told::Full(done.decks),
+            Ok((backup, _, said)) => Told::Restored(Box::new(backup), said),
             Err(said) => Told::Note(said),
         });
         self.say(Told::Working(None));
         self.say(Told::Changed);
     }
 
-    fn put_back(&self, name: &str, bytes: &[u8]) -> Result<(Backup, String), String> {
+    /// The backup read and its work put back: what was, and what is said of it. The words of what stops it are a person's, never
+    /// a program's.
+    fn put_back(&self, name: &str, bytes: &[u8]) -> Result<(Backup, Restored, String), String> {
         let backup = store::read(bytes).map_err(|why| match why {
             store::ReadError::NotABackup => "That file is not a Neue Master Tool backup".to_string(),
-            store::ReadError::Zip(why) => failed(why),
+            store::ReadError::TooMuch => failed(TOO_MUCH),
+            store::ReadError::Zip(_) => failed(DAMAGED),
         })?;
         // Without one of how things are, nothing is put over them.
         *self.came_from.lock().unwrap_or_else(PoisonError::into_inner) = Some(name.to_string());
-        self.write_and("Before restoring", false).map_err(failed)?;
+        let _ = self.root.create_dir(DIR).and_then(|()| self.root.write(LAST, name.as_bytes()));
+        let kept = self.write_and("Before restoring", false);
+        kept.map_err(|unmade| failed(if unmade.full { NO_ROOM } else { NOT_KEPT }))?;
         self.say(Told::Working(Some(RESTORING)));
-        let connection = neue_store::open(&self.root).map_err(|why| failed(why.to_string()))?;
+        let connection = neue_store::open(&self.root).map_err(|_| failed(WENT_WRONG))?;
         let now = (self.clock)();
         let done = store::restore_work(&connection, &self.root, &backup, now);
-        let done = done.map_err(|why| failed(format!("{why:?}")))?;
         let made = date(backup.manifest.at, self.zone, now);
-        let (unread, unnamed) = (without(done.decks_left()), left_out(&done));
-        Ok((backup, format!("Restored {} decks from {made}{unread}{unnamed}", done.decks)))
+        let out = without(done.decks_left()) + &left_out(&done.unnamed(), &done.unwritten()) + &same(&done.folded());
+        let said = format!("Restored {} decks from {made}{out}", done.decks);
+        Ok((backup, done, said))
     }
 }
 
-/// The files a restore left out for their names: how many Windows has none of, and which differ only in capitals from one that is
-/// here. None is said of on a system that has them all.
-fn left_out(done: &Restored) -> String {
-    let unnamed = match done.left.iter().filter(|(_, why)| why == store::UNNAMED).count() {
+/// Why a backup could not be made, and whether for want of room.
+struct Unmade {
+    why: String,
+    full: bool,
+}
+
+impl From<String> for Unmade {
+    fn from(why: String) -> Self {
+        Self { why, full: false }
+    }
+}
+
+/// `BackupRoom.TOO_MUCH`, and why else a backup was not restored (`Restores.DAMAGED`, `NO_ROOM`, `NOT_KEPT`, `WENT_WRONG`).
+const TOO_MUCH: &str = "it holds far more than a file of its size should";
+const DAMAGED: &str = "the file is damaged";
+const NO_ROOM: &str = "the disk is full";
+const NOT_KEPT: &str = "a backup of how things are now could not be made first";
+const WENT_WRONG: &str = "something in it could not be put in place";
+
+/// What is said of the files that were not put back, by name (`Restores.leftOut`): the `unnamed`, which Windows has no files
+/// called, and the `unwritten`.
+fn left_out(unnamed: &[&str], unwritten: &[&str]) -> String {
+    let first = match unnamed.len() {
         0 => String::new(),
-        1 => ". One file was left out: Windows has no files of its name".to_string(),
-        n => format!(". {n} files were left out: Windows has no files of their names"),
+        1 => format!(". One file was left out: Windows has no files of its name ({})", names(unnamed)),
+        n => format!(". {n} files were left out: Windows has no files of their names ({})", names(unnamed)),
     };
-    let folded: Vec<&str> =
-        done.left.iter().filter(|(_, why)| why == store::FOLDED).map(|(name, _)| name.as_str()).collect();
-    match folded.as_slice() {
-        [] => unnamed,
-        [one] => {
-            format!("{unnamed}. \u{201c}{one}\u{201d} was left out: a file here differs from it only in capitals")
+    first
+        + &match unwritten.len() {
+            0 => String::new(),
+            1 => format!(". One file could not be written, and was left out ({})", names(unwritten)),
+            n => format!(". {n} files could not be written, and were left out ({})", names(unwritten)),
         }
+}
+
+/// What is said of the files whose names differ only in capitals from one that is here, on a disk that has one for both.
+fn same(folded: &[&str]) -> String {
+    match folded {
+        [] => String::new(),
+        [one] => format!(". \u{201c}{one}\u{201d} was left out: a file here differs from it only in capitals"),
         all => {
             let more = if all.len() > 3 { format!(" and {} more", all.len() - 3) } else { String::new() };
             let first = all[..all.len().min(3)].join(", ");
             let many = all.len();
-            format!(
-                "{unnamed}. {many} files were left out, each differing from one here only in capitals: {first}{more}"
-            )
+            format!(". {many} files were left out, each differing from one here only in capitals: {first}{more}")
         }
     }
+}
+
+/// The first three of `paths` by their own names, a long one clipped, and how many more there are.
+fn names(paths: &[&str]) -> String {
+    let said: Vec<String> = paths
+        .iter()
+        .take(3)
+        .map(|path| {
+            let name = path.rsplit('/').next().unwrap_or(path);
+            if kotlin::length(name) <= 40 {
+                return name.to_string();
+            }
+            let mut long = 0;
+            let fits = |c: &char| {
+                long += c.len_utf16();
+                long < 40
+            };
+            name.chars().take_while(fits).chain(['\u{2026}']).collect()
+        })
+        .collect();
+    let said = said.join(", ");
+    if paths.len() > 3 { format!("{said} and {} more", paths.len() - 3) } else { said }
+}
+
+/// What is said of a restore that the disk ran out of room for, `decks` of it put back (`Restores.full`).
+fn full(decks: usize) -> String {
+    let back = if decks == 1 { "1 deck is".to_string() } else { format!("{decks} decks are") };
+    format!(
+        "The disk is full, so the restore stopped before its end: {back} back, and your settings stay as they were. Make room and \
+         restore it again"
+    )
 }
 
 impl Backups {
@@ -478,7 +554,8 @@ pub fn began(app: &mut App, began: &Began) {
     let said = match began {
         Began::AsEver => return,
         Began::Gone => "The file with your decks is not in the data folder, though Neue was used here, so this is an empty Neue. If the \
-                        file may come back, close Neue and wait for it. If not, Settings \u{203a} Backups can restore your decks."
+                        file may come back, close Neue and wait for it. If not, \
+                        Settings \u{203a} Data & offline \u{203a} Backups & restore can restore your decks."
             .to_string(),
         Began::Kept(kept) => {
             let links = match kept.links {
@@ -522,6 +599,12 @@ fn why_not(why: &Stops) -> String {
         Stops::Damaged(_) | Stops::Newer(_) => "the kept copy is damaged. A backup may hold what you need.".to_string(),
         Stops::Nothing => "the kept copy is not there.".to_string(),
         Stops::Io(why) => format!("{why}."),
+        // Its own words are of the first start's copy, and this start has opened as ever.
+        Stops::NoRoom(bytes) => format!(
+            "it needs {} MB of free space {}. Make room, then ask for it again in Settings \u{203a} Backups.",
+            bytes.div_ceil(1_000_000),
+            neue_store::ROOM_ON
+        ),
         why => why.to_string(),
     }
 }
@@ -548,7 +631,10 @@ pub fn before_words(app: &App) -> Option<(String, bool)> {
     };
     let asked = start::is_asked(root);
     let words = if asked {
-        format!("Everything as {from} left it goes back the next time Neue opens. Close it and open it again.")
+        let first = if app.builder.form == Form::Desk { FIRST } else { "" };
+        format!(
+            "Everything as {from} left it goes back the next time this Neue opens. Close it and open it again.{first}"
+        )
     } else {
         // Android installs an older app only once the newer is removed, and its data with it.
         let going_back = if app.builder.form == Form::Desk {
@@ -651,6 +737,12 @@ pub fn follow(app: &mut App) -> bool {
             Told::Note(words) => app.note(words),
             Told::Lasting(words) => app.notes.beside(Note::new(words).lasting(READ_IN)),
             Told::Exported(name, bytes) => app.asked.push(Ask::KeepDocument { name, bytes, missing: 0 }),
+            // The settings are left: they are written after, and would not fit.
+            Told::Full(decks) => {
+                settle(app);
+                read_back(app, kept_pages::From::Backup);
+                app.note(full(decks));
+            }
             Told::Restored(backup, said) => {
                 let settings = put_settings(app, &backup);
                 read_back(app, kept_pages::From::Backup);
@@ -664,7 +756,10 @@ pub fn follow(app: &mut App) -> bool {
                         }
                         if connect { format!("{said}. {CONNECT}") } else { said }
                     }
-                    Err(why) => why,
+                    Err(why) if why.is_full() => {
+                        format!("{said}. The disk is full, so its settings did not all come back")
+                    }
+                    Err(_) => format!("{said}. Its settings could not all be put in place"),
                 });
             }
         }
@@ -678,11 +773,11 @@ const CONNECT: &str = "Connect Ai again in Settings: a backup does not bring tha
 /// The settings documents of `backup` put in place through the window's own library: over what the window holds now, written
 /// first, so this device's own parts are the ones in force and nothing changed meanwhile is written over them later. What of
 /// them did not read, in words.
-fn put_settings(app: &mut App, backup: &Backup) -> Result<Vec<&'static str>, String> {
+fn put_settings(app: &mut App, backup: &Backup) -> Result<Vec<&'static str>, store::RestoreError> {
     settle(app);
     let Some(library) = &app.library else { return Ok(Vec::new()) };
     let mut done = Restored::default();
-    store::restore_settings(library, backup, &mut done).map_err(|why| failed(format!("{why:?}")))?;
+    store::restore_settings(library, backup, &mut done)?;
     let mut left: Vec<&str> = done.left.iter().filter_map(|(entry, _)| in_words(entry)).collect();
     left.dedup();
     Ok(left)
@@ -743,6 +838,9 @@ pub fn timed(app: &mut App, clock: fn() -> i64) {
     app.with(|backups: &mut Backups, _| backups.clock = clock);
 }
 
+/// An older Neue opened first keeps the decks as they are now, and what was asked for is let go ([`start`]).
+const FIRST: &str = " If you mean to install the Neue before it, open this one once more first.";
+
 /// Whether everything is to be put back as the Kotlin app left it.
 struct PuttingBack;
 
@@ -754,12 +852,14 @@ impl Dialog for PuttingBack {
         "Put everything back as it was?".into()
     }
 
-    fn describes(&self, _app: &App) -> Option<String> {
+    fn describes(&self, app: &App) -> Option<String> {
+        let first = if app.builder.form == Form::Desk { FIRST } else { "" };
         Some(
             "Your decks and settings go back to how they were before this Neue first opened, and so does each file that was \
              there then. Decks made or changed since are set aside in the data folder. Files made since stay. It happens the \
-             next time Neue opens."
-                .into(),
+             next time this Neue opens."
+                .to_string()
+                + first,
         )
     }
 
@@ -863,23 +963,46 @@ impl Dialog for Restoring {
 mod tests {
     use super::*;
 
+    /// It said that room was needed to keep a copy before an update, which was not what was being done.
     #[test]
-    fn a_restore_says_how_many_files_windows_has_no_names_for() {
-        let mut done = Restored::default();
-        done.left.push(("ai/a.md".into(), "something else of its name is here".into()));
-        assert_eq!(left_out(&done), "");
-        done.left.push(("ai/con.md".into(), store::UNNAMED.into()));
-        assert_eq!(left_out(&done), ". One file was left out: Windows has no files of its name");
-        done.left.push(("ai/nul.md".into(), store::UNNAMED.into()));
-        assert_eq!(left_out(&done), ". 2 files were left out: Windows has no files of their names");
-        done.left.clear();
-        done.left.push(("ai/a.md".into(), store::FOLDED.into()));
+    fn a_way_back_with_no_room_says_what_it_needs_the_room_for() {
+        let said = why_not(&Stops::NoRoom(2_000_001));
+        assert!(said.starts_with("it needs 3 MB of free space") && !said.contains("update"), "{said}");
+    }
+
+    /// As `RestoresTest.whatWasLeftOutIsSaidByName`.
+    #[test]
+    fn what_was_left_out_is_said_by_name() {
+        assert_eq!(left_out(&[], &[]), "");
+        let one = left_out(&["world/w/files/con.js"], &[]);
+        assert_eq!(one, ". One file was left out: Windows has no files of its name (con.js)");
+        assert_eq!(left_out(&[], &["ai/MEMORY.md"]), ". One file could not be written, and was left out (MEMORY.md)");
         assert_eq!(
-            left_out(&done),
-            ". \u{201c}ai/a.md\u{201d} was left out: a file here differs from it only in capitals"
+            left_out(&["ai/con", "ai/nul"], &["ai/1", "ai/2", "ai/3", "ai/4", "ai/5"]),
+            ". 2 files were left out: Windows has no files of their names (con, nul). 5 files could not be written, and were left \
+             out (1, 2, 3 and 2 more)"
         );
-        done.left.extend(["ai/b.md", "ai/c.md", "ai/d.md"].map(|name| (name.to_string(), store::FOLDED.to_string())));
-        let said = ". 4 files were left out, each differing from one here only in capitals: ai/a.md, ai/b.md, ai/c.md and 1 more";
-        assert_eq!(left_out(&done), said);
+        for (long, kept) in [("a".repeat(41), 39), ("a".repeat(38) + "\u{1F600}aa", 38)] {
+            let said = left_out(&[], &[&format!("ai/{long}")]);
+            let clipped = "a".repeat(kept);
+            assert_eq!(said, format!(". One file could not be written, and was left out ({clipped}\u{2026})"));
+        }
+    }
+
+    #[test]
+    fn a_name_that_is_anothers_but_for_its_capitals_is_said() {
+        assert_eq!(same(&[]), "");
+        let one = ". \u{201c}ai/a.md\u{201d} was left out: a file here differs from it only in capitals";
+        assert_eq!(same(&["ai/a.md"]), one);
+        let four = ". 4 files were left out, each differing from one here only in capitals: ai/a.md, ai/b.md, ai/c.md and 1 more";
+        assert_eq!(same(&["ai/a.md", "ai/b.md", "ai/c.md", "ai/d.md"]), four);
+    }
+
+    #[test]
+    fn a_full_disk_is_said_with_what_came_back() {
+        assert!(
+            full(1).contains(": 1 deck is back, and your settings stay as they were. Make room and restore it again")
+        );
+        assert!(full(0).contains(": 0 decks are back, "));
     }
 }

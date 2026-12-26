@@ -66,6 +66,9 @@ impl std::fmt::Display for OpenError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Wall(refusal) => write!(f, "{refusal}"),
+            Self::Sqlite(error) if no_room(error) => {
+                write!(f, "there is too little free space {ROOM_ON}. Make room, then open Neue again")
+            }
             Self::Sqlite(error) => write!(f, "the database cannot be used: {error}"),
             Self::Unsettled { journal } => write!(
                 f,
@@ -82,6 +85,15 @@ impl std::fmt::Display for OpenError {
 }
 
 impl std::error::Error for OpenError {}
+
+/// Where room is to be made, as a person knows the place: a phone has no disk to name.
+pub const ROOM_ON: &str = if cfg!(target_os = "android") { "on this device" } else { "on the disk your data is on" };
+
+/// Whether SQLite failed for want of room: for what it writes, or for its log's index, which is as long as it has to be or not made.
+pub(crate) fn no_room(error: &rusqlite::Error) -> bool {
+    error.sqlite_error_code() == Some(rusqlite::ErrorCode::DiskFull)
+        || error.sqlite_error().is_some_and(|error| error.extended_code == rusqlite::ffi::SQLITE_IOERR_SHMSIZE)
+}
 
 impl From<rusqlite::Error> for OpenError {
     fn from(error: rusqlite::Error) -> Self {

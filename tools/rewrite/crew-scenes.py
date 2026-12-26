@@ -102,7 +102,7 @@ scenes = [
           ("goes on", False, "study:3", [{"does": "study", "at": "root:2"}]))],
     scene("the writing pass beside a worker of the guide", "Write the lanterns down.", {**FREE, "tiers": {**WRITES, "outward": "ask"}},
         rule("first", "Job one", does(call("reader_guide", action="outline"), rests=1500, after="root:2"),
-            does(call("memory", action="add", scope="guide", text=GOOD), after="writes:3"), says("**Wrote**: a line of the guide.")),
+            does(call("memory", action="add", scope="guide", text=GOOD), after="writes:2"), says("**Wrote**: a line of the guide.")),
         rule("root", "Write the lanterns down", does(spawn("worker", "Job one: the guide.", claims=[f"write guide:{DECK}"])), does(wait()), says("Never said.")),
         rule("writes", "Intensity:", does(call("reader_guide", action="outline")),
             does(call("reader_guide", action="set_front", title="Lanterns in the fog", big_idea="Keep the harbour lit until the fog is gone.")), says("The front is written.")),

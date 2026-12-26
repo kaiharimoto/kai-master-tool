@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -49,6 +50,7 @@ import com.kaiharimoto.neue.kit.Tip
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.Working
 import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.pages.EndsOrLines
 import com.kaiharimoto.neue.theme.Nu
 import com.kaiharimoto.neue.theme.NuGrid
 import kotlinx.coroutines.delay
@@ -191,27 +193,30 @@ internal fun ReplayBar(duels: Duels, replay: Replay, solve: (() -> Unit)? = null
                 }
             }
         } else {
-            Row(
-                Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Label("Replay", quiet = true)
-                Words(replay.record.name.ifBlank { "Untitled duel" }, Modifier.width(if (replay.kept) 180.dp else 300.dp), maxLines = 1)
-                steps()
-                Choice.row(replay.speed, listOf(0.5f, 1f, 2f, 4f), { if (it < 1f) "0.5×" else "${it.toInt()}×" }, { duels.speed(it) })
-                Label("${replay.at} of ${e.size}", quiet = true)
-                Box(Modifier.weight(1f))
-                if (noting) {
-                    Field(note, { note = it }, Modifier.width(220.dp), placeholder = "A note at this moment", dense = true, onSubmit = {
-                        duels.note(note); note = ""; noting = false
-                    })
-                } else {
-                    Action("Note", { noting = true })
+            // Where one line does not hold them all, the replay's steps and what is done with it have a line each: Close was the
+            // last of a row, and nothing else closes a replay (B237).
+            Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterStart) {
+                EndsOrLines(
+                    6.dp,
+                    start = {
+                        Label("Replay", quiet = true)
+                        Words(replay.record.name.ifBlank { "Untitled duel" }, Modifier.width(if (replay.kept) 180.dp else 300.dp), maxLines = 1)
+                        steps()
+                        Choice.row(replay.speed, listOf(0.5f, 1f, 2f, 4f), { if (it < 1f) "0.5×" else "${it.toInt()}×" }, { duels.speed(it) })
+                        Label("${replay.at} of ${e.size}", quiet = true)
+                    },
+                ) {
+                    if (noting) {
+                        Field(note, { note = it }, Modifier.width(220.dp), placeholder = "A note at this moment", dense = true, onSubmit = {
+                            duels.note(note); note = ""; noting = false
+                        })
+                    } else {
+                        Action("Note", { noting = true })
+                    }
+                    edits()
+                    keep()
+                    Action("Close", { duels.closeReplay() })
                 }
-                edits()
-                keep()
-                Action("Close", { duels.closeReplay() })
             }
         }
         Timeline(duels, replay, Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 12.dp), review?.marks.orEmpty())

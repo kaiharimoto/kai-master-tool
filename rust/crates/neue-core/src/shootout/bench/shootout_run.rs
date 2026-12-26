@@ -1,7 +1,6 @@
 //! `core/shootout/bench/ShootoutRun.kt`: a Shootout under way, the kept trials, the fit read from them, the picker, and
 //! every answer added and fitted in turn.
 
-use crate::shootout::math::everywhere::exp;
 use std::cell::OnceCell;
 
 use super::deck_bench::{Bench, Given, PERSON};
@@ -171,13 +170,13 @@ impl<'b, 'c> ShootoutRun<'b, 'c> {
     /// `noiseOf(judge)`: in log-odds.
     #[must_use]
     pub fn noise_of(&self, judge: i32) -> f64 {
-        exp(-self.precision(judge))
+        (-self.precision(judge)).exp()
     }
 
     /// `weightOf(judge)`: how much one of its answers weighs beside one of the person's blind ones.
     #[must_use]
     pub fn weight_of(&self, judge: i32) -> f64 {
-        exp(2.0 * (self.precision(judge) - self.precision(PERSON)))
+        (2.0 * (self.precision(judge) - self.precision(PERSON))).exp()
     }
 
     /// `leanOf(judge)`: against the person's bands, in points of win chance at an even hand.
@@ -287,7 +286,7 @@ impl<'b, 'c> ShootoutRun<'b, 'c> {
             }
             Proposal::Compare(c) => {
                 let (difference, sd) = read(&features(&c.left).minus(&features(&c.right)));
-                let win = Logistic::of(exp(theta[l.compare_precision(person)]) * difference);
+                let win = Logistic::of(theta[l.compare_precision(person)].exp() * difference);
                 Prediction { win, sd, likeliest: None, chances: Vec::new(), prefers_left: Some(difference >= 0.0) }
             }
         }
