@@ -40,6 +40,7 @@ import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.lounge.RoomTable
 import com.kaiharimoto.mastertool.core.duel.lounge.Viewer
 import com.kaiharimoto.mastertool.core.duel.net.Asked
+import com.kaiharimoto.mastertool.core.duel.net.Windows
 import com.kaiharimoto.mastertool.core.duel.net.Wire
 import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.model.Card
@@ -162,6 +163,24 @@ class RoomTableAsksTest {
         assertTrue(client.asksFirst != null)
         client.hear(LoungeWire.State(client.lounge.copy(rooms = listOf(room))))
         assertEquals(null to null, client.asksFirst to client.tableNet?.absent)
+    }
+
+    /** B1289: the room is told how much waits as one sits down, the usual too, once, and again on another line. */
+    @Test
+    fun theRoomIsToldHowMuchWaitsAsOneSitsDown() {
+        val told = { sent.map { ((it as LoungeWire.Table).wire as Wire.SetWindows).windows } }
+        sent.clear()
+        val net = LoungeTableNet(Browser().duel, 1, { sent += it })
+        repeat(2) { net.myWindows = Windows.ACTIVATIONS }
+        assertEquals(listOf(Windows.ACTIVATIONS), told())
+        repeat(2) { net.myWindows = Windows.OFF }
+        assertEquals(listOf(Windows.ACTIVATIONS, Windows.OFF), told())
+        net.again()
+        assertEquals(Windows.OFF, told().last())
+        assertEquals(3, sent.size)
+        sent.clear()
+        LoungeTableNet(Browser().duel, null, { sent += it }).myWindows = Windows.OFF
+        assertEquals(emptyList<LoungeWire>(), sent.toList(), "a watcher is asked nothing")
     }
 
     /** B1279: a line that waited in one room to be told what is in a Deck was made in the next, once that one told. */
