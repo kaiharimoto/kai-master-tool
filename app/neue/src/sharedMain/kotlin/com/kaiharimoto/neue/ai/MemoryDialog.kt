@@ -177,7 +177,7 @@ fun MemoryDialog(ai: AiState) {
                         if (!path.startsWith("$BRAIN/")) Choice.row(editing, listOf(false, true), { if (it) "Edit" else "Read" }, { editing = it })
                     }
                     when {
-                        path.startsWith("$BRAIN/") -> BrainPane(ai, path.removePrefix("$BRAIN/"), pane, narrow)
+                        path.startsWith("$BRAIN/") -> BrainPane(ai, path.removePrefix("$BRAIN/"), pane, narrow || lying)
                         loaded == null -> Box(Modifier.fillMaxWidth().height(pane)) { Words("Reading…", quiet = true) }
                         editing -> {
                             if (loaded.paged) {

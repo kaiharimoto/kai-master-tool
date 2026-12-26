@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ComposeUiTest
@@ -14,17 +15,24 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runSkikoComposeUiTest
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import com.kaiharimoto.mastertool.core.layout.Posture
 import com.kaiharimoto.neue.ai.MemoryDialog
 import com.kaiharimoto.neue.ai.course.ReplayLibraryDialog
 import com.kaiharimoto.neue.kit.Choice
 import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
+import java.io.File
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,10 +40,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import java.io.File
-import kotlin.test.AfterTest
-import kotlin.test.Test
-import kotlin.test.assertTrue
 
 /** The dialogs of several parts on a phone held either way, at the letters' own size and a third larger (B1109, B1110). */
 @OptIn(ExperimentalTestApi::class)
@@ -53,6 +57,7 @@ class PhoneDialogsTest {
     private fun onPhones(content: @Composable (NeueHolders) -> Unit, files: Map<String, String>, sizes: List<Pair<Int, Int>> = PHONES, look: ComposeUiTest.(String) -> Unit) {
         for ((wide, tall) in sizes) for (letters in listOf(1f, 1.3f)) {
             val h = TestHolders.make(scope)
+            h.neue.posture = if (wide > tall) Posture.WIDE else Posture.TALL
             files.forEach { (path, text) -> h.ai.files.write(path, text) }
             runSkikoComposeUiTest(Size(wide.toFloat(), tall.toFloat()), Density(1f)) {
                 setContent {
@@ -70,6 +75,11 @@ class PhoneDialogsTest {
         waitUntil(timeoutMillis = 20_000) { onAllNodesWithText(words).fetchSemanticsNodes().isNotEmpty() }
         onNodeWithText(words).performScrollTo()
         waitForIdle()
+        // A dialog says its list's scroll as its own, so what the list still cuts counts as in sight: a finger brings the rest up.
+        if (onNodeWithText(words).getBoundsInRoot().height < onNodeWithText(words).getUnclippedBoundsInRoot().height) {
+            onNodeWithText(words).performTouchInput { swipe(Offset(centerX, 2f), Offset(centerX, -48f)) }
+            waitForIdle()
+        }
         val seen = onNodeWithText(words).getBoundsInRoot()
         val whole = onNodeWithText(words).getUnclippedBoundsInRoot()
         assertTrue(seen.height >= whole.height * 0.8f && seen.height >= 14.dp && seen.width >= whole.width - 9.dp, "$words, $where: $seen of $whole")
