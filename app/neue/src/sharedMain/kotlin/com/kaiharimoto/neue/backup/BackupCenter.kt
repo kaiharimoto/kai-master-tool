@@ -240,7 +240,12 @@ class BackupCenter(private val h: NeueHolders) {
             val read = entries.filterKeys { it.startsWith("decks/") }
                 .mapNotNull { (name, data) -> runCatching { name to Backups.json.decodeFromString(BackupDeck.serializer(), data.decodeToString()) }.getOrNull() }
             runCatching { h.deps.deckRepository.saveAll(read.map { (_, d) -> d.toSave() }) }.onSuccess { all ->
-                withContext(Dispatchers.Main) { all.forEach { h.webs.came(it) } }
+                withContext(Dispatchers.Main) {
+                    all.forEach {
+                        h.webs.came(it)
+                        h.builder.cameElsewhere(it)
+                    }
+                }
                 read.mapTo(saved) { it.first }
                 decks = all.size
             }.onFailure { if (it is CancellationException) throw it }
@@ -267,7 +272,10 @@ class BackupCenter(private val h: NeueHolders) {
                         name in saved -> Unit
                         name.startsWith("decks/") -> runCatching { Backups.json.decodeFromString(BackupDeck.serializer(), data.decodeToString()) }.onFailure { unread++ }.getOrNull()?.let { d ->
                             val stored = d.toSave().let { h.deps.deckRepository.save(it.id, it.name, it.deck, it.extended, it.notes) }
-                            withContext(Dispatchers.Main) { h.webs.came(stored) }
+                            withContext(Dispatchers.Main) {
+                                h.webs.came(stored)
+                                h.builder.cameElsewhere(stored)
+                            }
                             decks++
                         }
                         name.startsWith("ai/") && safe(name) -> put(File(h.ai.files.root, name.removePrefix("ai/")), Restores.file(name, data))

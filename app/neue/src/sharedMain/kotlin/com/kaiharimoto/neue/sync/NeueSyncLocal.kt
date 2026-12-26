@@ -237,6 +237,7 @@ class NeueSyncLocal internal constructor(
         val stored = h.deps.deckRepository.save(id, d.name, d.deck, d.extended, d.notes)
         stands(path, Sha256.hex(SyncedDeck.of(stored).bytes()))
         h.webs.came(stored)
+        h.builder.cameElsewhere(stored)
         if (h.builder.arrived(stored, before)) return true
         // Edited while it was written: the person's stays here, and what came is kept beside it.
         copy(d, "another device")
@@ -456,6 +457,7 @@ class NeueSyncLocal internal constructor(
                 val path = SyncedDeck.path(deck.entry.id)
                 stands(path, Sha256.hex(SyncedDeck.of(deck).bytes()))
                 h.webs.came(deck)
+                h.builder.cameElsewhere(deck)
                 placed[path] = files.getValue(path)
                 // Opened as it was written: the builder has what came, or, edited already, the two are kept beside each other.
                 if (!h.builder.arrived(deck, h.builder.stands())) SyncedDeck.read(files.getValue(path))?.let { copy(it, "another device") }
