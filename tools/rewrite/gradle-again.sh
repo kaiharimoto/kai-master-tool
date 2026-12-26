@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Gradle, asked again where a library could not be fetched and for nothing else: a server with too many callers cost a build of
 # twenty minutes and the emulator's part after it (run 51829048264). What was built stands, so asking again is a moment.
-#   gradle-again.sh <a log to write> <gradle's own arguments...>
+#   gradle-again.sh <a log to write> <gradle's own arguments...>          GRADLE=./gradlew for a project's own
 set -uo pipefail
 log=$1
 shift
 for wait in 30 90 0; do
-  gradle "$@" --console=plain 2>&1 | tee "$log"
+  "${GRADLE:-gradle}" "$@" --console=plain 2>&1 | tee "$log"
   # Never the exit code alone, which a pipe takes (CLAUDE.md).
   grep -q 'BUILD SUCCESSFUL' "$log" && exit 0
   # A package whose description is in maven.sh's folder and whose file is not is asked for nowhere else: without the folder, then.
