@@ -1,0 +1,38 @@
+diff --git a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/CrewCarryOnRunTest.kt b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/CrewCarryOnRunTest.kt
+index ee2884767f..e98709bac6 100644
+--- a/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/CrewCarryOnRunTest.kt
++++ b/app/neue/src/jvmTest/kotlin/com/kaiharimoto/neue/CrewCarryOnRunTest.kt
+@@ -162,6 +162,33 @@ class CrewCarryOnRunTest {
+         assertTrue(!h.ai.carryMemos.containsKey(id))
+     }
+ 
++    /** The connection in use is another by the time the root is to be cued, or a new conversation is open: the run says why it is over, and nothing is sent. */
++    @Test
++    fun aRootThatCannotBeCuedEndsItsRunInWords() = runBlocking {
++        for (switched in listOf(true, false)) {
++            val h = TestHolders.make(scope)
++            val conn = AiConnection("c-idle", "anthropic", model = "scripted")
++            val other = AiConnection("c-other", "anthropic", model = "scripted")
++            withContext(Dispatchers.Main) { h.neue.update { it.copy(ai = it.ai.copy(enabled = true, connections = listOf(conn, other), active = conn.id)) } }
++            val model = Hasty(idle = true)
++            h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to model
++            val profile = RunProfile.preset(RunProfile.FREE_HAND).copy(budget = RunBudget(RunBudget.CLOCK, minutes = 30), parts = listOf("Part one"))
++            val id = withContext(Dispatchers.Main) { h.ai.startCrew("Write the part.", profile) }!!
++            withTimeout(30_000) {
++                while (h.ai.running || h.ai.session!!.turns.none { it.role == Role.ASSISTANT }) delay(10)
++                assertTrue(h.ai.crews.looks.containsKey(id))
++                withContext(Dispatchers.Main) {
++                    if (switched) h.neue.update { it.copy(ai = it.ai.copy(active = other.id)) } else h.ai.newChat()
++                }
++                while (h.ai.crews.budgeted(id) != null) delay(20)
++            }
++            val why = h.ai.crews.of(id).snapshot().overWhy.orEmpty()
++            assertTrue((if (switched) "could not be sent" else "another conversation open") in why, "$switched: $why")
++            assertEquals(0, h.ai.session!!.turns.count { it.by == CrewCarryOn.BY })
++            if (switched) assertEquals(id, h.ai.session!!.id)
++        }
++    }
++
+     private companion object {
+         const val SAILS = "How are the sails?"
+         const val UP = "They are up."

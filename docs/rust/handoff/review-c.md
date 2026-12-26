@@ -288,6 +288,7 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - Small, for a row: `duel_moves` does not list a Field Spell over one's own, which `duel_act` makes since B1192; and `SyncEngine.NAME` could
   have the `*+` that `BookProse` and `YgoProDeckPlayers` have, by reading.
 - Not read: the tests' sources, and all outside `app/core`.
-- **B1301 and B1302** (`hunt/ai` at `231b2bcc0`, Kotlin `7aff4d10a`): the look, the budget and the queued words are right in both.
-  Asked for: words that wait as the supervisor gives up (three cues for nothing, or forty) go on in the run as they do where it is
-  done; `tests/given_up_on.patch` falls without it. And an answer after a run's end takes the panel's rounds, not the profile's.
+- **B1301 and B1302** (`hunt/ai` to `17189d7af`; Kotlin `7aff4d10a`, `1e9929602`, `f883cd580`): agreed to, both apps. A plant in each
+  part was noticed but one: the profile's rounds given to a run whose budget is spent while its agents still work.
+  `tests/cannot_be_cued.patch` is a Kotlin test for a cue that would have gone to another conversation; it falls without the mend.
+- **B1297** (`dab098edf`): agreed to.
