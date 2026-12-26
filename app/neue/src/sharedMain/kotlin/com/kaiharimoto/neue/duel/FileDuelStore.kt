@@ -36,7 +36,7 @@ class FileDuelStore(val dir: File) : DuelStore {
  */
 fun Duels.flushNow(): Boolean {
     val g = takeUnsaved() ?: return true
-    return kotlinx.coroutines.runBlocking(Dispatchers.IO) { kotlinx.coroutines.withTimeoutOrNull(2000) { saveNow(g); true } } ?: false
+    return kotlinx.coroutines.runBlocking(Dispatchers.IO) { kotlinx.coroutines.withTimeoutOrNull(2000) { saveNow(g) } } ?: false
 }
 
 /** The desk's and Android's table: its files under [dir] (`<data>/duel/`), played over the local network's sockets. */

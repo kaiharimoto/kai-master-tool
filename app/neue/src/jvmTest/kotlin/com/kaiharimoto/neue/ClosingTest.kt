@@ -370,6 +370,26 @@ class ClosingTest {
         }
     }
 
+    /** A duel whose file cannot be read, and one whose save had failed before the app closed: both said at the table, tried again as it closes, and named. */
+    @Test
+    fun aDuelThatWasNotKeptBeforeTheCloseIsNamed() {
+        for (held in listOf("duel/${Duels.CURRENT}", "duel/.${Duels.CURRENT}.tmp")) onTheWindow { h ->
+            val inTheWay = File(Platform.dataDir, held).also { it.deleteRecursively(); File(it, "x").mkdirs() }
+            try {
+                h.duel.start(DuelHeader("not-kept", 3, List(2) { SeatSetup("Seat $it", List(40) { 14558127 }) }))
+                withTimeout(10_000) { while (h.duel.problem == null) delay(10) }
+                assertTrue("This duel is not kept" in h.duel.problem!!, h.duel.problem)
+                h.closing()
+                assertTrue("not kept in time: the duel" in LastClose.app.words(0, null), held)
+            } finally {
+                inTheWay.deleteRecursively()
+            }
+            h.closing()
+            assertEquals("closed", LastClose.app.words(0, null), "it was owed still, and is kept now")
+            assertTrue("not-kept" in File(Platform.dataDir, "duel/${Duels.CURRENT}").readText())
+        }
+    }
+
     /** The slides and the World's editor say themselves where they could not be written, and end well: the last line names them too (B576). */
     @Test
     fun slidesAndAnEditorsTextThatCannotBeWrittenAreNamed() = onTheWindow { h ->
