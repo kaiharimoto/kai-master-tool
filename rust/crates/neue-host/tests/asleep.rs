@@ -661,3 +661,42 @@ fn a_slow_close_gives_up_the_version_it_is_at() {
     desk.host.keeps_first();
     assert_eq!(library::versions(&desk.root, &id).len(), before + 1);
 }
+
+/// A deck's first save is refused, and the one asked behind it as well: it is in no library, and has no id.
+#[test]
+fn a_first_save_and_the_one_behind_it_refused_leave_no_id() {
+    let mut desk = Desk::new();
+    desk.host.app.library.as_deref().expect("one").busy_timeout(Duration::from_millis(400)).expect("set");
+    desk.host.app.builder.new_deck();
+    let asleep = desk.falls_asleep();
+    desk.adds(900_000_001);
+    desk.asks_to_save();
+    // The first is under way by then.
+    desk.turns(Duration::from_millis(100));
+    desk.adds(900_000_003);
+    desk.asks_to_save();
+    assert!(desk.host.app.builder.deck_id.is_some(), "it has one while they are on their way");
+    desk.until("both are refused", |host| host.app.saving.is_none());
+    assert!(desk.host.app.builder.deck_id.is_none() && desk.host.app.builder.dirty);
+    drop(asleep);
+}
+
+/// The World's text is refused by the disk: the last line names it.
+#[test]
+fn a_world_s_text_that_was_refused_is_named() {
+    use neue_pages::world::Worlds;
+    let mut desk = Desk::new();
+    desk.host.app.with(|w: &mut Worlds, app| {
+        w.create(app, "Lamps", None, "user");
+        w.write(app, "lamps.js", "print(1);", "user").expect("a file");
+        w.open_in_editor(app, "lamps.js");
+        w.person_edited("print(2);".to_string());
+    });
+    let worlds = desk.root.files("world").expect("listed");
+    let at = worlds.iter().find(|file| file.ends_with("lamps.js")).expect("the file");
+    let at = desk.root.file_path(at).expect("its path");
+    std::fs::remove_file(&at).expect("gone");
+    std::fs::create_dir(&at).expect("in the way");
+    desk.host.closing();
+    assert_eq!(desk.host.last.words(), " \u{b7} not kept: the World's editor");
+}
