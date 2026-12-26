@@ -1437,3 +1437,16 @@ decisions are at the top of each section, each with its date (UTC).
   - Read by the lead: a returning guest is shown no arrow of a battle that may be over; the walks' network; ten tests that a slow machine
     outran.
   - The drafts of the next Kotlin release's notes are improve-a's. The next free number is B1257.
+- **26 December, 07:00 UTC**, over that base.
+  - **A campaign's night with an empty account is mended before the switch, in both apps** (B483 to B487, hunt/ai; r78a reads). The morning
+    page is to say when it was written, how many units failed and why most of them did.
+  - Critic A's half hour on a phone (`docs/improve/half-hour-on-a-phone.md`): five small faults are mended now (B1246 to B1250, r72a). The
+    pool that says nothing of a card that is not legal, and the duel against the app that lies hidden, are redesigns, for kai with the rest.
+  - B1245 is a take that could not be rendered told by an error's name (r67b, both). B1251 to B1256 are for the kin of B1244 (r68a), B1257 is
+    *End turn* at 14 dp on a phone lying down, after the switch. The next free number is B1258.
+  - **The staged flushes (B1239) stand in both apps**: a restore on a very slow disk 425 s before and 42 now in Rust, 123 and 41 in Kotlin.
+    They join on two yeses, and after the power has been cut inside a batch (r62-book); Kotlin's half goes with 1.3.8.
+  - **The graphics' first time on a phone is left as it is**: 0.6 to 1 s once after a start on an emulator. Kai's week asks for a real phone's.
+  - The referee's twenty-two patches lie in `docs/rust/handoff/referee/`, for the day after the switch.
+  - Joined: the search kept in sight on a phone lying down (B1059, critic A), a row that is one switch read whole (B1243, r713), the drag that
+    says which Field Spell goes (read by the lead). The sixth day's files stay on their branch until kai has answered.
