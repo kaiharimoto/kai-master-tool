@@ -247,12 +247,12 @@ fn a_game_is_logged() {
 }
 
 #[test]
-fn ai_is_opened_and_named() {
+fn ai_is_opened_and_its_ways_are_come_to() {
     for at in FORMS {
         let mut w = Walker::over(PageId::Builder, at);
         w.press("Ai, idle");
-        w.to("Your assistant's name");
-        assert_eq!(w.on().map(|s| s.what), Some(What::Field));
+        w.to("I already run a model of my own");
+        assert_eq!(w.on().map(|s| s.what), Some(What::Button));
         w.press("Not now");
         assert!(w.hears("Main deck, 40 cards"), "and back on the page");
     }
