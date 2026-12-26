@@ -219,6 +219,20 @@ fn a_sleep_is_begun_by_a_press_and_its_changes_are_kept_or_undone_one_at_a_time(
     assert!(w.says("Line 1") && w.says("Review sleep 1"));
 }
 
+/// On a phone lying down the brain had no height at all, and on a tablet with larger letters *Deep* ran off its row's end.
+#[test]
+fn what_sleep_offers_is_reached_on_a_phone_held_either_way_and_a_tablet() {
+    let lying = (Form::Phone { tall: false }, (800, 360));
+    let upright = (Form::Phone { tall: true }, (360, 740));
+    let tablets = [(1280, 800), (800, 1280)].map(|size| (Form::Tablet, size));
+    for ((form, size), letters) in [lying, upright].into_iter().chain(tablets).flat_map(|at| [(at, 1.0), (at, 1.3)]) {
+        let (mut w, _) = open(DESK);
+        for name in ["ai:sleep:light", "ai:sleep:with-ai", "ai:sleep:minutes", "ai:sleep:deep"] {
+            w.hands.brings(form, size, letters, name);
+        }
+    }
+}
+
 #[test]
 fn with_ai_it_sleeps_the_minutes_given_and_a_deep_one_says_its_cost_first() {
     let (mut w, made) = open(DESK);

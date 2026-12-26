@@ -28,6 +28,8 @@ use crate::shell::{App, Drawn, Room};
 
 /// The notes' field, and what stands over it.
 pub(super) const NOTES: &str = "present:notes";
+/// The box they and the line over them scroll in.
+const NOTED_IN: &str = "scroll:present:notes";
 const NOTED: &str = "present:notes:next";
 const REHEARSED: &str = "present:notes:rehearse";
 const FIRST: &str = "present:first";
@@ -82,7 +84,10 @@ pub(super) fn body(
     let high = (room.height - kit.px(bar::HIGH)).max(1);
     let small = parts::headed_under(kit, app, room, PANES);
     let of = |(desk, phone): (f32, f32)| kit.px(if small { phone } else { desk });
-    let foot = kit.px(if app.builder.form.phone() { NOTES_HIGH.1 } else { NOTES_HIGH.0 });
+    let foot = kit.px(if app.builder.form.phone() { NOTES_HIGH.1 } else { NOTES_HIGH.0 }
+        * if kit.large() { kit.text_scale } else { 1.0 });
+    // Never the most of the height, which is the slide's.
+    let foot = if kit.large() { foot.min(high * 2 / 5) } else { foot };
     let (left, right) = (of(SORTER), of(PROPS));
     let middle = (room.width - left - right).max(1);
     let sheet = canvas::Sheet { kit, app, present, writing: editor.words.as_ref() };
@@ -111,7 +116,7 @@ fn notes(kit: &Kit, seen: &Seen<'_>) -> Node {
     };
     let tip = "Use --- on its own line between cues. Include one for arrival and one per click.";
     let label = kit.label(&label, true).pressing(Press::new("present:notes:tip").tip(tip, None));
-    let mut row = vec![label, Node::space().weighted(1.0, true)];
+    let mut row = Vec::new();
     let shown: Vec<&Slide> = seen.p.slides.iter().filter(|slide| !slide.hidden).collect();
     if !shown.is_empty() {
         let noted = shown.iter().filter(|slide| !kotlin::is_blank(&slide.notes)).count();
@@ -120,12 +125,22 @@ fn notes(kit: &Kit, seen: &Seen<'_>) -> Node {
         row.push(does(&format!("Notes on {noted} of {}", shown.len()), NOTED));
         row.push(does(if rehearsed { "Rehearsed" } else { "Not rehearsed" }, REHEARSED));
     }
-    let row = Node::row(0, Bias::CENTER, row).with(Modifier::FillMaxWidth);
+    let (across, down) = (kit.px(16.0), kit.px(8.0));
+    let row = if kit.large() {
+        kit.across(0, std::iter::once(label).chain(row).collect()).with(Modifier::FillMaxWidth)
+    } else {
+        let row = [label, Node::space().weighted(1.0, true)].into_iter().chain(row).collect();
+        Node::row(0, Bias::CENTER, row).with(Modifier::FillMaxWidth)
+    };
     let said = parts::written(seen.writing, NOTES, &seen.slide.notes);
     let none = "One note for the slide, or a cue for arrival and each click. Separate cues with --- on its own line.";
     let field = parts::notes(kit, seen.app, NOTES, said, none);
-    let (across, down) = (kit.px(16.0), kit.px(8.0));
-    Node::column(0, Bias::START, vec![row, field]).with(Modifier::Padding(across, down, across, down))
+    let held = Node::column(0, Bias::START, vec![row, field]).with(Modifier::Padding(across, down, across, down));
+    if !kit.large() {
+        return held;
+    }
+    let scrolled = Modifier::VerticalScrolled(kit.px(30.0), seen.app.scrolled(NOTED_IN));
+    held.outside(vec![Modifier::FillMaxWidth, scrolled]).named(NOTED_IN)
 }
 
 /// What the field called `name` says now, and whether it may be several lines; none for one that is not the editor's.

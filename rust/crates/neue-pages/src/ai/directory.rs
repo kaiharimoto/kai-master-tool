@@ -571,7 +571,7 @@ impl Drawing<'_> {
             action(kit, words, &format!("{SCOPE}{i}"), style)
         });
         if !ai.wizard_open {
-            parts.push(Node::row(0, Bias::CENTER, scopes.collect()));
+            parts.push(kit.across(0, scopes.collect()));
         }
         // A person who used a newer Neue and came back would think a conversation lost.
         let unread =

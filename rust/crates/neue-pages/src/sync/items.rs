@@ -19,19 +19,25 @@ use neue_core::sync::sync::{self, Ancestors, ConflictRule, LocalItem, SyncError,
 use neue_core::sync::{json_merge, sync_engine, synced_deck, synced_prefs};
 use neue_profile::DataRoot;
 use neue_profile::names::Names;
+use neue_profile::together::Together;
 
 use super::art::{self, Art};
 use super::memory;
 use super::seen::{self, Clock, SeenTimes};
 use super::shelf::{Shelf, Shelved};
 use super::stores::Stores;
-use super::window::{self, Came, FORMAT, Here, PREP, Put, SETTINGS, WEBS};
+use super::window::{self, Came, DeckCame, FORMAT, Here, PREP, Put, SETTINGS, WEBS};
 use crate::shell::BookLock;
 
 /// What the sync's thread asks of the window. Each waits for its answer.
 pub(super) trait Window {
     fn here(&self) -> Result<Here, SyncError>;
     fn put(&self, came: Came, was: Option<&str>) -> Result<Put, SyncError>;
+    /// Decks that came put in the library in one step, each over what the sync found there. None for one that is left to
+    /// [`Window::put`]: the one on the builder, one that changed since, and every one where the step fails.
+    fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
+        Ok(decks.iter().map(|_| None).collect())
+    }
     fn copy(&self, deck: synced_deck::SyncedDeck, from: &str) -> Result<(), SyncError>;
     /// The library's mark (`memory.rs`).
     fn mark(&self) -> Result<String, SyncError>;
@@ -104,10 +110,16 @@ pub(super) struct Items<'a> {
     /// What went and came of the guides' artwork.
     pub art: Cell<Art>,
     /// The library's mark, where what comes may be written down as agreed before the sync ends.
-    pub agrees: RefCell<Option<String>>,
+    pub agrees: RefCell<Option<memory::Over>>,
     /// The folders as the sync began with them.
     pub stores: RefCell<Option<Stores>>,
     names: Names,
+    /// What writes the files that come, some of them ahead.
+    together: RefCell<Together>,
+    /// Decks put in the library as they were on their way, by their paths, each with the hash of what it was made of.
+    decks: RefCell<HashMap<String, (String, Put)>>,
+    /// What came whole and is in its place: written down as agreed once that is on the disk.
+    told: RefCell<Vec<(String, Version)>>,
     /// Each item's hash as the sync found it.
     found: RefCell<HashMap<String, String>>,
     clock: Clock,
@@ -136,6 +148,9 @@ impl<'a> Items<'a> {
             agrees: RefCell::default(),
             stores: RefCell::default(),
             names: window.names(),
+            together: RefCell::new(Together::new(root)),
+            decks: RefCell::default(),
+            told: RefCell::default(),
             found: RefCell::default(),
             clock,
             books: books.clone(),
@@ -373,6 +388,10 @@ impl<'a> Items<'a> {
         if path.starts_with(synced_deck::FOLDER) {
             let Some(id) = synced_deck::id_of(path) else { return Ok(Routed::unless(bytes)) };
             let deck = bytes.map(window::deck_of);
+            let placed = self.decks.borrow_mut().remove(path);
+            if let Some((_, put)) = placed.filter(|(of, _)| bytes.is_some_and(|bytes| *of == sha256::hex(bytes))) {
+                return Ok(Routed::Put(put));
+            }
             let out = match deck {
                 Some(None) => return Ok(Routed::Unread),
                 Some(Some(deck)) => put(Some(Came::Deck(id.to_string(), Some(Box::new(deck))))),
@@ -422,10 +441,38 @@ impl<'a> Items<'a> {
         }
     }
 
+    /// Those of `files` that are decks put in the library in one step: each is looked at as its turn comes, and is there then.
+    fn place_decks(&self, files: &[(String, Vec<u8>)]) {
+        let decks = files.iter().filter_map(|(path, bytes)| {
+            let id = paths::safe(path).and_then(synced_deck::id_of)?;
+            Some((
+                path,
+                sha256::hex(bytes),
+                DeckCame { id: id.to_string(), deck: window::deck_of(bytes)?, was: self.was(path) },
+            ))
+        });
+        let (came, decks): (Vec<_>, Vec<_>) = decks.map(|(path, hash, deck)| ((path, hash), deck)).unzip();
+        if decks.is_empty() {
+            return;
+        }
+        // What went wrong is met as each has its turn.
+        for ((path, hash), put) in came.into_iter().zip(self.window.put_decks(decks).unwrap_or_default()) {
+            if let Some(put) = put {
+                self.change("decks");
+                self.decks.borrow_mut().insert(path.clone(), (hash, put));
+            }
+        }
+    }
+
     fn other(&self, at: &str, clear: bool) -> Result<bool, SyncError> {
         let no_place = self.root.no_place(at, clear);
         let other = no_place.and_then(|no_place| Ok(no_place || self.names.other(&self.root, at, clear)?));
         other.map_err(|why| SyncError::Fault(why.to_string()))
+    }
+
+    /// Whether what came for `path` waits on the shelf, since this app cannot read it.
+    fn unread(&self, path: &str) -> bool {
+        self.shelf.borrow().items().iter().any(|(at, item)| at == path && item.unread)
     }
 
     /// Whether `item`, which could not be put at `path`, may be now: another version of the app may read it, and what had its name
@@ -469,7 +516,7 @@ impl<'a> Items<'a> {
                 let now = self.root.read(at).ok().map(|now| sha256::hex(&now));
                 now.as_deref() == was && (now.is_some() || self.root.size(at).is_err())
             };
-            if !self.root.write_if(at, bytes, same).map_err(unwritten)? {
+            if !self.together.borrow_mut().write_if(at, bytes, same).map_err(unwritten)? {
                 return Err(gone_on());
             }
             self.names.made(at);
@@ -637,8 +684,7 @@ impl SyncLocal for Items<'_> {
 
     fn own(&self, path: &str, bytes: &[u8]) -> Result<Option<Vec<u8>>, SyncError> {
         // What this app cannot read waits as it came: nothing is said over it.
-        let waits = self.shelf.borrow().items().iter().any(|(at, item)| at == path && item.unread);
-        if waits { Ok(None) } else { self.known(path, bytes) }
+        if self.unread(path) { Ok(None) } else { self.known(path, bytes) }
     }
 
     fn completed(&self, path: &str, bytes: &[u8], ancestors: Ancestors<'_>) -> Result<Option<Vec<u8>>, SyncError> {
@@ -684,9 +730,43 @@ impl SyncLocal for Items<'_> {
     fn took(&self, path: &str, version: &Version) {
         // What this device made something else of is not here as it came, and only the shelf, written at the end, knows of it.
         let whole = !self.shelf.borrow().items().iter().any(|(on, _)| on == path);
-        if let Some(mark) = self.agrees.borrow().as_ref().filter(|_| whole) {
-            memory::took(&self.root, mark, path, version);
+        if whole && self.agrees.borrow().is_some() {
+            self.told.borrow_mut().push((path.to_string(), version.clone()));
         }
+    }
+
+    fn coming(&self, files: Vec<(String, Vec<u8>)>) {
+        self.place_decks(&files);
+        // Only what has a place here, with nothing in its way; the rest is looked at as its turn comes.
+        let files = files.into_iter().filter_map(|(path, bytes)| {
+            let at = place(&path, self.window.windows())?;
+            let free = matches!(self.root.no_place(&at, false), Ok(false));
+            (free && matches!(self.names.other(&self.root, &at, false), Ok(false))).then_some((at, bytes))
+        });
+        let mut files: Vec<(String, Vec<u8>)> = files.collect();
+        let files = files.iter_mut().map(|(at, bytes)| (at.as_str(), std::mem::take(bytes)));
+        self.together.borrow_mut().ahead(files);
+    }
+
+    fn settle(&self) {
+        self.together.borrow_mut().settle();
+        let told = self.told.take();
+        if let Some(over) = self.agrees.borrow().as_ref().filter(|_| !told.is_empty()) {
+            memory::took(&self.root, over, told);
+        }
+    }
+
+    fn deletes(&self, path: &str, version: &Version) -> Result<(), SyncError> {
+        // One that waits unread is on the shelf until the sync ends: said to be gone, it would go out again as made here.
+        if self.unread(path) {
+            return Ok(());
+        }
+        // The last line on a thing is what stands: one that came before it is written down first.
+        let came = self.told.borrow().iter().any(|(on, _)| on == path);
+        if came {
+            self.settle();
+        }
+        self.agrees.borrow().as_ref().map_or(Ok(()), |over| memory::deletes(&self.root, over, path, version))
     }
 
     fn keep_copy(&self, path: &str, bytes: &[u8], from: &str) -> Result<bool, SyncError> {

@@ -320,10 +320,7 @@ class Webs(private val deps: AppDependencies, private val scope: CoroutineScope)
         written[deckId] = siding
         if (state.deckId == deckId) state.putExtended(SidingCodec.KEY, SidingCodec.write(state.extendedNow(), siding)?.get(SidingCodec.KEY))
         scope.launch {
-            sidingLock.withLock {
-                val stored = deps.deckRepository.byId(deckId) ?: return@withLock
-                deps.deckRepository.save(deckId, stored.entry.name, stored.entry.deck, SidingCodec.write(stored.extended, siding), stored.entry.notes)
-            }
+            sidingLock.withLock { deps.deckRepository.saveExtended(deckId) { SidingCodec.write(it, siding) } }
         }
     }
 

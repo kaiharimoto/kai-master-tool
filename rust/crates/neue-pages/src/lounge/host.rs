@@ -39,6 +39,7 @@ use neue_profile::DataRoot;
 use serde_json::{Value, json};
 
 use super::speaker::Players;
+use crate::free_id;
 use crate::pages::duel::store::{Found, Kept, Store};
 
 /// `HOST`: the person's own id: the computer the Lounge runs on.
@@ -724,7 +725,12 @@ impl LoungeHost {
             return;
         }
         let header = DuelHeader {
-            id: format!("lounge-{}", around.now),
+            // Its record is a file of this name: two rooms dealt in one millisecond have one each (B1271).
+            id: free_id::at(
+                around.now,
+                |id| self.tables.values().any(|t| t.game.header.id == id),
+                |at| format!("lounge-{at}"),
+            ),
             seed: (self.chance)().cast_signed(),
             seats,
             created: around.now,

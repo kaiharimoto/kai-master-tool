@@ -279,7 +279,7 @@ impl Trust {
             let chosen = times == self.tries;
             kit.chosen_word(words, chosen, chosen).pressing(Press::new(format!("{TRIES}{times}")))
         });
-        let row = Node::row(0, Bias::CENTER, words.into()).outside(vec![kit.flush_start()]);
+        let row = kit.across(0, words.into()).outside(vec![kit.flush_start()]);
         let times = Node::column(0, Bias::START, vec![kit.label("Tries", false), row]);
         if app.builder.form.phone() {
             return Node::column(kit.px(12.0), Bias::START, vec![connection, times]);

@@ -143,6 +143,8 @@ pub struct App {
     pub unmetered: fn() -> bool,
     /// What it last said, and when ([`App::on_free_network`]).
     pub(super) network: Cell<Option<(i64, bool)>>,
+    /// Whether Ai's panel had the page's whole room when the window was last laid out, as a small tablet gives it.
+    pub(super) all_ai: Cell<bool>,
     /// How many times their size the device itself sets words (Android's font size); 1 on a desk.
     pub font_scale: f32,
     /// The app's version, as the index says it.
@@ -313,6 +315,7 @@ impl App {
             zone: |_| 0,
             unmetered: || true,
             network: Cell::new(None),
+            all_ai: Cell::new(false),
             font_scale: 1.0,
             version: String::new(),
             syncing: false,
@@ -794,9 +797,10 @@ impl App {
         self.with_dialog(|dialog, app| (After::Stays, dialog.back(app))) == Some(true) || self.close_dialog()
     }
 
-    /// Whether a phone's page is under Ai, which has the whole screen there (`aiSheet`).
-    pub(super) fn under_ai(&self) -> bool {
-        (self.builder.form.phone() && crate::ai::hands::open(self)) || crate::ai::hands::setting_up(self)
+    /// Whether the page is under Ai, which has the whole screen of a phone (`aiSheet`) and the whole page of a small tablet.
+    pub(crate) fn under_ai(&self) -> bool {
+        let whole = self.builder.form.phone() || self.all_ai.get();
+        whole && crate::ai::hands::open(self) || crate::ai::hands::setting_up(self)
     }
 
     /// The page asked for since this was last asked.

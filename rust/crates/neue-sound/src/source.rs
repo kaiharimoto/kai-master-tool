@@ -79,7 +79,9 @@ mod tests {
         let (holds, held) = channel::<()>();
         let shut = Once::default();
         let done = shut.clone();
+        let (runs, running) = channel();
         let device = std::thread::spawn(move || {
+            let _ = runs.send(());
             let let_go = held.recv();
             std::thread::sleep(Duration::from_millis(40));
             done.done();
@@ -87,6 +89,7 @@ mod tests {
         });
         let source = Source::new(from, Box::new(holds), shut.clone());
         assert_eq!(source.next(Duration::from_millis(1)), None);
+        running.recv().expect("the device");
         source.shut();
         assert!(shut.is_done());
         assert!(device.join().expect("the device").is_err(), "nothing is sent: it is only let go of");
