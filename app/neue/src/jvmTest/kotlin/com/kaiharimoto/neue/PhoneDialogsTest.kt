@@ -42,17 +42,22 @@ import kotlin.test.assertTrue
 class PhoneDialogsTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    private companion object {
+        val PHONES = listOf(800 to 360, 360 to 740)
+        val TABLETS = listOf(1280 to 800, 800 to 1280, 600 to 960)
+    }
+
     @AfterTest
     fun finish() = scope.cancel()
 
-    private fun onPhones(content: @Composable (NeueHolders) -> Unit, files: Map<String, String>, look: ComposeUiTest.(String) -> Unit) {
-        for ((wide, tall) in listOf(800 to 360, 360 to 740)) for (letters in listOf(1f, 1.3f)) {
+    private fun onPhones(content: @Composable (NeueHolders) -> Unit, files: Map<String, String>, sizes: List<Pair<Int, Int>> = PHONES, look: ComposeUiTest.(String) -> Unit) {
+        for ((wide, tall) in sizes) for (letters in listOf(1f, 1.3f)) {
             val h = TestHolders.make(scope)
             files.forEach { (path, text) -> h.ai.files.write(path, text) }
             runSkikoComposeUiTest(Size(wide.toFloat(), tall.toFloat()), Density(1f)) {
                 setContent {
                     NuTheme(NuLook.LIGHT) {
-                        CompositionLocalProvider(LocalPhone provides true, LocalDensity provides Density(1f, letters)) { content(h) }
+                        CompositionLocalProvider(LocalPhone provides (sizes == PHONES), LocalDensity provides Density(1f, letters)) { content(h) }
                     }
                 }
                 look("$wide by $tall at $letters")
@@ -82,9 +87,12 @@ class PhoneDialogsTest {
     }
 
     @Test
-    fun whatSleepOffersIsReachedOnAPhone() {
+    fun whatSleepOffersIsReachedOnAPhoneAndATablet() {
         val book = """{"deckId":"d1","entries":[{"id":"l1","kind":"LINE","title":"Line 1"}]}"""
         onPhones({ h -> h.ai.memoryOpen = "brain/d1"; MemoryDialog(h.ai) }, mapOf("playbooks/d1.json" to book)) { where ->
+            for (words in listOf("Sleep", "Sleep with Ai", "Deep", "Close")) reached(words, where)
+        }
+        onPhones({ h -> h.ai.memoryOpen = "brain/d1"; MemoryDialog(h.ai) }, mapOf("playbooks/d1.json" to book), TABLETS) { where ->
             for (words in listOf("Sleep", "Sleep with Ai", "Deep", "Close")) reached(words, where)
         }
     }
