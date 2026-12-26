@@ -148,6 +148,17 @@ fn the_budget_is_kept_as_enter_is_pressed_or_the_field_is_left() {
     assert_eq!(lab(&w).total_cents, 500, "a page left keeps what was typed");
 }
 
+/// B1200: a number is typed in the figures of the person's own keyboard, and was let go of.
+#[test]
+fn figures_of_another_script_are_a_number_too() {
+    let (mut w, _) = shown();
+    w.click(RUN);
+    wipe(&mut w, 4);
+    w.typed("\u{661}\u{662}x");
+    w.key("enter");
+    assert_eq!(lab(&w).run_tokens, 12_000_000);
+}
+
 /// B1195: "2,50" was 250 dollars.
 #[test]
 fn a_sum_that_can_be_read_two_ways_is_refused_in_words_and_not_kept() {

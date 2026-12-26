@@ -13,7 +13,7 @@ use super::rows::{Sheet, Switch};
 use crate::ai::lab::{self, Lab, cents, dollars, pick};
 use crate::desk::{Input, Outcome};
 use crate::lab::Labs;
-use crate::parts::{self, Writing, Wrote};
+use crate::parts::{self, Writing, Wrote, figures};
 use crate::shell::{App, Field, Held};
 
 /// Comparing a trial's books, by the trial's id.
@@ -141,7 +141,7 @@ pub(super) fn takes(app: &mut App, input: &Input<'_>) -> Outcome {
         {
             let text = writing.field.text();
             said[i] = match SIZES[i].0 {
-                Some(most) => text.chars().filter(char::is_ascii_digit).take(most).collect(),
+                Some(most) => figures(text, most),
                 None => typed_dollars::kept(text).to_string(),
             };
             writing.kept(said[i].clone());
