@@ -27,6 +27,8 @@ The names of the phases are at the right. You need not click them, except **Batt
 - **To read a card**, point at it. Its words are at the left.
 - **To play a card**, click it and choose from its list: **Summon** or **Set** for a monster, **Activate** for a Spell, **Set** for a Trap. The words you need most are at the top.
 - **After Activate**, the Spell waits on the table, in case the other player has an answer. If not, click the **Chain** box in the middle. The Spell then goes to the GY by itself. Do yourself what it says.
+- **If somebody has had the card's effect written in the app**, the app can do what it says. Do not click the **Chain** box then, for that leaves the card's words to you. Press Shift Q and
+  choose **By Shortcut**. With a finger, press and hold the chain and choose **Resolve as written**. Most cards have no written effect.
 - **To attack**, click **Battle** at the right. Click your monster, then **Attack**, then the monster you attack. If there is none, click their life points. A small box says what happens, such as
   **Apply 1400 to Robin**. Click it, and the app does all it says.
 
