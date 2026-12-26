@@ -111,8 +111,11 @@ pub fn from_the_right(words: &str) -> bool {
             '\u{200e}' => Some(false),
             '\u{200f}' | '\u{61c}' => Some(true),
             _ if !c.is_alphabetic() => None,
-            '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{feff}' => Some(true),
-            '\u{10800}'..='\u{10fff}' | '\u{1e800}'..='\u{1efff}' => Some(true),
+            '\u{590}'..='\u{8ff}'
+            | '\u{fb1d}'..='\u{fdff}'
+            | '\u{fe70}'..='\u{feff}'
+            | '\u{10800}'..='\u{10fff}'
+            | '\u{1e800}'..='\u{1efff}' => Some(true),
             _ => Some(false),
         })
         .unwrap_or(false)
