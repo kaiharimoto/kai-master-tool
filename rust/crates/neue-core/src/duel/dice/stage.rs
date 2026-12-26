@@ -325,17 +325,49 @@ fn to_arena(a: &Arena, x: f32, y: f32) -> V3 {
 mod tests {
     use super::*;
     use crate::duel::dice::sim::ACROSS;
-    use crate::layout::duel_layout::{Asked, solve};
+    use crate::layout::duel_frames::held;
+    use crate::layout::duel_layout::{Asked, HAND_CUT, solve};
     use crate::layout::form_factor::FormFactor;
 
     #[test]
     fn a_throw_across_never_leaves_the_table_drawn() {
         for (width, height, form) in [(1920.0, 1080.0, FormFactor::Desk), (411.0, 830.0, FormFactor::Phone)] {
-            let l = solve(&Asked { width, height, two_sided: true, form, bottom: 0, want_rails: true, column: false });
+            let l = solve(&Asked {
+                width,
+                height,
+                two_sided: true,
+                form,
+                bottom: 0,
+                want_rails: true,
+                column: false,
+                cut: HAND_CUT,
+            });
             let stage = DiceStage::new(&l);
             for seat in 0..2 {
                 let at = stage.to_table(seat, stage.shown(seat, V3::of(10.0, -ACROSS, 0.0), ACROSS));
                 assert!(at.y >= -0.5 && at.y <= f64::from(l.height) + 0.5, "{at:?} is off a table {height} high");
+            }
+        }
+    }
+
+    /// On a phone the die and the coin lie at the hand's own end, and a hand standing whole there leaves them their room.
+    #[test]
+    fn a_whole_hand_is_clear_of_the_die_and_the_coin() {
+        for (width, height) in [(360.0, 640.0), (390.0, 600.0), (411.0, 760.0), (360.0, 560.0)] {
+            let form = FormFactor::Phone;
+            let asked =
+                Asked { width, height, two_sided: false, form, bottom: 0, want_rails: true, column: false, cut: 0.0 };
+            let l = solve(&asked);
+            let home = DiceStage::new(&l).home(0).expect("a home");
+            let band = l.pile(0, PileKind::Hand).expect("a hand");
+            for n in 1..=7 {
+                let first = held(n, band, l.hand_card, None, false)[0].0;
+                let die = home.die.0 + home.size / 2.0;
+                assert!(
+                    first.left >= die && band.right() <= l.width,
+                    "{n} at {width} by {height}: {} {die}",
+                    first.left
+                );
             }
         }
     }

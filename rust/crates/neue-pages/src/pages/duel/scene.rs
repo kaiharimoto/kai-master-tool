@@ -12,7 +12,7 @@ use neue_core::duel::state::{DuelState, PileKind, ZoneKind};
 use neue_core::duel::verbs::{self, DuelVerb};
 use neue_core::layout::duel_focus::{self, FocusSlot};
 use neue_core::layout::duel_frames::{self, CardFrame, STRIP_HEAD, Seen, StripGrid};
-use neue_core::layout::duel_layout::{Asked, DuelLayout, DuelSpot, solve};
+use neue_core::layout::duel_layout::{Asked, DuelLayout, DuelSpot, HAND_CUT, solve};
 use neue_core::layout::form_factor::FormFactor;
 use neue_core::layout::slot::Slot;
 
@@ -114,6 +114,8 @@ impl Scene {
             // no such column one is made.
             want_rails: prefs.log_shown || asked,
             column: asked,
+            // Over a phone's foot there is no window's edge to run past: the hand was cut there, and is read whole.
+            cut: if app.builder.form.phone() { 0.0 } else { HAND_CUT },
         }));
         let viewers = duels.viewers(app);
         let seen = Seen {
