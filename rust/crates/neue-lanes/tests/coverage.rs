@@ -2004,6 +2004,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
         "teach_back::reading, keeper_calibration::read and the exam's report take their ranges through it",
     ),
     ("ai/remote/remote_approval.rs", "plain", "signed refuses each field through it"),
+    (
+        "ai/memory/reflection.rs",
+        "read_outside",
+        "reflect asks it of a finished chat; neue-runs' read_back_tests hold it",
+    ),
     ("motion/zen.rs", "at_least", "ZenStage::of asks it, with the least that zen holds a deck to"),
     ("ai/remote/remote_messages.rs", "feedback_words", "words says a tap through it"),
     (
@@ -3898,6 +3903,7 @@ fn every_public_function_and_constant_of_the_port_is_asked_by_a_lane() {
         ("neue-pages/src", "sync/items.rs"),
         ("neue-pages/src", "sync/window.rs"),
         ("neue-pages/src", "ai/crews/block.rs"),
+        ("neue-pages/src", "ai/reflect.rs"),
         ("neue-pages/src", "ai/unsent.rs"),
         ("neue-pages/src", "tools/training.rs"),
         ("neue-pages/src", "pages/duel/at_table.rs"),
