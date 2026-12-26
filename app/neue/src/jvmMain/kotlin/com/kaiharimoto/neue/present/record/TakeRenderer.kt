@@ -296,6 +296,7 @@ internal class VideoEncoder private constructor(private val recorder: FFmpegFram
                     r.start()
                     return VideoEncoder(r, file) to codec
                 } catch (e: Throwable) {
+                    TakeFault.log("$codec would not open", e)
                     tried += "$codec (${TakeNames.why(e).take(80)})"
                     runCatching { r.release() }
                     file.delete()

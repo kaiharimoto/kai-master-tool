@@ -9,9 +9,14 @@ internal object TakeFault {
 
     /** "[what]: " and why. One that comes again at every picture is in the log once. */
     fun of(what: String, e: Throwable): String {
+        log(what, e)
+        return "$what: ${TakeNames.why(e)}"
+    }
+
+    /** The error itself in the log, where the person is told another way or not at all. */
+    fun log(what: String, e: Throwable) {
         val line = "$what: $e"
         if (line != logged) DiagnosticLog.event("a take: $line")
         logged = line
-        return "$what: ${TakeNames.why(e)}"
     }
 }
