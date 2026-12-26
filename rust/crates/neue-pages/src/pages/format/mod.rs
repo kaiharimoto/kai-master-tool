@@ -363,10 +363,9 @@ fn export_menu(web: &str, at: (f32, f32)) -> Menu {
 
 /// The web as a `.ydkw`, kept where the person says or handed to the share sheet.
 fn export(app: &mut App, web: &str, share: bool) {
-    let Some(webs) = app.held::<Webs>() else { return };
-    let Some(web) = webs.library().by_id(Some(web)) else { return };
+    let Some(web) = app.held::<Webs>().and_then(|webs| webs.library().by_id(Some(web))).cloned() else { return };
     let name = format!("{}.ydkw", if kotlin::is_blank(&web.name) { "web" } else { &web.name });
-    match webs.file_text(web) {
+    match app.with(|webs: &mut Webs, app| webs.file_text(app, &web)) {
         Ok(text) if share => app.asked.push(Ask::ShareFile { name, text }),
         Ok(text) => app.asked.push(Ask::Keep { name, text }),
         Err(why) => app.note(format!("{name} could not be written: {why}")),

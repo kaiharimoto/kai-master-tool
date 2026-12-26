@@ -7,6 +7,7 @@ import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.StopReason
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
+import com.kaiharimoto.mastertool.core.ai.Unsent
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.ai.compactNow
@@ -57,6 +58,46 @@ class AiQueueTest {
     }
 
     private val calc = Part.ToolUse("c1", "calculate", buildJsonObject { put("expression", "1+1") })
+
+    /**
+     * The answer lands with a message waiting and another half typed, and the app is ended as Ai begins on the first (B1273, by
+     * r78a): the half typed one is in the box again, and the one that went is told in its conversation and not given back.
+     */
+    @Test
+    fun whatIsHalfTypedOutlivesTheQueuesOwnMessage() = runBlocking {
+        val h = TestHolders.make(scope)
+        val file = h.ai.files.file(Unsent.PATH)
+        file.delete()
+        val gate = CompletableDeferred<Unit>()
+        val answer = { words: String -> BackendEvent.Finished(StopReason.END, ChatTurn.assistant(words), Usage(10, 2)) }
+        val model = Gated(listOf({ gate.await(); answer("Three.") }, { awaitCancellation() }))
+        h.connect(model)
+        withContext(Dispatchers.Main) { h.ai.submit("How many lanterns?") }
+        until("running") { h.ai.running }
+        withContext(Dispatchers.Main) {
+            h.ai.submit("And paper ones?")
+            h.ai.draft = "Half"
+            h.keepAll()
+        }
+        gate.complete(Unit)
+        until("the queue's message went") { model.requests.size == 2 && h.ai.queued.isEmpty() }
+        val id = withContext(Dispatchers.Main) {
+            assertEquals("Half", h.ai.draft)
+            h.ai.session!!.id
+        }
+        val kept = Unsent.read(file.readText()) { true }
+        assertEquals("Half\n\nAnd paper ones?", kept.take(id), "the file says both until it is next written")
+        until("its conversation kept") { h.ai.files.loadSession(id)?.turns?.any { "And paper ones?" in it.personWords } == true }
+        // Ended there, and opened again.
+        val again = TestHolders.make(scope)
+        withContext(Dispatchers.Main) {
+            again.ai.open(id)
+            assertEquals("Half", again.ai.draft)
+            h.ai.stop()
+        }
+        file.delete()
+        Unit
+    }
 
     @Test
     fun aMessageSentWhileItWorksIsQueuedAndReadWithTheNextResults() = runBlocking {

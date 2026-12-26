@@ -142,6 +142,15 @@ jobs:
               sudo apt-get install -y --no-install-recommends xvfb openbox xdotool imagemagick ;;
             macOS) python -m pip install --quiet 'pyobjc-framework-Quartz==11.1' ;;
           esac
+      # This Mac's screen is 1,024 by 768: between its menu bar and its Dock only the app's least window has room, and the system
+      # calls that one maximised. With the Dock hidden the walk can judge that too. The machine is GitHub's and thrown away after.
+      # Where the Dock stays, the walk says itself that it is not judged.
+      - name: The Dock put away
+        if: runner.os == 'macOS'
+        run: |
+          defaults write com.apple.dock autohide -bool true
+          killall Dock || true
+          sleep 3
       - name: Walk
         shell: bash
         run: |

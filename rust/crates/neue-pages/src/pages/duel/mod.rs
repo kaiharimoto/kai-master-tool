@@ -111,8 +111,6 @@ pub(crate) struct Duel {
     noting: Option<String>,
     /// Concede has been pressed and is asked about.
     conceding: bool,
-    /// The turn of the log whose battle's chip was let go.
-    battle_let_go: Option<u64>,
     /// Where the pointer is, in the window's pixels; none for a finger, or out of the page.
     at: Option<(f32, f32)>,
     /// How far the clock the page is given is ahead of the wall's.
@@ -182,7 +180,6 @@ impl Duel {
             dice: &self.dice,
             writing: self.writing.as_ref(),
             conceding: self.conceding,
-            battle_let_go: self.battle_let_go,
             log: &self.log,
         }
     }
@@ -273,7 +270,7 @@ impl Duel {
             self.glides.get_mut().forget();
             self.glides.get_mut().jumped |= rolls;
             self.dice.get_mut().forget();
-            self.battle_let_go = None;
+            duels.battle_let_go = None;
             self.read = None;
         }
         // A replay put on the table or taken off it: what lies there now was not thrown a moment ago.
@@ -649,7 +646,7 @@ impl Duel {
                 }
             }
             chrome::ATTACK_CANCEL => duels.attacking = None,
-            chrome::BATTLE_NO => self.battle_let_go = Some(duels.turn()),
+            chrome::BATTLE_NO => duels.battle_let_go = Some(duels.turn()),
             chrome::BATTLE_APPLY => duels.apply_battle(app),
             around::FIRST | around::SECOND => {
                 if let Some(winner) = s.opening.as_ref().and_then(|o| o.winner) {

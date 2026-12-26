@@ -332,7 +332,7 @@ fn a_phone_paired_just_now_is_said_wherever_the_person_is() {
     window.hands.app.follow_rules();
     remote::desk_by(&mut window.hands.app, door.clone());
     runs(&mut window);
-    assert!(says(&window, "Mine and yours \u{b7} paired 2025-12-24 00:00") && !says(&window, "last here"));
+    assert!(says(&window, "Mine and yours \u{b7} paired 24 Dec 2025, 00:00") && !says(&window, "last here"));
 }
 
 /// The door knows the saved deck that is open, and no other.

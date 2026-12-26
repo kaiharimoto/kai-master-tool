@@ -128,6 +128,7 @@ final class TakeMicrophone {
         } catch (RuntimeException e) {
             // A recorder stopped under its read is one let go of.
             if (running) {
+                Say.line(Takes.TAG, "microphone " + number + " stopped: " + e);
                 Takes.tell(number, Takes.GONE, 0, Takes.why(e));
             }
         }

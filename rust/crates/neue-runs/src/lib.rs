@@ -39,6 +39,8 @@ pub mod talk;
 mod told_tests;
 #[cfg(test)]
 mod tools_tests;
+#[cfg(test)]
+mod whole_tests;
 
 /// Keeps the app alive out of sight under a name, said by a title and a line; or no longer (`Platform.keepAwake`).
 pub type HoldsAwake = fn(&'static str, Option<(&str, &str)>);

@@ -660,6 +660,7 @@ mod tests {
             chosen: None,
             field: at.is_some(),
             spans: Vec::new(),
+            least: None,
         };
         let mut paragraph = words.paragraph();
         paragraph.layout(f32::INFINITY);

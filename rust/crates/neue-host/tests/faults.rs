@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use neue_core::model::card::CardId;
+use neue_core::stored::documents;
 use neue_host::{Host, builder, seed};
 use neue_kit::fonts::Fonts;
 use neue_pages::ai::face::hold_still;
@@ -15,7 +16,7 @@ use neue_pages::prep::Prep;
 use neue_pages::shell::Held;
 use neue_pages::webs::Webs;
 use neue_profile::DataRoot;
-use neue_store::prefs;
+use neue_store::{backup, prefs};
 
 fn root() -> (tempfile::TempDir, DataRoot) {
     let dir = tempfile::tempdir().expect("a folder");
@@ -144,6 +145,25 @@ fn a_backup_holds_what_was_typed_a_moment_before_it() {
     neue_pages::backups::export(&mut host.app);
     let library = neue_store::open(&root).expect("opened");
     assert_eq!(prefs::webs(&library).expect("read").value.webs[0].notes, "bog");
+}
+
+/// B1256: where the library refuses them, a backup holds the webs and Prep as the window has them, and not as they were before.
+#[test]
+fn a_backup_holds_the_webs_and_prep_that_the_library_refused() {
+    let (_dir, root) = root();
+    let (mut host, _said) = open(&root);
+    neue_pages::backups::at_once(&mut host.app, neue_pages::library::now);
+    let library = host.app.library.as_deref().expect("one");
+    library.execute_batch("PRAGMA query_only = ON").expect("set");
+    host.app.with(|webs: &mut Webs, app| webs.create(app, "Lake"));
+    host.app.with(|prep: &mut Prep, app| prep.new_event(app));
+    neue_pages::backups::export(&mut host.app);
+    let made = root.files("backups").expect("read").into_iter().find(|name| name.ends_with(".nmtbackup")).expect("one");
+    let backup = backup::read(&root.read(&made).expect("read")).expect("a backup");
+    let text = |name: &str| String::from_utf8_lossy(backup.get(name).expect("there")).into_owned();
+    assert!(text("prefs/neue.webs.json").contains("Lake"));
+    let events = documents::prep(Some(&text("prefs/neue.prep.json"))).value.events.len();
+    assert_eq!(events, 1);
 }
 
 #[test]

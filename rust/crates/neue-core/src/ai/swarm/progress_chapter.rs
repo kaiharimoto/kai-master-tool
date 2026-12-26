@@ -6,11 +6,12 @@
 use std::sync::LazyLock;
 
 use super::campaign::Campaign;
-use super::campaign_log::CampaignView;
+use super::campaign_log::{CampaignEntry, CampaignView, kinds};
 use super::failover::{self, Reading as Spend};
 use super::keep::keep_journal::{self, JournalEntry, JournalOutcome};
 use super::keep::keeper_calibration::Reading;
 use crate::ai::report::book::guide_book::{Block, Blocks, Chapter, GuideBook, Section, Table, Text};
+use crate::ai::take;
 use crate::duel::text::capital;
 use crate::kotlin;
 use crate::kotlin::regex::Regex;
@@ -22,6 +23,9 @@ pub const ID: &str = "swarm-progress";
 pub const SOURCE: &str = "Source";
 /// `ProgressChapter.RESERVED_FIRST`: the regional view's id, always the book's first chapter.
 pub const RESERVED_FIRST: &str = "swarm-regional";
+/// How a unit that failed says so, first in its line.
+const FAILED: &str = "failed";
+const REASON_CHARS: usize = 160;
 const SPEND_SOURCE: &str = "(the campaign's log, priced at list).";
 const SLEEP_SOURCE: &str = "(Sleep's own thresholds).";
 
@@ -44,6 +48,29 @@ pub struct Input<'a> {
     pub providers: &'a [String],
     /// Sleep's own suggestion.
     pub sleep_suggestion: &'a str,
+    /// The campaign's log as it stands before this cycle's end is in it: which units failed is read from it.
+    pub log: &'a [CampaignEntry],
+    /// When it is written, as this desk says a time: "26 Dec 2026, 07:14".
+    pub written: &'a str,
+}
+
+/// `ProgressChapter.failures(log)`: why each unit that failed since the last cycle did, one line each.
+fn failures(log: &[CampaignEntry]) -> Vec<String> {
+    let since = log.iter().rposition(|e| e.kind == kinds::CYCLE_BEGAN).map_or(0, |at| at + 1);
+    let whys = log.iter().skip(since).filter(|e| e.kind == kinds::UNIT_ENDED);
+    whys.filter_map(|e| e.why.strip_prefix(FAILED))
+        .map(|why| take(kotlin::trim(why.strip_prefix(':').unwrap_or(why)), REASON_CHARS))
+        .map(|why| if kotlin::is_blank(&why) { "no reason was given".to_string() } else { why })
+        .collect()
+}
+
+/// The one of `all` there is most of, the first met of as many.
+fn commonest(all: &[String]) -> Option<&String> {
+    let many = |of: &String| all.iter().filter(|one| *one == of).count();
+    all.iter().fold(None, |best: Option<&String>, one| match best {
+        Some(best) if many(best) >= many(one) => Some(best),
+        _ => Some(one),
+    })
 }
 
 /// `Block.Text(text, id = id)`, as its class.
@@ -131,6 +158,11 @@ pub fn build(i: &Input<'_>) -> Chapter {
     if !kinds.is_empty() {
         since.push(table(&["Kind", "Kept", "Undone", "Held", "Refused", SOURCE], kinds, &id("since/kinds")));
     }
+    let failed = failures(i.log);
+    if let Some(reason) = commonest(&failed) {
+        let rows = vec![row(&[&failed.len().to_string(), reason, "the campaign's log"])];
+        since.push(table(&["Units that failed", "The commonest reason", SOURCE], rows, &id("since/failed")));
+    }
     let mut sections = vec![section(&id("since"), "Since the last cycle", since)];
 
     let refused = recent.iter().copied().filter(|e| e.outcome == JournalOutcome::Refused);
@@ -190,8 +222,9 @@ pub fn build(i: &Input<'_>) -> Chapter {
     }
 
     let name = if kotlin::is_blank(&i.campaign.name) { "the campaign" } else { &i.campaign.name };
+    let on = if kotlin::is_blank(i.written) { String::new() } else { format!(" on {}", i.written) };
     Chapter {
-        summary: "What the swarm did, written by the app from its journal and log.".to_string(),
+        summary: format!("What the swarm did, written by the app from its journal and log{on}."),
         sections,
         ..Chapter::new(ID, &format!("Progress: {name}"))
     }
