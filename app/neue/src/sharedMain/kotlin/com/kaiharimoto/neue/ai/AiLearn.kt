@@ -190,6 +190,9 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
     }
 
     private suspend fun write(deck: String, i: JsonObject, sources: () -> List<Evidence.Source>, sourced: Boolean, unit: SwarmUnit? = null): MetaAnswer {
+        // The library is asked first, and the playbook read after it: what was kept meanwhile is never written over (B1335).
+        val decks = libraryDecks()
+        val reader = names(deck, (book(deck) ?: return fail(UNREADABLE)).let { unit?.overlay(it) ?: it })
         val stored = book(deck) ?: return fail(UNREADABLE)
         val book = unit?.overlay(stored) ?: stored
         // A unit adds and edits; merging and removing are the person's and Sleep's, never a campaign's (`X.md` §4.8).
@@ -200,8 +203,6 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
         // Wave 1: each entry as the model may write it — its card names read as the cards they mean, "verified" left to a run,
         // and the deck it is against tied to the library's — with what that changed said in the answer.
         val notes = LinkedHashSet<String>()
-        val reader = names(deck, book)
-        val decks = libraryDecks()
         fun prepared(o: JsonObject): PlaybookEdits.Draft {
             val (d0, said) = PlaybookEdits.fromModel(draft(o))
             said?.let(notes::add)
@@ -283,8 +284,8 @@ internal class AiLearn(private val h: NeueHolders, private val ai: AiState) {
             plays.map { (id, p) -> Triple(id, p, p?.let { LineCheck.run(it, cards, kit, { n -> index.byName(n)?.id?.value }, cancelled = stop) }) }
         }
         // Back on the caller's thread: the playbook and the deck read again, so what changed while it ran is never written over.
-        val before = book(deck) ?: return fail(UNREADABLE)
         val moved = deckOf(deck)?.let { Ledger.fingerprint(it, index::byId) } != print
+        val before = book(deck) ?: return fail(UNREADABLE)
         val now = System.currentTimeMillis()
         val said = ArrayList<String>()
         var after = before
