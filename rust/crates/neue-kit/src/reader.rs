@@ -238,11 +238,13 @@ struct Way<'a> {
     parent: u64,
     listed: bool,
     taps: Option<&'a str>,
+    /// What the control it stands in was told to be: said once, by the control.
+    told: Option<&'a Is>,
 }
 
 impl Default for Way<'_> {
     fn default() -> Self {
-        Way { clip: None, drawn: Drawn::AS_LAID, name: None, parent: PAGE, listed: false, taps: None }
+        Way { clip: None, drawn: Drawn::AS_LAID, name: None, parent: PAGE, listed: false, taps: None, told: None }
     }
 }
 
@@ -306,7 +308,7 @@ impl Placed {
             out.push(control);
             return;
         }
-        if let Some(said) = self.is.as_deref().filter(|_| !away).map(|is| self.thing(is, &way, at, out.len())) {
+        if let Some(said) = self.is_still(&way).filter(|_| !away).map(|is| self.thing(is, &way, at, out.len())) {
             // Words nobody is to hear are no heading either.
             if !(said.name.is_empty() && said.inside.is_empty() && said.does == Does::Nothing) {
                 out.push(said);
@@ -357,6 +359,11 @@ impl Placed {
         }
     }
 
+    /// What it says it is, but for what the control round it has said already.
+    fn is_still<'a>(&'a self, way: &Way<'a>) -> Option<&'a Is> {
+        self.is.as_deref().filter(|is| !way.told.is_some_and(|told| std::ptr::eq(told, *is)))
+    }
+
     /// What stands in it, in the order it is read.
     fn in_order(&self) -> Vec<&Placed> {
         let mut children: Vec<&Placed> = self.children.iter().collect();
@@ -378,8 +385,8 @@ impl Placed {
     }
 
     /// The one control in this box, when what it is was said round it and not in it.
-    fn marked(&self, way: &Way<'_>) -> Option<Said> {
-        let is = self.is.as_deref().filter(|is| is.hands.is_none() && is.pressed() == is.what && !is.holds())?;
+    fn marked<'a>(&'a self, way: &Way<'a>) -> Option<Said> {
+        let is = self.is_still(way).filter(|is| is.hands.is_none() && is.pressed() == is.what && !is.holds())?;
         let mut inside = Vec::new();
         self.children.iter().for_each(|child| child.say(way, &mut inside));
         let control = inside.pop().filter(|said| inside.is_empty() && matches!(said.does, Does::Press(_)))?;
@@ -449,13 +456,19 @@ impl Placed {
         let id = number(0, &format!("press {}", press.name));
         let mut inside = Vec::new();
         if told.holds {
-            let within = Way { parent: id, ..*way };
+            let within = Way { parent: id, told: told.is, ..*way };
             self.children.iter().for_each(|child| child.say(&within, &mut inside));
-            inside.retain(|said| said.does != Does::Nothing);
+            inside.retain(|said| said.all().iter().any(|said| said.does != Does::Nothing));
         }
         let words = Some(plain(&told.words.join(" "))).filter(|words| !words.is_empty());
         let is = told.is;
-        let named = press.label.clone().or_else(|| is.and_then(|is| is.name.clone())).or(words);
+        // A row that is one switch is called by its first words, and the rest say what it does or how it stands: all of it is its
+        // name, as Compose has it. What would stand beside a name no Android reader is told.
+        let row = is.filter(|is| is.what == What::Switch).and_then(|is| is.name.as_deref()).map(|called| {
+            let rest = told.words.iter().copied().filter(|words| *words != called);
+            std::iter::once(called).chain(rest).collect::<Vec<_>>().join(", ")
+        });
+        let named = press.label.clone().or(row).or_else(|| is.and_then(|is| is.name.clone())).or(words);
         let said = press.reason.clone().or_else(|| press.caption.clone()).or_else(|| press.tip.clone());
         let name = named.or_else(|| said.clone()).unwrap_or_default();
         Said {
@@ -488,6 +501,15 @@ impl Placed {
             told.keeps |= matches!(is.what, What::Dialog | What::Menu);
             told.holds |= is.hands.is_some();
             told.is = told.is.or(Some(is));
+            if is.what == What::List {
+                // What it holds to press is told in it, and its words beside that.
+                let mut within = Told { taps: told.taps, ..Told::default() };
+                self.children.iter().for_each(|child| child.tell(&mut within));
+                if within.holds {
+                    (told.holds, told.keeps) = (true, told.keeps || within.keeps);
+                    return;
+                }
+            }
         }
         for (property, value) in &self.reads {
             if *property == Property::EditableText {
