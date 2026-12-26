@@ -576,3 +576,36 @@ fn a_battle_settled_by_life_points_set_is_not_fought_again() {
     assert!(!MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()).settle());
     assert_eq!(t.state().seats[0].lp, 5900);
 }
+
+/// An attack answered by a card that has no written effect is left to whoever knows what it did, and that is said once; one
+/// answered by a card that has is fought.
+#[test]
+fn a_battle_answered_by_an_unwritten_card_is_left_to_the_players() {
+    for (answer, fought) in [(PAWN_1500, false), (FLASH, true)] {
+        let mut sat = Sat::with([[KNIGHT_2100, PAWN_1500, FLASH, COLOSSUS, COLOSSUS], [KNIGHT_2100; 5]]);
+        assert_eq!(bench::kit().book.has(answer), fought);
+        let target = sat.monster(0, KNIGHT_2100, 1, CardPosition::FaceUpAtk);
+        let attacker = sat.monster(1, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
+        sat.battle();
+        sat.by(Some(1), &[DuelAction::Attack(action::Attack { seat: 1, attacker, target: Some(target) })]);
+        let uid = sat.of(0, answer, PileKind::Hand);
+        let link = action::ChainAdd { seat: 0, uid: Some(uid), note: "".into(), targets: Vec::new() };
+        sat.by(Some(0), &[DuelAction::ChainAdd(link)]);
+        sat.by(Some(0), &[DuelAction::ChainResolve]);
+        let mut t = sat.table(CueKind::Play);
+        for _ in 0..2 {
+            assert_eq!(MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()).settle(), fought);
+            if fought {
+                break;
+            }
+        }
+        assert_eq!(in_gy(&t, target) && in_gy(&t, attacker), fought);
+        let said = |e: &&DuelEntry| matches!(&e.action, DuelAction::Note(n) if n.text.contains("is not written here"));
+        assert_eq!(t.game.played().iter().filter(said).count(), usize::from(!fought));
+        // The players' own hand is not held back.
+        if !fought {
+            let (words, refused) = MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()).ops(&["g m3; g om2"]);
+            assert!(!refused, "{words}");
+        }
+    }
+}

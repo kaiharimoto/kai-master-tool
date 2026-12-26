@@ -6,6 +6,7 @@
 use std::cmp::Ordering;
 
 use super::action::{self, DuelAction, Place};
+use super::effects::script_book::ScriptBook;
 use super::log::{DuelEntry, DuelGame};
 use super::state::{Attack, CardInst, DuelState, PileKind, ZoneKind};
 use super::text::words::seat_name;
@@ -192,10 +193,33 @@ impl DuelBattle {
                 Some(set) => game.state_at(i).ok().and_then(|s| s.seat(l.seat).ok().map(|x| set.wrapping_sub(x.lp))),
             };
             let by = by.unwrap_or(0);
-            Some(l.seat) == o.damaged
-                && ((e.seat == Some(attack.seat) && by < 0) || by == o.damage.wrapping_neg())
+            Some(l.seat) == o.damaged && ((e.seat == Some(attack.seat) && by < 0) || by == o.damage.wrapping_neg())
         };
         (!Self::by_hand(game, at).iter().any(|(i, e)| dealt(*i, e))).then_some(o)
+    }
+
+    /// Why the app does not fight a battle that is still owed: a card that has no written effect in `book` was chained by hand since
+    /// the attack, and what that did is not in the log. It may have negated the attack, so whoever knows applies the battle.
+    /// The words, said beside the attack so that nobody waits for it, and whether they were.
+    #[must_use]
+    pub fn held_back(game: &DuelGame, catalog: &dyn DuelCatalog, book: &ScriptBook) -> Option<(String, bool)> {
+        let (at, attack) = Self::unfought(game)?;
+        let since = &game.played()[at + 1..];
+        let unwritten = |e: &DuelEntry| match &e.action {
+            DuelAction::ChainAdd(link) if e.fx.is_none() => {
+                let card = link.uid.and_then(|u| game.state.card(u));
+                (!card.is_some_and(|c| book.has(c.code))).then_some(card)
+            }
+            _ => None,
+        };
+        let answer = since.iter().find_map(unwritten)?;
+        let by = answer.filter(|c| c.face_up()).map_or_else(|| "a card".to_string(), |c| name_of(catalog, c));
+        let who = game.state.card(attack.attacker).map_or_else(String::new, |c| name_of(catalog, c));
+        let words = format!(
+            "{who}'s attack was answered by {by}, whose effect is not written here. If the attack goes on, apply its battle by hand."
+        );
+        let said = since.iter().any(|e| matches!(&e.action, DuelAction::Note(n) if n.text == words));
+        Some((words, said))
     }
 
     /// The monster the newest attack finds face-down, once nothing is waited for: its battle turns it up, and neither seat
