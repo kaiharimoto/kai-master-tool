@@ -53,6 +53,8 @@ const FIELD: &str = "shootout:in:";
 const BODY: &str = "scroll:shootout";
 /// What is asked of a hand on a phone lying down, beside it.
 const ASKS: &str = "scroll:shootout:asks:";
+/// The hands of a phone lying down, drawn up where large letters leave them no room, by the same.
+const HANDS_UP: &str = "scroll:shootout:hands:";
 
 /// The page: what is being written on it, the finger answering a hand, and what is under the pointer.
 #[derive(Default)]
@@ -517,6 +519,8 @@ impl Shootout {
                 let gone = (at.0 - swipe.from.0, at.1 - swipe.from.1);
                 swipe.left |= gone.0.hypot(gone.1) > SLOP_DP * drawn.density;
                 let said = if swipe.held { None } else { words::swipe(gone.0 / swipe.size.0, gone.1 / swipe.size.1) };
+                // Up draws the hands up where they are more than the window has room for, and answers nothing.
+                let said = said.filter(|of| *of != Answer::CoinFlip || drawn.placed.targets(HANDS_UP).is_empty());
                 if finger.phase == FingerPhase::Moved {
                     let redraw = self.hint != said;
                     self.hint = said;

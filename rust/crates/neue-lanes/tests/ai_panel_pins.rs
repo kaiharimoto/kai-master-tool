@@ -1190,8 +1190,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "wrong > 0 -> \"$wrong of $n ${if (n == 1) \"claim\" else \"claims\"} ${if (wrong == 1) \"was\" else \"were\"} wrong — corrected below$opinion\"",
             "unsure > 0 -> \"Checked $n ${if (n == 1) \"claim\" else \"claims\"} against $against · $unsure could not be confirmed$opinion\"",
             "else -> \"Checked $n ${if (n == 1) \"claim\" else \"claims\"} against $against$opinion\"",
-            "if (table) \"A check of your last answer against the card text, the rulings, the table and the app's own search found these claims wrong:\"",
-            "else \"A check of your last answer against the card text and the rulings found these claims wrong:\",",
+            "if (table) CORRECTS + \"the card text, the rulings, the table and the app's own search found these claims wrong:\"",
+            "else CORRECTS + \"the card text and the rulings found these claims wrong:\",",
         ],
     ),
     (

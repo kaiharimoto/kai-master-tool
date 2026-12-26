@@ -77,8 +77,8 @@ data class RoomTable(
         val asker = takeBackFrom ?: return Made(this, "No one asked to take a move back")
         if (asker == seat) return Made(this, "The other player answers")
         if (!yes) return Made(copy(takeBackFrom = null), "They would rather you did not take it back")
-        if (game.lastMove?.seat != asker) return Made(copy(takeBackFrom = null), "The last move is not theirs to take back")
-        return Made(copy(game = game.undoMove(), takeBackFrom = null))
+        val back = game.takenBack(asker) ?: return Made(copy(takeBackFrom = null), "The last move is not theirs to take back")
+        return Made(copy(game = back, takeBackFrom = null))
     }
 
     /** The log from [from] as [viewer] reads it. */

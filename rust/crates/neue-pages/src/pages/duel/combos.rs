@@ -222,6 +222,7 @@ impl Duels {
             secret: g.header.seed,
             shortcuts: written.as_deref().cloned(),
             guess: None,
+            over: true,
         };
         let run = combos::plan(&g.state, seat, steps, with).map_err(|thrown| thrown.what.to_string())?;
         if let Some(why) = &run.problem {

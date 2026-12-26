@@ -112,6 +112,19 @@ class RoomTableTest {
         assertEquals(before - 1, back.table.game.sharedWith(spoken.game))
     }
 
+    /** Every activation is answered, so none could be taken back: the other player's Pass was the last move, and not theirs who asked. */
+    @Test
+    fun aMoveTheOtherHasPassedOnIsTakenBackWithThePass() {
+        var t = table().intent(1, Wire.Intent(1, listOf(DuelAction.ChainAdd(1, null, "a made-up effect"))), 1L, guest).table
+        t = t.intent(0, Wire.Intent(1, listOf(DuelAction.Answer(0, false))), 2L, guest).table
+        val back = t.askTakeBack(1).answerTakeBack(0, true)
+        assertNull(back.refused)
+        assertEquals(emptyList(), back.table.game.state.chain)
+        // Not past a move of theirs.
+        val theirs = t.intent(0, Wire.Intent(2, listOf(DuelAction.Lp(0, -100))), 3L, guest).table
+        assertNotNull(theirs.askTakeBack(1).answerTakeBack(0, true).refused)
+    }
+
     @Test
     fun windowsAreEachSeatsOwnAndOnlyKnownSettings() {
         val t = table().setWindows(1, "always").setWindows(0, "nonsense")

@@ -483,7 +483,7 @@ private fun OfflineSettings(state: DeckBuilderState, neue: NeueState, host: Sett
                 }
                 // A folder is a desktop's to open; Android has nothing to hand one to.
                 if (Platform.os != DesktopOs.ANDROID) {
-                    Action("Open folder", { Platform.open(art.dir) })
+                    Action("Open folder", { art.dir.mkdirs(); neue.show(art.dir) })
                 }
             }
         }
@@ -827,7 +827,7 @@ private fun MemorySettings(ai: AiState, neue: NeueState) {
             Action("Open", { ai.memoryOpen = "USER.md" })
             Action("Voice", { ai.memoryOpen = Persona.FILE })
             if (Platform.os != DesktopOs.ANDROID) {
-                Action("Open folder", { ai.files.root.mkdirs(); Platform.open(ai.files.root) })
+                Action("Open folder", { ai.files.root.mkdirs(); neue.show(ai.files.root) })
             }
             Action("Forget everything", { ai.forgetAsked = true })
         }

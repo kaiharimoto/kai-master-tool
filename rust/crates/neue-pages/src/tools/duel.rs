@@ -637,7 +637,7 @@ fn into_the_past(d: &mut Duels, app: &App, at: &str, ops: &[String], seat: i32) 
     let before = g.state_at(index)?;
     let actions: Vec<DuelAction> = {
         let pool = d.pool(app);
-        let with = Playing { catalog: &pool, secret: g.header.seed, shortcuts: None, guess: None };
+        let with = Playing { catalog: &pool, secret: g.header.seed, shortcuts: None, guess: None, over: true };
         let plan = combos::plan(&before, seat, ops, with)?;
         if let Some(why) = plan.problem {
             return fail(format!("Nothing was put in. {why}"));

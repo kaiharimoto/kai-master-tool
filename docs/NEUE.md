@@ -221,8 +221,8 @@ fixes the frame:
   slid up or down with the groups on sets their gap; spread past full size hides
   the pool and the inspector, pinched at full size brings them back. The size is
   held and written once, on release (`NeueState.update(persist = false)`).
-- **Two fingers tapped undo, three redo**, anywhere (`MultiTap`, `DeskTouch.window`,
-  in the help's **Anywhere** column). On a tablet the History menu leads with
+- **Two fingers tapped undo, three redo**, wherever the key would and never under a dialog
+  (`MultiTap`, `DeskTouch.windowAction`; in the help's **Anywhere** column). On a tablet the History menu leads with
   **Undo: …**, and a goal edit is named as one (`goalsChanged`).
 - **A resting thumb fires nothing** (`muClickable`): a finger's click must be a
   tap by `DeskTouch.isTap`, the cards' own rule; the kit's controls and the

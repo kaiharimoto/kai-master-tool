@@ -245,11 +245,14 @@ Answer with JSON alone, no other words: {"claims": [{"claim": "...", "verdict": 
     /** What a coaching answer was checked against (F.2). */
     const val AGAINST_TABLE = "the table, the rules and the search"
 
+    /** How [correction] begins, whichever it is. */
+    const val CORRECTS = "A check of your last answer against "
+
     /** What the answering model is told when the check found it wrong: correct it, briefly, in words of its own. */
     fun correction(check: Check, table: Boolean = false): String = buildString {
         appendLine(
-            if (table) "A check of your last answer against the card text, the rulings, the table and the app's own search found these claims wrong:"
-            else "A check of your last answer against the card text and the rulings found these claims wrong:",
+            if (table) CORRECTS + "the card text, the rulings, the table and the app's own search found these claims wrong:"
+            else CORRECTS + "the card text and the rulings found these claims wrong:",
         )
         check.wrong.forEach { c ->
             append("- ").append(c.claim)

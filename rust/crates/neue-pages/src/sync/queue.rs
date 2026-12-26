@@ -67,10 +67,11 @@ impl Checks {
         *self = Checks { stamps: current, next_full: now + FULL_MS, failures: 0, retry_at: 0 };
     }
 
-    /// `failed(now)`: left alone for ten seconds, and for twice as long after each failure more, to three minutes.
-    pub fn failed(&mut self, now: i64) {
+    /// `failed(now, asked)`: left alone for ten seconds, and for twice as long after each failure more, to three minutes; for as long
+    /// as the server asked where that is longer, and no more than those.
+    pub fn failed(&mut self, now: i64, asked: Option<i64>) {
         self.stamps = None;
-        self.retry_at = now + FULL_MS.min(10_000 << self.failures);
+        self.retry_at = now + FULL_MS.min(asked.unwrap_or(0).max(10_000 << self.failures));
         self.failures = (self.failures + 1).min(5);
     }
 }
@@ -103,16 +104,28 @@ mod tests {
         checks.complete(0, Some(known.clone()));
         assert_eq!(checks.known(10_000), Some(&known));
         assert_eq!((checks.known(179_999).is_some(), checks.known(180_000)), (true, None));
-        checks.failed(200_000);
+        checks.failed(200_000, None);
         assert!(checks.known(1_000).is_none(), "what was known before it failed is not gone by");
         assert!(!checks.ready(209_999) && checks.ready(210_000));
-        checks.failed(210_000);
+        checks.failed(210_000, None);
         assert!(!checks.ready(229_999) && checks.ready(230_000) && checks.known(230_000).is_none());
         for _ in 0..9 {
-            checks.failed(0);
+            checks.failed(0, None);
         }
         assert!(!checks.ready(179_999) && checks.ready(180_000));
         checks.complete(230_000, Some(known));
         assert!(checks.ready(230_001));
+    }
+
+    /// B1167: a server that says how long to wait is left alone for so long, three minutes at most, and never for less than it would be.
+    #[test]
+    fn a_server_that_says_how_long_to_wait_is_left_alone_for_so_long() {
+        for (asked, waits) in
+            [(Some(60_000), 60_000), (Some(1_000), 10_000), (Some(3_600_000), 180_000), (None, 10_000)]
+        {
+            let mut checks = Checks::default();
+            checks.failed(0, asked);
+            assert!(!checks.ready(waits - 1) && checks.ready(waits), "{asked:?}");
+        }
     }
 }

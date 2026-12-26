@@ -84,6 +84,37 @@ class WebDavStoreTest {
         assertTrue("app password" in e.message.orEmpty())
     }
 
+    // ---- An answer that is no list (B1165), and a server that is busy (B1167) ----------------------------------------------
+
+    private fun says(status: Int, body: String, wait: String? = null) = WebDavStore(
+        HttpClientFactory.create(MockEngine { respond(body, HttpStatusCode.fromValue(status), wait?.let { headersOf("Retry-After", it) } ?: headersOf()) }),
+        "https://cloud.example/dav", "kai", password,
+    )
+
+    @Test
+    fun aPageToSignInOnIsNoEmptyFolder() = runTest {
+        val page = "<html><body>Welcome to our network. <a href=\"/in\">Sign in</a></body></html>"
+        val local = MemoryLocal { 1L }.apply { put("ai/MEMORY.md", "notes") }
+        val e = assertFailsWith<SyncException> { SyncEngine(says(200, page), local, "a", "A", { 10L }).run(SyncState("a")) }
+        assertTrue("sign-in page" in e.message.orEmpty(), e.message)
+        assertFailsWith<SyncException>("nor is it a server to keep") { says(200, page).test() }
+        assertFailsWith<SyncException> { says(200, "").list("devices") }
+        // A server that says 200 of a list all the same is one that worked until now.
+        val list = """<D:multistatus xmlns:D="DAV:"><D:response><D:href>/dav/NeueMasterTool/devices/a.json</D:href></D:response></D:multistatus>"""
+        assertEquals(listOf("a.json"), says(200, list).list("devices"))
+    }
+
+    @Test
+    fun aBusyServerIsSaidToBeTriedAgainAndIsLeftAloneForAsLongAsItAsks() = runTest {
+        for ((code, wait) in listOf(429 to "120", 503 to null)) {
+            val e = assertFailsWith<SyncException> { says(code, "", wait).list("devices") }
+            assertTrue(e.message.orEmpty().endsWith("Sync will try again in a few minutes."), e.message)
+            assertEquals(wait?.let { 120_000L }, e.waitMs)
+            val tried = assertFailsWith<SyncException> { says(code, "", wait).test() }.message.orEmpty()
+            assertTrue(tried.endsWith(" Try again in a few minutes.") && "Sync will" !in tried, tried)
+        }
+    }
+
     // ---- Where the password goes (B665) ------------------------------------------------------------------------------------
 
     private fun at(address: String, client: HttpClient = HttpClientFactory.create(engine)) = WebDavStore(client, address, "kai", password)

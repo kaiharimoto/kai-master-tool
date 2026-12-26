@@ -183,10 +183,10 @@ class TakeLibrary(private val presentDir: File) {
 
     fun play(h: NeueHolders, take: Take) {
         val v = video(take) ?: run { h.neue.note = Note("Render ${take.name} first: there is no video of it yet"); return }
-        Platform.open(v)
+        h.neue.show(v)
     }
 
-    fun showFolder(take: Take) = Platform.open(folderOf(take))
+    fun showFolder(h: NeueHolders, take: Take) = h.neue.show(folderOf(take))
 
     fun saveCopy(h: NeueHolders, take: Take) {
         val v = video(take) ?: return
@@ -299,7 +299,7 @@ class TakeLibrary(private val presentDir: File) {
                 val beside = if (named.name == wanted) "" else ". The one before is open in another program, so this one is ${named.name}"
                 val done = task.take.copy(rendered = named.name, renderedCodec = result.codec, renderedAt = System.currentTimeMillis())
                 write(done)
-                h.neue.note = Note("${done.name} is a video: ${TakeNames.length(done.durationMs)}, ${EncoderPick.describe(result.codec)}$beside", action = "Play", lastsMs = 12_000) { Platform.open(named) }
+                h.neue.note = Note("${done.name} is a video: ${TakeNames.length(done.durationMs)}, ${EncoderPick.describe(result.codec)}$beside", action = "Play", lastsMs = 12_000) { h.neue.show(named) }
             }
             is RenderResult.Failed -> h.neue.note = Note("${task.take.name} could not be rendered: ${result.reason}", lastsMs = 12_000)
             RenderResult.Cancelled -> h.neue.note = Note("Rendering ${task.take.name} stopped")

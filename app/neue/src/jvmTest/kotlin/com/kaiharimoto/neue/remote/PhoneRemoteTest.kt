@@ -17,6 +17,7 @@ import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.runBlocking
 import java.net.InetAddress
+import java.net.ServerSocket
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -203,6 +204,19 @@ class PhoneRemoteTest {
         val gone = code()
         server.close()
         assertTrue(phone.pair(gone, "Kai's phone", 1L)!!.startsWith("The desk did not answer ("))
+    }
+
+    /** The desk hangs up on a phone it does not know as early as it can, and that is no desk that is not there. */
+    @Test
+    fun aDeskThatHangsUpInTheHandshakeDidNotTakeTheCode(): Unit = runBlocking {
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { door ->
+            val hangsUp = async(Dispatchers.IO) { door.accept().close() }
+            val read = RemotePairing.read(code())!!
+            val there = RemotePairing.qr(read.address, door.localPort, read.secret, read.deskFingerprint)
+            assertEquals(RemotePairing.NOT_TAKEN, phone.pair(there, "Kai's phone", 1L))
+            assertNull(phone.desk)
+            hangsUp.await()
+        }
     }
 
     /** Sent and not answered: the desk may have done it, and the phone never says that it did not get there. */
