@@ -10,14 +10,19 @@ use std::cell::OnceCell;
 use neue_core::duel::Thrown;
 use neue_core::duel::action::DuelAction;
 use neue_core::duel::ai::brief;
+use neue_core::duel::ai::cue::AiCue;
 use neue_core::duel::ai::duel_triggers::{self, Hit, Trigger, Watch};
 use neue_core::duel::log::{DuelEntry, DuelGame};
 use neue_core::duel::provenance::Provenance;
 use neue_core::kotlin;
+use neue_core::layout::duel_layout::LogPlace;
 
+use super::at_table::Cue;
 use super::duels::{Acting, Duels};
+use super::library::ai_name;
 use super::search_seat::SEARCH;
 use crate::ai::AiState;
+use crate::builder::Form;
 use crate::shell::App;
 
 const HELD: &str = "Your phase change waits on Ai's answer.";
@@ -59,6 +64,8 @@ pub struct Answering {
     pub(crate) put_back: bool,
     /// The answer that Undo or Redo came under: asked in the person's words, it goes on, and moves nothing.
     late: Option<u64>,
+    /// That it waits since then has been said, or stood in the open log to be read.
+    told: bool,
     /// How much of the log Ai has read.
     pub(crate) read: Option<usize>,
     /// The held change is being made.
@@ -128,6 +135,23 @@ impl Duels {
         // A cue kept for when Ai is free was for that table; words the person typed to it are still theirs to have answered.
         self.ai.queued.take_if(|(_, own)| kotlin::is_blank(own));
         self.ai.answer.put_back = true;
+    }
+
+    /// What the log's foot would say on a table put back that waits for the person, said once as it comes to wait, on a phone
+    /// whose log is shut: who waits, and the button there that asks for the move.
+    pub(super) fn waits_in_the_log(&mut self, app: &App) -> Option<String> {
+        let waits = if self.search_waits(app) {
+            Some("Search waits for you: move, or press Go on in the Log.".to_string())
+        } else if self.ai_waits(app) && self.cue_now(app) == AiCue::YourMove {
+            let press = Cue::YourMove.both().0;
+            Some(format!("{} waits for you: move, or press {press} in the Log.", ai_name(app)))
+        } else {
+            None
+        };
+        let told = std::mem::replace(&mut self.ai.answer.told, waits.is_some());
+        let phone = matches!(app.builder.form, Form::Phone { .. });
+        let shut = self.log_place() != Some(LogPlace::Rail) && !self.log_open();
+        waits.filter(|_| phone && shut && !told)
     }
 
     /// `lateMove(actions)`: why Ai moves nothing now: it was asked at a table that the person has since put back.

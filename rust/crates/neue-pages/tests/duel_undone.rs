@@ -10,13 +10,18 @@ use neue_core::ai::chat::{ChatTurn, ToolUse};
 use neue_core::duel::action::{self, DuelAction};
 use neue_core::duel::log::DuelGame;
 use neue_pages::ai::run::Told;
+use neue_pages::builder::Form;
 use neue_pages::tools::{Caller, Host};
 
 const CUE: &str = "duel:log:cue";
 const WAITS: &str = "Search waits for you";
 
 fn seated(player: &str) -> Table {
-    let mut t = bench::desk(7);
+    plays(bench::desk(7), player)
+}
+
+/// Ai's seat at a table, taking its turns by itself.
+fn plays(mut t: Table, player: &str) -> Table {
     t.window.hands.app.update_settings(|s| {
         s.ai.enabled = true;
         s.duel.ai_player = player.into();
@@ -284,4 +289,42 @@ fn a_question_is_answered_through_undo_and_moves_nothing() {
     ticks(&mut t);
     assert_eq!(begun(&made), 3);
     draws(&mut t, &made);
+}
+
+/// `B1202`: on a phone the log is shut, and with it the words that Ai's seat waits: after Undo the table stood still, and nothing
+/// said why. They are said once as it comes to wait, and not where the log is open to be read, nor beside a desk's.
+#[test]
+fn a_phone_is_told_once_that_ai_s_seat_waits() {
+    let phone = |player: &str| plays(bench::dealt(7, Form::Phone { tall: true }, (1080, 2400), 2.625), player);
+    for (on_a_phone, log) in [(true, false), (true, true), (false, false)] {
+        let mut t = if on_a_phone { phone("search") } else { seated("search") };
+        let told = if on_a_phone && !log { "Search waits for you: move, or press Go on in the Log." } else { "" };
+        end(&mut t);
+        played_out(&mut t);
+        if log {
+            t.click("duel:bar:log");
+        }
+        back_to(&mut t, 2);
+        assert_eq!(t.note(), told, "{on_a_phone} {log}");
+        // A step further into its turn, and nothing new to say.
+        t.pass(20_000);
+        t.duels(|d, app| d.undo(app));
+        t.pass(100);
+        assert_eq!((t.note().as_str(), t.state().turn), ("", 2));
+        // In the person's own turn nothing waits; put into the app's again, it comes to wait again.
+        back_to(&mut t, 1);
+        t.pass(100);
+        assert_eq!(t.note(), "");
+        while t.state().turn < 2 {
+            t.duels(|d, app| d.redo(app));
+        }
+        assert_eq!(t.note(), told, "{on_a_phone} {log}");
+    }
+    let mut t = phone("model");
+    let made = connected(&mut t.window.hands.app);
+    end(&mut t);
+    ticks(&mut t);
+    draws(&mut t, &made);
+    t.duels(|d, app| d.undo(app));
+    assert_eq!(t.note(), "Ai waits for you: move, or press Your move in the Log.");
 }

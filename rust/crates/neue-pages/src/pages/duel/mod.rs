@@ -255,6 +255,9 @@ impl Duel {
             words.extend(duels.unsaid.drain(..).chain(duels.effects.unsaid.drain(..)));
         }
         words.extend(duels.problem.take());
+        if self.on {
+            words.extend(duels.waits_in_the_log(app));
+        }
         if !words.is_empty() {
             app.note(words.join(" "));
         }
