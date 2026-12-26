@@ -184,3 +184,6 @@ page and a course's watch on a phone lying down (the rows B1253 and B1251 of hun
 
 **26 December, 12:20.** rel-installs: **yes** to LATER 36 with its second round. Built for after the switch, Rust alone: 118, [the first ten hands of Shootout](../../improve/the-first-ten-hands.md), but for the
 hint about a long swipe, whose words six of the studio's pictures hold: to do once `fixtures/SWITCHED` is there.
+
+**26 December, 12:08.** Critic A's three musts on 113 are mended (`58f3019e6`), for their second round; 118 is `30911ac4e`, to be read. The notes of 1.3.8 and 1.5.14 tell since of B907, B1239, B1264 to B1267, B1261, B1262
+and B1275 to B1277, from the rows on `r62-book` and `r72a-decks`, since that join is not pushed. Not told, being read still: B1269 to B1271 and B1273.

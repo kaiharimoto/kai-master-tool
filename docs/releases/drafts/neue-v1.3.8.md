@@ -8,6 +8,7 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 - The deck you asked for last is the one that opens. Before, one asked for earlier could take its place a moment later.
 - A backup with a file this computer can't write is restored all the same, and the note names what was left out. When the disk is full, it stops and says so.
 - The weekly backup is made again after a clock that ran ahead is put right.
+- Restoring a backup, and the first sync with a new place, are several times faster on a slow drive.
 - A backup has all of it as you left it: the duel's last move, the web you just changed, Prep, a slide's last edit and what you typed in Ai World. Before, it could have them as they were a moment earlier.
 - Saving a deck no longer undoes a siding plan saved in the same moment.
 - What you change in Prep before Neue has read it goes with what was there.
@@ -18,6 +19,8 @@ If you sync, and one of your devices is older than 1.3.7 (computer) or 1.5.13 (p
 
 - Before you delete a deck or a web, Neue says that sync deletes it on your other devices as well. A deck you have open that is deleted elsewhere stays open, and a note says so. Its guide and its playbook are gone.
 - When Neue can't read what it synced last, it deletes nothing on your other devices because of it.
+- **A power cut in or just after a sync or a restore loses nothing.** Before, it could leave a guide empty, or make files look deleted to your other devices.
+- An edit you made on one device stays when another device deleted that deck without having seen the edit. Before, a sync that broke off between the two could take it.
 - **A place you sync with that lost something heals by itself.** A file gone from it is sent again by a device that has it, and a device's list that was cut off is written anew. Before, sync stopped on every device.
 - When the server is busy, or a network's sign-in page answers in its place, Neue says so and nothing is taken for deleted.
 - With a phone paired, sync comes to rest. Before, every sync found something to send.
