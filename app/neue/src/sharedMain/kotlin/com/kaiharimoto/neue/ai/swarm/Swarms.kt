@@ -15,6 +15,7 @@ import com.kaiharimoto.mastertool.core.ai.playbook.LineCheck
 import com.kaiharimoto.mastertool.core.ai.course.DbReplays
 import com.kaiharimoto.mastertool.core.ai.course.ReplayExam
 import com.kaiharimoto.mastertool.core.ai.crew.Claim
+import com.kaiharimoto.mastertool.core.ai.crew.CrewClock
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.RunBudget
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
@@ -292,6 +293,8 @@ class Swarms(private val h: NeueHolders) {
         val connection: AiConnection,
         /** The unit's own budget (its clock) ended it: the crew's typed stop, the unit's limit — never the connection's. */
         val budgetSpent: Boolean = false,
+        /** How long its crew worked: a night the computer slept through is none of it (B485). */
+        val workedMs: Long = 0,
     )
 
     /**
@@ -386,8 +389,9 @@ class Swarms(private val h: NeueHolders) {
             units.remove(conversation)
         }
         val snap = crews.of(conversation).snapshot()
+        val worked = CrewClock.worked(crews.of(conversation).entries.value, System.currentTimeMillis(), live = true)
         crews.forgetCrew(conversation)
-        return UnitResult(unit.draft, state, failure, snap.spent, snap.unpriced, conversation, task, on, budgetSpent = snap.limit != null)
+        return UnitResult(unit.draft, state, failure, snap.spent, snap.unpriced, conversation, task, on, budgetSpent = snap.limit != null, workedMs = worked)
     }
 
     /** A unit's profile (`X.md` §6): its deck, writing drafts, the web for reading, destructive Off, never asking, no resume. */
