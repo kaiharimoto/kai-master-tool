@@ -248,8 +248,12 @@ ports of `store-rows`. What came after is being checked whole.
 - **B1190** (with a phone paired two open devices on Drive wake each other without end; r710a-sync has it) and **B1191** (a folder that does not open says
   nothing) are rows in BUGS.md, open in both apps.
 - **kai's boxes**: `rust-week-boxes.yml` runs the PowerShell of `docs/release/kais-week.md` as it stands there, by a person with a space and an accent in
-  their name and no administrator's rights (`week-boxes.ps1`, `as-somebody.ps1 -Plain`). By hand, and at a change of the page. Two runs (51871923170, 51873062813) ended before the first box, by the workflow's own faults, mended since. To look at first: whether box
-  10 ever ends with Neue open (robocopy waits half a minute a try, a million times), and whether box 16 can take away what `msiexec /a` laid.
+  their name and no administrator's rights (`week-boxes.ps1`, `as-somebody.ps1 -Plain`). By hand, and at a change of the page. Two runs
+  ended before the first box, by the workflow's own faults. **The third (51875213624, trial 51803459557, Windows 2022 and 2025 alike) ran them all**: every line
+  the page says is so, but for box 13. `neue-check.txt` was empty, since that trial's program says anything short of a plain pass where no file catches it.
+  8f3f592b41 mended that, by reading, after the trial was built: **the boxes are to be run once more on the next release trial**, its number put in the
+  workflow. Seen there for the first time: `msiexec /a` by somebody who is no administrator asks for nothing, and box 16 takes away what it laid. With Neue open
+  box 10 ends too, and FAILED is 0: the table does not say that Neue was open.
 - **Next**: the update from 1.3.6 by the app's own updater, the moment 1.3.7 is out; r713's three scripts for the switch, when it says they are whole.
 - **An update under a person's own letters (B730).** Settled by reading: the mended script (`chcp 65001` before the first path) hands the installer's path to
   `start` as it hands the program's, and the program's was found in `é` and in Japanese on GitHub's Windows (51831600002). **Not seen**: a real `msiexec` with a
