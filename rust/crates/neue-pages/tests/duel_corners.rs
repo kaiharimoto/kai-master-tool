@@ -893,6 +893,20 @@ fn a_battle_left_unapplied_is_said_as_its_phase_ends() {
         t.still();
         assert!(t.state().turn > turn || t.state().phase == DuelPhase::End, "{way}: it goes on");
         assert_eq!(t.note().starts_with(LEFT), left, "{way}: {:?}", t.note());
-        assert!(!left || t.note().contains("Apply "), "{way}: {:?}", t.note());
+        if left {
+            assert!(
+                t.note().contains(" damage to ") && t.note().ends_with(". Undo goes back to it."),
+                "{:?}",
+                t.note()
+            );
+            let mut undone = 0;
+            while !t.window.has("duel:battle:apply") && undone < 3 {
+                t.duels(|d, app| d.undo(app));
+                t.still();
+                undone += 1;
+            }
+            assert!(t.window.has("duel:battle:apply"), "{way}: Undo goes back to it");
+            assert_eq!(undone, if way == "ep" { 1 } else { 2 }, "{way}: its own step, and the next turn's opening");
+        }
     }
 }
