@@ -197,13 +197,18 @@ fn a_device_does_as_it_is_told() {
     for line in std::io::stdin().lock().lines() {
         let said: Value = serde_json::from_str(&line.expect("a line")).expect("what to do");
         now.set(said["now"].as_i64().expect("a time"));
-        let answer = match &device {
+        // What cannot be done, as on a full disk, is said, as its twin says it; the device goes on.
+        let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match &device {
             None => {
                 device = Some(Switched::open(&folder, &said, &now));
                 json!({})
             }
             Some(device) => device.does(&said),
-        };
+        }));
+        let answer = done.unwrap_or_else(|why| {
+            let words = why.downcast_ref::<String>().cloned();
+            json!({ "fault": words.or_else(|| why.downcast_ref::<&str>().map(ToString::to_string)).unwrap_or_default() })
+        });
         println!("@@{answer}");
         if said["do"] == "close" {
             return;
