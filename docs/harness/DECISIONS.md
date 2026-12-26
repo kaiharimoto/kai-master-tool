@@ -1471,4 +1471,8 @@ decisions are at the top of each section, each with its date (UTC).
     a crew's last two lines the other way round (hunt/ai looks whether the app reads their order).
   - Joined: the dialogs and the largest letters (B1109 to B1113, B1118 to B1122, reviewer C), the column beside the duel's table (B1241,
     critic A). B1260 is the order of a crew's last two lines (hunt/ai). B1261 to B1263 are three rooms too low on a phone lying down (r72a, whose
-    commits say B1250 to B1252). The next free number is B1264, and in `LATER.md` 49.
+    commits say B1250 to B1252).
+  - **The power cut inside a stage of B1239** (r62-book, some 40,000 disks): no half file and no half restore, in either app. Four older
+    faults beside it are mended with it, none in 1.3.7, for which nothing new is begun: B1264 (Rust, on a phone's kind of disk: decks just
+    received could be deleted on the other device), B1265 to B1267 (Kotlin: guides, folders, and the backup before a restore).
+    The next free number is B1268, and in `LATER.md` 49.
