@@ -9,7 +9,7 @@ use super::choosing;
 use super::dialog::After;
 use super::field::Field;
 use super::menu::{Menu, Row};
-use super::page::Drawn;
+use super::page::{Drawn, PageId};
 use crate::brought::{self, For};
 use crate::desk::{Input, Outcome};
 use crate::menus::Ask;
@@ -252,10 +252,12 @@ impl Shell {
             }
             "v" if ctrl && !shift => self.edits(app, &mut |_| ()).then(|| {
                 let ai = crate::ai::hands::in_the_box(app) && !app.covered();
+                // A deck pasted in the Builder's search is a deck; anything else is searched for.
+                let searched = self.on == PageId::Builder && app.builder.search_focused && !app.covered();
                 if ai {
                     brought::ask(app, For::Ai, Ask::PasteForAi);
                 } else {
-                    app.asked.push(Ask::PasteWords);
+                    app.asked.push(if searched { Ask::PasteDeck } else { Ask::PasteWords });
                 }
                 Outcome::done()
             }),

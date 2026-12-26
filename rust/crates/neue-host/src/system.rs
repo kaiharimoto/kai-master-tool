@@ -298,7 +298,8 @@ impl Host {
             Ask::PastePicture => {
                 self.pastes(system, false);
             }
-            Ask::PasteWords => match system.words() {
+            asked @ (Ask::PasteWords | Ask::PasteDeck) => match system.words() {
+                Ok(words) if asked == Ask::PasteDeck => self.pasted_deck(&words.unwrap_or_default()),
                 Ok(words) => self.pasted(&words.unwrap_or_default()),
                 Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
             },
@@ -412,6 +413,17 @@ impl Host {
         let message = neue_pages::ai::hands::in_the_box(&self.app);
         for part in pasting(words, (message || self.shell.many_lines()) && !self.app.covered()) {
             self.dispatch(part.input_with(message));
+        }
+    }
+
+    /// The deck in words from the clipboard made the builder's; words that are none typed where the keys are, or said to be none.
+    pub fn pasted_deck(&mut self, words: &str) {
+        if imports::pasted(&mut self.app, words).is_some() {
+            self.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
+        } else if !neue_core::kotlin::is_blank(words) && self.app.builder.search_focused && !self.app.covered() {
+            self.pasted(words);
+        } else {
+            self.app.note(imports::NOTHING_PASTED);
         }
     }
 

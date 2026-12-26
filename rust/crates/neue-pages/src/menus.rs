@@ -59,6 +59,8 @@ pub enum Ask {
     PastePicture,
     /// The words on the clipboard, typed where the keys are.
     PasteWords,
+    /// The deck in the words on the clipboard: handed to [`crate::imports::pasted`], or typed as words where the keys are.
+    PasteDeck,
     /// The picture on the clipboard for Ai's message, or its words where there is none.
     PasteForAi,
     /// A photo taken with the device's own camera, for Ai to see (`takePhoto`).
@@ -171,7 +173,22 @@ pub fn play_menu(app: &App, at: (f32, f32), hints: bool) -> Menu {
     Menu::new("play", at, rows.collect())
 }
 
-/// Import on a touch screen: a file, the camera, or a picture of a code (`importMenu`).
+/// The row that brings in what was copied.
+fn paste_row() -> Row {
+    Row::new("paste", "Paste a deck", |app: &mut App| app.asked.push(Ask::PasteDeck)).hint("A code, or a list")
+}
+
+/// Import on a desk: a file, or what was copied. Kotlin's desk opens the file window at once, and so has no way in for a
+/// code (`docs/usability/first-deck.md`).
+pub(crate) fn desk_import_menu(at: (f32, f32)) -> Menu {
+    let file = Row::new("file", "Open a deck file\u{2026}", |app: &mut App| {
+        app.asked.push(Ask::ImportFile);
+        app.go(PageId::Builder, None);
+    });
+    Menu::new("import", at, vec![file.hint(".ydk, .ydkx"), paste_row()])
+}
+
+/// Import on a touch screen: what was copied, a file, the camera, or a picture of a code (`importMenu`).
 pub(crate) fn import_menu(at: (f32, f32)) -> Menu {
     let ask = |key: &str, label: &str, ask: Ask| Row::new(key, label, move |app: &mut App| app.asked.push(ask.clone()));
     // A file is picked on the builder, as on a desk (`importFile`); a code turns to it once it is read.
@@ -183,6 +200,7 @@ pub(crate) fn import_menu(at: (f32, f32)) -> Menu {
         "import",
         at,
         vec![
+            paste_row(),
             file,
             ask("camera", "Scan a QR code", Ask::ScanCamera).hint("Camera").apart(true),
             ask("picture", "A picture of a QR code", Ask::ScanPicture),
@@ -320,9 +338,10 @@ pub(crate) fn auto_save(app: &App) -> Row {
 pub(crate) fn files(app: &App, at: (f32, f32)) -> Vec<Row> {
     let touch = app.builder.form.touch();
     let import = if touch {
-        Row::new("import", "Import", move |app: &mut App| app.menu = Some(import_menu(at))).hint("File, QR code")
+        Row::new("import", "Import", move |app: &mut App| app.menu = Some(import_menu(at))).hint("Code, file, QR code")
     } else {
-        Row::new("import", "Import", |app: &mut App| app.asked.push(Ask::ImportFile)).hint(".ydk or .ydkx")
+        Row::new("import", "Import", move |app: &mut App| app.menu = Some(desk_import_menu(at)))
+            .hint("File, code, list")
     };
     let export = Row::new("export", "Export", move |app: &mut App| {
         app.menu = Some(deck_files::export_menu(app, &Which::Builder, &Which::Builder, at));
@@ -386,7 +405,7 @@ mod tests {
     fn import_offers_a_file_the_camera_and_a_picture_and_asks_the_window() {
         let mut app = app(Form::Tablet);
         let menu = import_menu((100.0, 66.0));
-        assert_eq!(words(&menu), ["A .ydk or .ydkx file", "Scan a QR code", "A picture of a QR code"]);
+        assert_eq!(words(&menu), ["Paste a deck", "A .ydk or .ydkx file", "Scan a QR code", "A picture of a QR code"]);
         for (key, asked) in [("file", Ask::ImportFile), ("camera", Ask::ScanCamera), ("picture", Ask::ScanPicture)] {
             choose(&mut app, &menu, key);
             assert_eq!(app.asked, [asked]);
