@@ -605,9 +605,12 @@ By reading, and in a test as far as a test goes. No phone was used: what Android
 # Paused here (26 December, 17:55 UTC)
 
 - Everything is pushed; nothing is half done in the code.
-- **Next**: Kotlin's evening with duels under way as the app is closed (`tools/lounge/evening.py --kotlin … --hours 1 --faster 1`), which
-  was stopped before its end and proves nothing yet: whether both duels are among the replays and every friend is told, at Kotlin's
-  host. Rust's was played through; the last mend of the script (a word said again where the line went) was not played after.
+- **Kotlin's evening** was stopped after half an hour of its hour. By then the app had been closed with duels under way at two tables:
+  both were among the replays, and every friend was told. Not reached: ended by force, the evening's end and the next day.
+- **To look at**: one fault in it, at 0:17 as the tunnel ended: "never saw Mira's `e h1 s4` done". Likely the script's, since the line
+  went as it was typed; not looked into.
+- **Next**: that evening to its end. Rust's was played through; the last mend of the script (a word said again where the line went) was
+  not played after.
 - **Then**: read hunt/duel's B1338 and B1339, its `saveSending` and `flushNow`, and the seat of a new duel, when they come. What is left of
   the seam goes over its join.
 - B1340 in `MainActivity.kt` was not compiled here: the job that builds the APK has to.
