@@ -4,16 +4,20 @@ import kotlinx.coroutines.withTimeout
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteNotices
 import com.kaiharimoto.mastertool.core.ai.remote.ApprovalKeyPlan
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevices
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessages
 import com.kaiharimoto.mastertool.core.ai.remote.RemotePairing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.runBlocking
 import java.net.InetAddress
+import java.net.ServerSocket
 import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -26,6 +30,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,12 +49,17 @@ class PhoneRemoteTest {
     /** What the desk shows now; a test changes it and the server sends it within a few seconds. */
     @Volatile private var feedNow = RemoteFeed(profiles = listOf(RemoteFeed.Profile("study", 45)))
     private var devices = listOf<RemoteDevice>()
+
+    /** What happens at the desk as it does what a phone sent. */
+    @Volatile private var doing: () -> Unit = {}
+    private val told = Collections.synchronizedList(mutableListOf<String>())
     private val applied = Collections.synchronizedList(mutableListOf<RemoteMessage>())
     private val server = RemoteServer(
         desk, { devices }, { devices = it }, { setOf("study") },
-        apply = { _, m -> applied += m; "done" },
+        apply = { _, m -> applied += m; doing(); "done" },
         log = {},
         feed = { RemoteFeed.encode(feedNow) },
+        paired = { told += it.name },
     ).also { it.start(InetAddress.getLoopbackAddress()) }
 
     @AfterTest
@@ -174,6 +184,100 @@ class PhoneRemoteTest {
         assertNull(files[PhoneRemote.PATH])
         assertNull(phone.desk)
         assertNotNull(phone.connect())
+    }
+
+    /** Another phone was first with the code: the desk is told whose, and the person's own phone where to look. */
+    @Test
+    fun aCodeAnotherPhoneUsedIsSaidToBeUsed(): Unit = runBlocking {
+        val qr = code()
+        val other = PhoneRemote(Keys(), { null }, { _, _ -> })
+        assertNull(other.pair(qr, "Somebody's\nphone", 1L))
+        assertEquals(listOf("Somebody's\nphone"), told)
+        assertEquals("A phone was paired just now: “Somebodys phone”. If it is not yours, unpair it.", RemoteDevices.paired(told.single()))
+        assertEquals(listOf("My lantern (old), 2", "A phone"), listOf("My\nlantern\u202E (old), 2", "\u200B").map(RemoteDevices::shown))
+        assertEquals(RemotePairing.NOT_TAKEN, phone.pair(qr, "Kai's phone", 1L))
+        assertNull(phone.desk)
+        assertNull(files[PhoneRemote.PATH])
+        assertNull(phone.pair(code(), "Kai's phone", 1L))
+        assertEquals(2, told.size)
+        // Nobody there at all is another thing.
+        val gone = code()
+        server.close()
+        assertTrue(phone.pair(gone, "Kai's phone", 1L)!!.startsWith("The desk did not answer ("))
+    }
+
+    /** The desk hangs up on a phone it does not know as early as it can, and that is no desk that is not there. */
+    @Test
+    fun aDeskThatHangsUpInTheHandshakeDidNotTakeTheCode(): Unit = runBlocking {
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { door ->
+            val hangsUp = async(Dispatchers.IO) { door.accept().close() }
+            val read = RemotePairing.read(code())!!
+            val there = RemotePairing.qr(read.address, door.localPort, read.secret, read.deskFingerprint)
+            assertEquals(RemotePairing.NOT_TAKEN, phone.pair(there, "Kai's phone", 1L))
+            assertNull(phone.desk)
+            hangsUp.await()
+        }
+    }
+
+    /** Sent and not answered: the desk may have done it, and the phone never says that it did not get there. */
+    @Test
+    fun aMessageSentAndNotAnsweredIsNotKnown(): Unit = runBlocking {
+        assertNull(phone.pair(code(), "Kai's phone", 1L))
+        assertNull(phone.connect())
+        doing = { server.close() }
+        assertEquals(false, phone.send(RemoteMessage.Start("study", "read the field", 45), System.currentTimeMillis()))
+        assertEquals(RemoteMessages.NOT_KNOWN, phone.note)
+        assertEquals(1, applied.size)
+        assertEquals(false, phone.connected)
+    }
+
+    /** A desk that ends its line right after an answer: what it answered stands, though the next nonce never came (B1198). */
+    @Test
+    fun anAnswerStandsThoughTheLineEndsAfterIt(): Unit = runBlocking {
+        keys.make()
+        val ks = KeyStore.getInstance("PKCS12").apply { load(null, null); setKeyEntry("me", desk.keys.private, CharArray(0), arrayOf(desk.certificate)) }
+        val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, CharArray(0)) }
+        val tls = SSLContext.getInstance("TLSv1.3").apply { init(kmf.keyManagers, arrayOf(Pinning({ setOf(keys.certFingerprint()!!) })), null) }
+        tls.serverSocketFactory.createServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { door ->
+            val answers = async(Dispatchers.IO) {
+                (door.accept() as SSLSocket).use { s ->
+                    s.needClientAuth = true
+                    val out = s.outputStream.bufferedWriter()
+                    out.write("{\"nonce\":\"n1\"}\n"); out.flush()
+                    s.inputStream.bufferedReader().readLine()
+                    out.write("{\"ok\":\"Stopping.\"}\n"); out.flush()
+                }
+            }
+            PhoneLink.open("127.0.0.1", door.localPort, keys.tls(desk.fingerprint)).use { link ->
+                val said = link.send(RemoteMessage.Stop("s1"), System.currentTimeMillis()) { error("never asked") }
+                assertEquals("Stopping.", said.ok)
+                assertEquals(false, link.unanswered)
+            }
+            answers.await()
+        }
+    }
+
+    /** The same of a desk that took it and only says nothing, which ends the wait by its time; and of a person who leaves meanwhile. */
+    @Test
+    fun aDeskThatOnlyStaysSilentIsNotKnownEither(): Unit = runBlocking {
+        val files = mutableMapOf<String, String>()
+        val phone = PhoneRemote(keys, { files[it] }, { p, t -> if (t == null) files.remove(p) else files[p] = t }, patience = 400)
+        assertNull(phone.pair(code(), "Kai's phone", 1L))
+        val go = CountDownLatch(1)
+        doing = { go.await(20, TimeUnit.SECONDS) }
+        assertNull(phone.connect())
+        assertEquals(false, phone.send(RemoteMessage.Start("study", "read the field", 45), System.currentTimeMillis()))
+        assertEquals(RemoteMessages.NOT_KNOWN, phone.note)
+        assertEquals(1, applied.size)
+        assertEquals(false, phone.connected)
+        assertNull(this@PhoneRemoteTest.phone.pair(code(), "Kai's phone", 1L))
+        assertNull(this@PhoneRemoteTest.phone.connect())
+        val left = launch(Dispatchers.IO) { this@PhoneRemoteTest.phone.send(RemoteMessage.Start("study", "read it again", 45), System.currentTimeMillis()) }
+        withTimeout(20_000) { while (applied.size < 2) delay(5) }
+        left.cancelAndJoin()
+        assertEquals(RemoteMessages.NOT_KNOWN, this@PhoneRemoteTest.phone.note)
+        assertEquals(false, this@PhoneRemoteTest.phone.connected)
+        go.countDown()
     }
 
     /**

@@ -308,15 +308,15 @@ class AiState(internal val h: NeueHolders) {
         if (draft.isBlank()) unsent.take(id)?.let { draft = it }
     }
 
-    /** The app is out of sight on a phone, or closing: what is half written is kept until it is back (B790). */
-    fun keepUnsent() {
+    /** The app is out of sight on a phone, or closing: what is half written is kept until it is back (B790). False where it could not be. */
+    fun keepUnsent(): Boolean {
         // The phone's preview on the desk shares these files, and the file is the desk's own.
-        if (h.desktop != null) return
+        if (h.desktop != null) return true
         // One with nothing said in it is kept nowhere, and is not there to be opened again.
         val id = session?.takeIf { it.turns.isNotEmpty() }?.id
-        val all = unsent.toKeep(id, draft) ?: return
-        runCatching { files.keepUnsent(all) }.onSuccess { unsent.kept(all) }
-            .onFailure { DiagnosticLog.event("what was half written to Ai was not kept (${it::class.simpleName})") }
+        val all = unsent.toKeep(id, draft) ?: return true
+        return runCatching { files.keepUnsent(all) }.onSuccess { unsent.kept(all) }
+            .onFailure { DiagnosticLog.event("what was half written to Ai was not kept (${it::class.simpleName})") }.isSuccess
     }
 
     /** Messages sent while Ai worked (2026-12), in order, until the run reads them or the answer lands (`AiQueue.kt`). */
@@ -509,6 +509,9 @@ class AiState(internal val h: NeueHolders) {
 
     /** The duel answer being written is to the person's own words, not a cue (F.2): coaching, checked when it lands. */
     internal var duelAsked = false
+
+    /** The answer under way was handed the move at the duel table, by a cue or by its seat's turn; not asked in words. */
+    internal var handed = false
 
     // ---- voice (1.0.57) ---------------------------------------------------------
 
@@ -750,6 +753,8 @@ class AiState(internal val h: NeueHolders) {
         guide: Pair<String, () -> String>? = null,
         /** The person's own words, not a cue, which is the app's ([AiCue.BY]): the answer is coaching, and is checked (F.2). */
         asked: Boolean = false,
+        /** Handed the move, so that its answer is that and no more. */
+        handed: Boolean = false,
     ): String? {
         val text = words.trim()
         if (text.isEmpty() || running) return null
@@ -771,6 +776,7 @@ class AiState(internal val h: NeueHolders) {
         commit(next)
         // An answer that never started is no cue (1.0.85): the turn is asked again once the connection works.
         if (!respond(next, connection)) return null
+        this.handed = handed
         return next.id
     }
 
@@ -786,6 +792,9 @@ class AiState(internal val h: NeueHolders) {
     /** The person's crew start dialog (Phase O, O.2), and Ai's proposal filling it in (`profile_propose`). */
     var crewStartOpen by mutableStateOf(false)
     var crewProposal by mutableStateOf<CrewProposal?>(null)
+
+    /** The desk as its phones were to be shown it when that was last looked at (`remoteTells`). */
+    @Volatile internal var remoteSaid: String? = null
 
     /**
      * The remote (O.3e): this device's side of it where it can be one (a phone or a tablet; null on the desk, which opens

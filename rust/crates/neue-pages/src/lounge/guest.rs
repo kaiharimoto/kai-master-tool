@@ -42,6 +42,10 @@ pub const PREFS: &str = "lounge.duelPrefs";
 
 /// `RECONNECT_FOR_MS`: how long a dropped page keeps trying, which is how long a seat is held.
 const TRIES_FOR: i64 = 3 * 60_000;
+/// How often a page that gave up still knocks, by the longest of the pauses: for an hour. The host may only sleep, where no seat is
+/// lost.
+const KNOCKS: usize = 240;
+const KNOCKING: &str = ". This page keeps trying.";
 /// `RECONNECT_STEPS_MS`: its pauses.
 const PAUSES: [i64; 5] = [1_000, 2_000, 4_000, 8_000, 15_000];
 /// Said to whoever comes back later than that.
@@ -140,6 +144,60 @@ pub enum Answer {
     Time,
 }
 
+/// `LineAlive`: whether a friend's line still carries anything. One whose phone goes from the Wi-Fi to its own line may be left with
+/// one that is dead and not known to be: the browser tells its page nothing for minutes, and the host, which lets go of the line
+/// after 40 seconds, frees the seat three minutes later. So a page that has heard nothing for a while asks, and one that is not
+/// answered opens another. A browser never tells a page of the door's own pings.
+#[derive(Debug, Clone, Copy)]
+struct Line {
+    heard: i64,
+    looked: i64,
+    /// Asked since, and nothing heard after it.
+    asked: Option<i64>,
+    /// The host has answered one: only then does silence say anything.
+    answers: bool,
+    first: bool,
+}
+
+/// `Does`: what a look at it comes to.
+enum Looked {
+    Fine,
+    Ask,
+    Dead,
+}
+
+/// `LOOK_MS`: how often it is looked at, in milliseconds. The page's script does (`page.js`).
+pub const LOOK: i64 = 5_000;
+/// `QUIET_MS`: how long nothing is heard before the page asks.
+const QUIET: i64 = 10_000;
+/// `SILENT_MS`: how long an asking may go unanswered: a bad line's worst waits are shorter.
+const SILENT: i64 = 15_000;
+
+impl Line {
+    fn opened(now: i64) -> Self {
+        Self { heard: now, looked: now, asked: None, answers: false, first: true }
+    }
+
+    fn hears(&mut self, now: i64, beat: bool) {
+        (self.heard, self.asked) = (now, None);
+        self.answers |= beat;
+    }
+
+    /// A page that slept, or whose timers hardly run, asks again before it says that nobody answers.
+    fn looks(&mut self, now: i64) -> Looked {
+        let late = now.saturating_sub(std::mem::replace(&mut self.looked, now)) >= 3 * LOOK;
+        match self.asked {
+            Some(at) if !late => {
+                return if self.answers && now - at >= SILENT { Looked::Dead } else { Looked::Fine };
+            }
+            None if !self.first && now - self.heard < QUIET => return Looked::Fine,
+            _ => {}
+        }
+        (self.first, self.asked) = (false, Some(now));
+        Looked::Ask
+    }
+}
+
 /// How far in (`Stage`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Stage {
@@ -184,6 +242,7 @@ pub struct Guest {
     entering: bool,
     /// The socket is open.
     open: bool,
+    line: Line,
     /// The door said this page is another version's: joining again fetches it anew. Never else, for a door that is closed has no
     /// page to give, and this one would be lost.
     outdated: bool,
@@ -193,6 +252,8 @@ pub struct Guest {
     left: Option<Left>,
     /// A dropped connection is being tried again: how often it was, and since when on the wall's clock.
     tries: Option<(usize, i64)>,
+    /// How often it knocked since it gave up; none while it does not.
+    knocks: Option<usize>,
     lobby: Lobby,
     pub(super) decks: Decks,
     writing: Option<Writing>,
@@ -219,7 +280,9 @@ impl Held for Guest {
             outdated: false,
             refused: false,
             open: false,
+            line: Line::opened(0),
             tries: None,
+            knocks: None,
             lobby: Lobby::default(),
             decks: Decks::default(),
             writing: None,
@@ -264,6 +327,38 @@ pub fn asks(app: &mut App) -> Vec<Asks> {
     app.with(|guest: &mut Guest, _| std::mem::take(&mut guest.asks))
 }
 
+/// Its line looked at, as the script asks every [`LOOK`]: whether something of the page changed, which is as it is found dead.
+pub fn looks(app: &mut App) -> bool {
+    app.with(|guest: &mut Guest, app| {
+        if guest.stage != Stage::In || !guest.open {
+            return false;
+        }
+        let now = app.with(|duels: &mut Duels, _| duels.now());
+        match guest.line.looks(now) {
+            Looked::Fine => false,
+            Looked::Ask => {
+                guest.send(&LoungeWire::Beat);
+                false
+            }
+            Looked::Dead => {
+                guest.asks.push(Asks::Shut);
+                guest.closed(app, 0);
+                true
+            }
+        }
+    })
+}
+
+/// A message that says only that the line lives: taken here, and nothing is drawn for it.
+pub fn beats(app: &mut App, text: &str) -> bool {
+    // A table is long, and is read once.
+    let beat = text.len() < 32 && matches!(lounge_wire::decode(text), Some(LoungeWire::Beat));
+    if beat {
+        app.with(|guest: &mut Guest, app| guest.line.hears(app.with(|duels: &mut Duels, _| duels.now()), true));
+    }
+    beat
+}
+
 /// What came of something it wanted. The page is drawn again after it.
 pub fn answered(app: &mut App, answer: Answer) {
     app.with(|guest: &mut Guest, app| guest.answered(app, answer));
@@ -303,6 +398,7 @@ impl Guest {
                 self.stage = Stage::Passcode;
                 self.writing = Some(secret(""));
             }
+            Answer::Me(_) if self.knocks.is_some() => self.gives_up("kai's computer did not answer"),
             Answer::Me(_) => self.stage = Stage::Away("kai's computer did not answer".into()),
             Answer::Entered(204, _) => {
                 (self.code, self.problem) = (String::new(), None);
@@ -338,7 +434,10 @@ impl Guest {
                 self.send(&LoungeWire::Hi(hi));
             }
             Answer::Heard(text) => {
-                if let Some(wire) = lounge_wire::decode(&text) {
+                let wire = lounge_wire::decode(&text);
+                let beat = matches!(wire, Some(LoungeWire::Beat));
+                self.line.hears(app.with(|duels: &mut Duels, _| duels.now()), beat);
+                if let Some(wire) = wire {
                     self.heard(app, wire);
                 }
             }
@@ -352,7 +451,7 @@ impl Guest {
                 app.with(|client: &mut Client, _| self.decks.brought(client, name, text));
             }
             Answer::Time => {
-                if self.tries.is_some() {
+                if self.tries.is_some() || (self.knocks.is_some() && matches!(self.stage, Stage::Away(_))) {
                     self.connect();
                 }
             }
@@ -408,11 +507,13 @@ impl Guest {
                     self.asks.push(Asks::Keep(NICK, Some(self.nick.clone())));
                 }
                 (self.stage, self.tries, self.problem, self.writing) = (Stage::In, None, None, None);
+                self.knocks = None;
+                self.line = Line::opened(app.with(|duels: &mut Duels, _| duels.now()));
                 self.decks.away = false;
                 app.with(|client: &mut Client, _| client.ask(LoungeWire::Decks));
             }
             LoungeWire::Rejected(w) => {
-                self.tries = None;
+                (self.tries, self.knocks) = (None, None);
                 self.stage = Stage::Away(w.reason.clone());
                 // The one mark there is of it, in both apps' words.
                 self.outdated = w.reason.contains("another version of the Lounge");
@@ -450,6 +551,17 @@ impl Guest {
         app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, app| client.hear(app, duels, wire)));
     }
 
+    /// It says why it stopped, with the way back beside it, and knocks on by itself for as long as it may.
+    fn gives_up(&mut self, why: &str) {
+        let knocks = self.knocks.unwrap_or(0);
+        let on = knocks < KNOCKS;
+        self.knocks = on.then_some(knocks + 1);
+        self.stage = Stage::Away(format!("{why}{}", if on { KNOCKING } else { "" }));
+        if on {
+            self.asks.push(Asks::Wait(PAUSES[PAUSES.len() - 1]));
+        }
+    }
+
     /// The connection went: tried again after a while, each longer than the last, until no seat would be held any more.
     fn closed(&mut self, app: &mut App, ago: i64) {
         self.open = false;
@@ -458,7 +570,9 @@ impl Guest {
         if let Some(room) = app.held::<Client>().and_then(Client::dueling).filter(|_| self.left.is_none()) {
             self.left = Some(Left { room, at: now.saturating_sub(ago) });
         }
-        if matches!(self.stage, Stage::Away(_) | Stage::Name | Stage::Passcode) {
+        if self.knocks.is_none() && matches!(self.stage, Stage::Away(_))
+            || matches!(self.stage, Stage::Name | Stage::Passcode)
+        {
             return;
         }
         // Counted from when it was known, and anew after a sleep: a phone that slept for longer tries as long as any.
@@ -469,7 +583,7 @@ impl Guest {
             self.asks.push(Asks::Wait(pause));
         } else {
             self.tries = None;
-            self.stage = Stage::Away("The connection to kai's computer closed".into());
+            self.gives_up("The connection to kai's computer closed");
             app.with(|client: &mut Client, app| app.with(|duels: &mut Duels, _| client.lost(duels)));
         }
     }
@@ -824,9 +938,13 @@ impl Page for GuestPage {
             return held;
         }
         // Over the page, on paper of its own: nothing of it is lost meanwhile.
-        let words = "Reconnecting to kai's computer\u{2026} your seat is kept for you.";
+        // Of a seat only while one of theirs is kept: a phone that slept longer had none, nor had whoever watched.
+        let now = app.held::<Duels>().map_or(0, Duels::now);
+        let kept = guest.left.as_ref().is_some_and(|left| now.saturating_sub(left.at) < TRIES_FOR);
+        let words =
+            format!("Reconnecting to kai's computer\u{2026}{}", if kept { " your seat is kept for you." } else { "" });
         let (x, y) = (kit.px(16.0), kit.px(8.0));
-        let banner = kit.words(words, true, false).outside(vec![
+        let banner = kit.words(&words, true, false).outside(vec![
             Modifier::HeightIn(0, INFINITY),
             crate::pages::duel::over(kit),
             Modifier::Padding(x, y, x, y),

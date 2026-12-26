@@ -613,7 +613,8 @@ impl<'h> WorldApi<'h> {
             return Ok(refused("the duel is over: duel.result() says how it ended"));
         }
         // The line Ai plays the person with: planned whole on the table first, then each step made as that seat's move.
-        let with = Playing { catalog: &self.catalog, secret: game.header.seed, shortcuts: None, guess: None };
+        let with =
+            Playing { catalog: &self.catalog, secret: game.header.seed, shortcuts: None, guess: None, over: false };
         let plan = combos::plan(&game.state, seat, &[line.to_string()], with)?;
         if let Some(problem) = &plan.problem {
             let why = problem.split_once("): ").map_or(problem.as_str(), |(_, why)| why);

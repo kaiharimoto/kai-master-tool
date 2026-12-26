@@ -39,7 +39,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "5d7b0cb427e8b2c82b518ccb6f066bb81f7dee981603b998d55652d6b24ab2ee",
     ),
     ("ai::lab::pick", "lab/LabPickDialog.kt", "612112d94791c97ef71a035de792a2fd9340148cbcace7783a1e06034e5484ac"),
-    ("pages::settings::lab", "lab/LabSettings.kt", "9c08bd23eb1c6ff91ebb9744758110456613c6e4f55d869acf8b36ca08869ddb"),
+    ("pages::settings::lab", "lab/LabSettings.kt", "0a8b2703035c4c70447c60bf5bbfc8eba838be6a42166d946338b024c293e395"),
     ("lab::desk", "../operator/OperatorLab.kt", "1eb6511a5816092bb25fbe2d02b339fe505df3d39a0cc9454907cf2447d6f89e"),
     ("lab::run", "lab/LabRun.kt", "bc4ab78157338350978dfd45bbb9ccc07f7a68cfd659cb2d714cd8cbb30320c4"),
     ("lab::host", "lab/LabHost.kt", "a717962e42277a070771e40a584221b2b3d74ee8285741e4712792d7465999c8"),
@@ -51,7 +51,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "seminars (mod, record, listen, files)",
         "../seminar/Seminars.kt",
-        "f68690cdf5982227b5d233031fdf2d33d33a4ce2a8a5cc167720e61e4cafc4e8",
+        "6936c9286efe641c83ff820d42d76c48374e1f94defaf7e449b04bf55dddafdf",
     ),
     (
         "seminars::wave",
@@ -68,7 +68,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::memory, tools::guide",
         "AiMemoryTools.kt",
-        "bbce4e11f6b6d2cdcb155c915b3dfe48653bfc9280f3c3f55e2723d1cc92949a",
+        "7c83e585f34afb4acce96ac9fda650e41a6bac3131eff71f1823b4f9b9717792",
     ),
     ("tools::files", "AiFiles.kt", "95ba31f687fbf39ad20897ebb7d52062259a99dc4a503ff3d47a1014c09690d5"),
     (
@@ -131,7 +131,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "30b1503325b4a3cf804ba5b41f210bfa2d720a19ce627b9d84c02ed10b85fa98",
     ),
     ("tools::roles", "crew/AiCrewTools.kt", "b14fa53cbe5f571ced944b38be7eb4a8efe6e57f1e581d125e839be5b698e401"),
-    ("tools::duel", "AiDuel.kt", "8381d8124c11a73b6869d638dd8dda35c5291af570559778a79ef315fcaabd1b"),
+    ("tools::duel", "AiDuel.kt", "b4064232ffad91a801f7824f83a6259dacfcf04c880641438c3a86a3444d65d3"),
     (
         "tools::brain, tools::brains, tools::measure",
         "AiBrainTools.kt",

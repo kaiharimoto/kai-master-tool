@@ -105,6 +105,8 @@ internal fun DuelPage(h: NeueHolders) {
     LaunchedEffect(Unit) { duels.load() }
     // The speech model read in before the first command is spoken, when voice is set up (1.0.87).
     LaunchedEffect(Unit) { h.duelVoice.prewarm() }
+    // The other player's moves said aloud, where that is asked for (B617): anew for another duel, never a replay's.
+    LaunchedEffect(prefs.speak, duels.game?.header?.id, duels.role, duels.replay == null, duels.spectating) { h.duelVoice.readTheirMoves() }
     // A refusal is said once, at the foot of the window.
     LaunchedEffect(duels.problem) { duels.problem?.let { neue.note = Note(it); duels.problem = null } }
 
@@ -112,10 +114,13 @@ internal fun DuelPage(h: NeueHolders) {
     val replay = duels.replay
     val phone = LocalPhone.current
     duels.myWindows = prefs.windows
+    val review = replay?.let { reviewView(h, it) }
+    // Drawn over the page, below: in its column it took the table's whole room while it was open.
+    var teaching by remember(replay?.id) { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         // On a desk or a tablet the duel's row is the window's bar (1.0.78), so it folds away in
         // immersive mode; a phone's bar is its own, so the row stays here.
-        if (replay != null) ReplayBar(duels, replay, solve = { h.solver.start() }, solveWhy = h.solver.refusal(), review = reviewView(h, replay))
+        if (replay != null) ReplayBar(duels, replay, solve = { h.solver.start() }, solveWhy = h.solver.refusal(), review = review, teach = { teaching = true })
         else if (phone || barCrowded(duels)) {
             // An answer typed on a phone lying down has the room these rows take: the soft keyboard leaves it nothing else (B1060).
             val lying = phone && LocalWindowInfo.current.containerSize.let { it.width > it.height }
@@ -152,11 +157,21 @@ internal fun DuelPage(h: NeueHolders) {
     if (h.puzzles.saving) SavePuzzleDialog(h)
     if (duels.libraryOpen) ReplayLibrary(duels, h.ai.name, h.reviews)
     if (duels.combosOpen) DuelAiDialog(h)
+    if (teaching && review != null) LessonsDialog(review) { teaching = false }
     // Ai takes its seat's turns by itself when asked to (1.0.76): once a turn, when the turn passes to it.
     val live = duels.game
     // Search in Ai's seat (E.3b): every change to the table asks whether anything waits on it.
     LaunchedEffect(live?.cursor, live?.state?.window, prefs.aiPlayer, prefs.aiPlays, prefs.aiSeat, duels.shortcutPart.open, h.searchSeat.thinking, duels.replay, duels.spectating, duels.aiWatch.putBack) {
         h.searchSeat.poke()
+    }
+    // On a phone the log is shut, and with it the words that Ai's seat waits after an Undo: said once as it comes to wait (B1202).
+    if (LocalPhone.current) {
+        val waits = remember(live, duels.aiWatch.putBack, h.searchSeat.thinking, h.ai.running, prefs, duels.replay, duels.spectating) {
+            live?.takeIf { duels.aiWatch.putBack }?.let { waitsInTheLog(h, it) }
+        }
+        LaunchedEffect(waits) {
+            if (waits != null && duels.logPlace != DuelLayout.LogPlace.RAIL && !duels.logOpen) neue.note = Note(waits)
+        }
     }
     // A duel that ends against a known deck is a practice game on Prep (1.0.80).
     // Every finished duel is a result too (Phase C): written as it ends, taken away if Undo takes the end back.

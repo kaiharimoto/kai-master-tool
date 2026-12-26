@@ -47,6 +47,8 @@ class WebDavStore(
         check(r, "list the folder")
         val self = path(url)
         val said = r.bodyAsText()
+        // 207 is a list's answer. A page to sign in on answers 200, and is no empty folder: nothing would be kept, and nobody told (B1165).
+        if (r.status.value != 207 && "multistatus" !in said) throw SyncException(PAGE)
         val hrefs = HREF.findAll(said).toList()
         val out = ArrayList<String>()
         val long = HashMap<String, Long>()
@@ -98,8 +100,14 @@ class WebDavStore(
 
     /** Signs in and reads the folder: what Settings runs before saving a connection. */
     suspend fun test() {
-        makeFolders()
-        list(Sync.DEVICES)
+        try {
+            makeFolders()
+            list(Sync.DEVICES)
+        } catch (e: SyncException) {
+            // Nothing is kept of it yet, so nothing tries again by itself.
+            if (e.message?.endsWith(AGAIN) == true) throw SyncException(e.message!!.removeSuffix(AGAIN) + SOON, e)
+            throw e
+        }
     }
 
     private suspend fun makeFolders() {
@@ -133,14 +141,18 @@ class WebDavStore(
         if (code in 300..399 && r.headers["Location"]?.trim().orEmpty().let { it.startsWith("http://", ignoreCase = true) && !Providers.plainHttpAllowed(it) }) {
             throw SyncException(SENT_ON)
         }
+        val waitMs = if (code == 429 || code == 503) waitMs(r.headers["Retry-After"]) else null
         throw SyncException(
             when (code) {
                 401 -> "The server refused the sign-in. Check the user name, and use an app password where the service has them."
                 403 -> "The server would not let this account $doing. Check its permissions."
                 404 -> "The address was not found. It should be the WebDAV address of a folder."
+                429 -> "The server asked the app to slow down.$AGAIN"
+                503 -> "The server is busy, or being looked after.$AGAIN"
                 507 -> "The server is out of space."
                 else -> "The server could not $doing ($code)."
             },
+            waitMs = waitMs,
         )
     }
 
@@ -162,6 +174,21 @@ class WebDavStore(
             "Your decks and what is on the server stay as they are."
         /** A list with an address nobody can read: what else it holds is not known, so nothing is synced by it (B150). */
         private const val UNREAD = "The server's list of files could not be read. Try again, or ask whoever runs it."
+        private const val PAGE = "The server answered with a page instead of a list of files: a network's sign-in page may be in the way, " +
+            "or the address is not a WebDAV folder's."
+        private const val AGAIN = " Sync will try again in a few minutes."
+        private const val SOON = " Try again in a few minutes."
+
+        /** The longest a server is left alone, however long it asks. */
+        const val WAIT_MOST_MS = 180_000L
+
+        /** What a `Retry-After` asks for: its seconds, or for a date, which is not read, the longest there is (B1167). */
+        fun waitMs(header: String?): Long? {
+            val said = header?.trim().orEmpty().ifEmpty { return null }
+            val seconds = said.takeIf { t -> t.all { it in '0'..'9' } }?.toLongOrNull() ?: return WAIT_MOST_MS
+            return seconds.coerceAtMost(WAIT_MOST_MS / 1000) * 1000
+        }
+
         private const val SENT_ON = "The server sends this device on to an address that is not encrypted, so it was not followed. Check the server's own https setting."
         private val PROPFIND = HttpMethod("PROPFIND")
         private val MKCOL = HttpMethod("MKCOL")

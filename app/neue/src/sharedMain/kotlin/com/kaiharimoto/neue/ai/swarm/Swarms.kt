@@ -70,7 +70,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -188,20 +187,36 @@ class Swarms(private val h: NeueHolders) {
     /**
      * Drafts of units started by hand left waiting (the advisor out, a claim, a sitting) judged again once what each waited on
      * changed, as a campaign's tick does (the on-path review), and the Keeps of campaigns that do not run finished where the app
-     * ended in the middle (B481): one loop, ending when none waits or Heavy Swarm is off.
+     * ended in the middle (B481): one loop, ending when none waits or Heavy Swarm is off, and never while a look
+     * is asked for that it has not had (B1159).
      */
     fun judgeHandWaiting() {
-        if (handLoop?.isActive == true) return
-        handLoop = work.launch {
+        if (!handLooks.ask()) return
+        work.launch {
             // not ambient: off the frame thread: the hand's judgment retried while a draft waits, ending when none does
-            while (on()) {
-                if (judgeHandOnce() == 0) break
-                delay(WaitFor.RETRY_MS)
+            while (true) {
+                handLooks.begins()
+                try {
+                    if (on() && judgeHandOnce() > 0) {
+                        delay(WaitFor.RETRY_MS)
+                        continue
+                    }
+                } catch (t: Throwable) {
+                    // It ends with what broke it, as it did, unless a look was asked for meanwhile.
+                    if (handLooks.isOver()) throw t
+                    DiagnosticLog.note("heavy-swarm", "a look at the waiting drafts failed: ${DiagnosticLog.fault(t)}")
+                    continue
+                }
+                handLoopEnds()
+                if (handLooks.isOver()) break
             }
         }
     }
 
-    @Volatile private var handLoop: Job? = null
+    private val handLooks = Looks()
+
+    /** A test's seam: what happens between that loop's last look, which found none waiting, and its end. */
+    internal var handLoopEnds: () -> Unit = {}
 
     private suspend fun judgeHandOnce(): Int {
         var left = 0
