@@ -124,6 +124,15 @@ fn the_frame_meter_asks_for_every_frame_while_it_stands_and_none_after() {
     assert!(!host.take_redraw() && !says(&mut host, &line));
 }
 
+/// The window's look, what it asked of the library's thread written, and heard of.
+fn turn(host: &mut Host) -> Option<Instant> {
+    host.tick();
+    if let Some(library) = &host.app.library {
+        library.settle();
+    }
+    host.tick()
+}
+
 #[test]
 fn a_setting_changed_is_drawn_at_once_kept_a_moment_later_and_there_next_time() {
     let (_dir, root) = root();
@@ -140,7 +149,7 @@ fn a_setting_changed_is_drawn_at_once_kept_a_moment_later_and_there_next_time() 
     let wake = host.tick().expect("the settings are owed");
     assert!(wake <= Instant::now() + neue_host::KEEP_SETTINGS);
     std::thread::sleep(neue_host::KEEP_SETTINGS + Duration::from_millis(20));
-    assert_eq!(host.tick(), None);
+    assert_eq!(turn(&mut host), None);
     assert_eq!((stored().theme, stored().scale.to_bits()), (NeueTheme::Ink, 1.125f32.to_bits()));
     drop(host);
     assert_eq!(open(&root).app.look(), (Look::Dark, false));
@@ -158,11 +167,13 @@ fn a_save_asked_for_is_written_whatever_the_deck_holds_and_says_so() {
     host.save();
     assert_eq!(decks(), before);
     press(&mut host, DeskAction::Save);
+    turn(&mut host);
     assert_eq!(decks(), before + 1, "asked for, it is kept");
     assert!(says(&mut host, "Saved \"Untitled Deck\"."));
     // Asked for again with nothing changed since, it still says so.
     host.app.builder.toast = None;
     press(&mut host, DeskAction::Save);
+    turn(&mut host);
     assert_eq!((decks(), host.app.builder.said()), (before + 1, Some("Saved \"Untitled Deck\".")));
 }
 
@@ -267,7 +278,7 @@ fn what_is_typed_on_prep_is_written_a_moment_after_the_last_key() {
     host.dispatch(Input::Moved(1_500.0, 800.0));
     assert_eq!(host.tick(), Some(later));
     std::thread::sleep(neue_host::KEEP_SETTINGS);
-    host.tick();
+    turn(&mut host);
     assert_eq!(stored().events[0].name, "!!");
     // And as the window closes.
     host.dispatch(Input::Typed("?"));
@@ -449,7 +460,7 @@ fn auto_save_turned_on_saves_what_was_not_saved() {
     let wake = host.tick().expect("a save is owed");
     assert!(host.app.builder.dirty && wake > Instant::now(), "a moment later, not at once");
     std::thread::sleep(neue_host::AUTO_SAVE + Duration::from_millis(50));
-    host.tick();
+    turn(&mut host);
     assert!(!host.app.builder.dirty, "Auto save wrote it");
     assert_eq!(open(&root).app.builder.deck, changed);
 }

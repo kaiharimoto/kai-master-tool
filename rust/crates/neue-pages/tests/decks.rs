@@ -72,7 +72,7 @@ impl Shelf {
         for deck in decks(&hands) {
             decks::put(&db, &deck).expect("a deck kept");
         }
-        hands.app.library = Some(db);
+        hands.app.library = Some(neue_store::shelf::Shelf::new(db));
         hands.app.folder = Some(root);
         hands.app.builder.dirty = false;
         neue_pages::webs::start(&mut hands.app);
@@ -149,7 +149,7 @@ impl Shelf {
     }
 
     fn kept(&self) -> Vec<StoredDeck> {
-        decks::all(self.hands.app.library.as_ref().expect("a library")).expect("the decks")
+        decks::all(self.hands.app.library.as_deref().expect("a library")).expect("the decks")
     }
 
     fn deck(&self, id: &str) -> StoredDeck {
@@ -389,7 +389,7 @@ fn a_deck_whose_cards_or_whose_pool_changed_is_tagged_anew() {
         entry: neue_core::model::deck::DeckEntry { deck: monster, ..shelf.deck("c").entry },
         extended: None,
     };
-    decks::put(shelf.hands.app.library.as_ref().expect("a library"), &changed).expect("a deck kept");
+    decks::put(shelf.hands.app.library.as_deref().expect("a library"), &changed).expect("a deck kept");
     neue_pages::library::reread(&mut shelf.hands.app);
     assert_eq!(tags(&shelf), [["Monster-heavy"], ["Spell-heavy"], ["Monster-heavy"]]);
     // As many cards, every one of them a trap.
@@ -587,7 +587,7 @@ fn duplicate_copies_the_cards_the_payload_the_notes_and_the_covers() {
 #[test]
 fn deleting_asks_first_and_takes_everything_kept_for_the_deck() {
     let mut shelf = Shelf::desk();
-    library::sweep_versions(&shelf.hands.app);
+    while library::sweep_versions(&mut shelf.hands.app) {}
     library::load(&mut shelf.hands.app, "a");
     library::set_covers(&mut shelf.hands.app, "a", Some(vec![1]));
     library::set_covers(&mut shelf.hands.app, "b", Some(vec![2]));
@@ -759,7 +759,7 @@ fn a_deck_of_many_cards_scrolls_in_the_picker_to_its_last() {
 #[test]
 fn versions_say_what_changed_and_one_put_back_is_one_step_of_undo() {
     let mut shelf = Shelf::desk();
-    library::sweep_versions(&shelf.hands.app);
+    while library::sweep_versions(&mut shelf.hands.app) {}
     library::load(&mut shelf.hands.app, "b");
     let more = ids(&shelf.hands, &[7])[0];
     shelf.hands.app.builder.deck.main.push(more);
@@ -987,7 +987,7 @@ fn a_still_page_asks_for_nothing() {
 /// The builder on `b` with three edits made to it.
 fn edited() -> Shelf {
     let mut shelf = Shelf::desk();
-    library::sweep_versions(&shelf.hands.app);
+    while library::sweep_versions(&mut shelf.hands.app) {}
     shelf.click("decks:row:b");
     for at in [7, 8, 9] {
         let card = shelf.hands.app.builder.cards.cards()[at].clone();

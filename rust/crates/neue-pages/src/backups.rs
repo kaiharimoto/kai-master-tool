@@ -34,7 +34,7 @@ use crate::library::{self, civil};
 use crate::menus::Ask;
 use crate::own_art;
 use crate::pages::duel::duels::Duels;
-use crate::shell::{After, App, Dialog, Held, Note, Waker};
+use crate::shell::{After, App, Dialog, Held, Menu, Note, Row, Waker};
 use crate::webs::{self, Webs};
 use crate::{prep, present, world};
 
@@ -600,7 +600,9 @@ pub fn began(app: &mut App, began: &Began) {
         Began::PutBack(back) => {
             let aside =
                 back.aside.as_ref().map_or(String::new(), |aside| format!(" What they replaced is kept in {aside}."));
-            format!("Your decks, settings and files are as they were before the new Neue.{aside}")
+            // The way back leaves the copy where it is, so when it was kept is still there to be read.
+            let left = app.folder.as_ref().map(|root| left_by(app, root, &back.place)).unwrap_or_default();
+            format!("Your decks, settings and files are as {left}.{aside}")
         }
         Began::NotPutBack(Stops::Midway(why)) => format!(
             "Not everything could be put back: {why}. What was kept is in the data folder's backups/before-\u{2026}, and what it \
@@ -680,21 +682,43 @@ fn unread_words(unread: &[(String, usize)]) -> String {
     }
 }
 
-/// What was kept of the Kotlin app's data, for its row in Settings: its words, and whether the next start puts it back; none
-/// where nothing was.
-pub fn before_words(app: &App) -> Option<(String, bool)> {
-    let root = app.folder.as_ref()?;
-    let place = start::kept(root).pop()?;
-    let from = match start::version_of(&place) {
+/// The Neue that left what is kept at `place`, by its number, and the moment it was kept: to the second, where another would read
+/// the same.
+fn kept_of(app: &App, root: &DataRoot, place: &str) -> (String, String) {
+    let from = match start::version_of(place) {
         "earlier" => "an earlier Neue".to_string(),
         version => format!("Neue {version}"),
     };
-    let asked = start::is_asked(root);
-    let words = if asked {
+    let now = app.held::<Backups>().map(|backups| (backups.clock)());
+    let Some(at) = start::kept_at(root, place) else { return (from, String::new()) };
+    let on = date(at, app.zone, now.unwrap_or(at));
+    let same = |other: &String| {
+        other != place
+            && start::version_of(other) == start::version_of(place)
+            && start::kept_at(root, other).is_some_and(|other| other.div_euclid(60_000) == at.div_euclid(60_000))
+    };
+    let alike = start::kept(root).iter().any(same);
+    (from, if alike { format!("{on}:{:02}", at.rem_euclid(60_000) / 1_000) } else { on })
+}
+
+/// The same in a sentence: "Neue 1.3.7 left them, kept on 24 December, 10:15".
+fn left_by(app: &App, root: &DataRoot, place: &str) -> String {
+    let (from, on) = kept_of(app, root, place);
+    if on.is_empty() { format!("{from} left them") } else { format!("{from} left them, kept on {on}") }
+}
+
+/// What was kept of the Kotlin app's data, for its row in Settings: its words, and whether the next start puts it back; none
+/// where nothing was. Every time that app was used in between it was kept anew (B1193), and the row says which it speaks of.
+pub fn before_words(app: &App) -> Option<(String, bool)> {
+    let root = app.folder.as_ref()?;
+    let all = start::kept(root);
+    let asked = start::asked(root);
+    let place = asked.clone().or_else(|| all.last().cloned())?;
+    let (from, on) = kept_of(app, root, &place);
+    let left = if on.is_empty() { format!("{from} left it") } else { format!("{from} left it, kept on {on},") };
+    let words = if asked.is_some() {
         let first = if app.builder.form == Form::Desk { FIRST } else { "" };
-        format!(
-            "Everything as {from} left it goes back the next time this Neue opens. Close it and open it again.{first}"
-        )
+        format!("Everything as {left} goes back the next time this Neue opens. Close it and open it again.{first}")
     } else {
         // Android installs an older app only once the newer is removed, and its data with it.
         let going_back = if app.builder.form == Form::Desk {
@@ -702,17 +726,33 @@ pub fn before_words(app: &App) -> Option<(String, bool)> {
         } else {
             "Do not remove this Neue to go back to that one: removing it deletes your decks."
         };
-        format!(
-            "Everything as {from} left it, kept the first time this Neue opened. Put it back only if something is wrong with \
-             your decks. {going_back}"
-        )
+        let (kept, one) = match all.len() {
+            1 => (format!("Everything as {}.", left.trim_end_matches(',')), "it"),
+            many => (format!("{many} copies of everything are kept, each as an earlier Neue left it."), "one"),
+        };
+        format!("{kept} Put {one} back only if something is wrong with your decks. {going_back}")
     };
-    Some((words, asked))
+    Some((words, asked.is_some()))
 }
 
-/// What was kept, put back: asked of the person first.
-pub fn ask_before(app: &mut App) {
-    app.open_dialog(PuttingBack);
+/// What was kept, put back: asked of the person first, and which of them, where there are more. The menu opens at `under`.
+pub fn ask_before(app: &mut App, under: (f32, f32)) {
+    let Some(root) = app.folder.clone() else { return };
+    let mut all = start::kept(&root);
+    if all.len() < 2 {
+        if let Some(place) = all.pop() {
+            app.open_dialog(PuttingBack(place));
+        }
+        return;
+    }
+    // The last at the top, as the backups to restore from stand.
+    let row = |place: String| {
+        let (from, on) = kept_of(app, &root, &place);
+        let key = place.rsplit('/').next().unwrap_or_default().to_string();
+        Row::new(key, format!("{from} \u{b7} {on}"), move |app: &mut App| app.open_dialog(PuttingBack(place.clone())))
+    };
+    let rows = all.into_iter().rev().map(row).collect();
+    app.menu = Some(Menu::new("settings-before", under, rows));
 }
 
 /// The next start leaves everything as it is after all.
@@ -901,8 +941,8 @@ pub fn timed(app: &mut App, clock: fn() -> i64) {
 /// An older Neue opened first keeps the decks as they are now, and what was asked for is let go ([`start`]).
 const FIRST: &str = " If you mean to install the Neue before it, open this one once more first.";
 
-/// Whether everything is to be put back as the Kotlin app left it.
-struct PuttingBack;
+/// Whether everything is to be put back as the Kotlin app left it, from the copy at a place.
+struct PuttingBack(String);
 
 const BEFORE_CANCEL: &str = "before:cancel";
 const BEFORE_YES: &str = "before:yes";
@@ -914,13 +954,11 @@ impl Dialog for PuttingBack {
 
     fn describes(&self, app: &App) -> Option<String> {
         let first = if app.builder.form == Form::Desk { FIRST } else { "" };
-        Some(
-            "Your decks and settings go back to how they were before this Neue first opened, and so does each file that was \
-             there then. Decks made or changed since are set aside in the data folder. Files made since stay. It happens the \
-             next time this Neue opens."
-                .to_string()
-                + first,
-        )
+        Some(format!(
+            "Your decks, settings and files go back to how {}. Decks made or changed since are set aside in the data \
+                 folder. Files made since stay. It happens the next time this Neue opens.{first}",
+            app.folder.as_ref().map(|root| left_by(app, root, &self.0)).unwrap_or_default()
+        ))
     }
 
     fn width(&self) -> f32 {
@@ -942,7 +980,7 @@ impl Dialog for PuttingBack {
         if name == BEFORE_YES
             && let Some(root) = app.folder.clone()
         {
-            let asked = start::kept(&root).pop().ok_or(Stops::Nothing).and_then(|place| start::ask_back(&root, &place));
+            let asked = start::ask_back(&root, &self.0);
             app.note(match asked {
                 Ok(()) => "Close Neue and open it again to put everything back".to_string(),
                 Err(why) => format!("Nothing will be put back: {}", why_not(&why)),

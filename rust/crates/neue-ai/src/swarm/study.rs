@@ -2,7 +2,6 @@
 //! deletes nothing, writing drafts only; and the units the person starts by hand at the desk (`studyLine`).
 
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::Duration;
 
@@ -22,7 +21,7 @@ use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 
 use super::unit::Unit;
-use super::{HAND, PREFIX, Swarms, held};
+use super::{HAND, Moment, PREFIX, Swarms, held};
 use crate::crews::asked::Ask;
 use crate::crews::hosted::Stopped;
 
@@ -229,24 +228,27 @@ impl Swarms {
 
     /// `judgeHandWaiting()`: drafts of units started by hand left waiting judged again once what each waited on has changed, and
     /// the Keeps of campaigns that do not run finished where the app ended in the middle (B481): one loop, over when none waits
-    /// or Heavy Swarm is off.
+    /// or Heavy Swarm is off, and never while a look is asked for that it has not had (B1159).
     pub fn judge_hand_waiting(&self) {
-        if self.0.hand_waits.swap(true, Ordering::SeqCst) {
-            return;
-        }
+        let Some(mut looking) = self.0.hand_waits.ask() else { return };
         let own = self.clone();
         self.off_the_window("the hand's drafts", move || {
             let (stop, wait) = (own.0.closing.clone(), Duration::from_millis(RETRY_MS.unsigned_abs()));
-            while own.on() && !stop.stopped() {
-                match own.judge_hand_once(&stop) {
-                    Ok(0) | Err(Stopped) => break,
+            while !stop.stopped() {
+                looking.begins();
+                let left = if own.on() { own.judge_hand_once(&stop) } else { Ok(0) };
+                match left {
+                    Ok(0) => {
+                        own.0.home.moment(Moment::HandLoopEnds);
+                        if looking.is_over() {
+                            break;
+                        }
+                    }
+                    Err(Stopped) => break,
+                    Ok(_) if stop.wait(wait) => break,
                     Ok(_) => {}
                 }
-                if stop.wait(wait) {
-                    break;
-                }
             }
-            own.0.hand_waits.store(false, Ordering::SeqCst);
         });
     }
 

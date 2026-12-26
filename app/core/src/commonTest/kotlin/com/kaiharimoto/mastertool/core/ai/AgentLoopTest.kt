@@ -394,6 +394,22 @@ class AgentLoopTest {
         assertEquals(1, backend.sent.size)
     }
 
+    /** One that had thought or begun a call is paid for: counted, and never asked again by itself, however little was shown of it. */
+    @Test
+    fun anAnswerLostAfterItWasBegunOnIsCountedAndNotAskedAgain() = runTest {
+        val used = Usage(input = 10, output = 5)
+        for ((lost, words) in listOf(
+            BackendEvent.Lost(used, whole = true) to "It broke.",
+            BackendEvent.Lost(used, whole = false) to "It broke. Only part of what it cost is known.",
+            BackendEvent.Lost(null, whole = false) to "It broke. What it cost is not known.",
+        )) {
+            val backend = Scripted(listOf(listOf(BackendEvent.ReasoningDelta("Hm."), lost, BackendEvent.Failed("It broke.", retryable = true)), listOf(BackendEvent.Finished(StopReason.END, ChatTurn.assistant("Three.")))))
+            val events = AgentLoop(backend, { c -> Part.ToolResult(c.id, c.name, "ok") }).run(request).toList()
+            assertEquals(1, backend.sent.size)
+            assertEquals(listOfNotNull(lost.usage), events.filterIsInstance<AgentEvent.Round>().map { it.usage })
+            assertEquals(AgentEvent.Failed(words, auth = false, retryable = true), events.last())
+        }
+    }
 }
 
 class CompactionTest {

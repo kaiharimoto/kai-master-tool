@@ -45,6 +45,15 @@ const PINS: &[(&str, &str, &[&str])] = &[
         ],
     ),
     (
+        "unknown_card",
+        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/model/UnknownCard.kt",
+        &[
+            "const val TYPE = \"Not in the card list\"",
+            "const val WORDS = \"Neue does not know this number yet. It may be a new card that a newer card list has, or a wrong number in the file the deck came from.\"",
+            "private const val EXTRA_FRAME = \"unknown link\"",
+        ],
+    ),
+    (
         "drafting",
         "app/builder/src/commonMain/kotlin/com/kaiharimoto/mastertool/ui/deckbuilder/DeckBuilderState.kt",
         &[
@@ -68,6 +77,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "alphaOf = { id -> crack * fade * if (state.isolatedKey != null && state.isolatedKey != id) 0.18f else 1f },",
             ".alpha(if (held) 0.3f else if (covered) 0.3f else 1f),",
             "taps = if (state.groupDraft != null) null else taps,",
+            "if (afloat) on.scrolledUncut(scroll, zen) else on.verticalScroll(scroll)",
+            "val past = scroll.maxValue * deep / (1f - deep)",
         ],
     ),
     (
@@ -345,7 +356,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "fun rememberCarryMotion(drag: NeueDrag): CarryMotion {",
             "fun CarriedCard(drag: NeueDrag, held: Held, carry: CarryMotion, format: Format, foil: String, marks: CardMarks? = null) {",
             "CarryOffset.carried(0f, 0f, held.size.width.toFloat(), held.size.height.toFloat(), held.finger, held.density).let { it.width to it.height }",
-            "Modifier.fillMaxSize().alpha(if (drag.mark != null && !drag.refused) 0.55f else 1f),",
+            "Modifier.fillMaxSize().alpha(if (drag.mark != null && !drag.refused) 0.55f else 1f)",
             "if (drag.refused) CountMark(\"Not here\", Modifier.align(Alignment.Center))",
         ],
     ),
@@ -492,7 +503,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "add(MenuEntry(\"New group from this card\") {",
             "add(MenuEntry(\"Edit “${group.name}”\") { state.editGroup(group) })",
             "add(MenuEntry(\"Manage groups\", hint = \"G\") { state.useLens(Lens.ROLES) })",
-            "add(MenuEntry(\"Copy name\", separatorBefore = true) { copyName(card) })",
+            "add(MenuEntry(if (unknown) \"Copy number\" else \"Copy name\", separatorBefore = true) { copyName(card) })",
+            "if (!unknown) {",
             "add(MenuEntry(\"Remove this copy\", hint = hint(MouseTarget.DECK, MouseAction.REMOVE), danger = true, separatorBefore = true) { state.removeAt(card, section, index) })",
             "if (state.copiesIn(card.id, section) > 1) {",
             "add(MenuEntry(\"Remove all copies\", danger = true) { state.removeAllCopies(card, section) })",
@@ -789,7 +801,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "(if (prefs.hdArt && neue.waitingForWifi) \"Waiting for Wi-Fi. \" else \"\") +",
             "\"${art.describe(prefs.hdArt)}. Every card's full-size picture, about 2 GB, downloaded while you work, the deck and the card you are reading first.\",",
             "if (!count.complete && !(prefs.hdArt && art.running && art.problem == null)) {",
-            "Action(\"Open folder\", { Platform.open(art.dir) })",
+            "Action(\"Open folder\", { art.dir.mkdirs(); neue.show(art.dir) })",
         ],
     ),
 ];

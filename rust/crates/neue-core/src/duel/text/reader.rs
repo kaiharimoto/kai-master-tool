@@ -190,6 +190,7 @@ pub(super) struct Reader<'a> {
     pub catalog: &'a dyn DuelCatalog,
     pub secret: i64,
     pub any_copy: bool,
+    pub over: bool,
 }
 
 impl Reader<'_> {
@@ -1228,7 +1229,9 @@ impl Reader<'_> {
             }
         }
         // "s h2 m3", "move m3 m4": a verb, a card, then a coordinate is where it goes.
-        if out.dest.is_empty() && verb.is_some() && out.body.len() >= 2 && is_coordinate(last(&out.body)) {
+        // Not the pile it comes from: "bfd ash from gy" (B1078).
+        let comes = out.body.len() >= 2 && out.body[out.body.len() - 2] == "from";
+        if out.dest.is_empty() && verb.is_some() && out.body.len() >= 2 && !comes && is_coordinate(last(&out.body)) {
             out.dest.extend(out.body.pop());
         }
         // "… from <pile>": the last "from" followed by a pile.
@@ -1236,11 +1239,15 @@ impl Reader<'_> {
             if out.body[i] != "from" {
                 continue;
             }
-            let w = out.body[i + 1..].join(" ");
+            // "from hand def", as the log's combos were written until B1078: the position stands after the pile.
+            let said = &out.body[i + 1..];
+            let up = said.len() > 1 && matches!(last(said), "def" | "defense");
+            let w = said[..said.len() - usize::from(up)].join(" ");
             let pile = pile_words::line(&w).or_else(|| pile_words::line(without(&w, "the ")));
             if pile.is_some() || w == "field" {
                 out.from = pile;
                 out.from_field = w == "field";
+                out.defense |= up;
                 out.body.truncate(i);
                 break;
             }
@@ -1410,7 +1417,7 @@ impl Reader<'_> {
         {
             return problem(why);
         }
-        let how = With { zone: place_zone, host, ..With::default() };
+        let how = With { zone: place_zone, host, over: self.over, ..With::default() };
         let r = verbs::actions(s, seat, uid, verb, self.catalog, &how, &mut Cancels)?;
         if r.needs_host {
             return problem(format!("Attach {name} to which card? \u{201c}attach {query} to <card>\u{201d}"));

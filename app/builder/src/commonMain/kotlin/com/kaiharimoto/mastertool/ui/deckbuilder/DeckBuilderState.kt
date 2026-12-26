@@ -43,6 +43,7 @@ import com.kaiharimoto.mastertool.core.model.CardIdentity
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.model.Format
+import com.kaiharimoto.mastertool.core.model.UnknownCard
 import com.kaiharimoto.mastertool.core.search.CardFilter
 import com.kaiharimoto.mastertool.core.search.CardIndex
 import com.kaiharimoto.mastertool.core.search.SearchScope
@@ -1044,6 +1045,14 @@ class DeckBuilderState(
 
     /** The name a goal's condition reads a card by: its own, whatever printing the deck holds. */
     fun nameOf(id: CardId): String? = index.byId(id)?.name
+
+    /** The card [id] is; where the card list does not know it and the deck holds it, what stands for its number (B923). */
+    fun cardOf(id: CardId): Card? = index.byId(id) ?: sectionsHolding(id).let { held ->
+        if (held.isEmpty()) null else UnknownCard.of(id, if (DeckSection.EXTRA in held) DeckSection.EXTRA else DeckSection.MAIN)
+    }
+
+    /** [card] as it is known now: what stood for a number is the card itself once a newer card list has it. */
+    fun known(card: Card): Card = if (UnknownCard.holds(card)) index.byId(card.id) ?: card else card
 
     fun saveGoal() {
         val goal = editingGoal ?: return

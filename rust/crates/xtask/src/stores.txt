@@ -272,7 +272,7 @@ backups/*.nmtbackup | Backups, the version last seen, and the one a backup is ow
 backups/unread/ | Stored documents that did not read, kept whole | opened | neue-pages/src/library.rs :: backups/unread
   neue/platform/UnreadDocuments.kt : *-*.json duel-*.txt @"backups/unread" told.txt
 sync/state.json, seen.json, place.txt, copies.txt, folders.json | What this device last sent and took | opened | neue-pages/src/sync/memory.rs :: state.json
-  neue/sync/SyncCenter.kt : *.json @"sync" seen.json
+  neue/sync/SyncCenter.kt : *.json @"ai" @"sync" seen.json
   neue/sync/SyncMemory.kt : aside.txt copies.txt library.txt lists.txt place.txt state.json taken.jsonl
   neue/sync/SyncStores.kt : **/x.json @folder @root folders.json
 sync/kept/ | The older of two versions of a file that two devices changed | opened | neue-pages/src/sync/items.rs :: sync/kept
@@ -358,7 +358,7 @@ operator/keep-running.*, the Startup folder's .vbs, LaunchAgents/*.plist | Keep 
 
 - Inside a file already placed above: a backup's or a sync's own entries, by the names they have there
   core/backup/Backups.kt : manifest.json
-  core/sync/SyncEngine.kt : */*.json */*/*.json /*.json
+  core/sync/SyncEngine.kt : *.json */*.json */*/*.json /*.json
   core/sync/SyncedDeck.kt : **.json
   core/sync/SyncedPrefs.kt : prefs/format.json prefs/neue.json
   neue/backup/BackupCenter.kt : @name decks/*.json prefs/deckbuilder.ui.json prefs/neue.prep.json prefs/neue.ui.json prefs/neue.webs.json

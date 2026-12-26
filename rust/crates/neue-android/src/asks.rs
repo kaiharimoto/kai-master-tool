@@ -94,6 +94,10 @@ pub mod what {
     /// Whether Back has something of the app's to close, `on` or `off`, told as it changes: Android 16 hands over no key for Back,
     /// and asks beforehand who takes it. Nothing answers.
     pub const BACK: i32 = 36;
+    /// The page is drawn on the surface Android asked for it on, which it waits for before it shows the window. Nothing answers.
+    pub const DRAWN: i32 = 37;
+    /// Words said aloud by whatever reads the screen, over a page it is told nothing of. Nothing answers.
+    pub const ANNOUNCE: i32 = 38;
 }
 
 /// How an ask ended, as `Rust.answered` numbers it.
@@ -672,6 +676,8 @@ fn source(what: i32) -> &'static str {
         what::FEEL => "a tap",
         what::STOPPED => "why it does not open",
         what::BACK => "back",
+        what::DRAWN => "drawn",
+        what::ANNOUNCE => "said aloud",
         crate::voice::what::LISTEN => "listen",
         crate::voice::what::STOP => "stop listening",
         crate::voice::what::LET_GO => "let go of the microphone",

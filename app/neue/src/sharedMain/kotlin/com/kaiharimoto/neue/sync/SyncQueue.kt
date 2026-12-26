@@ -45,9 +45,10 @@ internal class SyncChecks {
         retryAt = 0L
     }
 
-    fun failed(now: Long) {
+    /** [asked]: how long the server asked to be left alone, for no less than it would be and no more than three minutes. */
+    fun failed(now: Long, asked: Long? = null) {
         stamps = null
-        retryAt = now + minOf(180_000L, 10_000L shl failures)
+        retryAt = now + minOf(180_000L, maxOf(10_000L shl failures, asked ?: 0L))
         failures = (failures + 1).coerceAtMost(5)
     }
 }

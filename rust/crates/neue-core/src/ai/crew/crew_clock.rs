@@ -13,6 +13,11 @@ pub const CLOSED: &str = "The app closed here.";
 /// `CrewClock.CLOSED_BEFORE`: a task cancelled as the crew was opened again, never begun.
 pub const CLOSED_BEFORE: &str = "The app closed before it began.";
 
+/// `CrewClock.LEAPT`: the words of a mark that the computer's clock went by more than time did since the entry before it.
+pub const LEAPT: &str = "The clock leapt: the computer slept, or its clock was set.";
+/// `CrewClock.LEAP_MS`: how long without a look the computer was asleep, as the Lounge's door reads it.
+pub const LEAP_MS: i64 = 30_000;
+
 /// From a millisecond, up to and not including another.
 type Span = (i64, i64);
 
@@ -43,6 +48,30 @@ impl<'a> Spans<'a> {
 /// at the log's last sign of life.
 #[must_use]
 pub fn worked(entries: &[CrewEntry], now: i64, live: bool) -> i64 {
+    if !entries.iter().any(leapt) {
+        return counted(entries, now, live);
+    }
+    // From each leap on, every time is told as the clock would have gone without it.
+    let mut even = entries.to_vec();
+    let mut by = 0_i64;
+    for (i, e) in even.iter_mut().enumerate() {
+        if leapt(&entries[i])
+            && let Some(before) = i.checked_sub(1)
+        {
+            by = by.wrapping_add(entries[i].at.wrapping_sub(entries[before].at));
+        }
+        e.at = e.at.wrapping_sub(by);
+    }
+    counted(&even, now.wrapping_sub(by), live)
+}
+
+/// `CrewClock.leapt(e)`: a mark that the computer slept, or its clock was set. That much is taken off every time after it.
+#[must_use]
+pub fn leapt(e: &CrewEntry) -> bool {
+    e.kind == crew_log::ALIVE && e.text == LEAPT
+}
+
+fn counted(entries: &[CrewEntry], now: i64, live: bool) -> i64 {
     let mut works = Spans::default();
     let mut waits = Spans::default();
     let mut parks = Spans::default();

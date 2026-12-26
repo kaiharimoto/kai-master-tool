@@ -91,7 +91,7 @@ fn state(app: &App) -> StartState {
     let (settings, hand_held) = (app.settings(), app.android);
     let writes_out = hand_held || app.held::<Sound>().is_some_and(|sound| sound.writes_out(hearing::model(app)));
     StartState {
-        has_decks: app.library.as_ref().is_some_and(|library| neue_store::decks::has_any(library).unwrap_or(false)),
+        has_decks: app.library.as_deref().is_some_and(|library| neue_store::decks::has_any(library).unwrap_or(false)),
         sync_on: settings.sync.service != "off",
         ai_enabled: settings.ai.enabled,
         ai_connected: settings.ai.connection().is_some(),

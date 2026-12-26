@@ -79,7 +79,7 @@ impl<'a> Played<'a> {
         let (name, cards, extended) = &self.asked.decks[deck];
         let extended = deck_siding::write(extended.as_ref(), &self.asked.sidings[siding]);
         let app = &mut self.on.window.hands.app;
-        let library = app.library.as_ref().expect("a library");
+        let library = app.library.as_deref().expect("a library");
         let saved = decks::save(library, id, name, cards, extended.as_ref(), "", library::now()).expect("saved");
         if app.builder.deck_id.as_deref() == Some(id) {
             app.builder.load(saved);

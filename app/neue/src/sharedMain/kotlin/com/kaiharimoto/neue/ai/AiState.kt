@@ -308,15 +308,15 @@ class AiState(internal val h: NeueHolders) {
         if (draft.isBlank()) unsent.take(id)?.let { draft = it }
     }
 
-    /** The app is out of sight on a phone, or closing: what is half written is kept until it is back (B790). */
-    fun keepUnsent() {
+    /** The app is out of sight on a phone, or closing: what is half written is kept until it is back (B790). False where it could not be. */
+    fun keepUnsent(): Boolean {
         // The phone's preview on the desk shares these files, and the file is the desk's own.
-        if (h.desktop != null) return
+        if (h.desktop != null) return true
         // One with nothing said in it is kept nowhere, and is not there to be opened again.
         val id = session?.takeIf { it.turns.isNotEmpty() }?.id
-        val all = unsent.toKeep(id, draft) ?: return
-        runCatching { files.keepUnsent(all) }.onSuccess { unsent.kept(all) }
-            .onFailure { DiagnosticLog.event("what was half written to Ai was not kept (${it::class.simpleName})") }
+        val all = unsent.toKeep(id, draft) ?: return true
+        return runCatching { files.keepUnsent(all) }.onSuccess { unsent.kept(all) }
+            .onFailure { DiagnosticLog.event("what was half written to Ai was not kept (${it::class.simpleName})") }.isSuccess
     }
 
     /** Messages sent while Ai worked (2026-12), in order, until the run reads them or the answer lands (`AiQueue.kt`). */
@@ -720,6 +720,7 @@ class AiState(internal val h: NeueHolders) {
         // Claude's are led by Claude's lead; any other speaker's words (the crew's supervisor, G1) come led by their caller.
         val turn = if (by.isEmpty()) ChatTurn.user(words, context, System.currentTimeMillis(), images)
         else ChatTurn.user(if (by == OperatorWords.BY) OperatorWords.led(words) else words, context, System.currentTimeMillis(), images).copy(by = by)
+        stood = current.id to Stood(scope, deckId.takeUnless { secret }, deckName)
         val next = current.copy(
             turns = current.turns + turn,
             updatedAt = System.currentTimeMillis(),
@@ -791,6 +792,9 @@ class AiState(internal val h: NeueHolders) {
     /** The person's crew start dialog (Phase O, O.2), and Ai's proposal filling it in (`profile_propose`). */
     var crewStartOpen by mutableStateOf(false)
     var crewProposal by mutableStateOf<CrewProposal?>(null)
+
+    /** The desk as its phones were to be shown it when that was last looked at (`remoteTells`). */
+    @Volatile internal var remoteSaid: String? = null
 
     /**
      * The remote (O.3e): this device's side of it where it can be one (a phone or a tablet; null on the desk, which opens
@@ -1133,7 +1137,7 @@ class AiState(internal val h: NeueHolders) {
      * Conversations saved one at a time, each one's newest last (1.0.92): saves launched side by side
      * could land out of order, an older turn written over a newer one. A null is a deletion, in turn.
      */
-    private val saves = LatestWrites<String, AiSession?>(scope, Dispatchers.IO, wrote = ::told) { id, s -> if (s == null) crews.reviews.delete(id) else files.saveSession(s) }
+    private val saves = LatestWrites<String, AiSession?>(scope, Dispatchers.IO, wrote = ::told, lost = ::unkeptInLog) { id, s -> if (s == null) crews.reviews.delete(id) else files.saveSession(s) }
 
     /** The conversation whose last save failed: that is said once, until one of its saves is kept again (B1097). */
     private var unkept: String? = null
@@ -1143,10 +1147,13 @@ class AiState(internal val h: NeueHolders) {
         if (unkept == id) return
         unkept = id
         val words = if (why is kotlinx.serialization.SerializationException) "it holds a number that no file can hold" else why.message ?: "the file could not be written"
-        com.kaiharimoto.neue.platform.DiagnosticLog.event("a conversation could not be saved: ${why::class.simpleName}")
+        unkeptInLog(why)
         val title = saved?.title.orEmpty()
         h.neue.note = com.kaiharimoto.neue.Note("${if (title.isBlank()) "A conversation" else "The conversation “$title”"} could not be saved: $words")
     }
+
+    /** By its kind alone, as it fails: at a closing it is before the last line, and there is nobody to tell any more. */
+    private fun unkeptInLog(why: Throwable) = com.kaiharimoto.neue.platform.DiagnosticLog.event("a conversation could not be saved: ${why::class.simpleName}")
 
     /** Saves [s] behind whatever is being saved now. */
     internal fun save(s: AiSession) = saves.put(s.id, s)
@@ -1224,6 +1231,9 @@ class AiState(internal val h: NeueHolders) {
     internal fun activity(line: Part.Activity) {
         if (backend?.second?.runsOwnLoop == true) activity = activity + line
     }
+
+    /** The conversation last written in, and what it was about then: of this run of the app, as a conversation keeps none of it. */
+    internal var stood: Pair<String, Stood>? = null
 
     /** A rename the conversation on screen has not been told of yet. */
     internal var renamedTo: String? = null

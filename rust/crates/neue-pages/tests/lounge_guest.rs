@@ -14,7 +14,9 @@ use common::hands::Hands;
 use common::lounge::{Door, Friend};
 use common::table::Table;
 use neue_core::board::board_card::CardPosition;
-use neue_core::duel::action::{Concede, DuelAction, GoFirst, Move, OpeningRoll, Place, Propose, Zone};
+use neue_core::duel::action::{
+    ChainAdd, Chat, Concede, DuelAction, GoFirst, Lp, Move, OpeningRoll, Place, Propose, Reveal, Zone,
+};
 use neue_core::duel::lounge::lounge_match::MatchScore;
 use neue_core::duel::lounge::lounge_wire::{
     self, Create, Enter, Hi, LoungeWire, Ready, RoomSet, Said, Seated, Side, Sit, State, Welcome,
@@ -44,6 +46,7 @@ fn pass(ms: i64) {
 }
 
 /// A browser: its window, what it keeps, and its socket. The door between is this test's: the passcode is "made-up".
+#[allow(clippy::struct_excessive_bools)] // Facts of the line, each set alone.
 struct Browser {
     hands: Hands,
     door: Door,
@@ -56,6 +59,9 @@ struct Browser {
     waits: Vec<i64>,
     /// Whether a socket can be opened at all.
     reaches: bool,
+    /// A line that is dead and not known to be, as a phone's is that slept: what the page says goes nowhere, or what comes for it.
+    says_nothing: bool,
+    hears_nothing: bool,
 }
 
 impl Browser {
@@ -69,7 +75,18 @@ impl Browser {
         let let_in = kept.contains_key(TOKEN);
         let door = door.clone();
         let (asked, waits) = (Vec::new(), Vec::new());
-        Browser { hands, door, kept, let_in, socket: None, asked, waits, reaches: true }
+        Browser {
+            hands,
+            door,
+            kept,
+            let_in,
+            socket: None,
+            asked,
+            waits,
+            reaches: true,
+            says_nothing: false,
+            hears_nothing: false,
+        }
     }
 
     fn told(&mut self, answer: Answer) {
@@ -90,6 +107,7 @@ impl Browser {
             let come: Vec<_> = self.socket.iter().flat_map(|(_, heard)| heard.try_iter()).collect();
             for text in come {
                 match text {
+                    Some(_) if self.hears_nothing => {}
                     Some(text) => self.told(Answer::Heard(text)),
                     None => self.cut(false),
                 }
@@ -120,7 +138,7 @@ impl Browser {
             }
             Asks::Open => self.told(Answer::Closed(0)),
             Asks::Send(text) => {
-                if let Some((id, _)) = &self.socket {
+                if let Some((id, _)) = self.socket.as_ref().filter(|_| !self.says_nothing) {
                     self.door.house().heard(*id, &text);
                 }
             }
@@ -503,6 +521,257 @@ fn a_dropped_page_comes_back_to_its_seat_by_itself() {
     assert_eq!(b.duels().my_seat(), 1);
 }
 
+/// kai's lid shut for ten minutes: every page gave up after three, and whoever did not think to press lost their seat once it was
+/// open again.
+#[test]
+fn a_page_that_gave_up_comes_back_by_itself_when_the_host_does() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    b.reaches = false;
+    b.cut(true);
+    for _ in 0..50 {
+        b.runs(&mut t);
+        b.told(Answer::Time);
+    }
+    assert!(b.says("This page keeps trying") && b.has("guest:again"), "{:?}", b.said());
+    // Asked by hand meanwhile, it is told the same and goes on.
+    b.click("guest:again");
+    b.told(Answer::Me(530));
+    assert!(b.says("This page keeps trying") && b.has("guest:again"), "{:?}", b.said());
+    b.reaches = true;
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(b.duels().my_seat() == 1 && b.screen() == Screen::Table, "{:?}", b.said());
+    // An hour of it and no more.
+    b.reaches = false;
+    b.cut(true);
+    let before = b.waits.len();
+    for _ in 0..400 {
+        b.runs(&mut t);
+        b.told(Answer::Time);
+    }
+    assert!(!b.says("keeps trying") && b.has("guest:again"), "{:?}", b.said());
+    let waited: i64 = b.waits[before..].iter().sum();
+    assert!((3_600_000..4_000_000).contains(&waited), "{waited}");
+}
+
+/// A move that did arrive and was refused, the refusal lost with the line: it was not made, and nothing said so.
+#[test]
+fn a_refusal_lost_with_the_line_is_said_once() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    b.hears_nothing = true;
+    mine(&mut b, DuelAction::Reveal(Reveal { seat: 1, uids: vec![99_999], to: None }));
+    b.runs(&mut t);
+    let back = |b: &mut Browser, t: &mut Table| {
+        b.cut(true);
+        b.hears_nothing = false;
+        b.runs(t);
+        b.told(Answer::Time);
+        b.runs(t);
+    };
+    assert!(!b.says("No such card"), "{:?}", b.said());
+    back(&mut b, &mut t);
+    assert!(b.says("No such card"), "{:?}", b.said());
+    b.hands.wait(60_000);
+    b.runs(&mut t);
+    back(&mut b, &mut t);
+    assert!(!b.says("No such card"), "{:?}", b.said());
+}
+
+/// A move made as a phone wakes goes into a line that died while it slept. It was refused as "on its way" ever after, and nothing
+/// said that it had gone nowhere. One that did arrive, though its answer did not, is not to be made twice.
+#[test]
+fn a_move_into_a_dead_line_is_said_to_be_lost_and_can_be_made_again() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    let held = |b: &Browser| b.duels().state().unwrap().seats[1].hand.len();
+    let draws = |b: &mut Browser, t: &mut Table| {
+        b.hands.dispatch(Input::Key("d", false, false, false));
+        b.runs(t);
+    };
+    let back = |b: &mut Browser, t: &mut Table| {
+        b.cut(true);
+        (b.says_nothing, b.hears_nothing) = (false, false);
+        b.runs(t);
+        b.told(Answer::Time);
+        b.runs(t);
+        assert!(!b.says("your seat is kept"), "{:?}", b.said());
+    };
+    draws(&mut b, &mut t);
+    let was = held(&b);
+    b.says_nothing = true;
+    draws(&mut b, &mut t);
+    back(&mut b, &mut t);
+    assert_eq!(held(&b), was);
+    assert!(b.says("What you did last did not reach kai's computer"), "{:?}", b.said());
+    draws(&mut b, &mut t);
+    assert_eq!(held(&b), was + 1, "made again: {:?}", b.said());
+    pass(60_000);
+    b.hands.clock += 60_000;
+    b.runs(&mut t);
+    assert!(!b.says("did not reach"), "{:?}", b.said());
+    b.hears_nothing = true;
+    draws(&mut b, &mut t);
+    assert_eq!(held(&b), was + 1, "no answer came");
+    back(&mut b, &mut t);
+    assert_eq!(held(&b), was + 2, "it was made, once");
+    assert!(!b.says("What you did last"), "{:?}", b.said());
+    draws(&mut b, &mut t);
+    assert_eq!(held(&b), was + 3);
+    // A page opened anew counts on from what the host heard, so that a key pressed twice is one move there too.
+    let kept = b.kept.clone();
+    b.cut(true);
+    let mut again = Browser::open(&b.door, DESK.0, DESK.1, DESK.2, kept);
+    again.runs(&mut t);
+    assert_eq!((again.duels().my_seat(), held(&again)), (1, was + 3), "{:?}", again.said());
+    again.hears_nothing = true;
+    draws(&mut again, &mut t);
+    draws(&mut again, &mut t);
+    back(&mut again, &mut t);
+    assert_eq!(held(&again), was + 4, "{:?}", again.said());
+}
+
+/// Over a slow line nothing happens for a second or three, and whoever presses on in the dark does nothing twice: a draw, then another
+/// key, then the draw again; Respond, then Pass; the asking for a move back, whose yes is on its way.
+#[test]
+fn what_is_pressed_again_over_a_slow_line_is_done_once() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    let hears = |b: &mut Browser, t: &mut Table| {
+        // What came meanwhile is sent again whole, as if it had been late.
+        b.hears_nothing = false;
+        b.cut(true);
+        b.runs(t);
+        b.told(Answer::Time);
+        b.runs(t);
+    };
+    let held = |b: &Browser| b.duels().state().unwrap().seats[1].hand.len();
+    let was = held(&b);
+    b.hears_nothing = true;
+    for key in ["d", "n", "d"] {
+        b.hands.dispatch(Input::Key(key, false, false, false));
+        b.runs(&mut t);
+    }
+    assert!(b.says("on its way"), "{:?}", b.said());
+    mine(&mut b, DuelAction::Chat(Chat { seat: 1, text: "it is slow".into() }));
+    b.runs(&mut t);
+    b.hands.dispatch(Input::Key("d", false, false, false));
+    b.runs(&mut t);
+    hears(&mut b, &mut t);
+    assert_eq!(held(&b), was + 1, "{:?}", b.said());
+    // A window answered once.
+    intent(
+        &ash,
+        DuelAction::ChainAdd(ChainAdd { seat: 0, uid: None, note: "a made-up effect".into(), targets: Vec::new() }),
+    );
+    b.runs(&mut t);
+    assert!(b.has("duel:net:respond"), "{:?}", b.said());
+    b.hears_nothing = true;
+    b.click("duel:net:respond");
+    b.runs(&mut t);
+    b.click("duel:net:pass");
+    b.runs(&mut t);
+    assert_eq!((b.sent("\"respond\":true"), b.sent("\"answer\"")), (1, 1));
+    hears(&mut b, &mut t);
+    assert!(!b.has("duel:net:respond") && !b.says("Mira passes"), "{:?}", b.said());
+    // A move asked back once at a table as it stands.
+    mine(&mut b, DuelAction::Lp(Lp { seat: 1, delta: -500, set: None }));
+    b.runs(&mut t);
+    for _ in 0..3 {
+        b.hands.dispatch(Input::Key("z", true, false, false));
+        b.runs(&mut t);
+    }
+    assert_eq!(b.sent("takeback"), 1, "{:?}", b.asked);
+    // Given back, and another move made: the log is as long as it was, and that one is asked back too.
+    let yes = Wire::TakeBack(neue_core::duel::net::duel_wire::TakeBack { ask: false, yes: true });
+    ash.says(&LoungeWire::Table(lounge_wire::Table { wire: yes }));
+    b.runs(&mut t);
+    mine(&mut b, DuelAction::Lp(Lp { seat: 1, delta: -700, set: None }));
+    b.runs(&mut t);
+    b.hands.dispatch(Input::Key("z", true, false, false));
+    b.runs(&mut t);
+    assert_eq!(b.sent("takeback"), 2, "{:?}", b.said());
+}
+
+/// A window that passes by itself: a Respond on its way is the answer, and a second window told of in the same moment as the first's
+/// end, as a line that caught up tells it, has all of its own time.
+#[test]
+fn a_slow_line_costs_nobody_their_time_to_respond() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    b.hands.app.update_settings(|s| s.duel.auto_pass = 5);
+    let link =
+        || DuelAction::ChainAdd(ChainAdd { seat: 0, uid: None, note: "a made-up effect".into(), targets: Vec::new() });
+    let waits = |b: &mut Browser, t: &mut Table, ms: i64| {
+        pass(ms);
+        b.hands.dispatch(Input::Tick);
+        b.runs(t);
+    };
+    intent(&ash, link());
+    b.runs(&mut t);
+    waits(&mut b, &mut t, 4_800);
+    b.hears_nothing = true;
+    b.click("duel:net:respond");
+    b.runs(&mut t);
+    waits(&mut b, &mut t, 3_000);
+    assert_eq!((b.sent("\"answer\""), b.sent("\"respond\":true")), (1, 1));
+    assert!(!b.says("on its way"), "{:?}", b.said());
+    b.hears_nothing = false;
+    b.cut(true);
+    b.runs(&mut t);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    // Ash goes on without an answer, and what it opened is another window.
+    intent(&ash, link());
+    b.runs(&mut t);
+    waits(&mut b, &mut t, 4_000);
+    let wire = Wire::Intent(neue_core::duel::net::duel_wire::Intent::new(2, vec![link()], true));
+    ash.says(&LoungeWire::Table(lounge_wire::Table { wire }));
+    b.runs(&mut t);
+    waits(&mut b, &mut t, 4_000);
+    assert_eq!(b.sent("\"answer\""), 1, "{:?}", b.said());
+    waits(&mut b, &mut t, 1_100);
+    assert_eq!(b.sent("\"answer\""), 2);
+}
+
+/// A phone goes from the Wi-Fi to its own line in the middle of a duel, and its browser says nothing of it: the page read *Online* over a
+/// dead line until the seat was somebody else's. It finds out by itself, and is in its seat again before the host has freed it.
+#[test]
+fn a_line_that_died_without_a_word_is_found_out_and_another_opened() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    let looks = |b: &mut Browser, t: &mut Table| {
+        pass(guest::LOOK);
+        guest::looks(&mut b.hands.app);
+        b.runs(t);
+    };
+    let beats = |b: &Browser| b.sent("\"beat\"");
+    let opened = |b: &Browser| b.asked.iter().filter(|a| **a == Asks::Open).count();
+    // While it lives it is asked now and then, and nobody sees anything of it.
+    let (asked, was) = (beats(&b), opened(&b));
+    for _ in 0..24 {
+        looks(&mut b, &mut t);
+    }
+    assert!((8..=13).contains(&(beats(&b) - asked)), "{}", beats(&b) - asked);
+    assert!(opened(&b) == was && !b.says("Reconnecting"), "{:?}", b.said());
+    (b.says_nothing, b.hears_nothing) = (true, true);
+    let mut after = 0;
+    while !b.says("Reconnecting") {
+        after += guest::LOOK;
+        assert!(after <= 40_000, "{:?}", b.said());
+        pass(guest::LOOK);
+        guest::looks(&mut b.hands.app);
+        b.hands.lay_out();
+    }
+    assert!(b.says("your seat is kept for you"), "{:?}", b.said());
+    (b.says_nothing, b.hears_nothing) = (false, false);
+    b.runs(&mut t);
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(b.duels().my_seat() == 1 && b.screen() == Screen::Table && !b.says("Reconnecting"), "{:?}", b.said());
+}
+
 /// A phone's tab left alone for five minutes: nothing in it ran meanwhile, so it only finds out once it is looked at.
 #[test]
 fn a_page_away_for_longer_than_a_seat_is_kept_says_that_it_is_free() {
@@ -522,6 +791,8 @@ fn a_page_away_for_longer_than_a_seat_is_kept_says_that_it_is_free() {
     // Away for so long, and then told of the Lounge as `now` has it, with a seat or none.
     let comes_back = |b: &mut Browser, (ago, passes): (i64, i64), now: &Lounge, seat: Option<i32>| {
         b.told(Answer::Closed(ago));
+        // Nor is a seat said to be kept that a sleep outlasted.
+        assert!(b.says("Reconnecting") && (ago < 180_000 || !b.says("your seat is kept")), "{ago}: {:?}", b.said());
         pass(passes);
         heard(b, LoungeWire::Welcome(Welcome { you: me.clone(), token: token.clone(), proto: lounge_wire::PROTO }));
         heard(b, LoungeWire::State(State { lounge: now.clone() }));

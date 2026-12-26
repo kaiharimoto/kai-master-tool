@@ -20,7 +20,7 @@ fn app() -> Table {
 fn stocked() -> Table {
     let mut t = app();
     let ids: Vec<CardId> = t.window.hands.app.builder.cards.cards().iter().map(|c| c.id).collect();
-    let library = t.window.hands.app.library.as_ref().expect("a library");
+    let library = t.window.hands.app.library.as_deref().expect("a library");
     let deck = |from: usize| Deck { main: ids[from..from + 5].repeat(8), extra: vec![ids[from]], ..Deck::default() };
     for (id, name, from) in [("own", "Paper Comet", 0), ("other", "Tin Harbour", 7)] {
         let (id, name, notes) = (id.to_string(), name.to_string(), String::new());

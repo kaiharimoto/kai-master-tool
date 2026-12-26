@@ -225,33 +225,81 @@ pub(super) fn position_glyph(kit: &Kit, position: CardPosition, size: f32, colou
     Node::space().with(Modifier::Width(px)).with(Modifier::Height(px)).with(Modifier::Draw(draw))
 }
 
-/// A monster's battle numbers as the table shows them, and whether the second battles.
+/// `PlateNumbers`: a monster's numbers on its plate, and whether the second battles.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Stats {
     pub atk: String,
     pub def: Option<String>,
     pub defense: bool,
+    /// The number that battles by itself, where both do not fit whole.
+    pub alone: bool,
+    /// In Text Medium, else in Label ([`plate_row`]).
+    pub text: bool,
 }
 
-/// `StatPlate`: a monster's ATK and DEF, paper numerals on an ink plate `width` dp wide, the one that battles in full.
-pub(super) fn plate(kit: &Kit, stats: &Stats, width: f32) -> Node {
-    let line = stats.def.as_ref().map_or_else(|| stats.atk.clone(), |def| format!("{} / {def}", stats.atk));
-    let fits = kit.width_of(&line, Role::TextMedium) as f32 / kit.density <= width - 8.0;
-    let role = if fits { Role::TextMedium } else { Role::Label };
+impl Stats {
+    /// Both numbers, not yet beside the others of their row.
+    pub fn new(atk: String, def: Option<String>, defense: bool) -> Self {
+        Stats { atk, def, defense, alone: false, text: true }
+    }
+
+    /// The number that battles: ATK in Attack Position, DEF in Defense.
+    fn battles(&self) -> &str {
+        self.def.as_deref().filter(|_| self.defense).unwrap_or(&self.atk)
+    }
+
+    /// Both, as they stand on the plate.
+    fn both(&self) -> String {
+        self.def.as_ref().map_or_else(|| self.atk.clone(), |def| format!("{} / {def}", self.atk))
+    }
+
+    /// Both in words, for a screen reader, whatever the plate has room for.
+    pub fn said(&self) -> String {
+        match &self.def {
+            Some(def) => format!("{} ATK, {def} DEF", self.atk),
+            None => format!("{} ATK", self.atk),
+        }
+    }
+}
+
+/// `plateRow`: how the monsters of one row show their numbers, each on a plate as many dp wide as it is paired with (B1065): both
+/// where both fit whole in Label, the smallest words there are, else the one that battles alone; and all of the row in one size,
+/// so its plates are of one height and on one line: Text where every one of them fits with a little room either side, else Label.
+pub(super) fn plate_row(kit: &Kit, row: &mut [(Stats, f32)]) {
+    let wide = |words: &str, role: Role| kit.width_of(words, role) as f32 / kit.density;
+    let mut text = true;
+    for (n, width) in row.iter_mut() {
+        n.alone = n.def.is_some() && wide(&n.both(), Role::Label) > *width;
+        let shown = if n.alone { n.battles().to_string() } else { n.both() };
+        text &= wide(&shown, Role::TextMedium) <= *width - 8.0;
+    }
+    for (n, _) in row {
+        n.text = text;
+    }
+}
+
+/// `StatPlate`: a monster's ATK and DEF, paper numerals on an ink plate, the one that battles in full, or alone where both do
+/// not fit; a screen reader is told both.
+pub(super) fn plate(kit: &Kit, stats: &Stats) -> Node {
+    let role = if stats.text { Role::TextMedium } else { Role::Label };
     let paper = kit.colors.paper;
     let faint = paper.with_a((QUIET_ON_INK * 255.0 + 0.5) as u8);
     let said = |words: &str, colour: Color| kit.nu_text(words, role, colour, Some(1), TextAlign::Left);
-    let mut parts = vec![said(&stats.atk, if stats.defense && stats.def.is_some() { faint } else { paper })];
-    if let Some(def) = &stats.def {
-        parts.push(said(" / ", faint));
-        parts.push(said(def, if stats.defense { paper } else { faint }));
-    }
     let thin = kit.px(1.0);
-    Node::row_along(0, Along::At(Bias::CENTER), Bias::CENTER, parts).outside(vec![
-        Modifier::FillMaxWidth,
-        block(kit.colors.ink),
-        Modifier::Padding(0, thin, 0, thin),
-    ])
+    let mut chain = vec![Modifier::FillMaxWidth, block(kit.colors.ink)];
+    let parts = if stats.alone {
+        chain.push(Modifier::Describes(stats.said()));
+        vec![said(stats.battles(), paper)]
+    } else {
+        let mut parts = vec![said(&stats.atk, if stats.defense && stats.def.is_some() { faint } else { paper })];
+        if let Some(def) = &stats.def {
+            parts.push(said(" / ", faint));
+            parts.push(said(def, if stats.defense { paper } else { faint }));
+        }
+        parts
+    };
+    chain.push(Modifier::Padding(0, thin, 0, thin));
+    Node::row_along(0, Along::At(Bias::CENTER), Bias::CENTER, parts).outside(chain)
 }
 
 /// `SetTag`: "Set", in paper on ink.
@@ -277,4 +325,36 @@ pub(super) fn token_face(kit: &Kit, name: &str, token: bool, width: f32) -> Node
         border(kit, 1.0, kit.colors.ink),
         Modifier::Padding(inset, inset, inset, inset),
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use neue_kit::fonts::Fonts;
+    use neue_kit::layout::measure;
+    use neue_kit::tokens::{Look, tokens};
+
+    use super::*;
+
+    /// Which number stands alone, whole on its plate, and what one narrow card does to its row.
+    #[test]
+    fn the_number_that_battles_stands_alone_and_a_row_is_of_one_size() {
+        let kit = Kit::new(Fonts::new().expect("the fonts"), *tokens().colors(Look::Light, false), 1.0);
+        let of = |atk: &str, def: Option<&str>, defense| Stats::new(atk.into(), def.map(Into::into), defense);
+        let mut narrow = [
+            (of("2700", Some("1000"), false), 38.0),
+            (of("600", Some("1400"), true), 38.0),
+            (of("1800", None, true), 38.0),
+        ];
+        plate_row(&kit, &mut narrow);
+        let told: Vec<_> = narrow.iter().map(|(n, _)| (n.alone, n.battles(), n.text)).collect();
+        assert_eq!(told, [(true, "2700", false), (true, "1400", false), (false, "1800", false)]);
+        for (n, _) in &narrow {
+            let asks = kit.width_of(n.battles(), Role::Label);
+            let laid = measure(&plate(&kit, n), neue_kit::layout::Constraints::up_to(38, 100));
+            assert!(asks <= 38 && laid.bounds.width == 38, "{asks}");
+        }
+        let mut mixed = [(of("2700", Some("1000"), false), 120.0), (of("2600", Some("1400"), true), 76.0)];
+        plate_row(&kit, &mut mixed);
+        assert!(mixed.iter().all(|(n, _)| !n.alone && !n.text), "{mixed:?}");
+    }
 }

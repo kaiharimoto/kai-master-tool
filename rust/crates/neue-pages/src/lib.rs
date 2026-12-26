@@ -100,6 +100,7 @@ mod kept_pages;
 pub mod lab;
 mod lean;
 pub mod legality;
+mod letters;
 pub mod library;
 pub mod light;
 pub mod lists;

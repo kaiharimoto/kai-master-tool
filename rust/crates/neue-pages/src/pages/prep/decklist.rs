@@ -9,10 +9,11 @@ use neue_kit::kit::Role;
 use neue_kit::layout::{Bias, Modifier, Node};
 use skia_safe::textlayout::TextAlign;
 
-use super::{GOES, PLAIN, PRIMARY, Sheet, digits, plan, stands};
+use super::{GOES, PLAIN, PRIMARY, Sheet, plan, stands};
 use crate::decklist_pdf;
 use crate::menus::Ask;
 use crate::pages::decks::open_deck;
+use crate::parts::figures;
 use crate::prep::Prep as Kept;
 use crate::shell::App;
 use crate::webs::{self, Webs};
@@ -43,7 +44,7 @@ pub(super) fn wrote(app: &mut App, name: &str, said: &str) -> bool {
         let said = said.to_string();
         let next = match name {
             NAME => PrepProfile { name: said, ..p },
-            GAME_ID => PrepProfile { card_game_id: digits(&said, 12), ..p },
+            GAME_ID => PrepProfile { card_game_id: figures(&said, 12), ..p },
             _ => PrepProfile { country: said, ..p },
         };
         prep.set_profile(app, next);

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The trial's walk on a running emulator or device: install, launch, tap the page and the field, type, go Home and come
+# The trial's walk on a running emulator, and nothing else: install, launch, tap the page and the field, type, go Home and come
 # back, with a screenshot at each step. Every step is run and judged by the app's own log lines (src/logcat.rs: fixed
 # tags, each line numbered), read after a mark taken before the step, so a line from an earlier step never counts for a
 # later one. Fails at the end when a step's line did not come, when the app crashed or panicked, or when it is gone.
@@ -11,6 +11,8 @@
 # Writes into <out-folder>: one picture a step, the whole log, the crash buffer, the trial's own lines, the input
 # method's state after the tap, the app's memory, and summary.md (also added to the run's summary on GitHub).
 set -u
+ANDROID_SERIAL=$("$(dirname "${BASH_SOURCE[0]}")/../../../tools/android/emulator-only.sh") || exit 2
+export ANDROID_SERIAL
 
 apk=${1:?apk}
 out=${2:?out folder}

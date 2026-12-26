@@ -38,6 +38,12 @@ interface TableNet {
     /** Whose answer the table waits on now, if anyone's. */
     val waitingFor: Int?
 
+    /** Another number for another window that waits: its time to be answered is its own. */
+    val window: Int get() = 0
+
+    /** Something this player asked of the host has not been answered. */
+    val asking: Boolean get() = false
+
     /** Watching a room's duel, not playing in it: every move refused, the table drawn whole (the Lounge). */
     val watching: Boolean get() = false
 
@@ -85,6 +91,9 @@ interface TableNet {
 
     /** What is in the guest's own Deck was told, and is on [remote]. */
     val deckTold: Boolean get() = false
+
+    /** The attack whose arrow stands on the guest's table ([com.kaiharimoto.mastertool.core.duel.DuelBattle.arrow]): it has no log to read it from. */
+    val attack: com.kaiharimoto.mastertool.core.duel.Attack? get() = null
 
     /** This player's own Deck lies open on their screen, or does no more. Whether the table tells what is in it. */
     fun looks(open: Boolean): Boolean = true

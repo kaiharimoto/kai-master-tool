@@ -26,6 +26,7 @@ mod course;
 mod crash;
 mod crew;
 mod deck;
+mod dollars;
 mod duel;
 mod duel_ai;
 mod duel_dice;
@@ -137,6 +138,7 @@ pub const SETS: &[&[Mutant]] = &[
     ai_tools::MUTANTS,
     crash::MUTANTS,
     key_scrub::MUTANTS,
+    dollars::MUTANTS,
     course::MUTANTS,
     crew::MUTANTS,
     exam::MUTANTS,
@@ -1487,9 +1489,16 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "banlist-plan",
         file: BAN_STORE,
-        from: "now.wrapping_sub(doc.checked) >= WEEK_MS)",
-        to: "now.wrapping_sub(doc.checked) > WEEK_MS)",
+        from: "at > now || now.wrapping_sub(at) >= WEEK_MS",
+        to: "at > now || now.wrapping_sub(at) > WEEK_MS",
         what: "a category read a week ago to the millisecond not due",
+    },
+    Mutant {
+        lane: "banlist-plan",
+        file: BAN_STORE,
+        from: "at > now || now.wrapping_sub(at) >= WEEK_MS",
+        to: "now.wrapping_sub(at) >= WEEK_MS",
+        what: "a list read in a time still to come trusted until that day (B577)",
     },
     Mutant {
         lane: "banlist-plan",
@@ -2520,8 +2529,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "store-rows",
         file: STORE_DECKS,
-        from: "ORDER BY updatedAtEpochMs DESC",
-        to: "ORDER BY updatedAtEpochMs ASC",
+        from: "SELECT * FROM deckEntity ORDER BY updatedAtEpochMs DESC",
+        to: "SELECT * FROM deckEntity ORDER BY updatedAtEpochMs ASC",
         what: "the library listed the first saved first",
     },
     Mutant {

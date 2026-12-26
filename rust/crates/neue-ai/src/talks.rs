@@ -3,7 +3,7 @@
 //! saved, one at a time and its newest last, so that an older turn is never written over a newer one; nothing runs while
 //! nothing waits to be saved.
 
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, SystemTime};
 
@@ -65,6 +65,8 @@ struct Kept {
     /// Each file as it was last read or written: which it was, and what the history says of it.
     listed: Mutex<Vec<(String, Stamp, Option<Summary>)>>,
     unkept: Mutex<Unkept>,
+    /// The app's log.
+    log: OnceLock<fn(&str)>,
 }
 
 /// A conversation whose last save failed, told of once until one of its saves is kept again.
@@ -104,7 +106,15 @@ impl Talks {
             pictures: Mutex::default(),
             listed: Mutex::default(),
             unkept: Mutex::default(),
+            log: OnceLock::new(),
         }))
+    }
+
+    /// These, a save that fails written in `log` where it fails: at a closing nobody asks for [`Talks::unkept`] any more.
+    #[must_use]
+    pub fn logged(self, log: fn(&str)) -> Self {
+        let _ = self.0.log.set(log);
+        self
     }
 
     /// Who is to look ([`Talks::unkept`]) when a save fails, for it is made on a thread of its own.
@@ -279,6 +289,9 @@ impl Kept {
             return;
         }
         unkept.of = Some(session.id.clone());
+        if let Some(log) = self.log.get() {
+            log(&format!("a conversation could not be saved: {why}"));
+        }
         unkept.why = Some((session.title.clone(), why));
         let wake = unkept.wake.clone();
         drop(unkept);

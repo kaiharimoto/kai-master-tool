@@ -439,6 +439,111 @@ Kotlin's again. The Kotlin host was this branch's, not 1.3.6's own.
 - Nothing hidden was shown and nobody came in without the passcode. An old page that is let in, by the passcode typed in another tab, plays.
 - `LOUNGE_DIR` and `LOUNGE_STOP` (`neue-app/src/lounge/browser.rs`) let another walk go on from a folder. Kotlin's side was a throwaway copy of
   `LoungeBrowserHarness` with the same two, not kept.
-- **Not walked**: through Cloudflare's tunnel; a phone's browser that put the page to sleep over the switch; WebKit and Firefox.
+- **Not walked**: through Cloudflare's tunnel; a page asleep over the switch itself; WebKit and Firefox.
 - `Web.kt` can be compiled here after all, alone, with `kotlin-compiler-embeddable`'s `K2JSCompiler -Xwasm` against the browser library in
   Gradle's cache: its file chooser was run so in Chromium. `DecksPage.kt` and `GuestApp.kt` need Compose's and wait for CI.
+
+## A phone that sleeps in a Lounge duel (26 December)
+
+Walked in Chromium at both hosts, with the Rust page and the page of neue-v1.3.6: the page's script stopped (the debugger's pause) and its line
+carrying nothing, for 20 seconds, 2 minutes and 4; then awake, *D* pressed at once, and the line back a second and a half later.
+`Page.setWebLifecycleState` does not stop a page's timers in this Chromium, so it is no sleep. Both hosts gave the same in every case.
+
+| Asleep | The other player reads | The sleeper, on the Rust page | On 1.3.6's page | The draw |
+|---|---|---|---|---|
+| 20 s | Nothing: the line is not known to be down | The table goes on | The same | Made once |
+| 2 min | "Ben is away: the seat waits for them" | "Reconnecting…", the seat, "What you did last did not reach kai's computer" | The seat, and nothing said | Never made; can be made again (on 1.3.6's page only after another move, or a reload) |
+| 4 min | "The other player has left: the seat is free" | The Lobby: "You were away longer than a seat is kept…" | The Lobby, and "That is on its way" | Never made |
+
+- A host lets go of a dead line after 40 seconds and keeps the seat three minutes from then, so a phone has between three and four.
+- A lost move is told and never sent again by itself: after minutes the table may be another.
+- 1.3.6's page showed most of a hand's pictures blank here, at both hosts and before any sleep; the Rust page did not. Not looked into: made-up
+  pictures of 700 bytes, in a browser with no graphics card.
+- **Not walked**: a real phone, whose system may end the page altogether; that is a reload, which comes back to the seat.
+
+**A move that arrived, whose answer alone was lost** (the lead's question): told apart by the number the host keeps of each member, never
+by the table, so an undo or an ended turn since changes nothing. One that was *refused* was silent till now: the table carries why
+(`Wire.Update.unmade`, which 1.3.6 passes over), and the page says it once.
+
+## kai's lid shut with friends at the table (26 December)
+
+Walked in Chromium at both hosts with four friends at two tables, three on the Rust page and one on 1.3.6's: the host's process stopped
+(`SIGSTOP`), every line cut at the page and answered 530 as an edge does, the host's own ends of them closed as it goes on.
+
+| The lid shut | Before (Rust's host alone) | Now (both hosts) |
+|---|---|---|
+| 20 s | Everyone back in their seat by themselves | The same |
+| 3 min, a friend away a minute before | That friend's seat was free as the lid opened | It is held three minutes from then, and they are in it again |
+| 10 min | Every page stood at "Join again"; unpressed for three minutes, the seat was lost | The Rust page says that it keeps trying and is back within 15 seconds; 1.3.6's must be pressed |
+
+- The host reads its own clock: 30 seconds without a tick (Rust ticks every 5, Kotlin every 15) and it slept. Whoever was away is away from
+  now on, and a game's end that stands to be taken back stands anew. A window that hangs for as long is taken for a sleep too, which only
+  holds a seat longer.
+- Less than those 30 seconds is counted as ever: at most half a minute of three.
+- The page knocks every 15 seconds for an hour after it gave up. *Join again* stays beside it.
+- **Not walked**: a real lid, Windows' own sleep, and cloudflared laying its line again, which adds to the time it takes to be back.
+  `GuestApp.kt` is not compiled here: the web job has to run on it.
+
+## The Lounge on a phone's line (26 December)
+
+Two whole games at once, four friends on the Rust page, at both hosts, through a proxy of mine: 400 ms each way, and one packet in ten
+comes only after TCP's own wait of a second, doubled for each further loss, with what follows held up behind it (no `tc` here). Every
+key and button was pressed again a quarter of a second later. 82 moves were answered: half within 0.8 seconds, nine in ten within 1.8, the
+longest after 4.6.
+
+- **While nothing comes** a friend sees nothing at all: the table stands as it was, and *Online* beside it. Pressing again says "That is on
+  its way: the table has not answered yet". Left as it is: a sign of its own is a page drawn anew, and the lead's to decide. My pick would be
+  those same words by themselves once something has waited for two seconds.
+- **Pressed twice, made once**, now after anything pressed between too. *Respond* and *Pass* are one answer: the first.
+- **The time to respond** is counted on the page of whoever responds, from the moment they are told, so a slow line takes none of it, and
+  no friend in a browser has any (*Pass by myself after* is set in the app alone). What did run out is mended.
+- **An undo** asked over it comes back; with it the other player's *Respond* or *Pass*, which stood in the way of every one.
+- An app or a page of before still sends both answers; a host of now refuses the second ("The table moved on while that was on its way").
+
+## One house, and an address that changes (26 December)
+
+Walked at both hosts through a proxy that names each visitor's address as the tunnel does.
+
+- **Two friends behind one address** play as any two do. The seat goes by the token in each browser and the door by its cookie, never by
+  the address, and a line that is open is throttled by nobody else's.
+- What they do share is the passcode's wait: five wrong tries are free, the sixth makes everyone at that address who is not yet in wait
+  half a minute, with the right passcode too ("Too many wrong passcodes: wait a little and try again"). Another address comes in
+  meanwhile, and whoever is in already notices nothing. Meant so, and left. One IPv6 house is one address (its /64).
+- Rust's door holds 64 lines of one address that are let in, and 64 that are not; a browser needs one, and a few more as pictures come.
+- **An address that changes** asks for no passcode and no name: the same cookie, the same token, the same seat. Most browsers end the line
+  as the network changes. One that does not left the page at a dead table: mended, see BUGS.md. The page finds out within 35 seconds, and
+  the host lets go of the old line after 40, so the other player may read nothing of it at all.
+- **Not walked**: a real phone leaving a real Wi-Fi, and Safari, which is said to keep such a line open the longest.
+
+## A friend's move while kai's window works (26 December)
+
+How long the host takes to answer one message, on four cores, the network left out. A test of mine that is not kept; the debug build.
+
+| At Rust's host | Half within | Nine in ten | The longest |
+|---|---|---|---|
+| Nothing else | 4 ms | 5 ms | 8 ms |
+| A Mapper run of hands (every written card) | 7 ms | 10 ms | 13 ms |
+| The same, and eight threads more that never rest | 7 ms | 13 ms | 27 ms |
+| A run of five hands to its end, its library written | 8 ms | 10 ms | 18 ms |
+
+| At Kotlin's host, over its real door | Half within | The longest |
+|---|---|---|
+| Nothing else | 7 ms | 12 ms |
+| Three of the pool's four threads busy, as a Mapper run keeps them | 9 ms | 17 ms |
+| All four, or more | Before: no answer at all. Now 7 ms | Now 18 ms |
+
+- A Mapper run takes every core but one, and so does a goldfish: the two together fill the pool that all of Kotlin's `Dispatchers.Default`
+  shares. Whatever else of the Kotlin app stands on it waits then too; only the Lounge's door was taken out.
+- A swarm is the network's and not the cores': its agents wait for their providers. Read, not run.
+- **Not measured**: the window's own painting beside it, and a computer short of memory.
+
+## The evenings again, on the lead's base c93e80b3c (26 December)
+
+- `evening.py` and the three walks did not catch the page's line any more since the page asks at `/ws?asks`: no line would have dropped
+  there, and no phone slept. Mended; its two phones now have a phone's line as well (400 ms each way, one message in ten late by a
+  second or more), hurried with the hours.
+- Run here with Chromium alone: one hour ten times as fast with five duels at the one table, and three hours twenty times as fast with
+  twenty. Both went well: the tunnel ended twice, the app was closed and was killed in the middle of duels, phones slept for 4 and 10
+  minutes. 9 and 26 duels ended and as many were written down; the app held at most 33 MB in the first; nobody was sent a card that
+  was not theirs to see, nor asked for its picture.
+- Firefox and WebKit are the workflow's to run.

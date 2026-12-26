@@ -8,6 +8,7 @@ use crate::board::board_card::DuelPhase;
 use crate::duel::action::Zone;
 use crate::duel::state::{PileKind, ZoneKind};
 
+use super::clear_of;
 use super::form_factor::FormFactor;
 use super::slot::Slot;
 use super::{at_least, coerce, float, max, min};
@@ -46,6 +47,10 @@ pub const HAND_SCALE: f32 = 1.25;
 const HAND_MOST: f32 = 1.55;
 /// `HAND_CUT`: the share of a hand's card past the window's edge.
 pub const HAND_CUT: f32 = 0.2;
+/// `DROP_WORDS`: how far over a spot the words of a drop begin, dp (B1076).
+pub const DROP_WORDS: f32 = 22.0;
+/// `FINGER`: how much round the pointer is under a finger, dp.
+pub const FINGER: f32 = 22.0;
 
 /// `DuelSpot`: somewhere a card or a control sits on the table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -216,6 +221,25 @@ impl DuelLayout {
     #[must_use]
     pub fn far(&self) -> i32 {
         1_i32.wrapping_sub(self.bottom)
+    }
+
+    /// `dropWords(spot, wide, high, held, x, y)`: where the words of what letting go will do stand, for a card held over a spot
+    /// (B1076): over the spot, and whole between the rails; where the card held (none where it gets out of the way) or the
+    /// hand under the pointer would cover them, the nearest place that is clear of both.
+    #[must_use]
+    pub fn drop_words(&self, spot: &Slot, (wide, high): (f32, f32), held: Option<Slot>, (x, y): (f32, f32)) -> Slot {
+        let from = self.inspector.map_or(0.0, |s| s.right());
+        let room =
+            Slot { left: from, top: 0.0, width: self.log.map_or(self.width, |s| s.left) - from, height: self.height };
+        let want = Slot {
+            left: spot.left.min(room.right() - wide).max(room.left),
+            top: (spot.top - DROP_WORDS).min(self.height - high).max(0.0),
+            width: wide,
+            height: high,
+        };
+        let Some(held) = held else { return want };
+        let hand = Slot { left: x - FINGER, top: y - FINGER, width: FINGER * 2.0, height: self.height - y + FINGER };
+        clear_of::place_by(want, &[held, hand], room, 4.0, 8.0)
     }
 
     /// `phasesCompact`: the column is too short for every phase, and shows the one now, Next phase and End turn.

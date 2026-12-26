@@ -7,7 +7,7 @@
 #
 # When: the way back to the Kotlin app is closed (docs/rust/R8.md), which only kai says. Why each thing goes or stays:
 # docs/rust/start/switch.md. It stops at the first thing that is not as it was when this was written, with the tree as it
-# is then: `git reset --hard` puts everything back. Run it on a branch of its own, and after it:
+# is then: `git reset --hard && git clean -fd fixtures rust docs tools .github` puts everything back. Run it on a branch of its own, and after it:
 #
 #   cd rust && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings
 #   cargo test --workspace && cargo xtask parity && cargo xtask notices --check && cargo xtask deps
@@ -16,12 +16,12 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$root"
 
-[ -d app ] || { echo "after-the-switch: there is no app/ here: it has been run" >&2; exit 1; }
 if [ "${1:-}" != "--do-it" ]; then
     sed -n '2,17p' "$0"
     exit 2
 fi
-[ -z "$(git status --porcelain)" ] || { echo "after-the-switch: the tree has changes of its own. Commit them first" >&2; exit 1; }
+[ -z "$(git status --porcelain)" ] || { echo "after-the-switch: the tree has changes of its own. Commit them first; if they are a run's that stopped: git reset --hard && git clean -fd fixtures rust docs tools .github" >&2; exit 1; }
+[ -d app ] || { echo "after-the-switch: there is no app/ here: it has been run" >&2; exit 1; }
 case "$(git branch --show-current)" in
     main) echo "after-the-switch: not on main: on a branch, to be checked" >&2; exit 1 ;;
 esac
@@ -35,6 +35,8 @@ from tree import *
 
 if not Path("fixtures/SWITCHED").is_file():
     stop("fixtures/SWITCHED is not there: tools/rewrite/switched.sh comes first")
+if "true-words" not in Path("fixtures/SWITCHED").read_text() or "as_the_studio" in Path("rust/crates/neue-pages/src/places.rs").read_text():
+    stop("the pages' tests still say Kotlin's names of places: tools/rewrite/true-words.sh comes first")
 
 # ---- what the Rust app carries ------------------------------------------------------------------------------------------
 
@@ -160,6 +162,15 @@ if "fn the_app_in_the_old_one_s_place_opens_by_its_door_all_that_did" in Path(wi
             stop(f"{wiring} has {tail.count(old)} of: {old[:90]}")
         tail = tail.replace(old, new)
     Path(wiring).write_text(head + tail)
+lounge = f"{crates}/neue-app/src/lounge.rs"
+cut(lounge, '        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../app/table");\n', "        let same = served(KOTLINS_BACK)",
+    '''        let theirs = fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/card_back.png")).expect("the picture");
+''')
+# `cargo xtask older` goes on asking the Kotlin releases, since a device may stay on one: what it puts into their tests is kept beside it.
+runner = f"{crates}/xtask/kotlin/OlderReadsTest.kt"
+move("app/core/src/jvmTest/kotlin/com/kaiharimoto/mastertool/core/compat/OlderReadsTest.kt", runner)
+older = f"{crates}/xtask/src/older.rs"
+edit(older, ("&repository().join(&at))?;", f'&repository().join("{runner}"))?;'))
 packaging = f"{crates}/xtask/src/packaging.rs"
 cut(packaging, "    #[test]\n    fn the_preview_s_identities_are_its_own() {", "    /// The app that takes the Kotlin one's place", "")
 edit(packaging,
@@ -185,10 +196,11 @@ edit(f"{APK}/build.gradle.kts",
 
 gone(*[f"{flows}/{name}.yml" for name in (
     "release-neue", "release", "build-app", "android-smoke", "class-archive", "memory-soak", "shots",
-    "android-release-rehearsal", "android-key-rehearsal", "switch-scripts")])
+    "android-release-rehearsal", "android-key-rehearsal", "switch-scripts", "rust-week-boxes")])
 gone("tools/rust", "tools/shoot.sh", "tools/budgets.json", "tools/budgets.py", "tools/configs", "tools/lounge/smoke.sh", "tools/lounge/walk.js",
      "tools/perf/class_archive_proof.ps1", "tools/perf/memory-linux.sh", "tools/perf/soak-linux.sh", "tools/perf/soak_summary.py",
-     "tools/perf/starts-linux.sh", "tools/perf/proposals", "tools/neue-ui", "tools/sync-clocks", "tools/android/walk.sh")
+     "tools/perf/starts-linux.sh", "tools/perf/proposals", "tools/neue-ui", "tools/sync-clocks", "tools/android/walk.sh",
+     "tools/release/kotlin-stores.sh")  # held a Kotlin release before 2.0.0 opened its folder
 # The first pages somebody reads.
 text = Path("README.md").read_text()
 at, to = text.index("# How it is built\n"), text.index("## License\n")
@@ -204,9 +216,9 @@ if "EXPECTED_SHA256" in Path(key).read_text():  # gone once the new key is in (t
 
 # Of what was made for the rewrite, what tries the app's packages stays, with the rest of the release's, and so does what walks the
 # app as it really runs; what needs both apps goes, and these scripts with it.
-WALKS = {"window-walk.py", "window-walk.ps1", "operator-walk.py", "operator-walk.sh", "operator-night.py", "walk_app.py", "walk_clock.c",
+WALKS = {"window-walk.py", "window-walk.ps1", "window-duel.py", "operator-walk.py", "operator-walk.sh", "operator-night.py", "walk_app.py", "walk_clock.c",
          "walk_pretends.py", "walk_systems.py", "update-walk.py", "update-walk-android.py", "pack-preview.sh", "power-cut.sh",
-         "power_cut.py", "ten-minutes.py", "long-use.py", "made-up-model.py", "hands.py", "first-start.sh", "forget.ps1", "as-somebody.ps1", "letters-walk.ps1"}
+         "power_cut.py", "ten-minutes.py", "long-use.py", "made-up-model.py", "hands.py", "first-start.sh", "forget.ps1", "as-somebody.ps1", "letters-walk.ps1", "webdav-servers.sh"}
 for file in git("ls-files", "tools/rewrite").splitlines():
     name = Path(file).name
     to = "release" if name.startswith("switch-") or name in ("ffmpeg-linux.sh", "gradle-again.sh", "slow.sh") else "walk" if name in WALKS else None
@@ -299,7 +311,7 @@ edit(".gitattributes", *[(line + "\n", "") for line in Path(".gitattributes").re
 
 # ---- the app, and the paths ----------------------------------------------------------------------------------------------------
 
-gone("app")
+gone("app", f"{crates}/xtask/src/stores.txt")
 subprocess.run(["rm", "-rf", "app"], check=True)
 for file in git("ls-files", "rust", "tools", ".github", "docs/fonts", "docs/release").splitlines():
     if not Path(file).is_file():
@@ -314,7 +326,7 @@ for file in git("ls-files", "rust", "tools", ".github", "docs/fonts", "docs/rele
     if new != text:
         Path(file).write_text(new)
 # Whatever still names a path in there, and was not known to do it in words or in a made-up one, reads a file that is gone.
-WORDS = {f"{crates}/neue-pages/tests/common/answers.rs", f"{crates}/neue-profile/src/tests.rs", f"{crates}/neue-store/src/ends.rs", f"{crates}/xtask/src/parity.rs"}
+WORDS = {f"{crates}/neue-pages/tests/common/answers.rs", f"{crates}/neue-profile/src/tests.rs", f"{crates}/neue-store/src/ends.rs", f"{crates}/xtask/src/parity.rs", older}
 named = subprocess.run(["git", "grep", "-nE", r"\.\./app/|\.join\(\"app[/\"]|\"app/|/app/(neue|table|core|androidApp|builder|studio|guest)/", "--", "rust/crates", "rust/packaging"],
                        capture_output=True, text=True).stdout.splitlines()
 read = [line for line in named if line.split(":")[0] not in WORDS]
@@ -347,7 +359,8 @@ for file in git("ls-files", ".github", "tools", "rust/packaging", APK).splitline
             left.append(f"{file}:{n}: {line.strip()[:150]}")
 if left:
     stop("these run what is gone; say above what each is to run instead\n  " + "\n  ".join(left))
-print("after-the-switch: the Kotlin app is out of the tree. Look at `git status`, then check it as the head of this script says.")
 P
 (cd rust && cargo fmt --all)
+echo "The Kotlin app is out of the tree, whole (after-the-switch.sh)." >> fixtures/SWITCHED
 git add -A
+echo 'after-the-switch: the Kotlin app is out of the tree. Look at `git status`, then check it as the head of this script says.'
