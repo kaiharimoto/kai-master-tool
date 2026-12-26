@@ -498,6 +498,29 @@ pub fn heard(app: &mut App) -> Option<Heard> {
     Some(Heard { came, by_hand })
 }
 
+/// How long the library is waited for as the app closes, to be asked whether it has the deck.
+const ASKED: std::time::Duration = std::time::Duration::from_secs(1);
+/// How long it is waited for otherwise: rusqlite's own.
+const WAITED: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Whether the library has the builder's deck just as it stands: its cards, its name and what it holds beside them. A deck
+/// changed and changed back is; one the library does not answer for within a moment is not.
+pub fn is_kept(app: &App) -> bool {
+    let state = &app.builder;
+    // One that was just refused is not waited for again.
+    let (Some(library), Some(id), false) = (&app.library, &state.deck_id, state.prefs.auto_save) else { return false };
+    let _ = library.busy_timeout(ASKED);
+    let stored = decks::by_id(library, id);
+    let _ = library.busy_timeout(WAITED);
+    let Ok(Some(stored)) = stored else { return false };
+    let extended = stored.extended.as_ref();
+    let now = deck_groups_codec::write(state.extended.as_ref(), &state.stored_groups());
+    // As it is, or as this build would write it again.
+    let same =
+        || now == stored.extended || now == deck_groups_codec::write(extended, &deck_groups_codec::read(extended));
+    stored.entry.name == named(&state.name) && stored.entry.deck == state.deck && same()
+}
+
 /// Where what does not read is kept (`UnreadDocuments`).
 const UNREAD: &str = "backups/unread";
 

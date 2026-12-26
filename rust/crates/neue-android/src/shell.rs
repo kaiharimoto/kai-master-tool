@@ -171,6 +171,8 @@ struct Shell {
     held: (String, (usize, usize)),
     /// What the screen was last asked for, and whether the sensors were.
     screen: Option<Screen>,
+    /// Whether Back is the app's to take, as Java was last told.
+    takes_back: bool,
     turns: Turns,
     tilting: &'static str,
     /// `TalkBack`, while it is on.
@@ -183,6 +185,26 @@ struct Shell {
     dirty: bool,
     /// The activity is gone: the loop ends.
     gone: bool,
+}
+
+/// What a person reads in the app's place when what it keeps did not open. A folder that was refused says why in whole
+/// sentences; a library that did not open in a folder that `stands` has `SQLite`'s words.
+fn unopened(why: Option<&str>, stands: bool) -> Option<String> {
+    let why = why.filter(|_| neue_core::edition::SWITCHED)?;
+    Some(if stands { format!("Your library could not be opened. It says: {why}.") } else { why.to_string() })
+}
+
+/// Where the last run and the start `began` left off, said: a deck it copied as it crashed among it, and this one's left for a crash to
+/// copy.
+fn picks_up(host: &mut Host, root: Option<&DataRoot>, began: &Began) {
+    backups::began(&mut host.app, began);
+    let Some(root) = root else { return };
+    host.restarted(root);
+    // A deck's name is the person's word: said where a walk reads the log, and nowhere else.
+    if let Some(note) = host.app.notes.said().filter(|_| log::is_watched()) {
+        say(CRASH, &format!("the last run left: {}", note.words()));
+    }
+    crashes::copies(host.standing());
 }
 
 /// The app's thread, from `android_main` to the activity's end.
@@ -207,8 +229,8 @@ pub fn run(app: &AndroidApp) {
     if let Some(said) = &loaded.said {
         say(START, said);
     }
-    if let Some(why) = loaded.unkept.as_ref().filter(|_| neue_core::edition::SWITCHED) {
-        return stopped(app, why);
+    if let Some(why) = unopened(loaded.unkept.as_deref(), root.is_ok()) {
+        return stopped(app, &why);
     }
     let state = &loaded.app.builder;
     say(
@@ -242,8 +264,7 @@ pub fn run(app: &AndroidApp) {
     host.waits_for_no_disk();
     host.app.android = true;
     host.app.zone = platform::zone_ahead;
-    host.app.memory = Some(Arc::new(crashes::health));
-    backups::began(&mut host.app, &began);
+    picks_up(&mut host, root.as_deref(), &began);
     given(&mut host, root.as_ref());
     // Every card's original, in the app's own folder, over a network that costs nothing.
     host.opens_art(Arc::new(ways::Originals));
@@ -265,6 +286,7 @@ pub fn run(app: &AndroidApp) {
         typing: None,
         held: (String::new(), (0, 0)),
         screen: None,
+        takes_back: false,
         turns: Turns::default(),
         tilting: "off",
         reader: Reader::default(),
@@ -510,6 +532,7 @@ const TELLS: System = System {
 
 /// What the app is given to work with, and what it does as it opens (`NeueEffects`).
 fn given(host: &mut Host, root: Option<&Arc<DataRoot>>) {
+    host.app.memory = Some(Arc::new(crashes::health));
     host.app.unmetered = platform::unmetered;
     neue_pages::feel::played_by(crate::asks::feel);
     neue_runs::logs_to(|words| say(AI, words));
@@ -1020,15 +1043,9 @@ impl Shell {
         InputStatus::Handled
     }
 
-    /// A key: Back through the chain; another key of a hardware keyboard through the desk's shortcut table.
+    /// A key of a hardware keyboard, through the desk's shortcut table. Back is none of them: Java tells of it (`backPressed`).
     fn key(&mut self, key: &KeyEvent<'_>) -> InputStatus {
         let code = u32::from(key.key_code()) as i32;
-        if code == keys::BACK {
-            if key.action() == KeyAction::Up {
-                self.back();
-            }
-            return InputStatus::Handled;
-        }
         let Some(name) = keys::name(code) else { return InputStatus::Unhandled };
         if key.action() == KeyAction::Up {
             let outcome = self.host.dispatch(Input::LetGo(Some(name)));
@@ -1263,6 +1280,9 @@ impl Shell {
             }
             self.keyboard = keyboard;
         }
+        for _ in 0..platform::BACK_PRESSED.swap(0, Ordering::SeqCst) {
+            self.back();
+        }
         self.short_of_memory();
         self.follow_companion();
         self.work.follow(&mut self.host.app);
@@ -1273,7 +1293,7 @@ impl Shell {
             self.owed = true;
         }
         self.found();
-        platform::WANTS_BACK.store(self.host.may_go_back(), Ordering::SeqCst);
+        self.follow_back();
         self.saved("auto save");
         if self.host.take_redraw() {
             self.owed = true;
@@ -1287,6 +1307,16 @@ impl Shell {
             && let Some(page) = self.host.telling()
         {
             self.reader.tell(neue_host::reader::standing(page, (left, top)));
+        }
+    }
+
+    /// Whether Back has something to close, told to Java as it changes, which asks Android for it only while it has.
+    fn follow_back(&mut self) {
+        let takes = self.host.may_go_back();
+        platform::WANTS_BACK.store(takes, Ordering::SeqCst);
+        if takes != self.takes_back {
+            self.takes_back = takes;
+            asks::ask(&self.app, what::BACK, if takes { "on" } else { "off" }, "");
         }
     }
 
@@ -1349,6 +1379,16 @@ impl Shell {
         say(CRASH, &format!("the walk provoked {provoked:?}"));
         match provoked {
             Provoked::Panic => panic!("a made-up panic the walk asked for (neue.crash=rust)"),
+            Provoked::PanicUnsaved => {
+                let builder = &mut self.host.app.builder;
+                builder.prefs.auto_save = false;
+                builder.name = "Lantern Parade".into();
+                builder.dirty = true;
+                // As any input leaves it, and then one that breaks with the deck half changed.
+                self.host.tick();
+                self.host.app.builder.deck.main.clear();
+                panic!("a made-up panic the walk asked for (neue.crash=unsaved)")
+            }
             Provoked::Abort => std::process::abort(),
             Provoked::Export => asks::export(&mut self.host),
             Provoked::ShareText => asks::share(&self.app, &self.host, false),

@@ -601,6 +601,20 @@ fn deleting_asks_first_and_takes_everything_kept_for_the_deck() {
     assert!(shelf.says(asks), "{:?}", shelf.said());
     shelf.click("confirm:cancel");
     assert_eq!(shelf.kept().len(), 3, "Cancel deletes nothing");
+    // With sync on, the other devices delete it too, and it is said (B1036).
+    // A service chosen and no place in it yet syncs nothing.
+    shelf.hands.app.update_settings(|s| s.sync.service = "folder".into());
+    shelf.act("delete", "a");
+    assert!(shelf.says(asks), "{:?}", shelf.said());
+    shelf.click("confirm:cancel");
+    let place = tempfile::tempdir().expect("a folder");
+    common::place::meets(&mut shelf.hands.app, "Desk", place.path());
+    shelf.hands.lay_out();
+    shelf.act("delete", "a");
+    let asks = format!("{asks} Sync is on: it is deleted on your other devices too.");
+    assert!(shelf.says(&asks), "{:?}", shelf.said());
+    shelf.click("confirm:cancel");
+    shelf.hands.app.update_settings(|s| s.sync.service = "off".into());
     shelf.act("delete", "a");
     shelf.click("confirm:do");
     assert_eq!(shelf.names(), ["Marsh Choir", "Tin Orchard"]);

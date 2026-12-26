@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.data
 
+import com.kaiharimoto.mastertool.core.async.Background
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +37,28 @@ object KeepTrying {
                 now.update { it + (what to why(e)) }
             }
             delay(everyMs)
+        }
+    }
+
+    /** How long after a read that failed it is made again; the tests set it. */
+    var readEveryMs = 1_000L
+
+    /**
+     * What [read] gives, asked again every [readEveryMs] for as long as it fails; the first failure is written down and said as
+     * [what]'s. Whoever waits for a stored document so never goes on with an empty one in its place (B502).
+     */
+    suspend fun <T> read(what: String, read: suspend () -> T): T {
+        var told = false
+        while (true) {
+            try {
+                return read()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!told) Background.failure("Reading your $what", e)
+                told = true
+            }
+            delay(readEveryMs)
         }
     }
 

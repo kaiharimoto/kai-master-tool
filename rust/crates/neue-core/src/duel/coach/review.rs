@@ -2,7 +2,7 @@
 //!
 //! Parity lane: `misplay-drills`.
 
-use crate::kotlinx::{self, Config};
+use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
 
 /// `Review.FOLDER`: under `<data>/duel/`, beside the replays.
@@ -152,9 +152,12 @@ impl ReviewBook {
 }
 
 /// `ReviewCodec.encode(b)`.
-#[must_use]
-pub fn encode(b: &ReviewBook) -> String {
-    kotlinx::encode(b, &JSON).unwrap_or_default()
+///
+/// # Errors
+///
+/// It holds a number that no document can hold.
+pub fn encode(b: &ReviewBook) -> Result<String, Failure> {
+    kotlinx::encode(b, &JSON)
 }
 
 /// `ReviewCodec.decode(text)`: a file that does not read is no review.

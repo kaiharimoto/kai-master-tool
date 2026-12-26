@@ -21,7 +21,7 @@ use neue_ai::talks::Talks;
 use neue_core::ai::asked::Asked;
 use neue_core::ai::chat::{MODE_STUDY, MODE_WRITE, Usage};
 use neue_core::ai::crew::crew_fold::{CrewSnapshot, TaskState};
-use neue_core::ai::crew::crew_log::{self, ALIVE, CrewEntry};
+use neue_core::ai::crew::crew_log::{self, ALIVE, CrewEntry, ROOT_WAITING};
 use neue_core::ai::crew::crew_rules::CrewBounds;
 use neue_core::ai::crew::run_profile::RunProfile;
 use neue_core::ai::crew::study_claims;
@@ -79,6 +79,10 @@ struct Scene {
     crew: Mutex<String>,
     /// The conversations begun beside the crew's, in their order: their ids have none.
     beside: Mutex<Vec<String>>,
+    /// How much of what stands beside the crew has been begun.
+    begun: AtomicUsize,
+    /// Whether the crew's own conversation has waited for its agents, as its log says.
+    waited: AtomicBool,
     cut: AtomicBool,
     over: AtomicBool,
 }
@@ -107,6 +111,13 @@ impl Scene {
 
     fn times(&self, who: &str) -> usize {
         self.asked.lock().unwrap().get(who).map_or(0, Vec::len)
+    }
+
+    /// Whether the crew's own conversation is told to wait for its agents the `n`th time it is asked.
+    fn root_waits_at(&self, n: usize) -> bool {
+        let root = list(&self.given, "rules").iter().find(|r| word(r, "name") == "root");
+        let says = root.and_then(|r| list(r, "rounds").get(n - 1));
+        says.is_some_and(|says| list(says, "calls").iter().any(|call| call["name"] == "agent_wait"))
     }
 
     fn waits(&self, until: impl Fn() -> bool) {
@@ -157,8 +168,17 @@ impl Scene {
         let says = rule.and_then(|r| list(r, "rounds").get(round)).unwrap_or(&nothing);
         if let Some((who, n)) = counted(&says["after"]) {
             self.waits(|| self.times(&who) >= n);
+            // One asked for the crew's own next step goes by its answer: where that is to wait, it waits by now.
+            if who == "root" && self.root_waits_at(n) {
+                self.waits(|| self.waited.load(Ordering::Acquire));
+            }
         }
-        thread::sleep(Duration::from_millis(says["rests"].as_u64().unwrap_or(0)));
+        if let Some(ms) = says["rests"].as_u64() {
+            // It rests for what is begun beside it, however long that takes to be.
+            let beside = list(&self.given, "beside").first().is_some_and(|b| !b["at"].is_null());
+            self.waits(|| !beside || self.begun.load(Ordering::Acquire) > 0);
+            thread::sleep(Duration::from_millis(ms));
+        }
         if says["holds"] == true {
             self.waits(|| false);
             return None;
@@ -317,9 +337,11 @@ impl Room {
         let due = if next["over"] == true {
             self.is_still()
         } else {
-            counted(&next["at"]).is_none_or(|(who, n)| self.scene.times(&who) >= n)
+            // By then the crew's own conversation goes by its answer, which is to wait.
+            let waited = self.scene.waited.load(Ordering::Acquire);
+            counted(&next["at"]).is_none_or(|(who, n)| self.scene.times(&who) >= n && waited)
         };
-        // A moment after, when whoever was asked goes by the answer.
+        // A moment after.
         if !due || self.due_at.get_or_insert_with(Instant::now).elapsed() < Duration::from_millis(400) {
             return;
         }
@@ -347,6 +369,7 @@ impl Room {
             "course" => self.studies_a_course(counted(&next["until"]).expect("until when")),
             other => panic!("nobody does {other}"),
         }
+        self.scene.begun.fetch_add(1, Ordering::Release);
     }
 
     fn studies_a_course(&self, (who, n): (String, usize)) {
@@ -396,6 +419,10 @@ impl Room {
         while Instant::now() < over {
             self.host.dispatch(Input::Tick);
             self.answers();
+            if !self.scene.waited.load(Ordering::Acquire) && !self.crew().is_empty() {
+                let log = self.runs.crews().of(&self.crew()).entries();
+                self.scene.waited.store(log.iter().any(|e| e.kind == ROOT_WAITING), Ordering::Release);
+            }
             if done(self) {
                 return;
             }
@@ -599,6 +626,8 @@ fn played(given: &Value, cards: &[neue_core::model::card::Card]) -> Value {
         asked: Mutex::default(),
         crew: Mutex::default(),
         beside: Mutex::default(),
+        begun: AtomicUsize::default(),
+        waited: AtomicBool::new(false),
         cut: AtomicBool::new(false),
         over: AtomicBool::new(false),
     });

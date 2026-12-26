@@ -111,7 +111,9 @@ fun DuelPlayArea(
             Box(Modifier.zIndex(96f).then(across)) { ProposalBar(duels, game.state) }
         }
         // A duel that has ended says so (kai, after 1.1.49): who won and how, and what comes next.
-        if (replay == null) DuelResults.ending(game.state)?.let { end -> Box(Modifier.zIndex(96f).then(across)) { DuelOverBar(h, game.state, end) } }
+        // Upright on a phone a card's moves come as high as these words, and the first of them is the way to read it (B1148).
+        val moves = layout.drawers && duels.verbStrip && duels.inspected != null
+        if (replay == null && !moves) DuelResults.ending(game.state)?.let { end -> Box(Modifier.zIndex(96f).then(across)) { DuelOverBar(h, game.state, end) } }
         // A drawer over all of these: what the table waits on is read again once it is closed, and never lies over its Close.
         if (layout.drawers) Box(Modifier.fillMaxSize().zIndex(97f)) {
             NuDrawer(duels.drawer == "card", { duels.drawer = null }, header = { Label("The card") }) {
@@ -145,8 +147,8 @@ fun ProposalBar(duels: Duels, s: DuelState) {
     val p = s.proposal ?: return
     val asker = DuelWords.seatName(s, p.seat)
     val what = if (p.end) "end the turn" else "go to the ${p.phase?.label} Phase"
-    // At a hot-seat the screen answers for the turn player; online only the turn player's screen does.
-    val answers = !duels.networked || duels.mySeat == s.active
+    // At a hot-seat the screen answers for the turn player; online only the turn player's screen does, and never a watcher's.
+    val answers = !duels.networked || !duels.network.watching && duels.mySeat == s.active
     // Over the table's top edge on the ground held for it, with no edge (NEUE-UI §6.9): the ask in words, the answers
     // after it (07-duel: "Go on  Not yet").
     Row(

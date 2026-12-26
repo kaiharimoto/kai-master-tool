@@ -202,7 +202,7 @@ impl Plays for Played<'_> {
 
 #[test]
 fn a_library_is_kept_as_on_kotlin_s_page() {
-    let asked = Asked::read("decks");
+    let asked = Asked::read_today("decks");
     let told: Vec<String> =
         asked.scripts.iter().filter_map(|script| difference(&mut Played::of(&asked, script), script)).collect();
     assert!(told.is_empty(), "{} of {} scripts differ\n{}", told.len(), asked.scripts.len(), told.join("\n"));
@@ -210,6 +210,6 @@ fn a_library_is_kept_as_on_kotlin_s_page() {
 
 #[test]
 fn on_a_phone_of_its_real_height_a_finger_reaches_all_of_it() {
-    let asked = Asked::read("decks");
+    let asked = Asked::read_today("decks");
     by_fingers(&asked, &[], |script| Played::of(&asked, script));
 }

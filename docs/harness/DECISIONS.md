@@ -1286,3 +1286,39 @@ decisions are at the top of each section, each with its date (UTC).
   - **Tried before the switch**: the two apps against each other at one table, the sync services' and the providers' bad days in both, the Rust app on Android 8 to 16, a friend's page kept
     open over the switch, and the week of the switch followed word by word by somebody who did not write it.
   - **The app's own opponent plays weakly** (a third stranger: "not against this opponent"): it waits for the mends of the search after the switch, B1035 and B232 with them.
+- **The turn of the day, 25 to 26 December, 23:30 to 00:30 UTC.** Decided on the way:
+  - **The sync release waits.** Its run was red by four of the Rust app's own tests: three looked too early on a slow machine, and Shootout dealt other hands on an Intel Mac, because the
+    system's `exp` and `ln` differ there in the last bit and two pairs were exactly tied. The three tests now wait for what they ask about, with no bound widened; Shootout's arithmetic is one
+    library's on every system (`shootout::math::everywhere`), held by a law. Nothing was run again for a pass.
+  - **It also takes one mend of Kotlin's own: B1188.** Settings' *Restore* opened with an empty list, and `R8.md` makes that list the way back in the week of the switch. Since `app/` has
+    changed, all four workflows run again on its tree.
+  - **No kept answer holds a real day.** Two recordings held one and went red at midnight; they say how far off a day is, and a run under other dates looks for the rest.
+  - **A phone's plate shows both numbers wherever there is room; else the one that battles** (B1065), every plate at one height; the opened card and a screen reader always say both.
+  - **A question in the Shortcut window goes with the table it was asked on** (B614). **A Lounge page older than the door is told to load again** (B1149).
+  - **The window never waits for a disk** (B1189): saves on one thread, in order, in the Rust app. Before the switch if a library of 6,000 cards is felt on an ordinary drive or if it is read
+    and quiet by 27 December, 18:00 UTC; else first after it.
+  - **The referee's mends wait for the day after the switch, all together**, and a search version's verdict won under the old rules stays in use, said to be so, until the ladder is played anew.
+  - **kai follows one page in the week of the switch**, `docs/release/kais-week.md`: `R8.md` points to it. Its boxes for PowerShell are run on Windows out of the page itself before kai has it,
+    and it is theirs only when critic A would begin day 1 with it.
+  - **A sum of money a person types is read by one function** (B1195): "2,50" was 250 dollars in both apps. What can be read two ways is refused in words.
+  - **A script that drives a device refuses any that is not an emulator**, in its first line of work and with no way round it.
+- **The night of 26 December, 00:30 to 01:20 UTC.** Decided on the way:
+  - **The sync release's Rust run went again, twice in ten minutes, before it had cost more than its start.** Nine planted mistakes named lines that Shootout's new arithmetic had moved, and one
+    test looked before its program had said who it was. Both are tests' text; the other three runs do not read it and were kept. From now on: whoever changes a line of `neue-core` or
+    `neue-pages` asks `cargo test -p neue-lanes --test stale` before pushing, and a release's tree is asked for its pins and its planted mistakes before its run begins.
+  - **Undo against the app's own player waits for the person** (B1160), both apps: nobody is cued on a table put back by Undo or Redo until the person moves or says *Go on*.
+  - **Sync that never rests goes first with r710a-sync** (B1190). **Sending again what a sync place lost waits** (B1161, B1162): with a place put back to an earlier day it could stop the other
+    devices for good; without it such a place heals by itself.
+  - **A new Field Spell over one's own** (B1192): the person's road is mended now, Search's and the referee's with the other mends after the switch.
+  - **B923, B1151 and LATER 35 go before the switch**: each is small, and each is met in the first hour.
+  - **Say the moves aloud** (B617): at a table with another player one's own face-down card is "a card" too, whoever listens.
+  - **Android's Back that leaves the app** (B1182) is a fault of the Rust app alone. Its mend had been joined to Kotlin on a reading; the walk of the released app showed Kotlin right, and it was
+    taken out again. What Kotlin does is asked of the released app before it is changed.
+  - **A screen reader ended the Rust app on Android 8 and 9, and was told an empty page first on all** (B1196). Neither mend joins before one run says it on every version.
+  - **Android 9's emulator ends as its camera starts**: the scanner is "not tried" there, by name, and the rest is walked.
+  - **An app that cannot finish closing on a disk that no longer answers hides its window and ends itself** (B1181), both apps, 3 seconds past the limit.
+  - **The phone remote**, both apps, after 1.3.7: the desk says which phone was paired just now and how to unpair it, and an answer that did not come is "not known". A Start that came by sync
+    lives a day, not three (after the switch).
+  - **A card's plate under 40 dp stays empty** (B1065): on a phone 360 dp wide the opened card and a screen reader say the numbers.
+  - **Another Kotlin release goes out before day 1 of the switch**, with what both apps had mended since 1.3.7.
+  - **The boxes of kai's week** run by themselves whenever their page or their script changes. A server's Windows is told to let a person install, as a personal one does, and says so.

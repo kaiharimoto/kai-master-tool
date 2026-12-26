@@ -12,6 +12,7 @@ use std::thread::{self, ThreadId};
 use neue_core::operator::{operator_log, unattended};
 use neue_host::background;
 use neue_host::crash::{self, Caught, CrashScene, SCENE_THREAD};
+use neue_host::crash_copy::Standing;
 use neue_host::guard::Guard;
 use neue_host::health::{HERE, Health, Memory};
 use neue_host::last::Last;
@@ -37,6 +38,14 @@ static KEEPER: OnceLock<Keeper> = OnceLock::new();
 
 /// The page in view, for a crash's entry.
 static PAGE: Mutex<String> = Mutex::new(String::new());
+
+/// The window's deck that nobody saved, copied at a crash.
+static STANDING: OnceLock<Standing> = OnceLock::new();
+
+/// A crash copies what is left there.
+pub fn copies(standing: Standing) {
+    let _ = STANDING.set(standing);
+}
 
 /// What the run before this one left.
 #[derive(Default)]
@@ -226,6 +235,10 @@ fn panicked(info: &PanicHookInfo<'_>) {
     let caught = Caught { trace, headline, thread };
     let log = keeper.log.last_lines();
     crash::caught(&keeper.root, &caught, &keeper.version, &keeper.system, &keeper.log.session, &log, &scene);
+    // Last, once the crash is written down: this may take two seconds.
+    if let Some(standing) = STANDING.get() {
+        standing.copy();
+    }
     // As Kotlin's handler ends the process: nothing unwinds through the window system's own frames.
     std::process::exit(1);
 }
@@ -264,6 +277,17 @@ mod tests {
             assert!(!neue_pages::tools::held::is_held());
             std::process::exit(7);
         }
+        if kind == "deck" {
+            let root = DataRoot::open_at(folder.as_ref()).expect("the folder");
+            let fonts = neue_kit::fonts::Fonts::new().expect("the fonts");
+            let loaded = neue_host::builder::own(Ok(&root));
+            let mut host = neue_host::Host::new(fonts, loaded, None, Box::new(|_| {}));
+            host.set_window(1600, 900, 1.0);
+            copies(host.standing());
+            host.app.builder.name = "Lantern Parade".into();
+            host.app.builder.dirty = true;
+            host.tick();
+        }
         panic!("the app fell in");
     }
 
@@ -273,7 +297,7 @@ mod tests {
         if let Ok(kind) = std::env::var(CHILD) {
             return child(&kind);
         }
-        for (kind, code, crashed) in [("tool", 7, false), ("app", 1, true)] {
+        for (kind, code, crashed) in [("tool", 7, false), ("app", 1, true), ("deck", 1, true)] {
             let dir = tempfile::tempdir().expect("a folder");
             let ended = Command::new(std::env::current_exe().expect("this test"))
                 .args(["--exact", "crashes::tests::a_tools_break_down_is_not_the_apps", "--test-threads=1"])
@@ -283,6 +307,10 @@ mod tests {
                 .expect("a child");
             assert_eq!(ended.status.code(), Some(code), "{kind}: {}", String::from_utf8_lossy(&ended.stderr));
             assert_eq!(dir.path().join(neue_host::crash::CRASH_FILE).exists(), crashed, "{kind}");
+            // What nobody had saved is beside the library, and the next start is told.
+            let copies = DataRoot::open_at(dir.path()).expect("the folder").files("recovered").expect("listed");
+            assert_eq!(copies.len(), usize::from(kind == "deck"), "{kind}: {copies:?}");
+            assert_eq!(dir.path().join("operator/guard-restart.txt").exists(), kind == "deck", "{kind}");
         }
     }
 }

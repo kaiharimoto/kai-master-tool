@@ -25,8 +25,9 @@ pub struct Asked {
 }
 
 impl Asked {
-    /// `intent(actions, force)`: the message that asks for them, or none when they are on their way already.
-    pub fn intent(&mut self, actions: &[DuelAction], force: bool) -> Option<Intent> {
+    /// `intent(actions, force, deck)`: the message that asks for them, or none when they are on their way already; `deck` when
+    /// the guest's own lies open.
+    pub fn intent(&mut self, actions: &[DuelAction], force: bool, deck: Option<Vec<i32>>) -> Option<Intent> {
         let done = self.heard.unwrap_or(i32::MAX);
         let same = self.waits.as_ref().is_some_and(|(last, was)| *last > done && was == actions);
         if same && actions.iter().any(|a| !a.social()) {
@@ -35,7 +36,7 @@ impl Asked {
         self.seq = self.seq.wrapping_add(1);
         self.waits = Some((self.seq, actions.to_vec()));
         let mut intent = Intent::new(self.seq, actions.to_vec(), force);
-        intent.seen = self.seen;
+        (intent.seen, intent.deck) = (self.seen, deck);
         Some(intent)
     }
 

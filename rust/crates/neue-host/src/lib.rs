@@ -26,6 +26,7 @@ pub mod builder;
 pub mod companion;
 mod compose;
 pub mod crash;
+pub mod crash_copy;
 pub mod crash_report;
 pub mod crash_screen;
 pub mod frames;
@@ -240,6 +241,13 @@ pub struct Host {
     pub last: Last,
     /// The data folder held again, where the drive it was held on went away.
     hold: Option<neue_profile::lock::Hold>,
+    /// The deck copied last because nobody had saved it ([`Host::copy_unsaved`]).
+    copied: Option<guard::Copied>,
+    /// What the last run left to be said ([`Host::restarted`]).
+    left: Option<guard::Left>,
+    /// The deck nobody saved, for a crash's hook, and which one was left there last ([`crash_copy`]).
+    standing: crash_copy::Standing,
+    stood: Option<(Option<String>, u64, String)>,
     /// What is owed then: the settings' own document, and the two choices the classic row keeps.
     owed: (bool, bool),
     /// Whether the person was told that the deck, and that the settings, could not be written, since either last was: a
@@ -351,6 +359,10 @@ impl Host {
             keeping: None,
             last: Last::default(),
             hold: None,
+            copied: None,
+            left: None,
+            standing: crash_copy::Standing::default(),
+            stood: None,
             owed: (false, false),
             told: (false, false),
             classic,
@@ -1276,6 +1288,7 @@ impl Host {
                 self.invalidate();
             }
         }
+        self.leave_standing();
         let state = &self.app.builder;
         // One with changes when Auto save is turned on is owed a save, whatever is changed next (B358).
         let saved = neue_pages::library::being_saved(&self.app);
@@ -1339,11 +1352,13 @@ impl Host {
     }
 
     /// The app is closing, or leaving the screen of a phone or tablet, which may end it there: what waits is written, the
-    /// World's editor and desktop with it, a take under way is kept, and the deck is saved where Auto save owes it. Kotlin's
-    /// desktop loses a deck changed within Auto save's second and a half of the close.
+    /// World's editor and desktop with it, a take under way is kept, and the deck is saved where Auto save owes it. One it does
+    /// not, or that could not be saved, is copied beside the library.
     pub fn closing(&mut self) {
         self.keeps_first();
         let last = self.last.clone();
+        last.at("the copy of a deck nobody saved");
+        self.copy_unsaved();
         let duel = |app: &App| app.held::<Duels>().is_some_and(Duels::unsaved);
         let slides = |app: &App| app.held::<Presentations>().is_some_and(Presentations::unsaved);
         for (what, owed) in [("the duel", duel(&self.app)), ("the slides", slides(&self.app))] {
@@ -1782,6 +1797,11 @@ impl Host {
         }
         let companion = self.companion_tick();
         let again = self.asks_again();
+        // Last, since a note may have gone and a deck been saved by all this, and nothing may happen for an hour after.
+        if open {
+            self.say_what_was_left();
+        }
+        self.leave_standing();
         // Asleep until something happens, but for a tick the page or a note asked for, a save that is owed or the round clock.
         let now = self.now();
         let tick = self
@@ -1879,6 +1899,8 @@ impl Host {
             Ok(()) => {
                 self.told.0 = false;
                 self.sees();
+                // Saved, it is nothing for a crash to copy.
+                self.leave_standing();
                 self.invalidate();
             }
             Err(why) => {

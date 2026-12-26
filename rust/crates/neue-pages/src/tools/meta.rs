@@ -116,6 +116,12 @@ fn analyze(app: &App, id: Option<&str>) -> Result<Answer, String> {
         let Some(s) = stored(app, id)? else { return Ok(Answer::fail(format!("No deck {id}."))) };
         (s.entry.name, s.entry.deck, deck_groups_codec::read(s.extended.as_ref()).groups)
     };
+    // With no pool nothing of it can be told, and each card would be a problem (B1014).
+    if let Some(waits) = state.unjudged_of(&deck) {
+        return Ok(Answer::fail(format!(
+            "\u{201c}{name}\u{201d} is not checked yet: {waits}. Try again once the cards are here."
+        )));
+    }
     let find = |id: CardId| state.cards.by_id(id);
     let said = deck_analysis::describe(&deck, &find, state.format, &groups, Some(&state.rules()), &state.today);
     Ok(Answer::ok(format!("\u{201c}{name}\u{201d}\n{said}"), format!("Analysed \u{201c}{name}\u{201d}")))
@@ -1063,6 +1069,9 @@ fn past_said(
     let wrong = errors(&issues);
     said.push(if deck.main.is_empty() {
         format!("\u{201c}{name}\u{201d} has no Main Deck to check.")
+    } else if let Some(waits) = app.builder.unjudged_of(deck) {
+        // Every card would be one nobody knows (B1014).
+        format!("\u{201c}{name}\u{201d} is not checked yet: {waits}.")
     } else if wrong.is_empty() {
         format!("\u{201c}{name}\u{201d} was legal that day.")
     } else {

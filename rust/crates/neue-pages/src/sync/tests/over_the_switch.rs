@@ -45,7 +45,14 @@ fn files(folder: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 
 /// A sync as the app itself makes it.
 fn past(desk: &Device, place: &FolderPlace, at: &str) -> SyncReport {
-    let who = Who { switched: true, name: desk.name, root: &desk.root, version: &desk.version, clock: Rc::new(now) };
+    let who = Who {
+        switched: true,
+        name: desk.name,
+        root: &desk.root,
+        version: &desk.version,
+        clock: Rc::new(now),
+        books: &BookLock::default(),
+    };
     run_once(place, at, &who, desk, None).0.expect("synced")
 }
 

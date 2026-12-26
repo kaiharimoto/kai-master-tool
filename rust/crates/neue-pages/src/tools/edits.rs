@@ -114,6 +114,7 @@ fn show_in_pool(app: &mut App, i: &Object) -> Answer {
     if !app.settings().pool_visible {
         app.update_settings(|s| s.pool_visible = true);
     }
+    app.builder.bring_pool();
     if tool_spec::bool(i, "clear") == Some(true) {
         app.builder.query = String::new();
         app.builder.set_filter(CardFilter::NONE);

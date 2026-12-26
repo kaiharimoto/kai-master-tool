@@ -43,7 +43,7 @@ use crate::library;
 use crate::prep::Prep;
 use crate::present::holder;
 use crate::remote;
-use crate::shell::{App, Held, Waker};
+use crate::shell::{App, BookLock, Held, Waker};
 use crate::tools::brains;
 use crate::webs::{self, Webs};
 use crate::{menus::Ask as PageAsk, own_art};
@@ -328,6 +328,7 @@ struct Job {
     secrets: Secrets,
     known: Arc<Mutex<ManifestCache>>,
     stamps: Option<std::collections::HashMap<String, String>>,
+    writer: BookLock,
 }
 
 impl Job {
@@ -377,6 +378,7 @@ impl Job {
             root: &self.root,
             version: &self.version,
             clock: self.clock(),
+            books: &self.writer,
         };
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         let (done, changed, waiting, art, passed) = run_once(place, &self.at, &who, window, Some(&mut known));
@@ -524,6 +526,7 @@ impl SyncCenter {
                 secrets,
                 known: Arc::clone(&self.known),
                 stamps,
+                writer: app.books.clone(),
                 prefs: p,
             };
             let remote = self.remote(app);

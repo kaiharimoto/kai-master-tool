@@ -468,7 +468,14 @@ fn play(cards: &CardIndex, given: &Value, kotlin: &[Value]) -> (Vec<Value>, BTre
                 step["does"].is_null() || at.is_some_and(|at| played.0.asked.load(Ordering::SeqCst) >= at)
             });
             match step["does"].as_str() {
-                Some("stop") => labs(&mut w, |l, _| l.stop()),
+                Some("stop") => {
+                    labs(&mut w, |l, _| l.stop());
+                    // B1142: its model has not let go yet, so nothing may begin beside it.
+                    let (begun, trial) = (played.0.begun.load(Ordering::SeqCst), text(step, "start"));
+                    let again = labs(&mut w, |l, app| l.start(app, trial));
+                    assert!(again.is_err_and(|why| why.contains("still being written")));
+                    assert_eq!(played.0.begun.load(Ordering::SeqCst), begun, "one run at a time");
+                }
                 Some(_) => busy(&mut w.hands.app, true),
                 None => {}
             }

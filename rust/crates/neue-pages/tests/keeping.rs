@@ -915,6 +915,34 @@ fn on_a_taken_folder(folder: &std::path::Path, form: Form, size: (i32, i32), den
     window
 }
 
+/// A row that holds something this version does not know is never saved over: each start says so, before anything is changed.
+#[test]
+fn what_is_not_kept_is_said_as_the_app_opens() {
+    let newer = r#"{"aLaterBuildsKey":1}"#;
+    let opens = |rows: &[&str], used: bool| {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let root = DataRoot::open_taken_at(dir.path()).expect("a made-up one");
+        let library = neue_store::open(&root).expect("a database");
+        for key in rows {
+            neue_store::prefs::upsert(&library, key, newer).expect("written");
+        }
+        drop((library, root));
+        std::fs::create_dir_all(dir.path().join("backups")).expect("made");
+        std::fs::write(dir.path().join("backups/last-version.txt"), b"1.3.3").expect("written");
+        if used {
+            drop(on_a_taken_folder(dir.path(), Form::Desk, (1920, 1080), 1.0));
+        }
+        note(&on_a_taken_folder(dir.path(), Form::Desk, (1920, 1080), 1.0))
+    };
+    let rest = "hold something this version cannot read, as a newer Neue writes it. They are left as they are, and what you change in \
+                them is not kept once Neue closes.";
+    assert_eq!(opens(&["neue.prep"], true), format!("Your events and games {rest}"));
+    let all = opens(&["neue.ui", "neue.webs", "neue.prep"], false);
+    assert!(all.starts_with("This is the new Neue. "), "{all}");
+    assert!(all.ends_with(&format!(" Your settings, webs and events and games {rest}")), "{all}");
+    assert_eq!(opens(&[], true), "");
+}
+
 /// The first start on the Kotlin app's data, what it says, and the way back as a person presses it, at a desk and on a phone.
 #[test]
 fn what_the_kotlin_app_left_is_kept_said_and_put_back_from_settings() {
