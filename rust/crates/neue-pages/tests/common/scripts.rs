@@ -61,11 +61,11 @@ fn fields(all: &Map<String, Value>, kept: &str) -> String {
 }
 
 impl Written {
-    /// `script` of `file`, where answers are written; `kotlin` (under `app/`) wrote it while that was there.
+    /// `script` of `file`, where answers are written; `kotlin`, a test of `:neue`'s, wrote it while that was there.
     pub fn of(file: &Path, kotlin: &str, script: &Value, lists: &'static [&'static str]) -> Option<Self> {
         answers::writing().then(|| Written {
             file: answers::tidy(file),
-            kotlin: answers::repository().join("app").join(kotlin),
+            kotlin: answers::kotlin_s(kotlin),
             script: script["script"].to_string(),
             lists,
             now: Map::new(),
