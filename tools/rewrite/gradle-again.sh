@@ -9,6 +9,12 @@ for wait in 30 90 0; do
   gradle "$@" --console=plain 2>&1 | tee "$log"
   # Never the exit code alone, which a pipe takes (CLAUDE.md).
   grep -q 'BUILD SUCCESSFUL' "$log" && exit 0
+  # A package whose description is in maven.sh's folder and whose file is not is asked for nowhere else: without the folder, then.
+  if [ -f "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/neue-maven.gradle" ] && grep -qE "Could not find .+\.(jar|aar|module|pom) " "$log"; then
+    echo "::warning::tools/rewrite/maven-files.tsv lacks a file of a package it names: $(grep -oE "Could not find [^ ]+" "$log" | sort -u | head -3 | tr '\n' ' ')"
+    "$(dirname "$0")/maven.sh" --off
+    continue
+  fi
   grep -qE "Could not (GET|HEAD|resolve all)|Received status code (429|5[0-9][0-9])|Read timed out|Connection (reset|refused)" "$log" || exit 1
   [ "$wait" = 0 ] && exit 1
   echo "A library could not be fetched: asked again in $wait seconds"
