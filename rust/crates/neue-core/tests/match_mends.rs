@@ -461,7 +461,7 @@ fn a_verdict_of_earlier_rules_stands_and_is_asked_again() {
 #[test]
 fn a_field_spell_takes_the_place_of_ones_own() {
     const GROUNDS: i32 = 900_000_051;
-    for op in ["e h1", "a h1", "e h1 fz", "a h1 fz", "place h1 fz"] {
+    for op in ["e h1", "a h1", "e h1 fz", "a h1 fz", "place h1 fz", "place h1"] {
         let mut sat = Sat::with([[GROUNDS; 5], [GROUNDS; 5]]);
         let put = |sat: &mut Sat, seat: i32| {
             let uid = sat.of(seat, GROUNDS, PileKind::Hand);
@@ -501,4 +501,48 @@ fn a_summon_is_made_with_other_materials_where_those_chosen_do_not() {
     assert!(s.chain.is_empty() && s.seats[1].monsters.iter().flatten().any(stands));
     let said = |e: &DuelEntry| matches!(&e.action, DuelAction::Note(n) if n.text.contains("the table chose others"));
     assert!(t.game.played().iter().any(said));
+}
+
+/// A direct attack is fought past the monsters it was declared past, and not past one that has come since.
+#[test]
+fn a_direct_attack_is_fought_unless_a_monster_has_come() {
+    for came in [false, true] {
+        let mut sat = Sat::with([[PAWN_1500; 5], [KNIGHT_2100; 5]]);
+        sat.monster(0, PAWN_1500, 1, CardPosition::FaceUpAtk);
+        let attacker = sat.monster(1, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
+        sat.battle();
+        sat.by(Some(1), &[DuelAction::Attack(action::Attack { seat: 1, attacker, target: None })]);
+        if came {
+            sat.monster(0, PAWN_1500, 3, CardPosition::FaceUpAtk);
+        }
+        let mut t = sat.table(CueKind::Play);
+        assert_eq!(MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()).settle(), !came);
+        assert_eq!(t.state().seats[0].lp, if came { 8000 } else { 5900 });
+    }
+}
+
+/// Damage its player has dealt by hand settles a battle, whatever the number: a card may have changed it.
+#[test]
+fn a_battle_settled_by_hand_is_not_fought_again() {
+    for (by, dealt, owed) in [(1, -900, false), (0, -2100, false), (0, -1000, true)] {
+        let mut sat = Sat::with([[PAWN_1500; 5], [KNIGHT_2100; 5]]);
+        let attacker = sat.monster(1, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
+        sat.battle();
+        sat.by(Some(1), &[DuelAction::Attack(action::Attack { seat: 1, attacker, target: None })]);
+        sat.by(Some(by), &[DuelAction::Lp(action::Lp { seat: 0, delta: dealt, set: None })]);
+        let mut t = sat.table(CueKind::Play);
+        assert_eq!(MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()).settle(), owed, "{by} {dealt}");
+    }
+}
+
+/// "I respond" holds a battle back until something is done.
+#[test]
+fn a_battle_waits_for_a_player_who_said_they_respond() {
+    let mut sat = Sat::with([[PAWN_1500; 5], [KNIGHT_2100; 5]]);
+    let attacker = sat.monster(1, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
+    sat.battle();
+    sat.by(Some(1), &[DuelAction::Attack(action::Attack { seat: 1, attacker, target: None })]);
+    sat.by(Some(0), &[DuelAction::Answer(action::Answer { seat: 0, respond: true })]);
+    let mut t = sat.table(CueKind::Play);
+    assert!(!MatchDoor::new(&mut t, 1, CueKind::Play, bench::kit()).settle());
 }

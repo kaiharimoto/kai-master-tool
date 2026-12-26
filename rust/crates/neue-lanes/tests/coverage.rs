@@ -1632,6 +1632,44 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/net/asked.rs", "MAY_BE_LOST", "the page says it; duel_pins holds Kotlin's words"),
     ("duel/net/asked.rs", "LOST", "hears keeps it for the page to say; duel_pins holds Kotlin's words"),
     ("duel/net/asked.rs", "LOOK", "hears keeps it for the page to say; duel_pins holds Kotlin's words"),
+    (
+        "duel/battle.rs",
+        "unturned",
+        "Rust's own (B1035): the table turns it up by it, which match-table and match_mends.rs ask",
+    ),
+    ("duel/battle.rs", "destroyed", "Rust's own (B1069): match_law::refusal is told by it, which match_mends.rs asks"),
+    ("duel/record/hand_count.rs", "and", "Rust's own (B1068): a player's matches together, which ai_vs_ai.rs asks"),
+    ("duel/record/hand_count.rs", "beside", "Rust's own (B1068): the words after a result, which ai_vs_ai.rs asks"),
+    (
+        "duel/record/hand_count.rs",
+        "of",
+        "Rust's own (B1068): counted as a match ends, which ai_vs_ai.rs and duel_judge.rs ask",
+    ),
+    (
+        "duel/search/ladder/ladder.rs",
+        "won_under_earlier_rules",
+        "Rust's own: the row of a version says it, which ai_ladder.rs asks",
+    ),
+    (
+        "duel/search/ladder/ladder_words.rs",
+        "EARLIER_RULES",
+        "Rust's own: ladder_words::of says it, which ai_ladder.rs asks",
+    ),
+    (
+        "duel/search/search_version.rs",
+        "won_under_earlier_rules",
+        "Rust's own: the roster asks it, which ai_ladder.rs asks",
+    ),
+    (
+        "duel/search/seat_door.rs",
+        "resolve_own",
+        "Rust's own (B231, B233): both players resolve their link by it in search-ladder",
+    ),
+    (
+        "duel/search/worlds.rs",
+        "UNSEEN_DEF",
+        "Rust's own (B1035): BattlePlan weighs an unseen monster with it, which match_mends.rs asks",
+    ),
     ("duel/verbs.rs", "UNSEEN", "the page refuses a verb with it; duel_pins holds Kotlin's words"),
     ("duel/verbs.rs", "known", "field_zone and drop::intent ask it of a card the library may not have"),
     // R6.7c, the numbers a round of training is asked for with.
