@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 41.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 42.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -30,6 +30,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 - **B1005** A device put back to an older copy of itself, whose clock is also far behind (a year, in the plays), can lose a setting it changes afterwards
 - **B1009** A version of a deck, or of another whole file, is lost with no copy kept where one device's clock was ahead of the others'
 - **B901** When devices change different settings unseen of each other, now and then the earlier of two values of one setting stands instead of the later
+- **B906** A sync that made one of two devices' edits to a file, and then ended early for something else (a file that is not there yet, the network), leaves the joined file here…
 - **B117** Two devices on different versions of the app never settle
 - **B230** In a match the table plays by itself (Ai against Ai, the app's Search, the ladder), an effect that goes off as the last link resolves is often lost
 - **B231** The app's Search loses its own card's effect when it cannot weigh the choices in time (a Fusion or a Ritual with a full hand)
