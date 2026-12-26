@@ -120,6 +120,28 @@ class SyncTakenTest {
         assertTrue("\"was\"" in line && Sync.json.decodeFromString(SyncState.serializer(), line).items.getValue("decks/a.json").deleted)
     }
 
+    /** B1285: as the app opens, what was about to go and is not there did go: put back after that, just as it was, it stays. */
+    @Test
+    fun whatIsGoneAsTheAppOpensWasDeletedAndWhatIsPutBackAfterStays() = runBlocking<Unit> {
+        val paths = listOf("webs/a.json", "webs/b.json")
+        memory().let { it.read("here") { "desk" }; it.write(SyncState("desk", paths.associateWith { came }, lastSync = 5), "here") }
+        val was = Was("a".repeat(64), 12)
+        val cut = memory()
+        cut.read("here") { "desk" }
+        paths.forEach { cut.deletes(it, Version("", 30, "phone", deleted = true), was) }
+        val lines = File(dir, "taken.jsonl").readText()
+        repeat(2) { memory().began { it == "webs/b.json" } }
+        assertEquals(1, File(dir, "taken.jsonl").readText().removePrefix(lines).lines().count { it.isNotBlank() }, "said once")
+        val next = memory()
+        val said = next.read("here") { "desk" }.items
+        val stands = SyncTaken.stands(said, next.undone, paths.associateWith { LocalItem(was.hash, was.at) { ByteArray(0) } })
+        assertEquals(mapOf("webs/a.json" to true, "webs/b.json" to false), stands.mapValues { it.value.deleted })
+        // Of another library nothing is said.
+        mark = "another"
+        memory().began { false }
+        assertEquals(1, File(dir, "taken.jsonl").readText().removePrefix(lines).lines().count { it.isNotBlank() })
+    }
+
     /** Every device's first sync after the update: what was agreed before there were marks holds, wherever its writing down is cut. */
     @Test
     fun whatWasAgreedBeforeThereWereMarksHoldsWhileItIsWrittenAnew() = runBlocking<Unit> {

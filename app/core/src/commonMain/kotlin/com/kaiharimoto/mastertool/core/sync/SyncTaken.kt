@@ -42,7 +42,7 @@ object SyncTaken {
             val known = items[path]
             if (known != null && line.lastSync != state.lastSync && !version.newerThan(known)) continue
             val earlier = undone.remove(path)
-            // Said twice of the very same, it was not done the first time either.
+            // Said twice of the very same, it was not done the first time either. One that does not say what was to go was done.
             line.was[path]?.let { undone[path] = Undone(it, version, if (earlier?.was == it) earlier.before else known) }
             items[path] = version
         }

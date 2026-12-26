@@ -199,7 +199,7 @@ interface SyncLocal {
     suspend fun keepCopy(path: String, bytes: ByteArray, from: String): Boolean = false
 
     /**
-     * [path] is here as [version], which another device published: agreed, whatever becomes of the rest of this sync (B551).
+     * [path] is here as [version], or gone, which another device published: agreed, whatever becomes of the rest of this sync (B551).
      * Taken for a change made here after a sync that ended early, it would be settled with what the other device made of it since.
      * A guide is not told of.
      */
@@ -208,7 +208,8 @@ interface SyncLocal {
     /**
      * [path] is about to be deleted here, as [version] says, which another device published: [took], but on the disk before the file goes.
      * Gone with nothing said, it would be taken for deleted by this device, and what another made of it before with it (B907). Where it
-     * cannot be written down it throws, and nothing is deleted. [was] is what is about to go.
+     * cannot be written down it throws, and nothing is deleted. [was] is what is about to go. Once it is
+     * gone [took] is told too.
      */
     suspend fun deletes(path: String, version: Version, was: Was?) = took(path, version)
 
