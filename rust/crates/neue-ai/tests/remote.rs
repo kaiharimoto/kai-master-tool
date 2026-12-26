@@ -202,6 +202,10 @@ struct Told {
     devices: Mutex<Vec<RemoteDevice>>,
     applied: Mutex<Vec<RemoteMessage>>,
     feed: Mutex<RemoteFeed>,
+    /// The phones it was told were paired, by name.
+    paired: Mutex<Vec<String>>,
+    /// While there is one, the desk does not come back from what it does.
+    hangs: Mutex<Option<Receiver<()>>>,
 }
 
 struct TheDesk(Arc<Told>);
@@ -222,7 +226,14 @@ impl remote_server::Desk for TheDesk {
 
     fn apply(&self, _: &RemoteDevice, message: &RemoteMessage) -> Result<String, String> {
         held(&self.0.applied).push(message.clone());
+        if let Some(hangs) = held(&self.0.hangs).take() {
+            let _ = hangs.recv_timeout(Duration::from_secs(20));
+        }
         Ok("done".into())
+    }
+
+    fn paired(&self, device: &RemoteDevice) {
+        held(&self.0.paired).push(device.name.clone());
     }
 
     fn log(&self, _: &str) {}
@@ -376,7 +387,9 @@ fn a_no_at_the_prompt_sends_nothing() {
     // The desk gone: said so, and the line is no more.
     one.server.close();
     // What the message came to and that the line ended are both said, by a thread each: either may be last, as in Kotlin.
-    let said = |note: String| note.starts_with("The desk did not answer (") || note == ENDED;
+    // Sent into a line that had just ended, what came of it is not known.
+    let said =
+        |note: String| [remote_messages::NOT_KNOWN, ENDED].contains(&&*note) || note.starts_with("The desk did not");
     assert!(!one.phone.send(&stop(), now(), "") && said(one.note()), "{}", one.note());
     assert!(!one.phone.seen().connected);
     // Nor can it be called again, which the page says too.
@@ -403,6 +416,44 @@ fn a_wrong_code_or_an_unpaired_phone_keeps_nothing() {
     assert_eq!(one.phone.refusal(), None);
     one.keys.0.locked.store(false, Ordering::SeqCst);
     assert_eq!(one.phone.refusal(), Some(approval_key_plan::NO_LOCK));
+}
+
+/// `aCodeAnotherPhoneUsedIsSaidToBeUsed`.
+#[test]
+fn a_code_another_phone_used_is_said_to_be_used() {
+    let one = One::new();
+    let code = one.code();
+    let (_, _, other) = a_phone(&Kept::default());
+    other.pair(&code, "Somebody's\nphone", 1).expect("paired");
+    assert_eq!(*held(&one.told.paired), ["Somebody's\nphone"]);
+    let said = "A phone was paired just now: \u{201c}Somebodys phone\u{201d}. If it is not yours, unpair it.";
+    assert_eq!(remote_devices::paired("Somebody's\nphone"), said);
+    assert_eq!(one.phone.pair(&code, "x", 1), Err(remote_pairing::NOT_TAKEN.into()));
+    assert!(one.files.names().is_empty() && one.phone.seen().desk.is_none());
+    one.phone.pair(&one.code(), "x", 1).expect("paired");
+    assert_eq!(held(&one.told.paired).len(), 2);
+    // Nobody there at all is another thing.
+    let gone = one.code();
+    one.server.close();
+    assert!(one.phone.pair(&gone, "x", 1).expect_err("nobody").starts_with("The desk did not answer ("));
+}
+
+/// `aMessageSentAndNotAnsweredIsNotKnown`.
+#[test]
+fn a_message_sent_and_not_answered_is_not_known() {
+    let one = One::paired();
+    one.phone.connect().expect("a line");
+    let (to, hangs) = channel();
+    *held(&one.told.hangs) = Some(hangs);
+    let sent = thread::scope(|all| {
+        let sent = all.spawn(|| one.phone.send(&start(), now(), ""));
+        eventually("done at the desk", || one.applied() == 1);
+        one.server.close();
+        sent.join().expect("over")
+    });
+    drop(to);
+    assert!(!sent && !one.phone.seen().connected);
+    assert_eq!(one.note(), remote_messages::NOT_KNOWN);
 }
 
 /// `aClosedRemoteFollowsARunAndSaysItsQuestionAndItsEnd`.

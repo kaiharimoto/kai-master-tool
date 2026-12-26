@@ -110,6 +110,9 @@ impl Sheet<'_> {
         }
         for (at, phone) in view.devices.iter().enumerate() {
             let mut words = phone.name.clone();
+            if phone.paired_at > 0 {
+                words.push_str(&format!(" \u{b7} paired {}", moment(app, phone.paired_at)));
+            }
             if phone.last_seen > 0 {
                 words.push_str(&format!(" \u{b7} last here {}", moment(app, phone.last_seen)));
             }

@@ -49,6 +49,7 @@ pub struct PhoneLink {
     line: Arc<Line>,
     inbox: Receiver<Object>,
     nonce: Option<String>,
+    unanswered: bool,
 }
 
 impl std::fmt::Debug for PhoneLink {
@@ -76,6 +77,15 @@ impl Closes {
 
 const CLOSED: &str = "The desk closed the connection.";
 
+/// `PhoneRemote.unreachable(why)`: nothing was sent, since the desk was not there.
+#[must_use]
+pub fn unreachable(why: &str) -> String {
+    format!(
+        "The desk did not answer ({why}). Is its door open in Settings › Assistant › Runs & usage › Remote, and \
+         is this phone on the same network?"
+    )
+}
+
 /// A handshake with the desk over what carries it.
 fn shaken(under: Box<dyn Carries>, tls: &Arc<ClientConfig>, until: Instant) -> Result<Line, String> {
     // Its name is never looked at: the pin is the whole judgement, and none is sent.
@@ -84,13 +94,12 @@ fn shaken(under: Box<dyn Carries>, tls: &Arc<ClientConfig>, until: Instant) -> R
     Line::begin(under, Connection::Client(client), until).map_err(|why| why.to_string())
 }
 
-/// Connects to `address`, which a person's code named.
-fn connect(address: &str, port: u16, tls: &Arc<ClientConfig>) -> Result<Line, String> {
+/// A socket to `address`, which a person's code named.
+fn socket(address: &str, port: u16) -> Result<TcpStream, String> {
     let ip: IpAddr = address.parse().map_err(|_| format!("{address} is no address"))?;
-    let until = Instant::now() + TIMEOUT;
     let socket = TcpStream::connect_timeout(&SocketAddr::new(ip, port), TIMEOUT).map_err(|why| why.to_string())?;
     let _ = socket.set_nodelay(true);
-    shaken(Box::new(socket), tls, until)
+    Ok(socket)
 }
 
 fn object(line: &str) -> Option<Object> {
@@ -112,7 +121,8 @@ impl PhoneLink {
     ///
     /// Why there is none.
     pub fn open(address: &str, port: u16, tls: &Arc<ClientConfig>, shown: Shown) -> Result<Self, String> {
-        Self::over(connect(address, port, tls)?, shown)
+        let until = Instant::now() + TIMEOUT;
+        Self::over(shaken(Box::new(socket(address, port)?), tls, until)?, shown)
     }
 
     /// `openThroughDoor(url, tls, onFeed)`: a line to the same desk through the Lounge's door at `url`, which the desk's feed
@@ -153,13 +163,19 @@ impl PhoneLink {
         };
         let name = thread::Builder::new().name("the remote's line".to_string());
         name.spawn(listening).map_err(|why| why.to_string())?;
-        Ok(Self { line, inbox, nonce: None })
+        Ok(Self { line, inbox, nonce: None, unanswered: false })
     }
 
     /// What closes it while it is in use.
     #[must_use]
     pub fn closes(&self) -> Closes {
         Closes(Arc::clone(&self.line))
+    }
+
+    /// `unanswered`: a message was sent and not answered: whether the desk did it is not known.
+    #[must_use]
+    pub fn unanswered(&self) -> bool {
+        self.unanswered
     }
 
     fn receive(&self) -> Result<Object, String> {
@@ -202,10 +218,12 @@ impl PhoneLink {
             approve(&mut message, Approval { nonce, time: now, signature: signed });
         }
         let words = remote_messages::encode(&message).map_err(|why| format!("{why:?}"))?;
+        self.unanswered = true;
         self.line.say(&words).map_err(|_| CLOSED.to_string())?;
         let reply = self.receive()?;
-        // The desk issues the next after each answer.
-        self.nonce = said(&self.receive()?, "nonce");
+        self.unanswered = false;
+        // The desk issues the next after each answer; what it answered stands though none comes.
+        self.nonce = self.receive().ok().and_then(|next| said(&next, "nonce"));
         Ok(Reply { ok: said(&reply, "ok"), refused: said(&reply, "refused") })
     }
 }
@@ -239,20 +257,27 @@ fn approve(message: &mut RemoteMessage, approval: Approval) {
 ///
 /// # Errors
 ///
-/// Why it is not paired, in the desk's words when it had any.
+/// Why it is not paired: in the desk's words when it had any, or [`remote_pairing::NOT_TAKEN`] where it hung up, which it does to
+/// a phone it does not know once a code is used or its time is up.
 pub fn pair(code: &Code, tls: &Arc<ClientConfig>, name: &str, print: &str, approval: &[u8]) -> Result<(), String> {
     let port = u16::try_from(code.port).map_err(|_| "the code's port is none".to_string())?;
-    let line = connect(&code.address, port, tls)?;
+    let not_taken = || remote_pairing::NOT_TAKEN.to_string();
+    let until = Instant::now() + TIMEOUT;
+    let socket = socket(&code.address, port).map_err(|why| unreachable(&why))?;
+    let line = shaken(Box::new(socket), tls, until).map_err(|_| not_taken())?;
     let proof = identity::base64(&remote_pairing::proof(&code.secret, print));
     let request = Request { name: name.to_string(), proof, approval_key: identity::base64(approval) };
     let words = remote_pairing::encode(&request).map_err(|why| format!("{why:?}"))?;
-    line.say(&words).map_err(|_| CLOSED.to_string())?;
+    // Not taken by the socket is no more than hung up on, and what the desk said before it did is still to be heard.
+    let _ = line.say(&words);
     let answer = line.next(&mut Heard::default(), LONGEST, Instant::now() + TIMEOUT);
     line.close();
-    let Next::Line(answer) = answer else { return Err("The desk did not answer.".to_string()) };
+    let Next::Line(answer) = answer else { return Err(not_taken()) };
     match object(&answer) {
         Some(o) if o.get("paired").is_some() => Ok(()),
-        Some(o) => Err(said(&o, "refused").unwrap_or_else(|| "The desk did not answer.".to_string())),
-        None => Err("The desk did not answer.".to_string()),
+        o => Err(o
+            .and_then(|o| said(&o, "refused"))
+            .filter(|why| why != remote_pairing::NO_WINDOW)
+            .unwrap_or_else(not_taken)),
     }
 }

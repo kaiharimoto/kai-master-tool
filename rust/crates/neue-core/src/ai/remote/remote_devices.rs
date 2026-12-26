@@ -4,6 +4,7 @@
 //! Parity lane: `remote-messages`.
 
 use crate::ai::take;
+use crate::ai::web::one_line;
 use crate::kotlin;
 use crate::kotlinx::{self, Config, Failure};
 use crate::kotlinx_class;
@@ -72,6 +73,14 @@ pub fn revoke(list: &[RemoteDevice], fingerprint: &str) -> Vec<RemoteDevice> {
 pub fn of<'a>(list: &'a [RemoteDevice], fingerprint: &str) -> Option<&'a RemoteDevice> {
     let shown = kotlin::lowercase(fingerprint);
     list.iter().find(|d| d.fingerprint == shown)
+}
+
+/// `RemoteDevices.paired(name)`: said at the desk as a phone is paired: whoever saw the code may have been first with it, and
+/// gives its own name.
+#[must_use]
+pub fn paired(name: &str) -> String {
+    let name = one_line::quoted(name, 40);
+    format!("A phone was paired just now: {name}. If it is not yours, unpair it.")
 }
 
 /// `RemoteDevices.logLine(device, accepted, why)`: never a key, nor the name its owner gave the phone.
