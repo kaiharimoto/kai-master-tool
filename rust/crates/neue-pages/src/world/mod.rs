@@ -40,7 +40,7 @@ pub use browser::Browser;
 pub use desk::WorldDesk;
 pub use files::Stamp;
 use files::{Kept, WorldFiles};
-pub(crate) use known::day;
+pub(crate) use crate::library::written_day as day;
 pub use known::{Library, Opened};
 pub use mount::WorldMount;
 pub use opening::opens_as_page;

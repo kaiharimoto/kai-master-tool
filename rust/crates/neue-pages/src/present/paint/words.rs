@@ -4,7 +4,7 @@
 use neue_core::kotlin;
 use neue_core::present::present_model::{Element, Para, RunStyle};
 use neue_core::present::themes::{Theme, slide_fonts};
-use neue_kit::text::{Raster, asked};
+use neue_kit::text::{Raster, asked, read_from_its_side};
 use skia_safe::font_style::{FontStyle, Slant, Weight, Width};
 use skia_safe::textlayout::{
     LineMetrics, Paragraph, ParagraphBuilder, ParagraphStyle, RectHeightStyle, RectWidthStyle, StrutStyle, TextAlign,
@@ -159,11 +159,12 @@ impl Setting<'_> {
             let biggest = sizes.reduce(f32::max).unwrap_or(look.size) * fit;
             let line = biggest * p.line_height.clamp(0.8, 3.0);
             let mut style = ParagraphStyle::new();
-            style.set_text_align(match p.align.as_str() {
+            let align = match p.align.as_str() {
                 Para::ALIGN_CENTER => TextAlign::Center,
                 Para::ALIGN_RIGHT => TextAlign::Right,
                 _ => TextAlign::Left,
-            });
+            };
+            read_from_its_side(&mut style, &p.text(), align);
             style.set_text_style(&self.span(first, &look, fit, line));
             style.set_strut_style(strut(line, true));
             let mut made = ParagraphBuilder::new(&style, self.faces.collection());
@@ -300,7 +301,7 @@ impl Setting<'_> {
         style.set_half_leading(false);
         let mut all = ParagraphStyle::new();
         all.set_text_height_behavior(TextHeightBehavior::DisableAll);
-        all.set_text_align(if label.middle { TextAlign::Center } else { TextAlign::Left });
+        read_from_its_side(&mut all, label.words, if label.middle { TextAlign::Center } else { TextAlign::Left });
         all.set_text_style(&style);
         if let Some(under) = under {
             all.set_strut_style(under.clone());
