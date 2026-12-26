@@ -10,6 +10,7 @@ import com.kaiharimoto.mastertool.core.duel.CardKind
 import com.kaiharimoto.mastertool.core.duel.DuelCardInfo
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
+import com.kaiharimoto.mastertool.core.duel.PileKind
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.lounge.RoomTable
@@ -34,6 +35,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
@@ -68,6 +70,22 @@ class TableOfOthersTest {
     }
 
     private fun moves() = sent.filterIsInstance<LoungeWire.Table>().map { it.wire }.filterIsInstance<Wire.Intent>()
+
+    /** Its player sat across there: this screen's own table is seen from its first seat again, not from the other's. */
+    @Test
+    fun theOwnTableIsSeenFromItsOwnSeatAgain() = main {
+        own()
+        sitsDown()
+        h.duel.strip = 1 to PileKind.DECK
+        h.duel.attacking = 1
+        client.hear(LoungeWire.Seated(null, null))
+        assertEquals(0, h.duel.bottom)
+        assertNull(h.duel.strip)
+        assertNull(h.duel.attacking)
+        sitsDown()
+        client.lost()
+        assertEquals(0, h.duel.bottom)
+    }
 
     /** Ai sits at this screen's own table alone, though it was set to play the other seat there. */
     @Test
