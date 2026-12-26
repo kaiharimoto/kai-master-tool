@@ -19,7 +19,9 @@ import com.kaiharimoto.neue.sync.SyncChecks
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -62,7 +64,8 @@ class RemoteMailRestTest {
         /** Whether it synced whole. */
         suspend fun looks(now: Long): Boolean {
             suspend fun others() = place.stamps(Sync.DEVICES) - "$id.json"
-            if (checks.canProbe(now) && checks.unchanged(others())) return false
+            val waits = snapshot().any { (path, item) -> state.items[path]?.content != item.hash }
+            if (!waits && checks.canProbe(now) && checks.unchanged(others())) return false
             state = SyncEngine(place, this, id, id, { now }, known).run(state).first
             syncs++
             checks.complete(now, others())
@@ -74,6 +77,12 @@ class RemoteMailRestTest {
         files.file("mail").deleteRecursively()
         files.write(RemoteDevices.PATH, RemoteDevices.write(listOf(RemoteDevice("A made-up phone", "ab".repeat(32), "key", 0))))
         return RemoteServer.identity(SecretStore::get, SecretStore::put, "Neue Master Tool").fingerprint
+    }
+
+    private suspend fun open(name: String) {
+        h.deps.deckRepository.save("b1190", name, Deck())
+        h.builder.load("b1190")
+        withTimeout(10_000) { while (h.builder.deckId != "b1190") delay(20) }
     }
 
     @AfterTest
@@ -91,12 +100,39 @@ class RemoteMailRestTest {
         val began = System.currentTimeMillis()
         for (tick in 0 until 180) {
             val now = began + tick * 20_000L
+            h.ai.remoteTells(now)
             if (desk.looks(now)) h.ai.remoteMailDesk(now)
             phone.looks(now + 10_000)
         }
         assertTrue(desk.syncs in 20..25 && phone.syncs in 20..25, "${desk.syncs} and ${phone.syncs} whole syncs")
         assertTrue(place.files.size <= 4, "${place.files.size} files in the place")
         assertEquals(feed.readText(), File(phone.folder, "desk/feed.json").readText(), "and the phone has it")
+        phone.folder.deleteRecursively()
+        Unit
+    }
+
+    /** At rest nothing but the desk itself says that a question waits: its phone has it at its next look all the same. */
+    @Test
+    fun whatIsNewAtAQuietMomentIsOnThePhoneWithinAMinute() = runBlocking {
+        val print = pair()
+        open("Deck")
+        val place = Place()
+        val desk = Device("d1desk", files.file("mail"), place)
+        val phone = Device("d2phone", kotlin.io.path.createTempDirectory("mail").toFile(), place)
+        val began = System.currentTimeMillis()
+        val slow = mutableListOf<Int>()
+        for (tick in 0 until 90) {
+            val now = began + tick * 20_000L
+            val deck = "Deck ${tick / 9}"
+            if (tick % 9 == 7) h.builder.rename(deck)
+            h.ai.remoteTells(now)
+            if (desk.looks(now)) h.ai.remoteMailDesk(now)
+            phone.looks(now + 10_000)
+            val there = File(phone.folder, "desk/feed.json").takeIf { it.isFile }?.readText()
+            val said = MailSeal.open(there, RemoteMail.FEED, print)?.let(RemoteFeed::decode)?.deckName
+            if (tick % 9 == 7 && said != deck) slow += tick
+        }
+        assertEquals(emptyList(), slow, "within half a minute each time")
         phone.folder.deleteRecursively()
         Unit
     }
@@ -109,9 +145,7 @@ class RemoteMailRestTest {
         val first = feed.readText()
         h.ai.remoteMailDesk(System.currentTimeMillis() + 86_400_000)
         assertEquals(first, feed.readText(), "nothing is another")
-        h.deps.deckRepository.save("b1190", "Fern", Deck())
-        h.builder.load("b1190")
-        for (i in 0 until 100) { if (h.builder.deckId == "b1190") break; kotlinx.coroutines.delay(20) }
+        open("Fern")
         h.ai.remoteMailDesk()
         assertEquals("Fern", shown().deckName)
         // Somebody else's in its place, or half of it.

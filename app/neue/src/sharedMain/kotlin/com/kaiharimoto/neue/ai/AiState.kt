@@ -792,6 +792,9 @@ class AiState(internal val h: NeueHolders) {
     var crewStartOpen by mutableStateOf(false)
     var crewProposal by mutableStateOf<CrewProposal?>(null)
 
+    /** The desk as its phones were to be shown it when that was last looked at (`remoteTells`). */
+    @Volatile internal var remoteSaid: String? = null
+
     /**
      * The remote (O.3e): this device's side of it where it can be one (a phone or a tablet; null on the desk, which opens
      * the door), and its view of the desk, open while [remoteOpen].

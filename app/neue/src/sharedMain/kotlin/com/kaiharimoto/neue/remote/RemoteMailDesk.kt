@@ -58,6 +58,24 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
             if (h.sync.prefs.auto) h.sync.syncNow(quiet = true)
         }
     }
+    showPhones(desk, identity, now)
+}
+
+/**
+ * Before each sync, and each look whether one is needed: where the desk is another than it was at the last, what its phones are shown is
+ * written, so that this sync carries it. At rest nothing else would say so (B1190). It asks no network.
+ */
+internal suspend fun AiState.remoteTells(now: Long = System.currentTimeMillis()) {
+    if (!crews.here || !h.neue.prefs.ai.enabled || RemoteDevices.read(files.read(RemoteDevices.PATH)).isEmpty()) return
+    val desk = RemoteDesk(this)
+    val words = RemoteFeed.encode(withContext(Dispatchers.Main) { desk.feed() })
+    if (RemoteMail.feedStands(remoteSaid, words, now)) return
+    showPhones(desk, withContext(Dispatchers.IO) { RemoteServer.identity(SecretStore::get, SecretStore::put, "Neue Master Tool") }, now)
+    remoteSaid = words
+}
+
+/** What every phone is shown, written only where it says something else than what stands there sealed (B1190). */
+private suspend fun AiState.showPhones(desk: RemoteDesk, identity: DeskCertificate.Made, now: Long) {
     // The feed is written only while Ai is on: off, the phone is shown nothing of it.
     if (!h.neue.prefs.ai.enabled) return
     // Heavy Swarm's part of the sealed feed is read fresh, off the frame thread (the X.4 review): never the last one the
@@ -65,7 +83,6 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
     val feed = withContext(Dispatchers.Main) { desk.feed() }.let { f ->
         if (h.neue.prefs.ai.heavySwarm && h.swarmStarted) f.copy(swarm = SwarmFeed.decode(SwarmFeed.encode(h.swarm.feed()))) else f
     }
-    // Written only where it says something else than what stands there sealed (B1190).
     suspend fun put(path: String, words: String, stands: (String?) -> Boolean) = withContext(Dispatchers.IO) {
         val there = if (files.file(path).length() > PhoneRemote.SYNCED_MOST) null else MailSeal.open(files.read(path), path, identity.fingerprint)
         if (!stands(there)) files.write(path, MailSeal.seal(identity, path, words), whole = true)
