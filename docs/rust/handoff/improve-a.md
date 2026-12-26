@@ -144,3 +144,12 @@ The faults a person will meet with the new app are in `docs/release/what-is-left
 **26 December, 04:00.** B923 (841e6c715c with 6f9f434014, Rust c00e2e0a91), B1151 (add82dfe48, Rust f21ad381d6) and LATER 35 (1f84bce880, Rust alone) are built on the base c3e3ed9ddc and wait for critic A. Kotlin's whole desktop suite: 1,518 tests, two red, both green since (the hold in
 `UnknownNumberTest` pressed the wrong place; `AfterUndoTest` timed out under the load and passes alone). All of neue-pages' tests ran on the base before it, and what they showed red was mended or the old base's own. Not run: Android, the web build, the whole Rust suite on the new base.
 With kai: whether an Overnight swarm goes on unasked past four fifths of its budget.
+
+**26 December, 04:30.** B1159 is mended in both apps. The other loops of the swarm and the crews, asked the same question (can a request fall between a loop's last look and its end?), by reading:
+- *Mended with it, a line or two each.* Kotlin's `SwarmCampaigns`: a stopped campaign's loop, when it had ended, took out of the list the loop a Go on had begun meanwhile, so a later Go on could begin a second beside it, each paid for; and two hands' Go on
+  at once could begin two (Rust had neither). Both apps' `awake`: one that saw no campaign running could let the computer sleep just after another had begun. No test holds these three open.
+- *Open in both.* A campaign stopped by one hand and gone on with by another (a phone and the desk) in the same moment: Go on finds the loop still there and begins none, then Stop ends it. It says Running and nothing runs until Pause and Go on, or the next
+  launch. `SwarmCampaigns.stop`/`run`, `campaigns.rs` `stop`/`run`.
+- *Open in Kotlin alone.* A stopped agent told to go on in the moment its crew's run ends (`CrewEngine.endIfIdle` looks and ends without the engine's lock; `resume` looks under it): the agent works in a run that is over, whose budget is no more read by the clock.
+- *No such gap.* Kotlin's schedules and the clearing of old crews never end; Rust's schedule clock looks again after it lets go; Rust's crew clock and its writer of files end under their one lock; a crew's telling lets go before it reads; Kotlin's budget clock ends
+  only once nothing more may start; the feed a phone is shown is read again at its next ask.
