@@ -828,15 +828,17 @@ class MainActivity : ComponentActivity(), DeckFileAccess {
     }.getOrNull()
 
     private fun readPicked(uri: Uri, most: Long): PickedFile? = runCatching {
-        val name = displayName(uri) ?: "picture.${contentResolver.getType(uri)?.substringAfter('/') ?: "jpg"}"
+        val name = displayName(uri) ?: "picture.${runCatching { contentResolver.getType(uri) }.getOrNull()?.substringAfter('/') ?: "jpg"}"
         PickedFile(name, handed(uri, most) ?: return null)
     }.getOrNull()
 
-    private fun displayName(uri: Uri): String? =
+    /** Null where its app says none or no longer lets it be asked: whether the file itself can be read is said by [handed] (B1319). */
+    private fun displayName(uri: Uri): String? = runCatching {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { cursor ->
                 if (cursor.moveToFirst()) cursor.getString(0) else null
             }
+    }.getOrNull()
 
     private companion object {
         const val MIME_TYPE = "text/plain"
