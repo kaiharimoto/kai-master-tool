@@ -429,8 +429,10 @@ class ManifestCache {
     fun tookElsewhere(device: String, path: String, content: String): Boolean =
         known.any { (name, held) -> name != "$device.json" && held.second.items[path]?.content == content }
 
+    /** The very list held under another stamp is an older copy, handed out just after the new one was named: it is asked for again (B1163). */
     fun put(name: String, stamp: String?, manifest: Manifest) {
-        if (stamp == null) known.remove(name) else known[name] = stamp to manifest
+        if (stamp == null) known.remove(name)
+        else if (known[name]?.let { (was, held) -> was != stamp && held == manifest } != true) known[name] = stamp to manifest
     }
 
     private companion object {

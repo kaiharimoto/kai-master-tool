@@ -408,9 +408,9 @@ class SyncCenter(private val h: NeueHolders) {
         SyncPrefs.FOLDER -> p.folder?.takeIf { it.isNotBlank() }?.let { SyncPlatform.folderStore(it) }
         SyncPrefs.WEBDAV -> SecretStore.get(WEBDAV_KEY)?.let { WebDavStore(http, p.webdavUrl, p.webdavUser, it, label = "WebDAV · ${host(p.webdavUrl)}") }
         else -> Cloud.of(p.service)?.let { cloud ->
-            val token: suspend () -> String = {
+            val token: suspend (String?) -> String = { refused ->
                 if (place(p) != place(prefs)) throw SyncException("The sync account changed. Sync again.")
-                access(cloud)
+                access(cloud, refused)
             }
             when (cloud) {
                 Cloud.GOOGLE_DRIVE -> GoogleDriveStore(http, token, p.account)
@@ -418,10 +418,10 @@ class SyncCenter(private val h: NeueHolders) {
         }
     }
 
-    /** A current access token for [cloud], refreshed and kept when it has run out. */
-    private suspend fun access(cloud: Cloud): String {
+    /** A current access token for [cloud], refreshed and kept when it has run out, or is the one that was [refused]. */
+    private suspend fun access(cloud: Cloud, refused: String? = null): String {
         val t = tokens(cloud) ?: throw SyncException("Sign in to ${cloud.label} in Settings › Sync.")
-        if (t.access.isNotBlank() && t.expiresAt > h.deps.now()) return t.access
+        if (t.access.isNotBlank() && t.expiresAt > h.deps.now() && t.access != refused) return t.access
         return keptIfSame(t, CloudSignIn.refresh(http, cloud, t, h.deps.now()), { tokens(cloud) }) {
             SecretStore.put(key(cloud), Sync.json.encodeToString(CloudTokens.serializer(), it))
         }
