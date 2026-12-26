@@ -22,6 +22,7 @@ use neue_core::shootout::store::shootout_log::{self, AI, PERSON, ShootoutLog, St
 use neue_core::shootout::store::{shootout_paths, shootout_priors};
 use neue_core::siding::deck_siding::Turn;
 use neue_core::stored::generated::{AiConnection, TierCeiling};
+use neue_kit::kit::Role;
 use neue_pages::builder::Form;
 use neue_pages::desk::{Button, Input};
 use neue_pages::fingers::FingerPhase;
@@ -1309,6 +1310,39 @@ fn a_card_no_hand_has_shown_is_unrated_and_never_a_number() {
     for (card, stratum, trials) in shown {
         let name = format!("shootout:behind:card:{}:{card}", stratum.ordinal());
         assert_eq!(window.has(&name), trials > 0, "{name}");
+    }
+}
+
+#[test]
+fn what_was_answered_is_read_with_the_largest_letters() {
+    for (letters, tall) in [(2.0, true), (2.0, false)] {
+        let size = if tall { (1080, 2400) } else { (2400, 1080) };
+        let mut window = Window::over(Form::Phone { tall }, size, 2.625, PageId::Builder);
+        window.hands.app.font_scale = letters;
+        let mut window = judged(window, None, &Ask::of(60, View::Results));
+        pages::list_hands(&mut window.hands.app, Behind::All);
+        wait(&mut window);
+        let trials = s(&window).behind.clone().expect("a list").trials.expect("read");
+        let given =
+            trials.iter().find_map(|t| Answer::ENTRIES.into_iter().find(|a| Some(a.name()) == t.0.answer.as_deref()));
+        let words = neue_core::shootout::bench::shootout_words::label(given.expect("one is rated"), true);
+        let kit = window.hands.kit.clone().with_text(window.hands.app.text_scale());
+        let asked = kit.width_of(words, Role::Label) as f32;
+        let mut widths: Vec<f32> = Vec::new();
+        for step in 0..40 {
+            window.hands.app.scrolls.insert("scroll:dialog:0".to_string(), step as f32 * 300.0);
+            window.hands.lay_out();
+            let heads = window.hands.page.readings().into_iter();
+            let heads = heads.filter(|r| r.value == words && r.exact[3] > r.exact[1]);
+            widths = heads.map(|r| r.exact[2] - r.exact[0]).collect();
+            if !widths.is_empty() {
+                break;
+            }
+        }
+        assert!(
+            !widths.is_empty() && widths.iter().all(|w| w + 1.0 >= asked),
+            "x{letters}, {tall}: {widths:?} of {asked}"
+        );
     }
 }
 
