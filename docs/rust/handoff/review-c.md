@@ -295,3 +295,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **B1331, B1332 and B1316** (`rust-work/r76b` to `ae128bf93`; there the first two are B1314 and B1315): agreed to, both apps.
   `tests/ways_back.patch` adds two Kotlin tests: Redo brings what came as Undo does, and lines taken back out of the guide
   bring those they replaced, with their proofs.
+- **B1334 to B1336, joined** (paused 26 December, 18:35 UTC): Kotlin is agreed to at `8e2b388ff`. Rust is unfinished at `3ccdd50ec`:
+  its code is written, and `held`, `crew_*`, `swarm` and `kotlin_pins` passed; `lab.rs` had missed an import, put in and not compiled since.
+  Left: `coverage.rs` wants an entry for `held_to` in `ai/held.rs`; then run `lab`, `lounge_ai`, `duel_match`, `ai_panel`, neue-runs' lib and neue-lanes whole.
