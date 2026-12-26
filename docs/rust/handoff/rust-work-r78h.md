@@ -413,3 +413,8 @@ black for a moment still, and cannot be made to wait). And three things more:
 - *Kotlin's app does not have B1182*: 1.5.12 was asked, on Android 16's phone and tablet. What was changed in `MainActivity.kt` for it is taken back;
   `BackWalkTest` stays, and passed on 16 with that change in.
 - The walk's own: a tablet's table has every phase to press, and no "next".
+
+**The walks run on an emulator alone** (reviewer C). `tools/android/emulator-only.sh` is asked before anything else by `day.py`, `versions.py`, this
+crate's `walk.sh`, `tools/android/walk.sh` and the two rehearsals: adb's name for the device and the device's own word, both, or nothing is done. No flag takes it
+off; `tests/walks.rs` plays each against a made-up phone. And: "not tried" ends the versions walk red; whatever ends a walk, its last line is said, its
+log kept and the system's settings put back; crashes are looked for in the whole log; the made-up model must be this walk's own; and a test class walked by name has to have run.

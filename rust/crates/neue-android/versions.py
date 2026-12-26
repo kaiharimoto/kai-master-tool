@@ -2,7 +2,7 @@
 """The app on one version of Android, looked at where the versions differ. Android 8 is the oldest it runs on, and walk.sh and day.py
 go on Android 14 alone.
 
-    versions.py --apk <apk> <out-folder> [--kotlin <the Kotlin app's apk>]     on the emulator `adb` reaches
+    versions.py --apk <apk> <out-folder> [--kotlin <the Kotlin app's apk>]     on the emulator `adb` reaches, and on nothing else
     versions.py --here <out-folder>                                            on the stand-in: the script tried, nothing measured
 
 What is looked at: the surface and its GL; the page between the system's bars, upright and lying down; Back by its key and by a
@@ -10,7 +10,9 @@ finger's swipe, with something open and with nothing; a field low on the page ov
 duel and its dialog; the system's picker; a file another app hands over; the scanner; Ai at work out of sight, the question for
 notifications and the notification; the app ended by the system and opened again; and a crash told at the next start.
 
-What could not be looked at on a version is said as not tried, and is no yes. The pictures are for a person to look at, the Kotlin
+Walked on GitHub are 8, 9, 11, 13, 15 and 16 (rust-android-day.yml); 10 and 12 by nobody, and 14 by walk.sh and day.py.
+
+What could not be looked at on a version is said as not tried, and is no yes: the walk ends red with it. The pictures are for a person to look at, the Kotlin
 app's beside them where it is given. Everything in the app is made up, as day.py's is.
 """
 
@@ -35,7 +37,11 @@ class Device(day.Emulator):
 
     def __init__(self, out, apk):
         self.keyboard, self.at = 0, (0, 0)
+        self.all = None
         super().__init__(out, apk)
+
+    def made_ready(self, out, apk):
+        super().made_ready(out, apk)
         # Everything the phone logs, as it is said: an emulator that ends has no log left to ask for.
         with open(os.path.join(out, "logcat-live.txt"), "wb") as to:
             self.all = subprocess.Popen(["adb", "logcat", "-b", "main,system,crash", "-v", "threadtime"], stdout=to, stderr=subprocess.STDOUT)
@@ -106,7 +112,11 @@ class Device(day.Emulator):
 
     def answers(self):
         """Whether the phone still answers, and what the app says is still read."""
-        return self.adb("get-state").strip() == "device" and self.cat.poll() is None
+        return self.there() and self.cat.poll() is None and self.all.poll() is None
+
+    def there(self):
+        """Whether the phone itself still answers."""
+        return self.adb("get-state").strip() == "device"
 
     def colours(self, name):
         """How many colours Android shows where `name` stands: a page of paper alone has one."""
@@ -124,10 +134,6 @@ class Device(day.Emulator):
             # Before Android 11: what is left for a page over the keyboard.
             at = re.search(r"mContent=[(\[]\d+,\d+[)\]]-?[(\[]\d+,(\d+)[)\]]", said)
         return int(at[1]) if at else None
-
-    def ends(self):
-        self.all.terminate()
-        return super().ends()
 
     def ends_early(self):
         # What is left of the phone may not answer, and the last line is still owed.
@@ -217,7 +223,7 @@ class Versions(day.Day):
         def told():
             try:
                 does()
-            except (Gone, subprocess.TimeoutExpired):
+            except Exception:
                 self.short.append(name)
                 raise
         super().step(name, told)
@@ -229,7 +235,12 @@ class Versions(day.Day):
         phone = self.phone
         bars = phone.bars(when.replace(" ", "-"))
         if bars is None:
-            self.skip(f"{when}: where the bars stand, which this Android did not say of both")
+            words = f"{when}: where the bars stand, which this Android did not say of both"
+            if phone.api >= 30:
+                # These do say it, in words that are known.
+                self.held(False, words)
+            else:
+                self.skip(words)
             return
         left, top, right, bottom = bars
         wide, tall = phone.page()["size"]
@@ -355,6 +366,14 @@ class Versions(day.Day):
             return
         way = "com.android.internal.systemui.navbar.gestural"
         phone.shell(f"cmd overlay enable-exclusive --category {way}")
+        try:
+            self.swiped_there(way)
+        finally:
+            phone.shell("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton")
+            phone.wait(5)
+
+    def swiped_there(self, way):
+        phone = self.phone
         phone.wait(6)
         if f"[x] {way}" not in phone.shell("cmd overlay list"):
             self.skip("Back by a swipe: this image does not turn its gestures on")
@@ -365,8 +384,6 @@ class Versions(day.Day):
         swipe = lambda: phone.swipe(1, tall // 2, 500, tall // 2, 180)
         self.backs("a swipe", swipe)
         self.one_at_a_time("a swipe", swipe)
-        phone.shell("cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.threebutton")
-        phone.wait(5)
 
     def writes(self):
         """A field low on a page: the keyboard comes up under it, and what is typed is there once the app is out of sight."""
@@ -482,7 +499,7 @@ class Versions(day.Day):
             phone.wait(2)
         phone.tap("menu:import:camera", 3)
         reads = phone.says("NeueScan", r"frame \d+ analysed", since, 40)
-        if not reads and not phone.answers():
+        if not reads and not phone.there():
             self.skip("the scanner: the emulator itself ended as its camera was opened")
             return
         self.held(reads, "the scanner reads the camera's pictures")
@@ -543,11 +560,11 @@ class Versions(day.Day):
             while time.time() < end:
                 if phone.in_front():
                     seen.append(phone.paper())
-            if phone.api < 28 and "#000000" in seen and seen[-1] != "#000000":
+            if phone.api < 28 and "#000000" in seen and seen[-1] == "#ffffff":
                 # Android 8 shows the window before it has heard that a frame is drawn, and cannot be made to wait (B1184).
                 self.note("- known, and Android 8's own: brought back, it was black for a moment")
                 continue
-            self.held(bool(seen) and "#000000" not in seen, f"brought back, its paper was {', '.join(dict.fromkeys(seen)) or 'never looked at'}")
+            self.held(bool(seen) and "#000000" not in seen and seen[-1] == "#ffffff", f"brought back, its paper was {', '.join(dict.fromkeys(seen)) or 'never looked at'}")
         phone.wait(1)
 
     def ends_and_opens(self):
@@ -603,9 +620,13 @@ class Versions(day.Day):
         phone = self.phone
         if not phone.answers():
             raise Gone("the phone does not answer, or the app's log is no longer read")
-        crashed = phone.adb("logcat", "-d", "-b", "crash").strip()
-        self.held(phone.pkg not in crashed, "nothing crashed of itself" if phone.pkg not in crashed else f"the crash buffer: {crashed[:600]}")
-        hung = [line for line in phone.adb("logcat", "-d", "-b", "system,main").splitlines() if f"ANR in {phone.pkg}" in line]
+        # All of the walk's own keeping, for the phone's holds its last few megabytes alone.
+        with open(os.path.join(self.out, "logcat-live.txt"), encoding="utf-8", errors="replace") as of:
+            said = of.read().splitlines()
+        self.held(len(said) > 1000, f"the phone's log was kept, {len(said)} lines of it")
+        crashed = [line for line in said if re.search(r"(Process: |>>> )" + re.escape(phone.pkg) + r"\b", line)]
+        self.held(not crashed, "nothing crashed of itself" if not crashed else f"it crashed: {crashed[0][:300]}")
+        hung = [line for line in said if f"ANR in {phone.pkg}" in line]
         self.held(not hung, "it never stopped answering" if not hung else f"it stopped answering: {hung[0][:300]}")
         with phone.lock:
             panics = [words for tag, words in phone.said if tag == "NeuePanic" and "the walk asked for" not in words]
@@ -738,29 +759,24 @@ def main():
     given = asked.parse_args()
     if given.here == bool(given.apk):
         asked.error("one of --apk and --here")
-    os.makedirs(given.out, exist_ok=True)
-    model = subprocess.Popen([sys.executable, os.path.join(day.HERE, "walk-model.py"), str(day.PORT), str(2 if given.here else ANSWERS),
-                              os.path.join(given.out, "model.txt")])
-    try:
-        phone = day.StandIn(given.out, None) if given.here else Device(given.out, given.apk)
-        walk = Versions(phone, given.out, given.here, given.kotlin)
+    if not given.here:
+        day.emulator_or_nothing()
+
+    def title(phone):
         on = "the stand-in" if given.here else f"Android {phone.shell('getprop ro.build.version.release').strip()} (API {phone.api})"
-        walk.note(f"## The Rust app on {on}\n")
-        try:
-            walk.lives()
-        except (Gone, subprocess.TimeoutExpired) as why:
-            walk.held(False, f"the walk ends here: {why}")
-            phone.ends_early()
-    finally:
-        model.kill()
-    walk.note(f"\n{walk.failed} failed, {walk.untried} not tried."
-              + (f" Ended before their last check, so what follows in them was not looked at: {', '.join(walk.short)}." if walk.short else ""))
-    walk.summary.close()
-    if os.environ.get("GITHUB_STEP_SUMMARY"):
-        with open(os.path.join(given.out, "summary.md"), encoding="utf-8") as of, \
-                open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as to:
-            to.write(of.read())
-    sys.exit(1 if walk.failed else 0)
+        return f"## The Rust app on {on}\n"
+
+    def last(walk):
+        walk.note(f"\n{walk.failed} failed, {walk.untried} not tried."
+                  + (f" Ended before their last check, so what follows in them was not looked at: {', '.join(walk.short)}." if walk.short else ""))
+        if walk.untried:
+            print(f"::warning::{walk.untried} things were not tried, and what was not looked at is not green", flush=True)
+        return not walk.failed and not walk.untried
+
+    right = day.walks(given.out, 2 if given.here else ANSWERS,
+                      lambda: day.StandIn(given.out, None) if given.here else Device(given.out, given.apk),
+                      lambda phone: Versions(phone, given.out, given.here, given.kotlin), title, last)
+    sys.exit(0 if right else 1)
 
 
 if __name__ == "__main__":

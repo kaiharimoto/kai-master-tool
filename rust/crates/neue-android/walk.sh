@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The Android preview's walk on a running emulator or device (docs/rust/R5.md): install, launch seeding the made-up
+# The Android preview's walk on a running emulator, and on nothing else (docs/rust/R5.md): install, launch seeding the made-up
 # scene, check the builder drew, add a card from the pool by a double-tap, drag a card onto the deck, type in the search
 # and check the pool narrowed, go Home and come back, open a card and close it with Back, Back again to the system's
 # own back, and open the app afresh on the deck it saved. A picture at each step.
@@ -38,6 +38,7 @@
 # Writes into <out-folder>: one picture a step, the whole log, the crash buffer, the app's own lines, the input
 # method's state, the app's memory, and summary.md (also added to the run's summary on GitHub).
 set -u
+"$(dirname "${BASH_SOURCE[0]}")/../../../tools/android/emulator-only.sh" || exit 2
 
 apk=${1:?apk}
 out=${2:?out folder}
