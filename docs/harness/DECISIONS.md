@@ -1267,3 +1267,38 @@ decisions are at the top of each section, each with its date (UTC).
 - **Work goes in commits of its own, never inside a merge commit**: a reader cannot see it there, and a join cannot take it.
 - **Two failures of Ai's long runs under load** (25 December, on the next base): a Keep left at "keeping" by an app ended in that moment is B481, mended and with its reader; a round's
   tokens missing from the traces is B1152, being looked for.
+- **Both privacy pages say the same** (25 December, 22:27 UTC, on kai's word): the sentence that nothing about a person or their decks is sent is now "These requests don't include your name
+  or your deck lists, but YGOPRODeck can tell which cards you looked at", read against the code of 1.3.6 and 1.3.7 first (`3d3e84bed` on `main`, that file alone), and labrynth.info's copy has
+  the same text (`cf87508` in its own repository, that file alone). The sync release goes out joined with it: `b0ce4a1f0`, whose tree differs from the one tested by the website's file alone.
+- **The evening of 25 December, 22:20 to 23:30 UTC.** Decided on the way:
+  - **Mended in both apps before the switch**, in the Kotlin release after the sync release: Back on Android 16 (B1158, one road on every Android), notes of Ai's filed in the wrong place
+    (B1156), a conversation that read from outside the app is not read back by itself (B1157), a swarm's lead agent that was cut off (B752), Undo at a table with the app's own player
+    or Ai (B1160: a table reached by Undo cues nobody until the person has moved), a device's own list half written on a WebDAV server (B1161), and a window that a dead disk
+    holds open for ever (B1181: the process ends itself 3 s past the close's limit).
+  - **B1161 does not hold the sync release up**: nobody loses anything by it, it is in every release today, and that commit is frozen.
+  - **After the switch, in Rust alone**: a call cut off that nobody counts (B1152, LATER 39). In Rust alone and now: B1153, B1154. *L* pressed on another page still lists a card chosen on
+    the builder, in both.
+  - **The whole duels are a job of their own** in `rust.yml` (`duels`: four hundred, and those made by hand); the thousand are played by hand before a release or when the engine changes.
+  - **Windows has 240 minutes and Linux 150** in `rust.yml`: the machine's time, and no test's. The sync release's own run has the old 150 for Windows; if that runs out, the whole run is
+    made again with the new one, and nothing is published before it is green.
+  - **A seat of Ai's in a match is told that its notes are its own** and are not to be read out at the table.
+  - **A run of the referee's words**: the promise to say the other seat's moves aloud (B617) is made true, not smaller.
+  - **Tried before the switch**: the two apps against each other at one table, the sync services' and the providers' bad days in both, the Rust app on Android 8 to 16, a friend's page kept
+    open over the switch, and the week of the switch followed word by word by somebody who did not write it.
+  - **The app's own opponent plays weakly** (a third stranger: "not against this opponent"): it waits for the mends of the search after the switch, B1035 and B232 with them.
+- **The turn of the day, 25 to 26 December, 23:30 to 00:30 UTC.** Decided on the way:
+  - **The sync release waits.** Its run was red by four of the Rust app's own tests: three looked too early on a slow machine, and Shootout dealt other hands on an Intel Mac, because the
+    system's `exp` and `ln` differ there in the last bit and two pairs were exactly tied. The three tests now wait for what they ask about, with no bound widened; Shootout's arithmetic is one
+    library's on every system (`shootout::math::everywhere`), held by a law. Nothing was run again for a pass.
+  - **It also takes one mend of Kotlin's own: B1188.** Settings' *Restore* opened with an empty list, and `R8.md` makes that list the way back in the week of the switch. Since `app/` has
+    changed, all four workflows run again on its tree.
+  - **No kept answer holds a real day.** Two recordings held one and went red at midnight; they say how far off a day is, and a run under other dates looks for the rest.
+  - **A phone's plate shows both numbers wherever there is room; else the one that battles** (B1065), every plate at one height; the opened card and a screen reader always say both.
+  - **A question in the Shortcut window goes with the table it was asked on** (B614). **A Lounge page older than the door is told to load again** (B1149).
+  - **The window never waits for a disk** (B1189): saves on one thread, in order, in the Rust app. Before the switch if a library of 6,000 cards is felt on an ordinary drive or if it is read
+    and quiet by 27 December, 18:00 UTC; else first after it.
+  - **The referee's mends wait for the day after the switch, all together**, and a search version's verdict won under the old rules stays in use, said to be so, until the ladder is played anew.
+  - **kai follows one page in the week of the switch**, `docs/release/kais-week.md`: `R8.md` points to it. Its boxes for PowerShell are run on Windows out of the page itself before kai has it,
+    and it is theirs only when critic A would begin day 1 with it.
+  - **A sum of money a person types is read by one function** (B1195): "2,50" was 250 dollars in both apps. What can be read two ways is refused in words.
+  - **A script that drives a device refuses any that is not an emulator**, in its first line of work and with no way round it.
