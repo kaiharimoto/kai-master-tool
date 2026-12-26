@@ -239,8 +239,8 @@ fn nobody_is_woken_for_how_loud_it_is_until_somebody_looks() {
         count.fetch_add(1, Ordering::SeqCst);
     };
     let microphone = Microphone::new(ear, Arc::new(told)).expect("begun");
+    until("it hears", || microphone.level() > 0.0);
     std::thread::sleep(Duration::from_millis(200));
-    assert!(microphone.level() > 0.0);
     assert_eq!(woken.load(Ordering::SeqCst), 1, "that it is open");
     microphone.metered();
     let since = Instant::now();

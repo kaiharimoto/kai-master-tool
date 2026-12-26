@@ -1095,14 +1095,14 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "if !overflow_retried && !said && !own_loop && compaction::overflowed(message) {",
-        to: "if !overflow_retried && !own_loop && compaction::overflowed(message) {",
+        from: "if !overflow_retried && !said && !lost && !own_loop && compaction::overflowed(message) {",
+        to: "if !overflow_retried && !lost && !own_loop && compaction::overflowed(message) {",
         what: "a history shortened after words went out",
     },
     Mutant {
         lane: "ai-loop",
         file: LOOP,
-        from: "if !overflow_retried && !said && !own_loop && compaction::overflowed(message) {",
+        from: "if !overflow_retried && !said && !lost && !own_loop && compaction::overflowed(message) {",
         to: "if !overflow_retried && !said && compaction::overflowed(message) {",
         what: "a command-line app's history shortened, which it keeps itself",
     },

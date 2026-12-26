@@ -4,6 +4,7 @@
 //! Parity lanes: `world-stats`, `shootout-results`, `misplay-review`, `swarm-journal`, `swarm-rate`.
 
 use crate::ai::{count, double_to_int};
+use crate::everywhere::{exp, ln, sin};
 use crate::shootout::{max_of, min_of};
 
 /// `mean(xs)`: not a number for none.
@@ -99,7 +100,7 @@ pub fn binom_pmf(n: i32, k: i32, p: f64) -> f64 {
     } else if p >= 1.0 {
         sure(k == n)
     } else {
-        (ln_choose(n, k) + f64::from(k) * p.ln() + f64::from(n - k) * (1.0 - p).ln()).exp()
+        exp(ln_choose(n, k) + f64::from(k) * ln(p) + f64::from(n - k) * ln(1.0 - p))
     }
 }
 
@@ -167,12 +168,12 @@ pub fn ln_gamma(x: f64) -> f64 {
         1.505_632_735_149_311_6e-7,
     ];
     if x < 0.5 {
-        return (PI / (PI * x).sin()).ln() - ln_gamma(1.0 - x);
+        return ln(PI / sin(PI * x)) - ln_gamma(1.0 - x);
     }
     let xx = x - 1.0;
     let t = xx + 7.0 + 0.5;
     let a = (1..9).fold(C[0], |a, i| a + C[i] / (xx + count(i)));
-    0.5 * (2.0 * PI).ln() + (xx + 0.5) * t.ln() - t + a.ln()
+    0.5 * ln(2.0 * PI) + (xx + 0.5) * ln(t) - t + ln(a)
 }
 
 /// `gammaP(a, x)`: the regularised lower incomplete gamma, a series below `a + 1` and a continued fraction above.
@@ -194,7 +195,7 @@ pub fn gamma_p(a: f64, x: f64) -> f64 {
             term *= x / n;
             sum += term;
         }
-        (sum * (-x + a * x.ln() - ln_gamma(a)).exp()).clamp(0.0, 1.0)
+        (sum * exp(-x + a * ln(x) - ln_gamma(a))).clamp(0.0, 1.0)
     } else {
         1.0 - gamma_qcf(a, x)
     }
@@ -220,7 +221,7 @@ fn gamma_qcf(a: f64, x: f64) -> f64 {
             break;
         }
     }
-    ((-x + a * x.ln() - ln_gamma(a)).exp() * h).clamp(0.0, 1.0)
+    (exp(-x + a * ln(x) - ln_gamma(a)) * h).clamp(0.0, 1.0)
 }
 
 /// `normalCdf(z)`: Abramowitz and Stegun's 7.1.26.
@@ -230,7 +231,7 @@ pub fn normal_cdf(z: f64) -> f64 {
     let y = 1.0
         - (((((1.061_405_429 * t - 1.453_152_027) * t) + 1.421_413_741) * t - 0.284_496_736) * t + 0.254_829_592)
             * t
-            * (-z * z / 2.0).exp();
+            * exp(-z * z / 2.0);
     if z >= 0.0 { 0.5 * (1.0 + y) } else { 0.5 * (1.0 - y) }
 }
 

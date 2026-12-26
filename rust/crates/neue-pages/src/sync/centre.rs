@@ -663,7 +663,9 @@ impl SyncCenter {
 
     /// What travels of what the window holds, in a word: it moves when any of it does, and not when a pane is made wider.
     fn watch(&mut self, app: &mut App) {
-        let Some(changes) = app.library.as_ref().map(neue_store::changes) else { return };
+        // What is being written is looked at once it is: the window waits for no disk.
+        let Some(library) = app.library.as_ref().filter(|library| library.idle()) else { return };
+        let changes = neue_store::changes(library);
         if self.watched.as_ref().is_some_and(|(seen, _)| *seen == changes) {
             return;
         }
@@ -705,7 +707,7 @@ impl Drop for Ends {
 }
 
 fn watched(app: &mut App) -> String {
-    let decks = app.library.as_ref().and_then(|library| {
+    let decks = app.library.as_deref().and_then(|library| {
         let of = "SELECT COUNT(*) || ' ' || IFNULL(MAX(updatedAtEpochMs), 0) FROM deckEntity";
         library.query_row(of, [], |row| row.get::<_, String>(0)).ok()
     });
@@ -751,7 +753,7 @@ fn reload(app: &mut App, changed: &Changed) {
 /// syncs before this, so what the Kotlin app agreed is taken over first ([`super::take_over`]): a word of it for the app's log, where it
 /// was taken or could not be.
 pub fn reached_by(app: &mut App, ways: Arc<dyn Ways>, secrets: Secrets) -> Option<String> {
-    let took = app.folder.as_ref().zip(app.library.as_ref()).map(|(root, library)| super::take_over(root, library));
+    let took = app.folder.as_ref().zip(app.library.as_deref()).map(|(root, library)| super::take_over(root, library));
     app.with(|centre: &mut SyncCenter, app| {
         (centre.ways, centre.secrets) = (Some(ways), Some(secrets));
         centre.look_for_the_key(&SyncCenter::prefs(app).clone());

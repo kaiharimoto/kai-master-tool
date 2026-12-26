@@ -93,10 +93,17 @@ to Kotlin's are not its business: `AFTER_THE_SWITCH` in `neue-lanes/tests/settin
 app's any more, so nothing would notice one: `cargo xtask kept` compares what Rust declares, and `tools/release/kotlin-stores.sh` opens the stores
 that are on the list.
 
+**A run that stopped** is put back by the line each script gives, and is told by `fixtures/SWITCHED`: each writes its own line there as the last
+thing it does, so a tree without the line is half done. After a machine that went off, git may first want its `index.lock` deleted, and says so.
+
 ## What the script leaves to be done by hand
 
 - **Before `switched.sh`: `tools/rewrite/whole-games.sh`**, committed. It keeps the engine's trace, the ladder's games and the Mapper's maps as Kotlin's last run
   plays them (24.8 MB, 2 MB packed), and `switched.sh` stops without them.
+- **Two patches are made anew on the last tree before the switch**, since neither goes on by itself any more (tried on `c93e80b3c`):
+  `docs/rust/handoff/cover-between-turns.patch` (no. 112 of `docs/IMPROVEMENTS.md`, whole; three files of the duel's page have moved) and
+  `docs/rust/handoff/review-history.patch` (the stored half of no. 80; one place in `coverage.rs`). Both were written on `rust-work/r67c` on 25
+  December, as trials of these pages by somebody new to them, and the first lines of each say what it leaves out. Neither is needed for the switch.
 - What is owed in [workflows](workflows.md).
 - `cargo xtask traced`, `tables` and `exchange` still build and have nothing to compare with.
 - `tools/chessy/ears.py` and `tools/avatar/gen.py` write Kotlin files: they have to write the Rust ones.
@@ -108,7 +115,7 @@ that are on the list.
 
 | What | Proposed |
 | --- | --- |
-| `tools/rewrite/`, `tools/rust/`, `tools/shoot.sh`, `tools/budgets.*`, `tools/perf/`, `tools/configs/`, `tools/mistakes/` | Go with `app/`, but for `ffmpeg-linux.sh`, `gradle-again.sh`, `slow.sh` and `switch-*`, which move to `tools/release/`, what walks the app, which moves to `tools/walk/`, and `tools/mistakes`, which needs no Kotlin |
+| `tools/rewrite/`, `tools/rust/`, `tools/shoot.sh`, `tools/budgets.*`, `tools/perf/`, `tools/configs/`, `tools/mistakes/` | Go with `app/`, but for `ffmpeg-linux.sh`, `gradle-again.sh`, `slow.sh` and `switch-*`, which move to `tools/release/`, what walks the app and `webdav-servers.sh`, which move to `tools/walk/`, and `tools/mistakes`, which needs no Kotlin |
 | `tools/release/kotlin-stores.sh` | Stays through the way back, for a Kotlin release made in need, and goes with `app/` |
 | `cargo xtask older <tag>` | Stays, for a Kotlin release too, since a device may be on one: what it puts into that release's tests moves to `rust/crates/xtask/kotlin/` |
 | `tools/guide/`, `tools/soak/` | Stay |

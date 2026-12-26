@@ -1404,3 +1404,36 @@ decisions are at the top of each section, each with its date (UTC).
   - The numbers B1230 to B1238 are given out; the next free one is B1239. IMPROVEMENTS' next is 121, LATER's 46.
   - Joined with this base: B614's lane, B580, B1191, B1194, B1163, B1165 to B1168, B1231, B576 whole, the scripts for the switch, four real WebDAV
     servers as one command. On the next: B1076 to B1079, B1227 to B1229, day 5 of kai's page as a script.
+- **26 December, 05:55 UTC.**
+  - **The sync release's run comes before the nights.** Its Linux and Windows jobs stood without a machine, so the two five-hour runs of the
+    year's library were stopped after twenty minutes; they begin again, on r64b's newest, once the release is out.
+  - **Every law that only reads the source is asked after each join, not three of them** (42 of them in half a minute, and Kotlin's law of
+    waiting loops read the same way): twice in a night one was red on the base for a session to find. What reads the other player's moves
+    aloud is shut to a friend's page (`guest_law`).
+  - **The test builds of the emulators' walks may ask the checked mirror for Kotlin's packages** (`tools/rewrite/maven.sh`: the same files by
+    Maven Central's own sums; Gradle asks Maven Central where the mirror fails). What is shipped, or proves a release, asks as before.
+  - A sleeping computer in a budget's hours (B1224) is read by r78a before it joins. An account with no credit that a campaign takes for a busy
+    one is a row in LATER.
+  - A kept combo says life points from the side of whoever kept it (B1242); the table's rail stands whole at 200 % letters (B1241).
+  - B1239 is the staged flushes. B1240 is written with its release. The next free one is B1243.
+  - What a thumb feels on a phone is measured beside Kotlin's and held (`docs/release/SLOW.md`): slower nowhere.
+  - The current app over tonight's joins: 333 of 334 desktop tests, the one a law of the source mended since; `:core`'s picked tests whole, the
+    fixtures' own among them; Android compiles.
+  - Joined: the maths that is the same on every system, with the drafts of the next Kotlin release's notes; B1058, B1216, B1218, B1226, B1230,
+    B1237; the switch's scripts keep the duel played by mouse.
+- **26 December, 06:50 UTC.** The base is the commit this stands in.
+  - **The nights go now that the release's run has its machines**: a tablet for five hours, and Windows and Linux for five with a year's
+    library. The Mac's half hour is read before its five hours begin.
+  - **The mirror's list lacked one of Kotlin's packages, so two walks ended before an emulator was up.** The list is whole, a build that finds
+    a file missing asks Maven Central, and only BUILD SUCCESSFUL ends it well (read by rel-security).
+  - **A workflow that starts itself is never handed to another session.** The sixth day's rehearsal is written and waits for kai's word.
+  - **Pictures kept in a public repository show made-up cards**: the walks open either app without a network. What the Kotlin release's own
+    smoke test keeps, and the README's six, show real ones by intent. Thirty-five older downloads show some too; nothing is deleted unless
+    kai says so.
+  - The close, the library's own thread and the first versions of decks (B1181, B1189, B1225) are joined whole, by reviewer A's yes and
+    hunt/platform's. A close keeps what lies in files first, then the library, in five seconds at the most.
+  - The Lounge's evening is kept in bounds, in both apps (read by r712). Two small things about a friend's pictures wait in `LATER.md` (47).
+  - Mended in the Kotlin app alone: a backup made just after a web was changed had the old webs (B1244). r68a's look for its kin follows.
+  - Read by the lead: a returning guest is shown no arrow of a battle that may be over; the walks' network; ten tests that a slow machine
+    outran.
+  - The drafts of the next Kotlin release's notes are improve-a's. The next free number is B1251.

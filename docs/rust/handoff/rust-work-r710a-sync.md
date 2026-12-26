@@ -462,3 +462,9 @@ twice. This way round, the next start finds an agreed file missing or old, and t
     in place under the old marks tells every device to delete what it lacks.
 
 A batch is worth no more than a moment's work: its lines wait for its last flush, and what has no line is met as two edits at the next start.
+
+## B1230: a 207 that is no whole list
+
+- What rel-installs found on real servers, mended as its row says, in both apps; the test failed first, at every length a list may be cut to.
+- The folder's own status is read only where the server gave the folder one: a `propstat`'s 404 is a property it lacks, which every server says.
+- `sync-cloud` has 28 wrong ports, all caught. `centre.rs`'s two lines that reviewer A found told by no test are held by one now.

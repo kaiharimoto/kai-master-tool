@@ -28,6 +28,7 @@ use neue_core::ai::swarm::campaign::RouteStep;
 use neue_core::stored::generated::AiConnection;
 
 use crate::shell::{App, Held, Waker};
+use crate::tools::Until;
 use crate::work::Work;
 
 pub use hears::{hear, runs};
@@ -171,12 +172,13 @@ pub trait Sleeps: Send + Sync {
     fn connected(&self) -> bool;
     /// `sleeps(deck)`: its sleeps, the newest first.
     fn sleeps(&self, deck: &str) -> Vec<SleepRecord>;
-    /// `sleepResume(deck)`: a Deep sleep that waited for its batch, finished once that has ended.
+    /// `sleepResume(deck)`: a Deep sleep that waited for its batch, finished once that has ended, `until` the person closes what
+    /// they look at it from: what the batch left out is asked anew, and paid for.
     ///
     /// # Errors
     ///
     /// Why it could not be.
-    fn resume(&self, deck: &str) -> Result<Option<SleepRecord>, String>;
+    fn resume(&self, deck: &str, until: &Until) -> Result<Option<SleepRecord>, String>;
     /// `sleepSuggestion(deck)`: why a sleep is suggested now.
     fn suggestion(&self, deck: &str) -> Option<String>;
     /// `sleepLight(deck)`: by code alone.
@@ -185,22 +187,21 @@ pub trait Sleeps: Send + Sync {
     ///
     /// Why it did not, in words.
     fn light(&self, deck: &str) -> Result<SleepRecord, String>;
-    /// At once: what sleeps with Ai on `deck` ends, as it does when the person closes what they began it from.
-    fn stop(&self, deck: &str);
-    /// `sleepWithAi(deck, minutes)`.
+    /// `sleepWithAi(deck, minutes)`, `until` the person closes what they began it from: made as they press, so that one closed
+    /// before this has begun ends it too (B1218).
     ///
     /// # Errors
     ///
     /// As [`Sleeps::light`].
-    fn with_ai(&self, deck: &str, minutes: i32) -> Result<SleepRecord, String>;
+    fn with_ai(&self, deck: &str, minutes: i32, until: &Until) -> Result<SleepRecord, String>;
     /// `deepEstimate(deck)`: what a Deep one would cost, in words.
     fn estimate(&self, deck: &str) -> String;
-    /// `sleepDeep(deck, minutes)`.
+    /// `sleepDeep(deck, minutes)`, for as long.
     ///
     /// # Errors
     ///
     /// As [`Sleeps::light`].
-    fn deep(&self, deck: &str, minutes: i32) -> Result<SleepRecord, String>;
+    fn deep(&self, deck: &str, minutes: i32, until: &Until) -> Result<SleepRecord, String>;
     /// `sleepDecide(deck, n, op, keep)`: one of its changes kept or undone, by the person alone.
     ///
     /// # Errors

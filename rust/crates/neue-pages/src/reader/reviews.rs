@@ -674,7 +674,7 @@ impl Reviews {
         }
         if let Some(was) = original {
             let earlier = if item.stale { "Earlier version \u{b7} " } else { "" };
-            let date = library::medium_date(app, was.at);
+            let date = library::written_day(app, was.at);
             column.push(words(&format!("{earlier}{} \u{b7} {date}", label(was.status)), false, true));
             if item.stale {
                 let all = [&was.reason, &was.evidence, &was.counterexample];

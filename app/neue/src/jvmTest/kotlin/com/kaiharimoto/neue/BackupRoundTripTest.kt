@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue
 
+import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import com.kaiharimoto.mastertool.core.web.WebLibrary
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
@@ -213,6 +214,28 @@ class BackupRoundTripTest {
         assertEquals(listOf("w"), good.webs.library.webs.map { it.id })
         assertTrue("Its settings and webs and events and games could not be read, so yours stay as they were" in good.neue.note?.message.orEmpty(), good.neue.note?.message)
         b.list().filter { it.file.lastModified() >= made.file.lastModified() }.forEach { it.file.delete() }
+    }
+
+    /** B1244: the webs were read from the library, so one on its way there, or refused by the disk, was in no backup. */
+    @Test
+    fun aWebNotWrittenYetIsInTheBackup() {
+        if (!inTestsFolder()) return
+        lateinit var disk: JdbcSqliteDriver
+        val h = TestHolders.make(scope, opened = { disk = it })
+        val b = h.backups
+        val before = b.list().map { it.file }.toSet()
+        disk.execute(null, "PRAGMA query_only = ON", 0)
+        try {
+            h.webs.restore(WebLibrary(listOf(DeckWeb("w", "Just made"))))
+            b.backUpNow()
+            waitFor("a backup was made") { b.working == null && b.list().any { it.file !in before } }
+            val made = b.list().single { it.file !in before }.file
+            val kept = ZipFile(made).use { zip -> zip.getInputStream(zip.getEntry("prefs/neue.webs.json")).readBytes().decodeToString() }
+            made.delete()
+            assertTrue("Just made" in kept, kept)
+        } finally {
+            disk.execute(null, "PRAGMA query_only = OFF", 0)
+        }
     }
 
     /** B318: put back in the middle of a duel, a backup would take the table away while the other device plays on. */

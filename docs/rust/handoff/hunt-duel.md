@@ -244,5 +244,4 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   4,946 made-up lines (reviewer C's) play as they were but for 61, moves the table does not offer, alike in both apps.
 - Left: a step for counters says neither how many nor which kind (`counter X`), and a combo the second seat kept before B1242 stays wrong.
 - A drop of a Field Spell over one's own says that the old one goes: "Set in the Field Zone, <its name> to the GY" (`DuelDrop.gone`, `drop.rs`).
-- The column beside the table (`chrome.rs`, `beside`) sets its words no larger than it has room for (B1241). On a phone lying down of 360 dp
-  *End turn* is 14 dp high at any letters, in both apps: two boxes for three would mend it, a choice for after the switch.
+- The column beside the table (`chrome.rs`, `beside`) sets its words no larger than it has room for (B1241). *End turn* on a phone lying down: B1257.
