@@ -52,7 +52,7 @@ mod world;
 mod world_app;
 pub(crate) mod wrote;
 
-pub(crate) use decks::{follow, print, stored};
+pub(crate) use decks::{follow, is_gone, print, stored};
 pub(crate) use edits::Cut;
 pub use edits::{apply_proposal, steps_refused};
 pub use files::soul_of;

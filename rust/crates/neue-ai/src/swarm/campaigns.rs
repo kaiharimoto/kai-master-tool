@@ -261,8 +261,12 @@ impl Swarms {
     /// It was not written down: it is as it was.
     pub fn go_on(&self, id: &str) -> Result<(), String> {
         let desk = self.desk_id();
-        if let Some(c) = self.campaign(id).filter(|c| c.desk != desk) {
-            self.save_campaign(&Campaign { desk, ..c })?;
+        if let Some(c) = self.campaign(id) {
+            // Its deck may have been deleted and put back since the app opened: what is studied there is judged again.
+            self.found(&c.deck);
+            if c.desk != desk {
+                self.save_campaign(&Campaign { desk, ..c })?;
+            }
         }
         self.append(id, self.entry(kinds::RESUMED))?;
         self.run(id)?;

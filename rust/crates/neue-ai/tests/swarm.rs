@@ -1429,6 +1429,11 @@ fn a_campaign_ends_with_its_deck() {
     bed.put(&late);
     assert!(bed.judge(&late).starts_with("The deck was deleted"));
     assert_eq!(bed.state(&late), UNDONE);
+    // A backup put the deck back, and its campaign, which the person goes on with: what that studies is judged, as before.
+    bed.swarms.go_on(&its.id).expect("written");
+    let back = Draft { id: "back".into(), unit: "back".into(), ..late };
+    bed.put(&back);
+    assert!(!bed.judge(&back).starts_with("The deck was deleted"));
 }
 
 /// Cut off at every line of its log and opened again: what was at work is queued again once, what it spent is said as lost, and
