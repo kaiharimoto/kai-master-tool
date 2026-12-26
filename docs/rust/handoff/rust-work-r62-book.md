@@ -354,7 +354,7 @@ fn r62_the_later_of_two_stands_though_it_was_so_before() {
 - Reviewer C's list: played are 1, 2, 5 (one deleted, moved, or edited there), 7 (none here), 8, 9 (more than one trip through the older app) and 10.
   3 does not arise, since no version is asked for. 4 and 14: no such field. 6: `three_versions.rs` (one within `duel`).
   11, 12 but for decks, and 13 are not played.
-- **B1088, mended in Rust alone** (Kotlin's half was taken out again: an older app beside it brought settings back): a setting that may be empty, cleared on one device, is cleared on the other. `SyncedPrefs.MAY_BE_EMPTY` names each with a
+- **B1088, mended in both**: a setting that may be empty, cleared on one device, is cleared on the other. `SyncedPrefs.MAY_BE_EMPTY` names each with a
   neighbour that every app that knows it writes always: the neighbour there and the setting not is cleared, neither there is an older app.
   Rust fills in what an older app left out before it applies, the neighbour too, so there the three are looked at first
   (`with_unknown`); without that the random plays lose Material (seen). They follow `look` now, with an older app that knows no look.
@@ -375,3 +375,17 @@ fn r62_the_later_of_two_stands_though_it_was_so_before() {
   `EMPTY_TEXTS` with why (`hurt/again.rs`): a new place that takes a failed text for an empty one fails there.
 - **A conversation that could not be saved** is said by its name, in both apps: `UnkeptConversationTest` (Kotlin), `ai_panel.rs` and
   `talks.rs` (Rust: the note, the waking, once until one is kept again).
+
+# rust-work/r62-book: the referee's and the players' mends, for the day after the switch
+
+- **Handed over as patches** in [referee/](referee/README.md), thirteen, with the order of the day. Nothing of them is in a crate here.
+- They were made on a local branch (`referee`, not pushed) cut from here with `hunt/duel` at `f181eb1f3` joined; the patches are all there is of it.
+
+# rust-work/r62-book: a Field Spell over one's own (B1192), in both apps
+
+- **The seam**: a person's line is read with `any_copy` false, and `combos::plan` with it true. So `With::over` (`over` in Kotlin) is asked for by
+  the press, the drop, a person's line, a combo and Ai's `duel_act`, and by nobody else; `Playing::over` false is the road of the search
+  (`SearchSeat`), a match, the puzzles, a World and Ai's list of moves.
+- **No lane holds the new way**: no kept case puts a Field Spell over one's own, so Kotlin's exporter moved no fixture. The twins do
+  (`field_over.rs`, `DuelFieldOverTest`), and `duel_corners.rs` through the window.
+- After the switch patch 16 of [referee/](referee/README.md) gives it to the app's players too.
