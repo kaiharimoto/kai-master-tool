@@ -180,6 +180,10 @@ impl swarm::Home for Brains {
         brain_work::deck_name(&self.wishes, deck)
     }
 
+    fn deck_is_gone(&self, deck: &str) -> bool {
+        brain_work::deck_is_gone(&self.wishes, deck)
+    }
+
     fn card(&self, name: &str) -> Option<(String, String)> {
         brain_work::card(&self.wishes, name)
     }

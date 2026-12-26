@@ -138,6 +138,11 @@ pub trait Home: Send + Sync {
     fn web(&self, deck: &str) -> Vec<WebDeck>;
     /// `deckNames[deck]`.
     fn deck_name(&self, deck: &str) -> Option<String>;
+    /// `deckIsGone(deck)`: whether the library has no such deck; one that cannot be read is not taken for gone.
+    fn deck_is_gone(&self, deck: &str) -> bool {
+        let _ = deck;
+        false
+    }
     /// A card by its name: its own, and its text.
     fn card(&self, name: &str) -> Option<(String, String)>;
     /// `AiLearn.keep(deck, listOf(draft))`: the person's own correction kept in the playbook: the answer in words.
