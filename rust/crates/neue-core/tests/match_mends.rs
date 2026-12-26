@@ -394,3 +394,15 @@ fn a_monster_that_won_its_battle_is_not_sent_away_by_it() {
     let last = typed(&mut t, 1, CueKind::Play, &["a m3 om2", "g m3", "lp -600", "g om2"]);
     assert!(last && !in_gy(&t, target));
 }
+
+/// A typed attack on a Set monster turns it up, as the app's own players' does: neither seat can fight by a card it cannot see.
+#[test]
+fn a_typed_attack_turns_a_set_monster_up_too() {
+    let mut sat = Sat::with([[KNIGHT_2100; 5], [PAWN_1500; 5]]);
+    let target = sat.monster(0, KNIGHT_2100, 1, CardPosition::FaceDownDef);
+    sat.monster(1, PAWN_1500, 2, CardPosition::FaceUpAtk);
+    sat.battle();
+    let mut t = sat.table(CueKind::Play);
+    typed(&mut t, 1, CueKind::Play, &["a m3 om2"]);
+    assert!(t.state().card(target).is_some_and(|c| c.face_up()));
+}
