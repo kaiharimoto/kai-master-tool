@@ -2,13 +2,10 @@
 //! and beside it everything the side column says, with everything that can be done to it. On a window taller than it is wide
 //! its words come first and its picture has the height they leave (`TextFirstCard.kt`). A press outside it, Esc or × closes it.
 
-use std::borrow::Cow;
-
 use crate::effects::asks;
 use neue_core::duel::effects::fx_asks::VIEWER;
 use neue_core::layout::text_first;
 use neue_core::model::card::Card;
-use neue_core::model::unknown_card;
 use neue_kit::grounds::Ground;
 use neue_kit::kit::{ActionStyle, Kit, Role};
 use neue_kit::layout::{Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
@@ -41,8 +38,8 @@ pub(crate) const SCROLL: &str = "scroll:viewer";
 const ART_LEAST: f32 = 140.0;
 
 /// The card opened large, while one is.
-fn viewed(app: &App) -> Option<Cow<'_, Card>> {
-    app.builder.card_of(app.desk.viewing?)
+fn viewed(app: &App) -> Option<&Card> {
+    app.builder.cards.by_id(app.desk.viewing?)
 }
 
 /// What can be done to it (`entriesFor`): from where it was opened, found again by its card if the deck changed under it.
@@ -75,14 +72,9 @@ fn does(kit: &Kit, rows: &[Row]) -> Node {
 
 /// The card opened large over a window `width` × `height` pixels, while one is.
 pub(crate) fn draw(kit: &Kit, app: &App, (width, height): (i32, i32)) -> Option<Node> {
-    let card = &*viewed(app)?;
-    let over = if unknown_card::holds(card) {
-        number(kit, app, card, width)
-    } else if height > width {
-        tall(kit, app, card, (width, height))
-    } else {
-        wide(kit, app, card, (width, height))
-    };
+    let card = viewed(app)?;
+    let over =
+        if height > width { tall(kit, app, card, (width, height)) } else { wide(kit, app, card, (width, height)) };
     let round = vec![
         Modifier::Ground(Ground::Veil(kit.colors.veil)),
         Modifier::Press(Press::new(OUTSIDE).caption("")),
@@ -134,29 +126,6 @@ fn effects(kit: &Kit, app: &App, card: &Card) -> Option<Node> {
     let paper = Node::space().with(Modifier::Height(kit.px(tokens().grid.unit as f32 * 3.0)));
     let said = vec![paper, kit.section("Effect as code"), written.node(kit, &app.builder.cards, card, VIEWER)];
     Some(Node::column(kit.px(12.0), Bias::START, said))
-}
-
-/// A number the card list does not know has nothing to show large: what is known of it, and what to do with it.
-fn number(kit: &Kit, app: &App, card: &Card, width: i32) -> Node {
-    let (pad, round) = (kit.px(24.0), kit.px(12.0));
-    let own = kit.glyph("\u{d7}", false, false).pressing(Press::labelled(CLOSE, "Close"));
-    let read = inspector::unknown(kit, &app.builder, OWN, card)
-        .outside(vec![Modifier::Padding(0, 0, round, 0)])
-        .weighted(1.0, true);
-    let said = vec![
-        Node::row(0, Bias::START, vec![read, own]).with(Modifier::FillMaxWidth),
-        kit.section("Do"),
-        does(kit, &entries(app, card)),
-    ];
-    Node::column(kit.px(16.0), Bias::START, said).outside(vec![
-        Modifier::Padding(round, round, round, round),
-        Modifier::Width(kit.px(480.0).min(width - 2 * round)),
-        Modifier::Press(Press::hold()),
-        Modifier::Ground(Ground::Paper(kit.colors.paper)),
-        Modifier::Named(SCROLL.into()),
-        Modifier::VerticalScrolled(kit.px(SCROLL_REACH), app.scrolled(SCROLL)),
-        Modifier::Padding(pad, pad, pad, pad),
-    ])
 }
 
 fn wide(kit: &Kit, app: &App, card: &Card, (width, height): (i32, i32)) -> Node {
@@ -242,7 +211,7 @@ fn tall(kit: &Kit, app: &App, card: &Card, (width, height): (i32, i32)) -> Node 
 
 /// Something of it pressed. Whether it was its.
 pub(crate) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> bool {
-    let Some(card) = viewed(app).map(Cow::into_owned) else { return false };
+    let Some(card) = viewed(app).cloned() else { return false };
     if let Some(key) = name.strip_prefix(DO) {
         let row = entries(app, &card).into_iter().find(|row| row.key == key);
         close(app);

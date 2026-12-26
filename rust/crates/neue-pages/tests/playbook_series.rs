@@ -1,7 +1,7 @@
 //! The table's seat reads its deck's playbook on the person's switch alone, and the switch goes with the version it was judged on:
 //! the deck changed, it is off and the person told. The run itself is `ai_series.rs`'s.
 
-use neue_pages_common as common;
+mod common;
 
 use common::bench::{self, until};
 use common::said::stored;
@@ -28,14 +28,14 @@ fn saves(app: &mut App, id: &str, name: &str, of: usize, less: usize) {
     let at = library::now();
     let entry =
         DeckEntry { id: id.into(), name: name.into(), deck, created_at: at, updated_at: at, notes: String::new() };
-    decks::put(app.library.as_deref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
+    decks::put(app.library.as_ref().unwrap(), &StoredDeck { entry, extended: None }).expect("kept");
     // Put there behind the pages' backs, so they are told.
     app.with(|webs: &mut Webs, app| webs.reread(app));
 }
 
 fn webs(app: &mut App, entries: &str) {
     let webs: WebLibrary = stored(&format!(r#"{{"webs":[{{"id":"w","name":"Field","entries":[{entries}]}}]}}"#));
-    prefs::save_webs(app.library.as_deref().unwrap(), &webs).expect("kept");
+    prefs::save_webs(app.library.as_ref().unwrap(), &webs).expect("kept");
     app.with(|webs: &mut Webs, app| *webs = Held::make(app));
 }
 
@@ -81,7 +81,7 @@ fn desk() -> Table {
 fn the_table_reads_the_lines_on_the_persons_switch_alone() {
     let mut t = desk();
     let app = &mut t.window.hands.app;
-    let stored = decks::by_id(app.library.as_deref().unwrap(), MINE).unwrap().unwrap().entry.deck;
+    let stored = decks::by_id(app.library.as_ref().unwrap(), MINE).unwrap().unwrap().entry.deck;
     let pool = app.builder.cards.clone();
     let print = neue_core::ai::evidence::ledger::fingerprint(&stored, Some(&|id| pool.by_id(id)));
     let passed = record::after(None, MINE, &print, true, "words", 5);

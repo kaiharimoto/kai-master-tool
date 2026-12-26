@@ -2,7 +2,7 @@
 # A night of the Rust app on Linux (night.py), on a screen of its own and with no network but this computer: a network of its
 # own holds nothing but itself, so the app's made-up library is never replaced by the real one.
 #
-#   tools/soak/night-linux.sh <neue-preview> <night> <out> [minutes] [library]
+#   tools/soak/night-linux.sh <neue-preview> <night> <out> [minutes]
 #
 # Needs Xvfb, openbox, xdotool, python3-tk, and root or sudo for the network.
 set -euo pipefail
@@ -17,9 +17,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export DISPLAY=:$((90 + RANDOM % 100))
 Xvfb "$DISPLAY" -screen 0 1600x900x24 -nolisten tcp >/dev/null 2>&1 &
 screen=$!
-# What root wrote is given to whoever asked for the night: the app's log folder is its owner's alone.
-out="$3"
-trap 'kill $screen 2>/dev/null || true; [ -z "${SUDO_UID:-}" ] || chown -R "$SUDO_UID:$SUDO_GID" "$out" || true' EXIT
+trap 'kill $screen 2>/dev/null || true' EXIT
 sleep 2
 openbox >/dev/null 2>&1 &
 sleep 1

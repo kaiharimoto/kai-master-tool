@@ -22,9 +22,8 @@ use neue_kit::reader::{Is, What};
 use neue_kit::tokens::tokens;
 use skia_safe::textlayout::TextAlign;
 
-use super::{Foe, PLAIN, PRIMARY, Sheet, foes, game, ledger, plan, played, stands};
+use super::{Foe, PLAIN, PRIMARY, Sheet, digits, foes, game, ledger, plan, played, stands};
 use crate::inspector::percent;
-use crate::parts::figures;
 use crate::prep::{ALL_VERSIONS, Prep as Kept};
 use crate::shell::{App, Note};
 use crate::webs::{self, Webs};
@@ -124,7 +123,7 @@ impl Log {
                     self.foe = None;
                 }
             }
-            MINUTES => self.minutes = figures(said, 3),
+            MINUTES => self.minutes = digits(said, 3),
             _ => return false,
         }
         true

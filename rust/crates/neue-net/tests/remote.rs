@@ -1008,47 +1008,6 @@ fn a_line_with_no_end_closes_the_connection() {
     assert!(line.read().expect("an answer").starts_with(r#"{"refused""#));
 }
 
-/// A signed message that comes a byte at a time is heard as it is, and another phone is answered meanwhile. Somebody in the
-/// window who says their request so slowly is hung up on at the end of the handshake's own time, paired with nothing.
-#[test]
-fn a_byte_at_a_time_is_heard_and_holds_up_nobody() {
-    let one = Open::new();
-    let (phone, stays) = (Phone::new(&one.print()), Phone::new(&one.print()));
-    one.pair(&phone);
-    one.pair(&stays);
-    let (mut line, mut other) = (Raw::new(&one, &phone), Raw::new(&one, &stays));
-    let nonce = line.nonce();
-    other.nonce();
-    let signed = phone.sign("start", &start_id("slowly", 30), &nonce, now());
-    for (at, byte) in encode(&start("slowly", 30, Some(signed))).bytes().chain(*b"\n").enumerate() {
-        line.0.write_all(&[byte]).and_then(|()| line.0.flush()).expect("said");
-        if at == 40 {
-            other.send(&encode(&stop()));
-            assert_eq!(other.read().as_deref(), Some(r#"{"ok":"done"}"#));
-        }
-    }
-    assert_eq!((line.read().as_deref(), one.applied()), (Some(r#"{"ok":"done"}"#), 2));
-    let code = one.window();
-    let late = Phone::new(&one.print());
-    let proof = identity::base64(&remote_pairing::proof(&code.secret, &print(&late.who)));
-    let request = Request { name: "Slow".into(), proof, approval_key: identity::base64(&late.approval_public()) };
-    let mut line = Raw::new(&one, &late);
-    let began = Instant::now();
-    // Forty milliseconds a byte: more than ten seconds of them.
-    for byte in remote_pairing::encode(&request).expect("words").bytes() {
-        if line.0.write_all(&[byte]).and_then(|()| line.0.flush()).is_err() {
-            break;
-        }
-        thread::sleep(Duration::from_millis(40));
-    }
-    assert!(line.read().is_none() && began.elapsed() < Duration::from_secs(30));
-    assert_eq!(one.devices().len(), 2);
-    // And one that says more than a request may be, at once.
-    let mut line = Raw::new(&one, &late);
-    line.send(&"x".repeat(remote_pairing::MOST + 1));
-    assert!(line.read().is_none() && one.devices().len() == 2 && one.server.window_left() > 0);
-}
-
 /// `aFullListRefusesPairing`.
 #[test]
 fn a_full_list_refuses_pairing() {
@@ -1209,43 +1168,6 @@ fn closed_it_listens_no_more() {
     assert_eq!(line.read(), None);
     for port in [port, end] {
         eventually("shut", || TcpStream::connect((HERE, port)).is_err());
-    }
-}
-
-/// A desk that ends its line right after an answer: what it answered stands, though the next nonce never came (B1198). One that
-/// ends it before leaves the message sent and not answered.
-#[test]
-fn an_answer_stands_though_the_line_ends_after_it() {
-    for answers in [true, false] {
-        let desk = made("A desk");
-        let config =
-            Arc::new(identity::desk_end(desk.clone(), Box::new(|_| true), Box::new(|| false)).expect("a desk"));
-        let door = std::net::TcpListener::bind((HERE, 0)).expect("a port");
-        let port = door.local_addr().expect("its address").port();
-        let done = thread::spawn(move || {
-            let (socket, _) = door.accept().expect("a phone");
-            let mut tls = StreamOwned::new(ServerConnection::new(config).expect("an end"), socket);
-            tls.write_all(b"{\"nonce\":\"n1\"}\n").and_then(|()| tls.flush()).expect("said");
-            let mut one = [0];
-            while tls.read(&mut one).expect("a message") == 1 && one[0] != b'\n' {}
-            if answers {
-                tls.write_all(b"{\"ok\":\"Stopping.\"}\n").expect("said");
-            }
-            tls.conn.send_close_notify();
-            let _ = tls.flush();
-        });
-        let phone = Phone::new(&print(&desk));
-        let mut link = PhoneLink::open("127.0.0.1", port, &phone.tls, Box::new(|_| {})).expect("a line");
-        let said = link.send(&stop(), now(), &mut |_| Err("never asked".into()));
-        done.join().expect("the desk");
-        assert_eq!(
-            (said.ok().and_then(|reply| reply.ok), link.unanswered()),
-            if answers { (Some("Stopping.".into()), false) } else { (None, true) }
-        );
-        // One that never left says so, whatever became of the one before.
-        let two_ways = remote_messages::decode(r#"{"type":"schedule","id":"a/b","op":"pause","print":"p"}"#);
-        let said = link.send(&two_ways.expect("a message"), now(), &mut |_| Err("never asked".into()));
-        assert!(said.expect("refused here").refused.is_some() && !link.unanswered());
     }
 }
 

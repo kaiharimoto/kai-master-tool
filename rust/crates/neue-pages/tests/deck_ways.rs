@@ -1,7 +1,7 @@
 //! What Kotlin's own window tests hold of the builder, by their names: `BuilderDragTest`, `CarryCancelTest`,
 //! `DeckAspectTest`, `HoverFrameTest` and `PoolSearchTargetTest`.
 
-use neue_pages_common as common;
+mod common;
 
 use common::hands::Hands;
 use common::window::Window;
@@ -9,7 +9,6 @@ use neue_core::deck::deck_groups::{DeckGroup, DeckGroups};
 use neue_core::deck::deck_groups_codec::StoredGroups;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::{Deck, DeckSection};
-use neue_core::model::unknown_card;
 use neue_pages::builder::{self, Arrangement, CARD_RATIO, Form, Places, Selection};
 use neue_pages::carry::{Carry, Grid, Preview, Targets};
 use neue_pages::desk::{Button, Input};
@@ -71,25 +70,6 @@ fn the_same_target_stays_still_through_a_new_layout_and_a_scroll_then_changes_th
     assert!(carry.drop(state));
     assert_eq!(state.groups.groups.fitted, vec![ids[1], ids[0], ids[3]]);
     assert_eq!(state.deck, was, "the deck's own order is not the groups'");
-}
-
-/// B580: Auto save gave a new deck its place in the library while a card was in the air, and the card was dropped on nothing.
-#[test]
-fn a_card_in_the_air_as_a_new_deck_is_first_saved_lands() {
-    let mut hands = Hands::new(Form::Desk, 1920, 1080, 1.0);
-    let ids = four(&mut hands);
-    let state = &mut hands.app.builder;
-    let targets = row(&ids, false, (0.0, 0.0), in_a_row());
-    for (was, now, lands) in [(None, Some("a"), true), (Some("a"), Some("a"), true), (Some("a"), Some("b"), false)] {
-        state.deck_id = was.map(str::to_string);
-        let before = state.deck.clone();
-        let held = (ids[0], Some(DeckSection::Main), 0, (100, 140));
-        let mut carry = Carry::start(state, &targets, held, (50.0, 70.0));
-        carry.move_to(state, &targets, (350.0, 70.0));
-        state.deck_id = now.map(str::to_string);
-        assert_eq!((carry.drop(state), state.deck != before), (lands, lands), "{was:?} to {now:?}");
-        state.set_cards(before, "");
-    }
 }
 
 #[test]
@@ -368,9 +348,9 @@ fn a_card_the_pool_does_not_know_keeps_its_place_and_says_its_number() {
     window.settled();
     let numbers = |window: &Window| window.said().iter().filter(|said| *said == "12345").count();
     assert_eq!(numbers(&window), 2, "{:?}", window.said());
-    // Between the two it knows, each to be pressed as they are.
+    // Between the two it knows, and no press of its own: there is nothing of it to read or to take out by hand.
     let placed = |at: usize| window.hands.page.whole(&format!("card:main:{at}")).is_some();
-    assert_eq!([0, 1, 2, 3].map(placed), [true; 4]);
+    assert_eq!([0, 1, 2, 3].map(placed), [true, false, false, true]);
     // Each number is written where its card would lie, in a row of four.
     let [first, last] = [0, 3].map(|at| window.hands.rect(&format!("card:main:{at}")));
     let step = (last[0] - first[0]) / 3.0;
@@ -426,78 +406,4 @@ fn delete_after_a_drag_takes_out_the_card_that_was_picked_out() {
     }
     w.point((5.0, 500.0));
     assert_eq!(w.hands.app.builder.selection, None);
-}
-
-/// A deck of two cards the list knows, a number it does not between them, `form`'s window over it.
-fn with_a_stranger(form: Form, size: (i32, i32), density: f32) -> (Window, Vec<CardId>) {
-    let mut w = Window::bare(form, size, density);
-    w.hands.app.given("Brought.ydk", b"#main\n900000001\n12345\n900000002\n");
-    w.settled();
-    let main = w.hands.app.builder.deck.main.clone();
-    assert_eq!(main[1], CardId(12345));
-    (w, main)
-}
-
-/// A number the card list does not know could not be read, moved or taken out (B923): a right-click takes it out, a click picks
-/// it out and says what it is, Delete takes it out, and Undo puts it back.
-#[test]
-fn a_number_nobody_knows_is_taken_out_and_read_as_a_card_is() {
-    let (mut w, main) = with_a_stranger(Form::Desk, (1920, 1080), 1.0);
-    let without = vec![main[0], main[2]];
-    let at = w.hands.middle("card:main:1");
-    w.click_at(at, Button::Secondary);
-    assert_eq!(w.hands.app.builder.deck.main, without);
-    w.hands.app.builder.undo();
-    w.hands.lay_out();
-    assert_eq!(w.hands.app.builder.deck.main, main);
-    w.click_at(at, Button::Primary);
-    assert_eq!(w.hands.app.builder.selection, Some(Selection::InDeck(main[1], DeckSection::Main, 1)));
-    w.point((5.0, 500.0));
-    assert!(w.mentions(unknown_card::WORDS) && w.has("inspect:update-cards"), "{:?}", w.said());
-    // Opened large, it has all a card has but a cover and a list.
-    w.key("space");
-    assert!(w.mentions("Remove this copy") && w.mentions("Copy number") && w.mentions("New group from this card"));
-    assert!(!w.mentions("cover") && !w.has("viewer:full"), "{:?}", w.said());
-    w.key("escape");
-    w.key("delete");
-    assert_eq!(w.hands.app.builder.deck.main, without);
-    // The next card is picked out in its place.
-    assert_eq!(w.hands.app.builder.selection, Some(Selection::InDeck(main[2], DeckSection::Main, 1)));
-}
-
-/// It is dragged among the cards, let go where a card is, and takes a group.
-#[test]
-fn a_number_nobody_knows_is_dragged_and_grouped() {
-    let (mut w, main) = with_a_stranger(Form::Desk, (1920, 1080), 1.0);
-    let (from, to) = (w.hands.middle("card:main:1"), w.hands.middle("card:main:0"));
-    w.point(from);
-    w.hands.dispatch(Input::Pressed(from.0, from.1, Button::Primary, false));
-    w.point((from.0 - 20.0, from.1));
-    w.point(to);
-    w.hands.dispatch(Input::Released(to.0, to.1, Button::Primary));
-    w.settled();
-    let state = &mut w.hands.app.builder;
-    assert_eq!(state.deck.main, vec![main[1], main[0], main[2]]);
-    // Nobody can say where it belongs, so it may go anywhere, and is at home where it stands.
-    let number = state.card_of(main[1]).expect("a number").into_owned();
-    assert!(DeckSection::ENTRIES.iter().all(|to| state.can_drop(&number, Some(DeckSection::Main), *to)));
-    assert!(state.move_card_to(&number, DeckSection::Main, 0, DeckSection::Extra, 0));
-    assert_eq!(state.card_of(main[1]).expect("a number").required_section(), DeckSection::Extra);
-    state.start_draft(Some(main[1]));
-    assert!(state.card_of(CardId(54321)).is_none(), "a number the deck does not hold is nothing");
-}
-
-/// By a finger: a double tap takes it out, and a press held opens it.
-#[test]
-fn a_number_nobody_knows_answers_a_finger() {
-    let (mut w, main) = with_a_stranger(Form::Phone { tall: true }, (1080, 2400), 2.625);
-    let at = w.hands.middle("card:main:1");
-    w.hands.double_tap(at, at);
-    assert_eq!(w.hands.app.builder.deck.main, vec![main[0], main[2]]);
-    let (mut w, main) = with_a_stranger(Form::Phone { tall: true }, (1080, 2400), 2.625);
-    w.hands.tap(at);
-    w.hands.wait(1_000);
-    w.settled();
-    assert_eq!(w.hands.app.desk.viewing, Some(main[1]));
-    assert!(w.mentions(unknown_card::WORDS), "{:?}", w.said());
 }

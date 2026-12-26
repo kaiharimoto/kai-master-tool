@@ -3,16 +3,13 @@
 //!
 //! The copy is made on a thread of its own. The window is the first of the event loop's two runs, the app's the second. Closed, it
 //! stops the copy and the app does not open.
-//!
-//! The same window waits for a library that another program has ([`library`]).
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError, TryRecvError, channel};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use neue_host::waiting::{self, HELD_SIZE, LOOKS, SHOWN_AFTER, SIZE};
+use neue_host::waiting::{self, LOOKS, SHOWN_AFTER, SIZE};
 use neue_kit::fonts::Fonts;
 use neue_profile::DataRoot;
-use neue_store::OpenError;
 use neue_store::adopt::Stops;
 use neue_store::start::{self, Began};
 use neue_store::watch::{Far, Watch};
@@ -50,8 +47,25 @@ pub fn begin(root: &DataRoot, version: &str, event_loop: &mut Option<EventLoop<A
         Err(RecvTimeoutError::Disconnected) => return Err(died()),
         Err(RecvTimeoutError::Timeout) => {}
     }
-    let mut page = Page::new(watch, ended, |far| waiting::words(far, true), SIZE);
-    page.stands(event_loop);
+    let mut page = Page {
+        watch,
+        ended,
+        began: None,
+        fonts: Fonts::for_a_person().ok(),
+        shown: None,
+        drawn: None,
+        reader: None,
+        listened: false,
+        proxy: None,
+    };
+    *event_loop = crate::event_loop();
+    page.proxy = event_loop.as_ref().map(EventLoop::create_proxy);
+    if let Some(event_loop) = event_loop
+        && page.fonts.is_some()
+        && let Err(why) = event_loop.run_app_on_demand(&mut page)
+    {
+        eprintln!("{TITLE}: {why}");
+    }
     let began = page.ends();
     if matches!(began, Err(Stops::Asked)) {
         // A quit as any other, or what keeps Neue running would begin the copy again.
@@ -60,66 +74,15 @@ pub fn begin(root: &DataRoot, version: &str, event_loop: &mut Option<EventLoop<A
     began
 }
 
-/// The library of `root`, which another program has as `why` says, waited for in a window until it lets go (LATER 35): on the day of
-/// the switch the old app is often still ending, and a backup or a virus scanner reads the file for a moment. Nothing is written
-/// meanwhile, and the folder is not held yet.
-///
-/// # Errors
-///
-/// None where the window was closed; else why it still does not open.
-pub fn library(
-    root: &DataRoot,
-    why: OpenError,
-    event_loop: &mut Option<EventLoop<AppEvent>>,
-) -> Result<(), Option<OpenError>> {
-    let watch = Watch::default();
-    let (tell, ended) = channel();
-    let (own, told) = (root.clone(), watch.clone());
-    let asks = move || {
-        if let Some(opens) = lets_go(&own, &told) {
-            let _ = tell.send(opens);
-        }
-    };
-    if std::thread::Builder::new().name("the library".into()).spawn(asks).is_err() {
-        return Err(Some(why));
-    }
-    let mut page = Page::new(watch, ended, |_| waiting::held(), HELD_SIZE);
-    page.stands(event_loop);
-    if page.watch.stopping() {
-        return Err(None);
-    }
-    // With no window to wait in, it is said as it was.
-    page.came.map_or(Err(Some(why)), |opens| opens.map_err(Some))
-}
-
-/// How long after one asking the library is asked again (`Opening.AGAIN_MS`). Each asking waits for it too, inside SQLite.
-const AGAIN: Duration = Duration::from_millis(250);
-
-/// Whether the library opens, once no other program has it; none where the person stopped waiting.
-fn lets_go(root: &DataRoot, watch: &Watch) -> Option<Result<(), OpenError>> {
-    while !watch.stopping() {
-        match start::opens(root) {
-            Err(why) if start::busy(&why) => std::thread::sleep(AGAIN),
-            opens => return Some(opens),
-        }
-    }
-    None
-}
-
 /// The thread ended without a word.
 fn died() -> Stops {
     Stops::Io("the first start ended without a word".to_string())
 }
 
-/// A window that says what is waited for, until it has come or the window is closed.
-struct Page<T> {
+struct Page {
     watch: Watch,
-    ended: Receiver<T>,
-    /// What came.
-    came: Option<T>,
-    /// Its words, by how far a copy is.
-    says: fn(Far) -> [String; 3],
-    size: (f64, f64),
+    ended: Receiver<Result<Began, Stops>>,
+    began: Option<Result<Began, Stops>>,
     fonts: Option<Fonts>,
     shown: Option<Shown>,
     /// How far the copy was as it was last drawn.
@@ -130,31 +93,19 @@ struct Page<T> {
     proxy: Option<EventLoopProxy<AppEvent>>,
 }
 
-impl<T> Page<T> {
-    fn new(watch: Watch, ended: Receiver<T>, says: fn(Far) -> [String; 3], size: (f64, f64)) -> Self {
-        let (shown, drawn, reader, proxy) = (None, None, None, None);
-        Page { watch, ended, came: None, says, size, fonts: None, shown, drawn, reader, listened: false, proxy }
+impl Page {
+    /// What came of the start, waited for where the window went before it. A window that was closed opens no app, whatever was done by
+    /// then: a copy that was whole is found again by the next start.
+    fn ends(self) -> Result<Began, Stops> {
+        let began = self.began.unwrap_or_else(|| self.ended.recv().unwrap_or_else(|_| Err(died())));
+        if self.watch.stopping() && began.is_ok() { Err(Stops::Asked) } else { began }
     }
 
-    /// The window put up until it ends, on the one loop a process has, which `event_loop` is left with.
-    fn stands(&mut self, event_loop: &mut Option<EventLoop<AppEvent>>) {
-        if event_loop.is_none() {
-            *event_loop = crate::event_loop();
-        }
-        self.fonts = Fonts::for_a_person().ok();
-        self.proxy = event_loop.as_ref().map(EventLoop::create_proxy);
-        if let Some(event_loop) = event_loop
-            && self.fonts.is_some()
-            && let Err(why) = event_loop.run_app_on_demand(self)
-        {
-            eprintln!("{TITLE}: {why}");
-        }
-    }
     fn draw(&mut self) {
         let far = self.watch.far();
         let (Some(shown), Some(fonts)) = (&mut self.shown, &self.fonts) else { return };
         let (size, density) = (shown.window.inner_size(), shown.window.scale_factor() as f32);
-        let words = (self.says)(far);
+        let words = waiting::words(far, true);
         shown.present((size.width, size.height), |canvas| {
             let size = (size.width as i32, size.height as i32);
             waiting::paint(canvas, fonts, (size, density), (0, 0, 0, 0), &words);
@@ -172,44 +123,21 @@ impl<T> Page<T> {
         };
         let size = shown.window.inner_size();
         let room = ((size.width as i32, size.height as i32), shown.window.scale_factor() as f32);
-        reader.update_if_active(|| waiting::told(fonts, room, &(self.says)(far), TITLE));
-    }
-
-    /// What it does while nothing has come.
-    fn waits(&self, event_loop: &ActiveEventLoop) {
-        if let Some(shown) = &self.shown
-            && self.drawn != Some(self.watch.far())
-        {
-            shown.window.request_redraw();
-        }
-        event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + LOOKS));
+        reader.update_if_active(|| waiting::told(fonts, room, &waiting::words(far, true), TITLE));
     }
 }
 
-impl Page<Result<Began, Stops>> {
-    /// What came of the start, waited for where the window went before it. A window that was closed opens no app, whatever was done by
-    /// then: a copy that was whole is found again by the next start.
-    fn ends(self) -> Result<Began, Stops> {
-        let began = self.came.unwrap_or_else(|| self.ended.recv().unwrap_or_else(|_| Err(died())));
-        if self.watch.stopping() && began.is_ok() { Err(Stops::Asked) } else { began }
-    }
-}
-
-impl<T> ApplicationHandler<AppEvent> for Page<T> {
+impl ApplicationHandler<AppEvent> for Page {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.shown.is_none() {
             // The plain mark: whether Ai is off is written in what is being copied, and has not been read.
             let window = Window::default_attributes().with_title(TITLE).with_window_icon(icon::icon(false));
-            let window = window.with_inner_size(LogicalSize::new(self.size.0, self.size.1));
+            let window = window.with_inner_size(LogicalSize::new(SIZE.0, SIZE.1));
             // Out of sight until the system's accessibility is told of it, as the app's own is.
             self.shown = Shown::open(event_loop, window.with_visible(false));
             if let (Some(shown), Some(proxy)) = (&self.shown, self.proxy.clone()) {
                 self.reader = Some(accesskit_winit::Adapter::with_event_loop_proxy(event_loop, &shown.window, proxy));
                 shown.window.set_visible(true);
-            }
-            if self.shown.is_none() {
-                // No window to be had: nothing would be on screen, nor anything to close. Who waits for it is told so.
-                event_loop.exit();
             }
         }
     }
@@ -248,14 +176,20 @@ impl<T> ApplicationHandler<AppEvent> for Page<T> {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         match self.ended.try_recv() {
-            Ok(came) => self.came = Some(came),
-            Err(TryRecvError::Disconnected) => {}
-            Err(TryRecvError::Empty) => {
-                self.waits(event_loop);
-                return;
-            }
+            Ok(began) => self.began = Some(began),
+            Err(TryRecvError::Disconnected) => self.began = Some(Err(died())),
+            Err(TryRecvError::Empty) => {}
         }
-        event_loop.exit();
+        if self.began.is_some() {
+            event_loop.exit();
+            return;
+        }
+        if let Some(shown) = &self.shown
+            && self.drawn != Some(self.watch.far())
+        {
+            shown.window.request_redraw();
+        }
+        event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + LOOKS));
     }
 }
 
@@ -263,7 +197,7 @@ impl<T> ApplicationHandler<AppEvent> for Page<T> {
 mod tests {
     use super::*;
 
-    fn page(closed: bool, came: Option<Result<Began, Stops>>) -> Page<Result<Began, Stops>> {
+    fn page(closed: bool, came: Option<Result<Began, Stops>>) -> Page {
         let (tell, ended) = channel();
         if let Some(came) = came {
             tell.send(came).expect("heard");
@@ -272,7 +206,17 @@ mod tests {
         if closed {
             watch.stop();
         }
-        Page::new(watch, ended, |far| waiting::words(far, true), SIZE)
+        Page {
+            watch,
+            ended,
+            began: None,
+            fonts: None,
+            shown: None,
+            drawn: None,
+            reader: None,
+            listened: false,
+            proxy: None,
+        }
     }
 
     #[test]
@@ -285,34 +229,6 @@ mod tests {
         );
         assert!(matches!(page(true, Some(Err(Stops::Open))).ends(), Err(Stops::Open)), "what went wrong is still said");
         assert!(matches!(page(false, None).ends(), Err(Stops::Io(_))));
-    }
-
-    /// While another program has the library it is asked again and again, and opens once that lets go; the folder stays as it was.
-    #[test]
-    fn a_library_another_program_has_is_waited_for_and_nothing_written() {
-        let dir = tempfile::tempdir().expect("a folder");
-        let folder = dir.path().join("data");
-        let root = DataRoot::open_at(&folder).expect("a data folder");
-        let library = neue_store::open(&root).expect("made");
-        library.execute_batch("BEGIN EXCLUSIVE").expect("held");
-        let stands = || {
-            let all = std::fs::read_dir(&folder).expect("a folder").map(|one| one.expect("one"));
-            let mut all: Vec<_> = all.map(|one| (one.file_name(), one.metadata().expect("its size").len())).collect();
-            all.sort();
-            all
-        };
-        let before = stands();
-        let watch = Watch::default();
-        let (tell, ended) = channel();
-        let (own, told) = (root.clone(), watch.clone());
-        std::thread::spawn(move || tell.send(lets_go(&own, &told).map(|opens| opens.is_ok())));
-        assert!(ended.recv_timeout(Duration::from_secs(6)).is_err(), "it waits past the first asking");
-        assert_eq!(stands(), before, "nothing is written while it waits");
-        library.execute_batch("ROLLBACK").expect("let go");
-        assert_eq!(ended.recv_timeout(Duration::from_secs(20)), Ok(Some(true)));
-        // Closed, nobody asks any more, and it does not open.
-        watch.stop();
-        assert!(lets_go(&root, &watch).is_none());
     }
 
     #[test]

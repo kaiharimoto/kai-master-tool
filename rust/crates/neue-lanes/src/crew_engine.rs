@@ -571,37 +571,14 @@ impl Host<'_> {
         self.due.first().filter(|(due, _, _)| *due <= at).map(|(_, place, _)| *place)
     }
 
-    /// The computer's clock leaps, by what the script says, once it stands at the first of `leaps`: what is due comes no sooner.
-    fn leaps(&mut self, leaps: &mut VecDeque<(i64, i64)>, next: i64) -> Option<i64> {
-        let (_, by) = leaps.pop_front_if(|(at, _)| *at <= next)?;
-        self.engine.leapt(by);
-        for (at, _, _) in &mut self.due {
-            *at += by;
-        }
-        for (at, _) in leaps {
-            *at += by;
-        }
-        Some(by)
-    }
-
-    fn run(&mut self, mut until: i64) {
-        let leaps = self.script["leaps"].as_array().into_iter().flatten();
-        let mut leaps: VecDeque<(i64, i64)> = leaps.map(|l| (ms(&l[0]), ms(&l[1]))).collect();
+    fn run(&mut self, until: i64) {
         self.play(ROOT);
         self.settle();
         loop {
             let mine = self.due.iter().map(|(at, _, _)| *at).min();
             let Some(next) = self.engine.next_due().into_iter().chain(mine).min().filter(|at| *at < until) else {
-                if let Some(by) = self.leaps(&mut leaps, until) {
-                    until += by;
-                    continue;
-                }
                 break;
             };
-            if let Some(by) = self.leaps(&mut leaps, next) {
-                until += by;
-                continue;
-            }
             *held(&self.now) = next;
             while let Some(place) = self.first_due(next) {
                 self.at_once(place);
@@ -682,7 +659,6 @@ pub fn crew_engine(input: &Value) -> Value {
     host.actors.insert(ROOT.to_string(), Actor { steps, waits: Waits::Nothing });
     let until = ms(&input["until"]);
     host.run(until);
-    let until = host.at();
     let holders = host.board.as_ref().map(|b| {
         let of = |(h, cs): &(String, Vec<Claim>)| {
             std::iter::once(h.clone()).chain(cs.iter().map(ToString::to_string)).collect::<Vec<_>>()

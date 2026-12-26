@@ -1,7 +1,7 @@
 //! The person's guide on their own site (`site.rs`, Settings › Your site): what goes up, what stays, and that nothing does but by
 //! a press, over a made-up GitHub that does wrong what it is told to. No address is reached from here.
 
-use neue_pages_common as common;
+mod common;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -74,7 +74,7 @@ impl Http for GitHub {
         if kept.down {
             return Err(Unreached);
         }
-        let say = |status, body: String| Ok(Answer { status, body: body.into_bytes(), retry_after: None });
+        let say = |status, body: String| Ok(Answer { status, body: body.into_bytes() });
         if let Some((end, status)) = kept.wrong
             && format!("{} {path}", request.method).ends_with(end)
         {
@@ -616,9 +616,7 @@ fn it_is_set_up_from_its_settings_and_asks_for_nothing_it_cannot_do() {
     desk.window.key("backspace");
     desk.window.key("backspace");
     desk.window.key("tab");
-    assert!(desk.window.says(
-        "Save a token for the repository first (Settings \u{203a} Sharing & integrations \u{203a} Published guide)."
-    ));
+    assert!(desk.window.says("Save a token for the repository first (Settings \u{203a} Your site)."));
     desk.window.typed(TOKEN);
     let dots = "\u{2022}".repeat(TOKEN.len());
     assert!(desk.window.says(&dots) && desk.window.hands.page.readings().iter().all(|r| !r.value.contains(TOKEN)));

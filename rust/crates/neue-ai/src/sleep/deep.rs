@@ -4,9 +4,7 @@
 //! plan's app through a tool server of its own that serves nothing. The paired reading decides what is said of it.
 
 use std::collections::BTreeMap;
-use std::time::Duration;
 
-use crate::awake::{Limit, of_minutes};
 use crate::crews::hosted::Stopped;
 use neue_core::ai::agent_loop::{Thrown, ToolRunner};
 use neue_core::ai::blind_work;
@@ -26,7 +24,7 @@ use crate::asking::{Asking, answer};
 pub type Answers = BTreeMap<String, (Option<String>, Usage)>;
 
 /// How long asks that came to nothing are asked again.
-const AGAIN: Duration = Duration::from_mins(10);
+const AGAIN: i64 = 10 * 60_000;
 
 /// No tools: whatever is called.
 #[derive(Clone)]
@@ -76,8 +74,8 @@ impl Sleep {
         let brief = format!("Sleep {}, Deep: the answer probes asked, before and after", record.n);
         let (of, own) = (record.clone(), terms.clone());
         let work = move |sleep: &Self, stop: &Stop| {
-            let limit = Limit::begin(of_minutes(own.minutes.max(1)));
-            let answered = sleep.ask_inline(&own, &asks, &limit, of.spent, stop)?;
+            let deadline = sleep.now().wrapping_add(i64::from(own.minutes.max(1)) * 60_000);
+            let answered = sleep.ask_inline(&own, &asks, deadline, of.spent, stop)?;
             sleep.finish(&of, &answered, false, &own, stop)
         };
         self.as_a_task((deck, record.n), &brief, work, stop)
@@ -133,19 +131,19 @@ impl Sleep {
         Ok(Probed { asks, questions })
     }
 
-    /// `askInline(…)`: one at a time, with no tools; past its `limit` or the cap, not answered.
+    /// `askInline(…)`: one at a time, with no tools; past `deadline` or the cap, not answered.
     fn ask_inline(
         &self,
         terms: &Terms,
         asks: &[(String, String)],
-        limit: &Limit,
+        deadline: i64,
         spent: f64,
         stop: &Stop,
     ) -> Result<Answers, String> {
         let mut model = self.asker(&terms.connection, Vec::new(), &NoTools, stop)?;
         let (mut out, mut total) = (Answers::new(), Usage::default());
         for (id, user) in asks {
-            let answered = if limit.over() || terms.capped(spent, &total) {
+            let answered = if self.now() > deadline || terms.capped(spent, &total) {
                 (None, Usage::default())
             } else {
                 let system = sleep_answers::SYSTEM;
@@ -189,7 +187,7 @@ impl Sleep {
         let again = if missing.is_empty() {
             Answers::new()
         } else {
-            self.ask_inline(terms, &missing, &Limit::begin(AGAIN), r.spent + first, stop)?
+            self.ask_inline(terms, &missing, self.now().wrapping_add(AGAIN), r.spent + first, stop)?
         };
         let said = |key: &str| {
             let of = |answers: &Answers| answers.get(key).and_then(|(said, _)| said.clone());

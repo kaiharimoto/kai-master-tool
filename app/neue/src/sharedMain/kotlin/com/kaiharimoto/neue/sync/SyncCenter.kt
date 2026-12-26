@@ -1,9 +1,6 @@
 package com.kaiharimoto.neue.sync
 
 import com.kaiharimoto.neue.remote.remoteMailDesk
-import com.kaiharimoto.neue.remote.remoteTells
-import com.kaiharimoto.mastertool.core.ai.remote.RemoteMail
-import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
@@ -250,18 +247,14 @@ class SyncCenter(private val h: NeueHolders) {
             }
             val now = h.deps.now()
             val store = store(p) ?: return
-            if (request == SyncQueue.Request.CHECK && !checks.ready(now)) return
-            if (request == SyncQueue.Request.CHECK && store is GoogleDriveStore && checks.canProbe(now) && guideArt.failed == 0) {
-                tellPhones(whole = phoneTook())
-                if (!mailWaits()) {
+            if (request == SyncQueue.Request.CHECK) {
+                if (!checks.ready(now)) return
+                if (store is GoogleDriveStore && checks.canProbe(now) && guideArt.failed == 0) {
                     val mine = memory.onDisk?.device + ".json"
                     if (checks.unchanged(store.deviceStamps()?.minus(mine))) return
                 }
             }
-            tellPhones(whole = true)
             running = true
-            // "Sync that device again", another device says of a file the place lost.
-            if (request == SyncQueue.Request.MANUAL) manifests.lookAgain()
             settleOpenDeck()
             val presentVersion = withContext(Dispatchers.Main) {
                 h.flushPresent()
@@ -305,7 +298,7 @@ class SyncCenter(private val h: NeueHolders) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            checks.failed(h.deps.now(), (e as? SyncException)?.waitMs)
+            checks.failed(h.deps.now())
             problem = if (e is SyncException) e.message else "Sync could not finish: ${e.message ?: e::class.simpleName}"
             // It worked before the app was updated, and stops for good until the address is changed: said once, whoever asked (B665).
             val stopped = e is SyncException && e.message == WebDavStore.NOT_ENCRYPTED && !toldNotEncrypted
@@ -317,25 +310,6 @@ class SyncCenter(private val h: NeueHolders) {
             copies?.firstPassed?.firstOrNull()?.let { h.neue.note = Note(passedBy(it), lastsMs = 30_000) }
             // Files installed before an unrelated download failed are already readable.
             if (!reloaded) local?.let { withContext(Dispatchers.Main) { reload(it.changed) } }
-        }
-    }
-
-    /** One that cannot be written is written after the next sync, or before the one after. */
-    private suspend fun tellPhones(whole: Boolean) {
-        try { h.ai.remoteTells(whole) } catch (e: CancellationException) { throw e } catch (e: Exception) { DiagnosticLog.note("remote", DiagnosticLog.fault(e)) }
-    }
-
-    /** Whether another device took what the phones were last shown, so that one is open: how far a crew has come is then sent as it goes. */
-    private fun phoneTook(): Boolean = memory.onDisk?.let { on ->
-        on.items["ai/${RemoteMail.FEED}"]?.content?.let { manifests.tookElsewhere(on.device, "ai/${RemoteMail.FEED}", it) }
-    } ?: false
-
-    /** Whether what the phones are shown is other than what the last sync left at the place. */
-    private suspend fun mailWaits(): Boolean = withContext(Dispatchers.IO) {
-        val ai = File(Platform.dataDir, "ai")
-        val agreed = memory.onDisk?.items.orEmpty()
-        File(ai, "mail/desk").walk().filter { it.isFile && it.name.endsWith(".json") && !it.name.startsWith(".") }.any { f ->
-            agreed["ai/" + f.relativeTo(ai).invariantSeparatorsPath]?.content != runCatching { Sha256.hex(f.readBytes()) }.getOrNull()
         }
     }
 
@@ -408,9 +382,9 @@ class SyncCenter(private val h: NeueHolders) {
         SyncPrefs.FOLDER -> p.folder?.takeIf { it.isNotBlank() }?.let { SyncPlatform.folderStore(it) }
         SyncPrefs.WEBDAV -> SecretStore.get(WEBDAV_KEY)?.let { WebDavStore(http, p.webdavUrl, p.webdavUser, it, label = "WebDAV · ${host(p.webdavUrl)}") }
         else -> Cloud.of(p.service)?.let { cloud ->
-            val token: suspend (String?) -> String = { refused ->
+            val token: suspend () -> String = {
                 if (place(p) != place(prefs)) throw SyncException("The sync account changed. Sync again.")
-                access(cloud, refused)
+                access(cloud)
             }
             when (cloud) {
                 Cloud.GOOGLE_DRIVE -> GoogleDriveStore(http, token, p.account)
@@ -418,10 +392,10 @@ class SyncCenter(private val h: NeueHolders) {
         }
     }
 
-    /** A current access token for [cloud], refreshed and kept when it has run out, or is the one that was [refused]. */
-    private suspend fun access(cloud: Cloud, refused: String? = null): String {
+    /** A current access token for [cloud], refreshed and kept when it has run out. */
+    private suspend fun access(cloud: Cloud): String {
         val t = tokens(cloud) ?: throw SyncException("Sign in to ${cloud.label} in Settings › Sync.")
-        if (t.access.isNotBlank() && t.expiresAt > h.deps.now() && t.access != refused) return t.access
+        if (t.access.isNotBlank() && t.expiresAt > h.deps.now()) return t.access
         return keptIfSame(t, CloudSignIn.refresh(http, cloud, t, h.deps.now()), { tokens(cloud) }) {
             SecretStore.put(key(cloud), Sync.json.encodeToString(CloudTokens.serializer(), it))
         }

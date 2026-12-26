@@ -193,7 +193,7 @@ class RecordTest {
         log.left(55_000)
         assertEquals(listOf(12_000L to 40_000L, 50_000L to 55_000L), TakeTimeline.silences(log.events, 55_000))
         assertEquals(
-            listOf("The microphone was off, or another app had it, so there is no sound from 0:12 to 0:40 and from 0:50 to 0:55.", "It ended as the app went out of sight."),
+            listOf("Another app had the microphone, so there is no sound from 0:12 to 0:40 and from 0:50 to 0:55.", "It ended as the app went out of sight."),
             TakeNames.told(log.events, 55_000),
         )
         // A build that knows none of these kinds passes them over: the picture is the same.

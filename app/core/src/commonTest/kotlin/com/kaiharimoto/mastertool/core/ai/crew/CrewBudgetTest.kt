@@ -250,23 +250,6 @@ class CrewBudgetTest {
         assertEquals("REPORT: two lists found", v.report)
     }
 
-    /** A laptop asleep for a night in the middle of a swarm: the night is not work, so nothing is spent by it and nothing has stalled. */
-    @Test
-    fun aNightTheComputerSleptThroughIsNeitherWorkNorSilence() = runTest {
-        var night = 0L
-        val now = { testScheduler.currentTime + night }
-        val e = CrewEngine(
-            "c1", backgroundScope, CrewBounds(), now = now, budget = CrewBudget(RunBudget(RunBudget.CLOCK, minutes = 30), started = 0L), ask = { error("nobody is asked") },
-        )
-        val id = e.spawn(CrewEntry.ROOT, null, Roles.SCOUT, "dig", null, "api") { delay(9 * 60_000L); CrewEngine.Outcome("Three lanterns.") }.task!!
-        delay(4 * 60_000L)
-        night = 8 * 60 * 60_000L
-        assertEquals("Three lanterns.", e.wait(listOf(id), all = true, timeoutMs = 60 * 60_000L).single().report)
-        assertNull(e.limited)
-        assertEquals(9 * 60_000L - CrewBudget.TICK_MS, CrewClock.worked(e.entries.value, now(), live = true), "all of it but the beat it fell asleep in")
-        assertEquals(1, e.entries.value.count(CrewClock::leapt))
-    }
-
     /** O.2a's review, 3: a crew done early ends its run; its clock asks nothing and stops nothing later, and the root goes on. */
     @Test
     fun aCrewDoneEarlyEndsItsRunAndItsClockWithIt() = runTest {

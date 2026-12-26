@@ -126,7 +126,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (duels.watchSeat != null && duels.watchSeat != prefs.aiSeat) duels.forgetTriggers()",
             "val aiRolls = if (aiAtTable(h) && prefs.aiPlays && live?.state?.solo == false) prefs.aiSeat else null",
             "duels.aiEngaged = aiAtTable(h) && live?.state?.solo == false && (prefs.aiPlays || duels.aiSession != null)",
-            "LaunchedEffect(duels.fired, duels.queuedCue, h.ai.running, watching, live?.state?.turn, live?.state?.active, prefs.aiPlays, duels.aiAnswering, duels.held, duels.spectating, duels.aiWatch.putBack) {",
+            "LaunchedEffect(duels.fired, duels.queuedCue, h.ai.running, watching, live?.state?.turn, live?.state?.active, prefs.aiPlays, duels.aiAnswering, duels.held, duels.spectating) {",
             "if (h.ai.running) return@LaunchedEffect",
             "if (duels.spectating) return@LaunchedEffect",
             "if (duels.aiAnswering || (!watching && duels.held != null)) duels.dontWait()",

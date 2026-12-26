@@ -13,7 +13,6 @@ use std::time::Duration;
 use neue_core::json;
 use neue_core::model::deck::Deck;
 use neue_profile::DataRoot;
-use neue_store::OpenError;
 use neue_store::adopt::{self, Stops};
 use neue_store::files::{self, Reading};
 use neue_store::start::{self, Began};
@@ -59,14 +58,6 @@ fn every_shape_an_older_build_wrote_reads_and_what_it_held_comes_back() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
     // The test they are read from may be written another way one day: then this says so, and does not pass on nothing.
     assert!(shapes.len() >= 55 && kinds.len() >= 25, "{} shapes of {} kinds", shapes.len(), kinds.len());
-}
-
-#[test]
-fn a_file_of_a_kind_is_written_again_by_the_reader_of_that_kind() {
-    let taps = r#"{"id":"d-1","at":1,"target":"crew:c/1","kind":"good"}"#;
-    assert_eq!(files::again("ai/feedback.jsonl", taps).as_deref().map(json::parse), Some(json::parse(taps)));
-    assert_eq!(files::again("duel/replays/*.json", "{"), None, "one that does not read");
-    assert_eq!(files::again("ai/feedback.jsonl.old", taps), None, "no such kind");
 }
 
 /// What a disk leaves of a file: cut short, emptied, filled with nothing after a power cut, or with a letter changed.
@@ -449,98 +440,6 @@ fn the_disk_is_full() {
     assert!(before.iter().all(|(path, bytes)| after.get(path) == Some(bytes)), "the data is as it was");
 }
 
-/// Not a test of its own: a process the next one starts where every file still fits and SQLite finds no room for the log's index.
-#[test]
-#[ignore = "a_disk_too_full_for_sqlite_says_the_room_that_is_needed runs it as a process of its own"]
-fn on_a_disk_too_full_for_sqlite() {
-    let folder = PathBuf::from(std::env::var("NEUE_FULL_HOME").expect("run by a test"));
-    let library = fs::metadata(folder.join(check::DATABASE)).expect("there").len();
-    // The library is asked after before the copy is made. What it finds is left to that, which knows the size.
-    let root = DataRoot::open_taken_at(&folder).expect("a folder taken over");
-    start::opens(&root).expect("the first start says it");
-    let why = neue_store::open(&root).expect_err("no room").to_string();
-    assert!(why.contains(neue_store::ROOM_ON) && !why.contains("I/O"), "{why}");
-    let made = adopt::keep(&folder, "1.3.1", NOW).expect_err("no room");
-    assert!(matches!(made, Stops::NoRoom(bytes) if bytes >= 2 * library), "{made:?}");
-    let back = adopt::put_back(&folder, "backups/before-1.3.0", NOW).expect_err("no room");
-    assert!(matches!(back, Stops::NoRoom(bytes) if bytes >= library), "{back:?}");
-}
-
-/// Of a disk that is full as SQLite settles or reads the copy, SQLite says no size: the way there and the way back both say it.
-#[cfg(target_os = "linux")]
-#[test]
-fn a_disk_too_full_for_sqlite_says_the_room_that_is_needed() {
-    let dir = tempfile::tempdir().expect("a scratch folder");
-    home(dir.path(), schema::VERSION);
-    // Small enough to be written where the log's index, 32 KB, is not.
-    let library = Connection::open(dir.path().join(check::DATABASE)).expect("opened");
-    library
-        .execute_batch("PRAGMA journal_mode = DELETE; PRAGMA page_size = 512; VACUUM; PRAGMA journal_mode = WAL;")
-        .expect("small");
-    drop(library);
-    assert!(fs::metadata(dir.path().join(check::DATABASE)).expect("there").len() < 30_000);
-    adopt::keep(dir.path(), "1.3.0", NOW).expect("kept");
-    let before = everything(dir.path());
-    let run = std::process::Command::new("sh")
-        .args(["-c", "trap '' XFSZ; ulimit -f 60; exec \"$0\" --exact on_a_disk_too_full_for_sqlite --ignored"])
-        .arg(std::env::current_exe().expect("this program"))
-        .env("NEUE_FULL_HOME", dir.path())
-        .output()
-        .expect("run");
-    let said = String::from_utf8_lossy(&run.stdout);
-    assert!(run.status.success() && said.contains("1 passed"), "{said}{}", String::from_utf8_lossy(&run.stderr));
-    // SQLite's own beside a library, nothing but zeros, go at the next reading.
-    let left = everything(dir.path());
-    let more: Vec<_> = left.iter().filter(|(path, _)| !before.contains_key(*path)).collect();
-    assert!(before.iter().all(|(path, bytes)| left.get(path) == Some(bytes)), "nothing was changed");
-    let beside = |path: &Path| ["-wal", "-shm"].iter().any(|own| path.ends_with(format!("{}{own}", check::DATABASE)));
-    let names: Vec<_> = more.iter().map(|(path, _)| path).collect();
-    assert!(more.iter().all(|(path, bytes)| beside(path) && bytes.iter().all(|byte| *byte == 0)), "left: {names:?}");
-    // With room again it is kept as ever.
-    adopt::keep(dir.path(), "1.3.1", NOW).expect("there is room");
-}
-
-/// Why a library did not open, as the person reads it: what they can do about it, or the library's own words.
-#[test]
-fn a_library_that_does_not_open_says_why_and_what_to_do() {
-    let dir = tempfile::tempdir().expect("a scratch folder");
-    let path = home(dir.path(), schema::VERSION);
-    let library = Connection::open(&path).expect("opened");
-    library.pragma_update(None, "user_version", schema::VERSION + 1).expect("a newer app's");
-    drop(library);
-    let root = DataRoot::open_taken_at(dir.path()).expect("a folder taken over");
-    let newer = start::opens(&root).expect_err("a newer app wrote it");
-    let first = "Your library could not be opened, and nothing was changed. ";
-    assert_eq!(start::not_opened(&newer), format!("{first}{}", Stops::Newer(schema::VERSION + 1)));
-
-    let held = neue_store::OpenError::Sqlite(rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(5), None));
-    assert!(start::busy(&held));
-    let close = "Another program has it open. Close that program, then open Neue again.";
-    assert_eq!(start::not_opened(&held), format!("{first}{close}"));
-
-    let other = neue_store::OpenError::Unsettled { journal: "made-up-journal".to_string() };
-    assert_eq!(start::not_opened(&other), format!("{first}It says: {other}."));
-}
-
-/// Where not even a new file can be made, SQLite says of a whole library that it cannot open it. What stops the log's index here is
-/// a folder in its place.
-#[test]
-fn a_library_whose_logs_index_cannot_be_made_is_left_to_what_comes_next() {
-    let dir = tempfile::tempdir().expect("a scratch folder");
-    home(dir.path(), schema::VERSION);
-    let path = dir.path().join(check::DATABASE);
-    let library = Connection::open(&path).expect("opened");
-    library.execute_batch("PRAGMA journal_mode = WAL;").expect("a log");
-    drop(library);
-    fs::create_dir(dir.path().join(format!("{}-shm", check::DATABASE))).expect("in its way");
-    let root = DataRoot::open_taken_at(dir.path()).expect("a folder taken over");
-    start::opens(&root).expect("the library itself is whole");
-    assert!(!neue_store::damaged(&root), "and is not set aside");
-    fs::remove_file(&path).expect("gone");
-    fs::create_dir(&path).expect("what is no file");
-    start::opens(&root).expect_err("no library to open");
-}
-
 /// Not a test of its own: a process the next one starts with a made-up home of the person's, and so with the Kotlin app's folder
 /// in it.
 #[test]
@@ -653,69 +552,6 @@ fn every_store() -> Vec<(String, String)> {
     out
 }
 
-/// B1082: on Windows the Kotlin app deleted a file before it gave the new one its name, so what a person wrote last can lie beside
-/// where it should be, under a name nothing reads.
-#[test]
-fn what_was_cut_off_in_its_saving_is_copied_to_where_the_person_can_look() {
-    let dir = tempfile::tempdir().expect("a scratch folder");
-    let folder = dir.path();
-    home(folder, schema::VERSION);
-    let all: [(&str, &[u8]); 13] = [
-        ("ai/decks/.gone.md.tmp", b"the newest"),
-        ("duel/current.json.tmp", b"the newest"),
-        ("lab/trials/t/.trial.json.tmp", b"the newest"),
-        // Its file is there, so this one may be a half.
-        ("ai/decks/here.md", b"here"),
-        ("ai/decks/.here.md.tmp", b"ha"),
-        // Of nothing, of no file's name, the machine's own, and what is never copied.
-        ("ai/decks/.empty.md.tmp", b""),
-        ("present/pending-123.tmp", b"made up"),
-        ("banlists/tcg.json.tmp", b"made up"),
-        ("secrets/.credentials.json.tmp", b"planted"),
-        ("ai/.credentials.tmp", b"planted"),
-        ("lounge/.members.json.tmp", b"planted"),
-        // One of another start lies there already.
-        ("recovered/cut-off/duel/current.json", b"another"),
-        ("recovered/deck.ydkx", b"a deck"),
-    ];
-    for (path, bytes) in all {
-        put(folder, path, bytes);
-    }
-    let root = DataRoot::open_taken_at(folder).expect("a folder taken over");
-    let Began::Kept(kept) = start::begin(&root, "2.0.0").expect("begun") else { panic!("the first start") };
-    assert_eq!((kept.recovered, kept.unrecovered), (3, 0));
-    let mut there = root.files("recovered").expect("listed");
-    there.sort();
-    // The note says this place, so a person finds it there by hand.
-    assert_eq!(adopt::RECOVERED, "recovered/cut-off");
-    let at = |name: &str| format!("{}/{name}", adopt::RECOVERED);
-    let expected =
-        [at("ai/decks/gone.md"), at("duel/current (2).json"), at("duel/current.json"), at("lab/trials/t/trial.json")];
-    assert_eq!(there, [&expected[..], &["recovered/deck.ydkx".to_string()]].concat());
-    assert_eq!(root.read(&there[0]).expect("read"), b"the newest");
-    assert_eq!(root.read(&there[2]).expect("read"), b"another", "never written over");
-    // Nothing is deleted, and nothing put in its place.
-    assert!(all.iter().all(|(path, bytes)| fs::read(folder.join(path)).expect("there") == *bytes));
-    assert!(!folder.join("ai/decks/gone.md").exists());
-    let copy = fs::read(folder.join(&kept.place).join("files/ai/decks/.gone.md.tmp"));
-    assert_eq!(copy.expect("in the kept copy"), b"the newest");
-    root.write("backups/last-version.txt", b"2.0.0").expect("used here");
-    assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)), "and no start after it looks again");
-}
-
-/// One that cannot be copied is counted, and the start goes on.
-#[test]
-fn what_cannot_be_recovered_stops_no_start() {
-    let dir = tempfile::tempdir().expect("a scratch folder");
-    home(dir.path(), schema::VERSION);
-    put(dir.path(), "ai/decks/.gone.md.tmp", b"the newest");
-    // A file where its folder would be.
-    put(dir.path(), "recovered/cut-off/ai", b"a file");
-    let root = DataRoot::open_taken_at(dir.path()).expect("a folder taken over");
-    let Began::Kept(kept) = start::begin(&root, "2.0.0").expect("begun") else { panic!("the first start") };
-    assert_eq!((kept.recovered, kept.unrecovered), (0, 1));
-}
-
 /// A home with a file in every store there is, none of them a plain word that would read as another's.
 fn whole_home(folder: &Path) -> Vec<(String, String)> {
     home(folder, schema::VERSION);
@@ -807,7 +643,7 @@ fn every_store_is_kept_and_put_back_or_left_out_on_purpose() {
 
     // Again, there is nothing to do, and nothing is made.
     let again = adopt::put_back(dir.path(), "backups/before-1.3.0", NOW).expect("again");
-    assert_eq!(again, adopt::Back { place: again.place.clone(), put: 0, aside: None, since: 1 });
+    assert_eq!(again, adopt::Back { put: 0, aside: None, since: 1 });
     assert_eq!(everything(dir.path()), after);
 }
 
@@ -993,15 +829,12 @@ fn what_was_kept_is_put_back_by_the_next_start_once_it_is_asked_for() {
 
     assert_eq!(start::ask_back(&root, "backups/before-9"), Err(Stops::Nothing));
     start::ask_back(&root, &kept.place).expect("asked");
-    assert!(start::is_asked(&root) && start::asked(&root).as_ref() == Some(&kept.place));
-    assert_eq!(start::kept_at(&root, &kept.place), start::began(&root), "the only one is the last");
-    assert!(start::kept_at(&root, "backups/before-9").is_none());
+    assert!(start::is_asked(&root));
     start::ask_no_more(&root).expect("taken back");
-    assert_eq!(start::asked(&root), None);
     assert!(matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)));
     start::ask_back(&root, &kept.place).expect("asked");
     let Ok(Began::PutBack(back)) = start::begin(&root, "2.0.0") else { panic!("put back") };
-    assert_eq!((back.put, &back.place), (1, &kept.place), "only what had changed");
+    assert_eq!(back.put, 1, "only what had changed");
     assert_eq!(fs::read(dir.path().join("ai/MEMORY.md")).expect("it"), b"- made up\n");
     assert!(!start::is_asked(&root) && matches!(start::begin(&root, "2.0.0"), Ok(Began::AsEver)), "once");
 
@@ -1110,29 +943,12 @@ fn whether_the_library_opens_is_asked_with_nothing_written() {
     Connection::open(&library).expect("done").pragma_update(None, "user_version", 99).expect("done");
     let other = Connection::open(&library).expect("done");
     other.execute_batch("BEGIN EXCLUSIVE").expect("held");
-    let why = start::opens(&root).expect_err("another program has it");
-    assert!(start::busy(&why) && start::not_opened(&why).ends_with("Close that program, then open Neue again."));
+    assert!(start::busy(&start::opens(&root).expect_err("another program has it")));
     drop(other);
     let before = everything(dir.path());
     let why = start::opens(&root).expect_err("a newer app's");
     assert!(why.to_string().contains("written by a newer app") && !start::busy(&why), "{why}");
-    assert!(start::not_opened(&why).contains("nothing was changed. ") && start::not_opened(&why).contains("newer"));
     assert_eq!(everything(dir.path()), before);
     start::ask_back(&root, &kept.place).expect("done");
     start::opens(&root).expect("what is put back is what opens");
-}
-
-/// Each reason a library does not open is said in words a person can act on, and that nothing was changed.
-#[test]
-fn why_a_library_did_not_open_is_said() {
-    let held = rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_BUSY), None);
-    for (why, words) in [
-        (OpenError::Sqlite(held), "Another program has it open. Close that program, then open Neue again."),
-        (OpenError::Newer { version: 9 }, "newer"),
-        (OpenError::Unsettled { journal: "made-up.db-wal".into() }, "It says: "),
-    ] {
-        let said = start::not_opened(&why);
-        assert!(said.starts_with("Your library could not be opened, and nothing was changed. "), "{said}");
-        assert!(said.contains(words), "{said}");
-    }
 }

@@ -116,10 +116,6 @@ impl Typed for LenientAction {
     fn same(&self, other: &Self) -> bool {
         self.0.same(&other.0)
     }
-
-    fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
-        DuelAction::samples(maker)
-    }
 }
 
 kotlinx_class! {
@@ -182,10 +178,6 @@ impl Typed for DuelEntry {
 
     fn same(&self, other: &Self) -> bool {
         self.doc().same(&other.doc())
-    }
-
-    fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
-        EntryDoc::samples(maker)
     }
 }
 
@@ -442,16 +434,6 @@ impl DuelGame {
         &self.entries[..self.cursor]
     }
 
-    /// `goesOnFrom(was)`: whether this is `was` with nothing but words said since: whatever was asked of that table holds of
-    /// this one.
-    #[must_use]
-    pub fn goes_on_from(&self, was: &DuelGame) -> bool {
-        let last = |g: &DuelGame| was.cursor.checked_sub(1).and_then(|i| g.entries.get(i).cloned());
-        self.header.id == was.header.id
-            && last(self) == last(was)
-            && self.entries.get(was.cursor..self.cursor).is_some_and(|since| since.iter().all(|e| e.action.social()))
-    }
-
     /// `act(actions, seat, at, join, by, fx)`: one group by `seat`, all or nothing; chance and ids stamped, who moved
     /// sealed. Anything undone is dropped.
     ///
@@ -548,26 +530,6 @@ impl DuelGame {
     #[must_use]
     pub fn last_move(&self) -> Option<&DuelEntry> {
         self.entries.get(self.floor..self.cursor)?.iter().rev().find(|e| !Self::is_talk(&e.action))
-    }
-
-    /// `takenBack(seat)`: a seat's last move taken back, and the other player's Respond or Pass to it with it; none when the last
-    /// move is not theirs. An answer to a window moves nothing on the table, and a move it was given to could never be taken back.
-    ///
-    /// # Errors
-    ///
-    /// Where Kotlin throws.
-    pub fn taken_back(&self, seat: i32) -> Result<Option<Self>, Thrown> {
-        let mut game = self.clone();
-        loop {
-            let Some(last) = game.last_move() else { return Ok(None) };
-            if last.seat == Some(seat) {
-                return game.undo_move().map(Some);
-            }
-            if !matches!(last.action, DuelAction::Answer(_)) {
-                return Ok(None);
-            }
-            game = game.undo_move()?;
-        }
     }
 
     /// `sharedWith(other)`: how much of this log and another's is one: past it, whoever was sent the other's is sent this

@@ -99,7 +99,7 @@ impl Out {
                 Some(Out { name: state.name.clone(), deck: state.deck.clone(), extended })
             }
             Which::Stored(id) => {
-                let stored = decks::by_id(app.library.as_deref()?, id).ok()??;
+                let stored = decks::by_id(app.library.as_ref()?, id).ok()??;
                 Some(Out { name: stored.entry.name, deck: stored.entry.deck, extended: stored.extended })
             }
         }

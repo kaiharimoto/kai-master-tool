@@ -85,7 +85,6 @@ import com.kaiharimoto.mastertool.core.ai.text.ChatFollow
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
 import com.kaiharimoto.mastertool.core.ai.text.Inline
 import com.kaiharimoto.mastertool.core.ai.text.MarkdownMemo
-import com.kaiharimoto.mastertool.core.duel.ai.AiCue
 import com.kaiharimoto.mastertool.core.duel.effects.FxOffer
 import com.kaiharimoto.mastertool.core.duel.effects.FxOffers
 import com.kaiharimoto.mastertool.core.input.CursorMode
@@ -174,8 +173,6 @@ private fun rows(
             turn.role == Role.USER && turn.hasQueued -> Unit
             // The crew's supervisor's cue (G1): the app's line, never the person's words.
             turn.role == Role.USER && turn.by == CrewCarryOn.BY -> add(Entry.Line(turn.text.removePrefix(CrewCarryOn.LEAD).let { "The app: $it" }, false))
-            // A cue at the duel table (B62): a button's words or a watch's, the app's line too.
-            turn.role == Role.USER && turn.by == AiCue.BY -> add(Entry.Line("The app: ${turn.text}", false))
             // A scheduled run's brief: put in by the app's clock, never the person's words.
             turn.role == Role.USER && turn.by == Schedules.BY -> add(Entry.Line("Scheduled: ${turn.text}", false))
             // Claude's turns (S6) on the person's side of the page, under Claude's name and without the lead the model reads.

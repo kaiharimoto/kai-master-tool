@@ -2,7 +2,7 @@
 //! begins, each change kept or undone by the person alone, and that a sleep ends as what it was begun from is closed.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-use neue_pages_common as common;
+mod common;
 
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
@@ -15,13 +15,11 @@ use neue_core::ai::brain::sleep::sleep::{COOL, KEPT, MERGE, REFUSED, SleepOp, Sl
 use neue_pages::ai::crews::{self, Sleeps};
 use neue_pages::ai::hands;
 use neue_pages::builder::Form;
-use neue_pages::tools::Until;
 
 const DESK: (Form, (i32, i32), f32) = (Form::Desk, (1920, 1080), 1.0);
 const PHONE: (Form, (i32, i32), f32) = (Form::Phone { tall: true }, (1080, 2400), 2.625);
 
 #[derive(Default)]
-#[allow(clippy::struct_excessive_bools)] // Each is a thing a test makes it do.
 struct Kept {
     asked: Vec<String>,
     newest: Option<SleepRecord>,
@@ -32,8 +30,6 @@ struct Kept {
     stopped: bool,
     /// Whether a sleep goes on until it is stopped or let go.
     holds: bool,
-    /// Whether a sleep's own thread has yet to begin.
-    late: bool,
 }
 
 /// A Sleep that does what it is told.
@@ -45,20 +41,6 @@ impl Made {
         let done = does(&mut self.0.0.lock().expect("held"));
         self.0.1.notify_all();
         done
-    }
-
-    /// `does`, told to stop by `until`, once its thread has begun.
-    fn until<R>(&self, until: &Until, does: impl FnOnce() -> R) -> R {
-        let (lock, moved) = &*self.0;
-        drop(moved.wait_while(lock.lock().expect("held"), |kept| kept.late).expect("held"));
-        let own = self.clone();
-        let _held = until(Box::new(move || {
-            own.at(|kept| {
-                kept.asked.push("stop".into());
-                kept.stopped = true;
-            });
-        }));
-        does()
     }
 
     fn slept(&self, how: String) -> Result<SleepRecord, String> {
@@ -93,16 +75,7 @@ impl Sleeps for Made {
     fn sleeps(&self, _: &str) -> Vec<SleepRecord> {
         self.at(|kept| kept.newest.clone().into_iter().collect())
     }
-    fn resume(&self, _: &str, until: &Until) -> Result<Option<SleepRecord>, String> {
-        if self.at(|kept| kept.ended.is_some() && kept.holds) {
-            // What its batch left out is asked anew.
-            self.until(until, || {
-                let mut kept = self.0.0.lock().expect("held");
-                kept.asked.push("the rest".into());
-                drop(self.0.1.wait_while(kept, |kept| !kept.stopped).expect("held"));
-            });
-            return Err("Stopped.".into());
-        }
+    fn resume(&self, _: &str) -> Result<Option<SleepRecord>, String> {
         self.at(|kept| {
             if kept.ended.is_some() {
                 kept.newest = kept.ended.take();
@@ -117,15 +90,21 @@ impl Sleeps for Made {
     fn light(&self, deck: &str) -> Result<SleepRecord, String> {
         self.slept(format!("light {deck}"))
     }
-    fn with_ai(&self, deck: &str, minutes: i32, until: &Until) -> Result<SleepRecord, String> {
-        self.until(until, || self.slept(format!("with ai {deck} {minutes}")))
+    fn stop(&self, deck: &str) {
+        self.at(|kept| {
+            kept.asked.push(format!("stop {deck}"));
+            kept.stopped = true;
+        });
+    }
+    fn with_ai(&self, deck: &str, minutes: i32) -> Result<SleepRecord, String> {
+        self.slept(format!("with ai {deck} {minutes}"))
     }
     fn estimate(&self, deck: &str) -> String {
         self.at(|kept| kept.asked.push(format!("estimate {deck}")));
         "About a coin at list prices.".into()
     }
-    fn deep(&self, deck: &str, minutes: i32, until: &Until) -> Result<SleepRecord, String> {
-        self.until(until, || self.slept(format!("deep {deck} {minutes}")))
+    fn deep(&self, deck: &str, minutes: i32) -> Result<SleepRecord, String> {
+        self.slept(format!("deep {deck} {minutes}"))
     }
     fn decide(&self, deck: &str, n: i32, op: i32, keep: bool) -> Result<SleepRecord, String> {
         self.at(|kept| {
@@ -261,16 +240,7 @@ fn a_sleep_under_way_waits_for_no_other_and_ends_as_the_brain_is_closed() {
         assert_eq!(w.why_not(off).as_deref(), Some("Sleeping"));
     }
     press(&mut w, "ai:memory:close");
-    assert_eq!(asked(&made), ["with ai d1 10", "stop"]);
-    // Closed before the sleep's own thread had begun, it is stopped as it begins (B1218).
-    let (mut w, made) = open(DESK);
-    made.at(|kept| (kept.holds, kept.late) = (true, true));
-    press(&mut w, "ai:sleep:with-ai");
-    press(&mut w, "ai:memory:close");
-    assert!(asked(&made).is_empty());
-    made.at(|kept| kept.late = false);
-    until_it(&mut w, |_| asked(&made).len() == 2);
-    assert_eq!(asked(&made), ["stop", "with ai d1 10"]);
+    assert_eq!(asked(&made), ["with ai d1 10", "stop d1"]);
     // One that is not under way has nothing to stop.
     let (mut w, made) = open(DESK);
     press(&mut w, "ai:memory:close");
@@ -286,13 +256,6 @@ fn a_deep_sleep_whose_batch_has_ended_is_finished_as_the_brain_opens() {
     });
     hands::open_brain(&mut w.hands.app, "brain/d1");
     until(&mut w, "Review sleep 5");
-    // What its batch left out is asked anew, for as long as the brain it is looked at from is open.
-    press(&mut w, "ai:memory:close");
-    made.at(|kept| (kept.ended, kept.holds) = (Some(SleepRecord::new(6, "d1", 3)), true));
-    hands::open_brain(&mut w.hands.app, "brain/d1");
-    until_it(&mut w, |_| asked(&made) == ["the rest"]);
-    press(&mut w, "ai:memory:close");
-    until_it(&mut w, |_| asked(&made) == ["the rest", "stop"]);
 }
 
 #[test]
@@ -339,15 +302,6 @@ fn what_later_games_bore_out_is_added_to_the_playbook_by_a_press() {
         if !on {
             continue;
         }
-        // The brain's checks that say nothing this version knows are not taken for none: neither they nor the playbook is written.
-        let (checks, torn) = (format!("ai/{}", brain_checks::path("d1")), br#"[{"item":"older"#);
-        root.write(&checks, torn).expect("torn");
-        let book = root.read("ai/playbooks/d1.json").expect("kept");
-        press(&mut w, "ai:insight:add:h1");
-        until(&mut w, "this version of Neue cannot read what it says, so nothing was written");
-        assert_eq!(root.read(&checks).expect("there"), torn);
-        assert_eq!(root.read("ai/playbooks/d1.json").expect("there"), book);
-        root.remove_file(&checks).expect("gone");
         press(&mut w, "ai:insight:add:h1");
         until(&mut w, "measured by your games since h1 was registered.");
         until(&mut w, &format!("Games with {name} in the opening hand went worse"));

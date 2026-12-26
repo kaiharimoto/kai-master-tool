@@ -222,7 +222,6 @@ impl Duels {
             secret: g.header.seed,
             shortcuts: written.as_deref().cloned(),
             guess: None,
-            over: true,
         };
         let run = combos::plan(&g.state, seat, steps, with).map_err(|thrown| thrown.what.to_string())?;
         if let Some(why) = &run.problem {
@@ -336,7 +335,7 @@ pub(super) fn open(app: &mut App, duels: &Duels) {
 /// The cards of the deck `id`, each once.
 fn cards_of(app: &App, id: &str) -> Vec<Card> {
     let open = app.builder.deck_id.as_deref() == Some(id);
-    let stored = || neue_store::decks::by_id(app.library.as_deref()?, id).ok()?.map(|kept| kept.entry.deck);
+    let stored = || neue_store::decks::by_id(app.library.as_ref()?, id).ok()?.map(|kept| kept.entry.deck);
     let deck = if open { Some(app.builder.deck.clone()) } else { stored() };
     let Some(deck) = deck else { return Vec::new() };
     let mut cards: Vec<Card> = Vec::new();

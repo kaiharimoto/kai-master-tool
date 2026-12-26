@@ -1,12 +1,10 @@
 package com.kaiharimoto.neue
 
-import com.kaiharimoto.mastertool.core.model.UnknownCard
 import com.kaiharimoto.neue.start.followArt
 import com.kaiharimoto.mastertool.core.data.KeepTrying
 import com.kaiharimoto.neue.kit.Ambient
 import com.kaiharimoto.neue.perf.LiveFaces
 import com.kaiharimoto.neue.perf.guardMemory
-import com.kaiharimoto.neue.perf.sayWhatWasLeft
 import com.kaiharimoto.neue.remote.RemoteDoor
 import com.kaiharimoto.neue.platform.CrashScene
 import androidx.compose.runtime.getValue
@@ -73,8 +71,6 @@ fun NeueEffects(h: NeueHolders) {
         if (Platform.os == DesktopOs.ANDROID) return@LaunchedEffect
         withContext(Dispatchers.Default) { h.guardMemory() }
     }
-    // What the last run left to be said, a deck it kept a copy of among it (B996).
-    LaunchedEffect(Unit) { h.sayWhatWasLeft(Platform.dataDir) }
     // Another program holding the library's file (B156): what is changed meanwhile waits to be written, which nobody would know.
     LaunchedEffect(Unit) {
         databaseWaits.collect { waits ->
@@ -254,7 +250,7 @@ fun NeueEffects(h: NeueHolders) {
             snapshotFlow { neue.ready }.first { it }
             if (state.deckId != null || !state.deck.isEmpty) return@LaunchedEffect
             val id = StartingDeck.pick(h.deps.deckRepository.all().map { it.entry }, neue.prefs.defaultDeckId)
-            if (id != null && state.deckId == null && state.deck.isEmpty) state.offer(id)
+            if (id != null && state.deckId == null && state.deck.isEmpty) state.load(id)
         }
         // The art library takes the pool in its own order, and what is on screen first.
         LaunchedEffect(state.index) { if (state.index.size > 0) h.art.catalogue(state.index.cards) }
@@ -292,7 +288,7 @@ fun NeueEffects(h: NeueHolders) {
                 if (withContext(Dispatchers.IO) { LoginStart.set(false) } == null) neue.update { it.copy(ai = it.ai.copy(swarmLoginStart = false)) }
             }
         }
-        LaunchedEffect(neue.inspected) { neue.inspected?.takeUnless(UnknownCard::holds)?.let(h.art::want) }
+        LaunchedEffect(neue.inspected) { neue.inspected?.let(h.art::want) }
         // How long opening took (docs/PERFORMANCE.md §2): the settings read and the pool's cards on screen, said once.
         LaunchedEffect(Unit) {
             snapshotFlow { neue.ready && h.builder.index.size > 0 }.first { it }

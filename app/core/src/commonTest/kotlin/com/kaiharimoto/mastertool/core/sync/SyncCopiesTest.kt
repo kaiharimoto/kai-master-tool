@@ -67,23 +67,22 @@ class SyncCopiesTest {
     }
 
     @Test
-    fun aDevicesOwnBrokenListIsWrittenAnewAndThenItsCopyIsPassedBy() = runTest {
+    fun aDevicesOwnBrokenListStopsEverySync() = runTest {
         desk.local.put("decks/a.json", "Moss")
         settle()
+        val held = store.files.getValue("devices/d7pvlys5lxtkm.json")
         store.files[copy] = "{".encodeToByteArray()
         store.files["devices/d7pvlys5lxtkm.json"] = ByteArray(0)
-        repeat(4) {
+        repeat(6) {
             now += SyncCopies.WAITS_MS
-            assertFailsWith<SyncException>("nothing vouches for what the list held") { phone.sync() }
+            assertFailsWith<SyncException>("nothing vouches for what the list held") { desk.sync() }
+            assertFailsWith<SyncException> { phone.sync() }
         }
+        store.files["devices/d7pvlys5lxtkm.json"] = held
         desk.local.items.remove("decks/a.json")
-        // Its own is whole again from here (B1161), though the copy still stops this sync.
-        assertFailsWith<SyncException> { desk.sync() }
-        now += SyncCopies.WAITS_MS
         repeat(4) { runCatching { desk.sync() }; runCatching { phone.sync() } }
         settle()
         assertNull(phone.local.text("decks/a.json"), "what was deleted meanwhile stays deleted")
-        assertContentEquals("{".encodeToByteArray(), store.files[copy], "never deleted")
     }
 
     @Test

@@ -1,7 +1,7 @@
 //! The deck leans under the pointer, a pressed card rises, and a carried one tilts as it goes: painted again and never laid
 //! out, for as many frames as it takes and not one more.
 
-use neue_pages_common as common;
+mod common;
 
 use common::hands::Hands;
 use neue_kit::grounds;

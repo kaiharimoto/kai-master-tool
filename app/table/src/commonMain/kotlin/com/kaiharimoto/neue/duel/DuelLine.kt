@@ -2,7 +2,6 @@ package com.kaiharimoto.neue.duel
 
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.ai.AiCue
-import com.kaiharimoto.mastertool.core.duel.net.DuelMirror
 import com.kaiharimoto.mastertool.core.duel.text.DuelAnswer
 import com.kaiharimoto.mastertool.core.duel.text.DuelCommand
 
@@ -12,39 +11,12 @@ import com.kaiharimoto.mastertool.core.duel.text.DuelCommand
  * ruling, a question answered to this seat alone, or the chrome's own words.
  */
 class DuelLine(private val d: Duels) {
-    /** A guest's line that waits to be told what is in their Deck. */
-    private var waits: String? = null
-
-    /** Whether [text], typed by a guest, names a card their own Deck may hold: it is read at the table with that Deck shut. */
-    private fun asksOfDeck(text: String): Boolean {
-        val g = d.network.closed ?: return false
-        return DuelMirror.asksOfDeck(DuelCommand.parse(text, g.state, d.bottom, d.catalog, g.header.seed), d.network.mySeat)
-    }
-
-    /** The Spotlight's line as it is typed, or null once the box is shut: the Deck lies open for it while it asks. */
-    fun reads(text: String?) {
-        if (waits == null) d.lineAsks = !text.isNullOrBlank() && asksOfDeck(text)
-    }
-
-    /** What is in the guest's Deck was told: the line that waited for it is run. */
-    fun deckCame() {
-        val text = waits?.takeIf { d.network.deckTold } ?: return
-        waits = null
-        if (runLine(text).ok) d.spot.rememberLine(text)
-        reads(d.spotlight?.text)
-    }
-
     /**
      * A line run for the seat at the bottom (1.0.87: the Spotlight's, the log's `/` lines, the LP pad's), saying what it
      * came to. [quiet]: the Spotlight shows the refusal or the answer itself, so nothing is said at the window's foot,
      * and the line goes into [Duels.lineHistory] when it does something.
      */
     fun runLine(text: String, quiet: Boolean = false): Duels.Ran {
-        if (!d.network.deckTold && asksOfDeck(text) && d.network.looks(true)) {
-            waits = text
-            d.lineAsks = true
-            return Duels.Ran.Moved
-        }
         val g = d.shown ?: return Duels.Ran.Refused("No duel")
         /** The table's own refusal ([Duels.act] says it once), taken back into the box when it is the box's. */
         fun refused(): Duels.Ran {

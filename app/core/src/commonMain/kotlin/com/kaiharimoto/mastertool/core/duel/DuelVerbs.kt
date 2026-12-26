@@ -273,8 +273,8 @@ object DuelVerbs {
                 add(DuelVerb.ACTIVATE)
                 if (p.kind == ZoneKind.MONSTER || p.kind == ZoneKind.EMZ) {
                     if (canAttack(s, seat, uid)) add(DuelVerb.ATTACK)
-                    // Face-down, it is flipped first: a row that would only say so is none.
-                    add(if (card.faceUp) DuelVerb.POSITION else DuelVerb.SUMMON)
+                    if (!card.faceUp) add(DuelVerb.SUMMON)
+                    add(DuelVerb.POSITION)
                 }
                 add(DuelVerb.FLIP)
                 add(DuelVerb.TARGET)
@@ -298,22 +298,19 @@ object DuelVerbs {
                 if (p.kind != PileKind.HAND) add(DuelVerb.HAND)
                 if (p.kind != PileKind.GY) add(DuelVerb.GRAVE)
                 if (p.kind != PileKind.BANISHED) { add(DuelVerb.BANISH); add(DuelVerb.BANISH_DOWN) }
-                if (p.kind != PileKind.DECK) { add(DuelVerb.DECK_TOP); add(DuelVerb.DECK_BOTTOM); add(DuelVerb.DECK_SHUFFLE) }
+                if (p.kind != PileKind.DECK && kind != CardKind.EXTRA_MONSTER) { add(DuelVerb.DECK_TOP); add(DuelVerb.DECK_BOTTOM); add(DuelVerb.DECK_SHUFFLE) }
                 if (p.kind != PileKind.EXTRA && (kind == CardKind.EXTRA_MONSTER || card.pendulum(catalog))) add(DuelVerb.EXTRA)
                 add(DuelVerb.ATTACH)
                 add(DuelVerb.REVEAL)
                 add(DuelVerb.TARGET)
             }
-            is Place.Under -> listOfNotNull(DuelVerb.DETACH, DuelVerb.EXTRA.takeIf { card.extraDeck }, DuelVerb.HAND, DuelVerb.BANISH, DuelVerb.DECK_TOP)
+            is Place.Under -> listOf(DuelVerb.DETACH, DuelVerb.HAND, DuelVerb.BANISH, DuelVerb.DECK_TOP)
             else -> emptyList()
-        }.filterNot { card.extraDeck && it in toHandOrDeck }
+        }
         val d = default(s, seat, uid, catalog)
         val written = if (shortcuts?.has(s, seat, uid) == true) listOf(DuelVerb.SHORTCUT) else emptyList()
         return (listOf(d) + written + list).distinct()
     }
-
-    /** Where no Extra Deck monster goes: their keys send it back to the Extra Deck, and one row says that. */
-    private val toHandOrDeck = setOf(DuelVerb.HAND, DuelVerb.DECK_TOP, DuelVerb.DECK_BOTTOM, DuelVerb.DECK_SHUFFLE)
 
     /** Whether [verb] on [uid] puts it in a zone, so a key can ask which one (numbers on the free zones). */
     fun zoneKind(s: DuelState, seat: Int, uid: Int, verb: DuelVerb, catalog: DuelCatalog): ZoneKind? {
@@ -339,12 +336,6 @@ object DuelVerbs {
         }
     }
 
-    /** The card in a seat's own Field Zone, sent to its owner's GY as another takes its place; null for any other zone, and where none is there. */
-    fun replaced(s: DuelState, seat: Int, z: Place.Zone): DuelAction? {
-        val there = (if (z.kind == ZoneKind.FIELD && z.seat == seat) s.at(z) else null) ?: return null
-        return DuelAction.Move(there, Place.Pile(s.cards.getValue(there).owner, PileKind.GY), how = "send")
-    }
-
     /**
      * The actions [verb] on [uid] comes to. [zone], when given, is where it goes (a key's number, the
      * zone under the pointer); otherwise the free zone nearest the middle. [host] is the card an
@@ -366,25 +357,11 @@ object DuelVerbs {
         effect: String? = null,
         /** For [DuelVerb.SHORTCUT]: who answers the engine's choices; by default the first one cancels. */
         chooser: Chooser = Chooser { Chooser.CANCEL },
-        /**
-         * A Field Spell goes over the seat's own, which goes to its owner's GY, as the rules have it (B1192). Asked for by a
-         * person's own hand and by Ai's typed moves; the app's players and a match are refused as ever.
-         */
-        over: Boolean = false,
     ): VerbResult {
         val card = s.cards[uid] ?: return VerbResult.no("No such card")
         val from = s.placeOf(uid) ?: return VerbResult.no("That card has left the duel")
         val kind = kindOf(card, catalog)
         val v = if (verb == DuelVerb.DEFAULT) default(s, seat, uid, catalog) else verb
-        if (over && kind == CardKind.FIELD_SPELL && from !is Place.Zone && v in setOf(DuelVerb.SUMMON, DuelVerb.SPECIAL, DuelVerb.SET, DuelVerb.ACTIVATE, DuelVerb.PLACE, DuelVerb.MOVE)) {
-            val first = replaced(s, seat, zone ?: Place.Zone(seat, ZoneKind.FIELD))
-            val next = first?.let { (DuelRules.apply(s, it, seat) as? Outcome.Ok)?.state }
-            if (first != null && next != null) {
-                // The one there gone first, the verb is made on the table that leaves.
-                val r = actions(next, seat, uid, v, catalog, zone, host, direct, shortcuts, effect, chooser)
-                if (r.actions.any { it is DuelAction.Move && it.uid == uid && (it.to as? Place.Zone)?.kind == ZoneKind.FIELD }) return r.copy(actions = listOf(first) + r.actions)
-            }
-        }
         val owner = card.owner
         fun move(to: Place, pos: CardPosition? = null, how: String? = null) = DuelAction.Move(uid, to, pos, how)
         fun into(k: ZoneKind, preferEmz: Boolean = false): Place.Zone? = zone?.takeIf { it.kind == k || (k == ZoneKind.MONSTER && it.kind == ZoneKind.EMZ) }
@@ -396,12 +373,8 @@ object DuelVerbs {
             val fits = when (v) {
                 DuelVerb.SUMMON, DuelVerb.SPECIAL -> named.kind == ZoneKind.MONSTER || named.kind == ZoneKind.EMZ ||
                     (kind == CardKind.SPELL || kind == CardKind.TRAP || kind == CardKind.FIELD_SPELL)
-                DuelVerb.ACTIVATE -> from is Place.Pile && from.kind == PileKind.HAND && when (kind) {
-                    CardKind.SPELL, CardKind.TRAP -> named.kind == ZoneKind.SPELL
-                    CardKind.FIELD_SPELL -> named.kind == ZoneKind.FIELD
-                    // In a Pendulum Zone named, as in the one it finds by itself: put there, and no chain link.
-                    else -> card.pendulum(catalog) && named.kind == ZoneKind.SPELL && (named.index == 0 || named.index == 4)
-                }
+                DuelVerb.ACTIVATE -> from is Place.Pile && from.kind == PileKind.HAND && (kind == CardKind.SPELL || kind == CardKind.TRAP || kind == CardKind.FIELD_SPELL) &&
+                    named.kind == (if (kind == CardKind.FIELD_SPELL) ZoneKind.FIELD else ZoneKind.SPELL)
                 else -> false
             }
             if (!fits) {
@@ -499,7 +472,7 @@ object DuelVerbs {
             DuelVerb.BANISH_DOWN -> pileMove(card, from, PileKind.BANISHED, CardPosition.FACE_DOWN_DEF, "banish")
             DuelVerb.HAND -> {
                 // A card added from the Deck is shown to the other player, as at a table (1.0.79): it is known.
-                val search = from is Place.Pile && from.kind == PileKind.DECK && !card.extraDeck
+                val search = from is Place.Pile && from.kind == PileKind.DECK
                 val r = pileMove(card, from, PileKind.HAND, null, if (search) "search" else "return")
                 if (search && r.problem == null) r.copy(actions = r.actions + DuelAction.Reveal(owner, listOf(uid))) else r
             }
@@ -507,7 +480,7 @@ object DuelVerbs {
             DuelVerb.DECK_BOTTOM -> pileMove(card, from, PileKind.DECK, null, "return", Place.BOTTOM)
             // Shuffled in (kai, 1.0.87): onto the Deck, then the Deck shuffled — one gesture, so its place is never seen.
             DuelVerb.DECK_SHUFFLE -> pileMove(card, from, PileKind.DECK, null, "shuffle", Place.TOP).let { r ->
-                if (r.problem == null && !card.extraDeck) r.copy(actions = r.actions + DuelAction.Shuffle(owner, PileKind.DECK)) else r
+                if (r.problem == null) r.copy(actions = r.actions + DuelAction.Shuffle(owner, PileKind.DECK)) else r
             }
             // A Pendulum Monster goes to the Extra Deck face-up.
             DuelVerb.EXTRA -> pileMove(card, from, PileKind.EXTRA, if (card.pendulum(catalog)) CardPosition.FACE_UP_ATK else null, "return")
@@ -549,12 +522,6 @@ object DuelVerbs {
     }
 
     private fun pileMove(card: CardInst, from: Place, kind: PileKind, pos: CardPosition?, how: String, at: Int? = null): VerbResult {
-        // An Extra Deck monster sent to the hand or the Deck goes back to the Extra Deck, as the effects' engine puts it. Asked here
-        // and not as a move is folded: a duel played before opens as it was.
-        if (card.extraDeck && (kind == PileKind.HAND || kind == PileKind.DECK)) {
-            if (from is Place.Pile && from.kind == PileKind.EXTRA) return VerbResult.no("An Extra Deck monster goes to no hand and no Deck")
-            return VerbResult(listOf(DuelAction.Move(card.uid, Place.Pile(card.owner, PileKind.EXTRA), null, "return")))
-        }
         if (from is Place.Pile && from.kind == kind && kind != PileKind.DECK) return VerbResult.no("It is already there")
         return VerbResult(listOf(DuelAction.Move(card.uid, Place.Pile(card.owner, kind, at), pos, how)))
     }

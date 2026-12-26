@@ -121,8 +121,8 @@ pub struct Shell {
     caret: Vec<CaretIn>,
     /// The last press in a field.
     pressing: Option<editing::Pressing>,
-    /// The field last brought into sight.
-    followed: Option<Followed>,
+    /// The field last brought into sight, and how much of the window the soft keyboard had then.
+    followed: Option<(String, i32)>,
     /// How tall each box that scrolls was when it was last laid out.
     rooms: HashMap<String, i32>,
 }
@@ -359,9 +359,7 @@ impl Shell {
         let grid = tokens().grid;
         let page = self.shown();
         // A phone's bar is as tall as its two lines of words.
-        let bar_away = form.phone() && page.takes_the_bar(app);
-        let phone = (form.phone() && !crate::GUESTS_ALONE)
-            .then(|| if bar_away { Node::space() } else { bar::phone_bar(kit, app, page, width) });
+        let phone = (form.phone() && !crate::GUESTS_ALONE).then(|| bar::phone_bar(kit, app, page, width));
         let tall = match &phone {
             Some(bar) => measure(bar, Constraints::up_to(width, INFINITY)).bounds.height,
             None => kit.px(grid.bar as f32),
@@ -434,9 +432,10 @@ impl Shell {
         let own = standing(app, |stands| stands == Stands::Right).chain(standing(app, |stands| stands == Stands::Page));
         for (at, dialog) in own {
             let size = (room.width, room.height);
-            // They stand clear of the soft keyboard too, as those over the window do: with so little left one in the middle of
-            // its page scrolls whole, and a line is enough of it.
-            let clear = size.1 - (app.ime - below).clamp(0, (size.1 - kit.px(grid.bar as f32)).max(0));
+            // One in the middle of its page stands clear of the soft keyboard too, as those over the window do: with so
+            // little left it scrolls whole, and a line is enough of it.
+            let keyboard = if dialog.stands() == Stands::Page { app.ime - below } else { 0 };
+            let clear = size.1 - keyboard.clamp(0, (size.1 - kit.px(grid.bar as f32)).max(0));
             let own = dialog::draw(kit, app, dialog, at, (size.0, clear))
                 .outside(vec![Modifier::Width(size.0), Modifier::Height(size.1)]);
             layers.push(over_all((room.left, room.top), own));
@@ -681,7 +680,6 @@ impl Shell {
     /// Before the window is laid out at `size`: what follows what the app holds and needs nothing of where things stand, so that the page
     /// is not laid out once without it and then again ([`Page::prepare`]).
     pub fn prepare(&mut self, app: &mut App, size: (i32, i32)) {
-        app.builder.fetching = app.syncing;
         crate::own_art::dress(app);
         app.prepare_dialogs(size);
         self.shown_mut().prepare(app);
@@ -737,41 +735,27 @@ impl Shell {
         followed
     }
 
-    /// A finger's field scrolled into what the soft keyboard leaves of the page, when it takes the keys, when the keyboard
-    /// comes and when the box it scrolls in is given another size; never after, so the page may be read away from it. Whether
-    /// that moved anything.
+    /// A finger's field scrolled into what the soft keyboard leaves of the page, when it takes the keys and when the
+    /// keyboard comes; never after, so the page may be read away from it. Whether that moved anything.
     fn follow_field(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
-        let page = self.shown();
-        let typing = page
-            .typing()
-            .or_else(|| page.typing_over())
-            .filter(|_| app.builder.form.touch() && !app.covered())
-            .map(str::to_string);
-        // Every box round it that scrolls down, whole: one inside another is cut as the other is scrolled, and has not changed.
-        let round = typing.as_ref().and_then(|name| drawn.placed.standing("scroll:", name)).unwrap_or_default();
-        let lists: Vec<_> = round.into_iter().filter(|(list, ..)| !pointer::flat(list)).collect();
-        let size = |r: &[f32; 4]| ((r[2] - r[0]).round() as i32, (r[3] - r[1]).round() as i32);
-        let sizes = lists.iter().map(|(_, r, _)| size(r)).collect();
-        let now = typing.map(|name| Followed { name, ime: app.ime, sizes });
+        let typing = self.shown().typing().filter(|_| app.builder.form.touch() && !app.covered());
+        let now = typing.map(|name| (name.to_string(), app.ime));
         if now == self.followed {
             return false;
         }
-        self.followed = now;
-        // From the inside out: what a box moves the field by, the ones round it need not.
-        let (mut up, mut moved) = (0.0, false);
-        for (list, seen, field) in lists.iter().rev() {
-            let Some((_, most)) = drawn.placed.scroll(list) else { continue };
-            let (top, foot, was) = (field[1] - up, field[3] - up, app.scrolled(list));
-            let by = match () {
-                () if top < seen[1] => top - seen[1],
-                () if foot > seen[3] => (foot - seen[3]).min(top - seen[1]),
-                () => continue,
+        self.followed.clone_from(&now);
+        let Some((name, _)) = now else { return false };
+        let Some(field) = drawn.placed.whole(&name) else { return false };
+        // The box whose rows it is one of, however far they are scrolled.
+        let holds = |list: &str| {
+            let (Some(r), Some((at, most))) = (drawn.placed.whole(list), drawn.placed.scroll(list)) else {
+                return false;
             };
-            app.scrolls.insert(list.clone(), (was as f32 + by).clamp(0.0, most.max(0) as f32));
-            let by = app.scrolled(list) - was;
-            (up, moved) = (up + by as f32, moved || by != 0);
-        }
-        moved
+            let (top, foot) = (r[1] - at as f32, r[3] + (most - at) as f32);
+            field[0] >= r[0] && field[2] <= r[2] && field[1] >= top && field[3] <= foot
+        };
+        let lists = drawn.placed.targets("scroll:").into_iter().map(|(list, _)| list);
+        lists.filter(|list| !pointer::flat(list) && holds(list)).any(|list| bring(app, drawn, &list, &name))
     }
 
     /// When a tick is next wanted, at `time` on the clock the inputs are on: a note that is to go, what the page on show was
@@ -837,15 +821,6 @@ fn ai_width(kit: &Kit, app: &App) -> i32 {
 /// the top. A tablet's lying down takes more than half.
 pub(crate) fn over(kit: &Kit, app: &App, tall: i32) -> i32 {
     app.ime.clamp(0, (tall - kit.px(CLEAR)).max(0))
-}
-
-/// A field that was brought into sight, how much of the window the soft keyboard had then, and the sizes of the boxes the field
-/// scrolls in.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Followed {
-    name: String,
-    ime: i32,
-    sizes: Vec<(i32, i32)>,
 }
 
 /// What is called `name` scrolled into sight in the box `list`, by as little as shows it whole (`bringIntoView`). Whether

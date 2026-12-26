@@ -11,10 +11,8 @@ use neue_core::ai::providers::model_names;
 use neue_core::ai::providers::prices;
 use neue_core::ai::providers::providers;
 use neue_core::ai::tool_tiers::{ALLOW, ASK, OFF};
-use neue_core::ai::usage::dollars;
 use neue_core::duel::effects::fx_asks;
 use neue_core::kotlin;
-use neue_core::settings::settings_catalog::SettingsTopic;
 use neue_core::stored::generated::{AiConnection, RoutePrefs};
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Bias, INFINITY, Modifier, Node};
@@ -28,7 +26,7 @@ use crate::ai::hands;
 use crate::ai::offered::Offered;
 use crate::ai::quick;
 use crate::desk::Input;
-use crate::parts::{self, Writing, Wrote, figures};
+use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Drawn, Field};
 use crate::webs::Webs;
 use crate::work::{Came, Work};
@@ -111,7 +109,7 @@ pub fn open(app: &mut App, proposal: Option<Proposal>) {
         preset: OFFERED.iter().copied().find(|id| *id == p.preset).unwrap_or(LOOK_ONLY),
         kind: if p.dollars.is_some() && p.minutes.is_none() { DOLLARS } else { CLOCK },
         minutes: p.minutes.unwrap_or(30).to_string(),
-        dollars: p.dollars.map_or_else(|| "2".to_string(), dollars::typed_sum),
+        dollars: p.dollars.map_or_else(|| "2".to_string(), kotlin::double_to_string),
         effects: ASK,
         cards: String::new(),
         inside: false,
@@ -150,8 +148,7 @@ fn preset_words(id: &str) -> String {
         }
         _ => "Reads the app and nothing else.",
     };
-    let permissions = crate::places::to(SettingsTopic::Permissions, None, "Ai");
-    format!("{words} Never more than {permissions} allows.")
+    format!("{words} Never more than Settings \u{203a} Ai allows.")
 }
 
 fn kind_name(kind: &str) -> &'static str {
@@ -186,8 +183,6 @@ struct Read {
     profile: Result<RunProfile, String>,
     /// Why it cannot start.
     why: Option<String>,
-    /// Whether that is Ai's answer under way.
-    running: bool,
     fields: Fields,
 }
 
@@ -234,13 +229,11 @@ impl Start {
             Resolved::Not(why) => Some(format!("The {role}s' model: {why}")),
             Resolved::To(_) => None,
         });
-        // Said in words while Ai answers: a finger has no hover to read it by.
-        let running = app.held::<AiState>().is_some_and(AiState::running);
         let why = if app.android {
             Some("Swarms run on the desktop app.".to_string())
         } else if connection.is_none() {
             Some("Set up a connection first.".to_string())
-        } else if running {
+        } else if app.held::<AiState>().is_some_and(AiState::running) {
             Some("Wait for the answer under way.".to_string())
         } else if self.starting.is_some() {
             Some("Starting\u{2026}".to_string())
@@ -249,7 +242,7 @@ impl Start {
         } else {
             unrouted.or_else(|| profile.as_ref().err().cloned())
         };
-        Read { routes, profile, why, running, fields }
+        Read { routes, profile, why, fields }
     }
 
     /// Start, once: whoever runs the crews resolves the routes again and reads the form by them, away from the window.
@@ -328,16 +321,11 @@ impl Start {
         let mut holds = vec![Self::chosen(kit, KIND, &KINDS.map(kind_name), now)];
         match self.kind {
             CLOCK => holds.push(self.short(kit, MINUTES, "Minutes")),
-            DOLLARS => {
-                holds.push(self.short(kit, SPENDS, "Dollars"));
-                // What was understood of a sum typed, seen before Start is pressed (B1195).
-                holds.extend(dollars::understood(&self.dollars).map(|sum| kit.words(&sum, false, false)));
-            }
+            DOLLARS => holds.push(self.short(kit, SPENDS, "Dollars")),
             _ => {}
         }
         // Why Start waits, under the budget it is about.
-        let why = read.why.as_ref().filter(|_| read.running).or(self.refused.as_ref()).or(read.profile.as_ref().err());
-        let why = why.filter(|_| !kotlin::is_blank(&self.brief));
+        let why = self.refused.as_ref().or(read.profile.as_ref().err()).filter(|_| !kotlin::is_blank(&self.brief));
         holds.extend(why.map(|why| kit.words(why, false, false)));
         let about = "At four fifths of it you are asked once whether to go on; at the end every agent writes its report and stops. \
                      What a run used is never refunded: Undo takes back what it wrote, not what it spent.";
@@ -368,8 +356,7 @@ impl Start {
     fn agents(&self, kit: &Kit, app: &App, read: &Read) -> Node {
         let ai = &app.settings().ai;
         let preset = &ai.routes.preset;
-        let place = crate::places::to(SettingsTopic::Runs, Some("Agents' models"), "Ai \u{203a} Agents' models");
-        let all = format!("{} \u{b7} {place}", routes::words(preset));
+        let all = format!("{} \u{b7} Settings \u{203a} Ai \u{203a} Agents' models", routes::words(preset));
         let mut holds = vec![
             kit.words(&all, false, true),
             kit.choice_menu(route::short(preset)).pressing(Press::labelled(AGENTS, "agents' models")),
@@ -410,19 +397,15 @@ impl Start {
             "No web, no rulings or community lists, no course pages, no provider's own search, for the swarm and every agent. \
              What it writes from your own words and the app's stays an inside write: kept by the review, never waiting on your \
              Keep for an outside source."
-                .to_string()
         } else {
-            let permissions = crate::places::to(SettingsTopic::Permissions, None, "Ai");
-            format!(
-                "Off: it may read outside as its preset and {permissions} allow, and a write made after that waits for your \
+            "Off: it may read outside as its preset and Settings \u{203a} Ai allow, and a write made after that waits for your \
              Keep."
-            )
         };
         let name = "Nothing from outside the app";
         let toggle = Self::chosen(kit, INSIDE, &["On", "Off"], Some(usize::from(!self.inside)));
         let toggle =
             toggle.with(Modifier::HeightIn(kit.line(), INFINITY)).outside(vec![Modifier::Describes(name.to_string())]);
-        labelled(kit, name, vec![toggle, kit.words(&about, false, true)])
+        labelled(kit, name, vec![toggle, kit.words(about, false, true)])
     }
 
     fn effects(&self, kit: &Kit, app: &App) -> Node {
@@ -431,8 +414,7 @@ impl Start {
         let about = match self.effects {
             ALLOW => {
                 holds.push(self.short(kit, CARDS, "Cards"));
-                let cards =
-                    kotlin::to_int_or_null(&self.cards).and_then(|n| usize::try_from(n).ok()).filter(|n| *n > 0);
+                let cards = self.cards.parse().ok().filter(|n| *n > 0);
                 let cost = cards.map_or(String::new(), |n| format!(" \u{2014} {}", effects_cost(app, n)));
                 format!(
                     "It may ask for up to that many cards' effects without asking you first{cost}. The swarm asks; the writing \
@@ -464,10 +446,11 @@ impl Start {
             }
             Wrote::Changed => {
                 let text = writing.field.text();
+                let figures = |most: usize| text.chars().filter(char::is_ascii_digit).take(most).collect();
                 let kept: String = match writing.name.as_str() {
-                    MINUTES => figures(text, 4),
-                    CARDS => figures(text, 3),
-                    SPENDS => dollars::kept(text).to_string(),
+                    MINUTES => figures(4),
+                    CARDS => figures(3),
+                    SPENDS => text.chars().filter(|c| c.is_ascii_digit() || *c == '.').take(7).collect(),
                     quick::TYPED => kotlin::trim(text).to_string(),
                     _ => text.to_string(),
                 };
@@ -512,9 +495,8 @@ impl Dialog for Start {
     fn describes(&self, app: &App) -> Option<String> {
         Some(format!(
             "{} works on it with agents of its own, at once. What they may do and spend is yours, set here; they never go past \
-             your settings in {}.",
-            app.assistant(),
-            crate::places::to(SettingsTopic::Permissions, None, "Ai")
+             your settings in Settings \u{203a} Ai.",
+            app.assistant()
         ))
     }
 

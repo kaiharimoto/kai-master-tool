@@ -1,7 +1,7 @@
 //! The guide's reader pressed as a window presses it, over a made-up guide in a data folder of its own: what each press, key
 //! and turn of the wheel does is what Kotlin's does (`BookReader.kt`).
 
-use neue_pages_common as common;
+mod common;
 
 use common::hands::Hands;
 use neue_core::ai::report::book::book_notes;
@@ -43,7 +43,7 @@ impl Reading {
         let dir = tempfile::tempdir().expect("a folder");
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let mut hands = Hands::new(form, width, height, density);
-        hands.app.library = Some(neue_store::shelf::Shelf::new(neue_store::open(&root).expect("the database")));
+        hands.app.library = Some(neue_store::open(&root).expect("the database"));
         hands.app.folder = Some(root);
         library::save_builder(&mut hands.app).expect("the deck is saved");
         let deck = hands.app.builder.deck_id.clone().expect("a kept deck");
@@ -1760,7 +1760,7 @@ fn another_deck_of_the_same_name_is_offered_first() {
         // Each in its turn has this deck's name, whichever the library lists first.
         for copy in &copies {
             let name = if copy == own { library::names(&reading.hands.app)[&deck].clone() } else { "Another".into() };
-            let library = reading.hands.app.library.as_deref().expect("the library");
+            let library = reading.hands.app.library.as_ref().expect("the library");
             neue_store::decks::rename(library, copy, &name, 1).expect("renamed");
         }
         reading.open();

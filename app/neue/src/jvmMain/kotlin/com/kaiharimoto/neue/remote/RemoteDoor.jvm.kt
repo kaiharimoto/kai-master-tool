@@ -3,7 +3,6 @@ package com.kaiharimoto.neue.remote
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevices
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
-import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.SecretStore
 import com.kaiharimoto.neue.platform.DiagnosticLog
@@ -47,8 +46,6 @@ actual object RemoteDoor {
             apply = { d, m -> desk.apply(d, m) },
             log = { DiagnosticLog.event(it) },
             feed = { RemoteFeed.encode(desk.feed()) },
-            // Whoever saw the code may have been first with it: said wherever the person is in the app by then.
-            paired = { d -> ai.h.neue.note = Note(RemoteDevices.paired(d.name), "Unpair", lastsMs = 60_000) { revoke(ai, d.fingerprint) } },
         )
         return runCatching {
             s.start(lan)

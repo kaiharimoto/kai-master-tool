@@ -242,18 +242,15 @@ class WorldApps internal constructor(private val world: Worlds, private val runn
 
     private suspend fun start(h: AppHost) {
         val store = store() ?: run { h.missing = true; return }
-        val (m, code) = withContext(Dispatchers.IO) { store.manifest(h.slug) to store.appCode(h.slug) }
+        val read = withContext(Dispatchers.IO) { Triple(store.manifest(h.slug), store.appCode(h.slug), store.readState(h.slug)) }
         if (gone(h)) return
+        val (m, code, state) = read
         if (m == null || code == null) {
             h.missing = true
             return
         }
         h.manifest = m
         h.code = code
-        // A state that does not read and cannot be set aside is left where it is: begun afresh, the app would write over it.
-        val state = withContext(Dispatchers.IO) { runCatching { store.readState(h.slug) } }
-            .getOrElse { return threw(h, AppCall.Failed("init", "the saved state could not be read or set aside: ${it.message}")) }
-        if (gone(h)) return
         when (state) {
             is StateRead.Ok -> h.state = state.json
             is StateRead.Fresh -> if (!init(h)) return

@@ -52,7 +52,7 @@ pub(super) struct DeckChoice {
 pub(super) fn choices(app: &App) -> Vec<DeckChoice> {
     let b = &app.builder;
     let first = DeckChoice { id: b.deck_id.clone(), name: b.name.clone() + BUILDERS, deck: b.deck.clone() };
-    let saved = app.library.as_deref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
+    let saved = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
     let rest = saved.into_iter().filter(|d| Some(&d.entry.id) != b.deck_id.as_ref()).map(|d| DeckChoice {
         id: Some(d.entry.id),
         name: d.entry.name,

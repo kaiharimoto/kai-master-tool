@@ -54,7 +54,6 @@ mod match_dialog;
 pub mod matches;
 pub mod net;
 mod online;
-mod open_deck;
 mod opening;
 mod picking;
 mod picks;
@@ -193,7 +192,7 @@ impl Duel {
         let duels = app.held::<Duels>();
         let net = duels.filter(|_| app.builder.form.phone()).and_then(|d| {
             // A friend's page has a way out of its own, so there the row stands only while something waits.
-            online::bar(kit, d, room.width, app.guest)
+            online::bar(kit, d, app.guest.then_some(room.width))
         });
         let used = net.as_ref().map_or(0, |net| measure(net, Constraints::up_to(room.width, INFINITY)).bounds.height);
         let size = (room.width, (room.height - used).max(0));
@@ -242,7 +241,6 @@ impl Duel {
     /// What the table has to say is said, and the pad's field follows the pad.
     fn after(&mut self, app: &mut App, duels: &mut Duels) {
         duels.keep_look(app);
-        duels.looks_in_the_deck(app);
         duels.look_at_the_end(app);
         if self.on {
             duels.poke_the_search(app, false);
@@ -255,9 +253,6 @@ impl Duel {
             words.extend(duels.unsaid.drain(..).chain(duels.effects.unsaid.drain(..)));
         }
         words.extend(duels.problem.take());
-        if self.on {
-            words.extend(duels.waits_in_the_log(app));
-        }
         if !words.is_empty() {
             app.note(words.join(" "));
         }
@@ -265,7 +260,7 @@ impl Duel {
         if duels.spot.open.is_some() {
             self.writing = None;
         }
-        self.fields(duels, app.builder.form == crate::builder::Form::Phone { tall: false });
+        self.fields(duels);
         let dealt = duels.shown().map(|g| (g.header.id.clone(), g.header.seed));
         if self.dealt != dealt {
             self.dealt = dealt;
@@ -296,7 +291,7 @@ impl Duel {
     }
 
     /// The Shortcut window's own field has the keys as it opens (`RequestFocusOnce`), and holds what the window does.
-    fn fields(&mut self, duels: &Duels, lying: bool) {
+    fn fields(&mut self, duels: &Duels) {
         let choosing = duels.choosing();
         let kept = choosing.and_then(|c| c.typed.as_deref()).unwrap_or_default();
         let wants = choosing.and_then(|c| {
@@ -309,9 +304,7 @@ impl Duel {
         });
         if self.fielded != wants {
             self.fielded = wants;
-            // On a phone lying down a name's field takes no keys until it is pressed: the soft keyboard would stand over a
-            // question nobody has read.
-            if let Some((name, _)) = wants.filter(|(name, _)| !lying || *name != shortcut_window::NAME) {
+            if let Some((name, _)) = wants {
                 self.writing = Some(Writing::new(name, kept, false));
             } else if self.in_window() {
                 self.writing = None;
@@ -498,7 +491,6 @@ impl Duel {
         self.dice.get_mut().step(time);
         self.on_table(app, |page, app, duels| {
             let ripe = page.scene(app, duels, drawn).is_some_and(|scene| page.hands.ripen(app, duels, &scene, time));
-            duels.voice.rolls = page.dice.borrow().moving();
             moving | ripe | duels.moments(app) | duels.effects.read_on()
         })
     }
@@ -620,9 +612,6 @@ impl Duel {
                 duels.inspected.and_then(|uid| chrome::verb_menu(app, duels, uid, scene::plays_both(app, duels)));
             if what == "read" {
                 duels.drawer = Some(Drawer::Card);
-                // Put away behind it: the drawer shut, the next tap would press one of its verbs (B1034).
-                duels.show_verbs(false);
-                app.scrolls.remove(rails::READ);
             } else if let Some((menu, at)) = menu.zip(what.parse().ok()) {
                 wiring::run_verb_item(app, duels, &menu, at);
             }
@@ -714,18 +703,12 @@ impl Duel {
             bar::REPLAYS => library::open(app, duels),
             bar::TABLE => {
                 if let Some(s) = duels.state().cloned() {
-                    app.menu = Some(bar::table_menu(
-                        app,
-                        duels,
-                        &s,
-                        drawn.below(name),
-                        drawn.placed.press_at(bar::REPLAYS).is_none(),
-                    ));
+                    app.menu = Some(bar::table_menu(app, duels, &s, drawn.below(name)));
                 }
             }
             bar::SEAT => duels.swap(app),
             bar::UNDO => duels.undo(app),
-            bar::REDO => duels.redo(app),
+            bar::REDO => duels.redo(),
             bar::COMMAND => duels.open_spotlight("", Mode::Typing),
             bar::LOG if app.builder.form.phone() => {
                 duels.toggle_log();
@@ -767,13 +750,6 @@ fn change_lp(app: &App, duels: &mut Duels, change: &str) {
     }
 }
 
-/// Whether an answer is typed on a phone lying down: the window's bar and the page's own rows give up their room for it, since
-/// the soft keyboard takes two thirds of the screen there (B1060).
-fn answering(app: &App) -> bool {
-    let lying = app.builder.form == crate::builder::Form::Phone { tall: false };
-    lying && app.ime > 0 && app.held::<Duels>().is_some_and(|d| shortcut_window::beside_the_table(app, d))
-}
-
 /// Whether a point of the page is over the Shortcut window.
 fn over_window(drawn: &Drawn<'_>, (x, y): (f32, f32)) -> bool {
     let at = drawn.placed.whole("duel:shortcut");
@@ -785,22 +761,12 @@ impl Page for Duel {
         PageId::Duel
     }
 
-    fn takes_the_bar(&self, app: &App) -> bool {
-        answering(app)
-    }
-
-    /// The Shortcut window's own fields: it makes room for the keyboard by itself, and the table stays as it is.
-    fn typing_over(&self) -> Option<&str> {
-        self.writing.as_ref().map(|w| w.name.as_str()).filter(|name| name.starts_with(shortcut_window::WINDOW))
-    }
-
     fn body(&self, kit: &Kit, app: &App, room: Room) -> Node {
         let duels = app.held::<Duels>();
         let mut rows = Vec::new();
         let mut used = 0;
         if let Some(replay) = duels.and_then(|d| d.replay.as_ref()) {
             let around = replay_bar::Around {
-                width: room.width,
                 phone: app.builder.form.phone(),
                 noting: self.noted(),
                 unsolved: duels.and_then(|d| d.solve_refusal(app)),
@@ -810,10 +776,8 @@ impl Page for Duel {
             let bar = replay_bar::bar(kit, replay, &around);
             used = measure(&bar, Constraints::up_to(room.width, INFINITY)).bounds.height;
             rows.push(bar);
-        } else if (app.builder.form.phone() && !answering(app))
-            || (!app.builder.form.phone() && bar::crowded(kit, duels, room.left + room.width))
-        {
-            rows = bar::own_rows(kit, app, duels);
+        } else if app.builder.form.phone() {
+            rows = bar::phone_rows(kit, app, duels);
             used = rows.iter().map(|row| measure(row, Constraints::up_to(room.width, INFINITY)).bounds.height).sum();
         }
         let left = Room { top: room.top + used, height: (room.height - used).max(0), ..room };
@@ -823,9 +787,7 @@ impl Page for Duel {
 
     fn bar<'a>(&'a self, kit: &'a Kit, app: &'a App, room: Room) -> Bar<'a> {
         let narrow = ((room.left + room.width) as f32) / kit.density < NARROW;
-        let crowded = bar::crowded(kit, app.held::<Duels>(), room.left + room.width);
-        let fit = bar::Fit { narrow, phone: false, crowded };
-        let items = Box::new(move |_: f32| bar::bar(kit, app, app.held::<Duels>(), fit));
+        let items = Box::new(move |_: f32| bar::bar(kit, app, app.held::<Duels>(), narrow));
         Bar::Own { edge: None, items, switches: false }
     }
 
@@ -1060,7 +1022,7 @@ impl Page for Duel {
         }
         match action {
             DeskAction::Undo => self.on_table(app, |_, app, duels| duels.undo(app)),
-            DeskAction::Redo => self.on_table(app, |_, app, duels| duels.redo(app)),
+            DeskAction::Redo => self.on_table(app, |_, _, duels| duels.redo()),
             action if wiring::answers(action) => {
                 let asked = self.on_table(app, |_, app, duels| wiring::run(app, duels, action));
                 match asked {
@@ -1078,7 +1040,6 @@ impl Page for Duel {
         self.on = true;
         self.on_table(app, |_, app, duels| {
             duels.plays_on();
-            duels.voice.begins_anew();
             duels.warm_the_voice(app);
             if about == Some(ASK_REPLAYS) {
                 library::open(app, duels);

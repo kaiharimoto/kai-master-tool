@@ -141,9 +141,6 @@ object RemoteMessages {
     /** Said to an older desk's phone, and by an older desk, for a kind it does not read: in words, never silently dropped. */
     const val UNKNOWN_KIND = "a message of a kind this desk does not read: update Neue on the desk"
 
-    /** Said on the phone when a message left it and no answer came: the desk may still have done it. */
-    const val NOT_KNOWN = "Not known: this was sent, and the desk did not say what came of it. Look at your desk before you send it again."
-
     /** Why [text] did not decode, in words: a kind this build does not know is said as one. */
     fun unreadable(text: String): String =
         if (text.length <= MOST && Regex("\"type\"\\s*:\\s*\"[a-z-]+\"").containsMatchIn(text)) UNKNOWN_KIND else "not a message the desk reads"

@@ -9,7 +9,6 @@ import io.ktor.http.headersOf
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -96,15 +95,5 @@ class CloudSignInTest {
         assertEquals(listOf("laptop.json"), GoogleDriveStore(HttpClientFactory.create(engine), { "token" }).list("devices"))
         assertEquals("{\"a\":1}", drive.read("devices/laptop.json")!!.decodeToString())
         assertNull(drive.read("devices/phone.json"))
-    }
-
-    /** B1168: a network that puts its own page in the way is said in words, and never a parser's. */
-    @Test
-    fun aPageInDrivesPlaceIsSaidInWords() = runTest {
-        for (page in listOf("<html>Sign in to our network</html>", "", "[]")) {
-            val engine = MockEngine { respond(page, HttpStatusCode.OK) }
-            val e = assertFailsWith<SyncException> { GoogleDriveStore(HttpClientFactory.create(engine), { "token" }).list("devices") }
-            assertEquals("Google Drive answered with a page instead of your files: a network's sign-in page may be in the way.", e.message)
-        }
     }
 }
