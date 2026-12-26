@@ -622,4 +622,7 @@ and up, and on a phone lying down "End turn" and the phase now. Its test takes a
 B1245 (`85adb5b85f`, `b4d0585b44`), round 1, not yet: the new sentence is right; an error without words is still told by its bare
 name from the other branch, on the phone and on Kotlin's desk.
 
-Expected: round 2 of both.
+B1241, round 2: yes at `c890ac82a`. Lying down at larger letters the phase next is left out, and the phase now and "End turn" are
+whole; ordinary letters wait for B1257.
+
+Expected: round 2 of B1245.
