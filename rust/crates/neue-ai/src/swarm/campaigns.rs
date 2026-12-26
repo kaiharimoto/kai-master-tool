@@ -29,7 +29,7 @@ use super::files::{desk_id, lock_desk};
 use super::judge::short;
 use super::scheduler::CHECK;
 use super::study::Cut;
-use super::{HAND, Swarms, held};
+use super::{HAND, Moment, Swarms, held};
 use crate::remote::kept;
 
 /// `TICK_MS`.
@@ -359,6 +359,7 @@ impl Swarms {
         // A paused campaign's loop waits, and holds nothing.
         let running = loops.iter().any(|id| self.view(id).state == RUNNING);
         if !running {
+            self.0.home.moment(Moment::NoneRuns);
             if awake.held {
                 self.0.home.release_awake();
                 awake.held = false;
