@@ -161,7 +161,8 @@
   fifth answer (132 MB native, 72 again after it).
 - **B578, round three, and B581** (critic A's must): the caret after an emoji of several signs or an accent typed apart stood at the line's start, in English too.
   It asks back sign by sign now, as Compose does, in a field, the guide's editors (the same field) and on a slide. The keys go by whole letters (`letters.rs`).
-- **Next**: B1225 (r64b's `9362e7b15`), read from the store's side.
+- **B1225** (r64b's, read at `79f8d10c0`, its six tests run here): yes. A deck cannot be without its version longer than Kotlin's, whose sweep runs beside the window too.
+- **Next**: the walks of the lead's runs, and what the readers send back.
 
 ## For `docs/IMPROVEMENTS.md`, for kai to choose
 
