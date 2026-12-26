@@ -118,6 +118,7 @@ internal object ParityLanes {
         { ParityAiTrace.lanes() },
         { ParityCrash.lanes() },
         { listOf(ParityKeyScrub.lane()) },
+        { listOf(ParityDollars.lane()) },
         { ParityAiCatalogue.lanes() },
         { ParityAiSettings.lanes() },
         { ParityAiEvidence.lanes() },
