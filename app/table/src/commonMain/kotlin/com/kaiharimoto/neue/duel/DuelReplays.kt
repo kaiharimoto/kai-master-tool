@@ -273,6 +273,7 @@ class DuelReplays(private val d: Duels) {
      */
     fun insertPast(at: Int, actions: List<DuelAction>, seat: Int?): Boolean {
         if (!d.aiWatch.aiActing && d.aiWatch.waitingOnAi) { d.problem = "Ai is answering your move — Don't wait first."; return false }
+        d.aiWatch.lateMove(actions)?.let { d.problem = it; return false }
         val g = d.game ?: return false
         val k = at.coerceIn(g.floor, g.cursor)
         val stamped = Past.stamp(g.header, g.played, k, actions)
