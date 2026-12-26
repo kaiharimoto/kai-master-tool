@@ -129,3 +129,16 @@
   `3d7115195`, `f605df4e4`, `05087b535`.
 - **Small, still open from R6.7a**: `ai/video` reads three answers with `json::parse`, which takes a key without quotes, where
   Kotlin refuses it (`gemini_video.rs` `read` and `names`, `you_tube.rs` `title_of`).
+
+**Paused on 26 December, 17:55 UTC, on the lead's word.** Go on only when the lead writes, after Monday 28 December, 18:00 UTC. Nothing runs.
+
+- **Uneven tests, done**: every test program of core, ai, net, host, sound, takes, script, store, profile, operator, prior, app and runs, and 86 of
+  the pages', 3 to 60 times beside busy loops. Four fell and are mended on this branch: `8bf3afb5e`, `7912818af`, `9481e651e`, `b2435d49e`.
+- **`b2435d49e` is for 1.3.7's tree alone.** The test fell because that tree is without B481's mend (`d4ddab9ab`). The lead's line has
+  the mend and keeps the strict test, which the looser one would undo. The strict test at `288da3f92`: 35 of 35 runs passed beside six
+  busy loops (60 were meant). No row was needed for it: B1351 is free.
+- **Passed**: `dac27903b`, `64646ac8d`, `48d8b8c82` (1.3.7's fifth tree). `the_specks_are_the_list_s_own` is still strict on Windows.
+- **Next, first**: the wrong ports of banlist-plan, duel-notation, duel-layout, goldfish-combos, remote-mail, search-ladder, zen, search-turn,
+  ai-memory, anthropic-stream, key-scrub, take-log. Begun and stopped, so none has an answer. On the lead's line merged with
+  `rust-work/r710a-sync`, at the tips of the day (they were `0357a9490` and `884ac20bf`).
+- **Next, after**: the pages' other test files (some 126), beside busy loops, those first that wait for a thread, a door or a process. About four hours.
