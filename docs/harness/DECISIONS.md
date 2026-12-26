@@ -1470,4 +1470,5 @@ decisions are at the top of each section, each with its date (UTC).
   - The current app over 954d2f3ea: `:core`'s picked tests whole, the fixtures' own among them; Android compiles; `:neue` 361 with one failed,
     a crew's last two lines the other way round (hunt/ai looks whether the app reads their order).
   - Joined: the dialogs and the largest letters (B1109 to B1113, B1118 to B1122, reviewer C), the column beside the duel's table (B1241,
-    critic A). The next free number is B1260.
+    critic A). B1260 is the order of a crew's last two lines (hunt/ai). B1261 to B1263 are three rooms too low on a phone lying down (r72a, whose
+    commits say B1250 to B1252). The next free number is B1264, and in `LATER.md` 49.
