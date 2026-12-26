@@ -238,3 +238,22 @@ ports of `store-rows`. What came after is being checked whole.
 - **What is new first, installing last**: `tools/release/notes.sh` writes both. `rust-release.yml` uses it. For `release-neue.yml` it is
   `docs/release/release-neue-yml.patch` (`git apply`), for a Kotlin release after 1.3.7. One line a paragraph in every notes file: GitHub breaks a
   release's lines where the file does.
+
+## Settings pressed by hand, and kai's boxes (26 December)
+
+- **What the switch week asks of a person, pressed in a window** (Xvfb, made-up data, no network), in the released 1.3.6 and in 1.3.7's tree
+  (fcaddb26b): Back up now, Export, Restore from a file (a deleted deck came back), a synced folder chosen, Sync now, *By itself* off, Updates with no
+  network, Diagnostics' file. All drawn, all work. **Two dialogs were empty**, Restore's list and the lab's Compare, the only two of the app that stood in
+  what scrolls (B1188). Mended by improve-a in 2797da86d: read, built and pressed here at a desk's size and a phone's.
+- **B1190** (with a phone paired two open devices on Drive wake each other without end; r710a-sync has it) and **B1191** (a folder that does not open says
+  nothing) are rows in BUGS.md, open in both apps.
+- **kai's boxes**: `rust-week-boxes.yml` runs the PowerShell of `docs/release/kais-week.md` as it stands there, by a person with a space and an accent in
+  their name and no administrator's rights (`week-boxes.ps1`, `as-somebody.ps1 -Plain`). By hand, and at a change of the page. Two runs (51871923170, 51873062813) ended before the first box, by the workflow's own faults, mended since. To look at first: whether box
+  10 ever ends with Neue open (robocopy waits half a minute a try, a million times), and whether box 16 can take away what `msiexec /a` laid.
+- **Next**: the update from 1.3.6 by the app's own updater, the moment 1.3.7 is out; r713's three scripts for the switch, when it says they are whole.
+- **An update under a person's own letters (B730).** Settled by reading: the mended script (`chcp 65001` before the first path) hands the installer's path to
+  `start` as it hands the program's, and the program's was found in `é` and in Japanese on GitHub's Windows (51831600002). **Not seen**: a real `msiexec` with a
+  real installer in such a folder, since the harness's stand-in notes a file's name and no path. `letters-walk.ps1` puts both installers in the account's own Temp
+  now, by its long name, so the next run shows it. A short name such as "Zoë" is not a case of its own there: no 8.3 name is handed in either way.
+- **A shortcut in letters the old code page has not**: `WScript.Shell` read its target as empty for 日本 太郎. `switch-windows.ps1` asks the shell itself then,
+  and opens both apps by the icon their installer made. **Not run yet**; the runs come with the base after 1.3.7.
