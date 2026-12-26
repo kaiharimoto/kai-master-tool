@@ -19,7 +19,7 @@ The brief is `docs/harness/briefs/r78h.md`. What ran Ai behind the desk's window
 - Ai's instructions say the device it is on (`phone`, `tablet`, `desktop`), as Kotlin's do. The Rust desk always said `desktop`.
 - The walk's model is `neue-android/walk-model.py`, on the runner, reached at 10.0.2.2. `neue.ai` names its address, read in a
   debug build alone, as `neue.seed` is. No line of the workflow changes.
-- The activity destroyed ends the run, and the hold with it. In Kotlin the run outlives the activity, since its state is the
+- The activity destroyed ends the run, and the hold with it. What was said so far is kept, and what waited behind it is back in the box (B1300). In Kotlin the run outlives the activity, since its state is the
   process's; here the window's state goes with `android_main`.
 
 **Not here**: the fact-check after an answer (`rust-work/r78a`) and Ai's own seat at the table (the same). Neither is on the desk.
@@ -533,3 +533,7 @@ Drawing each kind once out of sight at the start would move that, not save it, a
 
 **The takes, all green** (run 51910702858, `7c750445de`; Android 13 and 16 as phones, 14 as a tablet): twelve takes, twelve videos. **Lips and voice** over 66 seconds: a flash stands 22 and 30 milliseconds after its click in the first ten beats and
 the last ten (13), 33 and 0 (14), 6 and 24 (16), the furthest single one 86: they do not drift. How late a real phone's own camera and microphone are is not in it. **B1245**: no error's name reaches a person in Present's takes any more, in either app. Every such error is in the log, those told in other words, an encoder passed over for the next and a video that could not be put in its place among them. **Later**: a NullPointerException, ClassCastException or IndexOutOfBoundsException has words of Java's own, and could count as having none (critic A).
+
+**The difference since the release read as one** (129f1fce3 to 0357a9490; the Android crate, takes, sound, and the pages where they are a phone's). Found: B1300, B1287 (another's), and two test mends of the release's line that a tree laid and taken back had left
+out. Read and found right: Back on 16 and before it, the keyboard under a card opened large, the page raised over the keyboard, the window waited for until it is drawn, a screen reader come and gone, a restore under way as the app is left, the library's thread as it
+is left and as it closes, and a copy at a crash with a second activity.
