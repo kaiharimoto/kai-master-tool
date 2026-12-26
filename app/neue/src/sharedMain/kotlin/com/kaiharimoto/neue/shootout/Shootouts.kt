@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import com.kaiharimoto.mastertool.core.ai.AiSession
+import com.kaiharimoto.mastertool.core.ai.memory.MemoryDoc
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryWrite
 import com.kaiharimoto.mastertool.core.data.StoredDeck
 import com.kaiharimoto.mastertool.core.deck.DeckGroups
@@ -827,29 +828,32 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
 
     /** One of the rubric's entries taken out by the person. */
     fun removeRubricEntry(entry: String) {
-        val t = rubricTarget() ?: return
-        val doc = Rubric.read(rubricText, t.deckName, t.opponentName)
-        val next = doc.copy(entries = doc.entries.filter { it != entry })
-        writeRubric(t, next.render())
+        changeRubric { doc -> doc.copy(entries = doc.entries.filter { it != entry }) }
     }
 
     /** A recurring note offered for the rubric, taken: the person's own words, an entry. */
     fun addRubricEntry(entry: String) {
-        val t = rubricTarget() ?: return
-        when (val w = Rubric.add(Rubric.read(rubricText, t.deckName, t.opponentName), entry)) {
-            is MemoryWrite.Done -> writeRubric(t, w.doc.render())
-            is MemoryWrite.Refused -> h.neue.note = Note(w.message)
+        changeRubric { doc ->
+            when (val w = Rubric.add(doc, entry)) {
+                is MemoryWrite.Done -> w.doc
+                is MemoryWrite.Refused -> null.also { h.neue.note = Note(w.message) }
+            }
         }
     }
 
-    private fun writeRubric(t: RubricTarget, text: String) {
-        rubricText = text
-        rubricAt = h.deps.now()
+    /** [change] made on the rubric as it is on the disk now, whoever wrote in it since the page read it (B1334); null leaves it. */
+    private fun changeRubric(change: (MemoryDoc) -> MemoryDoc?) {
+        val t = rubricTarget() ?: return
         scope.launch {
             writing.withLock {
-                withContext(Dispatchers.IO) {
-                    // Written whole, then put in place, as the trials are: sync never reads half a rubric.
-                    File(dataDir, ShootoutPaths.rubric(t.deck, t.opponent)).writeWhole(text)
+                val f = File(dataDir, ShootoutPaths.rubric(t.deck, t.opponent))
+                val now = withContext(Dispatchers.IO) { if (f.isFile) f.readText() else null }
+                val text = change(Rubric.read(now, t.deckName, t.opponentName))?.render() ?: return@withLock
+                // Written whole, then put in place, as the trials are: sync never reads half a rubric.
+                withContext(Dispatchers.IO) { f.writeWhole(text) }
+                if (rubricTarget() == t) {
+                    rubricText = text
+                    rubricAt = h.deps.now()
                 }
             }
         }
