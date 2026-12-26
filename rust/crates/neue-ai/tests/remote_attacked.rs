@@ -486,8 +486,16 @@ impl All {
     fn new() -> (Self, Code) {
         let (all, code) = Self::met();
         assert_eq!(all.pairs(&code), "yes");
-        assert_eq!(all.phone.ask("connect"), "yes");
+        all.connects();
         (all, code)
+    }
+
+    /// The person's phone on its line, and answered there: its handshake is all behind it, and nothing of it is still to pass.
+    fn connects(&self) {
+        assert_eq!(self.phone.ask("connect"), "yes");
+        let none = r#"send {"type":"review","conversation":"s1","change":"9","keep":true,"print":"p"}"#;
+        let said = self.phone.ask(none);
+        assert!(said.contains("not in this swarm's review"), "{said}");
     }
 
     /// The person's phone reads `code`, and is led to the third.
@@ -568,7 +576,7 @@ fn what_is_changed_on_its_way_is_never_done() {
         let said = all.phone.ask(&start("never"));
         assert!(said.starts_with("false: "), "{does:?}: {said}");
         all.third.told(Does::Passes);
-        assert_eq!(all.phone.ask("connect"), "yes");
+        all.connects();
     }
     assert_eq!(all.did(), "");
     // Said twice on the way, it is done once at most: the second is no words of this line's, and ends it.
