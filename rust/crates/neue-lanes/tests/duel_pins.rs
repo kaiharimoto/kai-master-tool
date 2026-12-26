@@ -1241,7 +1241,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_pages::pages::duel::replay_bar (a replay's controls)",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/duel/DuelReplay.kt",
         &[
-            "if (teaching && review != null) LessonsDialog(review) { teaching = false }",
+            "internal fun LessonsDialog(review: ReviewView, onClose: () -> Unit) {",
             "var note by remember { mutableStateOf(\"\") }",
             "while (duels.replay?.playing?.let { it != 0 } == true) {",
             "delay((700f / replay.speed).toLong())",
@@ -1265,7 +1265,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "Action(if (review.reviewed) \"Review again\" else \"Review\", review.start)",
             "if (review != null && review.lessons.isNotEmpty() && review.progress == null) {",
             "Tip(\"${review.aiName}'s own mistakes in this duel, as lessons for its playbook: you keep the ones worth keeping\") {",
-            "Action(\"Teach ${review.aiName} ${review.lessons.size}\", { teaching = true }, opens = true)",
+            "Action(\"Teach ${review.aiName} ${review.lessons.size}\", teach, opens = true)",
             "if (solve != null) {",
             "Tip(\"Solve from here: the best turn the written effects allow, for the seat whose turn it is\", kbd = kbd(DeskAction.DUEL_SOLVE)) {",
             "Action(\"Solve\", solve, enabled = solveWhy == null, reason = solveWhy)",

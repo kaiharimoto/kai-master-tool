@@ -1,5 +1,8 @@
 package com.kaiharimoto.neue
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
@@ -11,18 +14,24 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.runSkikoComposeUiTest
-import com.kaiharimoto.mastertool.core.model.CardId
-import com.kaiharimoto.mastertool.core.model.Deck
+import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.lab.LabPaths
 import com.kaiharimoto.mastertool.core.ai.lab.RunRecord
 import com.kaiharimoto.mastertool.core.ai.lab.TrialPlan
 import com.kaiharimoto.mastertool.core.ai.report.book.Block
 import com.kaiharimoto.mastertool.core.ai.report.book.GuideBook
 import com.kaiharimoto.mastertool.core.data.StoredDeck
+import com.kaiharimoto.mastertool.core.deck.DeckGroup
+import com.kaiharimoto.mastertool.core.deck.DeckGroups
+import com.kaiharimoto.mastertool.core.duel.DuelGame
+import com.kaiharimoto.mastertool.core.duel.DuelHeader
+import com.kaiharimoto.mastertool.core.model.CardId
+import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.model.DeckEntry
 import com.kaiharimoto.mastertool.core.present.DeckSnapshot
 import com.kaiharimoto.mastertool.core.present.Presentation
 import com.kaiharimoto.mastertool.core.present.SlideLayouts
+import com.kaiharimoto.mastertool.core.present.modules.Modules
 import com.kaiharimoto.mastertool.core.shootout.bench.Behind
 import com.kaiharimoto.mastertool.core.web.DeckWeb
 import com.kaiharimoto.mastertool.core.web.WebEntry
@@ -30,21 +39,26 @@ import com.kaiharimoto.mastertool.core.web.WebLibrary
 import com.kaiharimoto.neue.ai.LivingDoc
 import com.kaiharimoto.neue.ai.bookChanged
 import com.kaiharimoto.neue.art.ArtCropping
+import com.kaiharimoto.neue.duel.matches
+import com.kaiharimoto.neue.effects.goldfishDeck
+import com.kaiharimoto.neue.effects.goldfishKit
+import com.kaiharimoto.neue.kit.MenuEntry
+import com.kaiharimoto.neue.kit.MenuSpec
+import com.kaiharimoto.neue.kit.Words
+import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.present.PickTarget
 import com.kaiharimoto.neue.qr.QrShown
 import com.kaiharimoto.neue.shootout.Shootouts
 import com.kaiharimoto.neue.world.desk.DeskDialog
 import java.io.File
-import kotlinx.coroutines.runBlocking
-import com.kaiharimoto.mastertool.core.present.modules.Modules
-import com.kaiharimoto.neue.present.PickTarget
-import com.kaiharimoto.neue.duel.matches
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlin.test.AfterTest
-import kotlin.test.Test
-import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
 
 /**
  * Every dialog, opened in the app's own window at a desk's size and at a phone's: what is said in it has a height, and a place
@@ -55,7 +69,11 @@ class DialogsHaveRoomTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     @AfterTest
-    fun finish() = scope.cancel()
+    fun finish() {
+        scope.cancel()
+        // The folder is every test's.
+        File(Platform.dataDir, LabPaths.FOLDER).resolve(LabPaths.trial("room")).deleteRecursively()
+    }
 
     /** One dialog: what its title begins with, the page it stands over, what has to be there first, and how it is opened. */
     private class Case(val title: String, val page: Page = Page.BUILDER, val before: Opening.() -> Unit = {}, val touch: String? = null, val onlyPhone: Boolean = false, val opens: Opening.() -> Unit)
@@ -103,10 +121,10 @@ class DialogsHaveRoomTest {
 
     private fun all(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::all)
 
-    /** What of [dialog] cannot be read: with no height or width, outside the window, or in a part that scrolls and shows nothing. */
-    private fun unread(dialog: SemanticsNode, window: Size): List<String> = all(dialog).filter { words(it).isNotEmpty() }.mapNotNull { node ->
+    /** Why [node] cannot be read, or null: no height or width, outside the window, or in a part that scrolls and shows nothing. */
+    private fun unread(node: SemanticsNode, dialog: SemanticsNode?, window: Size): String? {
         val own = Rect(node.positionInRoot, Size(node.size.width.toFloat(), node.size.height.toFloat()))
-        val scroller = generateSequence(node.parent) { it.parent }.takeWhile { it.id != dialog.id }
+        val scroller = generateSequence(node.parent) { it.parent }.takeWhile { it.id != dialog?.id }
             .lastOrNull { SemanticsProperties.VerticalScrollAxisRange in it.config || SemanticsProperties.HorizontalScrollAxisRange in it.config }
         // What scrolls is reached by scrolling, if there is anywhere to see it.
         val seen = if (scroller == null) node.boundsInRoot else scroller.boundsInRoot
@@ -114,12 +132,13 @@ class DialogsHaveRoomTest {
             own.width < 2f || own.height < 2f -> "is ${own.width.toInt()} by ${own.height.toInt()}"
             seen.height < minOf(own.height, 40f) - 1f || seen.width < minOf(own.width, 40f) - 1f -> "has ${seen.width.toInt()} by ${seen.height.toInt()} to be seen in, of ${own.width.toInt()} by ${own.height.toInt()}"
             seen.top < -1f || seen.left < -1f || seen.bottom > window.height + 1f || seen.right > window.width + 1f -> "is outside the window: $seen"
-            else -> return@mapNotNull null
+            else -> return null
         }
-        "“${words(node).take(40)}” $why"
+        return "“${words(node).take(40)}” $why"
     }
 
-    private fun check(cases: List<Case>, size: Size, phone: Boolean) = runSkikoComposeUiTest(size) {
+    /** The app's window, a deck saved and open in it, and [wrong]: what of it cannot be read. */
+    private fun window(size: Size, phone: Boolean, wrong: ComposeUiTest.(Opening, NeueHolders) -> List<String>) = runSkikoComposeUiTest(size) {
         mainClock.autoAdvance = false
         val h = TestHolders.make(scope)
         until("the pool") { h.builder.index.size > 0 }
@@ -129,12 +148,17 @@ class DialogsHaveRoomTest {
                 h.neue.formOverride = com.kaiharimoto.mastertool.core.layout.FormFactor.PHONE
             }
             h.builder.setCards(DECK, "Lanterns")
+            h.builder.updateGroups { DeckGroups(listOf(DeckGroup("room", "Openers", 0, 0)), mapOf(CardId(14558127) to "room")) }
             h.builder.save {}
         }
         until("the deck kept") { h.builder.deckId != null }
         setContent { NeueRoot(h, launchEffects = false) }
-        val on = Opening(h, this)
-        val wrong = cases.filter { phone || !it.onlyPhone }.flatMap { case ->
+        val found = wrong(Opening(h, this), h)
+        assertTrue(found.isEmpty(), found.joinToString("\n", prefix = "\n"))
+    }
+
+    private fun check(cases: List<Case>, size: Size, phone: Boolean) = window(size, phone) { on, h ->
+        cases.filter { phone || !it.onlyPhone }.flatMap { case ->
             val name = case.touch?.takeIf { phone } ?: case.title
             val said = runCatching {
                 on.set { h.neue.companionOpen = false; h.neue.reading = null; h.neue.go(case.page) }
@@ -147,14 +171,14 @@ class DialogsHaveRoomTest {
                 val dialog = titled(name).firstOrNull { it.id !in there }?.parent ?: error("it is open and its title is not there")
                 val texts = all(dialog).count { words(it).isNotEmpty() }
                 println("ROOM ${size.width.toInt()} ${case.title}: $texts texts, ${dialog.boundsInRoot}")
-                unread(dialog, size)
+                all(dialog).filter { words(it).isNotEmpty() }.mapNotNull { unread(it, dialog, size) }
             }.getOrElse { listOf("could not be opened: ${it.message?.lines()?.first()}") }
+            runOnUiThread { if (h.presentStarted) h.present.progress = null }
             // Some are left by one step at a time, or say something first.
             repeat(4) { runOnUiThread { h.overlays.dismissDialog() }; settle() }
             if (h.overlays.dialogOpen) println("ROOM still open after ${case.title}")
             said.map { "${size.width.toInt()} by ${size.height.toInt()}, ${case.title}: $it" }
         }
-        assertTrue(wrong.isEmpty(), wrong.joinToString("\n", prefix = "\n"))
     }
 
     /** A web of the deck and another. */
@@ -241,6 +265,36 @@ class DialogsHaveRoomTest {
         Case("Choose for the field", Page.SIDING, { webbed(); press(if (h.neue.phone) "Coverage" else "Side Deck coverage") }) { press("Choose for the field…") },
     )
 
+    /** What is not a dialog and stands over the page all the same: a drawer, a menu, a box beside what opened it. Its words are those that were not there. */
+    private fun over(size: Size, phone: Boolean) = window(size, phone) { on, h ->
+        // Lying down, a phone has the table's rails in their place.
+        val upright = phone && size.height > size.width
+        val opened = listOfNotNull<Triple<String, Page, (Boolean) -> Unit>>(
+            Triple("Legality", Page.BUILDER) { h.neue.drawer = if (it) Drawer.ISSUES else null },
+            Triple("Share of the deck", Page.BUILDER) { h.neue.sharesAt = if (it) Offset(size.width - 4f, size.height - 4f) else null },
+            Triple("a menu", Page.BUILDER) { open -> h.neue.menu = if (open) MenuSpec(Offset(size.width - 4f, size.height - 4f), List(30) { MenuEntry("Lantern $it") {} }) else null },
+            Triple("a list", Page.BUILDER) { open -> if (open) h.overlays.show(Offset(size.width - 4f, size.height - 4f), {}) { Words("A lantern", Modifier.width(120.dp)) } else h.overlays.dismiss() },
+            if (upright) Triple("The card", Page.DUEL) { h.duel.drawer = if (it) "card" else null } else null,
+            if (upright) Triple("Log", Page.DUEL) { h.duel.drawer = if (it) "log" else null } else null,
+        )
+        // A duel dealt, for the table's own drawers.
+        on.set { h.duel.openGame("Lanterns", DuelGame.start(DuelHeader(seed = 5))) }
+        opened.flatMap { (name, page, open) ->
+            on.set { h.neue.go(page) }
+            repeat(4) { settle() }
+            val there = texts().map { it.id }.toSet()
+            on.set { open(true) }
+            repeat(4) { settle() }
+            val new = texts().filter { it.id !in there }
+            println("ROOM ${size.width.toInt()} $name: ${new.size} new texts")
+            val said = if (new.isEmpty()) listOf("says nothing") else new.mapNotNull { unread(it, null, size) }
+            on.set { open(false) }
+            said.map { "${size.width.toInt()} by ${size.height.toInt()}, $name: $it" }
+        }
+    }
+
+    private fun ComposeUiTest.texts() = onAllNodes(SemanticsMatcher("words") { words(it).isNotEmpty() }, useUnmergedTree = true).fetchSemanticsNodes()
+
     private val cases = listOf(
         // The window's own, over any page.
         Case("Forget everything") { set { h.ai.forgetAsked = true } },
@@ -298,6 +352,13 @@ class DialogsHaveRoomTest {
 
     @Test
     fun overWhatIsOpenOnAPhone() = check(scenes, PHONE, phone = true)
+
+    @Test
+    fun drawersAndMenus() {
+        over(DESK, phone = false)
+        over(PHONE, phone = true)
+        over(LYING, phone = true)
+    }
 
     private companion object {
         val DESK = Size(1440f, 900f)

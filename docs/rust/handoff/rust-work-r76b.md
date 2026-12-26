@@ -762,10 +762,3 @@ In Rust a dialog is drawn by the shell over the page, by one layout, and `window
 
 The wrong ports of the lanes this branch touched: search-turn 16, match-run 26, ai-compaction 25, all caught. Four are new, for B175 and B62. One of them was
 not caught at first (a line kept though the turn ended as it is was worth more), so the lane has a search of six moves for every layout now.
-
-## Which kept copy goes back (B1193), and the reviews of B62 and B617
-
-- *Before this Neue*: one copy, as before, with when it was kept. More: a menu, the newest first. It says "kept on", not "left on": the moment known is that of
-  the copy, made as the new Neue first opened, and not the day the old one was last used.
-- A guest's app has the log's words alone, so a name of its own hidden card is taken out of them before they are said ("a card"). Where the other player has a card
-  of the same name in sight, that is said as "a card" too.
