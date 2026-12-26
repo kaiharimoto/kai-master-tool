@@ -19,6 +19,7 @@ use neue_core::present::slide_layouts::present_ids;
 use neue_core::present::stage::slide_camera;
 use neue_core::present::stage::webcam_layout::Box;
 use neue_core::present::themes;
+use neue_store::backup::Backup;
 use skia_safe::{Data, Image};
 
 use super::files::{Files, LARGEST, Read, media_name, valid_media};
@@ -678,6 +679,38 @@ impl Presentations {
         }
     }
 
+    /// `putBack(p)`: a restore put `p` in its file, and that is what the presentation is from now on, whatever its time. An edit of the
+    /// person's that the disk had refused is let go of, or the next write would put it over what came back (B1337): it is the step
+    /// Undo goes back to where the presentation is open, and a copy beside it where it is not. What is said of that.
+    fn put_back(&mut self, p: Presentation) -> String {
+        let refused = self.pending.iter().position(|pending| pending.of.id == p.id);
+        let refused = refused.map(|at| self.pending.remove(at).of);
+        self.saved();
+        let (back, name) = (Arc::new(p), |p: &Presentation| format!("\u{201c}{}\u{201d}", p.name));
+        if let Some(it) = self.library.iter_mut().find(|it| it.id == back.id) {
+            *it = Arc::clone(&back);
+        }
+        if let Some(open) = self.open.clone().filter(|open| open.id == back.id) {
+            if open != back {
+                self.history.push(open, "Restore a backup", None);
+                self.history.seal();
+                self.open = Some(Arc::clone(&back));
+                if self.slide_id.as_deref().is_none_or(|id| back.slide(id).is_none()) {
+                    self.turn_to(back.slides.first().map(|slide| slide.id.as_str()));
+                }
+                self.selection.clear();
+                self.writing = None;
+            }
+            return refused.map_or_else(String::new, |mine| {
+                format!(". Your last change to {} had not been saved: Undo in Present brings it back", name(&mine))
+            });
+        }
+        refused.map_or_else(String::new, |mine| {
+            let copy = self.duplicate(&mine);
+            format!(". Your last change to {} had not been saved, and is kept as {}", name(&mine), name(&copy))
+        })
+    }
+
     /// Whether a change to a presentation is not in its file yet.
     pub fn unsaved(&self) -> bool {
         !self.pending.is_empty()
@@ -931,6 +964,22 @@ pub(crate) fn came(app: &mut App) {
     if app.held::<Presentations>().is_some_and(|present| present.loaded) {
         app.with(|present: &mut Presentations, _| present.load());
     }
+}
+
+/// The presentations a restore put back out of `backup` taken for what they are ([`Presentations::put_back`]), before anything that waits
+/// is written. What is said of it.
+pub(crate) fn restored(app: &mut App, backup: &Backup) -> String {
+    if app.held::<Presentations>().is_none() {
+        return String::new();
+    }
+    app.with(|present: &mut Presentations, _| {
+        let back = backup.entries().filter_map(|(name, bytes)| present.files.is_back(name, bytes));
+        let here = |p: &Presentation| {
+            present.open.iter().chain(present.pending.iter().map(|pending| &pending.of)).any(|it| it.id == p.id)
+        };
+        let back: Vec<Presentation> = back.filter(here).collect();
+        back.into_iter().map(|p| present.put_back(p)).collect()
+    })
 }
 
 /// The app ends: the last edit is in its file before this returns.

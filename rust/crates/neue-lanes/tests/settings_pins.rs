@@ -215,7 +215,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "prep?.let { h.prep.putBack(it) }",
             "h.builder.deckId?.let(h.builder::offer)",
             "val connect = if (Restores.toConnect(neue, h.neue.prefs)) \". Connect Ai again in Settings: a backup does not bring that\" else \"\"",
-            "h.neue.note = Note(if (full) Restores.full(decks) else \"Restored $decks decks from ${date(manifest.at)}$out$same$stays$connect\")",
+            "h.neue.note = Note(if (full) Restores.full(decks) + changes else \"Restored $decks decks from ${date(manifest.at)}$out$same$changes$stays$connect\")",
             "val out = Restores.without(unread) + Restores.leftOut(unnamed, unwritten)",
             "val logs = entries.filterKeys { campaign(it) != null } + unlogged(entries.keys).associateWith { ByteArray(0) }",
             "val order = logs.entries + entries.entries.filter { it.key !in logs }",
