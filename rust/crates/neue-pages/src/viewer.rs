@@ -22,7 +22,7 @@ use crate::card_menu;
 use crate::faces::{self, Shown, Slot};
 use crate::inspector::{self, chose as read};
 use crate::own_art::Artwork;
-use crate::shell::{App, Drawn, Row, choosing};
+use crate::shell::{App, Drawn, Row, choosing, menu};
 use crate::showcase;
 
 /// What everything pressed on it begins with.
@@ -68,7 +68,7 @@ fn does(kit: &Kit, rows: &[Row]) -> Node {
             return kit.label(&row.entry.label, true).with(Modifier::Padding(pad, top, pad, 0));
         }
         let press = Press::new(format!("{DO}{}", row.key)).unless(row.entry.disabled, row.reason.as_deref());
-        kit.menu_row(&row.entry).outside(vec![Modifier::Press(press)])
+        menu::entry(kit, &row.entry).outside(vec![Modifier::Press(press)])
     });
     kit.menu_of(lines.collect(), &gaps, vec![Modifier::FillMaxWidth])
 }
@@ -99,17 +99,23 @@ fn face(kit: &Kit, app: &App, card: &Card, (width, height): (i32, i32)) -> Node 
     faces::face(kit, &app.faces, Slot::Viewer, card, width, height, shown)
 }
 
-/// Its name and what stands at the end of its line: the whole screen, and ×.
-fn head(kit: &Kit, app: &App, card: &Card, (large, apart): (bool, f32)) -> Node {
+/// Its name and what stands at the end of its line, `room` pixels wide: the whole screen, and ×. Where they leave the name a
+/// width that breaks it inside a word, or cuts a figure, they have a line of their own over it (B1276).
+fn head(kit: &Kit, app: &App, card: &Card, (large, apart): (bool, f32), room: i32) -> Node {
     let full =
         Press::new(FULL).tip("Full screen: the card as large as it goes, turning with the pointer or the tablet", None);
-    let named = inspector::heading(kit, &app.builder, card, large)
-        .outside(vec![Modifier::Padding(0, 0, kit.px(apart), 0)])
-        .weighted(1.0, true);
-    let actions = [
+    let named = inspector::heading(kit, &app.builder, card, large);
+    let actions = vec![
         kit.action("Full screen", ActionStyle::default()).pressing(full),
         kit.glyph("\u{d7}", false, false).pressing(Press::labelled(CLOSE, "Close")),
     ];
+    let taken: i32 = actions.iter().map(|it| measure(it, Constraints::up_to(room, INFINITY)).bounds.width).sum();
+    if inspector::heading_least(kit, &app.builder, card, large) > room - taken - kit.px(apart) {
+        let actions = Node::row(0, Bias::START, actions);
+        return Node::column(0, Bias::END, vec![actions, named.with(Modifier::FillMaxWidth)])
+            .with(Modifier::FillMaxWidth);
+    }
+    let named = named.outside(vec![Modifier::Padding(0, 0, kit.px(apart), 0)]).weighted(1.0, true);
     Node::row(0, Bias::START, std::iter::once(named).chain(actions).collect()).with(Modifier::FillMaxWidth)
 }
 
@@ -168,7 +174,7 @@ fn wide(kit: &Kit, app: &App, card: &Card, (width, height): (i32, i32)) -> Node 
     let size = (kit.px(tall * CARD_RATIO), kit.px(tall));
     let inner = kit.px(details) - kit.px(12.0);
     let mut said = vec![
-        head(kit, app, card, (true, 16.0)),
+        head(kit, app, card, (true, 16.0), inner),
         kit.words(words(card), false, false).outside(vec![chooses(kit, app, card)]),
         Node::space(),
         art(kit, app, card),
@@ -198,7 +204,7 @@ fn tall(kit: &Kit, app: &App, card: &Card, (width, height): (i32, i32)) -> Node 
     let (pad, round) = (kit.px(16.0), kit.px(12.0));
     let inner = width - 2 * round - 2 * pad;
     let most = (wide - 16.0 * 4.0).min(high * 0.5 * CARD_RATIO) / CARD_RATIO;
-    let head = head(kit, app, card, (false, 12.0));
+    let head = head(kit, app, card, (false, 12.0), inner);
     let up_to = Constraints::up_to(inner, INFINITY);
     let above = measure(&head, up_to).bounds.height;
     // The kit's two sizes, Text's and then Label's, never one between.

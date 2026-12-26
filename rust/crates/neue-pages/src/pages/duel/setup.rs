@@ -327,7 +327,15 @@ impl Dialog for Setup {
                 Bias::START,
                 vec![
                     self.seat_line(kit, "Across the table", THEIRS, across, 1),
-                    kit.words("Two seats on one screen is a hot-seat: Tab sits you at the other.", false, true),
+                    kit.words(
+                        if kit.has_keys() {
+                            "Two seats on one screen is a hot-seat: Tab sits you at the other."
+                        } else {
+                            "Two seats on one screen is a hot-seat: Table\u{2026} \u{203a} Sit at the other seat changes over."
+                        },
+                        false,
+                        true,
+                    ),
                 ],
             ));
             // The quiet way to a match of two of Ai's instead.

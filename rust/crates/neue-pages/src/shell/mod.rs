@@ -17,7 +17,7 @@ mod field;
 mod focus;
 mod help;
 mod keys;
-mod menu;
+pub(crate) mod menu;
 mod meter;
 mod notes;
 mod page;
@@ -247,6 +247,12 @@ impl Shell {
             return None;
         }
         self.own_field(app)
+    }
+
+    /// The same, for the soft keyboard: it is put away while a card opened large covers the field, which keeps the keys, and
+    /// comes back with it (B1275).
+    pub fn field_in_sight<'a>(&'a self, app: &'a App) -> Option<&'a str> {
+        self.field(app).filter(|_| app.desk.viewing.is_none())
     }
 
     /// The same under whatever Chessy covers it with.
@@ -701,6 +707,10 @@ impl Shell {
     /// After the window is laid out again: what is under a pointer that did not move. Whether that changes what is drawn.
     pub fn settle(&mut self, app: &mut App, drawn: &Drawn<'_>) -> bool {
         self.within_reach(app, drawn);
+        // However the card opened large was closed, the next one opens at its top (B1274).
+        if app.desk.viewing.is_none() {
+            app.scrolls.remove(crate::viewer::SCROLL);
+        }
         // The words by the pointer are drawn over the page as it is painted, and move nothing of it.
         self.rest(app, drawn);
         let dressed = crate::own_art::dress(app);

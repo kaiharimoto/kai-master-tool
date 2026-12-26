@@ -204,3 +204,15 @@ leaves (`leaves`), so a press, a key and a typed line all say it, and Ai's own m
 (`battleLetGo`, `battle_let_go`) for that. The desk's board beside its Side Deck says "Empty" in a column with no room for an action, and
 is as it was. B1247 mends that dialog alone. Other dialogs with no action of their own, left by Back or by the veil over or under them:
 the reader's references, the palette's two, Shootout's results, versus and trust, the Mapper's stress and three of its page's, Replays.
+
+## B1274 to B1277, the last half hour on a phone
+
+To walk a phone's window: `4967c571d`'s change to `neue-app/src/main.rs`, `WINIT_X11_SCALE_FACTOR=2`, and the host's `set_ime` by whether a
+field has the keys. A phone's hand is `NEUE_PREVIEW_PHONE=360x800`.
+
+B1275. `Shell::field_in_sight` is what the soft keyboard is asked for by; `Shell::field` stays what a key goes to. The lines in
+`neue-android/src/shell.rs` were not compiled here, for that file is built for Android alone. In Kotlin only the search's keyboard
+comes back; in Rust any field's.
+
+B1276. What the heading needs is Kotlin's `minIntrinsicWidth`; Rust adds it up in `inspector::heading_least`. B1277: a menu leaves out a
+hint that is written as one of the shortcuts is (`CHORDS`, `menu::entry`), on a tablet with no keyboard as on a phone.
