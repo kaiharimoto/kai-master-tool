@@ -65,7 +65,7 @@ const AGREED: [&str; 7] = [
 ];
 
 /// Folders the kept copy leaves out: what is made again when it is missing, what is only of this moment (an update's
-/// script reads `alive.json`, and one put back would speak for an app that is not running), and what is too large to have twice, which the app that takes over never writes over. The keys are left out so that they lie in one place only, a run's token of long ago
+/// script reads `alive.json`, a second start `neue.open`, and one put back would speak for an app that is not running), and what is too large to have twice, which the app that takes over never writes over. The keys are left out so that they lie in one place only, a run's token of long ago
 /// with them. What says whom this device lets in stays as it stands: the phones it trusts and the last letter from each (`ai/remote`),
 /// what it said yes to (`ai/run`), the Lounge's members. An older one put back would let in again whom the person let go of since.
 /// A `*` is any one name.
@@ -83,6 +83,7 @@ const LEFT: &[&str] = &[
     "lounge/.members.json.tmp",
     "lounge/members.json",
     "lounge/members.json.tmp",
+    "neue.open",
     "operator/alive.json",
     "operator/quit",
     "operator/update.log",

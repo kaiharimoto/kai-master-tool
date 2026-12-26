@@ -38,7 +38,7 @@ jobs:
       - name: What the walk needs
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends xvfb openbox xdotool xclip x11-xkb-utils imagemagick dbus-x11 \
+          sudo apt-get install -y --no-install-recommends xvfb openbox xdotool xclip x11-xkb-utils x11-utils iproute2 imagemagick dbus-x11 \
             at-spi2-core gir1.2-atspi-2.0 gir1.2-gtk-3.0 python3-gi libglib2.0-bin libxkbcommon-x11-0 \
             xdg-desktop-portal xdg-desktop-portal-gtk ibus ibus-hangul libxcursor1 libxi6 \
             libfreetype-dev libfontconfig1-dev libasound2-dev clang cmake
