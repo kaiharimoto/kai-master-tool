@@ -406,3 +406,24 @@ fn a_typed_attack_turns_a_set_monster_up_too() {
     typed(&mut t, 1, CueKind::Play, &["a m3 om2"]);
     assert!(t.state().card(target).is_some_and(|c| c.face_up()));
 }
+
+/// B1192: another Field Spell is Set, activated or placed over one's own, which goes to the GY; the other seat's stays.
+#[test]
+fn a_field_spell_takes_the_place_of_ones_own() {
+    const GROUNDS: i32 = 900_000_051;
+    for op in ["e h1", "a h1", "e h1 fz", "a h1 fz", "place h1 fz"] {
+        let mut sat = Sat::with([[GROUNDS; 5], [GROUNDS; 5]]);
+        let put = |sat: &mut Sat, seat: i32| {
+            let uid = sat.of(seat, GROUNDS, PileKind::Hand);
+            let to = Place::Zone(action::Zone { seat, kind: ZoneKind::Field, index: 0 });
+            sat.moved(uid, to, Some(CardPosition::FaceUpAtk));
+            uid
+        };
+        let (theirs, own) = (put(&mut sat, 0), put(&mut sat, 1));
+        let new = sat.game.state.seats[1].hand[0];
+        let mut t = sat.table(CueKind::Play);
+        assert!(!typed(&mut t, 1, CueKind::Play, &[op]), "{op}");
+        assert!(in_gy(&t, own), "{op}");
+        assert_eq!((t.state().seats[0].field, t.state().seats[1].field), (Some(theirs), Some(new)), "{op}");
+    }
+}

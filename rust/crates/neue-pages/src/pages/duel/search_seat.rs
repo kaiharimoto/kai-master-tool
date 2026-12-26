@@ -327,7 +327,7 @@ impl Door<'_> {
             secret: self.game.header.seed,
             shortcuts: None,
             guess: None,
-            over: false,
+            over: true,
         };
         let plan = combos::plan(&s, seat, ops, with).map_err(no)?;
         if let Some(why) = &plan.problem {
