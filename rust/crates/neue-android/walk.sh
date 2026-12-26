@@ -110,6 +110,14 @@ centre() {
 }
 # The form the page is laid out as now.
 form_now() { layout | sed -n 's/.* ends: form \(.*\) page .*/\1/p'; }
+wait_form() {
+  local end=$((SECONDS + $2))
+  while [ "$SECONDS" -lt "$end" ]; do
+    [ "$(form_now)" = "$1" ] && return 0
+    sleep 1
+  done
+  return 1
+}
 # The deck's cards in all, and the pool's results shown, from the last frame drawn.
 frame() { lines | grep -E '^[A-Z]/NeueFrame *: ' | tail -1; }
 total() { frame | sed -n 's/.*deck main \([0-9]*\) extra \([0-9]*\) side \([0-9]*\);.*/\1 \2 \3/p' | awk '{ print $1 + $2 + $3 }'; }
@@ -250,7 +258,9 @@ expect "$m" NeueSurface 'GL made: ' 30 "GLES and Skia"
 expect "$m" NeueFrame 'surface 1 frame 1 drawn: .*paper read back right' 30 "the first frame drawn on the GPU and read back"
 expect "$m" NeueFrame 'surface 1 frame [0-9]+ drawn: .*picture read back right' 30 "the first card's picture drawn"
 expect "$m" NeueLayout 'card:main:0=' 30 "the page laid out, its cards where the walk can touch them"
-form=$(layout | sed -n 's/.* ends: form \(.*\) page .*/\1/p')
+# A layout is said a line at a time, and read in the middle it has no end yet.
+wait_form "$want_form" 10
+form=$(form_now)
 if [ "$form" = "$want_form" ]; then pass "laid out as $form, as $size at $dpi dpi is"; else fail "laid out as $form, where $size at $dpi dpi is $want_form"; fi
 # The pictures kept by the seed arrive in the frames after the first.
 sleep 3
@@ -820,14 +830,6 @@ back_says 'closed the companion' "Back closes the companion"
 # by itself, Auto follows the system, Portrait stands it up. A tablet lies down whichever way it is held.
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
-wait_form() {
-  local end=$((SECONDS + $2))
-  while [ "$SECONDS" -lt "$end" ]; do
-    [ "$(form_now)" = "$1" ] && return 0
-    sleep 1
-  done
-  return 1
-}
 rotate() {
   local n
   n=$(count NeueScreen)
