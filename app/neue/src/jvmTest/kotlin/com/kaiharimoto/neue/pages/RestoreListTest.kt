@@ -26,6 +26,7 @@ import com.kaiharimoto.neue.kit.NuDialog
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.theme.NuLook
 import com.kaiharimoto.neue.theme.NuTheme
+import java.io.File
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -103,5 +104,26 @@ class RestoreListTest {
         fun at(words: String) = onAllNodesWithText(words, useUnmergedTree = true).fetchSemanticsNodes().single().boundsInRoot
         assertTrue(at("What it is.").height > 8f && at("Line 0").height > 8f, "${at("What it is.")} ${at("Line 0")}")
         assertTrue(at("Line 20").height > 8f && at("Cancel").bottom <= 700f, "${at("Line 20")} ${at("Cancel")}")
+    }
+
+    /** What a row of Settings opens stands over the page: a dialog drawn in the row is in what scrolls. (QuickSettings is a dialog of the window's own.) */
+    @Test
+    fun noDialogOfSettingsIsDrawnInItsRow() {
+        val opens = Regex("""\b\w*Dialog\(""")
+        val function = Regex("""^\s{0,4}(?:(?:internal|private|suspend|inline) )*fun (?:[\w.<>]+\.)?(\w+)\(""")
+        var over = 0
+        val inRows = File("src/sharedMain/kotlin").walkTopDown().filter { it.name == "SettingsPage.kt" || (it.name.endsWith("Settings.kt") && it.name != "QuickSettings.kt") }.flatMap { file ->
+            var of = ""
+            val lines = file.readLines()
+            lines.mapIndexedNotNull { n, line ->
+                function.find(line)?.let { of = it.groupValues[1] }
+                val said = line.trim()
+                // A dialog's own function is drawn where it is called.
+                if (!opens.containsMatchIn(line) || " fun " in " $said" || said.startsWith("import") || said.startsWith("*") || said.startsWith("/") || of.endsWith("Dialog")) return@mapIndexedNotNull null
+                if ("OverSettings {" in line || "OverSettings {" in lines[n - 1]) { over++; null } else "${file.name}:${n + 1} $said"
+            }
+        }.toList()
+        assertEquals(emptyList(), inRows, "draw it with OverSettings { … }")
+        assertEquals(2, over, "Restore and the lab's Compare: the search still finds them")
     }
 }
