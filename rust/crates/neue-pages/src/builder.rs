@@ -1227,7 +1227,9 @@ impl Dock {
             deck: None,
         };
         let height = kotlin_round(phone::height(stop, &metrics));
-        let deck = kotlin_round(phone::deck_height(stop, &metrics));
+        // Under a dock at Pool the deck has no room of its own: in zen it is laid out as at Split, while nobody can see it there.
+        let fitted = if stop == PoolStop::Full && state.zen.floats() { PoolStop::Half } else { stop };
+        let deck = kotlin_round(phone::deck_height(fitted, &metrics));
         Dock { stop, height, deck, shown: state.dock.height(height), metrics }
     }
 }
@@ -1518,11 +1520,11 @@ fn phone_pool(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame, wid
         shown.push((tab("groups"), "Groups", Some(state.groups.groups.groups.len()), on == DockPane::Groups));
     }
     shown.push((tab("details"), "Details", None, on == DockPane::Details));
-    let row = tabs(kit, shown, kit.px(12.0), kit.px(8.0));
+    let row = tabs(kit, shown, kit.px(12.0), kit.px(8.0)).outside(vec![state.zen.quiet()]);
     let tall = height - kit.px(phone::ROW_DP as f32);
     let pane = match on {
         DockPane::Cards => pool(kit, state, faces, frame, frame.pool_card(), width, tall).named(POOL),
-        DockPane::Groups => panel::groups_tab(kit, state, width, tall),
+        DockPane::Groups => panel::groups_tab(kit, state, width, tall).outside(vec![state.zen.quiet()]),
         DockPane::Details => {
             let (across, down) = (kit.px(16.0), kit.px(8.0));
             inspector::card_part(kit, state, faces, width - 2 * across, false)
@@ -1560,6 +1562,8 @@ fn upright(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Nod
         Node::space().with(Modifier::Height(frame.height.max(0)))
     }
     .outside(vec![Modifier::Padding(margin, 0, margin, 0), Modifier::FillMaxWidth]);
+    // Zen floats the deck over the whole window, so it stands over the dock then (B1187).
+    let height = i64::from(state.zen.asleep());
     let Some(dock) = &frame.dock else { return top };
     let stops = PoolStop::ENTRIES
         .iter()
@@ -1567,7 +1571,7 @@ fn upright(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Nod
         .collect();
     let width = frame.deck_width + 2 * margin;
     let below = dock.shown - kit.px(phone::ROW_DP as f32);
-    let mut parts = vec![tabs(kit, stops, margin, 0).named(dock::GRAB)];
+    let mut parts = vec![tabs(kit, stops, margin, 0).named(dock::GRAB).outside(vec![state.zen.quiet()])];
     if below > 0 {
         parts.push(phone_pool(kit, state, faces, frame, width, below).weighted(1.0, true));
     }
@@ -1579,7 +1583,7 @@ fn upright(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Nod
         .with(Modifier::Ground(Ground::Paper(kit.colors.paper)))
         .with(Modifier::Clip);
     let over = dock.metrics.window_height as i32 - dock.shown;
-    let top = top.outside(vec![Modifier::Width(width)]);
+    let top = top.outside(vec![Modifier::Above(height), Modifier::Width(width)]);
     Node::place(vec![(0, 0), (0, over)], vec![top, docked]).with(Modifier::FillMaxSize)
 }
 
@@ -2132,6 +2136,15 @@ fn deck(kit: &Kit, state: &BuilderState, faces: &Faces, frame: &Frame) -> Node {
     let column = Node::column(0, Bias::START, panes_of);
     let sections = if fit.fits {
         column.outside(vec![Modifier::Padding(0, above + down, 0, below), Modifier::FillMaxSize])
+    } else if state.zen.floats() {
+        // Afloat it is whole, where it had scrolled to: no cut at its own top and bottom (B1187).
+        let (by, under) = (kotlin_round(state.deck_scroll), frame.height - above - below);
+        let column = column.with(Modifier::Width(frame.deck_width));
+        Node::place(vec![(0, -by)], vec![column]).outside(vec![
+            Modifier::Padding(0, above, 0, below),
+            Modifier::FillMaxSize,
+            state.zen.uncut((tall - under).max(0)),
+        ])
     } else {
         // A deck that does not fit scrolls.
         column.outside(vec![

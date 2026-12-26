@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +35,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.kaiharimoto.mastertool.core.input.CursorMode
 import com.kaiharimoto.mastertool.core.layout.PhoneDeck
 import com.kaiharimoto.mastertool.core.layout.PhoneCardSize
@@ -48,6 +50,8 @@ import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.hold
 import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.theme.NuMotion
+import com.kaiharimoto.neue.zen.LocalZen
+import com.kaiharimoto.neue.zen.zenQuiet
 import kotlin.math.roundToInt
 
 /** The dock selector and tab row are each a full touch target. */
@@ -125,11 +129,16 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
         }
         // Read where the dock is laid out, never in composition: a glide relays the dock, it does not recompose the page.
         fun live() = dragging ?: dock.value
-        val deckHeight = with(density) { PoolDock.deckHeight(settled, metrics).toDp() }
+        // Zen floats the deck over the whole window, so it stands over the dock then, as it does over the desk's panes; under
+        // a dock at Pool it has no room of its own, and is laid out as at Split while nobody can see it there (B1187).
+        val zen = LocalZen.current
+        val afloat by remember(zen) { derivedStateOf { zen.asleep || zen.deep > 0f } }
+        val fitted = if (afloat && settled == PoolStop.FULL) PoolStop.HALF else settled
+        val deckHeight = with(density) { PoolDock.deckHeight(fitted, metrics).toDp() }
 
-        DeckColumn(state, neue, drag, Modifier.fillMaxWidth().height(deckHeight))
+        DeckColumn(state, neue, drag, Modifier.zIndex(if (zen.asleep) 1f else 0f).fillMaxWidth().height(deckHeight))
 
-        Column(
+        Box(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
@@ -144,6 +153,7 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
                 // The dock's paper over the deck, no rule along its top (board `09-phone-builder`).
                 .hold(),
         ) {
+        Column(Modifier.fillMaxSize()) {
             val grab = rememberDraggableState { delta ->
                 val from = live()
                 dragging = (from - delta).coerceIn(PoolDock.height(PoolStop.PEEK, metrics), PoolDock.height(PoolStop.FULL, metrics))
@@ -172,13 +182,15 @@ fun TallBuilder(state: DeckBuilderState, neue: NeueState, drag: NeueDrag, onSear
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Row(Modifier.fillMaxSize().padding(horizontal = PhoneDeck.MARGIN_DP.dp)) {
+                Row(Modifier.zenQuiet().fillMaxSize().padding(horizontal = PhoneDeck.MARGIN_DP.dp)) {
                     DockTab("Deck", settled == PoolStop.PEEK, Modifier.weight(1f)) { choose(PoolStop.PEEK) }
                     DockTab("Split", settled == PoolStop.HALF, Modifier.weight(1f)) { choose(PoolStop.HALF) }
                     DockTab("Pool", settled == PoolStop.FULL, Modifier.weight(1f)) { choose(PoolStop.FULL) }
                 }
             }
             PhonePool(state, neue, drag, onSearchEffects, Modifier.fillMaxWidth().weight(1f), onHeader = { header = it })
+        }
+        ZenShield(zen.asleep)
         }
     }
 }
@@ -207,7 +219,7 @@ fun PhonePool(
     var lastRead by remember { mutableStateOf<com.kaiharimoto.mastertool.core.model.Card?>(null) }
     neue.inspected?.let { if (it != lastRead) SideEffect { lastRead = it } }
     Column(modifier) {
-        Row(Modifier.fillMaxWidth().height(DOCK_TABS).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.zenQuiet().fillMaxWidth().height(DOCK_TABS).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (editingFromChat) DockTab("Chat", false, Modifier.weight(1f)) {
                 focus.clearFocus()
                 neue.showBuilderAiGroups(false)
@@ -218,7 +230,7 @@ fun PhonePool(
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when {
-                tab == DockPane.GROUPS && groups -> GroupsPanel(state, neue, Modifier.fillMaxSize(), fillWidth = true)
+                tab == DockPane.GROUPS && groups -> GroupsPanel(state, neue, Modifier.zenQuiet().fillMaxSize(), fillWidth = true)
                 tab == DockPane.CARD -> CardPart(state, neue, Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 8.dp), shown = lastRead)
                 else -> PoolPane(state, neue, drag, onSearchEffects, Modifier.fillMaxSize(), onHeader = onHeader)
             }
