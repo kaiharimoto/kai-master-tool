@@ -501,11 +501,15 @@ private fun AiState.nextReview() {
     endReport = under?.report
 }
 
-/** The deck whose files are [its] is gone: a review of those alone goes too, since its Undo would write them again. */
+/** The deck whose files are [its] is gone: they go from every review, one of those alone with them, since its Undo would write them again. */
 internal fun AiState.dropReviewsOf(its: Set<String>) {
     fun List<MemoryChange>?.only() = this != null && all { it.path in its }
     reviewsUnder.removeAll { it.changes.only() }
-    if (review.only()) nextReview()
+    reviewsUnder.replaceAll { u -> ReviewUnder(u.before - its, u.changes?.filterNot { it.path in its }, u.report) }
+    if (review.only()) nextReview() else {
+        reviewBefore = reviewBefore - its
+        review = review?.filterNot { it.path in its }
+    }
     // A lesson not left yet would list them all as taken out by it.
     tuneBefore = tuneBefore?.minus(its)
 }
