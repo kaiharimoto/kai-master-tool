@@ -1636,3 +1636,21 @@ decisions are at the top of each section, each with its date (UTC).
     tighter limits and its Keep, since it may have read from outside.
   - **B1298, Rust alone, serious on a phone**: the builder's fields were typed under the soft keyboard. One test is being written over every page and form.
   - Numbers: r713 has B1303, B1304 and B1320; r712 B1308 to B1310, B1321 and B1322. The next free number is B1323.
+- **26 December, 16:20 UTC. The hour's look.** No open pull request or issue; `main` stands at 3d3e84bed.
+  - **The sync release's fourth whole run fell on Windows by two faults of its own tests**, none of the app a person installs. `told_tests` asked where a folder stands that
+    Windows was just taking away, and has no place then. `eval_pictures`: two drawings of one decklist's picture were 21 pixels apart, for the third time, and each time in the
+    first run on a new machine. Decided: on Windows alone that picture may be drawn up to three times over, and the test falls where it is never the same twice (tried with a fault
+    planted: it falls). Why the first drawings differ is still not known, and twenty fresh machines are asked once the release has let them go.
+  - The fifth tree takes along every mend of a test's own that this line had and the release's lacked (nine), so that no other of them is met there first. Not one line of
+    either app changes. The whole run is made again, not that job alone.
+  - **All five readings of the Rust app's difference since the release's tree are done**; the pages' reader still runs all its test files before it says yes.
+  - Joined since 15:00, each read by somebody who did not write it: a swarm no longer ends too soon where it is written to as it runs (B1301, B1302); two hands on one thing
+    (B1311 to B1315); a crash's note and its copy (B1286, B1287); a deck that came by a sync ended early (B1281); a table of others and its host's other work (B1308 to B1310,
+    B1321, B1322); the ways back (B1316, B1331, B1332); the clock (B1305 to B1307, B1329); what is handed in from another app (B1317 to B1319); a presentation's refused edit
+    after a restore (B1337); how much waits at a Lounge table (B1289). The seams were worth reading: of six, every one had two or more finds that lose work.
+  - **B1285 is not joined.** Its second form loses more than it mends on a cut disk (Rust 73 of 300 plays, 14 before; Kotlin 24 of 120, 4 before). The third is being made. If it
+    is not right when 1.3.8 closes, 1.3.8 goes out with B907's mend and its known price, and B1285 waits.
+  - Kotlin on this line's tip of 15:30: Android compiles, 104 page and law tests and the core's input and sync tests green. With the waiting mends laid together: 280 of 282 tables' and
+    Lounge's tests; the two that ran out of time beside another build pass alone, and are asked again on the tip.
+  - **B1333** (Ai's undo takes back the last step, whoever made it) stays a row: to say whose a step was needs an author on each step in both apps, after the switch (LATER 62).
+  - Numbers: B1345 and B1346 are r68a's, B1347 r78a's. The next free are B1348, LATER 63 and IMPROVEMENTS 122.
