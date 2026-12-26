@@ -60,6 +60,17 @@ class HeldBackendTest {
         assertEquals(events + events, told(true, events, 9, ai = false))
     }
 
+    /** One that holds its web is ended by what was tightened alone; what else takes the web does so from its next request. */
+    @Test
+    fun itsWebIsTakenFromItsNextRequestWhereNothingWasTightened() = runTest {
+        val events = listOf(text("a"), seen("WebSearch"), whole)
+        off = false
+        val held = HeldBackend(says(true, events, 1), web = { !off }, webEnds = { true })
+        val asked = TurnRequest("", emptyList(), emptyList(), serverWeb = true)
+        assertEquals(events + events, held.turn(asked).toList() + held.turn(asked).toList())
+        assertEquals(listOf(true, false), given)
+    }
+
     @Test
     fun itIsAskedNothingMoreOnceItIsEnded() = runTest {
         val events = listOf(text("a"), text("b"), whole)

@@ -9,8 +9,14 @@ import kotlinx.coroutines.flow.transformWhile
  * [inner], held to the person's settings as they stand at each step (B1334): a run lasts through a night, and what it began
  * under may have been changed since. [ended]: why it may be asked no more, or null; what it was saying then is cut off there.
  * [web]: whether the provider may still reach the web on its own side, which only ever takes away from what a request was given.
+ * [webEnds]: the same, asked of an app that holds its web already and would be ended for it: only what the person tightened.
  */
-class HeldBackend(val inner: ModelBackend, private val ended: () -> String? = { null }, private val web: () -> Boolean = { true }) : ModelBackend {
+class HeldBackend(
+    val inner: ModelBackend,
+    private val ended: () -> String? = { null },
+    private val web: () -> Boolean = { true },
+    private val webEnds: () -> Boolean = web,
+) : ModelBackend {
     override val runsOwnLoop: Boolean get() = inner.runsOwnLoop
     override val takesQueueMidRun: Boolean get() = inner.takesQueueMidRun
 
@@ -30,7 +36,7 @@ class HeldBackend(val inner: ModelBackend, private val ended: () -> String? = { 
                 began = began || e is BackendEvent.TextDelta || e is BackendEvent.ReasoningDelta || e is BackendEvent.ToolSeen
                 // An app with a loop of its own has its web from its launch: it is ended where it reaches for it, and not before.
                 val reaches = given && inner.runsOwnLoop && e is BackendEvent.ToolSeen && reachesWeb(e.name)
-                why = ended() ?: if (reaches && !web()) WEB_CLOSED else null
+                why = ended() ?: if (reaches && !webEnds()) WEB_CLOSED else null
                 why == null
             },
         )

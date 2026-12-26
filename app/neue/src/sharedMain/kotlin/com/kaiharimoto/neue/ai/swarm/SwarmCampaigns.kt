@@ -658,6 +658,10 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
             return
         }
         spent(c, r.connection, r)
+        if (r.cutOff) {
+            append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.REQUEUED, unit = u.unit, drafts = listOfNotNull(r.draft?.id), why = "cut off: it goes on from its draft") }
+            return
+        }
         if (pauseFor(c.id, u.unit, r.draft?.id, r.connection.id, r.failure)) return
         val e = ended(r)
         val out = CampaignDecisions.outage(e)
