@@ -1522,10 +1522,13 @@ decisions are at the top of each section, each with its date (UTC).
     effect's ask (B1269, the second of two in one answer takes the first's place), the traces' ids (B1270, spend reads low) and the
     Lounge's record of a duel (B1271). Mended in both apps before the switch; an id stays as it is where its moment is free, so nothing
     stored changes its shape.
-  - **B1125** waits for one line: the file that says where the open app listens goes only after the deck and the settings are kept, or a
+  - **B1125** waited for one line: the file that says where the open app listens goes only after the deck and the settings are kept, or a
     drive that does not answer holds the close before a word of it is said (hunt/platform). Its step of the window walk is green on Linux
     and on Windows in both builds (51930312097). That run's red ones are other steps: *backed-up*, never green before, finds no
     "Backups" on Settings' first page; a word of PowerShell's own in the debug build; and Kotlin's window on a Mac whose screen is as
     wide as the window. hunt/pages has the first two, hunt/platform the third.
   - **LATER 36** waits for one thing: a conversation another device is still answering must not be said to have no answer coming.
-  - The next free number is B1272, and in `LATER.md` 50.
+  - B1125 joined after all: hunt/platform tried the mended close on a frozen disk, and says yes. B1272 is a line that ends the turn by
+    typing and loses the words about a battle not applied (hunt/duel); B1273 a message queued while Ai works, lost where the app is ended
+    (hunt/ai, both apps); B1274 to B1277 four small ones of a stranger's half hour on the phone (r72a).
+  - The next free number is B1278, and in `LATER.md` 53.

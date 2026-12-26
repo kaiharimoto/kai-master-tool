@@ -110,6 +110,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ),
     ("neue-app/src/pictures.rs", 1, "between two requests, no faster than the site allows"),
     (
+        "neue-app/src/second.rs",
+        4,
+        "a start of the app beside an open one: for its window to come up, and for its folder to be let go, seconds at most",
+    ),
+    (
         "neue-app/src/waiting.rs",
         2,
         "once, for the first copy to be done before a window is made for it; and before the library another program has is asked for again, until it lets go or the window is closed",
@@ -146,6 +151,7 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-net/src/lounge_door.rs", 1, "a moment, after a connection the system would not hand over"),
     ("neue-net/src/phone_link.rs", 1, "for the desk's answer, no longer than its time"),
     ("neue-net/src/remote_server.rs", 1, "a moment, after a connection the system would not hand over"),
+    ("neue-net/src/second_start.rs", 1, "a moment, after a connection the system would not hand over"),
     ("neue-net/src/sign_in.rs", 1, "for the browser to come back, until it does, is let go of or five minutes are up"),
     ("neue-net/src/table.rs", 1, "once, for a duel's last words to go out before the socket closes"),
     ("neue-net/src/tunnel.rs", 1, "for the tunnel the person started to end, until it does"),
@@ -305,8 +311,8 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
     (
         "send_event(",
         "neue-app/src/main.rs",
-        8,
-        "the pool, a picture, a dialog, a minute, a stop, a wake, the match's own, the Mac's menu",
+        9,
+        "the pool, a picture, a dialog, a minute, a stop, a wake, the match's own, the Mac's menu, a second start",
     ),
     ("send_event(", "neue-app/src/operator.rs", 1, "Claude at the desk asked the window something"),
     ("set_control_flow(", "neue-app/src/main.rs", 3, "until the earliest thing owed, or until something happens"),
