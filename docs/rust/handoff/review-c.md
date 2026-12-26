@@ -191,3 +191,6 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **B1200** was read by critic A: yes, nothing to change.
 - **B1192 for a person's own table** (`de841f7c9` Rust, `b171c7822` Kotlin on `rust-work/r62-book`): agreed to, read and played, a guest's
   drag over the network too. Left with its builder: `m h1 fz` is still told "That zone is taken", in both by reading.
+- **`hunt/pages` at `43a0a6a04`**: `16911f51d` (B1112, Kotlin) and `fcdcfa2a8` (B1117) agreed to; `5b5a9ab72` (B1109 to B1113, Rust) not
+  yet. One must: on a tablet 600 dp wide Ai's panel has the whole page now, and two fingers on it still take back a move of the duel
+  under it ([the test](tests/two_fingers_under_ai.md)). One should, both apps: with a menu open, two fingers close it and undo as well.
