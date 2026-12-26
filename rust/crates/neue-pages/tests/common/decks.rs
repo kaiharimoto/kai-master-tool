@@ -204,9 +204,6 @@ impl Shot {
             "menu" => Some(vec![still([0, 0, 1360, 780])]),
             // The duel's own dialog stands in its page's column too, half a bar lower, and leaves the bar as it is.
             "setup" if self.page == "duel" => moved([624, 368, 1296, 762], -24),
-            "tablet" | "tablet-verbs" if self.page == "duel" => {
-                Some(vec![still([0, 0, 2008, 1600]), still([2008, 0, 2560, 640]), still([2008, 660, 2536, 1462])])
-            }
             // The card just drawn has the last half of a pixel to go in
             // Kotlin's picture, and each hand closes round it: they are other shots'.
             "search" if self.page == "duel" => {
