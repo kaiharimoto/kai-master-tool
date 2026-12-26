@@ -15,7 +15,7 @@ const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
 
 /// What was ported from it, a Kotlin file, and its sum.
 const PINS: &[(&str, &str, &str)] = &[
-    ("tools (policy, mod)", "AiHost.kt", "dd068086092a6c3a2f7ab18dbcca3411263d453a8db2249ae5f63f99d53cbb38"),
+    ("tools (policy, mod)", "AiHost.kt", "42524f0f95c1bd92c758b78e44258e435b2e0a3757271eab5db77196308e5293"),
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
@@ -39,7 +39,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "ee6442802ab11afcb3cc8d2161b01c4876864384930f397c3a5a766d36ebc0c0",
     ),
     ("ai::lab::pick", "lab/LabPickDialog.kt", "612112d94791c97ef71a035de792a2fd9340148cbcace7783a1e06034e5484ac"),
-    ("pages::settings::lab", "lab/LabSettings.kt", "f63b88b4e8aed4e75b5415b6347730b498350af746823e8808f77d23dd437286"),
+    ("pages::settings::lab", "lab/LabSettings.kt", "9c08bd23eb1c6ff91ebb9744758110456613c6e4f55d869acf8b36ca08869ddb"),
     ("lab::desk", "../operator/OperatorLab.kt", "1eb6511a5816092bb25fbe2d02b339fe505df3d39a0cc9454907cf2447d6f89e"),
     ("lab::run", "lab/LabRun.kt", "2e13870522c4eb6b371d88ce73fefd03d7a7a0e956c6534d09c51b5e4dc31fed"),
     ("lab::host", "lab/LabHost.kt", "9686af8964b0057bdb820a7c8b498ec52356757d8f2c20af6a0d6905c47b6d97"),
@@ -68,7 +68,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::memory, tools::guide",
         "AiMemoryTools.kt",
-        "bbce4e11f6b6d2cdcb155c915b3dfe48653bfc9280f3c3f55e2723d1cc92949a",
+        "7c83e585f34afb4acce96ac9fda650e41a6bac3131eff71f1823b4f9b9717792",
     ),
     ("tools::files", "AiFiles.kt", "846ae9d398bc11891c45f6ba2fac1d798146b41f88a057cd065befb139e6bcb7"),
     (
@@ -131,7 +131,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "30b1503325b4a3cf804ba5b41f210bfa2d720a19ce627b9d84c02ed10b85fa98",
     ),
     ("tools::roles", "crew/AiCrewTools.kt", "b14fa53cbe5f571ced944b38be7eb4a8efe6e57f1e581d125e839be5b698e401"),
-    ("tools::duel", "AiDuel.kt", "6ec48086762b2c28cfbc99e5511d8724b45bfe6da1d81c6bbdf3a46d764a2130"),
+    ("tools::duel", "AiDuel.kt", "8381d8124c11a73b6869d638dd8dda35c5291af570559778a79ef315fcaabd1b"),
     (
         "tools::brain, tools::brains, tools::measure",
         "AiBrainTools.kt",
