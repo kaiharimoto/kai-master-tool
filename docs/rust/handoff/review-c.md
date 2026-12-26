@@ -239,3 +239,10 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - **22**: not yet, for one small thing: on the Duel page the note about a card with no written effect is said before it is asked whether the
   battle is still owed, so a person who has taken a direct attack's damage by hand is asked to apply it again. The match's door asks in
   the right order. [A test and the mend](tests/referee_mends_missing_3.patch): with it `duel_search` passes, and `match_mends` 23 before it.
+
+## Kept combos, once more (hunt/duel, `482f98d1e`, `2716ab2b4`, `e363fe4bf`; B1234, B1235, B1242)
+
+- Yes. Made-up lines kept and played again, the same count in Rust, in Kotlin and in neue-v1.3.6: 4,885 of 4,946; with cards turned over in
+  the piles 4,881 of 4,962; kept by the second seat, with life points, 5,101 of 5,170. No line names a hidden card.
+- What is left, by the ones read: the face of the other side's Set card moved or flipped with a verb the table does not offer, and a banished
+  copy taken that lies the other way up. `tests/combo_lines.rs` plays the second seat now (`SEAT=1`), and is up to B1192's `over`.

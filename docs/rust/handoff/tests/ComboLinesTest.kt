@@ -27,16 +27,17 @@ class ComboLinesTest {
     }
     @Test
     fun lines() {
+        val me = System.getenv("SEAT")?.toInt() ?: 0
         var n = 0; var good = 0; var worse = 0; var better = 0; val said = mutableListOf<String>()
         Json.parseToJsonElement(File(System.getenv("LINES")).readText()).jsonArray.forEach { e ->
             val o = e.jsonObject
             fun game(k: String) = DuelGame.of(DuelCodec.decode(o.getValue(k).toString())!!)
             val from = game("from").state; val to = game("to").state
             val steps = o.getValue("steps").jsonArray.map { it.jsonPrimitive.content }
-            val run = ComboRunner.plan(from, 0, steps, many, 0L)
+            val run = ComboRunner.plan(from, me, steps, many, 0L)
             val got = if (!run.ok) "UNREAD ${run.problem}" else {
                 var s = from
-                run.steps.forEach { (_, a) -> a.forEach { x -> s = (DuelRules.apply(s, x, 0) as Outcome.Ok).state } }
+                run.steps.forEach { (_, a) -> a.forEach { x -> s = (DuelRules.apply(s, x, me) as Outcome.Ok).state } }
                 seen(s)
             }
             val same = got == seen(to); val rust = o.getValue("same").jsonPrimitive.boolean

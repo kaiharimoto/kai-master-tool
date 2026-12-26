@@ -3,6 +3,11 @@
 // Put at the end of rust/crates/neue-core/tests/combo_kept.rs, and run with
 //   LINES=/some/folder/lines.json cargo test -p neue-core --test combo_kept many_lines -- --nocapture
 // It says each line that is not played as it was, and writes them all for `ComboLinesTest.kt`, which plays them in Kotlin.
+// SEAT=1 plays and keeps them from the second seat, with life points among the moves (B1242); without it, the first seat's as ever.
+fn me() -> i32 {
+    std::env::var("SEAT").ok().and_then(|n| n.parse().ok()).unwrap_or(0)
+}
+
 struct Rng(u64);
 impl Rng {
     fn below(&mut self, n: usize) -> usize {
@@ -51,7 +56,7 @@ impl DuelCatalog for Many {
     }
 }
 
-/// One move of the first seat's, as a person might make it; none where it cannot be made. `PILES` lets a card be turned over in a pile.
+/// One move of the seat's, as a person might make it; none where it cannot be made. `PILES` lets a card be turned over in a pile.
 fn one(g: &DuelGame, r: &mut Rng) -> Option<DuelGame> {
     use DuelVerb::{
         Activate, Banish, BanishDown, DeckBottom, DeckTop, Extra, Flip, Grave, Hand, Move, Position, Set, Special, Summon,
@@ -61,17 +66,24 @@ fn one(g: &DuelGame, r: &mut Rng) -> Option<DuelGame> {
         DuelVerb::Place, Move,
     ];
     let s = &g.state;
-    let mut uids: Vec<i32> = s.seats[0].hand.to_vec();
+    let mine = me() as usize;
+    if std::env::var_os("SEAT").is_some() && r.below(8) == 0 {
+        let seat = r.below(2) as i32;
+        let set = (r.below(2) == 0).then(|| 1000 * (1 + r.below(7)) as i32);
+        let a = DuelAction::Lp(action::Lp { seat, delta: if set.is_some() { 0 } else { 500 - 100 * r.below(10) as i32 }, set });
+        return g.act(&[a], Some(me()), 0, false, None, &[]).ok().filter(|m| m.problem.is_none()).map(|m| m.game);
+    }
+    let mut uids: Vec<i32> = s.seats[mine].hand.to_vec();
     uids.extend(s.cards.values().filter(|c| matches!(s.place_of(c.uid), Some(Place::Zone(_)))).map(|c| c.uid));
-    uids.extend(s.seats[0].gy.iter().chain(s.seats[0].banished.iter()).copied());
-    uids.extend(s.seats[0].extra.first().copied());
+    uids.extend(s.seats[mine].gy.iter().chain(s.seats[mine].banished.iter()).copied());
+    uids.extend(s.seats[mine].extra.first().copied());
     if r.below(5) == 0 {
-        uids = s.seats[0].deck.to_vec();
+        uids = s.seats[mine].deck.to_vec();
     }
     let uid = uids[r.below(uids.len())];
     let verb = all[r.below(all.len())];
     let card = s.card(uid)?;
-    let (own, code) = (card.owner == 0, card.code);
+    let (own, code) = (card.owner == me(), card.code);
     // The other seat's two Set cards now and then.
     if !own && r.below(6) != 0 {
         return None;
@@ -86,15 +98,15 @@ fn one(g: &DuelGame, r: &mut Rng) -> Option<DuelGame> {
         return None;
     }
     let zone = (r.below(2) == 0 && (!here || verb == Move) && code != 5).then(|| Zone {
-        seat: 0,
+        seat: me(),
         kind: if monster { ZoneKind::Monster } else { ZoneKind::Spell },
         index: r.below(5) as i32,
     });
-    let a = verbs::actions(s, 0, uid, verb, &Many, &With { zone, ..With::default() }, &mut Cancels).ok()?;
+    let a = verbs::actions(s, me(), uid, verb, &Many, &With { zone, ..With::default() }, &mut Cancels).ok()?;
     if a.problem.is_some() || a.actions.is_empty() {
         return None;
     }
-    let made = g.act(&a.actions, Some(0), 0, false, None, &[]).ok()?;
+    let made = g.act(&a.actions, Some(me()), 0, false, None, &[]).ok()?;
     made.problem.is_none().then_some(made.game)
 }
 
@@ -107,19 +119,26 @@ fn many_lines() {
     for seed in 1..=6000_u64 {
         let mut r = Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15));
         let mine: Vec<i32> = (0..40).map(|i| 1 + i % 5).collect();
-        let seats = vec![
+        let mut seats = vec![
             SeatSetup { name: "Sam".into(), main: mine, extra: vec![6; 6], ..SeatSetup::default() },
             SeatSetup { name: "Lamp".into(), main: (10..50).collect(), ..SeatSetup::default() },
         ];
+        let (seat, other) = (me(), 1 - me());
+        if seat == 1 {
+            seats.reverse();
+        }
         let header = DuelHeader { id: "k".into(), seed: seed as i64, seats, ..DuelHeader::default() };
         let mut g = DuelGame::of(&DuelRecord { header, ..DuelRecord::default() }).expect("a duel");
         let does = |g: &DuelGame, seat: i32, a: DuelAction| g.act(&[a], Some(seat), 0, false, None, &[]).expect("made").game;
         g = does(&g, 0, DuelAction::Draw(action::Draw { seat: 0, n: 5 }));
         g = does(&g, 1, DuelAction::Draw(action::Draw { seat: 1, n: 5 }));
         for kind in [ZoneKind::Monster, ZoneKind::Spell] {
-            let to = Place::Zone(Zone { seat: 1, kind, index: 1 });
-            let set = moves(g.state.seats[1].hand[0], to, Some(CardPosition::FaceDownDef), Some("set"));
-            g = does(&g, 1, set);
+            let to = Place::Zone(Zone { seat: other, kind, index: 1 });
+            let set = moves(g.state.seats[other as usize].hand[0], to, Some(CardPosition::FaceDownDef), Some("set"));
+            g = does(&g, other, set);
+        }
+        if seat == 1 {
+            g = does(&g, 0, DuelAction::EndTurn);
         }
         for _ in 0..r.below(12) {
             g = one(&g, &mut r).unwrap_or(g);
@@ -131,22 +150,22 @@ fn many_lines() {
         if g.cursor == from.cursor {
             continue;
         }
-        let reader = Reader { catalog: &Many, seat: Some(0), secret: 0 };
+        let reader = Reader { catalog: &Many, seat: Some(seat), secret: 0 };
         let steps = combo_recorder::steps(&from.state, &g.entries[from.cursor..g.cursor], reader).expect("read");
         // The name of a card the seat never saw is in none of them.
-        let ever = |n: i32| (0..=g.cursor).any(|i| DuelSight::sees(&g.state_at(i).expect("a table"), n, Some(0)));
-        for c in g.state.cards.values().filter(|c| c.owner == 1 && !ever(c.uid)) {
+        let ever = |n: i32| (0..=g.cursor).any(|i| DuelSight::sees(&g.state_at(i).expect("a table"), n, Some(seat)));
+        for c in g.state.cards.values().filter(|c| c.owner == other && !ever(c.uid)) {
             let name = format!("Hidden Thing {}", c.code);
             if steps.iter().any(|x| x.ends_with(&name) || x.contains(&format!("{name} "))) {
                 leaks += 1;
                 eprintln!("NAMED {seed} {steps:?}");
             }
         }
-        let with = Playing { catalog: &Many, secret: 0, shortcuts: None, guess: None };
-        let run = combos::plan(&from.state, 0, &steps, with).expect("read");
+        let with = Playing { catalog: &Many, secret: 0, shortcuts: None, guess: None, over: false };
+        let run = combos::plan(&from.state, seat, &steps, with).expect("read");
         let (want, got) = (seen(&g.state), if run.ok() {
             let end = run.steps.iter().fold(from.state.clone(), |s, (_, made)| {
-                rules::apply_all(&s, made, Some(0)).expect("a table that holds").expect("made")
+                rules::apply_all(&s, made, Some(seat)).expect("a table that holds").expect("made")
             });
             seen(&end)
         } else {
