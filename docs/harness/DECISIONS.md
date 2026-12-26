@@ -1368,3 +1368,22 @@ decisions are at the top of each section, each with its date (UTC).
   - The nights of a Mac and of Android begin with half an hour each, started by the lead once machines are free.
   - Joined: B62 whole, B614, B617, B1112 (Kotlin), B1117, B1156, B1157, B1179, B1192 for a person, B1193, B1201, B1202, B1204, B1211 to B1215, r67b's Android whole, the old duels' test, r713's pictures, and
     the greeting that says how many decks are on Format.
+- **26 December, 03:40 to 04:35 UTC.**
+  - The sync release's tree is `6308f420e` now: three tests of Rust's that a slow machine outran wait instead of looking once; nothing a
+    person installs differs. Its whole run begins again once the Intel Mac's failed tests can be read, not before: a fourth such test is
+    mended with them, and not after another night's run.
+  - Time a computer slept is no work (B1224): a swarm's hours and an agent's stall go by time awake; what was under way at a provider is
+    asked again once by the bad days' rules; a schedule and a plan's reset still go by the wall's clock. Both apps, before the switch.
+  - The first version of every deck is not written before the first frame (B1225, Rust alone): after it, off the window's thread, in the
+    order the library's other writes keep.
+  - "That is on its way" by itself over a slow line waits for after the switch (LATER 44).
+  - The referee: a battle is held back at a person's table only where a card with no written effect was chained since the attack, and the
+    line beside the attack says so (reviewer C's rule). An attack's arrow goes once the battle is applied; the record stays (B1077).
+  - A chance of a pair of players is said in four decimals at most, in both apps.
+  - WebDAV: an answer is a list where it is 207 or holds a `multistatus`; anything else stops the sync and is never an empty folder (B1165).
+    Retry-After is heeded in seconds, three minutes at most (B1167).
+  - A restore's and a sync's flushes in stages keep r710a's order of files and marks, with a seam between every two steps.
+  - `tools/release/operator-try.py` may be run on a home it made itself; never on a Mac with the installed Kotlin app.
+  - The numbers B1219 to B1229 are given out; the next free one is B1230.
+  - Joined: the providers' bad days (B1170 to B1178), B1181 (Kotlin), B1217, B1197 and B1198's rows, B1219 to B1223 (the Lounge on a bad line),
+    B923, B1151, B1159, LATER 35, TalkBack's first page, the operator door's trial script.
