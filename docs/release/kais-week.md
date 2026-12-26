@@ -231,12 +231,13 @@ First the tablet, lines 1 to 8. **Only when all of them are good, the same with 
 | 7 | *Sync now* here, and then on the PC | "Synced at". On the PC this device's name has "(1.90.n)" after it, and no longer "the older app" | Tell Claude |
 | 8 | Set Android's own letters to the largest, open Builder, Duel and Settings, and set them back | You can read and press everything. **One thing is known**: on the phone, the right edge of Duel is cut (the phases and the life points) | Tell Claude which page |
 
-On the phone, two more:
+On the phone, three more:
 
 | | Do this | You see | If not |
 | --- | --- | --- | --- |
-| 9 | Open a duel. Have somebody call you, answer, and hang up | The duel is as it was | Tell Claude |
-| 10 | Record a short take in *Present*, and be called meanwhile | The take is there and opens. Hear whether its sound is there | Tell Claude |
+| 9 | Deal a duel, open Ai, and press *End turn* | None of the three makes you wait | Tell Claude which, and about how long |
+| 10 | Open a duel. Have somebody call you, answer, and hang up | The duel is as it was | Tell Claude |
+| 11 | Record a short take in *Present*, and be called meanwhile | The take is there and opens. Hear whether its sound is there | Tell Claude |
 
 If you use TalkBack, or know somebody who does: open Builder with it, and tell Claude what it reads out wrongly.
 
