@@ -643,14 +643,23 @@ fn unread_words(unread: &[(String, usize)]) -> String {
     }
 }
 
-/// The Neue that left what is kept at `place`, by its number, and the moment it was kept.
+/// The Neue that left what is kept at `place`, by its number, and the moment it was kept: to the second, where another would read
+/// the same.
 fn kept_of(app: &App, root: &DataRoot, place: &str) -> (String, String) {
     let from = match start::version_of(place) {
         "earlier" => "an earlier Neue".to_string(),
         version => format!("Neue {version}"),
     };
     let now = app.held::<Backups>().map(|backups| (backups.clock)());
-    (from, start::kept_at(root, place).map(|at| date(at, app.zone, now.unwrap_or(at))).unwrap_or_default())
+    let Some(at) = start::kept_at(root, place) else { return (from, String::new()) };
+    let on = date(at, app.zone, now.unwrap_or(at));
+    let same = |other: &String| {
+        other != place
+            && start::version_of(other) == start::version_of(place)
+            && start::kept_at(root, other).is_some_and(|other| other.div_euclid(60_000) == at.div_euclid(60_000))
+    };
+    let alike = start::kept(root).iter().any(same);
+    (from, if alike { format!("{on}:{:02}", at.rem_euclid(60_000) / 1_000) } else { on })
 }
 
 /// The same in a sentence: "Neue 1.3.7 left them, kept on 24 December, 10:15".
