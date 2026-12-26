@@ -839,3 +839,26 @@ Every script that opens either app and has its pictures kept by a workflow, read
   mended.
 - **4.** Android's window, seen in the update rehearsal on Android 14: "Neue Master Tool", "Do you want to update this app?", *Cancel* and *Update*. The page's *Update* is right. Its question about *Files* before that is
   Android's, whose words were not seen here; nor was Play Protect, which may look at a file from outside the store first, and which no emulator without a Google account shows.
+
+## The ways back, both apps (26 December, over 0357a9490)
+
+Undo, Redo, History, *Put back*, versions, *Before restoring*, *Don't save*, *Undo restyle* and every note with *Undo*, read with something else done in between.
+
+| Way back | What it does when something came between |
+| --- | --- |
+| Undo or Redo over a deck left (New deck, an import) | **Brought the older deck back over a newer (B1314), mended** |
+| Undo of an edit, a sort, a group or set deleted | Its own, or nothing once edited since. The button then does nothing and says nothing: left |
+| The note of a cut | **Took back the last edit, whatever it was (B1315), mended** |
+| *Hand erased*, *Written into the guide* | **Went to another deck's hands; took the whole guide back (B1316), mended** |
+| Removed matchup, a game logged by hand or from a duel, what Ai remembered | By its own id or entry; the rest stays |
+| A version put back | The cards alone, one step of Undo; groups and siding stay |
+| *Before restoring* | Decks, settings, webs, Prep and files as they were; decks the first restore brought back stay, as the page says |
+| *Don't save* | Undo on the next note still has the deck, until another is opened |
+| Present: Undo, *Undo restyle* | The look alone; a newer copy from a sync clears the steps |
+| A crew's write, Sleep, Heavy Swarm, a trial's chapter | Each refuses where what it wrote has changed since |
+| The duel's Undo | Steps over talk; at a table for two it is asked for; a logged end goes with it |
+
+- **Over to the other app and back**: no undo steps are kept on the disk by either, so none goes over. Versions, backups and what sync kept beside do.
+- **Not mended, small, no number yet.** (1) Undo in the review of what Ai learned puts a guide's chapter back whole, though somebody edited that same chapter since; crews and trials
+  refuse there. The review stands over the page, so only a sync or a crew can come between. (2) In Kotlin, a deck read from a QR code and undone leaves its covers owed: the next deck saved for the
+  first time gets them. (3) A deck deleted while a new one stands comes back with Undo, without its guide, and is kept again.
