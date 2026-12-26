@@ -230,3 +230,5 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
 - Five picture tests fail there and as much on its own base `1d9e6653f` (`ai_shots` 128, `duel_shots` 81, `present_shots` 105, `ways_shots`
   107, `world_shots` 2,898 places), mostly fields as high as a finger since B1107. The kit's law fails on `sync/tests.rs`'s own thread, which is
   mended on the lead's branch already. Neither is hunt/pages'.
+- **B1238 mended** (`4831e0319` on rust-work/r67b-apps): yes. The end is worded from `Began`; the 7 waiting tests passed. `bb80f74d7` (a debug
+  build's line on a slow frame): yes, by reading. Neither was compiled for Android here.
