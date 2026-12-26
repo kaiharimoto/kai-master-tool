@@ -98,6 +98,8 @@ fn each_agent_is_said_and_stopped_and_taken_up_by_the_persons_press() {
     let mut ways = called(&w, "ai:crew:");
     ways.sort();
     assert_eq!(ways, ["ai:crew:on:t2", "ai:crew:stop", "ai:crew:stop:t1"]);
+    // The conversation's crews are taken up again as it is shown, on a thread of its own.
+    until(&mut w, "it is taken up", |_| acts.at(|kept| kept.did.contains(&"restore long".to_string())));
     acts.done();
     for way in &ways {
         w.click(way);
@@ -147,6 +149,7 @@ fn a_crew_the_person_started_says_its_budget_and_its_question() {
     assert!(w.says("Four fifths of its budget is used. Go on?"));
     assert!(w.says("Its budget is spent. The reports took 1,200 tokens more."));
     assert!(!w.has("ai:crew:yes:q2"), "another conversation's question is not asked here");
+    until(&mut w, "it is taken up", |_| acts.at(|kept| kept.did.contains(&"restore long".to_string())));
     acts.done();
     w.click("ai:crew:yes:q1");
     w.click("ai:crew:no:q1");
@@ -206,6 +209,7 @@ fn what_the_agents_wrote_is_kept_or_taken_back_one_at_a_time() {
     assert!(w.says("notes:made-up \u{2014} 2 added, 1 removed. Kept a note about lanterns"), "{:?}", w.said());
     assert!(w.mentions("it waits for your Keep."), "one that read outside says so");
     assert!(w.mentions("Kept: workers 1 of 1"), "{:?}", w.said());
+    until(&mut w, "it is taken up", |_| acts.at(|kept| kept.did.contains(&"restore long".to_string())));
     acts.done();
     // One after the other: an Undo waits for the Keep pressed before it, however long that takes.
     acts.at(|kept| kept.keeping = true);

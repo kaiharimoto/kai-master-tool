@@ -586,7 +586,16 @@ fn sent(window: &mut Window, pocket: &Pocket, press: &str) -> (String, String) {
 fn the_desk_is_followed_from_the_phone() {
     let (mut window, pocket) = with_feed(FEED);
     opened(&mut window);
-    assert_eq!(*held(&pocket.did), ["watched", "connect"]);
+    // The desk is called on a thread of its own.
+    for _ in 0..400 {
+        if held(&pocket.did).len() > 1 {
+            break;
+        }
+        settled(&mut window);
+    }
+    let did = held(&pocket.did).clone();
+    assert_eq!(did, ["watched", "connect"]);
+    settled(&mut window);
     assert!(says(&window, "Your desk") && says(&window, "Every yes asks you to unlock this phone first."));
     for words in [
         "Waiting for you",
