@@ -218,6 +218,12 @@ ports of `store-rows`. What came after is being checked whole.
     Windows' by its users' accounts. The page sends people to the repository's public issues, as the app's *Report an issue* does: **kai's to say whether there is a better place.**
   - **Not said on the page, for it is not known**: whether it runs on Windows on an ARM processor. `windows-arm.yml` asks a machine of GitHub's, for both apps. It
     has not run. It is started by hand alone, once it is on `main`. It says that a window came and stood; what the window shows is a picture somebody has to look at.
+- **A crash with an unsaved deck, on an emulator (B996)**: the Kotlin APK by `tools/android/crash-keeps.sh`, the last step of `android-smoke.yml`; the Rust one by step 21 of
+  the preview's walk (`neue.crash=unsaved`, a debug build's word). The APK's is green on a tablet and a phone (run 51854079475 on
+  13b6acb93, Android 14); the Rust one on both too (rust-android.yml 51853846171, on
+  7f52aa051): the copy named at the next start, opened whole, and the word let go of. Again on c08e5255a: Kotlin's (51860480591)
+  green on both; Rust's (51860478598) green on the phone, and on the tablet one line red, the walk's own: it asked for the note of the import at
+  once after the press, where the picture and the log have it a moment later. It waits for the note now.
 - **Left before the Rust release**: a release trial green on all five, the first with B1071's mend (the Macs' camera test) and the first whose
   packages start on a desk; and the switch trial on an arm64 Mac and on Android, on one commit with the rest (that run lost Android to a 503 of
   GitHub's and arm64 to a cancel).
@@ -232,3 +238,16 @@ ports of `store-rows`. What came after is being checked whole.
 - **What is new first, installing last**: `tools/release/notes.sh` writes both. `rust-release.yml` uses it. For `release-neue.yml` it is
   `docs/release/release-neue-yml.patch` (`git apply`), for a Kotlin release after 1.3.7. One line a paragraph in every notes file: GitHub breaks a
   release's lines where the file does.
+
+## Settings pressed by hand, and kai's boxes (26 December)
+
+- **What the switch week asks of a person, pressed in a window** (Xvfb, made-up data, no network), in the released 1.3.6 and in 1.3.7's tree
+  (fcaddb26b): Back up now, Export, Restore from a file (a deleted deck came back), a synced folder chosen, Sync now, *By itself* off, Updates with no
+  network, Diagnostics' file. All drawn, all work. **Two dialogs were empty**, Restore's list and the lab's Compare, the only two of the app that stood in
+  what scrolls (B1188). Mended by improve-a in 2797da86d: read, built and pressed here at a desk's size and a phone's.
+- **B1190** (with a phone paired two open devices on Drive wake each other without end; r710a-sync has it) and **B1191** (a folder that does not open says
+  nothing) are rows in BUGS.md, open in both apps.
+- **kai's boxes**: `rust-week-boxes.yml` runs the PowerShell of `docs/release/kais-week.md` as it stands there, by a person with a space and an accent in
+  their name and no administrator's rights (`week-boxes.ps1`, `as-somebody.ps1 -Plain`). By hand alone. **Not run yet.** To look at first: whether box
+  10 ever ends with Neue open (robocopy waits half a minute a try, a million times), and whether box 16 can take away what `msiexec /a` laid.
+- **Next**: the update from 1.3.6 by the app's own updater, the moment 1.3.7 is out; r713's three scripts for the switch, when it says they are whole.

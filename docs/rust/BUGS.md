@@ -17,7 +17,7 @@ Kotlin app and in the Rust one, most serious first. It is brought up to date wit
 
 Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
-**In the Rust app: 45.** The row of each says the rest, and why some wait on purpose.
+**In the Rust app: 47.** The row of each says the rest, and why some wait on purpose.
 
 *Serious*
 
@@ -27,6 +27,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
 *Middling*
 
+- **B1190** With a phone paired and Ai on, sync never comes to rest
 - **B873** A `.ydk` saved in UTF-16, which Windows' Notepad calls "Unicode", was read as no cards and every line skipped
 - **B966** On a phone, zen's corner has no room for all of its words
 - **B904** A mark in a guide that is taken out just after it was sent can come back, when the other device changes marks of that guide in the same moments (once in 158 rounds of…
@@ -49,6 +50,7 @@ Written by `tools/rewrite/open-bugs.py` from the rows below; never by hand.
 
 *Small*
 
+- **B1191** Settings › Diagnostics & performance › Data folder › Open does nothing and says nothing where the system opens no folder
 - **B238** With the text at 130 % and a window 1,000 dp wide, the duel table's own bar loses its command line and cuts *Full screen*, the life points' *Half* is 2 dp wide, and the…
 - **B950** Some fifty sentences send to places Settings does not have
 - **B475** A siding matchup whose name states a rate ("Moths, 62% of the room") can still prove it
@@ -164,6 +166,7 @@ These give a wrong answer, or stop one piece of work, and someone would notice.
 
 | No. | What happens | Where | Fixed? |
 | --- | --- | --- | --- |
+| B1190 | With a phone paired and Ai on, sync never comes to rest. After every sync the desk writes `ai/mail/desk/feed.json` anew: its signature is another each time though nothing in it changed, and with a Heavy Swarm campaign its hour too, and each page of the journal. So the next sync always sends (seen in 1.3.6 and in 1.3.7's tree: "3 sent" at each press of Sync now). On Google Drive it is not small: each device looks every 20 seconds whether another's list has changed, and syncs whole where it has. The desk's list changes at each of its syncs, the other takes that in and writes its own, and that wakes the desk. Counted with the app's own engine and its own rule for looking, two devices open for an hour, nothing changed by anybody: 180 whole syncs on each and 182 files in the store, against 22 and 21 and 4 files where the feed is let be. In a folder and on WebDAV a whole sync comes every three minutes in any case, and leaves its files. It stops where the other device is closed or in the background. To mend: write the feed and a page only where what they say is other than what stands sealed there, its hour left out. | `remote/RemoteMailDesk.kt`; `neue-ai/src/remote/mail_desk.rs` | Open in both |
 | B506 | On a desk the Duel Companion always says "The saved match could not be opened", and the match is lost as the app closes: nothing gives it its file. | `neue-app/src/main.rs` | Rust only. Mended on hunt/platform |
 | B507 | On a tablet with a mouse, every click counts as two, so one left click on a card in the pool or the deck does what a double-click does. Android tells a press twice, to two listeners, and both are handed on. Read from the libraries' code; the preview's walk uses no mouse. | `neue-android/src/shell.rs` (`mouse`) | Rust only. Mended on hunt/platform, not run on a device |
 | B508 | On a tablet with a mouse, the wheel does nothing: its event is passed by. Read from the code. | `neue-android/src/shell.rs` (`mouse`) | Rust only. Mended on hunt/platform as Compose has it, 64 dp a notch; not run on a device |
@@ -513,6 +516,7 @@ These need odd input, or are only words.
 
 | No. | What happens | Where | Fixed? |
 | --- | --- | --- | --- |
+| B1191 | Settings › Diagnostics & performance › Data folder › Open does nothing and says nothing where the system opens no folder: `Platform.open` lets every failure go, so do Ai's folder, the offline art's and a take's. It is the only way a person has to the `recovered` folder. To mend: say that the folder could not be opened, with its place, which can then be copied. The Rust app says so where the program that opens folders cannot be started, and not where it starts and fails, which is Linux's `xdg-open` with no file manager. | `platform/Platform.jvm.kt`; `neue-app/src/system.rs` (`start`) | Open in both |
 | B203 | The longer a duel's log, the slower every frame of the table, since all its lines are laid out each time: 4 ms at 100 entries, 15 ms at 1,000, 34 ms at 2,000 and 78 ms at 4,000 (a shipped build, on a cloud machine). Each move also writes the whole duel to its file before the window goes on: 11 ms at 1,000 entries, 52 ms at 4,000. A match is a few hundred entries, so few will feel it; a table left in play all day may. Measured, not seen by a person. | `neue-pages`, `pages/duel/log.rs` (`rail`); `pages/duel/duels.rs` (`save`) | Mended. Rust alone had it. |
 | B510 | A process that ended while writing a file leaves half of it under a name with its own number in it. A later process given the same number could not write that file at all. | `neue-profile/src/lib.rs` (`write`) | Rust only. Mended on hunt/platform |
 | B511 | On Android, each time the activity is made again in one process, four more threads that fetch pictures wait for ever. | `neue-android/src/fetch.rs` | Rust only. Mended on hunt/platform, not run |
@@ -956,4 +960,4 @@ These need odd input, or are only words.
 | With Auto save off, an update from the app's own Download on Android lost a deck's last edits (B1092). Android's prompt pauses the app and then ends it with no word, and a deck was written on leaving alone. Everything is kept now before the prompt is asked for. The Kotlin 1.5.13 that is out has the fault. | `MainActivity.kt`, `update/NeueUpdates.kt`; `neue-host/src/lib.rs`, `neue-android/src/asks.rs` | 25 December, both |
 | At the first update on Android, the Kotlin app says to press "Install" again, and the button there is called "Download" (B1138). The Rust app says it right. | `neue/platform/Download.kt`, `Download.android.kt`, `neue/NeueApp.kt` | 25 December, Kotlin |
 | Ended by the system's own signal (a session that ends on Linux, a shutdown from a Mac's terminal), the Kotlin desktop app lost what it had not written yet, and its log said "closed" (B1127). It closes now as by its window, once, and is waited for 7 seconds at most. The log says "closed" only after that, else what was cut short, and the next start tells of it. | `neue/platform/LastClose.kt`, `DiagnosticSystem.jvm.kt`, `neue/NeueHolders.kt` | 25 December, Kotlin |
-| With Auto save off, the desktop app closed on a changed deck, or a new one, with no word, and the change was gone (B996). It is copied to the `recovered` folder now, and the next start names the copy and offers it. A deck the library has as it stands leaves none. A crash leaves a copy too, in both apps and on Android, whatever Auto save says and without asking the library, for two seconds at most. What the input that broke had half changed is not in the Rust one's copy. A native crash, in a graphics driver say, leaves none in either app. With Auto save on, a deck whose own save takes the Kotlin app longer than 3.75 seconds at the close is kept as a copy and not lost: three quarters of its five seconds are the save's, and the rest the copy's. | `neue/NeueHolders.kt`, `neue/perf/MemoryGuardRunner.kt`; `neue-host/src/guard.rs`, `crash_copy.rs`, `neue-pages/src/library.rs` | 25 December, both |
+| With Auto save off, the desktop app closed on a changed deck, or a new one, with no word, and the change was gone (B996). It is copied to the `recovered` folder now, and the next start names the copy and offers it. A deck the library has as it stands leaves none. A crash leaves a copy too, in both apps and on Android, whatever Auto save says and without asking the library, for two seconds at most. What the input that broke had half changed is not in the Rust one's copy. A native crash, in a graphics driver say, leaves none in either app. The next start offers the newest copy alone: an older one that nobody opened stays in `recovered`, unnamed. In the Kotlin app a crash away from the window can offer a deck that Auto save has just saved after all. With Auto save on, a deck whose own save takes the Kotlin app longer than 3.75 seconds at the close is kept as a copy and not lost: three quarters of its five seconds are the save's, and the rest the copy's. | `neue/NeueHolders.kt`, `neue/perf/MemoryGuardRunner.kt`; `neue-host/src/guard.rs`, `crash_copy.rs`, `neue-pages/src/library.rs` | 25 December, both |

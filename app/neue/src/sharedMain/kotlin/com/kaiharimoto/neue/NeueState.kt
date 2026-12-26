@@ -400,6 +400,12 @@ class NeueState(
     /** A line at the bottom right that is the app's rather than the deck's: "Saved", "Copied". */
     var note by mutableStateOf<Note?>(null)
 
+    /** [of]'s action pressed: it goes first, so that what the action has to say stands in its place. */
+    fun answer(of: Note) {
+        note = null
+        of.onAction()
+    }
+
     /**
      * The search pop-out (1.0.19), when it is open: the window given over to
      * finding cards, adding to the deck or to a list.

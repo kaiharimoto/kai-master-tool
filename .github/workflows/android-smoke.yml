@@ -91,6 +91,8 @@ jobs:
             # "Process crashed", 2026-10).
             adb logcat -d -b crash > smoke/crash.txt || true
             adb logcat -d > smoke/logcat.txt || true
+            # Last, for it takes the app off and puts it on again: a crash with a deck nobody saved (B996).
+            ../tools/android/crash-keeps.sh androidApp/build/outputs/apk/debug/androidApp-debug.apk smoke || touch smoke-failed
             test ! -f smoke-failed
 
       - name: Keep the picture and the report
