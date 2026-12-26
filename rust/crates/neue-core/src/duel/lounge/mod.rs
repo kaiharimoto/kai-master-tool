@@ -12,6 +12,7 @@ pub mod lounge_probe;
 pub mod lounge_rules;
 pub mod lounge_talk;
 pub mod lounge_wire;
+pub mod lounge_words;
 pub mod room_ai;
 pub mod room_table;
 pub mod rooms;

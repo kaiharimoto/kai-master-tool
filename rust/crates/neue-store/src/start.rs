@@ -317,7 +317,13 @@ pub fn kept(root: &DataRoot) -> Vec<String> {
 /// When this app last started over the Kotlin app's data for the first time, by the copy it kept of it; none where it never did.
 #[must_use]
 pub fn began(root: &DataRoot) -> Option<i64> {
-    let (_, at) = root.stamp(&format!("{}/{}", kept(root).pop()?, adopt::SUMS)).ok()?;
+    kept_at(root, &kept(root).pop()?)
+}
+
+/// When the copy at `place` was made, in milliseconds since 1970: as this app first opened what that version had left.
+#[must_use]
+pub fn kept_at(root: &DataRoot, place: &str) -> Option<i64> {
+    let (_, at) = root.stamp(&format!("{place}/{}", adopt::SUMS)).ok()?;
     i64::try_from(at.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis()).ok()
 }
 
@@ -347,6 +353,12 @@ pub fn ask_back(root: &DataRoot, place: &str) -> Result<(), Stops> {
 /// The asking could not be removed.
 pub fn ask_no_more(root: &DataRoot) -> Result<(), Stops> {
     if is_asked(root) { root.remove_file(ASKED).map_err(refused) } else { Ok(()) }
+}
+
+/// The copy the next start puts back, if any.
+#[must_use]
+pub fn asked(root: &DataRoot) -> Option<String> {
+    said(root, ASKED).lines().next().filter(|_| root.taken()).map(str::to_string)
 }
 
 /// Whether the next start puts something back.

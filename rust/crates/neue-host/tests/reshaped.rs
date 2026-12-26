@@ -79,6 +79,9 @@ fn every_page_is_laid_out_in_every_window_with_a_dialog_and_a_keyboard_and_witho
         let mut host = open(&root);
         shaped(&mut host, SHAPES[0]);
         host.app.go(page, None);
+        // The page is turned with the next thing that happens, which puts away what stood over the last one.
+        host.dispatch(Input::Tick);
+        assert_eq!(host.shell.page(), page);
         for dialog in [false, true] {
             if dialog {
                 let document = YdkDocument { deck: host.app.builder.deck.clone(), ..YdkDocument::default() };
@@ -88,7 +91,8 @@ fn every_page_is_laid_out_in_every_window_with_a_dialog_and_a_keyboard_and_witho
                 shaped_over(&mut host, shape, ime);
                 assert_eq!(host.app.dialog_open(), dialog, "{page:?} {shape:?} {ime}");
                 // However much of a small window the keyboard takes, a dialog has room for its head over it.
-                let laid = host.laid().expect("a page");
+                // Laid out again where its tick was the first of another minute, or of another day.
+                let laid = host.lay_out().expect("a page");
                 let mut said = laid.placed.readings().into_iter().filter(|r| r.value.contains(TITLE));
                 let over = (shape.1 as i32 - ime).max(96) as f32 * 2.0;
                 let seen = said.any(|r| r.exact[1] >= 0.0 && r.exact[1] < over && r.exact[3] > r.exact[1]);

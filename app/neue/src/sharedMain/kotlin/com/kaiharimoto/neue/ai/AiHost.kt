@@ -811,7 +811,7 @@ class AiHost(private val h: NeueHolders, private val ai: AiState) {
         }
     }
 
-    private companion object {
+    internal companion object {
         /** The tools an agent's report comes back through: what the agent read from outside comes with it. */
         val REPORTS = setOf("agent_wait", "agent_inbox", "consult", "delegate")
 

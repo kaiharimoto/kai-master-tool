@@ -70,6 +70,16 @@ pub enum Step {
     },
 }
 
+/// Where what a file holds is not the app's to look into: a world's files, a skill's, and a guide's original, which is kept because it
+/// does not read.
+const NOT_JUDGED: [&str; 3] = ["world/", "ai/skills/", "ai/guide-recovery/"];
+
+/// `SyncPlan.judged(path)`: whether what is at `path` is the app's own to look into.
+#[must_use]
+pub(crate) fn judged(path: &str) -> bool {
+    !NOT_JUDGED.iter().any(|folder| path.starts_with(folder))
+}
+
 /// `SyncPlan.plan(base, local, remote)`: a step for each item that needs one, by path. `me` is this device.
 #[must_use]
 pub fn plan(

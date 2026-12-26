@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The Android preview's walk on a running emulator or device (docs/rust/R5.md): install, launch seeding the made-up
+# The Android preview's walk on a running emulator, and on nothing else (docs/rust/R5.md): install, launch seeding the made-up
 # scene, check the builder drew, add a card from the pool by a double-tap, drag a card onto the deck, type in the search
 # and check the pool narrowed, go Home and come back, open a card and close it with Back, Back again to the system's
 # own back, and open the app afresh on the deck it saved. A picture at each step.
@@ -38,6 +38,8 @@
 # Writes into <out-folder>: one picture a step, the whole log, the crash buffer, the app's own lines, the input
 # method's state, the app's memory, and summary.md (also added to the run's summary on GitHub).
 set -u
+ANDROID_SERIAL=$("$(dirname "${BASH_SOURCE[0]}")/../../../tools/android/emulator-only.sh") || exit 2
+export ANDROID_SERIAL
 
 apk=${1:?apk}
 out=${2:?out folder}
@@ -110,9 +112,19 @@ centre() {
 }
 # The form the page is laid out as now.
 form_now() { layout | sed -n 's/.* ends: form \(.*\) page .*/\1/p'; }
+wait_form() {
+  local end=$((SECONDS + $2))
+  while [ "$SECONDS" -lt "$end" ]; do
+    [ "$(form_now)" = "$1" ] && return 0
+    sleep 1
+  done
+  return 1
+}
 # The deck's cards in all, and the pool's results shown, from the last frame drawn.
 frame() { lines | grep -E '^[A-Z]/NeueFrame *: ' | tail -1; }
 total() { frame | sed -n 's/.*deck main \([0-9]*\) extra \([0-9]*\) side \([0-9]*\);.*/\1 \2 \3/p' | awk '{ print $1 + $2 + $3 }'; }
+# The open deck's name, which tells two decks of as many cards apart.
+named() { frame | sed -n 's/.*; named "\([^"]*\)";.*/\1/p'; }
 pool() { frame | sed -n 's/.*; pool \([0-9]*\) of \([0-9]*\) query.*/\1/p'; }
 # Waits up to <seconds> for the deck's total to be <want>.
 wait_total() {
@@ -250,7 +262,9 @@ expect "$m" NeueSurface 'GL made: ' 30 "GLES and Skia"
 expect "$m" NeueFrame 'surface 1 frame 1 drawn: .*paper read back right' 30 "the first frame drawn on the GPU and read back"
 expect "$m" NeueFrame 'surface 1 frame [0-9]+ drawn: .*picture read back right' 30 "the first card's picture drawn"
 expect "$m" NeueLayout 'card:main:0=' 30 "the page laid out, its cards where the walk can touch them"
-form=$(layout | sed -n 's/.* ends: form \(.*\) page .*/\1/p')
+# A layout is said a line at a time, and read in the middle it has no end yet.
+wait_form "$want_form" 10
+form=$(form_now)
 if [ "$form" = "$want_form" ]; then pass "laid out as $form, as $size at $dpi dpi is"; else fail "laid out as $form, where $size at $dpi dpi is $want_form"; fi
 # The pictures kept by the seed arrive in the frames after the first.
 sleep 3
@@ -400,8 +414,8 @@ if after "$m" NeueStart | grep -q 'android_main'; then fail "android_main ran ag
 sleep 2
 shot 7-back-from-home
 
-# 7. Back: a card held opens large; Back closes it and the app stays; Back again is the system's own, which leaves the
-# app for home with the process kept.
+# 7. Back: a card held opens large; Back closes it and the app stays; Back again leaves the
+# app for home, with the process and the activity kept.
 read -r x y <<< "$(centre card:main:2)"
 m=$(mark)
 adb shell input swipe "$x" "$y" "$x" "$y" 900
@@ -416,10 +430,10 @@ if after "$m" NeueLife | grep -q 'stopped'; then fail "the first Back left the a
 shot 8-back-closed
 m=$(mark)
 adb shell input keyevent KEYCODE_BACK
-expect "$m" NeueLife 'stopped' 10 "Back with nothing to close is the system's: the app left the screen"
+expect "$m" NeueLife 'stopped' 10 "Back with nothing to close: the app left the screen"
 sleep 2
 if alive; then pass "the process kept"; else fail "the process is gone after Back"; fi
-if after "$m" NeueLife | grep -q 'destroyed'; then note "- the activity was destroyed by the system's back"; fi
+if after "$m" NeueLife | grep -q 'destroyed'; then fail "Back ended the activity: Undo, the place and Ai's answer went with it"; else pass "the activity kept behind"; fi
 shot 9-back-home
 
 # 8. Opened afresh: the app's process ended and started again opens on the deck it saved, from its own store.
@@ -820,14 +834,6 @@ back_says 'closed the companion' "Back closes the companion"
 # by itself, Auto follows the system, Portrait stands it up. A tablet lies down whichever way it is held.
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
-wait_form() {
-  local end=$((SECONDS + $2))
-  while [ "$SECONDS" -lt "$end" ]; do
-    [ "$(form_now)" = "$1" ] && return 0
-    sleep 1
-  done
-  return 1
-}
 rotate() {
   local n
   n=$(count NeueScreen)
@@ -1165,12 +1171,14 @@ cexpect 0 NeueCrash 'the last run left: Your unsaved deck was kept as Lantern Pa
 copy=$(adb shell run-as "$pkg" ls files/neue-rs-preview/recovered 2>/dev/null | tr -d '\r')
 if echo "$copy" | grep -E -q '^Lantern Parade [0-9]{8}-[0-9]{6}\.ydkx$'; then pass "one copy of the deck nobody saved: $copy"; else fail "the recovered folder holds: ${copy:-nothing}"; fi
 shot "43-the-copy-offered"
+# The library's deck has as many cards, so the count alone says nothing of the press: the two are told apart by their names.
+library=$(named)
+if [ "$library" = deck ]; then pass "the library's own deck is open before it: $library"; else fail "the deck open before the copy is ${library:-nothing}, and not the library's"; fi
 if tap_name shell:note; then
-  # Its word is waited for first: the deck in the library has as many cards, so the count alone says nothing of the press.
-  if [ -n "$had" ] && [ "$had" -gt 0 ] && wait_named shell:toast 15 && wait_total "$had" 15; then
-    pass "Open brings the copy in whole: $had cards"
+  if [ -n "$had" ] && [ "$had" -gt 0 ] && wait_named shell:toast 15 && wait_total "$had" 15 && [ "$(named)" = "Lantern Parade" ]; then
+    pass "Open brings the copy in whole: $(named), $had cards"
   else
-    fail "Open did not bring the copy in: $(total) cards, and $had before the crash"
+    fail "Open did not bring the copy in: $(named), $(total) cards, and $had before the crash"
   fi
   sleep 2
   if adb shell run-as "$pkg" ls files/neue-rs-preview/operator/guard-restart.txt > /dev/null 2>&1; then fail "the word was answered, and is there still"; else pass "answered, the word is let go of"; fi

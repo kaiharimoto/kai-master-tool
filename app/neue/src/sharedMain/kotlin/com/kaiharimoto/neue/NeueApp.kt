@@ -395,7 +395,8 @@ private fun ShellIn(h: NeueHolders) {
         h.textFocus.trace?.invoke(
             "keyboard ${keyboard.name.lowercase()}, typing ${session ?: "none"}, ${letGo.words()}${if (letsGo) ", lets go" else ""}",
         )
-        if (letsGo && neue.touchFirst) h.focus?.clearFocus()
+        // Put away by a card opened large, it comes back with the field (B1275).
+        if (letsGo && neue.touchFirst && neue.viewing == null) h.focus?.clearFocus()
     }
 
     // The tablet's first run (touch swarm, rec 20): the three things a finger does to a
@@ -484,7 +485,7 @@ private fun ShellIn(h: NeueHolders) {
                                             checking = h.updates.checking,
                                             onCheckUpdates = { h.updates.check(userInitiated = true) },
                                             onReportIssue = { Platform.reportIssue() },
-                                            onOpenDataDir = { Platform.open(Platform.dataDir) },
+                                            onOpenDataDir = { neue.show(Platform.dataDir) },
                                             onSearchEffects = h::setSearchEffects,
                                             art = h.art,
                                             ai = h.ai,

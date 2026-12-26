@@ -307,7 +307,7 @@ fn dressed(app: &mut App, ask: &Ask) {
 
 /// `--shootout-priors=demo`: a reading of the deck as Ai's would be, written before the demo deals.
 pub fn priors(app: &App, deck: &str, opponent: Option<&str>) {
-    let library = app.library.as_ref().expect("a library");
+    let library = app.library.as_deref().expect("a library");
     let stored = neue_store::decks::by_id(library, deck).expect("read").expect("a saved deck");
     let mut cards: Vec<i32> = Vec::new();
     for id in &stored.entry.deck.main {

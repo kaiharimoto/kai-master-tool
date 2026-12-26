@@ -162,3 +162,57 @@ for the other's. The planted mistakes run in a tree of their own, with a folder 
 B1056 (Prep is read once, and what counts its games waits for that), B153 (a table left while it is looked for), B154 (whose eyes the
 Shortcut window names cards by, Rust's rule: `DuelShortcuts.names`, `told`) and B674 (a swarm that could not start keeps its brief). Each
 has a test that failed first. `:guest` was not built here, and it has the Shortcut window too, through `:table`.
+
+## B1187 and B1065
+
+B1187. Afloat, the deck stands over a phone's dock, as it does over the desk's panes, and the dock's words go with the chrome. Under a
+dock at Pool the deck is laid out as at Split from the moment zen is deep until it is back. A deck that scrolls is not cut while it
+floats, and one taller than the window has no least size, so all of it is in sight (`ZenStage`'s 0.6 stays for every other).
+
+B1065. The lead chose the number that battles alone, where both do not fit whole in Label ([b1065-plates.png](b1065-plates.png), the
+middle). It happens past a phone too: a plate on a 1280 by 800 tablet is 60.6 dp wide, and its letters ask 78 for *2650 / 1050*. A row
+may so hold one plate with both numbers beside one with one; the size of the words is the row's. Under 40 dp a card has no plate, as
+before (every table at 360 dp), and Kotlin now tells a screen reader its numbers there too, as Rust did.
+
+## B1191 and B1194
+
+B1191. What opens a folder is judged by how it ends, for ten seconds, off the window's thread; `explorer` ends in failure either way, so
+on Windows only one that cannot be started is told. In Rust Ai's folder opens the data folder. Android's `Platform.open` was not compiled here.
+
+B1194. The least room is 116 dp for one hand and 212 for more, times half of one more than the letters' scale, in both apps
+(`handsLeast`, `hands_least`): under it that side scrolls. At the letters' own size no picture moved.
+
+B1058. A phone's deck stands over the dock as long as it floats, not only while zen is deep. At Pool the fade is on a layer of the
+page's size (`TallBuilder`): one of the deck's own size cuts what floats past it. `ZenLayer::rect_of` holds only once zen is deep.
+
+## The largest letters, looked at (LATER 30 to 34)
+
+Every page was drawn in Rust at 2.6 times the letters, at 640 by 308, 320 by 640 and 1000 by 625 dp, and the builder at seven sizes
+and five letters. None of the five rows leaves a person with no way: the page's number and tab (30), *More…* › Legality and Decks (31),
+the button itself, short of its word (32), the screen reader and the sections (33), the menu (34). What did was not in the list: B1059, the pool of
+a phone lying down with no card in it. Upright, the dock at Pool has a row of cards at every size but 320 by 640 and 360 by 640 at the
+very largest, where the phone lying down now has one.
+
+B1261 to B1263. Every page's scenes were laid out at 640 by 360 dp, lying down, and each box that scrolls was asked for its height:
+`tests/lying_room.rs` keeps the question. The Mapper's page scrolls there and its lists are as high as the page (`high`, `Sheet::lying`).
+A page's field that is in no such box is raised with the whole page over the keyboard (`Shell::raise_page`, `Page::raised_for`).
+
+## B1246 to B1250, what a half hour on a phone met
+
+All five were as critic A said, in both apps, and none was meant. B1248 is the desk's as well: `Duels.act` asks what the Battle Phase
+leaves (`leaves`), so a press, a key and a typed line all say it, and Ai's own moves do not. The chip's cross is kept on `Duels`
+(`battleLetGo`, `battle_let_go`) for that. The desk's board beside its Side Deck says "Empty" in a column with no room for an action, and
+is as it was. B1247 mends that dialog alone. Other dialogs with no action of their own, left by Back or by the veil over or under them:
+the reader's references, the palette's two, Shootout's results, versus and trust, the Mapper's stress and three of its page's, Replays.
+
+## B1274 to B1277, the last half hour on a phone
+
+To walk a phone's window: `4967c571d`'s change to `neue-app/src/main.rs`, `WINIT_X11_SCALE_FACTOR=2`, and the host's `set_ime` by whether a
+field has the keys. A phone's hand is `NEUE_PREVIEW_PHONE=360x800`.
+
+B1275. `Shell::field_in_sight` is what the soft keyboard is asked for by; `Shell::field` stays what a key goes to. The lines in
+`neue-android/src/shell.rs` were not compiled here, for that file is built for Android alone. In Kotlin only the search's keyboard
+comes back; in Rust any field's.
+
+B1276. What the heading needs is Kotlin's `minIntrinsicWidth`; Rust adds it up in `inspector::heading_least`. B1277: a menu leaves out a
+hint that is written as one of the shortcuts is (`CHORDS`, `menu::entry`), on a tablet with no keyboard as on a phone.

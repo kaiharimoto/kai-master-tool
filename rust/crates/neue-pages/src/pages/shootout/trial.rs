@@ -10,13 +10,13 @@ use neue_core::shootout::bench::trial_draws::Shown as Hand;
 use neue_core::shootout::model::trial::{Answer, Stratum};
 use neue_core::shootout::store::shootout_log::{RATE, StoredTrial};
 use neue_kit::grounds::Ground;
-use neue_kit::kit::ActionStyle;
+use neue_kit::kit::{ActionStyle, Role};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::press::Press;
 
 use super::hands::{CARD, CHOICE, DRAW_MINE, DRAW_THEIRS, How, Tap};
 use super::setup::READ;
-use super::{ASKS, OPENS, PLAIN, PRIMARY, Sheet, chord, tall};
+use super::{ASKS, HANDS_UP, OPENS, PLAIN, PRIMARY, Sheet, chord, tall};
 use crate::builder::Form;
 use crate::shell::{App, Menu, Room, Row, SWIPE};
 use crate::shootout::{Dealt, Shootouts, View, WhyAsk, answer_of, chose_left};
@@ -37,6 +37,9 @@ const SKIP: &str = "shootout:why:skip";
 const DONE: &str = "shootout:why:done";
 /// An answer's own line, a finger's least, in dp.
 const ANSWER_ROW: f32 = 44.0;
+/// The least height a hand's cards are read in, dp, and the box a page too short for that scrolls in.
+const LEAST_HAND: f32 = 96.0;
+const TRIAL: &str = "scroll:shootout:trial";
 /// A card's words in the strip they are read in, by its passcode.
 const READ_ON: &str = "scroll:shootout:read:";
 /// The words of the card being read, over the title of two hands lying down: a press puts them away.
@@ -108,6 +111,15 @@ pub(super) fn reasons_menu(app: &App, at: (f32, f32)) -> Option<Menu> {
     Some(Menu { beneath: Some(CARD), ..Menu::new("shootoutreasons", at, rows) })
 }
 
+/// The hands' side and what is asked beside it, on a phone lying down: how wide each is, how high the hands, and whether their
+/// side is drawn up.
+struct Lying {
+    left: i32,
+    asks: i32,
+    height: i32,
+    drawn_up: bool,
+}
+
 impl Sheet<'_> {
     pub fn trial(&self, room: Room) -> Node {
         self.trial_with(room, false)
@@ -164,9 +176,9 @@ impl Sheet<'_> {
                 below.push(if folded { self.why_folded(question) } else { question });
             }
             let shown = s.teach.verdict.as_ref().filter(|_| self.ai).and_then(answer_of);
-            below.push(self.answers(s.thinking, alone, ANSWER, shown));
+            below.push(self.answers(s.thinking, alone, ANSWER, (shown, self.across(room))));
             if self.lying() && !self.one_hand() {
-                below.push(self.strip_beside(self.last_said(alone, false).as_deref()));
+                below.push(self.strip_beside(self.last_said(alone, false).as_deref(), &above, room));
             }
             if !folded {
                 below.push(self.why(&s.marks.tags, s.marks.decisive, alone));
@@ -189,7 +201,7 @@ impl Sheet<'_> {
         }
         if self.lying() {
             if self.is_pair() {
-                below.push(self.strip_beside(self.last_said(alone, false).as_deref()));
+                below.push(self.strip_beside(self.last_said(alone, false).as_deref(), &above, room));
             }
             below.extend(above.split_off(1));
         }
@@ -233,6 +245,11 @@ impl Sheet<'_> {
         (self.px(across), self.px(down), self.px(gap))
     }
 
+    /// How wide what stands round a hand is, in pixels.
+    fn across(&self, room: Room) -> i32 {
+        (room.width - 2 * self.edges().0).max(0)
+    }
+
     /// What `above` and `below` leave of `room` for the hands, dp.
     fn left(&self, above: &[Node], below: &[Node], room: Room) -> (f32, f32) {
         let (across, down, gap) = self.edges();
@@ -240,6 +257,12 @@ impl Sheet<'_> {
         let taken: i32 = above.iter().chain(below).map(|node| tall(node, width) + gap).sum();
         let height = (room.height - 2 * down - taken).max(0);
         (width as f32 / self.kit.density, height as f32 / self.kit.density)
+    }
+
+    /// The least height the hands on the page can be read in, dp.
+    fn least_hands(&self) -> f32 {
+        let hands = if self.one_hand() { 1.0 } else { 2.0 };
+        hands * (LEAST_HAND + self.head_height())
     }
 
     /// `above`, then what is left of `room` for the hands, then `below`: a hand is as large as it can be.
@@ -254,12 +277,24 @@ impl Sheet<'_> {
             return self.beside(above, below, room, hands);
         }
         let (across, down, gap) = self.edges();
-        let hands = hands(self.left(&above, &below, room));
+        let (width, left) = self.left(&above, &below, room);
+        let least = self.least_hands();
         let mut parts = above;
-        parts.push(hands.outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true));
+        let padded = Modifier::Padding(across, down, across, down);
+        if self.kit.large() && left < least {
+            // With large letters what is said round the hands left them nothing: the page scrolls, and they are seen.
+            let hands = hands((width, least)).outside(vec![Modifier::FillMaxWidth, Modifier::Height(self.px(least))]);
+            parts.push(hands);
+            parts.extend(below);
+            let scrolled = Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(TRIAL));
+            return Node::column(gap, Bias::START, parts)
+                .with(Modifier::FillMaxWidth)
+                .outside(vec![Modifier::FillMaxSize, scrolled, padded])
+                .named(TRIAL);
+        }
+        parts.push(hands((width, left)).outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true));
         parts.extend(below);
-        Node::column(gap, Bias::START, parts)
-            .outside(vec![Modifier::FillMaxSize, Modifier::Padding(across, down, across, down)])
+        Node::column(gap, Bias::START, parts).outside(vec![Modifier::FillMaxSize, padded])
     }
 
     /// [`Self::filled`] on a phone lying down, which has no height for what is asked under the hands: `above` over them, and
@@ -267,10 +302,7 @@ impl Sheet<'_> {
     /// there, and the hands no room at all (B105).
     fn beside(&self, above: Vec<Node>, below: Vec<Node>, room: Room, hands: impl FnOnce((f32, f32)) -> Node) -> Node {
         let (across, down, gap) = (self.px(12.0), self.px(4.0), self.px(8.0));
-        let width = (room.width - 2 * across).max(0);
-        // Two hands to choose from ask one short question, and need the width.
-        let asks = if self.is_pair() { kotlin_round(width as f32 / 3.0) } else { kotlin_round(width as f32 * 0.4) };
-        let left = width - asks - across;
+        let Lying { left, asks, height, drawn_up } = self.sides(&above, room);
         // From its top with each hand: drawn up for a reason, it began the next with its best answers out of sight.
         let judged = match self.s.view {
             View::Versus => self.s.versus.answers,
@@ -278,20 +310,16 @@ impl Sheet<'_> {
         };
         let about = format!("{ASKS}{judged}{}", if self.s.asking.is_some() { ":why" } else { "" });
         let alone = self.one_hand();
-        let mut taken: i32 = above.iter().map(|node| tall(node, left) + gap).sum();
-        if alone {
-            taken += self.px(READ_LYING) + gap;
-        }
-        let height = (room.height - 2 * down - taken).max(0);
         let hands = hands((left as f32 / self.kit.density, height as f32 / self.kit.density));
         let mut cards = above;
-        cards.push(hands.outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true));
+        cards.push(hands.outside(vec![Modifier::FillMaxWidth, Modifier::Height(height)]));
         if alone {
             // Under the one hand, whose cards the width holds small: the answers stay where they are while a card is read.
             let told =
                 self.last_said(self.alone(), false).filter(|_| self.s.view == View::Trial && self.s.asking.is_none());
-            cards.push(self.reading_strip(told.as_deref()));
+            cards.push(self.words_strip(self.s.reading, told.as_deref(), !drawn_up));
         }
+        let hands_up = about.replacen(ASKS, HANDS_UP, 1);
         let said = Node::column(gap, Bias::START, below)
             .outside(vec![
                 Modifier::Width(asks),
@@ -299,9 +327,16 @@ impl Sheet<'_> {
                 Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(&about)),
             ])
             .named(about);
-        let mut over = vec![Node::column(gap, Bias::START, cards).with(Modifier::FillMaxSize)];
+        let mut cards = Node::column(gap, Bias::START, cards);
+        if drawn_up {
+            let by = Modifier::VerticalScrolled(self.px(30.0), self.app.scrolled(&hands_up));
+            cards = cards.outside(vec![Modifier::FillMaxSize, by]).named(hands_up);
+        } else {
+            cards = cards.with(Modifier::FillMaxSize);
+        }
+        let mut over = vec![cards];
         if let Some(reading) = self.s.reading.filter(|_| !alone && !self.is_pair()) {
-            let words = self.words_strip(Some(reading), None);
+            let words = self.words_strip(Some(reading), None, true);
             over.push(words.outside(vec![
                 Modifier::Ground(Ground::Over(self.kit.colors.paper)),
                 Modifier::Press(Press::new(READ_AWAY).caption("Put its words away")),
@@ -312,6 +347,27 @@ impl Sheet<'_> {
             .outside(vec![Modifier::FillMaxSize, Modifier::Padding(across, down, across, down)])
     }
 
+    /// The two sides of a phone lying down, `above` over the hands: with large letters what stands over the hands and in them
+    /// leaves the cards nothing (B1194), so they keep their room, and their side is drawn up by a finger, from its top with each
+    /// hand.
+    fn sides(&self, above: &[Node], room: Room) -> Lying {
+        let (across, down, gap) = (self.px(12.0), self.px(4.0), self.px(8.0));
+        let width = (room.width - 2 * across).max(0);
+        // Two hands to choose from ask one short question, and need the width.
+        let asks = if self.is_pair() { kotlin_round(width as f32 / 3.0) } else { kotlin_round(width as f32 * 0.4) };
+        let (left, alone) = (width - asks - across, self.one_hand());
+        let taken: i32 = above.iter().map(|node| tall(node, left) + gap).sum();
+        let taken = if alone { taken + self.px(READ_LYING) + gap } else { taken };
+        let (left_over, least) = (room.height - 2 * down - taken, self.hands_least(alone));
+        Lying { left, asks, height: left_over.max(least), drawn_up: left_over < least }
+    }
+
+    /// `handsLeast`: the least room hands have lying down, their heads and their cards' words with them, as large as the letters
+    /// are, in pixels: one, or more.
+    fn hands_least(&self, one: bool) -> i32 {
+        self.px((if one { 116.0 } else { 212.0 }) * (1.0 + self.kit.text_scale) / 2.0)
+    }
+
     /// Whether a finger across the page answers it: it does for a hand, and says nothing of two to choose from.
     fn swipes(&self) -> bool {
         self.s.view == View::Versus || self.s.asking.is_none() && self.s.dealt.as_ref().is_none_or(Dealt::rates)
@@ -320,8 +376,10 @@ impl Sheet<'_> {
     /// The strip of two hands lying down, in its place under what is asked: the card being read has its words there under the
     /// question of a pair, and over the title for theirs over yours, so that no answer moves. There no card is read in it: it is
     /// as high as its words, and in sight under the answers.
-    pub fn strip_beside(&self, said: Option<&str>) -> Node {
-        if self.is_pair() { self.reading_strip(said) } else { self.told(said) }
+    /// `above` is what the page began with, whose title alone stands over the hands.
+    pub fn strip_beside(&self, said: Option<&str>, above: &[Node], room: Room) -> Node {
+        let title = above.get(..1).unwrap_or_default();
+        if self.is_pair() { self.reading_strip(said) } else { self.told(said, !self.sides(title, room).drawn_up) }
     }
 
     /// Whether two hands to choose from are on the page.
@@ -383,11 +441,11 @@ impl Sheet<'_> {
     /// `ReadingStrip`: the card being read, under the hands.
     /// Where none is, `said` and how one is read.
     pub fn reading_strip(&self, said: Option<&str>) -> Node {
-        self.words_strip(self.s.reading, said)
+        self.words_strip(self.s.reading, said, true)
     }
 
     /// The same with `reading` read in it, or no card.
-    fn words_strip(&self, reading: Option<i32>, said: Option<&str>) -> Node {
+    fn words_strip(&self, reading: Option<i32>, said: Option<&str>, up: bool) -> Node {
         let card = reading.and_then(|id| self.app.builder.cards.by_id(CardId(id)));
         let said = match card {
             Some(card) => {
@@ -402,7 +460,7 @@ impl Sheet<'_> {
                     self.column(2.0, vec![self.kit.label(&card.name, false), self.lines(&text, false, 2)])
                 }
             }
-            None => self.told(said),
+            None => self.told(said, up),
         };
         Node::stack((Bias::START, Bias::START), vec![said]).outside(vec![
             Modifier::FillMaxWidth,
@@ -411,11 +469,12 @@ impl Sheet<'_> {
     }
 
     /// What the strip says while no card is read in it.
-    fn told(&self, said: Option<&str>) -> Node {
+    fn told(&self, said: Option<&str>, up: bool) -> Node {
         match said {
             Some(said) => self.quiet(&format!("{said} Hold a card to read it.")),
             None if self.phone && self.swipes() => {
-                self.quiet("Hold a card to read it. Swipe right for a win, left for a loss, up for a coin flip.")
+                let up = if up { ", up for a coin flip." } else { "." };
+                self.quiet(&format!("Hold a card to read it. Swipe right for a win, left for a loss{up}"))
             }
             None if self.touch => self.quiet("Hold a card to read it."),
             None => self.quiet("Hover a card to read it."),
@@ -440,18 +499,19 @@ impl Sheet<'_> {
 
     /// A first visit's answers: the scale, still.
     pub fn still_answers(&self, alone: bool) -> Node {
-        self.answers(true, alone, STILL, None)
+        self.answers(true, alone, STILL, (None, 0))
     }
 
     /// The scale of a hand being judged.
-    pub fn answer_scale(&self, thinking: bool, alone: bool) -> Node {
-        self.answers(thinking, alone, ANSWER, None)
+    pub fn answer_scale(&self, thinking: bool, alone: bool, room: Room) -> Node {
+        self.answers(thinking, alone, ANSWER, (None, self.across(room)))
     }
 
     /// `AnswerScale`: the five answers, best to worst, each a word and its band in tens, under its key at a desk; Ai's own, once
     /// it is shown, under its name.
-    fn answers(&self, off: bool, alone: bool, prefix: &str, ai: Option<Answer>) -> Node {
-        if self.lying() && prefix == ANSWER {
+    fn answers(&self, off: bool, alone: bool, prefix: &str, (ai, room): (Option<Answer>, i32)) -> Node {
+        let (gap, tall) = if self.phone { (4.0, 64.0) } else { (8.0, 72.0) };
+        if prefix == ANSWER && (self.lying() || !self.answers_fit(alone, room, gap)) {
             return self.answers_listed(off, alone, ai);
         }
         let one = |(i, answer): (usize, &Answer)| {
@@ -489,9 +549,19 @@ impl Sheet<'_> {
                 ])
                 .weighted(1.0, true)
         };
-        let (gap, tall) = if self.phone { (4.0, 64.0) } else { (8.0, 72.0) };
         Node::row(self.px(gap), Bias::START, words::SCALE.iter().enumerate().map(one).collect())
             .outside(vec![Modifier::FillMaxWidth, Modifier::Height(self.px(tall))])
+    }
+
+    /// Whether each word of the five answers has room in a fifth of a line `room` pixels wide.
+    fn answers_fit(&self, alone: bool, room: i32, gap: f32) -> bool {
+        if self.kit.large() {
+            // A line of the band and one of the answer are as high as they stand in, or more.
+            return false;
+        }
+        let inside = (room - 4 * self.px(gap)) / 5 - 2 * self.px(if self.phone { 4.0 } else { 12.0 });
+        let fits = |word: &str| self.kit.width_of(word, Role::Text) <= inside;
+        words::SCALE.iter().all(|answer| words::label(*answer, alone).split(' ').all(fits))
     }
 
     /// The question over its five answers, each on a line of its own a finger can press, whose own height parts them from it:

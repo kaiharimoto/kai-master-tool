@@ -53,6 +53,7 @@ import com.kaiharimoto.mastertool.core.ai.crew.Route
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.crew.TaskState
 import com.kaiharimoto.mastertool.core.ai.prompt.PromptBuilder
+import com.kaiharimoto.mastertool.core.async.Awake
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.ai.AiDesk
@@ -317,6 +318,20 @@ class Crews(private val ai: AiState) {
     fun profileOf(conversation: String?): RunProfile? = conversation?.let { synchronized(engines) { profiles[it] } }
 
     private val profiles = HashMap<String, RunProfile>()
+
+    /**
+     * Whether what [conversation] writes waits for the person's Keep, now or by what is kept of it: its root read from outside,
+     * or a crew of it ran under a profile. A record or a log that cannot be read says so too. Reads files.
+     */
+    internal fun heldToKeep(conversation: String): Boolean {
+        if (profileOf(conversation) != null || reviews.outsideOf(conversation, CrewEntry.ROOT).isNotEmpty()) return true
+        val logs = dirOf(conversation).listFiles().orEmpty().filter { it.name.startsWith("log-") && it.name.endsWith(".jsonl") }
+        // The profile is a log's first entry.
+        return logs.any { f ->
+            val first = runCatching { f.useLines { it.firstOrNull() } }.getOrNull().orEmpty()
+            CrewLog.read(first).firstOrNull()?.let { it.kind == CrewEntry.PROFILE } ?: true
+        }
+    }
 
     /** [conversation]'s crew when the person started it under a profile, else null. */
     fun budgeted(conversation: String): CrewEngine? =
@@ -642,7 +657,7 @@ class Crews(private val ai: AiState) {
             // Under a profile a question never waits for ever (REDTEAM R5): unanswered for [TRAY_DEADLINE_MS], it is no — the
             // safe answer — and said so, in the log and to Claude at the desk. A crew no one watches never hangs on a question.
             val deadline = if (profileOf(agent.crew) != null) TRAY_DEADLINE_MS else null
-            yes = if (deadline == null) row.answer.await() else withTimeoutOrNull(deadline) { row.answer.await() } ?: run {
+            yes = if (deadline == null) row.answer.await() else Awake.until(deadline) { row.answer.await() } ?: run {
                 val words = "No answer in ${deadline / 60_000} minutes to ${agent.label}'s question ${OneLine.quoted(title)}: taken as no."
                 // The log may be sent to somebody, and the question names what it is about (B1040): Claude at the desk hears it whole.
                 DiagnosticLog.event("crew ${agent.crew}: no answer in ${deadline / 60_000} minutes to a question of ${agent.label}: taken as no")

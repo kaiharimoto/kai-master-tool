@@ -1,0 +1,162 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 23:03:34 +0000
+Subject: [PATCH 06/22] The app's players remember that a hidden card was Set
+ this turn (B13)
+
+Seen.cut left it out with everything else of a card the seat cannot name, so the search feared a Trap on the turn it was Set. Anybody at
+the table sees that much, so it is told of the card as the worlds number it.
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Sk61mS3JJ3FNqYVk5dA9Nt
+---
+ rust/crates/neue-core/src/duel/search/seen.rs | 36 +++++++++++---
+ rust/crates/neue-core/tests/match_mends.rs    | 48 +++++++++++++++++--
+ 2 files changed, 74 insertions(+), 10 deletions(-)
+
+diff --git a/rust/crates/neue-core/src/duel/search/seen.rs b/rust/crates/neue-core/src/duel/search/seen.rs
+index fc9b78e678..9476e4daa7 100644
+--- a/rust/crates/neue-core/src/duel/search/seen.rs
++++ b/rust/crates/neue-core/src/duel/search/seen.rs
+@@ -5,7 +5,7 @@
+ //! Parity lanes: `search-worlds`, `search-ladder`.
+ 
+ use crate::board::board_card::DuelPhase;
+-use crate::duel::action::DuelAction;
++use crate::duel::action::{DuelAction, Place, Zone};
+ use crate::duel::ai::brief;
+ use crate::duel::effects::fx_fold;
+ use crate::duel::effects::fx_state::FxState;
+@@ -73,8 +73,8 @@ impl Seen {
+         // The duel's seed is its secret: the fork's header keeps none of it.
+         let source = Source { header: DuelHeader { seed: 0, start: None, ..src.header.clone() }, ..src };
+         let viewer = brief::viewer(knows, seat);
+-        let fx =
+-            cut(&fx_fold::fold(&game.header, game.played(), &kit.book, &kit.facts, &game.state), &game.state, viewer);
++        let engine = fx_fold::fold(&game.header, game.played(), &kit.book, &kit.facts, &game.state);
++        let fx = shown(&engine, &game.state, viewer, &source);
+         let them = 1 - seat;
+         let played = game.played();
+         let start = played.iter().rposition(|e| e.action == DuelAction::EndTurn).map_or(0, |i| i + 1);
+@@ -85,10 +85,10 @@ impl Seen {
+                 continue;
+             }
+             let before = game.state_at(i).expect("a log the physics reads");
+-            passes.push(Moment {
+-                view: DuelView::of(&before, viewer, game.header.seed).expect("a view of the table"),
+-                fx: cut(&fx_fold::fold(&game.header, &played[..i], &kit.book, &kit.facts, &before), &before, viewer),
+-            });
++            let view = DuelView::of(&before, viewer, game.header.seed).expect("a view of the table");
++            let engine = fx_fold::fold(&game.header, &played[..i], &kit.book, &kit.facts, &before);
++            let fx = shown(&engine, &before, viewer, &Source { view: view.clone(), ..source.clone() });
++            passes.push(Moment { view, fx });
+         }
+         let seed = fingerprint(&source.view);
+         let lines = if lines.is_empty() || game.state.active != seat {
+@@ -123,6 +123,28 @@ fn turn_hand(game: &DuelGame, seat: i32, start: usize) -> Vec<i32> {
+     out
+ }
+ 
++/// [`cut`], and what anybody at the table sees of the cards `viewer` cannot name, told of them as the worlds dealt from
++/// `source` number them: that one lying face-down was Set this turn (B13).
++fn shown(fx: &FxState, s: &DuelState, viewer: Option<i32>, source: &Source) -> FxState {
++    let mut out = cut(fx, s, viewer);
++    if viewer.is_none() {
++        return out;
++    }
++    let hidden = |u: &&i32| s.card(**u).is_some() && !DuelSight::sees(s, **u, viewer);
++    let set: Vec<Zone> = fx.set_cards.iter().filter(hidden).filter_map(|u| zone_of(s, *u)).collect();
++    if !set.is_empty() {
++        let dealt = DuelFork::table(source, 0, "").state;
++        out.set_cards.extend(
++            dealt.cards.uids().iter().copied().filter(|u| zone_of(&dealt, *u).is_some_and(|z| set.contains(&z))),
++        );
++    }
++    out
++}
++
++fn zone_of(s: &DuelState, uid: i32) -> Option<Zone> {
++    if let Some(Place::Zone(z)) = s.place_of(uid) { Some(z) } else { None }
++}
++
+ /// `Seen.cut(fx, s, viewer)`: `fx` with every card `viewer` cannot see on `s` left out.
+ #[must_use]
+ pub fn cut(fx: &FxState, s: &DuelState, viewer: Option<i32>) -> FxState {
+diff --git a/rust/crates/neue-core/tests/match_mends.rs b/rust/crates/neue-core/tests/match_mends.rs
+index 2cc6cd34b3..96e7220a80 100644
+--- a/rust/crates/neue-core/tests/match_mends.rs
++++ b/rust/crates/neue-core/tests/match_mends.rs
+@@ -5,7 +5,8 @@ use std::rc::Rc;
+ 
+ use neue_core::board::board_card::{CardPosition, DuelPhase};
+ use neue_core::duel::action::{self, DuelAction, Place};
+-use neue_core::duel::effects::fx_engine::FxMove;
++use neue_core::duel::effects::fx_engine::{self, FxMove};
++use neue_core::duel::effects::fx_state::FxTable;
+ use neue_core::duel::log::{DuelGame, DuelHeader, SeatSetup};
+ use neue_core::duel::matches::match_door::MatchDoor;
+ use neue_core::duel::matches::match_referee::{self, Cued, MatchMemo, MatchRules, Next};
+@@ -15,7 +16,8 @@ use neue_core::duel::search::ladder::greedy_player::GreedyPlayer;
+ use neue_core::duel::search::search_player::{SearchPlayer, Strength};
+ use neue_core::duel::search::search_version;
+ use neue_core::duel::search::seat_door::{CueKind, DoorPlayer, FirstChoice, SeatDoor};
+-use neue_core::duel::search::worlds::Prior;
++use neue_core::duel::search::seen::Seen;
++use neue_core::duel::search::worlds::{self, Prior};
+ use neue_core::duel::state::{PileKind, ZoneKind};
+ 
+ /// Made-up monsters of the reference cards, with the ATK printed on them.
+@@ -59,8 +61,14 @@ impl Sat {
+         out
+     }
+ 
++    /// Set out before the match, by nobody.
+     fn does(&mut self, actions: &[DuelAction]) {
+-        let r = self.game.act(actions, None, 0, false, None, &[]).expect("a table that holds");
++        self.by(None, actions);
++    }
++
++    /// Made at the table by a seat, or by nobody.
++    fn by(&mut self, seat: Option<i32>, actions: &[DuelAction]) {
++        let r = self.game.act(actions, seat, 0, false, None, &[]).expect("a table that holds");
+         assert_eq!(r.problem, None);
+         self.game = r.game;
+     }
+@@ -215,3 +223,37 @@ fn the_link_under_one_that_has_resolved_is_resolved_too() {
+         assert_eq!((t.state().chain.len(), t.state().seats[1].lp), (0, 8100));
+     }
+ }
++
++/// The table a seat's search plays on, the other seat's hidden cards guessed from a deck of this one card.
++fn world(game: &DuelGame, seat: i32, code: i32) -> (Seen, FxTable) {
++    let kit = bench::kit();
++    let seen = Seen::of(game, seat, &kit, "self");
++    let prior = Prior::Decklist { main: vec![code; 60], extra: Vec::new() };
++    let state = worlds::deal(&seen, &prior, 1, &kit, worlds::HOLD_BACK).remove(0).game.state;
++    let table = FxTable { state, fx: Rc::new(seen.fx.clone()), book: kit.book.clone(), facts: kit.facts, seed: 0 };
++    (seen, table.current())
++}
++
++/// Seat 1's Trap, Set as its turn stands, with a monster of seat 0's for it to take.
++fn trap_set() -> (Sat, i32) {
++    let mut sat = Sat::with([[KNIGHT_2100; 5], [SNARE, COLOSSUS, COLOSSUS, COLOSSUS, COLOSSUS]]);
++    sat.monster(0, KNIGHT_2100, 2, CardPosition::FaceUpAtk);
++    let uid = sat.of(1, SNARE, PileKind::Hand);
++    let to = Place::Zone(action::Zone { seat: 1, kind: ZoneKind::Spell, index: 3 });
++    let (pos, how) = (Some(CardPosition::FaceDownDef), Some("set".into()));
++    sat.by(Some(1), &[DuelAction::Move(action::Move { uid, to, pos, how, over: false })]);
++    (sat, uid)
++}
++
++/// B13: anybody at the table saw the card being Set, and that it waits a turn.
++#[test]
++fn a_hidden_card_set_this_turn_waits_in_the_searchs_worlds_too() {
++    let (mut sat, _) = trap_set();
++    for waits in [true, false] {
++        let (_, t) = world(&sat.game, 0, SNARE);
++        let uid = t.state.seats[1].spells[3].expect("the card that was Set");
++        assert_eq!(t.state.card(uid).expect("a card").code, SNARE);
++        assert_eq!(fx_engine::refusal(&t, 1, uid, "e1").is_some(), waits);
++        sat.by(Some(1), &[DuelAction::EndTurn]);
++    }
++}

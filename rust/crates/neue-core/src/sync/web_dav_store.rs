@@ -57,8 +57,7 @@ impl<'a> WebDavStore<'a> {
     ///
     /// The server could not be reached or would not.
     pub fn test(&self) -> Result<(), SyncError> {
-        self.make_folders()?;
-        self.list(DEVICES).map(|_| ())
+        self.make_folders().and_then(|()| self.list(DEVICES)).map(|_| ()).map_err(untried)
     }
 
     fn make_folders(&self) -> Result<(), SyncError> {
@@ -92,11 +91,60 @@ impl<'a> WebDavStore<'a> {
 /// A list with an address nobody can read: what else it holds is not known, so nothing is synced by it (B150).
 const UNREAD: &str = "The server's list of files could not be read. Try again, or ask whoever runs it.";
 
-fn check(r: &Answer, doing: &str) -> Result<(), SyncError> {
-    if r.ok() {
-        return Ok(());
+/// `why`, of a server that is not kept yet, so that nothing tries it again by itself.
+#[must_use]
+pub fn untried(why: SyncError) -> SyncError {
+    match why {
+        SyncError::Busy(said, _) => SyncError::Said(format!("{}{SOON}", said.trim_end_matches(AGAIN))),
+        why => why,
     }
-    Err(SyncError::Said(match r.status {
+}
+
+const PAGE: &str = "The server answered with a page instead of a list of files: a network's sign-in page may be in the way, \
+                    or the address is not a WebDAV folder's.";
+const AGAIN: &str = " Sync will try again in a few minutes.";
+const SOON: &str = " Try again in a few minutes.";
+
+/// `WebDavStore.WAIT_MOST_MS`: the longest a server is left alone, however long it asks.
+pub const WAIT_MOST_MS: i64 = 180_000;
+
+/// `WebDavStore.waitMs(header)`: what a `Retry-After` asks for: its seconds, or for a date, which is not read, the longest there is
+/// (B1167).
+#[must_use]
+pub fn wait_ms(header: Option<&str>) -> Option<i64> {
+    let said = header.map(kotlin::trim).filter(|said| !said.is_empty())?;
+    let seconds = said.bytes().all(|b| b.is_ascii_digit()).then(|| said.parse::<i64>().ok()).flatten();
+    Some(seconds.map_or(WAIT_MOST_MS, |s| s.min(WAIT_MOST_MS / 1000) * 1000))
+}
+
+/// Whether what a server says of a folder is a list, and all of it. A page to sign in on is no empty folder: nothing would be kept, and
+/// nobody told (B1165). Nor is a list cut off on its way, whatever the server's word for it: the other device's news would be missed,
+/// and the sync said to have gone well (B1230).
+fn whole(said: &str) -> Result<(), SyncError> {
+    const CLOSED: &str = r"</(?:[A-Za-z0-9]+:)?multistatus\s*>|<(?:[A-Za-z0-9]+:)?multistatus(?:\s[^>]*)?/>";
+    if !said.contains("multistatus") {
+        return Err(SyncError::said(PAGE));
+    }
+    if Regex::new(CLOSED, false).find(said).is_some() { Ok(()) } else { Err(SyncError::said(UNREAD)) }
+}
+
+/// What a list says `about` the folder itself. That has a status of its own, or one for each kind of its properties: what it lacks of
+/// those is no matter.
+fn own_status(about: &str) -> i32 {
+    let status = Regex::new(r"<(?:[A-Za-z0-9]+:)?status[^>]*>\s*HTTP/[0-9.]+\s+([0-9]{3})", false);
+    let own = status.find(about).filter(|_| !about.contains("propstat"));
+    own.and_then(|m| m.group(1).parse().ok()).unwrap_or(200)
+}
+
+fn check(r: &Answer, doing: &str) -> Result<(), SyncError> {
+    if r.ok() { Ok(()) } else { Err(refused(r.status, doing, r.retry_after.as_deref())) }
+}
+
+fn refused(code: i32, doing: &str, wait: Option<&str>) -> SyncError {
+    let busy = |why: &str| SyncError::Busy(format!("{why}{AGAIN}"), wait_ms(wait));
+    SyncError::Said(match code {
+        429 => return busy("The server asked the app to slow down."),
+        503 => return busy("The server is busy, or being looked after."),
         401 => {
             "The server refused the sign-in. Check the user name, and use an app password where the service has them."
                 .to_string()
@@ -105,7 +153,7 @@ fn check(r: &Answer, doing: &str) -> Result<(), SyncError> {
         404 => "The address was not found. It should be the WebDAV address of a folder.".to_string(),
         507 => "The server is out of space.".to_string(),
         code => format!("The server could not {doing} ({code})."),
-    }))
+    })
 }
 
 /// An address as a decoded path, without its scheme and host.
@@ -130,22 +178,31 @@ impl SyncStore for WebDavStore<'_> {
         }
         check(&r, "list the folder")?;
         let own = path(&url)?;
-        let href = Regex::new("<(?:[A-Za-z0-9]+:)?href>([^<]+)</(?:[A-Za-z0-9]+:)?href>", false);
+        // The mark may name its own namespace (B1230).
+        let href = Regex::new(r"<(?:[A-Za-z0-9]+:)?href(?:\s[^>]*)?>([^<]+)</(?:[A-Za-z0-9]+:)?href\s*>", false);
         let length = Regex::new(r"<(?:[A-Za-z0-9]+:)?getcontentlength[^>]*>\s*([0-9]+)\s*</", false);
         let said = r.text();
+        whole(&said)?;
         let hrefs = href.find_all(&said);
         let mut out: Vec<String> = Vec::new();
         let mut long: HashMap<String, i64> = HashMap::new();
         for (i, found) in hrefs.iter().enumerate() {
             let of = path(kotlin::trim(found.group(1)))?;
-            let name = of.rsplit('/').next().unwrap_or(&of);
-            if of.trim_end_matches('/') == own.trim_end_matches('/') || name.is_empty() {
-                continue;
-            }
-            out.push(name.to_string());
             // What is said of a file stands between its address and the next one's.
             let till = hrefs.get(i + 1).map_or(said.len(), |next| next.start);
             let about = &said[found.start + found.value().len()..till];
+            if of.trim_end_matches('/') == own.trim_end_matches('/') {
+                match own_status(about) {
+                    404 => return Ok(Vec::new()),
+                    code if code >= 400 => return Err(refused(code, "list the folder", None)),
+                    _ => continue,
+                }
+            }
+            let name = of.rsplit('/').next().unwrap_or(&of);
+            if name.is_empty() {
+                continue;
+            }
+            out.push(name.to_string());
             if let Some(n) = length.find(about).and_then(|m| m.group(1).parse().ok()) {
                 long.insert(name.to_string(), n);
             }

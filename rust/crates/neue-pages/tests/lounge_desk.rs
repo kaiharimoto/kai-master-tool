@@ -517,8 +517,8 @@ fn it_is_set_up_in_the_settings() {
     assert_eq!(door.0.lock().unwrap().wants, 2);
     t.window.click("settings:lounge:open:1");
     assert!(!center(&t).is_open());
-    // A port in use is said.
-    typed(&mut t, "settings:lounge:port", "1024");
+    // A port in use is said; it may be typed in the figures of another script (B1200).
+    typed(&mut t, "settings:lounge:port", "\u{0661}\u{0660}\u{0662}\u{0664}");
     t.window.hands.dispatch(Input::Key("enter", false, false, false));
     t.window.click("settings:lounge:open:0");
     let why = "The door could not open on port 1024: it is in use. Choose another port.";
@@ -670,7 +670,7 @@ fn the_decks_to_bring_are_in_the_order_they_were_last_changed() {
     let forty = (0..40).collect::<Vec<usize>>();
     for (id, name, at) in [("a", "Middle", 5), ("b", "Newest", 9), ("c", "Oldest", 2)] {
         t.window.keep(id, name, &forty, None);
-        let library = t.window.hands.app.library.as_ref().unwrap();
+        let library = t.window.hands.app.library.as_deref().unwrap();
         let mut deck = neue_store::decks::all(library).unwrap().into_iter().find(|d| d.entry.id == id).unwrap();
         deck.entry.updated_at = at;
         neue_store::decks::put(library, &deck).unwrap();

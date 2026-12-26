@@ -855,9 +855,12 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
         }
     }
 
-    /** [passcode]'s group, as the bench numbers the deck's roles; null for a card it does not hold. */
+    /** Whether the deck has groups, of its own or Ai's: the bench gives one that has none a single role, which says nothing (B1151). */
+    val grouped: Boolean get() = bench?.let { it.roleNames != listOf(Bench.ALL_CARDS) } == true
+
+    /** [passcode]'s group, as the bench numbers the deck's roles; null for a card it does not hold, and in a deck with no groups. */
     fun roleOf(passcode: Int): String? {
-        val b = bench ?: return null
+        val b = bench?.takeIf { grouped } ?: return null
         val i = b.own.indexOf(b.canonical(passcode)).takeIf { it >= 0 } ?: return null
         return b.roleNames.getOrNull(b.spec.roles.getOrNull(i) ?: return null)
     }

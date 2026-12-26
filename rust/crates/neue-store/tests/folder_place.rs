@@ -48,6 +48,43 @@ fn a_file_is_written_whole_and_read_back() {
     assert_eq!(place.list("blobs").expect("listed"), ["abc"], "a blob's name has no kind");
 }
 
+/// What is about to be sent lies beside its place, under a name no device reads, until it is put there; what is never put goes with the
+/// sync, and what a sync that was ended left goes a day later.
+#[test]
+fn what_is_written_ahead_is_nobodys_until_it_is_put_in_its_place() {
+    let (dir, place) = place();
+    assert!(place.near());
+    let blobs = dir.path().join("NeueMasterTool/blobs");
+    let named = |n: usize| (format!("blobs/{n}"), vec![b'a'; n + 1]);
+    place.ahead((0..10).map(named).chain([("../out".to_string(), Vec::new())]).collect());
+    assert_eq!(names(&blobs).len(), 10);
+    assert!(names(&blobs).iter().all(|name| name.starts_with('.') && name.ends_with(".ahead.tmp")));
+    assert_eq!(place.list("blobs").expect("listed"), Vec::<String>::new());
+    assert_eq!(place.read("blobs/3").expect("none yet"), None);
+    for (name, bytes) in (0..5).map(named) {
+        place.write(&name, &bytes).expect("written");
+        assert_eq!(place.read(&name).expect("read"), Some(bytes));
+    }
+    place.write("blobs/5", b"another").expect("written as it is");
+    assert_eq!(place.read("blobs/5").expect("read"), Some(b"another".to_vec()));
+    place.settle();
+    let left = |days: u64, name: &str| {
+        let file = fs::File::create(blobs.join(name)).expect("left");
+        let ago = std::time::SystemTime::now() - std::time::Duration::from_hours(24 * days + 1);
+        file.set_modified(ago).expect("an hour more");
+    };
+    left(0, ".x.ahead.tmp");
+    left(1, ".y.ahead.tmp");
+    left(1, ".z.tmp");
+    assert_eq!(place.list("blobs").expect("listed"), ["0", "1", "2", "3", "4", "5"]);
+    drop(place);
+    assert_eq!(names(&blobs), [".x.ahead.tmp", ".z.tmp", "0", "1", "2", "3", "4", "5"]);
+    // A folder that is gone is not made again.
+    let gone = dir.path().join("gone");
+    FolderPlace::new(&gone).ahead(vec![named(1)]);
+    assert!(!gone.exists());
+}
+
 #[test]
 fn no_name_leaves_the_folder() {
     let (dir, place) = place();

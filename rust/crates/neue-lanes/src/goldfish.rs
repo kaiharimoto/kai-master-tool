@@ -358,7 +358,7 @@ pub fn goldfish_combos(input: &Value) -> Value {
             });
             let mut first = First;
             let guess = (mode == "first").then_some(&mut first as &mut dyn Chooser);
-            let with = Playing { catalog: &kit.catalog, secret: g.header.seed, shortcuts, guess };
+            let with = Playing { catalog: &kit.catalog, secret: g.header.seed, shortcuts, guess, over: false };
             let run = combos::plan(&g.state, 0, &texts(input, "steps"), with).expect("reads");
             let step = |(s, a): &(String, Vec<DuelAction>)| match a.first() {
                 None => format!("{s} = {s} = nothing of 0"),

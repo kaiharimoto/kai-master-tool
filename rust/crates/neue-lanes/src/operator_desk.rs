@@ -108,6 +108,7 @@ pub fn operator_reach(input: &Value) -> Value {
         "fixed" => json!([
             operator_reach::REFUSED_AI_PREFS,
             operator_reach::REFUSED_SYNC_PREFS,
+            operator_reach::REFUSED_LOUNGE_PREFS,
             operator_reach::PYTHON,
             operator_reach::OWN_WORDS,
             operator_prefs_view::WITHHELD

@@ -363,6 +363,32 @@ fn a_replay_opened_while_it_asks_lets_the_use_go() {
     assert!(!stands(&t, "duel:shortcut"));
 }
 
+/// B614. A question half answered went on by its answers' places on a table that had moved under it.
+#[test]
+fn a_question_goes_with_the_table_it_was_asked_on() {
+    let lp = |seat| DuelAction::Lp(neue_core::duel::action::Lp { seat, delta: -100, set: None });
+    let mut t = called(false, "call");
+    pick(&mut t, &[uid::VELL_HAND]);
+    // Words change nothing it asks about.
+    let said = DuelAction::Chat(neue_core::duel::action::Chat { seat: 1, text: "a moment".into() });
+    assert!(t.duels(|d, app| d.act(app, &[said], Some(1))));
+    assert_eq!(picked(&t), [uid::VELL_HAND]);
+    // The other seat's move does.
+    assert!(t.duels(|d, app| d.act(app, &[lp(1)], Some(1))));
+    assert!(t.duel().choosing().is_none());
+    assert!(t.note().contains("The table moved on"), "{}", t.note());
+    let was = t.entries();
+    t.key("enter");
+    assert_eq!(t.entries(), was, "nothing is made of what was picked");
+    // Another duel has nothing said of it.
+    let mut t = called(false, "call");
+    pick(&mut t, &[uid::VELL_HAND]);
+    let mut other = t.duel().game.clone().expect("a duel");
+    other.header.id = "another".into();
+    t.duels(|d, _| d.changed(other));
+    assert!(t.duel().choosing().is_none() && t.duel().problem.is_none());
+}
+
 // ---- while it asks --------------------------------------------------------------------------------------------------------
 
 #[test]

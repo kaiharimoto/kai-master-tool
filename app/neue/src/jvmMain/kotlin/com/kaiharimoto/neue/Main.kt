@@ -61,6 +61,8 @@ import com.kaiharimoto.neue.platform.InstanceLock
 import com.kaiharimoto.neue.platform.SecondStart
 import com.kaiharimoto.neue.platform.MinimisedStop
 import com.kaiharimoto.neue.platform.NeueFileAccess
+import com.kaiharimoto.neue.platform.EnglishFormats
+import com.kaiharimoto.neue.platform.LastResort
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.platform.UnreadDocuments
 import com.kaiharimoto.neue.platform.ReleaseNotesFile
@@ -100,6 +102,7 @@ import java.util.TimeZone
  */
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
+    EnglishFormats.keep()
     // One app on one data folder (REDTEAM R9): a second start — the keeper's, a script's, a double-click — leaves before it
     // touches a file, so the log, the crash journal and the operator stay the first one's. It waits for the app before it
     // first (InstanceLock.WAIT_MS): an update's new build starts while the one it replaced may still be letting go.
@@ -171,6 +174,7 @@ fun main() {
     application {
         // A restart or an update closes through here, flushing what waits to be saved (REDTEAM R8), never a bare exit.
         DeskLaunch.closeApp = {
+            LastResort.begin()
             SecondStart.stop()
             DeskLaunch.beforeExit?.invoke()
             exitApplication()
@@ -178,6 +182,7 @@ fun main() {
         var report by remember { mutableStateOf(loop?.let { previousCrash ?: it }) }
         // A person's quit (the window's close, the menu's Quit, ⌘Q): Keep Neue running leaves the app closed (K.2b).
         val quit = {
+            LastResort.begin()
             SecondStart.stop()
             DeskLaunch.quitting()
             exitApplication()
@@ -185,6 +190,7 @@ fun main() {
         CompositionLocalProvider(
             LocalWindowExceptionHandlerFactory provides WindowExceptionHandlerFactory { window ->
                 WindowExceptionHandler { error ->
+                    LastResort.begin()
                     Platform.writeCrash(error)
                     DeskLaunch.atCrash?.invoke()
                     window.dispose()
@@ -466,6 +472,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
     if (mac) {
         LaunchedEffect(Unit) {
             MacChrome.handleAppMenu(h) {
+                LastResort.begin()
                 h.closing()
                 exit()
             }
@@ -555,6 +562,7 @@ private fun MainWindow(deps: AppDependencies, previousCrash: String?, exit: () -
         }
         Window(
             onCloseRequest = {
+                LastResort.begin()
                 h.closing()
                 exit()
             },

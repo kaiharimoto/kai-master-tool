@@ -3,6 +3,7 @@ package com.kaiharimoto.neue.duel
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelGame
 import com.kaiharimoto.mastertool.core.duel.ai.DuelTriggers
 import com.kaiharimoto.mastertool.core.duel.ai.Watch
@@ -13,6 +14,10 @@ import com.kaiharimoto.mastertool.core.duel.ai.Watch
  * every member under its own name. Not core's `DuelTriggers`, which is the arithmetic this reads.
  */
 class DuelAiWatch(private val d: Duels) {
+    private companion object {
+        const val LATE = "Moves were taken back since you were asked, so the table is not the one you read. Move nothing now: say what you would do, and move when you are next asked to."
+    }
+
     /** Ai's watches: its private plan for what it would answer. Never in the log, the record or the network. */
     var watches by mutableStateOf<List<Watch>>(emptyList())
     private var nextWatch = 1
@@ -34,9 +39,20 @@ class DuelAiWatch(private val d: Duels) {
     var aiEngine: String? = null
     /**
      * Ends Ai's answer to the duel on the table, a cue's or a watch's, or the search's, set by the app: no other duel, nor a
-     * table put back, gets a late move of it. Whether an answer of Ai's was under way.
+     * table put back, gets a late move of it.
      */
-    var endAnswer: (() -> Boolean)? = null
+    var endAnswer: (() -> Unit)? = null
+    /** The same of the search's alone. */
+    var endSearch: (() -> Unit)? = null
+
+    /** An answer of Ai's under way: which it is, and whether it was handed the move, rather than asked something in words. */
+    class Answering(val run: Int, val handed: Boolean)
+
+    /** Ai's answer under way, wherever it was asked, set by the app; null while it is at none. */
+    var answering: (() -> Answering?)? = null
+
+    /** The answer that Undo or Redo came under: asked in the person's words, it goes on, and moves nothing. */
+    private var late: Int? = null
     /** Stops Ai's answer, set by the page: Don't wait means Ai's late answer never lands (1.0.85). */
     var stopAi: (() -> Unit)? = null
 
@@ -76,11 +92,26 @@ class DuelAiWatch(private val d: Duels) {
 
     /** Undo or Redo put the table back: whatever Ai's seat was at for the table before it ends, and it waits for the person. */
     fun tablePutBack() {
-        // An answer cut short is still owed: its turn is asked for again once the person has moved.
-        if (endAnswer?.invoke() == true) d.aiAskedTurn = -1
+        val under = answering?.invoke()
+        if (under?.handed == true) {
+            // Cut short, the move is still owed: its turn is asked for again once the person has moved.
+            endAnswer?.invoke()
+            d.aiAskedTurn = -1
+        } else {
+            // What the person asked in words is answered, and paid for once; its turn, where it has played it, is not owed.
+            endSearch?.invoke()
+            late = under?.run
+        }
         // A cue kept for when Ai is free was for that table; words the person typed to it are still theirs to have answered.
         if (queuedCue?.second?.isBlank() == true) queuedCue = null
         putBack = true
+    }
+
+    /** Why Ai moves nothing now: it was asked at a table that the person has since put back. */
+    fun lateMove(actions: List<DuelAction>): String? {
+        val run = late ?: return null
+        val moves = actions.any { !it.social && it !is DuelAction.OpeningRoll && it !is DuelAction.GoFirst }
+        return LATE.takeIf { aiActing && aiEngine == null && moves && answering?.invoke()?.run == run }
     }
 
     /** The duel read from its file with moves taken back stands as Undo left it. */

@@ -8,6 +8,7 @@ use neue_core::hand::hand_goal::{Ask as Asks, HandGoal};
 use neue_core::model::card::{CardCategory, CardId};
 use neue_core::model::deck::DeckSection;
 use neue_core::update::release_track::{Release, Update};
+use neue_kit::kit::Role;
 use neue_kit::tokens::{Look, tokens};
 use neue_pages::builder::{Form, Selection};
 use neue_pages::desk::{Button, Input, Wheel, WheelSystem};
@@ -380,6 +381,25 @@ fn a_group_gone_takes_what_a_question_asks_of_it_and_undo_brings_both_back() {
     assert_eq!(w.hands.app.builder.groups.goals, [goal]);
     undone(&mut w);
     assert_eq!(w.hands.app.builder.groups.groups.group_of(id).map(str::to_string), of);
+}
+
+#[test]
+fn a_new_question_names_every_group_with_the_largest_letters() {
+    for letters in [1.0, 2.0] {
+        let mut w = over(PHONE);
+        w.hands.app.font_scale = letters;
+        questions::write(&mut w.hands.app, None);
+        w.settled();
+        let groups = w.hands.app.builder.groups.groups.groups.clone();
+        assert!(!groups.is_empty());
+        let kit = w.hands.kit.clone().with_text(w.hands.app.text_scale());
+        for group in groups {
+            let read = w.hands.page.readings().into_iter().filter(|r| r.value == group.name);
+            let widest = read.map(|r| r.exact[2] - r.exact[0]).fold(0.0, f32::max);
+            let asked = kit.width_of(&group.name, Role::Text) as f32;
+            assert!(widest + 1.0 >= asked, "x{letters}: {} has {widest} of {asked}", group.name);
+        }
+    }
 }
 
 #[test]

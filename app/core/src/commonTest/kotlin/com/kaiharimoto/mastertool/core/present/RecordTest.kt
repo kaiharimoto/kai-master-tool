@@ -193,7 +193,7 @@ class RecordTest {
         log.left(55_000)
         assertEquals(listOf(12_000L to 40_000L, 50_000L to 55_000L), TakeTimeline.silences(log.events, 55_000))
         assertEquals(
-            listOf("Another app had the microphone, so there is no sound from 0:12 to 0:40 and from 0:50 to 0:55.", "It ended as the app went out of sight."),
+            listOf("The microphone was off, or another app had it, so there is no sound from 0:12 to 0:40 and from 0:50 to 0:55.", "It ended as the app went out of sight."),
             TakeNames.told(log.events, 55_000),
         )
         // A build that knows none of these kinds passes them over: the picture is the same.
@@ -297,5 +297,20 @@ class RecordTest {
         assertEquals(listOf(false, false, false, false, false, true, false, true), (0 until 8).map(::lit))
         val bgra = SyntheticCamera.bgra(intArrayOf(0x11223344))
         assertEquals(listOf(0x44, 0x33, 0x22, 0x11), bgra.map { it.toInt() and 0xFF })
+    }
+
+    /** An error with no words never puts its name in what a person reads (B1245). */
+    @Test
+    fun an_error_is_told_in_its_own_words_or_in_none() {
+        val bare = listOf(
+            NullPointerException(), IllegalStateException(""), RuntimeException("  "), RuntimeException(IllegalStateException()),
+            Error(RuntimeException(IllegalArgumentException())),
+        )
+        for (e in bare) {
+            assertEquals(null, TakeNames.words(e), "$e")
+            assertEquals("it gave no reason", TakeNames.why(e))
+        }
+        assertEquals("No space left on device", TakeNames.words(RuntimeException(IllegalStateException(" No space left on device "))))
+        assertEquals("the disk is full", TakeNames.why(IllegalStateException("the disk is full", RuntimeException("not this"))))
     }
 }

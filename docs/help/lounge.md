@@ -42,7 +42,7 @@ It goes as [a duel at one screen](duel.md) does: you move every card yourself, a
 
 ![The table in your friend's browser](pictures/today-lounge-table.png)
 
-For another duel, go back to the room: your friend presses **Lobby**, and you open the Lounge as before. One of you presses **End the duel**. Then each of you presses the word at the right of your deck again.
+For another duel, go back to the room: your friend presses **Lobby**, and you open the Lounge as before. One of you presses **End the duel**. Then each of you presses **Use** beside your deck again.
 
 If your friend's Wi-Fi drops, the page comes back by itself. The seat is kept for three minutes.
 

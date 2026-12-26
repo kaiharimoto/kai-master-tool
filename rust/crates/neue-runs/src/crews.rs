@@ -7,7 +7,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::channel;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, OnceLock};
 use std::thread;
 
 use neue_ai::crews::agent::CrewRun;
@@ -341,7 +341,7 @@ pub fn runs(
         let (of, on, root) = (crews.clone(), sleep.clone(), root.clone());
         let makes = Box::new(move || Swarms::new(of.clone(), on.clone(), brains.clone(), root.clone(), desk));
         let standing = Arc::new(Standing { made: swarms.clone(), makes });
-        let asleep = Asleep { sleep, wishes: window.wishes.clone(), going: Mutex::default() };
+        let asleep = Asleep { sleep, wishes: window.wishes.clone() };
         let runs = Arc::new(Runs { crews, window, swarms, standing: standing.clone() });
         made = Some(runs.clone());
         page::Made {

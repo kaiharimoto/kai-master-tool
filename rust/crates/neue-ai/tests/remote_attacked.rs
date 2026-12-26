@@ -605,7 +605,7 @@ fn a_grant_that_comes_late_is_not_done() {
     assert!(said.contains("refused") && said.contains("two minutes"), "{said}");
     all.desk.ask("later 0");
     let said = held_back(&|| assert_eq!(all.desk.ask("unpair The person's phone"), ""));
-    assert!(said.starts_with("false: "), "{said}");
+    assert_eq!(said, format!("false: {}", remote_messages::NOT_KNOWN));
     assert_eq!((&*all.did(), &*all.desk.ask("phones")), ("", ""));
     // Let go of, it does not come back: it hears so at its first word, if not before.
     all.phone.ask("connect");
@@ -639,7 +639,11 @@ fn a_code_seen_over_a_shoulder_pairs_one_phone_and_the_person_sees_it() {
     let (all, code) = All::met();
     let thief = Thief::new();
     assert_eq!(thief.pairs(&code, "Somebody's phone"), Ok(()));
-    assert!(all.pairs(&code).starts_with("no: "), "the person's phone is told that it is not paired");
+    assert_eq!(
+        all.pairs(&code),
+        format!("no: {}", remote_pairing::NOT_TAKEN),
+        "the person's phone is told where to look"
+    );
     assert!(all.phone.ask("connect").starts_with("no: "));
     assert!(Thief::new().pairs(&code, "A third").is_err(), "nor is it good again");
     assert_eq!((&*all.desk.ask("phones"), &*all.desk.ask("left")), ("Somebody's phone", "0"));

@@ -16,7 +16,7 @@ fn app() -> Table {
 fn stocked() -> Table {
     let mut t = app();
     let ids: Vec<CardId> = t.window.hands.app.builder.cards.cards().iter().map(|c| c.id).collect();
-    let library = t.window.hands.app.library.as_ref().expect("a library");
+    let library = t.window.hands.app.library.as_deref().expect("a library");
     let deck = |from: usize| Deck { main: ids[from..from + 5].repeat(8), extra: vec![ids[from]], ..Deck::default() };
     for (id, name, from) in [("own", "Paper Comet", 0), ("other", "Tin Harbour", 7)] {
         let (id, name, notes) = (id.to_string(), name.to_string(), String::new());
@@ -210,6 +210,13 @@ fn the_places_and_the_code() {
         ("tm", "5 s"),
         ("tq", "Never"),
     ]);
+    // The last of them ran off the row's end on a phone with larger letters.
+    let (form, size) = (t.window.hands.app.builder.form, t.window.hands.size);
+    for name in ["duel:setup:where:2", "duel:setup:where:0"] {
+        t.window.hands.brings(Form::Phone { tall: true }, (360, 740), 1.3, name);
+    }
+    (t.window.hands.app.builder.form, t.window.hands.size, t.window.hands.app.font_scale) = (form, size, 1.0);
+    t.window.settled();
     t.click("duel:setup:where:2");
     // The code's field alone has the keys, and Enter in it joins.
     t.click("duel:setup:me");

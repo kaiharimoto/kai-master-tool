@@ -550,22 +550,22 @@ class Worlds(val dir: File) {
         if (refused) showFile(editorPath)
     }
 
-    /** What is typed and not saved written now, without waiting: the app is closing, or going out of sight. */
-    fun flush() {
-        val w = open ?: return
-        val safe = editorPath?.takeIf { edited && !typing }?.let(WorldPaths::safe) ?: return
+    /** What is typed and not saved written now, without waiting: the app is closing, or going out of sight. False where it could not be. */
+    fun flush(): Boolean {
+        val w = open ?: return true
+        val safe = editorPath?.takeIf { edited && !typing }?.let(WorldPaths::safe) ?: return true
         val text = editorText
-        runCatching {
+        return runCatching {
             val slug = WorldApps.slugOfCode(safe)
             val mounted = mountOf(safe)
             when {
                 slug != null -> apps.keep(slug, text)
                 mounted == null -> put(File(filesDir(w), safe), text)
                 mounted.first.writable(mounted.second) && mounted.first.refuse(mounted.second, WorldEvent.YOU) == null -> put(File(mounted.first.dir, mounted.second), text)
-                else -> return
+                else -> return false
             }
             if (editorText == text) edited = false
-        }.onFailure { DiagnosticLog.event("The World's editor was not saved as the app closed: ${it::class.simpleName}") }
+        }.onFailure { DiagnosticLog.event("The World's editor was not saved as the app closed: ${it::class.simpleName}") }.isSuccess
     }
 
     // ---- The person's own hands (the page's buttons and keys) --------------------------------------------------

@@ -49,39 +49,80 @@ class DeckRepository(
         patience.read { database.deckQueries.selectById(id).executeAsOneOrNull() }?.let(::toStored)
     }
 
+    /** The deck as it is now; its [notes] stay as they were where none are given (B1253). */
     suspend fun save(
         id: String,
         name: String,
         deck: Deck,
         extended: JsonObject? = null,
-        notes: String = "",
-    ): StoredDeck = withContext(ioDispatcher) {
-        val now = clock()
+        notes: String? = null,
+    ): StoredDeck = withContext(ioDispatcher) { patience.write { put(id, name, deck, extended, notes) } }
 
-        val createdAt = patience.write {
-            val existing = database.deckQueries.selectById(id).executeAsOneOrNull()
-            val createdAt = existing?.createdAtEpochMs ?: now
-            // What the row carries and does not read is kept first; where it cannot be, it stays, and the cards are saved beside it.
-            val stays = existing?.extendedJson?.takeIf { raw -> payload(raw) == null && raw.isNotBlank() && !unread.keep("deck-$id", raw) }
+    /** One deck of several that are saved together. */
+    class ToSave(val id: String, val name: String, val deck: Deck, val extended: JsonObject?, val notes: String)
+
+    /** [decks] saved in one step of the library, all of them or none: a disk that is slow is waited for once, and not for each. */
+    suspend fun saveAll(decks: List<ToSave>): List<StoredDeck> = saveAll(decks) { _, _ -> true }.filterNotNull()
+
+    /** The same, but for those that [stands] no longer says so of as they are written, asked with what is here: null for each. */
+    suspend fun saveAll(decks: List<ToSave>, stands: (ToSave, StoredDeck?) -> Boolean): List<StoredDeck?> = withContext(ioDispatcher) {
+        patience.write {
+            database.transactionWithResult {
+                decks.map { d ->
+                    val here = database.deckQueries.selectById(d.id).executeAsOneOrNull()?.let(::toStored)
+                    if (stands(d, here)) put(d.id, d.name, d.deck, d.extended, d.notes) else null
+                }
+            }
+        }
+    }
+
+    private fun put(id: String, name: String, deck: Deck, extended: JsonObject?, notes: String?): StoredDeck {
+        val now = clock()
+        val existing = database.deckQueries.selectById(id).executeAsOneOrNull()
+        val createdAt = existing?.createdAtEpochMs ?: now
+        val noted = notes ?: existing?.notes.orEmpty()
+        database.deckQueries.upsert(
+            id = id,
+            name = name,
+            main = CardMapper.joinIds(deck.main),
+            extra = CardMapper.joinIds(deck.extra),
+            side = CardMapper.joinIds(deck.side),
+            notes = noted,
+            extendedJson = stored(existing, extended),
+            createdAtEpochMs = createdAt,
+            updatedAtEpochMs = now,
+        )
+        return StoredDeck(DeckEntry(id, name, deck, createdAt, now, noted), extended)
+    }
+
+    /**
+     * Deck [id]'s payload as [change] has it, read and written in one turn: a save that lands meanwhile keeps its cards, its name
+     * and its notes (B1252). Whether there is such a deck.
+     */
+    suspend fun saveExtended(id: String, change: (JsonObject?) -> JsonObject?): Boolean = withContext(ioDispatcher) {
+        val now = clock()
+        patience.write {
+            val row = database.deckQueries.selectById(id).executeAsOneOrNull() ?: return@write false
+            val next = change(row.extendedJson?.let(::payload))
             database.deckQueries.upsert(
                 id = id,
-                name = name,
-                main = CardMapper.joinIds(deck.main),
-                extra = CardMapper.joinIds(deck.extra),
-                side = CardMapper.joinIds(deck.side),
-                notes = notes,
-                extendedJson = stays ?: extended?.let { json.encodeToString(JsonObject.serializer(), it) },
-                createdAtEpochMs = createdAt,
+                name = row.name,
+                main = row.main,
+                extra = row.extra,
+                side = row.side,
+                notes = row.notes,
+                extendedJson = stored(row, next),
+                createdAtEpochMs = row.createdAtEpochMs,
                 updatedAtEpochMs = now,
             )
-            createdAt
+            true
         }
-
-        StoredDeck(
-            DeckEntry(id, name, deck, createdAt, now, notes),
-            extended,
-        )
     }
+
+    /** [extended] as [row]'s next. What the row carries and does not read is kept first; where it cannot be, it stays, and the rest is saved beside it. */
+    private fun stored(row: DeckEntity?, extended: JsonObject?): String? =
+        row?.extendedJson?.takeIf { raw -> payload(raw) == null && raw.isNotBlank() && !unread.keep("deck-${row.id}", raw) }
+            ?: extended?.let { json.encodeToString(JsonObject.serializer(), it) }
 
     /** Saves the result of importing a `.ydk` / `.ydkx` file. */
     suspend fun saveImported(id: String, name: String, document: YdkDocument): StoredDeck =

@@ -22,6 +22,6 @@ internal actual suspend fun presentGuideHome(html: String, finish: String?, tune
         if (browser == null || runCatching {
                 ProcessBuilder(browser.absolutePath, "--app=" + target.toPath().toUri().toASCIIString()).start()
             }.isFailure
-        ) Platform.open(target)
+        ) check(Platform.opens(target)) { "The guide could not be opened. It is at ${target.absolutePath}" }
     }
 }

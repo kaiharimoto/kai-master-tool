@@ -65,7 +65,7 @@ const AGREED: [&str; 7] = [
 ];
 
 /// Folders the kept copy leaves out: what is made again when it is missing, what is only of this moment (an update's
-/// script reads `alive.json`, and one put back would speak for an app that is not running), and what is too large to have twice, which the app that takes over never writes over. The keys are left out so that they lie in one place only, a run's token of long ago
+/// script reads `alive.json`, a second start `neue.open`, and one put back would speak for an app that is not running), and what is too large to have twice, which the app that takes over never writes over. The keys are left out so that they lie in one place only, a run's token of long ago
 /// with them. What says whom this device lets in stays as it stands: the phones it trusts and the last letter from each (`ai/remote`),
 /// what it said yes to (`ai/run`), the Lounge's members. An older one put back would let in again whom the person let go of since.
 /// A `*` is any one name.
@@ -83,6 +83,7 @@ const LEFT: &[&str] = &[
     "lounge/.members.json.tmp",
     "lounge/members.json",
     "lounge/members.json.tmp",
+    "neue.open",
     "operator/alive.json",
     "operator/quit",
     "operator/update.log",
@@ -477,7 +478,10 @@ fn cut_off(folder: &Path) -> Result<Vec<(PathBuf, PathBuf)>, Stops> {
     let mut found = Vec::new();
     for half in files_in(folder)?.into_iter().filter(|path| persons(path)) {
         let name = half.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-        let Some(own) = name.strip_suffix(".tmp") else { continue };
+        // What a restore or a sync wrote ahead there was in the backup or the place, not the person's (`WholeBatch.LEFT`).
+        let Some(own) = name.strip_suffix(".tmp").filter(|_| !name.ends_with(crate::folder_place::LEFT)) else {
+            continue;
+        };
         let own = Path::new(own.strip_prefix('.').unwrap_or(own));
         if own.extension().is_none() {
             continue;
@@ -826,6 +830,8 @@ fn all(within: &Path, sources: &[(PathBuf, PathBuf)], watch: &Watch) -> Result<(
 /// What [`put_back`] did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Back {
+    /// Which copy it was.
+    pub place: String,
     /// How many files were put back, the database among them. One that was as it had been is left.
     pub put: usize,
     /// Where what they took the place of lies now, inside the data folder; none where nothing stood in the way.
@@ -964,7 +970,7 @@ pub(crate) fn put_back_held(home: Home<'_>, place: &str, watch: &Watch) -> Resul
     }
     settled(folder, &paths(&puts)).map_err(|error| Stops::Midway(error.to_string()))?;
     let since = files_in(folder)?.iter().filter(|file| files.binary_search(file).is_err()).count();
-    Ok(Back { put: puts.len(), aside, since })
+    Ok(Back { place: place.to_string(), put: puts.len(), aside, since })
 }
 
 /// Where each of `pairs` goes.

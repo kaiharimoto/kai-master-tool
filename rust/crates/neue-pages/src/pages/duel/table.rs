@@ -2,8 +2,8 @@
 //! them or over them. Drawing reads the scene and changes nothing; what a press does is the arbiter's (`super::hands`).
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 
-use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{PING_NO, PING_OK, PING_WAIT, Place, Zone};
 use neue_core::duel::drop::{self, DeckPart, DropSpot, Held};
 use neue_core::duel::seats::DuelSeats;
@@ -70,8 +70,6 @@ pub(super) struct View<'a> {
     pub writing: Option<&'a Writing>,
     /// Concede has been pressed and is asked about.
     pub conceding: bool,
-    /// The turn of the log whose battle's chip was let go.
-    pub battle_let_go: Option<u64>,
     /// The log's words, as last read.
     pub log: &'a RefCell<super::log::Kept>,
 }
@@ -309,10 +307,10 @@ fn stats(v: &View<'_>, inst: &CardInst) -> Option<Stats> {
     }
     let number = |n: Option<i32>| n.map_or_else(|| "?".to_string(), |n| n.to_string());
     if inst.token && (inst.atk.is_some() || inst.def.is_some()) {
-        return Some(Stats { atk: number(inst.atk), def: Some(number(inst.def)), defense: inst.defense() });
+        return Some(Stats::new(number(inst.atk), Some(number(inst.def)), inst.defense()));
     }
     let card = v.card(inst)?;
-    Some(Stats { atk: card.atk?.to_string(), def: card.def.map(|d| d.to_string()), defense: inst.defense() })
+    Some(Stats::new(card.atk?.to_string(), card.def.map(|d| d.to_string()), inst.defense()))
 }
 
 /// The reader's place for the `nth` thing told of the table, and for what stands on it.
@@ -400,17 +398,42 @@ fn told(v: &View<'_>, f: &CardFrame, inst: &CardInst, selected: bool) -> Is {
         _ => {}
     }
     let stats = stats(v, inst).filter(|_| f.look == CardLook::Face);
-    words.extend(stats.map(|st| match st.def {
-        Some(def) => format!("{} ATK, {def} DEF", st.atk),
-        None => format!("{} ATK", st.atk),
-    }));
+    words.extend(stats.map(|st| st.said()));
     let also = caption(v.app, v.duels, v.scene, f).unwrap_or_else(|| "Open".into());
     Is::a(What::Item).called(words.join(", ")).on(selected).hands(format!("{CARD}{}", f.uid), &also)
+}
+
+/// How wide a monster's plate is, in dp, on a card `w` wide lying at `rotation`: the box it fills as it lies, inside its frame.
+fn plate_width(w: f32, rotation: f32) -> f32 {
+    (if rotation % 180.0 == 0.0 { w } else { w * CARD_RATIO }) - w * FRAME_INSET * 2.0
+}
+
+/// A row of Monster Zones: its cards, and the numbers and the plate's width of each.
+type Row = (Vec<i32>, Vec<(Stats, f32)>);
+
+/// The numbers on every monster's plate, by its card, each row of Monster Zones (a seat's, and the Extra Monster Zones) in one
+/// size. A card drawn as its back has none.
+fn plates(v: &View<'_>) -> BTreeMap<i32, Stats> {
+    let s = v.state();
+    let mut rows: BTreeMap<i32, Row> = BTreeMap::new();
+    for f in v.scene.frames.iter().filter(|f| f.look != CardLook::Back) {
+        let Some(numbers) = s.card(f.uid).and_then(|inst| stats(v, inst)) else { continue };
+        let Some(Place::Zone(z)) = s.place_of(f.uid) else { continue };
+        let (uids, row) = rows.entry(if z.kind == ZoneKind::Emz { -1 } else { z.seat }).or_default();
+        uids.push(f.uid);
+        row.push((numbers, plate_width(f.w, f.rotation)));
+    }
+    let sized = |(uids, mut row): Row| {
+        marks::plate_row(v.kit, &mut row);
+        uids.into_iter().zip(row.into_iter().map(|(numbers, _)| numbers))
+    };
+    rows.into_values().flat_map(sized).collect()
 }
 
 /// Every card, as it lies.
 fn cards(v: &View<'_>, out: &mut Layers<'_>) {
     let s = v.state();
+    let plates = plates(v);
     for (nth, f) in v.scene.frames.iter().enumerate() {
         let Some(inst) = s.card(f.uid) else { continue };
         let at = v.drawn(f);
@@ -425,14 +448,14 @@ fn cards(v: &View<'_>, out: &mut Layers<'_>) {
             let l = v.layout();
             ((c.grab.0 / l.card).clamp(0.0, 1.0), (c.grab.1 / l.card_height).clamp(0.0, 1.0))
         });
-        let node = card(v, &at, inst, drawn, about).outside(vec![Modifier::Read(read(nth))]);
+        let node = card(v, &at, (inst, plates.get(&f.uid)), drawn, about).outside(vec![Modifier::Read(read(nth))]);
         out.put(at.z, (drawn.x, drawn.y), node);
     }
 }
 
 /// `TableCard`: one card, its picture, its back or its name, its numbers and its marks, turned as it lies.
 #[allow(clippy::many_single_char_names)] // Places and sizes, each its own letter.
-fn card(v: &View<'_>, f: &CardFrame, inst: &CardInst, at: Drawn, about: (f32, f32)) -> Node {
+fn card(v: &View<'_>, f: &CardFrame, (inst, stats): (&CardInst, Option<&Stats>), at: Drawn, about: (f32, f32)) -> Node {
     let (kit, d) = (v.kit, v.duels);
     let (w, h) = (kit.px(at.w), kit.px(at.w * CARD_RATIO));
     let held = Some(f.uid);
@@ -468,8 +491,8 @@ fn card(v: &View<'_>, f: &CardFrame, inst: &CardInst, at: Drawn, about: (f32, f3
         let line = Node::space().with(Modifier::Width(w)).with(Modifier::Height(h)).with(faces::lined(kit));
         on.push(((0, 0), line));
     }
-    let stats = stats(v, inst).filter(|_| f.look != CardLook::Back && at.w >= PLATE_LEAST);
-    if let Some(stats) = &stats {
+    let stats = stats.filter(|_| f.look != CardLook::Back && at.w >= PLATE_LEAST);
+    if let Some(stats) = stats {
         on.push(((0, 0), plate_on(kit, stats, at, f.rotation, (w, h))));
     }
     let counters: i32 = inst.counters.0.iter().map(|(_, n)| n).sum();
@@ -506,7 +529,7 @@ fn plate_on(kit: &Kit, stats: &Stats, at: Drawn, rotation: f32, (w, h): (i32, i3
     let headlong = (135.0..=225.0).contains(&rotation.rem_euclid(360.0));
     let (box_w, box_h) = if across { (high, wide) } else { (wide, high) };
     let inset = wide * FRAME_INSET;
-    let plate = marks::plate(kit, stats, box_w - inset * 2.0);
+    let plate = marks::plate(kit, stats);
     let (side, end) = (kit.px(inset), kit.px(inset * 1.15));
     let (align, room) = if headlong && !across {
         (Bias::START, Modifier::Padding(side, end, side, 0))
@@ -556,7 +579,7 @@ pub(super) fn caption(app: &App, duels: &Duels, scene: &Scene, f: &CardFrame) ->
     Some(if in_deck { "Draw" } else { "Open" }.to_string())
 }
 
-/// The target arrows, and an attack's while the Battle Phase lasts.
+/// The target arrows, and the last attack's until its battle is applied.
 fn arrows(v: &View<'_>) -> Vec<Shaft> {
     let (s, l, px) = (v.state(), v.layout(), v.kit.density);
     let at = |slot: Slot| (slot.center_x() * px, slot.center_y() * px);
@@ -568,7 +591,8 @@ fn arrows(v: &View<'_>) -> Vec<Shaft> {
             out.push(Shaft { from, to, under: 5.0, line: 2.0, head: 12.0, half: 0.45 });
         }
     }
-    if let Some(attack) = s.attacks.last().filter(|_| s.phase == DuelPhase::Battle) {
+    // Until its battle is applied (B1077).
+    if let Some(attack) = v.duels.attack_shown() {
         let to = match attack.target {
             Some(t) => centre(t).filter(|_| matches!(s.place_of(t), Some(Place::Zone(_)))),
             None => l.score_of(1 - attack.seat).or_else(|| l.pile(1 - attack.seat, PileKind::Hand)).map(at),
@@ -637,7 +661,14 @@ fn drop_hint(v: &View<'_>, out: &mut Layers<'_>) {
             out.put(90.0, (at.left, at.top), boxed(kit, at, vec![tagged(kit, word, !on, 4.0, 0.0)]).with(edge));
         }
     }
-    out.put(91.0, (slot.left, slot.top - 22.0), tagged(kit, &c.intent.label, false, 6.0, 2.0));
+    // Where they can be read whole, clear of the card and the hand that carry them there (B1076).
+    let words = tagged(kit, &c.intent.label, false, 6.0, 2.0);
+    let room = Constraints::up_to(kit.px(l.width), kit.px(l.height));
+    let size = measure(&words, room).bounds;
+    let size = (size.width as f32 / kit.density, size.height as f32 / kit.density);
+    let card = Slot { left: c.x - c.grab.0, top: c.y - c.grab.1, width: l.card, height: l.card_height };
+    let at = l.drop_words(&slot, size, (!c.over_deck()).then_some(card), (c.x, c.y));
+    out.put(91.0, (at.left, at.top), words);
 }
 
 /// `FocusRing`: where the arrows stand: a mark at the card's corner and its tag above it: the coordinate, the card's name when

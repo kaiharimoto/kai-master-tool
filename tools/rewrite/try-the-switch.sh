@@ -13,13 +13,28 @@ cd "$copy"
 kept() { git add -A && git -c user.name=try -c user.email=try@localhost commit --quiet --allow-empty --no-verify -m "$1"; }
 if [ ! -e fixtures/SWITCHED ]; then
     # Kotlin's last whole games, by their names alone: neither script reads them.
-    for file in trace/trace.jsonl trace/kotlin.txt ladder/games.jsonl ladder/cues.jsonl ladder/kotlin.txt mapper/cases.jsonl mapper/kotlin.txt; do
-        mkdir -p "fixtures/whole/${file%/*}"
+    for file in trace/trace.jsonl trace/kotlin.txt ladder/games.jsonl ladder/cues.jsonl ladder/kotlin.txt mapper/cases.jsonl mapper/kotlin.txt home.tar; do
+        mkdir -p "$(dirname "fixtures/whole/$file")"
         [ -e "fixtures/whole/$file.gz" ] || : > "fixtures/whole/$file.gz"
     done
     kept whole
     bash tools/rewrite/switched.sh --do-it
     kept switched
+    # Kotlin is built and released from this tree for as long as the way back is open: nothing it reads may have gone.
+    python3 - <<'P'
+import subprocess, sys
+git = lambda *args: subprocess.run(["git", *args], capture_output=True, text=True).stdout.splitlines()
+missed = []
+for file in git("diff", "--name-only", "--no-renames", "--diff-filter=D", "HEAD~1", "HEAD"):
+    missed += [f"{line[:200]} ({file})" for line in git("grep", "-nF", file, "--", "app/*.kt", "app/*.kts")
+               if not line.split(":", 2)[2].lstrip().startswith(("//", "*", "/*"))]
+if missed:
+    sys.exit("try-the-switch: the Kotlin app reads what switched.sh takes away\n  " + "\n  ".join(missed))
+P
+    bash tools/rewrite/true-words.sh --words-only
+    # It says so itself once the pictures are drawn and the tests are green, which is not tried here.
+    echo "true-words.sh, for the trial" >> fixtures/SWITCHED
+    kept words
 fi
 bash tools/rewrite/after-the-switch.sh --do-it
 python3 - <<'P'

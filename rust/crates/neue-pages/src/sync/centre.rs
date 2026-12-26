@@ -15,6 +15,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use neue_core::ai::providers::providers::plain_http_allowed;
+use neue_core::ai::remote::remote_mail;
 use neue_core::ai::report::book::guide_book;
 use neue_core::kotlin;
 use neue_core::prep::dates;
@@ -26,17 +27,18 @@ use neue_core::sync::cloud_sign_in::{self as sign_in, Cloud, CloudClient, CloudT
 use neue_core::sync::cloud_stores::GoogleDriveStore;
 use neue_core::sync::http::Http;
 use neue_core::sync::own_place::OwnPlace;
+use neue_core::sync::sha256;
 use neue_core::sync::sync::{self as rules, DEVICES, GUIDE_RECOVERY, Runs, SyncError, SyncReport, SyncStore};
 use neue_core::sync::sync_engine::ManifestCache;
 use neue_core::sync::synced_deck::SyncedDeck;
-use neue_core::sync::web_dav_store::WebDavStore;
+use neue_core::sync::web_dav_store::{WebDavStore, untried};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
 
 use super::art::Art;
 use super::items::{Changed, Window};
 use super::queue::{Checks, Queue, Request};
-use super::window::{self, Came, Here, Put};
+use super::window::{self, Came, DeckCame, Here, Put};
 use super::{Who, memory, run_once};
 use crate::kept_pages;
 use crate::library;
@@ -126,6 +128,7 @@ type Found = Box<dyn FnOnce(&mut SyncPrefs) + Send>;
 enum Told {
     Here(Sender<Result<Here, SyncError>>),
     Put(Came, Option<String>, Sender<Result<Put, SyncError>>),
+    PutDecks(Vec<DeckCame>, Sender<Result<Vec<Option<Put>>, SyncError>>),
     Copy(Box<SyncedDeck>, String, Sender<Result<(), SyncError>>),
     Mark(Sender<Result<String, SyncError>>),
     MarkAgain(String, String, Sender<Result<bool, SyncError>>),
@@ -188,6 +191,9 @@ impl Window for Remote {
     }
     fn put(&self, came: Came, was: Option<&str>) -> Result<Put, SyncError> {
         self.ask(|done| Told::Put(came, was.map(str::to_string), done))
+    }
+    fn put_decks(&self, decks: Vec<DeckCame>) -> Result<Vec<Option<Put>>, SyncError> {
+        self.ask(|done| Told::PutDecks(decks, done))
     }
     fn copy(&self, deck: SyncedDeck, from: &str) -> Result<(), SyncError> {
         self.ask(|done| Told::Copy(Box::new(deck), from.to_string(), done))
@@ -329,6 +335,18 @@ struct Job {
     known: Arc<Mutex<ManifestCache>>,
     stamps: Option<std::collections::HashMap<String, String>>,
     writer: BookLock,
+    /// This window's door, whose phones are told of the desk by what a sync carries.
+    desk: Option<Arc<dyn remote::Desk>>,
+}
+
+/// `mailWaits()`: whether what the phones are shown is other than what the last sync left at the place.
+pub(super) fn mail_waits(root: &DataRoot) -> bool {
+    let agreed = memory::on_disk(root).map(|state| state.items).unwrap_or_default();
+    root.files("ai/mail/desk").unwrap_or_default().iter().any(|file| {
+        let there = root.read(file).ok().map(|bytes| sha256::hex(&bytes));
+        let left = agreed.0.iter().find(|(path, _)| path == file).and_then(|(_, v)| v.content());
+        there.is_some() && there.as_deref() != left
+    })
 }
 
 impl Job {
@@ -336,6 +354,23 @@ impl Job {
     fn clock(&self) -> Rc<dyn Fn() -> i64> {
         let (now, began) = (self.now, Instant::now());
         Rc::new(move || now + i64::try_from(began.elapsed().as_millis()).unwrap_or(0))
+    }
+
+    /// `tellPhones(whole)`: one that could not be written is written after the next sync, or before the one after.
+    fn tell_phones(&self, whole: bool) {
+        if let Some(desk) = &self.desk {
+            let _ = desk.tells(whole);
+        }
+    }
+
+    /// `phoneTook()`: whether another device took what the phones were last shown, so that one is open: how far a crew has come is then
+    /// sent as it goes.
+    fn phone_took(&self) -> bool {
+        let Some(state) = memory::on_disk(&self.root) else { return false };
+        let path = format!("ai/{}", remote_mail::FEED);
+        let left = state.items.0.iter().find(|(at, _)| *at == path).and_then(|(_, v)| v.content());
+        let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        left.is_some_and(|left| known.took_elsewhere(&state.device, &path, left))
     }
 
     fn run(&self, window: &Remote) -> Synced {
@@ -352,6 +387,7 @@ impl Job {
             originals: Vec::new(),
             passed: Vec::new(),
         };
+        self.tell_phones(self.stamps.is_none() || self.phone_took());
         out.done = match self.prefs.service.as_str() {
             FOLDER => {
                 let folder = self.ways.folder(self.prefs.folder.as_deref().unwrap_or_default());
@@ -381,6 +417,10 @@ impl Job {
             books: &self.writer,
         };
         let mut known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        if self.request == Request::Manual {
+            // "Sync that device again", another device says of a file the place lost.
+            known.look_again();
+        }
         let (done, changed, waiting, art, passed) = run_once(place, &self.at, &who, window, Some(&mut known));
         (out.changed, out.waiting, out.art, out.passed) = (changed, waiting, art, passed);
         if let (Ok(report), Some(state)) = (&done, memory::on_disk(&self.root)) {
@@ -399,7 +439,7 @@ impl Job {
         let client = CloudClient { id: &drive.id, secret: &drive.secret };
         let held: RefCell<Option<CloudTokens>> = RefCell::new(tokens(&self.secrets));
         let clock = self.clock();
-        let access = || {
+        let access = |refused: Option<&str>| {
             let now = clock();
             let asked = || {
                 SyncError::Said(format!(
@@ -410,7 +450,7 @@ impl Job {
             let mut held = held.borrow_mut();
             // One account's token never opens another's place.
             let current = held.as_ref().filter(|t| t.account == self.prefs.account).ok_or_else(asked)?;
-            if !kotlin::is_blank(&current.access) && current.expires_at > now {
+            if !kotlin::is_blank(&current.access) && current.expires_at > now && Some(&*current.access) != refused {
                 return Ok(current.access.clone());
             }
             let fresh = sign_in::refresh(&*drive.http, &DRIVE, &client, current, now)?;
@@ -434,9 +474,14 @@ impl Job {
         };
         let place = GoogleDriveStore::new(&*drive.http, &access, &self.prefs.account);
         if let Some(known) = &self.stamps
+            && !mail_waits(&self.root)
             && place.device_stamps()?.map(others).as_ref() == Some(known)
         {
             return Ok(None);
+        }
+        if self.stamps.is_some() {
+            // It goes whole after all.
+            self.tell_phones(true);
         }
         let report = self.with(&place, window, out)?;
         out.stamps = place.stamps(DEVICES)?.map(others);
@@ -527,6 +572,7 @@ impl SyncCenter {
                 known: Arc::clone(&self.known),
                 stamps,
                 writer: app.books.clone(),
+                desk: remote::desk(app),
                 prefs: p,
             };
             let remote = self.remote(app);
@@ -599,9 +645,10 @@ impl SyncCenter {
 
     /// A sync that could not be, or came to nothing.
     fn failed(&mut self, app: &mut App, why: SyncError, request: Request) {
-        self.checks.failed((self.clock)());
+        let asked = if let SyncError::Busy(_, asked) = &why { *asked } else { None };
+        self.checks.failed((self.clock)(), asked);
         let words = match why {
-            SyncError::Said(words) => words,
+            SyncError::Said(words) | SyncError::Busy(words, _) => words,
             SyncError::Fault(why) => format!("Sync could not finish: {why}"),
         };
         // An address saved by an older app, which the password no longer goes to: sync stops until it is changed, so it is said
@@ -620,7 +667,9 @@ impl SyncCenter {
 
     /// What travels of what the window holds, in a word: it moves when any of it does, and not when a pane is made wider.
     fn watch(&mut self, app: &mut App) {
-        let Some(changes) = app.library.as_ref().map(neue_store::changes) else { return };
+        // What is being written is looked at once it is: the window waits for no disk.
+        let Some(library) = app.library.as_ref().filter(|library| library.idle()) else { return };
+        let changes = neue_store::changes(library);
         if self.watched.as_ref().is_some_and(|(seen, _)| *seen == changes) {
             return;
         }
@@ -662,7 +711,7 @@ impl Drop for Ends {
 }
 
 fn watched(app: &mut App) -> String {
-    let decks = app.library.as_ref().and_then(|library| {
+    let decks = app.library.as_deref().and_then(|library| {
         let of = "SELECT COUNT(*) || ' ' || IFNULL(MAX(updatedAtEpochMs), 0) FROM deckEntity";
         library.query_row(of, [], |row| row.get::<_, String>(0)).ok()
     });
@@ -671,7 +720,7 @@ fn watched(app: &mut App) -> String {
     let webs = app.with(|webs: &mut Webs, _| rules::encode(webs.library()).unwrap_or_default());
     let prep = app.with(|prep: &mut Prep, _| neue_core::stored::documents::prep_text(prep.doc()).unwrap_or_default());
     let all = [decks.unwrap_or_default(), settings, format, webs, prep].join("\u{0}");
-    neue_core::sync::sha256::hex(all.as_bytes())
+    sha256::hex(all.as_bytes())
 }
 
 /// `settleOpenDeck()`: the open deck's edits saved first, when the person saves automatically, so they travel too.
@@ -708,7 +757,7 @@ fn reload(app: &mut App, changed: &Changed) {
 /// syncs before this, so what the Kotlin app agreed is taken over first ([`super::take_over`]): a word of it for the app's log, where it
 /// was taken or could not be.
 pub fn reached_by(app: &mut App, ways: Arc<dyn Ways>, secrets: Secrets) -> Option<String> {
-    let took = app.folder.as_ref().zip(app.library.as_ref()).map(|(root, library)| super::take_over(root, library));
+    let took = app.folder.as_ref().zip(app.library.as_deref()).map(|(root, library)| super::take_over(root, library));
     app.with(|centre: &mut SyncCenter, app| {
         (centre.ways, centre.secrets) = (Some(ways), Some(secrets));
         centre.look_for_the_key(&SyncCenter::prefs(app).clone());
@@ -803,6 +852,10 @@ impl SyncCenter {
                 drop(to.send(window::put(app, came, was.as_deref(), now)));
                 return shown;
             }
+            Told::PutDecks(decks, to) => {
+                drop(to.send(Ok(window::put_decks(app, &decks, now))));
+                return true;
+            }
             Told::Copy(deck, from, to) => drop(to.send(window::copy(app, &deck, &from, now))),
             Told::Mark(to) => drop(to.send(window::mark(app))),
             Told::MarkAgain(was, next, to) => drop(to.send(window::mark_again(app, &was, &next))),
@@ -820,7 +873,7 @@ impl SyncCenter {
                 return true;
             }
             Told::Died => {
-                self.checks.failed(now);
+                self.checks.failed(now, None);
                 (self.connecting, self.waiting) = (false, None);
                 self.problem = Some("Sync could not finish. Try again.".to_string());
                 if self.running {
@@ -863,7 +916,7 @@ impl SyncCenter {
         });
         match kept {
             Ok(found) => self.choose(app, found),
-            Err(SyncError::Said(words)) => self.problem = Some(words),
+            Err(SyncError::Said(words) | SyncError::Busy(words, _)) => self.problem = Some(words),
             Err(SyncError::Fault(why)) => {
                 self.problem = Some(format!("Signing in to {} did not finish: {why}", DRIVE.label));
             }
@@ -931,7 +984,7 @@ pub fn connect(app: &mut App, url: &str, user: &str, word: &str) {
                 let http = ways.web_dav(&url)?;
                 let store = WebDavStore::new(&*http, &url, &user, &word, "WebDAV");
                 // Looked at before anything is made there.
-                OwnPlace::met(&store).and_then(|_| store.test()).map_err(|why| why.to_string())
+                OwnPlace::met(&store).and_then(|_| store.test()).map_err(|why| untried(why).to_string())
             };
             let done = tried();
             let found = move |sync: &mut SyncPrefs| {

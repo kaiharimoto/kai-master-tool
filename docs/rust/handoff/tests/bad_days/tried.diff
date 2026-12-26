@@ -1,0 +1,65 @@
+diff --git a/rust/crates/neue-core/src/sync/sync_engine.rs b/rust/crates/neue-core/src/sync/sync_engine.rs
+index efbb9099b..f547be6e1 100644
+--- a/rust/crates/neue-core/src/sync/sync_engine.rs
++++ b/rust/crates/neue-core/src/sync/sync_engine.rs
+@@ -139,9 +139,14 @@ impl SyncEngine<'_> {
+                 out.push(held.clone());
+                 continue;
+             }
+-            let bytes = self
+-                .store
+-                .read(&format!("{DEVICES}/{name}"))?
++            let bytes = self.store.read(&format!("{DEVICES}/{name}"))?;
++            // This device's own, that is listed and cannot be had, or was cut short as it was written: nobody else writes it, so
++            // waiting mends nothing, and it is written anew.
++            let own = name.strip_suffix(".json") == Some(self.device);
++            if own && bytes.as_ref().is_none_or(|b| std::str::from_utf8(b).ok().is_none_or(|t| json::parse_strict(t).is_err())) {
++                continue;
++            }
++            let bytes = bytes
+                 .ok_or_else(|| SyncError::said("A device list changed during sync. Try again."))?;
+             let read = std::str::from_utf8(&bytes).ok().and_then(|text| decode::<Manifest>(text).ok());
+             let m = read.ok_or_else(|| {
+@@ -517,6 +522,17 @@ impl Pass<'_> {
+                 Ok(())
+             }
+             Step::Send { path, at, .. } => {
++                // Nobody's list has it, and it is as it was agreed: the place was emptied, or hid its lists. It is there again as
++                // what it was, and is no edit, which a deletion made meanwhile would give way to.
++                if !self.remote.contains_key(&path)
++                    && let Some(base) = self.base.get(&path).filter(|b| b.content() == Some(self.snapshot[&path].hash.as_str()))
++                {
++                    let base = base.clone();
++                    let bytes = self.own(&path)?;
++                    self.send(&path, &bytes, at)?;
++                    self.agreed.put(path, base);
++                    return Ok(());
++                }
+                 if let Some(remote) = self.untold(&path)? {
+                     let local = LocalMeta { hash: self.snapshot[&path].hash.clone(), at };
+                     let base = self.base.get(&path).cloned();
+@@ -696,8 +712,7 @@ impl Pass<'_> {
+             .entries()
+             .into_iter()
+             .filter(|(path, v)| {
+-                guide_deck(path).is_some()
+-                    && v.content().is_some()
++                    v.content().is_some()
+                     && self.snapshot.get(*path).map(|i| i.hash.as_str()) == v.content()
+             })
+             .map(|(path, v)| (path.to_string(), v.hash.clone()))
+diff --git a/rust/crates/neue-core/src/sync/web_dav_store.rs b/rust/crates/neue-core/src/sync/web_dav_store.rs
+index b672745a8..b36b96022 100644
+--- a/rust/crates/neue-core/src/sync/web_dav_store.rs
++++ b/rust/crates/neue-core/src/sync/web_dav_store.rs
+@@ -129,6 +129,10 @@ impl SyncStore for WebDavStore<'_> {
+             return Ok(Vec::new());
+         }
+         check(&r, "list the folder")?;
++        // A page to sign in on, or any other, is no list of nothing.
++        if r.status != 207 {
++            return Err(SyncError::said(UNREAD));
++        }
+         let own = path(&url)?;
+         let href = Regex::new("<(?:[A-Za-z0-9]+:)?href>([^<]+)</(?:[A-Za-z0-9]+:)?href>", false);
+         let length = Regex::new(r"<(?:[A-Za-z0-9]+:)?getcontentlength[^>]*>\s*([0-9]+)\s*</", false);

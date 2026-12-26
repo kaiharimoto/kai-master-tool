@@ -695,10 +695,22 @@ impl Shootouts {
         self.input.as_ref().map_or(passcode, |input| input.canonical(passcode))
     }
 
-    /// The group a card is in (`roleOf`).
+    /// `grouped`: whether the deck has groups, of its own or Ai's: the bench gives one that has none a single role, which says
+    /// nothing (B1151).
+    pub fn grouped(&self) -> bool {
+        self.stand.as_ref().is_some_and(|stand| !stand.ungrouped())
+    }
+
+    /// The group a card is in (`roleOf`); none in a deck with no groups.
     pub fn role_of(&self, passcode: i32) -> Option<&str> {
         let own = self.canonical(passcode);
-        self.stand.as_ref()?.own.iter().find(|(id, _)| *id == own).map(|(_, role)| role.as_str())
+        self.stand
+            .as_ref()
+            .filter(|stand| !stand.ungrouped())?
+            .own
+            .iter()
+            .find(|(id, _)| *id == own)
+            .map(|(_, role)| role.as_str())
     }
 
     // ---- the deck and its target ---------------------------------------------------------------------------------
@@ -1706,22 +1718,25 @@ pub fn chose_left(t: &StoredTrial) -> bool {
 }
 
 /// A deck's hands copied with it (`carryMeasurements`), each log saying whose it is now; nothing where the copy has some.
-pub(crate) fn carry(app: &App, from: &str, to: &str) {
-    let Some(root) = &app.folder else { return };
+/// The first the folder would not take is said; the rest are written all the same.
+pub(crate) fn carry(root: &neue_profile::DataRoot, from: &str, to: &str) -> Result<(), String> {
+    let mut all_kept = Ok(());
     let (from, into) = (shootout_paths::folder(from), shootout_paths::folder(to));
     if !root.files(&into).unwrap_or_default().is_empty() {
-        return;
+        return all_kept;
     }
     for file in root.files(&from).unwrap_or_default() {
         let Some(name) = file.strip_prefix(&*from).map(|n| n.trim_start_matches('/')) else { continue };
         if name.contains('/') || name.strip_suffix(".json").is_none() {
             continue;
         }
-        let Some(log) = shootout_log::decode(text(app, &file).as_deref()) else { continue };
+        let Some(log) = root.read(&file).ok().and_then(|bytes| String::from_utf8(bytes).ok()) else { continue };
+        let Some(log) = shootout_log::decode(Some(&log)) else { continue };
         if let Ok(text) = shootout_log::encode(&ShootoutLog { deck: to.to_string(), ..log }) {
-            worker::write(root, &format!("{into}/{name}"), &text);
+            all_kept = all_kept.and(worker::write(root, &format!("{into}/{name}"), &text).map_or(Ok(()), Err));
         }
     }
+    all_kept
 }
 
 /// Other files may be in the place of those the page read: they are read again.

@@ -276,7 +276,7 @@ internal class WorldScript(private val n: Int, h: NeueHolders, test: ComposeUiTe
 
     /** What a script's own engine says of a mistake is the engine's. What is named by the moment it was made, by the order it was met in; a moment and how long a run took, left out. */
     private fun plain(said: String): String {
-        val named = MOMENTS.replace(BROKEN.replace(said, "$1 (")) { m -> ids.getOrPut(m.value) { "${m.value.takeWhile { !it.isDigit() }}<${ids.size + 1}>" } }
+        val named = MOMENTS.replace(BROKEN.replace(said, "$1 (")) { m -> ids.getOrPut(m.value) { "${m.value.first()}<${ids.size + 1}>" } }
         return TOOK.replace(CLOCK.replace(named, "<clock>"), "<n> ms")
     }
 
@@ -369,7 +369,8 @@ internal class WorldScript(private val n: Int, h: NeueHolders, test: ComposeUiTe
         )
 
         /** A board, a world, a run or what one pinned, each called by when it was. */
-        val MOMENTS = Regex("b\\d+-[0-9a-z]{3,}|\\bw[a-z]*\\d[0-9a-z]{4,}\\b|[/@]\\d{10,}")
+        // A world's name is `w` and its moment in base 36, which begins with an m or an n until 2029 and may have no figure in it.
+        val MOMENTS = Regex("b\\d+-[0-9a-z]{3,}|\\bw[mn][0-9a-z]{7}\\b|[/@]\\d{10,}")
         val BROKEN = Regex("((?:Reference|Type|Syntax)Error): [^\\n]*? \\((?=[^()\\n]*, line \\d+\\))")
         val CLOCK = Regex("\\b\\d\\d:\\d\\d\\b")
         val TOOK = Regex("\\b\\d+ ms\\b")
