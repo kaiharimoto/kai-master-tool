@@ -1799,7 +1799,7 @@ fn a_conversation_that_does_not_read_ends_the_sync_and_is_asked_again() {
     let seat = r#"{"mode":"ai-vs-ai","x":1}"#;
     pair.desk.write(AT, seat);
     let meta = listed(root, AT);
-    let items = Items::new(&pair.desk, root, "1", Rc::new(now)).expect("read");
+    let items = Items::new(&pair.desk, root, "1", Rc::new(now), &BookLock::default()).expect("read");
     let mut seen = seen::SeenTimes::read(root, Rc::new(now));
     root.remove_file(AT).expect("away for a moment");
     let said = items.conversation(&mut seen, AT, AT, &meta).err().expect("refused").to_string();
