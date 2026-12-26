@@ -199,6 +199,9 @@ class AiState(internal val h: NeueHolders) {
     var activity by mutableStateOf<List<Part.Activity>>(emptyList())
         internal set
 
+    /** When this app was opened: a question from before it that has no answer will get none ([unanswered]). */
+    internal var openedAt = System.currentTimeMillis()
+
     var running by mutableStateOf(false)
         internal set
 

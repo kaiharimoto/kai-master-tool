@@ -24,7 +24,6 @@ A number that is missing here was mended; the others keep theirs, since other pa
 | 12 | "It told me to look under Settings › Ai, and there is no such page." | B950 | Its list says that the app's own sentences are mended in Rust. Left: what Ai and some refusals say | The same, and more |
 | 13 | "I dragged a picture from the browser onto the card and nothing happened." Copy and paste it, or save it first | LATER 15 | By its line: the window's library hands on files alone | **It takes it** |
 | 15 | "I changed that on my tablet, and it is the old way again." When two devices change settings or notes before they have synced. Seldom | B1007, B901, B1006 | Read: a merge is sent with the time it was made at (`sync_engine.rs`); how often, by the rows | B901 the same. **The other two came with 1.3.7's mend**, which stopped worse: 1.3.6 takes the later device's settings whole |
-| 17 | "I closed Neue while Ai was answering, and my question just stands there." | LATER 36 | By its line | The same |
 | 18 | "In the match of two Ai's both monsters should be gone, and one stayed." | B1069 | By its row | The same |
 | 19 | "Present's check says *e6sry7ug3 is a card slot with no cards in it*." | B944 | Read: `present_report.rs`, the same words | The same |
 | 20 | "In Chessy's film I can't read *Skip*." For half a second. And small parts of the picture flash | B667, B668 | By their rows. **The flashing is kai's to decide before strangers get the app** | The same |
@@ -37,7 +36,7 @@ A number that is missing here was mended; the others keep theirs, since other pa
 | 30 | "One of the night's agents failed, since the provider was busy." A provider that stays busy for minutes ends an agent after two more tries | LATER 41 | By its line | The same |
 | 21 | "With the art full screen there is a strip of frame at the edge." | B887 | By its row | The same |
 
-If you can only mend a few more: **17, 23 and 30**, which need no choice. 4, 8, 9, 20 and 26 each wait for one.
+If you can only mend a few more: **23 and 30**, which need no choice. 4, 8, 9, 20 and 26 each wait for one.
 
 In LATER, **13 is mended too**: Windows ending the session is known by its own log at the next start, and is called no crash (`neue-host/src/session_end.rs`, asked in `neue-app/src/crashes.rs`). It has not been seen on a real Windows.
 

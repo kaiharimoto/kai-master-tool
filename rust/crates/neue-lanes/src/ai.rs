@@ -21,7 +21,7 @@ use neue_core::ai::wire::open_ai_chat::{self, OpenAiEndpoint, OpenAiStream, Thin
 use neue_core::ai::wire::unreachable::{self, NoList};
 use neue_core::ai::wire::{anthropic_models, provider_trouble, wire_dialect};
 use neue_core::ai::{ai_modes, ai_tools, claude_tools, crew_tools, tool_tiers, withheld};
-use neue_core::ai::{compaction, context_windows, operator_words};
+use neue_core::ai::{compaction, context_windows, operator_words, unanswered};
 use neue_core::json::{self, Element, Object};
 use neue_core::kotlinx::{self, Config};
 use neue_core::stored::generated::{AiConnection, AiPrefs};
@@ -405,6 +405,10 @@ pub fn ai_session(input: &Value) -> Value {
                 "queuedOf": t.parts.iter().map(|p| opt_str(queued::of(p))).collect::<Vec<_>>(),
                 "written": turn_written(&t),
             })
+        }
+        "unanswered" => {
+            let opened = field(input, "opened").as_i64().expect("a time");
+            json!(unanswered::words(&turns_read(text(input, "turns")), text(input, "mode"), opened))
         }
         "queued" => {
             let words: Vec<String> = field(input, "words")

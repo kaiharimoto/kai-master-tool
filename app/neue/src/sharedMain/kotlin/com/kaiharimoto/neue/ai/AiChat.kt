@@ -61,6 +61,7 @@ import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.OperatorWords
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
+import com.kaiharimoto.mastertool.core.ai.Unanswered
 import com.kaiharimoto.mastertool.core.ai.avatar.AvatarPlay
 import com.kaiharimoto.mastertool.core.ai.avatar.Expression
 import com.kaiharimoto.mastertool.core.ai.check.FactCheck
@@ -287,6 +288,7 @@ fun Transcript(ai: AiState, modifier: Modifier = Modifier) {
                     is Entry.Summarized -> SummaryMark(row.summary, row.carried)
                 }
             }
+            unanswered(ai)?.let { words -> item { Words(words, quiet = true) } }
             if (ai.reasoning.isNotBlank()) item { ReasoningView(ai, ai.reasoning, live = true, opened) }
             if (ai.todos.isNotEmpty()) item { TodoView(ai.todos) }
             crewShown(ai)?.let { crew -> item { CrewBlock(ai, crew) } }
@@ -988,6 +990,17 @@ internal fun ReasoningView(ai: AiState, text: String, live: Boolean, opened: Mut
 }
 
 /** Ai's plan for the job in hand, as it works through it (`todo_write`, 1.0.47). */
+/**
+ * What is said under a question the app ended before it was answered (LATER 36), or null: never while Ai works, with a card of its
+ * own waiting or what went wrong on show, nor where the conversation's swarm carries its root on by itself.
+ */
+internal fun unanswered(ai: AiState): String? {
+    val s = ai.session ?: return null
+    if (ai.running || ai.confirm != null || ai.question != null || ai.problem != null || ai.queued.isNotEmpty()) return null
+    if (ai.crews.here && ai.crews.shown[s.id]?.let { !it.over && it.profile?.sanitised()?.resume == true } == true) return null
+    return Unanswered.words(s.turns, s.mode, ai.openedAt)
+}
+
 /** The conversation's crew, when it has started agents (Phase O, O.1). */
 private fun crewShown(ai: AiState): CrewSnapshot? =
     ai.session?.id?.let { id -> if (ai.crews.here) ai.crews.shown[id] else null }?.takeIf { it.tasks.isNotEmpty() }
