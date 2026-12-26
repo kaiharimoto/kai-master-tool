@@ -282,3 +282,4 @@ ports of `store-rows`. What came after is being checked whole.
 - B1229 (e3ccfc8ab): yes. B1230 (4f80a5b2b, 7817f5e8f): yes, both apps tried against the four real servers.
 - improve-a's B1232 and B1233 (105ea009e), with 264e0f3ff and 9bfbd05e7: yes. A Stop finds an agent that is just being started.
 - improve-a's 1646488fd (a crew's run ends with an agent that never began) and the join 1672dc78c: yes.
+- improve-a's LATER 36 (cb2fa39d27, 8fc172ec75, then b4561febec, b783156977): yes at the second reading. A conversation another device wrote last says nothing of a missing answer.
