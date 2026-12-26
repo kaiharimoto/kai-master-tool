@@ -24,6 +24,7 @@ use neue_core::ai::providers::providers;
 use neue_core::ai::text::chat_follow::ChatFollow;
 use neue_core::ai::text::chat_markdown::Block;
 use neue_core::ai::text::markdown_memo::MarkdownMemo;
+use neue_core::duel::ai::cue;
 use neue_core::duel::effects::fx_asks::FxAsked;
 use neue_core::json::Element;
 use neue_core::kotlin;
@@ -773,7 +774,9 @@ impl AiState {
             session.voice_shown = Some(told::voice(app).to_string());
         }
         let context = prompt_builder::context(&lines, None, None, false);
-        session.turns.push(ChatTurn::user(&words, Some(&context), at, Vec::new()));
+        // The person's own words, or the app's cue (B62).
+        let by = if cued.asked { String::new() } else { cue::BY.to_string() };
+        session.turns.push(ChatTurn { by, ..ChatTurn::user(&words, Some(&context), at, Vec::new()) });
         session.updated_at = at;
         let session = session.titled();
         let id = session.id.clone();
@@ -1063,6 +1066,15 @@ impl AiState {
             while let Some(told) = ai.run.as_mut().filter(|_| ai.answering.is_some()).and_then(|run| run.next()) {
                 heard = true;
                 ai.take(app, told);
+            }
+            if let Some((title, why)) = ai.run.as_mut().and_then(|run| run.unkept()) {
+                heard = true;
+                let which = if kotlin::is_blank(&title) {
+                    "A conversation".to_string()
+                } else {
+                    format!("The conversation \u{201c}{title}\u{201d}")
+                };
+                app.note(format!("{which} could not be saved: {why}"));
             }
             if ai.history_open && ai.directory.is_behind(app) {
                 super::hands::look(ai, app);

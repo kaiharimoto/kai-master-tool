@@ -102,7 +102,7 @@ a deck file and a picture of several codes handed in by the path the picker's an
 `--es neue.picture`: the picker itself is the system's and cannot be driven reliably), each opened with its counts; the
 camera taken away, asked for by the scanner and granted on the system's dialog, frames analysed, Back with nothing read;
 the export written (`--es neue.export`) and the share sheet reached (`--es neue.share`); then a Rust panic, a Java
-exception and a native crash (`--es neue.crash rust|java|native`), each shown on the next launch, Share and Continue
+exception and a native crash (`--es neue.crash rust|java|native|unsaved`), each shown on the next launch, Share and Continue
 pressed, and each found in the crash journal. Every `neue.*` extra is read by a debug build alone.
 
 R5.3's steps stand before those crashes: the companion opened from More and by its shortcut, into a running app and from

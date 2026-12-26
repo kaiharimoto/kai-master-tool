@@ -90,12 +90,14 @@ pub struct Menu {
     pub at: (f32, f32),
     /// Its rows.
     pub rows: Vec<Row>,
+    /// What the names of the things begin with that hear a press on them though it closes the menu; most menus spend it.
+    pub beneath: Option<&'static str>,
 }
 
 impl Menu {
     /// A menu called `name` at `at`.
     pub fn new(name: impl Into<String>, at: (f32, f32), rows: Vec<Row>) -> Self {
-        Menu { name: name.into(), at, rows }
+        Menu { name: name.into(), at, rows, beneath: None }
     }
 
     /// What its scrolling box is called: its own, so where one menu was left says nothing of another.

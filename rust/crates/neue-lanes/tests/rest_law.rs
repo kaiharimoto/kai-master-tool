@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 /// The files that say when a tick is next wanted, and what ends it.
 const WAKES: &[(&str, &str)] = &[
+    ("neue-ai/src/talks.rs", "never: it is handed the window's waker, for a conversation that could not be saved"),
     ("neue-host/src/background.rs", "never: it is handed the window's waker, for work that breaks down behind it"),
     (
         "neue-pages/src/ai/face.rs",
@@ -108,6 +109,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-devices/src/whisper.rs", 1, "for the clip before this one to be written out, while this one is wanted"),
     ("neue-host/src/awake.rs", 1, "once, for the system to say it holds the request"),
     ("neue-host/src/crash.rs", 1, "once, for what was on show as the app crashed"),
+    (
+        "neue-host/src/crash_copy.rs",
+        1,
+        "once, for the copy of a deck nobody saved as the app breaks, two seconds at most",
+    ),
     ("neue-host/src/health.rs", 1, "a line a minute in the log, for as long as the app runs"),
     ("neue-host/src/kept.rs", 1, "between two pictures for a guide's page, no faster than the site allows"),
     ("neue-host/src/session_end.rs", 1, "once, for Windows to answer how its session ended, or five seconds"),
@@ -213,6 +219,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         "for a study's next page, at a person's pace, until it is due or the study is stopped",
     ),
     ("neue-pages/src/sync/centre.rs", 1, "for a running sync's next question, eight thousandths of a second at most"),
+    (
+        "neue-pages/src/sync/stores.rs",
+        1,
+        "for another program to let go of the marks of the last sync, a few tries at most",
+    ),
     ("neue-pages/src/tools/duel.rs", 1, "once a move of a line Ai plays out, so that it is watched"),
     ("neue-pages/src/tools/present.rs", 1, "for the pictures of a slide Ai looks at, twenty seconds at most"),
     ("neue-pages/src/world/known.rs", 1, "for the typing to pause, until it does or the asking is stopped"),
@@ -220,8 +231,9 @@ const SLEEPS: &[(&str, usize, &str)] = &[
     ("neue-prior/src/process.rs", 4, "for the trainer the person started, until it ends, is stopped or its time is up"),
     (
         "neue-profile/src/lib.rs",
-        1,
-        "for whoever reads a file of keys to let it go as it is replaced, three times at most",
+        2,
+        "for whoever holds a file to let it go as it is replaced: three times at most, and for what cost hours or money thirty, a \
+         second apart",
     ),
     ("neue-profile/src/lock.rs", 1, "for the app before this one to let its folder go, a few seconds at most"),
     ("neue-script/src/python.rs", 5, "for a Python the person allowed, until it ends, is stopped or its time is up"),
@@ -279,6 +291,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         1,
         "how far the first copy is, ten times a second until it is done",
     ),
+    ("wake(", "neue-ai/src/talks.rs", 1, "a conversation could not be saved: once, until a save of it is kept"),
     ("wake(", "neue-android/src/fetch.rs", 1, "a picture came"),
     (
         "wake(",
@@ -286,7 +299,7 @@ const ASKS: &[(&str, &str, usize, &str)] = &[
         8,
         "the system handed something over; a network only while somebody waits for one",
     ),
-    ("wake(", "neue-android/src/platform.rs", 8, "the system handed something over"),
+    ("wake(", "neue-android/src/platform.rs", 9, "the system handed something over"),
     ("wake(", "neue-android/src/reader.rs", 3, "a screen reader came, went or asked for something"),
     ("wake(", "neue-android/src/remote.rs", 1, "the desk or the owner answered the remote"),
     ("wake(", "neue-android/src/shell.rs", 1, "the data is kept, and the first start goes on"),
@@ -425,19 +438,22 @@ fn shipped() -> Vec<(String, String)> {
     for name in APP {
         sources(&crates.join(name).join("src"), &mut files);
     }
-    // What a file brings in for its tests alone stands in a file of its own, in the folder of its name.
+    // What a file brings in for its tests alone stands in a file of its own, in the folder of its name, or beside it where the
+    // file is its folder's own; and what that one brings in, in a folder of its name in turn.
     let of_tests: Vec<PathBuf> = files
         .iter()
         .flat_map(|path| {
             let text = fs::read_to_string(path).expect("a source");
             let names = text.split("#[cfg(test)]\nmod ").skip(1).filter_map(|rest| rest.split_once(';'));
             let names = names.filter(|(name, _)| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
-            names.map(|(name, _)| path.with_extension("").join(format!("{name}.rs"))).collect::<Vec<_>>()
+            let own = ["mod.rs", "lib.rs", "main.rs"].iter().any(|name| path.ends_with(name));
+            let folder = if own { path.parent().expect("a folder").to_path_buf() } else { path.with_extension("") };
+            names.map(|(name, _)| folder.join(format!("{name}.rs"))).collect::<Vec<_>>()
         })
         .collect();
     files
         .into_iter()
-        .filter(|path| !of_tests.contains(path))
+        .filter(|path| !of_tests.iter().any(|of| path == of || path.starts_with(of.with_extension(""))))
         .map(|path| {
             let name = path.strip_prefix(&crates).expect("one of the crates").to_string_lossy().replace('\\', "/");
             let text = fs::read_to_string(&path).expect("a source");

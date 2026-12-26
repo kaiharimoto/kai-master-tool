@@ -4,6 +4,7 @@
 use neue_pages_common as common;
 
 use common::window::Window;
+use neue_core::stored::generated::NeuePreferences;
 use neue_kit::reader::Does;
 use neue_pages::builder::{self, Form, SEARCH};
 use neue_pages::desk::Input;
@@ -103,10 +104,13 @@ fn enter_presses_once_however_long_it_is_held_and_not_what_has_gone() {
     w.key("enter");
     w.settled();
     assert!(!w.hands.app.builder.prefs.pool_visible);
-    let before = w.hands.app.settings().clone();
-    w.key("enter");
-    assert_eq!(*w.hands.app.settings(), before);
     assert!(w.hands.shell.focus_mark(&w.hands.page).is_none());
+    // Enter is the pool's own then, which adds a card: it brings the pool with its search, and adds none that nobody sees (B575).
+    let (before, had) = (w.hands.app.settings().clone(), w.hands.total());
+    w.key("enter");
+    let shown = NeuePreferences { pool_visible: true, ..before };
+    assert_eq!((w.hands.app.settings().clone(), w.hands.total()), (shown, had));
+    assert!(w.hands.app.builder.search_focused);
 }
 
 /// Every control Tab comes to, once round: each is where a press on it would press it, or a thing in it.

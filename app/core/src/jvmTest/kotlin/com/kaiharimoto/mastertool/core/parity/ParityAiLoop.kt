@@ -205,7 +205,8 @@ internal object ParityAiLoop {
     private fun finished(stop: String, turn: ChatTurn? = null, usage: Usage? = null, text: String = "", served: String = "") = buildJsonObject {
         put("k", "finished")
         put("stop", stop)
-        put("turn", turn?.let { JsonPrimitive(turnText(it)) } ?: JsonNull)
+        // A number no serializer writes, as a model may have said it (B1097).
+        put("turn", turn?.let { JsonPrimitive(turnText(it).replace("\"@endless@\"", "1e400")) } ?: JsonNull)
         put("usage", usage?.let { JsonPrimitive(usageText(it)) } ?: JsonNull)
         put("text", text)
         put("served", served)
@@ -328,6 +329,9 @@ internal object ParityAiLoop {
                 together = listOf("t"),
             ),
         )
+        val endless = """{"n":[1,"@endless@"],"q":"x"}"""
+        case("a number that cannot be kept", script(listOf(round(finished("TOOL_USE", calls(use("a"), use("b", input = endless), use("c")))), round(end()))))
+        case("and among calls run together", script(listOf(round(finished("TOOL_USE", calls(use("a", "t"), use("b", "t", endless), use("c", "t"), use("d", "t")))), round(end())), together = listOf("t")))
         case("the steps run out", script(List(3) { toolRound }, maxSteps = 2))
         case("no steps at all", script(listOf(round(end())), maxSteps = 0))
         // Failures and retries.

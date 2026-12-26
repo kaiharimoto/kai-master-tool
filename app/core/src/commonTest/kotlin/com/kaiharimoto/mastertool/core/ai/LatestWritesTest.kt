@@ -62,6 +62,21 @@ class LatestWritesTest {
     }
 
     @Test
+    fun howEachSaveWentIsToldAndTheNextIsStillWritten() = runTest {
+        val told = mutableListOf<Pair<String, String?>>()
+        val written = mutableListOf<Int?>()
+        val saves = LatestWrites<String, Int?>(this, EmptyCoroutineContext, wrote = { k, _, why -> told += k to why?.message }) { _, v ->
+            if (v == 1) error("full")
+            written += v
+        }
+        saves.put("a", 1)
+        saves.put("b", 2)
+        saves.settle()
+        assertEquals(listOf("a" to "full", "b" to null), told)
+        assertEquals(listOf<Int?>(2), written)
+    }
+
+    @Test
     fun aDeletionIsAValueAndADropForgets() = runTest {
         val written = mutableListOf<Pair<String, Int?>>()
         val saves = LatestWrites<String, Int?>(this, EmptyCoroutineContext) { k, v -> written += k to v }

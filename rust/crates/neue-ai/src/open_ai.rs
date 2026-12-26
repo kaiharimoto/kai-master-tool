@@ -246,8 +246,7 @@ mod tests {
     /// Ten minutes of silence end an answer, and its length does not (B1174).
     #[test]
     fn an_answer_goes_on_for_as_long_as_its_words_come() {
-        let backend =
-            OpenAiBackend::new(OpenAiEndpoint::new("http://127.0.0.1:1/v1"), Stop::new(), Box::new(|| 0));
+        let backend = OpenAiBackend::new(OpenAiEndpoint::new("http://127.0.0.1:1/v1"), Stop::new(), Box::new(|| 0));
         let of = |body: Option<String>| {
             let ask = backend.asks("made-up", body);
             (ask.silence.as_secs(), ask.whole.as_secs())

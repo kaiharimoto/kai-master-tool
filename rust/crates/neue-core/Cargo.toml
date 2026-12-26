@@ -13,10 +13,15 @@ switched = []
 
 [dependencies]
 hmac = { workspace = true }
+libm = { workspace = true }
 miniz_oxide = { workspace = true }
 pbkdf2 = { workspace = true }
 sha2 = { workspace = true }
 subtle = { workspace = true }
+
+# What a test's own work takes, on a machine at other work too (src/own_time.rs).
+[target.'cfg(unix)'.dev-dependencies]
+rustix = { version = "1.1", default-features = false, features = ["std", "time"] }
 
 [lints]
 workspace = true

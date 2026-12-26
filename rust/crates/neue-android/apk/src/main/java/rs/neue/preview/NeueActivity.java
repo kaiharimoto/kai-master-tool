@@ -40,6 +40,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityManager;
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.SystemBarStyle;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -141,6 +142,8 @@ public final class NeueActivity extends GameActivity {
     static final int FEEL = 34;
     /** Why the app does not open. */
     static final int STOPPED = 35;
+    /** Whether Back has something of the app's to close, {@code on} or {@code off}. */
+    static final int BACK = 36;
 
     /** How an ask ended ({@code src/asks.rs}'s {@code outcome}). */
     static final int DONE = 0;
@@ -160,6 +163,7 @@ public final class NeueActivity extends GameActivity {
     private static final int SHARE_TEXT_NOW = 4;
     private static final int SHARE_FILE_NOW = 5;
     private static final int NET_CHECK = 6;
+    private static final int PANIC_UNSAVED = 7;
 
     static final String ASK = "NeueAsk";
 
@@ -180,6 +184,9 @@ public final class NeueActivity extends GameActivity {
     private static final String MIME_TYPE = "text/plain";
 
     private static native boolean wantsBack();
+
+    /** Back was pressed, and is the app's ({@link #takesBack}). */
+    private static native void backPressed();
 
     private static native void insetsChanged(int left, int top, int right, int bottom, int ime);
 
@@ -217,6 +224,17 @@ public final class NeueActivity extends GameActivity {
     private ConnectivityManager.NetworkCallback online;
     /** Whether the screen stays on past the system's timeout, as Rust last said. */
     private boolean staysOn;
+
+    /**
+     * Back while the app has something to close, and no longer, as {@code MainActivity}'s own. Android 16 sends an app no key for Back
+     * and asks this alone; before it the key comes ({@link #dispatchKeyEvent}), and never this for the same press.
+     */
+    private final OnBackPressedCallback takesBack = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            backPressed();
+        }
+    };
 
     private boolean debuggable() {
         return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
@@ -292,6 +310,7 @@ public final class NeueActivity extends GameActivity {
             }
         });
         takePicture = registerForActivityResult(new ActivityResultContracts.TakePicture(), taken -> off(() -> photographed(taken)));
+        getOnBackPressedDispatcher().addCallback(this, takesBack);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         // An activity made again has the first one's intent still, and a deck saved since: the scene is put there once.
         if (savedInstanceState == null && getIntent() != null && getIntent().getBooleanExtra("neue.seed", false) && debuggable()) {
@@ -556,6 +575,8 @@ public final class NeueActivity extends GameActivity {
         String crash = intent.getStringExtra("neue.crash");
         if ("rust".equals(crash)) {
             Rust.provoke(PANIC);
+        } else if ("unsaved".equals(crash)) {
+            Rust.provoke(PANIC_UNSAVED);
         } else if ("native".equals(crash)) {
             Rust.provoke(ABORT);
         } else if ("java".equals(crash)) {
@@ -676,6 +697,9 @@ public final class NeueActivity extends GameActivity {
                         break;
                     case FEEL:
                         getWindow().getDecorView().performHapticFeedback(feel(first));
+                        break;
+                    case BACK:
+                        takesBack.setEnabled("on".equals(first));
                         break;
                     case STOPPED:
                         new AlertDialog.Builder(this)
@@ -1250,10 +1274,16 @@ public final class NeueActivity extends GameActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
-        // Back, while Rust has nothing to close, is the system's own: home, with its predictive preview.
-        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && !wantsBack()) {
+        // Back is never a key of the game's: while Rust has something to close it is told, once a press, and else it is the
+        // system's own, home with its predictive preview. Rust's word is newer than the callback's, which may not have come yet.
+        if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
-                getOnBackPressedDispatcher().onBackPressed();
+                if (wantsBack()) {
+                    backPressed();
+                } else {
+                    takesBack.setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                }
             }
             return true;
         }

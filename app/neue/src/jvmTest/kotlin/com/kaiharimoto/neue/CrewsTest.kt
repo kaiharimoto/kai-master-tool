@@ -1187,6 +1187,23 @@ class CrewsTest {
         withTimeout(5_000) { while (!crew.ended) delay(20) }
     }
 
+    /** B752: where nothing goes on by itself, the agent goes on by the person's press; its root was cut off all the same. */
+    @Test
+    fun aRootCutOffIsOwedItsTurnWhereThePersonGoesOn() = runBlocking {
+        val h = TestHolders.make(scope)
+        val id = "s-press-" + UUID.randomUUID()
+        val crew = night(h, id, ChatTurn(Role.ASSISTANT, listOf(Part.ToolUse("w1", "agent_wait", JsonObject(emptyMap())))), resume = false)
+        delay(300)
+        assertEquals(TaskState.STOPPED, crew.snapshot().task("t1")?.state, "it waits for the person")
+        assertEquals(null, h.ai.crews.resume(id, "t1"))
+        withTimeout(30_000) { while (crew.snapshot().task("t1")?.state != TaskState.DONE) delay(20) }
+        delay(300)
+        assertEquals(false, crew.ended, "its report is still to be joined")
+        crew.rootBusy()
+        crew.rootDone("answered")
+        withTimeout(5_000) { while (!crew.ended) delay(20) }
+    }
+
     /** B474: the root's last words are on the disk before its crew's log says that the run is over. */
     @Test
     fun aRunIsNotOverBeforeItsRootsWordsAreKept() = runBlocking {
