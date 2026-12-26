@@ -106,6 +106,10 @@ by Skia (below).
 | The builder on a phone's screen, first | 307 ms | 233 ms | 800 |
 | The same laid out again | 2 ms | 2 ms | 8 |
 | The same drawn again | 2 ms | 2 ms | 25 |
+| A finger drawing the phone's pool, a move, 19 in 20 ‡ | | 19 ms | 60 |
+| A card opened large on the phone, its wait for a second tap left out ‡ | | 17 ms | 60 |
+| The slowest of the phone's tabs ‡ | | 37 ms | 120 |
+| A deck opened from Decks on the phone, 201 decks there ‡ | | 67 ms | 200 |
 | A card carried over the deck, a move, 19 in 20 † | | 11 ms | 35 |
 | A card carried over the duel's table, a move, 19 in 20 † | | 7 ms | 20 |
 | The builder's window resized, a step, 19 in 20 † | | 60 ms | 180 |
@@ -120,6 +124,10 @@ by Skia (below).
 † Measured on 25 December, painting included. The Kotlin app took 166 to 284 ms for kai's window on CI's machines, and was held to 570. The builder resized is the dear one, about 17 steps a second on one slow core: every
 card has a new size, so each is drawn again. With the World's row the most memory held in the run is 258 MB, from 221 that day:
 the words set lately are kept, up to a number, and 2,400 more turns of the wheel took no more.
+
+‡ Measured on 26 December, with 14,000 cards and every picture opened. Kotlin's, with none opened, took 40, 36, 43 and 66 ms once
+warm and 43, 84, 114 and 92 the first time (`--perf=thumb`, the studio). Drawn on the processor: a phone's graphics chip draws
+faster, and what a real one takes has not been measured.
 
 **Compare by instructions, not by the clock**, when the question is whether a change made something slower: this machine's own
 speed moves by half within two hours, and one unchanged program read 7.7 and then 11.5 ms for the duel's row. `valgrind
