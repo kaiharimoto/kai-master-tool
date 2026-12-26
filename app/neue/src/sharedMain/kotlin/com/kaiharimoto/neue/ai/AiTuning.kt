@@ -1,12 +1,14 @@
 package com.kaiharimoto.neue.ai
 
 import com.kaiharimoto.mastertool.core.ai.seminar.Seminar
+import com.kaiharimoto.neue.Note
 import com.kaiharimoto.neue.seminar.Seminars
 import com.kaiharimoto.mastertool.core.ai.DeckLearning
 import com.kaiharimoto.neue.platform.Platform
 
 import com.kaiharimoto.mastertool.core.ai.report.book.BookNotes
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import com.kaiharimoto.mastertool.core.ai.AgentLoop
 import com.kaiharimoto.mastertool.core.ai.AiSession
@@ -710,6 +712,26 @@ fun AiState.forgetDeckLearning(deckId: String) {
     h.seminars.forgetDeck(deckId)
     files.deleteLearning(deckId)
     DeckLearning.outside(deckId).forEach { File(Platform.dataDir, it).delete() }
+}
+
+/** Whether the library has no deck [deckId]; one that cannot be read is not taken for gone. */
+internal suspend fun AiState.deckIsGone(deckId: String): Boolean = try {
+    h.deps.deckRepository.byId(deckId) == null
+} catch (c: CancellationException) {
+    throw c
+} catch (_: Exception) {
+    false
+}
+
+/**
+ * The deck [deckId] was deleted, whoever did (B1303): an answer in a conversation that is about that deck to its end — a lesson, its
+ * guide being written — is paid for no further.
+ */
+fun AiState.losesDeck(deckId: String) {
+    val about = session?.takeIf { it.pinsGuide && it.deckId == deckId } ?: return
+    if (!running) return
+    stop()
+    h.neue.note = Note("${name} stopped: “${about.deckName.orEmpty().ifBlank { "the deck" }}” was deleted.")
 }
 
 /** Memory, skills and conversations deleted; the connections stay. */

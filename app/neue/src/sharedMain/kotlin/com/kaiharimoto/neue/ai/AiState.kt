@@ -1266,6 +1266,9 @@ class AiState(internal val h: NeueHolders) {
     }
 
     companion object {
+        /** What a write for a deck that is not in the library is answered (B1303). */
+        internal const val DECK_IS_GONE = "That deck is not in the library any more, so nothing is kept for it: nothing was written."
+
         /** A reply's first line in plain words, for the bar: no markdown, no card brackets. */
         fun firstLine(text: String): String = text.lineSequence()
             .map { it.trim().trimStart('#', '-', '*', '>', ' ').replace("[[", "").replace("]]", "").replace("**", "").replace("`", "").trim() }
