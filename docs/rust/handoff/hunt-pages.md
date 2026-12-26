@@ -169,7 +169,7 @@
   They were measured, and not read by eye but for Ai's brain, Replays and the rubric. Menus and the Lounge's page were not in it.
 - **What a finger does with a dialog open**, on every dialog of the studio's scenes, tablets and phones both ways: a press beside it closes it
   and nothing else; a swipe through it, or begun beside it, a pinch and a press held move nothing under it; Back closes one of two. Two fingers undid
-  the deck behind it: B1112. On Android the system takes the first Back for its keyboard: read, not tried.
+  the deck behind it, and with a menu open, or Ai's panel over all of a small tablet's page: B1112. On Android the system takes the first Back for its keyboard: read, not tried.
 - **What a dialog is about deleted under it**, as sync and Ai delete it: every deck, web and presentation gone with it open, then each thing in it
   pressed or written in, and Back. Nothing failed and nothing
   deleted came back. A World's files and the Mapper's boards were not deleted so.

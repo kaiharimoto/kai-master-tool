@@ -265,6 +265,11 @@ fn two_fingers_tapped_undo_and_three_redo() {
     assert_eq!(hands.main(), before - 1, "from Settings");
     hands.shell.go(&mut hands.app, PageId::Builder, None);
     hands.lay_out();
+    // A menu open as they came down is what they close, and all they do.
+    hands.dispatch(Input::Chosen(DeskAction::Export));
+    assert!(hands.app.menu.is_some());
+    tap_with(&mut hands, 2);
+    assert_eq!((hands.main(), hands.app.menu.is_some()), (before - 1, false), "under a menu");
     tap_with(&mut hands, 2);
     assert_eq!(hands.main(), before, "two fingers undo");
     tap_with(&mut hands, 3);

@@ -27,7 +27,7 @@ use crate::cursor::{self, Caption};
 use crate::desk::{Button, Input, Outcome, Wheel};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
 use crate::{operator, updates, viewer, zen};
-use neue_core::input::desk_shortcuts::DeskAction;
+use neue_core::input::desk_shortcuts::{DeskAction, DeskContext};
 
 /// What a finger touches of a small thing at the least (Compose's `minimumTouchTargetSize`), dp.
 const TOUCHED_DP: f32 = 48.0;
@@ -122,6 +122,8 @@ struct Tap {
     downs: Vec<(i32, i64, (f32, f32))>,
     ups: Vec<(i32, i64)>,
     travel: f32,
+    /// What was on screen as the first of them came down: a menu they close was still in the way.
+    over: Option<DeskContext>,
 }
 
 /// The first finger on the glass, watched for a tap on the paper the window's bars come out of.
@@ -667,7 +669,11 @@ impl Shell {
         if let Some(outcome) = self.gripping(app, drawn, finger).or_else(|| self.holding_on(app, drawn, finger)) {
             return outcome;
         }
+        let first = finger.phase == FingerPhase::Down && self.hands.on.is_empty();
         self.hands.counts(finger);
+        if first {
+            self.hands.tap.over = Some(self.context(app));
+        }
         match finger.phase {
             FingerPhase::Down => {
                 if self.hands.on.len() == 1 {
@@ -1010,6 +1016,7 @@ impl Shell {
             return Outcome::default();
         }
         let tap = std::mem::take(&mut self.hands.tap);
+        let now = self.context(app);
         let downs: Vec<i64> = tap.downs.iter().map(|(_, at, _)| *at).collect();
         let ups: Vec<i64> = tap
             .downs
@@ -1019,7 +1026,8 @@ impl Shell {
         if !downs.is_empty()
             && ups.len() == downs.len()
             && let Some(gesture) = two_finger::classify_taps(&downs, &ups, tap.travel, slop)
-            && let Some(action) = desk_touch::window_action(gesture, &self.context(app))
+            && let Some(action) = desk_touch::window_action(gesture, &now)
+            && tap.over.is_none_or(|over| desk_touch::window_action(gesture, &over).is_some())
         {
             return self.run(app, drawn, action);
         }

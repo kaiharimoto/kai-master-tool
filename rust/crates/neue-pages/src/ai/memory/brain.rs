@@ -174,7 +174,7 @@ impl Brain {
         let over = || {
             let mut parts = vec![kit.label(&of.join(" \u{b7} "), false), kit.words(&about, false, true)];
             // Every window with a deck to know of has Sleep: one with no folder reads nothing here.
-            parts.extend(self.sleep.iter().flat_map(|sleep| sleep.draw(kit, app, writing, narrow)));
+            parts.extend(self.sleep.iter().flat_map(|sleep| sleep.draw(kit, app, writing)));
             parts.extend(self.added.iter().map(|words| kit.words(words, false, false)));
             parts.extend(self.supported.iter().map(|of| supported::row(kit, of)));
             parts

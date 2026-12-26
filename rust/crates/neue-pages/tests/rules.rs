@@ -559,7 +559,8 @@ fn a_day_is_typed_over_the_keyboard_in_the_drawer() {
         window.hands.app.ime = ime;
         window.settled();
         let day = window.hands.page.press_at("rules:day").expect("the day");
-        assert!(day[3] - day[1] >= 32.0 && day[3] <= (size.1 - ime) as f32, "{size:?}: {day:?}");
+        let least = if form == tablet { 40.0 } else { 32.0 };
+        assert!(day[3] - day[1] >= least && day[3] <= (size.1 - ime) as f32, "{size:?}: {day:?}");
         let caret = window.hands.page.caret_place().expect("a caret");
         assert!(caret[1] >= day[1] && caret[1] + caret[3] <= day[3], "{size:?}: {caret:?} in {day:?}");
     }

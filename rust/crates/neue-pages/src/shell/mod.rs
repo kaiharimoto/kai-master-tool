@@ -394,6 +394,7 @@ impl Shell {
         let beside_ai = width - beside;
         let docks = ai && !form.phone() && page.id() != PageId::Builder;
         let panel = if docks { ai_width(kit, app, beside_ai) } else { 0 };
+        app.all_ai.set(docks && panel >= beside_ai);
         // Where it takes all there is, the page is as wide as without it, under it.
         let left = if panel < beside_ai { beside_ai - panel } else { beside_ai };
         let room = Room { left: beside, top, width: left, height: height - top - below };
