@@ -113,7 +113,7 @@ pub struct AppHost {
     pumps: bool,
     /// It has had a window on the desktop.
     windowed: bool,
-    /// Its window is closed, and what was pressed in it is answered out of sight before it is let go.
+    /// Its window is closed, and what was pressed in it is answered out of sight, and its state kept, before it is let go.
     leaving: bool,
 }
 
@@ -289,6 +289,7 @@ impl Apps {
 
     /// What the disk refused let go of, as other files are put in the place of those it was for.
     pub(super) fn lets_go_of_refused(&mut self) {
+        self.hosts.retain(|host| !(host.leaving && host.refused));
         for host in self.hosts.iter_mut().filter(|host| host.refused) {
             (host.save_at, host.refused) = (None, false);
         }
@@ -365,18 +366,14 @@ impl Worlds {
     /// not answered yet is answered first, out of sight and within a call's own limits, or a game logged and closed would be
     /// lost.
     pub fn close_app(&mut self, slug: &str) {
-        if let Some(host) = self.apps.live_mut(slug).filter(|h| h.owes()) {
-            host.leaving = true;
-            // What it had till now is kept at once: the answer may never come.
-            let had = host.save_at.take().map(|_| host.state.clone());
-            if let Some(state) = had {
-                let _ = self.in_store(|s| s.write_state(slug, &state));
-            }
-            return;
-        }
-        let Some(host) = self.apps.let_go(slug) else { return };
-        if host.save_at.is_some() {
-            let _ = self.in_store(|s| s.write_state(slug, &host.state));
+        let now = self.now();
+        let place = self.disk.root().zip(self.apps.world.as_deref());
+        let Some(host) = self.apps.hosts.iter_mut().find(|h| h.slug == slug) else { return };
+        // What it had till now is kept at once: the answer may never come. What the disk refuses is kept once it takes it (B1299).
+        host.keeps(place, now);
+        host.leaving = host.owes() || host.refused;
+        if !host.leaving {
+            self.apps.let_go(slug);
         }
     }
 
@@ -485,7 +482,7 @@ impl Worlds {
             }
         }
         let now = self.now();
-        let left = |h: &&AppHost| h.leaving && !h.owes();
+        let left = |h: &&AppHost| h.leaving && !h.owes() && (!h.refused || h.save_at.is_none_or(|at| at <= now));
         let left: Vec<String> = self.apps.hosts.iter().filter(left).map(|h| h.slug.clone()).collect();
         for slug in &left {
             self.close_app(slug);
