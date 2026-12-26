@@ -73,8 +73,12 @@ pub(super) fn inspector(v: &View<'_>, width: i32, tall: Option<i32>) -> Node {
 fn card(v: &View<'_>, inst: &CardInst, width: i32, room: Option<i32>) -> Vec<Node> {
     let kit = v.kit;
     let gap = kit.px(8.0);
-    let words = Node::column(gap, Bias::START, words_of(v, inst)).outside(vec![Modifier::Width(width)]);
-    let words_high = measure(&words, Constraints::up_to(width, INFINITY)).bounds.height;
+    let mut said = words_of(v, inst);
+    // On a phone lying down the art fills the rail's height, and a name under it is out of sight. Not Kotlin's.
+    let name = (room.is_some() && v.app.builder.form.phone()).then(|| said.remove(0));
+    let words = Node::column(gap, Bias::START, said).outside(vec![Modifier::Width(width)]);
+    let high = |node: &Node| measure(node, Constraints::up_to(width, INFINITY)).bounds.height;
+    let words_high = high(&words) + name.as_ref().map_or(0, |name| high(name) + gap);
     let least = kit.px(LEAST_ART).min(width);
     #[allow(clippy::cast_possible_truncation)] // Kotlin cuts the pixels off.
     let art_w = room.map_or(least, |room| {
@@ -94,7 +98,7 @@ fn card(v: &View<'_>, inst: &CardInst, width: i32, room: Option<i32>) -> Vec<Nod
     };
     let art = Node::place(vec![((width - art_w) / 2, 0)], vec![art])
         .outside(vec![Modifier::Width(width), Modifier::Height(art_h)]);
-    vec![art, words]
+    name.into_iter().chain([art, words]).collect()
 }
 
 /// `InspectedWords`: its name, its text, the rulings agreed about it and what is under it.
