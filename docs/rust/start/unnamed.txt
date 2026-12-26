@@ -50,6 +50,7 @@ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/crew/Claims.kt
   withLockSuspend: a step inside its own file, folded into what calls it there
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/crew/CrewEngine.kt
   endSaid, graceDue: a step inside its own file, folded into what calls it there
+  calledOff, jobOf: Rust's engine stops a whole tree in one step, and who was stopped starts nothing (`Crew::spawn` in neue-ai, B1124)
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/crew/Routes.kt
   SEEN_JSON: how kotlinx reads or writes a document; Rust's stored shapes do
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/eval/AdvisorTrial.kt
@@ -247,7 +248,7 @@ core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/lounge/Lounge.kt
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/lounge/LoungePrefs.kt
   DEFAULT_AI_TOKENS: a number or a word that stands in Rust where it is used
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/lounge/SeatAway.kt
-  SeatAway, returning, RETURNING, ASLEEP_MS: the guest's own in neue-pages' lounge/guest.rs, in the same words
+  SeatAway, ASLEEP_MS: the guest's own in neue-pages' lounge/guest.rs, in the same words
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/mapper/Mapper.kt
   MapperProgress: a type of the way Kotlin does it; Rust has another shape for the same
 core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/duel/mapper/TrainingExport.kt
@@ -798,6 +799,7 @@ table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/Nu.kt
   Nu: a type of the way Kotlin does it; Rust has another shape for the same
   NuTheme: drawn by Compose; the page lays the same part out where it stands
   bandLow, bandHigh, isDarkish: what its class is made with; Rust hands it where it is used, under another name
+  Themed: drawn by Compose; the page lays the same part out where it stands
 table/src/commonMain/kotlin/com/kaiharimoto/neue/theme/NuType.kt
   NuFonts, NoIndication: a type of the way Kotlin does it; Rust has another shape for the same
   LocalNuFonts: Compose's way of handing a value down; Rust hands it to who asks
@@ -893,6 +895,7 @@ neue/src/androidMain/kotlin/com/kaiharimoto/neue/zen/ZenShadows.android.kt
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/CrashReport.kt
   PlainButton: drawn by Compose; the page lays the same part out where it stands
   LibraryUnopened, LibraryWords, wayOn: the library that cannot be opened is a window of neue-host's crash_screen.rs and neue-app's main.rs (B1087)
+  FromTheLeft: Compose mirrors itself for a language written from the right; Rust's layout never does (B578)
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/MacChrome.kt
   handleAppMenu: folded into what calls it, or under a name that says what Rust's does
   MacMenuBar, MacTitleBar: drawn by Compose; the page lays the same part out where it stands
@@ -936,6 +939,7 @@ neue/src/jvmMain/kotlin/com/kaiharimoto/neue/lounge/LoungeServer.kt
   poolBody, lastPasscode: a holder's own state, under another name or worked out when asked
   remoteGate, sameOrigin, tagOf, passcodeHash, artCache: a step inside its own file, folded into what calls it there
   RELAY_CHUNK: a number or a word that stands in Rust where it is used
+  picturesWait: no more wait in Rust than the door has connections, and those have their own most
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/mapper/MapperTrainer.jvm.kt
   DeskHelper, atExit: a step inside its own file, folded into what calls it there
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/operator/DeskLaunch.jvm.kt
@@ -974,7 +978,7 @@ neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/Files.kt
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/InstanceLock.kt
   ASK_MS: Rust's second start says that Neue is open and where to look (`still_open` in neue-app's main.rs); it does not bring the window up, as Kotlin's does (B24)
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/LastResort.kt
-  LastResort, PAST_MS, toldFirst: not in Rust yet: an app whose close hangs on a drive that no longer answers stays (B1181, whose Rust half is to come)
+  PAST_MS, toldFirst: neue-app's last_resort.rs and neue-host's last.rs end a close that hangs (B1181)
 neue/src/jvmMain/kotlin/com/kaiharimoto/neue/platform/Pictures.jvm.kt
   encodedPictureSize, encodePng, encodeJpeg, clipboardHasPicture, mayBePicture, droppedPicture, pictureFonts: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
   transferableOf, URI_LIST: a step inside its own file, folded into what calls it there
@@ -1103,7 +1107,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiSleep.kt
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiSleepDeep.kt
   deepNow, capOf: a step inside its own file, folded into what calls it there
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/AiState.kt
-  amieDemo, writtenVersion, shownVersion, cutShort, demoOpen, demoStill, memoryOpen, forgetAsked, moreBack, sessionsRevision, focusTick, focusTaken, composerField, queuedIds, agentBackends, playLineUntil, lastReply, repliedAt, voiceLevel, voiceAsk, voiceJob, speakJob, voiceForDuel, voiceForTalk, trustOpen, remoteOpen, trustAsking, proposalsRevision, evalJob, rechecking, runToken, finishedToken, ranResults, runningCall, contextOpen, tuneAsk, tuneMode, bookChanges, profileAsk, quickOpen, docOpen: a holder's own state, under another name or worked out when asked
+  amieDemo, writtenVersion, shownVersion, demoOpen, demoStill, memoryOpen, forgetAsked, moreBack, sessionsRevision, focusTick, focusTaken, composerField, queuedIds, agentBackends, playLineUntil, lastReply, repliedAt, voiceLevel, voiceAsk, voiceJob, speakJob, voiceForDuel, voiceForTalk, trustOpen, remoteOpen, trustAsking, proposalsRevision, evalJob, rechecking, runToken, finishedToken, ranResults, runningCall, contextOpen, tuneAsk, tuneMode, bookChanges, profileAsk, quickOpen, docOpen: a holder's own state, under another name or worked out when asked
   appendWritten, leaveDirectory, backFromDirectory, tickFace, startWorld: folded into what calls it, or under a name that says what Rust's does
   backendLock, backgroundJobs, proposalsMade, voiceNow: a value worked out in Rust where it is used
   pretendWorking, pretendQueued, pretendAsking, pretendMidway, previewSystem, previewAttached: for the studio's pictures; Rust's tests and scenes set the same up themselves
@@ -1270,6 +1274,7 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/reader/ReviewCenter.kt
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/SwarmCampaigns.kt
   osCalls, fileLock, holdsDesk, awakeAsked, resumeCycle, launchThree: a step inside its own file, folded into what calls it there
   pauseFor: folded into what calls it, or under a name that says what Rust's does
+  loopOf: for the app's tests alone
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai/swarm/SwarmFiles.kt
   deskLocks: a step inside its own file, folded into what calls it there
   supervisedChild: folded into what calls it, or under a name that says what Rust's does
@@ -1539,6 +1544,8 @@ neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/DiagnosticLog.kt
   GuardReading: a type of the way Kotlin does it; Rust has another shape for the same
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/Download.kt
   httpDownload, downloadDir: one platform's half of a seam; Rust's are in neue-app, neue-host and neue-android
+neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/EnglishFormats.kt
+  EnglishFormats: the JVM writes numbers as the system's language does unless told; Rust writes them its own way (B579)
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/HandedFile.kt
   HandedFile: a type of the way Kotlin does it; Rust has another shape for the same
 neue/src/sharedMain/kotlin/com/kaiharimoto/neue/platform/KeptExport.kt

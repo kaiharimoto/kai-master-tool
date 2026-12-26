@@ -172,10 +172,11 @@ pub fn stops(app: &mut App) {
         return;
     }
     let on = app.held::<AiState>().and_then(|ai| Some(ai.session()?.id.clone()));
+    // The answer first: one that starts an agent at this moment starts none after its crew is stopped.
+    app.with(|ai: &mut AiState, _| ai.stop());
     if let Some((engine, on)) = crews::engine(app).zip(on) {
         engine.stop(&on);
     }
-    app.with(|ai: &mut AiState, _| ai.stop());
 }
 
 /// `words` written in the box and sent, as the person's own.
