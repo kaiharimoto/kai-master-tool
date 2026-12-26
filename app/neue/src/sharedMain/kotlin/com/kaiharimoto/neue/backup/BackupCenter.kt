@@ -309,6 +309,7 @@ class BackupCenter(private val h: NeueHolders) {
             // What is in the backup and does not read is said: what is here stays, and nobody is told it came back.
             val left = listOf(NEUE to neue to "settings", LAYOUT to ui to "settings", WEBS to webs to "webs", PREP to prep to "events and games")
                 .mapNotNull { (of, what) -> what.takeIf { of.first in entries && of.second == null } }.distinct()
+            val presents = if (h.presentStarted) withContext(Dispatchers.IO) { entries.mapNotNull { (name, data) -> h.present.isBack(name, data) } } else emptyList()
             withContext(Dispatchers.Main) {
                 // Not where the disk is full: they are written after, and would be lost.
                 if (!full) {
@@ -333,6 +334,7 @@ class BackupCenter(private val h: NeueHolders) {
                 if (h.shootoutStarted) h.shootout.reload()
                 if (h.effectsStarted) h.effects.reload()
                 if (h.mapperStarted) h.mapper.reload()
+                val changes = if (presents.isEmpty()) "" else h.present.putBack(presents)
                 h.present.reload()
                 h.duel.reload()
                 h.duel.reloadRulings()
@@ -345,7 +347,7 @@ class BackupCenter(private val h: NeueHolders) {
                     1 -> ". “${folded[0]}” was left out: a file here differs from it only in capitals"
                     else -> ". ${folded.size} files were left out, each differing from one here only in capitals: ${folded.take(3).joinToString()}" + if (folded.size > 3) " and ${folded.size - 3} more" else ""
                 }
-                h.neue.note = Note(if (full) Restores.full(decks) else "Restored $decks decks from ${date(manifest.at)}$out$same$stays$connect")
+                h.neue.note = Note(if (full) Restores.full(decks) + changes else "Restored $decks decks from ${date(manifest.at)}$out$same$changes$stays$connect")
             }
         } catch (e: CancellationException) {
             throw e
