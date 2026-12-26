@@ -172,7 +172,9 @@ Holds ($said.Lines.Count -eq 1 -and $said.Lines[0].Trim().EndsWith('NeueMasterTo
 Holds ($said.Lines.Count -ge 1 -and @(Get-ChildItem $try -Recurse -Filter NeueMasterTool.exe).Count -eq 1) 'it is the one program that was taken out'
 
 $said = Paste $window '13'
-Holds (@($said.Lines | Where-Object { $_ -match 'nothing lost' }).Count -eq 1 -and $said.Lines.Count -eq 1) 'one line with "nothing lost" in it'
+# One line of the file, which the window breaks where it ends: put together again as it is read, with or without the space it broke at.
+$one = $said.Lines -join ' '
+Holds ([regex]::Matches($one, 'copy-check:').Count -eq 1 -and $one -match 'n ?o ?t ?h ?i ?n ?g ? ?l ?o ?s ?t') 'one line with "nothing lost" in it'
 $said = Paste $window '14'
 Holds ($said.Lines.Count -gt 0 -and $said.Lines[-1] -match 'each of them is as it was') 'the last line says "each of them is as it was"'
 
