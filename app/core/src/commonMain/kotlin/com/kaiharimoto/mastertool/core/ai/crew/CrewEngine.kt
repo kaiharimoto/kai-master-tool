@@ -210,15 +210,16 @@ class CrewEngine(
     /** Why the root's run last ended, for the run's end entry. */
     private var endedWhy: String? = null
 
-    private suspend fun endIfIdle() {
-        if (over || budget == null || !rootIdle || rootOwed) return
+    /** Looked at and ended under the one lock [resume] takes: an agent told to go on meanwhile is seen, or finds the run over (B1228). */
+    private suspend fun endIfIdle() = mutex.withLock {
+        if (over || budget == null || !rootIdle || rootOwed) return@withLock
         val crew = snapshot()
-        if (crew.active.isNotEmpty()) return
+        if (crew.active.isNotEmpty()) return@withLock
         // Left by the app and silent since: an agent that still waits for the person's Go on keeps the run open.
-        if (left && crew.tasks.any { it.state == TaskState.STOPPED && it.resumable }) return
+        if (left && crew.tasks.any { it.state == TaskState.STOPPED && it.resumable }) return@withLock
         over = true
+        put(CrewEntry(0, now(), CrewEntry.SUPERVISOR, kind = CrewEntry.BUDGET, text = "The swarm's run is over.", state = CrewEntry.OVER, why = endedWhy))
         ticker?.cancel()
-        append(CrewEntry(0, now(), CrewEntry.SUPERVISOR, kind = CrewEntry.BUDGET, text = "The swarm's run is over.", state = CrewEntry.OVER, why = endedWhy))
     }
 
     /** The log so far, in order; every view is a fold or a filter of it. */
@@ -414,15 +415,19 @@ class CrewEngine(
         val v = mutex.withLock {
             if (over) return "This swarm's run is over: start a new one."
             stopped?.let { return "$it Nothing more is started." }
-            CrewFold.fold(log.value).task(task)
-        } ?: return "There is no task $task in this swarm."
-        if (v.state != TaskState.STOPPED) return "$task is not stopped: it is ${v.state.word}."
-        if (!v.resumable) return "$task's transcript passed its cap: it cannot be taken up again, only started anew."
-        if (role == null || role.name != v.role) return "$task's role, ${v.role}, is not one this version knows."
-        mutex.withLock { endSaid.remove(task); roundsAfter.remove(task); calls.remove(task) }
-        // Said before it is launched, so nothing reads it as still stopped meanwhile.
-        append(CrewEntry(0, now(), task, kind = CrewEntry.RESUMED))
-        launch(task, v.parent, role, v.brief, v.steps, v.lane, resumed = true, lastPart = v.part, claims = v.claims.mapNotNull(Claim::parse), work = work)
+            val v = CrewFold.fold(log.value).task(task) ?: return "There is no task $task in this swarm."
+            if (v.state != TaskState.STOPPED) return "$task is not stopped: it is ${v.state.word}."
+            if (!v.resumable) return "$task's transcript passed its cap: it cannot be taken up again, only started anew."
+            if (role == null || role.name != v.role) return "$task's role, ${v.role}, is not one this version knows."
+            endSaid.remove(task)
+            roundsAfter.remove(task)
+            calls.remove(task)
+            // Said before it is launched, so nothing reads it as still stopped meanwhile; and before the lock is let go, so that the
+            // run cannot end in between, nor two hands both have it go on (B1228).
+            put(CrewEntry(0, now(), task, kind = CrewEntry.RESUMED))
+            v
+        }
+        launch(task, v.parent, role!!, v.brief, v.steps, v.lane, resumed = true, lastPart = v.part, claims = v.claims.mapNotNull(Claim::parse), work = work)
         return null
     }
 
@@ -682,12 +687,13 @@ class CrewEngine(
         job?.cancel()
     }
 
-    private suspend fun append(e: CrewEntry) {
-        mutex.withLock {
-            val entry = e.copy(seq = (log.value.lastOrNull()?.seq ?: 0) + 1)
-            log.value = log.value + entry
-            persist(entry)
-        }
+    private suspend fun append(e: CrewEntry) = mutex.withLock { put(e) }
+
+    /** [append], for one that holds the lock. */
+    private fun put(e: CrewEntry) {
+        val entry = e.copy(seq = (log.value.lastOrNull()?.seq ?: 0) + 1)
+        log.value = log.value + entry
+        persist(entry)
     }
 
     private suspend fun laneOf(lane: String): Semaphore = mutex.withLock {
