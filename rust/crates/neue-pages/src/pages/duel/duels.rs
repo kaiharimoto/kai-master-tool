@@ -421,7 +421,7 @@ impl Duels {
             Kept::Read(record) if record.header.id != id || record.entries.len() > played => {
                 let now = self.now();
                 let record = DuelRecord { name: "Left in play on the drive".into(), saved: now, ..record };
-                if self.write_replay(&format!("r{now}"), &record) {
+                if self.write_replay(&self.free_id(now), &record) {
                     self.unsaid.push("The duel another computer left in play is kept among your replays.".into());
                 } else {
                     // Kept nowhere else, it is not written over.

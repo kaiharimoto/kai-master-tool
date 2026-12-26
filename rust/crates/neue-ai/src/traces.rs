@@ -38,8 +38,8 @@ struct Held {
     recent: Vec<RunTrace>,
     live: Vec<(u64, RunTracer)>,
     begun: u64,
-    /// The ids given in the last millisecond one was given in.
-    given: (i64, HashSet<String>),
+    /// The ids given since the app was opened.
+    given: HashSet<String>,
     /// The day the old ones were last looked for.
     pruned: String,
 }
@@ -47,14 +47,9 @@ struct Held {
 impl Held {
     /// `idOf(session, now)`: the id of a run begun now: a crew's agents are all of one conversation, and begin at once (B1270).
     fn id_of(&mut self, session: &str, now: i64) -> String {
-        let (at, given) = &mut self.given;
-        if *at != now {
-            given.clear();
-        }
-        *at = now;
         let mut id = format!("{session}-{now}");
         let mut n = 1;
-        while !given.insert(id.clone()) {
+        while !self.given.insert(id.clone()) {
             n += 1;
             id = format!("{session}-{now}-{n}");
         }
@@ -230,5 +225,18 @@ impl Tracing {
 impl Drop for Tracing {
     fn drop(&mut self) {
         self.over(true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The time is read before the book is held: agents on two threads may come with it out of order.
+    #[test]
+    fn a_moment_that_comes_late_gives_no_id_twice() {
+        let mut held = Held::default();
+        let ids: Vec<String> = [1_000, 1_001, 1_000, 1_001].map(|now| held.id_of("crew", now)).into();
+        assert_eq!(ids, ["crew-1000", "crew-1001", "crew-1000-2", "crew-1001-2"]);
     }
 }

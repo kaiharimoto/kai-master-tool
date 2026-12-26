@@ -332,7 +332,7 @@ impl Duels {
         let name = if kotlin::is_blank(name) { format!("Duel of {}", stamp(app, now)) } else { name.to_string() };
         let origin = self.origin.as_ref();
         let record = g.record(&name, origin.map(|(id, _)| id.as_str()), origin.map(|(_, at)| *at), now);
-        let kept = self.write_replay(&format!("r{now}"), &record);
+        let kept = self.write_replay(&self.free_id(now), &record);
         self.load_replays();
         kept
     }
@@ -355,7 +355,7 @@ impl Duels {
     }
 
     /// The id a replay kept now has, which no file there has.
-    fn free_id(&self, now: i64) -> String {
+    pub(super) fn free_id(&self, now: i64) -> String {
         let mut at = now;
         while matches!(self.store.read(&format!("{FOLDER}/r{at}{ENDS}"), |_| Some(())), Kept::Read(()) | Kept::Unread) {
             at += 1;
