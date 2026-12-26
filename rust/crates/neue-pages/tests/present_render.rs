@@ -37,6 +37,8 @@ struct Bench {
     stalls: AtomicBool,
     /// It goes on stalling when it is not wanted any more.
     lingers: AtomicBool,
+    /// It has a picture in hand that it does not take: the film is under way, and no stop is seen before it.
+    holds: AtomicBool,
     /// It refuses the picture of this number, counted from one.
     refuses: AtomicUsize,
     /// It cannot finish.
@@ -73,6 +75,7 @@ impl Studio for Hired {
 impl Video for Reel {
     fn picture(&mut self, pixels: &Arc<Vec<u8>>, wanted: &dyn Fn() -> bool) -> Result<(), String> {
         while self.0.stalls.load(Ordering::SeqCst) {
+            self.0.holds.store(true, Ordering::SeqCst);
             if !wanted() && !self.0.lingers.load(Ordering::SeqCst) {
                 return Err("It is no longer wanted.".into());
             }
@@ -498,7 +501,8 @@ fn a_render_begun_as_another_stops_waits_for_it() {
     own.stalls.store(true, Ordering::SeqCst);
     own.lingers.store(true, Ordering::SeqCst);
     t.press("Render");
-    t.until("begun", |_| own.shape.lock().expect("free").is_some());
+    // Not as soon as its file is begun: stopped before its first picture it is over at once, and the second is right to begin.
+    t.until("at its first picture", |_| own.holds.load(Ordering::SeqCst));
     *own.shape.lock().expect("free") = None;
     let id = take.id.clone();
     t.window.hands.app.with(|takes: &mut Takes, app| {
