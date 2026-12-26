@@ -318,6 +318,20 @@ class Crews(private val ai: AiState) {
 
     private val profiles = HashMap<String, RunProfile>()
 
+    /**
+     * Whether what [conversation] writes waits for the person's Keep, now or by what is kept of it: its root read from outside,
+     * or a crew of it ran under a profile. A record or a log that cannot be read says so too. Reads files.
+     */
+    internal fun heldToKeep(conversation: String): Boolean {
+        if (profileOf(conversation) != null || reviews.outsideOf(conversation, CrewEntry.ROOT).isNotEmpty()) return true
+        val logs = dirOf(conversation).listFiles().orEmpty().filter { it.name.startsWith("log-") && it.name.endsWith(".jsonl") }
+        // The profile is a log's first entry.
+        return logs.any { f ->
+            val first = runCatching { f.useLines { it.firstOrNull() } }.getOrNull().orEmpty()
+            CrewLog.read(first).firstOrNull()?.let { it.kind == CrewEntry.PROFILE } ?: true
+        }
+    }
+
     /** [conversation]'s crew when the person started it under a profile, else null. */
     fun budgeted(conversation: String): CrewEngine? =
         synchronized(engines) { if (conversation in profiles) engines[conversation] else null }?.takeIf { !it.ended }

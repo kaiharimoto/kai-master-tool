@@ -659,9 +659,9 @@ private fun RateHands(h: NeueHolders, p: Proposal.Rate, width: Dp, height: Dp, p
     if (phone) {
         val short = if (theirs != null) {
             val room = height - label * 2 - gap * 3
-            losesARow(theirs, room * 0.38f, gap, roles = false) || losesARow(mine, room * 0.62f, gap, roles = true)
+            losesARow(theirs, room * 0.38f, gap, roles = false) || losesARow(mine, room * 0.62f, gap, roles = h.shootout.grouped)
         } else {
-            losesARow(mine, height - label - gap, gap, roles = true)
+            losesARow(mine, height - label - gap, gap, roles = h.shootout.grouped)
         }
         LaunchedEffect(short) { if (short) onShort() }
     }
@@ -885,10 +885,12 @@ internal fun Hand(
     oneRow: Boolean = false,
 ) {
     // Each card's group under it (Phase G, G.4): the band under a hand was paper, and the groups are how the deck is read.
-    val roleOf: ((Int) -> String?)? = if (roles) h.shootout::roleOf else null
+    // A deck with none has no line there, nor room kept for one (B1151).
+    val named = roles && h.shootout.grouped
+    val roleOf: ((Int) -> String?)? = if (named) h.shootout::roleOf else null
     val (rated, extra) = marked(hand)
     // Where a phone has no room for its rows it stands in as many as leave the cards the largest, and never loses one (B1054).
-    val (chip, words) = (if (roles) roleChip() else 0.dp) to drawnLabel()
+    val (chip, words) = (if (named) roleChip() else 0.dp) to drawnLabel()
     val wide = { rows: List<HandRow> -> cardWidth(rows, width, height, gap, chip, words) }
     var rows = handRows(rated, extra, phone && !oneRow)
     if (phone && wide(rows) < LEAST_CARD) rows = (listOf(rows) + (1..rated.size + extra.size).map { handRows(rated, extra, it) }).maxBy(wide)

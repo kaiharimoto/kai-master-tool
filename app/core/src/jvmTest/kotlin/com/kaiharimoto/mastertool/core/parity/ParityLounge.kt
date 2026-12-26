@@ -244,7 +244,7 @@ internal object ParityLounge {
         listOf(
             LoungeWire.Hi(), LoungeWire.Hi(1, "One", "a-token"), LoungeWire.Create("First"), LoungeWire.Enter("r1"), LoungeWire.Enter(null), LoungeWire.Sit(1), LoungeWire.Sit(0, "r1"), LoungeWire.Stand, LoungeWire.Ready("d1"), LoungeWire.Swap(), LoungeWire.Swap(true), LoungeWire.Swap(false), LoungeWire.AiSeat(0), LoungeWire.AiSeat(1, false, "d1"),
             LoungeWire.RoomSet("r1"), LoungeWire.RoomSet("r1", true, false, 3, true, "max"), LoungeWire.Close("r1"), LoungeWire.Kick("m1"), LoungeWire.Say("words"), LoungeWire.Decks, LoungeWire.DeckGet("d1"), LoungeWire.DeckSave(name = "A deck", text = "#main\n1\n"), LoungeWire.DeckSave("d1", "A deck", "x", "lib"), LoungeWire.Check("x"), LoungeWire.DeckDelete("d1"),
-            LoungeWire.Side(listOf(1), listOf(2), emptyList()), LoungeWire.Side(emptyList(), emptyList(), listOf(3), true), LoungeWire.End, LoungeWire.AskAi("why?"), LoungeWire.AskAi("why?", true), LoungeWire.Bye, LoungeWire.Welcome("m1", "a-token"), LoungeWire.Welcome("m1", "a-token", 3), LoungeWire.State(Lounge()), LoungeWire.State(l.copy(aiOff = "no connection")),
+            LoungeWire.Side(listOf(1), listOf(2), emptyList()), LoungeWire.Side(emptyList(), emptyList(), listOf(3), true), LoungeWire.End, LoungeWire.AskAi("why?"), LoungeWire.AskAi("why?", true), LoungeWire.Bye, LoungeWire.Beat, LoungeWire.Welcome("m1", "a-token"), LoungeWire.Welcome("m1", "a-token", 3), LoungeWire.State(Lounge()), LoungeWire.State(l.copy(aiOff = "no connection")),
             LoungeWire.Seated("r1", 1), LoungeWire.Seated(null, null, true), LoungeWire.Refused("no"), LoungeWire.Rejected("full"), said, said.copy(room = null, at = 0L), LoungeWire.Chat(null, listOf(said)), LoungeWire.Chat("r1", emptyList()), LoungeWire.Talk("r1", listOf(TalkEntry(1L, "One", false, "why?"), TalkEntry(2L, "Ai", true, "so", "m1"))), LoungeWire.Talk("r1", emptyList(), true, "so far"),
             LoungeWire.Siding("r1", 2, listOf(1), listOf(2), listOf(3)), LoungeWire.Siding("r1", 2, listOf(1), listOf(2), listOf(3), true), LoungeWire.DeckList(listOf(DeckInfo("d1", "A deck", 40, 15, 15), DeckInfo("d2", "B", 1, 0, 0, false, listOf("too few")))), LoungeWire.DeckList(emptyList(), "TCG"), LoungeWire.Checked(emptyList()), LoungeWire.Checked(listOf("too few"), "TCG"), LoungeWire.Deck("d1", "A deck", "x"),
         ) + N.messages.map { LoungeWire.Table(it) }
@@ -460,6 +460,10 @@ internal object ParityLounge {
             add(session("moves asked back after words", A.game(T.hands), listOf(
                 intent(0, DuelAction.Lp(0, -500)), intent(0, DuelAction.Chat(0, "a slip")), ask(0), answer(1, true), intent(0, DuelAction.Lp(0, -700)), intent(1, DuelAction.Chat(1, "sure?")), intent(0, DuelAction.Chat(0, "no")), ask(0), answer(1, true),
                 intent(1, DuelAction.Lp(1, -100)), intent(0, DuelAction.Chat(0, "mine?")), ask(0), answer(1, true), ask(1), answer(0, true), ask(0), answer(1, true),
+            )))
+            add(session("moves asked back once the other had answered them", A.game(T.hands), listOf(
+                windows(1, "always"), windows(0, "always"), intent(0, DuelAction.Lp(0, -500)), intent(1, DuelAction.Answer(1, false)), ask(0), answer(1, true), intent(0, DuelAction.Lp(0, -700)), intent(1, DuelAction.Answer(1, true)), intent(1, DuelAction.Chat(1, "wait")), ask(0), answer(1, true),
+                intent(0, DuelAction.Lp(0, -100)), intent(1, DuelAction.Answer(1, true)), intent(1, DuelAction.Lp(1, -100)), intent(0, DuelAction.Answer(0, false)), ask(0), answer(1, true), ask(1), answer(0, true), ask(1), answer(0, true),
             )))
             add(session("a table asked to take back the deal", DuelGame.start(T.header(hand = 5), 3L), listOf(ask(0), answer(1, true), intent(0, DuelAction.Draw(0)), ask(0), answer(1, true), ask(0), answer(1, true))))
             for ((k, log) in (A.logs.drop(5).take(9) + A.logs.drop(14)).withIndex()) {

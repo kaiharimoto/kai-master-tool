@@ -737,6 +737,10 @@ impl Duels {
         if self.replay.is_some() {
             return self.insert(app, actions, seat);
         }
+        if let Some(why) = self.late_move(app, actions) {
+            self.refuse(why);
+            return false;
+        }
         // Insert here takes the person's next move only, never a step of a combo.
         if let Some(at) = self.insert_after
             && !self.networked()
@@ -822,6 +826,10 @@ impl Duels {
 
     /// `DuelReplays.insertPast(at, actions, seat)`: a move put into a phase gone by. It never re-deals what was dealt since.
     pub fn insert_past(&mut self, app: &App, at: i32, actions: &[DuelAction], seat: Option<i32>) -> bool {
+        if let Some(why) = self.late_move(app, actions) {
+            self.refuse(why);
+            return false;
+        }
         let before = self.game.clone();
         match self.past(app, at, actions, seat) {
             Ok(Ok(game)) => {
@@ -903,7 +911,7 @@ impl Duels {
             return self.use_shortcut(app, uid, None);
         }
         let pool = self.pool(app);
-        let with = With { zone: aim.zone, host: aim.host, direct: aim.direct, ..With::default() };
+        let with = With { zone: aim.zone, host: aim.host, direct: aim.direct, over: true, ..With::default() };
         let r = match verbs::actions(&before, actor, uid, verb, &pool, &with, &mut Cancels) {
             Ok(r) => r,
             Err(thrown) => {
@@ -1203,6 +1211,7 @@ impl Duels {
         went |= self.pass_by_itself(app);
         went |= self.play_on(app);
         went |= self.hear_the_voice(app);
+        self.read_their_moves(app);
         went |= self.hear_the_search(app) | self.roll_for_the_search(app);
         went | self.replay_tick(now) | self.hear_the_solver() | self.hear_the_review() | self.hear_the_library()
     }
@@ -1215,6 +1224,7 @@ impl Duels {
             self.replay_due(),
             self.step_due(),
             self.voice_due(),
+            self.aloud_due(app),
         ];
         next.into_iter()
             .flatten()

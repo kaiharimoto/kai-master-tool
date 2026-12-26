@@ -6,6 +6,7 @@ use super::{CLAUDE_PREFIX, CliLaunch, CliWeb, MCP_NAME, event, long, put, str, s
 use crate::ai::agent_loop::BackendEvent;
 use crate::ai::chat::{Image, StopReason, Usage};
 use crate::ai::tool_spec::content_or_null;
+use crate::ai::wire::provider_trouble;
 use crate::json::{self, Element, Object};
 use crate::kotlin;
 
@@ -361,7 +362,8 @@ impl ClaudeStream {
             let kind = why.or(subtype).unwrap_or("Claude Code stopped with an error.");
             let message = if kotlin::is_blank(said) { kind } else { said };
             let auth = looks_like_auth(message);
-            BackendEvent::Failed { message: message.to_string(), auth, retryable: self.limited }
+            let (message, passes) = provider_trouble::of_a_program(message);
+            BackendEvent::Failed { message, auth, retryable: self.limited || passes }
         } else {
             BackendEvent::Finished {
                 stop: if cut { StopReason::MaxTokens } else { StopReason::End },

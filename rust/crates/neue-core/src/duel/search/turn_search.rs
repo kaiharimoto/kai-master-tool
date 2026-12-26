@@ -75,6 +75,12 @@ pub struct TurnResult {
     pub positions: i32,
 }
 
+/// Whether both `seat` and whoever's turn it is sit at the table: a damaged duel may say that nobody goes first, or a third
+/// (B1154), and then there is no turn to search.
+fn seated(t: &FxTable, seat: i32) -> bool {
+    t.state.seat(seat).is_ok() && t.state.seat(t.state.active).is_ok()
+}
+
 /// `Root`: one way on from a table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Root {
@@ -271,6 +277,17 @@ impl<'k> TurnSearch<'k> {
     pub fn search(&mut self, t: &FxTable, seat: i32, fodder: &[i32]) -> TurnResult {
         self.seat = seat;
         self.fodder = fodder.to_vec();
+        if !seated(t, seat) {
+            return TurnResult {
+                steps: Vec::new(),
+                value: f64::NEG_INFINITY,
+                end: None,
+                parts: None,
+                complete: false,
+                moves: 0,
+                positions: 0,
+            };
+        }
         self.active = self.set.prior.clone().at(t, seat);
         (self.keeps, self.halted) = (!self.set.answers, false);
         let found = self.dfs(t, 0, false);
@@ -302,6 +319,10 @@ impl<'k> TurnSearch<'k> {
     pub fn options(&mut self, t: &FxTable, seat: i32, decider: i32, fodder: &[i32]) -> Vec<TurnOption> {
         self.seat = seat;
         self.fodder = fodder.to_vec();
+        if !seated(t, seat) {
+            self.cut = true;
+            return Vec::new();
+        }
         self.active = self.set.prior.clone().at(t, seat);
         let mut out: Vec<TurnOption> = Vec::new();
         let mut listed: Vec<Root> = Vec::new();

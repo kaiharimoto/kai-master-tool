@@ -204,9 +204,6 @@ impl Shot {
             "menu" => Some(vec![still([0, 0, 1360, 780])]),
             // The duel's own dialog stands in its page's column too, half a bar lower, and leaves the bar as it is.
             "setup" if self.page == "duel" => moved([624, 368, 1296, 762], -24),
-            "tablet" | "tablet-verbs" if self.page == "duel" => {
-                Some(vec![still([0, 0, 2008, 1600]), still([2008, 0, 2560, 640]), still([2008, 660, 2536, 1462])])
-            }
             // The card just drawn has the last half of a pixel to go in
             // Kotlin's picture, and each hand closes round it: they are other shots'.
             "search" if self.page == "duel" => {
@@ -602,8 +599,8 @@ impl Shot {
         super::mapper::over_page(&mut framed.app, self);
         super::effects::over_page(&mut framed, self);
         settle(&mut framed);
-        if self.name.starts_with("scores") {
-            scored(&mut framed);
+        if self.page == "ai" || self.name.starts_with("scores") {
+            all_read(&mut framed);
         }
         let pointer = self.rested(&mut framed).or_else(|| self.played(&mut framed));
         settle(&mut framed);
@@ -1148,15 +1145,19 @@ fn looked(framed: &mut Framed) {
     panic!("it never looked");
 }
 
-/// Test scores, once its sets and what is measured beside them have been read on their own thread.
-fn scored(framed: &mut Framed) {
+/// What is open once it is read, on a thread of its own: Test scores with its sets, the notes, the seminars, what the advisor decided.
+fn all_read(framed: &mut Framed) {
     for _ in 0..4_000 {
         let said = super::ours(&framed.lay_out());
-        if !said.iter().any(|r| r.1.starts_with("Reading the")) {
+        // The replays say that there is none until they are read, and every shot of them has some.
+        let waits = |words: &str| {
+            (words.starts_with("Reading") && words.ends_with('\u{2026}')) || words.starts_with("No replay yet.")
+        };
+        if !said.iter().any(|r| waits(&r.1)) {
             return;
         }
         std::thread::sleep(std::time::Duration::from_millis(5));
         framed.dispatch(Input::Tick);
     }
-    panic!("the questions were never read");
+    panic!("it was never read");
 }

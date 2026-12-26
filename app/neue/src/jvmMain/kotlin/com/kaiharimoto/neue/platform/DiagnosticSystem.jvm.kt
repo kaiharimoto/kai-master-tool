@@ -67,6 +67,8 @@ internal actual object DiagnosticSystem {
      * window is asked to close as a person's quit has it close, on its own thread, which goes on while the hooks run.
      */
     actual fun ending(): String {
+        LastResort.begin()
+        LastResort.toldFirst()
         val close = DeskLaunch.beforeExit.takeUnless { endsItself() }
         return LastClose.app.words(CLOSING_MS + MARGIN_MS, close?.let {
             { EventQueue.invokeLater { if (!LastClose.app.isOver) runCatching { it() } } }

@@ -5,6 +5,7 @@ use neue_pages_common as common;
 use common::table::{Table, zone};
 use neue_core::board::board_card::CardPosition;
 use neue_core::duel::action::{ChainAdd, DuelAction, Move};
+use neue_core::duel::effects::fx_ref;
 use neue_core::duel::log::{DuelHeader, SeatSetup};
 use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::verbs::DuelVerb;
@@ -692,5 +693,45 @@ fn a_row_s_plates_are_of_one_size_and_on_one_line() {
             found.iter().all(|(_, at)| (high(*at) - high(found[0].1)).abs() < 0.5),
             "{size:?}, {letters}: {found:?}"
         );
+    }
+}
+
+/// One way a person does it to a card.
+type Way<'a> = &'a dyn Fn(&mut Table, i32);
+
+/// B1192: a Field Spell carried onto one's own, pressed by its key's verb or typed goes there, the old one to the GY; both are
+/// said in the log, and one Undo takes both back.
+#[test]
+fn another_field_spell_goes_over_ones_own_and_one_undo_takes_it_back() {
+    const GROUNDS: i32 = 900_000_051;
+    let mut t = Table::bare(Form::Desk, (1920, 1080), 1.0);
+    t.window.hands.app.builder.renew_pool(CardIndex::build(fx_ref::cards()));
+    let seat = || SeatSetup { main: vec![GROUNDS; 40], ..SeatSetup::default() };
+    let header = DuelHeader { id: "fields".into(), seed: 3, seats: vec![seat(), seat()], ..DuelHeader::default() };
+    t.duels(|d, app| d.start(app, &header));
+    t.still();
+    let hand = t.hand(0);
+    let field = zone(0, ZoneKind::Field, 0);
+    t.put(hand[0], field);
+    let there = |t: &Table| (t.zone(0, ZoneKind::Field, 0), t.pile(0, PileKind::Gy), t.hand(0).len());
+    let before = there(&t);
+    let each: [Way<'_>; 3] = [
+        &|t, uid| t.carry(t.card(uid), t.at_zone(0, ZoneKind::Field, 0)),
+        &|t, uid| assert!(t.duels(|d, app| d.verb(app, uid, DuelVerb::Set, Aim::default()))),
+        &|t, uid| {
+            let line = format!("place h{} in fz", t.hand(0).iter().position(|u| *u == uid).expect("held") + 1);
+            t.played(&line);
+        },
+    ];
+    for (i, way) in each.iter().enumerate() {
+        let cursor = |t: &Table| t.duel().game.as_ref().map_or(0, |g| g.cursor);
+        let was = cursor(&t);
+        way(&mut t, hand[1]);
+        t.still();
+        assert_eq!(there(&t), (Some(hand[1]), vec![hand[0]], before.2 - 1), "way {i}: {}", t.note());
+        assert!(cursor(&t) >= was + 2, "both are in the log");
+        t.duels(|d, app| d.undo(app));
+        t.still();
+        assert_eq!(there(&t), before, "way {i}, taken back by one Undo");
     }
 }

@@ -249,6 +249,20 @@ data class DuelGame(
     /** The newest entry in play that is a move and not talk, or null: whose move a take-back would take. */
     val lastMove: DuelEntry? get() = (cursor - 1 downTo floor).firstOrNull { !isTalk(entries[it].action) }?.let(entries::get)
 
+    /**
+     * [seat]'s last move taken back, and the other player's Respond or Pass to it with it; null when the last move is not theirs:
+     * an answer to a window moves nothing on the table, and a move it was given to could never be taken back.
+     */
+    fun takenBack(seat: Int): DuelGame? {
+        var g = this
+        while (true) {
+            val last = g.lastMove ?: return null
+            if (last.seat == seat) return g.undoMove()
+            if (last.action !is DuelAction.Answer) return null
+            g = g.undoMove()
+        }
+    }
+
     /** How much of this log and [other]'s is one: past it, whoever was sent [other]'s is sent this one's lines again. */
     fun sharedWith(other: DuelGame): Int {
         val most = minOf(cursor, other.cursor)

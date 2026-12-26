@@ -39,7 +39,7 @@ use crate::webs::Webs;
 use crate::world::Worlds;
 
 /// `Swarms.PREFIX` and `Swarms.DRAFTED`: a Heavy Swarm unit's conversation, and what it writes, as drafts alone.
-const SWARM: &str = "swarm-";
+pub(crate) const SWARM: &str = "swarm-";
 const DRAFTED: [&str; 2] = ["playbook_write", "playbook_check"];
 
 /// `MoodTracker.finding`: tools whose answer is something found.
