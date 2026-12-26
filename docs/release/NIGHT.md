@@ -9,7 +9,7 @@ and a large library have had half an hour each, which shows that the run works a
 | Linux, one deck | 2 hours, 24 December 2026. The memory passed, the run did not \* | 168, 192, 192 MB | Nothing, in 30 minutes | Whether the 192 is where it stops |
 | Linux, a year's library | Half an hour, 26 December 2026. Passed | 199, 199, 152 MB | Nothing, in 3 minutes | How fast it rises: too short for a line. It has no bounds of its own yet |
 | Android 14, an emulator, one deck | A day of 35 minutes, twenty rounds, 25 December 2026. Passed | 169 MB at rest once warm, 170 after the day | Nothing, in the two minutes looked at | What hours do |
-| Android 14, an emulator, one deck | Half an hour, 26 December 2026. Nothing lost, two bounds red \*\* | 160, 233, 172 MB | Nothing, in 9 minutes | The same |
+| Android 14, an emulator, one deck | Half an hour, twice, 26 December 2026. Two bounds red at first \*\*; all of it held the second time | 143, 176, 170 MB the second time | Nothing, in 7 minutes | The same |
 | Mac (macOS 15), one deck | One minute, 26 December 2026. Stopped: its window did not come in front | 77 MB, once | Not looked at | Anything yet |
 
 The numbers of one system are not to be held against another's. Windows and Linux say what is the app's alone, Android its share of what it
@@ -18,7 +18,7 @@ uses with others too, and the Mac its own count, which leaves out what the app l
 \* Four of the crew's 46 tasks were cut off by a key the run itself pressed. That is mended in the run, and Linux has not been asked again.
 
 \*\* Both were the run's own, and the run is mended. Asking Android what the app holds wakes the app. And Chessy takes the page over once,
-after Ai's fifth answer: that is where the 233 is.
+after Ai's fifth answer: at that moment the first held 233 MB.
 
 ## What a night is
 
