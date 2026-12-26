@@ -482,6 +482,7 @@ class Duels(val store: DuelStore) {
             if (game == null) {
                 game = kept
                 // A what-if keeps where it branched from across a restart (1.0.85).
+                aiWatch.readBack()
                 if (game != null) replayer.origin = record.parent?.let { it to (record.parentAt ?: 0) }
                 network.readBack()
             }
@@ -619,6 +620,8 @@ class Duels(val store: DuelStore) {
         }
         game = r.game
         problem = null
+        // Whatever moves the table but Ai's seat is the person's; a word is no move.
+        if (!aiWatch.aiActing && !opener.autoActing && actions.any { !it.social }) aiWatch.personMoved(g)
         if (opener.autoActing && opener.autoGroup == null) opener.autoGroup = r.game.entries.getOrNull(r.game.cursor - 1)?.group
         // Something moved: a pending Attach and the verbs beside the last card are done with (1.0.85).
         // An attack armed and never made ends with its phase (1.0.86, the red team).
@@ -849,6 +852,7 @@ class Duels(val store: DuelStore) {
         attacking = null
         // A Shortcut the person made, undone: it is no longer "played by you" (Phase D step 4).
         shortcutPart.settle()
+        aiWatch.tablePutBack()
         save()
     }
 
@@ -863,6 +867,7 @@ class Duels(val store: DuelStore) {
         placed = null
         attacking = null
         shortcutPart.settle()
+        aiWatch.tablePutBack()
         save()
     }
 

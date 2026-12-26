@@ -193,7 +193,10 @@ class NeueHolders(
         Duels(java.io.File(Platform.dataDir, "duel")).also { d ->
             // Only the table's own conversation, and only while it answers: never what else the panel is at.
             d.aiWatch.endAnswer = {
-                d.aiSession?.let { id -> if (ai.running && ai.session?.let { it.id == id && it.mode == AiSession.MODE_DUEL } == true) ai.stop() }
+                searchSeat.stop()
+                val answers = d.aiSession?.let { id -> ai.running && ai.session?.let { it.id == id && it.mode == AiSession.MODE_DUEL } == true } == true
+                if (answers) ai.stop()
+                answers
             }
             d.context = { duelContext(this) }
             // Shortcut at the table (Phase D §5½): the effects library's book and the pool's facts, rebuilt when the book
