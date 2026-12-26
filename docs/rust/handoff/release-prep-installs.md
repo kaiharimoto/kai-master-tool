@@ -286,3 +286,9 @@ ports of `store-rows`. What came after is being checked whole.
 - **android-smoke 51950648090, the phone red on 0357a9490** ("Open did not bring the copy in"): the walk looked, the word under the offer ("Couldn't reach the card database") had its four seconds and went, the offer dropped by that word's
   height, and the tap fell where *Open* had been. A person's finger can miss it the same way, so it is the app's too: a note with an action stands lowest now, in both apps (`NotesStandStillTest`, `cuts`), and the walk presses only what
   stands where it stood a look before. Open for the lead: the offer runs out after a minute and is not made again, and on a phone nobody can reach the folder the copy is in.
+- **B1286 and B1287, 26 December.** B1286: b9ef43d304 and 2d10fa927b (Kotlin), 012ff05a94 and 13207c121a (Rust); the second of each is reviewer A's reading: the note with an action
+  has its room before the others' (large letters on a phone lying down), and in Rust a note keeps its number for a screen reader. B1287: d92793b62a (Kotlin), 13207c121a (Rust),
+  ec2f71a696 (the walk sees an offer made again; not run yet).
+  Decided: *Dismiss* stands before *Open*, on Android alone; the offer is left out where a deck of the library has its name, its cards and what lies beside them; it goes for the
+  setup and the update's dialog, and comes back after. A copy the later crash's takes the place of stays in the recovered folder. The builder's *Undo* still moves as an offer comes
+  or goes over a few seconds: not mended, since either order moves one of the two. A phone put away for longer than the minute sees the offer at the next start, not on its return.
