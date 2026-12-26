@@ -76,6 +76,8 @@ struct Desk {
     /// The quiet notes the person was given.
     told: Mutex<Vec<String>>,
     awake: Mutex<Vec<bool>>,
+    /// The system takes until this says why it could not hold the computer awake.
+    slow: Mutex<Option<mpsc::Receiver<String>>>,
     login: Mutex<Vec<bool>>,
     hour: Mutex<Option<i32>>,
     series: Mutex<Option<Arc<Plays>>>,
@@ -160,7 +162,8 @@ impl Home for Desk {
 
     fn hold_awake(&self) -> Option<String> {
         held(&self.awake).push(true);
-        None
+        let slow = held(&self.slow).take();
+        slow.and_then(|says| says.recv().ok())
     }
 
     fn release_awake(&self) {
@@ -281,6 +284,7 @@ fn bed() -> Bed {
         notes: Mutex::default(),
         told: Mutex::default(),
         awake: Mutex::default(),
+        slow: Mutex::default(),
         login: Mutex::default(),
         hour: Mutex::default(),
         series: Mutex::default(),
@@ -1514,6 +1518,30 @@ fn the_computer_stays_awake_for_a_campaign_gone_on_with_as_it_was_let_go() {
     bed.swarms.pause(&id).expect("written");
     until("it runs", || bed.swarms.view(&id).state == RUNNING);
     until("held for it", || *held(&bed.desk.awake) == [true, false, true]);
+}
+
+/// B1229: while the system is asked to keep the computer awake, which on Windows can take a program twenty seconds, what the window
+/// shows of it is the last known, and is not waited for.
+#[test]
+fn what_is_said_of_staying_awake_never_waits_for_the_system() {
+    let bed = bed();
+    bed.prefs(|p| p.swarm_keep_awake = true);
+    let c = Campaign { quiet: Some(QuietHours { from: 22, to: 7 }), ..bed.campaign("deck-slow") };
+    bed.keep(&c);
+    *held(&bed.desk.hour) = Some(23);
+    let (answers, says) = mpsc::channel();
+    *held(&bed.desk.slow) = Some(says);
+    let (swarms, id) = (bed.swarms.clone(), c.id.clone());
+    let going = thread::spawn(move || swarms.go_on(&id).expect("written"));
+    until("the system is asked", || !held(&bed.desk.awake).is_empty());
+    let (told, hears) = mpsc::channel();
+    let swarms = bed.swarms.clone();
+    thread::spawn(move || told.send(swarms.awake_why()));
+    let shown = hears.recv_timeout(Duration::from_secs(5));
+    answers.send("Made-up: it was not taken.".to_string()).expect("heard");
+    going.join().expect("gone on with");
+    assert_eq!(shown, Ok(None), "at once, and nothing known yet");
+    until("why", || bed.swarms.awake_why().as_deref() == Some("Made-up: it was not taken."));
 }
 
 /// A campaign with `many` drafts held for the person, one that waits for the advisor and a unit queued before a restart, over
