@@ -1346,7 +1346,7 @@ decisions are at the top of each section, each with its date (UTC).
   - **Sync comes to rest beside a phone** (B1190), a device whose own list was cut off writes it anew (B1161), and a file the place lost is sent again by whoever still has it (B1162): all joined, both apps. **A crew's progress alone** calls a whole sync every three minutes at most; an end, a question and a Keep at once (r710a-sync builds it).
   - **The release's build-app had one job refused its downloads** (214 of them, 429 from Maven Central, no test run). It was started again once the rest of the run was over (attempt 2 of 51878156017), as the rule allows.
   - **B1192 for a person** (a Field Spell over one's own) goes before the switch; the players' road waits for the referee's mends.
-  - **Rows B1205 to B1210 are given out and written only once their release is out.** IMPROVEMENTS 120 is the page that goes with them, after the switch.
+  - Rows B1205 to B1210 are given out, and written with their release.
   - **B1112 is mended in both apps before the switch** (two fingers on a dialog undid the deck behind it); B1109 and B1110 in Kotlin too, B1111 there not.
   - **One session draws the pictures B1052 to B1054 moved** (r64b); r713 only runs what is there.
   - **The source laws are asked after every join without a build** (coverage, rest_law, log_law and the pins compiled alone): five new names had come in unasked on three branches.

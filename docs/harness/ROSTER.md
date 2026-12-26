@@ -20,7 +20,7 @@
 | Builder | Tests that look too early in the crates below the pages, and the queued evening | `rust-work/r78a` | session_01Sk61mTtQ4MgHdkcRg1rL2t |
 | Builder | Reads the rest of B1157; the moves said aloud (B617); *Put back* says which copy (B1193) | `rust-work/r76b` | session_01Sk61mTuaFAC2jxAZwu5ryi |
 | Builder | The switch's second script, and which pictures' tests are red | `rust-work/r713` | session_01Sk61mSooCzY55RBquYXHqC |
-| Builder | A host whose computer sleeps in a duel; then reads the Lounge's six small rules | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
+| Builder | A host whose computer sleeps in a duel; then reads for the Lounge | `rust-work/r712` | session_01Sk61mQpwNE151UNGq26kpM |
 | Builder and hunter | A year's replays, combos and duels of older versions, opened by both apps; reads B1192 | `hunt/duel` | session_01Sk61mSGfhQgR9PgMRTFBx3 |
 | Bug hunter | Every page and dialog at 200 %, in Dark, Material and High contrast | `hunt/pages` | session_01Sk61mTJvfjmtyi29o9mqSF |
 | Bug hunter | The providers' bad days again (B1170 to B1178), then the queued words' last write | `hunt/ai` | session_01Sk61mRxU5fRjrGU6aaTYAA |
@@ -28,7 +28,7 @@
 | improve-a | A card the pool does not know (B923), words cut under a hand (B1151), and waiting for the other program | `improve/a` | session_01Sk61mU96LpUd3SBkd3R9Ck |
 | critic-a | Reads B578 and B579 (Arabic and Hebrew as a person writes them), then B923 and B1151 | `improve/a-critic` | session_01Sk61mTTQeAcP6kqnk8NKru |
 | Usability | A note where Undo leaves the app's own player waiting (B1202); then a stranger with a year's data | `usability/practice` | session_01Sk61mPvTyMWED2ugbrEzRv |
-| Release | Six small rules for the Lounge's host; then 1.3.7's files once they are out | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
+| Release | The Lounge's host gone over; then 1.3.7's files once they are out | `release-prep/security` | session_01Sk61mPdF7uuBXAstxU7iHY |
 | Release | Reads B1201, B1204 and the operator's attack; then the switch's scripts | `release-prep/installs` | session_01Sk61mQZSTeyM5WXqK3Xq98 |
 
 R7.3d, the duel's Spotlight, dice, Shortcut window and combos, was built on the lead's own machine and is merged. Pair B
