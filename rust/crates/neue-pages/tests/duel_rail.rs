@@ -3,11 +3,29 @@ use neue_pages_common as common;
 
 use common::decks::{Scene, settle, shots_of};
 use neue_kit::kit::Role;
-use neue_kit::layout::Property;
+use neue_kit::layout::{Property, Reading};
 use neue_pages::builder::Form;
 
-const WORDS: [&str; 12] =
-    ["8000", "6500", "Turn 1", "Main 1…", "Next", "End turn", "Draw", "Standby", "Main 1", "Battle", "Main 2", "End"];
+const NOW: &str = "duel:phase:now";
+
+/// The column's words, each with its role and its line's height.
+const WORDS: [(&str, Role, f32); 15] = [
+    ("8000", Role::Title, 28.0),
+    ("6500", Role::Title, 28.0),
+    ("Rival", Role::Label, 16.0),
+    ("Player 1", Role::Label, 16.0),
+    ("Thinking", Role::Label, 16.0),
+    ("Turn 1", Role::Label, 16.0),
+    ("Next", Role::Label, 16.0),
+    ("Main 1…", Role::TextMedium, 20.0),
+    ("End turn", Role::Text, 20.0),
+    ("Draw", Role::Text, 20.0),
+    ("Standby", Role::Text, 20.0),
+    ("Main 1", Role::TextMedium, 20.0),
+    ("Battle", Role::Text, 20.0),
+    ("Main 2", Role::Text, 20.0),
+    ("End", Role::Text, 20.0),
+];
 
 fn scene_in(shot: &str, form: Form, size: (i32, i32), letters: f32) -> Scene {
     let shot = shots_of("duel").into_iter().find(|s| s.name == shot).expect(shot);
@@ -27,57 +45,64 @@ fn over(a: [f32; 4], b: [f32; 4]) -> bool {
     a[1] + 1.0 < b[3] && b[1] + 1.0 < a[3] && a[0] + 1.0 < b[2] && b[0] + 1.0 < a[2]
 }
 
-/// The column cannot grow: its words are as large as it has room for, whole, and End turn is a finger's to press on every form.
+/// The column cannot grow: its words are as large as it has room for, none cut across or at its foot, and End turn and the phase now
+/// are a finger's to press on every form. A phone lying down that has no room for the phase next leaves it to the phase now's menu.
 #[test]
-fn the_life_points_the_phases_and_end_turn_are_whole_at_any_letters() {
+fn the_life_points_the_phases_and_end_turn_are_whole_at_larger_letters() {
     let (upright, lying) = (Form::Phone { tall: true }, Form::Phone { tall: false });
+    let mut wrong = Vec::new();
     for (form, size) in [
         (upright, (360, 740)),
         (lying, (740, 360)),
+        (lying, (800, 360)),
+        (lying, (914, 411)),
         (Form::Tablet, (600, 960)),
         (Form::Tablet, (800, 1280)),
         (Form::Tablet, (960, 600)),
         (Form::Tablet, (1280, 800)),
     ] {
-        let mut own = Vec::new();
-        for letters in [1.0, 1.3, 1.5, 2.0] {
+        for letters in [1.3, 1.5, 2.0] {
             let scene = scene_in("field", form, size, letters);
             let page = scene.framed.lay_out();
+            let kit = scene.framed.kit().with_text(1.0);
             let at = format!("{form:?} {size:?} x{letters}");
             let column = page.press_at("duel:score:0").expect("the life points")[0];
-            let said: Vec<_> = page
-                .readings()
-                .into_iter()
-                .filter(|r| {
-                    r.property == Property::Text && (r.exact[0] - column).abs() < 1.0 && r.exact[3] > r.exact[1]
-                })
-                .filter(|r| WORDS.contains(&r.value.as_str()))
-                .collect();
-            let end =
-                said.iter().find(|r| r.value == "End turn").unwrap_or_else(|| panic!("{at}: nothing ends the turn"));
-            assert!(page.press_at("duel:phase:end").is_some_and(|b| b[2] - b[0] >= 48.0), "{at}: {:?}", end.exact);
-            for r in &said {
-                let kit = scene.framed.kit();
-                let (role, line) = match r.value.as_str() {
-                    "8000" | "6500" => (Role::Title, 28.0),
-                    "Turn 1" | "Next" => (Role::Label, 16.0),
-                    _ => (Role::Text, 20.0),
-                };
-                let (wide, tall) = (r.exact[2] - r.exact[0], r.exact[3] - r.exact[1]);
-                // A pixel's rounding of the line's height is a hundredth of a word's width; no box of a phone lying down holds a line.
-                let asks = kit.with_text(tall / line).width_of(&r.value, role) as f32;
-                assert!(wide + 1.0 >= asks * 0.97, "{at}: {} is cut, {:?} of {asks}", r.value, r.exact);
-                assert!(r.exact[2] <= size.0 as f32, "{at}: {} leaves the window, {:?}", r.value, r.exact);
-                let crossed = said.iter().find(|x| x.value != r.value && over(x.exact, r.exact));
-                assert!(crossed.is_none(), "{at}: {} lies over {:?}", r.value, crossed.map(|x| &x.value));
-            }
-            let mut words: Vec<String> = said.into_iter().map(|r| r.value).collect();
-            words.sort();
-            if letters <= 1.0 {
-                own = words;
+            let all = page.readings();
+            let said = |word: &str| {
+                let here = |r: &&Reading| r.property == Property::Text && r.value == word;
+                all.iter().find(|r| here(r) && (r.exact[0] - column).abs() < 1.0).map(|r| r.exact)
+            };
+            let short = page.press_at(NOW).is_some();
+            let phases: &[&str] = if short {
+                &["Main 1…"]
             } else {
-                assert_eq!(words, own, "{at}: what is said at the letters' own size is said");
+                &["Draw", "Standby", "Main 1", "Battle", "Main 2", "End", "Turn 1"]
+            };
+            for word in ["8000", "6500", "Rival", "Player 1", "Thinking", "End turn"].iter().chain(phases) {
+                if said(word).is_none() {
+                    wrong.push(format!("{at}: nothing says {word}"));
+                }
+            }
+            for (word, role, line) in WORDS {
+                let Some(b) = said(word) else { continue };
+                // How many times its size it is by its width, which its height has to be too: cut either way they part.
+                let (wide, tall) = ((b[2] - b[0]) / kit.width_of(word, role) as f32, (b[3] - b[1]) / line);
+                if (wide - tall).abs() > 0.09 || wide.min(tall) < 0.94 || b[2] > size.0 as f32 {
+                    wrong.push(format!("{at}: {word} is {wide} by {tall}, {b:?}"));
+                }
+                for (other, ..) in WORDS.iter().filter(|(x, ..)| *x != word) {
+                    if said(other).is_some_and(|x| over(x, b)) {
+                        wrong.push(format!("{at}: {word} lies over {other}"));
+                    }
+                }
+            }
+            for name in ["duel:phase:end", if short { NOW } else { "duel:phase:0" }] {
+                let b = page.press_at(name).expect("its box");
+                if b[2] - b[0] < 48.0 || b[3] - b[1] < 20.0 {
+                    wrong.push(format!("{at}: {name} is {b:?}"));
+                }
             }
         }
     }
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
 }

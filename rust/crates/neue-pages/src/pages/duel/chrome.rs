@@ -14,7 +14,7 @@ use neue_core::input::desk_shortcuts::{self, DeskAction};
 use neue_core::kotlin;
 use neue_core::layout::duel_focus::FocusSlot;
 use neue_core::layout::duel_frames::{STRIP_HEAD, Z_CHAIN, Z_STRIP};
-use neue_core::layout::duel_layout::{DuelLayout, DuelSpot, PhaseKind};
+use neue_core::layout::duel_layout::{DuelLayout, DuelSpot, PHASE_SPACING, PhaseBox, PhaseKind};
 use neue_core::layout::slot::Slot;
 use neue_core::stored::generated::NeuePreferences;
 use neue_kit::grounds::Ground;
@@ -152,16 +152,19 @@ pub(super) fn aimed(duels: &Duels, s: &DuelState, seat: i32) -> bool {
     })
 }
 
-/// The kit the score column's words are set with: larger letters no larger than keeps `words` whole beside the table, since the
-/// column cannot grow and End turn has to be read (B1241), and above what this form sets them at itself, each stack of them within
-/// its box.
+/// Whether the letters are larger than this form sets them at itself.
+fn enlarged(v: &View<'_>) -> bool {
+    let form = v.app.builder.form;
+    v.kit.text_scale > NeuePreferences::own_text_scale(form.touch(), form.phone())
+}
+
+/// The kit the score column's words are set with: larger letters no larger than keeps `words` whole beside the table and each stack
+/// of them within its box, since the column cannot grow and End turn has to be read (B1241).
 fn beside(v: &View<'_>, words: &[(&str, Role)], stacks: &[(&[Role], f32)]) -> Kit {
-    let (kit, l, form) = (v.kit, v.layout(), v.app.builder.form);
-    let own = NeuePreferences::own_text_scale(form.touch(), form.phone());
+    let (kit, l, larger) = (v.kit, v.layout(), enlarged(v));
     let room = l.log.map_or(l.width, |log| log.left) - l.turn.left;
     let whole = |kit: &Kit| {
         let high = |stack: &[Role]| stack.iter().map(|role| kit.tall(*role)).sum::<f32>();
-        let larger = kit.text_scale > own;
         // At its own size "End turn" stands a little into the log's margin.
         let edge = if larger { -DECK_EDGE / 2.0 } else { l.log.map_or(0.0, |_| DECK_EDGE / 2.0) };
         let room = kit.px(room + edge);
@@ -256,22 +259,51 @@ fn in_slot(kit: &Kit, slot: Slot, said: Vec<Node>) -> Node {
         .outside(vec![Modifier::Width(kit.px(slot.width)), Modifier::Height(kit.px(slot.height))])
 }
 
+/// The boxes of a short column for larger letters, and how many lines the phase now has: each as tall as its words ask at their own
+/// size and the rest shared; where that is more than there is, the phase next is left out, which the phase now's menu has, and then
+/// the turn over the phase (B1241).
+fn boxes_for_larger(l: &DuelLayout) -> (Vec<PhaseBox>, usize) {
+    const TWO: f32 = 36.0;
+    const ONE: f32 = 20.0;
+    let room = l.phases.bottom() - l.turn.top;
+    let (now, next, end) = (PhaseKind::Now, PhaseKind::Next, PhaseKind::End);
+    let all: [&[(PhaseKind, f32)]; 3] =
+        [&[(now, TWO), (next, TWO), (end, ONE)], &[(now, TWO), (end, ONE)], &[(now, ONE), (end, ONE)]];
+    let spare = |boxes: &[(PhaseKind, f32)]| {
+        room - boxes.iter().map(|(_, tall)| tall).sum::<f32>() - PHASE_SPACING * (boxes.len() - 1) as f32
+    };
+    let boxes = all.into_iter().find(|boxes| spare(boxes) >= 0.0).unwrap_or(all[2]);
+    let more = spare(boxes) / boxes.len() as f32;
+    let mut top = l.turn.top;
+    let laid = boxes.iter().map(|(kind, tall)| {
+        let slot = Slot { left: l.phases.left, top, width: l.phases.width, height: tall + more };
+        top += slot.height + PHASE_SPACING;
+        PhaseBox { kind: *kind, slot, phase: None }
+    });
+    (laid.collect(), if boxes[0].1 < TWO { 1 } else { 2 })
+}
+
 /// `PhaseStrip`: the phases in the score column, in words: the phase now in Medium, the ones behind it quiet; or, on a short
 /// column, the phase now with the turn, the phase next, and End turn.
 pub(super) fn phase_strip(v: &View<'_>, out: &mut Layers<'_>) {
     let s = v.state();
-    let boxes = v.layout().phase_boxes();
+    let short = v.layout().phases_compact();
+    let (boxes, lines) =
+        if short && enlarged(v) { boxes_for_larger(v.layout()) } else { (v.layout().phase_boxes(), 2) };
     let ends = if s.solo { "Next turn" } else { "End turn" };
     // One size for the whole column, the longest of its words the one that decides.
     let turn = format!("Turn {}", s.turn);
+    let now_words = format!("{}{}", s.phase.label(), if v.duels.looks_on() { "" } else { "\u{2026}" });
     let said: Vec<(&str, Role)> = DuelPhase::ENTRIES
         .iter()
         .map(|p| (p.label(), Role::TextMedium))
         .chain([(ends, Role::Text), (turn.as_str(), Role::Label)])
+        .chain(short.then_some((now_words.as_str(), Role::TextMedium)))
         .collect();
     let stacks: Vec<(&[Role], f32)> = boxes
         .iter()
         .map(|b| match b.kind {
+            PhaseKind::Now if lines == 1 => (&[Role::TextMedium][..], b.slot.height),
             PhaseKind::Now | PhaseKind::Next => (&[Role::Label, Role::Text][..], b.slot.height),
             PhaseKind::Phase | PhaseKind::End => (&[Role::Text][..], b.slot.height),
         })
@@ -294,9 +326,9 @@ pub(super) fn phase_strip(v: &View<'_>, out: &mut Layers<'_>) {
             }
             PhaseKind::Now => {
                 let turn = unbounded(kit.label(&turn, true));
-                let more = if watching { "" } else { "\u{2026}" };
-                let now = line(&format!("{}{more}", s.phase.label()), true, watching);
-                (PHASE_NOW.into(), format!("{} Phase \u{b7} every phase", s.phase.label()), vec![turn, now])
+                let now = line(&now_words, true, watching);
+                let said = if lines == 1 { vec![now] } else { vec![turn, now] };
+                (PHASE_NOW.into(), format!("{} Phase \u{b7} every phase", s.phase.label()), said)
             }
             PhaseKind::Next => {
                 // In the End Phase the next thing is the other player's turn.
