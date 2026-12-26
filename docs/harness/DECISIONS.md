@@ -1536,3 +1536,13 @@ decisions are at the top of each section, each with its date (UTC).
     typing and loses the words about a battle not applied (hunt/duel); B1273 a message queued while Ai works, lost where the app is ended
     (hunt/ai, both apps); B1274 to B1277 four small ones of a stranger's half hour on the phone (r72a).
   - The next free number is B1278, and in `LATER.md` 53.
+- **26 December, 10:58 UTC**, the hour's look. No pull request, no issue, `main` where it was; five runs at GitHub (the release's, four nights),
+  none red.
+  - **The power cuts' mends** (B1264 to B1267): r67c says yes to three and reviewer C to Kotlin's half with a patch of its own; left are a file
+    of noughts another device has already sent, which must count as not there, and a file of Ai's a person clears by hand, which must stay
+    cleared. r62-book has both. What Android's own SQLite waits for under the current app is not proved; the Rust app brings its own.
+  - **B907**: reviewer A looks at the last order (7a985ca51, 84af3f52e). r710a's restores with the app closed on the way: 22 so far, none wrong.
+  - My own join of B1262 in Kotlin asked 300 dp of a phone lying down, where the brain's two parts stand beside each other and need 180: mended.
+  - The duel was walked whole a last time, by finger, by mouse and typed: B1272 alone came of it, joined in Rust.
+  - **The eleven redesigns**: critic A finds five ready, four ready with a small change named, two not yet. Usability mends those and then asks a
+    real stranger on a phone. None is taken in before the rewrite is complete.
