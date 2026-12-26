@@ -44,11 +44,11 @@ the shelf. Joined with r67c's, a deletion's line must still be written before th
 **B907 joined over the staged flushes** (the lead's, `0357a9490`): yes. Thin by reading, for a power cut alone: `carryOver` and `carry_over` do not wait
 for the bytes of the lines they add. The lead has it.
 
-**B1286 and B1287** (`release-prep/installs`, `0b69448cf7`): Rust yes. Kotlin not yet: `DeckLimitLawTest` is red (`libraryHolds` reads a copy without
-asking the size limit); rel-installs has it. `tests/b1286-*` show what is mended by now.
+**B1286 and B1287** (`release-prep/installs`, `bdc4a15eae`): yes, both apps; the walk by reading alone.
 
 **B1285** (`rust-work/r710a-sync` to `574c534ecd`): not yet. A web put back from a backup keeps its time and its sum, and is deleted again;
-`tests/b1285-put-back.patch` shows it. A second line once the deletion is done mends it, but for an item that waits unread.
+`tests/b1285-put-back.patch` shows it. A second line once the deletion is done mends it, but for an item that waits unread. In Kotlin nothing holds the
+wiring in `NeueSyncLocal` (`undone`, and the `was` it hands on).
 
 A test that plants or reruns wants an empty `rust/target`, or `a_test_can_open_only_a_scratch_folder` fails.
 
