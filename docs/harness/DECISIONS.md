@@ -1528,6 +1528,10 @@ decisions are at the top of each section, each with its date (UTC).
     "Backups" on Settings' first page; a word of PowerShell's own in the debug build; and Kotlin's window on a Mac whose screen is as
     wide as the window. hunt/pages has the first two, hunt/platform the third.
   - **LATER 36** waits for one thing: a conversation another device is still answering must not be said to have no answer coming.
+  - **The letters of a picture on Windows** (`eval_pictures`): the third look (51924207125) ended after an hour and three quarters by a fault of its own script
+    (a stop of the font service that was not running), with no failure until then, its first run and every other one begun with the
+    font cache thrown away. So that is not the cause, as far as it says. Both failures were the first run on a machine: the soak can now
+    ask one test on twenty fresh ones, and does once the release has let the machines go.
   - B1125 joined after all: hunt/platform tried the mended close on a frozen disk, and says yes. B1272 is a line that ends the turn by
     typing and loses the words about a battle not applied (hunt/duel); B1273 a message queued while Ai works, lost where the app is ended
     (hunt/ai, both apps); B1274 to B1277 four small ones of a stranger's half hour on the phone (r72a).
