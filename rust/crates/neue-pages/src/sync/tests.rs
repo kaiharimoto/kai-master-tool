@@ -684,6 +684,37 @@ fn what_came_in_a_sync_that_was_cut_off_is_not_taken_for_an_edit_made_here() {
     panic!("it never ends");
 }
 
+/// The same in a folder of this computer, where decks are put in the library before their turn: a sync that ends at a file the place
+/// has lost, before the turn of any deck, has them here all the same.
+#[test]
+fn decks_put_in_place_before_their_turn_are_not_taken_for_edits_made_here() {
+    let pair = Pair::new();
+    let place = pair.place();
+    assert!(place.near());
+    let edit = |to: &str| {
+        for id in ["a", "b", "c"] {
+            pair.desk.deck(id, &format!("{id} {to}"), &[i32::try_from(to.len()).expect("few")]);
+        }
+    };
+    edit("one");
+    pair.desk.write("ai/MEMORY.md", "- One.\n");
+    pair.settle();
+    edit("second");
+    pair.desk.write("ai/MEMORY.md", "- Two.\n");
+    pair.sync(&pair.desk);
+    let blob = pair.folder.path().join(format!("NeueMasterTool/{BLOBS}/{}", neue_core::sync::sha256::hex(b"- Two.\n")));
+    std::fs::remove_file(&blob).unwrap_or_else(|why| panic!("{}: {why}", blob.display()));
+    assert!(pair.phone.sync(&place).is_err(), "it stops at the file that is gone");
+    pair.phone.restart();
+    assert_eq!(pair.phone.decks(), ["a second", "b second", "c second"], "and has the decks");
+    edit("third time");
+    pair.sync(&pair.desk);
+    // The desk sends again what the place lost.
+    pair.desk.write("ai/MEMORY.md", "- Three.\n");
+    pair.sync(&pair.desk);
+    assert_eq!(pair.sync(&pair.phone).copies, 0, "{:?}", pair.phone.decks());
+}
+
 /// So it is where the next sync ends with the library marked and nothing written down yet, and the one after it.
 #[test]
 fn what_came_before_a_cut_is_known_though_the_library_was_marked_anew() {
