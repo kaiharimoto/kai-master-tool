@@ -218,3 +218,15 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
   with siding are the Lounge's, whose page comes from the host's own app, so the two sides there are always one version. The host alone
   keeps the duel's record, in both apps: a guest holds what it was shown and writes nothing.
 - An older release's Kotlin compiles in some twelve minutes the first time (`git worktree add <dir> neue-v1.3.6`).
+
+## A whole duel by hand
+
+- `rust/crates/neue-android/duel.py` plays one by finger, `tools/rewrite/window-duel.py` the same by mouse in the real window: the roll, a
+  drag from the hand, a Set by its verb, an effect answered in the Shortcut window, a pile, life points, undo and redo, an attack, the menu,
+  the app ended and brought back, the replay. Each step is held to the duel the app keeps in `duel/current.json`; the times are said and
+  held to nothing. `rust-phone-duel.yml` runs both, by dispatch alone: a phone upright, the same lying down, a tablet, and the window on half
+  of two cores.
+- The walk finds the table's zones, and a card's verbs by their words, in what the app says of its page while a walk watches
+  (`src/named.rs`, `src/spoken.rs`). A card's number at the table is its place in the deck, so the walk knows what it holds.
+- Tried here: all three forms on the stand-in (a page drawn with no phone, so nothing is measured), and the window for real: a press seen
+  after about 30 ms in the middle and 80 at most.
