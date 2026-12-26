@@ -186,6 +186,8 @@ struct Read {
     profile: Result<RunProfile, String>,
     /// Why it cannot start.
     why: Option<String>,
+    /// Whether that is Ai's answer under way.
+    running: bool,
     fields: Fields,
 }
 
@@ -232,11 +234,13 @@ impl Start {
             Resolved::Not(why) => Some(format!("The {role}s' model: {why}")),
             Resolved::To(_) => None,
         });
+        // Said in words while Ai answers: a finger has no hover to read it by.
+        let running = app.held::<AiState>().is_some_and(AiState::running);
         let why = if app.android {
             Some("Swarms run on the desktop app.".to_string())
         } else if connection.is_none() {
             Some("Set up a connection first.".to_string())
-        } else if app.held::<AiState>().is_some_and(AiState::running) {
+        } else if running {
             Some("Wait for the answer under way.".to_string())
         } else if self.starting.is_some() {
             Some("Starting\u{2026}".to_string())
@@ -245,7 +249,7 @@ impl Start {
         } else {
             unrouted.or_else(|| profile.as_ref().err().cloned())
         };
-        Read { routes, profile, why, fields }
+        Read { routes, profile, why, running, fields }
     }
 
     /// Start, once: whoever runs the crews resolves the routes again and reads the form by them, away from the window.
@@ -332,7 +336,8 @@ impl Start {
             _ => {}
         }
         // Why Start waits, under the budget it is about.
-        let why = self.refused.as_ref().or(read.profile.as_ref().err()).filter(|_| !kotlin::is_blank(&self.brief));
+        let why = read.why.as_ref().filter(|_| read.running).or(self.refused.as_ref()).or(read.profile.as_ref().err());
+        let why = why.filter(|_| !kotlin::is_blank(&self.brief));
         holds.extend(why.map(|why| kit.words(why, false, false)));
         let about = "At four fifths of it you are asked once whether to go on; at the end every agent writes its report and stops. \
                      What a run used is never refunded: Undo takes back what it wrote, not what it spent.";

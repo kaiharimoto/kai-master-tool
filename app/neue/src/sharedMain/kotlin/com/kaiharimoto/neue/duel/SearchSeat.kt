@@ -111,17 +111,19 @@ class SearchSeat internal constructor(private val h: NeueHolders) {
         job = scope.launch {
             if (run != mine) return@launch
             thinking = true
+            var door: TableDoor? = null
             try {
                 // W.5d (the review of slice f): its deck's checked lines only with the person's "Use it at the table" on, beside
                 // a passed series on the deck as it is; otherwise exactly the seat it was.
                 val lines = g.header.seats.getOrNull(seat)?.deckId?.let { h.playbookSeries.tableLines(it, kit) }
                 val player = SearchPlayer({ prior }, SearchPlayer.Strength.of(prefs.aiStrength), version = version, lines = lines != null)
-                withContext(Dispatchers.Default) { player.cue(TableDoor(h, seat, kind, kit, knows, player.engine, lines.orEmpty())) }
+                withContext(Dispatchers.Default) { player.cue(TableDoor(h, seat, kind, kit, knows, player.engine, lines.orEmpty()).also { door = it }) }
             } finally {
-                // Nothing made: the same table is not cued again until it moves (the person's move, or undo).
+                // Nothing made: the same table is not cued again until it moves (the person's move, or undo). One it could not
+                // reach, a replay over it or another duel in its place, made nothing of it: back at it, it is cued.
                 // One stopped says nothing of the table, nor of the search begun since.
                 if (run == mine) {
-                    still = at.takeIf { d.game?.let { now -> TableCue.looked(now, kind) } == at }
+                    still = at.takeIf { door?.left != true && d.game?.let { now -> TableCue.looked(now, kind) } == at }
                     thinking = false
                 }
             }
@@ -173,7 +175,11 @@ internal class TableDoor(
     private val duels get() = h.duel
     /** The duel it was cued at: what it had begun is never made at another (B614). */
     private val at = h.duel.game?.header?.id
-    private fun gone(): String? = "Another duel is on the table.".takeIf { duels.game?.header?.id != at || duels.replay != null }
+    /** Whether a move of its found that table away: it made nothing then because it could not. */
+    @Volatile
+    var left = false
+        private set
+    private fun gone(): String? = "Another duel is on the table.".takeIf { duels.game?.header?.id != at || duels.replay != null }?.also { left = true }
 
     private val pace: Long get() = h.neue.prefs.duel.aiPace.toLong()
 

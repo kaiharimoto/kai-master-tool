@@ -19,6 +19,7 @@ import com.kaiharimoto.mastertool.core.duel.ZoneKind
 import com.kaiharimoto.mastertool.core.duel.effects.DeclareKind
 import com.kaiharimoto.mastertool.core.duel.nameOf
 import com.kaiharimoto.mastertool.core.duel.effects.Decision
+import com.kaiharimoto.mastertool.core.duel.effects.FxSource
 import com.kaiharimoto.mastertool.core.duel.effects.FxMarks
 import com.kaiharimoto.mastertool.core.duel.effects.FxPlayedUse
 import com.kaiharimoto.mastertool.core.duel.effects.FxTag
@@ -180,8 +181,19 @@ class DuelShortcuts constructor(private val d: Duels) {
     /** The table the question standing was asked on: its answers are places in that one's lists. */
     private var askedOn: DuelGame? = null
 
-    /** A card put in a zone inside the other seat's move, in the position its chip said: the answer to the question after it. */
-    private var carried: Pair<Int?, CardPosition>? = null
+    /** A card put in a zone inside the other seat's move, in the position its chip said: the answer to that effect's next question. */
+    private class Carried(val card: Int?, val effect: FxSource?, val position: CardPosition, val on: DuelGame?)
+
+    private var carried: Carried? = null
+
+    /** What [q] is answered with by the zone just chosen, on the table it was chosen on and of the effect that asked for it. */
+    private fun settled(q: Decision): List<Int>? {
+        val put = carried ?: return null
+        carried = null
+        if (q !is Decision.Position || q.card != put.card || q.effect != put.effect || put.position !in q.among) return null
+        if (d.replayer.replay != null || put.on == null || d.game?.goesOnFrom(put.on) != true) return null
+        return listOf(q.among.indexOf(put.position))
+    }
 
     /**
      * The table shows something else: the question standing goes with the one it was asked on, but for words said meanwhile
@@ -209,9 +221,7 @@ class DuelShortcuts constructor(private val d: Duels) {
     suspend fun askFor(q: Decision, chooser: Int): List<Int>? {
         foreign?.complete(null)
         close()
-        val put = carried
-        carried = null
-        if (q is Decision.Position && put != null && put.first == q.card && put.second in q.among) return listOf(q.among.indexOf(put.second))
+        settled(q)?.let { return it }
         val source = when (q) {
             is Decision.Cards -> q.effect?.uid
             is Decision.Zone -> q.effect?.uid
@@ -462,7 +472,7 @@ class DuelShortcuts constructor(private val d: Duels) {
         val q = question?.decision as? Decision.Zone ?: return false
         if (i !in q.among.indices) return false
         settles = position
-        carried = if (foreign != null) position?.let { q.card to it } else null
+        carried = if (foreign != null) position?.let { Carried(q.card, q.effect, it, askedOn) } else null
         return answer(listOf(i))
     }
 

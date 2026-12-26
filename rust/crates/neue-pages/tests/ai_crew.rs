@@ -120,6 +120,7 @@ fn start_begins_nothing_where_nobody_runs_them_and_says_so() {
         .with(|ai: &mut AiState, _| ai.stand(Standing { working: Some("Reading".into()), ..Standing::default() }));
     w.hands.lay_out();
     assert_eq!(w.why_not(WHY).as_deref(), Some("Wait for the answer under way."));
+    assert!(w.says("Wait for the answer under way."), "in words, where a finger has no hover: {:?}", w.said());
     set(&mut w, |ai| ai.connections.clear());
     assert_eq!(w.why_not(WHY).as_deref(), Some("Set up a connection first."));
     assert!(w.says("None set up\u{2026}") || w.says("None set up"), "{:?}", w.said());
