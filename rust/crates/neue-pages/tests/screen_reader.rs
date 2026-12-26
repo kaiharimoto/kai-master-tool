@@ -352,7 +352,6 @@ fn a_card_shown_large_is_headed_by_its_name() {
         let name = at.hands.app.builder.cards.by_id(id).expect("a card").name.clone();
         at.hands.app.desk.viewing = Some(id);
         at.hands.lay_out();
-        for s in at.page().all().iter().take(14) {}
         at.thing(What::Heading, &name);
         let page = at.page();
         let veil = page.all().into_iter().find(|said| said.does == Does::Press("viewer:outside".into()));
