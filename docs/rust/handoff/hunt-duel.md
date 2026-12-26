@@ -247,3 +247,16 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 - The column beside the table (`chrome.rs`, `beside`) sets its words no larger than it has room for (B1241). *End turn* on a phone lying down: B1257.
 - Played again on 26 December, after the kept steps, the drag and B1258: 22 duels between the Rust app and neue-v1.3.6, each hosting 11, 2,624
   steps, none at fault; and 280 more duels of the seven old releases (numbers 201 to 240), 26,341 steps, read alike by both of today's apps.
+
+## Paused, 26 December 2026, 17:55 UTC
+
+Goes on only when the lead writes, after Monday 28 December, 18:00 UTC. Nothing here is half written.
+
+- The last work is `f581ff8335` (Kotlin), `2996b36a9a` and `fd7e9137d6` (Rust). Reviewer C reads it and runs Kotlin's `:neue` tests, which were
+  never compiled here; what they find is not known yet.
+- `tools/release/every-test.py neue-core neue-pages neue-runs neue-ai` was stopped partway. neue-core passed. Of neue-pages, the `--lib` tests and
+  the files as far as `duel_search` passed but for one; the files after it, and all of neue-runs and neue-ai, were not reached. Go on from there.
+- The one that failed, and is not looked into: `crews_law`, `nothing_else_of_the_app_can_ask_as_the_page_does`, which names
+  `neue-runs/src/whole_tests.rs`.
+- Not tested: a lab judge cut off (either app), and Kotlin's memory of the connections there were.
+- Waiting for 1.3.8 to be out: the rows of B1323, B1324, B1325, B1338 and B1339. After the switch: B176 and B1257.
