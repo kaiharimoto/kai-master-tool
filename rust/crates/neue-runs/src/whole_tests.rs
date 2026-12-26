@@ -6,10 +6,11 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use neue_core::ai::chat::ChatTurn;
+use neue_core::ai::chat::{AiSession, ChatTurn};
 use neue_core::ai::crew::crew_fold::TaskState;
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::DuelAction;
+use neue_core::kotlinx;
 use neue_core::search::card_index::CardIndex;
 use neue_pages::ai::crews::Engine as _;
 use neue_pages::ai::{AiState, hands};
@@ -47,6 +48,16 @@ fn ticks(room: &mut Room, ms: u64) {
     }
 }
 
+/// The app ended by force, once the disk has what the screen says of the conversation: each save has a thread of its own to wait for.
+fn ends(room: &mut Room) -> Room {
+    room.until("its conversation kept", |room| {
+        let shown = room.talk()?;
+        let text = String::from_utf8(room.root.read(&format!("ai/sessions/{}.json", shown.id)).ok()?).ok()?;
+        (kotlinx::constant::<AiSession>(&text).turns.len() >= shown.turns.len()).then_some(())
+    });
+    room.cut()
+}
+
 /// The one conversation kept, opened by the person.
 fn opens_the_one(room: &mut Room) {
     let kept = room.root.files("ai/sessions").expect("its folder");
@@ -70,7 +81,7 @@ fn a_question_that_waited_is_gone_on_from() {
         (turns == 2 && room.host.app.held::<AiState>()?.running()).then_some(())
     });
     ticks(&mut room, 400);
-    let mut after = room.cut();
+    let mut after = ends(&mut room);
     opens_the_one(&mut after);
     ticks(&mut after, 200);
     assert_eq!(count(&asked), 1, "nobody is asked for having opened it");
@@ -105,7 +116,7 @@ fn an_agent_that_waited_for_a_yes_goes_on_by_the_persons_press() {
     start.join().expect("ended").expect("begun");
     ticks(&mut room, 300);
     let before = count(&asked);
-    let mut after = room.cut();
+    let mut after = ends(&mut room);
     hands::open_kept(&mut after.host.app, &row.conversation);
     ticks(&mut after, 2_500);
     let task = |room: &Room| {
@@ -140,7 +151,7 @@ fn ais_turn_at_the_table_is_asked_for_again_as_the_table_is_seen() {
     };
     room.until("it has moved", |room| (stands(room) == Some((2, 1, DuelPhase::Main1))).then_some(()));
     ticks(&mut room, 1_500);
-    let mut after = room.cut();
+    let mut after = ends(&mut room);
     open.store(true, Ordering::SeqCst);
     room.until("the first is done", |room| (!room.host.app.held::<AiState>()?.running()).then_some(()));
     let before = count(&asked);
@@ -180,7 +191,7 @@ fn a_queued_message_is_back_in_the_box() {
     works(&mut room);
     room.says("And how many paper ones?");
     room.says("And glass ones?");
-    let mut after = room.cut();
+    let mut after = ends(&mut room);
     open.store(true, Ordering::SeqCst);
     // As the Kotlin app reads and writes it (`UnsentTest`).
     let file = String::from_utf8(after.root.read("ai/run/unsent.json").expect("written")).expect("text");
@@ -189,13 +200,13 @@ fn a_queued_message_is_back_in_the_box() {
     opens_the_one(&mut after);
     assert_eq!(box_of(&after), "And how many paper ones?\n\nAnd glass ones?");
     // Ended again before a word is sent, it is there still.
-    let mut after = after.cut();
+    let mut after = ends(&mut after);
     opens_the_one(&mut after);
     after.host.dispatch(Input::Tick);
     let words = box_of(&after);
     after.says(&words);
     after.answered();
-    let mut after = after.cut();
+    let mut after = ends(&mut after);
     opens_the_one(&mut after);
     assert_eq!((box_of(&after).as_str(), words_of(&after).len()), ("", 2), "{:?}", words_of(&after));
 }
@@ -220,7 +231,7 @@ fn a_queued_message_ai_has_read_is_not_given_back() {
     room.until("it is read", |room| (words_of(room).len() == 2).then_some(()));
     room.says("Yes");
     ticks(&mut room, 400);
-    let mut after = room.cut();
+    let mut after = ends(&mut room);
     open.store(true, Ordering::SeqCst);
     opens_the_one(&mut after);
     assert_eq!(words_of(&after), ["How many lanterns?", "Yes"]);
@@ -241,11 +252,11 @@ fn a_stop_and_an_end_give_a_queued_message_back_once() {
     hands::stops(&mut room.host.app);
     room.host.dispatch(Input::Tick);
     assert_eq!(box_of(&room), "And paper ones?");
-    let mut after = room.cut();
+    let mut after = ends(&mut room);
     opens_the_one(&mut after);
     assert_eq!(box_of(&after), "And paper ones?");
     room.host.out_of_sight();
-    let mut after = room.cut();
+    let mut after = ends(&mut room);
     opens_the_one(&mut after);
     assert_eq!(box_of(&after), "And paper ones?");
     open.store(true, Ordering::SeqCst);
@@ -264,13 +275,13 @@ fn each_conversation_has_its_own_queued_message_back() {
     room.says("And paper ones?");
     let first = room.talk().expect("it").id;
     // The next app, the first conversation not opened in it.
-    let mut room = room.cut();
+    let mut room = ends(&mut room);
     room.says("How many boats?");
     works(&mut room);
     room.says("And sails?");
     let second = room.talk().expect("it").id;
     assert_ne!(first, second);
-    let mut after = room.cut();
+    let mut after = ends(&mut room);
     open.store(true, Ordering::SeqCst);
     assert_eq!(box_of(&after), "");
     hands::open_kept(&mut after.host.app, &second);
