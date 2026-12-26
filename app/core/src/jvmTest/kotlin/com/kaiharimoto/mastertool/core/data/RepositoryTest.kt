@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.data
 
+import kotlinx.coroutines.test.StandardTestDispatcher
 import com.kaiharimoto.mastertool.core.db.MasterToolDatabase
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
@@ -62,6 +63,21 @@ class RepositoryTest {
     // ---- CardRepository ----------------------------------------------------
 
     /** The review of 46658159: a body cut short is an error, and the pool already stored is left whole. */
+    /** Many decks are one step of the library: one flush for all of them, and all of them or none. */
+    @Test
+    fun decksSavedTogetherAreAllThereOrNoneIs() = runTest {
+        var now = 0L
+        var ends = -1L
+        val decks = DeckRepository(database(), clock = { if (++now == ends) error("ended") else now }, ioDispatcher = StandardTestDispatcher(testScheduler))
+        fun some(name: String) = (1..5).map { DeckRepository.ToSave("d$it", "$name $it", Deck(listOf(CardId(it)), emptyList(), emptyList()), null, "notes $it") }
+        assertEquals((1..5).map { "Lantern $it" }, decks.saveAll(some("Lantern")).map { it.entry.name })
+        val was = decks.all()
+        assertEquals(5, was.size)
+        ends = now + 3
+        assertTrue(runCatching { decks.saveAll(some("Kite")) }.isFailure)
+        assertEquals(was, decks.all(), "the two before the end are not there either")
+    }
+
     @Test
     fun aPoolCutShortIsAnErrorAndThePoolStoredIsUntouched() = runTest {
         val db = database()

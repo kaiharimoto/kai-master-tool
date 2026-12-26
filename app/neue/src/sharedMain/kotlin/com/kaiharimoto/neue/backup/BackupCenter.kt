@@ -1,9 +1,10 @@
 package com.kaiharimoto.neue.backup
 
+import com.kaiharimoto.mastertool.core.files.WholeBatch
 import com.kaiharimoto.mastertool.core.files.WholeFiles
-import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
+import com.kaiharimoto.mastertool.core.data.DeckRepository
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.sync.InboundPath
@@ -234,7 +235,21 @@ class BackupCenter(private val h: NeueHolders) {
             var full = false
             // A campaign's log goes first, paused already: a restore that stops anywhere leaves none that would run by itself.
             val logs = entries.filterKeys { campaign(it) != null } + unlogged(entries.keys).associateWith { ByteArray(0) }
-            for ((name, data) in logs.entries + entries.entries.filter { it.key !in logs }) {
+            // The decks in one step of the library, which a slow disk is waited for once in. Where that cannot be, each by itself below.
+            val saved = HashSet<String>()
+            val read = entries.filterKeys { it.startsWith("decks/") }
+                .mapNotNull { (name, data) -> runCatching { name to Backups.json.decodeFromString(BackupDeck.serializer(), data.decodeToString()) }.getOrNull() }
+            runCatching { h.deps.deckRepository.saveAll(read.map { (_, d) -> d.toSave() }) }.onSuccess { all ->
+                withContext(Dispatchers.Main) { all.forEach { h.webs.came(it) } }
+                read.mapTo(saved) { it.first }
+                decks = all.size
+            }.onFailure { if (it is CancellationException) throw it }
+            val order = logs.entries + entries.entries.filter { it.key !in logs }
+            // Written and on the disk before any of it is put in its place, some files together.
+            var ahead = 0
+            for ((n, entry) in order.withIndex()) {
+                val (name, data) = entry
+                if (n == ahead) ahead += ahead(order.drop(n))
                 val file = '/' in name && !name.startsWith("decks/") && InboundPath.restorable(name) != null
                 val (root, rel) = if (name.startsWith("ai/")) h.ai.files.root to name.removePrefix("ai/") else Platform.dataDir to name
                 try {
@@ -247,8 +262,9 @@ class BackupCenter(private val h: NeueHolders) {
                         name !in logs && owner(name)?.let { it !in campaigns && "ai/${SwarmPaths.log(it)}" in logs } == true -> unwritten += name
                         // Before the decks' branch: a version is never restored as a deck (Phase G, G.8).
                         name.startsWith("${DeckVersions.FOLDER}/") && safe(name) -> put(File(Platform.dataDir, name), data)
+                        name in saved -> Unit
                         name.startsWith("decks/") -> runCatching { Backups.json.decodeFromString(BackupDeck.serializer(), data.decodeToString()) }.onFailure { unread++ }.getOrNull()?.let { d ->
-                            val stored = h.deps.deckRepository.save(d.id, d.name, Deck(d.main.map(::CardId), d.extra.map(::CardId), d.side.map(::CardId)), d.extended, d.notes)
+                            val stored = d.toSave().let { h.deps.deckRepository.save(it.id, it.name, it.deck, it.extended, it.notes) }
                             withContext(Dispatchers.Main) { h.webs.came(stored) }
                             decks++
                         }
@@ -334,6 +350,7 @@ class BackupCenter(private val h: NeueHolders) {
             val said = if (e.message == BackupRoom.TOO_MUCH) BackupRoom.TOO_MUCH else if (noRoom(e)) Restores.NO_ROOM else why
             h.neue.note = Note("The backup could not be restored: $said")
         } finally {
+            beside.close()
             working = null
             revision++
         }
@@ -484,8 +501,27 @@ class BackupCenter(private val h: NeueHolders) {
         writes(target, data)
     }
 
+    private fun BackupDeck.toSave() =
+        DeckRepository.ToSave(id, name, Deck(main.map(::CardId), extra.map(::CardId), side.map(::CardId)), extended, notes)
+
+    /** The files a restore has on the disk before they take their places. One restore at a time ([lock]). */
+    private val beside = WholeBatch()
+
+    /** The first of [order] written ahead, by the bytes [put] is given for each; how many entries that was. */
+    private suspend fun ahead(order: List<Map.Entry<String, ByteArray>>): Int {
+        val some = WholeBatch.next(order) { it.value.size.toLong() }
+        beside.ahead(
+            some.filter { (name, _) -> '/' in name && !name.startsWith("decks/") && campaign(name) == null && InboundPath.restorable(name) != null && InboundPath.named(name, windows) }
+                .associate { (name, data) ->
+                    if (!name.startsWith("ai/")) File(Platform.dataDir, name) to data
+                    else File(h.ai.files.root, name.removePrefix("ai/")) to if (safe(name)) Restores.file(name, data) else data
+                }.filterKeys { !it.isDirectory && it.canonicalPath.startsWith(Platform.dataDir.canonicalPath + File.separator) },
+        )
+        return some.size
+    }
+
     /** How a restore writes one file: a test's disk is full when it says so. */
-    internal var writes: (File, ByteArray) -> Unit = { file, data -> file.writeWhole(data) }
+    internal var writes: (File, ByteArray) -> Unit = { file, data -> beside.put(file, data) }
 
     /** Whether [e] is a disk with no room left, which the library's own words say of its file. */
     private fun noRoom(e: Exception): Boolean =

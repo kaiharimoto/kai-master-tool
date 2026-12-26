@@ -232,6 +232,7 @@ class SyncCenter(private val h: NeueHolders) {
         val quiet = request != SyncQueue.Request.MANUAL
         var local: NeueSyncLocal? = null
         var copies: SyncCopies? = null
+        var folder: SyncStore? = null
         var reloaded = false
         try {
             val p = prefs
@@ -246,7 +247,7 @@ class SyncCenter(private val h: NeueHolders) {
                 guideArt = GuideArtTransfers()
             }
             val now = h.deps.now()
-            val store = store(p) ?: return
+            val store = store(p)?.also { folder = it } ?: return
             if (request == SyncQueue.Request.CHECK) {
                 if (!checks.ready(now)) return
                 if (store is GoogleDriveStore && checks.canProbe(now) && guideArt.failed == 0) {
@@ -305,6 +306,8 @@ class SyncCenter(private val h: NeueHolders) {
             if (stopped) toldNotEncrypted = true
             if (!quiet || stopped) h.neue.note = Note(problem ?: "Sync could not finish", lastsMs = if (stopped) 30_000 else 6_000)
         } finally {
+            local?.close()
+            (folder as? FileFolderStore)?.close()
             running = false
             // Said even where the sync then ended for something else: it is said this once.
             copies?.firstPassed?.firstOrNull()?.let { h.neue.note = Note(passedBy(it), lastsMs = 30_000) }

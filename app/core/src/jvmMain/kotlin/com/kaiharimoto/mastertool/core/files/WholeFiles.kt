@@ -1,10 +1,18 @@
 package com.kaiharimoto.mastertool.core.files
 
+import java.io.Closeable
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 
 /**
  * The one way a file of the app's takes another's place (B1012, B1082): in one step, or not at all with the old one as it was.
@@ -17,6 +25,10 @@ object WholeFiles {
     /** What puts a written file in its place: a test's own where it must be refused. */
     @Volatile
     var place: (File, File) -> Unit = { from, to -> inItsPlace(from, to) }
+
+    /** What waits until a written file is on the disk: a test's own, which counts them. */
+    @Volatile
+    var flush: (FileOutputStream, File) -> Unit = { out, _ -> out.fd.sync() }
 
     /** Between two tries of [insist]: a test's own where it must not wait. */
     @Volatile
@@ -65,7 +77,7 @@ fun File.writeWhole(bytes: ByteArray) {
             // On the disk before it takes the other's place, so that a power cut leaves one of the two.
             half.outputStream().use {
                 it.write(bytes)
-                it.fd.sync()
+                WholeFiles.flush(it, this)
             }
             try {
                 WholeFiles.place(half, this)
@@ -74,6 +86,78 @@ fun File.writeWhole(bytes: ByteArray) {
             }
         } finally {
             if (half.isFile) half.delete()
+        }
+    }
+}
+
+/**
+ * Many files written whole, one after another, which a slow disk has no time for: each is on the disk before it takes the
+ * other's place, and waiting for that a file at a time a restore of a thousand took minutes. [ahead] writes the next ones beside their
+ * places, [TOGETHER] of them waited for at once, and [put] puts each in its place in its turn. What goes wrong ahead is [put]'s to meet:
+ * it writes that file by itself, as [writeWhole] does. One caller at a time; [close] takes away what was not put.
+ */
+class WholeBatch : Closeable {
+    private val ready = ConcurrentHashMap<File, ByteArray>()
+
+    private fun beside(file: File) = File(file.parentFile, ".${file.name}$LEFT")
+
+    suspend fun ahead(files: Map<File, ByteArray>) {
+        close()
+        val turns = Semaphore(TOGETHER)
+        coroutineScope {
+            files.forEach { (file, bytes) ->
+                launch(Dispatchers.IO) {
+                    turns.withPermit {
+                        try {
+                            file.parentFile?.mkdirs()
+                            beside(file).outputStream().use {
+                                it.write(bytes)
+                                WholeFiles.flush(it, file)
+                            }
+                            ready[file] = bytes
+                        } catch (e: IOException) {
+                            beside(file).delete()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** [bytes] in [file], as [writeWhole] says. */
+    fun put(file: File, bytes: ByteArray) {
+        val half = beside(file)
+        val stands = ready.remove(file)?.contentEquals(bytes) == true
+        try {
+            if (stands) return synchronized(WholeFiles.turn(file)) { WholeFiles.place(half, file) }
+        } catch (e: IOException) {
+            // Said below, or not at all.
+        } finally {
+            half.delete()
+        }
+        file.writeWhole(bytes)
+    }
+
+    override fun close() {
+        ready.keys.forEach { beside(it).delete() }
+        ready.clear()
+    }
+
+    companion object {
+        /** How the name of a file ends that lies beside its place. */
+        const val LEFT = ".ahead.tmp"
+
+        /** So many files are waited for at once: a phone's memory card does no more with more. */
+        const val TOGETHER = 4
+
+        /** So many are written ahead, and no more bytes than [BYTES], which are held in memory and lie on the disk twice. */
+        const val FILES = 64
+        const val BYTES = 16L * 1024 * 1024
+
+        /** The first of [all] to be written ahead together: how many, by how long each is; one at least. */
+        fun <T> next(all: List<T>, length: (T) -> Long): List<T> {
+            var bytes = 0L
+            return all.take(FILES).takeWhile { bytes += length(it); bytes <= BYTES }.ifEmpty { all.take(1) }
         }
     }
 }

@@ -55,10 +55,19 @@ class DeckRepository(
         deck: Deck,
         extended: JsonObject? = null,
         notes: String = "",
-    ): StoredDeck = withContext(ioDispatcher) {
-        val now = clock()
+    ): StoredDeck = withContext(ioDispatcher) { patience.write { put(id, name, deck, extended, notes) } }
 
-        val createdAt = patience.write {
+    /** One deck of several that are saved together. */
+    class ToSave(val id: String, val name: String, val deck: Deck, val extended: JsonObject?, val notes: String)
+
+    /** [decks] saved in one step of the library, all of them or none: a disk that is slow is waited for once, and not for each. */
+    suspend fun saveAll(decks: List<ToSave>): List<StoredDeck> = withContext(ioDispatcher) {
+        patience.write { database.transactionWithResult { decks.map { put(it.id, it.name, it.deck, it.extended, it.notes) } } }
+    }
+
+    private fun put(id: String, name: String, deck: Deck, extended: JsonObject?, notes: String): StoredDeck {
+        val now = clock()
+        val createdAt = run {
             val existing = database.deckQueries.selectById(id).executeAsOneOrNull()
             val createdAt = existing?.createdAtEpochMs ?: now
             // What the row carries and does not read is kept first; where it cannot be, it stays, and the cards are saved beside it.
@@ -77,7 +86,7 @@ class DeckRepository(
             createdAt
         }
 
-        StoredDeck(
+        return StoredDeck(
             DeckEntry(id, name, deck, createdAt, now, notes),
             extended,
         )

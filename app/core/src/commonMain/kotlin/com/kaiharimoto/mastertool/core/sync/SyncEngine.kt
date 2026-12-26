@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.sync
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -179,7 +180,31 @@ class SyncEngine(
             return out
         }
 
-        for (step in steps) {
+        /**
+         * The files of the next [steps] written ahead where the store is a folder here, those that only go out and those that only
+         * come in. What does not read, or has changed by the time its step comes, is that step's to meet.
+         */
+        suspend fun ahead(steps: List<SyncPlan.Step>) {
+            if (!store.near) return
+            fun plain(path: String) = InboundPath.guideDeck(path) == null
+            val out = LinkedHashMap<String, ByteArray>()
+            val into = LinkedHashMap<String, ByteArray>()
+            for (step in steps) runCatching {
+                when (step) {
+                    is SyncPlan.Step.Send -> if (plain(step.path) && snapshot.getValue(step.path).hash !in blobs()) {
+                        val bytes = current(step.path)
+                        out["${Sync.BLOBS}/${Sha256.hex(bytes)}"] = bytes
+                    }
+                    is SyncPlan.Step.Take -> if (plain(step.path) && step.version.content != null && local.takes(step.path)) into[step.path] = fetch(step.version)
+                    else -> Unit
+                }
+            }.onFailure { if (it is CancellationException) throw it }
+            if (out.isNotEmpty()) store.ahead(out)
+            if (into.isNotEmpty()) local.coming(into)
+        }
+
+        for ((n, step) in steps.withIndex()) {
+            if (n % AHEAD == 0) ahead(steps.subList(n, minOf(n + AHEAD, steps.size)))
             when (step) {
                 is SyncPlan.Step.Agree -> if (step.path in snapshot || local.takes(step.path)) agreed[step.path] = step.version else refuse(step.path)
                 is SyncPlan.Step.Send -> {
@@ -320,6 +345,9 @@ class SyncEngine(
     }
 
     companion object {
+        /** So many steps are looked at ahead: their files are held in memory. */
+        private const val AHEAD = 32
+
         private fun validHash(hash: String) = hash.length == 64 && hash.all { it in 'a'..'f' || it in '0'..'9' }
 
         private fun decoded(bytes: ByteArray): Manifest =

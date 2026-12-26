@@ -5,6 +5,7 @@ import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.course.CoursePaths
 import com.kaiharimoto.mastertool.core.duel.effects.FxPaths
 import com.kaiharimoto.mastertool.core.files.NotReplaced
+import com.kaiharimoto.mastertool.core.files.WholeBatch
 import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.prep.PrepCodec
 import com.kaiharimoto.mastertool.core.deck.DeckVersions
@@ -322,7 +323,8 @@ class NeueSyncLocal internal constructor(
                 // A conversation that arrived from another device: what it read there is not known here (the review of G2, C).
                 val rel = path.removePrefix("ai/")
                 if (bytes != null && rel != path && rel.startsWith("sessions/") && rel.endsWith(".json") && '/' !in rel.removePrefix("sessions/") && h.ai.crews.here) {
-                    runCatching { h.ai.crews.reviews.arrived(rel.removePrefix("sessions/").removeSuffix(".json")) }
+                    val id = rel.removePrefix("sessions/").removeSuffix(".json")
+                    if (id !in arrived) runCatching { h.ai.crews.reviews.arrived(id) }
                 }
             }
         }
@@ -392,6 +394,27 @@ class NeueSyncLocal internal constructor(
         return true
     }
 
+    private val beside = WholeBatch()
+
+    override suspend fun coming(files: Map<String, ByteArray>) {
+        beside.ahead(
+            files.mapNotNull { (path, bytes) ->
+                val target = file(path)?.takeIf { InboundPath.safe(path) != null && takes(path, bytes) } ?: return@mapNotNull null
+                // What stands in its way, a folder of its name or a file of its folder's, is [write]'s to look at.
+                (target to bytes).takeIf { !target.isDirectory && generateSequence(target.parentFile) { it.parentFile }.first { it.exists() }.isDirectory && target.canonicalPath.startsWith(Platform.dataDir.canonicalPath + File.separator) }
+            }.toMap(),
+        )
+        // Conversations are marked as come from elsewhere before they are here, so that an end in between leaves none that is not.
+        val talks = files.keys.filter { it.startsWith("ai/sessions/") && it.endsWith(".json") && it.count { c -> c == '/' } == 2 }.map { it.substringAfterLast('/').removeSuffix(".json") }
+        if (talks.isNotEmpty() && h.ai.crews.here) arrived += h.ai.crews.reviews.arrived(talks)
+    }
+
+    /** Conversations of this sync that are marked as come from elsewhere already. */
+    private val arrived = HashSet<String>()
+
+    /** The sync is over, well or not: what was written ahead and never put in its place is taken away. */
+    fun close() = beside.close()
+
     /**
      * [target] written with [bytes], or deleted. False where it could not be: another program holds it, a folder with files in it has
      * its name, or a file that of its folder (B1081). It is as it was then, and offered again; taken for written, what is here would
@@ -412,7 +435,7 @@ class NeueSyncLocal internal constructor(
             if (target.exists()) return@withContext false
         }
         try {
-            target.writeWhole(bytes)
+            beside.put(target, bytes)
             true
         } catch (e: NotReplaced) {
             false
@@ -447,6 +470,8 @@ class NeueSyncLocal internal constructor(
             .onEnter { it == root || !it.name.startsWith(".") }
             // A folder that cannot be looked into is not an empty one: its files would read as deleted here.
             .onFail { f, _ -> throw SyncException("A folder on this device could not be read: ${f.name}. Sync again.") }
+            // What a sync or a restore that was ended left beside its places is nobody's.
+            .onEach { if (it.name.endsWith(WholeBatch.LEFT)) it.delete() }
             .filter { it.isFile && !it.name.startsWith(".") && !it.name.endsWith(".tmp") }
             .map { it.relativeTo(root).invariantSeparatorsPath }
             .filter { known(prefix + it) && keep(it) }
