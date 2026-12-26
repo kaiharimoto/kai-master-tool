@@ -204,6 +204,7 @@ final class TakeVideo extends Thread {
                 named = info.getName();
                 break;
             } catch (IOException | RuntimeException e) {
+                Say.line(Takes.TAG, info.getName() + " would not start: " + e);
                 String why = Takes.why(e);
                 tried.append(tried.length() == 0 ? "" : "; ").append(info.getName()).append(" (")
                         .append(why, 0, Math.min(why.length(), 80)).append(")");
@@ -223,6 +224,7 @@ final class TakeVideo extends Thread {
                 sound.configure(soundFormat(), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
                 sound.start();
             } catch (IOException | RuntimeException e) {
+                Say.line(Takes.TAG, "the sound's encoder would not start: " + e);
                 throw new IOException("The sound's encoder would not start: " + Takes.why(e), e);
             }
         }

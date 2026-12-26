@@ -145,6 +145,7 @@ final class TakeCamera implements LifecycleOwner {
                 }
             });
         } catch (RuntimeException e) {
+            Say.line(Takes.TAG, "a camera would not open: " + e);
             throw new IllegalStateException(chosen + " would not open: " + Takes.why(e), e);
         }
         return chosen;
