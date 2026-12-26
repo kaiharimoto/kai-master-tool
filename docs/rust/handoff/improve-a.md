@@ -146,12 +146,14 @@ The faults a person will meet with the new app are in `docs/release/what-is-left
 With kai: whether an Overnight swarm goes on unasked past four fifths of its budget.
 
 **26 December, 04:30.** B1159 is mended in both apps. The other loops of the swarm and the crews, asked the same question (can a request fall between a loop's last look and its end?), by reading:
-- *Mended with it, a line or two each.* Kotlin's `SwarmCampaigns`: a stopped campaign's loop, when it had ended, took out of the list the loop a Go on had begun meanwhile, so a later Go on could begin a second beside it, each paid for; and two hands' Go on
-  at once could begin two (Rust had neither). Both apps' `awake`: one that saw no campaign running could let the computer sleep just after another had begun. No test holds these three open.
-- *Open in both.* A campaign stopped by one hand and gone on with by another (a phone and the desk) in the same moment: Go on finds the loop still there and begins none, then Stop ends it. It says Running and nothing runs until Pause and Go on, or the next
-  launch. `SwarmCampaigns.stop`/`run`, `campaigns.rs` `stop`/`run`.
-- *Open in Kotlin alone.* A stopped agent told to go on in the moment its crew's run ends (`CrewEngine.endIfIdle` looks and ends without the engine's lock; `resume` looks under it): the agent works in a run that is over, whose budget is no more read by the clock.
+- *Mended.* B1227 and B1228, whose rows say what they were, each with a test that failed on the code before it.
+- *Not a fault, though I wrote here that it was:* a campaign stopped by one hand and gone on with by another in the same moment never says Running with nothing at work. Stop is for good in both apps' logs: a Go on after it changes nothing, and the loop it begins
+  reads that and ends. A test written for it showed it.
+- *Open, and seldom, by reading; no number yet.* Kotlin alone: two agents that start another at the very same moment could be given the same name (`CrewEngine.spawn` counts under its lock and writes after it). Rust does both under one.
 - *No such gap.* Kotlin's schedules and the clearing of old crews never end; Rust's schedule clock looks again after it lets go; Rust's crew clock and its writer of files end under their one lock; a crew's telling lets go before it reads; Kotlin's budget clock ends
   only once nothing more may start; the feed a phone is shown is read again at its next ask.
 
 `docs/release/what-is-left.md` is read again at the lead's base `21d00d10e`: all 40 open rows are on it; eight that a person meets are mended on branches not joined yet, and their commits stand there. Waiting: numbers from the lead for the two loops that are open, and critic A's reading.
+
+**`:core`'s own tests where Maven refuses okhttp (429).** They compile, and only Gradle's run asks for it. They run from the compiled classes: `java -cp build/classes/kotlin/jvm/test:build/classes/kotlin/jvm/main:build/processedResources/jvm/main:<the jars of
+/root/.neue-maven, the newest of each> org.junit.runner.JUnitCore <classes>`, in `app/core`. So 69 passed on B1228's engine: the crew's, and `ParityFixturesTest` whole, which finds no answer changed.
