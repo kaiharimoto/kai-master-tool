@@ -507,3 +507,7 @@ processor. What stands out is the *first* of its kind: the app's first frame (89
 app's own part is small: in a release build on a cloud machine a phone's first page is laid out in 7 to 8 ms and painted in 7 to 9, the second in 1 and 4 to 6, and Ai's in 0 and 6. So it is the graphics' part: programs made for what is
 drawn for the first time, or pictures handed over; the log of that day cannot say which. A debug build now says, of each frame over 100 ms, what its time went on (`Spent`: laid out, painted, handed over, shown). Skia's store for made programs
 is not reachable by `skia-safe` 0.93; whether a real phone keeps them by itself is not known here. **No mend before that is read.**
+
+**Kotlin's packages from the mirror.** Maven Central refused the APK's build three times in nine minutes (429, run 51900558186), so the Android walks run `maven.sh` first. The first try of it failed the long day (51903581014, and the takes
+beside it): the list had coroutines-android 1.8.1's description and not its jar, and a package that Gradle finds in the folder it asks for nowhere else. Six files are listed more, each held to Maven Central's own copy, and the debug APK and the one in
+the old app's place are built from an empty Gradle home by them. Where the list lacks a file again, `gradle-again.sh` says which, takes the folder away and asks Maven Central.
