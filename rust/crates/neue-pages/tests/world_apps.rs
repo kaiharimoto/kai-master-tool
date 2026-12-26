@@ -1,7 +1,7 @@
 //! `WorldAppsTest.kt`, the tests of its apps by their names, over a folder of the test's own; and what the plan asks of the apps
 //! Ai makes: each shut in with its own storage, two at once, one closed in the middle of a call, one that never answers.
 
-use neue_pages_common as common;
+mod common;
 
 use std::time::{Duration, Instant};
 
@@ -320,8 +320,7 @@ fn one_closed_in_the_middle_of_a_call_is_let_go_with_what_it_had() {
     let mut w = window();
     let slow = COUNTER.replace("else if (e.id === 'boom') {", "else if (e.id === 'boom') { while (true) {}");
     made(&mut w, "counter", &slow);
-    // The clock stands still: what it had is kept half a second after its last event, which has not gone by here.
-    on(&mut w, |x, _| (x.desk.avatar.shown, x.clock) = (true, || 5_000_000));
+    on(&mut w, |x, _| x.desk.avatar.shown = true);
     press(&mut w, "counter", "add");
     answered(&mut w, "counter", 1);
     assert_eq!(file(&mut w, "apps/counter/state.json"), None, "half a second after the last event");

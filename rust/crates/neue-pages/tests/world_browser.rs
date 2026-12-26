@@ -1,7 +1,7 @@
 //! The Browser as a window works it: tabs, back and forward, the address, home and its filter, every kind of page, a tab's page
 //! shown small, every tab as a picture; and what it never does, which is to reach anything outside the world.
 
-use neue_pages_common as common;
+mod common;
 
 use std::time::{Duration, Instant};
 
@@ -687,15 +687,6 @@ fn a_run_says_who_ran_it_what_was_cut_and_which_of_its_pages_are_gone() {
     browse(&mut w, &WorldAddress::Run(200).format());
     assert!(!w.says("Output") && !w.says("Pages it pinned") && !w.mentions("ran past") && !w.says("Error"));
     assert!(!w.has("world:browser:go:world://files/ratios"));
-    // A page it pinned, written down in the same millisecond and before it, gives neither the page nor its tab its words.
-    on(&mut w, |x, _| {
-        let text = "Pinned \u{201c}Lantern count 1\u{201d}".to_string();
-        let pinned = WorldEvent { t: 250, kind: EventKind::Show, text, ..neue_core::kotlinx::constant("{}") };
-        x.activity.push(pinned);
-    });
-    ran(&mut w, 250, |_, _| {});
-    browse(&mut w, &WorldAddress::Run(250).format());
-    assert!(w.mentions("sums.js") && !w.mentions("Pinned"), "{:?}", w.said());
     // What was not a run at that time is none.
     on(&mut w, |x, _| {
         x.activity.push(WorldEvent { t: 300, kind: EventKind::Note, ..neue_core::kotlinx::constant("{}") });

@@ -385,23 +385,6 @@ pub trait Page {
         None
     }
 
-    /// The field that has the keys and stands above what the page scrolls, on a phone lying down raised over the soft
-    /// keyboard with its page: the one typed in, for most.
-    fn raised_for(&self, _app: &App) -> Option<&str> {
-        self.typing()
-    }
-
-    /// Whether a phone's bar gives its room to the page for now.
-    fn takes_the_bar(&self, _app: &App) -> bool {
-        false
-    }
-
-    /// The field of its own that is typed in, in a part of the page that makes room for the soft keyboard by itself: it is
-    /// brought into sight as [`Page::typing`]'s is, and the page keeps its size.
-    fn typing_over(&self) -> Option<&str> {
-        None
-    }
-
     /// Whether its field that has the keys may be several lines.
     fn many_lines(&self) -> bool {
         false

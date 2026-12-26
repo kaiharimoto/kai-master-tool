@@ -18,7 +18,6 @@ import com.kaiharimoto.mastertool.core.duel.Place
 import com.kaiharimoto.mastertool.core.duel.ZoneKind
 import com.kaiharimoto.mastertool.core.duel.ai.AiCue
 import com.kaiharimoto.mastertool.core.duel.nameOf
-import com.kaiharimoto.mastertool.core.duel.net.DuelMirror
 
 /**
  * The duel's command line — what DuelingBook's menus and Omega's slash commands are for, in the words
@@ -94,9 +93,6 @@ object DuelCommand {
 
     enum class UiKind { OPEN, CLOSE, READ, CUE, SWAP, UNDO, REDO }
 
-    /** What a line that names a card nobody finds is refused with, before whose. */
-    const val NO_CARD = "No card "
-
     /** [Parsed.Ui.arg] of the cues that are not an [AiCue]. */
     const val CUE_CATCH_UP = "catch up"
     const val CUE_RESPOND = "respond"
@@ -169,22 +165,21 @@ object DuelCommand {
      * What the line asks of the table (see the object's notes). [secret] is the duel's, for the order of their hand (`oh2`).
      * [anyCopy]: copies of one name on the field are interchangeable to the caller — a saved combo, written by name
      * so it plays against any shuffle, takes the first (1.0.87, the red team); a person at the table is asked which.
-     * [over]: a Field Spell goes over the seat's own, as it does for a person's line ([DuelVerbs.actions]).
      */
-    fun parse(text: String, s: DuelState, seat: Int, catalog: DuelCatalog, secret: Long = 0L, anyCopy: Boolean = false, over: Boolean = !anyCopy): Parsed {
+    fun parse(text: String, s: DuelState, seat: Int, catalog: DuelCatalog, secret: Long = 0L, anyCopy: Boolean = false): Parsed {
         val line = clean(text)
         if (line.isEmpty()) return Parsed.Problem("Type a command, like “ash to hand”")
         val head = line.substringBefore(' ').lowercase()
         if (';' in line && head !in FREE_TEXT) {
             val lines = line.split(';').map { clean(it) }.filter { it.isNotEmpty() }
-            if (lines.size > 1) return many(lines, s, seat, catalog, secret, anyCopy, over)
+            if (lines.size > 1) return many(lines, s, seat, catalog, secret, anyCopy)
             if (lines.isEmpty()) return Parsed.Problem("Type a command, like “ash to hand”")
-            return Reader(s, seat, catalog, secret, anyCopy, over).single(lines.single())
+            return Reader(s, seat, catalog, secret, anyCopy).single(lines.single())
         }
-        return Reader(s, seat, catalog, secret, anyCopy, over).single(line)
+        return Reader(s, seat, catalog, secret, anyCopy).single(line)
     }
 
-    private fun many(lines: List<String>, s: DuelState, seat: Int, catalog: DuelCatalog, secret: Long, anyCopy: Boolean, over: Boolean): Parsed {
+    private fun many(lines: List<String>, s: DuelState, seat: Int, catalog: DuelCatalog, secret: Long, anyCopy: Boolean = false): Parsed {
         var state = s
         val parts = mutableListOf<Parsed.Actions>()
         // What the seat knew as it typed the line (1.0.87, the red team): a later move is read on the table the earlier
@@ -206,7 +201,7 @@ object DuelCommand {
         })
         fun ahead(i: Int, l: String) = Parsed.Problem("Move ${i + 1} (“$l”) depends on the moves before it: make those first, then type it.")
         lines.forEachIndexed { i, l ->
-            when (val p = Reader(if (i == 0) state else readable(), seat, catalog, secret, anyCopy, over).single(l)) {
+            when (val p = Reader(if (i == 0) state else readable(), seat, catalog, secret, anyCopy).single(l)) {
                 is Parsed.Actions -> {
                     val touched = touchedBy(p.actions)
                     if (i > 0 && touched.any { !known(it) }) return ahead(i, l)
@@ -251,7 +246,7 @@ object DuelCommand {
 
     // ---- reading one move ----------------------------------------------------------------------------
 
-    private class Reader(val s: DuelState, val seat: Int, val catalog: DuelCatalog, val secret: Long, val anyCopy: Boolean, val over: Boolean) {
+    private class Reader(val s: DuelState, val seat: Int, val catalog: DuelCatalog, val secret: Long, val anyCopy: Boolean = false) {
 
         fun look(q: String, want: Want = Want.ANY, from: PileKind? = null, fieldOnly: Boolean = false, everywhere: Boolean = false) =
             lookup(q, s, seat, catalog, want, from, fieldOnly, everywhere, secret, anyCopy)
@@ -378,7 +373,6 @@ object DuelCommand {
                     counted -> {
                         val k = (n ?: 1).coerceAtLeast(1)
                         val top = s.seats[seat].deck.take(k)
-                        if (top.any { DuelMirror.nameOf(it) != null }) return Parsed.Problem(DuelMirror.OPEN)
                         if (top.size < k) return Parsed.Problem("The deck holds only ${top.size}")
                         return Parsed.Actions(top.map { DuelAction.Move(it, Place.Pile(seat, PileKind.GY), how = "send") }, "Mill $k")
                     }
@@ -497,7 +491,6 @@ object DuelCommand {
                 "look", "peek", "top", "excavate" -> if (counted) {
                     val k = (n ?: 1).coerceAtLeast(1)
                     val top = s.seats[seat].deck.take(k)
-                    if (top.any { DuelMirror.nameOf(it) != null }) return Parsed.Problem(DuelMirror.OPEN)
                     if (top.isEmpty()) return Parsed.Problem("The deck is empty")
                     return one(DuelAction.Reveal(seat, top, to = if (head == "excavate") null else seat), "${head.replaceFirstChar { it.uppercase() }} $k")
                 }
@@ -906,8 +899,7 @@ object DuelCommand {
                 }
             }
             // "s h2 m3", "o h4 m3", "move m3 m4": a verb, a card, then a coordinate is where it goes (1.0.87).
-            // Not the pile it comes from: "bfd ash from gy" (B1078).
-            if (dest.isEmpty() && verb != null && body.size >= 2 && body[body.size - 2] != "from" && DuelNotation.parse(body.last()) != null) {
+            if (dest.isEmpty() && verb != null && body.size >= 2 && DuelNotation.parse(body.last()) != null) {
                 dest = listOf(body.last())
                 body = body.dropLast(1)
             }
@@ -916,15 +908,11 @@ object DuelCommand {
             var fromField = false
             for (i in body.indices.reversed()) {
                 if (body[i] != "from" || i == 0) continue
-                // "from hand def", as the log's combos were written until B1078: the position stands after the pile.
-                val said = body.drop(i + 1)
-                val up = said.size > 1 && said.last() in setOf("def", "defense")
-                val w = (if (up) said.dropLast(1) else said).joinToString(" ")
+                val w = body.drop(i + 1).joinToString(" ")
                 val pile = pileWords[w] ?: pileWords[w.removePrefix("the ")]
                 if (pile != null || w == "field") {
                     from = pile
                     fromField = w == "field"
-                    if (up) defense = true
                     body = body.take(i)
                     break
                 }
@@ -1033,7 +1021,7 @@ object DuelCommand {
             // "scout shortcut": the verb after the name is the same Shortcut, its effect asked.
             if (v == DuelVerb.SHORTCUT) return Parsed.Shortcut(ShortcutAsk.Use(uid), "Shortcut: $name")
             if (placeZone?.kind == ZoneKind.FIELD) DuelVerbs.fieldZone(if (blind) null else s.cards[uid], catalog)?.let { return Parsed.Problem(it) }
-            val result = DuelVerbs.actions(s, seat, uid, v, catalog, placeZone, host, over = over)
+            val result = DuelVerbs.actions(s, seat, uid, v, catalog, placeZone, host)
             if (result.needsHost) return Parsed.Problem("Attach $name to which card? “attach $query to <card>”")
             if (result.needsTarget) return Parsed.Problem("Attack what with $name? “$query attacks <card>”, or “$query attacks directly”")
             result.problem?.let { return Parsed.Problem(it) }
@@ -1319,7 +1307,7 @@ object DuelCommand {
             other -> "of theirs "
             else -> ""
         }
-        val why = "$NO_CARD${whose}you can see matches “$q”" + if (side == seat && want != Want.TARGET) " (theirs: “their $q”)" else ""
+        val why = "No card ${whose}you can see matches “$q”" + if (side == seat && want != Want.TARGET) " (theirs: “their $q”)" else ""
         val near = mutableListOf<Pair<String, Double>>()
         for (tier in tiers) {
             val scored = tier.map { it to maxOf(NameMatch.score(q, name(it)), Phonetic.score(q, name(it))) }

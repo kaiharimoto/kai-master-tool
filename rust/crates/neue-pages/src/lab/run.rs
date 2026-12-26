@@ -174,7 +174,7 @@ impl Walk {
             judge: API.into(),
             weak,
         });
-        if let Err(why) = bench.files.insist(&LabPaths::judged(&plan.id), &all) {
+        if let Err(why) = bench.files.keep(&LabPaths::judged(&plan.id), &all) {
             bench.log("error", &plan.id, "", &format!("the judge's reading was not written: {why}"));
         }
         let said = |v: &Option<String>| v.clone().unwrap_or_else(|| "no verdict".into());
@@ -245,7 +245,7 @@ impl Walk {
     fn spends(&self, usage: &Usage, price: Option<f64>) {
         let (files, today) = (&self.bench.files, self.bench.today());
         let day = lab_budget::add(&files.day(&today), &today, usage, price);
-        if let Err(why) = files.insist(LabPaths::SPEND, &day) {
+        if let Err(why) = files.keep(LabPaths::SPEND, &day) {
             self.bench.log("error", &self.plan.id, "", &format!("the day's spend was not written: {why}"));
         }
     }
@@ -358,8 +358,8 @@ impl Run<'_> {
 
     fn save(&self, book: &GuideBook, notes: &str) -> Result<(), String> {
         let files = &self.walk.bench.files;
-        files.insist_text(&format!("{}/book.json", self.dir), &guide_book::write(book).map_err(|why| why.what)?)?;
-        files.insist_text(&format!("{}/notes.md", self.dir), notes)
+        files.write(&format!("{}/book.json", self.dir), &guide_book::write(book).map_err(|why| why.what)?)?;
+        files.write(&format!("{}/notes.md", self.dir), notes)
     }
 
     /// The run itself, `own` and `went` as they are when it ends, whatever ends it.
@@ -503,12 +503,10 @@ impl Run<'_> {
     /// `finish(…)`: the record, the transcript, the book and the measures written, and the day's spend counted.
     fn finish(&self, own: &Own, record: &RunRecord) -> Result<(), String> {
         let (files, dir, snap) = (&self.walk.bench.files, &self.dir, &self.walk.snap);
-        // What it cost first: whatever is refused after it, the money is counted (B1085).
-        self.walk.spends(&record.usage, record.cents);
-        files.insist(&format!("{dir}/run.json"), record)?;
-        files.insist(&format!("{dir}/transcript.json"), &own.turns)?;
+        files.keep(&format!("{dir}/run.json"), record)?;
+        files.keep(&format!("{dir}/transcript.json"), &own.turns)?;
         if !files.there(&format!("{dir}/book.json")) {
-            files.insist_text(&format!("{dir}/book.json"), &guide_book::write(&own.book).map_err(|why| why.what)?)?;
+            files.write(&format!("{dir}/book.json"), &guide_book::write(&own.book).map_err(|why| why.what)?)?;
         }
         let book = own_of(snap, &own.book);
         let entries = ai_memory::parse(&own.notes).entries;
@@ -526,7 +524,8 @@ impl Run<'_> {
             text: &text,
         };
         let measures = guide_measures::of(&book, record, against).map_err(|why| why.what)?;
-        files.insist(&format!("{dir}/measures.json"), &measures)?;
+        files.keep(&format!("{dir}/measures.json"), &measures)?;
+        self.walk.spends(&record.usage, record.cents);
         Ok(())
     }
 }

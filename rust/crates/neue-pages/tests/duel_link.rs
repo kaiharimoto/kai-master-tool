@@ -1,7 +1,7 @@
 //! What two devices say to each other, word by word: one app, and a link in the test's own hands at its other end, so each
 //! message is seen as it is sent and each moment is the test's. Two whole apps over a real socket are `duel_net.rs`'s.
 
-use neue_pages_common as common;
+mod common;
 
 use std::any::Any;
 use std::cell::{Cell, RefCell};
@@ -14,11 +14,9 @@ use common::table::{MOMENT, Table, zone};
 use neue_core::board::board_card::DuelPhase;
 use neue_core::duel::action::{self, DuelAction, Move, Zone};
 use neue_core::duel::log::{DuelCodec, DuelGame};
-use neue_core::duel::net::duel_wire::{
-    self, Hello, Intent, Look, Rejected, SetWindows, TakeBack, Update, Welcome, Wire,
-};
-use neue_core::duel::net::{duel_host, duel_mirror, pair_code};
-use neue_core::duel::state::{Arrow, PileKind, ZoneKind};
+use neue_core::duel::net::duel_wire::{self, Hello, Intent, Rejected, SetWindows, TakeBack, Update, Welcome, Wire};
+use neue_core::duel::net::{duel_host, pair_code};
+use neue_core::duel::state::{Arrow, ZoneKind};
 use neue_core::duel::verbs::DuelVerb;
 use neue_core::duel::view::{DuelView, ViewCard};
 use neue_core::kotlinx::Map;
@@ -658,13 +656,7 @@ impl Host {
 }
 
 fn welcome(name: &str) -> Wire {
-    Wire::Welcome(Welcome {
-        seat: 1,
-        token: "seat-one".into(),
-        host_name: name.into(),
-        proto: duel_wire::PROTO,
-        looks: true,
-    })
+    Wire::Welcome(Welcome { seat: 1, token: "seat-one".into(), host_name: name.into(), proto: duel_wire::PROTO })
 }
 
 /// This app sat down at the far table.
@@ -1075,87 +1067,4 @@ fn a_number_told_at_the_other_end_is_not_believed() {
     say(&mut t, &host.sends(0, None));
     assert_eq!(t.state().seats.len(), 2);
     assert!(asked > 300, "{asked}");
-}
-
-/// The host tells a guest what is in the guest's own Deck while that lies open there, and nothing before or after (B1095).
-#[test]
-fn a_guest_is_told_what_is_in_its_own_deck_while_it_lies_open() {
-    let (mut t, _) = seated(duel_wire::OFF);
-    t.duels(|d, _| {
-        // The dice are thrown: before that nothing is told, since what is missing would be the hand.
-        let mut g = d.game.clone().expect("a duel");
-        let mut s = (*g.state).clone();
-        s.opening = None;
-        g.state = Rc::new(s);
-        d.changed(g);
-    });
-    let _ = said();
-    let look = |t: &mut Table, open: bool| {
-        say(t, &Wire::Look(Look { open }));
-        updates(&said()).pop().expect("an answer")
-    };
-    let told = look(&mut t, true).deck.expect("it is told");
-    let held = |t: &Table| t.duel().game.as_ref().expect("a duel").state.seats[1].deck.len();
-    assert_eq!(told.len(), held(&t));
-    t.played("lp -100");
-    assert_eq!(updates(&said()).pop().expect("a move").deck.as_ref(), Some(&told));
-    // A card named out of it goes to the hand, and it is told without it.
-    let named = |i: i32, deck: Option<Vec<i32>>| {
-        let to = action::Place::pile(1, PileKind::Hand, None);
-        let m = Move { uid: duel_mirror::name_ref(1, i), to, pos: None, how: None, over: false };
-        let mut intent = Intent::new(i + 1, vec![DuelAction::Move(m)], true);
-        intent.deck = deck;
-        Wire::Intent(intent)
-    };
-    say(&mut t, &named(0, Some(told.clone())));
-    assert_eq!(updates(&said()).pop().expect("made").deck.as_deref(), Some(&told[1..]));
-    // Without what it was read by, the name is nobody's.
-    let was = t.log();
-    say(&mut t, &named(1, None));
-    assert_eq!(t.log(), was);
-    let _ = said();
-    assert!(look(&mut t, false).deck.is_none());
-    t.played("lp -100");
-    assert!(updates(&said()).pop().expect("a move").deck.is_none());
-}
-
-/// This app at another's table: its Deck is asked for as it is opened. An older host never says that it tells, and is not asked:
-/// the guest is told why its cards are backs.
-#[test]
-fn a_guest_asks_what_is_in_its_deck_of_a_host_that_tells() {
-    let (mut t, host) = sits();
-    let _ = said();
-    let looks = |said: &[Option<Wire>]| -> Vec<bool> {
-        said.iter().flatten().filter_map(|w| if let Wire::Look(l) = w { Some(l.open) } else { None }).collect()
-    };
-    let opens = |t: &mut Table| {
-        t.duels(|d, _| d.open_pile(1, PileKind::Deck));
-        t.window.hands.dispatch(Input::Tick);
-    };
-    opens(&mut t);
-    assert_eq!(looks(&said()), [true]);
-    let Wire::Update(sent) = host.sends(0, None) else { panic!("a table") };
-    let pool = host.window.duel().pool(&host.window.window.hands.app);
-    let told = duel_host::deck(&host.game.state, 1, &pool);
-    say(&mut t, &Wire::Update(Update { deck: Some(told.clone()), ..sent.clone() }));
-    let codes = |t: &Table| {
-        let s = t.duel().state().expect("a table").clone();
-        s.seats[1].deck.iter().map(|uid| s.cards.get(*uid).expect("a card").code).collect::<Vec<_>>()
-    };
-    assert!(!told.is_empty() && codes(&t) == told);
-    opens(&mut t);
-    assert_eq!(looks(&said()), [false]);
-    assert!(codes(&t).iter().all(|code| *code == 0) && t.duel().problem.is_none());
-    // The older host.
-    ends(&mut t);
-    t.duels(|d, _| d.leave_table());
-    joins(&mut t);
-    let _ = said();
-    let old = r#"{"t":"welcome","seat":1,"token":"seat-one","hostName":"Robin"}"#;
-    say(&mut t, &duel_wire::decode(old).expect("as 1.3.6 says it"));
-    say(&mut t, &Wire::Update(sent));
-    opens(&mut t);
-    assert_eq!(looks(&said()), [] as [bool; 0]);
-    let notes = t.window.hands.app.notes.said().map(|n| n.words().to_string());
-    assert!(notes.as_deref().is_some_and(|n| n.contains("older")), "{notes:?}");
 }

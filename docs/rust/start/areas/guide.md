@@ -30,7 +30,7 @@ Under `neue-core/src/ai/report/book/`, but for the last two.
 3. `book_flow/`: how it is laid out on a page and in the scroll's three widths. The PDF, the page and the reader draw it from there.
 4. `guide_reading_html.rs`: the same in flowing words.
 5. `neue-pages/src/reader/`: `editing.rs` for what of it can be typed over, `item.rs` if it is pressed.
-6. `docs/guide/FORMAT.md` (deck lists, a card's art in the margin and names are there too), and what Ai is told of it: `reader_guide`'s words in `neue-core/src/ai/ai_tools.rs`, and the `write-guide` skill
+6. `docs/guide/FORMAT.md`, and what Ai is told of it: `reader_guide`'s words in `neue-core/src/ai/ai_tools.rs`, and the `write-guide` skill
    in `neue-core/src/ai/skills/`.
 7. Follow the compiler, then `git grep "Block::Objectives"`, a small kind that stands everywhere one must. The lanes `guide-book`,
    `guide-writer`, `guide-flow`, `guide-export` and `guide-reading` have to agree: no old case may differ.
@@ -42,9 +42,6 @@ Under `neue-core/src/ai/report/book/`, but for the last two.
   (`reader/shelf.rs`). A phone never writes a book the desk is writing.
 - **Something of the person's in an export.** Notes, suggestions, private reviews and the chapters named `swarm-` stay home.
 - **A suggestion cleared by a model's word.** It clears only when code sees its change in the book.
-- **One of the two pages forgotten.** `book_html.rs` lays the book out; `guide_reading_html.rs` flows it under a home of its own. A change to what a
-  guide says or shows goes through both, on a desk and on a phone.
-- **Notes left behind**: whatever deletes or copies a deck's book does the same with what stands beside it.
 - **A custom home's page trusted**: it runs shut in, with no way back into the app.
 
 Its tests: in `neue-pages/tests/` `reader`, `guide_edits`, `guide_reviews`, `guide_pass`, `reader_shots`; the lanes that start `guide-`.

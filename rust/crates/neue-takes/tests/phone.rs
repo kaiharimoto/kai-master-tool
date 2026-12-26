@@ -2,7 +2,6 @@
 //! nothing is held, waited for or lost when it is slow, refuses, or goes.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::channel;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -152,20 +151,18 @@ fn a_camera_refused_says_why_and_one_no_longer_wanted_is_let_go_of() {
 fn whoever_is_slow_has_the_newest_pictures_and_everything_that_was_said() {
     let phone = Arc::<Phone>::default();
     let device = Handheld(Arc::clone(&phone));
-    let ((holds, is_held), (goes, go)) = (channel(), channel::<()>());
     let opens = std::thread::spawn(move || {
         // Held up at its first picture, while the others come.
         let (first, held) = (AtomicBool::new(true), Arc::new(Mutex::new(())));
         let guard = Arc::clone(&held);
         let waits: Woken = Arc::new(move || {
             if first.swap(false, Ordering::SeqCst) {
-                let _ = holds.send(());
                 drop(guard.lock());
             }
         });
         let stopped = held.lock().expect("held");
         let camera = device.camera(None, waits, &|| true).expect("open");
-        go.recv().expect("the others have come");
+        std::thread::sleep(Duration::from_millis(300));
         drop(stopped);
         until("the newest", || camera.picture().is_some_and(|picture| *picture.jpeg == [9]));
         camera.picture().map(|picture| picture.number)
@@ -173,11 +170,10 @@ fn whoever_is_slow_has_the_newest_pictures_and_everything_that_was_said() {
     until("asked", || !phone.take().is_empty());
     phone.told(1, Told::Open(0, "One".into()));
     phone.told(1, Told::Picture(vec![0]));
-    is_held.recv_timeout(Duration::from_secs(20)).expect("held up");
+    std::thread::sleep(Duration::from_millis(100));
     for n in 1..=9 {
         phone.told(1, Told::Picture(vec![n]));
     }
-    goes.send(()).expect("it waits");
     assert_eq!(opens.join().expect("seen"), Some(4), "the first, and the last three");
 }
 

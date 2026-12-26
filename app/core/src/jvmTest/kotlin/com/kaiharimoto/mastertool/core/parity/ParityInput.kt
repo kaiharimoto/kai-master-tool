@@ -448,7 +448,7 @@ internal object ParityInput {
                 listOf(cone to dy, Math.nextDown(cone) to dy, Math.nextUp(cone) to dy, -cone to dy, level to dy, Math.nextDown(level) to dy, -Math.nextDown(level) to dy)
             } + List(24) { randomFloat() to randomFloat() } + List(16) { (random.below(400) - 200).toFloat() / 8 to (random.below(400) - 200).toFloat() / 8 }
         return ParityLane(
-            "desk-touch", "com.kaiharimoto.mastertool.core.input.DeskTouch: all, window, windowAction, resolve, holdMs, isTap, picksUp and its constants; TouchGesture",
+            "desk-touch", "com.kaiharimoto.mastertool.core.input.DeskTouch: all, window, resolve, holdMs, isTap, picksUp and its constants; TouchGesture",
             buildList {
                 add(ParityCase("gestures", buildJsonObject { put("op", "gestures") }, buildJsonObject {
                     put("gestures", buildJsonArray { TouchGesture.entries.forEach { g -> add(buildJsonObject { put("name", g.name); put("label", g.label) }) } })
@@ -468,27 +468,6 @@ internal object ParityInput {
                 DeskTouch.window.forEachIndexed { i, w ->
                     add(ParityCase("window $i", buildJsonObject { put("op", "window"); put("index", i) }, buildJsonObject {
                         put("gesture", w.gesture.name); put("action", w.action.name); put("description", w.description)
-                    }))
-                }
-                // What each gesture does to what is on screen: in the keyboard's own contexts by name, a dialog open, a box that is
-                // typed in and a page with nothing to undo among them; and over every context there is.
-                namedContexts.forEach { (name, flags) ->
-                    val context = named(flags)
-                    add(ParityCase("windowAction: $name", buildJsonObject { put("op", "windowAction"); put("context", flagsJson(flags)) }, buildJsonObject {
-                        put("actions", buildJsonArray { TouchGesture.entries.forEach { add(DeskTouch.windowAction(it, context)?.name?.let(::JsonPrimitive) ?: JsonNull) } })
-                    }))
-                }
-                for (from in 0 until (1 shl FLAGS.size) step 256) {
-                    val lines = StringBuilder()
-                    var total = 0
-                    for (bits in from until from + 256) {
-                        val context = fromBits(bits)
-                        val said = TouchGesture.entries.map { DeskTouch.windowAction(it, context)?.name.orEmpty() }
-                        total += said.count { it.isNotEmpty() }
-                        lines.append(said.joinToString(",")).append('\n')
-                    }
-                    add(ParityCase("windowAction block ${from / 256}", buildJsonObject { put("op", "windowActionBlock"); put("from", from); put("count", 256) }, buildJsonObject {
-                        put("total", total); put("sha256", ParityJson.sha256(lines.toString().encodeToByteArray()))
                     }))
                 }
                 for (target in MouseTarget.entries) for (gesture in TouchGesture.entries) for (drafting in listOf(false, true)) {

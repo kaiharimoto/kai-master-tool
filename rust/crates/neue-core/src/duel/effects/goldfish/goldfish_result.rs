@@ -10,7 +10,7 @@ use crate::duel::effects::fx_codec::FxCodec;
 use crate::duel::effects::fx_library;
 use crate::json::Element;
 use crate::kotlin;
-use crate::kotlinx::{self, Failure, Typed};
+use crate::kotlinx::{self, Typed};
 use crate::{kotlinx_class, kotlinx_enum};
 
 use super::end_board::{BoardCond, EndBoard};
@@ -177,12 +177,9 @@ impl GoldfishResult {
     }
 
     /// `GoldfishCodec.encodeResult(r)`.
-    ///
-    /// # Errors
-    ///
-    /// It holds a number that no document can hold.
-    pub fn encode(&self) -> Result<String, Failure> {
-        kotlinx::encode(self, &FxCodec::JSON)
+    #[must_use]
+    pub fn encode(&self) -> String {
+        kotlinx::encode(self, &FxCodec::JSON).unwrap_or_default()
     }
 
     /// `GoldfishCodec.decodeResult(text)`.
@@ -212,12 +209,9 @@ impl GoldfishDoc {
     }
 
     /// `GoldfishCodec.encode(d)`.
-    ///
-    /// # Errors
-    ///
-    /// It holds a number that no document can hold.
-    pub fn encode(&self) -> Result<String, Failure> {
-        kotlinx::encode(self, &FxCodec::JSON)
+    #[must_use]
+    pub fn encode(&self) -> String {
+        kotlinx::encode(self, &FxCodec::JSON).unwrap_or_default()
     }
 
     /// `GoldfishCodec.decode(text)`: an empty file of what does not read.
@@ -278,12 +272,9 @@ pub const EXAMPLE: &str = "[{\"t\": \"controls\", \"where\": {\"t\": \"name-has\
 pub const MOST_CONDITIONS: usize = 12;
 
 /// `GoldfishCodec.encodeTarget(t)`.
-///
-/// # Errors
-///
-/// It holds a number that no document can hold.
-pub fn encode_target(t: &EndBoard) -> Result<String, Failure> {
-    kotlinx::encode(t, &FxCodec::JSON)
+#[must_use]
+pub fn encode_target(t: &EndBoard) -> String {
+    kotlinx::encode(t, &FxCodec::JSON).unwrap_or_default()
 }
 
 /// `GoldfishCodec.target(id, name, deck, all, by, at)`.

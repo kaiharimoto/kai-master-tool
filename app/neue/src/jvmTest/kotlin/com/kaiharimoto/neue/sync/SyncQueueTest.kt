@@ -47,15 +47,4 @@ class SyncQueueTest {
         checks.complete(230_000, known)
         assertTrue(checks.ready(230_001))
     }
-
-    /** B1167: a server that says how long to wait is left alone for so long, three minutes at most, and never for less than it would be. */
-    @Test
-    fun aServerThatSaysHowLongToWaitIsLeftAloneForSoLong() {
-        for ((asked, waits) in listOf(60_000L to 60_000L, 1_000L to 10_000L, 3_600_000L to 180_000L, null to 10_000L)) {
-            val checks = SyncChecks()
-            checks.failed(0, asked)
-            assertFalse(checks.ready(waits - 1), "$asked")
-            assertTrue(checks.ready(waits), "$asked")
-        }
-    }
 }

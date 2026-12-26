@@ -136,15 +136,6 @@ pub fn intent(
     let kind = if held.unseen { CardKind::Monster } else { verbs::kind_of(card, catalog) };
     let seat = if matches!(from, Place::Zone(_)) { card.controller } else { card.owner };
     let carried = Carried { s, uid, card, from, kind, seat, catalog, held };
-    // An Extra Deck monster let go over a hand or the Deck goes back to the Extra Deck, as the verbs send it.
-    let back = match spot {
-        DropSpot::Pile(_, kind, _) => matches!(kind, PileKind::Hand | PileKind::Deck),
-        DropSpot::Hand(to, _) => !carried.attacks(to),
-        _ => false,
-    };
-    if back && card.extra_deck && !held.unseen {
-        return Ok(carried.on_pile(PileKind::Extra, None));
-    }
     match spot {
         DropSpot::Chain => carried.on_chain(),
         DropSpot::Zone(z) => carried.on_zone(z),
@@ -195,16 +186,6 @@ impl Carried<'_> {
             .then(|| DuelAction::Reveal(action::Reveal { seat: self.card.owner, uids: vec![self.uid], to: None }))
     }
 
-    /// What a label says of one's old Field Spell, sent to the GY as another takes its place; nothing where none is.
-    fn gone(&self, actions: &[DuelAction]) -> String {
-        let old = match actions.first() {
-            Some(DuelAction::Move(m)) if m.uid != self.uid => self.s.card(m.uid),
-            _ => None,
-        };
-        let name = |c: &CardInst| if c.face_up() { name_of(self.catalog, c) } else { "the Set card".to_string() };
-        old.map(|c| format!(", {} to the GY", name(c))).unwrap_or_default()
-    }
-
     fn on_chain(&self) -> Result<Intent, Thrown> {
         // From the hand, activated as the verb would: a hand trap goes to the GY and onto the chain.
         if self.in_pile(PileKind::Hand) && !self.held.unseen {
@@ -214,14 +195,13 @@ impl Carried<'_> {
                 self.uid,
                 DuelVerb::Activate,
                 self.catalog,
-                &With { over: true, ..With::default() },
+                &With::default(),
                 &mut Cancels,
             )?;
             return Ok(if r.problem.is_some() || r.actions.is_empty() {
                 Intent::default()
             } else {
-                let label = format!("Activate{}", self.gone(&r.actions));
-                Intent::of(r.actions, label)
+                Intent::of(r.actions, "Activate")
             });
         }
         // A Set card is activated face-up, as the verb does: never a Chain Link with a hidden name.
@@ -255,14 +235,6 @@ impl Carried<'_> {
         }
         let host = host.ok_or(Thrown::NO_SUCH_ELEMENT)?;
         let host_name = name(host);
-        // Another Field Spell over one's own, which goes to the GY first.
-        let another = self.kind == CardKind::FieldSpell && !matches!(self.from, Place::Zone(_));
-        if let Some(first) = verbs::replaced(self.s, self.seat, &z)?.filter(|_| another && !self.held.unseen) {
-            let on = self.on_empty(z);
-            let actions: Vec<DuelAction> = std::iter::once(first).chain(on.actions).collect();
-            let label = format!("{}{}", on.label, self.gone(&actions));
-            return Ok(Intent { actions, label });
-        }
         if !monster_zone(z.kind) || host.under.contains(&self.uid) {
             return Ok(Intent::default());
         }

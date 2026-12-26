@@ -5,7 +5,6 @@
 //! Parity lane: `lounge-table`.
 
 use crate::duel::Thrown;
-use crate::duel::action::DuelAction;
 use crate::duel::log::{DuelGame, DuelHeader};
 use crate::duel::net::duel_host::{self, How};
 use crate::duel::net::duel_wire::{self, Intent, Line, Update};
@@ -14,17 +13,6 @@ use crate::duel::verbs::DuelCatalog;
 
 /// `Viewer.PUBLIC`: no seat at all: what is face-up.
 pub const PUBLIC: i32 = -1;
-
-/// `MOST`: the moves one duel takes.
-pub const MOST: usize = 10_000;
-/// `NEARLY`: when it is said that they are nearly spent.
-pub const NEARLY: usize = 9_000;
-/// `MOST_SAID`: where its log takes no more words either.
-pub const MOST_SAID: usize = 12_000;
-/// `NEARLY_WORDS`.
-pub const NEARLY_WORDS: &str = "This duel has gone on for 9000 moves. It takes 10000: end it before then, or concede.";
-/// `TOO_LONG`.
-pub const TOO_LONG: &str = "This duel has taken 10000 moves and takes no more: end it, or concede";
 
 /// `Viewer`: who is looking at a room's table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,13 +104,7 @@ impl RoomTable {
         by: &Provenance,
         catalog: Option<&dyn DuelCatalog>,
     ) -> Result<Made, Thrown> {
-        // Every move costs a little more than the last. Past so many only words and giving up go on, and past more, that alone.
-        let cursor = self.game.cursor;
-        let goes_on = |a: &DuelAction| matches!(a, DuelAction::Concede(_)) || a.social() && cursor < MOST_SAID;
-        if cursor >= MOST && !w.actions().iter().all(goes_on) {
-            return Ok(self.refused(TOO_LONG));
-        }
-        let moves = match duel_host::resolve(&self.game.state, seat, self.secret(), &w.actions(), w.deck.as_deref()) {
+        let moves = match duel_host::resolve(&self.game.state, seat, self.secret(), &w.actions()) {
             Ok(moves) => moves,
             Err(why) => return Ok(self.refused(why)),
         };
@@ -177,10 +159,10 @@ impl RoomTable {
         if !yes {
             return Ok(self.forgetting("They would rather you did not take it back"));
         }
-        let Some(game) = self.game.taken_back(asker)? else {
+        if self.game.last_move().and_then(|e| e.seat) != Some(asker) {
             return Ok(self.forgetting("The last move is not theirs to take back"));
-        };
-        let table = Self { game, take_back_from: None, ..self.clone() };
+        }
+        let table = Self { game: self.game.undo_move()?, take_back_from: None, ..self.clone() };
         Ok(Made { table, refused: None })
     }
 
@@ -200,43 +182,5 @@ impl RoomTable {
     /// Where Kotlin throws.
     pub fn update(&self, viewer: Viewer, from: usize, catalog: &dyn DuelCatalog) -> Result<Update, Thrown> {
         duel_host::update(&self.game, viewer.sight(), from, self.secret(), catalog, self.take_back_from)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::duel::action::{Chat, Concede, Lp};
-    use crate::duel::log::SeatSetup;
-
-    /// `aDuelTakesSoManyMovesAndNoMore`: then words, for a while, and giving up always.
-    #[test]
-    fn a_duel_takes_so_many_moves_and_no_more() {
-        let seat = |of: i32| SeatSetup { main: (of..of + 40).collect(), ..SeatSetup::default() };
-        let header = DuelHeader { seats: vec![seat(100), seat(200)], ..DuelHeader::default() };
-        let table = RoomTable::start(&header, 0).expect("dealt");
-        let at = |cursor: usize| {
-            let mut t = table.clone();
-            let last = t.game.entries.last().expect("the deal").clone();
-            t.game.entries.resize(cursor, last);
-            t.game.cursor = cursor;
-            t
-        };
-        let lp = || DuelAction::Lp(Lp { seat: 0, delta: -1, set: None });
-        let said = || DuelAction::Chat(Chat { seat: 0, text: "well met".into() });
-        let gives = || DuelAction::Concede(Concede { seat: 0 });
-        let refused = |cursor: usize, moves: Vec<DuelAction>| {
-            let by = Provenance { by: Provenance::GUEST.into(), ..Provenance::default() };
-            at(cursor).intent(0, &Intent::new(1, moves, false), 1, &by, None).expect("answered").refused
-        };
-        let long = Some(TOO_LONG.to_string());
-        assert_eq!(refused(MOST - 1, vec![lp()]), None);
-        assert_eq!(refused(MOST, vec![lp()]), long);
-        assert_eq!(refused(MOST, vec![said(), lp()]), long);
-        assert_eq!(refused(MOST_SAID - 1, vec![said()]), None);
-        assert_eq!(refused(MOST_SAID, vec![said()]), long);
-        assert_eq!(refused(MOST_SAID, vec![gives()]), None);
-        assert!(NEARLY_WORDS.contains(&NEARLY.to_string()) && NEARLY_WORDS.contains(&MOST.to_string()));
-        assert!(TOO_LONG.contains(&MOST.to_string()));
     }
 }

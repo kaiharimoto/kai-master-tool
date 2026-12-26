@@ -17,8 +17,6 @@ import com.kaiharimoto.mastertool.core.duel.match.series.SeriesRun
 import com.kaiharimoto.mastertool.core.duel.match.series.SeriesRunner
 import com.kaiharimoto.mastertool.core.duel.search.Prior
 import com.kaiharimoto.mastertool.core.duel.search.SearchPlayer
-import com.kaiharimoto.mastertool.core.files.insist
-import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.siding.SidePlan
 import com.kaiharimoto.mastertool.core.siding.Turn
@@ -181,7 +179,7 @@ class Series internal constructor(private val h: NeueHolders) {
                         },
                         isExtra = isExtra, workers = workers, stop = { stopping },
                     ) { kept ->
-                        withContext(Dispatchers.IO) { insist { write(kept) } }
+                        withContext(Dispatchers.IO) { write(kept) }
                         withContext(Dispatchers.Main) { runs = runs + (kept.id to kept) }
                     }
                 }
@@ -210,7 +208,14 @@ class Series internal constructor(private val h: NeueHolders) {
 
     private fun write(r: SeriesRun) {
         if (!SeriesCodec.safeId(r.id)) return
-        File(dir, "${r.id}.json").writeWhole(SeriesCodec.encode(r))
+        dir.mkdirs()
+        val target = File(dir, "${r.id}.json")
+        val temp = File(dir, ".${target.name}.tmp")
+        temp.writeText(SeriesCodec.encode(r))
+        if (!temp.renameTo(target)) {
+            target.delete()
+            temp.renameTo(target)
+        }
     }
 
     private companion object {

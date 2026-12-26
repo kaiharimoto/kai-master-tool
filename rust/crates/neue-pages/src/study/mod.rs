@@ -200,7 +200,7 @@ pub(crate) fn deck_gone(app: &mut App, id: &str) {
 
 /// Whether the library has the deck called `id`; one that cannot be read is not taken for gone.
 fn has_deck(app: &App, id: &str) -> bool {
-    app.library.as_deref().is_none_or(|library| !matches!(decks::by_id(library, id), Ok(None)))
+    app.library.as_ref().is_none_or(|library| !matches!(decks::by_id(library, id), Ok(None)))
 }
 
 /// The window's tick. Whether anything is another thing to look at.

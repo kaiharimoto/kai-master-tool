@@ -2,7 +2,7 @@
 //! Finish asks for, and that however it ends what it learned is put before the person.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-use neue_pages_common as common;
+mod common;
 
 use common::ai::{Made, ai, called, notes_read, open};
 use common::window::Window;

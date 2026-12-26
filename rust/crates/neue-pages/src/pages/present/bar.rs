@@ -187,10 +187,6 @@ fn wide(kit: &Kit, node: &Node) -> f32 {
     measure(node, Constraints::up_to(INFINITY, INFINITY)).bounds.width as f32 / kit.density
 }
 
-/// The bar's width, in dp, under which it says less, and the least of the presentation's name in it.
-const TIGHT: f32 = 400.0;
-const LEAST_NAME: f32 = 48.0;
-
 /// The bar, `width` pixels wide.
 pub(super) fn draw(
     kit: &Kit,
@@ -211,26 +207,16 @@ pub(super) fn draw(
         .glyph("\u{2190}", false, false)
         .pressing(Press::labelled(BACK, "All presentations").tip("All presentations", None));
     let out = "Export slides, a travel copy, a starting outline or an offline show";
-    let tight = kit.large() && parts::under(kit, width, TIGHT);
     let ends = [
         said("Export", EXPORT, out, None, opens),
-        said(
-            if tight { "Ways" } else { "Ways to present" },
-            WAYS,
-            "From the start, rehearsing, the presenter view",
-            None,
-            opens,
-        ),
+        said("Ways to present", WAYS, "From the start, rehearsing, the presenter view", None, opens),
         said("Present", PRESENT, "Present from this slide", Some(DeskAction::PresentFromHere), primary),
     ];
     let more = said("More", MORE, "More tools", None, opens);
     let tools: Vec<Tool> = offered(app);
     let nodes: Vec<Node> = tools.iter().map(|tool| tool.node(kit, app, present)).collect();
-    let around = 2.0 * ROUND + wide(kit, &back) + GAP + 8.0 + GAP;
-    let around = around + ends.iter().map(|end| wide(kit, end) + GAP).sum::<f32>();
-    // Its name gives way to what is done with it: with large letters Present was off the bar's end.
-    let named = if kit.large() { named.min(room - around - wide(kit, &more) - GAP).max(LEAST_NAME) } else { named };
-    let fixed = around + named;
+    let fixed = 2.0 * ROUND + wide(kit, &back) + GAP + named + 8.0 + GAP;
+    let fixed = fixed + ends.iter().map(|end| wide(kit, end) + GAP).sum::<f32>();
     let widths: Vec<Width> =
         tools.iter().zip(&nodes).map(|(tool, node)| Width { width: wide(kit, node), rank: tool.rank() }).collect();
     let fit = tool_fold::fit(&widths, room - fixed, GAP, wide(kit, &more) + GAP);

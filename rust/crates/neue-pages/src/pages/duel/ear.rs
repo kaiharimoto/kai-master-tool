@@ -126,11 +126,4 @@ impl Speech for Ear {
             self.sound.stop_speaking();
         }
     }
-
-    fn taken(&mut self) -> bool {
-        if self.reading.as_ref().is_some_and(Reading::over) {
-            self.reading = None;
-        }
-        self.reading.is_some() || self.sound.owner().is_some()
-    }
 }

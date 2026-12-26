@@ -338,7 +338,7 @@ impl Worlds {
 
     /// What the run has said since this was last asked, taken in. Whether it said anything.
     pub fn hear(&mut self, app: &mut App) -> bool {
-        let mut heard = self.hear_apps(app) | self.hear_library(app);
+        let mut heard = self.hear_apps(app) | self.hear_library();
         while let Some(came) = self.running.as_ref().and_then(|r| r.work.next()) {
             heard = true;
             match came {

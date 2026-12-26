@@ -371,27 +371,6 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-log",
         file: LOG,
-        from: "self.header.id == was.header.id\n            && last(self)",
-        to: "last(self)",
-        what: "a question kept at another duel",
-    },
-    Mutant {
-        lane: "duel-log",
-        file: LOG,
-        from: "since.iter().all(|e| e.action.social())",
-        to: "since.iter().any(|e| e.action.social()) || since.is_empty()",
-        what: "a question kept past a move said over",
-    },
-    Mutant {
-        lane: "duel-log",
-        file: LOG,
-        from: "&& last(self) == last(was)\n",
-        to: "\n",
-        what: "a question kept past a move made again another way",
-    },
-    Mutant {
-        lane: "duel-log",
-        file: LOG,
         from: "!matches!(p.phase, DuelPhase::Standby | DuelPhase::Main1)",
         to: "p.phase != DuelPhase::Standby",
         what: "a duel begun as its first turn opens",
@@ -469,8 +448,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "duel-log",
         file: THROW,
-        from: "Quat { w: a * sin(u2), x: a * cos(u2), y: b * sin(u3), z: b * cos(u3) }.normalized()",
-        to: "Quat { w: a * cos(u2), x: a * sin(u2), y: b * sin(u3), z: b * cos(u3) }.normalized()",
+        from: "Quat { w: a * u2.sin(), x: a * u2.cos(), y: b * u3.sin(), z: b * u3.cos() }.normalized()",
+        to: "Quat { w: a * u2.cos(), x: a * u2.sin(), y: b * u3.sin(), z: b * u3.cos() }.normalized()",
         what: "Shoemake's turn with its first sine and cosine swapped",
     },
     Mutant {
@@ -876,33 +855,5 @@ pub const MUTANTS: &[Mutant] = &[
         from: "        o.dice.resize(2, Vec::new());",
         to: "",
         what: "a seat an opening has no place for throwing for ever",
-    },
-    Mutant {
-        lane: "duel-evening",
-        file: VIEW,
-        from: "                code: None,\n",
-        to: "                code: Some(c.code),\n",
-        what: "a hidden card sent to a seat",
-    },
-    Mutant {
-        lane: "duel-evening",
-        file: WORDS,
-        from: "        DuelSight::sees(self.before, uid, self.viewer)\n",
-        to: "        true || DuelSight::sees(self.before, uid, self.viewer)\n",
-        what: "a line sent to a seat naming a card hidden from it",
-    },
-    Mutant {
-        lane: "duel-evening",
-        file: RULES,
-        from: "        with_card(&mut next, a.uid, |it| it.under = Vec::new())?;\n        if let Place::Under(u) = &to {",
-        to: "        if let Place::Under(u) = &to {",
-        what: "a material left under its old card when its monster goes",
-    },
-    Mutant {
-        lane: "duel-hands",
-        file: LOG,
-        from: "while to < self.entries.len() && self.entries[to].group == group {",
-        to: "while to < self.entries.len() && to < self.cursor + 2 && self.entries[to].group == group {",
-        what: "a move of many parts made again in part",
     },
 ];

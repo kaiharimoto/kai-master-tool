@@ -122,25 +122,6 @@ data class DuelLayout(
     val far: Int get() = 1 - bottom
 
     /**
-     * Where the words of what letting go will do stand, [wide] by [high], for a card held over [spot] (B1076): over the spot, and
-     * whole between the rails; where the card held ([held], null where it gets out of the way) or the hand under the pointer at
-     * [x], [y] would cover them, the nearest place that is clear of both.
-     */
-    fun dropWords(spot: Slot, wide: Float, high: Float, held: Slot?, x: Float, y: Float): Slot {
-        val from = inspector?.right ?: 0f
-        val room = Slot(from, 0f, (log?.left ?: width) - from, height)
-        val want = Slot(
-            spot.left.coerceAtMost(room.right - wide).coerceAtLeast(room.left),
-            (spot.top - DuelLayouter.DROP_WORDS).coerceAtMost(height - high).coerceAtLeast(0f),
-            wide,
-            high,
-        )
-        if (held == null) return want
-        val hand = Slot(x - DuelLayouter.FINGER, y - DuelLayouter.FINGER, DuelLayouter.FINGER * 2f, height - y + DuelLayouter.FINGER)
-        return ClearOf.place(want, listOf(held, hand), room, gap = 4f)
-    }
-
-    /**
      * The phase column is too short for every phase at [DuelLayouter.PHASE_MIN] (1.0.86, a phone lying down
      * gave each about 12 dp): it shows the phase now — its name opens the list, with the turn in it — one
      * large Next phase, and End turn.
@@ -188,8 +169,6 @@ object DuelLayouter {
     const val CAP_TABLET = 112f
     const val CAP_PHONE = 96f
     const val INSPECTOR_MIN = 260f
-    /** The least of a column that is made for a question beside a phone's table. */
-    const val COLUMN_MIN = 200f
     const val INSPECTOR_MAX = 380f
     const val LOG_MIN = 260f
     const val LOG_MAX = 360f
@@ -203,10 +182,6 @@ object DuelLayouter {
     /** The near hand's card against the field's (1.0.94), and the share of it below the window's edge. */
     const val HAND_SCALE = 1.25f
     const val HAND_CUT = 0.2f
-
-    /** How far over a spot the words of a drop begin, and how much round the pointer is under a finger, dp (B1076). */
-    const val DROP_WORDS = 22f
-    const val FINGER = 22f
 
     fun gapFor(card: Float) = (card * 0.10f).coerceIn(4f, 14f)
     /** The score column's width: room for "8000" and a name. */
@@ -227,8 +202,6 @@ object DuelLayouter {
         form: FormFactor = FormFactor.DESK,
         bottom: Int = 0,
         wantRails: Boolean = true,
-        /** A window lying down has the inspector's column at the cost of smaller cards, where its rails do not fit (B998). */
-        column: Boolean = false,
     ): DuelLayout {
         val margin = if (form == FormFactor.PHONE) 8f else 12f
         val cap = capFor(form)
@@ -279,11 +252,6 @@ object DuelLayouter {
                 }
                 grid(c) + INSPECTOR_MIN + margin <= room -> {
                     inspectorW = INSPECTOR_MIN + minOf(room - grid(c) - INSPECTOR_MIN - margin, INSPECTOR_MAX - INSPECTOR_MIN)
-                    logInInspector = true
-                }
-                column && width > height -> {
-                    // What the smallest cards leave of it, on the smallest phones.
-                    inspectorW = (room - margin - grid(MIN_CARD)).coerceIn(COLUMN_MIN, INSPECTOR_MIN)
                     logInInspector = true
                 }
                 else -> drawers = true

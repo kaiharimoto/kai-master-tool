@@ -1,7 +1,7 @@
 //! Heavy Swarm on screen: its settings, the card a campaign is started from and the advisor's journal. A campaign's log is
 //! read and never written by the page; only the person's own press agrees, taps, starts, keeps or undoes.
 
-use neue_pages_common as common;
+mod common;
 
 use common::ai::{Made, called, connection, open};
 use common::crews::{Acts, choose, over};

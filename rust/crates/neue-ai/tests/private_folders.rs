@@ -99,7 +99,7 @@ fn what_the_app_keeps_in_ais_run_folder_outlives_a_launch() {
         for path in private_folders::KEPT_IN_RUN {
             assert_eq!(fs::read_to_string(data.path().join("ai").join(path)).expect(path), path);
         }
-        for named in ["desk-id", "confirmed.json", "start-minutes.json", "routes-seen.json", "unsent.json"] {
+        for named in ["desk-id", "confirmed.json", "start-minutes.json", "routes-seen.json"] {
             assert!(data.path().join("ai/run").join(named).is_file(), "{named}");
         }
         assert_eq!(

@@ -149,13 +149,4 @@ class BookProseTest {
         val kept = call(GuidePages.stamp(chapter))
         assertTrue(kept.ok, kept.message)
     }
-
-    @Test
-    fun aChapterOfThousandsOfNumbersIsReadToItsEnd() {
-        val many = List(20_000) { "1" }.joinToString(",")
-        assertEquals(listOf(many, "0.1494", "658,008", "3"), BookProse.numbers("$many, then 0.1494 of 658,008. And 3."))
-        // And what a guide says of itself every day, as it was read before.
-        val said = "Open it in 74.5% of 1,000,000 hands (0.1494 of 658,008), on turn 2. With 3 copies, 1.5, 2.5 or 3.5 a game; see 1.2.3, 5..6, 7,,8 and 9, 10."
-        assertEquals(listOf("74.5", "1,000,000", "0.1494", "658,008", "2", "3", "1.5", "2.5", "3.5", "1.2.3", "5", "6", "7", "8", "9", "10"), BookProse.numbers(said))
-    }
 }

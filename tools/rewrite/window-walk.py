@@ -9,7 +9,7 @@ reader reads it (AT-SPI). Nothing in the program knows that it is walked.
     tools/rewrite/window-walk.py --out <folder> [--only step,step] [--keep]
 
 It needs: the seeder and the program built (in rust/, `cargo build -p neue-host --example seeded`, and then alone, or it opens no folder
-but a temporary one, `cargo build -p neue-app --bin neue-preview`), and Xvfb, openbox, xdotool, xclip, xprop, ip, setxkbmap, ImageMagick's import, dbus-run-session, at-spi2-core with its GObject
+but a temporary one, `cargo build -p neue-app --bin neue-preview`), and Xvfb, openbox, xdotool, xclip, setxkbmap, ImageMagick's import, dbus-run-session, at-spi2-core with its GObject
 bindings, GTK 3's, and the desktop portal with its GTK half. Its data folder is new and holds made-up cards alone.
 """
 
@@ -111,11 +111,9 @@ class Walk:
 
     def start(self, folder=None, words=(), more=None):
         env = dict(os.environ, NEUE_RS_DATA_DIR=str(folder or self.data)) | (more or {})
-        # No network at all: a room of its own with nothing in it but itself, which a second start asks (`second_start`), so nobody is
-        # asked for a made-up card's picture.
+        # No network at all: a room of its own with none in it, so nobody is asked for a made-up card's picture.
         # As itself: one that took itself for root would look for the person's folder in root's home, and may not.
-        alone = ["unshare", "--net"] if os.geteuid() == 0 else ["unshare", "--map-current-user", "--keep-caps", "--net"]
-        alone += ["sh", "-c", 'ip link set lo up; exec "$0" "$@"']
+        alone = ["unshare", "--net"] if os.geteuid() == 0 else ["unshare", "--map-current-user", "--net"]
         self.app = subprocess.Popen([*alone, PROGRAM, *words], env=env, stdout=self.log, stderr=self.log)
         wait("the window", self.window, 60)
         if self.listened:
@@ -138,14 +136,6 @@ class Walk:
     def front(self):
         """The program's window taken up again."""
         run("xdotool", "windowactivate", "--sync", wait("the window", self.window))
-
-    def again(self):
-        """The program started once more beside itself, in the same room: what it said, once it has left."""
-        room = ["nsenter", "-t", self.app.pid, "--net"] + ([] if os.geteuid() == 0 else ["--user", "--preserve-credentials"])
-        env = dict(os.environ, NEUE_RS_DATA_DIR=str(self.data))
-        said = subprocess.run([str(w) for w in [*room, PROGRAM]], env=env, capture_output=True, text=True, timeout=30)
-        assert said.returncode == 0, f"it ended with {said.returncode}: {said.stderr}"
-        return said.stderr
 
     def close(self):
         """Closed as a person closes it, by the window manager."""
@@ -271,19 +261,6 @@ class Walk:
     def type(self, words):
         run("xdotool", "type", "--delay", "40", words)
         time.sleep(0.3)
-
-    def minute(self, after):
-        """The frames the program's own log counts in the first minute that began `after` or later."""
-        line = re.compile(r"^(\S+ \S+)  memory .*?(\d+) frames in the last minute", re.M)
-
-        def asks():
-            for at, frames in line.findall((self.data / "logs/neue.log").read_text(errors="replace")):
-                # The log's clock is in whole seconds.
-                if time.mktime(time.strptime(at, "%Y-%m-%d %H:%M:%S")) >= after + 61:
-                    return [int(frames)]
-            return None
-
-        return wait("a minute's line in the log", asks, after + 61 - time.time() + 70)[0]
 
     def layout(self, *words):
         run("setxkbmap", *words)
@@ -569,55 +546,6 @@ def resized(w):
     w.shown("Builder", "frame")
 
 
-def narrow(w):
-    """In a window too narrow for the pool beside the deck, its search brings it out over the deck, and Esc puts it away (B575)."""
-    before, window = w.cards(), w.window()
-    was = w.place_of()
-    run("xdotool", "windowsize", "--sync", window, "1024", "740")
-    w.gone("Search [0-9,]+ cards", "entry")
-    w.key("slash")
-    w.type("bobbin")
-    w.shown("Made-up Bobbin(,.*)?", "list item")
-    w.picture("narrow")
-    w.key("Down", "Return")
-    w.holds(before + 1)
-    w.key("Escape")
-    w.gone("Search [0-9,]+ cards", "entry")
-    w.key("ctrl+z")
-    w.holds(before)
-    run("xdotool", "windowsize", "--sync", window, *was[2:])
-    w.key("slash", "ctrl+a", "BackSpace", "Escape")
-
-
-def left_alone(w):
-    """Left with nobody there and the pointer still on a card, and then minimised with something that asks for every frame: nothing drawn."""
-    w.key("ctrl+1")
-    w.move(*w.find("Made-up [A-Za-z]+(,.*)?", "list item")[0].middle())
-    # Awake for a minute after the last hand on it (docs/PERFORMANCE.md §1).
-    drew = w.minute(after=time.time() + 62)
-    assert drew == 0, f"{drew} frames in a minute with nobody there"
-    meter(w)
-    drew = w.minute(after=time.time() - 45)
-    assert drew > 100, f"the frame meter asks for every frame, and {drew} came in a minute"
-    window = w.window()
-    run("xdotool", "windowminimize", window)
-    drew = w.minute(after=time.time() + 1)
-    assert drew == 0, f"{drew} frames in a minute, minimised"
-    run("xdotool", "windowmap", "--sync", window)
-    run("xdotool", "windowactivate", "--sync", window)
-    drew = w.minute(after=time.time() - 50)
-    assert drew > 0, "it never drew again"
-    meter(w)
-
-
-def meter(w):
-    """The frame meter shown, or put away again."""
-    w.key("ctrl+k")
-    w.type("frame times")
-    w.key("Return")
-    time.sleep(1)
-
-
 def closed_and_opened(w):
     """Closed by the window manager and started again: the deck, and the window where it stood."""
     run("xdotool", "windowmove", "--sync", w.window(), 111, 88)
@@ -630,79 +558,6 @@ def closed_and_opened(w):
     w.holds(held)
     assert w.shown("Deck name", "entry").text() == name
     wait(f"the window at {was} (it is at {w.place_of()})", lambda: w.place_of() == was, 5)
-
-
-def second_start(w):
-    """Started while it is open (B1125): its window comes up from the taskbar, from behind another and as it fills the screen."""
-    ours, room = w.window(), w.out / "a file"
-    active = lambda: subprocess.run(["xdotool", "getactivewindow"], capture_output=True, text=True).stdout.strip()
-    # The last of them is the one on top.
-    top = lambda: int(run("xprop", "-root", "_NET_CLIENT_LIST_STACKING").split()[-1], 16)
-    room.write_text("made up")
-    other = subprocess.Popen([sys.executable, __file__, "--out", w.out, "--hands", room])
-    try:
-        files = wait("the other window", lambda: window_of(other.pid))
-        for how in ["minimised", "behind", "filling the screen"]:
-            if how == "filling the screen":
-                w.front()
-                w.key("F11")
-                wait("the whole screen", lambda: w.place_of() == (0, 0, *ROOM))
-            if how == "minimised":
-                run("xdotool", "windowminimize", "--sync", ours)
-                wait("it is put away", lambda: w.window() is None)
-            run("xdotool", "windowactivate", "--sync", files)
-            wait("another window in front", lambda: active() == files and top() == int(files))
-            began = time.monotonic()
-            said = w.again()
-            assert "already open, and its window shown" in said, f"{how}: {said!r}"
-            assert time.monotonic() - began < 6, f"{how}: it left after {time.monotonic() - began:.1f} s"
-            wait(f"the window in front, {how}", lambda: active() == ours and top() == int(ours), 5)
-            w.picture(f"second-start-{how.split()[0]}")
-        w.key("F11")
-        wait("the window as it was", lambda: w.place_of() != (0, 0, *ROOM))
-    finally:
-        other.kill()
-        other.wait()
-    w.shown("Deck name", "entry")
-
-
-def backups(w):
-    """Settings at its backups, by the presses a person makes: only one of its sections is open at a time."""
-    w.key("ctrl+comma")
-    w.shown("Data & offline")
-    if not w.find("Backups & restore", "toggle button"):
-        w.press("Data & offline")
-    if not w.find("Back up now", "push button"):
-        w.press(w.shown("Backups & restore", "toggle button"))
-    w.shown("Back up now", "push button")
-
-
-def backed_up(w):
-    """A backup made by hand, the deck changed and saved, and the backup put back: the deck is as it was."""
-    kept = lambda: [one for one in w.data.glob("backups/*.nmtbackup") if one.stat().st_size]
-    w.key("Escape")
-    held, before = w.cards(), len(kept())
-    backups(w)
-    w.press("Back up now")
-    wait("one backup more", lambda: len(kept()) > before, 60)
-    w.shown("Back up now", "push button")
-    w.key("ctrl+1")
-    w.press(w.shown("Made-up Abacus(,.*)?", "list item"), 3)
-    w.holds(held + 1)
-    w.key("Escape")
-    w.key("ctrl+s")
-    w.shown("Saved", "push button")
-    backups(w)
-    row = w.shown("Restore", "push button")
-    w.press(row)
-    w.shown("Restore a backup")
-    # The newest is the first in the dialog, whose own word it is and not the row's behind it.
-    own = lambda: sorted((t for t in w.find("Restore", "push button") if t.box != row.box), key=lambda t: t.box[1])
-    w.press(wait("a backup to put back", own)[0])
-    w.shown("Restored .* decks? from .*", seconds=60)
-    w.close()
-    w.start()
-    w.holds(held)
 
 
 def input_method(w):
@@ -762,11 +617,7 @@ STEPS = [
     a_duel,
     settings,
     resized,
-    narrow,
-    left_alone,
     closed_and_opened,
-    second_start,
-    backed_up,
     input_method,
 ]
 

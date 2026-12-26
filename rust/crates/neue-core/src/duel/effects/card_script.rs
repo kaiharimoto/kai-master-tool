@@ -905,15 +905,6 @@ impl Typed for Opt {
     fn same(&self, other: &Self) -> bool {
         self == other
     }
-
-    fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
-        crate::kotlinx_kinds!(
-            maker,
-            "name": opt::ByName,
-            "copy",
-            "duel",
-        )
-    }
 }
 
 /// The payloads of [`Filter`]'s subclasses.
@@ -1166,37 +1157,6 @@ impl Typed for Filter {
     fn same(&self, other: &Self) -> bool {
         self == other
     }
-
-    fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
-        use filter as f;
-        crate::kotlinx_kinds!(
-            maker,
-            "any",
-            "self",
-            "not-self",
-            "name": f::Name,
-            "name-has": f::NameHas,
-            "kind": f::Kind,
-            "frame": f::Frame,
-            "attribute": f::Attribute,
-            "race": f::Race,
-            "level": f::Spanned,
-            "rank": f::Spanned,
-            "link": f::Spanned,
-            "atk": f::Spanned,
-            "def": f::Spanned,
-            "face-up",
-            "face-down",
-            "controller": f::Controller,
-            "same": f::Same,
-            "lowest": f::Extreme,
-            "highest": f::Extreme,
-            "all": f::All,
-            "any-of": f::AnyOf,
-            "not": f::Not,
-            "declared": f::Declared,
-        )
-    }
 }
 
 impl<T: Typed> Typed for Box<T> {
@@ -1210,10 +1170,6 @@ impl<T: Typed> Typed for Box<T> {
 
     fn same(&self, other: &Self) -> bool {
         (**self).same(other)
-    }
-
-    fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
-        T::samples(maker)
     }
 }
 
@@ -1298,15 +1254,6 @@ impl Typed for Num {
 
     fn same(&self, other: &Self) -> bool {
         self == other
-    }
-
-    fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
-        crate::kotlinx_kinds!(
-            maker,
-            "const": num::Const,
-            "count": num::Count,
-            "of": num::Of,
-        )
     }
 }
 
@@ -1519,26 +1466,6 @@ impl Typed for Cond {
     fn same(&self, other: &Self) -> bool {
         self == other
     }
-
-    fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
-        use cond as c;
-        crate::kotlinx_kinds!(
-            maker,
-            "controls": c::Controls,
-            "no-monsters": c::NoMonsters,
-            "count": c::Count,
-            "phase": c::Phase,
-            "turn": c::Turn,
-            "chain-empty",
-            "newest": c::Newest,
-            "this-turn": c::ThisTurn,
-            "lp": c::Lp,
-            "compare": c::Compare,
-            "all": c::All,
-            "any-of": c::AnyOf,
-            "not": c::Not,
-        )
-    }
 }
 
 /// The payloads of [`Proc`]'s subclasses.
@@ -1661,18 +1588,6 @@ impl Typed for Proc {
 
     fn same(&self, other: &Self) -> bool {
         self == other
-    }
-
-    fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
-        crate::kotlinx_kinds!(
-            maker,
-            "fusion": proc_::Fusion,
-            "synchro": proc_::Synchro,
-            "xyz": proc_::Xyz,
-            "link": proc_::Link,
-            "ritual",
-            "inherent": proc_::Inherent,
-        )
     }
 }
 
@@ -2116,44 +2031,6 @@ impl Typed for Op {
 
     fn same(&self, other: &Self) -> bool {
         self == other
-    }
-
-    fn samples<M: kotlinx::samples::Maker>(maker: &mut M) -> Vec<Element> {
-        use op as o;
-        crate::kotlinx_kinds!(
-            maker,
-            "move": o::Move,
-            "add": o::Picked,
-            "send": o::Picked,
-            "discard": o::Picked,
-            "destroy": o::Picked,
-            "banish": o::Banish,
-            "tribute": o::Picked,
-            "return": o::Return,
-            "draw": o::Draw,
-            "shuffle": o::Shuffle,
-            "reveal": o::Picked,
-            "special": o::SpecialSummon,
-            "fusion": o::FusionSummon,
-            "ritual": o::RitualSummon,
-            "synchro": o::ByProc,
-            "xyz": o::ByProc,
-            "link": o::ByProc,
-            "attach": o::Attach,
-            "detach": o::Detach,
-            "token": o::Token,
-            "negate": o::Negate,
-            "negate-effects": o::NegateEffects,
-            "level": o::ChangeLevel,
-            "lp": o::Lp,
-            "pay": o::PayLp,
-            "counter": o::Counter,
-            "normal-again": o::NormalSummonAgain,
-            "choose": o::Choose,
-            "if": o::If,
-            "restrict": o::Restrict,
-            "declare": o::Declare,
-        )
     }
 }
 

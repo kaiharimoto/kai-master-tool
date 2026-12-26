@@ -12,8 +12,7 @@ use skia_safe::{Data, FilterMode, Image, MipmapMode, Paint, SamplingOptions};
 
 use crate::faces::skia_rect;
 
-/// kai's own artwork, as the app of Kotlin had it.
-pub const ART: &[u8] = include_bytes!("../../../../app/table/src/commonMain/composeResources/drawable/card_back.png");
+const ART: &[u8] = include_bytes!("../../../../app/table/src/commonMain/composeResources/drawable/card_back.png");
 
 thread_local! {
     /// The picture, decoded once, on the thread that draws.

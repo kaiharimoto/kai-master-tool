@@ -16,7 +16,6 @@ use skia_safe::textlayout::TextAlign;
 use super::Studies;
 use crate::ai::context::labelled;
 use crate::ai::lazy::Lazy;
-use crate::parts;
 use crate::shell::choosing::{self, Choice};
 use crate::shell::{After, App, Dialog};
 use crate::study::monitor::{Monitor, Seen, Written};
@@ -28,9 +27,6 @@ const WRITING: &str = "scroll:dialog:ai:writing";
 
 /// How much of its thinking the dialog shows.
 const THOUGHT: usize = 420;
-
-/// The room, in dp, in which the two panes stand side by side.
-const BESIDE: f32 = 720.0;
 
 fn last(text: &str, n: usize) -> String {
     let units: Vec<u16> = text.encode_utf16().collect();
@@ -175,11 +171,6 @@ impl Dialog for Watched {
         false
     }
 
-    /// Most of both panes where they stand one over the other.
-    fn least(&self, kit: &Kit, app: &App, room: i32) -> f32 {
-        if room < kit.px(BESIDE) && !parts::lying(app) { 500.0 } else { 180.0 * kit.text_scale }
-    }
-
     fn body(&self, kit: &Kit, app: &App, room: i32) -> Option<Node> {
         let m = &app.held::<Studies>()?.monitor;
         if self.followed.get().1 != m.turned.1 {
@@ -188,8 +179,7 @@ impl Dialog for Watched {
         self.followed.set((self.followed.get().0, m.turned.1));
         let (left, right) = (reading(kit, app, m, drawn(m, &self.picture).as_ref()), writing(kit, app, m, &self.list));
         let most = |pane: Node, dp| pane.outside(vec![Modifier::HeightIn(0, kit.px(dp))]);
-        // A phone lying down has the width for two and the height for one: under what is read, what is written had none (B1262).
-        let panes = if room >= kit.px(BESIDE) || parts::lying(app) {
+        let panes = if room >= kit.px(720.0) {
             let sides = vec![left.weighted(1.0, true), right.weighted(1.0, true)];
             most(Node::row(kit.px(20.0), Bias::START, sides).with(Modifier::FillMaxWidth), 620.0)
         } else {

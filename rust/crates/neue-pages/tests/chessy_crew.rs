@@ -3,7 +3,7 @@
 //! than their blinks and their faces need.
 #![cfg(target_os = "linux")]
 
-use neue_pages_common as common;
+mod common;
 
 use std::path::PathBuf;
 

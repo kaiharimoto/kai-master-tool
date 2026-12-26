@@ -677,9 +677,6 @@ internal object ParityDuelSearch {
                     }
                 }
             }
-            // Cut short after a few moves (B175): what it had found stands, or the turn as it is where that is worth more.
-            val short = Ask(6, TurnSearch.DEFAULT_DEPTH, answers = false, soft = false, hold = null)
-            for (laid in searched) add(searchCase(laid, laid.t.current().let { if (it.state.chain.isEmpty()) it.state.active else FxEngine.next(it) }, short))
             // Two orders of attack to one table, its `seen` in two orders: planned once, by every ask.
             for (ask in asks) add(searchCase(orders, 0, ask))
             // The play-around set: its lead and where its line plays the key and the bait.

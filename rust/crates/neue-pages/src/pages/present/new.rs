@@ -106,7 +106,7 @@ pub(super) fn open(app: &mut App, requested: Option<&str>) {
     let unsaved = cards && (state.deck_id.is_none() || state.dirty);
     let builder = Source::builder(app);
     let first = unsaved.then(|| (format!("{} \u{b7} open in the builder, unsaved", builder.name), builder));
-    let mut saved = app.library.as_deref().and_then(|db| neue_store::decks::all(db).ok()).unwrap_or_default();
+    let mut saved = app.library.as_ref().and_then(|db| neue_store::decks::all(db).ok()).unwrap_or_default();
     saved.sort_by_key(|deck| kotlin::lowercase(&deck.entry.name));
     let saved = saved.iter().map(|deck| (deck.entry.name.clone(), Source::stored(deck)));
     let decks: Vec<(String, Source)> = first.into_iter().chain(saved).collect();

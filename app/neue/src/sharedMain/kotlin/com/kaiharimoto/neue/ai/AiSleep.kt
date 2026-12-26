@@ -1,6 +1,5 @@
 package com.kaiharimoto.neue.ai
 
-import com.kaiharimoto.mastertool.core.async.Awake
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryDoc
 import com.kaiharimoto.mastertool.core.ai.memory.MemoryKind
 import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
@@ -43,7 +42,6 @@ import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.mastertool.core.ai.crew.Claim
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 // Sleep, the light sweep (Phase W, W.3a; docs/phases/W.md §8), on [AiState]: a deck's brain read as Sleep reads it, a light
@@ -69,23 +67,12 @@ internal fun AiState.sleeps(deck: String): List<SleepRecord> =
         .mapNotNull { SleepCodec.record(it.readText()) }
         .sortedByDescending { it.n }
 
-/**
- * The highest number a sleep of [deck] has, by its file's name too: one this version cannot read is a sleep all the same, and the
- * next one never takes its number and its file (B1141). Zero before the first.
- */
-private fun AiState.lastSleep(deck: String): Int {
-    val named = files.file(SleepPaths.sleeps(deck)).list().orEmpty().filter { it.endsWith(".json") }.mapNotNull { it.removeSuffix(".json").toIntOrNull() }
-    return (named + sleeps(deck).map { it.n }).maxOrNull() ?: 0
-}
-
 /** A light sleep of [deck], by code alone, kept as its record: the changeset waits for the person. The record, or why not. */
 internal suspend fun AiState.sleepLight(deck: String): Result<SleepRecord> = runCatching { oneJob(deck, awake = false) { lightNow(deck) } }
 
 private suspend fun AiState.lightNow(deck: String): SleepRecord {
     val (view, read) = sleepView(deck) ?: error("This deck's brain could not be read.")
-    val n = lastSleep(deck) + 1
-    // Where the folder could not be listed for a moment, none is seen in it: never written where one stands.
-    if (files.file(SleepPaths.record(deck, n)).exists()) error("This deck's sleeps could not be read just now, so none was made. Try again.")
+    val n = (sleeps(deck).maxOfOrNull { it.n } ?: 0) + 1
     val b = h.builder
     val print = if (deck == b.deckId && !b.dirty && b.deck.main.isNotEmpty()) Ledger.fingerprint(b.deck, b.index::byId) else ""
     val (v, items) = withContext(Dispatchers.Default) { read(view) }
@@ -116,7 +103,7 @@ private fun AiState.brainFiles(deck: String): List<String?> {
  */
 internal suspend fun AiState.sleepDecide(deck: String, n: Int, op: Int, keep: Boolean): Result<SleepRecord> = runCatching {
     val record = SleepCodec.record(files.read(SleepPaths.record(deck, n))) ?: error("That sleep is gone.")
-    if (n != lastSleep(deck)) error("Only the latest sleep's changes can be kept or undone: the ones before are folded in.")
+    if (n != sleeps(deck).maxOfOrNull { it.n }) error("Only the latest sleep's changes can be kept or undone: the ones before are folded in.")
     val o = record.ops.firstOrNull { it.n == op } ?: error("That change is not in the sleep.")
     val was = brainFiles(deck)
     val (view, read) = sleepView(deck) ?: error("This deck's brain could not be read.")
@@ -252,12 +239,11 @@ private suspend fun AiState.sweep(
     // A plan's command-line app (W.3d) reaches the proposal through a tool server of the sweep's own, serving it alone.
     var take: (Part.ToolUse) -> Part.ToolResult = { c -> Part.ToolResult(c.id, c.name, "Not now.", isError = true) }
     val served = if (runsAsCli(connection)) ownMcp(listOf(SleepBrief.SPEC)) { c -> take(c) } ?: error("The app could not open the sleep's tool to the command-line app.") else null
-    // Its minutes, of those this computer is awake (B1224).
-    val clock = scope.launch(Dispatchers.Default) { Awake.delay(minutes.coerceIn(1, CrewForm.MAX_MINUTES) * 60_000L) }
     val model = if (served != null) newBackend(connection, served) else make(connection)
     try {
         val (view, read) = sleepView(deck) ?: error("This deck's brain could not be read.")
         val (v, _) = withContext(Dispatchers.Default) { read(view) }
+        val deadline = System.currentTimeMillis() + minutes.coerceIn(1, CrewForm.MAX_MINUTES) * 60_000L
         // The profile's parts (2026-12): a part it leaves out is neither shown nor counted as not reached.
         val clusters = if (profile.merges) SleepBrief.clusters(v) else emptyList()
         val labels = if (profile.distils) SleepBrief.labels(v) else emptyList()
@@ -287,12 +273,12 @@ private suspend fun AiState.sweep(
             return got
         }
         for (group in clusters) {
-            if (clock.isCompleted || capped()) break
+            if (System.currentTimeMillis() > deadline || capped()) break
             shown++
             ask(SleepBrief.cluster(v, group))?.let { SleepBrief.read(it, v, group, n) }?.let { proposed += it; n++ }
         }
         for ((label, entries) in labels) {
-            if (clock.isCompleted || capped()) break
+            if (System.currentTimeMillis() > deadline || capped()) break
             shown++
             ask(SleepBrief.label(label, entries))?.let { SleepBrief.readDistil(it, entries, n) }?.let { proposed += it; n++ }
         }
@@ -311,7 +297,6 @@ private suspend fun AiState.sweep(
             aiShown = shown, notReached = total - shown,
         )
     } finally {
-        clock.cancel()
         closeBackend(model)
         served?.stop()
     }

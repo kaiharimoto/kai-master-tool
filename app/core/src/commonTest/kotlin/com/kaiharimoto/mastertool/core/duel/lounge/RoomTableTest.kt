@@ -48,25 +48,6 @@ class RoomTableTest {
         assertTrue(public.lines.none { l -> names.any { it in l.text } }, public.lines.joinToString { it.text })
     }
 
-    /** So many moves and no more: then words, for a while, and giving up always. */
-    @Test
-    fun aDuelTakesSoManyMovesAndNoMore() {
-        val lp = Wire.Intent(1, listOf(DuelAction.Lp(0, delta = -1)))
-        val said = Wire.Intent(1, listOf(DuelAction.Chat(0, "well met")))
-        val gives = Wire.Intent(1, listOf(DuelAction.Concede(0)))
-        val t = table()
-        fun at(cursor: Int): RoomTable {
-            val last = t.game.entries.last()
-            return t.copy(game = t.game.copy(entries = List(cursor) { t.game.entries.getOrElse(it) { last } }, cursor = cursor))
-        }
-        assertNull(at(RoomTable.MOST - 1).intent(0, lp, 1L, guest).refused)
-        assertEquals(RoomTable.TOO_LONG, at(RoomTable.MOST).intent(0, lp, 1L, guest).refused)
-        assertEquals(RoomTable.TOO_LONG, at(RoomTable.MOST).intent(0, lp.copy(actions = said.actions + lp.actions), 1L, guest).refused)
-        assertNull(at(RoomTable.MOST_SAID - 1).intent(0, said, 1L, guest).refused)
-        assertEquals(RoomTable.TOO_LONG, at(RoomTable.MOST_SAID).intent(0, said, 1L, guest).refused)
-        assertNull(at(RoomTable.MOST_SAID).intent(0, gives, 1L, guest).refused)
-    }
-
     @Test
     fun aSeatCannotNameACardItWasNeverShown() {
         val t = table()
@@ -110,19 +91,6 @@ class RoomTableTest {
         assertEquals(mine, back.table.game.state.seats[1].hand[0])
         assertEquals(listOf("a slip", "go on"), back.table.game.played.takeLast(2).map { (it.action as DuelAction.Chat).text })
         assertEquals(before - 1, back.table.game.sharedWith(spoken.game))
-    }
-
-    /** Every activation is answered, so none could be taken back: the other player's Pass was the last move, and not theirs who asked. */
-    @Test
-    fun aMoveTheOtherHasPassedOnIsTakenBackWithThePass() {
-        var t = table().intent(1, Wire.Intent(1, listOf(DuelAction.ChainAdd(1, null, "a made-up effect"))), 1L, guest).table
-        t = t.intent(0, Wire.Intent(1, listOf(DuelAction.Answer(0, false))), 2L, guest).table
-        val back = t.askTakeBack(1).answerTakeBack(0, true)
-        assertNull(back.refused)
-        assertEquals(emptyList(), back.table.game.state.chain)
-        // Not past a move of theirs.
-        val theirs = t.intent(0, Wire.Intent(2, listOf(DuelAction.Lp(0, -100))), 3L, guest).table
-        assertNotNull(theirs.askTakeBack(1).answerTakeBack(0, true).refused)
     }
 
     @Test

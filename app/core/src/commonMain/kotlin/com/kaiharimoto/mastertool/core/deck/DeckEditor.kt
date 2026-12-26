@@ -8,7 +8,6 @@ import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.model.Format
 import kotlin.math.min
-import com.kaiharimoto.mastertool.core.model.UnknownCard
 
 /** Why an edit could not be applied. Each maps to a message the UI can show. */
 enum class RejectionReason {
@@ -54,8 +53,8 @@ object DeckEditor {
     fun copyLimit(card: Card, format: Format, limits: BanSource? = null): Int =
         min(Deck.MAX_COPIES, (limits?.statusOf(card) ?: card.banStatus(format)).maxCopies)
 
-    /** Whether [card] is allowed to live in [section] at all. Of a number the card list does not know nobody can say: anywhere. */
-    fun sectionAccepts(card: Card, section: DeckSection): Boolean = UnknownCard.holds(card) || when (section) {
+    /** Whether [card] is allowed to live in [section] at all. */
+    fun sectionAccepts(card: Card, section: DeckSection): Boolean = when (section) {
         // The side deck holds both main-deck and extra-deck cards.
         DeckSection.SIDE -> true
         DeckSection.EXTRA -> card.isExtraDeck

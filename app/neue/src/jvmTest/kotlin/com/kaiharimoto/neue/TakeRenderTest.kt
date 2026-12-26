@@ -174,24 +174,6 @@ class TakeRenderTest {
         if (!proc.waitFor(60, TimeUnit.SECONDS) || proc.exitValue() != 0) null else text.lines().filter { it.isNotBlank() }.joinToString(", ")
     }.getOrNull()
 
-    /** B1071: pictures that come two at a time, as where a system runs its timers together, are both in the file. */
-    @Test
-    fun picturesThatComeTwoAtATimeAreBothWritten() {
-        if (!ffmpegHere()) return
-        val file = File(out, "twos.mkv").apply { delete(); parentFile.mkdirs() }
-        val cam = CameraWriter(file, 64, 36)
-        cam.start()
-        val picture = Bgra(64, 36, 64 * 4, ByteArray(64 * 36 * 4) { it.toByte() })
-        for (pair in 0L until 15) repeat(2) { cam.write(picture, pair * 200 / 3) }
-        cam.close()
-        val g = FFmpegFrameGrabber(file)
-        g.start()
-        var count = 0
-        while (g.grabImage() != null) count++
-        g.stop(); g.release()
-        assertEquals(30, count, "a second of thirty")
-    }
-
     @Test
     fun theLiveCameraWritesAFileTheRendererReads() {
         if (!ffmpegHere()) return

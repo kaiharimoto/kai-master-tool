@@ -235,17 +235,15 @@ impl DeckSiding {
         self.matchups.iter().find(|m| m.id == id)
     }
 
-    /// `against`: the matchup against the deck `deck_id`, or linked to no deck and against one called `name`. Of several, the
-    /// one made last that says anything, else the first of the linked, else the first so called (B23).
+    /// `against`: the matchup against the deck `deck_id`, else the one linked to no deck whose opponent is called `name`.
     #[must_use]
     pub fn against(&self, deck_id: Option<&str>, name: Option<&str>) -> Option<&Matchup> {
-        let plain = |text: &str| kotlin::lowercase(kotlin::trim(text));
-        let name = name.map(plain).filter(|n| !n.is_empty());
-        let linked = |m: &&Matchup| deck_id.is_some() && m.deck_id.as_deref() == deck_id;
-        let called = |m: &&Matchup| m.deck_id.is_none() && name.as_ref().is_some_and(|name| plain(&m.name) == *name);
-        let all = || self.matchups.iter();
-        let used = all().rfind(|m| m.started() && (linked(m) || called(m)));
-        used.or_else(|| all().find(linked)).or_else(|| all().find(called))
+        let linked = deck_id.and_then(|id| self.matchups.iter().find(|m| m.deck_id.as_deref() == Some(id)));
+        linked.or_else(|| {
+            let plain = |text: &str| kotlin::lowercase(kotlin::trim(text));
+            let name = name.map(plain).filter(|n| !n.is_empty())?;
+            self.matchups.iter().find(|m| m.deck_id.is_none() && plain(&m.name) == name)
+        })
     }
 
     /// `put`: `matchup` in place of the one with its id, else last.
@@ -399,8 +397,7 @@ fn read_legacy(patterns: Option<&Object>) -> DeckSiding {
     DeckSiding { matchups }
 }
 
-/// `SidingCodec.write`: `extended` with the siding key rewritten after the others, or removed when there is none. Beside the legacy
-/// tool's plans an empty one is written, or they would be read again (B1096).
+/// `SidingCodec.write`: `extended` with the siding key rewritten after the others, or removed when there is none.
 #[must_use]
 pub fn write(extended: Option<&Object>, siding: &DeckSiding) -> Option<Object> {
     let mut out = Object::default();
@@ -409,8 +406,7 @@ pub fn write(extended: Option<&Object>, siding: &DeckSiding) -> Option<Object> {
             out.put(key, value.clone());
         }
     }
-    let legacy = read_legacy(out.get(LEGACY).and_then(Element::as_object));
-    if !siding.matchups.is_empty() || !legacy.matchups.is_empty() {
+    if !siding.matchups.is_empty() {
         out.put(KEY, node(siding));
     }
     (!out.is_empty()).then_some(out)

@@ -1,6 +1,7 @@
 package com.kaiharimoto.neue
 
 import com.kaiharimoto.mastertool.core.library.StartingDeck
+import com.kaiharimoto.mastertool.ui.deckbuilder.KeepFirst
 import com.kaiharimoto.neue.ai.forgetDeckLearning
 import com.kaiharimoto.neue.sync.KeptAside
 import com.kaiharimoto.neue.versions.forgetVersions
@@ -33,7 +34,8 @@ suspend fun NeueHolders.deckGone(id: String) {
     }
     // Never kept first: that would write the deleted deck again. Nor is the builder left empty while there is one to open.
     if (builder.deckId == id) {
-        builder.gone(StartingDeck.pick(deps.deckRepository.all().map { it.entry }, neue.prefs.defaultDeckId))
+        val next = StartingDeck.pick(deps.deckRepository.all().map { it.entry }, neue.prefs.defaultDeckId)
+        if (next != null) builder.load(next, KeepFirst.NEVER) else builder.newDeck(KeepFirst.NEVER)
     }
     decksReload++
 }

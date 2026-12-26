@@ -56,7 +56,7 @@ public final class GuideActivity extends Activity {
                 return answer(request);
             }
         });
-        setContentView(StartActivity.between(this, view));
+        setContentView(view);
         view.loadUrl("https://" + HOST + "/" + (TUNER.equals(file.getName()) ? TUNER : GUIDE));
     }
 

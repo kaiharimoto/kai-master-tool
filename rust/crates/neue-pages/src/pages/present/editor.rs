@@ -28,18 +28,14 @@ use crate::shell::{App, Drawn, Room};
 
 /// The notes' field, and what stands over it.
 pub(super) const NOTES: &str = "present:notes";
-/// The box they and the line over them scroll in.
-const NOTED_IN: &str = "scroll:present:notes";
 const NOTED: &str = "present:notes:next";
 const REHEARSED: &str = "present:notes:rehearse";
 const FIRST: &str = "present:first";
 
-/// The page's width, in dp, under which its panes are a phone's: beside the desk's an upright tablet's slide is a stamp.
-const PANES: f32 = 900.0;
 /// The panes' widths and the notes' height, in dp: a desk's and a phone's.
 const SORTER: (f32, f32) = (196.0, 132.0);
 const PROPS: (f32, f32) = (336.0, 260.0);
-const NOTES_HIGH: (f32, f32) = (112.0, 120.0);
+const NOTES_HIGH: (f32, f32) = (112.0, 72.0);
 
 /// The editor's hands.
 #[derive(Default)]
@@ -65,6 +61,10 @@ pub(super) struct Seen<'a> {
     pub writing: Option<&'a Writing>,
 }
 
+fn of(app: &App, sides: (f32, f32)) -> f32 {
+    if app.builder.form.phone() { sides.1 } else { sides.0 }
+}
+
 /// The page, `room` pixels.
 pub(super) fn body(
     kit: &Kit,
@@ -82,13 +82,7 @@ pub(super) fn body(
     };
     let seen = Seen { app, present, p, slide, writing };
     let high = (room.height - kit.px(bar::HIGH)).max(1);
-    let small = parts::headed_under(kit, app, room, PANES);
-    let of = |(desk, phone): (f32, f32)| kit.px(if small { phone } else { desk });
-    let foot = kit.px(if app.builder.form.phone() { NOTES_HIGH.1 } else { NOTES_HIGH.0 }
-        * if kit.large() { kit.text_scale } else { 1.0 });
-    // Never the most of the height, which is the slide's.
-    let foot = if kit.large() { foot.min(high * 2 / 5) } else { foot };
-    let (left, right) = (of(SORTER), of(PROPS));
+    let (left, right, foot) = (kit.px(of(app, SORTER)), kit.px(of(app, PROPS)), kit.px(of(app, NOTES_HIGH)));
     let middle = (room.width - left - right).max(1);
     let sheet = canvas::Sheet { kit, app, present, writing: editor.words.as_ref() };
     let made = Node::column(
@@ -116,7 +110,7 @@ fn notes(kit: &Kit, seen: &Seen<'_>) -> Node {
     };
     let tip = "Use --- on its own line between cues. Include one for arrival and one per click.";
     let label = kit.label(&label, true).pressing(Press::new("present:notes:tip").tip(tip, None));
-    let mut row = Vec::new();
+    let mut row = vec![label, Node::space().weighted(1.0, true)];
     let shown: Vec<&Slide> = seen.p.slides.iter().filter(|slide| !slide.hidden).collect();
     if !shown.is_empty() {
         let noted = shown.iter().filter(|slide| !kotlin::is_blank(&slide.notes)).count();
@@ -125,22 +119,12 @@ fn notes(kit: &Kit, seen: &Seen<'_>) -> Node {
         row.push(does(&format!("Notes on {noted} of {}", shown.len()), NOTED));
         row.push(does(if rehearsed { "Rehearsed" } else { "Not rehearsed" }, REHEARSED));
     }
-    let (across, down) = (kit.px(16.0), kit.px(8.0));
-    let row = if kit.large() {
-        kit.across(0, std::iter::once(label).chain(row).collect()).with(Modifier::FillMaxWidth)
-    } else {
-        let row = [label, Node::space().weighted(1.0, true)].into_iter().chain(row).collect();
-        Node::row(0, Bias::CENTER, row).with(Modifier::FillMaxWidth)
-    };
+    let row = Node::row(0, Bias::CENTER, row).with(Modifier::FillMaxWidth);
     let said = parts::written(seen.writing, NOTES, &seen.slide.notes);
     let none = "One note for the slide, or a cue for arrival and each click. Separate cues with --- on its own line.";
     let field = parts::notes(kit, seen.app, NOTES, said, none);
-    let held = Node::column(0, Bias::START, vec![row, field]).with(Modifier::Padding(across, down, across, down));
-    if !kit.large() {
-        return held;
-    }
-    let scrolled = Modifier::VerticalScrolled(kit.px(30.0), seen.app.scrolled(NOTED_IN));
-    held.outside(vec![Modifier::FillMaxWidth, scrolled]).named(NOTED_IN)
+    let (across, down) = (kit.px(16.0), kit.px(8.0));
+    Node::column(0, Bias::START, vec![row, field]).with(Modifier::Padding(across, down, across, down))
 }
 
 /// What the field called `name` says now, and whether it may be several lines; none for one that is not the editor's.

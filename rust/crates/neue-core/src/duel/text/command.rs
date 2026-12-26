@@ -35,9 +35,6 @@ pub struct Moves {
     pub whole: bool,
 }
 
-/// `DuelCommand.NO_CARD`: what a line that names a card nobody finds is refused with, before whose.
-pub const NO_CARD: &str = "No card ";
-
 /// `Parsed.Problem`: why not. `choices` are "Did you mean" names or coordinates, never a card the seat cannot see, and
 /// `query` the words they replace.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -447,24 +444,11 @@ pub fn parse(
     secret: i64,
     any_copy: bool,
 ) -> Result<Parsed, Thrown> {
-    parse_over(text, s, seat, catalog, secret, any_copy, !any_copy)
-}
-
-/// [`parse`] with `over`: whether a Field Spell goes over the seat's own (B1192), as it does for a person's line.
-pub(crate) fn parse_over(
-    text: &str,
-    s: &Rc<DuelState>,
-    seat: i32,
-    catalog: &dyn DuelCatalog,
-    secret: i64,
-    any_copy: bool,
-    over: bool,
-) -> Result<Parsed, Thrown> {
     let line = clean(text);
     if line.is_empty() {
         return Ok(Parsed::problem(NOTHING));
     }
-    let reader = Reader { s, seat, catalog, secret, any_copy, over };
+    let reader = Reader { s, seat, catalog, secret, any_copy };
     let head = kotlin::lowercase(before(&line, " "));
     if !line.contains(';') || FREE_TEXT.contains(&head.as_str()) {
         return reader.read(&line);

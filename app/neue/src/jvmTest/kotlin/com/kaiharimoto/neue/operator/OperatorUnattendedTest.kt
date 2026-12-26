@@ -3,7 +3,6 @@ package com.kaiharimoto.neue.operator
 import com.kaiharimoto.mastertool.core.operator.OperatorLog
 import com.kaiharimoto.neue.platform.Platform
 import java.io.File
-import java.io.IOException
 import kotlin.test.BeforeTest
 import com.kaiharimoto.mastertool.core.crash.CrashEntry
 import com.kaiharimoto.mastertool.core.operator.OperatorTools
@@ -19,7 +18,6 @@ import kotlinx.serialization.json.jsonObject
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 /**
@@ -66,17 +64,5 @@ class OperatorUnattendedTest {
         assertTrue(r.error && "Could not ask GitHub" in r.text, r.text)
         assertTrue(OperatorOperate(h).run(OperatorTools.UPDATE, Json.parseToJsonElement("""{"confirm":true}""").jsonObject, "here").error)
         assertTrue(OperatorUnattended(h).busy().isEmpty(), "nothing runs in a fresh app")
-    }
-
-    /** A restart asked for while an update's script waits for this process would start the old build in the middle of the install. */
-    @Test
-    fun oneScriptAtATimeWaitsForThisProcess() {
-        val one = OneHandOver()
-        val begun = mutableListOf<String>()
-        assertFailsWith<IOException> { one.begin { throw IOException("no shell") } }
-        one.begin { begun += "update" }
-        val refused = assertFailsWith<IllegalStateException> { one.begin { begun += "restart" } }
-        assertEquals("An update or a restart is already under way.", refused.message)
-        assertEquals(listOf("update"), begun)
     }
 }

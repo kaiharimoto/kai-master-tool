@@ -38,8 +38,6 @@ import com.kaiharimoto.mastertool.core.duel.mapper.MapperPaths
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishDoc
 import com.kaiharimoto.mastertool.core.duel.effects.goldfish.GoldfishResult
 import com.kaiharimoto.mastertool.core.duel.effects.ScriptBook
-import com.kaiharimoto.mastertool.core.files.FreeId
-import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.search.CardIndex
@@ -214,8 +212,7 @@ class Effects(val dir: File, val cacheDir: File) {
         if (source != null && (FxShelf.needsCompile(sourceHash, compiled) || (force && compiled !is FxRead.Newer))) {
             when (val o = FxCompile.compile(card, source, host(index), index.byId(CardId(card)))) {
                 is FxCompile.Outcome.Compiled -> {
-                    // It can be made again, and is at the next reading: one that cannot be kept never ends this one, with every other card's.
-                    runCatching { write(compiledFile, o.json) }
+                    write(compiledFile, o.json)
                     compiled = FxRead.Script(o.script)
                 }
                 is FxCompile.Outcome.Failed -> compileError = o.why
@@ -546,14 +543,8 @@ class Effects(val dir: File, val cacheDir: File) {
         return next
     }
 
-    /**
-     * A target named for [deckId] (the person's from the pane, Ai's from `fx_target`): put in, replacing one of its id. A [fresh] one of
-     * Ai's takes an id nothing there has, whatever else was named in its moment (B1269).
-     */
-    suspend fun putTarget(deckId: String, target: EndBoard, fresh: Boolean = false): GoldfishDoc? = updateGoldfish(deckId) { d ->
-        val own = if (fresh) target.copy(id = FreeId.at(target.at, { id -> d.targets.any { it.id == id } }) { "ai-$it" }) else target
-        GoldfishCodec.putTarget(d, own)
-    }
+    /** A target named for [deckId] (the person's from the pane, Ai's from `fx_target`): put in, replacing one of its id. */
+    suspend fun putTarget(deckId: String, target: EndBoard): GoldfishDoc? = updateGoldfish(deckId) { GoldfishCodec.putTarget(it, target) }
 
     /** A result the person kept. */
     suspend fun keepResult(deckId: String, result: GoldfishResult): GoldfishDoc? = updateGoldfish(deckId) { GoldfishCodec.keep(it, result) }
@@ -612,7 +603,18 @@ class Effects(val dir: File, val cacheDir: File) {
 
     private fun file(name: String) = File(dir, name)
 
-    private fun write(f: File, text: String) = f.writeWhole(text)
+    private fun write(f: File, text: String) {
+        f.parentFile?.mkdirs()
+        val tmp = File(f.parentFile, ".${f.name}.tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(f)) {
+            f.delete()
+            if (!tmp.renameTo(f)) {
+                f.writeText(text)
+                tmp.delete()
+            }
+        }
+    }
 
     private fun host(index: CardIndex) = FxHost(
         byId = { index.byId(CardId(it)) },

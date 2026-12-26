@@ -1,6 +1,5 @@
 package com.kaiharimoto.mastertool.core.ai.seminar
 
-import com.kaiharimoto.mastertool.core.files.WholeFiles
 import com.kaiharimoto.mastertool.core.present.record.WavReader
 import com.kaiharimoto.mastertool.core.present.record.WavWriter
 import java.io.File
@@ -37,7 +36,8 @@ object SeminarAudio {
         } finally {
             reader.close()
         }
-        if (runCatching { WholeFiles.place(part, out) }.isFailure) return false
+        if (out.exists()) out.delete()
+        if (!part.renameTo(out)) return false
         raw.delete()
         return true
     }

@@ -75,9 +75,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "sign(RemoteApproval.signed(kind, id, n, now))",
             "error(\"The desk closed the connection.\")",
             "error(\"The desk issued no nonce.\")",
-            "?.takeIf { why -> why != RemotePairing.NO_WINDOW } ?: RemotePairing.NOT_TAKEN",
-            "} catch (e: IOException) {",
-            "unanswered = true",
+            "?: \"The desk did not answer.\"",
             "const val TIMEOUT_MS = 10_000",
         ],
     ),
@@ -126,27 +124,6 @@ const PINS: &[(&str, &str, &[&str])] = &[
         TESTS,
         "RemoteTlsTest.kt",
         &["fun anotherCertificateOnEitherSideIsRefused() {", "fun theWindowAdmitsAnUnpinnedPhoneToPairOnly() {"],
-    ),
-    (
-        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/remote",
-        "RemoteDevices.kt",
-        &["\"A phone was paired just now: ${OneLine.quoted(shown(name))}. If it is not yours, unpair it.\""],
-    ),
-    (
-        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/remote",
-        "RemotePairing.kt",
-        &[
-            "const val NO_WINDOW = \"no pairing window is open\"",
-            "The desk did not take this code. Its time may be up, or another phone may have used it. On your computer, look at the ",
-            "phones listed in Settings › Assistant › Runs & usage › Remote, unpair any that is not yours, then choose Pair a phone again.",
-        ],
-    ),
-    (
-        "app/core/src/commonMain/kotlin/com/kaiharimoto/mastertool/core/ai/remote",
-        "RemoteMessages.kt",
-        &[
-            "Not known: this was sent, and the desk did not say what came of it. Look at your desk before you send it again.",
-        ],
     ),
     (TESTS, "MailSealTest.kt", &["fun aReplyFileSwappedInIsNotBelieved() {"]),
 ];

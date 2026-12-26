@@ -143,20 +143,6 @@ internal class AiPresent(private val h: NeueHolders) {
         var touched: String? = null
         var failed = false
         val batch = ArrayList<JsonObject>()
-        // One step of Undo, though what is done is put in the open presentation before anything is waited for.
-        val step = "ai-${System.nanoTime()}"
-
-        /** What was done until here in the open presentation, and none of it left to put over what the person does meanwhile (B1063). */
-        fun put() {
-            p?.let { commit(it, ops, step) }
-            p = null
-        }
-
-        // Whether the person changed which slide is which while something was waited for: a number of Ai's may be another slide's then.
-        var moved = false
-        fun waited(start: Presentation) {
-            if (present.open?.slides?.map { it.id } != start.slides.map { it.id }) moved = true
-        }
 
         fun flushRun() {
             if (batch.isEmpty() || failed) return
@@ -174,19 +160,14 @@ internal class AiPresent(private val h: NeueHolders) {
 
         for (op in ops) {
             if (failed) break
-            if (moved && numbered(op)) {
-                flushRun()
-                if (!failed) lines += "${lines.size + 1}. ${ToolArgs.string(op, "action")}: the person changed the slides' order meanwhile, so a number may be another slide's now. " +
-                    "Read them again with present_state, and name them by id."
-                failed = true
-                break
-            }
             when (val action = ToolArgs.string(op, "action")) {
                 "create" -> {
                     flushRun()
                     if (failed) break
                     // What was edited before stays, as its own step.
-                    put()
+                    p?.let { commit(it, ops) }
+                    // Nothing of it is left to put over what the person does while the new one is made.
+                    p = null
                     val made = try {
                         create(op)
                     } catch (e: ModuleProblem) {
@@ -202,13 +183,11 @@ internal class AiPresent(private val h: NeueHolders) {
                     present.create(made)
                     h.neue.go(Page.PRESENT)
                     p = made
-                    moved = false
                     lines += "${lines.size + 1}. Made “${made.name}” (id ${made.id}), ${Presentation.styleName(made.style)}, ${made.slides.size} slides"
                 }
                 "add_module" -> {
                     flushRun()
                     val start = p ?: run { lines += "There is no presentation open."; failed = true; null } ?: break
-                    put()
                     val made = try {
                         addModule(start, op)
                     } catch (e: ModuleProblem) {
@@ -222,7 +201,6 @@ internal class AiPresent(private val h: NeueHolders) {
                         break
                     }
                     val (next, line, first) = made
-                    waited(start)
                     p = next
                     first?.let { touched = it }
                     lines += "${lines.size + 1}. $line"
@@ -237,20 +215,12 @@ internal class AiPresent(private val h: NeueHolders) {
                         failed = true
                         break
                     }
-                    put()
                     // A siding slide follows its own matchup (the audit's B2); one whose matchup is gone is left, and said.
                     when (val r = ModuleData.refreshed(h, start, s)) {
                         is Modules.Refreshed.Made -> {
-                            if (busy) {
-                                lines += "${lines.size + 1}. refresh_module: $BUSY Nothing was changed by it."
-                                failed = true
-                                break
-                            }
-                            waited(start)
-                            val now = present.open ?: break
-                            p = PresentEdits.updateSlide(now, s.id) { r.slide }
+                            p = PresentEdits.updateSlide(start, s.id) { r.slide }
                             touched = s.id
-                            lines += "${lines.size + 1}. Refreshed slide ${now.indexOf(s.id) + 1} from its data; what was changed by hand stayed"
+                            lines += "${lines.size + 1}. Refreshed slide ${start.indexOf(s.id) + 1} from its data; what was changed by hand stayed"
                         }
                         is Modules.Refreshed.Gone -> {
                             lines += "${lines.size + 1}. refresh_module: slide ${start.indexOf(s.id) + 1} was left as it was. ${r.why}"
@@ -276,8 +246,7 @@ internal class AiPresent(private val h: NeueHolders) {
             }
         }
         flushRun()
-        put()
-        present.seal()
+        p?.let { commit(it, ops) }
         touched?.let { t -> if (present.open?.slide(t) != null) { present.slideId = t; present.selection = emptySet() } }
         val open = present.open
         val text = buildString {
@@ -292,10 +261,11 @@ internal class AiPresent(private val h: NeueHolders) {
         return MetaAnswer(text.trim(), summary, isError = failed && lines.size <= 1)
     }
 
-    private fun commit(next: Presentation, ops: List<JsonObject>, step: String) {
+    private fun commit(next: Presentation, ops: List<JsonObject>) {
         if (present.open?.id != next.id) return
         val what = ops.mapNotNull { ToolArgs.string(it, "action") }.distinct().joinToString(", ") { it.replace('_', ' ') }
-        present.commit(next, "Ai: $what", step)
+        present.commit(next, "Ai: $what")
+        present.seal()
     }
 
     private suspend fun create(op: JsonObject): Presentation? {
@@ -362,15 +332,8 @@ internal class AiPresent(private val h: NeueHolders) {
         )
     }
 
-    /** Whether [op] names a slide, or a place among them, by its number. */
-    private fun numbered(op: JsonObject): Boolean =
-        listOf("slide", "after", "to").any { key -> (op[key] as? JsonPrimitive)?.contentOrNull?.trim()?.toIntOrNull() != null }
-
-    /**
-     * A module's slides, made from the app's data and what Ai gave, after the slide it names: put in the presentation as it is once
-     * its data has come, which the person may have changed meanwhile.
-     */
-    private suspend fun addModule(start: Presentation, op: JsonObject): Triple<Presentation, String, String?>? {
+    /** A module's slides, made from the app's data and what Ai gave, after the slide it names. */
+    private suspend fun addModule(p: Presentation, op: JsonObject): Triple<Presentation, String, String?>? {
         val type = ToolArgs.string(op, "type")?.replace(' ', '_')?.let { t -> Modules.all.firstOrNull { it.equals(t, ignoreCase = true) } } ?: return null
         val unknown = ArrayList<String>()
         fun picks(key: String): List<Pick> = (op[key] as? JsonArray).orEmpty().mapNotNull { e ->
@@ -403,18 +366,13 @@ internal class AiPresent(private val h: NeueHolders) {
                 input = input.copy(params = mapOf("event" to event))
             }
         }
-        val gathered = ModuleData.gather(h, start, type, input)
-        val p = present.open?.takeIf { it.id == start.id } ?: throw ModuleProblem("add_module: the presentation was put away meanwhile; nothing added.")
-        if (busy) throw ModuleProblem("add_module: $BUSY Nothing was added.")
+        val gathered = ModuleData.gather(h, p, type, input)
         if (type == Modules.SIDING && gathered.matchups.isEmpty()) throw ModuleProblem("add_module siding: the deck has no siding plans (or none by those names). Make them with set_siding_plan first.")
         if (type == Modules.MATCHUPS && gathered.rows.isEmpty()) throw ModuleProblem("add_module matchups: no practice games are logged for this deck. Log them with log_game first.")
         // Opening odds and Ratios with no groups, as the dialog refuses them (the audit's I3).
         Modules.missing(type, gathered)?.let { throw ModuleProblem("add_module ${type.lowercase()}: $it") }
         val slides = Modules.generate(type, gathered, System.currentTimeMillis())
-        // A number is the slide's that had it when Ai asked.
-        val follows = ToolArgs.string(op, "after")?.let { r -> start.slide(r) ?: r.toIntOrNull()?.let { start.slides.getOrNull(it - 1) } }
-        if (follows != null && p.slide(follows.id) == null) throw ModuleProblem("add_module: the slide it was to follow was taken away meanwhile; nothing added.")
-        var after = ToolArgs.string(op, "after")?.let { r -> follows?.let { p.indexOf(it.id) } ?: r.toIntOrNull()?.minus(1) }
+        var after = ToolArgs.string(op, "after")?.let { r -> p.slide(r)?.let { p.indexOf(it.id) } ?: r.toIntOrNull()?.minus(1) }
             ?: (p.slides.lastIndex - if (p.slides.lastOrNull()?.layout == SlideLayouts.END_CARD) 1 else 0)
         var next = p
         slides.forEach { s -> next = PresentEdits.addSlide(next, s, after); after++ }

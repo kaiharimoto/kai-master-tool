@@ -21,8 +21,6 @@ pub struct Told {
     pub forgets: usize,
     pub hushes: usize,
     pub said: Vec<(String, f32)>,
-    /// Whether it says something still, or anybody listens.
-    pub taken: bool,
     pub tells: Vec<(u64, Heard)>,
     /// How often it was asked what it has to tell.
     pub asked: usize,
@@ -65,10 +63,6 @@ impl Speech for Voice {
 
     fn hush(&mut self) {
         self.0.borrow_mut().hushes += 1;
-    }
-
-    fn taken(&mut self) -> bool {
-        self.0.borrow().taken
     }
 }
 

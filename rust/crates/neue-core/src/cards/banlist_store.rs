@@ -125,12 +125,7 @@ pub fn file(region: Format) -> String {
 /// The difference wraps as a `Long` does.
 #[must_use]
 pub fn stale(doc: Option<&BanlistDoc>, now: i64) -> bool {
-    doc.is_none_or(|doc| doc.lists.is_empty() || old(doc.checked, now))
-}
-
-/// Read a week or more ago, or in a time still to come: by a clock that was wrong then, and nobody knows when (B577).
-fn old(at: i64, now: i64) -> bool {
-    at > now || now.wrapping_sub(at) >= WEEK_MS
+    doc.is_none_or(|doc| doc.lists.is_empty() || now.wrapping_sub(doc.checked) >= WEEK_MS)
 }
 
 /// `BanlistPlan.pages`: the pages of `titles` (the category, read now) to fetch, given what `doc` keeps; `today` is
@@ -146,7 +141,7 @@ pub fn pages(doc: Option<&BanlistDoc>, titles: &[String], today: &str, now: i64)
         let due = kept.is_none_or(|list| {
             let current = list.end.as_deref().is_none_or(|end| kotlin::compare(end, today) != Ordering::Less);
             let fetched = doc.and_then(|doc| doc.fetched.iter().find(|(k, _)| k == t)).map_or(0, |(_, at)| *at);
-            current && old(fetched, now)
+            current && now.wrapping_sub(fetched) >= WEEK_MS
         });
         if due {
             out.push(t.clone());

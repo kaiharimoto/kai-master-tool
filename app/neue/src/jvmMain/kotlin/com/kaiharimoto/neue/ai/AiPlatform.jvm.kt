@@ -5,7 +5,6 @@ import com.kaiharimoto.mastertool.core.ai.mcp.McpServerCore
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.async.thread
 import com.kaiharimoto.mastertool.core.async.threads
-import com.kaiharimoto.mastertool.core.files.inItsPlace
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.neue.platform.Platform
 import com.sun.net.httpserver.HttpServer
@@ -29,6 +28,8 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.nio.channels.FileChannel
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.security.SecureRandom
 import java.util.concurrent.Executors
@@ -70,13 +71,30 @@ actual object SecretStore {
 }
 
 /**
+ * [from] put where [to] is in one step, or refused with [to] as it was (B1012). Another program that holds the file on Windows
+ * refuses the step: it is tried again for a moment, as a virus scanner lets go of it, and [to] is never deleted to make room. The
+ * step is the atomic one alone, since Java's other move deletes what is there first.
+ */
+internal fun inItsPlace(from: File, to: File) {
+    repeat(3) {
+        try {
+            Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            return
+        } catch (e: IOException) {
+            Thread.sleep(40)
+        }
+    }
+    Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
+}
+
+/**
  * The desk's keys: one plain JSON object of names to values in [file], readable by its owner alone (as Hermes
  * keeps `~/.hermes/.env`), every write whole and atomic.
  *
  * A file that is there and cannot be read whole (locked by another program on Windows, cut short) is a failure, never an
  * empty store, and nothing is written over it (Phase K's review): writing back what was read would wipe every key.
  */
-class SecretFileStore(private val file: File, private val replace: (File, File) -> Unit = { from, to -> inItsPlace(from, to) }) {
+class SecretFileStore(private val file: File, private val replace: (File, File) -> Unit = ::inItsPlace) {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** Every key, or why the file could not be read. A missing or blank file is an empty store. */

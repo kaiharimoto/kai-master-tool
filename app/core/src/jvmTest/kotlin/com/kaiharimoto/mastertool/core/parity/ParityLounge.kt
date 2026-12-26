@@ -116,7 +116,7 @@ internal object ParityLounge {
             }
             val rooms = l.rooms.joinToString(" ") { "${it.id}:${it.canStart}:${it.siding}:${it.seated("m1")}:${it.barred("m1")}:${it.open("m1")}" }
             val seats = (listOf("host", "m1", "m2", "m3")).joinToString(" ") { m -> "${l.seatOf(m)?.let { (r, i) -> "${r.id}/$i" }}" }
-            list(said, word("$rooms $seats ${l.member("m2")?.nick} ${l.room(null)?.id} ${l.room("r1")?.name} ${l.room("r1")?.leaving("m1")} ${l.room("r1")?.absent("m1")?.let { (i, why) -> "$i $why" }}"))
+            list(said, word("$rooms $seats ${l.member("m2")?.nick} ${l.room(null)?.id} ${l.room("r1")?.name} ${l.room("r1")?.leaving("m1")}"))
         }
         return ParityCase(name, buildJsonObject { put("op", "asks"); put("lounge", start); put("whole", whole); put("asks", JsonArray(asks.map(::asked))) }, JsonArray(answers))
     }
@@ -205,11 +205,6 @@ internal object ParityLounge {
             add(changed("a room of one seat", short, listOf(LoungeAsk.Ready("m1", "d", "d"), LoungeAsk.Playing("r1", true), LoungeAsk.Playing("r2", true), LoungeAsk.Enter("m1", "r2"), LoungeAsk.Sit("m1", 0, 1L)), whole = true))
             for (k in 1L..16L) add(changed("a Lounge changed at random $k", "{}", walk(SplitMix(900L + k), 90), whole = false))
             addAll(ParityStir.made("lounge-rules", 2) { i, r -> listOf(changed("a Lounge changed by a stir $i", "{}", walk(r, 60), whole = false)) })
-            // Signs nobody sees, the table's own name, and Ai stood up in a duel and between a match's games.
-            val unseen = listOf("\u3164", " \u200b ", "\u202eOne", "O\u00adne", "O\u200dne", "\u200d\ufe0f", "One\u0007 \u2800Two", "\ud83d\ude00\u200d\ud83d\ude00", "THE  table", "The table 2")
-            add(ParityCase("signs nobody sees", buildJsonObject { put("op", "nicks"); put("texts", T.words(unseen)) }, JsonArray(unseen.map { word(LoungeRules.nick(it)) })))
-            add(changed("rooms and names of signs nobody sees", "{}", listOf(LoungeAsk.Join("m1", "The Table"), LoungeAsk.Join("m1", "One")) + unseen.mapIndexed { i, n -> LoungeAsk.Create("m1", "q$i", n) }, whole = true))
-            add(changed("Ai stood up while it plays", "{}", listOf(LoungeAsk.Join("host", "Host", true), LoungeAsk.Join("m1", "One"), LoungeAsk.Join("m2", "Two"), LoungeAsk.Join("m3", "Three"), LoungeAsk.Create("m1", "r1", "First"), LoungeAsk.Enter("m2", "r1"), LoungeAsk.Enter("m3", "r1"), LoungeAsk.Enter("host", "r1"), LoungeAsk.SetRoom("host", "r1", ai = true, bestOf = 3), LoungeAsk.Sit("m1", 0, 1L), LoungeAsk.SeatAi("m2", 1, true, "d1", "Ai's"), LoungeAsk.Playing("r1", true)) + listOf("m1", "m2", "m3", "host").map { LoungeAsk.SeatAi(it, 1, false) } + LoungeAsk.Playing("r1", false) + LoungeAsk.Match("r1", siding) + LoungeAsk.SeatAi("m3", 1, false) + listOf("m1", "m2", "host").flatMap { listOf(LoungeAsk.Match("r1", siding), LoungeAsk.SeatAi(it, 1, false), LoungeAsk.SeatAi("m2", 1, true, "d1", "Ai's")) }, whole = true))
             for (t in listOf(names + ParityStir.texts("lounge-nick", names, listOf(" ", "_", "-", ".", "@", "x")))) add(ParityCase("nicknames", buildJsonObject { put("op", "nicks"); put("texts", T.words(t)) }, JsonArray(t.map { word(LoungeRules.nick(it)) })))
             val scores = listOf(MatchScore(), MatchScore(3), siding, siding.copy(first = 0), siding.copy(sided = listOf(true, false)), siding.copy(sided = listOf(true, true), first = 1), siding.copy(chooser = null), MatchScore(3, listOf(2, 0), 2), MatchScore(3, listOf(1, 2), 3), MatchScore(1, listOf(0, 1), 1), MatchScore(1, listOf(0, 0), 1), MatchScore(3, listOf(1, 1), 2, chooser = 0), MatchScore(5, listOf(2, 1), 3), MatchScore(0), MatchScore(2, listOf(1, 0), 1), MatchScore(3, listOf(1, 0), 1, sided = listOf(true, true)), MatchScore(-1), MatchScore(3, listOf(1, 0), 1, true, listOf(true, true, false), 0), MatchScore(3, listOf(0, 0), 2, siding = true, chooser = 1))
             add(ParityCase("a match's score", buildJsonObject { put("op", "scores"); put("scores", JsonArray(scores.map(::score))) }, JsonArray(scores.map { m ->
@@ -249,7 +244,7 @@ internal object ParityLounge {
         listOf(
             LoungeWire.Hi(), LoungeWire.Hi(1, "One", "a-token"), LoungeWire.Create("First"), LoungeWire.Enter("r1"), LoungeWire.Enter(null), LoungeWire.Sit(1), LoungeWire.Sit(0, "r1"), LoungeWire.Stand, LoungeWire.Ready("d1"), LoungeWire.Swap(), LoungeWire.Swap(true), LoungeWire.Swap(false), LoungeWire.AiSeat(0), LoungeWire.AiSeat(1, false, "d1"),
             LoungeWire.RoomSet("r1"), LoungeWire.RoomSet("r1", true, false, 3, true, "max"), LoungeWire.Close("r1"), LoungeWire.Kick("m1"), LoungeWire.Say("words"), LoungeWire.Decks, LoungeWire.DeckGet("d1"), LoungeWire.DeckSave(name = "A deck", text = "#main\n1\n"), LoungeWire.DeckSave("d1", "A deck", "x", "lib"), LoungeWire.Check("x"), LoungeWire.DeckDelete("d1"),
-            LoungeWire.Side(listOf(1), listOf(2), emptyList()), LoungeWire.Side(emptyList(), emptyList(), listOf(3), true), LoungeWire.End, LoungeWire.AskAi("why?"), LoungeWire.AskAi("why?", true), LoungeWire.Bye, LoungeWire.Beat, LoungeWire.Welcome("m1", "a-token"), LoungeWire.Welcome("m1", "a-token", 3), LoungeWire.State(Lounge()), LoungeWire.State(l.copy(aiOff = "no connection")),
+            LoungeWire.Side(listOf(1), listOf(2), emptyList()), LoungeWire.Side(emptyList(), emptyList(), listOf(3), true), LoungeWire.End, LoungeWire.AskAi("why?"), LoungeWire.AskAi("why?", true), LoungeWire.Bye, LoungeWire.Welcome("m1", "a-token"), LoungeWire.Welcome("m1", "a-token", 3), LoungeWire.State(Lounge()), LoungeWire.State(l.copy(aiOff = "no connection")),
             LoungeWire.Seated("r1", 1), LoungeWire.Seated(null, null, true), LoungeWire.Refused("no"), LoungeWire.Rejected("full"), said, said.copy(room = null, at = 0L), LoungeWire.Chat(null, listOf(said)), LoungeWire.Chat("r1", emptyList()), LoungeWire.Talk("r1", listOf(TalkEntry(1L, "One", false, "why?"), TalkEntry(2L, "Ai", true, "so", "m1"))), LoungeWire.Talk("r1", emptyList(), true, "so far"),
             LoungeWire.Siding("r1", 2, listOf(1), listOf(2), listOf(3)), LoungeWire.Siding("r1", 2, listOf(1), listOf(2), listOf(3), true), LoungeWire.DeckList(listOf(DeckInfo("d1", "A deck", 40, 15, 15), DeckInfo("d2", "B", 1, 0, 0, false, listOf("too few")))), LoungeWire.DeckList(emptyList(), "TCG"), LoungeWire.Checked(emptyList()), LoungeWire.Checked(listOf("too few"), "TCG"), LoungeWire.Deck("d1", "A deck", "x"),
         ) + N.messages.map { LoungeWire.Table(it) }
@@ -288,7 +283,7 @@ internal object ParityLounge {
             }))
             val counts = listOf(200, 201, 7_000)
             add(ParityCase("a deck too long", buildJsonObject { put("op", "long"); put("counts", T.ints(counts)); put("sides", T.ints(listOf(100, 101))) }, plus(JsonArray(counts.map { n -> val text = "#main\n" + "900000001\n".repeat(n); LoungeDecks.read(text).let { d -> list(number(d?.main?.size), word(d?.let(LoungeDecks::tooLarge))) } }), number(LoungeDecks.MAX_DECKS), number(LoungeDecks.MAX_TEXT), truth(LoungeDecks.read("900000001\n#" + "x".repeat(LoungeDecks.MAX_TEXT - 11)) != null), truth(LoungeDecks.read("900000001\n#" + "x".repeat(LoungeDecks.MAX_TEXT - 10)) != null), word(LoungeDecks.read("!side\n" + "900000001\n".repeat(100))?.let(LoungeDecks::tooLarge)), word(LoungeDecks.read("!side\n" + "900000001\n".repeat(101))?.let(LoungeDecks::tooLarge)))))
-            val called = listOf("", " ", "A deck", "  A \t\n deck ", "x".repeat(61), "x ".repeat(40), "x".repeat(59) + " y", "\u00a0", "\u202eA\u0000deck", "\u200b", "\u200d")
+            val called = listOf("", " ", "A deck", "  A \t\n deck ", "x".repeat(61), "x ".repeat(40), "x".repeat(59) + " y", "\u00a0")
             add(ParityCase("a deck's name", buildJsonObject { put("op", "names"); put("texts", T.words(called)) }, T.words(called.map(LoungeDecks::name))))
             // As 1.1.48 kept a deck, as 1.1.50 does, and as a later build may.
             val kept = listOf("""{"name":"Pasted deck","text":"#main\n1001\n#extra\n!side\n"}""", """{"name":"Made-up","text":"#main\n1\n","library":"lib-7","later":1}""", """{"name":"x"}""", """{"name":"x","text":"y","library":null}""", "")
@@ -465,10 +460,6 @@ internal object ParityLounge {
             add(session("moves asked back after words", A.game(T.hands), listOf(
                 intent(0, DuelAction.Lp(0, -500)), intent(0, DuelAction.Chat(0, "a slip")), ask(0), answer(1, true), intent(0, DuelAction.Lp(0, -700)), intent(1, DuelAction.Chat(1, "sure?")), intent(0, DuelAction.Chat(0, "no")), ask(0), answer(1, true),
                 intent(1, DuelAction.Lp(1, -100)), intent(0, DuelAction.Chat(0, "mine?")), ask(0), answer(1, true), ask(1), answer(0, true), ask(0), answer(1, true),
-            )))
-            add(session("moves asked back once the other had answered them", A.game(T.hands), listOf(
-                windows(1, "always"), windows(0, "always"), intent(0, DuelAction.Lp(0, -500)), intent(1, DuelAction.Answer(1, false)), ask(0), answer(1, true), intent(0, DuelAction.Lp(0, -700)), intent(1, DuelAction.Answer(1, true)), intent(1, DuelAction.Chat(1, "wait")), ask(0), answer(1, true),
-                intent(0, DuelAction.Lp(0, -100)), intent(1, DuelAction.Answer(1, true)), intent(1, DuelAction.Lp(1, -100)), intent(0, DuelAction.Answer(0, false)), ask(0), answer(1, true), ask(1), answer(0, true), ask(1), answer(0, true),
             )))
             add(session("a table asked to take back the deal", DuelGame.start(T.header(hand = 5), 3L), listOf(ask(0), answer(1, true), intent(0, DuelAction.Draw(0)), ask(0), answer(1, true), ask(0), answer(1, true))))
             for ((k, log) in (A.logs.drop(5).take(9) + A.logs.drop(14)).withIndex()) {

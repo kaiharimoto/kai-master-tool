@@ -279,7 +279,7 @@ impl Center {
         let prints = self.window().does(move |host| {
             let app = &host.app;
             let stored =
-                app.library.as_deref().and_then(|library| neue_store::decks::by_id(library, &deck).ok()).flatten();
+                app.library.as_ref().and_then(|library| neue_store::decks::by_id(library, &deck).ok()).flatten();
             let deck = stored.map(|stored| stored.entry.deck).filter(|deck| !deck.main.is_empty());
             let find = |id| app.builder.cards.by_id(id);
             deck.map_or_else(Vec::new, |d| vec![ledger::fingerprint(&d, Some(&find)), ledger::fingerprint_v1(&d)])

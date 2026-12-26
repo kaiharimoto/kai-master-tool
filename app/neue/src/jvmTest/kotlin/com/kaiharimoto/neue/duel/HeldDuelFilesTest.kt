@@ -69,7 +69,7 @@ class HeldDuelFilesTest {
             val duels = Duels(dir)
             duels.keepRuling(null, null, "Dice pick who starts")
             duels.rulingsSettled()
-            val inTheWay = File(f.parentFile, ".${f.name}.tmp")
+            val inTheWay = File(f.parentFile, "${f.name}.tmp")
             assertTrue(inTheWay.mkdirs())
             duels.keepRuling(null, null, "Best of three")
             duels.rulingsSettled()

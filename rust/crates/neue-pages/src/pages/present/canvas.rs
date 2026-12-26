@@ -22,7 +22,6 @@ use super::menus;
 use super::words::{self, Words};
 use crate::desk::{Button, Wheel};
 use crate::fingers::{Finger, FingerPhase, LONG_PRESS_MS, SLOP_DP};
-use crate::parts;
 use crate::present::actions;
 use crate::present::holder::{Presentations, Tab};
 use crate::present::marks::{self, Marks, Selected};
@@ -38,8 +37,6 @@ const SEVERAL: &str = "present:several";
 const SHAPE: &str = "present:shape";
 /// The header on a phone, which runs along.
 const HEADER: &str = "scroll:across:present:header";
-/// The room over the slide, in dp, that has some for the hint beside what a finger presses.
-const HINTED: f32 = 480.0;
 
 /// How far a notch of the wheel moves a zoomed slide, in pixels.
 const WHEEL_PAN: f32 = 48.0;
@@ -633,7 +630,7 @@ impl Sheet<'_> {
             0,
             Bias::START,
             vec![
-                self.header(size.0).outside(vec![Modifier::Width(size.0), Modifier::Height(head)]),
+                self.header().outside(vec![Modifier::Width(size.0), Modifier::Height(head)]),
                 // A slide drawn close runs on to the pane's own edges.
                 self.slide(within).outside(vec![Modifier::Clip, Modifier::Padding(round, 0, round, round)]),
             ],
@@ -641,11 +638,10 @@ impl Sheet<'_> {
     }
 
     /// What a click does here, a finger's two switches, and the zoom.
-    fn header(&self, width: i32) -> Node {
+    fn header(&self) -> Node {
         let (kit, present) = (self.kit, self.present);
         let form = self.app.builder.form;
-        // An upright tablet's slide is as narrow as a phone's lying down: the hint gives way to what can be pressed.
-        let (touch, phone) = (form.touch(), form.phone() || form.touch() && parts::under(kit, width, HINTED));
+        let (touch, phone) = (form.touch(), form.phone());
         let press = |words: &str, name: &str| {
             let on = kit.action(words, ActionStyle::default());
             on.pressing(Press::new(name))

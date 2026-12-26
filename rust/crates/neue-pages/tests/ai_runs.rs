@@ -1,7 +1,7 @@
 //! What Ai runs by itself, in Settings: what each kind of agent runs on, how a sleep with Ai runs, and the schedules, which are
 //! paused, deleted and said yes to by the person's press alone (`RunSettings`).
 
-use neue_pages_common as common;
+mod common;
 
 use common::ai::connection;
 use common::crews::{Acts, TALL, choose, desk, until};

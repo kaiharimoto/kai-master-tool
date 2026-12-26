@@ -349,7 +349,7 @@ impl Dialog for Restyle {
             labelled(
                 kit,
                 "A picture, if you like: your logo, banner or channel",
-                vec![kit.across(0, picture).outside(vec![kit.flush_start()])],
+                vec![Node::row(0, Bias::CENTER, picture).outside(vec![kit.flush_start()])],
             ),
         ];
         Some(form(kit, parts))

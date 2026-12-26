@@ -45,14 +45,6 @@ fn key(host: &mut Host, key: &'static str, ctrl: bool) {
     assert!(host.dispatch(Input::Key(key, ctrl, false, false)).handled, "{key}");
 }
 
-fn click(host: &mut Host, name: &str) {
-    host.lay_out().expect("a page");
-    let at = host.laid().expect("a page").placed.press_at(name).expect(name);
-    let (x, y) = (at[0].midpoint(at[2]), at[1].midpoint(at[3]));
-    host.dispatch(Input::Pressed(x, y, neue_pages::desk::Button::Primary, false));
-    host.dispatch(Input::Released(x, y, neue_pages::desk::Button::Primary));
-}
-
 /// The chord that does `action`, pressed; a moment after the last, since one press arriving twice is one (`ActionEcho`).
 fn press(host: &mut Host, action: DeskAction) {
     std::thread::sleep(Duration::from_millis(30));
@@ -124,15 +116,6 @@ fn the_frame_meter_asks_for_every_frame_while_it_stands_and_none_after() {
     assert!(!host.take_redraw() && !says(&mut host, &line));
 }
 
-/// The window's look, what it asked of the library's thread written, and heard of.
-fn turn(host: &mut Host) -> Option<Instant> {
-    host.tick();
-    if let Some(library) = &host.app.library {
-        library.settle();
-    }
-    host.tick()
-}
-
 #[test]
 fn a_setting_changed_is_drawn_at_once_kept_a_moment_later_and_there_next_time() {
     let (_dir, root) = root();
@@ -149,7 +132,7 @@ fn a_setting_changed_is_drawn_at_once_kept_a_moment_later_and_there_next_time() 
     let wake = host.tick().expect("the settings are owed");
     assert!(wake <= Instant::now() + neue_host::KEEP_SETTINGS);
     std::thread::sleep(neue_host::KEEP_SETTINGS + Duration::from_millis(20));
-    assert_eq!(turn(&mut host), None);
+    assert_eq!(host.tick(), None);
     assert_eq!((stored().theme, stored().scale.to_bits()), (NeueTheme::Ink, 1.125f32.to_bits()));
     drop(host);
     assert_eq!(open(&root).app.look(), (Look::Dark, false));
@@ -167,13 +150,11 @@ fn a_save_asked_for_is_written_whatever_the_deck_holds_and_says_so() {
     host.save();
     assert_eq!(decks(), before);
     press(&mut host, DeskAction::Save);
-    turn(&mut host);
     assert_eq!(decks(), before + 1, "asked for, it is kept");
     assert!(says(&mut host, "Saved \"Untitled Deck\"."));
     // Asked for again with nothing changed since, it still says so.
     host.app.builder.toast = None;
     press(&mut host, DeskAction::Save);
-    turn(&mut host);
     assert_eq!((decks(), host.app.builder.said()), (before + 1, Some("Saved \"Untitled Deck\".")));
 }
 
@@ -277,7 +258,7 @@ fn what_is_typed_on_prep_is_written_a_moment_after_the_last_key() {
     host.dispatch(Input::Moved(1_500.0, 800.0));
     assert_eq!(host.tick(), Some(later));
     std::thread::sleep(neue_host::KEEP_SETTINGS);
-    turn(&mut host);
+    host.tick();
     assert_eq!(stored().events[0].name, "New event!!");
     // And as the window closes.
     host.dispatch(Input::Typed("?"));
@@ -459,7 +440,7 @@ fn auto_save_turned_on_saves_what_was_not_saved() {
     let wake = host.tick().expect("a save is owed");
     assert!(host.app.builder.dirty && wake > Instant::now(), "a moment later, not at once");
     std::thread::sleep(neue_host::AUTO_SAVE + Duration::from_millis(50));
-    turn(&mut host);
+    host.tick();
     assert!(!host.app.builder.dirty, "Auto save wrote it");
     assert_eq!(open(&root).app.builder.deck, changed);
 }
@@ -476,134 +457,9 @@ fn a_deck_changed_as_the_app_closes_is_kept_where_auto_save_owes_it() {
         changed.main.pop().expect("a card");
         (host.app.builder.deck, host.app.builder.dirty) = (changed.clone(), true);
         host.closing();
-        // A second word of the same close, or a close after a restart's copy, makes no second one.
-        host.closing();
-        let copies = root.files("recovered").expect("listed");
-        let mut next = open(&root);
-        next.restarted(&root);
-        assert_eq!(next.app.builder.deck, if auto { changed.clone() } else { was }, "Auto save {auto}");
-        if auto {
-            assert!(copies.is_empty() && next.app.notes.said().is_none(), "{copies:?}");
-            continue;
-        }
-        // B996: with Auto save off the change is not lost. It is beside the decks, and the next start names it and opens it.
-        let [copy] = &copies[..] else { panic!("{copies:?}") };
-        let note = next.app.notes.said().expect("told");
-        assert_eq!(
-            note.words(),
-            format!("Your unsaved deck was kept as {} in the recovered folder.", &copy["recovered/".len()..])
-        );
-        let decks = next.app.builder.deck_id.clone();
-        click(&mut next, "shell:note");
-        next.tick();
-        assert!(root.read("operator/guard-restart.txt").is_err(), "answered, and let go of");
-        assert_eq!(next.app.builder.deck, changed);
-        assert!(copy.starts_with(&format!("recovered/{} 20", next.app.builder.name)), "{copy}");
-        assert!(
-            decks.is_some() && next.app.builder.deck_id.is_none(),
-            "beside the deck it was made from, never over it"
-        );
+        let now = open(&root).app.builder.deck;
+        assert_eq!(now, if auto { changed } else { was }, "Auto save {auto}");
     }
-}
-
-/// A deck that was only opened, or changed and changed back, is in the library as it stands: no copy, and nothing to say (B996).
-#[test]
-fn a_deck_that_is_as_the_library_has_it_leaves_no_copy_as_the_app_closes() {
-    for changed in [false, true] {
-        let (_dir, root) = root();
-        let mut host = open(&root);
-        host.app.builder.prefs.auto_save = false;
-        if changed {
-            let card = host.app.builder.deck.main.pop().expect("a card");
-            host.app.builder.deck.main.push(card);
-            host.app.builder.dirty = true;
-        }
-        host.closing();
-        assert_eq!(root.files("recovered").expect("listed"), [""; 0], "changed {changed}");
-        let mut next = open(&root);
-        next.restarted(&root);
-        assert!(next.app.notes.said().is_none());
-        // Its name is a change too.
-        host.app.builder.name.push_str(" Two");
-        host.app.builder.dirty = true;
-        host.closing();
-        assert_eq!(root.files("recovered").expect("listed").len(), 1);
-    }
-}
-
-/// What a crash's hook copies, with Auto save on or off: the deck as it stood between two inputs, and none where nothing is unsaved.
-/// The library is not asked, so it may be held; and what the input that broke had half changed is not in the copy.
-#[test]
-fn a_crash_copies_the_deck_as_it_last_stood_whole() {
-    for auto in [true, false] {
-        let (_dir, root) = root();
-        let mut host = open(&root);
-        host.app.builder.prefs.auto_save = auto;
-        let standing = host.standing();
-        host.dispatch(Input::Moved(1.0, 1.0));
-        standing.copy();
-        assert_eq!(root.files("recovered").expect("listed"), [""; 0], "nothing is unsaved");
-        host.app.builder.name = "Zo\u{eb}".into();
-        host.app.builder.dirty = true;
-        let whole = host.app.builder.deck.clone();
-        host.dispatch(Input::Moved(2.0, 2.0));
-        let held = neue_store::open(&root).expect("opened");
-        held.execute_batch("BEGIN EXCLUSIVE").expect("held");
-        host.app.builder.deck.main.clear();
-        let began = Instant::now();
-        standing.copy();
-        assert!(began.elapsed() < Duration::from_secs(1), "{:?}", began.elapsed());
-        drop(held);
-        let copies = root.files("recovered").expect("listed");
-        assert!(copies.len() == 1 && copies[0].starts_with("recovered/Zo\u{eb} 20"), "{copies:?}");
-        let text = String::from_utf8(root.read(&copies[0]).expect("read")).expect("words");
-        assert_eq!(neue_core::ydk::ydk_codec::parse(&text).document.deck, whole);
-        let mut next = open(&root);
-        next.restarted(&root);
-        assert!(next.app.notes.said().expect("told").words().contains("Zo\u{eb} 20"));
-        // Saved, there is nothing to copy any more.
-        host.app.builder.deck = whole;
-        host.save();
-        root.remove_file(&copies[0]).expect("gone");
-        standing.copy();
-        assert_eq!(root.files("recovered").expect("listed"), [""; 0]);
-    }
-}
-
-/// A copy that cannot be read is said to be so, once: the press was the answer, and it is not offered again.
-#[test]
-fn a_copy_that_does_not_open_is_offered_once() {
-    let (_dir, root) = root();
-    root.create_dir("operator").expect("a folder");
-    let words = "Your unsaved deck was kept as Lantern 20261225-101010.ydkx in the recovered folder.";
-    root.write("operator/guard-restart.txt", words.as_bytes()).expect("written");
-    let mut host = open(&root);
-    host.restarted(&root);
-    click(&mut host, "shell:note");
-    host.tick();
-    let said = host.app.notes.said().expect("why").words().to_string();
-    assert!(said.contains("could not be read"), "{said}");
-    assert!(root.read("operator/guard-restart.txt").is_err());
-    host.app.notes.over(&said);
-    host.tick();
-    assert!(host.app.notes.said().is_none());
-}
-
-/// Another program holds the library as the app closes: the change is kept all the same, and soon.
-#[test]
-fn a_library_that_is_held_neither_loses_a_change_nor_keeps_the_window_open() {
-    let (_dir, root) = root();
-    let mut host = open(&root);
-    host.app.builder.prefs.auto_save = false;
-    host.app.builder.deck.main.pop().expect("a card");
-    host.app.builder.dirty = true;
-    let at = root.file_path(neue_store::check::DATABASE).expect("the library");
-    let held = rusqlite::Connection::open(at).expect("opened");
-    held.execute_batch("BEGIN EXCLUSIVE").expect("held");
-    let began = Instant::now();
-    host.closing();
-    assert!(began.elapsed() < Duration::from_secs(5), "{:?}", began.elapsed());
-    assert_eq!(root.files("recovered").expect("listed").len(), 1);
 }
 
 /// The last move of a duel is in its file as the app closes, and as a phone puts it out of sight, though it is written away from

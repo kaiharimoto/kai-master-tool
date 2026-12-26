@@ -184,9 +184,8 @@ const OFFLINE: [&str; 4] = [
     "net::err_proxy_connection_failed",
 ];
 
-const BLOCKS: [&str; 15] = [
+const BLOCKS: [&str; 14] = [
     "credit balance",
-    "no credit left",
     "billing",
     "payment required",
     "insufficient_quota",

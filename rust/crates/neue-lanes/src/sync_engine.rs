@@ -357,7 +357,7 @@ impl World {
 pub fn outcome(of: Result<Value, SyncError>) -> Value {
     match of {
         Ok(value) => json!({ "ok": value }),
-        Err(SyncError::Said(words) | SyncError::Busy(words, _)) => json!({ "said": words }),
+        Err(SyncError::Said(words)) => json!({ "said": words }),
         Err(SyncError::Fault(_)) => json!({ "fault": true }),
     }
 }
