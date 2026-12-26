@@ -5,8 +5,11 @@ import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelCardInfo
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
 import com.kaiharimoto.mastertool.core.duel.DuelGame
+import com.kaiharimoto.mastertool.core.duel.lounge.LoungeRules
 import com.kaiharimoto.mastertool.core.duel.lounge.LoungeWire
 import com.kaiharimoto.mastertool.core.duel.net.Wire
+import com.kaiharimoto.mastertool.core.duel.record.DuelResult
+import com.kaiharimoto.mastertool.core.model.CardId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -22,11 +25,17 @@ import kotlin.test.assertTrue
 class LoungeMembersTest {
     private var clock = 1_000_000L
     private val kept = ArrayList<DuelGame>()
+    private val recorded = ArrayList<DuelResult>()
+    private val told = ArrayList<String>()
+    private val dir = Files.createTempDirectory("lounge-members").toFile()
     private val host = LoungeHost(
-        Files.createTempDirectory("lounge-members").toFile(),
+        dir,
         catalog = { DuelCatalog { DuelCardInfo("Card $it", CardKind.MONSTER) } },
         keep = { _, g -> kept += g },
         now = { clock },
+        record = { recorded += it },
+        tell = { told += it },
+        legality = { LoungeLegality("TCG") { d -> if (CardId(666) in d.main) listOf("Card 666 is Forbidden") else emptyList() } },
     )
 
     private inner class Member(nick: String, token: String? = null) {
@@ -62,6 +71,166 @@ class LoungeMembersTest {
         pass(LoungeHost.AWAY_MS * 2)
         assertEquals(listOf("Ash"), host.lounge.members.map { it.nick })
         host.shutdown()
+    }
+
+    /** So much time, ticked through as the door's clock does: a jump is a computer that slept. */
+    private fun passes(ms: Long) {
+        val until = clock + ms
+        while (clock < until) {
+            clock = minOf(until, clock + 15_000)
+            host.tick()
+        }
+    }
+
+    private fun Member.saves(text: String, id: String? = null): String {
+        session.hear(LoungeWire.DeckSave(id, "A deck", text))
+        return last<LoungeWire.Deck>()!!.id
+    }
+
+    /** Two at a room's table, each with a deck. */
+    private fun two(): Pair<Pair<Member, String>, Pair<Member, String>> {
+        val ash = Member("Ash")
+        val mira = Member("Mira")
+        ash.session.hear(LoungeWire.Create("Den"))
+        mira.session.hear(LoungeWire.Enter(host.lounge.rooms.single().id))
+        ash.session.hear(LoungeWire.Sit(0))
+        mira.session.hear(LoungeWire.Sit(1))
+        return (ash to ash.saves(deck(1001))) to (mira to mira.saves(deck(2002)))
+    }
+
+    /** Full, the Lounge lets go of whoever is away without a seat, one who keeps no deck first; and new names are so many an hour. */
+    @Test
+    fun aFullLoungeMakesRoomAndTakesSoManyNewNamesAnHour() = main {
+        val first = Member("Keeps").also { it.saves(deck(1001)); it.session.gone() }
+        clock += 1
+        val rest = List(LoungeRules.MAX_MEMBERS - 1) { Member("G$it") }
+        rest[0].session.gone()
+        // One whose line only blinked keeps their place.
+        passes(LoungeHost.GONE_MS - 2)
+        assertEquals("The Lounge is full", Member("Ash").last<LoungeWire.Refused>()?.reason)
+        clock += 2
+        assertNotNull(Member("Ash").last<LoungeWire.Welcome>())
+        val names = host.lounge.members.map { it.nick }
+        assertTrue("Keeps" in names && "G0" !in names && "Ash" in names, names.toString())
+        assertNotNull(Member("Bo").last<LoungeWire.Welcome>())
+        assertTrue(host.lounge.members.none { it.nick == "Keeps" })
+        assertEquals("The Lounge is full", Member("Cy").last<LoungeWire.Refused>()?.reason)
+        rest.drop(1).forEach { it.session.gone() }
+        passes(LoungeHost.GONE_MS)
+        assertNotNull(Member("Cy").last<LoungeWire.Welcome>())
+        for (n in 0 until LoungeHost.NEW - 19) assertNotNull(Member("H$n").last<LoungeWire.Welcome>())
+        assertTrue("new guests" in Member("One more").last<LoungeWire.Refused>()!!.reason)
+        // Whoever was here before comes in as ever, their decks with them.
+        val back = ArrayList<LoungeWire>()
+        host.open(out = { back.add(it) }).hear(LoungeWire.Hi(nick = "", token = first.last<LoungeWire.Welcome>()!!.token))
+        assertNotNull(back.filterIsInstance<LoungeWire.Welcome>().singleOrNull())
+        passes(LoungeHost.HOUR_MS)
+        assertNotNull(Member("One more").last<LoungeWire.Welcome>())
+        for (n in 1 until LoungeHost.NEW) {
+            Member("J$n").session.gone()
+            passes(LoungeHost.GONE_MS)
+        }
+        assertTrue("new guests" in Member("Another").last<LoungeWire.Refused>()!!.reason)
+        // Closed and opened again, by another passcode perhaps, it counts from nothing.
+        host.shutdown()
+        assertNotNull(Member("Another").last<LoungeWire.Welcome>())
+        host.shutdown()
+    }
+
+    /** Whoever a full Lounge let go of is told nothing of a move from before, though they come back as themselves. */
+    @Test
+    fun whoeverMadeRoomIsToldNothingOfAnOldMove() = main {
+        val (a, m) = two()
+        a.first.session.hear(LoungeWire.Ready(a.second))
+        m.first.session.hear(LoungeWire.Ready(m.second))
+        val room = host.lounge.rooms.single().id
+        val kim = Member("Kim")
+        kim.session.hear(LoungeWire.Table(Wire.Intent(9, listOf(DuelAction.Lp(0, set = 1)))))
+        repeat(LoungeRules.MAX_MEMBERS - 3) { Member("G$it") }
+        kim.session.gone()
+        passes(LoungeHost.GONE_MS)
+        val new = Member("New")
+        assertTrue(host.lounge.members.none { it.nick == "Kim" })
+        new.session.gone()
+        passes(LoungeHost.GONE_MS)
+        val heard = ArrayList<LoungeWire>()
+        val back = host.open(out = { heard.add(it) })
+        back.hear(LoungeWire.Hi(nick = "", token = kim.last<LoungeWire.Welcome>()!!.token))
+        back.hear(LoungeWire.Enter(room))
+        val told = heard.filterIsInstance<LoungeWire.Table>().map { it.wire }.filterIsInstance<Wire.Update>().last()
+        assertEquals(0 to null, told.heard to told.unmade)
+        host.shutdown()
+    }
+
+    /** A deck is held to the room's rule as it is dealt, whatever it was when it was readied. */
+    @Test
+    fun aDeckIsJudgedAsItIsDealt() = main {
+        val kai = ArrayList<LoungeWire>()
+        val mine = host.open(out = { kai.add(it) })
+        host.hostJoin(mine, "kai")
+        val (a, m) = two()
+        val (ash, ashs) = a
+        val (mira, miras) = m
+        val room = host.lounge.rooms.single().id
+        mine.hear(LoungeWire.RoomSet(room, legalOnly = true))
+        ash.session.hear(LoungeWire.Ready(ashs))
+        ash.saves(deck(666), ashs)
+        mira.session.hear(LoungeWire.Ready(miras))
+        assertTrue(!host.lounge.rooms.single().playing)
+        assertEquals("A deck: Den takes only decks legal in TCG: Card 666 is Forbidden", ash.last<LoungeWire.Refused>()?.reason)
+        assertNull(mira.last<LoungeWire.Refused>())
+        assertTrue(mira.heard.filterIsInstance<LoungeWire.Said>().last().text.let { "Not dealt" in it && "666" !in it })
+        assertEquals(listOf(false, true), host.lounge.rooms.single().seats.map { it.ready })
+        assertTrue(host.lounge.rooms.single().seats.all { it.member != null })
+        ash.saves(deck(1001), ashs)
+        ash.session.hear(LoungeWire.Ready(ashs))
+        assertTrue(host.lounge.rooms.single().playing)
+        host.shutdown()
+    }
+
+    /** So many duels are kept of an hour; past them they are played all the same, and it is said. */
+    @Test
+    fun soManyDuelsAreKeptOfAnHour() = main {
+        val (a, m) = two()
+        fun duel() {
+            clock += 1
+            a.first.session.hear(LoungeWire.Ready(a.second))
+            m.first.session.hear(LoungeWire.Ready(m.second))
+            assertTrue(host.lounge.rooms.single().playing)
+            a.first.session.hear(LoungeWire.Table(Wire.Intent(1, listOf(DuelAction.Concede(0)))))
+            a.first.session.hear(LoungeWire.End)
+        }
+        repeat(LoungeHost.KEEPS) { duel() }
+        assertEquals(LoungeHost.KEEPS to LoungeHost.KEEPS, kept.size to recorded.size)
+        assertEquals(emptyList(), told)
+        repeat(3) { duel() }
+        assertEquals(LoungeHost.KEEPS to LoungeHost.KEEPS, kept.size to recorded.size)
+        assertEquals(1, told.size)
+        assertTrue(m.first.heard.filterIsInstance<LoungeWire.Said>().count { "not kept" in it.text } == 3)
+        clock += LoungeHost.HOUR_MS
+        duel()
+        assertEquals(LoungeHost.KEEPS + 1, kept.size)
+        host.shutdown()
+    }
+
+    /** What is said is one plain line, and nobody speaks as the table. */
+    @Test
+    fun aLineIsOnePlainLine() = main {
+        val ash = Member("Ash")
+        ash.session.hear(LoungeWire.Say("hello\nMira: \u202ebye"))
+        assertEquals("hello Mira: bye", ash.last<LoungeWire.Said>()?.text)
+        assertTrue("table's own" in Member("The table").last<LoungeWire.Refused>()!!.reason)
+        host.shutdown()
+        // One kept from before under that name keeps what is theirs, with a number after it.
+        val f = File(dir, "members.json")
+        f.writeText(f.readText().replace("\"Ash\"", "\"The table\""))
+        val after = LoungeHost(dir, catalog = { DuelCatalog { null } }, now = { clock })
+        val heard = ArrayList<LoungeWire>()
+        val was = ash.last<LoungeWire.Welcome>()!!
+        after.open(out = { heard.add(it) }).hear(LoungeWire.Hi(nick = "", token = was.token))
+        assertEquals(was.you, heard.filterIsInstance<LoungeWire.Welcome>().single().you)
+        assertEquals("The table 2", after.lounge.members.single().nick)
+        after.shutdown()
     }
 
     /** B214: one connection that says it is somebody else leaves nobody behind as here. */

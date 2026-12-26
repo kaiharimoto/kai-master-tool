@@ -21,7 +21,7 @@ use neue_core::stored::generated::AiConnection;
 use neue_net::live::Stop;
 
 use super::unit::Unit;
-use super::{HAND, PREFIX, Swarms, held};
+use super::{HAND, Moment, PREFIX, Swarms, held};
 use crate::crews::asked::Ask;
 use crate::crews::hosted::Stopped;
 
@@ -239,7 +239,7 @@ impl Swarms {
                 let left = if own.on() { own.judge_hand_once(&stop) } else { Ok(0) };
                 match left {
                     Ok(0) => {
-                        own.0.home.hand_loop_ends();
+                        own.0.home.moment(Moment::HandLoopEnds);
                         if looking.is_over() {
                             break;
                         }

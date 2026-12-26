@@ -351,7 +351,7 @@ fn what_is_shown_is_what_was_restored() {
     let put = |window: &mut Window, text: String| {
         let library = neue_core::kotlinx::constant::<neue_core::stored::generated::WebLibrary>;
         let library = library(Box::leak(text.into_boxed_str()));
-        neue_store::prefs::save_webs(window.hands.app.library.as_ref().expect("a library"), &library).expect("saved");
+        neue_store::prefs::save_webs(window.hands.app.library.as_deref().expect("a library"), &library).expect("saved");
         window.hands.app.with(|webs: &mut Webs, app| *webs = Webs::make(app));
     };
     put(&mut window, webs(&[web("w1", "Lake"), web("w2", "Hill")]));
@@ -906,7 +906,7 @@ fn on_a_taken_folder(folder: &std::path::Path, form: Form, size: (i32, i32), den
     let app = &mut window.hands.app;
     app.version = "2.0.0".into();
     app.zone = |_| 0;
-    app.library = Some(neue_store::open(&root).expect("the library"));
+    app.library = Some(neue_store::shelf::Shelf::new(neue_store::open(&root).expect("the library")));
     app.folder = Some(root);
     backups::at_once(app, now);
     backups::opened(app);
@@ -1009,7 +1009,7 @@ fn what_the_kotlin_app_left_is_kept_said_and_put_back_from_settings() {
         assert_eq!(words, unread);
 
         neue_store::decks::save(
-            window.hands.app.library.as_ref().expect("it"),
+            window.hands.app.library.as_deref().expect("it"),
             "d1",
             "Changed",
             &Deck::default(),
@@ -1055,7 +1055,7 @@ fn what_the_kotlin_app_left_is_kept_said_and_put_back_from_settings() {
                 && words.contains("backups/replaced"),
             "{words}"
         );
-        let decks = neue_store::decks::all(window.hands.app.library.as_ref().expect("it")).expect("decks");
+        let decks = neue_store::decks::all(window.hands.app.library.as_deref().expect("it")).expect("decks");
         let mut names: Vec<_> = decks.iter().map(|deck| deck.entry.name.as_str()).collect();
         names.sort_unstable();
         assert_eq!(names, ["Lantern Parade", "Paper Boats"]);

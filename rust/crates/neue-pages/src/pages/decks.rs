@@ -197,7 +197,7 @@ fn row_chose(app: &mut App, drawn: &Drawn<'_>, name: &str) -> Outcome {
     } else if let Some(id) = of(COVERS) {
         pick_covers(app, id);
     } else if let Some(id) = of(COPY) {
-        duplicate(app, id);
+        library::duplicates(app, id);
     } else if let Some(id) = of(EXPORT) {
         app.menu = Some(export_menu(app, id, drawn.below(name)));
     } else if let Some(id) = of(DEFAULT) {
@@ -275,15 +275,6 @@ fn go(app: &mut App, id: &str) {
     }
 }
 
-fn duplicate(app: &mut App, id: &str) {
-    let Some(name) = name_of(app, id) else { return };
-    match library::duplicate(app, id) {
-        Ok(_) => app.note(format!("Duplicated \u{201c}{name}\u{201d}")),
-        Err(why) => failed(app, "The deck was not duplicated", &why),
-    }
-    library::reread(app);
-}
-
 fn turn_default(app: &mut App, id: &str) {
     app.update_settings(|s| {
         s.default_deck_id = (s.default_deck_id.as_deref() != Some(id)).then(|| id.to_string());
@@ -348,7 +339,7 @@ fn row_menu(app: &App, id: &str, at: (f32, f32)) -> Option<Menu> {
     let rows = vec![
         does("open", "Open", open_deck),
         does("guide", "Player's guide", |app, id| reader::page::open(app, Some(id))),
-        does("copy", "Duplicate", duplicate),
+        does("copy", "Duplicate", library::duplicates),
         does("versions", "Versions\u{2026}", versions),
         does("default", if default { "Not default" } else { "Make default" }, turn_default),
         does("covers", "Choose covers\u{2026}", pick_covers),

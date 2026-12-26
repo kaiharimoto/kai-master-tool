@@ -4,9 +4,11 @@
     takes.py --apk <apk> <out-folder>            on the emulator `adb` reaches, and on nothing else; Android 12 or later
     takes.py --look <video.mp4> <take.json>      at a video that is there already: what the looking says of it
 
-Three takes of a made-up presentation, each slide a colour of its own and the camera in its corner:
+Four takes of a made-up presentation, each slide a colour of its own and the camera in its corner:
   one    about 20 seconds with camera and microphone, the slide changed twice, the phone's microphone turned off for a while and on again
   away   the app put away for ten seconds in the middle, which ends the take and keeps it
+  beats  over a minute, the camera's picture and the microphone's sound made up by the app: a flash and a click at one moment every two
+         seconds, and how far apart they are in the video at its beginning and at its end
   full   refused with too little room; then begun with enough, and the room taken while it records, which ends it and keeps it
 Each is rendered, and its video held to what the take says: as long as it, each slide at its moment, the camera moving in its zone and
 nowhere else, and the sound still where the microphone was off.
@@ -76,6 +78,29 @@ def loudness(video):
     return [max((abs(v) for v in heard[at:at + 1600]), default=0) for at in range(0, len(heard), 1600)]
 
 
+def together(video, held):
+    """The flash and the click of each beat, and how long after its click a flash is shown: at the beginning, and at the end."""
+    frames = [sum(z) / len(z) for z in pixels(video, ZONE, 4)]
+    said = json.loads(run("ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=duration", "-of", "json", video))
+    fps = len(frames) / float(said["streams"][0]["duration"])
+    flashes = [n / fps for n in range(1, len(frames)) if frames[n] > 128 >= frames[n - 1]]
+    raw = run("ffmpeg", "-v", "error", "-i", video, "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "-")
+    heard, clicks = memoryview(raw[:len(raw) // 2 * 2]).cast("h"), []
+    for at, v in enumerate(heard):
+        if abs(v) > 6000 and (not clicks or at / 16000 - clicks[-1] > 0.5):
+            clicks.append(at / 16000)
+    apart = [min((f - c for f in flashes), key=abs) for c in clicks] if flashes else []
+    apart = [a for a in apart if abs(a) < 1]
+    if not held(len(apart) >= 25, f"{len(flashes)} flashes and {len(clicks)} clicks, {len(apart)} of them together"):
+        return
+    middle = lambda some: sorted(some)[len(some) // 2] * 1000
+    first, last = middle(apart[:10]), middle(apart[-10:])
+    told = f"a flash is {first:.0f} ms after its click in the first ten and {last:.0f} ms in the last ten; the furthest {max(apart, key=abs) * 1000:.0f} ms"
+    # A person sees lips and voice apart from about an eighth of a second; the picture may be a camera's and a video's frame late.
+    held(-45 <= first <= 125 and -45 <= last <= 125, told)
+    held(abs(last - first) <= 45, f"and they do not drift: {last - first:+.0f} ms over the take")
+
+
 def looks(video, take, held):
     """`video` held to `take`: `held(right, words)` hears each."""
     said = json.loads(run("ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height,nb_frames,duration", "-of", "json", video))
@@ -128,7 +153,7 @@ def looks(video, take, held):
 class Takes(day.Day):
     def __init__(self, phone, out):
         super().__init__(phone, out, 1, False)
-        self.untried = 0
+        self.untried, self.opened = 0, 0
 
     def skip(self, words):
         self.untried += 1
@@ -153,17 +178,17 @@ class Takes(day.Day):
             phone.wait(4)
         # A phone lies down on Present, and the list's tiles are taller than what is left of it: their Show is below the edge.
         phone.drawn_to(f"present:show:{name}", "scroll:present:library")
+        self.opened = phone.mark()
         phone.tap(f"present:show:{name}", 4)
 
     def records(self):
         """Record, by its key, until the take runs."""
         phone = self.phone
-        since = phone.mark()
         phone.shell("input keyevent KEYCODE_R")
         if not phone.stands("present:take:stop", 40):
             raise Gone("no take began")
-        self.held(phone.says("NeueTakes", r"camera \d+ is open", since, 1), "the camera is open")
-        self.held(phone.says("NeueTakes", r"microphone \d+ is open", since, 1), "the microphone is open")
+        self.held(phone.says("NeueTakes", r"camera \d+ is open", self.opened, 1), "the camera is open")
+        self.held(phone.says("NeueTakes", r"microphone \d+ is open", self.opened, 1), "the microphone is open")
 
     def next(self):
         self.phone.shell("input keyevent KEYCODE_DPAD_RIGHT")
@@ -176,11 +201,11 @@ class Takes(day.Day):
         except ValueError:
             raise Gone(f"no one take of {name} is kept: {read.strip()[:200]}") from None
 
-    def renders(self, name, take):
+    def renders(self, name, take, looked=None):
         """The take made into a video by the phone, brought here and looked at."""
         phone = self.phone
         since = phone.mark()
-        phone.tap("say:Render", 2)
+        phone.tap("present:asked:0", 2)
         phone.picture(f"{name}-renders")
         if not phone.says("NeueTakes", r"video \d+ ended: [1-9]\d* pictures", since, 900):
             raise Gone("the video did not end in a quarter of an hour")
@@ -190,17 +215,20 @@ class Takes(day.Day):
         video = os.path.join(self.out, f"{name}.mp4")
         with open(video, "wb") as to:
             to.write(base64.b64decode("".join(letters.split())))
+        if looked:
+            looked(video)
+            return
         looks(video, take, lambda right, words: self.held(right, f"{name}: {words}"))
         run("ffmpeg", "-v", "error", "-y", "-i", video, "-vf", "fps=1,scale=320:-1,tile=6x5", "-frames:v", "1", os.path.join(self.out, f"{name}-frames.png"))
 
     def ends_the_show(self):
+        """The show left, which opens its takes. The first thing asked of the take there is Render, by its place: by its words a phone
+        lying down finds those of the page under the dialog."""
         phone = self.phone
-        for _ in range(4):
-            if phone.stands("say:Render", 4):
-                return
+        if not phone.stands("scroll:dialog:0", 2):
             phone.back()
-            phone.wait(2)
-        raise Gone("the show's end does not show its take")
+        if not (phone.stands("scroll:dialog:0", 15) and phone.stands("present:asked:0", 5)):
+            raise Gone("the show's end does not show its take")
 
     def told(self, words, name, since):
         """What the app says to the person in its passing note, since `since`."""
@@ -312,12 +340,32 @@ class Takes(day.Day):
         self.ends_the_show()
         self.renders("full", self.keeps("full", [0, 1]))
 
+    def is_together(self):
+        phone = self.phone
+        phone.shell(f"am force-stop {phone.pkg}")
+        phone.shell(f"am start -n {phone.activity} --ez neue.beats true")
+        if not phone.stands("card:main:0", 60):
+            raise Gone("the app did not open again")
+        self.presents("beats")
+        self.records()
+        phone.wait(66)
+        phone.tap("present:take:stop", 4)
+        self.ends_the_show()
+        take = self.keeps("beats", [0])
+        self.held(take["durationMs"] >= 60_000, "beats: it is over a minute")
+
+        def held(right, words):
+            self.held(right, f"beats: {words}")
+            return right
+
+        self.renders("beats", take, lambda video: together(video, held))
+
     def lives(self):
         phone = self.phone
         for right in ("CAMERA", "RECORD_AUDIO"):
             phone.shell(f"pm grant {phone.pkg} android.permission.{right}")
         phone.begins()
-        for name in ("one", "away", "full"):
+        for name in ("one", "away", "full", "beats"):
             here = os.path.join(self.out, f"{name}-presentation.json")
             with open(here, "w", encoding="utf-8") as to:
                 json.dump(presentation(name), to)
@@ -331,6 +379,7 @@ class Takes(day.Day):
         self.step("one take", self.one)
         self.step("put away", self.goes_away)
         self.step("no room", self.is_full)
+        self.step("lips and voice", self.is_together)
         if not phone.answers():
             raise Gone("the phone does not answer, or the app's log is no longer read")
         with phone.lock:

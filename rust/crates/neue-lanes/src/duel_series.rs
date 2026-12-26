@@ -31,7 +31,6 @@ use neue_core::duel::search::search_version;
 use neue_core::duel::search::seat_door::{CueKind, DoorPlayer, SeatDoor};
 use neue_core::duel::search::seen::Seen;
 use neue_core::duel::search::worlds::Prior;
-use neue_core::kotlin;
 use neue_core::kotlinx::{self, Config};
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
@@ -364,7 +363,7 @@ fn verdict(v: Option<&Verdict>) -> Value {
         json!({
             "counts": format!("{} {} {} {}", v.ahead, v.behind, v.even, v.pass),
             "bar": bits(v.bar),
-            "words": v.words.replace(&format!("p {};", kotlin::double_to_string(v.p)), "p;"),
+            "words": v.words,
         })
     })
 }

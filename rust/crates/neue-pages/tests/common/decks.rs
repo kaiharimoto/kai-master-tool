@@ -479,7 +479,7 @@ impl Shot {
         app.version = "studio".to_string();
         // What the machine the studio drew on is called.
         app.device = "vm".to_string();
-        app.library = Some(neue_store::open(&root).expect("the database"));
+        app.library = Some(neue_store::shelf::Shelf::new(neue_store::open(&root).expect("the database")));
         app.folder = Some(root);
         // The interface's size grows everything drawn, as a denser screen would.
         let density = density * self.number("scale", 1.0);

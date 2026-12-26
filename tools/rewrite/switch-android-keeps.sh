@@ -85,6 +85,8 @@ adb wait-for-device
 ANDROID_SERIAL=$("$(dirname "$0")/../android/emulator-only.sh") || exit 2
 export ANDROID_SERIAL
 adb shell settings put global hide_error_dialogs 1
+# Nothing here asks the network, and with one the pictures would show real cards.
+"$(dirname "$0")/../android/no-network.sh" || { fail "the emulator still has a network, so real cards would stand on the pictures"; exit 1; }
 echo "### What Android keeps of the Kotlin app" >> "$report"
 adb uninstall "$id" > /dev/null 2>&1 || true
 adb install "$kotlin" > /dev/null || { fail "the Kotlin app was not installed"; exit 1; }

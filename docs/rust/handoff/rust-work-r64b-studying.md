@@ -410,3 +410,28 @@ of `swarm.rs` and `sleep.rs`. Every place in `crews/`, `sleep/` and `swarm/` tha
   no lock: a save of the person's in between was gone with no word. Sync now holds the book's lock for the guide and the two files beside it
   (`Items.books`), as do a chapter marked reviewed, marks and notes, review decisions and suggestions. `DataRoot::write_if` asks once more
   when the new file is whole beside the old, and sync uses it for every kind of file.
+- **Tests a slow machine outran** (b11e13166, c61507a5f, 26e21188a, 8bffec14c): found with 8 copies of each test program at once beside
+  4 busy loops on 4 cores. Each waits for the very thing it looks at now. Red only at 24 copies, and left: `a_body_made_to_be_slow_is_not`,
+  `a_model_that_hangs_after_its_tool_is_stalled`, `a_silent_caller_gives_its_place_to_whoever_comes`, the browser's.
+- **The calendar**: every crate but neue-pages and neue-sound under fifteen clocks, New Year to 2038, both clock changes, Kiritimati and
+  Niue. No fault of the app's. libfaketime does not move the disk's dates for Rust (`statx`): a small library before it has to, or whatever
+  compares a file's date with the clock is red for nothing. `whole_crews_run_as_kotlin_ran_them` is red from 2033 on, where moments begin
+  with another digit than the test sorts out by.
+- **The last pictures**: Settings, the duel, `ways` and `present` by touch drawn again from Kotlin at bc39cd54b (a finger's 48 dp line,
+  B1052, B1053); Rust agrees whole. The Mapper's have not moved by a pixel. Ai's, World's and zen's are r713's.
+- **A night on a Mac** (7fa265c2d, `rust-soak.yml`, `macos`): not proved. Its first half hour never got a machine. Open: whether GitHub's Mac
+  lets `hands.py` press keys. Ask the lead before starting any workflow.
+- **A night on Android and on a year's library** (28b60fcf7, 79fbea9d7): `neue-android/night.py` with `rust-android-day.yml`'s `night`, and
+  `tools/soak/library.py` with `rust-soak.yml`'s `library: large`. Tried here for ten and twelve minutes. The year's bounds are written
+  into `night.py` (`YEARS_ARE_KNOWN`) from its first whole night.
+- **Every deck's first version** (B1225): `library::sweep_versions` goes through the shelf, one job at a time and only while it is idle.
+  A job looks at decks for 8 ms at most, or until one had a version made. The deck that is open goes first: were it saved before the sweep
+  came to it, the cards it was left with would have no version. Its files are not forced to the disk (`DataRoot::write_again`), since a
+  short one reads as none and is made again; in the place of a file that is there one is forced. A close waits for the one deck under way.
+- **The first half hours at GitHub** (26 December). No bound was moved.
+  - Android: all it did was right. 14.3 wakes a minute in the dark were the script's: `dumpsys meminfo` has the app collect its garbage
+    (logcat: "Explicit concurrent copying GC" in the second of each look). Nobody looks in the last minutes of the dark now, and the wakes
+    are counted there. +29 MB while used was Chessy's takeover after the fifth answer, once: 158 MB before it, 183 at the next rest, 172 with the
+    screen off. Her whole pictures go a minute after she does; of the native heap's 102 MB at the end 30 were free, kept by the allocator. The line begins after it, and fewer than four looks are not judged in a night cut short.
+  - The year's library on Linux: passed, 199 MB to 152. Only the upload failed: the app's log folder was root's alone.
+  - The Mac: its window was not in front, and what was is not known. `hands.py` now asks it forward in two more ways and says what stands there.

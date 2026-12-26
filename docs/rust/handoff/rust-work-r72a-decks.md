@@ -181,3 +181,6 @@ on Windows only one that cannot be started is told. In Rust Ai's folder opens th
 
 B1194. The least room is 116 dp for one hand and 212 for more, times half of one more than the letters' scale, in both apps
 (`handsLeast`, `hands_least`): under it that side scrolls. At the letters' own size no picture moved.
+
+B1058. A phone's deck stands over the dock as long as it floats, not only while zen is deep. At Pool the fade is on a layer of the
+page's size (`TallBuilder`): one of the deck's own size cuts what floats past it. `ZenLayer::rect_of` holds only once zen is deep.
