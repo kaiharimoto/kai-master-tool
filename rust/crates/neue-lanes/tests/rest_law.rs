@@ -211,6 +211,11 @@ const SLEEPS: &[(&str, usize, &str)] = &[
         "for a study's next page, at a person's pace, until it is due or the study is stopped",
     ),
     ("neue-pages/src/sync/centre.rs", 1, "for a running sync's next question, eight thousandths of a second at most"),
+    (
+        "neue-pages/src/sync/stores.rs",
+        1,
+        "between three tries at the marks of the last sync, while another program holds them",
+    ),
     ("neue-pages/src/tools/duel.rs", 1, "once a move of a line Ai plays out, so that it is watched"),
     ("neue-pages/src/tools/present.rs", 1, "for the pictures of a slide Ai looks at, twenty seconds at most"),
     ("neue-pages/src/world/known.rs", 1, "for the typing to pause, until it does or the asking is stopped"),
@@ -424,14 +429,15 @@ fn shipped() -> Vec<(String, String)> {
     for name in APP {
         sources(&crates.join(name).join("src"), &mut files);
     }
-    // What a file brings in for its tests alone stands in a file of its own, in the folder of its name.
+    // What a file brings in for its tests alone stands in a file of its own, in the folder of its name, or beside a `mod.rs`.
     let of_tests: Vec<PathBuf> = files
         .iter()
         .flat_map(|path| {
             let text = fs::read_to_string(path).expect("a source");
             let names = text.split("#[cfg(test)]\nmod ").skip(1).filter_map(|rest| rest.split_once(';'));
             let names = names.filter(|(name, _)| name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
-            names.map(|(name, _)| path.with_extension("").join(format!("{name}.rs"))).collect::<Vec<_>>()
+            let folder = if path.ends_with("mod.rs") { path.with_file_name("") } else { path.with_extension("") };
+            names.map(|(name, _)| folder.join(format!("{name}.rs"))).collect::<Vec<_>>()
         })
         .collect();
     files
