@@ -100,4 +100,32 @@ class RestoredPresentationTest {
 
     @Test
     fun ofOneThatIsNotOpenTheChangeIsKeptAsACopy() = restored(open = false)
+
+    /** The copy kept of the first wrote the second over what came back. */
+    @Test
+    fun ofTwoThatWaitNeitherIsWrittenOverWhatCameBack() = runBlocking {
+        val was = listOf("$id-a", "$id-b").map { Presentation(id = it, name = "As it was", slides = listOf(Slide(id = "s"))) }
+        for (back in listOf(was, was.reversed())) {
+            val h = TestHolders.make(scope)
+            var refuses = false
+            WholeFiles.place = { from, to ->
+                if (refuses && to.nameWithoutExtension in was.map { it.id }) throw IOException("in use")
+                place(from, to)
+            }
+            val said = onPage {
+                was.forEach { h.present.create(it); assertTrue(h.present.flushNow()) }
+                refuses = true
+                was.forEach { h.present.openIt(it); h.present.rename("Changed since"); h.present.flushNow() }
+                assertTrue(h.present.saving, "refused")
+                h.present.close()
+                refuses = false
+                // As the restore has put them back.
+                was.forEach { File(folder, "${it.id}.json").writeText(PresentCodec.encode(it)) }
+                h.present.putBack(back).also { h.present.flushNow() }
+            }
+            until { !h.present.saving }
+            assertEquals(2, said.split("is kept as").size - 1, said)
+            was.forEach { assertEquals("As it was", PresentCodec.decode(File(folder, "${it.id}.json").readText())?.name) }
+        }
+    }
 }

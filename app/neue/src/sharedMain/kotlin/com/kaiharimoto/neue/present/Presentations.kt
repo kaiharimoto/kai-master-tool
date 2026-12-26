@@ -406,15 +406,21 @@ class Presentations(
      * disk had refused is let go of, or the next write would put it over what came back (B1337): it is the step Undo goes back to where
      * the presentation is open, and a copy beside it where it is not. What is said of that.
      */
-    internal fun putBack(back: List<Presentation>): String = back.joinToString("") { p ->
-        val waiting = pending?.takeIf { it.id == p.id }
-        if (waiting != null) {
-            saveJob?.cancel()
-            pending = null
+    internal fun putBack(back: List<Presentation>): String {
+        // All of them first: a copy that is saved writes whatever else still waits.
+        val refused = back.associate { p ->
+            val waiting = pending?.takeIf { it.id == p.id }
+            if (waiting != null) {
+                saveJob?.cancel()
+                pending = null
+            }
+            p.id to (waiting ?: owed[p.id]?.first).also { owed.remove(p.id) }
         }
-        val refused = waiting ?: owed[p.id]?.first
-        owed.remove(p.id)
         unsaid()
+        return back.joinToString("") { p -> putBack(p, refused[p.id]) }
+    }
+
+    private fun putBack(p: Presentation, refused: Presentation?): String {
         library = library.map { if (it.id == p.id) p else it }
         val o = open?.takeIf { it.id == p.id }
         if (o != null && o != p) {
@@ -426,7 +432,7 @@ class Presentations(
             selection = emptySet()
             editingText = null
         }
-        when {
+        return when {
             refused == null -> ""
             o != null -> ". Your last change to “${refused.name}” had not been saved: Undo in Present brings it back"
             else -> ". Your last change to “${refused.name}” had not been saved, and is kept as “${duplicate(refused).name}”"
