@@ -148,6 +148,13 @@ impl Files {
         Ok(())
     }
 
+    /// The presentation the entry `name` of a backup is, where its file here holds the very `bytes` of it: a restore put it back.
+    pub fn is_back(&self, name: &str, bytes: &[u8]) -> Option<Presentation> {
+        let id = name.strip_prefix(FOLDER)?.strip_prefix('/')?.strip_suffix(".json").filter(|id| valid_id(id))?;
+        let there = self.root.as_ref()?.read(name).ok()?;
+        (there == bytes).then(|| present_codec::decode(std::str::from_utf8(bytes).ok()))?.filter(|p| p.id == id)
+    }
+
     /// No write of `id` still on its way brings its file back.
     pub fn forget(&self, id: &str) {
         self.turns().gone.insert(id.to_string());
