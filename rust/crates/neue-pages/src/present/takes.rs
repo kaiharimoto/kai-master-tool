@@ -34,6 +34,7 @@ use skia_safe::{Data, Image};
 use super::holder::Presentations;
 use super::render::{self, Given, Order, Progress, Props, Told};
 use super::show::{Blank, Playing};
+use crate::awake_clock::AwakeClock;
 use crate::library::now;
 use crate::menus::Ask;
 use crate::shell::{App, Held, Note};
@@ -90,6 +91,8 @@ pub struct Recording {
     count_in: i32,
     fps: i32,
     clock: Arc<Mutex<TakeClock>>,
+    /// What the machine slept through is not the take's.
+    awake: Arc<AwakeClock>,
     log: TakeLog,
     microphone: Option<Microphone>,
     begins: Option<Work<Result<Begun, String>>>,
@@ -406,15 +409,18 @@ fn playing(app: &App) -> Option<&Playing> {
 
 impl Recording {
     fn at(&self, now: i64) -> i64 {
+        let now = self.awake.of(now);
         self.clock.lock().unwrap_or_else(PoisonError::into_inner).elapsed(now)
     }
 
     /// The clock as a device's thread reads it: none while the take is paused.
     fn moment(&self, steady: &Steady) -> Moment {
-        let (clock, steady) = (Arc::clone(&self.clock), Arc::clone(steady));
+        let (clock, steady, awake) = (Arc::clone(&self.clock), Arc::clone(steady), Arc::clone(&self.awake));
         Box::new(move || {
+            // Looked at while it is paused too.
+            let now = awake.of(steady());
             let clock = clock.lock().unwrap_or_else(PoisonError::into_inner);
-            clock.running().then(|| clock.elapsed(steady()))
+            clock.running().then(|| clock.elapsed(now))
         })
     }
 
@@ -875,6 +881,7 @@ pub fn record(app: &mut App) {
         Some(phase) => app.with(|takes: &mut Takes, _| {
             let now = (takes.steady)();
             let Some(recording) = &mut takes.recording else { return };
+            let now = recording.awake.of(now);
             let mut clock = recording.clock.lock().unwrap_or_else(PoisonError::into_inner);
             recording.phase = if phase == Phase::Recording {
                 clock.pause(now);
@@ -932,6 +939,7 @@ fn begin(app: &mut App) {
             count_in: take_paths::count_in(&prefs),
             fps: take_paths::render_fps(&prefs),
             clock: Arc::default(),
+            awake: Arc::default(),
             log: TakeLog::default(),
             microphone: None,
             begins,
@@ -1006,7 +1014,7 @@ pub fn stop(app: &mut App, then_show: bool) {
     app.with(|takes: &mut Takes, app| {
         let Some(mut recording) = takes.recording.take() else { return };
         let now = (takes.steady)();
-        recording.clock.lock().unwrap_or_else(PoisonError::into_inner).pause(now);
+        recording.clock.lock().unwrap_or_else(PoisonError::into_inner).pause(recording.awake.of(now));
         // What was shown since the last look is the take's too.
         if let Some(playing) = playing(app).filter(|_| recording.phase == Phase::Recording) {
             let at = recording.at(now);
@@ -1281,7 +1289,7 @@ impl Takes {
         let Some(shown) = playing(app) else { return changed };
         match own.phase {
             Phase::Counting(Some(begins)) if app.time >= begins => {
-                own.clock.lock().unwrap_or_else(PoisonError::into_inner).start(now);
+                own.clock.lock().unwrap_or_else(PoisonError::into_inner).start(own.awake.of(now));
                 own.phase = Phase::Recording;
                 own.log.observe(0, view(shown));
                 let place = |file: &str| self.store.as_ref()?.place(&own.of.id, &own.id, file).ok();

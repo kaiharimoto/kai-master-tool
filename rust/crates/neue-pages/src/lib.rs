@@ -58,6 +58,7 @@ pub mod ai_face;
 pub mod art_crop;
 pub mod art_library;
 pub mod assistant;
+mod awake_clock;
 pub mod backups;
 pub mod banlists;
 pub mod brain_work;

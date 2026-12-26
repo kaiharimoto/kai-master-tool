@@ -54,7 +54,8 @@ pub fn silent() -> Ear {
         };
         std::thread::sleep(Duration::from_millis(20));
         let due = begun.elapsed().as_micros() as usize * RATE as usize / 1_000_000;
-        let some = due - given;
+        // A second at most: the hours a machine slept through are no sound of the take's (B1305), and one piece of them was gigabytes.
+        let some = (due - given).min(RATE as usize);
         given = due;
         Heard::Samples(vec![0; some])
     })

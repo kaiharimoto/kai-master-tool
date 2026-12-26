@@ -40,6 +40,7 @@ use listen::{Told, Wanted};
 use record::{Heard, Line, Sound};
 use ways::{Ear, Ways};
 
+use crate::awake_clock::AwakeClock;
 use crate::builder::Selection;
 use crate::library;
 use crate::pages::duel::duels::Duels;
@@ -73,6 +74,8 @@ struct Seen {
 /// The seminar being recorded.
 struct Live {
     recorder: SeminarRecorder<'static>,
+    /// A look at its clock: here as at its sound, which may wait for the microphone first.
+    awake: Arc<dyn Fn() -> i64 + Send + Sync>,
     id: String,
     deck: String,
     sound: Option<Work<Heard>>,
@@ -257,8 +260,10 @@ impl Seminars {
             id = seminar::id(now, salt);
         }
         let print = tools::print(&app.builder.cards, &app.builder.deck);
-        let ways = Arc::clone(&files.ways);
-        let mut recorder = SeminarRecorder::new(&id, &deck, &app.builder.name, &print, Box::new(move || ways.now()));
+        let (awake, ways) = (Arc::new(AwakeClock::default()), Arc::clone(&files.ways));
+        let looks: Arc<dyn Fn() -> i64 + Send + Sync> = Arc::new(move || awake.of(ways.now()));
+        let (now_of, seen_by) = (Arc::clone(&looks), Arc::clone(&looks));
+        let mut recorder = SeminarRecorder::new(&id, &deck, &app.builder.name, &print, Box::new(move || now_of()));
         recorder.start();
         *crate::study::halt::held(&files.recording) = Some(id.clone());
         // At once, so a crash in the first seconds leaves a seminar to recover, and not a sound of none.
@@ -270,7 +275,8 @@ impl Seminars {
         let (hold, turn) = app.with(|sound: &mut crate::sound::Sound, _| sound.keep(Owner::Seminar)).ok().unzip();
         let sound = Work::begin("a seminar's sound", app.waker.clone(), move |asked, tell| {
             let (deck, id) = (&of.0, &of.1);
-            Sound { files: &kept, line: &its, deck, id, microphone: microphone.as_deref() }.records(turn, asked, tell);
+            Sound { files: &kept, line: &its, looks: &*looks, deck, id, microphone: microphone.as_deref() }
+                .records(turn, asked, tell);
         });
         self.trouble = None;
         if sound.is_err() {
@@ -288,6 +294,7 @@ impl Seminars {
         files.event(&format!("A seminar began ({id})"));
         self.live = Some(Live {
             recorder,
+            awake: seen_by,
             id,
             deck,
             sound,
@@ -443,8 +450,9 @@ impl Seminars {
                 Came::Over => live.sound = None,
             }
         }
+        (live.awake)();
         let now = files.ways.now();
-        if now - live.saved >= SAVE_MS {
+        if !(0..SAVE_MS).contains(&(now - live.saved)) {
             live.saved = now;
             files.keep_working(&live.recorder.finish(Vec::new()));
         }

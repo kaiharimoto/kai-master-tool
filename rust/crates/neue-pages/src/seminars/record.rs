@@ -58,6 +58,8 @@ pub(super) struct Sound<'a> {
     pub line: &'a Line,
     pub deck: &'a str,
     pub id: &'a str,
+    /// A look at the seminar's clock.
+    pub looks: &'a (dyn Fn() -> i64 + Send + Sync),
     /// The microphone the person chose; none is the system's own.
     pub microphone: Option<&'a str>,
 }
@@ -115,6 +117,8 @@ impl Sound<'_> {
         let mut heard: Vec<i16> = Vec::new();
         let mut beat = Instant::now();
         while !asked.stopped() {
+            // Many times a second for as long as it records, with a microphone or without: so a sleep is told from it.
+            (self.looks)();
             let writes = self.line.writes.load(Ordering::SeqCst);
             match microphone.as_mut().map(|m| m.hear()) {
                 Some(Some(more)) if !more.is_empty() => {
@@ -224,7 +228,7 @@ mod tests {
         let (_seminar, turn) = mic.take(Owner::Seminar).expect("taken over");
         let work = Work::begin("a test's sound", Waker::default(), move |asked, tell| {
             let line = Line::default();
-            Sound { files: &files, line: &line, deck: "a", id: "s1", microphone: None }.records(
+            Sound { files: &files, line: &line, looks: &|| 0, deck: "a", id: "s1", microphone: None }.records(
                 Some(turn),
                 asked,
                 tell,
@@ -247,7 +251,8 @@ mod tests {
         line.writes.store(true, Ordering::SeqCst);
         let kept = Arc::clone(&files);
         let work = Work::begin("a test's sound", Waker::default(), move |asked, tell| {
-            Sound { files: &kept, line: &line, deck: "a", id: "s1", microphone: None }.records(None, asked, tell);
+            Sound { files: &kept, line: &line, looks: &|| 0, deck: "a", id: "s1", microphone: None }
+                .records(None, asked, tell);
         });
         let work = work.expect("begun");
         let mut heard = Vec::new();

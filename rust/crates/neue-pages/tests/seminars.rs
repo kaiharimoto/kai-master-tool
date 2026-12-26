@@ -1015,7 +1015,11 @@ fn a_deck_that_came_back_is_taught_and_nothing_of_it_is_lost() {
         // What was discarded with the deck is let go of by now, and takes nothing of this one with it.
         std::thread::sleep(Duration::from_millis(100));
         assert!(working(&w).is_some(), "a working copy at once");
-        desk.pass(61_000);
+        // A second at a time: a minute without a look is sleep.
+        for _ in 0..61 {
+            desk.pass(1_000);
+            w.settled();
+        }
         with(&mut w, Seminars::stop);
         until(&mut w, "the word", |w| w.said().iter().any(|said| said == "Seminar kept: 1:01"));
         let s = one(&root(&w), DECK);
