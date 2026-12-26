@@ -623,7 +623,11 @@ class LoungeHost(
             asksAsChosen()
             return
         }
-        val (room, seat) = lounge.seatOf(me) ?: run { s.send(LoungeWire.Table(Wire.Refused(0, "Sit down to play"))); return }
+        // A Deck shut where no duel is on is nothing to refuse.
+        val shut = (w as? Wire.Look)?.open == false
+        val at = lounge.seatOf(me)
+        if (shut && (at == null || at.first.id !in tables)) { looks.remove(me); return }
+        val (room, seat) = at ?: run { s.send(LoungeWire.Table(Wire.Refused(0, "Sit down to play"))); return }
         val t = tables[room.id] ?: run { s.send(LoungeWire.Table(Wire.Refused(0, "No duel is on at this table yet: both players get ready"))); return }
         val look = (t.game.header.id to seat).takeIf { (w as? Wire.Look)?.open == true }
         if (looks[me] == look) return

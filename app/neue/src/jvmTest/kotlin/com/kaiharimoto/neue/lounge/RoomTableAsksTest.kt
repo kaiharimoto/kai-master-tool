@@ -183,6 +183,32 @@ class RoomTableAsksTest {
         assertEquals(emptyList<LoungeWire>(), sent.toList(), "a watcher is asked nothing")
     }
 
+    /** B1291: refused where no duel is on, a Deck laid open was never told of in the next duel, and a line that waited was made there. */
+    @Test
+    fun aDeckAskedForBetweenTwoDuelsIsAskedForAgainInTheNext() {
+        sent.clear()
+        val duels = Browser().duel
+        val names = DuelCatalog { DuelCardInfo("Rival Card", CardKind.MONSTER) }
+        duels.catalog = names
+        val net = LoungeTableNet(duels, 1, { sent += it })
+        duels.network = net
+        val on = table.copy(game = table.game.copy(state = table.game.state.copy(opening = null)))
+        net.hear(on.update(Viewer.Seat(1), 0, names))
+        assertTrue(duels.runLine("add rival card").ok)
+        net.hear(Wire.Refused(0, "No duel is on"))
+        assertFalse(duels.lineAsks, "the line is let go")
+        duels.openPile(1, PileKind.DECK)
+        net.hear(Wire.Refused(0, "No duel is on"))
+        sent.clear()
+        net.hear(on.update(Viewer.Seat(1), 0, names))
+        assertEquals(listOf<LoungeWire>(LoungeWire.Table(Wire.Look(true))), sent.toList(), "asked again, once")
+        net.hear(on.update(Viewer.Seat(1), 0, names))
+        assertEquals(1, sent.size)
+        net.hear(on.update(Viewer.Seat(1), 0, names, open = true))
+        assertTrue(duels.network.deckTold)
+        assertEquals(1, sent.size, "and the line is made in no duel")
+    }
+
     /** B1279: a line that waited in one room to be told what is in a Deck was made in the next, once that one told. */
     @Test
     fun aLineThatWaitedInARoomIsMadeInNoOther() {
