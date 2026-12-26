@@ -377,7 +377,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (d.replayer.replay != null) return Duels.PlayReport(\"A replay is open on the table; close it first.\", 0, false)",
             "val recorded: DuelGame? get() = if (d.replayer.replay != null) d.shown else d.game",
             "val acted = try { d.act(actions, seat, fx = plan.tags(k)) } finally { d.aiWatch.aiActing = false }",
-            "val plan = ComboRunner.plan(g.state, seat, steps, d.catalog, g.header.seed, d.shortcuts()).let { if (guard && it.ok) ComboRunner.redacted(g.state, seat, it, d.catalog) else it }",
+            "val plan = ComboRunner.plan(g.state, seat, steps, d.catalog, g.header.seed, d.shortcuts(), over = over).let { if (guard && it.ok) ComboRunner.redacted(g.state, seat, it, d.catalog) else it }",
             "if (!plan.ok) return Duels.PlayReport(\"Nothing was played. ${plan.problem}\", 0, false)",
             "if (stopRequested) return report(\"Stopped by the person after $done of ${HandWords.steps(plan.steps.size)}:\")",
             "if (!acted) return report(\"Played $done of ${plan.steps.size}; “$text” no longer fits the table: ${d.problem ?: \"refused\"}. What was played:\")",

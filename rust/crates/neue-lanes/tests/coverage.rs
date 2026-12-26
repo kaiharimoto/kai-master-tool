@@ -3355,6 +3355,11 @@ const THROUGH: &[(&str, &str, &str)] = &[
     ("duel/text/spotlight.rs", "seen", "spotlight::sentence names a card through it"),
     ("duel/verbs.rs", "no", "verbs::actions refuses with it"),
     ("duel/verbs.rs", "plain", "selection::actions makes each card's verb through it"),
+    (
+        "duel/verbs.rs",
+        "replaced",
+        "verbs::actions and drop::intent send a person's old Field Spell away with it (B1192)",
+    ),
     ("layout/slot.rs", "inflated", "duel_layout::spot_at finds the zone a drop between two is nearest by it"),
     ("ai/playbook/line_check.rs", "note", "check keeps it as the check's note and words says it, both asked"),
     ("ai/proposals/proposals.rs", "SERIES", "KINDS holds it, and the runner writes KINDS"),

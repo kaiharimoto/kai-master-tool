@@ -91,7 +91,7 @@ fn plays(r: &DuelRecord, steps: &[String]) -> String {
         .at(i32::try_from(opened(r)).expect("a short log"))
         .expect("the log folds")
         .0;
-    let with = Playing { catalog: &Pool, secret: 0, shortcuts: None, guess: None };
+    let with = Playing { catalog: &Pool, secret: 0, shortcuts: None, guess: None, over: false };
     let run = combos::plan(&start, maker(r).unwrap_or(0), steps, with).expect("the combo plays");
     let mut out = String::new();
     for (words, actions) in &run.steps {
