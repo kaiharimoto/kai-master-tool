@@ -131,17 +131,31 @@ fn a_phone_with_no_keyboard_is_told_of_no_key() {
     }
 }
 
-/// A tap where the deck's name had stood opened its guide: the name kept no room beside it.
+/// A tap where the deck's name had stood opened its guide: the name kept no room beside it. Three letters of it and the dots
+/// are read beside the guide, however large the letters are, or the guide is not there; and at 320 dp with an update it is.
 #[test]
 fn the_deck_s_name_keeps_its_room_in_the_bar_before_its_guide() {
-    for (letters, offered) in [(1.0, false), (1.0, true), (2.0, false), (2.0, true)] {
-        let mut w = phone(TALL, letters);
-        w.hands.app.update = offered.then(|| "9.9.9".to_string());
-        w.go(PageId::Builder);
-        let r = w.hands.page.press_at("action:deck-name").expect("the deck's name");
-        assert!(r[2] - r[0] >= 36.0, "{letters}, {offered}: {r:?}");
-        let guide = w.hands.page.press_at("action:guide");
-        assert!(guide.is_none_or(|g| g[0] >= r[2] - 1.0 && g[2] - g[0] >= 30.0), "{guide:?}");
-        assert!(letters > 1.0 || guide.is_some());
+    let (mut there, mut away) = (0, 0);
+    for wide in (320..=430).step_by(10) {
+        for letters in [1.0, 1.3, 1.6, 2.0] {
+            for offered in [false, true] {
+                let mut w = phone((TALL.0, (wide, 800)), letters);
+                w.hands.app.builder.name = "Untitled Deck".into();
+                w.hands.app.update = offered.then(|| "9.9.9".to_string());
+                w.go(PageId::Builder);
+                let r = w.hands.page.press_at("action:deck-name").expect("the deck's name");
+                let at = format!("{wide} dp, letters {letters}, an update {offered}: {r:?}");
+                let kit = w.hands.kit.clone().with_text(w.hands.app.text_scale());
+                let Some(guide) = w.hands.page.press_at("action:guide") else {
+                    away += 1;
+                    assert!(letters > 1.0, "{at}");
+                    continue;
+                };
+                there += 1;
+                assert!(r[2] - r[0] >= kit.width_of("Unt\u{2026}", Role::TextMedium) as f32 - 1.0, "{at}");
+                assert!(guide[0] >= r[2] - 1.0, "{at}: {guide:?}");
+            }
+        }
     }
+    assert!(there > 0 && away > 0);
 }

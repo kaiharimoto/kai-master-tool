@@ -65,8 +65,8 @@ const LEAST: f32 = 540.0;
 const SWITCH: f32 = 208.0;
 /// A phone's bar has Undo and Redo of its own from this many dp up.
 const PHONE_UNDO: f32 = 316.0;
-/// The least of a phone's bar that the deck's name keeps, in dp.
-const NAME_LEAST: f32 = 64.0;
+/// The least of a phone's bar that the deck's name keeps, in dp at the letters' own size: three of them and the dots.
+const NAME_LEAST: f32 = 34.0;
 
 impl Page for Builder {
     fn id(&self) -> PageId {
@@ -787,7 +787,8 @@ fn phone_bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node
     let mut items = vec![Node::column(0, Bias::START, vec![named, under]).weighted(1.0, true)];
     // Before the deck's name has no room, the guide gives way: Decks has it too.
     let left = room * kit.density * kit.text_scale.max(1.0);
-    let taken = kit.width_of("Guide", Role::Text) + kit.px(NAME_LEAST + grid.phone_gutter as f32);
+    let taken = kit.width_of("Guide", Role::Text)
+        + kit.px((grid.unit * 4 + grid.phone_gutter) as f32 + NAME_LEAST * kit.text_scale.max(1.0));
     if left >= taken as f32 {
         items.push(guide(kit, app));
     }
