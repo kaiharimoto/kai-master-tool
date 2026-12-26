@@ -1,6 +1,8 @@
 package com.kaiharimoto.neue.sync
 
 import com.kaiharimoto.neue.remote.remoteMailDesk
+import com.kaiharimoto.neue.remote.remoteTells
+import com.kaiharimoto.mastertool.core.sync.Sha256
 import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.remote.HttpClientFactory
@@ -247,9 +249,11 @@ class SyncCenter(private val h: NeueHolders) {
             }
             val now = h.deps.now()
             val store = store(p) ?: return
+            if (request == SyncQueue.Request.CHECK && !checks.ready(now)) return
+            // One that cannot be written is written after the next sync, or before the one after.
+            try { h.ai.remoteTells() } catch (e: CancellationException) { throw e } catch (e: Exception) { DiagnosticLog.note("remote", DiagnosticLog.fault(e)) }
             if (request == SyncQueue.Request.CHECK) {
-                if (!checks.ready(now)) return
-                if (store is GoogleDriveStore && checks.canProbe(now) && guideArt.failed == 0) {
+                if (store is GoogleDriveStore && checks.canProbe(now) && guideArt.failed == 0 && !mailWaits()) {
                     val mine = memory.onDisk?.device + ".json"
                     if (checks.unchanged(store.deviceStamps()?.minus(mine))) return
                 }
@@ -312,6 +316,15 @@ class SyncCenter(private val h: NeueHolders) {
             copies?.firstPassed?.firstOrNull()?.let { h.neue.note = Note(passedBy(it), lastsMs = 30_000) }
             // Files installed before an unrelated download failed are already readable.
             if (!reloaded) local?.let { withContext(Dispatchers.Main) { reload(it.changed) } }
+        }
+    }
+
+    /** Whether what the phones are shown is other than what the last sync left at the place. */
+    private suspend fun mailWaits(): Boolean = withContext(Dispatchers.IO) {
+        val ai = File(Platform.dataDir, "ai")
+        val agreed = memory.onDisk?.items.orEmpty()
+        File(ai, "mail/desk").walk().filter { it.isFile && it.name.endsWith(".json") && !it.name.startsWith(".") }.any { f ->
+            agreed["ai/" + f.relativeTo(ai).invariantSeparatorsPath]?.content != runCatching { Sha256.hex(f.readBytes()) }.getOrNull()
         }
     }
 
