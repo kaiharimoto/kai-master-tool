@@ -12,6 +12,7 @@ import com.kaiharimoto.mastertool.core.haptics.DeskEvent
 import com.kaiharimoto.mastertool.core.haptics.DeskFeel
 import com.kaiharimoto.mastertool.core.haptics.Haptic
 import com.kaiharimoto.mastertool.core.input.DeskTouch
+import com.kaiharimoto.mastertool.core.input.DeskWords
 import com.kaiharimoto.mastertool.core.layout.FormFactor
 import com.kaiharimoto.mastertool.core.layout.PhoneCardSize
 import com.kaiharimoto.mastertool.core.layout.PoolStop
@@ -172,7 +173,15 @@ class NeueState(
     private val scope: CoroutineScope,
     private val desktop: NeueState? = null,
 ) {
-    var page by mutableStateOf(Page.BUILDER)
+    private var turned by mutableStateOf(Page.BUILDER)
+
+    /** The page on show. What a finger does to a card is said of the builder's cards, and goes with them (B1280). */
+    var page: Page
+        get() = turned
+        set(to) {
+            turned = to
+            if (to != Page.BUILDER && note?.message == DeskWords.TOUCH_INTRO) note = null
+        }
     var phoneCardSize: PhoneCardSize
         get() = if (prefs.phoneOverview) PhoneCardSize.OVERVIEW else
             PhoneCardSize.entries.firstOrNull { it.name == prefs.phoneCardSize } ?: PhoneCardSize.STANDARD
