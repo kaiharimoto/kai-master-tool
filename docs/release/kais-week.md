@@ -38,32 +38,32 @@ About an hour, on any day. Nothing of yours is changed.
 | 4 | The same on the phone | The same | The same |
 | 5 | The same on the PC, **last** | The same, and "With" and the names of the other two | The same |
 
-### Two copies to fall back on
-
-| | Do this | You see | If not |
-| --- | --- | --- | --- |
-| 6 | On the PC: Settings › Data & offline › Backups & restore › *Export*. Save the file somewhere you will find it: Documents, or a USB stick | The file is there | Tell Claude |
-| 7 | On the same page press *Restore*. **Only look**: beside the first line stands how many decks it holds. Write that number down, then press *Cancel* | "… decks" | If the list is empty, tell Claude |
-
 ### The files
 
-You need a computer signed in to GitHub as you.
+You need a computer signed in to GitHub as you. Click *Start*, type `PowerShell`, and press Enter. A window with text opens: **leave it open until line 16.** Each grey box is one thing: copy it, click in that window, press Ctrl V and
+Enter, and wait until the line that ends in `>` comes back.
+
+**6.** A folder for the files, which opens by itself:
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\Neue week" | Out-Null; explorer "$HOME\Neue week"
+```
+
+You see an empty folder called `Neue week`. It is in your own folder, the one with your name.
 
 | | Do this | You see | If not |
 | --- | --- | --- | --- |
-| 8 | On the PC, make a folder in Documents called `Neue week` | | |
-| 9 | Open the link Claude gave you, and go to the foot of that page. Click `package-windows`, then `package-android` | Two `.zip` files in Downloads | If the page has no such names, it is the wrong one. Tell Claude |
-| 10 | Open each `.zip`, and drag the file in it into `Neue week` | `neue-master-tool-1.90.n.msi` and `kai-master-tool-1.90.n.apk` | |
-| 11 | Open [the old Neue's page](https://github.com/kaiharimoto/kai-master-tool/releases/tag/neue-v1.3.7) and download `neue-master-tool-1.3.7.msi` into the same folder | Three files there | |
+| 7 | Open the link Claude gave you, and go to the foot of that page. Click `package-windows`, then `package-android` | Two `.zip` files in Downloads | If the page has no such names, it is the wrong one. Tell Claude |
+| 8 | Open each `.zip`, and drag the file in it into `Neue week` | `neue-master-tool-1.90.n.msi` and `kai-master-tool-1.90.n.apk` | |
+| 9 | Open [the old Neue's page](https://github.com/kaiharimoto/kai-master-tool/releases/tag/neue-v1.3.7) and download `neue-master-tool-1.3.7.msi`. Drag it into the same folder | Three files there | |
 
 Keep these three files until you are told that you may delete them. GitHub throws two of them away after a month.
 
 ### The new Neue reads a copy of your data
 
-This is the only part with typing. **Close Neue first**, by its window's cross. Click *Start*, type `PowerShell`, and press Enter. A window with text opens: **leave it open until line 18.** Each grey box is one thing: copy it, click in that window, press
-Ctrl V and Enter, and wait until the line that ends in `>` comes back.
+**Close Neue first**, by its window's cross. The rest is in the PowerShell window again.
 
-**12.** The copy:
+**10.** The copy:
 
 ```powershell
 robocopy "$env:APPDATA\NeueMasterTool" "$HOME\neue-copy" /E /XD card-art card-art-hd voice browser secrets cli-run
@@ -73,41 +73,43 @@ You see a table at the end, with *Dirs*, *Files* and *Bytes*. **Under FAILED eac
 
 You can open Neue again now.
 
-**13.** The new Neue's program, taken out of its installer without installing it. A small window comes and goes:
+**11.** The new Neue's program, taken out of its installer without installing it. A small window comes and goes:
 
 ```powershell
-Start-Process msiexec -Wait -ArgumentList '/a', "`"$HOME\Documents\Neue week\neue-master-tool-1.90.n.msi`"", '/qb', "TARGETDIR=`"$HOME\neue-try`""
+$msi = (Get-ChildItem "$HOME\Neue week" -Filter "neue-master-tool-1.90.*.msi" | Sort-Object LastWriteTime | Select-Object -Last 1).FullName; if ($msi) { Start-Process msiexec -Wait -ArgumentList '/a', "`"$msi`"", '/qb', "TARGETDIR=`"$HOME\neue-try`"" } else { "The file is not in Neue week" }
 ```
+
+If it says "The file is not in Neue week", or that the package could not be opened, do line 8 again, and then this one.
 
 If Windows asks for a password, or whether this may change your computer, say **No** and tell Claude. Nothing of yours is touched.
 
-**14.** Where it is:
+**12.** Where it is:
 
 ```powershell
 $neue = (Get-ChildItem "$HOME\neue-try" -Recurse -Filter NeueMasterTool.exe).FullName; $neue
 ```
 
-You see one line that ends in `NeueMasterTool.exe`. If there is none, do 13 again. (If you closed the window and go on another day, open it again and begin here.)
+You see one line that ends in `NeueMasterTool.exe`. If there is none, do 11 again. (If you closed the window and go on another day, open it again and begin here.)
 
-**15.** The first check:
+**13.** The first check:
 
 ```powershell
 & $neue --copy-check "$HOME\neue-copy" | Out-File "$HOME\neue-check.txt"; Select-String "nothing lost" "$HOME\neue-check.txt"
 ```
 
-**It is good if you see one line with "nothing lost" in it.** If no line comes, it is not: go on with 16 and 17 all the same, and Claude reads why.
+You see one line with "nothing lost" in it. **Whether it is good, Claude's answer says and not this line**: more may stand behind it. Go on with 14 and 15 also if no line comes.
 
-**16.** The second:
+**14.** The second:
 
 ```powershell
 & $neue --move-check "$HOME\neue-copy" | Out-File "$HOME\neue-move.txt"; Get-Content "$HOME\neue-move.txt"
 ```
 
-It is good if the last line says "each of them is as it was".
+The last line should say "each of them is as it was".
 
-**17.** Give Claude the files `neue-check.txt` and `neue-move.txt`, which are in your own folder (the one with your name). They hold numbers and names of settings, no deck and no card. **Wait for the answer.** If it is not good, day 1 waits, and nothing has happened to your data.
+**15.** Give Claude the files `neue-check.txt` and `neue-move.txt`, which are in your own folder (the one with your name). They hold numbers and names of settings, no deck and no card. **Wait for the answer.** If it is not good, day 1 waits, and nothing has happened to your data.
 
-**18.** After a good answer, take the copies away:
+**16.** After a good answer, take the copies away:
 
 ```powershell
 Remove-Item -Recurse "$HOME\neue-copy", "$HOME\neue-try"
@@ -117,8 +119,10 @@ Remove-Item -Recurse "$HOME\neue-copy", "$HOME\neue-try"
 
 | | Do this | You see | If not |
 | --- | --- | --- | --- |
-| 19 | On the PC: Settings › Data & offline › Device sync › *Sync now* once more | "Synced at" and the time | Do not begin. Tell Claude |
-| 20 | In the same line, beside *By itself*, press *Off* | *Off* is the darker word | |
+| 17 | On the PC: Settings › Data & offline › Device sync › *Sync now* once more | "Synced at" and the time | Do not begin. Tell Claude |
+| 18 | In the same line, beside *By itself*, press *Off* | *Off* is the darker word | |
+| 19 | On the PC: Settings › Data & offline › Backups & restore › *Export*. Save the file in `Neue week`, or on a USB stick | The file is there | Tell Claude |
+| 20 | On the same page press *Restore*. **Only look**: beside the first line stands how many decks it holds. Write that number down, then press *Cancel* | "… decks" | If the list is empty, tell Claude |
 
 **From now until day 5, change decks on the PC only.** One that you change on the tablet as well is there twice on day 5. Nothing is lost by it, but you have to choose.
 
@@ -134,10 +138,10 @@ About a quarter of an hour.
 | 2 | In `Neue week`, open `neue-master-tool-1.90.n.msi` | Perhaps "Windows protected your PC". Click *More info*. The name there must be that file's, then *Run anyway* | Another name, or no such button: *Don't run*, and tell Claude |
 | 3 | Wait | A small window comes and goes. Nothing opens by itself | "Files are in use": press *Cancel*, close Neue, do 2 again |
 | 4 | Open Neue by its usual icon | Perhaps a small window that counts files: "Making a copy of your data before the first start". Let it finish. Then Neue | "Another program has it open": the old Neue is still ending, or a backup program reads the file. Wait a minute and open Neue again |
-| 5 | Look at the bottom right, soon after it opens | "This is the new Neue. Your … decks are here." **It is the number you wrote down** | If the note is gone already, press *Restore* as in line 7 above and look at the first line, then *Cancel*. If the number is smaller, close Neue and tell Claude |
+| 5 | Look at the bottom right, soon after it opens | "This is the new Neue. Your … decks are here." **It is the number you wrote down** | If the note is gone already, press *Restore* as in line 20 above and look at the first line, then *Cancel*. If the number is another one, close Neue and tell Claude |
 | 6 | Look at the foot of the list on the left | v1.90.n | Tell Claude |
 | 7 | Open the page *Decks*, and *Format* if you have a web | Your decks. *Decks* shows fewer than the number, since those in a web are under *Format* | |
-| 8 | Make two new decks. Call them `Week one` and `Week two`, and put a few cards in each. Change `Week one`. Delete `Week two`. **Use none of your own decks for this** | | |
+| 8 | Make two new decks. Call them `Week one` and `Week two`, and put a few cards in each. Change `Week one`. Delete `Week two`. **Use none of your own decks for this** | `Week one` is in *Decks*, `Week two` is not | Tell Claude |
 | 9 | Close Neue and open it again | `Week one` as you left it, and no `Week two` | Tell Claude |
 
 If the counting window is closed, or the power goes, nothing is lost. Open Neue again, and it begins anew.
@@ -231,6 +235,8 @@ On the phone, two more:
 
 If you use TalkBack, or know somebody who does: open Builder with it, and tell Claude what it reads out wrongly.
 
+**The way back today:** the tablet and the phone have none. The PC has one, as on day 5, and is then the only one with the old Neue: tell Claude first.
+
 ## Day 7: nothing special
 
 | | Do this | You see | If not |
@@ -238,6 +244,8 @@ If you use TalkBack, or know somebody who does: open Builder with it, and tell C
 | 1 | Use Neue as on any day, and leave it open for a night | It is as quick in the morning | Tell Claude |
 | 2 | On the PC: Settings › App & support › Diagnostics & performance › *Save the file*. Give the file to Claude | A file. It holds no deck and no conversation | Tell Claude |
 | 3 | On the PC: Device sync › *Sync now* | "With" and your other devices. **None says "the older app"** | An old tablet or phone you no longer use counts too, if it may ever be opened again: update it, or turn sync off on it |
+
+**The way back today:** as on day 6.
 
 **When every line has gone well, tell Claude: "The week is done."** Stay on the new Neue. The real one, 2.0.0, is then offered to you like any update, on every device. Before you take it on the tablet and the phone, save the
 deck you are working on, if you turned *Auto save* off. Keep the three files and the exported backups until Claude says that they may go.
@@ -252,7 +260,7 @@ If Claude gives you a newer 1.90 in the week, open its installer over the one yo
 
 **It closes by itself.** Open it again. Then Settings › App & support › Diagnostics & performance › *Save the file*, and give the file to Claude.
 
-**It does not open, or says why it cannot.** Nothing of yours was changed. On the PC open `neue-master-tool-1.3.7.msi`, and go on with the old Neue. On the tablet or phone leave it closed. Tell Claude the words it said.
+**It does not open, or says why it cannot.** Nothing of yours was changed. On the PC open `neue-master-tool-1.3.7.msi`, and go on with the old Neue. If that one does not open either, stop there and remove nothing. On the tablet or phone leave it closed. Tell Claude the words it said.
 
 **A deck or a note is missing, or is wrong.** In this order:
 
