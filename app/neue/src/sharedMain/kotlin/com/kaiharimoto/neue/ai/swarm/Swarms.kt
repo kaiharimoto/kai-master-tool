@@ -64,6 +64,7 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.ai.AiLearn
 import com.kaiharimoto.neue.ai.AiState
 import com.kaiharimoto.neue.ai.crew.CrewRun
+import com.kaiharimoto.neue.ai.deckIsGone
 import com.kaiharimoto.neue.ai.playbookStored
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -1157,6 +1158,7 @@ class Swarms(private val h: NeueHolders) {
      * one — and the kept lines are checked again on the stored entries, as the advisor's Keep is (the X.1 review).
      */
     private suspend fun keepByHand(campaign: String, d: Draft, standing: JournalEntry, device: String, why: String, sampled: Boolean = false): String {
+        if (ai.deckIsGone(d.deck)) return "Not kept: its deck is not in the library any more. The draft stays as it is."
         val stored = ai.playbookStored(d.deck) ?: return "The playbook cannot be read."
         // An undo that failed left its entries in the playbook: keeping it again would write them twice.
         if (KeepApply.stillIn(stored, standing.undo) || KeepApply.stillIn(stored, KeepJournal.lastUndo(journal(campaign), d.id))) {
