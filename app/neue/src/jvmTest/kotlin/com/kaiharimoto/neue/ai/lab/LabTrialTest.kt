@@ -34,6 +34,7 @@ import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
+import com.kaiharimoto.neue.nothingLeftIn
 import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.operator.Operated
 import com.kaiharimoto.neue.operator.OperatorLab
@@ -256,6 +257,7 @@ class LabTrialTest {
     /** Two starts at once, while the first still asks what else is at work: one of them begins. */
     @Test
     fun oneOfTwoStartsAtOnceBegins() = runBlocking {
+        nothingLeftIn("ai/swarm")
         val h = TestHolders.make(scope)
         val deckId = "deck-" + UUID.randomUUID().toString().take(8)
         withContext(Dispatchers.Main) {
