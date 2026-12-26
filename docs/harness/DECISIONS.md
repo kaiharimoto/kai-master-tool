@@ -1293,7 +1293,7 @@ decisions are at the top of each section, each with its date (UTC).
   - **It also takes one mend of Kotlin's own: B1188.** Settings' *Restore* opened with an empty list, and `R8.md` makes that list the way back in the week of the switch. Since `app/` has
     changed, all four workflows run again on its tree.
   - **No kept answer holds a real day.** Two recordings held one and went red at midnight; they say how far off a day is, and a run under other dates looks for the rest.
-  - **A phone's plate shows both numbers wherever there is room; else the one that battles** (B1065), every plate at one height; the opened card and a screen reader always say both.
+  - **A phone's plate shows both numbers wherever there is room; else the one that battles** (B1065), every plate in a row at one height; the opened card and a screen reader always say both.
   - **A question in the Shortcut window goes with the table it was asked on** (B614). **A Lounge page older than the door is told to load again** (B1149).
   - **The window never waits for a disk** (B1189): saves on one thread, in order, in the Rust app. Before the switch if a library of 6,000 cards is felt on an ordinary drive or if it is read
     and quiet by 27 December, 18:00 UTC; else first after it.
@@ -1342,3 +1342,13 @@ decisions are at the top of each section, each with its date (UTC).
   - **What telling an Android service the page costs is left as it is** (r67b's measure: 2 to 4 % of a frame, 1 % more where a service asks for the page).
   - **B1190's mend waits for its second reading**: sync came to rest, but a phone away from home heard of a crew's end after 185 to 355 seconds, where it was 25 to 35.
   - Joined: B577, B1195, B1197, B1198. Given out: B1202 (on a phone, Undo leaves Search waiting and only a shut log says so).
+- **26 December, 02:05 to 02:45 UTC.**
+  - **Sync comes to rest beside a phone** (B1190), a device whose own list was cut off writes it anew (B1161), and a file the place lost is sent again by whoever still has it (B1162): all joined, both apps. **A crew's progress alone** calls a whole sync every three minutes at most; an end, a question and a Keep at once (r710a-sync builds it).
+  - **The release's build-app had one job refused its downloads** (214 of them, 429 from Maven Central, no test run). It was started again once the rest of the run was over (attempt 2 of 51878156017), as the rule allows.
+  - **B1192 for a person** (a Field Spell over one's own) goes before the switch; the players' road waits for the referee's mends.
+  - Rows B1205 to B1210 are given out, and written with their release.
+  - **B1112 is mended in both apps before the switch** (two fingers on a dialog undid the deck behind it); B1109 and B1110 in Kotlin too, B1111 there not.
+  - **One session draws the pictures B1052 to B1054 moved** (r64b); r713 only runs what is there.
+  - **The source laws are asked after every join without a build** (coverage, rest_law, log_law and the pins compiled alone): five new names had come in unasked on three branches.
+  - **B614 joins when reviewer A's Rust tests are green**; Kotlin has its yes.
+  - Joined: B1065, B1187, B1161, B1162, B1190, B1153, B1154 (Rust), B1200, the sample guide's move, r78a's eight tests and r64b's.
