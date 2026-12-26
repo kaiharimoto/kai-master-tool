@@ -9,6 +9,7 @@ use neue_core::present::stage::webcam_layout::Box;
 use neue_core::present::themes;
 use neue_kit::text::Raster;
 
+use crate::letters;
 use crate::present::actions;
 use crate::present::holder::Presentations;
 use crate::present::marks::Written;
@@ -177,7 +178,11 @@ impl Words {
                 return true;
             }
             "backspace" => {
-                let gone = if from < to { (from, to) } else { (before(from), from) };
+                let gone = if from < to {
+                    (from, to)
+                } else {
+                    (if ctrl { before(from) } else { taken_back(&text, from) }, from)
+                };
                 self.replace(present, &text, gone, "");
                 return true;
             }
@@ -269,40 +274,25 @@ impl Words {
     }
 }
 
-/// The unit a step before or after `at`: a whole character, or a whole word.
+/// The unit a step before or after `at`: a whole letter, or a whole word.
 fn step(text: &[u16], at: usize, on: bool, word: bool) -> usize {
-    let one = |at: usize| {
-        let pair = |i: usize| i > 0 && i < text.len() && (0xDC00..0xE000).contains(&text[i]);
-        match on {
-            true if at >= text.len() => at,
-            true => at + 1 + usize::from(pair(at + 1)),
-            false if at == 0 => 0,
-            false => at - 1 - usize::from(pair(at - 1)),
-        }
-    };
-    if !word {
-        return one(at);
+    let of = |units: &[u16]| String::from_utf16_lossy(units);
+    let units = |text: &str| text.encode_utf16().count();
+    if on {
+        let after = of(&text[at.min(text.len())..]);
+        let by = if word { letters::first_word(&after) } else { letters::first(&after) };
+        at + units(&after[..by])
+    } else {
+        let before = of(&text[..at.min(text.len())]);
+        let by = if word { letters::last_word(&before) } else { letters::last(&before) };
+        units(&before[..before.len() - by])
     }
-    let is_word = |i: usize| {
-        let end = one_end(text, i);
-        String::from_utf16_lossy(&text[i..end]).chars().any(char::is_alphanumeric)
-    };
-    let beside = |at: usize| if on { (at < text.len()).then_some(at) } else { (at > 0).then(|| one(at)) };
-    let mut at = at;
-    // Over the room between words, and then over the word.
-    while beside(at).is_some_and(|i| !is_word(i)) {
-        at = one(at);
-    }
-    while beside(at).is_some_and(is_word) {
-        at = one(at);
-    }
-    at
 }
 
-/// The end of the character that begins at `i`.
-fn one_end(text: &[u16], i: usize) -> usize {
-    let two = (0xD800..0xDC00).contains(&text[i]) && i + 1 < text.len();
-    i + 1 + usize::from(two)
+/// Where Backspace takes the words back to from the unit `at`.
+fn taken_back(text: &[u16], at: usize) -> usize {
+    let before = String::from_utf16_lossy(&text[..at.min(text.len())]);
+    before[..before.len() - letters::taken_back(&before)].encode_utf16().count()
 }
 
 #[cfg(test)]
@@ -315,7 +305,11 @@ mod tests {
         assert_eq!((step(&text, 2, true, false), step(&text, 3, true, false)), (3, 5));
         assert_eq!((step(&text, 5, false, false), step(&text, 0, false, false)), (3, 0));
         assert_eq!((step(&text, 7, true, false), step(&text, 0, true, true)), (7, 2));
-        assert_eq!((step(&text, 2, true, true), step(&text, 7, false, true)), (7, 5));
-        assert_eq!(step(&text, 5, false, true), 0);
+        assert_eq!((step(&text, 2, true, true), step(&text, 5, true, true), step(&text, 7, false, true)), (5, 7, 5));
+        assert_eq!(step(&text, 5, false, true), 3, "an emoji is a word of its own");
+        // One of several signs is stepped over whole, and Backspace takes it whole, but only the accent of a letter.
+        let text: Vec<u16> = "e\u{301}\u{1f469}\u{200d}\u{1f680}".encode_utf16().collect();
+        assert_eq!((step(&text, 0, true, false), step(&text, 2, true, false), step(&text, 7, false, false)), (2, 7, 2));
+        assert_eq!((taken_back(&text, 7), taken_back(&text, 2), taken_back(&text, 0)), (2, 1, 0));
     }
 }
