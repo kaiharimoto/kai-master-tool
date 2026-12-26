@@ -181,3 +181,6 @@ page and a course's watch on a phone lying down (the rows B1253 and B1251 of hun
 
 **26 December, 11:30.** rel-installs' finding on LATER 36 is mended (`b4561febe`, `b78315697`) and waits for their second reading. Built since, for after the switch and in Rust alone: 113,
 [a damaged backup gives back the rest](../../improve/a-damaged-backup.md). It wants a reader, since it writes over a person's data.
+
+**26 December, 12:20.** rel-installs: **yes** to LATER 36 with its second round. Built for after the switch, Rust alone: 118, [the first ten hands of Shootout](../../improve/the-first-ten-hands.md), but for the
+hint about a long swipe, whose words six of the studio's pictures hold: to do once `fixtures/SWITCHED` is there.

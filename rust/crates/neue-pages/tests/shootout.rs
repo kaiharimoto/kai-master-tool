@@ -1269,6 +1269,39 @@ fn the_results_say_what_is_called_and_every_number_opens_its_hands() {
     }
 }
 
+/// IMPROVEMENTS 118: after a few hands the page opens with what they say, and with what that is worth; once a card is called it is
+/// the call that is said, and nothing is said of no hand.
+#[test]
+fn the_first_hands_say_which_card_looks_best_and_that_it_is_a_guess() {
+    let said = |window: &Window| window.said().into_iter().find(|w| w.contains("still a guess")).unwrap_or_default();
+    let few = results(10);
+    let words = said(&few);
+    assert!(words.starts_with("Made-up ") && words.contains(" looks best so far, "), "{words:?}");
+    assert!(words.ends_with("After 10 hands that is still a guess."), "{words:?}");
+    says(&few, "Too early to call:");
+    // The card named is the one whose number is the highest of those seen twice.
+    let r = s(&few).results.as_ref().expect("results");
+    let cells = r.cards.iter().flat_map(|c| c.cells.iter().map(move |(_, cell)| (c.card, cell)));
+    let best = cells
+        .filter(|(_, cell)| cell.trials >= 2)
+        .max_by(|a, b| a.1.estimate.value.total_cmp(&b.1.estimate.value))
+        .expect("one seen twice");
+    let name = few
+        .hands
+        .app
+        .builder
+        .cards
+        .by_id(neue_core::model::card::CardId(best.0))
+        .expect("a card of the pool")
+        .name
+        .clone();
+    assert!(words.starts_with(&format!("{name} looks best")), "{words:?}, and {name}");
+    assert_eq!(said(&results(9)), "", "too few to name one");
+    let many = results(120);
+    says(&many, "Made-up Lantern: worth about");
+    assert_eq!(said(&many), "", "what is called needs no guess");
+}
+
 /// A classifier of Ai's own, let in here, sorts the hands: its classes stand beside the patterns, open their hands and move no
 /// number; one that arrived from another device is not offered.
 #[test]

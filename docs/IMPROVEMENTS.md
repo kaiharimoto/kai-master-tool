@@ -987,7 +987,7 @@ word on why, never deleted.
   app's own, from the same fit and its called results, never Ai's. The lines about the axis come under it.
 - **With it, small**: the hint on a phone says that a long swipe is the clear answer (one meant as "Likely not" was kept as "Bricks"); two hands that
   stand one above the other are not told apart by ← and →.
-- **Size**: S. **Release**: after the switch, in the Rust app.
+- **Size**: S. **Release**: after the switch, in the Rust app. Built on `improve/a` but for the hint about a long swipe: `docs/improve/the-first-ten-hands.md`.
 
 ### 119. A switch for the microphone while a take runs
 

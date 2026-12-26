@@ -205,6 +205,8 @@ impl Plays for Played<'_> {
     fn left(&mut self) -> Map<String, Value> {
         self.worked();
         let mut words = self.on.words();
+        // The Rust app's own sentence over what Kotlin's says (IMPROVEMENTS 118).
+        words.retain(|w| !w.ends_with(" that is still a guess."));
         words.iter_mut().filter(|w| moment(w)).for_each(|w| *w = "<then>".into());
         let presses: String = self.others().iter().map(|(_, on, _)| if *on { '1' } else { '0' }).collect();
         let s = self.on.window.hands.app.held::<Shootouts>().expect("Shootout");
