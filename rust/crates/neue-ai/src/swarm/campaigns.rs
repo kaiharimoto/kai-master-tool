@@ -480,7 +480,7 @@ impl Swarms {
         }
         // Inside the claim, by whoever won it: of two Go ons at once one queues again what was cut off (B487).
         if let Err(why) = self.queue_again(id) {
-            held(&self.0.campaigns.loops).remove(id);
+            self.leaves(id, &its);
             return Err(why);
         }
         let (own, id) = (self.clone(), id.to_string());
@@ -491,16 +491,19 @@ impl Swarms {
             let also = stop.clone();
             let _ends = own.0.closing.also(move || also.stop());
             own.repeat(&id, &stop);
-            let mut loops = held(&own.0.campaigns.loops);
-            // Another may have begun in its place.
-            if loops.get(&id).is_some_and(|(_, there)| Arc::ptr_eq(there, &its)) {
-                loops.remove(&id);
-            }
-            drop(loops);
+            own.leaves(&id, &its);
             own.awake();
         });
         self.awake();
         Ok(())
+    }
+
+    /// The loop that `its` is leaves the list, and no other: another may have begun in its place.
+    fn leaves(&self, id: &str, its: &Arc<()>) {
+        let mut loops = held(&self.0.campaigns.loops);
+        if loops.get(id).is_some_and(|(_, there)| Arc::ptr_eq(there, its)) {
+            loops.remove(id);
+        }
     }
 
     /// `loop(id)`: every unit and judge it starts is its child, and ends with it. Each step reads both switches; one that fails is
