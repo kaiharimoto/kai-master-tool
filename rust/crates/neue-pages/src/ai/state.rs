@@ -12,7 +12,7 @@ use neue_core::ai::ai_modes;
 use neue_core::ai::avatar::ai_mood::is_thanks;
 use neue_core::ai::chat::{
     Activity, AiSession, ChatTurn, DECK_MODES, Image, MODE_CHAT, MODE_DUEL, MODE_EFFECTS, MODE_MATCH, MODE_PRESENT,
-    MODE_PROFILE, MODE_REFACTOR, MODE_RESTYLE, MODE_RUBRIC, MODE_WORLD, MODE_WRITE, Role, ToolUse,
+    MODE_PROFILE, MODE_REFACTOR, MODE_RESTYLE, MODE_RUBRIC, MODE_WORLD, MODE_WRITE, Part, Role, ToolUse,
 };
 use neue_core::ai::chessy::chessy::SlashCommand;
 use neue_core::ai::crew::knowledge_reach::KnowledgeReach;
@@ -898,6 +898,29 @@ impl AiState {
         if let Some(connection) = app.settings().ai.connection() {
             self.show(Some(AiSession { mode: mode.to_string(), ..begun(&connection.id, now()) }));
         }
+    }
+
+    /// The conversation whose last words are the person's own and were never answered, as a line that dropped leaves it, and
+    /// the connection it is on: what [`AiState::asks_again`] begins.
+    fn unanswered(&self, app: &App) -> Option<(AiSession, AiConnection)> {
+        let connection = app.settings().ai.connection()?;
+        let session = self.session.as_ref().filter(|_| !self.running())?;
+        let own = session.connection.as_deref() == Some(&connection.id) && session.mode != MODE_MATCH;
+        let last = session.turns.last().filter(|turn| own && turn.role == Role::User && turn.by.is_empty())?;
+        let answers = last.parts.iter().any(|part| matches!(part, Part::ToolResult(_)));
+        (!answers).then(|| (session.clone(), connection.clone()))
+    }
+
+    /// Whether the last words can be asked again as they stand.
+    pub(super) fn can_ask_again(&self, app: &App) -> bool {
+        self.problem.as_ref().is_some_and(|problem| !problem.auth) && self.unanswered(app).is_some()
+    }
+
+    /// The last words asked again, not written a second time.
+    pub(super) fn asks_again(&mut self, app: &mut App) {
+        let Some((session, connection)) = self.unanswered(app).filter(|_| self.can_ask_again(app)) else { return };
+        self.problem = None;
+        self.begin(app, session, connection, Work::Answer);
     }
 
     fn begin(&mut self, app: &mut App, session: AiSession, connection: AiConnection, work: Work) {

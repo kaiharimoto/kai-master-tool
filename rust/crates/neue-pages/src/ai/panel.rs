@@ -299,6 +299,9 @@ impl Panel<'_> {
             _ if self.app.dropping && pictures::takes(self.app) => {
                 who.push(kit.label("Drop it: the picture goes with your next message", false));
             }
+            // Beside the groups there is room for one of the two, and what it costs is asked for sooner than which model it is, which
+            // Settings and More say as well.
+            Some(_) if self.groups() && wide < ROOMY && self.gauge().is_some() => who.extend(self.gauge()),
             Some(line) => {
                 let press =
                     Press::new(MODEL).caption("Settings").tip("Model, effort and the rest: change them here", None);
@@ -353,7 +356,7 @@ impl Panel<'_> {
         let share = (used as f64 / window as f64).clamp(0.0, 1.0);
         let words = context_windows::words;
         let tip = format!(
-            "{}{} of {} tokens \u{2014} {}% of what the model can read at once. {}Click to see what fills it.",
+            "{}{} of {} tokens \u{2014} {}% of what the model can read at once. {}Click to see what it has cost, and what fills it.",
             if measured { "" } else { "About " },
             words(used),
             words(window),
@@ -362,8 +365,10 @@ impl Panel<'_> {
         );
         let loud = share >= 0.6 || self.ai.over.as_deref() == Some(CONTEXT);
         let figure = format!("{}{}", if measured { "" } else { "\u{2248}" }, words(used));
-        let press = Press::new(CONTEXT).caption("Context").tip(&tip, None);
-        Some(self.kit.label(&figure, !loud).pressing(press))
+        let press = Press::new(CONTEXT).caption("Cost").tip(&tip, None);
+        // In money, until how much it reads is what there is to look at.
+        let said = if share >= 0.6 { &figure } else { "Cost\u{2026}" };
+        Some(self.kit.label(said, !loud).pressing(press))
     }
 
     /// What teaches it, or while a lesson runs what ends it.

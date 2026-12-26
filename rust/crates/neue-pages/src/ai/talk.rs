@@ -39,6 +39,8 @@ pub(super) const OPTION: &str = "ai:option:";
 pub(super) const OWN: &str = "ai:own";
 pub(super) const ANSWER: &str = "ai:answer";
 pub(super) const FIX: &str = "ai:fix";
+/// Asks again what a dropped line left unanswered.
+pub(super) const AGAIN: &str = "ai:again";
 /// What something to ask first begins with, then its place.
 pub(super) const IDEA: &str = "ai:idea:";
 pub(super) const DEMO: &str = "ai:demo";
@@ -51,6 +53,10 @@ pub(super) const DECLINE: &str = "ai:decline:";
 pub(super) const WRITE: &str = "ai:write:";
 pub(super) const NOT_NOW: &str = "ai:notnow:";
 
+/// The most characters of a refusal that is shown as it was said, and of one that is read at rest.
+const PLAIN: usize = 160;
+const TOLD: usize = 400;
+const TRIED: &str = "ai:tried";
 /// Between two rows, and over the first, beside them all and under the last, in dp.
 const BETWEEN: f32 = 12.0;
 const EDGE: f32 = 16.0;
@@ -363,6 +369,10 @@ impl Talk<'_> {
                 if problem.auth {
                     let style = ActionStyle { goes: true, ..ActionStyle::default() };
                     parts.push(self.action("Fix the connection", FIX.into(), style).outside(vec![kit.flush_start()]));
+                } else if ai.can_ask_again(self.app) {
+                    // Its words are in the conversation: once the line is back, they are not typed twice.
+                    let again = self.action("Ask again", AGAIN.into(), ActionStyle::default());
+                    parts.push(again.outside(vec![kit.flush_start()]));
                 }
                 self.apart(self.unit(2), parts)
             }),
@@ -420,6 +430,13 @@ impl Talk<'_> {
 
     /// `ActivityLine`: what it did, quiet; what failed, in ink and said so.
     pub(super) fn did(&self, summary: &str, is_error: bool) -> Node {
+        // Told to the model so that it mends its call: long, and with the names of its tools. A person is told that it did not work,
+        // and has the rest at rest on it.
+        if is_error && (summary.contains('_') || summary.chars().count() > PLAIN) {
+            let tip: String = summary.chars().take(TOLD).collect();
+            let said = label(self.kit(), "One try did not work, and it was told why.", true);
+            return said.pressing(Press::new(TRIED).tip(&tip, None));
+        }
         let words = if is_error { format!("Could not: {summary}") } else { summary.to_string() };
         label(self.kit(), &words, !is_error)
     }

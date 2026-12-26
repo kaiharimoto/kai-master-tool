@@ -164,10 +164,13 @@ pub fn badge(
     (open, set_up, short): (bool, bool, bool),
     press: Press,
 ) -> Node {
+    let ask = format!("Ask {name}");
     let (does, tip) = match (open, set_up) {
         (true, _) => ("Close", format!("Close {name}")),
-        (false, false) => ("Open", format!("Set up {name}: connect it to a model")),
-        (false, true) => ("Open", format!("{name}: your assistant. Right-click or hold to look into what it knows")),
+        (false, false) => (ask.as_str(), format!("Set up {name}: connect it to a model")),
+        (false, true) => {
+            (ask.as_str(), format!("{name}: your assistant. Right-click or hold to look into what it knows"))
+        }
     };
     let press = press.caption(does).tip(&tip, keys(DeskAction::AiPanel).as_deref()).with_menu();
     let high = kit.px(height);

@@ -1,17 +1,18 @@
-//! Ai's setup (`SetupWizard.kt`, `SetupScreen.kt`, `AiConnections.kt`): the only way a connection is made. A name, how to
-//! connect, which provider, then that provider's own steps, a model, what it may do and done, each step checked as it is done.
+//! Ai's setup (`SetupWizard.kt`, `SetupScreen.kt`, `AiConnections.kt`): the only way a connection is made. Who the person is,
+//! then that way's own steps, each checked as it is done, and ready (`way.rs`). What nobody new can choose is chosen for them and
+//! said at the end: the model, what it may do on its own, its name.
 //! With no connection yet it has the whole window; with one it stands in the panel.
 //!
 //! **A key is typed once and never shown again**: it is in its field only while it is typed there, is read by nothing as more
-//! than dots, and is let go of when the setup is put away. One saved before is used by name, and never put in a field.
+//! than dots, and waits in hand while the setup is put away, until the app closes. One saved before is used by name, and never put in a field.
 
 use std::sync::Arc;
 
 use neue_core::ai::cli::{claude, codex};
 use neue_core::ai::memory::persona;
-use neue_core::ai::providers::providers::{self, COMPATIBLE, ConnectKind, Os, Provider, Wire};
+use neue_core::ai::providers::providers::{self, COMPATIBLE, Os, Provider, Wire};
 use neue_core::ai::providers::saved_connections;
-use neue_core::ai::providers::setup_steps::{self, SetupStep};
+use neue_core::ai::providers::setup_steps::SetupStep;
 use neue_core::ai::wire::unreachable::{self, NoList};
 use neue_core::ai::withheld;
 use neue_core::kotlin;
@@ -26,9 +27,12 @@ use crate::shell::{App, Drawn, Field, Menu, Row, UNKEPT, UNREACHED, Waker};
 use crate::work::{Came, Work};
 
 mod draw;
+mod way;
 
 pub(super) use draw::panel;
 pub(crate) use draw::whole;
+use way::Way;
+pub(super) use way::so_far;
 
 /// What everything of the setup's to press begins with.
 pub(super) const OWN: &str = "ai:setup:";
@@ -57,7 +61,8 @@ const MINE: &str = "ai:setup:mine:";
 const PRESET: &str = "ai:setup:preset:";
 const MODEL: &str = "ai:setup:model:";
 const COPY: &str = "ai:setup:copy:";
-const DELETING: &str = "ai:setup:deleting:";
+/// A model of the person's own choosing.
+const PICKS: &str = "ai:setup:picks";
 const FIELD: &str = "ai:setup:field:";
 /// The setup's own scrolling box, and its models'.
 const SCROLL: &str = "scroll:setup";
@@ -111,7 +116,6 @@ pub trait Ways: Send + Sync {
 /// Which of the setup's fields.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Line {
-    Name,
     Program,
     Key,
     Label,
@@ -120,11 +124,11 @@ pub(super) enum Line {
 }
 
 impl Line {
-    const ALL: [Self; 6] = [Self::Name, Self::Program, Self::Key, Self::Label, Self::Address, Self::Model];
+    const ALL: [Self; 5] = [Self::Program, Self::Key, Self::Label, Self::Address, Self::Model];
 
     fn name(self) -> String {
         let at = Self::ALL.iter().position(|own| *own == self).unwrap_or_default();
-        format!("{FIELD}{at}")
+        format!("{FIELD}{}", at + 1)
     }
 }
 
@@ -149,17 +153,18 @@ enum Found {
     Tools(bool),
 }
 
-/// Where the setup is (`WizardState`), kept while the panel closes and opens, but for a key.
+/// Where the setup is (`WizardState`), kept while the panel closes and opens.
 #[derive(Default)]
 #[allow(clippy::struct_excessive_bools)] // What was answered and what is under way, each read alone.
 pub(super) struct Wizard {
     step: Option<SetupStep>,
-    kind: Option<ConnectKind>,
+    way: Option<Way>,
+    /// The person would rather choose the model.
+    picks: bool,
     provider: Option<&'static Provider>,
     program: Option<String>,
     version: Option<String>,
     signed_in: Option<bool>,
-    name: Field,
     typed_program: Field,
     key: Field,
     label: Field,
@@ -172,10 +177,15 @@ pub(super) struct Wizard {
     /// rather than sent to another.
     key_for: Option<String>,
     key_page: Option<String>,
+    /// The page was opened from here: its address is said, for whoever has it open somewhere else or not at all.
+    opened: bool,
+    /// The last check of the key reached nobody.
+    unreached: bool,
     models: Vec<String>,
     effort: String,
-    always_allow: bool,
     message: Option<String>,
+    /// What the service itself said, under what the app makes of it.
+    aside: Option<String>,
     good: Option<String>,
     /// The keys' file can never be opened again, and the person may begin it anew.
     lost: bool,
@@ -185,11 +195,42 @@ pub(super) struct Wizard {
     /// The command last copied.
     copied: Option<usize>,
     work: Option<Work<Found>>,
+    /// The deck whose guide is to be written once there is somebody to write it.
+    then_writes: Option<String>,
+}
+
+/// The company answers come from, by the `label` the person gave it where the app has no name for it.
+pub(super) fn who(p: &Provider, label: &str) -> String {
+    let label = kotlin::trim(label);
+    if p.id != COMPATIBLE.id {
+        way::company(p).to_string()
+    } else if kotlin::is_blank(label) {
+        "The provider".to_string()
+    } else {
+        label.to_string()
+    }
 }
 
 impl Wizard {
     fn at(&self) -> SetupStep {
-        self.step.unwrap_or(SetupStep::Name)
+        self.step.unwrap_or(SetupStep::Connect)
+    }
+
+    /// The steps of the way chosen.
+    fn steps(&self) -> Vec<SetupStep> {
+        way::steps(self.way, self.provider, self.picks)
+    }
+
+    /// The company a key is sent to, by the name the person gave it where the app has none.
+    fn who(&self, p: &Provider) -> String {
+        who(p, self.label.text())
+    }
+
+    /// The step before this one, if any.
+    fn back(&self) -> Option<SetupStep> {
+        let (steps, at) = (self.steps(), self.at());
+        let here = steps.iter().position(|step| *step == at)?;
+        here.checked_sub(1).map(|before| steps[before])
     }
 
     fn checking(&self) -> bool {
@@ -198,7 +239,6 @@ impl Wizard {
 
     pub(super) fn field(&self, line: Line) -> &Field {
         match line {
-            Line::Name => &self.name,
             Line::Program => &self.typed_program,
             Line::Key => &self.key,
             Line::Label => &self.label,
@@ -209,7 +249,6 @@ impl Wizard {
 
     pub(super) fn field_mut(&mut self, line: Line) -> &mut Field {
         match line {
-            Line::Name => &mut self.name,
             Line::Program => &mut self.typed_program,
             Line::Key => &mut self.key,
             Line::Label => &mut self.label,
@@ -251,14 +290,13 @@ impl Wizard {
         let kept = std::mem::take(self);
         *self = Wizard {
             step: kept.step,
-            kind: kept.kind,
+            way: Some(Way::of(p)),
+            then_writes: kept.then_writes,
             provider: Some(p),
-            name: kept.name,
             address: Field::new(providers::starting_address(p, on_device)),
             label: Field::new(if p.id == COMPATIBLE.id { "" } else { p.label }),
             key_page: p.key_page.map(str::to_string),
             effort: p.default_effort.to_string(),
-            always_allow: kept.always_allow,
             ..Wizard::default()
         };
     }
@@ -266,8 +304,10 @@ impl Wizard {
     fn go(&mut self, step: SetupStep) {
         self.step = Some(step);
         self.message = None;
+        self.aside = None;
         self.good = None;
         self.copied = None;
+        self.unreached = false;
         self.shown = false;
         // What was being looked for was for the step left.
         self.work = None;
@@ -282,13 +322,19 @@ impl Wizard {
         self.shown = false;
     }
 
-    /// The setup is put away: no key stays in it, and it is asked for again if it is needed.
+    /// The setup is put away: the key given waits in hand, as Kotlin has it, shown nowhere, until the app closes, Ai is turned
+    /// off or another provider is chosen. What went wrong with it is old news when it is opened again.
+    fn rests(&mut self) {
+        self.hold();
+        (self.message, self.aside, self.unreached) = (None, None, false);
+    }
+
+    /// No key stays in the setup, and it is asked for again if it is needed.
     fn forget_key(&mut self) {
         let had = self.held.take().is_some() || !self.key.text().is_empty();
         self.key = no_key();
         self.shown = false;
-        let asks = |p: &&Provider| setup_steps::of(Some(p)).contains(&SetupStep::Key);
-        if had && self.provider.as_ref().is_some_and(asks) {
+        if had && self.steps().contains(&SetupStep::Key) {
             self.go(SetupStep::Key);
         }
     }
@@ -307,12 +353,11 @@ pub(super) fn open(app: &mut App, adding: bool) {
     if !prefs.enabled {
         return;
     }
-    let (name, configured) = (prefs.name.clone(), prefs.connection().is_some());
+    let configured = prefs.connection().is_some();
     app.update_settings(|s| s.ai.panel_open = true);
     app.with(|ai: &mut AiState, app| {
         let w = &mut ai.wizard;
-        if w.at() == SetupStep::Name || adding {
-            w.name = Field::new(name);
+        if w.at() == SetupStep::Connect || adding {
             w.saved = configured && !adding;
             if adding && configured {
                 w.go(SetupStep::Connect);
@@ -326,9 +371,20 @@ pub(super) fn open(app: &mut App, adding: bool) {
     });
 }
 
-/// The setup put away in the panel, and no key left in it.
+/// The setup put away in the panel.
+///
+/// A first setup that has said Ai is ready is finished, not left: what was given is kept, and nothing is begun with it.
 pub(super) fn close(app: &mut App) {
     if first(app) {
+        let ready = app.with(|ai: &mut AiState, _| {
+            let ready = ai.wizard.at() == SetupStep::Done && ai.wizard.message.is_none();
+            ai.wizard.then_writes.take_if(|_| ready);
+            ready
+        });
+        if ready && !connect(app) {
+            // Why it could not be kept is said there, once: pressed again, it is left.
+            return;
+        }
         app.update_settings(|s| s.ai.panel_open = false);
     }
     put_away(app);
@@ -339,11 +395,17 @@ pub(super) fn put_away(app: &mut App) {
     app.with(|ai: &mut AiState, _| {
         ai.wizard_open = false;
         ai.wizard.work = None;
-        ai.wizard.forget_key();
+        ai.wizard.then_writes = None;
+        ai.wizard.rests();
         if matches!(ai.writing, Some(Writing::Setup(_))) {
             ai.writing = None;
         }
     });
+}
+
+/// Nothing of a key stays in the setup: Ai was turned off.
+pub(super) fn forgets_key(app: &mut App) {
+    app.with(|ai: &mut AiState, _| ai.wizard.forget_key());
 }
 
 /// Before the window is drawn again: the first setup is open whenever it has the window, and a check that has come is read.
@@ -404,6 +466,7 @@ pub(super) fn secret(secrets: Option<&Secrets>, of: &AiConnection) -> Option<Str
 /// `does` done on a thread of its own, its answer read when it comes.
 fn check(ai: &mut AiState, waker: &Waker, does: impl FnOnce(&dyn Ways) -> Found + Send + 'static) {
     ai.wizard.message = None;
+    ai.wizard.aside = None;
     ai.wizard.good = None;
     let Some(ways) = ai.ways.clone() else {
         ai.wizard.message = Some(UNREACHED.to_string());
@@ -528,15 +591,24 @@ fn take(w: &mut Wizard, found: Found, on_device: bool) {
         Found::Models(Ok(models)) => {
             let models = if p.wire == Wire::Anthropic { models } else { providers::chat_models(&models) };
             let preferred = w.prefer.clone().filter(|model| models.contains(model));
-            let model = preferred.or_else(|| providers::recommended(p, &models)).or_else(|| models.first().cloned());
+            let model = preferred.or_else(|| way::chosen(p, &models)).or_else(|| models.first().cloned());
+            // With none to choose from, its name is the person's to type.
+            w.picks |= model.is_none();
             w.model = Field::new(model.unwrap_or_default());
             w.hold();
             w.models = models;
             next(w);
         }
         Found::Models(Err(none)) => {
-            let base = if providers::typed_address(p) { w.address.text() } else { p.base_url.unwrap_or_default() };
-            w.message = Some(unreachable::key_tried(base, &none));
+            let who = w.who(p);
+            let again = std::mem::replace(&mut w.unreached, none.status.is_none());
+            w.message = Some(way::refused(&who, none.status, again));
+            w.aside = Some(if none.status.is_some() {
+                format!("What came back: {}", none.message)
+            } else {
+                let base = if providers::typed_address(p) { w.address.text() } else { p.base_url.unwrap_or_default() };
+                unreachable::key_tried(base, &none)
+            });
         }
         Found::Tools(works) => {
             let model = w.model.text();
@@ -552,8 +624,10 @@ fn take(w: &mut Wizard, found: Found, on_device: bool) {
 }
 
 fn next(w: &mut Wizard) {
-    if let Some(step) = setup_steps::next(w.at(), w.provider) {
-        w.go(step);
+    let (steps, at) = (w.steps(), w.at());
+    let here = steps.iter().position(|step| *step == at);
+    if let Some(step) = here.and_then(|here| steps.get(here + 1)) {
+        w.go(*step);
     }
 }
 
@@ -563,14 +637,13 @@ pub(super) fn written(ai: &mut AiState, app: &App, line: Line) {
     let field = w.field(line);
     let text = field.text().to_string();
     let kept: String = match line {
-        Line::Name => text.chars().take(MOST).collect(),
         Line::Key | Line::Address | Line::Model => kotlin::trim(&text).to_string(),
         Line::Program | Line::Label => text.clone(),
     };
     if kept != text {
         w.field_mut(line).cut_to(kept);
     }
-    if !matches!(line, Line::Name | Line::Label) {
+    if line != Line::Label {
         // What was being looked for was for what the field said before.
         w.work = None;
     }
@@ -580,6 +653,7 @@ pub(super) fn written(ai: &mut AiState, app: &App, line: Line) {
             let address = w.address.text().to_string();
             let known = providers::COMPATIBLE_PRESETS.iter().find(|p| p.base_url == address);
             w.key_page = known.and_then(|p| p.key_page).map(str::to_string);
+            w.opened = false;
             let let_go = w.moved();
             if w.at() == SetupStep::Key {
                 offer_key(ai, app);
@@ -600,8 +674,7 @@ fn say_let_go(ai: &mut AiState, why: Option<String>) {
 /// Enter in one of the setup's fields (`onSubmit`).
 pub(super) fn entered_key(app: &mut App, line: Line) {
     match line {
-        Line::Name => press(app, NEXT),
-        Line::Program => press(app, CHECK),
+        Line::Program | Line::Key => press(app, CHECK),
         _ => {}
     }
 }
@@ -641,7 +714,7 @@ pub(super) fn chose(app: &mut App, drawn: &Drawn<'_>, name: &str) {
 
 fn press(app: &mut App, name: &str) {
     let number = |lead: &str| name.strip_prefix(lead).and_then(|at| at.parse::<usize>().ok());
-    if let Some(line) = number(FIELD).and_then(|at| Line::ALL.get(at)) {
+    if let Some(line) = number(FIELD).and_then(|at| Line::ALL.get(at.checked_sub(1)?)) {
         app.with(|ai: &mut AiState, _| {
             if *line == Line::Key {
                 // However it came to be empty, what is typed in it is never copied out.
@@ -659,11 +732,12 @@ fn press(app: &mut App, name: &str) {
         BACK => app.with(|ai: &mut AiState, app| {
             let configured = app.settings().ai.connection().is_some();
             let w = &mut ai.wizard;
-            if let Some(to) = setup_steps::back(w.at(), w.provider) {
-                // With connections made, the way back from the start is to them, not to the name.
-                w.saved = to == SetupStep::Name && configured;
+            if let Some(to) = w.back() {
                 w.go(to);
                 entered(ai, app);
+            } else {
+                // With connections made, the way back from the start is to them.
+                w.saved = configured;
             }
         }),
         ADD => open(app, true),
@@ -680,7 +754,10 @@ fn press(app: &mut App, name: &str) {
             app.asked.extend(docs.map(|page| Ask::Browse(page.to_string())));
         }
         KEY_PAGE => {
-            let page = app.held::<AiState>().and_then(|ai| ai.wizard.key_page.clone());
+            let page = app.with(|ai: &mut AiState, _| {
+                ai.wizard.opened = ai.wizard.key_page.is_some();
+                ai.wizard.key_page.clone()
+            });
             app.asked.extend(page.map(Ask::Browse));
         }
         FROM_ENV => app.with(|ai: &mut AiState, _| {
@@ -694,6 +771,10 @@ fn press(app: &mut App, name: &str) {
             let w = &mut ai.wizard;
             w.shown = !w.shown;
             w.key.show(w.shown);
+        }),
+        PICKS => app.with(|ai: &mut AiState, _| {
+            ai.wizard.picks = true;
+            ai.wizard.go(SetupStep::Model);
         }),
         ANEW => app.with(|ai: &mut AiState, _| begin_anew(ai)),
         START => {
@@ -713,12 +794,8 @@ fn press(app: &mut App, name: &str) {
     }
 }
 
-/// `Next`, and the name's own Enter.
+/// `Next`.
 fn forward(app: &mut App) {
-    let naming = app.held::<AiState>().filter(|ai| ai.wizard.at() == SetupStep::Name);
-    if let Some(name) = naming.map(|ai| ai.wizard.name.text().to_string()).filter(|name| !kotlin::is_blank(name)) {
-        rename(app, &name);
-    }
     app.with(|ai: &mut AiState, app| {
         next(&mut ai.wizard);
         entered(ai, app);
@@ -730,20 +807,24 @@ fn pick(app: &mut App, name: &str) {
     let number = |lead: &str| name.strip_prefix(lead).and_then(|at| at.parse::<usize>().ok());
     if let Some(at) = number(STEP) {
         app.with(|ai: &mut AiState, app| {
-            if let Some(step) = setup_steps::of(ai.wizard.provider).get(at).copied() {
+            if let Some(step) = ai.wizard.steps().get(at).copied() {
                 ai.wizard.go(step);
                 entered(ai, app);
             }
         });
-    } else if let Some(kind) = number(KIND).and_then(|at| ConnectKind::ENTRIES.get(at)) {
-        app.with(|ai: &mut AiState, _| {
-            ai.wizard.kind = Some(*kind);
-            ai.wizard.provider = None;
-            next(&mut ai.wizard);
+    } else if let Some(way) = number(KIND).and_then(|at| Way::ALL.get(at).copied()) {
+        app.with(|ai: &mut AiState, app| {
+            let w = &mut ai.wizard;
+            (w.way, w.provider, w.picks) = (Some(way), None, false);
+            if let [only] = way.providers()[..] {
+                w.choose(only, on_device(app));
+            }
+            next(w);
+            entered(ai, app);
         });
     } else if let Some(at) = number(PROVIDER) {
         app.with(|ai: &mut AiState, app| {
-            let Some(p) = ai.wizard.kind.and_then(|kind| providers::of(kind).get(at).copied()) else { return };
+            let Some(p) = ai.wizard.way.and_then(|way| way.providers().get(at).copied()) else { return };
             ai.wizard.choose(p, on_device(app));
             next(&mut ai.wizard);
             entered(ai, app);
@@ -777,8 +858,6 @@ fn pick(app: &mut App, name: &str) {
         });
     } else if let Some(at) = number(COPY) {
         copy(app, at);
-    } else if let Some(at) = number(DELETING) {
-        app.with(|ai: &mut AiState, _| ai.wizard.always_allow = at == 1);
     }
 }
 
@@ -948,13 +1027,13 @@ fn connect(app: &mut App) -> bool {
             ai.wizard.message = Some(why);
             return None;
         }
-        Some((made, ai.wizard.effort.clone(), ai.wizard.always_allow))
+        Some((made, ai.wizard.effort.clone()))
     });
-    let Some((made, effort, always_allow)) = made else { return false };
+    let Some((made, effort)) = made else { return false };
+    let writes = app.with(|ai: &mut AiState, _| ai.wizard.then_writes.take());
     let id = made.id.clone();
     app.update_settings(|s| {
         s.ai.effort = effort;
-        s.ai.always_allow = always_allow;
         s.ai.connections.retain(|c| c.id != made.id);
         s.ai.connections.push(made);
         s.ai.active = Some(id.clone());
@@ -967,7 +1046,16 @@ fn connect(app: &mut App) -> bool {
         }
         ai.writing = Some(Writing::Box);
     });
+    if writes.is_some() && writes == app.builder.deck_id {
+        super::hands::write_guide(app);
+    }
     true
+}
+
+/// The guide of the deck on the builder is written once the setup is through: it was asked for before anybody could.
+pub(super) fn then_writes(app: &mut App) {
+    let deck = app.builder.deck_id.clone();
+    app.with(|ai: &mut AiState, _| ai.wizard.then_writes = deck);
 }
 
 impl AiState {
@@ -1024,8 +1112,8 @@ impl AiState {
         let w = &mut self.wizard;
         w.saved = false;
         if let Some(p) = providers::by_id(provider) {
-            w.kind = Some(p.kind);
             w.choose(p, false);
+            w.picks = step == SetupStep::Model;
         }
         w.go(step);
     }

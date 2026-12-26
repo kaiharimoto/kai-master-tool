@@ -6,7 +6,6 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use neue_core::ai::chat::MODE_WRITE;
 use neue_core::ai::evidence::ledger;
 use neue_core::ai::memory::ai_memory;
 use neue_core::ai::report::book::book_flow::Refs;
@@ -1912,8 +1911,7 @@ impl Reader {
             item::WRITE => {
                 self.put_away(app);
                 app.shut::<Reader>();
-                crate::ai::hands::set_open(app, true);
-                crate::ai::tune::ask(app, Some(MODE_WRITE));
+                crate::ai::hands::write_guide(app);
             }
             PASS => {
                 let at = self.chapter_in_sight(app);

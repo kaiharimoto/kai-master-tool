@@ -369,8 +369,7 @@ fn the_reader_is_left_for_the_launcher_and_only_once_there_is_a_deck_to_write_of
     reader::page::open(&mut w.hands.app, Some("d"));
     w.settled();
     press(&mut w, "reader:write");
-    assert!(w.says("Start writing") && !w.has("reader:write"), "{:?}", w.said());
-    press(&mut w, "ai:tune:start");
+    assert!(!w.has("reader:write"), "{:?}", w.said());
     assert_eq!(told(&made).0.mode, MODE_WRITE);
 }
 
