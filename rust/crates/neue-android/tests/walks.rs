@@ -81,7 +81,8 @@ fn walks() -> Vec<(&'static str, Vec<String>)> {
     let talks = at("rust/crates/neue-android/talks.py");
     let takes = at("rust/crates/neue-android/takes.py");
     let trial = at("rust/trials/android/walk.sh");
-    let walks: [(&str, Vec<&str>); 14] = [
+    let (six, made_up) = (at("tools/rewrite/day_six.py"), at("tools/android"));
+    let walks: [(&str, Vec<&str>); 15] = [
         ("day", vec!["python3", "-B", &day, "--apk", "made-up.apk", "out"]),
         ("versions", vec!["python3", "-B", &versions, "--apk", "made-up.apk", "out", "--kotlin", "made-up.apk"]),
         ("walk", vec!["bash", &walk, "made-up.apk", "out"]),
@@ -95,6 +96,7 @@ fn walks() -> Vec<(&'static str, Vec<String>)> {
         ("talks", vec!["python3", "-B", &talks, "--apk", "made-up.apk", "out"]),
         ("takes", vec!["python3", "-B", &takes, "--apk", "made-up.apk", "out"]),
         ("trial", vec!["bash", &trial, "a.apk", "out"]),
+        ("six", vec!["python3", "-B", &six, "out", "--kotlin", "a.apk", "--rust", "b.apk", "--home", &made_up]),
         ("over", vec!["python3", "-B", &over, "--old", "a.apk", "--new", "b.apk"]),
     ];
     walks.into_iter().map(|(case, words)| (case, words.into_iter().map(str::to_owned).collect())).collect()

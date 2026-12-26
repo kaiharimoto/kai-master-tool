@@ -1,0 +1,125 @@
+# Day 6 of the week (docs/release/kais-week.md) on emulators: the new Neue over the old one, on a phone and on a tablet, line by line
+# (tools/rewrite/day_six.py). By hand only. It releases nothing, and everything in it is made up. Its steps are rust-switch-trial.yml's.
+#
+# This is tools/rewrite/day_six.yml, to be copied to .github/workflows/rust-day-six.yml.
+name: Walk day 6 on Android
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rust-day-six-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VERSION: '1.90.0'
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  apk:
+    name: The new APK, the old one and a made-up folder
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      # The versions rust-android.yml builds the preview with.
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0 ndk;27.3.13750724'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Install the pinned toolchain and cargo-ndk
+        run: |
+          channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' rust/rust-toolchain.toml)
+          until rustup toolchain install "$channel" --profile minimal --target aarch64-linux-android,x86_64-linux-android --no-self-update; do [ $((tries+=1)) -lt 3 ]; sleep 30; done
+          cd rust && cargo install cargo-ndk --version 4.1.2 --locked
+
+      - name: The APK under the Kotlin one's id and key
+        working-directory: rust/crates/neue-android
+        run: |
+          "$GITHUB_WORKSPACE/tools/rewrite/gradle-again.sh" build.log -p apk readyToSign -PneueTakesOver="$VERSION"
+          gradle -p apk assembleTakesOver -PneueTakesOver="$VERSION" --console=plain 2>&1 | tee build.log
+          grep -q 'BUILD SUCCESSFUL' build.log
+          mkdir -p "$RUNNER_TEMP/out"
+          cp apk/build/outputs/apk/takesOver/*.apk "$RUNNER_TEMP/out/kai-master-tool-$VERSION.apk"
+          # The old key's certificate, which rust-release.yml holds what it builds to.
+          expected=$(sed -nE "s/.*SHA-256 digest: ([0-9a-f]{64}).*/\1/p" "$GITHUB_WORKSPACE/.github/workflows/rust-release.yml")
+          test -n "$expected"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/out/kai-master-tool-$VERSION.apk" | grep "$expected" > /dev/null
+
+      # The newest that this emulator holds to the old key alone: what is built here has no other, and does not go over a release that
+      # has the new one (docs/release/android-key.md). That is tried with a throwaway key, by rust-android-sign-rehearsal.yml.
+      - name: The Kotlin APK
+        run: |
+          set -euo pipefail
+          old=$(sed -nE "s/.*SHA-256 digest: ([0-9a-f]{64}).*/\1/p" .github/workflows/rust-release.yml)
+          test -n "$old"
+          tags=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq '.[].tagName' | grep -E '^v1\.[0-9]+\.[0-9]+$' | sort -rV)
+          for tag in $tags; do
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --output kotlin.apk --clobber
+            certs=$("$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --min-sdk-version 34 --max-sdk-version 34 --print-certs kotlin.apk)
+            if grep -q "$old" <<< "$certs"; then echo "$tag" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
+            echo "$tag has the new key"
+          done
+          echo "::error::no release of the old key alone"; exit 1
+      - name: The folder the old app wrote
+        run: env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT tools/rewrite/stores.sh --home "$RUNNER_TEMP/made"
+      - name: All three together
+        run: |
+          mkdir -p day-six && mv kotlin.apk day-six/ && mv "$RUNNER_TEMP/out/kai-master-tool-$VERSION.apk" day-six/
+          tar -C "$RUNNER_TEMP/made" -cf day-six/home.tar home-plain
+      - uses: actions/upload-artifact@v4
+        with:
+          name: day-six
+          path: day-six
+          # Signed with the app's own key: no longer than the walk needs it.
+          retention-days: 1
+
+  walk:
+    name: Day 6 (${{ matrix.profile }})
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [pixel_tablet, pixel_7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: day-six
+          path: day-six
+      - run: tar -C day-six -xf day-six/home.tar
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: The page, line by line
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated
+          script: python3 -B tools/rewrite/day_six.py walked --kotlin day-six/kotlin.apk --rust "day-six/kai-master-tool-$VERSION.apk" --home day-six/home-plain
+      - if: always()
+        run: cat walked/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: day-six-${{ matrix.profile }}
+          path: walked
+          if-no-files-found: warn
+          retention-days: 7

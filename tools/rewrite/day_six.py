@@ -2,7 +2,7 @@
 """Day 6 of the week (docs/release/kais-week.md): the new Neue over the old one on a tablet or a phone, line by line, as far as an emulator goes.
 
     day_six.py <out> --kotlin <the old .apk> --rust <the new .apk under its id> --home <a folder Kotlin wrote>    on an emulator alone
-    day_six.py <out> --here <the stand-in> --home <a folder Kotlin wrote>                                         lines 5 to 9, on this computer
+    day_six.py <out> --here <the stand-in> --home <a folder Kotlin wrote> [--tablet]                              lines 5 to 9, on this computer
 
 The old app is given a made-up folder with something in every place it keeps (stores.sh --home), and a synced folder in which a made-up PC has
 been. Then the page is done: it is read by the words on the screen, as whoever has the page before them reads it, in the old app and in the new one
@@ -149,9 +149,10 @@ class Emulator(Screen):
             for node in re.findall(r"<node [^>]*>", said):
                 of = {k: html.unescape(v) for k, v in re.findall(r'([\w-]+)="([^"]*)"', node)}
                 at = re.fullmatch(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", of.get("bounds", ""))
-                words = of.get("text") or of.get("content-desc")
-                if words and at:
-                    found.append((words, of.get("class", ""), tuple(map(int, at.groups())), of.get("enabled") != "false"))
+                # What opens more ends in dots on the screen, which a person does not read out.
+                for words in dict.fromkeys(re.sub(r" ?(…|\.\.\.)$", "", of.get(name, "")) for name in ("text", "content-desc")):
+                    if words and at:
+                        found.append((words, of.get("class", ""), tuple(map(int, at.groups())), of.get("enabled") != "false"))
             # The emulator's own slowness, waited out as a person does: it stands over everything (run 51838869589).
             wait = next((at for words, _, at, _ in found if words == "Wait"), None)
             if wait and any("responding" in words for words, *_ in found):
@@ -231,7 +232,8 @@ class StandIn(Screen):
 
     here = True
 
-    def __init__(self, out, program, folder, version):
+    def __init__(self, out, program, folder, version, tablet):
+        self.shape = (2560, 1600, 2.0) if tablet else (1080, 2201, 2.625)
         self.out, self.program, self.folder, self.now = out, program, folder, version
         self.app, self.large = None, "1"
 
@@ -248,7 +250,7 @@ class StandIn(Screen):
             self.does("front")
             return
         env = dict(os.environ, NEUE_TAKES_OVER=self.now)
-        self.app = subprocess.Popen([self.program, self.folder, "1080", "2201", "2.625"], env=env, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        self.app = subprocess.Popen([self.program, self.folder, *map(str, self.shape)], env=env, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                     stderr=open(f"{self.out}/stand-in.txt", "a"))
         if self.app.stdout.readline().strip() != "ready":
             raise Gone("the stand-in did not open")
@@ -292,7 +294,7 @@ class StandIn(Screen):
         self.does(f"letters {large}")
 
     def size(self):
-        return 1080, 2201
+        return self.shape[:2]
 
     def picture(self, name):
         self.does(f"picture {self.out}/{name}.png")
@@ -350,12 +352,15 @@ class Six:
         self.note(f"- not tried: {words}")
 
     def line(self, n, does):
+        """One line of the page. Whether it could be gone through to its end."""
         self.note(f"\n### Line {n}" if str(n)[0].isdigit() else f"\n### {n}")
         try:
             does()
+            return True
         except (Gone, OSError, subprocess.TimeoutExpired) as why:
             self.held(False, f"it could not go on: {why}")
             self.phone.picture(f"{n}-stopped".replace(" ", "-"))
+            return False
 
     # ---- the day before
 
@@ -616,7 +621,8 @@ class Six:
         phone.press("New( duel)?")
         phone.press("Shuffle and draw", then=4)
         phone.picture("9-before")
-        moved = lambda: [words for words, *_ in phone.words() if not re.search(r"\d+:\d\d|Made up name, ", words)]
+        # But for a clock, and Ai's face, which changes by itself.
+        moved = lambda: [words for words, *_ in phone.words() if not re.search(r"\d+:\d\d|Made up name, |^[(（].*[)）]|[☆♪]$", words)]
         before = moved()
         why = phone.calls("9-the-call")
         if why:
@@ -641,7 +647,9 @@ class Six:
         self.held(APP not in crashed, "nothing crashed" if APP not in crashed else f"it crashed: {crashed[:300]}")
 
     def goes(self):
-        self.line("The evening before", self.evening)
+        if not self.line("The evening before", self.evening):
+            self.note("\nNothing of the page was tried.")
+            return False
         if not self.phone.here:
             self.line(1, self.one)
             self.line(2, self.two)
@@ -660,12 +668,13 @@ def main():
     p.add_argument("--kotlin")
     p.add_argument("--rust")
     p.add_argument("--here")
+    p.add_argument("--tablet", action="store_true", help="with --here: a tablet lying down, and not a phone")
     args = p.parse_args()
     if bool(args.here) == bool(args.kotlin and args.rust):
         p.error("--here, or --kotlin and --rust")
     args.out = os.path.abspath(args.out)
     os.makedirs(args.out, exist_ok=True)
-    phone = StandIn(args.out, args.here, tempfile.mkdtemp(prefix="neue-six-app-"), "1.90.0") if args.here else Emulator(args.out)
+    phone = StandIn(args.out, args.here, tempfile.mkdtemp(prefix="neue-six-app-"), "1.90.0", args.tablet) if args.here else Emulator(args.out)
     six = Six(phone, args)
     six.note("## Day 6 on " + ("the stand-in" if phone.here else f"Android {phone.shell('getprop ro.build.version.release').strip()}, {'x'.join(map(str, phone.size()))}"))
     sys.exit(0 if six.goes() else 1)

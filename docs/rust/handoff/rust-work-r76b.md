@@ -790,3 +790,21 @@ not caught at first (a line kept though the turn ended as it is was worth more),
   copy for an edit made without knowing of the deletion, though its content is the one that was deleted. Synced in turn, as the page has it, it does not happen.
 - Where all three programs write in one real folder, two that write the same content in the same instant use one temporary name, and one says "A file could not be saved in the
   sync folder." Seen in one of 36 runs, over at the next sync. A folder each device has its own copy of cannot do it; one on a server that all write to can.
+
+## Day 6 walked, as far as this computer goes (26 December)
+
+`tools/rewrite/day_six.py` reads the words on the screen and presses them, in the old app and the new one alike, for the app under its own name says nothing of its layout. On an
+emulator it does lines 1, 2 and 4 to 9; `tools/rewrite/day_six.yml` is the workflow for it, for the lead to copy. **No emulator has run it yet.** Here it was played from line 5 on, on
+the stand-in as a phone and as a tablet, over a folder Kotlin 1.3.7 wrote with something in every place: `day_six.py <out> --here rust/target/debug/examples/stand_in
+--home <stores.sh --home's home-plain> [--tablet]`. The stand-in takes such a folder over with `NEUE_TAKES_OVER=<version>`, and has two new words: `words` (what a reader is told) and `lends <folder>`.
+
+- **Held here**: it opens, every deck is there, sync goes on as the same device with "(1.90.0)" after its name and all of its 90 things, a deck changed on the PC comes,
+  the duel is as it was after the app was away, and all is there opened again.
+- **Found and mended, Rust alone, on phones and tablets: a settings row that is one switch told a screen reader its name and nothing else.** Neither what the last sync did nor *Sync
+  now* was told, nor the help of any such row, nor 34 controls in such rows. The kit's reader (`reader.rs`): the row is called by all its words, as Compose has it, and what is in it is told in it.
+  `screen_reader.rs` now asks of every page and every topic whether all there is to press is told.
+- **Found, in both apps, not mended: with Android's largest letters the Duel page's right column runs off a phone's screen** ("Stan", "Battl", the life points cut). The column is 52 dp on a phone
+  whatever the letters (`DuelLayouter.scoreFor`). Line 8 of the page has kai look at just that page. Widening it takes from the cards, so it is a choice, and moves the layout's fixtures.
+- **For the page**: on a phone the topics of Settings stand behind *Topics*, in both apps, and days 5 and 6 leave that word out.
+- **No description reaches a reader on Android**: AccessKit's adapter there hands on names and values alone. So why a control cannot be pressed ("Nothing to take back") is not heard. Not looked at in Kotlin.
+- Not walked by it: line 3's cable or cloud, a card tilted, line 10's take under a call, TalkBack itself.
