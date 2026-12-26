@@ -42,6 +42,8 @@ Said to the lead on 25 December, after `ead288a3a..3102bb16e` was read as one di
 - **hunt/platform** `f1aec05c6` (B1181, Kotlin): yes; its tests pass. No Mac or Windows was tried.
 - **rust-work/r710a-sync** B1190 (`ad9c059e12`, `1f4d76bdf9`): yes in both apps. 4 planted, 3 caught; a test was asked for that the desk checks the seal of
   what stands there. Two desks with paired phones on one place write the same feed and never come to rest (read, not tried; as before).
+- **rust-work/r710a-sync** `851d26913..a1b260351` (a crew's progress calls no sync, the feed's seal, B1163, B1166): yes in both apps. 4 planted, 2 caught;
+  two lines of `sync/centre.rs` want a test (`phone_took`, and the second `tell_phones(true)`).
 - **rust-work/r72a-decks** B614 at `dae913ba51`: yes in both apps, after two faults mended. The rest of that branch is reviewer B's.
 - **release-prep/installs** `a08d0da35` (the walk alone): yes by reading.
 
