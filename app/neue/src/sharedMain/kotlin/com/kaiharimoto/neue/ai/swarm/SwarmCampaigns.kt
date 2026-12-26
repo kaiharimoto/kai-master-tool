@@ -60,6 +60,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -167,7 +168,6 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         // Gone on with here, it is this desk's from now: never paused again at launch for being another's (the X.1–X.3 review).
         campaign(id)?.takeIf { it.desk != deskId }?.let { save(it.copy(desk = deskId)) }
         append(id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.RESUMED) }
-        if (loops[id]?.isActive != true && holdsDesk()) queueAgain(id)
         run(id)
         awake()
     }
@@ -236,8 +236,8 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
     // ---- at launch (§11) -------------------------------------------------------------------------------------------
 
     /**
-     * Each unit the log of [id] leaves running and not at work here queued again with its saved draft: at launch, and as a
-     * campaign that was paused when the app ended is gone on with, whose units no launch had looked at (B487).
+     * Each unit the log of [id] leaves running and not at work here queued again with its saved draft as its loop is begun: at
+     * launch, and as a campaign that was paused when the app ended is gone on with (B487). [run]'s alone.
      */
     private fun queueAgain(id: String) {
         val atWork = swarms.units.values.flatMap { listOf(it.unit, it.conversation) }.toSet()
@@ -273,7 +273,6 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
                 CampaignDecisions.AtLaunch.LEAVE -> {}
                 CampaignDecisions.AtLaunch.PAUSE -> append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.PAUSED, why = "made on another desk: press Go on to run it here") }
                 CampaignDecisions.AtLaunch.RUN -> {
-                    queueAgain(c.id)
                     run(c.id)
                 }
             }
@@ -309,6 +308,8 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         loops.compute(id) { _, was ->
             was?.takeIf { it.isActive } ?: run {
                 swarms.moment(Swarms.Moment.LOOP_BEGINS)
+                // Inside the claim, by whoever won it: of two Go ons at once one queues again what was cut off (B487).
+                queueAgain(id)
                 work.launch { loop(id) }
             }
         }
@@ -452,14 +453,30 @@ class SwarmCampaigns(private val swarms: Swarms, private val ai: AiState) {
         val board = GapBoard.compute(parts, ratings, emptyList())
         // The planner on the first step of the keeper's order that answers: the strongest route the campaign has.
         val conns = ai.prefs.connections.map { Failover.Conn(it.id, it.provider, it.model) }
-        val step = Failover.choose(c.failover["keeper"].orEmpty().ifEmpty { defaultOrder() }, conns, outNow(), blind = false) as? Failover.Choice.On
         // Once a cycle, remembered in the log, so a restart does not ask the planner again (the X.4 review).
         val planned = log(c.id).any { it.kind == CampaignKinds.PLANNED && it.cycle == v.cycle + 1 }
-        if (step == null && !planned) append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.BOARD, why = "no plan this cycle: no connection that decides can be asked now", cycle = v.cycle + 1) }
-        // The step's own model when it pins one (the provider mix): the order says which model decides, not only where.
-        val planner = step?.takeIf { !planned && !swarms.reviewing(c.id) }?.let { s -> ai.prefs.connections.firstOrNull { it.id == s.conn.id }?.let { cn -> if (s.step.model.isNotBlank()) cn.copy(model = s.step.model) else cn } }
-        val admission = planner?.let { p -> runCatching { scheduler.plan(c, parts, ratings, board, p) { u, measured -> spentOn(c.id, p, u, !measured, "the planner") } }.getOrNull() }
-        if (admission != null && admission.estimates.isNotEmpty()) ratings = scheduler.rate(c, parts, admission.estimates.associate { it.part to (it.value to it.why) })
+        val tried = HashSet<String>()
+        while (!planned && !swarms.reviewing(c.id)) {
+            val step = Failover.choose(c.failover["keeper"].orEmpty().ifEmpty { defaultOrder() }, conns, outNow() + tried, blind = false) as? Failover.Choice.On
+            if (step == null) {
+                append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.BOARD, why = "no plan this cycle: no connection that decides can be asked now", cycle = v.cycle + 1) }
+                break
+            }
+            // The step's own model when it pins one (the provider mix): the order says which model decides, not only where.
+            val planner = ai.prefs.connections.firstOrNull { it.id == step.conn.id }?.let { cn -> if (step.step.model.isNotBlank()) cn.copy(model = step.step.model) else cn } ?: break
+            var why = ""
+            val admission = runCatching { scheduler.plan(c, parts, ratings, board, planner, { u, measured -> spentOn(c.id, planner, u, !measured, "the planner") }) { why = it } }.getOrNull()
+            currentCoroutineContext().ensureActive()
+            if (admission != null) {
+                if (admission.estimates.isNotEmpty()) ratings = scheduler.rate(c, parts, admission.estimates.associate { it.part to (it.value to it.why) })
+                break
+            }
+            // It could not be asked there: said, out for everybody where its account or its key is why, and the next is asked (B486).
+            CampaignDecisions.outage(CampaignDecisions.ended(why, false, null, System.currentTimeMillis()))?.let { outUntil[planner.id] = OutFor(System.currentTimeMillis() + Failover.PATIENCE_MS, it) }
+            append(c.id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.BOARD, connection = planner.id, why = CampaignDecisions.why("the planner could not be asked: ${why.ifBlank { "no reason was given" }}"), cycle = v.cycle + 1) }
+            tried += planner.id
+            if (!goesOn(c.id)) break
+        }
         parts.forEach { p -> ratings[p.id]?.let { r -> append(c.id) { n -> CampaignEntry(n, now, CampaignKinds.RATED, part = p.id, why = "${r.kind} ${r.low}–${r.high}", cycle = v.cycle + 1) } } }
         cycleRead[c.id] = parts to ratings
         runCatching { scheduler.regional(c, parts, ratings) }
