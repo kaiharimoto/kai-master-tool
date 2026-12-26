@@ -53,8 +53,13 @@ pub(super) fn empty(kit: &Kit) -> Node {
     parts::empty(
         kit,
         "No duel yet.",
-        "Shuffle a deck and draw: one player's table to test a deck, or two to duel across a table. Every card moves by \
-         hand \u{2014} drag it, right-click it, or type what you would say.",
+        if kit.touch {
+            "Shuffle a deck and draw: one player's table to test a deck, or two to duel across a table. Tap a card for what it \
+             can do, or hold it and drag it."
+        } else {
+            "Shuffle a deck and draw: one player's table to test a deck, or two to duel across a table. Every card moves by \
+             hand \u{2014} drag it, right-click it, or type what you would say."
+        },
         Some(Node::row(0, Bias::CENTER, row).with(kit.flush_start())),
     )
 }

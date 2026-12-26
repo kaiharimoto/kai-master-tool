@@ -16,10 +16,16 @@ use super::duels::{Drawer, Duels};
 use super::match_bar;
 use super::voice::{Phase, Voice};
 use crate::ai::hearing;
+use crate::builder::Form;
 use crate::lounge::client::Client;
 use crate::shell::{App, Menu, Row};
 
 pub(super) const NEW: &str = "duel:bar:new";
+pub(super) const HAND: &str = "duel:bar:hand";
+pub(super) const HAND_BEFORE: &str = "duel:bar:hand:before";
+pub(super) const HAND_AFTER: &str = "duel:bar:hand:after";
+const FIRST_HAND: &str = "This is the first hand";
+const LAST_HAND: &str = "This is the last hand drawn";
 pub(super) const REPLAYS: &str = "duel:bar:replays";
 pub(super) const TABLE: &str = "duel:bar:table";
 pub(super) const SEAT: &str = "duel:bar:seat";
@@ -66,6 +72,22 @@ pub(super) fn crowded(kit: &Kit, duels: Option<&Duels>, width: i32) -> bool {
     (width as f32 / kit.density) < least * kit.text_scale
 }
 
+/// The hands before and after the one on the table, and which it is. Only once there is a second one; then both, each in its
+/// place, so that two presses in one place do one thing.
+fn hands(kit: &Kit, duels: &Duels) -> Vec<Node> {
+    let Some(which) = duels.which_hand() else { return Vec::new() };
+    let (before, after) = duels.other_hands();
+    let turn = |name: &str, words: &str, there: bool, why: &'static str| {
+        let style = ActionStyle { disabled: !there, ..ActionStyle::default() };
+        action(kit, words, style, Press::new(name).unless(!there, Some(why)))
+    };
+    vec![
+        turn(HAND_BEFORE, "Previous hand", before, FIRST_HAND),
+        turn(HAND_AFTER, "Next hand", after, LAST_HAND),
+        kit.label(&which, true),
+    ]
+}
+
 /// The row's items, in order.
 pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, fit: Fit) -> Vec<Node> {
     let Fit { narrow, phone, crowded } = fit;
@@ -79,7 +101,21 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, fit: Fit) -> Ve
     let key = |a: DeskAction| key_of(a);
     let tip =
         Press::new(NEW).caption("New duel").tip("Start again with new decks", key(DeskAction::DuelNew).as_deref());
-    let mut row = vec![action(kit, new, opens(), tip)];
+    // A table for one is a test hand: the next one is a press away. A phone has room for one of the two, and keeps New duel
+    // under Table. Not Kotlin's (`docs/usability/test-hand.md`).
+    let alone = game.and_then(Duels::state).is_some_and(|s| s.solo);
+    let mut row = Vec::new();
+    if alone {
+        let tip = Press::new(HAND).tip("Shuffle the deck again and draw five", None);
+        row.push(action(kit, "New hand", ActionStyle::default(), tip));
+        // An upright phone has a row for the others; lying down they are here, and the two words say enough.
+        let lying = app.builder.form == (Form::Phone { tall: false });
+        let round = duels.filter(|_| !phone || lying).map(|d| hands(kit, d)).unwrap_or_default();
+        row.extend(round.into_iter().take(if lying { 2 } else { 3 }));
+    }
+    if !(alone && phone) {
+        row.push(action(kit, new, opens(), tip));
+    }
     if !(phone || crowded) || game.is_none() {
         let tip = Press::new(REPLAYS).tip("Keep this duel, or watch one again", None);
         row.push(action(kit, "Replays", opens(), tip));
@@ -104,7 +140,10 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, fit: Fit) -> Ve
         if !phone {
             row.extend(super::room::who_hears(kit, duels));
         }
-        row.push(Node::space().with(Modifier::Width(kit.px(16.0))));
+        // "New hand" is longer than "New", and a phone's row holds the Log's word as well.
+        if !(alone && phone) {
+            row.push(Node::space().with(Modifier::Width(kit.px(16.0))));
+        }
         if duels.networked() {
             let left = duels.left();
             let style = ActionStyle { disabled: left, ..ActionStyle::default() };
@@ -251,6 +290,8 @@ pub(super) fn own_rows(kit: &Kit, app: &App, duels: Option<&Duels>) -> Vec<Node>
         rows.push(watched);
     } else if let Some(d) = duels.filter(|d| d.shown().is_some()) {
         rows.push(line(PHONE_ROWS.1, vec![command(kit, true).weighted(1.0, true), speak(kit, app, &d.voice, 36.0)]));
+        let round = if app.builder.form == (Form::Phone { tall: true }) { hands(kit, d) } else { Vec::new() };
+        rows.extend((!round.is_empty()).then(|| line(PHONE_ROWS.1, round)));
     }
     rows
 }
@@ -332,6 +373,10 @@ pub(super) fn table_menu(app: &App, duels: &Duels, s: &DuelState, at: (f32, f32)
     };
     let online = duels.networked();
     let mut rows = Vec::new();
+    // A phone's bar has "New hand" in its place.
+    if app.builder.form.phone() && s.solo {
+        rows.push(Row::new("new", "New duel\u{2026}", super::setup::open));
+    }
     if !s.solo && !online {
         let label = if prefs.two_sided { "One side of the table" } else { "Both sides of the table" };
         rows.push(hinted(set("sides", label, |d| d.two_sided = !d.two_sided), DeskAction::DuelSides));
