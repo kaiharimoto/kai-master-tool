@@ -2,11 +2,12 @@
 //! wheel over the conversation, and its edge dragged. The window asks it first for what is named `ai:`.
 
 use crate::effects::asks;
-use neue_core::ai::chat::{AiSession, Role};
+use neue_core::ai::chat::{AiSession, MODE_WRITE, Role};
 use neue_core::ai::held;
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::report::session_report::SessionReport;
+use neue_core::ai::tune_intensity::TuneIntensity;
 use neue_core::duel::effects::fx_asks;
 use neue_core::model::card::CardId;
 
@@ -122,6 +123,7 @@ pub fn set_up(app: &mut App, adding: bool) {
 pub fn enable(app: &mut App, on: bool) {
     if !on {
         setup::put_away(app);
+        setup::forgets_key(app);
         stops(app);
         apart::stops_all(app);
         hearing::off(app);
@@ -276,9 +278,20 @@ pub fn show_groups(app: &mut App) -> bool {
     true
 }
 
+/// The guide of the deck on the builder, written by Ai: at once where there is somebody to write it, else as its setup ends.
+pub fn write_guide(app: &mut App) {
+    let connected = app.settings().ai.connection().is_some();
+    set_open(app, true);
+    if connected {
+        lessons::start(app, MODE_WRITE, TuneIntensity::Standard, None);
+    } else {
+        setup::then_writes(app);
+    }
+}
+
 /// What fills the model's window, opened.
 pub fn open_context(app: &mut App) {
-    let context = Context::new(app);
+    let context = Context::new(app, true);
     app.open_dialog(context);
 }
 
@@ -947,7 +960,10 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         panel::MODEL => open_settings(app),
         panel::CREW => crew::start::open(app, None),
         panel::SEMINAR => seminar::bar::toggle(app),
-        panel::CONTEXT => open_context(app),
+        panel::CONTEXT => {
+            let cost = Context::new(app, false);
+            app.open_dialog(cost);
+        }
         panel::READ => read_guide(app),
         panel::PICTURE => brought::ask(app, For::Ai, Ask::ChoosePicture),
         panel::PHOTO => brought::ask(app, For::Ai, Ask::TakePhoto),
