@@ -476,6 +476,15 @@ impl Directory {
         };
         self.preview = Some((id.to_string(), read));
     }
+
+    /// `session` is on screen now: where it is the one being read, that says so too, and stands where it did.
+    pub fn follows(&mut self, session: &AiSession) {
+        if let Some((id, Read::Here(here))) = &mut self.preview
+            && *id == session.id
+        {
+            **here = Reading::of(session.clone(), &Query::of(self.find.text()));
+        }
+    }
 }
 
 /// The pause before words are looked for. Whether it was asked to stop meanwhile, as more were typed.

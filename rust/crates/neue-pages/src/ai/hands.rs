@@ -2,7 +2,7 @@
 //! wheel over the conversation, and its edge dragged. The window asks it first for what is named `ai:`.
 
 use crate::effects::asks;
-use neue_core::ai::chat::Role;
+use neue_core::ai::chat::{AiSession, Role};
 use neue_core::ai::memory::ai_memory::MemoryKind;
 use neue_core::ai::queued::Queued;
 use neue_core::ai::report::session_report::SessionReport;
@@ -851,7 +851,7 @@ fn press(app: &mut App, _: &Drawn<'_>, name: &str) {
         }
         directory::DELETE => app.with(|ai: &mut AiState, _| ai.directory.confirming = true),
         directory::KEEP => app.with(|ai: &mut AiState, _| ai.directory.confirming = false),
-        directory::OPEN => app.with(|ai: &mut AiState, _| ai.open_previewed()),
+        directory::OPEN => app.with(|ai: &mut AiState, app| ai.open_previewed(app)),
         directory::REALLY => {
             app.with(delete);
             keep_unsent(app);
@@ -962,14 +962,11 @@ pub fn open_kept(app: &mut App, id: &str) {
     if crate::GUESTS_ALONE {
         return;
     }
-    let kept = app.folder.clone().and_then(|root| directory::load(&root, id));
-    app.with(|ai: &mut AiState, _| {
-        if let Some(session) = kept.filter(|_| !ai.running()) {
-            ai.problem = None;
-            ai.leaves_for(Some(&session.id));
-            ai.show(Some(session));
-            ai.come_back();
-            ai.history_open = false;
+    app.with(|ai: &mut AiState, app| {
+        if !ai.running()
+            && let Some(session) = ai.newest(app, id)
+        {
+            ai.puts_on(session);
         }
     });
     set_open(app, true);
@@ -989,14 +986,24 @@ impl AiState {
     }
 
     /// The conversation being read put on screen, to be carried on.
-    fn open_previewed(&mut self) {
+    ///
+    /// As it is now, and not as it was when the reading began: an answer or a scheduled run's report may have come since, and what
+    /// is on screen is what its next message is kept with (B1295).
+    fn open_previewed(&mut self, app: &App) {
         if self.running() {
             return;
         }
-        let Some((_, Read::Here(reading))) = self.directory.preview.take() else { return };
+        let Some((id, Read::Here(_))) = self.directory.preview.take() else { return };
+        if let Some(session) = self.newest(app, &id) {
+            self.puts_on(session);
+        }
+        self.history_open = false;
+    }
+
+    fn puts_on(&mut self, session: AiSession) {
         self.problem = None;
-        self.leaves_for(Some(&reading.session.id));
-        self.show(Some(reading.session));
+        self.leaves_for(Some(&session.id));
+        self.show(Some(session));
         self.come_back();
         self.history_open = false;
     }

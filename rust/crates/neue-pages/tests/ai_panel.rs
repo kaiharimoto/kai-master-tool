@@ -613,6 +613,45 @@ fn past_conversations_are_found_read_opened_and_deleted() {
     assert!(w.has("ai:box"), "Esc goes back to the conversation");
 }
 
+/// B1295: what is opened is the conversation as it is by then: carried on as it was when the reading began, its next save wrote over
+/// the answer that came meanwhile.
+#[test]
+fn a_conversation_read_behind_more_is_opened_as_it_is_by_then() {
+    let (mut w, made) = open((Form::Desk, (1920, 1600), 1.0));
+    let read = |w: &mut Window, title: &str| {
+        w.click("ai:more");
+        found(w, title);
+        w.typed(title);
+        for _ in 0..50 {
+            w.settled();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        w.key("down");
+        w.key("enter");
+        found(w, "Open conversation");
+    };
+    // The one on screen, whose answer comes while it is read.
+    send(&mut w, "How many heron lanterns?");
+    read(&mut w, "How many heron lanterns?");
+    let ended = grown(&made, vec![ChatTurn::assistant("Three of them.", 0)]);
+    tell(&mut w, &made, [session(ended), OVER]);
+    assert!(w.says("Three of them."), "it is read as it goes on: {:?}", w.said());
+    w.click("ai:directory:open");
+    send(&mut w, "And kettles?");
+    let turns = |made: &Made| {
+        let begun = &made.0.borrow().begun;
+        begun.last().expect("begun").session.turns.iter().map(ChatTurn::text).collect::<Vec<_>>()
+    };
+    assert_eq!(turns(&made), ["How many heron lanterns?", "Three of them.", "And kettles?"]);
+    tell(&mut w, &made, [OVER]);
+    // Another's, whose file says more by then: a scheduled run's report, or what another device wrote.
+    kept(&w, "b", "Paper boats", "How many boats?");
+    read(&mut w, "Paper boats");
+    kept(&w, "b", "Paper boats", "How many boats, all told?");
+    w.click("ai:directory:open");
+    assert!(w.says("How many boats, all told?"), "{:?}", w.said());
+}
+
 #[test]
 fn on_a_phone_it_has_the_screen_and_back_goes_from_it_a_step_at_a_time() {
     let (mut w, made) = open((Form::Phone { tall: true }, (1080, 2400), 2.625));
