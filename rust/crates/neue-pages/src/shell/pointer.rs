@@ -994,7 +994,7 @@ impl Shell {
         outcome
     }
 
-    /// The last finger up: two tapped together undo and three redo, whatever each was on (`MultiTap`).
+    /// The last finger up: two tapped together undo and three redo, whatever of the page each was on (`MultiTap`).
     pub(super) fn tapped_together(&mut self, app: &mut App, drawn: &Drawn<'_>, slop: f32) -> Outcome {
         if !self.hands.on.is_empty() {
             return Outcome::default();
@@ -1009,9 +1009,9 @@ impl Shell {
         if !downs.is_empty()
             && ups.len() == downs.len()
             && let Some(gesture) = two_finger::classify_taps(&downs, &ups, tap.travel, slop)
-            && let Some(row) = desk_touch::WINDOW.iter().find(|row| row.gesture == gesture)
+            && let Some(action) = desk_touch::window_action(gesture, &self.context(app))
         {
-            return self.run(app, drawn, row.action);
+            return self.run(app, drawn, action);
         }
         Outcome::default()
     }

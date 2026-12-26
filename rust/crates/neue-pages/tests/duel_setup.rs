@@ -180,6 +180,13 @@ fn the_places_and_the_code() {
         ("tm", "5 s"),
         ("tq", "Never"),
     ]);
+    // The last of them ran off the row's end on a phone with larger letters.
+    let (form, size) = (t.window.hands.app.builder.form, t.window.hands.size);
+    for name in ["duel:setup:where:2", "duel:setup:where:0"] {
+        t.window.hands.brings(Form::Phone { tall: true }, (360, 740), 1.3, name);
+    }
+    (t.window.hands.app.builder.form, t.window.hands.size, t.window.hands.app.font_scale) = (form, size, 1.0);
+    t.window.settled();
     t.click("duel:setup:where:2");
     // The code's field alone has the keys, and Enter in it joins.
     t.click("duel:setup:me");

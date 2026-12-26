@@ -24,12 +24,15 @@ use super::on_disk;
 use super::sleep::Sleeping;
 use super::supported;
 use crate::effects;
-use crate::parts::Writing;
+use crate::parts::{self, Writing};
 use crate::shell::App;
 use crate::work::{Came, Work};
 
 /// Under this many dp the pane is a phone's.
-const NARROW: f32 = 600.0;
+const NARROW: f32 = 640.0;
+
+/// The least of the list, in dp, that stands under what is over it.
+const LEAST_LIST: f32 = 60.0;
 /// The box the entries scroll in.
 pub(super) const ITEMS: &str = "scroll:dialog:memory:items";
 /// What the person has asked an effect for (`FxAsks`).
@@ -167,7 +170,7 @@ impl Brain {
         let about = format!(
             "Only checked is proven: a run of the app proved it on the deck as it is. Said is {name}'s or a source's word."
         );
-        let narrow = (width as f32) < NARROW * kit.density;
+        let narrow = parts::under(kit, width, NARROW);
         let over = || {
             let mut parts = vec![kit.label(&of.join(" \u{b7} "), false), kit.words(&about, false, true)];
             // Every window with a deck to know of has Sleep: one with no folder reads nothing here.
@@ -182,17 +185,18 @@ impl Brain {
             Some(record) => Sleeping::row(kit, record, at),
             None => Brain::row(kit, &items[at]),
         };
-        // On a narrow window what stands over the list goes with it as it scrolls, or nothing of the list would be in sight.
-        if narrow {
-            let head = || Node::column(kit.px(10.0), Bias::START, over());
-            let all = |at: usize| at.checked_sub(1).map_or_else(head, row);
-            return self.list.draw((kit, ITEMS), (width, height), (rows + 1, kit.px(8.0)), all);
-        }
         let mut parts = over();
         let within = Constraints { min_height: 0, max_height: INFINITY, ..Constraints::up_to(width, 0) };
         let gap = kit.px(10.0);
         let taken: i32 = parts.iter().map(|part| measure(part, within).bounds.height + gap).sum();
-        let size = (width, (height - taken).max(kit.px(60.0)));
+        // On a narrow or a low window what stands over the list goes with it as it scrolls, or nothing of the list would be in
+        // sight.
+        if narrow || height - taken < kit.px(LEAST_LIST) {
+            let head = || Node::column(kit.px(10.0), Bias::START, over());
+            let all = |at: usize| at.checked_sub(1).map_or_else(head, row);
+            return self.list.draw((kit, ITEMS), (width, height), (rows + 1, kit.px(8.0)), all);
+        }
+        let size = (width, height - taken);
         parts.push(self.list.draw((kit, ITEMS), size, (rows, kit.px(8.0)), row));
         Node::column(gap, Bias::START, parts)
     }
