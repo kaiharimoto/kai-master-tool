@@ -384,7 +384,7 @@ private fun TrialLying(h: NeueHolders, p: Proposal, alone: Boolean, opponent: St
     HandsBeside(
         h, title, p, oneHand = p is Proposal.Rate && theirs == null, pair = p is Proposal.Compare,
         said = lastSaid(h, alone, folded = false), swipes = p is Proposal.Rate,
-        handsModifier = if (p is Proposal.Rate) Modifier.swipeToAnswer(onHint = setHint, onAnswer = s::answer) else Modifier,
+        handsModifier = { up -> if (p is Proposal.Rate) Modifier.swipeToAnswer(onHint = setHint, onAnswer = s::answer, up = up) else Modifier },
         hands = {
             when (p) {
                 is Proposal.Rate -> HandsLying(
@@ -1005,7 +1005,12 @@ private fun Modifier.reads(s: Shootouts, card: Card): Modifier = this
  * A phone's swipe on a rating (`ShootoutWords.swipe`): right a win, left a loss, long the clear one, up a coin flip.
  * Only a finger swipes; while it moves, the answer it would give is named over the hands.
  */
-internal fun Modifier.swipeToAnswer(onHint: (Answer?) -> Unit, onAnswer: (Answer) -> Unit): Modifier = pointerInput(Unit) {
+internal fun Modifier.swipeToAnswer(
+    onHint: (Answer?) -> Unit, onAnswer: (Answer) -> Unit,
+    /** Whether up answers: not where that draws the hands up. */
+    up: () -> Boolean = { true },
+): Modifier = pointerInput(Unit) {
+    fun Offset.says(): Answer? = ShootoutWords.swipe(x / size.width, y / size.height)?.takeIf { it != Answer.COIN_FLIP || up() }
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         if (down.byFinger) {
@@ -1022,17 +1027,17 @@ internal fun Modifier.swipeToAnswer(onHint: (Answer?) -> Unit, onAnswer: (Answer
                 if (!left && change.uptimeMillis - down.uptimeMillis >= hold) held = true
                 travel = change.position - down.position
                 if (travel.getDistance() > slop) left = true
-                if (!held) onHint(ShootoutWords.swipe(travel.x / size.width, travel.y / size.height))
+                if (!held) onHint(travel.says())
                 if (!change.pressed) break
             }
             onHint(null)
-            if (!held) ShootoutWords.swipe(travel.x / size.width, travel.y / size.height)?.let(onAnswer)
+            if (!held) travel.says()?.let(onAnswer)
         }
     }
 }
 
 @Composable
-internal fun ReadingStrip(card: Card?, said: String? = null, swipes: Boolean = true, lying: Dp? = null) {
+internal fun ReadingStrip(card: Card?, said: String? = null, swipes: Boolean = true, lying: Dp? = null, up: Boolean = true) {
     Box(Modifier.fillMaxWidth().height(lying ?: 56.dp)) {
         if (card != null && lying != null) {
             // All of it, drawn up by a finger, on a phone lying down.
@@ -1051,7 +1056,7 @@ internal fun ReadingStrip(card: Card?, said: String? = null, swipes: Boolean = t
             Words(
                 when {
                     said != null -> "$said Hold a card to read it."
-                    swipes && LocalPhone.current -> "Hold a card to read it. Swipe right for a win, left for a loss, up for a coin flip."
+                    swipes && LocalPhone.current -> "Hold a card to read it. " + if (up) "Swipe right for a win, left for a loss, up for a coin flip." else "Swipe right for a win, left for a loss."
                     LocalTouchFirst.current -> "Hold a card to read it."
                     else -> "Hover a card to read it."
                 },
