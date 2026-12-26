@@ -1160,3 +1160,50 @@ fn what_is_typed_over_the_table_stands_over_a_soft_keyboard() {
         }
     }
 }
+
+/// A tap on a card while life points are typed puts the pad away and does nothing else: the page, raised over the keyboard, does
+/// not fall under the finger, which was read as a drag of the card (B1298).
+#[test]
+fn a_tap_beside_the_life_points_moves_no_card_as_the_page_comes_down() {
+    use neue_pages::fingers::FingerPhase as Phase;
+    for (form, size, keyboard) in [(Form::Tablet, (3360, 2100), 920), (Form::Phone { tall: false }, (2100, 945), 525)] {
+        let mut t = Table::new(form, size, 2.625);
+        let settle = |t: &mut Table| (0..3).for_each(|_| t.window.settled());
+        settle(&mut t);
+        let (log, stood) =
+            (t.duel().game.as_ref().expect("a duel").played().len(), t.window.hands.page.targets("duel:card:"));
+        t.duels(|d, _| d.lp_pad = Some(0));
+        settle(&mut t);
+        t.window.hands.app.ime = keyboard;
+        settle(&mut t);
+        let raised = t.window.hands.page.targets("duel:card:");
+        assert_ne!(raised, stood, "{form:?}: the page is raised");
+        // The top of a card that the eye sees and nothing of the pad stands over: its paper holds what is pressed on it.
+        let clear = (size.1 - keyboard) as f32;
+        let over = t.window.hands.page.presses();
+        let over: Vec<_> =
+            over.into_iter().filter(|(p, _)| p.holds() || p.name.starts_with("duel:lp:")).map(|(_, r)| r).collect();
+        let free = |(x, y): &(f32, f32)| {
+            *y > 150.0 && *y < clear && !over.iter().any(|r| *x > r[0] && *x < r[2] && *y > r[1] && *y < r[3])
+        };
+        let tops = raised.iter().filter(|(_, r)| r[3] > 200.0);
+        let tops = tops.map(|(_, r)| (f32::midpoint(r[0], r[2]), r[1].max(150.0) + 8.0));
+        let at = tops
+            .clone()
+            .find(free)
+            .unwrap_or_else(|| panic!("{form:?}: no card in sight of {raised:?} under {over:?}"));
+        t.window.hands.finger(0, Phase::Down, at);
+        settle(&mut t);
+        t.window.hands.finger(0, Phase::Moved, (at.0 + 2.0, at.1));
+        settle(&mut t);
+        t.window.hands.finger(0, Phase::Up, (at.0 + 2.0, at.1));
+        t.window.hands.app.ime = 0;
+        settle(&mut t);
+        assert!(t.duel().lp_pad.is_none(), "{form:?}: the pad is shut");
+        assert_eq!(t.duel().game.as_ref().expect("a duel").played().len(), log, "{form:?}: nothing was played");
+        // The tap may have opened the pile it was on: what stood there still does.
+        let now = t.window.hands.page.targets("duel:card:");
+        let gone: Vec<_> = stood.iter().filter(|card| !now.contains(card)).collect();
+        assert!(gone.is_empty(), "{form:?}: the felt is back where it stood, but for {gone:?}");
+    }
+}
