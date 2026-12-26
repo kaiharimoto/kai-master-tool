@@ -42,7 +42,7 @@ class DuelFieldOverTest {
         listOf(DuelVerb.SET to false, DuelVerb.ACTIVATE to true, DuelVerb.PLACE to true, DuelVerb.DEFAULT to true).forEach { (verb, up) ->
             listOf(null, fz(0)).forEach { made(g, DuelVerbs.actions(g.state, 0, new, verb, catalog, it, over = true).actions, new, up, "$verb $it") }
         }
-        listOf("e h1" to false, "a h1" to true, "place h1" to true, "e h1 fz" to false, "place h1 in fz" to true).forEach { (line, up) ->
+        listOf("e h1" to false, "a h1" to true, "place h1" to true, "e h1 fz" to false, "place h1 in fz" to true, "m h1 fz" to true, "h1 to fz" to true).forEach { (line, up) ->
             made(g, (DuelCommand.parse(line, g.state, 0, catalog) as DuelCommand.Parsed.Actions).actions, new, up, line)
         }
         listOf(false, true).forEach { alt -> made(g, DuelDrop.intent(g.state, new, DropSpot.Zone(fz(0)), catalog, alt = alt).actions, new, !alt, "dropped, alt $alt") }
