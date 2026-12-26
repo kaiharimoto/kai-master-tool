@@ -110,6 +110,7 @@ class KeptAtOnceTest {
         val now = System.currentTimeMillis()
         val ids = List(3) { traces.idOf("crew-at-once", now) } + traces.idOf("another", now) + traces.idOf("crew-at-once", now + 1)
         assertEquals(listOf("crew-at-once-$now", "crew-at-once-$now-2", "crew-at-once-$now-3", "another-$now", "crew-at-once-${now + 1}"), ids)
+        assertEquals("crew-at-once-$now-4", traces.idOf("crew-at-once", now), "a moment read on another thread before a later one")
         val tracers = ids.map { id -> RunTracer(id, "crew-at-once", "agent:scout", "anthropic", "m", now).also { traces.begun(id, it) } }
         traces.keep(tracers[0].live())
         withTimeout(20_000) { while (traces.read().none { it.id == ids[0] }) delay(10) }
