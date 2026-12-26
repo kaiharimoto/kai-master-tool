@@ -1331,3 +1331,14 @@ decisions are at the top of each section, each with its date (UTC).
   - **"2.500" typed as dollars is refused in words** (B1195): it is 2,500 to some and 2.50 to others.
   - **A script that drives a device names the emulator it was let near for every command**, and ends where that one goes, whatever else is attached.
   - **A person is taken to be listening only where a service reads the screen aloud**, not where any accessibility service is on.
+- **26 December, 01:45 to 02:05 UTC.**
+  - **The new app's Android walk was red by its own race**: it read where a button stood, the keyboard came up and moved the page, and the tap fell on the keyboard. The walk waits for the keyboard
+    now; the whole run is made again on that tree, since the walk's text moved.
+  - **The sync release's build (51878156017): the job "Neue Master Tool" ended before any test**, refused 214 downloads by Maven Central ("429 Too Many Requests"). Its failed jobs are started again
+    once the run is over, by a script that looks at each failed job's log first and starts nothing where a test had run.
+  - **The boxes of kai's week are green on Windows 2022 and 2025** (51878677937), as a person without administrator's rights whose name has an accent. Once more with kai's own build before day 1.
+  - **An address at which a secret is typed is refused to the operator** (`lounge.address`, B1201), both apps, after 1.3.7.
+  - **A test's named pipe is taken away with `delete()`**: Kotlin's `deleteRecursively` passes a pipe over and says it is done, and the next write waits at it for ever.
+  - **What telling an Android service the page costs is left as it is** (r67b's measure: 2 to 4 % of a frame, 1 % more where a service asks for the page).
+  - **B1190's mend waits for its second reading**: sync came to rest, but a phone away from home heard of a crew's end after 185 to 355 seconds, where it was 25 to 35.
+  - Joined: B577, B1195, B1197, B1198. Given out: B1202 (on a phone, Undo leaves Search waiting and only a shut log says so).
