@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.async.OneAtATime
 import com.kaiharimoto.mastertool.core.prep.Drill
 import com.kaiharimoto.mastertool.core.prep.DrillStat
 import com.kaiharimoto.mastertool.core.prep.PrepCodec
@@ -19,8 +20,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /**
  * Tournament prep for the app's lifetime (1.0.50, `NEUE.md` §4l): the one [PrepDoc] —
@@ -35,7 +34,7 @@ class Prep(private val deps: AppDependencies, private val scope: CoroutineScope)
     var loaded by mutableStateOf(false)
         private set
 
-    private val lock = Mutex()
+    private val lock = OneAtATime()
 
     /** The page's tab, kept for the app's lifetime (and set by the studio's `--prep-tab`). */
     var tab by mutableStateOf(PrepTab.PLAN)

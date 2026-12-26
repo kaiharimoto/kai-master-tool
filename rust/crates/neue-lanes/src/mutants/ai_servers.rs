@@ -925,16 +925,23 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-cli",
         file: CLAUDE,
-        from: "retryable: self.limited }",
-        to: "retryable: false }",
+        from: "retryable: self.limited || passes",
+        to: "retryable: passes",
         what: "a plan's limit read as an end",
     },
     Mutant {
         lane: "ai-cli",
         file: CODEX,
-        from: "retryable: message.contains(LIMIT)",
-        to: "retryable: false",
+        from: "retryable: passes || message.contains(LIMIT)",
+        to: "retryable: passes",
         what: "Codex's limit read as an end",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: CODEX,
+        from: "retryable: passes || message.contains(LIMIT)",
+        to: "retryable: message.contains(LIMIT)",
+        what: "Codex's busy provider read as an end",
     },
     Mutant {
         lane: "ai-cli",

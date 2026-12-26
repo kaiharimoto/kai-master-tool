@@ -24,7 +24,7 @@ use neue_store::decks::StoredDeck;
 use skia_safe::textlayout::TextAlign;
 
 use crate::desk::{Input, Outcome};
-use crate::parts::{self, Writing, Wrote};
+use crate::parts::{self, Writing, Wrote, figures};
 use crate::prep::{self, Prep as Kept, Tab};
 use crate::shell::{App, Bar, Claim, Drawn, Field, Page, PageId, Room};
 use crate::webs::Webs;
@@ -201,14 +201,9 @@ fn untitled(name: &str) -> &str {
     if kotlin::is_blank(name) { "Untitled event" } else { name }
 }
 
-/// The digits of `said`, `most` of them at most (`filter(Char::isDigit).take(most)`).
-fn digits(said: &str, most: usize) -> String {
-    said.chars().filter(|c| u16::try_from(u32::from(*c)).is_ok_and(kotlin::is_digit)).take(most).collect()
-}
-
 /// A number typed; none for one that is none.
 fn number(said: &str, most: usize) -> Option<i32> {
-    kotlin::to_int_or_null(&digits(said, most))
+    kotlin::to_int_or_null(&figures(said, most))
 }
 
 /// A game with nothing said of it yet.

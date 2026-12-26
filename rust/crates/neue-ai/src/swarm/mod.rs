@@ -13,6 +13,7 @@ pub mod files;
 pub mod judge;
 pub mod keeper;
 mod land;
+mod looks;
 pub mod measures;
 pub mod review;
 pub mod scheduler;
@@ -42,6 +43,7 @@ use crate::crews::running::{App, Crews};
 use crate::remote::{Files, kept};
 use crate::sleep::Sleep;
 use campaigns::Campaigns;
+use looks::Looks;
 pub use measures::{Series, Told as SeriesTold, Verdict as SeriesVerdict};
 use unit::Unit;
 
@@ -155,6 +157,8 @@ pub trait Home: Send + Sync {
     fn tells(&self, words: &str);
     /// What is shown of Heavy Swarm is another.
     fn changed(&self);
+    /// A test's seam: called between the last look of the loop over waiting drafts, which found none, and its end.
+    fn hand_loop_ends(&self) {}
 }
 
 /// Heavy Swarm, for the app's life.
@@ -179,8 +183,8 @@ pub(crate) struct Of {
     /// Raised by each draft saved: what [`Swarms::drafts_of`] read is read again after it.
     pub drafts_at: AtomicU64,
     pub drafts_read: Mutex<BTreeMap<String, (u64, Vec<Draft>)>>,
-    /// The hand's drafts that wait are being tried again.
-    pub hand_waits: AtomicBool,
+    /// The loop that tries the hand's drafts that wait again.
+    pub hand_waits: Looks,
     /// Ends every loop and unit when it is let go of.
     pub closing: Stop,
     pub feed: Mutex<Option<SwarmFeed>>,
@@ -259,7 +263,7 @@ impl Swarms {
                 judging: Turnstile::default(),
                 drafts_at: AtomicU64::new(0),
                 drafts_read: Mutex::default(),
-                hand_waits: AtomicBool::new(false),
+                hand_waits: Looks::default(),
                 closing: Stop::new(),
                 feed: Mutex::default(),
                 reading: AtomicBool::new(false),

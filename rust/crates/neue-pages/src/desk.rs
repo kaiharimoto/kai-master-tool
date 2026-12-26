@@ -15,6 +15,8 @@
 //!   desktop scrolls a list ([`Wheel`]), over the deck it sizes the deck a notch at a time (`DeckZoom.wheel`), and with
 //!   Shift and the groups out it sets the gap between them (`DeckColumn.kt`'s `onPointer(Scroll)`).
 
+use std::borrow::Cow;
+
 use neue_core::input::back_chain::{self, BackFlags, Unwind};
 use neue_core::input::carry_offset;
 use neue_core::input::desk_mouse::{self, MouseAction, MouseGesture, MouseTarget};
@@ -264,7 +266,7 @@ impl Target {
         match self {
             Target::Pool(row) => state.results().0.get(row).map(|c| (*c).clone()),
             Target::Deck(section, at) => {
-                state.deck.section(section).get(at).and_then(|id| state.cards.by_id(*id)).cloned()
+                state.deck.section(section).get(at).and_then(|id| state.card_of(*id)).map(Cow::into_owned)
             }
         }
     }
@@ -777,14 +779,14 @@ impl Desk {
             }
             DeskAction::RemoveSelected => {
                 if let Some(Selection::InDeck(id, section, at)) = state.selection {
-                    if let Some(card) = state.cards.by_id(id).cloned() {
+                    if let Some(card) = state.card_of(id).map(Cow::into_owned) {
                         state.remove_at(&card, section, at as i32);
                     }
                     // Stay on the same slot, so Delete held down clears a row.
                     let ids = state.deck.section(section);
                     let next = at.min(ids.len().saturating_sub(1));
-                    let there = ids.get(next).and_then(|id| state.cards.by_id(*id));
-                    state.selection = there.map(|card| Selection::InDeck(card.id, section, next));
+                    let there = ids.get(next).and_then(|id| state.card_of(*id)).map(|card| card.id);
+                    state.selection = there.map(|id| Selection::InDeck(id, section, next));
                 }
             }
             DeskAction::ViewSelected => {
@@ -969,10 +971,9 @@ fn on_deck(
     None
 }
 
-/// The card at `at` of `section` chosen, by the card it is whatever picture it is in; one the pool does not know is not, and what
-/// was chosen stays.
+/// The card at `at` of `section` chosen, by the card it is whatever picture it is in.
 fn choose(state: &mut BuilderState, section: DeckSection, at: usize) {
-    let id = state.deck.section(section).get(at).and_then(|id| state.cards.by_id(*id)).map(|card| card.id);
+    let id = state.deck.section(section).get(at).and_then(|id| state.card_of(*id)).map(|card| card.id);
     if let Some(id) = id {
         state.selection = Some(Selection::InDeck(id, section, at));
     }

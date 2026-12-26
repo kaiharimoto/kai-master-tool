@@ -76,6 +76,9 @@ struct Desk {
     login: Mutex<Vec<bool>>,
     hour: Mutex<Option<i32>>,
     series: Mutex<Option<Arc<Plays>>>,
+    /// What the next end of the loop over waiting drafts does before it ends, and how many there were.
+    ending: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    ends: AtomicUsize,
 }
 
 impl Home for Desk {
@@ -177,6 +180,14 @@ impl Home for Desk {
     }
 
     fn changed(&self) {}
+
+    fn hand_loop_ends(&self) {
+        let ending = held(&self.ending).take();
+        if let Some(then) = ending {
+            then();
+        }
+        self.ends.fetch_add(1, Ordering::SeqCst);
+    }
 }
 
 /// A series that plays when it is told to.
@@ -267,6 +278,8 @@ fn bed() -> Bed {
         login: Mutex::default(),
         hour: Mutex::default(),
         series: Mutex::default(),
+        ending: Mutex::default(),
+        ends: AtomicUsize::new(0),
     });
     let swarms = made(&room, &brains, &desk);
     Bed { room, brains, desk, swarms }
@@ -900,6 +913,38 @@ fn a_keep_that_landed_is_written_down_though_its_campaign_was_stopped() {
         assert_eq!(read(bed.files(), &c.deck).entries.len(), 1, "never applied twice");
         assert!(held(&bed.room.desk.made).is_empty() && bed.state(&other) != KEPT, "nobody is asked");
         assert_ne!(bed.swarms.view(&c.id).state, RUNNING, "nor does it run again");
+    }
+}
+
+/// B1159: a campaign stopped, or paused, in the very moment the loop over waiting drafts is ending: its last look found none, and
+/// it has not ended yet. The Keep that landed is written down all the same.
+#[test]
+fn a_stop_as_the_loop_over_waiting_drafts_ends_is_looked_at() {
+    for stops in [true, false] {
+        let bed = bed();
+        let c = bed.campaign("deck-ending");
+        bed.keep(&c);
+        let d = adding(&c, &principle("principle-1"));
+        let applied = keep_apply::apply(&Playbook::new(&c.deck), &d, 5).expect("applied");
+        write(bed.files(), &applied.book);
+        bed.put(&Draft { decided: Some(entry(&c, 0, JournalOutcome::Kept)), ..d.clone() });
+        bed.line(&JournalEntry {
+            reasons: vec![KEEPING.into()],
+            undo: applied.undo.clone(),
+            items: applied.items(),
+            ..entry(&c, 1, JournalOutcome::Waiting)
+        });
+        let (swarms, id) = (bed.swarms.clone(), c.id.clone());
+        *held(&bed.desk.ending) = Some(Box::new(move || {
+            // It runs, so the look passed it by: a campaign that runs looks at its own.
+            if stops { swarms.stop(&id) } else { swarms.pause(&id) }.expect("written");
+        }));
+        bed.swarms.judge_hand_waiting();
+        until("it is written down", || bed.state(&d) == KEPT);
+        // And it ends then, and begins again when it is asked.
+        until("it ends", || bed.desk.ends.load(Ordering::SeqCst) == 2);
+        bed.swarms.judge_hand_waiting();
+        until("asked again", || bed.desk.ends.load(Ordering::SeqCst) == 3);
     }
 }
 

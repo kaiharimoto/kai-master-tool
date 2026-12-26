@@ -19,7 +19,7 @@ use skia_safe::textlayout::TextAlign;
 use crate::builder::{BuilderState, Selection, section_word};
 use crate::desk::Input;
 use crate::menus::Ask;
-use crate::parts::{self, Writing, Wrote};
+use crate::parts::{self, Writing, Wrote, figures};
 use crate::prep::Prep;
 use crate::shell::{After, App, Dialog, Field, Stands};
 
@@ -338,7 +338,7 @@ impl Dialog for Legality {
         if let (Some(section), Ok(id)) = (section, id.parse::<i32>()) {
             let at = app.builder.deck.section(section).iter().position(|card| card.0 == id);
             // Chosen as the card it is, whatever picture it is in.
-            let card = app.builder.cards.by_id(CardId(id)).map(|card| card.id);
+            let card = app.builder.card_of(CardId(id)).map(|card| card.id);
             if let (Some(at), Some(card)) = (at, card) {
                 app.builder.selection = Some(Selection::InDeck(card, section, at));
             }
@@ -394,10 +394,9 @@ pub(crate) fn cap_field(kit: &Kit, said: &str, caret: Option<Caret>) -> Node {
 
 /// A cap being typed: its digits, four at most, which are what it says, and the cap itself once they are in range.
 pub(crate) fn cap_typed(app: &mut App, writing: &mut Writing) -> String {
-    let digits = writing.field.text().chars().filter(char::is_ascii_digit).take(4);
-    writing.kept(digits.collect());
+    writing.kept(figures(writing.field.text(), 4));
     let said = writing.field.text().to_string();
-    if let Some(cap) = said.parse::<i32>().ok().filter(|cap| CAPS.contains(cap)) {
+    if let Some(cap) = kotlin::to_int_or_null(&said).filter(|cap| CAPS.contains(cap)) {
         app.update_settings(|s| s.genesys_cap = cap);
     }
     said

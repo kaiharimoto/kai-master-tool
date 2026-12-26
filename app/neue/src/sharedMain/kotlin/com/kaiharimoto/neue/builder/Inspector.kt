@@ -37,6 +37,7 @@ import com.kaiharimoto.mastertool.core.model.Attribute
 import com.kaiharimoto.mastertool.core.model.Card
 import com.kaiharimoto.mastertool.core.model.CardCategory
 import com.kaiharimoto.mastertool.core.model.DeckSection
+import com.kaiharimoto.mastertool.core.model.UnknownCard
 import com.kaiharimoto.mastertool.core.search.CardFilter
 import com.kaiharimoto.mastertool.ui.deckbuilder.DeckBuilderState
 import com.kaiharimoto.neue.NeueState
@@ -85,7 +86,7 @@ import kotlinx.coroutines.launch
  */
 @Composable
 fun Inspector(state: DeckBuilderState, neue: NeueState, modifier: Modifier = Modifier) {
-    val card = neue.inspected
+    val card = neue.inspected?.let(state::known)
     Box(modifier.zenDeep().chessySpot(ChessyPoint.INSPECTOR)) {
         // Hidden from where it stands (kai, 1.0.19), rather than from the window's bar.
         // Drawn last, in the corner, so it costs the picture nothing.
@@ -119,6 +120,10 @@ fun Inspector(state: DeckBuilderState, neue: NeueState, modifier: Modifier = Mod
  */
 @Composable
 private fun InspectedCard(card: Card, state: DeckBuilderState, neue: NeueState) {
+    if (UnknownCard.holds(card)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp).zenQuiet()) { UnknownRead(card, state) }
+        return
+    }
     val c = Nu.colors
     val scroll = rememberScrollState()
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -214,8 +219,15 @@ internal fun CardPart(
     /** The card to show in place of the one under the pointer or selected: the phone's Card tab keeps the last one read. */
     shown: Card? = null,
 ) {
-    val card = shown ?: neue.inspected
+    val card = (shown ?: neue.inspected)?.let(state::known)
     val scroll = rememberScrollState()
+    if (card != null && UnknownCard.holds(card)) {
+        Column(modifier.zenDeep().chessySpot(ChessyPoint.INSPECTOR).verticalScroll(scroll).zenQuiet(), verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
+            if (hide != null) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { Action("Hide", hide, caption = "Hide the column") }
+            UnknownRead(card, state)
+        }
+        return
+    }
     Box(modifier.zenDeep().chessySpot(ChessyPoint.INSPECTOR)) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(NuGrid.unit * 2)) {
             if (hide != null) {
@@ -288,6 +300,22 @@ internal fun CardPart(
             }
         }
         Box(Modifier.matchParentSize().zenQuiet()) { ScrollbarFor(scroll) }
+    }
+}
+
+/** A number the card list does not know, read (B923): the number, why it is one, the card list fetched anew, and its copies. */
+@Composable
+internal fun UnknownRead(card: Card, state: DeckBuilderState) {
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        CardHeading(card)
+        SelectionContainer { Words(card.description) }
+        Action(
+            if (state.isSyncing) "Updating cards" else "Update cards",
+            { state.refreshCardPool(force = true) },
+            enabled = !state.isSyncing,
+            reason = "Asking YGOPRODeck",
+        )
+        Copies(card, state)
     }
 }
 
