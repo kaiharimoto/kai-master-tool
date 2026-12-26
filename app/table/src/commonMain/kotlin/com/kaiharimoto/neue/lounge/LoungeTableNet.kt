@@ -49,9 +49,14 @@ class LoungeTableNet(
     override var forceNext = false
     override var myWindows: String = Windows.ACTIVATIONS
         set(v) {
-            if (v != field && seat != null) send(LoungeWire.Table(Wire.SetWindows(v)))
             field = v
+            if (v != toldWindows && seat != null) {
+                toldWindows = v
+                send(LoungeWire.Table(Wire.SetWindows(v)))
+            }
         }
+    /** What the room was told of [myWindows]: nothing until it is, as one sits down, though it is the usual (B1289). */
+    private var toldWindows: String? = null
     private val asked = Asked()
     private val deck = OpenDeck(DuelHeader(id = "lounge"), { remote = it }) { send(LoungeWire.Table(Wire.Look(it))) }
     override val closed: DuelGame? get() = deck.closed
@@ -63,6 +68,7 @@ class LoungeTableNet(
     fun again() {
         asked.back()
         deck.again()
+        toldWindows?.let { send(LoungeWire.Table(Wire.SetWindows(it))) }
     }
 
     override val mySeat: Int get() = seat ?: 0
