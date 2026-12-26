@@ -52,6 +52,8 @@ const CHAT_KEEP: usize = 60;
 const AWAY_MS: i64 = 3 * 60_000;
 /// How long a game's end stands before it is written down.
 const ENDS_MS: i64 = 10_000;
+/// `SLEPT_MS`: how long without a tick of the door's clock is this computer asleep.
+const SLEPT_MS: i64 = 30_000;
 /// The most guests whose tokens are kept, for coming back to their decks.
 const KNOWN: usize = 200;
 /// How long the order they were last here in waits to be written.
@@ -134,6 +136,10 @@ pub struct LoungeHost {
     looks: HashMap<String, (String, i32)>,
     /// The last move each member asked for that was answered: kept while they are away, so that their page knows what was lost.
     heard: HashMap<String, i32>,
+    /// Why that move was not made, where it was refused: the answer goes with a line that dies.
+    unmade: HashMap<String, String>,
+    /// When this computer was last known to be awake.
+    awake: Option<i64>,
     /// The rooms whose table changed since everyone was told.
     dirty: BTreeSet<String>,
     known: Vec<Known>,
@@ -227,6 +233,8 @@ impl LoungeHost {
             sent_to: HashMap::new(),
             looks: HashMap::new(),
             heard: HashMap::new(),
+            unmade: HashMap::new(),
+            awake: None,
             dirty: BTreeSet::new(),
             known,
             stale: None,
@@ -303,6 +311,8 @@ impl LoungeHost {
         self.seen = HashMap::new();
         self.sent_to = HashMap::new();
         self.heard = HashMap::new();
+        self.unmade = HashMap::new();
+        self.awake = None;
         self.dirty = BTreeSet::new();
         self.chats = HashMap::new();
         self.decks = HashMap::new();
@@ -310,8 +320,27 @@ impl LoungeHost {
         self.away = HashMap::new();
     }
 
+    /// `wakes()`: this computer slept, its lid shut. Nobody could come back meanwhile, and the line through the tunnel is only now
+    /// being laid again: whoever was away is away from now on, their seat held as long as any, and a game's end stands anew.
+    fn wakes(&mut self, around: &Around<'_>) {
+        let slept = self.awake.is_some_and(|at| around.now.saturating_sub(at) >= SLEPT_MS);
+        self.awake = Some(around.now);
+        if !slept {
+            return;
+        }
+        for (_, since) in self.ended.values_mut() {
+            *since = around.now;
+        }
+        let away: Vec<String> = self.away.keys().cloned().collect();
+        for id in away {
+            self.change(&LoungeAsk::Drop { id: id.clone(), now: around.now });
+            self.away.insert(id, around.now);
+        }
+    }
+
     /// Time went by: seats held too long are let go of, and whoever has been away as long.
     pub fn tick(&mut self, around: &Around<'_>) {
+        self.wakes(around);
         if self.stale.is_some_and(|since| around.now.saturating_sub(since) >= STALE_MS) {
             self.write_known();
         }
@@ -324,6 +353,7 @@ impl LoungeHost {
             if self.lounge.seat_of(&id).is_none() {
                 self.away.remove(&id);
                 self.heard.remove(&id);
+                self.unmade.remove(&id);
                 self.change(&LoungeAsk::Leave { id });
             }
         }
@@ -340,6 +370,7 @@ impl LoungeHost {
 
     /// `handle(s, w)`: what a connection said.
     pub fn hear(&mut self, session: u64, wire: LoungeWire, around: &Around<'_>) {
+        self.wakes(around);
         if let LoungeWire::Hi(hi) = &wire {
             self.hi(session, hi, around);
             return self.push(around);
@@ -485,6 +516,7 @@ impl LoungeHost {
     /// `dropped(s)`: the connection went.
     pub fn gone(&mut self, session: u64, around: &Around<'_>) {
         let Some(id) = self.member_of(session) else { return };
+        self.wakes(around);
         self.leaves(&id, around);
         self.push(around);
     }
@@ -530,6 +562,7 @@ impl LoungeHost {
         self.seen.remove(who);
         self.away.remove(who);
         self.heard.remove(who);
+        self.unmade.remove(who);
         self.known.retain(|k| k.id != who);
         self.write_known();
     }
@@ -863,23 +896,32 @@ impl LoungeHost {
         }
     }
 
+    /// A move of theirs refused, and why: kept, to be said again to whoever's line died before it came.
+    fn no(&mut self, session: u64, me: &str, number: i32, why: &str) {
+        if number > 0 {
+            self.unmade.insert(me.into(), why.into());
+        }
+        self.send(session, no_move(number, why));
+    }
+
     fn table(&mut self, session: u64, me: &str, wire: Wire, around: &Around<'_>) {
         // Answered, whichever way: a move refused here can be asked again.
         let number = if let Wire::Intent(w) = &wire { w.seq } else { 0 };
         if number > 0 {
             self.heard.insert(me.to_string(), number);
+            self.unmade.remove(me);
         }
         let Some((room, seat)) = self.lounge.seat_of(me).map(|(room, seat)| (room.clone(), seat)) else {
-            return self.send(session, no_move(number, "Sit down to play"));
+            return self.no(session, me, number, "Sit down to play");
         };
         let Some(t) = self.tables.get(&room.id) else {
             let why = "No duel is on at this table yet: both players get ready";
-            return self.send(session, no_move(number, why));
+            return self.no(session, me, number, why);
         };
         // Ai's move is being made on this table this moment: a person's waits for it, so neither is lost.
         if self.ai_moving(&room.id) {
             let name = around.ai.as_ref().map_or("Ai", |players| players.name());
-            return self.send(session, no_move(number, format!("A moment: {name} is moving")));
+            return self.no(session, me, number, &format!("A moment: {name} is moving"));
         }
         let seat = i32::try_from(seat).unwrap_or(0);
         let next = match wire {
@@ -888,11 +930,11 @@ impl LoungeHost {
                 match t.intent(seat, &w, around.now, &by, Some(around.catalog)) {
                     Ok(made) => {
                         if let Some(why) = made.refused {
-                            self.send(session, no_move(w.seq, why));
+                            self.no(session, me, w.seq, &why);
                         }
                         made.table
                     }
-                    Err(thrown) => return self.send(session, no_move(w.seq, thrown.what)),
+                    Err(thrown) => return self.no(session, me, w.seq, thrown.what),
                 }
             }
             Wire::TakeBack(w) if w.ask => t.ask_take_back(seat),
@@ -990,13 +1032,14 @@ impl LoungeHost {
             };
             let from = self.sent_to.get(id).copied().unwrap_or(0);
             let heard = Some(self.heard.get(id).copied().unwrap_or(0));
+            let unmade = self.unmade.get(id).cloned();
             let looks =
                 |seat: i32| self.looks.get(id).is_some_and(|(duel, at)| (duel, *at) == (&t.game.header.id, seat));
             let deck = match viewer {
                 Viewer::Seat(seat) if looks(seat) => Some(duel_host::deck(&t.game.state, seat, around.catalog)),
                 _ => None,
             };
-            let update = t.update(viewer, from, around.catalog).map(|u| duel_wire::Update { heard, deck, ..u });
+            let update = t.update(viewer, from, around.catalog).map(|u| duel_wire::Update { heard, unmade, deck, ..u });
             updates.push((*session, id.clone(), update));
         }
         let cursor = t.game.cursor;

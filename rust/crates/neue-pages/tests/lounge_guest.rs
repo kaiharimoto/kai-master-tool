@@ -14,7 +14,7 @@ use common::hands::Hands;
 use common::lounge::{Door, Friend};
 use common::table::Table;
 use neue_core::board::board_card::CardPosition;
-use neue_core::duel::action::{Concede, DuelAction, GoFirst, Move, OpeningRoll, Place, Propose, Zone};
+use neue_core::duel::action::{Concede, DuelAction, GoFirst, Move, OpeningRoll, Place, Propose, Reveal, Zone};
 use neue_core::duel::lounge::lounge_match::MatchScore;
 use neue_core::duel::lounge::lounge_wire::{
     self, Create, Enter, Hi, LoungeWire, Ready, RoomSet, Said, Seated, Side, Sit, State, Welcome,
@@ -516,6 +516,64 @@ fn a_dropped_page_comes_back_to_its_seat_by_itself() {
     b.click("guest:again");
     b.runs(&mut t);
     assert_eq!(b.duels().my_seat(), 1);
+}
+
+/// kai's lid shut for ten minutes: every page gave up after three, and whoever did not think to press lost their seat once it was
+/// open again.
+#[test]
+fn a_page_that_gave_up_comes_back_by_itself_when_the_host_does() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    b.reaches = false;
+    b.cut(true);
+    for _ in 0..50 {
+        b.runs(&mut t);
+        b.told(Answer::Time);
+    }
+    assert!(b.says("This page keeps trying") && b.has("guest:again"), "{:?}", b.said());
+    // Asked by hand meanwhile, it is told the same and goes on.
+    b.click("guest:again");
+    b.told(Answer::Me(530));
+    assert!(b.says("This page keeps trying") && b.has("guest:again"), "{:?}", b.said());
+    b.reaches = true;
+    b.told(Answer::Time);
+    b.runs(&mut t);
+    assert!(b.duels().my_seat() == 1 && b.screen() == Screen::Table, "{:?}", b.said());
+    // An hour of it and no more.
+    b.reaches = false;
+    b.cut(true);
+    let before = b.waits.len();
+    for _ in 0..400 {
+        b.runs(&mut t);
+        b.told(Answer::Time);
+    }
+    assert!(!b.says("keeps trying") && b.has("guest:again"), "{:?}", b.said());
+    let waited: i64 = b.waits[before..].iter().sum();
+    assert!((3_600_000..4_000_000).contains(&waited), "{waited}");
+}
+
+/// A move that did arrive and was refused, the refusal lost with the line: it was not made, and nothing said so.
+#[test]
+fn a_refusal_lost_with_the_line_is_said_once() {
+    let (mut t, _door, mut b, ash) = dealt(DESK);
+    roll(&mut t, &mut b, &ash);
+    b.hears_nothing = true;
+    mine(&mut b, DuelAction::Reveal(Reveal { seat: 1, uids: vec![99_999], to: None }));
+    b.runs(&mut t);
+    let back = |b: &mut Browser, t: &mut Table| {
+        b.cut(true);
+        b.hears_nothing = false;
+        b.runs(t);
+        b.told(Answer::Time);
+        b.runs(t);
+    };
+    assert!(!b.says("No such card"), "{:?}", b.said());
+    back(&mut b, &mut t);
+    assert!(b.says("No such card"), "{:?}", b.said());
+    b.hands.wait(60_000);
+    b.runs(&mut t);
+    back(&mut b, &mut t);
+    assert!(!b.says("No such card"), "{:?}", b.said());
 }
 
 /// A move made as a phone wakes goes into a line that died while it slept. It was refused as "on its way" ever after, and nothing

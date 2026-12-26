@@ -31,7 +31,7 @@ pub struct Asked {
     seen: Option<i32>,
     /// The line is another since the last thing was asked, and the host has not said yet what it had heard.
     back: bool,
-    lost: Option<&'static str>,
+    lost: Option<String>,
 }
 
 impl Asked {
@@ -57,8 +57,11 @@ impl Asked {
             Wire::Update(u) => {
                 if std::mem::take(&mut self.back) {
                     let heard = u.heard.unwrap_or(0);
-                    let lost = self.waits.take().is_some_and(|(last, _)| last > heard);
-                    self.lost = lost.then_some(if heard > 0 { LOST } else { LOOK });
+                    self.lost = match self.waits.take() {
+                        Some((last, _)) if last > heard => Some(if heard > 0 { LOST } else { LOOK }.to_string()),
+                        Some((last, _)) if last == heard => u.unmade.clone(),
+                        _ => None,
+                    };
                 }
                 (self.seen, self.heard) = (Some(u.cursor), u.heard.map(|h| h.max(self.heard.unwrap_or(0))));
                 // A page opened anew counts on from what was heard of the one before it.
@@ -76,13 +79,17 @@ impl Asked {
     }
 
     /// `back()`: the line went and came back to the same host, which says with its next table what it had heard. Nothing asked
-    /// before is on its way any more.
+    /// before is on its way any more, and what was answered before it went is not spoken of again.
     pub fn back(&mut self) {
+        if !self.waiting() && self.heard.is_some() {
+            self.waits = None;
+        }
         (self.back, self.heard) = (true, None);
     }
 
-    /// `lost()`: what to say of the last thing asked, once, where it went nowhere as the line did.
-    pub fn lost(&mut self) -> Option<&'static str> {
+    /// `lost()`: what to say of the last thing asked, once, where it went nowhere as the line did, or was refused and the
+    /// answer went.
+    pub fn lost(&mut self) -> Option<String> {
         self.lost.take()
     }
 
