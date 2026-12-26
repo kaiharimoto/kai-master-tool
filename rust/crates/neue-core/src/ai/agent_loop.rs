@@ -18,6 +18,7 @@ use super::compaction;
 use super::kept_numbers;
 use super::queued::{self, Queued};
 use super::tool_spec::ToolSpec;
+use super::wire::provider_trouble;
 
 /// `TurnRequest`: what one call to a model is asked.
 #[derive(Debug, Clone, PartialEq)]
