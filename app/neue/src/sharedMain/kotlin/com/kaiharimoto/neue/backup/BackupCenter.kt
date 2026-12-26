@@ -1,7 +1,10 @@
 package com.kaiharimoto.neue.backup
 
+import com.kaiharimoto.mastertool.core.files.WholeBatch
+import com.kaiharimoto.mastertool.core.files.WholeFiles
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
+import com.kaiharimoto.mastertool.core.data.DeckRepository
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.sync.InboundPath
@@ -48,8 +51,6 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import com.kaiharimoto.mastertool.core.sync.SyncPrefs
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import com.kaiharimoto.mastertool.core.text.Dates
 import java.time.Instant
 import java.time.ZoneId
@@ -234,7 +235,23 @@ class BackupCenter(private val h: NeueHolders) {
             var full = false
             // A campaign's log goes first, paused already: a restore that stops anywhere leaves none that would run by itself.
             val logs = entries.filterKeys { campaign(it) != null } + unlogged(entries.keys).associateWith { ByteArray(0) }
-            for ((name, data) in logs.entries + entries.entries.filter { it.key !in logs }) {
+            // The decks in one step of the library, which a slow disk is waited for once in. Where that cannot be, each by itself below.
+            val saved = HashSet<String>()
+            val read = entries.filterKeys { it.startsWith("decks/") }
+                .mapNotNull { (name, data) -> runCatching { name to Backups.json.decodeFromString(BackupDeck.serializer(), data.decodeToString()) }.getOrNull() }
+            runCatching { h.deps.deckRepository.saveAll(read.map { (_, d) -> d.toSave() }) }.onSuccess { all ->
+                withContext(Dispatchers.Main) { all.forEach { h.webs.came(it) } }
+                read.mapTo(saved) { it.first }
+                decks = all.size
+            }.onFailure { if (it is CancellationException) throw it }
+            val order = logs.entries + entries.entries.filter { it.key !in logs }
+            // Written and on the disk before any of it is put in its place, some files together.
+            var ahead = 0
+            for ((n, entry) in order.withIndex()) {
+                val (name, data) = entry
+                // Nothing else of a campaign is here before the log that says it waits is: one without runs, and spends.
+                if (n == logs.size && n > 0) withContext(Dispatchers.IO) { beside.settle() }
+                if (n == ahead) ahead += ahead(order.drop(n))
                 val file = '/' in name && !name.startsWith("decks/") && InboundPath.restorable(name) != null
                 val (root, rel) = if (name.startsWith("ai/")) h.ai.files.root to name.removePrefix("ai/") else Platform.dataDir to name
                 try {
@@ -247,8 +264,9 @@ class BackupCenter(private val h: NeueHolders) {
                         name !in logs && owner(name)?.let { it !in campaigns && "ai/${SwarmPaths.log(it)}" in logs } == true -> unwritten += name
                         // Before the decks' branch: a version is never restored as a deck (Phase G, G.8).
                         name.startsWith("${DeckVersions.FOLDER}/") && safe(name) -> put(File(Platform.dataDir, name), data)
+                        name in saved -> Unit
                         name.startsWith("decks/") -> runCatching { Backups.json.decodeFromString(BackupDeck.serializer(), data.decodeToString()) }.onFailure { unread++ }.getOrNull()?.let { d ->
-                            val stored = h.deps.deckRepository.save(d.id, d.name, Deck(d.main.map(::CardId), d.extra.map(::CardId), d.side.map(::CardId)), d.extended, d.notes)
+                            val stored = d.toSave().let { h.deps.deckRepository.save(it.id, it.name, it.deck, it.extended, it.notes) }
                             withContext(Dispatchers.Main) { h.webs.came(stored) }
                             decks++
                         }
@@ -278,6 +296,8 @@ class BackupCenter(private val h: NeueHolders) {
                 }
                 if (file) names.made(root, rel)
             }
+            // Before anything is said of them.
+            withContext(Dispatchers.IO) { beside.settle() }
             // One that Heavy Swarm holds open here is paused through its own lock too, which tells its page.
             if (h.swarmStarted) campaigns.forEach { id ->
                 runCatching { h.swarm.campaigns.append(id) { n -> CampaignEntry(n, System.currentTimeMillis(), CampaignKinds.PAUSED, why = SwarmFiles.RESTORED) } }
@@ -301,11 +321,11 @@ class BackupCenter(private val h: NeueHolders) {
                         h.setSearchEffects(restored.searchEffects)
                     }
                     webs?.let { h.webs.restore(it) }
-                    prep?.let { h.prep.commit(it) }
+                    prep?.let { h.prep.putBack(it) }
                 }
                 // However it ended, what is here now is read again.
                 h.decksReload++
-                h.builder.deckId?.let { id -> if (!h.builder.dirty) h.builder.load(id) }
+                h.builder.deckId?.let(h.builder::offer)
                 h.ai.bookChanged()
                 h.customArt.reload()
                 h.world.reload()
@@ -334,6 +354,7 @@ class BackupCenter(private val h: NeueHolders) {
             val said = if (e.message == BackupRoom.TOO_MUCH) BackupRoom.TOO_MUCH else if (noRoom(e)) Restores.NO_ROOM else why
             h.neue.note = Note("The backup could not be restored: $said")
         } finally {
+            beside.close()
             working = null
             revision++
         }
@@ -350,13 +371,21 @@ class BackupCenter(private val h: NeueHolders) {
             val temp = File(dir, ".${target.name}.tmp")
             var decks = 0
             var files = 0
-            // Prep's last typed change, written before the stored document is read.
-            h.prep.settle()
+            // The duel's last move, the World's text and the slides as they stand: each waits a moment before it is written (B1254).
+            // On the window's thread, as every edit is: one made as they are written would be let go of with the save that waits.
+            if (h.duelStarted || h.worldStarted || h.presentStarted) {
+                withContext(Dispatchers.Main) {
+                    h.flushDuel()
+                    h.flushWorld()
+                    h.flushPresent()
+                }
+            }
             // Written straight to the temporary file — the same entries in the same order as when the
             // whole zip was built in memory first, without holding it (twice) as it was copied out.
             withContext(Dispatchers.IO) {
                 try {
-                    ZipOutputStream(temp.outputStream().buffered()).use { zip ->
+                    val out = temp.outputStream()
+                    ZipOutputStream(out.buffered()).use { zip ->
                         fun add(name: String, data: ByteArray) {
                             zip.putNextEntry(ZipEntry(name))
                             zip.write(data)
@@ -378,8 +407,12 @@ class BackupCenter(private val h: NeueHolders) {
                         val unread = h.deps.preferencesRepository::unread
                         add(NEUE, (unread(NeuePreferences.KEY) ?: Backups.json.encodeToString(NeuePreferences.serializer(), h.neue.prefs)).encodeToByteArray())
                         add(LAYOUT, (unread(PreferencesRepository.KEY) ?: Backups.json.encodeToString(UiPreferences.serializer(), h.layout.preferences)).encodeToByteArray())
-                        add(WEBS, (unread(WebLibrary.KEY) ?: Backups.json.encodeToString(WebLibrary.serializer(), h.deps.preferencesRepository.loadWebs())).encodeToByteArray())
-                        add(PREP, (unread(PrepDoc.KEY) ?: PrepCodec.encode(h.deps.preferencesRepository.loadPrep())).encodeToByteArray())
+                        // The webs as the window has them, as the settings: what is on its way to the disk, or was refused by it, is not stored (B1244).
+                        val webs = if (h.webs.loaded) h.webs.library else h.deps.preferencesRepository.loadWebs()
+                        add(WEBS, (unread(WebLibrary.KEY) ?: Backups.json.encodeToString(WebLibrary.serializer(), webs)).encodeToByteArray())
+                        // Prep the same (B1254).
+                        val prep = if (h.prep.loaded) h.prep.doc else h.deps.preferencesRepository.loadPrep()
+                        add(PREP, (unread(PrepDoc.KEY) ?: PrepCodec.encode(prep)).encodeToByteArray())
                         // Never the keys or the CLIs' folder: `secrets/` and `cli-run/` (1.0.99) are not walked, and
                         // their pre-1.0.99 places in Ai's folder are left out here for a device not yet migrated.
                         tree(h.ai.files.root).filter { !NeueSyncLocal.privateToDevice(it.first) || SwarmPaths.backedUp(it.first) }.forEach { (rel, f) -> add("ai/$rel", f.readBytes()); files++ }
@@ -403,6 +436,10 @@ class BackupCenter(private val h: NeueHolders) {
                                 BackupManifest(version = Platform.version, at = now, reason = reason, device = SyncPlatform.deviceName, decks = decks, files = files),
                             ).encodeToByteArray(),
                         )
+                        // Whole on the disk before it has its name: it is the way back from the restore that comes after it (B1267).
+                        zip.finish()
+                        zip.flush()
+                        WholeFiles.flush(out, target)
                     }
                 } catch (e: Throwable) {
                     temp.delete()
@@ -412,7 +449,8 @@ class BackupCenter(private val h: NeueHolders) {
             return withContext(Dispatchers.IO) {
                 // A backup that never came to its place was not made, and a rename only says so by its answer.
                 try {
-                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    WholeFiles.place(temp, target)
+                    WholeFiles.settle(dir)
                 } catch (e: IOException) {
                     temp.delete()
                     throw e
@@ -479,30 +517,32 @@ class BackupCenter(private val h: NeueHolders) {
 
     private suspend fun put(target: File, data: ByteArray) = withContext(Dispatchers.IO) {
         if (!target.canonicalPath.startsWith(Platform.dataDir.canonicalPath + File.separator)) throw IOException("outside the data folder")
-        target.parentFile?.mkdirs()
+        target.parentFile?.let(beside::make)
         if (target.isDirectory) throw IOException("a folder of its name is here")
         writes(target, data)
     }
 
-    /** How a restore writes one file: a test's disk is full when it says so. */
-    internal var writes: (File, ByteArray) -> Unit = ::replace
+    private fun BackupDeck.toSave() =
+        DeckRepository.ToSave(id, name, Deck(main.map(::CardId), extra.map(::CardId), side.map(::CardId)), extended, notes)
 
-    /** [data] written beside [target] and put in its place in one step: one that does not fit leaves what is there whole. */
-    private fun replace(target: File, data: ByteArray) {
-        val temp = File(target.parentFile, ".restoring.tmp")
-        try {
-            temp.writeBytes(data)
-            try {
-                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            } catch (_: IOException) {
-                // Windows moves nothing onto a file that is open, and may let it be written.
-                temp.delete()
-                target.writeBytes(data)
-            }
-        } finally {
-            temp.delete()
-        }
+    /** The files a restore has on the disk before they take their places. One restore at a time ([lock]). */
+    private val beside = WholeBatch()
+
+    /** The first of [order] written ahead, by the bytes [put] is given for each; how many entries that was. */
+    private suspend fun ahead(order: List<Map.Entry<String, ByteArray>>): Int {
+        val some = WholeBatch.next(order) { it.value.size.toLong() }
+        beside.ahead(
+            some.filter { (name, _) -> '/' in name && !name.startsWith("decks/") && !name.startsWith("prefs/") && campaign(name) == null && InboundPath.restorable(name) != null && InboundPath.named(name, windows) }
+                .associate { (name, data) ->
+                    if (!name.startsWith("ai/")) File(Platform.dataDir, name) to data
+                    else File(h.ai.files.root, name.removePrefix("ai/")) to if (safe(name)) Restores.file(name, data) else data
+                }.filterKeys { !it.isDirectory && it.canonicalPath.startsWith(Platform.dataDir.canonicalPath + File.separator) },
+        )
+        return some.size
     }
+
+    /** How a restore writes one file: a test's disk is full when it says so. */
+    internal var writes: (File, ByteArray) -> Unit = { file, data -> beside.put(file, data) }
 
     /** Whether [e] is a disk with no room left, which the library's own words say of its file. */
     private fun noRoom(e: Exception): Boolean =

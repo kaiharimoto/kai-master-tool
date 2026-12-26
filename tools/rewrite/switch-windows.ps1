@@ -110,6 +110,12 @@ function Closed-By-Its-Window {
 }
 # Whether the app's log ends as one that was closed and not ended does: the day, the time, "closed", and the memory it had.
 function Said-Closed { @(Get-Content "$data\logs\neue.log" -Tail 3 | Where-Object { $_ -match '^\S+ \S+\s+closed(\s|$)' }).Count -gt 0 }
+# The program a shortcut opens. WScript.Shell reads no name in letters the system's old code page has not, and says nothing; the shell itself does.
+function Opens($link) {
+  $says = (New-Object -ComObject WScript.Shell).CreateShortcut($link.FullName).TargetPath
+  if (-not $says) { $says = (New-Object -ComObject Shell.Application).Namespace($link.DirectoryName).ParseName($link.Name).GetLink.Path }
+  $says
+}
 function Check($version, $isKotlin, $what) {
   $held = @(Products)
   if ($held.Count -ne 1) { Fail "$what`: Windows Installer holds $($held.Count) of it" }
@@ -123,8 +129,7 @@ function Check($version, $isKotlin, $what) {
   if ((Test-Path "$folder\runtime") -ne $isKotlin) { Fail "$what`: the Kotlin app's runtime is $(if ($isKotlin) { 'missing' } else { 'still there' })" }
   $links = @(Shortcuts)
   if ($links.Count -ne 2) { Fail "$what`: $($links.Count) shortcuts: $($links.FullName -join ', ')" }
-  $shell = New-Object -ComObject WScript.Shell
-  foreach ($link in $links) { if ($shell.CreateShortcut($link.FullName).TargetPath -ne $exe) { Fail "$what`: $($link.Name) opens $($shell.CreateShortcut($link.FullName).TargetPath)" } }
+  foreach ($link in $links) { $opens = Opens $link; if ($opens -ne $exe) { Fail "$what`: $($link.Name) opens $opens" } }
   if (-not (As-Before)) { Fail "$what`: a person's files changed" }
   Say "$what`: version $version, one entry, two shortcuts to the same program, a person's files as they were"
 }
@@ -251,7 +256,9 @@ Close-Neue
 python $reads again $data $Database $new
 if ($LASTEXITCODE -ne 0) { Fail 'the folder could not be made ready for the Kotlin app' }
 $env:SKIKO_RENDER_API = 'SOFTWARE'
-Start-Process $exe
+# By the icon its installer made, as a person opens it: what the shortcut says is one thing, and whether it opens the app another.
+$icon = @(Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Filter 'Neue*.lnk')
+Start-Process $icon[0].FullName
 $read = Asked 'read' $old
 if (-not $read.Well) { Close-Neue; Write-Host $read.Said; Fail 'the Kotlin app did not read what the Rust app left' }
 Say $read.Said

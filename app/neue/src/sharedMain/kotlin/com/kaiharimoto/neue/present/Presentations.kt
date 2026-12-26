@@ -531,19 +531,19 @@ class Presentations(
         scope.launch { write(p, n) }
     }
 
-    /**
-     * The last edit written now, on this thread, before this returns: the window closing, Ctrl Q, the
-     * tablet put away (the editor's audit, B12). [flush] only launched a write the closing scope might
-     * never run, and a note typed half a second before quitting was lost. A few kilobytes of JSON; the
-     * write in flight, if any, finishes first under the same lock.
-     */
     var saveProblem by mutableStateOf<String?>(null)
         private set
 
     val saving: Boolean get() = pending != null || owed.isNotEmpty()
 
-    fun flushNow() {
-        val p = pending ?: return payOwed()
+    /**
+     * The last edit written now, on this thread, before this returns: the window closing, Ctrl Q, the
+     * tablet put away (the editor's audit, B12). [flush] only launched a write the closing scope might
+     * never run, and a note typed half a second before quitting was lost. A few kilobytes of JSON; the
+     * write in flight, if any, finishes first under the same lock. Whether nothing is left to write.
+     */
+    fun flushNow(): Boolean {
+        val p = pending ?: return payOwed().let { !saving }
         val n = pendingSeq
         saveJob?.cancel()
         try {
@@ -553,6 +553,7 @@ class Presentations(
         } catch (error: Exception) {
             failed(error)
         }
+        return !saving
     }
 
     private fun saved(p: Presentation, n: Long) {

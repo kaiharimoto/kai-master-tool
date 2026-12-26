@@ -173,8 +173,13 @@ internal object ParitySiding {
         }))
         val plan = SidePlan(ids(5), ids(6), "new")
         val siding = DeckSiding(listOf(Matchup("m1", "Lantern", "d1", first = starts[1].second), Matchup("m2", " marsh Choir ", null, "n", second = starts[1].second), Matchup("m3", "Marsh choir", "d3"), Matchup("m4", "Marsh Choir", null), Matchup("m5", "\u0130ron", null), Matchup("m1", "Twice", "d1"), Matchup("m6", "  ", null)))
-        val wanted = listOf("d1" to null, "d3" to "x", "gone" to "Lantern", "gone" to "MARSH CHOIR", null to " marsh choir", null to "\u0130RON", null to "", null to "  ", null to null, "gone" to null, null to "Twice")
-        for ((name, s) in listOf("six matchups" to siding, "none" to DeckSiding())) add(ParityCase("a deck's siding, $name", ask("siding") { put("siding", payload(s)); put("wanted", buildJsonArray { wanted.forEach { add(strings(it.toList())) } }) }, buildJsonObject {
+        val wanted = listOf("d1" to null, "d3" to "x", "gone" to "Lantern", "gone" to "MARSH CHOIR", null to " marsh choir", null to "\u0130RON", null to "", null to "  ", null to null, "gone" to null, null to "Twice", "d3" to "marsh choir", "d1" to "lantern", "d4" to "Tin whistle")
+        // One opponent with a plan by its deck and one by its name (B23): the one made last that says anything.
+        val twice = DeckSiding(listOf(
+            Matchup("p1", "Marsh choir", "d3", first = plan), Matchup("p2", " Marsh Choir", null, second = plan), Matchup("p3", "marsh choir", null),
+            Matchup("p4", "Lantern", null, "n"), Matchup("p5", "Lantern", "d1", first = plan), Matchup("p6", "Tin Whistle", null), Matchup("p7", "Tin Whistle", "d4"), Matchup("p8", "Tin Whistle", null),
+        ))
+        for ((name, s) in listOf("six matchups" to siding, "two for one opponent" to twice, "none" to DeckSiding())) add(ParityCase("a deck's siding, $name", ask("siding") { put("siding", payload(s)); put("wanted", buildJsonArray { wanted.forEach { add(strings(it.toList())) } }) }, buildJsonObject {
             // Read back, as Rust has it: a second matchup of one id is dropped as it is read.
             val read = SidingCodec.read(json.parseToJsonElement(payload(s)) as JsonObject)
             put("byId", strings(listOf("m1", "m4", "gone", null).map { read.byId(it)?.name })); put("against", strings(wanted.map { (d, n) -> read.against(d, n)?.id }))

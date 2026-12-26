@@ -28,6 +28,7 @@ import com.kaiharimoto.neue.builder.BuilderPage
 import com.kaiharimoto.neue.duel.ReplayBar
 import com.kaiharimoto.neue.duel.ReviewView
 import com.kaiharimoto.neue.kit.Action
+import com.kaiharimoto.neue.kit.LocalPhone
 import com.kaiharimoto.neue.pages.EndsOrLines
 import com.kaiharimoto.neue.pages.PageHeader
 import com.kaiharimoto.neue.pages.BoardGroups
@@ -152,6 +153,23 @@ class NarrowWindowTest {
         val review = ReviewView(emptyMap(), here = null, progress = null, reviewed = true, stale = false, start = {}, stop = {}, better = {})
         setContent(window { ReplayBar(h.duel, h.duel.replay!!, solve = {}, review = review) })
         whole("Pause".takeIf { h.duel.replay!!.playing > 0 } ?: "Play", "4×", "Note", "Cut step", "Play from here", "Review again", "Solve", "Keep", "Close")
+    }
+
+    /** The same on a phone, where Solve was the last of a row that held too much. */
+    @Test
+    fun everyControlOfAReplaysBarIsInReachOnAPhone() = runComposeUiTest {
+        val h = TestHolders.make(scope)
+        runOnIdle { h.duel.openGame("A hand kept to look at", DuelGame.start(DuelHeader(seed = 5))) }
+        val review = ReviewView(emptyMap(), here = null, progress = null, reviewed = true, stale = false, start = {}, stop = {}, better = {})
+        setContent(window { CompositionLocalProvider(LocalPhone provides true) { ReplayBar(h.duel, h.duel.replay!!, solve = {}, review = review) } })
+        for (size in listOf(1f, 1.3f)) for (dp in listOf(360, 411)) {
+            runOnIdle { letters.floatValue = size; wide.intValue = dp }
+            waitForIdle()
+            for (word in listOf("Note", "Cut step", "From here", "Review again", "Solve", "Keep", "Close")) {
+                val at = onAllNodesWithText(word).onFirst().getUnclippedBoundsInRoot()
+                assertTrue(at.width.value > 5f * word.length * size && at.right.value <= dp, "$dp dp, letters $size: $word at $at")
+            }
+        }
     }
 
     @Test

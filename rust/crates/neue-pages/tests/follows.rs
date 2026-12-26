@@ -1,6 +1,6 @@
 //! A field that is typed in is brought over a soft keyboard, in every box that scrolls round it, and left alone after that.
 
-mod common;
+use neue_pages_common as common;
 
 use common::hands::Hands;
 use neue_kit::kit::Kit;

@@ -204,6 +204,27 @@ fn round(at: &str, system: &str, messages: &[Value], tools: &Value) -> (String, 
     (words, calls, used)
 }
 
+/// The app has read of a call, and written down that the first message was begun on, before the call is made. Ended by force between
+/// the two, it would send the message again. What an agent is told is in no conversation of the app's, and is not waited for.
+fn begun_on(messages: &[Value]) {
+    let Some(said) = messages.iter().rfind(|m| m["role"] == "user").and_then(|m| m["content"].as_str()) else { return };
+    // One of the app's own conversations, where the message is not said to be taken up. This runs in a folder beside them.
+    let waits = |file: fs::DirEntry| {
+        let text = fs::read_to_string(file.path()).unwrap_or_default();
+        let session: Value = serde_json::from_str(&text).unwrap_or_default();
+        let turns = session["turns"].as_array().map(Vec::as_slice).unwrap_or_default();
+        turns.iter().rev().take_while(|t| t["role"] != "ASSISTANT").any(|t| {
+            // What a page shows is said beside the words, the same in every conversation: the words alone tell them apart.
+            let mut own = t["parts"].as_array().into_iter().flatten().filter(|p| p["type"] == "text");
+            t["taken"] != true && own.any(|p| p["text"].as_str().is_some_and(|w| !w.is_empty() && said.contains(w)))
+        })
+    };
+    let over = Instant::now() + Duration::from_secs(20);
+    while Instant::now() < over && fs::read_dir("../ai/sessions").into_iter().flatten().flatten().any(waits) {
+        thread::sleep(Duration::from_millis(3));
+    }
+}
+
 /// What stands after `flag`.
 fn after<'a>(args: &'a [String], flag: &str) -> Option<&'a str> {
     args.iter().position(|a| a == flag).and_then(|at| args.get(at + 1)).map(String::as_str)
@@ -225,6 +246,9 @@ fn person(line: &str) -> Value {
     let _ = write!(words, "{}", " [a picture]".repeat(pictures));
     json!({ "role": "user", "content": words })
 }
+
+/// How often the person queues and stops.
+const ROUNDS: u64 = 12;
 
 /// A limit met, in each one's own words.
 const LIMIT: &str = "You've hit your session limit \u{b7} resets 3:45pm";
@@ -261,6 +285,7 @@ fn a_plan_s_app() {
         turns: after(&args, "--max-turns").map(|n| n.parse().expect("a number")),
         used: (0, 0),
         trouble,
+        begun: false,
     };
     one.runs(resume, &server);
 }
@@ -316,6 +341,8 @@ struct One {
     turns: Option<usize>,
     used: (i64, i64),
     trouble: String,
+    /// Its first message is begun on. Words queued behind it are taken up later, when it turns to them.
+    begun: bool,
 }
 
 impl One {
@@ -391,6 +418,9 @@ impl One {
                 self.ends(Ok(&words));
                 return true;
             }
+            if n == 0 && !calls.is_empty() && !std::mem::replace(&mut self.begun, true) {
+                begun_on(&kept.messages);
+            }
             for c in &calls {
                 let name = c["function"]["name"].as_str().expect("a name");
                 let input: Value =
@@ -400,6 +430,10 @@ impl One {
                     .as_str()
                     .map_or_else(|| format!("no answer: {head}"), String::from);
                 kept.adds(json!({ "role": "tool", "tool_call_id": c["id"], "content": text }));
+                if self.claude {
+                    let answer = json!([{ "type": "tool_result", "tool_use_id": c["id"], "content": text }]);
+                    out(&json!({ "type": "user", "message": { "role": "user", "content": answer } }));
+                }
             }
         }
         true
@@ -413,8 +447,6 @@ impl One {
                     &json!({ "type": "item.started", "item": { "id": "item_1", "type": "mcp_tool_call", "server": "neue", "tool": c["function"]["name"], "status": "in_progress" } }),
                 );
             }
-            // The app has read of a call before it is made. Ended by force between the two, it would send the message again.
-            thread::sleep(Duration::from_millis(15));
             if !words.is_empty() {
                 out(
                     &json!({ "type": "item.completed", "item": { "id": "item_2", "type": "agent_message", "text": words } }),
@@ -693,6 +725,67 @@ fn stop_at_any_moment_leaves_a_conversation_on_a_plan_that_goes_on() {
             let holds = |t: &&ChatTurn| t.person_words().iter().any(|w| w.contains(&words));
             assert_eq!(talk.turns.iter().filter(holds).count(), 1, "{on}: {words}");
             nothing_begun_is_told_again(&models, &words);
+        }
+        plans.left_nothing(folder.root());
+    }
+}
+
+/// Queued, stopped, and queued again, at any step of an answer and as the next one begins: what stood in the box after a Stop is
+/// sent as it is. Every word reaches the program, none twice once something came of it, and the conversation has each once.
+#[test]
+fn queued_stopped_and_queued_again_nothing_is_lost_or_told_twice() {
+    for on in BOTH {
+        // A step takes its time before it answers, long beside what a line needs to reach the app: where the two are alike, words
+        // written in the moment a tool answers may have been read or not, and nobody can tell (`CliUnread`).
+        let models = Models::serve(Arc::new(|_, tools| {
+            thread::sleep(Duration::from_millis(110));
+            if tools < 3 { call("calculate", json!({ "expression": "1+2" })) } else { words("There are three.") }
+        }));
+        let plans = Plans::installed(&models);
+        let folder = DataRoot::scratch().expect("a folder");
+        let mut app = App::opens(folder.root(), &models.at);
+        plans.used_by(&mut app, on);
+        // Moments of a made-up person, the same each time, or others where they are asked for.
+        let mut moment = dice().unwrap_or(7);
+        let mut wait = |app: &mut App, most: u64| {
+            moment = moment.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            let until = Instant::now() + Duration::from_millis((moment >> 33) % most);
+            while Instant::now() < until {
+                app.host.dispatch(Input::Tick);
+                thread::sleep(Duration::from_millis(1));
+            }
+        };
+        let mut said = Vec::new();
+        for n in 0..ROUNDS {
+            for of in 0..=n % 4 {
+                let words = format!("Lantern {n} of {of}?");
+                app.says(&words);
+                said.push(words);
+                wait(&mut app, if of == 0 { 900 } else { 220 });
+            }
+            if n % 5 == 4 {
+                app.until("it is over", |app| app.ai(|ai| (!ai.running() && ai.waiting().is_empty()).then_some(())));
+                continue;
+            }
+            hands::stops(&mut app.host.app);
+            if n % 3 != 0 {
+                wait(&mut app, 60);
+            }
+            app.host.dispatch(Input::Tick);
+            // What came back to the box is sent again.
+            app.press("ai:send");
+            wait(&mut app, 500);
+        }
+        app.says("Go on");
+        app.until("it is over", |app| app.ai(|ai| (!ai.running() && ai.waiting().is_empty()).then_some(())));
+        let talk = app.answered();
+        models.refused_nothing();
+        app.nobody_is_left_at_work();
+        for words in &said {
+            let times: usize =
+                talk.turns.iter().flat_map(ChatTurn::person_words).map(|w| w.matches(words.as_str()).count()).sum();
+            assert_eq!(times, 1, "{on}: {words}");
+            nothing_begun_is_told_again(&models, words);
         }
         plans.left_nothing(folder.root());
     }

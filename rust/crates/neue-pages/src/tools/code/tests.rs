@@ -130,7 +130,8 @@ impl Bench {
             )))
             .expect("one")
         };
-        let text = code_package::write(&CodePackage { main: main.into(), tests: tests.into(), ..p });
+        let text =
+            code_package::write(&CodePackage { main: main.into(), tests: tests.into(), ..p }).expect("it writes");
         self.put(&code_package::version(DECK, name, 1), &text);
         let manifest = CodeManifest { in_use: Map(vec![(name.to_string(), 1)]) };
         self.put(&code_package::manifest(DECK), &code_package::write_manifest(&manifest));
@@ -171,7 +172,7 @@ fn being_let_in_is_this_devices_own_by_the_files_hash() {
     let text = b.arrived("odds", MAIN, TESTS);
     // A record for another file, and what the file says of itself, let nothing in.
     let other = Map(vec![(code_tools::hash(&format!("{text} ")), passed())]);
-    b.put(&code_tools::admitted_path(DECK), &code_tools::write_admitted(&other));
+    b.put(&code_tools::admitted_path(DECK), &code_tools::write_admitted(&other).expect("it writes"));
     assert!(!b.here("odds"));
     // Running only reads: it is refused, and no critic is asked.
     let refused = b.with(|l| l.run(DECK, "odds", "{}"));
@@ -239,7 +240,7 @@ fn a_wrong_number_is_not_let_in_on_words_for_an_example_and_one_that_was_is_judg
         gate(code_critic::GATE, ""),
     ];
     let before = Map(vec![(code_tools::hash(&text), Admission { gates, ..passed() })]);
-    b.put(&code_tools::admitted_path(DECK), &code_tools::write_admitted(&before));
+    b.put(&code_tools::admitted_path(DECK), &code_tools::write_admitted(&before).expect("it writes"));
     let code = format!("odds@1#{}", code_mounts::short(&text));
     let proven = format!(
         r#"[{{"entry":"39% in five.","proofs":[{{"tool":"code_run","input":"{{}}","excerpt":"39%","at":1,"code":"{code}"}}],"status":"CHECKED"}}]"#

@@ -15,7 +15,7 @@ use super::rows::Sheet;
 use crate::desk::Input;
 use crate::lounge::center::Center;
 use crate::menus::Ask;
-use crate::parts::{Writing, Wrote, is_figure, written};
+use crate::parts::{self, Writing, Wrote, is_figure, written};
 use crate::shell::{App, Field, Held};
 
 const ALL: &str = "settings:lounge:";
@@ -113,6 +113,11 @@ pub(super) fn opened(app: &mut App) {
 /// Whether a field has the keys, and what it says.
 pub(super) fn field(app: &App) -> Option<&str> {
     app.held::<Fields>()?.writing.as_ref().map(|w| w.field.text())
+}
+
+/// The field with the keys handed to `change`: its caret, what is chosen in it, and the clipboard. Whether one has them.
+pub(super) fn edits(app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
+    field(app).is_some() && app.with(|fields: &mut Fields, _| parts::edits(&mut fields.writing, change))
 }
 
 /// The field with the keys lets go of them, and what is kept as it is typed is kept (`onFocusChange`).
@@ -330,7 +335,7 @@ impl Sheet<'_> {
             let chosen = (i == 0) == on;
             self.kit.chosen_word(word, chosen, chosen).pressing(Press::new(format!("{name}{i}")))
         };
-        let ways = Node::row(0, Bias::CENTER, ["On", "Off"].into_iter().enumerate().map(one).collect());
+        let ways = self.kit.across(0, ["On", "Off"].into_iter().enumerate().map(one).collect());
         ways.outside(vec![Modifier::Describes(called.into())])
     }
 

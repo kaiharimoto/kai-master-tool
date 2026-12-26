@@ -149,9 +149,24 @@ pub(super) fn chose(app: &mut App, name: &str) -> bool {
 
 /// The line of the starter chosen, opened over a phone's list; a desk has it beside.
 pub(super) fn show_line(app: &mut App) {
-    if app.builder.form.phone() && !app.dialog_is::<Line>() {
+    if super::narrow(app) && !app.dialog_is::<Line>() {
         app.open_dialog(Line);
     }
+}
+
+/// Whether the starter chosen has a line in what was last found: a set tested again may have it no longer.
+pub(super) fn has_line(m: &Mappers) -> bool {
+    open(m).is_some()
+}
+
+/// Whether it is open so.
+pub(super) fn line_is_open(app: &App) -> bool {
+    app.dialog_is::<Line>()
+}
+
+/// It is beside the list again.
+pub(super) fn shut_line(app: &mut App) {
+    app.shut::<Line>();
 }
 
 /// A starter's line, over a phone's list.

@@ -25,22 +25,22 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "shootout-math",
         file: LOGISTIC,
-        from: "            1.0 / (1.0 + (-x).exp())",
-        to: "            1.0 / (1.0 + x.exp())",
+        from: "            1.0 / (1.0 + exp(-x))",
+        to: "            1.0 / (1.0 + exp(x))",
         what: "the curve's upper half read through e^x, not e^-x",
     },
     Mutant {
         lane: "shootout-math",
         file: LOGISTIC,
-        from: "if x >= 0.0 { -(1.0 + (-x).exp()).ln() } else { x - (1.0 + x.exp()).ln() }",
-        to: "-(1.0 + (-x).exp()).ln()",
+        from: "if x >= 0.0 { -ln(1.0 + exp(-x)) } else { x - ln(1.0 + exp(x)) }",
+        to: "-ln(1.0 + exp(-x))",
         what: "ln of the curve by its upper formula on both sides, which overflows in the far lower tail",
     },
     Mutant {
         lane: "shootout-math",
         file: LOGISTIC,
-        from: "(p / (1.0 - p)).ln()",
-        to: "((1.0 - p) / p).ln()",
+        from: "ln(p / (1.0 - p))",
+        to: "ln((1.0 - p) / p)",
         what: "the log-odds of the other side",
     },
     Mutant {
@@ -278,8 +278,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "shootout-hands",
         file: SPEC,
-        from: "(1.0 - self.copy_decay.powf(double(n))) / (1.0 - self.copy_decay)",
-        to: "(1.0 - self.copy_decay.powf(double(n - 1))) / (1.0 - self.copy_decay)",
+        from: "(1.0 - pow(self.copy_decay, double(n))) / (1.0 - self.copy_decay)",
+        to: "(1.0 - pow(self.copy_decay, double(n - 1))) / (1.0 - self.copy_decay)",
         what: "the copies' sum one term short",
     },
     Mutant {
@@ -433,8 +433,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "shootout-fit",
         file: LIKELIHOOD,
-        from: "at_least(Logistic::of(a) - Logistic::of(b), MIN_P).ln()",
-        to: "(Logistic::of(a) - Logistic::of(b)).ln()",
+        from: "ln(at_least(Logistic::of(a) - Logistic::of(b), MIN_P))",
+        to: "ln(Logistic::of(a) - Logistic::of(b))",
         what: "no floor under an impossible answer's probability",
     },
     Mutant {

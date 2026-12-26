@@ -328,4 +328,95 @@ makes the whole run refuse at its start, since the manifest no longer fits; `--w
 - **`bugs-below-500.tsv`**, a line for each of the 367. 157 say plainly that they are mended in both and were not looked into: their note says
   "The row's own word". The other 210 were each looked for in the code of both apps, and no test was run again for them.
 - **"Its mend was not followed line by line"**: the function the row names is there, and the row's word for the rest was taken.
-- **States the lead did not name**: *Open in Rust alone*, *Mended. Rust alone had it*, and a few that need a sentence.
+- **B23, mended in both**: `against` is the matchup used for an opponent wherever one is asked for. Which of two was made last is told by
+  their order in the file, the only thing kept of it. A name that two decks of a web share means neither, and is kept as a name.
+- **States the lead did not name**: *Mended. Rust alone had it*, and a few that need a sentence.
+
+## Shootout on a phone lying down (25 December)
+
+- **B105, B1057, B23** are mended in both, on r72a's 65d1ec12f. Upright is r72a's (B1054), lying down is `ShootoutLying.kt` and `beside`.
+- **What is asked begins at its top with each hand.** A card read moves no answer: its words stand under the one hand, under a pair's
+  question, and over the title for theirs over yours, where a press puts them away.
+- **Left on `usability/first-deck`**: a card's whole words on an upright phone.
+- **Not done**: after Stop and another opponent, *No results yet* offers no way on but finding Setup. No row yet.
+- **Not tried** on an emulator or a phone.
+
+## The same maths on every system (26 December)
+
+- **`neue_core::everywhere`** is `exp`, `ln`, `log10`, `pow`, `sin` and `cos` that give the same bits on every system. What picks, rates,
+  groups, orders or calls a thing takes them from there. `what_decides_never_asks_the_system` reads the core for the rest; `LEFT` names
+  what only draws, moves, sounds or works out what a person typed.
+- **Read, and left as they were**: the Mapper's boards, *Cards like this*, the side chooser, `MatchupLedger` and the instruments' lists
+  use only + − × ÷ and a square root, so an equal pair falls alike everywhere.
+- **Left**: Kotlin keeps the JVM's maths, and a script's own `Math` in the World is the system's.
+
+## The release after 1.3.7, read as one difference (26 December)
+
+- **One fault**, in 1.3.7 as well: a write begun on the window's thread gave its turn back only there, and the close holds that thread.
+  A duel's last move and an event on Prep were lost behind a write under way. `core/async/OneAtATime` (4b7993526, Kotlin); `ClosingBehindAWriteTest`.
+- **The drafts of its notes** are `docs/releases/drafts/neue-v1.3.8.md` and `v1.5.14.md`. What each still waits for is at its end.
+
+## What a flush costs a restore and a first sync (26 December)
+
+A made-up year (`year.py`: 988 files, 200 decks), one run each on a cloud server's fast disk, each flush made to wait 0, 10 or 150 ms by a
+preloaded library that also counts them. Kotlin by each release's own holders without a window, Rust by its own sync and restore as an
+optimised build. Seconds; flushes in brackets. A real disk joins some flushes together, so a fixed wait for each is the worst of it.
+
+| | 1.3.6 | 1.3.7 | Kotlin c3e3ed9dd | Rust c3e3ed9dd |
+| --- | --- | --- | --- | --- |
+| A backup restored over the folder | 2.3, 10.9, 123 (800) | 2.4, 10.7, 123 (800) | 2.7, 21.8, 272 (1,786) | 2.5, 32.1, 425 (2,808) |
+| First sync, all of it sent | 2.1, 1.6, – (4) | 1.8, 1.9, 3.9 (12) | 2.2, 15.5, 187 (1,224) | 1.2, 14.4, 189 (1,244) |
+| First sync, all of it received | 2.3, 10.7, 125 (808) | 3.1, 11.6, 127 (820) | 3.6, 27.4, 348 (2,283) | 5.3, 34.9, 433 (2,838) |
+| First start after the update, the window drawn | 3.7, 2.6, 2.8 (8) | 3.0, 2.8, 2.9 (12) | not run | its data alone: 0.3, 1.2, 13.8 (1,015) |
+
+- **Where they come from**: a deck costs the library four in every app. Kotlin since `File.writeWhole` flushes each file once, and
+  `.outside.json` once for each of 500 conversations received; Rust each file, and its folder too where the system is no Windows.
+- **The window's thread** was held 0.11 s at most in Kotlin. In Rust, as a restore ends, 0.28 s at 10 ms and 3.6 s at 150: `put_settings`.
+- **Rust's first start flushes a thousand files side by side**, so they cost a tenth: the way for the others too.
+
+### Four waited for at once (B1239, 26 December)
+
+The same year and the same waits, one run each, both apps at cec101794 over c5d547556, Rust as an optimised build. Seconds at 10 and
+150 ms a flush; flushes in brackets. The last column is Rust with `synchronous=EXTRA`, as r62-book adds it for B1264.
+
+| | Kotlin | Rust | Rust, EXTRA |
+| --- | --- | --- | --- |
+| A backup restored over the folder | 5.4, 41 (994) | 4.8, 42 (1,010) | 5.0, 43 (1,013) |
+| First sync, all of it sent | 6.9, 58 (1,224) | 5.2, 60 (1,246) | 5.5, 60 (1,248) |
+| First sync, all of it received | 8.1, 68 (1,511) | 8.8, 68 (1,122) | 10.2, 68 (1,132) |
+
+The window was held 0.16 s at most in Kotlin; in Rust, as a restore ends, 58 ms at 10 ms a flush and 0.6 s at 150 (0.76 with EXTRA).
+
+- **How**: `WholeBatch` (`core/files/WholeFiles.kt`), `Together` and `Ahead` (`neue-profile/src/together.rs`). The next files are written
+  beside their places, four waited for at once, and each is put in its place in its turn, looked at once more as it is. A sync does so for
+  32 steps at a time, and only with a folder on this computer; a restore for 64 files or 16 MB.
+- **The decks** are one step of the library: all of a restore's, before its files, and those of each 32 steps of a sync. Where the step
+  fails each goes by itself. The deck on the builder, and one changed since the sync looked, are always looked at by themselves.
+- **Before anything is told of**: Rust waits for the folders (Mac, Linux, Android) and only then writes `sync/taken.jsonl`, one line for
+  the 32; the place's folder before this device's list; a campaign's log before the rest of it. Kotlin waits for no folder, as before.
+- **An end by force** leaves each file the old or the new whole. **Between two parts** of 32 steps it is no worse than today's between two
+  decks: all of the part is in place and has its line (r710a, by reading). **Within a part**, after its decks' step and before its line,
+  up to 32 decks or files stand here that nothing says came, where today it is one. The next sync finds what nobody touched since the same
+  on both sides and agrees. One another device changed before that has a needless copy beside it, and one another device deleted comes
+  back. Nothing is lost, and nothing deleted. It is so for the second or so that a part takes.
+- **What such an end leaves** (`*.ahead.tmp`, `*.writing-*.tmp`) goes at the next look: here at once, in the place a day later, since
+  another device may be at it. The switch does not take Kotlin's for a file the person was saving (`adopt.rs`).
+- **Two devices, or two names**: a file written ahead has a name of its device's own, and of two that differ in capitals alone one is.
+- **The settings of a restore** go in by the library's own thread (`Shelf`) in one step, and over what the window wrote meanwhile. What is
+  the same as it was is no longer written. What still holds the window is `settle`, which writes what it holds first.
+- **After reviewer A and r710a**: a sync holds no more than 16 MB ahead each way, and reads nothing in the place twice; a guide's original
+  is on the disk before the guide that takes its place (Rust's folders); and an app closed as a restore's settings go in no longer writes
+  the older ones over them (`backups::settling`).
+- **Known, and left**: a sync that stops in the middle of a part may leave decks in the library whose turn never came. The next one
+  finds them agreed. One that this app writes otherwise than its sender did is then kept twice, as a copy beside.
+- **Not as asked**: `.outside.json` is one file for each conversation, so it cannot be written once a sync. Kotlin marks those of the next
+  32 steps together, before any of them is in its place.
+- **No test of its own**: that a folder is waited for before `taken.jsonl` is written, but in the engine's order (`sync_ahead.rs`). The
+  power cut inside a batch on some 40,000 disks is r62-book's (`rust-work/r62-book`), over ce33e3382: no half file and no half restore.
+
+## Kotlin's whole tests over the next base (26 December)
+
+At 801fee545 (c5d547556 and B1239's half): `:neue` 1,605, one failed and one skipped; `:core` 5,595, none failed and one skipped. The one
+was `AfterUndoTest.aSearchUnderWayEndsWithUndo`, a test's own: the search thinks for half a second, once, and the test looked for that
+between two frames. With frames of a second it fails each time. Mended by looking and undoing on the window's own thread (c72e41691); the
+lead's line has r78a's mend of the same.

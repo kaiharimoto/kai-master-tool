@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use neue_core::ai::playbook::playbook::Playbook;
 use neue_core::duel::action::{self, DuelAction};
+use neue_core::duel::ai::cue::AiCue;
 use neue_core::duel::ai::{brief, combos};
 use neue_core::duel::battle::DuelBattle;
 use neue_core::duel::effects::card_script::FxTag;
@@ -320,7 +321,13 @@ impl Door<'_> {
         let (s, seat) = (self.game.state.clone(), self.seat);
         let no = |why: neue_core::duel::Thrown| Unmade::No(why.what.to_string());
         let catalog = self.kit.catalog.clone();
-        let with = combos::Playing { catalog: &catalog, secret: self.game.header.seed, shortcuts: None, guess: None };
+        let with = combos::Playing {
+            catalog: &catalog,
+            secret: self.game.header.seed,
+            shortcuts: None,
+            guess: None,
+            over: false,
+        };
         let plan = combos::plan(&s, seat, ops, with).map_err(no)?;
         if let Some(why) = &plan.problem {
             return Err(Unmade::No(format!("Nothing was played. {why}")));
@@ -564,6 +571,12 @@ impl Duels {
             self.keep_the_question(app);
             return;
         }
+        // A table put back by Undo or Redo waits for the person's move, or for them to ask.
+        if force {
+            self.go_on();
+        } else if self.ai.answer.put_back {
+            return;
+        }
         // Not while the person is at a Shortcut of their own.
         if self.choosing().is_some() {
             return;
@@ -608,6 +621,30 @@ impl Duels {
             Ok(work) => self.search.cue = Some(Cue { work, answers, sent: at.1, at, engine, gone: false }),
             Err(why) => self.problem = Some(format!("The search could not be asked: {why}")),
         }
+    }
+
+    /// `waits()`: whether the search has something to do on a table put back, and waits for the person to move or to ask it.
+    pub(super) fn search_waits(&self, app: &App) -> bool {
+        if !self.ai.answer.put_back || self.search.busy() || !self.search_on(app, false) {
+            return false;
+        }
+        // The foot has Ai's answer to say first, where it is at one.
+        if matches!(self.cue_now(app), AiCue::Busy | AiCue::DontWait) {
+            return false;
+        }
+        let seat = app.settings().duel.ai_seat;
+        let Some(g) = self.game.as_ref().filter(|g| may_wait(&g.state, seat)) else { return false };
+        if g.state.chain.is_empty() || g.state.proposal.is_some() || g.state.window.is_some() {
+            return true;
+        }
+        // Whose move it is on a chain is the engine's to say.
+        let now = self.shortcuts();
+        let Some((now, fx)) = now.as_ref().and_then(|now| Some((now, now.fx.clone()?))) else {
+            return g.state.chain.last().is_some_and(|link| link.seat != seat);
+        };
+        let (book, facts) = (now.book.clone(), now.facts.clone());
+        let t = FxTable { state: g.state.clone(), fx, book, facts, seed: g.header.seed };
+        table_cue::of(&t.current(), seat).is_some()
     }
 
     /// `stop()`: the search stopped where it stands.
@@ -666,8 +703,13 @@ impl Duels {
                     if let Some(answer) = self.elsewhere(app) {
                         self.tell_the_search(answer);
                     } else if let Some(g) = &self.game {
-                        self.search.asked = Some((g.cursor, self.turn()));
-                        self.ask_for(question(), chooser);
+                        let (at, question) = (g.cursor, question());
+                        if let Some(settled) = self.carried_to(&question) {
+                            self.answer_the_search(Some(settled));
+                        } else {
+                            self.search.asked = Some((at, self.turn()));
+                            self.ask_for(question, chooser);
+                        }
                     }
                 }
                 Came::Found(Told::Moves { moves }) => {
@@ -676,6 +718,7 @@ impl Duels {
                 }
                 Came::Died(why) => self.unsaid.push(format!("The search failed: {why}")),
                 Came::Over => {
+                    self.move_over();
                     let was = self.search.cue.take().filter(|c| !c.gone).map(|c| c.at);
                     self.search.thinking = false;
                     // Nothing made: the same table is not cued again until it moves. One turned off meanwhile was told so and
@@ -940,7 +983,10 @@ mod tests {
         };
         let moves = DuelRecord { entries: vec![entry], cursor: 1, ..game.record("", None, None, 0) };
         let moves = DuelCodec::encode(&moves).expect("a record");
+        // Undo itself ends a search under way: this is any other road to a table as long as the last.
+        let under_way = duels.search.cue.take();
         another_of_the_same_length(&app, &mut duels);
+        duels.search.cue = under_way;
         let was = duels.game.as_ref().expect("a duel").entries.len();
         let Answer::Moved(record) = duels.moved_by_the_search(&app, &moves) else { panic!("it was made") };
         assert_eq!(duels.game.as_ref().expect("a duel").entries.len(), was);
@@ -982,6 +1028,68 @@ mod tests {
             Answer::Gone => "gone".into(),
         });
         assert_eq!(told.as_deref(), Ok("moved"));
+    }
+
+    /// A choice inside its move answered in the moment after the table moved is never taken for that table's.
+    #[test]
+    fn a_choice_inside_its_move_shuts_as_the_table_moves() {
+        let (app, mut duels) = cued();
+        let hand = duels.game.as_ref().expect("a duel").state.seat(0).expect("a seat").hand.to_vec();
+        duels.ask_for(Decision::Cards(Cards::new("one of them", hand, 1, 1)), 0);
+        assert!(duels.act(&app, &[lp(-100)], Some(0)));
+        assert!(duels.choosing().is_none() && duels.problem.is_none(), "{:?}", duels.problem);
+    }
+
+    /// The position chosen with the zone answers the question after it: it is not asked twice.
+    #[test]
+    fn a_zone_chosen_inside_its_move_answers_the_position_after_it() {
+        use neue_core::board::board_card::CardPosition::{FaceDownDef, FaceUpAtk, FaceUpDef};
+        let (app, mut duels) = cued();
+        let to = action::Zone { seat: 0, kind: neue_core::duel::state::ZoneKind::Monster, index: 2 };
+        let zone = |card| Decision::Zone {
+            among: vec![to],
+            card: Some(card),
+            positions: vec![FaceUpAtk, FaceUpDef],
+            effect: None,
+            closed: Vec::default(),
+        };
+        let position = |card, among| Decision::Position { card, among, effect: None };
+        let card = duels.game.as_ref().expect("a duel").state.seat(0).expect("a seat").hand[0];
+        for (asked, among, settled) in [
+            (card, vec![FaceUpAtk, FaceUpDef], Some(vec![1])),
+            (card, vec![FaceUpAtk, FaceDownDef], None),
+            (card + 1, vec![FaceUpAtk, FaceUpDef], None),
+        ] {
+            duels.ask_for(zone(card), 0);
+            assert!(duels.choose_position(&app, FaceUpDef) && duels.place_in(&app, 0));
+            assert_eq!(duels.carried_to(&position(asked, among)), settled);
+        }
+        assert_eq!(duels.carried_to(&position(card, vec![FaceUpDef])), None, "once");
+        // A zone it takes in one position only has no question after it.
+        duels.ask_for(
+            Decision::Zone {
+                among: vec![to],
+                card: Some(card),
+                positions: vec![FaceUpAtk],
+                effect: None,
+                closed: Vec::default(),
+            },
+            0,
+        );
+        assert!(duels.place_in(&app, 0));
+        assert_eq!(duels.carried_to(&position(card, vec![FaceUpAtk, FaceUpDef])), None);
+        // Nor another effect's question of that card, nor one asked once the table has moved.
+        let places = |duels: &mut Duels| {
+            duels.ask_for(zone(card), 0);
+            assert!(duels.choose_position(&app, FaceUpDef) && duels.place_in(&app, 0));
+        };
+        places(&mut duels);
+        let effect =
+            Some(neue_core::duel::effects::fx_engine::FxSource { uid: card, effect: "e2".into(), label: "".into() });
+        assert_eq!(duels.carried_to(&Decision::Position { card, among: vec![FaceUpDef], effect }), None);
+        places(&mut duels);
+        assert!(duels.act(&app, &[DuelAction::Lp(action::Lp { seat: 0, delta: -100, set: None })], Some(0)));
+        assert_eq!(duels.carried_to(&position(card, vec![FaceUpDef])), None, "on the table it was chosen on");
     }
 
     #[test]

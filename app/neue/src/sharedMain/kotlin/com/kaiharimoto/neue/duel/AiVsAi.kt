@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.providers.ModelNames
@@ -332,10 +333,10 @@ internal fun RowScope.MatchStatus(h: NeueHolders) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PhoneMatchBar(h: NeueHolders) {
+internal fun PhoneMatchBar(h: NeueHolders, side: Dp = 12.dp) {
     val m = h.duel.matches
     val g = m.live ?: return
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = side, vertical = 6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Label("Ai vs Ai · Turn ${g.state.turn}", Modifier.weight(1f))
             if (m.running) {

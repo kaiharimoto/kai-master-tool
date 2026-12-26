@@ -15,6 +15,7 @@ use neue_core::stored::generated::{NeueTheme, PrepDoc, PrepEvent};
 use neue_pages::banlists::{self, Banlists};
 use neue_pages::builder::{Form, Selection};
 use neue_pages::menus::Ask;
+use neue_pages::phone::{self, PoolStop};
 use neue_pages::shell::PageId;
 
 /// The builder on a deck of its own over the scene's pool, some of whose cards cost Genesys points and one of which is
@@ -518,5 +519,72 @@ fn a_deck_whose_cards_have_not_come_yet_is_neither_legal_nor_failed() {
         window.settled();
         assert!(window.mentions("Passcode 900009999 is not in the card database."), "{:?}", window.said());
         assert_eq!(window.hands.app.builder.standing().0, "1 issue");
+    }
+}
+
+/// The bar stands clear of the drawer, so the name can be pressed while it is open; what was typed then went nowhere (B1107).
+#[test]
+fn the_deck_s_name_is_typed_with_the_drawer_open() {
+    for form in [Form::Desk, Form::Tablet] {
+        let mut window = judged(form, (1280, 800), 1.0);
+        drawer(&mut window);
+        let was = window.hands.app.builder.name.clone();
+        if form == Form::Tablet {
+            window.tap("action:deck-name");
+        } else {
+            window.click("action:deck-name");
+        }
+        window.typed("xy");
+        let now = &window.hands.app.builder.name;
+        assert!(now.contains("xy") && now.replace("xy", "") == was, "{form:?}: {now:?} of {was:?}");
+        assert!(!window.hands.app.dialog_open(), "the drawer has let go of the keys");
+    }
+}
+
+/// On a tablet lying down the keyboard lay over the day the lists are asked for (B1108).
+#[test]
+fn a_day_is_typed_over_the_keyboard_in_the_drawer() {
+    let (tablet, upright, lying) = (Form::Tablet, Form::Phone { tall: true }, Form::Phone { tall: false });
+    let tablets = [(tablet, (1280, 800), 400), (tablet, (800, 1280), 480), (tablet, (600, 960), 380)];
+    for (form, size, ime) in tablets.into_iter().chain([(upright, (360, 740), 280), (lying, (800, 360), 187)]) {
+        let mut window = judged(form, size, 1.0);
+        window.hands.app.run(DeskAction::Issues);
+        window.settled();
+        window.tap("rules:on:day");
+        window.settled();
+        if window.has("rules:pick") {
+            window.tap("rules:pick");
+            window.settled();
+        }
+        window.tap("rules:day");
+        window.hands.app.ime = ime;
+        window.settled();
+        let day = window.hands.page.press_at("rules:day").expect("the day");
+        let least = if form == tablet { 40.0 } else { 32.0 };
+        assert!(day[3] - day[1] >= least && day[3] <= (size.1 - ime) as f32, "{size:?}: {day:?}");
+        let caret = window.hands.page.caret_place().expect("a caret");
+        assert!(caret[1] >= day[1] && caret[1] + caret[3] <= day[3], "{size:?}: {caret:?} in {day:?}");
+    }
+}
+
+/// B1246: with the dock at Pool the deck lies under it, so the card a Show picks was not seen: the dock goes to Split.
+#[test]
+fn a_card_shown_is_seen_on_a_phone_whose_pool_covers_the_deck() {
+    for (at, then) in
+        [(PoolStop::Full, PoolStop::Half), (PoolStop::Half, PoolStop::Half), (PoolStop::Peek, PoolStop::Peek)]
+    {
+        let mut window = judged(Form::Phone { tall: true }, (720, 1560), 2.0);
+        window.hands.app.update_settings(|s| s.genesys = true);
+        window.hands.app.builder.prefs.dock = at;
+        window.settled();
+        window.tap("action:legality");
+        window.settled();
+        let dearest = card(&window, 0);
+        window.tap(&format!("show:main:{}", dearest.id.0));
+        window.settled();
+        let state = &window.hands.app.builder;
+        assert_eq!(state.selection, Some(Selection::InDeck(dearest.id, DeckSection::Main, 0)), "{at:?}");
+        assert_eq!(state.prefs.dock, then, "{at:?}");
+        assert_eq!(phone::stop_of(&window.hands.app.settings().phone_dock_stop), then, "{at:?}, kept");
     }
 }

@@ -1,0 +1,129 @@
+# The grey boxes of the page kai follows in the week of the switch (docs/release/kais-week.md), taken out of the page as they stand and run
+# on Windows, one after another, by a person whose name has a space and an accent and who is no administrator (tools/rewrite/week-boxes.ps1).
+# The data is made up and stands at Neue's real place, where the newest Kotlin release has opened it; the new Neue's files are a trial's
+# own (rust-release.yml without `publish`). What each box printed is said, and whether what the page says afterwards is so.
+#
+# By hand with a trial's number, and by itself when the page or these scripts change. It releases nothing and changes nothing but a
+# machine that is thrown away.
+name: Run the boxes of kai's week
+
+on:
+  push:
+    branches: ['claude/**']
+    paths:
+      - '.github/workflows/rust-week-boxes.yml'
+      - 'docs/release/kais-week.md'
+      - 'tools/rewrite/week-boxes.ps1'
+  workflow_dispatch:
+    inputs:
+      trial:
+        description: "The run of the release trial (rust-release.yml), or of the switch trial, whose files are tried"
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: rust-week-boxes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  folder:
+    name: A made-up data folder of the old Neue's
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      # A switch trial's, whose files GitHub drops on 26 December at 20:14 UTC. A release trial's stay for thirty days: the next one's number goes
+      # here. No trial of a program from before 87920597f: its check says nothing to a file where it does not pass (box 13).
+      TRIAL: ${{ inputs.trial || '51838869589' }}
+    steps:
+      - uses: actions/checkout@v4
+      # Before anything is built: the page is here, and the trial's files are.
+      - name: The page, and the trial's two files
+        run: |
+          set -euo pipefail
+          test -s docs/release/kais-week.md || { echo "::error::docs/release/kais-week.md is not on this branch"; exit 1; }
+          [[ "$TRIAL" =~ ^[0-9]+$ ]] || { echo "::error::the trial is a run's number"; exit 1; }
+          mkdir -p out/trial
+          # A release trial's names, or a switch trial's.
+          gh run download "$TRIAL" --name package-windows --name package-android --dir out/trial ||
+            { rm -rf out/trial; gh run download "$TRIAL" --name rust-app-windows --name rust-app-android --dir out/trial; }
+          find out/trial -mindepth 2 -type f -exec mv {} out/trial/ \;
+          ls -l out/trial
+          test "$(ls out/trial/neue-master-tool-1.90.*.msi | wc -l)" -eq 1
+          test "$(ls out/trial/kai-master-tool-1.90.*.apk | wc -l)" -eq 1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+      - name: The folder, as the Kotlin app writes one, and that app's newest installer
+        env:
+          # switch-read.py lays a folder in another's place: here, one of its own.
+          NEUE_THROWAWAY: '1'
+        run: |
+          set -euo pipefail
+          env -u ANDROID_HOME -u ANDROID_SDK_ROOT -u ANDROID_NDK_HOME -u ANDROID_NDK_ROOT \
+            tools/rewrite/stores.sh --home "$RUNNER_TEMP/made"
+          newest=$(gh release list --limit 200 --json tagName --jq '.[].tagName' | grep -E '^neue-v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          mkdir -p out/kotlin
+          gh release download "$newest" --pattern '*.msi' --dir out/kotlin
+          python3 -I tools/rewrite/switch-read.py lay "$RUNNER_TEMP/laid" "$RUNNER_TEMP/made/home" "${newest#neue-v}"
+          # The one line no person could have written: its kind is none of the three there are, and the check says so of it.
+          echo '{"id":"made-up-1","at":1797800000000,"target":"crew:made-up/1","kind":"good"}' > "$RUNNER_TEMP/laid/ai/feedback.jsonl"
+          tar -cf out/folder.tar -C "$RUNNER_TEMP/laid" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: week-boxes-given
+          path: out
+          if-no-files-found: error
+          retention-days: 1
+
+  boxes:
+    name: The boxes, on ${{ matrix.os }}
+    needs: folder
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: week-boxes-given
+          path: ${{ runner.temp }}/given
+      # A server lets nobody but an administrator install a program that no administrator handed out, where nothing is said of it; a person's
+      # own Windows lets everybody (Microsoft on DisableMSI). kai's PC is the second, and this makes the runner like it.
+      - name: Let a person install, as a personal Windows does and a server does not
+        shell: powershell
+        run: |
+          $policy = 'HKLM:\Software\Policies\Microsoft\Windows\Installer'
+          New-Item -Force $policy | Out-Null
+          New-ItemProperty -Force $policy -Name DisableMSI -PropertyType DWord -Value 0 | Out-Null
+      - name: Run them
+        shell: powershell
+        env:
+          NEUE_THROWAWAY: '1'
+          # By its name's own letters, never in the text of a script.
+          CALLED: "Zoë Müller"
+        run: |
+          $given = "$env:RUNNER_TEMP\given"; $out = "$env:RUNNER_TEMP\boxes"
+          New-Item -ItemType Directory $out | Out-Null
+          $with = @{ Page = 'docs\release\kais-week.md'; Folder = "$given\folder.tar"; Kotlin = (Get-ChildItem "$given\kotlin\*.msi").FullName; Trial = "$given\trial"; Out = "$out\seen" }
+          & tools\rewrite\as-somebody.ps1 -Name $env:CALLED -Script tools\rewrite\week-boxes.ps1 -Given $with -Log "$out\said.txt" -Minutes 45 -Plain
+          exit $LASTEXITCODE
+      - name: What each printed
+        if: always()
+        shell: bash
+        run: cat "$RUNNER_TEMP/boxes/seen/report.md" >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: week-boxes-${{ matrix.os }}
+          path: ${{ runner.temp }}/boxes
+          if-no-files-found: ignore
+          retention-days: 7

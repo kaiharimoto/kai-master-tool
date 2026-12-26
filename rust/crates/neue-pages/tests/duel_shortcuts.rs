@@ -22,10 +22,11 @@ use neue_core::duel::state::{PileKind, ZoneKind};
 use neue_core::duel::verbs::{self, DuelVerb};
 use neue_core::input::desk_shortcuts::DeskAction;
 use neue_core::search::card_index::CardIndex;
+use neue_kit::kit::Role;
 use neue_pages::builder::Form;
 use neue_pages::desk::Button;
 use neue_pages::pages::duel::duels::Duels;
-use neue_pages::pages::duel::net::Role;
+use neue_pages::pages::duel::net::Role as Net;
 use neue_pages::shell::PageId;
 use serde_json::Value;
 
@@ -348,7 +349,7 @@ fn a_use_asked_for_here_is_not_made_on_a_table_another_app_joined() {
     t.key("enter");
     assert!(matches!(asked(&t), Decision::Zone { .. }));
     let was = (t.entries(), t.log());
-    t.window.hands.app.with(|d: &mut Duels, _| d.net.role = Some(Role::Host));
+    t.window.hands.app.with(|d: &mut Duels, _| d.net.role = Some(Net::Host));
     t.window.hands.lay_out();
     t.key("3");
     assert_eq!((t.note().as_str(), t.entries(), t.log()), (NO_SHORTCUTS, was.0, was.1));
@@ -360,6 +361,32 @@ fn a_replay_opened_while_it_asks_lets_the_use_go() {
     t.duels(|d, _| shortcut::put_away_and_open(d));
     assert!(t.duel().replay.is_some() && t.duel().choosing().is_none());
     assert!(!stands(&t, "duel:shortcut"));
+}
+
+/// B614. A question half answered went on by its answers' places on a table that had moved under it.
+#[test]
+fn a_question_goes_with_the_table_it_was_asked_on() {
+    let lp = |seat| DuelAction::Lp(neue_core::duel::action::Lp { seat, delta: -100, set: None });
+    let mut t = called(false, "call");
+    pick(&mut t, &[uid::VELL_HAND]);
+    // Words change nothing it asks about.
+    let said = DuelAction::Chat(neue_core::duel::action::Chat { seat: 1, text: "a moment".into() });
+    assert!(t.duels(|d, app| d.act(app, &[said], Some(1))));
+    assert_eq!(picked(&t), [uid::VELL_HAND]);
+    // The other seat's move does.
+    assert!(t.duels(|d, app| d.act(app, &[lp(1)], Some(1))));
+    assert!(t.duel().choosing().is_none());
+    assert!(t.note().contains("The table moved on"), "{}", t.note());
+    let was = t.entries();
+    t.key("enter");
+    assert_eq!(t.entries(), was, "nothing is made of what was picked");
+    // Another duel has nothing said of it.
+    let mut t = called(false, "call");
+    pick(&mut t, &[uid::VELL_HAND]);
+    let mut other = t.duel().game.clone().expect("a duel");
+    other.header.id = "another".into();
+    t.duels(|d, _| d.changed(other));
+    assert!(t.duel().choosing().is_none() && t.duel().problem.is_none());
 }
 
 // ---- while it asks --------------------------------------------------------------------------------------------------------
@@ -473,6 +500,34 @@ fn enter_waits_for_enough_and_says_what_for() {
     pick(&mut t, &[uid::HERALD_DECK]);
     assert_eq!(picked(&t).len(), 2);
     assert!(hint(&t).expect("a word").contains("let one go first"));
+}
+
+/// What Enter does is said whole where the letters are a third larger, on a desk's smallest window and on a phone (B238).
+#[test]
+fn enters_words_are_whole_in_a_small_window_with_larger_letters() {
+    for (form, size, density) in [
+        (Form::Desk, (1_000, 800), 1.0),
+        (Form::Tablet, (800, 1_280), 1.0),
+        (Form::Phone { tall: true }, (720, 1_600), 2.0),
+    ] {
+        let mut t = Table::bare(form, size, density);
+        t.window.hands.app.font_scale = 1.3;
+        for shot in ["pick", "place"] {
+            t.duels(|d, app| {
+                shortcut::dealt(app, d, true);
+                shortcut::stand_at(app, d, shot);
+            });
+            t.window.settled();
+            // What stands over the table is read last.
+            let [left, top, right, foot] = t.window.hands.page.press_at("duel:shortcut:enter").expect("Enter");
+            let read = t.window.hands.page.readings().into_iter().rfind(|r| {
+                let b = r.exact;
+                b[0] >= left - 1.0 && b[1] >= top - 1.0 && b[2] <= right + 1.0 && b[3] <= foot + 1.0
+            });
+            let said = read.expect("Enter's words").value;
+            assert!(t.whole(&said, Role::TextMedium), "{form:?}, {shot}: {said}");
+        }
+    }
 }
 
 #[test]
@@ -1052,6 +1107,35 @@ fn a_name_is_declared_over_the_soft_keyboard() {
     }
 }
 
+/// The soft keyboard put away while a card's name is typed lets go of the field, so a press on it brings the keyboard again.
+/// What was typed stays, and the question with it. (Seen on the emulator: the field kept the keys, and the press asked for nothing.)
+#[test]
+fn a_name_pressed_again_brings_the_keyboard_that_was_put_away() {
+    for (tall, size) in [(false, (2400, 985)), (true, (1080, 2400))] {
+        let mut t = Table::bare(Form::Phone { tall }, size, 2.625);
+        t.duels(|d, app| shortcut::stand_at(app, d, "declare"));
+        t.window.hands.lay_out();
+        t.still();
+        t.tap("duel:shortcut:name");
+        t.window.typed(" and");
+        t.still();
+        let hands = &mut t.window.hands;
+        assert_eq!(hands.shell.field(&hands.app), Some("Gate and"), "{size:?}");
+        assert!(hands.shell.let_go_of_field(&mut hands.app), "{size:?}: the field is let go of");
+        hands.lay_out();
+        t.still();
+        let hands = &t.window.hands;
+        assert_eq!(hands.shell.field(&hands.app), None, "{size:?}: and does not take the keys back by itself");
+        t.tap("duel:shortcut:name");
+        let hands = &t.window.hands;
+        assert_eq!(
+            hands.shell.field(&hands.app),
+            Some("Gate and"),
+            "{size:?}: a press gives it the keys, and what was typed is there"
+        );
+    }
+}
+
 /// The log put away is not drawn beside a question that has made the columns stand, on a phone wide enough for both.
 #[test]
 fn a_log_put_away_stays_away_while_a_question_stands_beside_the_table() {
@@ -1144,7 +1228,7 @@ fn the_default_and_the_right_click_are_unchanged() {
 #[test]
 fn a_networked_table_refuses_the_verb_in_words() {
     let mut t = desk(false);
-    t.window.hands.app.with(|d: &mut Duels, _| d.net.role = Some(Role::Host));
+    t.window.hands.app.with(|d: &mut Duels, _| d.net.role = Some(Net::Host));
     let was = t.entries();
     t.window.hands.app.with(|d: &mut Duels, app| assert!(!d.use_shortcut(app, uid::HERALD, None)));
     t.window.settled();

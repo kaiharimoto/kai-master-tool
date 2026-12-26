@@ -4,10 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.kaiharimoto.mastertool.core.async.Background
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.neue.platform.Platform
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -134,14 +133,7 @@ internal class CompanionFile(private val file: File) {
     }
 
     fun write(session: CompanionSession) {
-        file.parentFile?.mkdirs()
-        val pending = File(file.parentFile, "." + file.name + ".tmp")
-        pending.writeText(json.encodeToString(CompanionSession.serializer(), session))
-        try {
-            Files.move(pending.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        } catch (_: java.io.IOException) {
-            Files.move(pending.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        }
+        file.writeWhole(json.encodeToString(CompanionSession.serializer(), session))
     }
 }
 

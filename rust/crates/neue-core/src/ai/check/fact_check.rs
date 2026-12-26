@@ -379,6 +379,9 @@ fn checked_summary(check: &Check, against: &str) -> String {
     }
 }
 
+/// `CORRECTS`: how [`correction`] begins, whichever it is.
+pub const CORRECTS: &str = "A check of your last answer against ";
+
 /// `correction(check, table)`: what the answering model is told when the check found it wrong.
 #[must_use]
 pub fn correction(check: &Check, table: bool) -> String {
@@ -387,7 +390,7 @@ pub fn correction(check: &Check, table: bool) -> String {
     } else {
         "the card text and the rulings"
     };
-    let mut out = format!("A check of your last answer against {against} found these claims wrong:\n");
+    let mut out = format!("{CORRECTS}{against} found these claims wrong:\n");
     for c in check.wrong() {
         out += &format!("- {}", c.claim);
         if !kotlin::is_blank(&c.correction) {

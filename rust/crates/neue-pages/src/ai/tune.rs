@@ -119,7 +119,7 @@ fn intensities(kit: &Kit, now: TuneIntensity) -> Node {
         let chosen = *of == now;
         kit.chosen_word(of.label(), chosen, chosen).pressing(Press::new(format!("{INTENSITY}{i}")))
     });
-    Node::row(0, Bias::CENTER, words.collect()).outside(vec![kit.flush_start()])
+    kit.across(0, words.collect()).outside(vec![kit.flush_start()])
 }
 
 fn chosen_intensity(name: &str) -> Option<TuneIntensity> {
@@ -142,7 +142,7 @@ impl Tune {
             let path = format!("ai/{}", ai_memory::path(MemoryKind::Guide, Some(id)));
             String::from_utf8(app.folder.as_ref()?.read(&path).ok()?).ok()
         });
-        let kept = app.library.as_ref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
+        let kept = app.library.as_deref().and_then(|library| decks::all(library).ok()).unwrap_or_default();
         let decks = kept.iter().map(|of| of.entry.id.clone()).collect();
         let mut others: Vec<(String, String)> = kept
             .into_iter()
@@ -310,7 +310,7 @@ impl Tune {
     fn course_form(&self, kit: &Kit, app: &App) -> Vec<Node> {
         let (said, caret) = parts::written(self.writing.as_ref(), ADDRESS, &self.address);
         let field = kit.field_typed(said, Some("The course's address"), "https://metafy.gg/\u{2026}", caret, None);
-        let voice = crate::places::to(SettingsTopic::Teaching, None, "Voice");
+        let voice = crate::places::to(SettingsTopic::Teaching, Some("Seminar speech model"), "Voice");
         let about = format!(
             "It only reads and follows the guide's own links: it never types, buys, posts, follows or signs out, and loads \
                      no more pages than a person would. A video chapter is played silently and read from its captions, or heard \

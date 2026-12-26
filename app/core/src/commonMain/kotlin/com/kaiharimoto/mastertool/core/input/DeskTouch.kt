@@ -35,7 +35,7 @@ enum class TouchGesture(val label: String) {
     LONG_PRESS("Press and hold"),
     DRAG("Drag"),
 
-    /** Two fingers down and up together, anywhere in the window: undo (touch swarm, rec 22). */
+    /** Two fingers down and up together, undo, wherever its key would ([DeskTouch.windowAction]; touch swarm, rec 22). */
     TWO_FINGER_TAP("Two-finger tap"),
 
     /** Three: redo. */
@@ -92,6 +92,15 @@ object DeskTouch {
         WindowTouch(TouchGesture.TWO_FINGER_TAP, DeskAction.UNDO, "Undo"),
         WindowTouch(TouchGesture.THREE_FINGER_TAP, DeskAction.REDO, "Redo"),
     )
+
+    /**
+     * What [gesture] does to what is on screen in [context]: its action where the action's key would work, and nothing under a
+     * dialog or on a page with nothing to undo, where the deck changed out of sight. A field that has the keys keeps them from the
+     * key, never from the fingers.
+     */
+    fun windowAction(gesture: TouchGesture, context: DeskContext): DeskAction? =
+        window.firstOrNull { it.gesture == gesture }?.action
+            ?.takeIf { DeskMenuBar.enabled(it, context.copy(textInputFocused = false, searchFocused = false)) }
 
     /** How long a pressed control keeps its pressed look after a quick tap, so the tap is seen (rec 14). */
     const val PRESS_ECHO_MS = 100L

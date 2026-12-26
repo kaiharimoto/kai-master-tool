@@ -16,7 +16,7 @@ use neue_core::prep::prep_plan;
 use neue_core::stored::generated::AiConnection;
 
 use super::learn::courses;
-use super::{files, learn, memory, policy};
+use super::{Stood, files, learn, memory, policy};
 use crate::ai::recheck;
 use crate::builder::{Form, Selection};
 use crate::library::now;
@@ -71,6 +71,14 @@ fn remembered(
 fn notes(app: &mut App, scope: &MemoryScope, query: &str, on: Option<&AiConnection>) -> String {
     let word = if scope.kind == MemoryKind::Web { "web" } else { "deck" };
     remembered(app, (scope.kind, Some(&scope.id), word), query, on)
+}
+
+/// What a message sent in `session` now is about.
+pub(crate) fn stood(app: &mut App, session: &AiSession) -> Stood {
+    let pinned = session.pins_guide();
+    let deck = session.deck_id.clone().filter(|_| pinned).or_else(|| app.builder.deck_id.clone());
+    let deck_name = session.deck_name.clone().filter(|_| pinned).unwrap_or_else(|| app.builder.name.clone());
+    Stood { scope: policy::scope(app), deck, deck_name }
 }
 
 /// `sendTurn`'s context: what stands in front of the person's `words`, and the conversation marked with what it has been given.
@@ -174,7 +182,7 @@ pub(crate) fn situation(app: &mut App, session: &AiSession, duel: bool) -> Vec<S
         Selection::InPool(id, ..) | Selection::InDeck(id, ..) => *id,
     });
     out.extend(
-        picked.filter(|_| !secret).and_then(|id| b.cards.by_id(id)).map(|card| format!("Selected card: {}", card.name)),
+        picked.filter(|_| !secret).and_then(|id| b.card_of(id)).map(|card| format!("Selected card: {}", card.name)),
     );
     out.extend(on_the_page(app, page));
     out

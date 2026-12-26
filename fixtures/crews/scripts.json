@@ -1625,7 +1625,7 @@
        "rests": 1500
       },
       {
-       "after": "writes:2",
+       "after": "writes:3",
        "calls": [
         {
          "input": {

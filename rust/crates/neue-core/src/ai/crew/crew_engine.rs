@@ -197,6 +197,8 @@ struct Run {
     /// It has said what claim it waits for.
     said: bool,
     last_active: i64,
+    /// When its watch last looked.
+    watched: i64,
     last_progress: Option<i64>,
     calls: Vec<String>,
     busy: i32,
@@ -319,6 +321,8 @@ pub struct CrewEngine {
     root_owed: bool,
     ended_why: Option<String>,
     ticking: bool,
+    /// The clock as the ticker or an entry last had it, none while none beats: what is past it by far, the computer slept through.
+    looked: Option<i64>,
     beat: i32,
     steps: VecDeque<Step>,
     /// What the call under way led to without waiting: before anything else.
@@ -418,6 +422,7 @@ impl CrewEngine {
             root_owed: false,
             ended_why: None,
             ticking: false,
+            looked: None,
             beat: 0,
             steps: VecDeque::new(),
             inline: VecDeque::new(),
@@ -559,6 +564,33 @@ impl CrewEngine {
     pub fn close(&mut self) {
         self.over = true;
         self.stop_ticking();
+    }
+
+    /// `leaps()`: whether the clock leapt since it was last looked at ([`crew_clock::LEAP_MS`]): said in the log, and its stop's
+    /// grace goes on from it.
+    fn leaps(&mut self, now: i64) {
+        let Some(before) = self.looked.filter(|_| !self.over) else { return };
+        self.looked = Some(now);
+        let by = now.wrapping_sub(before);
+        if (-crew_clock::LEAP_MS..=crew_clock::LEAP_MS).contains(&by) {
+            return;
+        }
+        if self.stopped.is_some() {
+            self.stopped_at = self.stopped_at.wrapping_add(by);
+        }
+        self.write(CrewEntry::new(before, crew_log::SUPERVISOR, crew_log::ALIVE));
+        self.write(CrewEntry {
+            text: crew_clock::LEAPT.to_string(),
+            ..CrewEntry::new(now, crew_log::SUPERVISOR, crew_log::ALIVE)
+        });
+    }
+
+    /// The computer's clock went by `by` more than time did: the computer slept, or its clock was set. What is waited for is
+    /// waited for as long as before it (B1224).
+    pub fn leapt(&mut self, by: i64) {
+        for (at, _, _) in &mut self.timers {
+            *at = at.saturating_add(by);
+        }
     }
 
     fn stop_ticking(&mut self) {
@@ -870,6 +902,7 @@ impl CrewEngine {
             claimed: false,
             said: false,
             last_active: 0,
+            watched: 0,
             last_progress: None,
             calls: Vec::new(),
             busy: 0,
@@ -1250,6 +1283,7 @@ impl CrewEngine {
         if self.over || self.stopped.is_some() || !self.budgeted() {
             return true;
         }
+        self.leaps(now);
         if self.reading {
             self.readers.push_back(reader);
             return false;
@@ -1268,6 +1302,8 @@ impl CrewEngine {
                     let question = budget.ask_words(&measure);
                     self.asked = true;
                     self.parked = true;
+                    // The beat waits with it: how long the person takes is no leap.
+                    self.looked = None;
                     self.append(CrewEntry {
                         to: crew_log::PERSON.to_string(),
                         text: question.clone(),
@@ -1308,6 +1344,7 @@ impl CrewEngine {
     pub fn answer(&mut self, yes: bool, now: i64) {
         let Some(Asking { reader, used }) = self.asking.take() else { return };
         self.unpark();
+        self.looked = Some(now);
         if self.over {
             // The run ended, or was let go of, while it was asked: there is nothing left to go on with or to stop (B93).
         } else if yes {
@@ -1376,6 +1413,7 @@ impl CrewEngine {
         // Spent, and every task ended: nothing is left to watch.
         if self.over || (self.stopped.is_some() && !self.working()) {
             self.ticking = false;
+            self.looked = None;
         } else {
             self.after(now, crew_budget::TICK_MS, Timer::Tick);
         }
@@ -1448,6 +1486,11 @@ impl CrewEngine {
     }
 
     fn append(&mut self, entry: CrewEntry) {
+        self.leaps(entry.at);
+        self.write(entry);
+    }
+
+    fn write(&mut self, entry: CrewEntry) {
         let seq = self.log.last().map_or(0, |e| e.seq).wrapping_add(1);
         self.log.push(CrewEntry { seq, ..entry });
         for call in self.waiters.all() {
@@ -1535,6 +1578,8 @@ impl CrewEngine {
                     text: "Cancelled before it began.".to_string(),
                     ..CrewEntry::new(now, &task, crew_log::ENDED)
                 });
+                // The last of them, and the root done: the run is over with it.
+                self.end_if_idle(now);
             }
             Step::Claim(task) => {
                 self.leave_the_board(&task);
@@ -1597,6 +1642,14 @@ impl CrewEngine {
                     _ => (crew_budget::TICK_MS, self.ticking),
                 };
                 if on && !self.timers.iter().any(|(_, _, t)| *t == timer) {
+                    match &timer {
+                        Timer::Watch(task) => {
+                            if let Some(run) = self.runs.get_mut(task) {
+                                run.watched = now;
+                            }
+                        }
+                        _ => self.looked = Some(now),
+                    }
                     self.after(now, ms, timer);
                 }
             }
@@ -1621,6 +1674,7 @@ impl CrewEngine {
         if !self.ticking {
             return;
         }
+        self.leaps(now);
         // Once a minute while it works, a sign of life: the clock's evidence that the app was running (`CrewClock`).
         self.beat = self.beat.wrapping_add(1);
         if self.beat % 4 == 0 && self.working() {
@@ -1638,6 +1692,12 @@ impl CrewEngine {
         let parked = self.parked;
         let watched = |r: &&mut Run| r.stage == Stage::Working && !r.cancelled;
         let Some(run) = self.runs.get_mut(task).filter(watched) else { return };
+        // What the computer slept through, or its clock was set by, is no quiet of the task's.
+        let gone = now.wrapping_sub(std::mem::replace(&mut run.watched, now));
+        if !(0..=stall / 4 + crew_clock::LEAP_MS).contains(&gone) {
+            let more = if gone > 0 { gone.wrapping_sub(stall / 4) } else { 0 };
+            run.last_active = run.last_active.wrapping_add(more).min(now);
+        }
         if parked {
             run.last_active = now;
         } else if run.busy <= 0 && now.wrapping_sub(run.last_active) >= stall {

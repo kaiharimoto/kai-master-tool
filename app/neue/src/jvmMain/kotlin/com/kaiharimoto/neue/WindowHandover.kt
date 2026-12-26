@@ -62,9 +62,12 @@ internal fun Handover(me: Shown, content: @Composable () -> Unit) {
         still = runCatching { layer.toImageBitmap() }.getOrNull()
         me.frozen = true
     }
+    // Read here, not as it is drawn: the drawing then changes in the very pass that begins the wait for its frames above. Told of it
+    // by itself it could hear later than that wait did, and the picture was of a layer nothing had been drawn into: a blank window.
+    val through = me.freeze && !me.frozen
     Box(
         Modifier.fillMaxSize().drawWithContent {
-            if (me.freeze && !me.frozen) {
+            if (through) {
                 layer.record { this@drawWithContent.drawContent() }
                 drawLayer(layer)
             } else {

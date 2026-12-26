@@ -1,7 +1,8 @@
 //! A page's steps as Kotlin's own page did them (`fixtures/pages/`): what they are played with, everything a page says, a press by
-//! its name, and where two answers part.
+//! its name, and where two answers part. `NEUE_ANSWERS_WRITE=1` writes them anew where the app answers otherwise ([`super::scripts`]).
 
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use neue_core::json::{self, Element, Object};
 use neue_core::model::card::{Card, CardId};
@@ -21,8 +22,10 @@ use neue_profile::DataRoot;
 use neue_store::{decks, prefs};
 use serde_json::{Map, Value, json};
 
+use super::answers;
 use super::hands::Hands;
 use super::said;
+use super::scripts::Written;
 use super::window::Window;
 
 pub fn number(of: &Value) -> i32 {
@@ -50,15 +53,34 @@ pub struct Asked {
     pub scripts: Vec<Value>,
     /// The whole of it.
     pub all: Value,
+    /// Where it is kept.
+    file: PathBuf,
 }
 
 impl Asked {
     pub fn read(part: &str) -> Self {
+        let file = Self::file(part);
+        Self::told(&Self::text(&file), file)
+    }
+
+    /// The same, its days said as what they are on the day this runs.
+    pub fn read_today(part: &str) -> Self {
+        let file = Self::file(part);
+        Self::told(&said::today(&Self::text(&file)), file)
+    }
+
+    fn file(part: &str) -> PathBuf {
         let own = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/pages");
         let folder = std::env::var("NEUE_BUILDER_ASKED").unwrap_or_else(|_| own.to_string());
-        let file = format!("{folder}/{part}.json");
-        let whole = std::fs::read_to_string(&file).unwrap_or_else(|why| panic!("{file}: {why}"));
-        let all: Value = serde_json::from_str(&whole).expect("JSON");
+        format!("{folder}/{part}.json").into()
+    }
+
+    fn text(file: &Path) -> String {
+        std::fs::read_to_string(answers::kept(file)).unwrap_or_else(|why| panic!("{}: {why}", file.display()))
+    }
+
+    fn told(whole: &str, file: PathBuf) -> Self {
+        let all: Value = serde_json::from_str(whole).expect("JSON");
         assert_eq!(all["format"], 1);
         let rows = |key: &str| all[key].as_array().expect("a list").clone();
         let payload = |of: &Value| (!of.is_null()).then(|| said::object(&of.to_string()));
@@ -74,6 +96,7 @@ impl Asked {
             sidings: rows("sidings").iter().map(siding).collect(),
             scripts: rows("scripts"),
             all,
+            file,
         }
     }
 }
@@ -134,10 +157,18 @@ pub struct Steps {
     pub fingers: Option<Vec<String>>,
     /// Everything on the page there was to press at some step, which a finger was brought to once.
     sought: HashSet<String>,
+    /// Where the script is kept.
+    file: PathBuf,
 }
 
 /// The least a finger is given to press, in dp.
 const LEAST: f32 = 40.0;
+
+/// What is said of a thing lower than that.
+pub const LOWER: &str = " dp high, ";
+
+/// What drawn scripts meet lower than that, and those kept do not: in Kotlin's app too (B1053).
+const LOW: [&str; 5] = ["colour:", "present:prop:", "shootout:behind:", "shootout:card:", "siding:card:"];
 
 impl Steps {
     /// The app on the made-up decks and their web, `script`'s own deck on the builder, on a phone where it is one's; `sets` before
@@ -157,9 +188,9 @@ impl Steps {
         let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
         let mut window = Window { hands: Hands::new(form, wide, tall, 1.0), dir };
         let app = &mut window.hands.app;
-        app.library = Some(neue_store::open(&root).expect("the database"));
+        app.library = Some(neue_store::shelf::Shelf::new(neue_store::open(&root).expect("the database")));
         app.folder = Some(root);
-        let library = app.library.as_ref().expect("a library");
+        let library = app.library.as_deref().expect("a library");
         for (n, (name, deck, extended)) in asked.decks.iter().enumerate() {
             decks::save(library, &format!("deck-{n}"), name, deck, extended.as_ref(), "", 1).expect("saved");
         }
@@ -192,7 +223,8 @@ impl Steps {
         }
         app.builder.toast = None;
         let places = asked.cards.iter().enumerate().map(|(n, c)| (c.name.clone(), n)).collect();
-        Steps { window, notes: Vec::new(), made: Vec::new(), places, bar, fingers: None, sought: HashSet::new() }
+        let file = asked.file.clone();
+        Steps { window, notes: Vec::new(), made: Vec::new(), places, bar, fingers: None, sought: HashSet::new(), file }
     }
 
     /// Whether it is a phone.
@@ -397,8 +429,8 @@ impl Steps {
     /// is given, is said.
     fn finger(&mut self, name: &str, held: bool) {
         let whole = self.window.hands.size;
-        self.window.hands.size =
-            if self.window.hands.app.builder.form == (Form::Phone { tall: false }) { (800, 360) } else { (360, 800) };
+        let lies = self.window.hands.app.builder.form == Form::Phone { tall: false };
+        self.window.hands.size = if lies { (800, 360) } else { (360, 800) };
         self.window.hands.lay_out();
         let was = self.window.hands.app.scrolls.clone();
         let open = self.window.hands.app.menu.is_some();
@@ -407,12 +439,16 @@ impl Steps {
         let over = all.iter().rposition(|name| name == "shell:veil").map_or(0, |veil| veil + 1);
         for other in all.into_iter().skip(over) {
             let there = !other.is_empty() && (!open || other.starts_with(MENU));
-            if there && other != name && self.sought.insert(other.clone()) {
+            if there && self.window.has(&other) && other != name && self.sought.insert(other.clone()) {
                 let fault = self.reached(&other);
                 self.faulty(&other, fault);
             }
         }
         self.window.hands.app.scrolls.clone_from(&was);
+        if lies {
+            // A narrower bar keeps some of its words in a menu: what is pressed is what Kotlin's had, as wide as it was asked.
+            self.window.hands.size = (whole.0, 360);
+        }
         self.window.hands.lay_out();
         let fault = self.reached(name);
         let brought = self.window.hands.app.scrolls.clone();
@@ -479,6 +515,11 @@ impl Steps {
             }
         }
         let page = &self.window.hands.page;
+        let folds = name.starts_with("shootout:tag:") || name == "shootout:note:on";
+        if folds && page.press_at(name).is_none() && page.press_at("shootout:reasons").is_some() {
+            // Behind one word on a phone as low as this (B1054, which `shootout.rs` presses).
+            return self.reached("shootout:reasons");
+        }
         let Some(at) = page.press_at(name) else { return Some("not on the page".into()) };
         let own = page.standing("scroll:", name).and_then(|all| all.first().map(|(.., own)| *own));
         let own = own.or_else(|| page.whole(name)).unwrap_or(at);
@@ -598,13 +639,34 @@ pub trait Plays {
     fn played(&mut self, step: &Value, _answer: &Value) -> Value {
         self.play(step)
     }
+    /// What the step said, as [`Steps::said`] has it.
+    fn said(&mut self) -> Value {
+        self.steps().said()
+    }
     /// Everything the step left, by name.
     fn left(&mut self) -> Map<String, Value>;
     fn steps(&mut self) -> &mut Steps;
 }
 
-/// The first difference of a script; none where the page did as Kotlin's.
+/// What is a list of what a step leaves.
+const LISTS: &[&str] = &["words", "events", "games"];
+
+/// The first difference of a script; none where the page did as Kotlin's, nor where answers are written (`NEUE_ANSWERS_WRITE=1`),
+/// which it is played to its end for.
 pub fn difference(played: &mut impl Plays, script: &Value) -> Option<String> {
+    if let Some(mut own) = Written::of(&played.steps().file, "pages/PageFixtureTest.kt", script, LISTS) {
+        for (n, line) in script["steps"].as_array().expect("steps").iter().enumerate() {
+            if n == 0 {
+                own.begins(line, played.left());
+                continue;
+            }
+            let (answer, said) = (played.played(&line[0], &line[1]), played.said());
+            played.steps().window.hands.lay_out();
+            own.step(n, line, answer, said, played.left());
+        }
+        own.ends();
+        return None;
+    }
     let mut theirs = script["steps"][0].as_object().expect("a state").clone();
     let tell = |n: usize, step: &Value, what: &str, how: String| {
         Some(format!("script {}, step {n}, {step}: {what}\n   {how}", script["script"]))
@@ -616,12 +678,12 @@ pub fn difference(played: &mut impl Plays, script: &Value) -> Option<String> {
             if answer != line[1] {
                 return tell(n, step, "answers", apart(&answer, &line[1]));
             }
-            let said = played.steps().said();
+            let said = played.said();
             if said != line[2] {
                 return tell(n, step, "says", apart(&said, &line[2]));
             }
             for (key, value) in line[3].as_object().expect("a change") {
-                let list = ["words", "events", "games"].contains(&key.as_str());
+                let list = LISTS.contains(&key.as_str());
                 let now = if list { spliced(&theirs[key], value) } else { value.clone() };
                 theirs.insert(key.clone(), now);
             }
@@ -644,7 +706,7 @@ pub fn difference(played: &mut impl Plays, script: &Value) -> Option<String> {
 /// The scripts asked on a phone, played again by a finger on one of its real height ([`Steps::finger`]): every step's answer and
 /// all it left as Kotlin's page has them, and every press within reach but what is `known` to be out of it in Kotlin's too, each a
 /// row of `docs/rust/BUGS.md` and still met. What was not, each thing once.
-pub fn by_fingers<P: Plays>(asked: &Asked, known: &[&str], of: impl Fn(&Value) -> P) {
+pub fn by_fingers<P: Plays>(asked: &Asked, known: &[(&str, &str)], of: impl Fn(&Value) -> P) {
     let mut told: Vec<String> = Vec::new();
     let mut scripts = 0;
     for script in asked.scripts.iter().filter(|script| script["phone"] == true) {
@@ -656,11 +718,12 @@ pub fn by_fingers<P: Plays>(asked: &Asked, known: &[&str], of: impl Fn(&Value) -
         told.extend(apart);
     }
     assert!(scripts > 0, "nothing is asked on a phone");
-    for row in known {
+    for (row, how) in known {
         let all = told.len();
-        told.retain(|fault| !fault.starts_with(row));
+        told.retain(|fault| !(fault.starts_with(row) && fault.contains(how)));
         assert!(told.len() < all, "{row} is within reach now: its row says otherwise");
     }
+    told.retain(|fault| !LOW.iter().any(|row| fault.starts_with(row) && fault.contains(LOWER)));
     told.sort();
     told.dedup_by(|b, a| a.split(':').take(2).eq(b.split(':').take(2)));
     assert!(told.is_empty(), "{} out of a finger's reach\n{}", told.len(), told.join("\n"));

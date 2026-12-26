@@ -141,7 +141,7 @@ fn the_name_and_the_notes_are_written_where_they_stand_and_kept_as_they_are_type
     assert!(window.web().notes.ends_with("full of Saddles.\nBring dice."), "{}", window.web().notes);
     // Escape lets go of the field and nothing else.
     window.key("escape");
-    let kept = neue_store::prefs::webs(window.hands.app.library.as_ref().expect("a library")).expect("read").value;
+    let kept = neue_store::prefs::webs(window.hands.app.library.as_deref().expect("a library")).expect("read").value;
     assert!(kept.webs[0].notes.ends_with("Bring dice."), "written as it is let go of");
     window.typed("x");
     assert!(window.web().notes.ends_with("dice."));
@@ -149,7 +149,7 @@ fn the_name_and_the_notes_are_written_where_they_stand_and_kept_as_they_are_type
     window.click("format:notes");
     window.typed(" And water.");
     window.go(PageId::Decks);
-    let kept = neue_store::prefs::webs(window.hands.app.library.as_ref().expect("a library")).expect("read").value;
+    let kept = neue_store::prefs::webs(window.hands.app.library.as_deref().expect("a library")).expect("read").value;
     assert!(kept.webs[0].notes.ends_with("And water."), "written as the page is left");
     window.go(PageId::Format);
     // And a press elsewhere.
@@ -158,7 +158,7 @@ fn the_name_and_the_notes_are_written_where_they_stand_and_kept_as_they_are_type
     window.typed("x");
     assert_eq!(window.web().name, "Winter Regional 2027");
     // Kept: another app over the same library reads them.
-    let library = window.hands.app.library.as_ref().expect("a library");
+    let library = window.hands.app.library.as_deref().expect("a library");
     let kept = neue_store::prefs::webs(library).expect("read").value;
     assert_eq!(kept.webs[0].name, "Winter Regional 2027");
     assert!(kept.webs[0].updated_at_epoch_ms > 0);
@@ -276,7 +276,7 @@ fn a_deck_is_copied_out_and_removing_one_asks_first() {
     // What is written on it goes along.
     let mut noted = window.deck(&id);
     noted.entry.notes = "Mulligan nothing.".into();
-    decks::put(window.hands.app.library.as_ref().expect("a library"), &noted).expect("kept");
+    decks::put(window.hands.app.library.as_deref().expect("a library"), &noted).expect("kept");
     webs::reread(&mut window.hands.app);
     window.settled();
     window.right_click(&tile(&window, 1));
@@ -406,6 +406,16 @@ fn deleting_a_web_asks_first_and_takes_its_decks_with_it() {
     says(&window, "The web and its 5 decks will be removed from this computer.");
     window.click("confirm:cancel");
     assert_eq!(window.names().len(), 5);
+    // With sync on, the other devices delete them too, and it is said (B1036).
+    let more = "Sync is on: it is deleted on your other devices too.";
+    assert!(!window.mentions(more));
+    let place = tempfile::tempdir().expect("a folder");
+    common::place::meets(&mut window.hands.app, "Desk", place.path());
+    window.settled();
+    window.click("format:delete");
+    says(&window, more);
+    window.click("confirm:cancel");
+    window.hands.app.update_settings(|s| s.sync.service = "off".into());
     window.click("format:delete");
     window.click("confirm:do");
     window.settled();

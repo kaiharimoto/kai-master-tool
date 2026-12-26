@@ -410,4 +410,121 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   run before, and no tunnel is left. That the number then was another program's fits with this; it was not itself seen.
 - **Its memory** is private bytes, which say what the process holds: 21 MB at first, 126 at most (4.0 h), and down to 60 to 67 a real minute and
   more after Chessy came, as her whole pictures go. The same at each later start: 108 or 109, then 43 to 50. So what the app lets go of there is given back.
+- **The Intel Mac** passes as before: 91 MB at first, 213 at its highest, and 119 to 150 once Chessy's whole pictures are gone.
 - **The Mac with Apple's chip was not walked**: GitHub had no machine for it. Its second reading is still owed, and so is `vmmap`'s.
+
+## The scripts of an update on Windows, in a folder of any letters (B730)
+
+- **What changed in Kotlin**: `Unattended`'s four Windows scripts begin with `cd /d "%SystemRoot%"` and `chcp 65001`; `cmdFile` and `vbsFile` write them
+  (UTF-8 with Windows' line ends; UTF-16 with its mark); `findstr` reads `<"%ALIVE%"` in place of the name; `DeskLaunch.windowsScript` begins a script by
+  its name in its own folder. `windowsManual`, a person's own Update, is among them. `MacInstall` is as it was.
+- **`%SystemRoot%` and not `System32`**, where Rust's went: the shell looks where it stands before `PATH`, and the harness puts its own `msiexec` in
+  front there. Neither folder can be written to without an administrator. Rust's scripts are now the same words, and the lane holds them.
+- **Seen on Windows** (run 51831600002, `b5c4f927be`), in both folders: the update went in; it was put back after a build that never answered; the rollback,
+  the restart, a person's Update and the keeper did what they do elsewhere. `chcp` did not waver. *unmended*, a person's Update without `chcp`, never
+  ended in either folder.
+- **The job was red all the same**, for the harness: three scenes had a program name of 26 letters or more, which `tasklist` cuts at 25, so the scripts' wait
+  did not find the old build and went on. The app's own have 18 and 16 (`NeueMasterTool.exe`, `neue-preview.exe`), so nothing that ships
+  was hit; one that somebody renamed could have been. The scripts now find the process by its number in the list that number and name left, and the harness
+  has long names in both folders.
+- **What the job runs**, by `build-app.yml`'s job *Windows scripts* on a `claude/**` branch. Six scenes run again in each of the two folders: the
+  update that goes in, the one put back after a build that never answers, a rollback, a restart, a person's Update and the keeper.
+  *unmended* runs the old way beside them and says what it did; it cannot fail the job.
+- **Begun by `cmd /d /c`** (`windowsBegins`, hunt/platform's review): by name in its own folder, and by its whole path where the folder is on a
+  server, where the shell cannot stand. `/d` keeps what the computer runs in every shell from moving it. An `&` in a server's path is still open.
+- **If `chcp` wavers on Windows** (it is said to make a script unsteady), the paths go over as environment variables and the script is ASCII.
+- **Not covered there**: a real `.msi`, `schtasks`, and an account that has such a name.
+
+## A restart beside an update's script (B1114)
+
+- **The scripts do not know of one another**, by number or by name: that they now find the old build by its number changed nothing here. Only the app
+  can keep it to one, and it did not in the seconds in which it closes.
+- **Once the new build runs**, a restart of it does no harm: the update's script finds `alive.json` within five seconds, and the restart leaves that file as it is.
+  The restart's hold on the keeper may be let go of early by the update's; a second start then ends by itself (`InstanceLock`).
+- **While the new build has not said it is alive**, nobody can ask it for a restart through the desk where the server was open before, since then its server is not open yet.
+- **The operator's walk asks for it** (`one_at_a_time`): a second restart within the first one's last second and a half, in both apps on Linux and in Rust's elsewhere;
+  and on Windows and the Macs a restart as soon as an update's script says that it waits. Where the app had gone already it says NOT TRIED. With Kotlin's mend taken out
+  the first of them fails.
+- `WinScripts`' *restart-beside-update* begins both on purpose and says what came of it. It cannot fail the job, and has not run yet.
+
+## A Mac's own quit (B1115, B1116), and an update that was cut off
+
+- **B1115**: `MacChrome.quits` keeps what is owed and then answers `performQuit`. A fake answer holds it here; the real one is asked by `switch-mac.sh`, which sends both
+  apps the Apple event of a logout. Kotlin up to 1.3.7 may answer "called off" there and is told of; a later one may not. It has not run.
+- **B1116**: the keeper's check looks at `kern.boottime`. `MacKeeperTest` runs the check itself in a shell, with the Mac's programs played by functions. A script's
+  hold that a shutdown left is passed by the same way.
+- **An update's script says that it waits** before it does, in `operator/update.log`, on Windows and the Mac: where nothing follows, it was cut off there. The line is
+  no outcome, so `desk_status` goes on saying the last one.
+
+## The library on a thread of its own (B1189), and a close with an end (B1181, B576's Rust half)
+
+- **What it was**: every save of the deck and of the settings, and the look at the library's file after it, was made between two frames. With 6,000 cards a
+  changed deck held the window for 92 ms on a stick and 130 on a laptop's disk, 240 at the worst, and for as long as a sleeping drive slept.
+- **What it is**: `neue_store::shelf::Shelf` holds the one connection. While something is written, a thread has it; it comes back once nothing waits. What is
+  asked is done in order. The same asked again before it was begun takes the first's place, so of two saves the last is written.
+  **Whoever reads the library waits for it**, by reading, so sync, a backup, the operator and Export find every save that was asked for before.
+  `Host::new` turns it on, so the desk, the phone and every test with a host run it alike; there is no switch to forget. Without a host (the pages' own
+  tests) all of it is done at once on the thread that asks. With it on in every test, one fault came out: a note that Prep or a web was not saved was said and
+  never drawn until something else moved. Mended.
+- **What goes that way**: Auto save, Ctrl S, the version kept with a save, the settings, Prep and the webs, the look at the file, the shelf's chapters as Decks
+  opens, the field, and what a cut would break. A deck is said to be saved only when that was heard of, and one changed meanwhile is still owed.
+- **What does not**: a save that something waits for (before an update, a restart, another deck, a phone going out of sight) is made and waited for.
+- **The close**: what lies in files, then the deck, the copy of one that is not in the library (B996), and the settings, before the note that the app was closed; then
+  the Lounge, a study and the rest, and all of those once more. Another thread looks on
+  (`neue_host::last`): where one step takes more than 15 s (45 for a take), it copies a deck that is still nowhere, writes the log's last line and ends
+  the process as hunt/platform's `last_resort.rs` has it (87b3ce5fd, taken in): the window put away first on Linux, then `_exit`, on Windows `taskkill`. Its
+  one clock of 5 + 3 s became these steps, so the trainer's time needs no word of its own.
+  The line names what was refused and what was still to be written: `closed · not kept in time: the deck · ended while it waited for the deck · memory …`.
+  15 s and not Kotlin's five, because a drive that slept may need ten to turn, and the deck is worth them. Until then the window stands, and does not answer:
+  one that is gone would tell the person to pull the stick out.
+- **How it is held**: `neue-host/tests/asleep.rs`, on a disk that waits because another connection holds the file; `neue-store/tests/shelf.rs`; `last.rs` on its own; and the real app over a
+  folder that was stopped under it (`bindfs`, `SIGSTOP`), on Linux alone. Seven pages went on drawing. Closed there by its cross and by SIGTERM it ended after 20 s, three of them for
+  the copy and the line,
+  where it had never ended before; with the drive back after 6 s and after 11, the card taken out was in the library.
+- **A library another program holds** (reviewer A measured a close of 90 s, ended before the World's text was kept). The order is: the deck and the settings are
+  asked of the library's thread; a copy of the deck goes to `recovered/`; the duel, the World, the slides, a take and the words typed to Ai are written; and only
+  then is the library waited for. Five seconds in all, shared by every statement, one that was under way before too (`Shelf::waits_once`; `tries_again` in
+  the place of SQLite's own wait, which asks nobody). Where the library takes the deck after all, the copy and its word go again. Held throughout, with everything
+  owed and a write under way, the close ends within nine seconds in the test.
+  In the same place: whether the library's drive went (`neue_store::gone`) was asked on the window's thread with a wait of five seconds, at each try for as
+  long as another program held the file and Prep, a web or the settings were owed, and not only as the app closed. It waits for nobody now.
+- **A deck's first save** is known to have landed or not by all that come after it, so one refused behind it no longer takes its id away, which made a second deck.
+- **Duplicate** goes the same way (`library::duplicates`): the copy stands among the decks at once, its row and files are written by the library's thread, and only
+  then is it said to be made. Where one of them is refused the row goes again, what was written of it too, and a note says why. A close waits for it.
+- **A deck's version** is made of all those before it, each a file to read: 60 of them took 9 s where each file was 150 ms late, in front of the settings, and a close
+  could be cut short by it. It is made after all else that waits (`Shelf::ask_last`), one that is there is passed by from its own file alone, and a close
+  that takes over a second gives it up (`library::hurries`): the next opening gives the deck the one it lacks. That close now takes 2 s, and 10 without the last.
+- **What the person is told**: a close that waits longer than a second says "Keeping your work: the drive is slow." on the window and in its title. Where not all
+  could be kept in time the next start says so. A folder that is dead takes no last line, so an empty file in the system's own temporary folder
+  (`neue-closed-` and the run's start) says that the run was closed, and the next start counts no crash.
+- **What the last line names**: also the World's editor, the slides, the seminar and the words typed to Ai, in Kotlin's words, each refused or not in time.
+- **Still so**: the first opening of Duel, World, Shootout and Present and opening another deck use the disk on the window's thread
+  (`LATER.md` has what each costs). While the app is open nobody is told that a drive sleeps. On a phone the close and going out of sight wait without an end,
+  as they did; the system ends such an app by itself. Neither a Mac nor Windows was tried.
+- **Not measured anew**: how long the window is held on a stick and on a laptop's disk with this in. What it waits for by itself is 40 ms at most (`PATIENCE`), as
+  Decks opens and as a cut is weighed.
+
+## Who reads the store while the window has newer (B1251 to B1256)
+
+The lead's hunt after B1244, in both apps. Begins after `c5d547556`.
+
+- **Found and mended**, each with a test that failed first: B1251 and B1256 in Rust, B1252 to B1255 in Kotlin. The rows say what each lost.
+- **The rule in Rust**: `Webs::deck` and `Library::deck` are what the page shows, and may be a read behind on a slow drive. Whoever writes a deck back whole, or
+  hands it out, takes `Webs::as_kept` or `decks::by_id`, which wait for the library's thread. B1251 was the one place that did not.
+- **The rule in Kotlin**: Prep, the webs and the settings are the window's (`h.prep.doc`, `h.webs.library`, `h.neue.prefs`); the store is read only before they
+  are loaded.
+- **Looked at and left**, since nobody can lose anything by it, or it is meant so:
+  - Decks' Export (file, YDKe, text), a web's `.ydkw`, the site and Present's "Refresh from the saved deck" take the deck as saved, in both apps, while the QR
+    code and a share take the one on the builder.
+  - Ai's `duel_setup`, `compare_versions` and Present's `create` with the id of the deck on the builder take it as saved. With Auto save off that can be an
+    older list than the one on the screen, and the answer does not say so.
+  - Kotlin's sync reads files as they are on the disk: an edit still in its debounce goes with the next sync.
+  - Kotlin's copy of a deck out of a web in the milliseconds after its plan was changed can miss that change; the deck itself has it.
+  - Shootout's log, written by a worker in Rust, can lack the last answer in a backup made in that same moment.
+- **The copy before an update** (`keepAll`, `before_the_installer`), a deck's versions, Ai's siding and guide tools and sync's own reading were read and are sound.
+- **Reviewer C's two, mended**: Rust's board names a copy by its place, and the deck is read anew at the press, so the copy pressed is looked for by its card
+  (`board::again`); and `BackupCenter.write` writes what waits on the window's thread.
+- **Kotlin's Siding was asked the same**: it has no such fault. A click hands over the card and which copy of it (`SidingBoard.kt`, `Copy`), never a place, and
+  the deck is not read between. Only a deck that comes in another order between the button's down and its up sides what stands there as it is let go, which is
+  what the screen then shows. By reading, not by a test.
+- **Not run**: anything of this on a Mac or on Windows, and Kotlin's APK build.

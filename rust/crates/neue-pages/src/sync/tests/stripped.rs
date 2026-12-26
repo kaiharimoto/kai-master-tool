@@ -40,7 +40,7 @@ fn prep(d: &Device, change: impl FnOnce(PrepDoc) -> PrepDoc) {
     });
 }
 
-/// What `d` holds of each field followed; the first five the older app does not know.
+/// What `d` holds of each field followed; the first six the older app does not know.
 fn holds(d: &Device) -> BTreeMap<&'static str, String> {
     let app = &mut *d.app.borrow_mut();
     let s = app.settings().clone();
@@ -50,6 +50,7 @@ fn holds(d: &Device) -> BTreeMap<&'static str, String> {
     let mine = |id: &str| web.entries.iter().find(|e| e.deck_id == id).map(|e| e.mine.to_string()).unwrap_or_default();
     BTreeMap::from([
         ("cap", s.genesys_cap.to_string()),
+        ("look", s.look.clone().unwrap_or_default()),
         ("speak", s.duel.speak.to_string()),
         ("earlier", doc.earlier.to_string()),
         ("notes", web.notes.clone()),
@@ -63,7 +64,6 @@ fn holds(d: &Device) -> BTreeMap<&'static str, String> {
 
 /// A setting that may be empty, cleared on one device, is cleared on the other: *Material* turned off, or no default deck any more.
 #[test]
-#[ignore = "both apps: an empty setting is not written, and what is not there is left as it is"]
 fn a_setting_cleared_is_cleared_there() {
     let pair = Pair::new();
     let look = |d: &Device, to: Option<&str>| {
@@ -83,7 +83,7 @@ fn a_setting_cleared_is_cleared_there() {
     assert_eq!(pair.desk.app.borrow().settings().look, None);
 }
 
-const UNKNOWN: [&str; 5] = ["cap", "speak", "earlier", "notes", "mine"];
+const UNKNOWN: [&str; 6] = ["cap", "look", "speak", "earlier", "notes", "mine"];
 
 type Said = BTreeMap<&'static str, String>;
 
@@ -180,6 +180,12 @@ fn knowing_does(d: &Device, (what, n): (u64, u64), said: &mut Said) {
                 let turned = |e: WebEntry| if e.deck_id == "b" { WebEntry { mine: !e.mine, ..e } } else { e };
                 DeckWeb { entries: web.entries.iter().cloned().map(turned).collect(), ..web }
             });
+        }
+        7 if n % 2 == 0 => {
+            // Chosen, and cleared again.
+            let next = here["look"].is_empty().then(|| "material".to_string());
+            said.insert("look", next.clone().unwrap_or_default());
+            d.app.borrow_mut().update_settings(|s| s.look = next);
         }
         7 => {
             d.app.borrow_mut().update_settings(|s| s.auto_save_on = !s.auto_save_on);

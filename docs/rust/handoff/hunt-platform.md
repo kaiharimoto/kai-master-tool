@@ -86,14 +86,41 @@
   argument, so a computer with Linux tests Windows'. A sync leaves such a file in the place, a restore counts it in its note, and a World refuses
   the name on every system. What a Python run writes by its own hand is not refused. Reviewer A builds the rest of a restore on it (B1001).
 - **Runs read on 25 December**: the window walk 51785875330 and the update walk 51769543988 are whole on every system. What was red on
-  an Intel Mac in 51769543936 was the tests' own. **Still to be read**: the 300-minute soak on Windows, 51769619448.
+  an Intel Mac in 51769543936 was the tests' own. The 300-minute soak on
+  Windows, 51769619448, passed: private memory 158 to 174 MB, no frame drawn in 132 minutes at rest.
+- **B569 to the end** (`121a7ae45`, `eed1a606a` Kotlin; `5ac948987`, `b6246d70f`, `aa14a434b` Rust; read by `r76b`): for the release after 1.3.7.
+  `tools/rewrite/kotlin-window.py` opens the real Kotlin app nine times: nothing kept, a place kept, a library another program holds, a screen
+  that is gone, settings that are damaged. Whole here on Linux; the job `kotlin` of `rust-window-walk.yml` runs it on Windows and a Mac, and
+  **is yet to be run there**.
 - **One heavy check at a time**: Kotlin's `:neue` suite falls in its waits of 10 to 30 seconds when a Rust build runs beside it (6 of 1,196 did).
 - **The Kotlin window on Windows** (run 51826494828): whole, nine starts of nine, each kept place back to the pixel. The arm64 Mac's job never got a
   machine from GitHub and was cancelled: **a Mac is yet to be walked**.
 - **An account in other letters**: `windows-letters.yml` makes a Windows account called Zoë Müller and one called 日本 太郎, signs in to each
   (`as-somebody.ps1`), and has it use both apps by their real installers (`letters-walk.ps1`). **Yet to be run.** Until B730 is joined its part
   *app* is likely red on the Kotlin app's own scripts, which is that bug seen.
-- **The next free number** is B575; B570 was given back.
+- **The pool where it has given way** (B575): `bringPool` / `bring_pool` is the one way it comes for what is asked of it, and `poolAway` / `pool_away` says
+  whether it is out of sight. A new key that acts on the pool asks the second first. Both walks try it: the Windows one's screen is 1,024 wide, the
+  Linux one has a step *narrow*. On this machine the Linux walk needs `python3.12` (its `gi` is built for that one).
+- **Before a whole run of `neue-pages`** make room on the disk: its 90 test programs take some 20 GB, and with under 420 MB free the takes' and videos'
+  tests fail by rights, since the app will not record then.
+- **The close on a dead disk** (B576, B1181): `LastResort` / `last_resort.rs` begins with every way out and ends the process 3 seconds past the close's
+  5, the windows put away first. Tried in both real apps on a loop-mounted disk frozen with `fsfreeze -f` just before the signal and before the cross:
+  the window was gone after 8.1 s, where before it stood for good; on a disk that answers it takes under 0.2 s. On such a disk the kernel keeps the dead process
+  itself until the disk is back, and its lock on the folder with it. Windows and a Mac are not tried. In Rust the trainer has 5 seconds more of its own.
+- **Other languages in Kotlin** (B578, B579): play a whole suite in one with `-Duser.language=ar -Duser.country=EG -Duser.timezone=Africa/Cairo` as `jvmArgs`
+  of the tests, by an init script. `:core` passes whole. In `:neue` two fixtures fail by the time zone alone, since their "today" is UTC's.
+- **What a person writes in Arabic or Hebrew** (B578): Kotlin by `TextDirection.Content` in `NuType`'s styles and a slide's, Rust by
+  `neue_kit::text::read_from_its_side`, each paragraph by its first letter that has a side. A new `TextStyle(` or `ParagraphStyle` for words
+  of a person's own asks for the same. Not done: the reader's guide (its drawings are laid line by line, in the PDF and the page too).
+- **The Rust app in Turkish and the like, by reading**: no case, number or date goes by the system's language, only the clock's zone does;
+  what the system's programs are asked is read by numbers and names that no language changes (`tasklist`, `wevtutil`'s XML, `icacls` by SID).
+  The scripts for a folder in other letters are B730 (r68a).
+- **Between machines in different languages**: `AcrossLanguagesTest` (Kotlin) and `neue-store/tests/across.rs` hand each other backups through the folder
+  `NEUE_ACROSS` names: Kotlin's test first, then Rust's, then Kotlin's again. Played whole on English, German, Egyptian, Turkish and Thai settings: the
+  same `.ydkx` and `.ydkw` byte for byte, and every backup taken. The Linux walk of the Rust app is whole from a data folder "Işık İnci محمد" with
+  `LANG=tr_TR.UTF-8`, but for the Korean input method: most likely since this
+  machine has no Turkish locale installed, which X asks for one. Not tried on one that has.
+- **The next free number** is B581; B570 was given back.
 - **After a killed run of Kotlin's `:neue` tests** delete `app/neue/build/test-home`: what it left makes `ToolsFixtureTest` fail.
 - **B107, B108, B116 and B509** are mended in both apps, in commits of their own, for the Kotlin release after the coming one. B108 took the error out
   of every signature that carried it, since reading a version cannot fail now. Kotlin's `:core` and `:neue` suites pass with them.
@@ -117,6 +144,24 @@
   id, how far a puzzle's combination reaches, whom the only-attacking player attacks with, and the optimization's words. The
   builder is adding the first three and leaves the others open. All six are asked since 24 December (R6, R6.7a).
 - Android's clippy is clean on it, and `neue-lanes`' tests pass.
+
+- **What a thumb feels on a phone** (26 December): nothing is over the Kotlin app's. One core, 1080 by 1920 at 2.625, 14,000 cards and 201 decks, drawn on the
+  processor, in milliseconds; Rust with every picture opened, Kotlin's studio (`--perf=thumb`) with none. `slow.rs` measures them and `rust/budgets.json`
+  holds them. For `docs/release/SLOW.md`'s table, whose words are the lead's:
+
+  | | Rust | Kotlin, first | Kotlin, warm | Budget |
+  | --- | --- | --- | --- | --- |
+  | The pool under a finger, a move, 19 in 20 | 19 | 43 | 40 | 60 |
+  | A card opened large, its wait for a second tap left out | 17 | 84 | 36 | 60 |
+  | The slowest of the tabs' pages (Rust Decks, Kotlin Settings first and Decks warm) | 37 | 114 | 43 | 120 |
+  | A deck opened from Decks (Rust with 40 pictures opened) | 67 | 92 | 66 | 200 |
+
+- **The half hour's night on Android 14** (51892054149) is red by two lines, and both are the walk's: each look at the memory (`dumpsys meminfo`) makes the app
+  collect, which are the wakings counted with the screen off (04:30:07, :31:07, :32:07, :33:07); and the look at 18 minutes fell on Chessy's takeover after the
+  fifth answer (132 MB native, 72 again after it).
+- **B578, round three, and B581** (critic A's must): the caret after an emoji of several signs or an accent typed apart stood at the line's start, in English too.
+  It asks back sign by sign now, as Compose does, in a field, the guide's editors (the same field) and on a slide. The keys go by whole letters (`letters.rs`).
+- **Next**: B1225 (r64b's `9362e7b15`), read from the store's side.
 
 ## For `docs/IMPROVEMENTS.md`, for kai to choose
 

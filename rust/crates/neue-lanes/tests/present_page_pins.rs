@@ -41,7 +41,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
         &[
             "Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {",
             "SlideSorter(h, p, ctx, show, Modifier.width(if (phone) 132.dp else 196.dp).fillMaxHeight())",
-            "NotesPane(h, p, slide, Modifier.fillMaxWidth().height(if (phone) 72.dp else 112.dp))",
+            "NotesPane(h, p, slide, Modifier.fillMaxWidth().height(if (phone) 120.dp else 112.dp))",
             "PropsPanel(h, p, slide, ctx, Modifier.width(if (phone) 260.dp else 336.dp).fillMaxHeight())",
             "val below = with(density) { 36.dp.toPx() }",
             "BarTool(\"Style\", 2, opens = true, tip = \"The look of every slide\") { at -> neue.menu = MenuSpec(at, styleMenu(h, p)) },",

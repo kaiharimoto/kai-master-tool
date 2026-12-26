@@ -95,6 +95,8 @@ pub struct Teach {
     pub last_answered: Option<String>,
     /// The note being written.
     pub note: Option<NoteOn>,
+    /// The note just written is kept: said until the next answer.
+    pub noted: bool,
     /// The four steps.
     pub progress: Option<TeachProgress>,
     /// The exam on show.
@@ -192,7 +194,7 @@ impl Teach {
     pub(super) fn begin(&mut self, set: Option<Vec<Proposal>>) {
         self.set = set.map(|set| (set, 0));
         (self.last_answered, self.note, self.trouble, self.since_question) = (None, None, None, None);
-        (self.solo, self.audits) = (0, 0);
+        (self.solo, self.audits, self.noted) = (0, 0, false);
     }
 
     /// What comes after the hand on screen.
@@ -203,7 +205,7 @@ impl Teach {
     }
 
     pub(super) fn answered(&mut self, kept: &StoredTrial) {
-        self.last_answered = Some(kept.id.clone());
+        (self.last_answered, self.noted) = (Some(kept.id.clone()), false);
         if let Some((_, at)) = &mut self.set {
             *at += 1;
         }
@@ -211,7 +213,9 @@ impl Teach {
 
     /// Another deck or target: what was read of the last one goes, but for the rubric, which was just read.
     pub(super) fn forget(&mut self) {
-        *self = Teach { mode: self.mode, rubric: self.rubric.take(), ..Teach::default() };
+        // An exam under way goes on, on whichever deck.
+        let exam = self.exam.take().filter(|exam| exam.running);
+        *self = Teach { mode: self.mode, rubric: self.rubric.take(), exam, ..Teach::default() };
     }
 }
 
@@ -346,6 +350,7 @@ impl Shootouts {
         let Some(NoteOn { trial, draft, question, .. }) = self.teach.note.take() else { return };
         let text = neue_core::kotlin::trim(&draft).to_string();
         if !text.is_empty() {
+            self.teach.noted = true;
             let note = TrialNote { trial, text, at: (self.clock)(), question };
             self.amend_log(move |log| log.notes.push(note));
         }

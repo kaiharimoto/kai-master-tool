@@ -20,7 +20,7 @@ use neue_pages::desk::Input;
 use neue_pages::fingers::{Finger, FingerPhase};
 use neue_profile::DataRoot;
 use neue_store::secrets::Secrets;
-use skia_safe::{EncodedImageFormat, Surface, surfaces};
+use skia_safe::{Data, EncodedImageFormat, Image, Surface, surfaces};
 
 struct Phone {
     host: Host,
@@ -194,6 +194,15 @@ fn main() -> Result<(), String> {
     }
     let mut host = Host::new(Fonts::new()?, builder::own(Ok(&root)), None, Box::new(|words| eprintln!("{words}")));
     host.app.android = true;
+    // The scene's pictures, which the emulator's app has among its files.
+    let art = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../fixtures/ui/builder/art");
+    for file in std::fs::read_dir(art).into_iter().flatten().flatten() {
+        let passcode = file.path().file_stem().and_then(|stem| stem.to_string_lossy().parse().ok());
+        let image = std::fs::read(file.path()).ok().and_then(|bytes| Image::from_encoded(Data::new_copy(&bytes)));
+        if let (Some(passcode), Some(image)) = (passcode, image) {
+            host.picture(passcode, Some(image));
+        }
+    }
     let secrets = Secrets::new(root.clone(), None);
     neue_runs::talk::answers(&mut host.app, root, secrets, &neue_runs::Place::desk());
     let surface = surfaces::raster_n32_premul((1, 1)).ok_or("a surface")?;

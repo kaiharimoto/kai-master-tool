@@ -2547,11 +2547,17 @@ private suspend fun studioRecovered(h: NeueHolders, from: File, clock: FrameCloc
         val leaf = GuideBook.path(deckId).substringAfterLast('/').removeSuffix("book.json") + "$kind.json"
         h.ai.files.write("guide-recovery/$leaf/$hash.json", text)
     }
+    // The settings first, as the app reads them: what is changed before that is put back to what was stored.
+    h.neue.start()
+    var reads = 0
+    while (!h.neue.ready && reads++ < 200) {
+        clock.run(1)
+        delay(25)
+    }
     val place = java.nio.file.Files.createTempDirectory("neue-studio-sync").toFile()
     h.sync.update { it.copy(service = com.kaiharimoto.mastertool.core.sync.SyncPrefs.FOLDER, folder = place.path, auto = false) }
-    // Read by the app as it opens, and by nothing in a shot; a sync waits for all three.
     h.neue.update { it.copy(touchIntroSeen = true) }
-    if (!h.neue.ready) h.neue.start()
+    // Read by the app as it opens, and by nothing in a shot; a sync waits for all three.
     if (!h.webs.loaded) h.webs.load()
     if (!h.prep.loaded) h.prep.load()
     h.sync.syncNow()

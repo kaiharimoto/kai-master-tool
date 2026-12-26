@@ -31,6 +31,10 @@ if ($What -eq 'preview') {
     }
 } else {
     $report = "$Out\report.md"
+    # In the person's own folder, where the app downloads an installer to, and by its long name: the update's scripts have to find it there.
+    $own = "$env:LOCALAPPDATA\Temp\downloaded"
+    New-Item -ItemType Directory -Force $own | Out-Null
+    $Kotlin, $Rust = $Kotlin, $Rust | ForEach-Object { Copy-Item $_ $own; Join-Path $own (Split-Path -Leaf $_) }
     Part 'the Kotlin app, the Rust app over it, and back' {
         pwsh -NoProfile -File tools\rewrite\switch-windows.ps1 -Kotlin $Kotlin -Rust $Rust -Scripts $Scripts -Database $Database -Report $report
     }

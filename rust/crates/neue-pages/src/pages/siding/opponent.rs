@@ -157,6 +157,7 @@ impl Opponent {
 
     fn save(&self, app: &mut App) {
         let (name, covers) = (kotlin::trim(&self.name).to_string(), self.taken(app));
+        super::fresh(app);
         let Some((deck, siding)) = read(app, |m| Some((m.me.entry.id.clone(), m.siding.clone()))) else { return };
         let matchup = match &self.start {
             Some(start) => Matchup { name, covers, ..start.clone() },

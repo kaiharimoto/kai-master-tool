@@ -21,6 +21,7 @@ use neue_core::crash::CrashEntry;
 use neue_core::crash::crash_entry::{self, crash_fingerprint};
 use neue_host::background;
 use neue_host::crash::{self, Caught, CrashScene, SCENE_THREAD};
+use neue_host::crash_copy::Standing;
 use neue_host::frames::Native;
 use neue_host::health::{HERE, Health, Memory};
 use neue_host::log::Log;
@@ -47,6 +48,23 @@ static ROOT: OnceLock<Arc<DataRoot>> = OnceLock::new();
 
 /// What the app knows of its own health, once the folder is open.
 static HEALTH: OnceLock<Arc<Health>> = OnceLock::new();
+
+/// The deck nobody saved, of the window that is open: each activity has a window of its own.
+static STANDING: Mutex<Option<Standing>> = Mutex::new(None);
+
+/// A crash copies what is left there from now on.
+pub fn copies(standing: Standing) {
+    if let Ok(mut held) = STANDING.lock() {
+        *held = Some(standing);
+    }
+}
+
+/// The deck nobody saved copied, once the crash is written down.
+fn copy_deck() {
+    if let Some(standing) = STANDING.try_lock().ok().and_then(|held| held.clone()) {
+        standing.copy();
+    }
+}
 
 /// The app's version and the device in a line (`systemLine()`), as the Application said them.
 static ABOUT: Mutex<Option<(String, String)>> = Mutex::new(None);
@@ -145,6 +163,7 @@ pub fn panicked(info: &PanicHookInfo<'_>) {
     let _ = root.write(CRASH_FILE, crash::kept(&system, &trace).as_bytes());
     let headline = format!("panic: {message}");
     crash::caught(root, &Caught { trace, headline, thread }, &version, &system, "", &[], &scene());
+    copy_deck();
     say(CRASH, "a panic kept: last-crash.txt and the journal");
 }
 
@@ -156,6 +175,7 @@ pub fn java(trace: &str, thread: &str, headline: &str) {
     let _ = root.write(CRASH_FILE, crash::kept(&system, trace).as_bytes());
     let caught = Caught { trace: trace.to_string(), headline: headline.to_string(), thread: thread.to_string() };
     crash::caught(root, &caught, &version, &system, "", &[], &scene());
+    copy_deck();
     say(CRASH, &format!("a Java exception kept in the journal: {headline}"));
 }
 

@@ -358,7 +358,12 @@ fn one_stopped_keeps_what_it_graded_and_says_so() {
     exam.stop();
     let run = over(&mut exam).expect("what it had");
     assert_eq!((run.items.len(), run.stopped_early), (1, true));
-    assert!(*room.woken.lock().expect("woken") >= 2, "the window is woken for each");
+    // It is woken a moment after what it is woken for stands there.
+    let since = Instant::now();
+    while *room.woken.lock().expect("woken") < 2 {
+        assert!(since.elapsed() < Duration::from_secs(30), "the window is woken for each");
+        std::thread::sleep(Duration::from_millis(1));
+    }
     // Before the first is graded there is nothing to keep.
     let (hang, waiting) = hangs(Vec::new());
     let mut exam = Exam::begin(room.sitting(set(eval_sets::RULINGS), 1, vec![hang])).expect("begun");

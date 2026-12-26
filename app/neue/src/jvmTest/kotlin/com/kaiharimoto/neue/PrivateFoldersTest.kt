@@ -124,7 +124,7 @@ class PrivateFoldersTest {
         File(data, "ai/run").mkdirs()
         File(data, "ai/run/mcp.json").writeText("Bearer old")
         // Named here, so that one taken off the app's own list is noticed.
-        val kept = listOf("run/desk-id", "run/confirmed.json", "run/start-minutes.json", "run/routes-seen.json")
+        val kept = listOf("run/desk-id", "run/confirmed.json", "run/start-minutes.json", "run/routes-seen.json", "run/unsent.json")
         kept.forEach { File(data, "ai/$it").writeText(it) }
         repeat(2) { CliRun.prepare(data) }
         kept.forEach { assertEquals(it, File(data, "ai/$it").takeIf(File::isFile)?.readText()) }

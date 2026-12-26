@@ -123,6 +123,8 @@ pub struct Head {
     pub content_type: String,
     /// Where it sends whoever asked, empty when it does not.
     pub location: String,
+    /// `Retry-After`, empty when it does not say.
+    pub retry_after: String,
 }
 
 /// Stops a request, from any thread and at any moment. Once stopped it stays so, for every request it was given to.
@@ -396,8 +398,12 @@ fn asked(ask: &Ask, its: &Its, send: &SyncSender<Got>) -> Got {
         let held = answer.headers().get(name).map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned());
         held.unwrap_or_default()
     };
-    let head =
-        Head { status: answer.status().as_u16(), content_type: header("content-type"), location: header("location") };
+    let head = Head {
+        status: answer.status().as_u16(),
+        content_type: header("content-type"),
+        location: header("location"),
+        retry_after: header("retry-after"),
+    };
     if send.send(Got::Head(head)).is_err() {
         return Got::Stopped;
     }

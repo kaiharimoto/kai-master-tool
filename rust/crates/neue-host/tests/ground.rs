@@ -26,19 +26,20 @@ fn material() -> Host {
     host
 }
 
-/// How many frames it asks for in 400 ms.
+/// How many frames it asks for in 400 ms, a late wake left out of them: of one wait no more counts than was asked for, or than the
+/// ground's own step, a fifteenth of a second. A busy machine then takes none of its frames away, and gives it none.
 fn frames(host: &mut Host) -> usize {
-    let end = Instant::now() + Duration::from_millis(400);
-    let mut count = 0;
-    loop {
-        let wakes = host.tick().map_or(end, |at| at.min(end));
+    let (whole, step) = (Duration::from_millis(400), Duration::from_secs(1) / 15);
+    let (mut waited, mut count) = (Duration::ZERO, 0);
+    while waited < whole {
+        let next = host.tick();
         count += usize::from(host.take_redraw());
-        std::thread::sleep(wakes.saturating_duration_since(Instant::now()));
-        // A moment it named inside this time is given to it, however late a busy machine wakes for it.
-        if wakes >= end {
-            return count;
-        }
+        let (began, left) = (Instant::now(), whole.saturating_sub(waited));
+        let wait = next.map_or(left, |at| at.saturating_duration_since(began).min(left));
+        std::thread::sleep(wait.max(Duration::from_millis(1)));
+        waited += began.elapsed().min(wait.max(step));
     }
+    count
 }
 
 #[test]

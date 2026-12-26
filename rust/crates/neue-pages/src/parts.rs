@@ -39,7 +39,17 @@ pub(crate) fn headed(kit: &Kit, app: &App, room: Room) -> bool {
 
 /// The same for a page whose actions need more of the bar: on the page under `least` dp, and more as the letters are larger.
 pub(crate) fn headed_under(kit: &Kit, app: &App, room: Room, least: f32) -> bool {
-    app.builder.form.phone() || (room.width as f32 / kit.density) < least * kit.text_scale
+    app.builder.form.phone() || under(kit, room.width, least)
+}
+
+/// Whether it is a phone lying down (`lyingDown`): width for two parts side by side, and height for one.
+pub(crate) fn lying(app: &App) -> bool {
+    app.builder.form == (crate::builder::Form::Phone { tall: false })
+}
+
+/// Whether `width` pixels are under `least` dp, which is more as the letters are larger.
+pub(crate) fn under(kit: &Kit, width: i32, least: f32) -> bool {
+    (width as f32 / kit.density) < least * kit.text_scale
 }
 
 /// `EndsOrLines`: `start` at one end of a line `width` pixels wide and `end` at the other, `middle` in what they leave; where
@@ -87,6 +97,15 @@ pub(crate) fn empty_in(kit: &Kit, title: &str, line: &str, action: Option<Node>,
     said.extend(action.map(|node| node.outside(vec![Modifier::Padding(0, px(grid.unit * 2), 0, 0)])));
     let (across, down) = (kit.px(inset), px(grid.line * 2));
     Node::column(px(grid.unit * 2), Bias::START, said).with(Modifier::Padding(across, down, across, down))
+}
+
+/// The box a page's few words scroll in.
+const EMPTY: &str = "scroll:empty";
+
+/// A page's few words, which scroll where they are taller than the page.
+pub(crate) fn empty_scrolls(kit: &Kit, app: &App, said: Node) -> Node {
+    let scrolls = Modifier::VerticalScrolled(kit.px(30.0), app.scrolled(EMPTY));
+    said.outside(vec![Modifier::FillMaxSize, scrolls]).named(EMPTY)
 }
 
 /// How wide each column of `room` pixels is: as many as fit at their least, the pixels left over to the first of them

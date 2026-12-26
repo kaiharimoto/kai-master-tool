@@ -53,7 +53,7 @@ is written out by hand, held to git's own, since the workspace has no crate for 
 - R7.12, R7.7b and R7.7d: **yes**, at `72f6ce462`, in the lead's base `39a44602d`; the record is in `R7.md`.
 - R7.3f, Ai against Ai (`rust-work/r78a`): **yes**, at `365228975`. The whole workspace's tests last ran at `784629d20`; after it, the tests of what changed, and clippy.
 - `hunt/ai`'s site mends: **yes**, at `99949e40a`. `hunt/platform`'s list of what the memory guard waits for: **yes**, at `e94f53243`.
-- The panel's run and Ai at the person's table (`rust-work/r78a`): **yes**, at `eba5ef056`. Joined. Its builder wrote `told.rs`'s missing tests (`told_tests.rs`), and the last two of the eight are here, in `tools_tests.rs`. Of the 37 planted mistakes the last 8 were not run, and one more got through that nobody has been told of: a cue of the table that fails and leaves the person waiting (`at_table.rs`).
+- The panel's run and Ai at the person's table (`rust-work/r78a`): **yes**, at `eba5ef056`. Joined. Its builder wrote `told.rs`'s missing tests (`told_tests.rs`), and the last two of the eight are here, in `tools_tests.rs`. Of the 37 planted mistakes the last 8 were not run, and one more got through: a cue of the table that fails and leaves the person waiting (`at_table.rs`). It has its test now, `a_cue_that_cannot_begin_leaves_nobody_waiting`; how is said below.
 - The foil's drawing (`rust-work/r710a-sync`, B703's second half): **not yet**, at `b90293811`. A faded card vanishes from its second painting on, and it must take in `cce3cab5e`. For its next hash, plant mistakes in what
   decides that a kept picture still holds. `kept_probe.rs`, the test that found it, paints a pool card with all its copies in the deck twice and compares.
 - R7.8j, the lab from its window, with B731 and B169 in both languages (`rust-work/r710a-sync`): **yes**, at `86011fbf7`, which serves `desk_lab` too, with every point said to its builder mended and `coverage` green. It holds this branch's two Kotlin commits for B731, and this
@@ -77,7 +77,7 @@ is written out by hand, held to git's own, since the workspace has no crate for 
 **R7.8g, this branch's half: done.** Three pieces, each recorded in `R7.md`: what needs no run (`ea9d563d9`, `7a69883b2`), Fine Tuning's lessons (`547f1a818`, critic A: yes), and the writing pass over a chapter
 (`a17621d04`, critic A: yes). Shootout's part is `r76b`'s and built, a course is `r76b`'s, the seminar `r712`'s. A new start of a lesson goes through `lessons::begins`, which sets its room in the guide.
 Not here: Kotlin refuses a reader's edit while a Heavy Swarm campaign writes the same guide on the desk; no edit in Rust asks that yet.
-- `hunt/pages`' B344 to B348 in Kotlin: **yes**, at `62a0bdf3a`. Seven planted mistakes got through their tests; `hunt/pages` has the list. The whole suite, Android and a real microphone were not tried.
+- `hunt/pages`' B344 to B348 in Kotlin: **yes**, at `62a0bdf3a`. Seven planted mistakes got through their tests; `hunt/pages` has written the tests since. The five of B344 and B345, planted again on 25 December, are each caught by one of `SeminarFilesTest`'s 18; the two of `TalkModeTest` were found by reading alone. The whole suite, Android and a real microphone were not tried.
 - r713's pages for a new session (`docs/rust/start/`): **yes**, at `09970c0b8`, with five small mends sent to its builder. A setting was added from the pages alone and compiled first time; "Add a key" and a real `--write` were not tried.
 
 **Built, for reviewer C:** where a waiting entry came from is said when it is read, a commit in each language. The lead has the rest by message. `sound_pins` is red on this branch alone, by its own seminar warning
@@ -119,9 +119,65 @@ Ai's seat has its test (`a_cue_that_cannot_begin_leaves_nobody_waiting`). The mi
 - The first two of those patches are on the lead's branch. A third, in `patches/`, is for the tests that edit a deck a moment too early (`DeckGoneTest`, `TriedAgainTest`, `OperatorDecisionsTest`, `ProposalOnceTest`, `KeptBeforeAnotherTest`): a deck's
   id stands on the builder before the rest of its opening is over. In the app the builder has one thread, so nobody can edit between. `opened(id)` in `TestHolders.kt` waits for the whole.
 - `usability/practice`'s `574c10dce`, and B1031 in `f8c6aee47` and `1557e5959`: **yes**.
+- `rust-work/r78a`'s `7501f7d83` and `a625e0899` (what the pages' tests share built once, as the crate `neue-pages-common`): **yes**. The 3,048 tests of `neue-pages`' own files, listed by the built programs, are the ones the files before it
+  declare; the three in `tests/common` ran 200 times and run once. Told: a unit test put in `neue-lanes/src` is never run from now on, and nothing says so.
 - **B888** (Kotlin; Rust never had it) and **B1014** (both apps) are mended, for the release after 25 December's. B1014 takes the source half of `rust-work/r64b-studying`'s `09128079e` as it is (the empty pool's words), without its test and its row.
 - Ai is told the same of a deck whose cards have not come: what it is told of the open deck, `get_deck` and `validate_deck`, in both apps. Prep's *Ready to register* and `prep_state` too, since critic A's reading.
+- `CrewMemoryTest` is held to 6 MB a crew. Ten runs beside a Rust build that never stopped, twenty readings: 0.6 to 3.4 MB.
+- B1014 where Ai checks a deck on a past day or analyses one (`past_format`, `analyze_deck`), in both apps.
+- `KeptBeforeAnotherTest` failed on GitHub by its own fault: it typed before the new deck stood there. Mended alone in `453d6b04d`: 25 failures in 10,997 runs under load before it, none in 11,000 after.
+- **B1099** (Kotlin alone): the deck asked for last stands on the builder, however late the save or the reading of one before it ends. Its two tests force the order and fail without the mend.
+- On critic A's reading: what the app opens by itself (`offer`: the deck at the start, the open deck after a restore; `gone`: the next after a deletion) is no request, and gives way to somebody's.
+- **B189**: a table for one says which deck it deals, in both apps; a long name goes on under itself.
+- **kai's week walked** with the real programs on made-up data: [what it found](improve-a-switch.md). **B1188** came of it, mended alone in `2797da86d` on `fcaddb26b` for 1.3.7.
+- **B1143** (Kotlin alone): a late save writes only the deck it was asked for, and asking for the open deck again lets go of one on its way. Reviewer A's four planted mistakes each have a test that catches them.
+- **B1142** (the lab's Stop): Kotlin's busy lasts until the stopped job has ended, and a start asks again before it begins. Rust had neither fault and says the same words now.
 - **At rest, 25 December, on the lead's word.** Nothing here is half done. Read and joined: all but B888, B1014, this last piece and `goal_count.rs`'s join, which critic A reads. Waiting for a later start: entry 48's second round with a critic, `look::HOW` and
   `look::LOOKS_AT` under the question's dialog, the Rust half of `SeminarVoice` (which `sound_pins` waits for, entry 21), entry 5, and entries 17, 13, 3, 14 and 28. The tests that edit a deck by Ai's tools straight after `deckId` stands still wait the old way.
 - **Joined the lead's `362944cac`.** `goal_count.rs` holds both: names with commas and looks at the Deck, and a card the deck has none of counted as nought. The deck's own names are read first, so that a piece of a long name is never taken for a card
   it lacks. The seminar's "Opened the deck" is the lead's form in both apps. `sound_pins` stays red here by the microphone's warning (entry 21).
+
+**26 December.** kai's page after critic A's three musts: e3a4b2605, its boxes now 6 and 10 to 14 and 16; none has been pasted into PowerShell yet. R8 and DATA say nothing of kai's part: 3f873fe55. The notes of 2.0.0 are a draft, 6bfbf8e0f
+(`docs/releases/drafts/2.0.0.md`); what is still to fill in stands in its last lines. Written from the documents and the code: no Mac and no phone was at hand.
+The faults a person will meet with the new app are in `docs/release/what-is-left.md`: 14 of the 44 open rows are mended on branches not joined yet, and six that matter are not in the base's list. Critic A said yes to `kais-week.md` at e3a4b2605.
+
+**26 December, 04:00.** B923 (841e6c715c with 6f9f434014, Rust c00e2e0a91), B1151 (add82dfe48, Rust f21ad381d6) and LATER 35 (1f84bce880, Rust alone) are built on the base c3e3ed9ddc and wait for critic A. Kotlin's whole desktop suite: 1,518 tests, two red, both green since (the hold in
+`UnknownNumberTest` pressed the wrong place; `AfterUndoTest` timed out under the load and passes alone). All of neue-pages' tests ran on the base before it, and what they showed red was mended or the old base's own. Not run: Android, the web build, the whole Rust suite on the new base.
+With kai: whether an Overnight swarm goes on unasked past four fifths of its budget.
+
+**26 December, 04:30.** B1159 is mended in both apps. The other loops of the swarm and the crews, asked the same question (can a request fall between a loop's last look and its end?), by reading:
+- *Mended.* B1227 and B1228, whose rows say what they were, each with a test that failed on the code before it.
+- *Not a fault, though I wrote here that it was:* a campaign stopped by one hand and gone on with by another in the same moment never says Running with nothing at work. Stop is for good in both apps' logs: a Go on after it changes nothing, and the loop it begins
+  reads that and ends. A test written for it showed it.
+- *Mended since:* B1232 and B1233, Kotlin alone, and with them, by reading and with no test, the root's own next turn against its run's end (`rootBusy`, `rootDone` and `takenUp` under the engine's lock) and a loop that begins as Heavy Swarm is switched off.
+  A stopped agent in the middle of its last step may still start another, in both apps alike: the lane `crew-engine` holds that, and it caught a mend that went further.
+- *No such gap.* Kotlin's schedules and the clearing of old crews never end; Rust's schedule clock looks again after it lets go; Rust's crew clock and its writer of files end under their one lock; a crew's telling lets go before it reads; Kotlin's budget clock ends
+  only once nothing more may start; the feed a phone is shown is read again at its next ask.
+
+`docs/release/what-is-left.md` is read again at the lead's base `21d00d10e`: all 40 open rows are on it; eight that a person meets are mended on branches not joined yet, and their commits stand there. Waiting: numbers from the lead for the two loops that are open, and critic A's reading.
+
+**`:core`'s own tests where Maven refuses okhttp (429).** They compile, and only Gradle's run asks for it. They run from the compiled classes: `java -cp build/classes/kotlin/jvm/test:build/classes/kotlin/jvm/main:build/processedResources/jvm/main:<the jars of
+/root/.neue-maven, the newest of each> org.junit.runner.JUnitCore <classes>`, in `app/core`. So 69 passed on B1228's engine: the crew's, and `ParityFixturesTest` whole, which finds no answer changed.
+
+**26 December, 05:00.** B1229 is mended. Critic A's two shoulds are done: where the window that waits for a library cannot be made, the app says why and ends, as before LATER 35 (tried with the real program on Linux, the window's making taken out for the trial;
+no test holds it, since it takes a system that gives no window), and *Update cards* stands under the words over it, in both apps. Their could is left: before there is any card list every card is a number it does not know, and one may be dropped in the wrong
+section; the deck says so as soon as the list has come, and to ask for the list first would leave such a deck stiff again.
+
+**26 December, 05:45.** Joined the lead's `c93e80b3c`; where the two met, the base had an earlier copy of what stood here. `docs/release/what-is-left.md` is not read again yet: the lead's next hash is waited for. kai's page has critic A's two musts and two shoulds.
+
+**26 December, 07:00.** Three things on the lead's and rel-installs' word. A crew's run ends with its last agent though that was stopped before it began (both apps; the lane `crew-engine` has a script of it, which moved two drawn ones, and `CrewBudgetTest`). The notes of 1.3.8 and 1.5.14
+are finished after r62-book's reading, but for B1242, and B1244's line, which was written from the lead's words alone. kai's page: on a phone *Settings* is on the tabs, not in *More…* (r76b).
+The whole of `cargo xtask parity`: 407 lanes, one case of `world-hands` differs, in the words of a refusal. It is `goal_count.rs`'s own on this branch (names that hold a comma), and stands until that is joined or changed.
+
+**26 December, 09:50.** LATER 36's line stands in both apps, by one rule in `:core` (`Unanswered`), which the lane `ai-session` holds in its op `unanswered`. It is said only of turns written before the app was opened, so nothing shows between two steps, after a Stop or after
+a run that failed. One that another device wrote last says nothing here, since that one may be at work on it still (rel-installs' finding: a phone would have asked for a second answer, paid for twice); sync's own files say whose it is (`Unanswered.elsewhere`,
+`lastSynced`). Nor does an answer that the model or a Stop ended in the middle of a call. The studios' made-up conversations (`StudioTalk`, `tests/common/ai.rs`) now end in this launch, or two of them would show the line.
+*Ask again* waits for the switch and has the row. Two tests of `neue-pages` are red here with and without it: `settings_remote`'s day and hour of a pairing, whose test reads "2025-12-24 00:00" and whose page writes a comma between them since B578, and `world_shots`' `board-34`.
+
+**26 December, 10:10.** The notes of 1.3.8 and 1.5.14 tell of the kept combos (B1234, B1235, B1242), of the Pass without end (B1258) and, for Android, of the dialogs and the menu (B1109, B1110, B1112, B1119), written from the rows on hunt/duel and hunt/pages, since the join is not pushed yet. kai's page no longer says that Duel is cut (B1241).
+
+**26 December, 10:20.** Joined the lead's `6121d3437`, and held the notes of 1.3.8 and 1.5.14 to the code joined there. They have, beside the last ones, B483 to B487, B1245 to B1249, B1252 to B1255 (backups, plans, slides) and B1268. Not told, since Kotlin's half is not in the joined code: the Mapper's
+page and a course's watch on a phone lying down (the rows B1253 and B1251 of hunt/pages; those numbers and B1252 each stand on two rows). To follow as they are joined: B1261 to B1263, B907.
+
+**26 December, 11:30.** rel-installs' finding on LATER 36 is mended (`b4561febe`, `b78315697`) and waits for their second reading. Built since, for after the switch and in Rust alone: 113,
+[a damaged backup gives back the rest](../../improve/a-damaged-backup.md). It wants a reader, since it writes over a person's data.

@@ -36,6 +36,8 @@ pub fn put(room: &Room, path: &str, text: &str) {
 pub fn open(room: &mut Room, id: &str) {
     room.host.app.builder.deck_id = Some(id.into());
     room.host.app.builder.name = format!("Paper {id}");
+    // What the runs' own threads read of the window is what its last tick left there.
+    room.host.dispatch(Input::Tick);
 }
 
 /// `words` said in `talk` where there is one, and what stood in front of them.

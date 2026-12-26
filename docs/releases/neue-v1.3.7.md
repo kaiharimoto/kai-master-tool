@@ -52,9 +52,13 @@ Files that went missing one by one while their folder stayed, and what was lost 
 
 ## The app itself
 
+- *Restore*, under Backups, shows your backups again. The window came up empty, with only "From a file…" to press.
 - Opening Neue when it is already open brings its window to the front.
 - When the file with your decks and settings can't be opened, a window now says so and what to do. Before, Neue just closed.
 - In the Lounge, a friend on a slow line misses no move, and one who comes back doesn't download the cards again.
 - The log holds none of the words you typed, and names no phone and no deck.
+
+**On Windows, if your user folder's name has a letter with an accent:** Neue may not open again by itself after an update. Open it by its icon. If it is still the old version, run the installer from
+this page.
 
 Many smaller faults are mended too. Stored settings, the database and deck files keep their format.

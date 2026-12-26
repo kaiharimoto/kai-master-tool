@@ -15,6 +15,17 @@ package com.kaiharimoto.mastertool.core.ai.crew
  */
 object CrewClock {
     fun worked(entries: List<CrewEntry>, now: Long, live: Boolean): Long {
+        if (entries.none(::leapt)) return counted(entries, now, live)
+        // From each leap on, every time is told as the clock would have gone without it.
+        var by = 0L
+        val even = entries.mapIndexed { i, e ->
+            if (i > 0 && leapt(e)) by += e.at - entries[i - 1].at
+            e.copy(at = e.at - by)
+        }
+        return counted(even, now - by, live)
+    }
+
+    private fun counted(entries: List<CrewEntry>, now: Long, live: Boolean): Long {
         val working = ArrayList<LongRange>()
         val parked = ArrayList<LongRange>()
         val open = HashMap<String, Long>()
@@ -84,6 +95,18 @@ object CrewClock {
     /** A mark written when the crew was opened again: it closes what the app left open, and is no sign of life. */
     fun closes(e: CrewEntry): Boolean = e.text == CLOSED || e.text == CLOSED_BEFORE ||
         (e.kind == CrewEntry.ENDED && e.state == CrewEntry.STOPPED)
+
+    /**
+     * A mark that the computer's clock went by more than time did since the entry before it, which is the last sign of life then:
+     * it slept, or its clock was set. That much is taken off every time after it.
+     */
+    fun leapt(e: CrewEntry): Boolean = e.kind == CrewEntry.ALIVE && e.text == LEAPT
+
+    /** The words of such a mark. */
+    const val LEAPT = "The clock leapt: the computer slept, or its clock was set."
+
+    /** How long without a look the computer was asleep, as the Lounge's door reads it ([CrewBudget.TICK_MS] is half of it). */
+    const val LEAP_MS = 30_000L
 
     /** The words of a mark closing what the app left open: the root's turn, the budget's question. */
     const val CLOSED = "The app closed here."

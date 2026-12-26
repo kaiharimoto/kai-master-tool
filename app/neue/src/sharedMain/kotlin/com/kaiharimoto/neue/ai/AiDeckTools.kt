@@ -465,7 +465,7 @@ internal class AiDeckTools(private val h: NeueHolders, private val ai: AiState, 
 
     private fun showInPool(i: JsonObject): MetaAnswer {
         neue.go(Page.BUILDER)
-        neue.update { it.copy(poolVisible = true) }
+        neue.bringPool()
         if (ToolArgs.bool(i, "clear") == true) {
             state.onQueryChange("")
             state.clearFilters()

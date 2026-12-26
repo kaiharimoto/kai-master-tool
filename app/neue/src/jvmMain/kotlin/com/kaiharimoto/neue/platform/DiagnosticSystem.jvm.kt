@@ -2,8 +2,11 @@ package com.kaiharimoto.neue.platform
 
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.async.thread
+import com.kaiharimoto.neue.CLOSING_MS
+import com.kaiharimoto.neue.operator.DeskLaunch
 import com.sun.management.GarbageCollectorMXBean
 import com.sun.management.OperatingSystemMXBean
+import java.awt.EventQueue
 import java.lang.management.BufferPoolMXBean
 import java.lang.management.ManagementFactory
 import java.lang.management.MemoryType
@@ -58,6 +61,27 @@ internal actual object DiagnosticSystem {
         // A hook that threw would reach the crash handler, whose exit blocks for ever while the hooks run.
         Runtime.getRuntime().addShutdownHook(Background.thread("the closing line", start = false) { block() })
     }
+
+    /**
+     * Ended by the app itself, its close is over or was not due (a crash, which has an entry of its own). Ended by the system, the
+     * window is asked to close as a person's quit has it close, on its own thread, which goes on while the hooks run.
+     */
+    actual fun ending(): String {
+        LastResort.begin()
+        LastResort.toldFirst()
+        val close = DeskLaunch.beforeExit.takeUnless { endsItself() }
+        return LastClose.app.words(CLOSING_MS + MARGIN_MS, close?.let {
+            { EventQueue.invokeLater { if (!LastClose.app.isOver) runCatching { it() } } }
+        })
+    }
+
+    /** Whether a thread of ours asked for the end: the system's signal goes past `Runtime.exit`, and whoever called that is still in it. */
+    private fun endsItself() = Thread.getAllStackTraces().values.any { stack ->
+        stack.any { it.className == "java.lang.Runtime" && it.methodName == "exit" }
+    }
+
+    /** For the thread to come to it, and for what [CLOSING_MS] does not bound. */
+    private const val MARGIN_MS = 2_000L
 
     actual fun guardReading(): GuardReading? = runCatching {
         val process = ProcessMemory.read().let { it.privateMb ?: it.residentMb } ?: return null

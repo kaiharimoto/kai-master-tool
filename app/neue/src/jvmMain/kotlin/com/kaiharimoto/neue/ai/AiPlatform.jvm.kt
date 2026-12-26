@@ -5,6 +5,7 @@ import com.kaiharimoto.mastertool.core.ai.mcp.McpServerCore
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.async.thread
 import com.kaiharimoto.mastertool.core.async.threads
+import com.kaiharimoto.mastertool.core.files.inItsPlace
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.neue.platform.Platform
 import com.sun.net.httpserver.HttpServer
@@ -28,8 +29,6 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.nio.channels.FileChannel
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.security.SecureRandom
 import java.util.concurrent.Executors
@@ -68,23 +67,6 @@ actual object SecretStore {
 
     /** Every value kept (Phase K): the operator withholds each from every result, whatever file it turned up in. */
     actual fun values(): Collection<String> = store.values()
-}
-
-/**
- * [from] put where [to] is in one step, or refused with [to] as it was (B1012). Another program that holds the file on Windows
- * refuses the step: it is tried again for a moment, as a virus scanner lets go of it, and [to] is never deleted to make room. The
- * step is the atomic one alone, since Java's other move deletes what is there first.
- */
-internal fun inItsPlace(from: File, to: File, wait: () -> Unit = { Thread.sleep(40) }) {
-    repeat(3) {
-        try {
-            Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
-            return
-        } catch (e: IOException) {
-            wait()
-        }
-    }
-    Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)
 }
 
 /**

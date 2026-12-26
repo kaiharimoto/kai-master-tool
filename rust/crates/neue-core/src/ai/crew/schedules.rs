@@ -4,7 +4,9 @@
 //!
 //! Parity lane: `crew-schedules`.
 
+use super::crew_fold::{CrewSnapshot, TaskState};
 use super::run_profile::{self, RunProfile};
+use crate::ai::chat::{AiSession, ChatTurn};
 use crate::ai::web::one_line;
 use crate::kotlin;
 use crate::kotlinx::{self, Config, Failure, Map};
@@ -51,6 +53,39 @@ impl Schedule {
 
 /// `Schedules.BY`: the author of a scheduled run's brief, never the person.
 pub const BY: &str = "app:schedule";
+/// `Schedules.NO_REPORT`: what a run is said to have come to when its agent left no words at all.
+pub const NO_REPORT: &str = "The run ended without a report.";
+
+/// `Schedules.owed(run)`: whether a scheduled run's conversation still waits for its report: nothing stands after its brief.
+#[must_use]
+pub fn owed(run: &AiSession) -> bool {
+    run.turns.last().is_some_and(|t| t.by == BY)
+}
+
+/// `Schedules.report(crew)`: what a scheduled run's swarm came to: its agent's report, or why it ended. None while it works, and
+/// while it stands as the app closed under it and may still go on: its report comes then.
+#[must_use]
+pub fn report(crew: &CrewSnapshot) -> Option<String> {
+    let Some(agent) = crew.tasks.first() else { return Some(NO_REPORT.to_string()) };
+    let may_go_on = agent.state == TaskState::Stopped && agent.resumable && !crew.over;
+    if !agent.state.ended() || may_go_on {
+        return None;
+    }
+    let words = [&agent.report, &agent.why].into_iter().find(|w| !kotlin::is_blank(w));
+    Some(words.map_or_else(|| NO_REPORT.to_string(), String::clone))
+}
+
+/// `Schedules.reported(run, words, now)`: the run with its report kept: after its brief, before whatever the person said there
+/// meanwhile.
+#[must_use]
+pub fn reported(run: &AiSession, words: &str, now: i64) -> AiSession {
+    let mut run = run.clone();
+    let after = run.turns.iter().rposition(|t| t.by == BY).map_or(run.turns.len(), |at| at + 1);
+    run.turns.insert(after, ChatTurn::assistant(words, now));
+    run.updated_at = now;
+    run
+}
+
 /// `Schedules.PATH`.
 pub const PATH: &str = "schedules.json";
 /// `Schedules.CONFIRMED_PATH`: what this desk said yes to.

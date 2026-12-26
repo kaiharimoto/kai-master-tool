@@ -20,6 +20,7 @@ import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.Toggle
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.kit.flushStart
+import com.kaiharimoto.neue.pages.OverSettings
 
 /**
  * Settings › The harness lab (`docs/harness/LAB.md`): what the lab is doing, its budget — kai's alone, changed here and nowhere
@@ -109,7 +110,7 @@ fun LabSection(labs: Labs, prefs: LabPrefs, row: @Composable (label: String, hel
         }
     }
 
-    picking?.let { id -> LabPickDialog(labs, id) { picking = null } }
+    picking?.let { id -> OverSettings { LabPickDialog(labs, id) { picking = null } } }
 }
 
 private fun dollars(cents: Int): String = Dollars.typed(cents.toLong())

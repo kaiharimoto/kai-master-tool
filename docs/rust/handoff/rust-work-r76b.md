@@ -692,4 +692,101 @@ Found by r67b-apps, reading: the library is asked after (`start::opens`) before 
 cannot make its log's index that answered "disk I/O error" and stopped the app. The copy's own sentence, with the size, was never reached. `opens`
 leaves it to that now, and a later start with no copy to make says that there is too little free space. The desk and Android say why a library did
 not open in the same words (`start::not_opened`), and a phone is told to make room "on this device", having no disk to name. Not run on Android:
-r67b-apps' `switch-android-keeps.sh` fills a phone and looks for the sentence.
+r67b-apps' `switch-android-keeps.sh` fills a phone and looks for the sentence. Where not
+even a new file can be made (no inode left; tried on such a file system) the first start says its sentence too. A later start says "unable to open
+database file" there: SQLite does not tell that from a folder that may not be written.
+
+## Prep, and what else is read once and written from then on (Kotlin, B502)
+
+For the release after 25 December's. What was changed in Prep before the stored document had been read stood in an empty one and was written over
+all of the person's. It is put with what is stored now, thing by thing (`PrepCodec.over`), and a first read that fails is made again until it does not
+fail, for the webs too (`KeepTrying.read`). `BeforeTheyAreReadTest`: a first read that fails with a game, an event and a web made meanwhile.
+What was changed early is still lost where the app closes before the read is done, as with the webs.
+
+The others, by reading:
+
+- **The settings and the builder's layout**: guarded (B573). A read that fails for another reason than a busy library is not made again: the settings
+  are then not written in that run, so nothing is lost, but the failure goes to the window. Open, small.
+- **The ladder, the site's state, the schedules, Mapper's presets and suites, the goldfish's files**: guarded; a file that cannot be read is never
+  written over. The site's file alone is written in place and not beside itself, so a power cut can leave half of it, which is then said and left.
+- **The seminars' list**: read anew from the files, and each seminar is written to its own; nothing is written from the list.
+- **The operator's**: its inbox is guarded (B737), and what was read of it falls to unread, the careful side. `operator/settings.json` is not: one
+  that is damaged, and not merely held, counts as empty and is written over with the newest change alone. Lost are Claude's own changes of thirty
+  days, which the 30-day law looks at; the log has them too. Open, small.
+- **`operator/hours.json`** (how long the app ran, for the measures) and **a World's `desk.json`** (where its windows stand): not guarded. Open, trifling.
+- **`sync`'s marks of the folders** (B834): marks that could not be read counted as none, and were made anew. Mended in both (B1100), as is
+  `operator/settings.json` (B1102). What is left of this list is B1103.
+
+## A store a newer Kotlin wrote: a word nobody knows
+
+What was there already: `tools/rewrite/stores.sh` puts a **field** nobody knows in every document (the table in `docs/release/DATA.md`), and
+`cargo xtask stored --against <tag>` compares the settings', the webs' and Prep's shapes with a release's. Neither put in a **word** nobody knows
+where a store knows a few. `tools/rewrite/stores.sh --words <folder>` does (`later_words.py`): each place in turn in a folder of its own, the
+app opened on it, every page visited and every store changed. 146 places in 17 files, 25 December:
+
+| Store | What the Rust app does | What is written back |
+| --- | --- | --- |
+| A deck's playbook with a kind nobody knows | Ai's tool says that the file cannot be read | Untouched |
+| A conversation (a part, a role, a verdict) | It is not in the list, and one quiet line there says that it is kept | Untouched |
+| Sleep's records and archive, a draft of Heavy Swarm, a banlist, a card's effects, a puzzle's goal | It is left out, or the work says it cannot be read | Untouched |
+| A playbook's *going* and *confidence*, a proof's status, a course's state, chapters and replays, a window's place in a World | Read as the word that stands where none does: *either*, *stated*, *checked*, … | The rest of it as it was, that word in place of the new one, as Kotlin does |
+| The duel, replays, a puzzle's log, a guide's blocks, the goldfish's boards, a World's and the journal's lines | Kept as it lies | The word too |
+
+Nothing was lost but such a word. By reading: a proof's status is the one that matters, and `CLAUDE.md` forbids a new one already. The settings, the webs
+and Prep: a row with a word or a field nobody knows is **not saved over**, so what is changed on the Rust app lasts until it closes. It says so as it opens (`backups::began`).
+So the two Kotlin releases to come must pass `tools/release/kotlin-stores.sh <tag> <an empty folder>` (1.3.7, `fcaddb26b`, does), or their new fields must be in Rust first.
+
+- **Found by it: B1141**, in both apps. A Sleep that does not read lost its number and its file to the next one.
+- **The round itself had fallen behind**: it runs only when asked for, and stopped at three places where the app had moved on and the test had not (the
+  studies' engine, the backup that is owed, the duel written down as logged). It passes again.
+
+The bound on what a crew leaves (`ef188f4de`) holds: 1.3 to 1.8 MB with nothing beside it, 0.5 to 3.3 MB under eight programs on four cores, against 6.0.
+
+## Every dialog opened, and whether it has room (26 December)
+
+`DialogsHaveRoomTest` (Kotlin) opens dialogs in the app's own window at 1440 by 900, 412 by 915 and 915 by 412, and asks of every text in them
+whether it has a size and a place to be seen in. It finds B1188's two by itself, and found B1214. A window never falls idle there (something on some
+page always asks for the next frame), so the test moves the clock by hand. Drawers, menus and anchored boxes are asked the same.
+
+**What it does not open**, each because of what has to be there first. Read in the code instead: none stands in a part that scrolls.
+
+- The mapper's *The board*, *The starter*, *Weights and filters* and *Through …* (boards of a mapped deck). On a phone the last two stand over the page's
+  body and not over its head, by reading; they are bounded.
+- *Teach Ai …* (a review with lessons), *Choose its substitute*, a hand's *Trust* with hands behind it.
+- The reader's *Edit …*, *Recovered copies* (a copy from another device), *Scope and tools*, *Review passage*, an archetype's.
+- *Your desk* (a phone paired), a study's monitor, a seminar read, the Lounge's lobby once open, the update's notes.
+- Present's *Card choices*, *Frame picture* and a take's *Delete*; the companion's *History*, *Life points* and *Clear match notes*; *Edit opponent*,
+  *Remove …* from a web, *Keep unsaved*, a World's *Rename*.
+
+In Rust a dialog is drawn by the shell over the page, by one layout, and `window_ways.rs` and `reshaped.rs` hold it at every window: nothing was added.
+
+The wrong ports of the lanes this branch touched: search-turn 16, match-run 26, ai-compaction 25, all caught. Four are new, for B175 and B62. One of them was
+not caught at first (a line kept though the turn ended as it is was worth more), so the lane has a search of six moves for every layout now.
+
+## Which kept copy goes back (B1193), and the reviews of B62 and B617
+
+- *Before this Neue*: one copy, as before, with when it was kept. More: a menu, the newest first. It says "kept on", not "left on": the moment known is that of
+  the copy, made as the new Neue first opened, and not the day the old one was last used.
+- A guest's app has the log's words alone, so a name of its own hidden card is taken out of them before they are said ("a card"). Where the other player has a card
+  of the same name in sight, that is said as "a card" too.
+
+## Day 5 walked: three devices at once (26 December)
+
+`tools/rewrite/day_five.py`, on the fortnight's two device programs: the PC on this branch's Rust app, the tablet and the phone on Kotlin as 1.3.7 is
+(`129f1fce3`, built in a checkout of its own), over one synced folder. They are the desktop's Kotlin, told by their names alone: no Android ran, and no Google Drive or WebDAV. To run it:
+`WALK=day_five.py KOTLIN=<a checkout of 129f1fce3> tools/rewrite/fortnight.sh <empty folder> --days 1-12 [--cuts] [--carried]`.
+
+- **The page holds, line by line.** After line 2 all three have the same decks, `Week one` too, and nothing is there twice. Line 5's change is on the PC.
+- **The made-up day**: a deck changed on two, a guide's note and a mark on the tablet, games on all three, two decks and a "(from …)" copy deleted and a crew's end on the
+  PC, the phone off for the afternoon with a game and a deck it had not sent. In the end all three hold the same, nothing is lost, nothing deleted is back, no game or deck stands
+  twice. A deck deleted on the PC and changed on the phone stays, as the phone has it.
+- **What comes late**: with all three at one moment, each sees what the others had sent before it looked, so a thing is everywhere after the second turn, three at most in the days from a
+  seed but for two of four.
+- **Days from a seed**: 18 of eight rounds over one folder and 18 with syncs cut off in their middle; 12 with `--carried`, where each has a copy of the folder that its program
+  carries late and in no order. No loss. A device's list may then come before what it speaks of: the sync says "A file another device sent is missing from the store. Sync that device again, then this
+  one.", and the next one has it (63 times in 12 runs, each over by itself).
+- **One small fault, in both apps, not mended (B1236).** Two devices that settle one clash in the same moment each make the same "(from …)" copy. Whoever deletes it, or changes it, before that
+  device has synced again finds it back once: as it was, or as "(from Desk) (from Tablet)" beside the changed one. Nothing is lost, and deleted again it stays away. The engine takes the other's
+  copy for an edit made without knowing of the deletion, though its content is the one that was deleted. Synced in turn, as the page has it, it does not happen.
+- Where all three programs write in one real folder, two that write the same content in the same instant use one temporary name, and one says "A file could not be saved in the
+  sync folder." Seen in one of 36 runs, over at the next sync. A folder each device has its own copy of cannot do it; one on a server that all write to can.

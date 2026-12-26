@@ -56,11 +56,13 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kaiharimoto.mastertool.core.ai.memory.AiMemory
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.OperatorWords
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.Role
+import com.kaiharimoto.mastertool.core.ai.Unanswered
 import com.kaiharimoto.mastertool.core.ai.avatar.AvatarPlay
 import com.kaiharimoto.mastertool.core.ai.avatar.Expression
 import com.kaiharimoto.mastertool.core.ai.check.FactCheck
@@ -85,6 +87,7 @@ import com.kaiharimoto.mastertool.core.ai.text.ChatFollow
 import com.kaiharimoto.mastertool.core.ai.text.ChatMarkdown
 import com.kaiharimoto.mastertool.core.ai.text.Inline
 import com.kaiharimoto.mastertool.core.ai.text.MarkdownMemo
+import com.kaiharimoto.mastertool.core.duel.ai.AiCue
 import com.kaiharimoto.mastertool.core.duel.effects.FxOffer
 import com.kaiharimoto.mastertool.core.duel.effects.FxOffers
 import com.kaiharimoto.mastertool.core.input.CursorMode
@@ -118,6 +121,8 @@ import com.kaiharimoto.neue.kit.muClickable
 import com.kaiharimoto.neue.kit.reportsTextFocus
 import com.kaiharimoto.neue.pages.EndsOrLines
 import com.kaiharimoto.neue.platform.Platform
+import com.kaiharimoto.neue.sync.lastSynced
+import java.io.File
 import com.kaiharimoto.neue.theme.GroundRest
 import com.kaiharimoto.neue.theme.HoldGroundWhile
 import com.kaiharimoto.neue.theme.LocalNuFonts
@@ -173,6 +178,8 @@ private fun rows(
             turn.role == Role.USER && turn.hasQueued -> Unit
             // The crew's supervisor's cue (G1): the app's line, never the person's words.
             turn.role == Role.USER && turn.by == CrewCarryOn.BY -> add(Entry.Line(turn.text.removePrefix(CrewCarryOn.LEAD).let { "The app: $it" }, false))
+            // A cue at the duel table (B62): a button's words or a watch's, the app's line too.
+            turn.role == Role.USER && turn.by == AiCue.BY -> add(Entry.Line("The app: ${turn.text}", false))
             // A scheduled run's brief: put in by the app's clock, never the person's words.
             turn.role == Role.USER && turn.by == Schedules.BY -> add(Entry.Line("Scheduled: ${turn.text}", false))
             // Claude's turns (S6) on the person's side of the page, under Claude's name and without the lead the model reads.
@@ -213,6 +220,7 @@ fun Transcript(ai: AiState, modifier: Modifier = Modifier) {
     val rows = remember(session?.turns, session?.summarized, session?.summary, session?.checks) {
         rows(session?.turns.orEmpty(), session?.summarized ?: 0, session?.summary.orEmpty(), session?.carriedFrom != null, session?.checks.orEmpty())
     }
+    val broke = unansweredHere(ai)
     val list = rememberLazyListState()
     // Material's ground holds still while the conversation scrolls (MATERIAL.md §6).
     HoldGroundWhile(GroundRest.Why.SCROLL) { list.isScrollInProgress }
@@ -284,6 +292,7 @@ fun Transcript(ai: AiState, modifier: Modifier = Modifier) {
                     is Entry.Summarized -> SummaryMark(row.summary, row.carried)
                 }
             }
+            broke?.let { words -> item { Words(words, quiet = true) } }
             if (ai.reasoning.isNotBlank()) item { ReasoningView(ai, ai.reasoning, live = true, opened) }
             if (ai.todos.isNotEmpty()) item { TodoView(ai.todos) }
             crewShown(ai)?.let { crew -> item { CrewBlock(ai, crew) } }
@@ -984,7 +993,41 @@ internal fun ReasoningView(ai: AiState, text: String, live: Boolean, opened: Mut
     }
 }
 
-/** Ai's plan for the job in hand, as it works through it (`todo_write`, 1.0.47). */
+/**
+ * What is said under a question the app ended before it was answered (LATER 36), or null: never while Ai works, with a card of its
+ * own waiting or what went wrong on show, nor where the conversation's swarm carries its root on by itself.
+ */
+internal fun unanswered(ai: AiState): String? {
+    val s = ai.session ?: return null
+    if (ai.running || ai.confirm != null || ai.question != null || ai.problem != null || ai.queued.isNotEmpty()) return null
+    if (ai.crews.here) {
+        // The crew's own word is there before what is shown of it.
+        val resumes = ai.crews.budgeted(s.id)?.let { ai.crews.profileOf(s.id) } ?: ai.crews.shown[s.id]?.takeIf { !it.over }?.profile
+        if (resumes?.sanitised()?.resume == true) return null
+    }
+    return Unanswered.words(s.turns, s.mode, ai.openedAt)
+}
+
+/** [unanswered], where no other device may still be at work on the answer: the disk is asked, off the frame, only where there is something to say. */
+@Composable
+private fun unansweredHere(ai: AiState): String? {
+    val words = unanswered(ai)
+    val s = ai.session
+    val syncing = words != null && ai.h.sync.running
+    var here by remember(words, s?.id, s?.updatedAt, syncing) { mutableStateOf(false) }
+    LaunchedEffect(words, s?.id, s?.updatedAt, syncing) {
+        if (words != null && s != null) here = withContext(Dispatchers.IO) { !elsewhere(s, syncing) }
+    }
+    return words?.takeIf { here }
+}
+
+/** Whether another device wrote [s] last, or while a sync is on its way may have. */
+internal fun elsewhere(s: AiSession, syncing: Boolean): Boolean {
+    val path = "ai/sessions/${AiMemory.safeId(s.id)}.json"
+    val agreed = lastSynced(File(Platform.dataDir, "sync"))
+    return if (agreed?.items?.get(path) == null) syncing else Unanswered.elsewhere(agreed, path, s.updatedAt)
+}
+
 /** The conversation's crew, when it has started agents (Phase O, O.1). */
 private fun crewShown(ai: AiState): CrewSnapshot? =
     ai.session?.id?.let { id -> if (ai.crews.here) ai.crews.shown[id] else null }?.takeIf { it.tasks.isNotEmpty() }
@@ -1126,6 +1169,7 @@ private fun CrewElsewhere(ai: AiState, conversation: String) {
     }
 }
 
+/** Ai's plan for the job in hand, as it works through it (`todo_write`, 1.0.47). */
 @Composable
 private fun TodoView(items: List<String>) {
     val steps = items.map { raw ->

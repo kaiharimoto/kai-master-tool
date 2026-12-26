@@ -223,6 +223,7 @@ impl Talker {
     ///
     /// No thread could be begun.
     pub fn begin(&self, begin: Begin) -> Result<Talk, String> {
+        self.talks.wakes(begin.wake.clone());
         let shared = Arc::new(Shared {
             talks: self.talks.clone(),
             traces: self.traces.clone(),
@@ -283,6 +284,29 @@ impl Talk {
             self.shared.answered(&session, root);
             session
         })
+    }
+
+    /// The app closes: what was written is kept, as by [`Self::stop`]. The root of a swarm at work is left as an end by force leaves it: it is
+    /// cut off, which is no Stop of the person's, and it is cued again as the app opens.
+    pub fn leave(&self) -> Option<AiSession> {
+        let left = {
+            let mut heard = self.shared.heard();
+            let swarm = |crews: &Crews| crews.budgeted(&heard.session.id).is_some();
+            let cut = !heard.over && heard.root && self.shared.crews.as_ref().is_some_and(swarm);
+            cut.then(|| {
+                heard.over = true;
+                heard.told.clear();
+                if let Some(trace) = heard.trace.take() {
+                    trace.end(true);
+                }
+                heard.session.clone()
+            })
+        };
+        if left.is_none() {
+            return self.stop();
+        }
+        self.stop.stop();
+        left
     }
 }
 
@@ -900,8 +924,16 @@ impl Running {
                     if let Some(trace) = &heard.trace {
                         trace.turn_event(&event);
                     }
-                    let BackendEvent::Finished { turn, usage, text, .. } = event else { return };
-                    said = turn.map(|t| t.text()).filter(|t| !kotlin::is_blank(t)).unwrap_or(text);
+                    // One that was lost is paid for too.
+                    let usage = match event {
+                        BackendEvent::Finished { turn, usage, text, .. } => {
+                            said = turn.map(|t| t.text()).filter(|t| !kotlin::is_blank(t)).unwrap_or(text);
+                            usage
+                        }
+                        BackendEvent::Spent(usage) => Some(usage),
+                        BackendEvent::Lost { usage, .. } => usage,
+                        _ => None,
+                    };
                     if let Some(usage) = usage {
                         spent = Some(usage.clone());
                         heard.session.usage = heard.session.usage.plus(&priced(usage, &heard.session, connection));

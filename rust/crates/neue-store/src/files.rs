@@ -95,21 +95,21 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("ai/exams/*.sitting.json", Whole, |t| author_exam::write_sitting(&author_exam::read_sitting(Some(t), None)?).ok()),
     ("ai/exams/*.json", Whole, |t| author_exam::write(&author_exam::read(Some(t))).ok()),
     ("ai/proposals/*.json", Whole, |t| proposals::encode(&proposals::decode(Some(t))).ok()),
-    ("ai/predictions.json", Whole, |t| Some(predictions::write(&predictions::read(Some(t))))),
+    ("ai/predictions.json", Whole, |t| predictions::write(&predictions::read(Some(t))).ok()),
     ("ai/feedback.jsonl", Lines, |t| Some(feedback::write(&feedback::read(Some(t))))),
     ("ai/traces/*.jsonl", Lines, |t| Some(lines(t, |one| run_trace::line(run_trace::read(one).first()?).ok()))),
     ("ai/brain/*.checks.json", Whole, |t| Some(brain_checks::write(&brain_checks::read(Some(t))))),
-    ("ai/brain/*/items.json", Whole, |t| Some(sleep::write_marks(&sleep::read_marks(Some(t))?))),
-    ("ai/brain/*/archive.json", Whole, |t| Some(sleep::write_archive(&sleep::read_archive(Some(t))?))),
-    ("ai/brain/*/sleep/*.json", Whole, |t| Some(sleep::write_record(&sleep::read_record(Some(t))?))),
-    ("ai/brain/*/hypotheses.json", Whole, |t| Some(hypotheses::write(&hypotheses::read(Some(t))))),
-    ("ai/brain/*/admitted.json", Whole, |t| Some(code_tools::write_admitted(&code_tools::read_admitted(Some(t))))),
+    ("ai/brain/*/items.json", Whole, |t| sleep::write_marks(&sleep::read_marks(Some(t))?).ok()),
+    ("ai/brain/*/archive.json", Whole, |t| sleep::write_archive(&sleep::read_archive(Some(t))?).ok()),
+    ("ai/brain/*/sleep/*.json", Whole, |t| sleep::write_record(&sleep::read_record(Some(t))?).ok()),
+    ("ai/brain/*/hypotheses.json", Whole, |t| hypotheses::write(&hypotheses::read(Some(t))).ok()),
+    ("ai/brain/*/admitted.json", Whole, |t| code_tools::write_admitted(&code_tools::read_admitted(Some(t))).ok()),
     ("ai/brain/*/playbook-series.json", Whole, |t| {
         Some(playbook_series_record::write(&playbook_series_record::read(Some(t))?))
     }),
     ("ai/code/*/manifest.json", Whole, |t| Some(code_package::write_manifest(&code_package::read_manifest(Some(t))?))),
     ("ai/code/*/readings/*.json", Whole, |t| Some(code_reading::write(&code_reading::read(Some(t))?))),
-    ("ai/code/*/*.json", Whole, |t| Some(code_package::write(&code_package::read(Some(t))?))),
+    ("ai/code/*/*.json", Whole, |t| code_package::write(&code_package::read(Some(t))?).ok()),
     ("ai/courses/*/course.json", Whole, |t| course::write(&course::read(Some(t))?).ok()),
     ("ai/courses/*/pages/*.page.json", Whole, |t| page_snapshot::write(&page_snapshot::read(Some(t))?).ok()),
     ("ai/replays/library.json", Whole, |t| replay_library::write_index(&replay_library::read_index(Some(t))).ok()),
@@ -140,11 +140,11 @@ const KINDS: &[(&str, Shape, Again)] = &[
     ("duel/replays/*.json", Whole, |t| DuelCodec::encode(&DuelCodec::decode(t)?).ok()),
     ("duel/rulings.json", Whole, |t| Some(HouseRulingBook::read(t)?.encode())),
     ("duel/records/*.json", Whole, |t| Some(duel_results::encode(&duel_results::decode(t)?))),
-    ("duel/coach/*.json", Whole, |t| Some(review::encode(&review::decode(t)?))),
-    ("duel/series/*.json", Whole, |t| Some(series_compare::encode(&series_compare::decode(t)?))),
-    ("duel/search/value-*.json", Whole, |t| Some(search_version::encode(&search_version::decode(t)?))),
+    ("duel/coach/*.json", Whole, |t| review::encode(&review::decode(t)?).ok()),
+    ("duel/series/*.json", Whole, |t| series_compare::encode(&series_compare::decode(t)?).ok()),
+    ("duel/search/value-*.json", Whole, |t| search_version::encode(&search_version::decode(t)?).ok()),
     ("effects/asked.json", Whole, |t| Some(FxAsked::decode(Some(t)).encode())),
-    ("effects/goldfish/*.json", Whole, |t| Some(GoldfishDoc::decode(Some(t)).encode())),
+    ("effects/goldfish/*.json", Whole, |t| GoldfishDoc::decode(Some(t)).encode().ok()),
     ("effects/mapper/*/presets.json", Whole, |t| mapper_files::decode_presets(t)?.encode().ok()),
     ("effects/*.review.json", Whole, |t| {
         Some(neue_core::duel::effects::fx_library::FxReview::decode(Some(t))?.encode())
@@ -185,6 +185,12 @@ const KINDS: &[(&str, Shape, Again)] = &[
 /// The patterns of the kinds the core reads.
 pub fn kinds() -> impl Iterator<Item = &'static str> {
     KINDS.iter().map(|(pattern, ..)| *pattern)
+}
+
+/// `text` read by the core as a file of the kind `pattern` is, and written again: none when it does not read, or when there is
+/// no such kind.
+pub fn again(pattern: &str, text: &str) -> Option<String> {
+    KINDS.iter().find(|(kind, ..)| *kind == pattern).and_then(|(_, _, again)| again(text))
 }
 
 /// Whether `path` is `pattern`'s: the same number of parts, each as the pattern's says.
