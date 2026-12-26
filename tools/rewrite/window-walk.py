@@ -666,6 +666,45 @@ def second_start(w):
     w.shown("Deck name", "entry")
 
 
+def backups(w):
+    """Settings at its backups, by the presses a person makes: only one of its sections is open at a time."""
+    w.key("ctrl+comma")
+    w.shown("Data & offline")
+    if not w.find("Backups & restore", "toggle button"):
+        w.press("Data & offline")
+    if not w.find("Back up now", "push button"):
+        w.press(w.shown("Backups & restore", "toggle button"))
+    w.shown("Back up now", "push button")
+
+
+def backed_up(w):
+    """A backup made by hand, the deck changed and saved, and the backup put back: the deck is as it was."""
+    kept = lambda: [one for one in w.data.glob("backups/*.nmtbackup") if one.stat().st_size]
+    w.key("Escape")
+    held, before = w.cards(), len(kept())
+    backups(w)
+    w.press("Back up now")
+    wait("one backup more", lambda: len(kept()) > before, 60)
+    w.shown("Back up now", "push button")
+    w.key("ctrl+1")
+    w.press(w.shown("Made-up Abacus(,.*)?", "list item"), 3)
+    w.holds(held + 1)
+    w.key("Escape")
+    w.key("ctrl+s")
+    w.shown("Saved", "push button")
+    backups(w)
+    row = w.shown("Restore", "push button")
+    w.press(row)
+    w.shown("Restore a backup")
+    # The newest is the first in the dialog, whose own word it is and not the row's behind it.
+    own = lambda: sorted((t for t in w.find("Restore", "push button") if t.box != row.box), key=lambda t: t.box[1])
+    w.press(wait("a backup to put back", own)[0])
+    w.shown("Restored .* decks? from .*", seconds=60)
+    w.close()
+    w.start()
+    w.holds(held)
+
+
 def input_method(w):
     """Korean made by an input method, in the middle of a field, and the keys plain again where no field has them."""
     if not shutil.which("ibus-daemon"):
@@ -727,6 +766,7 @@ STEPS = [
     left_alone,
     closed_and_opened,
     second_start,
+    backed_up,
     input_method,
 ]
 
