@@ -355,3 +355,104 @@ fn what_a_page_could_not_write_is_named_too() {
     desk.host.closing();
     assert_eq!(desk.host.last.words(), " \u{b7} not kept: the words typed to Ai");
 }
+
+/// Another program holds the library for good. It is waited for once, and what lies in files of its own is kept all the same.
+#[test]
+fn a_held_library_holds_up_nothing_else_at_the_close() {
+    use neue_pages::prep::Prep;
+    use neue_pages::webs::Webs;
+    use neue_pages::world::Worlds;
+    let mut desk = Desk::new();
+    desk.host.app.with(|w: &mut Worlds, app| {
+        w.create(app, "Lamps", None, "user");
+        w.write(app, "lamps.js", "print(1);", "user").expect("a file");
+        w.open_in_editor(app, "lamps.js");
+        w.person_edited("print(2);".to_string());
+    });
+    desk.settles();
+    // As it comes, and not as long as the other tests here have it wait.
+    desk.host.app.library.as_deref().expect("one").busy_timeout(Duration::from_secs(5)).expect("set");
+    let held = desk.falls_asleep();
+    desk.adds(900_000_001);
+    desk.host.app.update_settings(|s| s.scale = 1.25);
+    desk.host.app.builder.prefs.search_effects = !desk.host.app.builder.prefs.search_effects;
+    desk.host.app.with(|prep: &mut Prep, app| prep.new_event(app));
+    desk.host.app.with(|webs: &mut Webs, app| webs.create(app, "Lake"));
+    let began = Instant::now();
+    desk.host.keeps_slowly(Duration::from_millis(50));
+    desk.host.keeps_first();
+    desk.host.closing();
+    let took = began.elapsed();
+    assert!(took < neue_host::last::LIMIT, "{took:?}");
+    assert_eq!(desk.host.last.words(), " \u{b7} not kept: the deck, the settings");
+    assert_eq!(desk.host.app.with(|w: &mut Worlds, _| w.peek("lamps.js").expect("the file")), "print(2);");
+    let copies = desk.root.files("recovered").expect("listed");
+    assert_eq!(copies.len(), 1, "and the deck beside the library: {copies:?}");
+    drop(held);
+    desk.host.closing();
+    assert_eq!(desk.host.last.words(), "");
+}
+
+/// A deck's first save lands and the one behind it is refused: it is the same deck still, and not a second one with the next save.
+#[test]
+fn a_first_save_that_landed_is_not_made_twice() {
+    for away in [true, false] {
+        let mut desk = Desk::new();
+        desk.host.app.builder.prefs.auto_save = false;
+        desk.host.app.builder.new_deck();
+        let library = neue_store::open(&desk.root).expect("opened");
+        let decks = || decks::all(&library).expect("read").len();
+        let before = decks();
+        library
+            .execute_batch(
+                "CREATE TRIGGER refuses BEFORE INSERT ON deckEntity WHEN EXISTS (SELECT 1 FROM deckEntity WHERE id = NEW.id) \
+                 BEGIN SELECT RAISE(ABORT, 'made up'); END",
+            )
+            .expect("made");
+        let asleep = desk.falls_asleep();
+        desk.adds(900_000_001);
+        desk.asks_to_save();
+        desk.turns(Duration::from_millis(200));
+        desk.adds(900_000_002);
+        if away {
+            desk.asks_to_save();
+            drop(asleep);
+            desk.until("it is refused", |host| host.app.saving.is_none());
+        } else {
+            let wakes = asleep.wakes_in(Duration::from_millis(100));
+            library::save_builder(&mut desk.host.app).expect_err("refused");
+            wakes.join().expect("over");
+        }
+        assert!(desk.host.app.builder.deck_id.is_some() && desk.host.app.builder.dirty);
+        library.execute_batch("DROP TRIGGER refuses").expect("gone");
+        desk.asks_to_save();
+        desk.until("it is saved", |host| !host.app.builder.dirty);
+        assert_eq!(decks(), before + 1, "away: {away}");
+    }
+}
+
+/// One that waited when the save before an update came, and was refused with it, is nowhere: it has no id to be opened by.
+#[test]
+fn a_first_save_refused_for_whoever_waits_leaves_no_id() {
+    let mut desk = Desk::new();
+    desk.host.app.library.as_deref().expect("one").busy_timeout(Duration::from_millis(50)).expect("set");
+    desk.host.app.builder.new_deck();
+    let asleep = desk.falls_asleep();
+    desk.adds(900_000_001);
+    desk.asks_to_save();
+    assert!(desk.host.app.builder.deck_id.is_some(), "it has one while it is on its way");
+    library::save_builder(&mut desk.host.app).expect_err("refused");
+    assert!(desk.host.app.builder.deck_id.is_none());
+    drop(asleep);
+}
+
+/// A folder that takes no copy: the deck is nowhere, and the last line says so.
+#[test]
+fn a_copy_that_was_refused_is_named() {
+    let mut desk = Desk::new();
+    desk.host.app.builder.prefs.auto_save = false;
+    std::fs::write(desk.root.file_path("recovered").expect("its path"), "in the way").expect("written");
+    desk.adds(900_000_001);
+    desk.host.closing();
+    assert_eq!(desk.host.last.words(), " \u{b7} not kept: the copy of a deck nobody saved");
+}

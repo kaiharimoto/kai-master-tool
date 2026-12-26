@@ -147,3 +147,34 @@ fn what_is_asked_is_done_by_a_thread_of_that_name() {
     let who = shelf.ask("who", |_| std::thread::current().name().map(str::to_string));
     assert_eq!(who.within(Duration::from_secs(20)), Answer::Came(Some(shelf::THREAD.to_string())));
 }
+
+/// Another program that holds the file is waited for once, and not by each write; and as ever where it lets go.
+#[test]
+fn who_holds_the_file_is_waited_for_once_as_the_app_closes() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let path = dir.path().join("library.db");
+    let other = Database::open(&path).expect("one");
+    let library = Database::open(&path).expect("one");
+    library.busy_timeout(Duration::from_millis(400)).expect("set");
+    let mut shelf = Shelf::new(library);
+    shelf.waits_once();
+    assert_eq!(shelf::waited(&shelf), Duration::from_millis(400), "nobody holds it");
+    other.execute_batch("BEGIN EXCLUSIVE").expect("held");
+    shelf.waits_once();
+    assert!(shelf::waited(&shelf) < Duration::from_millis(400));
+    other.execute_batch("ROLLBACK").expect("let go of");
+    shelf.waits_once();
+    assert!(shelf::waited(&shelf) >= Duration::from_secs(5), "as ever");
+}
+
+/// What waits already is spared as well.
+#[test]
+fn it_is_asked_before_all_that_waits() {
+    let (mut shelf, _) = shelf();
+    shelf.busy_timeout(Duration::from_millis(20)).expect("set");
+    let wake = asleep(&mut shelf);
+    let waits = shelf.ask("a write", shelf::waited);
+    shelf.waits_once();
+    wake.send(()).expect("it wakes");
+    assert_eq!(waits.within(Duration::from_secs(20)), Answer::Came(Duration::from_secs(5)), "nobody holds it: as ever");
+}

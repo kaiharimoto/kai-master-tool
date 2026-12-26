@@ -481,6 +481,10 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   folder that was stopped under it (`bindfs`, `SIGSTOP`), on Linux alone. Seven pages went on drawing. Closed there by its cross and by SIGTERM it ended after 20 s, three of them for
   the copy and the line,
   where it had never ended before; with the drive back after 6 s and after 11, the card taken out was in the library.
+- **A library another program holds** is waited for once as the app closes, five seconds, and 20 ms by each write after that (`Shelf::waits_once`, which goes before
+  all that waits). Reviewer A measured 90 s without it, and a close ended before the World's text was kept. The worst now is some 11 s, measured, with all of it kept
+  that lies in files, and the deck in `recovered/`. A copy that was refused is named in the last line.
+- **A deck's first save** is known to have landed or not by all that come after it, so one refused behind it no longer takes its id away, which made a second deck.
 - **What the person is told**: a close that waits longer than a second says "Keeping your work: the drive is slow." on the window and in its title. Where not all
   could be kept in time the next start says so. A folder that is dead takes no last line, so an empty file in the system's own temporary folder
   (`neue-closed-` and the run's start) says that the run was closed, and the next start counts no crash.
