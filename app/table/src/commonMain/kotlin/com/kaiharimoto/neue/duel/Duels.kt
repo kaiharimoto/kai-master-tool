@@ -1038,12 +1038,23 @@ class Duels(val store: DuelStore) {
         if (sending[path] == text) sending = sending - path
     }
 
-    /** What is still on its way, written now and waited for: the app is closing, and holds the thread it would have gone by. */
-    suspend fun saveSending() {
+    /**
+     * What is still on its way, written now and waited for: the app is closing, and holds the thread it would have gone by. One
+     * that fails holds none of the others back. Whether all of it is there.
+     */
+    suspend fun saveSending(): Boolean {
+        var all = true
         for ((path, text) in sending) {
-            io.withLock { store.write(path, text) }
-            sent(path, text)
+            try {
+                io.withLock { store.write(path, text) }
+                sent(path, text)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                all = false
+            }
         }
+        return all
     }
 
     /** The duel written now: the window closing. */

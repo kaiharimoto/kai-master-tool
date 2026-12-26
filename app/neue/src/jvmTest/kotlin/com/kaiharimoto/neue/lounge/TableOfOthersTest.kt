@@ -11,6 +11,7 @@ import com.kaiharimoto.mastertool.core.duel.CardKind
 import com.kaiharimoto.mastertool.core.duel.DuelAction
 import com.kaiharimoto.mastertool.core.duel.DuelCardInfo
 import com.kaiharimoto.mastertool.core.duel.DuelCatalog
+import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.DuelPrefs
 import com.kaiharimoto.mastertool.core.duel.PileKind
@@ -29,8 +30,10 @@ import com.kaiharimoto.mastertool.core.prefs.AiConnection
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.TestHolders
 import com.kaiharimoto.neue.duel.Cue
+import com.kaiharimoto.neue.duel.DuelStore
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.duel.MatchChoice
+import com.kaiharimoto.neue.duel.MemoryDuelStore
 import com.kaiharimoto.neue.duel.OfflineNet
 import com.kaiharimoto.neue.duel.TableDoor
 import com.kaiharimoto.neue.duel.TableNet
@@ -237,6 +240,24 @@ class TableOfOthersTest {
         assertFalse(h.ai.running)
         assertNull(h.duel.aiSession)
         h.duel.network = lan
+    }
+
+    /** The app closing: a replay that cannot be written holds back none of those after it. */
+    @Test
+    fun oneFileThatFailsHoldsNoOtherBack() = main {
+        val files = MemoryDuelStore()
+        var refuses = true
+        val duels = Duels(object : DuelStore by files {
+            override suspend fun write(path: String, text: String) {
+                if (refuses) { refuses = false; throw java.io.IOException("the disk is full") }
+                files.write(path, text)
+            }
+        })
+        listOf("One", "Two").forEach { duels.replayer.keepReplay(it, theirs.game) }
+        assertFalse(duels.saveSending())
+        assertEquals(listOf("Two"), files.list("replays", ".json").map { DuelCodec.decode(it.text)!!.name })
+        assertTrue(duels.saveSending(), "and it is tried again")
+        assertEquals(2, files.list("replays", ".json").size)
     }
 
     /** The app closed with friends at its tables: what they played is among the replays, as it is when the Lounge is closed. */
