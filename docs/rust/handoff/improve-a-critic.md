@@ -572,4 +572,8 @@ erased meanwhile is in the file again. In Kotlin a hand erased during an exam co
 `93edd7611`; improve/a's `9ada0a3d9`, `dcdf59d49` (B189); reviewer B's Kotlin `4aa64b59c` (B1180); r67b's `433087ab7` (B1183, B1184) by reading, once an emulator has shown it.
 Not yet: reviewer B's Rust `7863a47b0` with `54578b5b3`. Ai sits its exam on the builder's deck, another is opened there and deleted, and the exam never ends.
 
-Expected: reviewer B's mend of that; usability's B1160.
+26 December, later. Yes: reviewer B's `7863a47b0`, `54578b5b3`, `1c99e85ff` (B1150, B1180); usability's `88fa2aa40`, `b64307759`, `9592ebb2e`, `53b123eeb` (B1160), and
+`29e9f5957`, `0c9becebc`, `5c676875f` (B1036, B1038); improve/a's `docs/release/kais-week.md` at `63e69ac87`, once its PowerShell has run on Windows, and the draft of 2.0.0's notes.
+Left as shoulds: Undo while Ai answers a typed question cuts the answer off, and Ai may be asked again for a turn it has played; a budget typed "1,50" is read as 150.
+
+Expected: nothing.
