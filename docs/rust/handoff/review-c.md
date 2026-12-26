@@ -246,3 +246,10 @@ Reviews slices as [the brief](../../harness/briefs/review-a.md) says, on `review
   the piles 4,881 of 4,962; kept by the second seat, with life points, 5,101 of 5,170. No line names a hidden card.
 - What is left, by the ones read: the face of the other side's Set card moved or flipped with a verb the table does not offer, and a banished
   copy taken that lies the other way up. `tests/combo_lines.rs` plays the second seat now (`SEAT=1`), and is up to B1192's `over`.
+
+## hunt/pages whole, at 36f520625 (26 December)
+
+- Yes, both earlier no's met: `c9569cfbb` (Kotlin) wraps *Deep* on every width, tablets in `PhoneDialogsTest`, and asks what was in sight at
+  the first finger; `36f520625` (Rust) has `under_ai` say yes where the panel takes all of the page, the same for a menu, and the bound at 360.
+  `254b691aa` (B1122): yes. Passed: the nine test files of the pages' it touches or leans on, and Kotlin's `PhoneDialogsTest`,
+  `TwoFingersTest` and `NeueUiLawTest`.
