@@ -97,7 +97,7 @@ class LoungeHost(
     private val sessions = LinkedHashMap<String, Session>()
     private val seen = HashMap<String, LoungeWire.Seated>()
     private val sentTo = HashMap<String, Int>()
-    /** The last move each member asked for that was answered, on the table they are at. */
+    /** The last move each member asked for that was answered: kept while they are away, so that their page knows what was lost. */
     private val heard = HashMap<String, Int>()
     /** Whoever has their own Deck open on their screen: the duel and the seat it is open at, and nothing at any other. */
     private val looks = HashMap<String, Pair<String, Int>>()
@@ -146,6 +146,7 @@ class LoungeHost(
         // Someone whose seat is still held is not gone yet.
         away.filter { (id, since) -> now() - since >= AWAY_MS && lounge.seatOf(id) == null }.keys.forEach {
             away.remove(it)
+            heard.remove(it)
             change(LoungeAsk.Leave(it))
         }
         push()
@@ -165,6 +166,7 @@ class LoungeHost(
         lounge = Lounge()
         seen.clear()
         away.clear()
+        heard.clear()
         told.clear()
         ticker?.cancel()
         ticker = null
@@ -176,6 +178,8 @@ class LoungeHost(
         val me = s.member
         if (w is LoungeWire.Hi) { hi(s, w); push(); return }
         if (me == null) { s.send(LoungeWire.Refused("Say hi first")); return }
+        // What was still in a line its page has left for another: that page is told that it never came, so it may not come late.
+        if (sessions[me] !== s) return
         when (w) {
             is LoungeWire.Create -> act(s, LoungeAsk.Create(me, "r${++roomCount}-${(random.nextInt() ushr 8).toString(36)}", w.name))
             is LoungeWire.Enter -> act(s, LoungeAsk.Enter(me, w.room))
@@ -277,6 +281,7 @@ class LoungeHost(
         sessions.remove(who)?.let { it.send(LoungeWire.Rejected("kai asked you to leave")); it.shut() }
         seen.remove(who)
         away.remove(who)
+        heard.remove(who)
         members = members.filter { it.id != who }
         if (membersHeld) kicked += who
         writeMembers()
@@ -844,7 +849,6 @@ class LoungeHost(
                 // What was said here lately, so no one walks into a silent room.
                 s.send(LoungeWire.Chat(room?.id, chats[room?.id.orEmpty()]?.toList().orEmpty()))
                 sentTo.remove(m.id)
-                heard.remove(m.id)
                 looks.remove(m.id)
                 room?.id?.let { dirty += it }
             }
