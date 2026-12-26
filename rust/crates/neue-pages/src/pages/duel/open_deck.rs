@@ -17,11 +17,21 @@ use crate::shell::App;
 const NOT_TOLD: &str =
     "The other player's app is older and does not tell what is in your Deck. It will once it is updated.";
 
+/// What the host was told of it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Laid {
+    #[default]
+    Shut,
+    Open,
+    /// Open, and refused where no duel was on: the next table sent is one that is.
+    Refused,
+}
+
 /// `OpenDeck`.
 #[derive(Default)]
 pub struct OpenDeck {
-    /// The host was told that it lies open.
-    open: bool,
+    /// Whether the host was told that it lies open.
+    laid: Laid,
     /// What is in it, once the host has said; none in it where it tells nothing now.
     told: Option<Vec<i32>>,
     /// The table with what is in it.
@@ -39,6 +49,10 @@ pub struct OpenDeck {
 }
 
 impl OpenDeck {
+    fn open(&self) -> bool {
+        self.laid != Laid::Shut
+    }
+
     /// The table as it is drawn while it lies open and was told; none otherwise.
     pub(super) fn game(&self) -> Option<&DuelGame> {
         self.game.as_ref()
@@ -56,12 +70,24 @@ impl Duels {
         let deck = &mut self.net.deck;
         deck.sent = deck.sent.wrapping_add(1);
         // Told no more, though it lies open here: another duel, or a host that has forgotten it.
-        let again = deck.open && deck.told.is_some() && w.deck.is_none();
-        deck.told = w.deck.clone().filter(|_| deck.open);
+        let again = w.deck.is_none() && deck.open() && (deck.laid == Laid::Refused || deck.told.is_some());
+        deck.told = w.deck.clone().filter(|_| deck.open());
+        if again {
+            deck.laid = Laid::Open;
+        }
         let opened = |told: &Vec<i32>| duel_mirror::opened(&w.view, header, Some(told)).ok();
         deck.game = deck.told.as_ref().and_then(opened);
         if again {
             self.net.say(&Wire::Look(Look { open: true }));
+        }
+    }
+
+    /// The host refused what was no move: where it was to tell what is in the Deck, that is asked again of the next duel, and a line
+    /// that waited for it is let go, or it would be made there (B1291).
+    pub(super) fn not_told(&mut self) {
+        let deck = &mut self.net.deck;
+        if deck.open() && deck.told.is_none() {
+            (deck.laid, deck.waits) = (Laid::Refused, None);
         }
     }
 
@@ -71,7 +97,7 @@ impl Duels {
         if let Some(room) = &mut self.net.room {
             room.says_again();
         }
-        if self.net.deck.open {
+        if self.net.deck.open() {
             self.net.say(&Wire::Look(Look { open: true }));
         }
     }
@@ -119,11 +145,12 @@ impl Duels {
             self.net.deck.said = pile;
             return changed;
         }
-        if open == self.net.deck.open {
+        if open == self.net.deck.open() {
             return changed;
         }
         let deck = &mut self.net.deck;
-        (deck.open, deck.told, deck.game) = (open, None, None);
+        (deck.told, deck.game) = (None, None);
+        deck.laid = if open { Laid::Open } else { Laid::Shut };
         self.net.say(&Wire::Look(Look { open }));
         self.turned();
         true
