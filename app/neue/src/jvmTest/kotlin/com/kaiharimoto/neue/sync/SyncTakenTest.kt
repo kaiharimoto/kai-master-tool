@@ -1,10 +1,13 @@
 package com.kaiharimoto.neue.sync
 
 import com.kaiharimoto.mastertool.core.files.WholeFiles
+import com.kaiharimoto.mastertool.core.sync.LocalItem
 import com.kaiharimoto.mastertool.core.sync.Sync
 import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncState
+import com.kaiharimoto.mastertool.core.sync.SyncTaken
 import com.kaiharimoto.mastertool.core.sync.Version
+import com.kaiharimoto.mastertool.core.sync.Was
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.nio.file.Files
@@ -77,16 +80,44 @@ class SyncTakenTest {
         val gone = Version("", 30, "phone", deleted = true)
         val cut = memory()
         cut.read("here") { "desk" }
-        cut.deletes("decks/a.json", gone)
+        cut.deletes("decks/a.json", gone, null)
         assertEquals(gone, memory().read("here") { "desk" }.items["decks/a.json"])
         // The last word is what is here, though it be the older: met while the list with the newer edit was away.
         val older = gone.copy(at = 25)
         cut.took(mapOf("decks/a.json" to came.copy(at = 40)))
-        cut.deletes("decks/a.json", older)
+        cut.deletes("decks/a.json", older, null)
         assertEquals(older, memory().read("here") { "desk" }.items["decks/a.json"])
         val taken = File(dir, "taken.jsonl")
         assertTrue(taken.delete() && taken.mkdir())
-        assertTrue(runCatching { cut.deletes("decks/a.json", gone) }.exceptionOrNull() is SyncException)
+        assertTrue(runCatching { cut.deletes("decks/a.json", gone, null) }.exceptionOrNull() is SyncException)
+    }
+
+    /** B1285: what was about to go is known by its sum and its time, however often it is said, and through the mark that is given it. */
+    @Test
+    fun whatIsHereStillAsItWasWasNotDeleted() = runBlocking<Unit> {
+        memory().let { it.read("here") { "desk" }; it.write(SyncState("desk", mapOf("decks/a.json" to came)), "here") }
+        val was = Was("a".repeat(64), 12)
+        val inTheWay = File(dir, ".state.json.tmp")
+        repeat(3) { round ->
+            val cut = memory()
+            val state = cut.read("here") { "desk" }
+            cut.deletes("decks/a.json", Version("", 30L + round, "phone", deleted = true), was)
+            // The library is marked and the state not written: the lines are carried over whole.
+            assertTrue(inTheWay.mkdir())
+            assertTrue(runCatching { cut.write(state, "here") }.isFailure)
+            assertTrue(inTheWay.delete())
+            val next = memory()
+            val said = next.read("here") { "desk" }.items
+            assertTrue(said.getValue("decks/a.json").deleted)
+            fun stands(hash: String, at: Long) = SyncTaken.stands(said, next.undone, mapOf("decks/a.json" to LocalItem(hash, at) { ByteArray(0) }))
+            assertEquals(came, stands(was.hash, was.at)["decks/a.json"])
+            assertEquals(said, stands(was.hash, was.at + 1), "put back since")
+            assertEquals(said, stands("b".repeat(64), was.at), "another")
+            assertEquals(said, SyncTaken.stands(said, next.undone, emptyMap()), "gone")
+        }
+        // An app of before reads the line, and passes over what it does not know.
+        val line = File(dir, "taken.jsonl").readLines().last { it.isNotBlank() }
+        assertTrue("\"was\"" in line && Sync.json.decodeFromString(SyncState.serializer(), line).items.getValue("decks/a.json").deleted)
     }
 
     /** Every device's first sync after the update: what was agreed before there were marks holds, wherever its writing down is cut. */
