@@ -17,6 +17,7 @@ use neue_core::ai::chat::{ChatTurn, Part, Role, StopReason, Text, ToolUse, Usage
 use neue_core::ai::course::transcript::Line;
 use neue_core::ai::course::web_surface::{Fault, WebSurface};
 use neue_core::ai::eval::eval_sets;
+use neue_core::ai::held::{HeldBackend, Standing};
 use neue_core::ai::lab::lab_judge::Pick;
 use neue_core::ai::lab::lab_log::VariantDecision;
 use neue_core::ai::lab::lab_trial::LabPaths;
@@ -70,6 +71,8 @@ struct Scene {
     asked: AtomicUsize,
     /// Where the trial under way is stopped, or another of Ai's runs begins.
     at: Mutex<Option<usize>>,
+    /// The app's settings as they stand.
+    standing: Mutex<Standing>,
 }
 
 #[derive(Clone)]
@@ -104,8 +107,10 @@ impl Ways for Played {
 
     fn model(&self, wanted: Wanted) -> Result<Model, String> {
         let talk = self.0.begun.fetch_add(1, Ordering::SeqCst);
-        let by = (wanted.connection.id, wanted.sends_effort);
-        let backend = Box::new(Scripted { scene: Arc::clone(&self.0), by, talk, halt: wanted.halt });
+        let by = (wanted.connection.id.clone(), wanted.sends_effort);
+        let model = Scripted { scene: Arc::clone(&self.0), by, talk, halt: wanted.halt };
+        // Held to the person's settings, as every model of the app's is.
+        let backend = Box::new(HeldBackend::held_to(model, &wanted.connection, &self.0.standing.lock().unwrap()));
         Ok(Model { backend, budget: 1, trace: Box::new(|_| {}), held: Box::new(()) })
     }
 
@@ -229,6 +234,7 @@ fn opens(cards: &CardIndex, played: &Played) -> Window {
     let given = &played.0.given;
     let mut w = Window::bare(Form::Desk, (1280, 800), 1.0);
     let app = &mut w.hands.app;
+    *played.0.standing.lock().unwrap() = app.ai_now.clone();
     app.builder.cards = Arc::new(CardIndex::build(cards.cards().to_vec()));
     app.builder.today = day(library::now());
     keeps(app, DECK, "Lanterns", lanterns(cards, &[1, 1, 1, 2, 2, 13, 6]));
@@ -453,6 +459,7 @@ fn scene(given: &Value) -> Played {
         begun: AtomicUsize::new(0),
         asked: AtomicUsize::new(0),
         at: Mutex::new(None),
+        standing: Mutex::default(),
     }))
 }
 
@@ -539,6 +546,46 @@ impl Examines for Sits {
 
     fn tries(&mut self, _: exams::Trying) -> Result<Box<dyn exams::Trial>, String> {
         Err("never asked here".into())
+    }
+}
+
+/// Ai turned off, or the connection a trial writes on taken away, while it writes (B1335): it stops there and says why, nothing
+/// more is asked, no run of it is counted as failed, and it goes on when it can.
+#[test]
+fn a_trial_ends_as_ai_goes_and_goes_on_when_it_can() {
+    let (given, was) = (fixture("trials.json"), fixture("played.json"));
+    let cards = CardIndex::build(was["cards"].as_array().expect("cards").iter().map(card).collect());
+    let given = &given["scenes"][0];
+    let steps = given["steps"].as_array().expect("steps");
+    let start =
+        steps.iter().position(|step| asked(step) == "start" && step["start"] != "gone").expect("a trial that is there");
+    // As the window hears of Ai turned off it presses the trial's own Stop.
+    for (removed, why) in [(false, "stopped"), (true, "The connection it ran on was removed.")] {
+        let played = scene(given);
+        let mut w = opens(&cards, &played);
+        for step in &steps[..start] {
+            does(&mut w, &cards, &played, step);
+        }
+        let trial = text(&steps[start], "start");
+        w.hands.app.update_settings(|s| s.lab.allowed = true);
+        let kept = w.hands.app.settings().ai.clone();
+        *played.0.at.lock().unwrap() = Some(1);
+        assert_eq!(labs(&mut w, |l, app| l.start(app, trial)), Ok(()));
+        settle(&mut w, &played, |_| played.0.asked.load(Ordering::SeqCst) >= 1);
+        w.hands.app.update_settings(|s| if removed { s.ai.connections = Vec::new() } else { s.ai.enabled = false });
+        *played.0.at.lock().unwrap() = None;
+        settle(&mut w, &played, |w| !labs(w, |l, _| l.runs()));
+        assert_eq!(played.0.asked.load(Ordering::SeqCst), 1, "{why} Nothing more is asked");
+        let made = labs(&mut w, |l, _| l.made(trial));
+        let [(run, _)] = &made[..] else { panic!("{why} {} runs", made.len()) };
+        assert_eq!((run.why.as_str(), run.counts()), (why, false), "{}", run.end);
+        assert!(!removed || labs(&mut w, |l, _| l.said()).contains(why), "{}", labs(&mut w, |l, _| l.said()));
+        w.hands.app.update_settings(|s| s.ai = kept.clone());
+        played.0.begun.store(0, Ordering::SeqCst);
+        assert_eq!(labs(&mut w, |l, app| l.start(app, trial)), Ok(()));
+        settle(&mut w, &played, |w| !labs(w, |l, _| l.runs()));
+        let made = labs(&mut w, |l, _| l.made(trial));
+        assert!(made.len() > 1 && made.iter().all(|(run, _)| run.counts()), "{why} It goes on");
     }
 }
 

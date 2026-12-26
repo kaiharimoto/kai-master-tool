@@ -181,7 +181,7 @@ internal class TableDoor(
     @Volatile
     var left = false
         private set
-    private fun gone(): String? = "Another duel is on the table.".takeIf { duels.game?.header?.id != at || duels.replay != null }?.also { left = true }
+    private fun gone(): String? = "Another duel is on the table.".takeIf { duels.game?.header?.id != at || duels.replay != null || duels.role != null }?.also { left = true }
 
     private val pace: Long get() = h.neue.prefs.duel.aiPace.toLong()
 

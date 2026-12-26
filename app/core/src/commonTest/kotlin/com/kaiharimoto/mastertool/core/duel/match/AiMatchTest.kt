@@ -1,5 +1,6 @@
 package com.kaiharimoto.mastertool.core.duel.match
 
+import com.kaiharimoto.mastertool.core.ai.HeldBackend
 import com.kaiharimoto.mastertool.core.ai.Part
 import com.kaiharimoto.mastertool.core.ai.ToolRunner
 import com.kaiharimoto.mastertool.core.ai.Usage
@@ -225,6 +226,26 @@ class AiMatchTest {
         // The chain resolved and the Normal Spell went to the GY with it.
         assertTrue(t.state.seats[starter].gy.isNotEmpty())
         assertTrue(t.state.chain.isEmpty())
+    }
+
+    /** A model that may be asked no more has not lost the duel (B1335): the match stops, says why, and nothing is asked after. */
+    @Test
+    fun aMatchStopsWhereItsModelMayBeAskedNoMore() = runTest {
+        for (why in listOf(HeldBackend.AI_OFF, HeldBackend.REMOVED)) {
+            var cues = 0
+            val held = object : MatchPlayer {
+                override suspend fun cue(text: String, tools: ToolRunner) = CueResult(tokens = 5, failed = why, usage = Usage(input = 5)).also { cues++ }
+            }
+            val t = table(MatchRules(paceMs = 0))
+            val match = AiMatch(t, listOf(held, held), engines())
+            val end = match.run()
+            assertEquals(1, cues, why)
+            assertNull(end.result)
+            assertTrue(end.stopped && why in end.words, end.words)
+            assertEquals(5L, match.usage.sumOf { it.input.toLong() }, "what it spent counts")
+            assertTrue(t.game.played.none { it.action is DuelAction.Concede })
+            assertTrue(t.game.played.mapNotNull { (it.action as? DuelAction.Note)?.text }.any { why in it })
+        }
     }
 
     @Test

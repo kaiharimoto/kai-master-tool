@@ -58,6 +58,12 @@ class HeldBackend(
             else -> "$name is off, which stopped ${work.dropLast(1).joinToString(", ")} and ${work.last()}."
         }
 
+        /**
+         * Whether [why] a model failed is that it may be asked no more: whoever asks it stops there, and holds it for neither a
+         * forfeit nor a wrong answer.
+         */
+        fun ends(why: String?): Boolean = why == AI_OFF || why == REMOVED
+
         private fun reachesWeb(tool: String): Boolean = tool.lowercase().replace("_", "") in setOf("websearch", "webfetch")
     }
 }

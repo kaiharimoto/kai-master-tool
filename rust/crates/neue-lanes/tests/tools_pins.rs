@@ -15,7 +15,7 @@ const AI: &str = "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/ai";
 
 /// What was ported from it, a Kotlin file, and its sum.
 const PINS: &[(&str, &str, &str)] = &[
-    ("tools (policy, mod)", "AiHost.kt", "42524f0f95c1bd92c758b78e44258e435b2e0a3757271eab5db77196308e5293"),
+    ("tools (policy, mod)", "AiHost.kt", "7bb90a15547e3005303bb14e672cb0aa77cfb22b3ca28aaf6c9fb95ebc4f258e"),
     (
         "tools (decks, edits, settings)",
         "AiDeckTools.kt",
@@ -36,14 +36,14 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "lab (mod, bench, files, judged, guide), run::Walk",
         "lab/Labs.kt",
-        "925d3c34ebb7b0b37b788cc620458a20c2ce03d6f3a6e4424501121445a7ea75",
+        "6e00ce6976f47f12ba622649190547dc3d6240e3d2d0cf2f9f6e2f2767e6d6e9",
     ),
     ("ai::lab::pick", "lab/LabPickDialog.kt", "612112d94791c97ef71a035de792a2fd9340148cbcace7783a1e06034e5484ac"),
     ("pages::settings::lab", "lab/LabSettings.kt", "0a8b2703035c4c70447c60bf5bbfc8eba838be6a42166d946338b024c293e395"),
     ("lab::desk", "../operator/OperatorLab.kt", "1eb6511a5816092bb25fbe2d02b339fe505df3d39a0cc9454907cf2447d6f89e"),
-    ("lab::run", "lab/LabRun.kt", "7691c56bd5a3ba883da577a77b1f0903fe56eadf5cb2da326b8905da18af5483"),
+    ("lab::run", "lab/LabRun.kt", "959dbcd6c97588d00b5029be774aef0fad7314d50d2890a3ee20b6a9576ce151"),
     ("lab::host", "lab/LabHost.kt", "a717962e42277a070771e40a584221b2b3d74ee8285741e4712792d7465999c8"),
-    ("neue-ai scores", "AiEval.kt", "4dfde9033c872f5f0203a314719d245aac0b60bd62160fad8e9be10d6e8ba728"),
+    ("neue-ai scores", "AiEval.kt", "65510e35ce6c38afadf0b02cae39cdcc2692d11e3a46c269390ae562c389a489"),
     ("neue-ai trials", "AiCrewTrial.kt", "3c9485a64d15a995ccc75cbabc5f559984a05d7f1eb531c518b86d09244d25ac"),
     ("neue-ai trials", "AiAdvisorTrial.kt", "41555e81a7040d83da781229c4ba1ae465149d11ad29eea29b754405fe98e341"),
     ("eval_pictures", "EvalPictures.kt", "3d1674a8629df6eaa3d79b55d2099ef0b1a58b7e0520fed53afcc264c614a92f"),
@@ -114,7 +114,7 @@ const PINS: &[(&str, &str, &str)] = &[
     (
         "tools::helpers, neue-ai's helper",
         "AiHelpers.kt",
-        "0104a2cbdc0ff6d2d6bd4123c5b71830eb9ab185f40f17b0c88e67500b30f08e",
+        "9e2316175e30165d14243a1d7af13c1bf34cffe83e69170890967e1e0e69a02d",
     ),
     (
         "tools::helpers, neue-ai's helping",
@@ -131,7 +131,7 @@ const PINS: &[(&str, &str, &str)] = &[
         "bc9a1cabb2f7fc12e49b58eb2b3035665a5e3f4aa297c4e60bdeed8ab1c7ff0b",
     ),
     ("tools::roles", "crew/AiCrewTools.kt", "b14fa53cbe5f571ced944b38be7eb4a8efe6e57f1e581d125e839be5b698e401"),
-    ("tools::duel", "AiDuel.kt", "d29d5b8f3cb568c1b809ea2020aee7930b7d756ad04160dcbf84e918c695c929"),
+    ("tools::duel", "AiDuel.kt", "34171ae768b2e14dd06cc1f336f554548056b041b6d43e9a64e63e484379713e"),
     (
         "tools::brain, tools::brains, tools::measure",
         "AiBrainTools.kt",

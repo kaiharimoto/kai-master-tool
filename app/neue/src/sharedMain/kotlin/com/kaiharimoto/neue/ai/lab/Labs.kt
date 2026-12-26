@@ -6,6 +6,7 @@ import com.kaiharimoto.mastertool.core.ai.BlindWork
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.ToolTiers
+import com.kaiharimoto.mastertool.core.ai.Usage
 import com.kaiharimoto.mastertool.core.ai.chessy.ChessyVoice
 import com.kaiharimoto.mastertool.core.ai.evidence.Ledger
 import com.kaiharimoto.mastertool.core.ai.lab.GuideMeasures
@@ -460,17 +461,20 @@ class Labs(
         val one = if (firstArm == a.arm) (a.arm to bookA) to (b.arm to bookB) else (b.arm to bookB) to (a.arm to bookA)
         val session = "lab-${plan.id}-judge-$pair"
         val r1 = LabRun.judge(h, judge, snap, one.first, one.second, session, make, close)
-        val r2 = LabRun.judge(h, judge, snap, one.second, one.first, session, make, close)
+        val r2 = if (r1.gone != null) r1.copy(usage = Usage()) else LabRun.judge(h, judge, snap, one.second, one.first, session, make, close)
         val spent = r1.usage + r2.usage
         val cents = (Prices.of(judge)?.let { Prices.cost(it, spent) * 100 })
         withContext(Dispatchers.IO) {
             insist { write(LabPaths.SPEND, json.encodeToString(LabBudget.Day.serializer(), LabBudget.add(day(), today(), spent, cents))) }
+            // One asked no more has read nothing: the pair waits, and is never kept as read without a verdict.
+            if (r2.gone != null) return@withContext
             val all = judged(plan.id) + LabJudge.Judged(
                 pair, r1.teaches ?: "none", r2.teaches ?: "none", r1.why, r2.why, judge.model,
                 readsFirst = r1.reads ?: "none", readsSecond = r2.reads ?: "none", judge = LabJudge.API, weak = plan.judgeWeak,
             )
             insist { write(LabPaths.judged(plan.id), json.encodeToString(ListSerializer(LabJudge.Judged.serializer()), all)) }
         }
+        r2.gone?.let { why -> log("refused", plan.id, "pair $pair", "not judged: $why"); return }
         log("judged", plan.id, "pair $pair", "${r1.teaches ?: "no verdict"} / ${r2.teaches ?: "no verdict"}${if (plan.judgeWeak) " (weak: the writer's own connection)" else ""}")
     }
 

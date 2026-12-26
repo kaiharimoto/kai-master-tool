@@ -596,7 +596,7 @@ fn play(input: Input, asked: &Asked, tell: &Tell<Told>) {
     m.cut = Box::new(move || clock.cut());
     let stopped = |words: String| End { result: None, words, stopped: true };
     let end = match m.run() {
-        Ok(Some(end)) => End { result: end.result, words: end.words, stopped: false },
+        Ok(Some(end)) => End { result: end.result, words: end.words, stopped: end.stopped },
         Ok(None) => {
             let turn = m.table.state().turn;
             let _ = m.table.say("Stopped by the person: no result is kept.");
@@ -763,9 +763,10 @@ pub(crate) fn hear(app: &mut App) -> bool {
 }
 
 impl Duels {
-    /// `spectating`: a match of Ai's is on the table: watched, never played into.
+    /// `spectating`: a match of Ai's is on the table: watched, never played into. One under way while this player sits at
+    /// others' table is not.
     pub fn spectating(&self) -> bool {
-        self.matches.live.is_some()
+        self.matches.live.is_some() && !self.net.guest()
     }
 
     /// `looksOn`: what is on the table is others' duel, a match of Ai's or a Lounge room's: read, and never played into.

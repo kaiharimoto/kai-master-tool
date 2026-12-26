@@ -251,8 +251,9 @@ impl Duels {
             self.played_out(&out, &format!("Played all {}:", hand_words::steps(total)));
             return true;
         };
-        // The table it was planned on has gone from under it: another duel, or a replay opened over it.
-        let same = self.replay.is_none() && self.game.as_ref().is_some_and(|g| g.header.id == out.duel);
+        // The table it was planned on has gone from under it: another duel, a replay opened over it, or others' table sat at.
+        let same =
+            self.replay.is_none() && !self.net.guest() && self.game.as_ref().is_some_and(|g| g.header.id == out.duel);
         if !(same && self.act_tagged(app, actions, Some(out.seat), out.run.tags(out.done))) {
             let why = self.problem.take().filter(|_| same).unwrap_or_else(|| "refused".into());
             let done = out.done;

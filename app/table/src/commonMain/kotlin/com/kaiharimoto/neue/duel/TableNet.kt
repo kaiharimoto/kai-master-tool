@@ -110,6 +110,12 @@ interface TableNet {
     companion object {
         /** What whoever only watches a room is told, as they press what is a player's. */
         const val WATCHING = "You are watching: sit down to play"
+
+        /** Said as a duel of one's own is dealt, or played on from a replay, while sitting at a table of others. */
+        const val OTHERS = "You are at a table with other people. Leave it first, in the Table menu, and then deal your own."
+
+        /** Why a guest keeps no replay: the duel's log is with whoever holds the table. */
+        const val THEIRS_TO_KEEP = "This duel's log is with whoever hosts the table: it is kept there, not here."
     }
 }
 

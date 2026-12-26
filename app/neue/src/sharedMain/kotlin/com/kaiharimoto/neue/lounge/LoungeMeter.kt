@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.lounge
 
 import com.kaiharimoto.mastertool.core.ai.BackendEvent
 import com.kaiharimoto.mastertool.core.ai.Compaction
+import com.kaiharimoto.mastertool.core.ai.HeldBackend
 import com.kaiharimoto.mastertool.core.ai.ModelBackend
 import com.kaiharimoto.mastertool.core.ai.TurnRequest
 import com.kaiharimoto.mastertool.core.duel.match.AgentPlayer
@@ -65,6 +66,9 @@ internal class LoungeMeter(private val model: ModelBackend, private val spending
         const val REFUSED = "the provider refused the connection"
         const val FAILED = "the provider could not answer"
 
-        fun whyNot(failed: String): String = listOf(SILENT, REFUSED).firstOrNull { it.equals(failed.trimEnd('.'), ignoreCase = true) } ?: FAILED
+        const val OFF = "Ai was turned off"
+        const val REMOVED = "the connection it ran on was removed"
+
+        fun whyNot(failed: String): String = if (failed == HeldBackend.AI_OFF) OFF else if (failed == HeldBackend.REMOVED) REMOVED else listOf(SILENT, REFUSED).firstOrNull { it.equals(failed.trimEnd('.'), ignoreCase = true) } ?: FAILED
     }
 }
