@@ -378,8 +378,8 @@ fn r62_the_later_of_two_stands_though_it_was_so_before() {
 
 # rust-work/r62-book: the referee's and the players' mends, for the day after the switch
 
-- **Handed over as patches** in [referee/](referee/README.md), nineteen, with the order of the day. Nothing of them is in a crate here.
-- They were made on a local branch (not pushed) on the lead's `f4a595bb2` with B1192 joined; the patches are all there is of it.
+- **Handed over as patches** in [referee/](referee/README.md), twenty-two, with the order of the day. Nothing of them is in a crate here.
+- They were made on a local branch (not pushed) on `15657aa4e` of this one; the patches are all there is of it.
 
 # rust-work/r62-book: a Field Spell over one's own (B1192), in both apps
 
