@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.files.WholeFiles
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.neue.sync.KeptAside
 import com.kaiharimoto.mastertool.core.ai.seminar.SeminarPaths
 import com.kaiharimoto.mastertool.core.ai.DeckLearning
@@ -112,17 +114,9 @@ class AiFiles(val root: File) {
             read(path)
             if (file(path).isFile) throw UnreadableFile(path)
         }
-        val target = file(path)
-        target.parentFile?.mkdirs()
-        val temp = File(target.parentFile, "." + target.name + ".tmp")
-        temp.writeText(text)
-        // Put in place in one step, the old file replaced (1.1.52: on Windows a rename onto a file fails, and the delete
-        // before the second try left no file at all for a moment — a course read then was gone).
-        try {
-            java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
-        } catch (e: java.io.IOException) {
-            java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-        }
+        // In one step, the old file replaced (1.1.52: on Windows a rename onto a file fails, and the delete before the second try
+        // left no file at all for a moment — a course read then was gone).
+        file(path).writeWhole(text)
         unread.remove(path)
     }
 
@@ -268,7 +262,7 @@ class AiFiles(val root: File) {
         if (all.isEmpty()) return delete(Unsent.PATH)
         val temp = File(target.parentFile, "." + target.name + ".tmp")
         OwnerOnly.writeText(temp, Unsent.write(all))
-        java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        WholeFiles.place(temp, target)
     }
 
     fun deleteSession(id: String) {

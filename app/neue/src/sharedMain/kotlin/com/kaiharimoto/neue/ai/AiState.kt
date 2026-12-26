@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.ai
 
+import com.kaiharimoto.mastertool.core.duel.ai.AiCue
 import com.kaiharimoto.neue.ai.feedback.FeedbackStore
 import com.kaiharimoto.neue.remote.PhoneRemote
 import com.kaiharimoto.neue.remote.remoteKeys
@@ -69,10 +70,12 @@ import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.platform.PickedFile
 import com.kaiharimoto.neue.platform.Platform
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Mutex
 import java.io.File
@@ -744,7 +747,7 @@ class AiState(internal val h: NeueHolders) {
          * conversation has not been given that key yet, so the guide is read once a conversation, not every cue.
          */
         guide: Pair<String, () -> String>? = null,
-        /** The person's own words, not a cue: the answer is coaching, and is checked (F.2). */
+        /** The person's own words, not a cue, which is the app's ([AiCue.BY]): the answer is coaching, and is checked (F.2). */
         asked: Boolean = false,
     ): String? {
         val text = words.trim()
@@ -762,7 +765,7 @@ class AiState(internal val h: NeueHolders) {
             ?: begin(connection, AiSession.MODE_DUEL)
         val guideBlock = guide?.takeIf { it.first != current.guideShown }?.second?.invoke()?.takeIf { it.isNotBlank() }
         val block = PromptBuilder.context(listOfNotNull(guideBlock) + context + host.situation(duel = true), null, null, false)
-        val turn = ChatTurn.user(text, block, System.currentTimeMillis())
+        val turn = ChatTurn.user(text, block, System.currentTimeMillis()).copy(by = if (asked) "" else AiCue.BY)
         val next = current.copy(turns = current.turns + turn, updatedAt = System.currentTimeMillis(), guideShown = guide?.first ?: current.guideShown).titled()
         commit(next)
         // An answer that never started is no cue (1.0.85): the turn is asked again once the connection works.
@@ -1124,13 +1127,38 @@ class AiState(internal val h: NeueHolders) {
      * Conversations saved one at a time, each one's newest last (1.0.92): saves launched side by side
      * could land out of order, an older turn written over a newer one. A null is a deletion, in turn.
      */
-    private val saves = LatestWrites<String, AiSession?>(scope, Dispatchers.IO) { id, s -> if (s == null) crews.reviews.delete(id) else files.saveSession(s) }
+    private val saves = LatestWrites<String, AiSession?>(scope, Dispatchers.IO, wrote = ::told) { id, s -> if (s == null) crews.reviews.delete(id) else files.saveSession(s) }
+
+    /** The conversation whose last save failed: that is said once, until one of its saves is kept again (B1097). */
+    private var unkept: String? = null
+
+    private fun told(id: String, saved: AiSession?, why: Throwable?) {
+        if (why == null) { if (unkept == id) unkept = null; return }
+        if (unkept == id) return
+        unkept = id
+        val words = if (why is kotlinx.serialization.SerializationException) "it holds a number that no file can hold" else why.message ?: "the file could not be written"
+        com.kaiharimoto.neue.platform.DiagnosticLog.event("a conversation could not be saved: ${why::class.simpleName}")
+        val title = saved?.title.orEmpty()
+        h.neue.note = com.kaiharimoto.neue.Note("${if (title.isBlank()) "A conversation" else "The conversation “$title”"} could not be saved: $words")
+    }
 
     /** Saves [s] behind whatever is being saved now. */
     internal fun save(s: AiSession) = saves.put(s.id, s)
 
+    /** Done once [flushSaves] has written them all: the app that closes holds the thread the saves are otherwise waited for on. */
+    private val flushed = CompletableDeferred<Unit>()
+
     /** Waits until every conversation saved so far is on the disk; a test may hold it. */
-    internal var saved: suspend () -> Unit = { withContext(Dispatchers.Main) { saves.settle() } }
+    internal var saved: suspend () -> Unit = {
+        val settled = scope.launch(Dispatchers.Main) { saves.settle() }
+        select<Unit> {
+            settled.onJoin {}
+            flushed.onJoin {}
+        }
+    }
+
+    /** Every conversation saved so far written on [off], for the app that closes on the thread these saves are made on (B478). */
+    internal fun flushSaves(off: CoroutineScope): Job = saves.flush(off).also { it.invokeOnCompletion { flushed.complete(Unit) } }
 
     /** A saved conversation, the newest copy: one still on its way to the disk before the file. */
     internal fun stored(id: String): AiSession? = if (saves.has(id)) saves.pending(id) else files.loadSession(id)

@@ -230,6 +230,8 @@ fn a_decks_file_is_offered_the_app_and_a_picture_is_not() {
             ("/document/primary:Download/Made up.ydk", "chemical/x-made-up"),
             ("/files/v1.2/deck.ydkx", "chemical/x-made-up"),
             ("/files/web.ydkw", "chemical/x-made-up"),
+            ("/files/v1.2/deck.ydk", "chemical/x-made-up"),
+            ("/files/v1.2/web.ydkw", "chemical/x-made-up"),
         ] {
             assert!(offered(manifest, path, kind), "{whose}: {path} as {kind}");
         }

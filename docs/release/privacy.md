@@ -25,7 +25,12 @@ any website does.
 works all the same, with what it has.
 
 **The Kotlin app up to 1.3.6 asks a fifth**: every card's large picture, about 2 GB, from the first minute, before the setup's question about it
-is answered. 1.3.6 was watched doing it. From 1.3.7 it waits for a yes, as the Rust app does: held by a test (`ArtAskedTest`), and not watched.
+is answered. 1.3.6 was watched doing it. From 1.3.7 it waits for a yes, as the Rust app does. That was watched on 25 December at the commit 1.3.7 is made
+from, run from its source: in a new folder, and in one where 1.3.6 had begun and the setup was still unanswered, no large picture was asked for. **Whoever
+pressed *Later* in 1.3.6 and never said yes is not asked again**: 1.3.7 goes on fetching, and Settings turns it off. The Rust app in the old one's place did the same with both folders.
+
+`tools/release/network-watch.py` is that closed network. `rust-release.yml` runs it on the Linux package before anything is published, and stops if the
+app, with nobody's yes, asks for anything but these four or says anything of the person. It passes on the Rust app and fails on 1.3.6, as it should.
 
 ## What the app asks for once the person says so
 
@@ -72,18 +77,25 @@ the synced copy or any request. Backups and the diagnostics file name the folder
   file goes too, and cannot be opened elsewhere. The Rust app turns this off.
 - **Removing the app** on a computer leaves its folder. Delete it by hand.
 
-## What the public page must change
+## The public page
 
-[The page as it should read](privacy-page.html) is written, and waits for kai: whatever is on `main` in `site/` is published. What the page of
-1 October says that is not so, or does not say:
+[site/privacy.html](../../site/privacy.html) is what people read. It is up since 25 December 2026, on kai's word, and is the only text of it. Until then the
+page of 1 October stood, which was wrong on uninstalling, on Yugipedia and on Google Drive, and left out much of the tables above.
 
-1. Uninstalling "removes them": not on a computer.
-2. Keys are "never put in a backup": true of the app's own, not of Android's.
-3. Yugipedia only "when the assistant looks up rulings": it is asked at a first start and then weekly.
-4. What Google Drive holds is "never sent to anyone else": where the person uses Ai, a deck or a note that came by Drive goes to their provider like
-   any other. Google's own rules for the permission turn on this sentence.
-5. Not named: the 2 GB of pictures, YGOResources, YouTube, DuelingBook and course sites, the phone's speech service, the Lounge and Cloudflare, duels
-   on one network, Your site, the remote and Claude at your desk, Python, and a saved guide holding the person's notes.
-6. Synced copies and backups are not encrypted.
-7. Providers have age limits of their own.
-8. The only contact is a public issue. A private address is needed (K13), and the parts for the EU and the UK (K14): neither is in the new page.
+**Whoever changes what the app sends anywhere writes the change to that page in the same work, here below. Only kai puts it up**: whatever is on `main` in
+`site/` is published.
+
+**True only once 1.3.7 (desktop) and 1.5.13 (Android) are out**: "every card's large picture, about 2 GB, if you say yes to it". 1.3.6 and 1.5.12, the
+newest on 25 December, begin without a yes. Take this paragraph out when both are released.
+
+Waiting for kai:
+
+1. The only contact is a public issue. A private address is needed (K13).
+2. Who is responsible, and the parts for the EU and the UK (K14); an age, if the page is to name one (K5).
+
+**Said since the first of these went up** (25 December, on kai's word): what the app asks for by itself "[doesn't] include your name or your deck lists, but YGOPRODeck can tell which
+cards you looked at". It is so in 1.3.6 and in what 1.3.7 is made from: the card list, small pictures by their card's number and one at a time, two public lists of Yugipedia's and GitHub's
+releases, each with the app's name and version or nothing. A new request that begins by itself makes that sentence be read again.
+
+**labrynth.info/privacy.html is a copy**, in kai's repository for that site (`privacy.html` on its `main`), of the same text word for word; only the link at its head differs, since the page
+before it there is kai's guide. When the page here changes, so does that one, on kai's word.

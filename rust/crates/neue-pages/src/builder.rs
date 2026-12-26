@@ -396,8 +396,6 @@ pub struct BuilderState {
     /// That field while it is written in: where its caret stands, what is chosen of it and its own steps back. What it says is
     /// `query`, and one set by anything else has its caret at the end ([`BuilderState::search`]).
     writing: Field,
-    /// The search was asked for while the pool was a layer that was away: it has the keys once the pool comes out.
-    pub(crate) search_asked: bool,
     /// The pool, which the width made a layer, out over the deck (`poolOut`).
     pub pool_out: bool,
     /// The side column, the same (`columnOut`).
@@ -497,7 +495,6 @@ pub(crate) struct Own {
     lean: Rc<Lean>,
     scrolled: Cell<Scrolled>,
     pool_header: Cell<f32>,
-    search_asked: bool,
     out: (bool, bool),
     dock_pane: DockPane,
     swatches: Swatches,
@@ -539,7 +536,6 @@ impl BuilderState {
         swap(&mut self.lean, &mut other.lean);
         self.scrolled.swap(&other.scrolled);
         self.pool_header.swap(&other.pool_header);
-        swap(&mut self.search_asked, &mut other.search_asked);
         swap(&mut self.pool_out, &mut other.out.0);
         swap(&mut self.column_out, &mut other.out.1);
         swap(&mut self.dock_pane, &mut other.dock_pane);
@@ -603,7 +599,6 @@ impl BuilderState {
             pointed: None,
             search_focused: false,
             writing: Field::default(),
-            search_asked: false,
             pool_out: false,
             column_out: false,
             ai_layer: (false, false),
@@ -1688,6 +1683,8 @@ pub(crate) struct Scrolled {
     pub card: i32,
     /// The groups over it.
     pub groups: i32,
+    /// The deck's switches, where a narrow row runs them on.
+    pub row: i32,
 }
 
 /// The side column's two.
@@ -2222,6 +2219,8 @@ pub const SIDE: &str = "deck:side";
 pub const SHOW_POOL: &str = "deck:show-cards";
 /// The side column.
 pub const SHOW_COLUMN: &str = "deck:show-column";
+/// The deck's switches, where a narrow row runs them on.
+pub(crate) const ACROSS: &str = "scroll:across:deck";
 /// How the groups stand; each of the three is this and its words, `deck:arrange:as-is`.
 pub const ARRANGE: &str = "deck:arrange";
 
@@ -2273,6 +2272,7 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
         plain(if on { "Show groups" } else { "Show card" }, SHOW_COLUMN, "The side column", DeskAction::ToggleInspector)
     });
     let mut before = Vec::from_iter(cards);
+    let from = before.len();
     before.push(toggle(GROUPS, on, "Groups", groups, keys(DeskAction::ToggleKeys).as_deref()));
     if phone {
         let opens = ActionStyle { opens: true, ..ActionStyle::default() };
@@ -2313,7 +2313,19 @@ fn lens_row(kit: &Kit, state: &BuilderState, frame: &Frame) -> Node {
         before.iter().chain(&after).map(|n| measure(n, Constraints::up_to(INFINITY, INFINITY)).bounds.width).sum();
     let room = width - 2 * inset - taken - gap * (before.len() + after.len()) as i32;
     let mut items = before;
-    items.push(count_line(kit, deck, room).weighted(1.0, true));
+    // A hair too little cuts no word: the row stands as it is.
+    if room < -px(8.0) && !phone {
+        // Too narrow for them all: what brings the pool and the side column back stands, and the switches run on between.
+        let shows = items.split_off(from);
+        let runs = vec![
+            Modifier::Clip,
+            Modifier::Named(ACROSS.into()),
+            Modifier::HorizontalScrolled(state.scrolled.get().row),
+        ];
+        items.push(Node::row(gap, Bias::CENTER, shows).outside(runs).weighted(1.0, true));
+    } else {
+        items.push(count_line(kit, deck, room).weighted(1.0, true));
+    }
     items.extend(after);
     Node::row(gap, Bias::CENTER, items).with(Modifier::FillMaxSize).outside(row_place(kit, state, inset))
 }

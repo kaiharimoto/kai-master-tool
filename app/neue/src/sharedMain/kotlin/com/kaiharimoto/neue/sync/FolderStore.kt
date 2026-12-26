@@ -1,5 +1,6 @@
 package com.kaiharimoto.neue.sync
 
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.sync.SyncException
 import com.kaiharimoto.mastertool.core.sync.SyncStore
 import kotlinx.coroutines.Dispatchers
@@ -26,16 +27,9 @@ class FileFolderStore(private val folder: File) : SyncStore {
     override suspend fun write(name: String, bytes: ByteArray) = withContext(Dispatchers.IO) {
         if (!this@FileFolderStore.folder.isDirectory) throw SyncException("The sync folder is not there any more. Choose it again in Settings › Sync.")
         val target = File(root, name)
-        target.parentFile?.mkdirs()
-        val temp = File(target.parentFile, ".${target.name}.tmp")
         try {
-            temp.writeBytes(bytes)
-            if (!temp.renameTo(target)) {
-                target.delete()
-                if (!temp.renameTo(target)) throw SyncException("A file could not be saved in the sync folder.")
-            }
+            target.writeWhole(bytes)
         } catch (e: java.io.IOException) {
-            temp.delete()
             throw SyncException("A file could not be saved in the sync folder: ${e.message}", e)
         }
     }

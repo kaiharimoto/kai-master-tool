@@ -126,7 +126,7 @@ const PINS: &[(&str, &str, &[&str])] = &[
             "if (duels.watchSeat != null && duels.watchSeat != prefs.aiSeat) duels.forgetTriggers()",
             "val aiRolls = if (aiAtTable(h) && prefs.aiPlays && live?.state?.solo == false) prefs.aiSeat else null",
             "duels.aiEngaged = aiAtTable(h) && live?.state?.solo == false && (prefs.aiPlays || duels.aiSession != null)",
-            "LaunchedEffect(duels.fired, duels.queuedCue, h.ai.running, watching, live?.state?.turn, live?.state?.active, prefs.aiPlays, duels.aiAnswering, duels.held, duels.spectating) {",
+            "LaunchedEffect(duels.fired, duels.queuedCue, h.ai.running, watching, live?.state?.turn, live?.state?.active, prefs.aiPlays, duels.aiAnswering, duels.held, duels.spectating, duels.aiWatch.putBack) {",
             "if (h.ai.running) return@LaunchedEffect",
             "if (duels.spectating) return@LaunchedEffect",
             "if (duels.aiAnswering || (!watching && duels.held != null)) duels.dontWait()",
@@ -185,7 +185,8 @@ const PINS: &[(&str, &str, &[&str])] = &[
         "neue_pages::pages::duel::at_table::mind (whose answer ends)",
         "app/neue/src/sharedMain/kotlin/com/kaiharimoto/neue/NeueHolders.kt",
         &[
-            "d.aiSession?.let { id -> if (ai.running && ai.session?.let { it.id == id && it.mode == AiSession.MODE_DUEL } == true) ai.stop() }",
+            "val answers = d.aiSession?.let { id -> ai.running && ai.session?.let { it.id == id && it.mode == AiSession.MODE_DUEL } == true } == true",
+            "if (answers) ai.stop()",
         ],
     ),
     (

@@ -253,7 +253,7 @@ fun NeueEffects(h: NeueHolders) {
             snapshotFlow { neue.ready }.first { it }
             if (state.deckId != null || !state.deck.isEmpty) return@LaunchedEffect
             val id = StartingDeck.pick(h.deps.deckRepository.all().map { it.entry }, neue.prefs.defaultDeckId)
-            if (id != null && state.deckId == null && state.deck.isEmpty) state.load(id)
+            if (id != null && state.deckId == null && state.deck.isEmpty) state.offer(id)
         }
         // The art library takes the pool in its own order, and what is on screen first.
         LaunchedEffect(state.index) { if (state.index.size > 0) h.art.catalogue(state.index.cards) }

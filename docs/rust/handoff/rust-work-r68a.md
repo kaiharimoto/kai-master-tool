@@ -410,4 +410,48 @@ Read on Linux, in the same unhurried night of 12 hours, with counters that were 
   run before, and no tunnel is left. That the number then was another program's fits with this; it was not itself seen.
 - **Its memory** is private bytes, which say what the process holds: 21 MB at first, 126 at most (4.0 h), and down to 60 to 67 a real minute and
   more after Chessy came, as her whole pictures go. The same at each later start: 108 or 109, then 43 to 50. So what the app lets go of there is given back.
+- **The Intel Mac** passes as before: 91 MB at first, 213 at its highest, and 119 to 150 once Chessy's whole pictures are gone.
 - **The Mac with Apple's chip was not walked**: GitHub had no machine for it. Its second reading is still owed, and so is `vmmap`'s.
+
+## The scripts of an update on Windows, in a folder of any letters (B730)
+
+- **What changed in Kotlin**: `Unattended`'s four Windows scripts begin with `cd /d "%SystemRoot%"` and `chcp 65001`; `cmdFile` and `vbsFile` write them
+  (UTF-8 with Windows' line ends; UTF-16 with its mark); `findstr` reads `<"%ALIVE%"` in place of the name; `DeskLaunch.windowsScript` begins a script by
+  its name in its own folder. `windowsManual`, a person's own Update, is among them. `MacInstall` is as it was.
+- **`%SystemRoot%` and not `System32`**, where Rust's went: the shell looks where it stands before `PATH`, and the harness puts its own `msiexec` in
+  front there. Neither folder can be written to without an administrator. Rust's scripts are now the same words, and the lane holds them.
+- **Seen on Windows** (run 51831600002, `b5c4f927be`), in both folders: the update went in; it was put back after a build that never answered; the rollback,
+  the restart, a person's Update and the keeper did what they do elsewhere. `chcp` did not waver. *unmended*, a person's Update without `chcp`, never
+  ended in either folder.
+- **The job was red all the same**, for the harness: three scenes had a program name of 26 letters or more, which `tasklist` cuts at 25, so the scripts' wait
+  did not find the old build and went on. The app's own have 18 and 16 (`NeueMasterTool.exe`, `neue-preview.exe`), so nothing that ships
+  was hit; one that somebody renamed could have been. The scripts now find the process by its number in the list that number and name left, and the harness
+  has long names in both folders.
+- **What the job runs**, by `build-app.yml`'s job *Windows scripts* on a `claude/**` branch. Six scenes run again in each of the two folders: the
+  update that goes in, the one put back after a build that never answers, a rollback, a restart, a person's Update and the keeper.
+  *unmended* runs the old way beside them and says what it did; it cannot fail the job.
+- **Begun by `cmd /d /c`** (`windowsBegins`, hunt/platform's review): by name in its own folder, and by its whole path where the folder is on a
+  server, where the shell cannot stand. `/d` keeps what the computer runs in every shell from moving it. An `&` in a server's path is still open.
+- **If `chcp` wavers on Windows** (it is said to make a script unsteady), the paths go over as environment variables and the script is ASCII.
+- **Not covered there**: a real `.msi`, `schtasks`, and an account that has such a name.
+
+## A restart beside an update's script (B1114)
+
+- **The scripts do not know of one another**, by number or by name: that they now find the old build by its number changed nothing here. Only the app
+  can keep it to one, and it did not in the seconds in which it closes.
+- **Once the new build runs**, a restart of it does no harm: the update's script finds `alive.json` within five seconds, and the restart leaves that file as it is.
+  The restart's hold on the keeper may be let go of early by the update's; a second start then ends by itself (`InstanceLock`).
+- **While the new build has not said it is alive**, nobody can ask it for a restart through the desk where the server was open before, since then its server is not open yet.
+- **The operator's walk asks for it** (`one_at_a_time`): a second restart within the first one's last second and a half, in both apps on Linux and in Rust's elsewhere;
+  and on Windows and the Macs a restart as soon as an update's script says that it waits. Where the app had gone already it says NOT TRIED. With Kotlin's mend taken out
+  the first of them fails.
+- `WinScripts`' *restart-beside-update* begins both on purpose and says what came of it. It cannot fail the job, and has not run yet.
+
+## A Mac's own quit (B1115, B1116), and an update that was cut off
+
+- **B1115**: `MacChrome.quits` keeps what is owed and then answers `performQuit`. A fake answer holds it here; the real one is asked by `switch-mac.sh`, which sends both
+  apps the Apple event of a logout. Kotlin up to 1.3.7 may answer "called off" there and is told of; a later one may not. It has not run.
+- **B1116**: the keeper's check looks at `kern.boottime`. `MacKeeperTest` runs the check itself in a shell, with the Mac's programs played by functions. A script's
+  hold that a shutdown left is passed by the same way.
+- **An update's script says that it waits** before it does, in `operator/update.log`, on Windows and the Mac: where nothing follows, it was cut off there. The line is
+  no outcome, so `desk_status` goes on saying the last one.
