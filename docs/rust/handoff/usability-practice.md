@@ -1,6 +1,6 @@
 # usability/practice
 
-**The redesigns to choose from are `docs/usability/ready.md`** (26 December): eleven commits, each on the lead's base c5d547556 by itself, Rust alone. hand 56959d8e7, paste 04666387b, setup 07311d85d, event 20f10fa4d, duel b048ae6cb, ai 475c4f743, guide ed3a56804, index 5a66fbce0, empty 4567ba75b, whole 655559218, siding 1ff4c3fab.
+**The redesigns to choose from are `docs/usability/ready.md`** (26 December): twelve commits, each on the lead's base c5d547556 by itself, Rust alone. hand 56959d8e7, paste 04666387b, setup 07311d85d, event 20f10fa4d, duel b048ae6cb, ai 475c4f743, guide ed3a56804, index 5a66fbce0, empty 4567ba75b, whole 655559218, siding 561a19b90, name 0fb395c3e.
 They are joined at this branch's tip, which also says how the pasted deck and the shorter setup go together (`start.rs`, `imports.rs`).
 What stood here before (`51d58dfd9`, `usability/first-deck`, the event, Ai and the guide on this tip) is in them; take these and not those.
 
@@ -10,7 +10,7 @@ What stood here before (`51d58dfd9`, `usability/first-deck`, the event, Ai and t
   page names how many each redesign moves.
 - **hand, event, index, empty, whole and siding are the mended ones** (26 December, after critic A's record, `docs/improve/eleven-redesigns.md` on `improve/a-critic`). What was offered before them stands at
   `5b883885f`; take these. The other five are as they were.
-- **One stranger on a phone** had all eleven from an empty home to a played hand in 27 presses; the page's last section says what it stumbled on. None of that is mended.
+- **Three strangers on a phone** (upright 27 presses, lying down 44, siding 47): the page's last section. What they found in the app as it stands is mended apart, each on the lead's base: B1280 (Kotlin 1093cd388, Rust 0dc9a4853) and B1292 (30ff1a315).
 - **B1202** (a phone told that the app waits) and the greeting of the first start (4e6ffdce1) are joined by the lead.
 
 **Below is what was written before that day.**

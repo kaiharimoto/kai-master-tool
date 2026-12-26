@@ -166,24 +166,53 @@ fn a_card_is_sided_out_and_in_for_the_turn_chosen_and_kept_in_the_deck() {
     assert_eq!((deck.main.len(), deck.side.len()), (40, 15));
 }
 
+/// The page scrolled until `card` is in sight whole: out of it a press is a box with nothing in it.
+fn shows(window: &mut Window, card: &str) {
+    for step in 0..200 {
+        if window.hands.page.press_at(card).is_some_and(|r| r[3] - r[1] > 90.0) {
+            return;
+        }
+        window.hands.app.scrolls.insert("scroll:siding:body".to_string(), step as f32 * 20.0);
+        window.settled();
+    }
+    panic!("{card} is never in sight");
+}
+
 /// At any number: a sixth card out opened a second row, and the next tap took back one already out.
 #[test]
 fn the_deck_stays_where_it_is_however_many_cards_are_sided() {
     for (form, size, density) in [(Form::Desk, (1920, 1200), 1.0), (Form::Phone { tall: true }, (1080, 2400), 3.0)] {
         let mut window = over(form, size, density, 3);
         let main: Vec<String> = (0..12).map(|i| format!("siding:card:main:{i}")).collect();
+        // On a phone the deck is under the fold.
+        shows(&mut window, &main[11]);
         let side = "siding:card:side:0".to_string();
         let shown = |window: &Window, name: &String| window.hands.page.press_at(name).map(|r| r.map(f32::to_bits));
         let places = |window: &Window| main.iter().chain([&side]).map(|name| shown(window, name)).collect::<Vec<_>>();
         let stood = places(&window);
-        assert!(stood.iter().any(Option::is_some), "the deck is on the page");
-        for (at, card) in main.iter().enumerate().filter(|(at, _)| stood[*at].is_some()) {
+        for (at, card) in main.iter().enumerate() {
             if form.touch() {
                 window.tap(card);
             } else {
                 window.click(card);
             }
             assert_eq!(places(&window), stood, "{form:?}, after {} out", at + 1);
+        }
+        // Past five they lie over one another, and the last of them ends within its own half.
+        let out = plan(&window, 3, Turn::First).out;
+        assert_eq!(out.len(), 12);
+        shows(&mut window, &side);
+        if form.touch() {
+            window.tap(&side);
+        } else {
+            window.click(&side);
+        }
+        let copies = |ids: &[CardId], at: usize| ids[..at].iter().filter(|id| **id == ids[at]).count();
+        let shown = |name: String| window.hands.page.whole(&name).unwrap_or_else(|| panic!("{name}"));
+        let into = shown(format!("siding:in:0:{}:0", card(&window, "side", 0).0));
+        for at in 0..out.len() {
+            let r = shown(format!("siding:out:0:{}:{}", out[at].0, copies(&out, at)));
+            assert!(r[2] < into[0] && r[1].to_bits() == into[1].to_bits(), "{form:?}, {at}: {r:?} {into:?}");
         }
     }
 }
@@ -427,6 +456,27 @@ fn the_deck_sided_is_chosen_from_the_web_and_the_way_back_goes_to_it() {
     window.click("siding:back");
     window.settled();
     assert_eq!(window.hands.shell.page(), PageId::Format);
+}
+
+/// In no web its name looked as if it could be pressed, and somebody new went round by Decks for another.
+#[test]
+fn a_deck_in_no_web_is_chosen_from_the_library() {
+    let mut window = siding(1);
+    let ids = window.ids();
+    let copies = webs(&mut window, |webs, app| [2, 0].map(|at| webs.copy_to_library(app, &ids[at]).expect("copied")));
+    webs(&mut window, |webs, app| webs.side(app, &copies[0], None));
+    let (one, other) = (window.deck(&copies[0]).entry.name, window.deck(&copies[1]).entry.name);
+    window.click("siding:as");
+    let rows = window.menu();
+    assert!(rows.len() >= 2 && rows.iter().all(|row| !row.contains('\u{2605}')), "{rows:?}");
+    assert_eq!(window.chosen(), [one]);
+    choose(&mut window, "sideas", &copies[1]);
+    assert_eq!(window.hands.shell.page(), PageId::Siding);
+    let said = window.said();
+    let at = said.iter().position(|words| words == "Siding as").expect("whose plans these are");
+    assert_eq!(said[at + 1], other);
+    // It has no web to go back to.
+    assert!(!window.has("siding:back"));
 }
 
 fn webs<R>(window: &mut Window, does: impl FnOnce(&mut Webs, &mut App) -> R) -> R {

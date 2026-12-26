@@ -852,6 +852,64 @@ fn a_narrow_tables_next_steps_through_the_turn_and_out_of_it() {
     assert_eq!((t.state().turn, t.state().active), (2, 1));
 }
 
+/// A hand's cards are small on a phone, and which one it is was three presses to learn. A card face down across the table is
+/// nobody's to name.
+#[test]
+fn what_a_card_can_do_is_headed_by_its_name_on_a_phone() {
+    let mut t = Table::phone();
+    let uid = t.held(0, true, 0);
+    let name = t.name(uid);
+    let headed = |t: &Table| t.window.hands.page.whole("duel:verb:name");
+    let times = |t: &Table| t.window.said().iter().filter(|said| **said == name).count();
+    let before = times(&t);
+    assert!(headed(&t).is_none());
+    t.tap_at(t.card(uid));
+    let head = headed(&t).expect("a name over what it can do");
+    assert_eq!(times(&t), before + 1, "{:?}", t.window.said());
+    // It is no way to do anything, and lets nothing under it be pressed.
+    let logged = t.log();
+    t.tap_at((f32::midpoint(head[0], head[2]), f32::midpoint(head[1], head[3])));
+    assert!(t.log() == logged && t.duel().verbs_shown());
+    let far = t.state().seat(1).expect("a seat").pile(PileKind::Hand)[0];
+    let set = neue_core::duel::action::Move {
+        uid: far,
+        to: zone(1, ZoneKind::Monster, 2),
+        pos: Some(neue_core::board::board_card::CardPosition::FaceDownDef),
+        how: None,
+        over: false,
+    };
+    t.duels(|d, app| {
+        d.clear_selection();
+        d.act(app, &[DuelAction::Move(set)], Some(1));
+        d.clear_selection();
+    });
+    t.pass(10_000);
+    t.tap_at(t.card(far));
+    assert!(t.duel().inspected == Some(far) && t.window.says("Target"), "{:?}", t.window.said());
+    // Both hands lie open at this table until it is set to show each player their own.
+    assert!(headed(&t).is_some());
+    t.duels(|d, _| d.clear_selection());
+    t.window.hands.app.update_settings(|s| s.duel.knowledge = "seat".into());
+    t.pass(1_000);
+    t.tap_at(t.card(far));
+    assert!(t.duel().inspected == Some(far) && t.window.says("Target"), "{:?}", t.window.said());
+    assert!(headed(&t).is_none(), "{:?}", t.window.said());
+}
+
+/// Lying down the card is read beside the table, and its name was under the picture and out of sight.
+#[test]
+fn a_card_read_on_a_phone_lying_down_begins_with_its_name() {
+    let mut t = Table::new(Form::Phone { tall: false }, (1600, 720), 2.0);
+    let uid = t.held(0, true, 0);
+    let name = t.name(uid);
+    t.tap_at(t.card(uid));
+    let rail = t.window.hands.rect("scroll:duel:card");
+    let page = t.window.hands.page.said();
+    let said = page.all().into_iter().filter(|said| said.name == name).map(|said| said.at).collect::<Vec<_>>();
+    let within = |at: &[f32; 4]| at[0] >= rail[0] && at[2] <= rail[2] && at[1] >= rail[1] && at[3] <= rail[3];
+    assert!(said.iter().any(within), "{said:?} in {rail:?}");
+}
+
 /// A card's text on a phone runs past the drawer's foot, and is read to its end (B1033). Its figures, which the table has no
 /// room for there, stand over it.
 #[test]

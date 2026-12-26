@@ -21,6 +21,7 @@ use neue_kit::kit::Role;
 use neue_kit::kit::{ActionStyle, Kit};
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, measure};
 use neue_kit::press::Press;
+use neue_kit::reader::{Is, What};
 use skia_safe::textlayout::TextAlign;
 
 use super::duels::Duels;
@@ -544,6 +545,18 @@ pub(super) fn verb_strip(v: &View<'_>, out: &mut Layers<'_>) {
     let mut rows = Vec::new();
     // Upright on a phone the inspector is a drawer, and a finger has no other way to it from the card.
     if kit.touch && l.drawers && (menu.is_some() || v.duels.watching()) {
+        // Which card it is, for whoever may know it: its picture alone is small in a hand, and *Read it* was three presses.
+        if let Some(card) = s.card(uid).filter(|_| v.reads(uid)) {
+            let name = kit.nu_text(&v.name_of(card), Role::Label, kit.colors.ink, Some(2), TextAlign::Left);
+            let (side, up, down) = (kit.px(8.0), kit.px(12.0), kit.px(4.0));
+            let name = name.is(Is::a(What::Heading)).outside(vec![
+                Modifier::FillMaxWidth,
+                Modifier::Named(format!("{VERB}name")),
+                Modifier::Press(Press::hold()),
+                Modifier::Padding(side, up, side, down),
+            ]);
+            rows.push(name);
+        }
         rows.push(chip(kit, format!("{VERB}read"), "Read it", None, false, true));
     }
     if let Some(menu) = &menu {
