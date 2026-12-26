@@ -10,7 +10,7 @@ use neue_core::kotlinx;
 use neue_core::stored::generated::{PrepDoc, TestGame};
 use neue_kit::kit::{Kit, Role};
 use neue_kit::layout::{Constraints, INFINITY, Property, Reading, measure};
-use neue_pages::builder::{ADVANCED, Form, SEARCH, TO_SIDE};
+use neue_pages::builder::{ADVANCED, FILTERS, Form, SEARCH, TO_SIDE};
 use neue_pages::shell::{Drawn, Note, PageId};
 use neue_pages::webs::Webs;
 
@@ -348,5 +348,25 @@ fn a_row_of_the_pool_s_cards_stays_on_a_phone_lying_down() {
             assert!(tall(&window) >= whole - 1.0, "{size:?}, x{letters}: {} of {name}", tall(&window));
             assert!(row(&window) >= 48.0, "{size:?}, x{letters}: {} dp of a card by {name}", row(&window));
         }
+        // Asked for, and typed in from wherever the lines stand, the search is in sight.
+        let sought = |window: &Window| window.hands.page.press_at(SEARCH).map_or(0.0, |r| r[3] - r[1]);
+        assert!(sought(&window) < 40.0, "{size:?}, x{letters}: the search never left");
+        window.hands.app.builder.focus_search();
+        window.settled();
+        assert!(sought(&window) >= 40.0, "{size:?}, x{letters}: {} dp of it, asked for", sought(&window));
+        for _ in 0..4 {
+            window.hands.drag(at, (at.0, at.1 - 40.0), 5);
+            window.hands.wait(700);
+        }
+        window.settled();
+        assert!(sought(&window) < 40.0, "{size:?}, x{letters}: it stays where a finger puts it");
+        window.typed("a");
+        window.settled();
+        assert!(sought(&window) >= 40.0, "{size:?}, x{letters}: {} dp of it, typed in", sought(&window));
+        // And the filters come into sight as they open, over the same row.
+        window.tap(FILTERS);
+        window.settled();
+        assert!(!said(&window, "Order").is_empty(), "{size:?}, x{letters}: {:?}", window.said());
+        assert!(row(&window) >= 48.0, "{size:?}, x{letters}: {} dp of a card by the filters", row(&window));
     }
 }
