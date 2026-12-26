@@ -818,16 +818,16 @@ Every script that opens either app and has its pictures kept by a workflow, read
 | `rust-switch-trial` (`switch-android-keeps.sh`) | It had a network and fetched them; they were not seen only because the launcher's message and the first start stood over the page | No network |
 | `android-key-rehearsal` (`rehearse-update.sh`) | **Yes**, the pool on four pictures | The cards' own places answer nothing there; its made-up GitHub does |
 | `android-smoke`, a crash (`crash-keeps.sh`) | It could | No network |
-| `rust-android-day` with *versions* (`versions.py`, the Kotlin app beside it) | **Yes**, `kotlin-2` and `kotlin-3` | Open, r67b's: told |
-| The same with *talks* (`talks.py`) | It could: it stops at the first start's page | Open, r67b's: told |
+| `rust-android-day` with *versions* (`versions.py`, the Kotlin app beside it) | **Yes**, `kotlin-2` and `kotlin-3` | No network while that app is open (r67b, 38c271e9a) |
+| The same with *talks* (`talks.py`) | It could: it stops at the first start's page | The same |
 | `android-smoke` (`NeueSmokeTest`, `walk.sh`) | **Yes**, `neue-smoke.png`: its deck is of four real passcodes, and it waits for their art on purpose | Open, for the lead: it is what a Kotlin release waits for, so not changed unwalked |
 | `rust-android`, `rust-android-day` (the day, the takes), `rust-phone-duel` | No: the made-up pool is seeded as fresh that day, and none is fetched | |
 | `rust-window-walk`, `windows-letters` | No: no network, or a made-up pool | |
 | `rust-update-walk`, `rust-week-boxes`, `rust-operator-walk` | No pictures of cards are kept, or the way out is shut | |
 | `shots`, `build-app`'s studio | Yes, by intent: they are kai's own pictures for the README and for comparing | |
 
-- `tools/android/no-network.sh` turns it off and ends well only where Android itself says it has none. A ping says nothing: an emulator passes none on. `walks.rs` holds the three scripts to asking it
-  before the app is first opened, and `rehearse-update.sh` to shutting every host the app has (`neue_net::HOSTS`).
+- `tools/android/no-network.sh` turns it off and ends well only where Android itself says it has none. A ping says nothing: an emulator passes none on. It is r67b's, who wrote one in the same minutes. `walks.rs` holds the three scripts to asking it
+  before the app is first opened, r67b's two to opening the Kotlin app inside it, and `rehearse-update.sh` to shutting every host the app has (`neue_net::HOSTS`).
 - None of this has run on an emulator yet. No workflow file needs a change for it.
 - The artifacts that hold real cards already lie there until they run out. Nothing was deleted.
 

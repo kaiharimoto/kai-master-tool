@@ -193,6 +193,12 @@ fn a_walk_that_keeps_pictures_of_the_app_itself_takes_the_network_away_first() {
         assert!(opened.is_some(), "{path} opens the app some other way now");
         assert!(shut.is_some_and(|shut| Some(shut) < opened), "{path} opens the app with the network on");
     }
+    // Two open it late, after what needs the network, and by one way in alone.
+    for path in ["rust/crates/neue-android/versions.py", "rust/crates/neue-android/talks.py"] {
+        let text = read(path);
+        let (all, shut) = (text.matches("self.beside").count(), text.matches("without_a_network(self.beside)").count());
+        assert!(shut == 1 && all == shut, "{path} opens the Kotlin app {all} times, {shut} of them without a network");
+    }
     // This one fetches an update from a made-up GitHub on the emulator itself, and has the cards' own places shut instead.
     let text = read("tools/android/rehearse-update.sh");
     for host in neue_net::HOSTS {
@@ -218,7 +224,12 @@ fn an_emulator_with_a_network_is_not_walked() {
             std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("it runs");
         }
         let helper = repository().join("tools/android/no-network.sh");
-        let ended = Command::new("bash").arg(helper).env("PATH", &path).output().expect("it ran");
+        let ended = Command::new("bash")
+            .arg(helper)
+            .env("PATH", &path)
+            .env("ANDROID_SERIAL", "emulator-5554")
+            .output()
+            .expect("it ran");
         assert_eq!(ended.status.success(), alone, "{says:?}");
     }
     std::fs::remove_dir_all(&folder).expect("the folder goes");
