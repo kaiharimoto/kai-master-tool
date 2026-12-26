@@ -34,6 +34,7 @@ use super::lazy::Lazy;
 use super::review;
 use super::state::AiState;
 use crate::ai::hands;
+use crate::builder::Form;
 use crate::desk::Input;
 use crate::parts::{self, Writing, Wrote};
 use crate::shell::{After, App, Dialog, Field, Waker};
@@ -65,9 +66,8 @@ const WRITING: &str = "scroll:dialog:memory:writing";
 
 /// How wide the files are beside the one read, and how tall that is at most, in dp.
 const LIST_WIDE: f32 = 260.0;
-/// The same on a phone lying down, and the width by which a phone does.
+/// The same on a phone lying down.
 const LIST_LYING: f32 = 200.0;
-const LYING: f32 = 480.0;
 const LIST_TALL: f32 = 520.0;
 const LIST_OVER: f32 = 180.0;
 const PANE: f32 = 460.0;
@@ -563,8 +563,8 @@ impl Dialog for Memory {
     }
 
     fn body_in(&self, kit: &Kit, app: &App, (width, height): (i32, i32)) -> Node {
-        // On a phone lying down the files stand beside the one read: under them one line of it was left (B1251).
-        let lying = app.builder.form.phone() && width as f32 / kit.density >= LYING;
+        // On a phone lying down the files stand beside the one read: under them one line of it was left (B1262).
+        let lying = app.builder.form == Form::Phone { tall: false };
         if !lying && (app.builder.form.phone() || (width as f32 / kit.density) < BESIDE) {
             let gap = kit.px(12.0);
             let most = (height * 3 / 10).min(kit.px(LIST_OVER));

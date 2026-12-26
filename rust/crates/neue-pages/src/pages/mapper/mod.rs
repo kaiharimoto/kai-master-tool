@@ -684,7 +684,7 @@ impl Page for Mapper {
             above.extend(sheet.run_line(moment));
         }
         // On a phone lying down the page's own lines and a tab's took all of its height, and no board or starter had a row
-        // (B1253): the page scrolls there, and what a tab lists under them is as high as the page.
+        // (B1261): the page scrolls there, and what a tab lists under them is as high as the page.
         let lying = sheet.lying();
         let lists = match m.tab {
             Tab::Library => !matches!(moment, Moment::NoDeck | Moment::Loading | Moment::Unreadable | Moment::FirstRun),

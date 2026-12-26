@@ -1,6 +1,6 @@
 //! On a phone lying down, 640 by 360 dp with the letters at their own size, every part of a page or a dialog that scrolls has a
-//! finger's height, once what stands over it is drawn up: its own lines never take all of it (B1059, B1253, B1251). And a field
-//! typed in is seen over the soft keyboard, whether or not its page scrolls (B1252).
+//! finger's height, once what stands over it is drawn up: its own lines never take all of it (B1059, B1261, B1262). And a field
+//! typed in is seen over the soft keyboard, whether or not its page scrolls (B1263).
 #![cfg(target_os = "linux")]
 
 use neue_pages_common as common;
@@ -121,5 +121,24 @@ fn a_field_typed_in_is_seen_over_the_keyboard_of_a_phone_lying_down() {
         window.settled();
         let now = window.hands.page.whole(field).expect("the field");
         assert!((now[1] - stood[1]).abs() < 1.0, "{field}, the keyboard gone: {now:?}");
+    }
+}
+
+/// However wide it is held upright: there is height enough for the two there, and no width (critic A on B1262).
+#[test]
+fn two_parts_stand_side_by_side_only_on_a_phone_lying_down() {
+    let shots = shots_of("ai");
+    for name in ["course-watch-phone", "brain-phone"] {
+        for (size, tall) in [((540, 960), true), (SIZE, false), ((568, 320), false)] {
+            let one = shots.iter().find(|shot| shot.name == name).expect("the shot");
+            let mut scene = one.scene();
+            (scene.framed.size, scene.framed.density) = (size, 1.0);
+            scene.framed.app.builder.form = Form::Phone { tall };
+            let placed = laid(&mut scene, None, 0.0);
+            let parts: Vec<_> = placed.targets("scroll:dialog:").into_iter().map(|(_, r)| r).collect();
+            let apart = parts.iter().flat_map(|a| parts.iter().map(move |b| (a[0] - b[0]).abs()));
+            let apart = apart.fold(0.0, f32::max);
+            assert_eq!(apart > 100.0, !tall, "{name} at {size:?}: {parts:?}");
+        }
     }
 }

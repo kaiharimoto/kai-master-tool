@@ -16,6 +16,7 @@ use skia_safe::textlayout::TextAlign;
 use super::Studies;
 use crate::ai::context::labelled;
 use crate::ai::lazy::Lazy;
+use crate::builder::Form;
 use crate::shell::choosing::{self, Choice};
 use crate::shell::{After, App, Dialog};
 use crate::study::monitor::{Monitor, Seen, Written};
@@ -179,8 +180,8 @@ impl Dialog for Watched {
         self.followed.set((self.followed.get().0, m.turned.1));
         let (left, right) = (reading(kit, app, m, drawn(m, &self.picture).as_ref()), writing(kit, app, m, &self.list));
         let most = |pane: Node, dp| pane.outside(vec![Modifier::HeightIn(0, kit.px(dp))]);
-        // A phone lying down has the width for two and the height for one: under what is read, what is written had none (B1251).
-        let lying = app.builder.form.phone() && room >= kit.px(480.0);
+        // A phone lying down has the width for two and the height for one: under what is read, what is written had none (B1262).
+        let lying = app.builder.form == Form::Phone { tall: false };
         let panes = if room >= kit.px(720.0) || lying {
             let sides = vec![left.weighted(1.0, true), right.weighted(1.0, true)];
             most(Node::row(kit.px(20.0), Bias::START, sides).with(Modifier::FillMaxWidth), 620.0)
