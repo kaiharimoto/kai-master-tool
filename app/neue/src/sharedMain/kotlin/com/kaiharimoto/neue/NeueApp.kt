@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -774,8 +775,12 @@ private fun AutoSave(h: NeueHolders) {
     }
 }
 
+/**
+ * The passing notes. The column stands on its foot, so whatever is under another moves it as it comes and as it goes: one with an
+ * action, which is about to be pressed, stands lowest.
+ */
 @Composable
-private fun Toasts(h: NeueHolders, modifier: Modifier) {
+internal fun Toasts(h: NeueHolders, modifier: Modifier) {
     val toast = h.builder.toast
     val note = h.updates.message
     val own = h.neue.note
@@ -784,10 +789,8 @@ private fun Toasts(h: NeueHolders, modifier: Modifier) {
             LaunchedEffect(note) { delay(4000); h.updates.message = null }
             Notice(note, null, {})
         }
-        if (own != null) {
-            LaunchedEffect(own.id) { delay(own.lastsMs); if (h.neue.note?.id == own.id) h.neue.note = null }
-            Notice(own.message, own.action, { h.neue.answer(own) })
-        }
+        val acts = own?.action != null
+        if (own != null && !acts) key(own.id) { OwnNote(h, own) }
         if (toast != null) {
             LaunchedEffect(toast.id) { delay(4000); h.builder.consumeToast() }
             Notice(
@@ -799,7 +802,14 @@ private fun Toasts(h: NeueHolders, modifier: Modifier) {
                 },
             )
         }
+        if (own != null && acts) key(own.id) { OwnNote(h, own) }
     }
+}
+
+@Composable
+private fun OwnNote(h: NeueHolders, own: Note) {
+    LaunchedEffect(own.id) { delay(own.lastsMs); if (h.neue.note?.id == own.id) h.neue.note = null }
+    Notice(own.message, own.action, { h.neue.answer(own) })
 }
 
 @Composable
