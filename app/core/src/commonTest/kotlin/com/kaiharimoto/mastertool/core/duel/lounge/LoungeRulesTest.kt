@@ -163,6 +163,17 @@ class LoungeRulesTest {
         assertFalse(refused.room("r1")!!.barred("lee"))
     }
 
+    /** The table says whose line dropped and who got up, to everybody but them. */
+    @Test
+    fun aPlayerWhoIsNotAtTheirSeatIsAbsent() {
+        val on = three().then(LoungeAsk.Sit("ash", 0, 0)).then(LoungeAsk.Sit("mira", 1, 0)).then(LoungeAsk.Playing("r1", true))
+        assertNull(on.room("r1")!!.absent("mira"))
+        val gone = on.then(LoungeAsk.Drop("ash", 5)).room("r1")!!
+        assertEquals(listOf(0 to Room.AWAY, 0 to Room.AWAY, null), listOf("mira", "kai", "ash").map(gone::absent))
+        assertEquals(1 to Room.LEFT, on.then(LoungeAsk.Enter("mira", null)).room("r1")!!.absent("ash"))
+        assertNull(on.then(LoungeAsk.Enter("mira", null)).then(LoungeAsk.Playing("r1", false)).room("r1")!!.absent("ash"))
+    }
+
     @Test
     fun whereWatchersSeeOnlyWhatIsFaceUpAnybodySitsDown() {
         val faceUp = three().then(LoungeAsk.SetRoom("kai", "r1", publicOnly = true)).then(LoungeAsk.Sit("ash", 0, 0)).then(LoungeAsk.Sit("mira", 1, 0)).then(LoungeAsk.Playing("r1", true))

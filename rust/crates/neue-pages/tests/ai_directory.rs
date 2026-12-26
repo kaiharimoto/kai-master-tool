@@ -67,6 +67,29 @@ fn locally_finds_both_sides_of_the_conversation_and_excludes_hidden_context() {
     look(&mut w, 2, "not found", |w| w.says("No results."));
 }
 
+/// One a newer Neue wrote does not read here: it is left as it is, and the list says that it is kept.
+#[test]
+fn a_conversation_that_cannot_be_read_is_said_to_be_kept() {
+    let said = "One conversation is not shown, as a newer Neue made it or its file is damaged. It is kept.";
+    let (mut w, _) = open(TALL);
+    let root = w.hands.app.folder.clone().expect("a folder");
+    root.create_dir("ai/sessions").expect("made");
+    let newer = br#"{"id":"newer","turns":[{"role":"A_LATER_BUILDS_WORD"}]}"#;
+    root.write("ai/sessions/newer.json", newer).expect("written");
+    look(&mut w, 2, "", |w| w.says(said));
+    assert!(!w.says("No conversations yet."));
+    // Each is found as the list is opened.
+    w.click("ai:directory:back");
+    keep(&w, &sample());
+    look(&mut w, 2, "", |w| w.says(said) && rows(w).contains(&"Opening hands".to_string()));
+    look(&mut w, 1, "", |w| !w.mentions("not shown"));
+    look(&mut w, 2, "Opening", |w| rows(w) == ["Opening hands"] && !w.mentions("not shown"));
+    root.write("ai/sessions/newer-2.json", newer).expect("written");
+    w.click("ai:directory:back");
+    look(&mut w, 2, "", |w| w.mentions("2 conversations are not shown") && w.mentions("They are kept."));
+    assert_eq!(root.read("ai/sessions/newer.json").expect("there"), newer);
+}
+
 #[test]
 fn guide_opens_the_reader_without_a_connection_and_notes_keep_the_same_deck() {
     let (mut w, _) = open(TALL);

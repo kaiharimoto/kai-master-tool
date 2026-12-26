@@ -399,12 +399,30 @@ impl Page for Builder {
                 return Outcome::done();
             }
             DeskAction::ToggleFilters => {
-                let prefs = &mut app.builder.prefs;
-                (prefs.filters_open, prefs.pool_visible) = (!prefs.filters_open, true);
+                // Where the pool was away they come open with it, however they were left.
+                let away = app.page() != PageId::Builder || app.builder.pool_away();
+                if app.page() != PageId::Builder {
+                    app.go(PageId::Builder, None);
+                }
+                app.builder.prefs.filters_open = away || !app.builder.prefs.filters_open;
+                app.builder.bring_pool();
                 return Outcome::done();
             }
             DeskAction::AdvancedSearch => {
                 app.go(PageId::Builder, Some(STUDIO.into()));
+                return Outcome::done();
+            }
+            // Asked for from another page, they lead here and do nothing yet: a card nobody sees is neither added nor walked to.
+            DeskAction::PoolAdd | DeskAction::PoolAddToSide | DeskAction::PoolNext | DeskAction::PoolPrevious
+                if app.page() != PageId::Builder =>
+            {
+                to_the_search(app);
+                return Outcome::done();
+            }
+            DeskAction::ListCard
+                if app.builder.inspected().is_none() && (app.page() != PageId::Builder || app.builder.pool_away()) =>
+            {
+                to_the_search(app);
                 return Outcome::done();
             }
             DeskAction::ListCard => {
@@ -422,10 +440,8 @@ impl Page for Builder {
             }
             // The search is the builder's wherever it is asked for. Asked for there, nothing else is put away (`focusSearch`).
             DeskAction::FocusSearch => {
-                app.builder.filling.let_go();
-                if app.page() != PageId::Builder {
-                    app.go(PageId::Builder, None);
-                }
+                to_the_search(app);
+                return Outcome::done();
             }
             _ => {}
         }
@@ -738,4 +754,13 @@ fn phone_bar(kit: &Kit, app: &App, writing: Option<&Writing>, room: f32) -> Node
         items.push(Node::row(0, Bias::CENTER, Vec::from(undo_redo(kit, app))));
     }
     Node::row(kit.px(grid.phone_gutter as f32), Bias::CENTER, items)
+}
+
+/// The builder with its pool in sight and the keys in its search (`focusSearch`).
+fn to_the_search(app: &mut App) {
+    app.builder.filling.let_go();
+    if app.page() != PageId::Builder {
+        app.go(PageId::Builder, None);
+    }
+    app.builder.focus_search();
 }

@@ -116,7 +116,7 @@ internal object ParityLounge {
             }
             val rooms = l.rooms.joinToString(" ") { "${it.id}:${it.canStart}:${it.siding}:${it.seated("m1")}:${it.barred("m1")}:${it.open("m1")}" }
             val seats = (listOf("host", "m1", "m2", "m3")).joinToString(" ") { m -> "${l.seatOf(m)?.let { (r, i) -> "${r.id}/$i" }}" }
-            list(said, word("$rooms $seats ${l.member("m2")?.nick} ${l.room(null)?.id} ${l.room("r1")?.name} ${l.room("r1")?.leaving("m1")}"))
+            list(said, word("$rooms $seats ${l.member("m2")?.nick} ${l.room(null)?.id} ${l.room("r1")?.name} ${l.room("r1")?.leaving("m1")} ${l.room("r1")?.absent("m1")?.let { (i, why) -> "$i $why" }}"))
         }
         return ParityCase(name, buildJsonObject { put("op", "asks"); put("lounge", start); put("whole", whole); put("asks", JsonArray(asks.map(::asked))) }, JsonArray(answers))
     }

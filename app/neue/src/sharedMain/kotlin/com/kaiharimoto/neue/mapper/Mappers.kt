@@ -44,6 +44,7 @@ import com.kaiharimoto.mastertool.core.duel.mapper.compare.VersionCompare
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressRun
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSet
 import com.kaiharimoto.mastertool.core.duel.mapper.stress.StressSuite
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.neue.platform.FileToChange
 import com.kaiharimoto.neue.platform.UnreadableFile
 import kotlinx.coroutines.CancellationException
@@ -599,7 +600,8 @@ class Mappers(private val effectsDir: File) {
                         if (held == null || side.unreadable.isNotEmpty()) side else side.copy(library = held.merged(side.library))
                     }
                     merged.forEach { (first, side) ->
-                        if (side.library != read.getValue(first).library) atomic(File(effectsDir, MapperPaths.library(id, first)), side.library.encode())
+                        // Not kept, it is on the page all the same, and goes in with the next run.
+                        if (side.library != read.getValue(first).library) runCatching { atomic(File(effectsDir, MapperPaths.library(id, first)), side.library.encode()) }
                     }
                     Triple(merged, readPresets(id), readSuite(id))
                 }
@@ -879,18 +881,7 @@ class Mappers(private val effectsDir: File) {
         }
 
     /** [text] written to [f] through a file beside it, so a reader never sees half a file. */
-    private fun atomic(f: File, text: String) {
-        f.parentFile?.mkdirs()
-        val tmp = File(f.parentFile, ".${f.name}.tmp")
-        tmp.writeText(text)
-        if (!tmp.renameTo(f)) {
-            f.delete()
-            if (!tmp.renameTo(f)) {
-                f.writeText(text)
-                tmp.delete()
-            }
-        }
-    }
+    private fun atomic(f: File, text: String) = f.writeWhole(text)
 
     /** The seed typed, or 1. */
     val seed: Long get() = seedText.trim().toLongOrNull() ?: 1L

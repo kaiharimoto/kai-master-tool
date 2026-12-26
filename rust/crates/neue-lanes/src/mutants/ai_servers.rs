@@ -9,6 +9,7 @@ const SECTIONS: &str = "crates/neue-core/src/ai/library/library_sections.rs";
 const SERVER: &str = "crates/neue-core/src/ai/mcp/mcp_server_core.rs";
 const CLI: &str = "crates/neue-core/src/ai/cli/mod.rs";
 const CLAUDE: &str = "crates/neue-core/src/ai/cli/claude.rs";
+const UNREAD: &str = "crates/neue-core/src/ai/cli/unread.rs";
 const CODEX: &str = "crates/neue-core/src/ai/cli/codex.rs";
 
 /// The wrong ports.
@@ -1446,6 +1447,62 @@ pub const MUTANTS: &[Mutant] = &[
         from: "            Some(\"user\") => self.turnings += 1,\n",
         to: "",
         what: "a tool's answer that settles nothing",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: UNREAD,
+        from: "after: self.turnings + 1,",
+        to: "after: self.turnings,",
+        what: "words read by the message under way",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: UNREAD,
+        from: "now.saturating_sub(words.at) < CROSSING_MS",
+        to: "false",
+        what: "a line that crossed them taken for one after",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: UNREAD,
+        from: "now.saturating_sub(words.at) < CROSSING_MS",
+        to: "now.saturating_sub(words.at) <= CROSSING_MS",
+        what: "a line at the very end of the crossing doubted",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: UNREAD,
+        from: "words.after > self.turnings && words.after <= turnings",
+        to: "words.after <= turnings",
+        what: "words doubted by a later answer",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: UNREAD,
+        from: "turned && words.begun",
+        to: "words.begun",
+        what: "doubted words read as the next line comes",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: UNREAD,
+        from: "!(calls && words.begun)",
+        to: "true",
+        what: "words told again though a tool was called for them",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: UNREAD,
+        from: "!(calls && words.begun)",
+        to: "!calls",
+        what: "words read by a call of the message before",
+    },
+    Mutant {
+        lane: "ai-cli",
+        file: UNREAD,
+        from: "turned && words.begun",
+        to: "turned",
+        what: "doubted words read by an answer with no message between",
     },
     Mutant {
         lane: "ai-cli",

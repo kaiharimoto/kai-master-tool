@@ -15,6 +15,7 @@ import com.kaiharimoto.mastertool.core.duel.net.Wire
 import com.kaiharimoto.mastertool.core.duel.net.Windows
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.duel.Duels.NetRole
+import com.kaiharimoto.neue.duel.OpenDeck
 import com.kaiharimoto.neue.duel.TableNet
 
 /**
@@ -30,6 +31,8 @@ class LoungeTableNet(
     private val send: (LoungeWire) -> Unit,
     /** What this player is asked before they leave a duel ([com.kaiharimoto.mastertool.core.duel.lounge.Room.leaving]). */
     private val asks: () -> String? = { null },
+    /** Whose seat stands without them, and what became of them ([com.kaiharimoto.mastertool.core.duel.lounge.Room.absent]). */
+    private val gone: () -> String? = { null },
 ) : TableNet {
     override var role by mutableStateOf<NetRole?>(NetRole.GUEST)
     override var netStatus by mutableStateOf<String?>(null)
@@ -46,6 +49,13 @@ class LoungeTableNet(
             field = v
         }
     private val asked = Asked()
+    private val deck = OpenDeck(DuelHeader(id = "lounge"), { remote = it }) { send(LoungeWire.Table(Wire.Look(it))) }
+    override val closed: DuelGame? get() = deck.closed
+    override val deckTold: Boolean get() = deck.names != null
+    override fun looks(open: Boolean): Boolean = (seat != null).also { if (it) deck.looks(open) }
+
+    /** The host has forgotten this page's side of the table: a connection that came back. */
+    fun again() = deck.again()
 
     override val mySeat: Int get() = seat ?: 0
     override val watching: Boolean get() = seat == null
@@ -62,11 +72,12 @@ class LoungeTableNet(
         when (w) {
             is Wire.Update -> {
                 DuelMirror.refusal(w.view)?.let { d.problem = it; return }
-                remote = DuelMirror.game(w.view, DuelHeader(id = "lounge"))
+                deck.hears(w)
                 val first = w.lines.firstOrNull()?.i ?: w.cursor
                 remoteLines = remoteLines.filter { it.i < first && it.i < w.cursor } + w.lines
                 remoteWaiting = w.waitingFor
                 takeBackAsked = w.takeBackFrom?.takeIf { seat != null && it != seat }
+                d.line.deckCame()
             }
             is Wire.Refused -> d.problem = w.reason
             is Wire.Rejected -> d.problem = w.reason
@@ -75,8 +86,8 @@ class LoungeTableNet(
     }
 
     override fun ask(actions: List<DuelAction>): Boolean {
-        if (seat == null) { d.problem = "You are watching: sit down to play"; return false }
-        val intent = asked.intent(actions, forceNext) ?: run { d.problem = Asked.ON_ITS_WAY; return false }
+        if (seat == null) { d.problem = TableNet.WATCHING; return false }
+        val intent = asked.intent(actions, forceNext, deck.names) ?: run { d.problem = Asked.ON_ITS_WAY; return false }
         send(LoungeWire.Table(intent))
         forceNext = false
         return true
@@ -105,6 +116,9 @@ class LoungeTableNet(
 
     private var askedToLeave by mutableStateOf(false)
     override val leaving: String? get() = if (askedToLeave) asks() else null
+
+    override val absent: String?
+        get() = gone()
 
     /** The room changed: a question about a duel that is over is not asked of the next one. */
     fun roomChanged() {

@@ -822,6 +822,11 @@ fn reads_run_at_once_and_a_write_alone() {
             w.store(at, Ordering::SeqCst);
         } else {
             m.fetch_max(at, Ordering::SeqCst);
+            // The first of them are there until all three are, as long as that takes.
+            let began = Instant::now();
+            while m.load(Ordering::SeqCst) < 3 && began.elapsed() < Duration::from_secs(10) {
+                thread::sleep(Duration::from_millis(2));
+            }
         }
         thread::sleep(Duration::from_millis(50));
         n.fetch_sub(1, Ordering::SeqCst);

@@ -39,6 +39,7 @@ import com.kaiharimoto.neue.kit.OverlayLayer
 import com.kaiharimoto.neue.kit.Words
 import com.kaiharimoto.neue.shell.BarSlot
 import com.kaiharimoto.neue.tools.card
+import com.kaiharimoto.neue.tools.inDays
 import com.kaiharimoto.neue.versions.carryMeasurements
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.minutes
@@ -269,7 +270,8 @@ internal object DecksScripts {
             BuilderScripts.waited { h.webs.loaded && h.builder.toast != null && !h.builder.isSyncing }
             lateinit var out: String
             runDesktopComposeUiTest(width = if (n >= PHONES) 412 else 1920, height = HIGH, effectContext = StandardTestDispatcher(), testTimeout = 10.minutes) { out = DecksScript(n, h, this, handed).played() }
-            return out
+            // Older than is said in days, a deck is said by its day, which is another one tomorrow.
+            return out.replace(inDays(-40), "<today-40>")
         } finally {
             scope.cancel()
         }

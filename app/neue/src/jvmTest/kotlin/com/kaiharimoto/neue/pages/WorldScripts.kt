@@ -300,7 +300,7 @@ internal class WorldScript(private val n: Int, h: NeueHolders, test: ComposeUiTe
         worked()
         val folder = File(Platform.dataDir, "world")
         // The desk is kept a moment after it changes, and is asked as it stands.
-        val files = folder.walkTopDown().filter { it.isFile && it.name != DeskCodec.FILE }.sortedBy { it.path }.associate { f ->
+        val files = folder.walkTopDown().filter { it.isFile && !it.name.startsWith(DeskCodec.FILE) }.sortedBy { it.path }.associate { f ->
             val name = plain(f.relativeTo(folder).invariantSeparatorsPath)
             val text = f.readText()
             name to when (f.extension) {
@@ -415,8 +415,8 @@ internal object WorldScripts {
     private fun script(n: Int): String {
         // The desk of the script before is written a moment after its last step.
         Thread.sleep(WorldDeskState.SAVE_AFTER_MS + 200)
-        // The World's Library shows whatever Ai has written, and every test of a run shares the one data folder.
-        File(Platform.dataDir, "ai").deleteRecursively()
+        // What another page's scripts kept would stand in the Library.
+        listOf("ai", "deckversions", "duel", "effects", "field", "present", "shootout").forEach { File(Platform.dataDir, it).deleteRecursively() }
         val folder = File(Platform.dataDir, "world").also { it.deleteRecursively() }
         kept.forEach { (path, text) -> File(folder, path).also { it.parentFile.mkdirs() }.writeText(text) }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)

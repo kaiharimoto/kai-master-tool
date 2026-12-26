@@ -413,6 +413,7 @@ impl Page for Settings {
 
     fn edits(&mut self, app: &mut App, change: &mut dyn FnMut(&mut Field)) -> bool {
         lab::edits(app, change)
+            || lounge::edits(app, change)
             || running::edits(app, change)
             || parts::edits(&mut self.writing, change)
             || self.forms.edits(change)

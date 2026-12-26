@@ -108,6 +108,7 @@ pub(super) struct Keys {
     spectating: bool,
     replayed: bool,
     opens: bool,
+    put_back: bool,
 }
 
 /// What Ai is woken for next.
@@ -172,8 +173,18 @@ impl Duels {
         })
     }
 
+    /// `aiWaits`: whether Ai would play its seat's turn by itself, but for the table having been put back by Undo or Redo.
+    pub(super) fn ai_waits(&self, app: &App) -> bool {
+        let its = self.state().is_some_and(|s| self.ais_turns(app) == Some(s.active) && !s.before_turn_one());
+        its && self.ai.answer.put_back && app.settings().duel.ai_player != SEARCH
+    }
+
     /// `giveCue`: by its button, its key, a line or a word heard.
     pub(super) fn give(&mut self, app: &App, cue: AiCue) {
+        // The foot's first button is the search's, while it waits on a table put back.
+        if self.search_waits(app) {
+            return self.go_on();
+        }
         let cue = match cue {
             AiCue::DontWait => return self.dont_wait(app),
             AiCue::Busy => return,
@@ -270,6 +281,7 @@ impl Duels {
             spectating: self.spectating(),
             replayed: self.replay.is_some(),
             opens: self.auto_turn.is_some(),
+            put_back: answer.put_back,
         })
     }
 
@@ -292,6 +304,8 @@ impl Duels {
             && self.replay.is_none()
             && !self.waits_on_ai()
             && self.auto_turn.is_none()
+            // Nor on a table Undo or Redo put back, until the person has moved on it.
+            && !self.ai.answer.put_back
             && !s.before_turn_one();
         if watching && !self.ai.answer.fired.is_empty() {
             Next::Triggered
@@ -523,7 +537,13 @@ fn cue_ai(app: &mut App, cue: Cue, own: &str) -> bool {
     // The person's own words are coaching asked for: the answer is checked when it lands.
     let went = sent(app, said, ask, cue == Cue::Say && !kotlin::is_blank(own));
     if went {
-        duels(app, |d, _| d.ai.responding = false);
+        duels(app, |d, _| {
+            d.ai.responding = false;
+            // On a table put back, a cue that hands Ai the move is the person asking it to go on; words and Catch up are not.
+            if !matches!(cue, Cue::Say | Cue::CatchUp) {
+                d.go_on();
+            }
+        });
     }
     went
 }

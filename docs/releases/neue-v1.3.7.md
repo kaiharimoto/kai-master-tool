@@ -52,6 +52,7 @@ Files that went missing one by one while their folder stayed, and what was lost 
 
 ## The app itself
 
+- *Restore*, under Backups, shows your backups again. The window came up empty, with only "From a file…" to press.
 - Opening Neue when it is already open brings its window to the front.
 - When the file with your decks and settings can't be opened, a window now says so and what to do. Before, Neue just closed.
 - In the Lounge, a friend on a slow line misses no move, and one who comes back doesn't download the cards again.

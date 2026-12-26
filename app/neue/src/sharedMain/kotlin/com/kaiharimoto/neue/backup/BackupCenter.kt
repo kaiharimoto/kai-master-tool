@@ -1,5 +1,7 @@
 package com.kaiharimoto.neue.backup
 
+import com.kaiharimoto.mastertool.core.files.WholeFiles
+import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.update.DesktopOs
 import com.kaiharimoto.mastertool.core.prep.PrepDoc
 import com.kaiharimoto.mastertool.core.data.PreferencesRepository
@@ -48,8 +50,6 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import com.kaiharimoto.mastertool.core.sync.SyncPrefs
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import com.kaiharimoto.mastertool.core.text.Dates
 import java.time.Instant
 import java.time.ZoneId
@@ -301,11 +301,11 @@ class BackupCenter(private val h: NeueHolders) {
                         h.setSearchEffects(restored.searchEffects)
                     }
                     webs?.let { h.webs.restore(it) }
-                    prep?.let { h.prep.commit(it) }
+                    prep?.let { h.prep.putBack(it) }
                 }
                 // However it ended, what is here now is read again.
                 h.decksReload++
-                h.builder.deckId?.let { id -> if (!h.builder.dirty) h.builder.load(id) }
+                h.builder.deckId?.let(h.builder::offer)
                 h.ai.bookChanged()
                 h.customArt.reload()
                 h.world.reload()
@@ -412,7 +412,7 @@ class BackupCenter(private val h: NeueHolders) {
             return withContext(Dispatchers.IO) {
                 // A backup that never came to its place was not made, and a rename only says so by its answer.
                 try {
-                    Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    WholeFiles.place(temp, target)
                 } catch (e: IOException) {
                     temp.delete()
                     throw e
@@ -485,24 +485,7 @@ class BackupCenter(private val h: NeueHolders) {
     }
 
     /** How a restore writes one file: a test's disk is full when it says so. */
-    internal var writes: (File, ByteArray) -> Unit = ::replace
-
-    /** [data] written beside [target] and put in its place in one step: one that does not fit leaves what is there whole. */
-    private fun replace(target: File, data: ByteArray) {
-        val temp = File(target.parentFile, ".restoring.tmp")
-        try {
-            temp.writeBytes(data)
-            try {
-                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            } catch (_: IOException) {
-                // Windows moves nothing onto a file that is open, and may let it be written.
-                temp.delete()
-                target.writeBytes(data)
-            }
-        } finally {
-            temp.delete()
-        }
-    }
+    internal var writes: (File, ByteArray) -> Unit = { file, data -> file.writeWhole(data) }
 
     /** Whether [e] is a disk with no room left, which the library's own words say of its file. */
     private fun noRoom(e: Exception): Boolean =

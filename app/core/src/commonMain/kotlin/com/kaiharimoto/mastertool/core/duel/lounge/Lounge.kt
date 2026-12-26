@@ -106,6 +106,14 @@ data class Room(
     fun open(memberId: String): Int? =
         if (playing && !publicOnly && !barred(memberId)) seats.indexOfFirst { it.empty }.takeIf { it >= 0 } else null
 
+    /**
+     * A seat of the duel on whose player is not at it, for the table to say, and what became of them: the line dropped and
+     * the seat waits, or it was left. Their own is not said to [memberId].
+     */
+    fun absent(memberId: String): Pair<Int, String>? = if (!playing) null else seats.withIndex()
+        .firstOrNull { (_, s) -> s.member != memberId && (s.heldUntil != null || s.empty) }
+        ?.let { (i, s) -> i to if (s.heldUntil != null) AWAY else LEFT }
+
     fun seated(memberId: String): Int? = seats.indexOfFirst { it.member == memberId }.takeIf { it >= 0 }
 
     /** Both seats filled and ready (Ai is always ready): the duel may begin. Between a match's games, siding decides. */
@@ -115,6 +123,9 @@ data class Room(
     val siding: Boolean get() = match?.siding == true
 
     companion object {
+        /** What the table says of a player whose line dropped, after their name; [LEFT] of one who got up from the duel. */
+        const val AWAY = "is away: the seat waits for them"
+        const val LEFT = "has left: the seat is free"
         /** Why whoever has watched a duel with both hands in view does not sit down in it. */
         const val SEEN = "You have seen both hands, so you may not sit down until this duel is over"
         /** What is said in the lobby of a room whose duel has a seat empty, before anyone goes in: going in shows both hands. */

@@ -396,8 +396,6 @@ pub struct BuilderState {
     /// That field while it is written in: where its caret stands, what is chosen of it and its own steps back. What it says is
     /// `query`, and one set by anything else has its caret at the end ([`BuilderState::search`]).
     writing: Field,
-    /// The search was asked for while the pool was a layer that was away: it has the keys once the pool comes out.
-    pub(crate) search_asked: bool,
     /// The pool, which the width made a layer, out over the deck (`poolOut`).
     pub pool_out: bool,
     /// The side column, the same (`columnOut`).
@@ -497,7 +495,6 @@ pub(crate) struct Own {
     lean: Rc<Lean>,
     scrolled: Cell<Scrolled>,
     pool_header: Cell<f32>,
-    search_asked: bool,
     out: (bool, bool),
     dock_pane: DockPane,
     swatches: Swatches,
@@ -539,7 +536,6 @@ impl BuilderState {
         swap(&mut self.lean, &mut other.lean);
         self.scrolled.swap(&other.scrolled);
         self.pool_header.swap(&other.pool_header);
-        swap(&mut self.search_asked, &mut other.search_asked);
         swap(&mut self.pool_out, &mut other.out.0);
         swap(&mut self.column_out, &mut other.out.1);
         swap(&mut self.dock_pane, &mut other.dock_pane);
@@ -562,6 +558,11 @@ impl BuilderState {
     pub fn unkept(&self) -> bool {
         let named = !neue_core::kotlin::is_blank(&self.name) && self.name != crate::library::UNTITLED;
         self.dirty && (self.deck_id.is_some() || self.deck.total_cards() > 0 || named)
+    }
+
+    /// Which deck stands here and every change to it: the same twice is a deck nothing was done to between (`stands`).
+    pub fn stamp(&self) -> (Option<&str>, u64, &str) {
+        (self.deck_id.as_deref(), self.edits, &self.name)
     }
 
     /// The builder as it opens on `deck` from `cards` on `today` (`yyyy-MM-dd`), every preference at its default.
@@ -598,7 +599,6 @@ impl BuilderState {
             pointed: None,
             search_focused: false,
             writing: Field::default(),
-            search_asked: false,
             pool_out: false,
             column_out: false,
             ai_layer: (false, false),

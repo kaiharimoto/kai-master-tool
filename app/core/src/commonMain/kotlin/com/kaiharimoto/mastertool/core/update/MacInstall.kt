@@ -59,6 +59,9 @@ object MacInstall {
         val server: Boolean = false,
     )
 
+    /** An update script's first word in [Check.report], before it waits: where nothing follows, it was cut off there. No outcome's word. */
+    fun waitingLine(version: String, from: String) = "waiting for $from to close, then $version goes in"
+
     private fun late(c: Check) = if (c.server) "its server did not open within ${c.seconds} s" else "it did not say it was alive within ${c.seconds} s"
 
     /** [quit], when given, is held while the script runs ([holdSh]): Keep Neue running starts nothing in the middle of it. */
@@ -77,6 +80,7 @@ object MacInstall {
         |REPORT=${quote(check.report)}
         |exec >>${quote(log)} 2>&1
 """ + hold + """        |say() { echo "${d}(date '+%Y-%m-%d %H:%M:%S') ${d}1" >>"${d}REPORT"; }
+        |say ${quote(waitingLine(check.version, check.from))}
         |while kill -0 "${d}PID" 2>/dev/null; do sleep 0.2; done
         |say ${quote("installing ${check.version} over ${check.from}")}
         |SWAPPED=

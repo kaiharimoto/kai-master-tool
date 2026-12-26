@@ -68,6 +68,14 @@ const SEES: &str = "guest:sight:";
 const CONCEDE: &str = "guest:concede";
 const LOG: &str = "guest:log";
 
+/// What the door says where the host has set none.
+const NO_PASSCODE: &str = "The Lounge has no passcode set";
+
+/// Whether an answer's words are a page of the web's, as what stands before the door answers for a computer that is off.
+fn is_a_page(words: &str) -> bool {
+    kotlin::trim(words).starts_with('<')
+}
+
 /// The passcode's field: drawn as dots, and never copied out.
 fn secret(said: &str) -> Writing {
     let mut writing = Writing::new(CODE, said, false);
@@ -300,9 +308,18 @@ impl Guest {
                 (self.code, self.problem) = (String::new(), None);
                 self.wants_cards(app);
             }
-            Answer::Entered(0, _) => self.no_passcode("kai's computer did not answer".into()),
-            Answer::Entered(_, words) if kotlin::is_blank(&words) => {
-                self.no_passcode("That is not the passcode".into());
+            Answer::Entered(403, words) if !is_a_page(&words) => {
+                // Dots nobody can read, which the next try was added to. Any other answer said no to nothing, and they stay.
+                self.code.clear();
+                let none = kotlin::is_blank(&words);
+                self.no_passcode(if none { "That is not the passcode".into() } else { words });
+            }
+            // The door itself gives one reason of this kind; the rest are of whatever stands before it, and no words for a friend.
+            Answer::Entered(status, words)
+                if (status == 0 || status >= 500 || kotlin::is_blank(&words) || is_a_page(&words))
+                    && words != NO_PASSCODE =>
+            {
+                self.no_passcode("kai's computer did not answer".into());
             }
             Answer::Entered(_, words) => self.no_passcode(words),
             Answer::Cards(text) => {
@@ -598,7 +615,9 @@ impl Guest {
         }
         let whole = client.and_then(|c| c.seated.as_ref()).is_some_and(|seated| !seated.public_only);
         if duels.watching() && whole {
-            parts.push(choice(kit, SEES, &SIGHTS.map(|(words, _)| words), self.sight));
+            // A phone's row has the log beside them, whose word had no room after "hands".
+            let named = SIGHTS.map(|(words, _)| if phone { words.trim_end_matches(" hands") } else { words });
+            parts.push(choice(kit, SEES, &named, self.sight));
         }
         parts.extend(who_hears(kit, duels));
         if crate::pages::duel::can_concede(duels) {
