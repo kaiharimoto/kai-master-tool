@@ -15,7 +15,6 @@ use neue_kit::layout::{Along, Bias, Modifier, Node};
 use neue_kit::press::Press;
 use neue_kit::text::{Look, Span};
 use neue_kit::tokens::tokens;
-use skia_safe::Color;
 use skia_safe::textlayout::TextAlign;
 
 use super::cards::Names;
@@ -66,15 +65,6 @@ fn said(inlines: &[Inline], link: impl Fn(&str) -> Option<Press>) -> (String, Ve
     (text, spans)
 }
 
-/// [`said`], with `tail` after it in `colour`.
-fn tailed(inlines: &[Inline], tail: &str, colour: Color, link: impl Fn(&str) -> Option<Press>) -> (String, Vec<Span>) {
-    let (mut text, mut spans) = said(inlines, link);
-    let from = text.len();
-    text.push_str(tail);
-    spans.push(Span { of: from..text.len(), look: Look { colour: Some(colour), ..Look::default() }, press: None });
-    (text, spans)
-}
-
 /// `NUMBER`: whether a table's cell is a figure, and stands at its column's end: a sign, digits with their points, and a
 /// percentage or what they count.
 fn figure(words: &str) -> bool {
@@ -103,13 +93,6 @@ impl Sheet<'_> {
 
     pub(super) fn text(&self, inlines: &[Inline]) -> Node {
         self.inline(inlines, Role::Text, false, TextAlign::Left)
-    }
-
-    /// The same with `tail` after them, in quiet.
-    pub(super) fn tailed(&self, inlines: &[Inline], tail: &str) -> Node {
-        let (text, spans) =
-            tailed(inlines, tail, self.kit.colors.quiet, |name| self.names.of(self.pool, name).map(opens));
-        self.kit.runs(&text, spans, Role::Text, false, TextAlign::Left)
     }
 
     /// Words with their marks and nothing in them to press: a question's, or a point it heard (`styled` with no link).
@@ -263,20 +246,5 @@ impl Sheet<'_> {
         let pad = kit.px(12.0);
         Node::column(kit.px(8.0), Bias::START, parts)
             .outside(vec![Modifier::FillMaxWidth, Modifier::Padding(pad, pad, pad, pad)])
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_tail_alone_is_in_its_own_colour() {
-        let words = [Inline::Bold("Lantern".into()), Inline::Text(" waits".into())];
-        let (text, spans) = tailed(&words, "  \u{b7}  odds-03", Color::GRAY, |_| None);
-        assert_eq!(text, "Lantern waits  \u{b7}  odds-03");
-        let coloured: Vec<&str> =
-            spans.iter().filter(|s| s.look.colour.is_some()).map(|s| &text[s.of.clone()]).collect();
-        assert_eq!(coloured, ["  \u{b7}  odds-03"]);
     }
 }

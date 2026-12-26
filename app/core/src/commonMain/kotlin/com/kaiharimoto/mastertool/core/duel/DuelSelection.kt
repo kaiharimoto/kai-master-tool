@@ -50,9 +50,6 @@ object DuelSelection {
         }
     }
 
-    /** What sends a card to a hand or a Deck. */
-    private val AWAY = setOf(DuelVerb.HAND, DuelVerb.DECK_TOP, DuelVerb.DECK_BOTTOM, DuelVerb.DECK_SHUFFLE)
-
     /**
      * The verbs every card of [uids] takes, in [MANY]'s order. [seatFor] is the seat acting on a card, [plays] whether the
      * person plays it or only points at it (Target alone), [sees] whether the table's eyes see it (a card they do not is
@@ -68,16 +65,12 @@ object DuelSelection {
     ): List<DuelVerb> {
         val live = uids.filter { it in s.cards }
         if (live.size < 2) return emptyList()
-        // An Extra Deck monster by itself is offered the Extra Deck alone. Among others it takes nothing from them: sent to a
-        // hand with the rest it goes back to the Extra Deck, and into a Deck it is left out, and said to be.
-        fun extra(u: Int) = s.cards.getValue(u).extraDeck
-        val mixed = !live.all(::extra)
         var common: Set<DuelVerb> = MANY.toSet()
         live.forEach { u ->
             val own = when {
                 !plays(u) -> setOf(DuelVerb.TARGET)
                 !sees(u) -> blindVerbs(s, u)
-                else -> DuelVerbs.offered(s, seatFor(u), u, catalog).toSet().let { if (mixed && extra(u) && DuelVerb.EXTRA in it) it + AWAY else it }
+                else -> DuelVerbs.offered(s, seatFor(u), u, catalog).toSet()
             }
             common = common intersect own
         }

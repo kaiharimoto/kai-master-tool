@@ -11,7 +11,6 @@ import com.kaiharimoto.mastertool.core.duel.mapper.puzzle.BoardGoal
 import com.kaiharimoto.mastertool.core.duel.mapper.puzzle.MapPuzzle
 import com.kaiharimoto.mastertool.core.duel.mapper.puzzle.MapPuzzles
 import com.kaiharimoto.mastertool.core.duel.mapper.puzzle.PuzzleSolve
-import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.neue.NeueHolders
 import com.kaiharimoto.neue.Page
@@ -239,6 +238,13 @@ class MapperPuzzles internal constructor(private val h: NeueHolders) {
     }
 
     private fun write(p: MapPuzzle) {
-        File(dir, "${MapPuzzles.safe(p.id)}.json").writeWhole(MapPuzzles.encode(p))
+        dir.mkdirs()
+        val target = File(dir, "${MapPuzzles.safe(p.id)}.json")
+        val temp = File(dir, ".${target.name}.tmp")
+        temp.writeText(MapPuzzles.encode(p))
+        if (!temp.renameTo(target)) {
+            target.delete()
+            temp.renameTo(target)
+        }
     }
 }

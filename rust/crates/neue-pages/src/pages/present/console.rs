@@ -124,7 +124,7 @@ fn at_hand(cards: &Cards<'_>, playing: &Playing, (width, height): (i32, i32)) ->
     };
     let next = ActionStyle { primary: true, goes: true, ..ActionStyle::default() };
     let steps = vec![word("back", "Back", ActionStyle::default()), word("next", "Next", next)];
-    let steps = kit.across(0, steps).outside(vec![kit.flush_start()]);
+    let steps = Node::row(0, Bias::CENTER, steps).outside(vec![kit.flush_start()]);
     let rest = deeds(playing).into_iter().map(|(name, words, toggled, off)| {
         let style = ActionStyle { toggled, disabled: off.is_some(), ..ActionStyle::default() };
         let press = Press::new(format!("{SHOW}{name}")).unless(off.is_some(), off);
@@ -267,7 +267,6 @@ fn read_from_afar(kit: &Kit, said: &str, size: f32, quiet: bool) -> Node {
         struck: false,
         first: 0,
         field: false,
-        least: None,
     })
 }
 

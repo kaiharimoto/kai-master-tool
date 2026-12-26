@@ -202,18 +202,9 @@ pub fn stand_at(framed: &mut Framed, how: &str) {
         series: None,
     };
     assert_eq!(matches::start(&mut framed.app, &choice), None);
-    // Given up where it stands still, and not where a slow machine plays it slowly.
-    let far = |framed: &Framed| {
-        let matches = framed.app.held::<Duels>().map(|d| &d.matches);
-        matches.map(|m| (m.live().map(|game| game.cursor), m.spent, m.status.clone()))
-    };
-    let (mut was, mut since) = (far(framed), Instant::now());
+    let begun = Instant::now();
     while !held.load(Ordering::Relaxed) && framed.app.held::<Duels>().is_some_and(|d| d.matches.running()) {
-        let now = far(framed);
-        if now != was {
-            (was, since) = (now, Instant::now());
-        }
-        assert!(since.elapsed() < Duration::from_mins(2), "the match stands still at {was:?}");
+        assert!(begun.elapsed() < Duration::from_mins(2), "the match has no end");
         framed.dispatch(Input::Tick);
         std::thread::sleep(Duration::from_millis(5));
     }

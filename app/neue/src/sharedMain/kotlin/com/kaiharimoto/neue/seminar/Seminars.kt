@@ -20,7 +20,6 @@ import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.deck.DeckGroups
 import com.kaiharimoto.mastertool.core.duel.DuelCodec
 import com.kaiharimoto.mastertool.core.duel.DuelGame
-import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.mastertool.core.present.record.WavReader
@@ -48,6 +47,9 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.time.Instant
 import java.time.ZoneId
 
@@ -616,41 +618,45 @@ class Seminars(private val h: NeueHolders) {
     }
 
     /** The duel [g] kept beside [r]'s sound: its whole log, this device's only (it holds the seed and every hidden card). */
-    private fun keepDuel(r: SeminarRecorder, g: DuelGame, now: Boolean = false): Boolean {
-        if (g.played.size <= g.floor) return true
+    private fun keepDuel(r: SeminarRecorder, g: DuelGame, now: Boolean = false) {
+        if (g.played.size <= g.floor) return
         val f = File(dataDir, SeminarPaths.duel(r.deckId, r.id, g.header.id.ifBlank { "duel" }))
         val text = DuelCodec.encode(g.record(name = "Seminar", saved = System.currentTimeMillis()))
         // The app closing writes it here and now: the scope is going away (the review of slice 4).
-        if (now) return writeWhole(f, text)
-        scope.launch(Dispatchers.IO) { writeWhole(f, text) }
-        return true
+        if (now) writeWhole(f, text) else scope.launch(Dispatchers.IO) { writeWhole(f, text) }
     }
 
-    /** [text] put in [f] whole or not at all — a temporary file renamed over it — so a crash never leaves half a log. Whether it was. */
-    internal fun writeWhole(f: File, text: String): Boolean =
-        runCatching { f.writeWhole(text) }
-            .onFailure { DiagnosticLog.event("A seminar's file could not be written (${f.name}): ${DiagnosticLog.fault(it)}") }
-            .isSuccess
+    /** [text] put in [f] whole or not at all — a temporary file renamed over it — so a crash never leaves half a log. */
+    internal fun writeWhole(f: File, text: String) {
+        runCatching {
+            f.parentFile?.mkdirs()
+            val temp = File(f.parentFile, "." + f.name + ".tmp")
+            temp.writeText(text)
+            // Put in place in one step, the old replaced, as AiFiles.write does (never delete, then rename: a crash between left nothing).
+            try {
+                Files.move(temp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (e: IOException) {
+                Files.move(temp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        }.onFailure { DiagnosticLog.event("A seminar's file could not be written (${f.name}): ${DiagnosticLog.fault(it)}") }
+    }
 
-    /** The app closing: what is recorded written now; the raw sound is converted when the seminar is next opened. Whether all of it was. */
-    fun flushNow(): Boolean {
-        val r = recorder ?: return true
+    /** The app closing: what is recorded written now; the raw sound is converted when the seminar is next opened. */
+    fun flushNow() {
+        val r = recorder ?: return
         runCatching { mic?.stopRecording() }
         val s = r.finish()
         // The duel on the table kept too, here and now.
-        val duel = watched?.let { keepDuel(r, it, now = true) } ?: true
+        watched?.let { keepDuel(r, it, now = true) }
         // Both: the synced file as it stands, and the working copy that says, next time, that the app closed on it.
-        val working = saveWorking(s)
-        return (saveIfKept(s, mustExist = false) || deleted(s)) && working && duel
+        saveWorking(s)
+        saveIfKept(s, mustExist = false)
     }
 
-    /** Whether it, or its deck, was deleted meanwhile: there is nothing to keep. */
-    private fun deleted(s: Seminar): Boolean = synchronized(gone) { "${s.deck}/" in gone || "${s.deck}/${s.id}" in gone }
-
     /** The working copy, device-only, beside the sound. */
-    private fun saveWorking(s: Seminar): Boolean {
-        if (deleted(s)) return true
-        return writeWhole(File(dataDir, SeminarPaths.working(s.deck, s.id)), SeminarCodec.write(s))
+    private fun saveWorking(s: Seminar) {
+        if (synchronized(gone) { "${s.deck}/" in gone || "${s.deck}/${s.id}" in gone }) return
+        writeWhole(File(dataDir, SeminarPaths.working(s.deck, s.id)), SeminarCodec.write(s))
     }
 
     /**

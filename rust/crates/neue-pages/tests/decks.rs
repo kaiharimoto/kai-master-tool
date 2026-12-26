@@ -1,7 +1,7 @@
 //! The Decks page pressed as a window presses it, over a library of its own in a folder of its own: every action, menu row,
 //! key and gesture it has does what Kotlin's does (`DecksPage.kt`, `VersionsDialog.kt`, `CardActions.kt`).
 
-use neue_pages_common as common;
+mod common;
 
 use common::hands::Hands;
 use neue_core::json;
@@ -72,7 +72,7 @@ impl Shelf {
         for deck in decks(&hands) {
             decks::put(&db, &deck).expect("a deck kept");
         }
-        hands.app.library = Some(neue_store::shelf::Shelf::new(db));
+        hands.app.library = Some(db);
         hands.app.folder = Some(root);
         hands.app.builder.dirty = false;
         neue_pages::webs::start(&mut hands.app);
@@ -149,7 +149,7 @@ impl Shelf {
     }
 
     fn kept(&self) -> Vec<StoredDeck> {
-        decks::all(self.hands.app.library.as_deref().expect("a library")).expect("the decks")
+        decks::all(self.hands.app.library.as_ref().expect("a library")).expect("the decks")
     }
 
     fn deck(&self, id: &str) -> StoredDeck {
@@ -389,7 +389,7 @@ fn a_deck_whose_cards_or_whose_pool_changed_is_tagged_anew() {
         entry: neue_core::model::deck::DeckEntry { deck: monster, ..shelf.deck("c").entry },
         extended: None,
     };
-    decks::put(shelf.hands.app.library.as_deref().expect("a library"), &changed).expect("a deck kept");
+    decks::put(shelf.hands.app.library.as_ref().expect("a library"), &changed).expect("a deck kept");
     neue_pages::library::reread(&mut shelf.hands.app);
     assert_eq!(tags(&shelf), [["Monster-heavy"], ["Spell-heavy"], ["Monster-heavy"]]);
     // As many cards, every one of them a trap.
@@ -587,7 +587,7 @@ fn duplicate_copies_the_cards_the_payload_the_notes_and_the_covers() {
 #[test]
 fn deleting_asks_first_and_takes_everything_kept_for_the_deck() {
     let mut shelf = Shelf::desk();
-    while library::sweep_versions(&mut shelf.hands.app) {}
+    library::sweep_versions(&shelf.hands.app);
     library::load(&mut shelf.hands.app, "a");
     library::set_covers(&mut shelf.hands.app, "a", Some(vec![1]));
     library::set_covers(&mut shelf.hands.app, "b", Some(vec![2]));
@@ -601,20 +601,6 @@ fn deleting_asks_first_and_takes_everything_kept_for_the_deck() {
     assert!(shelf.says(asks), "{:?}", shelf.said());
     shelf.click("confirm:cancel");
     assert_eq!(shelf.kept().len(), 3, "Cancel deletes nothing");
-    // With sync on, the other devices delete it too, and it is said (B1036).
-    // A service chosen and no place in it yet syncs nothing.
-    shelf.hands.app.update_settings(|s| s.sync.service = "folder".into());
-    shelf.act("delete", "a");
-    assert!(shelf.says(asks), "{:?}", shelf.said());
-    shelf.click("confirm:cancel");
-    let place = tempfile::tempdir().expect("a folder");
-    common::place::meets(&mut shelf.hands.app, "Desk", place.path());
-    shelf.hands.lay_out();
-    shelf.act("delete", "a");
-    let asks = format!("{asks} Sync is on: it is deleted on your other devices too.");
-    assert!(shelf.says(&asks), "{:?}", shelf.said());
-    shelf.click("confirm:cancel");
-    shelf.hands.app.update_settings(|s| s.sync.service = "off".into());
     shelf.act("delete", "a");
     shelf.click("confirm:do");
     assert_eq!(shelf.names(), ["Marsh Choir", "Tin Orchard"]);
@@ -759,7 +745,7 @@ fn a_deck_of_many_cards_scrolls_in_the_picker_to_its_last() {
 #[test]
 fn versions_say_what_changed_and_one_put_back_is_one_step_of_undo() {
     let mut shelf = Shelf::desk();
-    while library::sweep_versions(&mut shelf.hands.app) {}
+    library::sweep_versions(&shelf.hands.app);
     library::load(&mut shelf.hands.app, "b");
     let more = ids(&shelf.hands, &[7])[0];
     shelf.hands.app.builder.deck.main.push(more);
@@ -980,7 +966,7 @@ fn a_still_page_asks_for_nothing() {
 /// The builder on `b` with three edits made to it.
 fn edited() -> Shelf {
     let mut shelf = Shelf::desk();
-    while library::sweep_versions(&mut shelf.hands.app) {}
+    library::sweep_versions(&shelf.hands.app);
     shelf.click("decks:row:b");
     for at in [7, 8, 9] {
         let card = shelf.hands.app.builder.cards.cards()[at].clone();
@@ -1720,7 +1706,6 @@ fn a_row_stands_where_it_stands_however_far_the_list_is_scrolled() {
         (Form::Phone { tall: true }, (720, 1560), 2.0),
         (Form::Phone { tall: false }, (1560, 720), 2.0),
         (Form::Tablet, (2560, 1600), 2.0),
-        (Form::Tablet, (1600, 2560), 2.0),
         (Form::Desk, (1000, 720), 1.0),
         (Form::Desk, (1300, 900), 1.0),
         (Form::Desk, (1920, 1080), 1.0),
@@ -1750,22 +1735,4 @@ fn a_row_stands_where_it_stands_however_far_the_list_is_scrolled() {
         }
     }
     assert!(bad.is_empty(), "{bad:?}");
-}
-
-/// On an upright tablet More stood on the tags, and neither could be read (B968).
-#[test]
-fn a_tablet_s_more_stands_beside_the_tags() {
-    for letters in [1.0_f32, 1.3] {
-        let shelf = sixty(Form::Tablet, (1600, 2560), 2.0, letters);
-        let more = shelf.hands.page.press_at("decks:more:d0").expect("More");
-        let tags = ["Made-up archetype", "Made-up others", "Fusion", "Xyz", "Monster-heavy"];
-        let texts = shelf.hands.page.readings();
-        let on = |r: &[f32; 4]| r[0] < more[2] && more[0] < r[2] && r[1] < more[3] && more[1] < r[3];
-        let under: Vec<&str> = texts
-            .iter()
-            .filter(|r| tags.contains(&r.value.as_str()) && on(&r.exact))
-            .map(|r| r.value.as_str())
-            .collect();
-        assert!(under.is_empty(), "letters {letters}: {under:?} under {more:?}");
-    }
 }

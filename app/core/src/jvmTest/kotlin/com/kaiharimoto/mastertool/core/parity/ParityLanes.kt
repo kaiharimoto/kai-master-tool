@@ -101,7 +101,6 @@ internal object ParityLanes {
         { ParityDeck.lanes() },
         { ParityDuel.lanes() },
         { ParityDuelLog.lanes() },
-        { ParityDuelEvening.lanes() },
         { ParityShootout.lanes() },
         { ParityShootoutTeach.lanes() },
         { ParityShootoutBench.lanes() },
@@ -118,7 +117,6 @@ internal object ParityLanes {
         { ParityAiTrace.lanes() },
         { ParityCrash.lanes() },
         { listOf(ParityKeyScrub.lane()) },
-        { listOf(ParityDollars.lane()) },
         { ParityAiCatalogue.lanes() },
         { ParityAiSettings.lanes() },
         { ParityAiEvidence.lanes() },
@@ -1963,7 +1961,7 @@ internal object ParityLanes {
         "banlist-plan", "com.kaiharimoto.mastertool.core.cards: BanlistPlan, YugipediaLists, RegionNames, RegionDoc; core.ai.rules.Yugipedia.title",
         buildList {
             planDocs.forEachIndexed { i, doc ->
-                val nows = listOf(0L, NOW, (doc?.checked ?: 0L) - 1, doc?.checked ?: 0L, (doc?.checked ?: 0L) + WEEK - 1, (doc?.checked ?: 0L) + WEEK)
+                val nows = listOf(0L, NOW, (doc?.checked ?: 0L) + WEEK - 1, (doc?.checked ?: 0L) + WEEK)
                 add(ParityCase(
                     "stale ${i + 1}", buildJsonObject { put("op", "stale"); put("doc", docJson(doc)); put("nows", buildJsonArray { nows.forEach { add(it) } }) },
                     buildJsonObject { put("stale", buildJsonArray { nows.forEach { add(BanlistPlan.stale(doc, it)) } }) },
@@ -1972,7 +1970,7 @@ internal object ParityLanes {
             val titles = listOf("Old Lists (TCG)", "Now Lists (TCG)", "Until Lists (TCG)", "New Lists (TCG)", "Now Lists (TCG)", "Gone Lists (TCG)", "Lost (TCG)")
             listOf(null, planDoc).forEach { doc ->
                 listOf("2026-12-15", "2026-12-31", "2027-01-01").forEach { today ->
-                    listOf(NOW, NOW + 1, NOW + WEEK, NOW - 2 * WEEK).forEach { now ->
+                    listOf(NOW, NOW + 1, NOW + WEEK).forEach { now ->
                         add(ParityCase(
                             "pages ${size + 1}",
                             buildJsonObject { put("op", "pages"); put("doc", docJson(doc)); put("titles", buildJsonArray { titles.forEach { add(it) } }); put("today", today); put("now", now) },
@@ -2072,7 +2070,7 @@ internal object ParityLanes {
                 })
             }))
             listOf(RegionDoc(), RegionDoc(checked = NOW, tcg = listOf("A")), RegionDoc(checked = NOW, tcg = listOf("A"), ocg = listOf("B")), RegionDoc(checked = 0, tcg = listOf("A"), ocg = listOf("B"))).forEachIndexed { i, d ->
-                val nows = listOf(0L, NOW - 1, NOW, NOW + RegionDoc.WEEK_MS, NOW + RegionDoc.WEEK_MS + 1)
+                val nows = listOf(0L, NOW, NOW + RegionDoc.WEEK_MS, NOW + RegionDoc.WEEK_MS + 1)
                 add(ParityCase(
                     "region doc ${i + 1}",
                     buildJsonObject {

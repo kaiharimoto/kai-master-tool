@@ -1,7 +1,7 @@
 //! A take's video: what is drawn for it is what the presenter showed, and what is not whole is never left looking so.
 #![cfg(unix)]
 
-use neue_pages_common as common;
+mod common;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};

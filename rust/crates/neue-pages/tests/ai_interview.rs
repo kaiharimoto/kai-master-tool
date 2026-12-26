@@ -2,7 +2,7 @@
 //! learned is put before the person, and what Keep and Undo do to its files.
 #![allow(clippy::expect_used, clippy::panic)] // A test says what is missing by failing.
 
-use neue_pages_common as common;
+mod common;
 
 use common::ai::{Made, ai, open};
 use common::window::Window;

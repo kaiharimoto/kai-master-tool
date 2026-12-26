@@ -51,7 +51,6 @@ class EveryStoreTest {
             val missing = rows().filter { (_, places) -> places.isNotEmpty() && places.none { p -> there.any(p::matches) } }.map { it.first }
             assertEquals(NOT_MADE, missing, "a store on the list is written here, or named with why it is not")
             asked?.let { EveryStore.write(File("$it-plain"), later = false) }
-            File(home.path + ".words.tsv").takeIf { asked != null }?.writeText(written.words.entries.joinToString("") { (path, at) -> at.joinToString("") { "$path\t$it\n" } })
             File(home.path + ".by.tsv").takeIf { asked != null }?.writeText(written.by.entries.joinToString("") { "${it.key}\t${it.value}\n" })
         } finally {
             if (asked == null) home.deleteRecursively()

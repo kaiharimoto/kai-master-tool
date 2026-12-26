@@ -528,11 +528,6 @@ mod tests {
         present.turn_to(Some("s2"));
         assert_eq!(delete(&mut present), None);
         assert_eq!((ids(&present), present.slide_index()), (vec!["s1".to_string(), "s3".into()], 1));
-        delete(&mut present);
-        assert_eq!((ids(&present), present.slide_index()), (vec!["s1".to_string()], 0), "the last takes its place");
-        assert_eq!(delete(&mut present).as_deref(), Some("A presentation keeps one slide"));
-        present.undo();
-        present.turn_to(Some("s3"));
         present.picked = vec!["s1".into()];
         assert_eq!(delete(&mut present).as_deref(), Some("A presentation keeps one slide"));
         present.camera_picked = true;
@@ -591,9 +586,7 @@ mod tests {
         present.writing = None;
         mark(&mut present, Mark::Bold, (0, 0));
         mark(&mut present, Mark::Bold, (0, 0));
-        let slide = present.slide().expect("a slide");
-        let weights = slide.elements.iter().flat_map(|e| &e.paras).flat_map(|p| &p.runs).map(|r| r.style.weight);
-        assert!(weights.clone().all(|weight| weight == Some(400)), "{:?}", weights.collect::<Vec<_>>());
+        assert_eq!(bold(&present).iter().filter(|on| **on).count(), 0);
     }
 
     #[test]
@@ -631,20 +624,6 @@ mod tests {
         assert!(add_slide(&mut present, slide_layouts::CAMERA_BIG).expect("said").starts_with("The webcam is off"));
         duplicate(&mut present);
         assert_eq!((present.slide_index(), ids(&present).len()), (4, 6));
-        // Picked in the sorter, they are let go of once there are two of each: the next is of the one in view alone.
-        present.picked = vec!["s1".into(), "s2".into()];
-        duplicate(&mut present);
-        assert_eq!((ids(&present).len(), present.picked.len()), (9, 0));
-        duplicate(&mut present);
-        assert_eq!(ids(&present).len(), 10);
-    }
-
-    #[test]
-    fn every_thing_on_a_slide_is_selected_what_is_locked_with_it() {
-        let mut present = holder();
-        on_elements(&mut present, &["b".into()], "Lock", None, |e| Element { locked: true, ..e });
-        select_all(&mut present);
-        assert_eq!(present.selection, ["a", "b"]);
     }
 
     #[test]

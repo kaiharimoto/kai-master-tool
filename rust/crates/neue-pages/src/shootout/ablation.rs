@@ -7,7 +7,7 @@ use neue_core::shootout::store::shootout_log::{AiVerdict, StoredTrial};
 use neue_core::shootout::store::shootout_paths;
 use neue_core::shootout::teach::judge_ablation::{self, AblationLog, HANDS, Run, Variant};
 
-use super::asks::{Asked, Hand, Known, Said, Sat, brief, judge, sat_before};
+use super::asks::{Asked, Hand, Said, Sat, brief, judge, sat_before};
 use super::{Shootouts, then, to_change, why, worker};
 use crate::library::base36;
 use crate::shell::{App, UNREACHED};
@@ -27,9 +27,6 @@ struct Running {
     log: AblationLog,
     path: String,
     asked: Option<Asked<AiVerdict>>,
-    /// What Ai is told of the deck it is of, and that deck's thread: the page may go on to another.
-    known: Known,
-    line: u64,
 }
 
 /// The run under way, and why the last answer of one failed.
@@ -37,15 +34,6 @@ struct Running {
 pub(super) struct Ablation {
     running: Option<Running>,
     trouble: Option<String>,
-}
-
-impl Ablation {
-    /// The page goes to another deck or opponent: a run goes on (B1150).
-    pub(super) fn leaves(&mut self) {
-        if self.running.is_none() {
-            self.trouble = None;
-        }
-    }
 }
 
 impl Shootouts {
@@ -93,7 +81,6 @@ impl Shootouts {
             return;
         };
         let held: Vec<StoredTrial> = held.into_iter().cloned().collect();
-        let (Some(known), Some(line)) = (self.known(app), self.line_now()) else { return };
         let path = shootout_paths::ablation(&deck, opponent.as_deref());
         let blank = AblationLog { version: 1, deck, opponent, runs: Vec::new() };
         // Runs that cannot be read are never written over.
@@ -125,28 +112,25 @@ impl Shootouts {
         let id = run.id.clone();
         let done = (0, held.len() * Variant::ENTRIES.len());
         self.ablation = Ablation {
-            running: Some(Running { hands: Vec::new(), at: (0, 0), done, run, log, path, asked: None, known, line }),
+            running: Some(Running { hands: Vec::new(), at: (0, 0), done, run, log, path, asked: None }),
             trouble: None,
         };
-        self.ask_on(
-            line,
-            Box::new(move |t| {
-                let read = sat_before(t, &held);
-                then(move |s, _| match read {
-                    // Stopped, and perhaps another begun, meanwhile.
-                    _ if s.ablation.running.as_ref().is_none_or(|r| r.run.id != id) => {}
-                    Ok(hands) => {
-                        if let Some(running) = &mut s.ablation.running {
-                            running.hands = hands;
-                        }
-                        s.compare_next();
+        self.ask(Box::new(move |t| {
+            let read = sat_before(t, &held);
+            then(move |s, app| match read {
+                // Stopped, and perhaps another begun, meanwhile.
+                _ if s.ablation.running.as_ref().is_none_or(|r| r.run.id != id) => {}
+                Ok(hands) => {
+                    if let Some(running) = &mut s.ablation.running {
+                        running.hands = hands;
                     }
-                    Err(thrown) => {
-                        s.ablation = Ablation { running: None, trouble: Some(why(&thrown).to_string()) };
-                    }
-                })
-            }),
-        );
+                    s.compare_next(app);
+                }
+                Err(thrown) => {
+                    s.ablation = Ablation { running: None, trouble: Some(why(&thrown).to_string()) };
+                }
+            })
+        }));
     }
 
     /// `stop()`: what it was asked is let go of, and what it has is kept.
@@ -154,58 +138,47 @@ impl Shootouts {
         self.ablation.running = None;
     }
 
-    /// The thread the run is on.
-    pub(super) fn comparing_line(&self) -> Option<u64> {
-        self.ablation.running.as_ref().map(|running| running.line)
+    pub(super) fn is_comparing(&self) -> bool {
+        self.ablation.running.is_some()
     }
 
-    /// The deck `id` is gone: a run on its hands would write its file again.
-    pub(super) fn forget_comparing(&mut self, id: &str) {
-        if self.ablation.running.as_ref().is_some_and(|running| running.log.deck == id) {
-            self.stop_comparing();
-        }
-    }
-
-    fn compare_next(&mut self) {
+    fn compare_next(&mut self, app: &App) {
         let Some(running) = &self.ablation.running else { return };
         let Some(sat) = running.hands.get(running.at.0).cloned() else { return self.stop_comparing() };
         let variant = Variant::ENTRIES[running.at.1];
-        let known = running.known.at((self.clock)());
-        let (id, line) = (running.run.id.clone(), running.line);
-        self.ask_on(
-            line,
-            Box::new(move |t| {
-                let made = brief(
-                    t,
-                    &Hand {
-                        p: &sat.p,
-                        prediction: (variant != Variant::NoPrediction).then_some(&sat.prediction),
-                        as_of: sat.of.at,
-                        exclude: Some(&sat.of.id),
-                        rubric: variant != Variant::NoRubric,
-                        examples: variant != Variant::NoExamples,
-                    },
-                    &known,
-                );
-                then(move |s, app| {
-                    // Stopped, and perhaps another begun, while it was put together.
-                    if s.ablation.running.as_ref().is_none_or(|r| r.run.id != id) {
-                        return;
-                    }
-                    let blocked = s.held_out_problem(app, WHAT);
-                    let asked = match (blocked, made) {
-                        (Some(why), _) => Err(why),
-                        (None, Err(thrown)) => Err(why(&thrown).to_string()),
-                        (None, Ok(brief)) => judge(app, brief),
-                    };
-                    match (asked, &mut s.ablation.running) {
-                        (Ok(asked), Some(running)) => running.asked = Some(asked),
-                        (Err(why), _) => s.compare_said(app, Err(why)),
-                        (_, None) => {}
-                    }
-                })
-            }),
-        );
+        let Some(known) = self.known(app) else { return self.stop_comparing() };
+        let id = running.run.id.clone();
+        self.ask(Box::new(move |t| {
+            let made = brief(
+                t,
+                &Hand {
+                    p: &sat.p,
+                    prediction: (variant != Variant::NoPrediction).then_some(&sat.prediction),
+                    as_of: sat.of.at,
+                    exclude: Some(&sat.of.id),
+                    rubric: variant != Variant::NoRubric,
+                    examples: variant != Variant::NoExamples,
+                },
+                &known,
+            );
+            then(move |s, app| {
+                // Stopped, and perhaps another begun, while it was put together.
+                if s.ablation.running.as_ref().is_none_or(|r| r.run.id != id) {
+                    return;
+                }
+                let blocked = s.held_out_problem(app, WHAT);
+                let asked = match (blocked, made) {
+                    (Some(why), _) => Err(why),
+                    (None, Err(thrown)) => Err(why(&thrown).to_string()),
+                    (None, Ok(brief)) => judge(app, brief),
+                };
+                match (asked, &mut s.ablation.running) {
+                    (Ok(asked), Some(running)) => running.asked = Some(asked),
+                    (Err(why), _) => s.compare_said(app, Err(why)),
+                    (_, None) => {}
+                }
+            })
+        }));
     }
 
     /// One answer of the run's counted, and the runs written when a hand has all of its own.
@@ -240,7 +213,7 @@ impl Shootouts {
                 app.note(format!("The run could not be written: {why}"));
             }
         }
-        self.compare_next();
+        self.compare_next(app);
     }
 
     /// The run's next answer taken in, once it is there. Whether it was.

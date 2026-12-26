@@ -170,7 +170,7 @@ impl Dialog for Picking {
                 side("Left", READS_LEFT, &pick.left),
                 side("Right", READS_RIGHT, &pick.right),
             ];
-            parts.push(kit.across(kit.px(8.0), reads));
+            parts.push(Node::row(kit.px(8.0), Bias::CENTER, reads));
             let (said, caret) = parts::written(self.writing.as_ref(), WHY, &self.why);
             let example = "clearer lines, wrong ruling, too long\u{2026}";
             let field = kit.dense_typed(said, example, caret).outside(vec![Modifier::FillMaxWidth]);

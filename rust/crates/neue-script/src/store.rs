@@ -166,37 +166,26 @@ impl<'d> AppStore<'d> {
     }
 
     /// `readState(slug)`: one that will not read is put aside and the app starts from `init()`.
-    ///
-    /// # Errors
-    ///
-    /// It is there and could not be read or put aside: begun afresh, the app would write over it (B1085).
-    pub fn read_state(&self, slug: &str) -> Result<StateRead, String> {
+    #[must_use]
+    pub fn read_state(&self, slug: &str) -> StateRead {
         if !is_slug(slug) {
-            return Ok(StateRead::Fresh);
+            return StateRead::Fresh;
         }
-        let kept = self.state(slug)?.map(|bytes| kotlin::decode_to_string(&bytes));
-        let read = app_codec::read_state(kept.as_deref());
+        let read = app_codec::read_state(self.text(&app_codec::state_path(slug)).as_deref());
         if matches!(read, StateRead::Broken(_)) {
-            self.aside(slug, app_codec::BROKEN)?;
+            self.aside(slug, app_codec::BROKEN);
         }
-        Ok(read)
-    }
-
-    /// The bytes of the state kept; none where there is none.
-    fn state(&self, slug: &str) -> Result<Option<Vec<u8>>, String> {
-        let at = self.at(&app_codec::state_path(slug));
-        if !self.root.file_path(&at).is_ok_and(|path| path.exists()) {
-            return Ok(None);
-        }
-        self.root.read(&at).map(Some).map_err(|why| why.to_string())
+        read
     }
 
     /// The state moved to another name, byte for byte: written there first, and only then taken from its place.
-    fn aside(&self, slug: &str, name: &str) -> Result<(), String> {
+    fn aside(&self, slug: &str, name: &str) {
         let (from, to) = (self.at(&app_codec::state_path(slug)), self.at(&format!("{}/{name}", app_codec::dir(slug))));
-        let Some(bytes) = self.state(slug)? else { return Ok(()) };
-        self.root.write(&to, &bytes).map_err(|why| why.to_string())?;
-        self.root.remove_file(&from).map_err(|why| why.to_string())
+        if let Ok(bytes) = self.root.read(&from)
+            && self.root.write(&to, &bytes).is_ok()
+        {
+            let _ = self.root.remove_file(&from);
+        }
     }
 
     /// `writeState(slug, json)`.
@@ -209,12 +198,10 @@ impl<'d> AppStore<'d> {
     }
 
     /// `startFresh(slug)`: the state kept as the one before, none in its place.
-    ///
-    /// # Errors
-    ///
-    /// It could not be kept so, and is where it was.
-    pub fn start_fresh(&self, slug: &str) -> Result<(), String> {
-        if is_slug(slug) { self.aside(slug, app_codec::PREVIOUS) } else { Ok(()) }
+    pub fn start_fresh(&self, slug: &str) {
+        if is_slug(slug) {
+            self.aside(slug, app_codec::PREVIOUS);
+        }
     }
 
     /// `delete(slug, now, by)`: the app and everything of it.

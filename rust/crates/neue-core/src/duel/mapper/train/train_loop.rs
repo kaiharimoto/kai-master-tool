@@ -469,19 +469,12 @@ impl TrainLoop<'_> {
             stop,
             &mut done,
         )?;
-        self.keep(GATE, set.encode());
+        self.store.write(GATE, &set.encode().unwrap_or_default());
         Some(set)
     }
 
-    /// `text` in `rel`; what cannot be written leaves the file as it is, and the next start goes on from there.
-    fn keep(&self, rel: &str, text: Result<String, Failure>) {
-        if let Ok(text) = text {
-            self.store.write(rel, &text);
-        }
-    }
-
     fn put(&self, st: &TrainState) {
-        self.keep(STATE, st.encode());
+        self.store.write(STATE, &st.encode().unwrap_or_default());
     }
 
     fn save(&self, st: &mut TrainState) {
@@ -688,7 +681,7 @@ impl TrainLoop<'_> {
             value_error: Map::default(),
             at: (self.now)(),
         };
-        self.keep(LADDER, ladder.made(made).encode());
+        self.store.write(LADDER, &ladder.made(made).encode().unwrap_or_default());
         self.next_phase(st, GATING, &format!("Exported network {} ({} KB)", st.candidate, x.bytes / 1024));
         None
     }
@@ -787,7 +780,7 @@ impl TrainLoop<'_> {
             ..made.clone()
         };
         let next = ladder.judged(&measured, record.clone(), &verdict);
-        self.keep(LADDER, next.encode());
+        self.store.write(LADDER, &next.encode().unwrap_or_default());
         self.put_away(st, record)
     }
 

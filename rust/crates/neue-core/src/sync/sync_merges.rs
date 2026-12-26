@@ -28,7 +28,6 @@ use crate::shootout::store::shootout_log;
 
 use super::guide_merge;
 use super::sync::ConflictRule;
-use super::sync_plan::judged;
 
 /// A set three ways, biased to keep: what both sides still hold of `base`, and what either added since.
 fn three_way<T: PartialEq + Clone>(base: &[T], mine: &[T], theirs: &[T]) -> Vec<T> {
@@ -70,7 +69,7 @@ pub fn brain_marks(base: Option<&str>, mine: &str, theirs: &str) -> Option<Strin
     let keys = [&b, &m, &t].into_iter().flat_map(|s| s.guide_forwards.0.iter().map(|(k, _)| k.clone()));
     let mut forwards: Vec<(String, String)> = crate::ai::distinct(keys).iter().filter_map(forward).collect();
     forwards.sort_by(|a, b| kotlin::compare(&a.0, &b.0));
-    sleep::write_marks(&BrainMarks { cold: sorted(cold), pinned: sorted(pinned), guide_forwards: Map(forwards) }).ok()
+    Some(sleep::write_marks(&BrainMarks { cold: sorted(cold), pinned: sorted(pinned), guide_forwards: Map(forwards) }))
 }
 
 /// `brainArchive(base, mine, theirs)`: sleep's archive of a deck, by an entry's id and the sleep that archived it, in the
@@ -94,7 +93,7 @@ pub fn brain_archive(base: Option<&str>, mine: &str, theirs: &str) -> Option<Str
     all.sort_by(|a, b| {
         a.at.cmp(&b.at).then_with(|| kotlin::compare(&a.play.id, &b.play.id)).then_with(|| a.sleep.cmp(&b.sleep))
     });
-    sleep::write_archive(&all).ok()
+    Some(sleep::write_archive(&all))
 }
 
 /// `takesTheirs(base, mine, theirs)`: whose copy of one entry stands, by the version both started from: true for theirs, false for
@@ -126,13 +125,16 @@ pub fn feedback(mine: &str, theirs: &str) -> String {
     out
 }
 
+/// Where a `.json` need not be whole: a world's files, a skill's, and a guide's original, which is kept because it does not read.
+const NOT_JUDGED: [&str; 3] = ["world/", "ai/skills/", "ai/guide-recovery/"];
+
 /// `reads(path, rule, bytes)`: whether they read as what `rule` merges. What does not, on either side, is never merged, written
 /// over or sent: it waits as it is, and everything else syncs (`docs/rust/BUGS.md`, B145, B146). Nor does a document of the app's
 /// own that is not merged and is not whole, a presentation cut off in the middle: the newer would stand over the good one. What a
-/// person or a script wrote under that ending ([`judged`]) is theirs.
+/// person or a script wrote under that ending ([`NOT_JUDGED`]) is theirs.
 #[must_use]
 pub fn reads(path: &str, rule: ConflictRule, bytes: &[u8]) -> bool {
-    let own = path.strip_suffix(".json").is_some() && judged(path);
+    let own = path.strip_suffix(".json").is_some() && !NOT_JUDGED.iter().any(|folder| path.starts_with(folder));
     if rule == ConflictRule::KeepBoth || (rule == ConflictRule::Newer && !own) {
         return true;
     }
@@ -156,11 +158,8 @@ pub fn reads(path: &str, rule: ConflictRule, bytes: &[u8]) -> bool {
 
 /// `predictions(base, mine, theirs)`: every one either side said, once each by its id, a settled copy over an open one, in the
 /// order they were said. Where both are settled or both open, the one changed since `base` stands.
-///
-/// # Errors
-///
-/// One holds a number that no document can hold.
-pub fn predictions(base: Option<&str>, mine: &str, theirs: &str) -> Result<String, Failure> {
+#[must_use]
+pub fn predictions(base: Option<&str>, mine: &str, theirs: &str) -> String {
     let b = base.map(|b| predictions::read(Some(b))).unwrap_or_default();
     let (m, t) = (predictions::read(Some(mine)), predictions::read(Some(theirs)));
     let one = |of: &[Prediction], id: &str| of.iter().filter(|p| p.id == id).count() == 1;

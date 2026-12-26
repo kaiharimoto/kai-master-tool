@@ -64,11 +64,9 @@ import com.kaiharimoto.mastertool.core.model.CardArt
 import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.DeckSection
 import com.kaiharimoto.mastertool.core.model.Format
-import com.kaiharimoto.mastertool.core.model.UnknownCard
 import com.kaiharimoto.mastertool.core.motion.DeskLean
 import com.kaiharimoto.mastertool.core.motion.LeanPose
 import com.kaiharimoto.neue.cursor.cursorPointer
-import com.kaiharimoto.neue.kit.Label
 import com.kaiharimoto.neue.kit.LocalTilt
 import com.kaiharimoto.neue.kit.LocalTouchFirst
 import com.kaiharimoto.neue.kit.NuText
@@ -158,11 +156,6 @@ fun NeueCard(
     /** A reader can switch to printed text if neither the small render nor a local original decoded. */
     onUnavailable: (() -> Unit)? = null,
 ) {
-    // A number the card list does not know has no picture to look for: its number, quiet, no grey box and no hatch (NEUE-UI §1).
-    if (UnknownCard.holds(card)) {
-        Box(modifier.selectedLine(selected).alpha(if (dimmed) 0.35f else 1f), contentAlignment = Alignment.Center) { Label(card.name, quiet = true) }
-        return
-    }
     // The artwork chosen for this card (1.0.14): the same card with another picture,
     // under that picture's passcode, so the originals and the name masks keep apart.
     val arts = LocalArts.current

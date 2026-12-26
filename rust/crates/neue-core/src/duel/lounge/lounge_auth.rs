@@ -32,13 +32,6 @@ pub(crate) fn same(a: &[u8], b: &[u8]) -> bool {
     a.ct_eq(b).into()
 }
 
-/// `LoungeAuth.ASKS`: what a page adds to its socket's address when it asks for the passcode again by itself ([`asks_again`]).
-pub const ASKS: &str = "asks";
-
-/// `LoungeAuth.RELOAD`: what a page that does not, which is one of before, is told as it is turned away: all it can do is be
-/// fetched anew.
-pub const RELOAD: &str = "kai's computer does not know this page any more. Reload it, and type the passcode again.";
-
 /// `LoungeAuth.asksAgain(close, status)`: whether a page whose socket closed with `close` gives the passcode again, as `/api/me`
 /// answered `status`. Anything else is a line that dropped, and is tried again.
 #[must_use]

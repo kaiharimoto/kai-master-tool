@@ -3,7 +3,6 @@ package com.kaiharimoto.neue.ai
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.crew.CrewCarryOn
-import com.kaiharimoto.mastertool.core.ai.crew.Schedules
 import com.kaiharimoto.mastertool.core.ai.crew.CrewWrite
 import com.kaiharimoto.mastertool.core.operator.ChannelThread
 import com.kaiharimoto.mastertool.core.operator.OperatorInbox
@@ -85,8 +84,6 @@ internal fun AiState.keptWork(s: AiSession): Long =
  */
 internal fun AiState.rootCutOff(conversation: String): Boolean? {
     val last = (session?.takeIf { it.id == conversation } ?: files.loadSession(conversation))?.turns?.lastOrNull() ?: return null
-    // A scheduled run's brief is answered by nobody there: its agent's report is all that comes (B476).
-    if (last.by == Schedules.BY) return false
     return last.role != Role.ASSISTANT || last.toolUses.isNotEmpty()
 }
 

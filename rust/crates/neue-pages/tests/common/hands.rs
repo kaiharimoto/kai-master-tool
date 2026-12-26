@@ -50,7 +50,6 @@ impl Hands {
         Hands { app, shell, kit, size: (width, height), page, clock: 1_000 }.laid()
     }
 
-    #[must_use]
     pub fn laid(mut self) -> Self {
         self.lay_out();
         self
@@ -218,10 +217,10 @@ impl Hands {
             self.dispatch(Input::Typed("a"));
             self.lay_out();
         }
-        // A list of its own is given little more than it can be used in, so all of the dialog is a short way.
+        // A list of its own is given 240 dp at the most, so all of the dialog is a short way.
         let whole = (0..3).find_map(|at| self.page.scroll(&format!("scroll:dialog:{at}")));
         let (_, most) = whole.expect("it scrolls whole");
-        assert!(most <= 360, "{most} dp to its foot");
+        assert!(most <= 320, "{most} dp to its foot");
         let Some(action) = action else { return };
         for _ in 0..8 {
             let r = self.page.press_at(action).filter(|r| r[3] <= 140.0 && r[3] - r[1] >= 20.0);
@@ -232,29 +231,6 @@ impl Hands {
             self.wait(1_500);
         }
         panic!("{action}: {:?} of {:?}", self.page.press_at(action), self.page.whole(action));
-    }
-
-    /// The dialog that is open, in the letters and window given: `name` is brought into sight, all its width and most of its
-    /// height, by a finger in the dialog's margin and then in what it is over.
-    pub fn brings(&mut self, form: Form, size: (i32, i32), letters: f32, name: &str) {
-        (self.app.builder.form, self.app.font_scale, self.size) = (form, letters, size);
-        self.lay_out();
-        let near = |r: Option<[f32; 4]>, whole: Option<[f32; 4]>| {
-            r.zip(whole).is_some_and(|(r, whole)| r[2] >= whole[2] && r[3] - r[1] >= (whole[3] - whole[1]) * 0.8)
-        };
-        let (down, up) = (size.1 as f32 * 0.6, size.1 as f32 * 0.4);
-        for at in 0..30 {
-            let r = self.page.press_at(name).filter(|r| r[3] - r[1] >= 16.0 && r[2] - r[0] >= 24.0);
-            if r.is_some_and(|r| r[3] <= size.1 as f32 && r[2] <= size.0 as f32) && near(r, self.page.whole(name)) {
-                return;
-            }
-            let x = if at < 6 { 10.0 } else { size.0 as f32 * 0.55 };
-            // What it is over is read from its top.
-            let (from, to) = if (6..12).contains(&at) { (up, down) } else { (down, up) };
-            self.drag((x, from), (x, to), 40);
-            self.wait(1_500);
-        }
-        panic!("{name}, {size:?} at {letters}: {:?} of {:?}", self.page.press_at(name), self.page.whole(name));
     }
 
     /// A double-tap: two taps, the second 120 ms after the first lifts.

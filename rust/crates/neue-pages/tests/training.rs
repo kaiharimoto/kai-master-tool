@@ -2,7 +2,7 @@
 //! for the person's Python, so what each step is told and does is seen. A round is begun, paused, gone on with and judged; the
 //! network in use orders the Mapper's runs and changes none of their boards; and what goes wrong is said.
 
-use neue_pages_common as common;
+mod common;
 
 use std::fs;
 use std::path::{Path, PathBuf};

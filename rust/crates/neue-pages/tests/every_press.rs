@@ -1,6 +1,6 @@
 //! Every target the builder draws answers a press, or says why it does not (the lead's rule, B305).
 
-use neue_pages_common as common;
+mod common;
 
 use common::window::Window;
 use neue_core::model::card::CardId;

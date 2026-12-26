@@ -261,8 +261,6 @@ class GuideBrowserTest {
             putJsonArray("pictures") { drawn.forEach { add(it) } }
             putJsonArray("pages") { asked.forEach { add(told(it, drawn)) } }
         }
-        // Once the Rust app is the app, the kept pages are its own to write (`docs/rust/start/switch.md`).
-        if (File("../../fixtures/SWITCHED").isFile) return@runBlocking println("GuideBrowserTest: the kept pages stand aside, since fixtures/SWITCHED is there")
         val fixture = File("../../fixtures/ui/reader/browser.json")
         val text = Json { prettyPrint = true; prettyPrintIndent = " " }.encodeToString(JsonObject.serializer(), written) + "\n"
         if (System.getenv("NEUE_PARITY_WRITE") != null) fixture.writeText(text)

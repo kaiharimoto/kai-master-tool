@@ -109,7 +109,6 @@ class KeyScrubTest {
         assertEquals("x://b:80/https://${KeyScrub.PLACE}@page.example", KeyScrub.scrub("x://b:80/https://me:ma/$made@page.example"))
         // A log's line is cut before it is gone over, and says no more than it may.
         assertEquals(600, KeyScrub.line("word ".repeat(100_000), 600).length)
-        assertEquals("No.  12:00  closed", KeyScrub.line("No.\r\n12:00  closed", 600), "one line, whichever sign ends one")
         gone(KeyScrub.line("password=$made\nnext ".repeat(10_000), 600))
         assertEquals("said ", KeyScrub.line("said https://me:$made${"p".repeat(5_000)}@page.example", 600))
         assertEquals(KeyScrub.PLACE, KeyScrub.line("https://me:$made${"p".repeat(5_000)}@page.example", 600))

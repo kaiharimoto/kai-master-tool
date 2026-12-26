@@ -779,7 +779,6 @@ internal object ParityDuelMatch {
                 }, buildJsonObject {
                     put("with", W.text(DuelResults.of(g, 50L, end = null to "limit", cards = index::byId)?.let(DuelResultCodec::encode)))
                     put("without", W.text(DuelResults.of(g, 50L, end = null to "limit")?.let(DuelResultCodec::encode)))
-                    put("match", W.text(DuelResults.aiVsAi(g, 50L, "m", emptyList(), end = null to "limit", cards = index::byId)?.let(DuelResultCodec::encode)))
                 }))
             }
             for ((i, list) in counted.withIndex()) add(ParityCase("finished duels counted ${i + 1}", buildJsonObject { put("op", "count"); put("whatIfs", i % 2 == 1); put("results", T.words(list.map(DuelResultCodec::encode))) }, buildJsonObject {

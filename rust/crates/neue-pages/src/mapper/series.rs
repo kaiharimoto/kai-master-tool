@@ -293,7 +293,7 @@ fn play(p: &Plays, asked: &work::Asked, tell: &Tell<Told>) {
             let mut run = kept.lock().unwrap_or_else(PoisonError::into_inner);
             *run = series_compare::with(&run, &job, played);
             let path = format!("{}/{}.json", series_compare::FOLDER, run.id);
-            p.store.insist(&path, &series_compare::encode(&run)?)?;
+            p.store.write(&path, &series_compare::encode(&run))?;
             tell.say(Told::Kept(Box::new(run.clone())));
         }
         Ok::<(), String>(())

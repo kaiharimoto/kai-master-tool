@@ -1,9 +1,5 @@
 package com.kaiharimoto.neue.prep
 
-import kotlin.test.assertTrue
-import kotlinx.serialization.json.JsonObject
-import com.kaiharimoto.mastertool.core.ai.Part
-import com.kaiharimoto.mastertool.core.model.Card
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -46,10 +42,10 @@ class PrepPageTest {
     private val lantern = CardId(900_000_001)
     private val reed = CardId(900_000_002)
 
-    private fun prepared(tab: PrepTab, cards: List<Card>? = null, does: ComposeUiTest.(NeueHolders) -> Unit) {
+    private fun prepared(tab: PrepTab, does: ComposeUiTest.(NeueHolders) -> Unit) {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         try {
-            val h = TestHolders.make(scope, cards = cards) { library, prefs ->
+            val h = TestHolders.make(scope) { library, prefs ->
                 library.save("prep-fox", "Fox", Deck(main = List(3) { lantern }, side = List(3) { reed }), null)
                 library.save("prep-owl", "Owl", Deck(main = List(3) { reed }), null)
                 prefs.saveWebs(WebLibrary(listOf(DeckWeb("w", "The field", entries = listOf(WebEntry("prep-fox", mine = true), WebEntry("prep-owl", share = 40))))))
@@ -80,16 +76,6 @@ class PrepPageTest {
             waitForIdle()
             assertEquals(typed, h.prep.active?.deadline)
         }
-    }
-
-    /** B1014: with no card pool every card of the deck was an issue of its own, to the person and to Ai. */
-    @Test
-    fun aDeckWhoseCardsHaveNotComeIsNotSaidToFail() = prepared(PrepTab.PLAN, cards = emptyList()) { h ->
-        fun says(words: String) = onAllNodesWithText(words, substring = true).fetchSemanticsNodes().size
-        waitUntil(timeoutMillis = 10_000) { says("The deck is not checked yet") == 1 }
-        assertEquals(0, says("The deck is not legal") + says("Passcode"))
-        val told = runBlocking { h.ai.host.run(Part.ToolUse("t", "prep_state", JsonObject(emptyMap()))) }.content
-        assertTrue("· The deck is not checked yet: " in told && "Passcode" !in told, told)
     }
 
     /** B776: the plans Ai writes while the page is open are checked as they come. */

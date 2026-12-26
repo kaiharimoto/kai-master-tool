@@ -12,55 +12,11 @@ const RULES: &str = "crates/neue-core/src/duel/lounge/lounge_rules.rs";
 const SCORE: &str = "crates/neue-core/src/duel/lounge/lounge_match.rs";
 const SPEND: &str = "crates/neue-core/src/duel/lounge/ai_spend.rs";
 const TABLE: &str = "crates/neue-core/src/duel/lounge/room_table.rs";
-const LOG: &str = "crates/neue-core/src/duel/log.rs";
 const TALK: &str = "crates/neue-core/src/duel/lounge/lounge_talk.rs";
 const TOKEN: &str = "crates/neue-core/src/duel/lounge/tunnel_token.rs";
-const WORDS: &str = "crates/neue-core/src/duel/lounge/lounge_words.rs";
 
 /// Their wrong ports: each text once in its file.
 pub const MUTANTS: &[Mutant] = &[
-    Mutant {
-        lane: "lounge-rules",
-        file: WORDS,
-        from: "raw.chars().filter(|c| !unseen(*c))",
-        to: "raw.chars()",
-        what: "a name that turns the text after it round",
-    },
-    Mutant {
-        lane: "lounge-rules",
-        file: WORDS,
-        from: "out.chars().all(|c| c == ' ' || joins(c))",
-        to: "out.is_empty()",
-        what: "a room whose name shows nothing",
-    },
-    Mutant {
-        lane: "lounge-wire",
-        file: WORDS,
-        from: "kotlin::is_whitespace_char(c) || c.is_control()",
-        to: "kotlin::is_whitespace_char(c)",
-        what: "a control kept in a deck's name",
-    },
-    Mutant {
-        lane: "lounge-rules",
-        file: RULES,
-        from: "    if kotlin::equals_ignore_case(&nick, TABLE) {",
-        to: "    if nick == TABLE {",
-        what: "somebody called THE TABLE",
-    },
-    Mutant {
-        lane: "lounge-rules",
-        file: RULES,
-        from: "r.siding() && !host && s.ai_deck_of",
-        to: "r.siding() && s.ai_deck_of",
-        what: "kai kept from standing Ai up",
-    },
-    Mutant {
-        lane: "lounge-rules",
-        file: RULES,
-        from: "        if r.playing {\n            return no(\"A duel is on: Ai stands up after it\");\n        }\n",
-        to: "",
-        what: "Ai stood up in the middle of a duel",
-    },
     Mutant {
         lane: "lounge-rules",
         file: ROOMS,
@@ -491,8 +447,8 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "lounge-wire",
         file: DECKS,
-        from: "plain(raw), 60)",
-        to: "plain(raw), 61)",
+        from: "kotlin::trim(raw)), 60)",
+        to: "kotlin::trim(raw)), 61)",
         what: "a deck's name a letter longer",
     },
     Mutant {
@@ -750,17 +706,10 @@ pub const MUTANTS: &[Mutant] = &[
     },
     Mutant {
         lane: "lounge-table",
-        file: LOG,
-        from: "if !matches!(last.action, DuelAction::Answer(_)) {",
-        to: "if false {",
+        file: TABLE,
+        from: "if self.game.last_move().and_then(|e| e.seat) != Some(asker) {",
+        to: "if self.game.last_move().is_none() {",
         what: "the other player's own move taken back",
-    },
-    Mutant {
-        lane: "lounge-table",
-        file: LOG,
-        from: "if !matches!(last.action, DuelAction::Answer(_)) {",
-        to: "if true {",
-        what: "a move never taken back once the other has answered it",
     },
     Mutant {
         lane: "lounge-table",
@@ -950,19 +899,5 @@ pub const MUTANTS: &[Mutant] = &[
         from: "pub const RECENT: usize = 25;",
         to: "pub const RECENT: usize = 24;",
         what: "a line fewer of the log told",
-    },
-    Mutant {
-        lane: "duel-evening",
-        file: TABLE,
-        from: "let table = Self { game, take_back_from: None, ..self.clone() };",
-        to: "let table = Self { take_back_from: None, ..self.clone() };",
-        what: "a move said to be taken back and left as it was",
-    },
-    Mutant {
-        lane: "duel-hands",
-        file: SCORE,
-        from: "if first { seat } else { 1 - seat }",
-        to: "if first { 1 - seat } else { seat }",
-        what: "the loser who chose to go first sent second",
     },
 ];

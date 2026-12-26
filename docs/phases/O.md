@@ -596,10 +596,6 @@ pairing's *idea* (a code and a QR on the desk), never its channel.
 - **After pairing** both sides accept only the pinned certificates — mutual TLS and nothing else. Revoking a device removes
   its pin and closes its socket.
 - No crypto seam, no record layer and no vectors of our own: the platform's TLS carries the messages.
-- **Whoever is first with a code is paired**, so both ends say so in words (after 1.3.7): the desk puts up a note wherever the
-  person is, with the name the phone gave and Unpair, and each phone's row says when it was paired; a phone that was reached and
-  not let in says that the code may have been used, and to look at that list. **A message sent and not answered is "Not
-  known"**, never "the desk did not answer": the desk may have done it.
 - **The pairing window is opened only by the person**, from Settings › Ai › Remote, and shows its countdown. The desk
   listens for pairing only while it is open; a failed HMAC or a wrong certificate during it counts, and five failures close
   it.

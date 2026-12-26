@@ -6,7 +6,6 @@
 //!
 //! Parity lane: `field-strategies`.
 
-use crate::everywhere::ln;
 use std::cell::RefCell;
 
 use crate::kotlin::java_hash_map::JavaHashMap;
@@ -168,7 +167,7 @@ pub(super) fn weights(decks: &[TournamentDeck], cards: Cards) -> JavaHashMap<i32
     let n = count(decks.len());
     let mut out: JavaHashMap<i32, f64> = JavaHashMap::new();
     for (card, k) in counted(decks.iter().map(|d| cards_of(d, cards))).iter() {
-        out.put(*card, ln((n + 1.0) / (f64::from(*k) + 0.5)).max(0.01));
+        out.put(*card, ((n + 1.0) / (f64::from(*k) + 0.5)).ln().max(0.01));
     }
     out
 }

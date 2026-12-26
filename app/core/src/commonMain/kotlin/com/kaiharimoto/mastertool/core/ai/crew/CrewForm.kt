@@ -1,6 +1,5 @@
 package com.kaiharimoto.mastertool.core.ai.crew
 
-import com.kaiharimoto.mastertool.core.ai.usage.Dollars
 import com.kaiharimoto.mastertool.core.prefs.TierPrefs
 
 /**
@@ -56,10 +55,8 @@ object CrewForm {
             RunBudget.DOLLARS -> {
                 if (plan) return Read(refusal = "A plan is not billed by the call: its app's figure is at API prices, not your plan's bill. Choose minutes.")
                 if (!priced) return Read(refusal = "This connection's model has no price the app knows, so dollars could not be counted. Choose minutes.")
-                val sum = Dollars.read(f.dollars)
-                if (sum == Dollars.Read.Unclear) return Read(refusal = Dollars.UNCLEAR)
-                val d = ((sum as? Dollars.Read.Sum)?.cents ?: 0L) / 100.0
-                if (d <= 0.0) return Read(refusal = "Say how many dollars it may spend.")
+                val d = f.dollars.trim().toDoubleOrNull()
+                if (d == null || !d.isFinite() || d <= 0.0) return Read(refusal = "Say how many dollars it may spend.")
                 if (d > MAX_DOLLARS) return Read(refusal = "At most $${MAX_DOLLARS.toInt()}.")
                 RunBudget(RunBudget.DOLLARS, dollars = d)
             }

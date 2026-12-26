@@ -1,7 +1,7 @@
 //! What Ai learns a deck with (`AiSeminarTools`, `AiLearn`): made-up seminars, a playbook, courses and replays in the app's
 //! folder, asked for through the policy as a model asks.
 
-use neue_pages_common as common;
+mod common;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

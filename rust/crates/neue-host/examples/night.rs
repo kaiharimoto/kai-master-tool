@@ -3,8 +3,6 @@
 //! alone, for the crew. The app is then opened on it as on anybody's.
 //!
 //! `night <the scene's folder> <the model's address> <the door's port> <the door's token>`
-//!
-//! A folder that holds a library already (`tools/soak/library.py`) keeps it: only its cards' pictures, the model and the door are put in.
 
 use std::path::Path;
 
@@ -48,10 +46,8 @@ fn main() -> Result<(), String> {
     }
     let port: i32 = port.parse().map_err(|_| "the port is a number".to_string())?;
     let root = DataRoot::open().map_err(|why| why.to_string())?;
-    if !neue_store::stands(&root) {
-        seed::seed(&root, Path::new(scene), NOW)?;
-        common::fill(&root);
-    }
+    seed::seed(&root, Path::new(scene), NOW)?;
+    common::fill(&root);
     pictured(&root)?;
     let store = neue_store::open(&root).map_err(|why| why.to_string())?;
     let mut settings = neue_store::prefs::neue_ui(&store).map_err(|why| why.to_string())?.value;

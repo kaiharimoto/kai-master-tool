@@ -172,14 +172,8 @@ impl Sheet<'_> {
             if moment == Moment::Uncounted { self.uncounted_note() } else { self.depth_strip() },
         ];
         let taken: i32 = above.iter().map(|node| tall(node, width)).sum();
-        let mut column = above;
-        if self.lying() {
-            // The page scrolls, and the boards are as high as it.
-            let list = self.boards(kept, &boards, (width, room.height));
-            column.push(list.outside(vec![Modifier::FillMaxWidth, Modifier::Height(room.height)]));
-            return Node::column(0, Bias::START, column).with(Modifier::FillMaxWidth);
-        }
         let list = self.boards(kept, &boards, (width, (room.height - taken).max(0)));
+        let mut column = above;
         column.push(list.outside(vec![Modifier::FillMaxWidth]).weighted(1.0, true));
         let column = Node::column(0, Bias::START, column).with(Modifier::FillMaxHeight);
         panes.push(column.with(Modifier::Width(width)));
@@ -196,11 +190,6 @@ impl Sheet<'_> {
             row.push(self.act("Map hands", PRIMARY, RUN));
         }
         self.padded(self.row(12.0, row), self.margin(), 10.0)
-    }
-
-    /// Whether it is a phone lying down, whose page scrolls (`lyingDown`).
-    pub(super) fn lying(&self) -> bool {
-        parts::lying(self.app)
     }
 
     fn margin(&self) -> f32 {
@@ -255,7 +244,7 @@ impl Sheet<'_> {
                 let place = Show::ALL.iter().position(|show| *show == options[i]).unwrap_or(0);
                 self.kit.chosen_word(words, on, on).pressing(Press::new(format!("{SHOW}{place}")))
             };
-            let ways = self.kit.across(0, words.into_iter().enumerate().map(row).collect());
+            let ways = Node::row(0, Bias::CENTER, words.into_iter().enumerate().map(row).collect());
             self.line(8.0, vec![order.weighted(1.0, true), ways])
         } else {
             let at = Order::ENTRIES.iter().position(|order| *order == m.order);

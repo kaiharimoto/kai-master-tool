@@ -114,9 +114,7 @@ impl Tunnel {
             None => state.listeners.push(listener),
         }
         if state.running.is_none() {
-            let token = (self.0.token)().ok_or(
-                "No tunnel token yet: paste it in Settings \u{203a} Sharing & integrations \u{203a} Lounge hosting",
-            )?;
+            let token = (self.0.token)().ok_or("No tunnel token yet: paste it in Settings \u{203a} Lounge")?;
             state.put_down();
             let mine = state.generation;
             let (weak, last) = (Arc::downgrade(&self.0), Arc::downgrade(&self.0));
@@ -242,7 +240,7 @@ pub trait Left: Send + Sync {
 pub fn running(find: fn() -> Option<PathBuf>, left: impl Left + 'static) -> Start {
     Box::new(move |token, line, ended| {
         left.end();
-        let missing = "cloudflared is not installed: see Settings \u{203a} Sharing & integrations \u{203a} Lounge hosting for how to add it";
+        let missing = "cloudflared is not installed: see Settings \u{203a} Lounge for how to add it";
         run(&find().ok_or(missing)?, token, &left, (line, ended))
     })
 }

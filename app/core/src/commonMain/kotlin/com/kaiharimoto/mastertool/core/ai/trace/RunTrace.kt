@@ -310,11 +310,15 @@ fun Flow<AgentEvent>.traced(tracer: RunTracer, now: () -> Long, keep: (RunTrace)
 fun Flow<BackendEvent>.tracedTurn(tracer: RunTracer, now: () -> Long, keep: (RunTrace) -> Unit): Flow<BackendEvent> =
     onEach { e ->
         when (e) {
-            is BackendEvent.Finished -> tracer.served(e.served)
+            is BackendEvent.Finished -> {
+                tracer.served(e.served)
+                e.usage?.let(tracer::round)
+            }
+            is BackendEvent.Taken -> Unit
+            is BackendEvent.Spent -> tracer.round(e.usage)
             is BackendEvent.Failed -> tracer.failed(e.message)
             else -> Unit
         }
-        e.paid?.let(tracer::round)
     }.onCompletion { cause ->
         if (cause != null && cause !is CancellationException) tracer.failed(cause.message ?: cause::class.simpleName.orEmpty())
         keep(tracer.finish(now(), stopped = cause is CancellationException))

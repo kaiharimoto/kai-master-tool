@@ -69,10 +69,8 @@ mod tests {
         let other = crash_fingerprint::of_trace(&trace("bang", Some(("crates/neue-android/src/shell.rs", 41))));
         let key = one.clone().expect("a class").key;
         assert!(key.starts_with("panic @ com.kaiharimoto.rs.neue_android.shell(shell.rs)"), "{key}");
-        // Named by the test's own symbols, where it was built with them: the reporter's frames are left out, and this test is
-        // where it was thrown. Without them the place alone says it.
-        let named = Backtrace::force_capture().to_string().contains("a_panics_place");
-        assert_eq!(key.contains(" > com.kaiharimoto.rs.neue_host.panics.tests.a_panics_place"), named, "{key}");
+        // Named by the test's own symbols: the reporter's frames are left out, and this test is where it was thrown.
+        assert!(key.contains(" > com.kaiharimoto.rs.neue_host.panics.tests.a_panics_place"), "{key}");
         assert_eq!(one, other, "one place, one fingerprint, whatever the line and the words");
     }
 }

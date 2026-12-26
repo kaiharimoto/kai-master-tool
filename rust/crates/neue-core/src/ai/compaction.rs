@@ -7,7 +7,6 @@
 //!
 //! Parity lane: `ai-compaction`.
 
-use crate::duel::ai::cue;
 use crate::json::{self, Element, Object};
 use crate::kotlin;
 
@@ -215,11 +214,7 @@ fn lines(turns: &[ChatTurn]) -> Vec<String> {
                 results + &person
             } else if t.role == Role::User && !t.by.is_empty() {
                 // Claude's or an agent's words to Ai, said as theirs: never "Person".
-                let who = match t.by.as_str() {
-                    operator_words::BY => "Claude",
-                    cue::BY => "The duel table",
-                    _ => "Its starter",
-                };
+                let who = if t.by == operator_words::BY { "Claude" } else { "Its starter" };
                 format!("{who}: {}", t.text())
             } else if t.role == Role::User {
                 format!("Person: {}", t.person_text())

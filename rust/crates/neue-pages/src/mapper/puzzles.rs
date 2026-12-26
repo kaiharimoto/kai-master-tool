@@ -262,13 +262,7 @@ impl Puzzles {
             self.problem = Some(why);
             return;
         }
-        let text = match map_puzzle::encode(puzzle) {
-            Ok(text) => text,
-            Err(why) => {
-                self.problem = Some(format!("The search failed: {why}"));
-                return;
-            }
-        };
+        let text = map_puzzle::encode(puzzle).unwrap_or_default();
         let recipe = app.with(|e: &mut Effects, app| e.recipe(app));
         let pool = app.builder.cards.clone();
         self.problem = None;

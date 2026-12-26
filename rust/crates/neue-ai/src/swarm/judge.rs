@@ -4,9 +4,7 @@
 
 use std::collections::BTreeMap;
 
-use neue_core::ai::crew::crew_review::EntryChange;
 use neue_core::ai::playbook::playbook::{Play, Playbook};
-use neue_core::ai::playbook::playbook_ids;
 use neue_core::ai::seminar::seminar::{self, Seminar};
 use neue_core::ai::seminar::seminar_codec;
 use neue_core::ai::swarm::campaign_decisions;
@@ -78,23 +76,6 @@ fn given_away(journal: &[JournalEntry], intent: &JournalEntry) -> bool {
     let adds = |e: &JournalEntry, id: &str| e.undo.iter().any(|c| c.before.is_none() && c.id == id);
     let later = journal.iter().filter(|e| e.n > intent.n && e.draft != intent.draft);
     later.into_iter().any(|e| intent.undo.iter().any(|c| c.before.is_none() && adds(e, &c.id)))
-}
-
-/// Whether what stands under the ids of a Keep that `landed` is the Keep's own, edited since or not. An id with a print of the
-/// entry's words in it is given to no other; one of before, a number alone, may have been given to somebody else's entry when the
-/// Keep never came to the playbook, so there the entry has to read as the Keep set it.
-fn its_own(stored: &Playbook, intent: &JournalEntry) -> bool {
-    let plain = |c: &EntryChange| c.before.is_none() && playbook_ids::shared(&c.id);
-    !intent.undo.iter().any(plain) || keep_apply::stands(stored, &intent.undo)
-}
-
-/// Why a draft is held whose Keep the app ended in, where what stands under its entry's id reads otherwise.
-const NOT_AS_KEPT: &str = "the app ended while this was being kept, and the playbook's entry under its id does not read as it was kept: it may be your own. Held for you";
-
-/// `d`'s Keep under way whose entries are in the playbook.
-fn landed<'a>(journal: &'a [JournalEntry], d: &Draft, stored: &Playbook) -> Option<&'a JournalEntry> {
-    let intent = keep_journal::keeping(journal, &d.id)?;
-    (keep_apply::landed(stored, &intent.undo) && !given_away(journal, intent)).then_some(intent)
 }
 
 /// The decision `d` was settled by though its own file never came to say so: the app ended between the journal's line and the
@@ -180,40 +161,6 @@ impl Swarms {
         !campaign.starts_with(HAND) && for_review::full(for_review::held(&self.drafts_of(campaign)))
     }
 
-    fn settled_already(&self, d: &Draft, by: &JournalEntry) -> Result<String, String> {
-        let (state, entry) = (by.outcome.word().to_string(), by.n);
-        let said = format!("Draft {} is already {state}.", d.id);
-        self.save_draft(&Draft { state, entry, decided: None, wait_for: String::new(), ..d.clone() })?;
-        Ok(said)
-    }
-
-    fn finish_keep(&self, d: &Draft, intent: &JournalEntry) -> Result<String, String> {
-        let reasons = intent.reasons.iter().skip(1).cloned().collect();
-        let decided = JournalEntry { reasons, ..intent.clone() };
-        self.land_keep(d, &decided, Some(intent))
-    }
-
-    /// `finishDecided(campaign, id)`: a waiting draft whose decision was made and never written down whole, since the app ended in
-    /// the middle: finished, whatever has become of its campaign (B481). One that is not decided is left as it is: nobody is
-    /// asked. Whether it was one.
-    pub(super) fn finish_decided(&self, campaign: &str, id: &str, stop: &Stop) -> Result<bool, Cut> {
-        let _turn = self.0.judging.enter(stop)?;
-        let Some(d) = self.draft(campaign, id).filter(|d| !SETTLED.contains(&d.state.as_str())) else {
-            return Ok(false);
-        };
-        let journal = self.journal_known(campaign)?;
-        if let Some(by) = settled_by(&journal, &d) {
-            self.settled_already(&d, by)?;
-            return Ok(true);
-        }
-        let Some(stored) = self.stored(&d.deck) else { return Ok(false) };
-        let Some(intent) = landed(&journal, &d, &stored).filter(|intent| its_own(&stored, intent)) else {
-            return Ok(false);
-        };
-        self.finish_keep(&d, intent)?;
-        Ok(true)
-    }
-
     fn judge_now(&self, d: &Draft, stop: &Stop) -> Result<String, Cut> {
         if !self.on() {
             return Ok(OFF_WAITS.to_string());
@@ -221,7 +168,10 @@ impl Swarms {
         // Decided, and the app ended before its draft said so: settled by that line, never judged or kept again.
         let journal = self.journal_known(&d.campaign)?;
         if let Some(by) = settled_by(&journal, d) {
-            return Ok(self.settled_already(d, by)?);
+            let (state, entry) = (by.outcome.word().to_string(), by.n);
+            let said = format!("Draft {} is already {state}.", d.id);
+            self.save_draft(&Draft { state, entry, decided: None, wait_for: String::new(), ..d.clone() })?;
+            return Ok(said);
         }
         let decided = d.decided.clone();
         let waits = |why: &str| self.waits(d, WAITING, why, READ, decided.as_ref());
@@ -230,15 +180,13 @@ impl Swarms {
         };
         // A Keep the app was stopped in between its save and its journal: its entries are there, so it is checked as any Keep is
         // and settled, never applied twice and never journalled as kept without its check.
-        if let Some(intent) = landed(&journal, d, &stored) {
-            if its_own(&stored, intent) {
-                return Ok(self.finish_keep(d, intent)?);
-            }
-            // Edited since, or somebody else's under the same number: nobody can tell which, so it is not said to
-            // be the advisor's, nor kept a second time beside it.
-            let line = JournalEntry { reasons: vec![NOT_AS_KEPT.to_string()], ..entry_of(d, JournalOutcome::Held) };
-            self.settle(d, HELD, line)?;
-            return Ok("Held for you: its entry does not read as it was kept.".to_string());
+        if let Some(intent) = keep_journal::keeping(&journal, &d.id)
+            && keep_apply::landed(&stored, &intent.undo)
+            && !given_away(&journal, intent)
+        {
+            let reasons = intent.reasons.iter().skip(1).cloned().collect();
+            let decided = JournalEntry { reasons, ..intent.clone() };
+            return Ok(self.land_keep(d, &decided, Some(intent))?);
         }
         // A campaign whose file cannot be read has no scope to check: held for the person, and said once in its log.
         if !d.campaign.starts_with(HAND) && self.campaign(&d.campaign).is_none() {

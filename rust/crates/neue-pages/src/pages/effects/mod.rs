@@ -11,6 +11,7 @@ mod target;
 
 use crate::effects::asks;
 use neue_core::duel::effects::goldfish::goldfish_browse::HandPick;
+use neue_core::kotlin;
 use neue_core::model::card::CardId;
 use neue_core::world::desk::app_ref::BuiltInApp;
 use neue_kit::kit::Kit;
@@ -20,7 +21,7 @@ use neue_kit::tokens::tokens;
 use crate::desk::Input;
 use crate::effects::goldfish::GoldfishRuns;
 use crate::effects::{Effects, Tab, coverage};
-use crate::parts::{Writing, Wrote, is_figure};
+use crate::parts::{Writing, Wrote};
 use crate::shell::{App, Drawn, PageId};
 use crate::world::on_worlds;
 
@@ -189,7 +190,7 @@ fn kept(app: &App, name: &str) -> Option<String> {
 /// `said` put in the field called `name`.
 fn write(app: &mut App, name: &str, said: &str) {
     if name == goldfish::SEED_FIELD {
-        let takes = |c: &char| *c == '-' || is_figure(*c);
+        let takes = |c: &char| *c == '-' || u16::try_from(u32::from(*c)).is_ok_and(kotlin::is_digit);
         app.with(|g: &mut GoldfishRuns, _| g.seed_text = said.chars().filter(takes).take(18).collect());
     } else if name == target::NAME_FIELD {
         target::call(app, said);

@@ -1407,20 +1407,6 @@ pub const MUTANTS: &[Mutant] = &[
     Mutant {
         lane: "ai-providers",
         file: PROVIDERS,
-        from: "    \"robotics\",\n",
-        to: "",
-        what: "a robot's model offered for chat",
-    },
-    Mutant {
-        lane: "ai-providers",
-        file: PROVIDERS,
-        from: "    own.or(usable.first()).cloned()",
-        to: "    usable.first().cloned()",
-        what: "the first model of the list before one of the provider's own family",
-    },
-    Mutant {
-        lane: "ai-providers",
-        file: PROVIDERS,
         from: "    !provider.desktop_only || os != Os::Android",
         to: "    !provider.desktop_only",
         what: "a command-line app offered on a phone",

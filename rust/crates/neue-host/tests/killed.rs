@@ -22,30 +22,22 @@ fn open(root: &DataRoot) -> Host {
 
 #[test]
 fn what_was_done_a_moment_before_the_app_was_killed_is_there_when_it_opens_again() {
-    is_there_again_after(Host::out_of_sight, true);
+    is_there_again_after(Host::out_of_sight);
 }
 
 #[test]
 fn what_was_done_a_moment_before_the_window_closed_is_there_when_it_opens_again() {
-    is_there_again_after(Host::closing, true);
-}
-
-/// Android's own prompt for an update stands over the app, which hears of no leaving, and its yes ends it: with Auto save off the
-/// deck's last edits were lost.
-#[test]
-fn what_was_done_a_moment_before_an_update_was_said_yes_to_is_there_in_the_new_app() {
-    is_there_again_after(Host::before_the_installer, false);
+    is_there_again_after(Host::closing);
 }
 
 /// A moment's work of every kind that waits to be written, the app gone by way of `leaves`, and all of it there when it opens again.
-fn is_there_again_after(leaves: fn(&mut Host), auto_save: bool) {
+fn is_there_again_after(leaves: fn(&mut Host)) {
     let dir = tempfile::tempdir().expect("a folder");
     let root = DataRoot::open_at(&dir.path().join("data")).expect("a data folder");
     let scene = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fixtures/ui/builder");
     seed::seed(&root, &scene, 1_797_893_759_000).expect("the made-up scene");
     let mut host = open(&root);
     let app = &mut host.app;
-    app.update_settings(|s| s.auto_save_on = auto_save);
     app.builder.deck.main.pop().expect("a card");
     app.builder.dirty = true;
     let deck = app.builder.deck.clone();

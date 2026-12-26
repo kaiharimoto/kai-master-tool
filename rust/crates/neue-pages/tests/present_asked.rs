@@ -3,7 +3,7 @@
 //! Linux only: the keys are said as a desk's. `NEUE_ASKED_WRITE=1` writes it again; a line that moved is to be read against Kotlin before it is kept.
 #![cfg(target_os = "linux")]
 
-use neue_pages_common as common;
+mod common;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -342,9 +342,6 @@ fn beside(window: &Window) -> Vec<String> {
     out
 }
 
-/// What [`brief`] cut short, whole, by its sum: said where a line is not as it is kept, or nobody could tell what moved.
-static WHOLE: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
-
 /// Words too many to read, cut short, and what the whole of them comes to (FNV-1a), so that none of it moves unseen.
 fn brief(words: &str) -> String {
     const LONG: usize = 260;
@@ -354,7 +351,6 @@ fn brief(words: &str) -> String {
     let sum =
         words.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |sum, b| (sum ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
     let head: String = words.chars().take(LONG).collect();
-    WHOLE.lock().expect("a list").insert(format!("{sum:016x}"), words.to_string());
     format!("{head}\u{2026} {{{sum:016x}}}")
 }
 
@@ -462,8 +458,6 @@ fn swept(window: &mut Window, (p, prefs): (&Arc<Presentation>, &PresentPrefs), s
 }
 
 fn begun() -> (Window, Arc<Presentation>) {
-    // Places in Settings as Kotlin says them (B950).
-    neue_pages::places::as_the_studio(true);
     let mut window = Window::over(Form::Desk, (1920, 3000), 1.0, PageId::Present);
     neue_pages::present::takes::recorded_with(&mut window.hands.app, Arc::new(common::present::NoDevices));
     // An Extra Deck that pays: three of Rank 4, and a Fusion of Level 4 beside those there are.
@@ -529,12 +523,6 @@ fn every_dialog_and_menu_does_what_kotlins_does() {
     }
     let kept = std::fs::read_to_string(KEPT).expect("what was read");
     let moved = kept.lines().zip(said.lines()).find(|(kept, said)| kept != said);
-    let whole = WHOLE.lock().expect("a list");
-    let cut: Vec<&String> = moved
-        .iter()
-        .flat_map(|(_, said)| whole.iter().filter(|(sum, _)| said.contains(*sum)))
-        .map(|(_, all)| all)
-        .collect();
-    assert_eq!(moved, None, "kept, and pressed now; whole, what was pressed now: {cut:#?}");
+    assert_eq!(moved, None, "kept, and pressed now");
     assert_eq!(kept.lines().count(), said.lines().count());
 }

@@ -86,7 +86,7 @@ pub fn is_there(root: &DataRoot) -> Result<(), Stops> {
 
 /// Whether the library in `root` can be opened, asked of a file that is read and never written, before anything of a start is. None
 /// there is somebody new. One that is damaged is not refused: it is set aside ([`crate::set_aside`]), and a backup put in its place;
-/// nor is one with a write cut off beside it, which opening it settles; nor one on a full disk; nor any where a way back was asked for, which may be the
+/// nor is one with a write cut off beside it, which opening it settles; nor any where a way back was asked for, which may be the
 /// mending of it.
 ///
 /// # Errors
@@ -98,16 +98,12 @@ pub fn opens(root: &DataRoot) -> Result<(), OpenError> {
         return Ok(());
     }
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    match Connection::open_with_flags(&path, flags).and_then(|library| schema::version(&library)) {
+    match Connection::open_with_flags(path, flags).and_then(|library| schema::version(&library)) {
         Ok(version) if version > schema::VERSION => Err(OpenError::Newer { version }),
         Ok(_) => Ok(()),
         // Read only, SQLite will not settle what was cut off (`SQLITE_READONLY_ROLLBACK` and its like).
         Err(why) => match why.sqlite_error_code() {
             Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase | ErrorCode::ReadOnly) => Ok(()),
-            // Said by what comes next, which knows how much is needed: the copy of a first start, or the opening itself.
-            _ if crate::no_room(&why) => Ok(()),
-            // The same where not even a new file can be made: it is the log's index that would not open, and the library does.
-            Some(ErrorCode::CannotOpen) if path.is_file() && std::fs::File::open(&path).is_ok() => Ok(()),
             _ => Err(why.into()),
         },
     }
@@ -118,17 +114,6 @@ pub fn opens(root: &DataRoot) -> Result<(), OpenError> {
 pub fn busy(why: &OpenError) -> bool {
     matches!(why, OpenError::Sqlite(why)
         if matches!(why.sqlite_error_code(), Some(ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)))
-}
-
-/// Why the library did not open, as the person is told it.
-#[must_use]
-pub fn not_opened(why: &OpenError) -> String {
-    let why = match why {
-        why if busy(why) => "Another program has it open. Close that program, then open Neue again.".to_string(),
-        OpenError::Newer { version } => Stops::Newer(*version).to_string(),
-        why => format!("It says: {why}."),
-    };
-    format!("Your library could not be opened, and nothing was changed. {why}")
 }
 
 /// The start of `version` on `root`, which is held.
@@ -269,11 +254,7 @@ fn keep(root: &DataRoot, version: &str, watch: &Watch) -> Result<Began, Stops> {
     let began = if ours && !gone {
         Began::AsEver
     } else {
-        let home = Home { folder: &folder, library: &database };
-        let mut kept = adopt::keep_held(home, &plain(&from), watch)?;
-        // Before the folder is taken over, so that a start cut off in it does it again.
-        (kept.recovered, kept.unrecovered) = adopt::recover(home);
-        Began::Kept(kept)
+        Began::Kept(adopt::keep_held(Home { folder: &folder, library: &database }, &plain(&from), watch)?)
     };
     if !by.iter().any(|one| one == version) {
         by.push(version.to_string());
@@ -317,13 +298,7 @@ pub fn kept(root: &DataRoot) -> Vec<String> {
 /// When this app last started over the Kotlin app's data for the first time, by the copy it kept of it; none where it never did.
 #[must_use]
 pub fn began(root: &DataRoot) -> Option<i64> {
-    kept_at(root, &kept(root).pop()?)
-}
-
-/// When the copy at `place` was made, in milliseconds since 1970: as this app first opened what that version had left.
-#[must_use]
-pub fn kept_at(root: &DataRoot, place: &str) -> Option<i64> {
-    let (_, at) = root.stamp(&format!("{place}/{}", adopt::SUMS)).ok()?;
+    let (_, at) = root.stamp(&format!("{}/{}", kept(root).pop()?, adopt::SUMS)).ok()?;
     i64::try_from(at.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis()).ok()
 }
 
@@ -353,12 +328,6 @@ pub fn ask_back(root: &DataRoot, place: &str) -> Result<(), Stops> {
 /// The asking could not be removed.
 pub fn ask_no_more(root: &DataRoot) -> Result<(), Stops> {
     if is_asked(root) { root.remove_file(ASKED).map_err(refused) } else { Ok(()) }
-}
-
-/// The copy the next start puts back, if any.
-#[must_use]
-pub fn asked(root: &DataRoot) -> Option<String> {
-    said(root, ASKED).lines().next().filter(|_| root.taken()).map(str::to_string)
 }
 
 /// Whether the next start puts something back.

@@ -611,15 +611,9 @@ fn searched(framed: &mut Framed) {
         s.duel.ai_pace = 0;
     });
     framed.app.with(|d: &mut Duels, app| d.act(app, &[DuelAction::EndTurn], Some(0)));
-    // Given up where it stands still, and not where a slow machine plays it slowly.
-    let far = |framed: &Framed| framed.app.held::<Duels>().and_then(|d| Some(d.game.as_ref()?.cursor));
-    let (mut was, mut since) = (far(framed), std::time::Instant::now());
+    let begun = std::time::Instant::now();
     while framed.app.held::<Duels>().is_some_and(|d| state(d).active == 1 || d.search.busy()) {
-        let now = far(framed);
-        if now != was {
-            (was, since) = (now, std::time::Instant::now());
-        }
-        assert!(since.elapsed().as_secs() < 120, "the search's turn stands still at {was:?}");
+        assert!(begun.elapsed().as_secs() < 120, "the search's turn has no end");
         framed.dispatch(Input::Tick);
         std::thread::sleep(std::time::Duration::from_millis(5));
     }

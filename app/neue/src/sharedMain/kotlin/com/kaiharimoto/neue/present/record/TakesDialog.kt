@@ -149,7 +149,7 @@ private fun TakeRow(h: NeueHolders, t: Take) {
             Tip("The chapters for the video's description, from the slides' titles and sections and the chapters you marked") {
                 Action("Copy chapters", { takes.copyChapters(h, t) })
             }
-            if (Platform.os != DesktopOs.ANDROID) Action("Show in folder", { takes.showFolder(h, t) })
+            if (Platform.os != DesktopOs.ANDROID) Action("Show in folder", { takes.showFolder(t) })
             Action("Rename", { takes.renaming = t.id })
             Action("Delete", { takes.confirmDelete = t }, opens = true)
         }

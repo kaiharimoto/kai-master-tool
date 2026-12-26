@@ -15,7 +15,7 @@ use neue_core::model::card::{Card, CardId};
 use neue_core::model::deck::{Deck, DeckSection};
 use neue_core::siding::board_fit::{self, Board, Fit};
 use neue_core::siding::deck_siding::{SidePlan, Turn, can_in, can_out, marks, ordinals};
-use neue_kit::kit::{ActionStyle, Kit};
+use neue_kit::kit::Kit;
 use neue_kit::layout::{Along, Bias, Constraints, INFINITY, Modifier, Node, kotlin_round, measure};
 use neue_kit::press::Press;
 use neue_kit::tokens::tokens;
@@ -28,8 +28,6 @@ use crate::shell::App;
 
 /// A copy on the board: `siding:card:<section>:<place>`.
 pub(super) const CARD: &str = "siding:card:";
-/// The way to the deck, where its Side Deck is empty.
-pub(super) const BUILDER: &str = "siding:builder";
 const GROUPS: &str = "siding:groups";
 const ARRANGED: &str = "siding:arranged:";
 const EXTRA: &str = "siding:extra";
@@ -71,8 +69,6 @@ pub(super) struct Siding<'a> {
     pub hovered: Option<&'a str>,
     /// What is known of a card in this matchup, by its passcode (`LocalCopyNote`).
     pub known: std::collections::HashMap<CardId, String>,
-    /// Whether a Side Deck with nothing in it has the way to its deck.
-    pub to_builder: bool,
 }
 
 impl Siding<'_> {
@@ -169,18 +165,6 @@ fn copy(deck: &Deck, plan: &SidePlan, name: &str) -> Option<Copy> {
         moved: moved.contains(&card),
         may: if into { can_in(deck, plan, card) } else { can_out(deck, plan, card) },
     })
-}
-
-/// The name of the copy that `name` was in `was`, in the deck as it is `now`: a card may stand elsewhere since it was drawn.
-pub(super) fn again(was: &Deck, now: &Deck, name: &str) -> Option<String> {
-    let (section, place) = name.strip_prefix(CARD)?.split_once(':')?;
-    let (of, _) = SECTIONS.into_iter().find(|(_, word)| *word == section)?;
-    let place: usize = place.parse().ok()?;
-    let (then, cards) = (was.section(of), now.section(of));
-    let card = *then.get(place)?;
-    let before = then[..place].iter().filter(|c| **c == card).count();
-    let at = cards.iter().enumerate().filter(|(_, c)| **c == card).nth(before)?.0;
-    Some(format!("{CARD}{section}:{at}"))
 }
 
 /// What a press on a copy makes of `plan`; none for a press on none, or on one that may not be moved.
@@ -557,11 +541,6 @@ pub(super) fn stacked(on: &Siding<'_>, width: i32) -> Node {
     parts.push(b.header("Side Deck", &format!("to bring in, {}", b.when()), b.side.cards.len(), None));
     if b.side.cards.is_empty() {
         parts.push(kit.words("The Side Deck is empty.", false, true));
-        if on.to_builder {
-            let goes = ActionStyle { goes: true, ..ActionStyle::default() };
-            let way = kit.action("Open in the builder", goes).pressing(Press::new(BUILDER));
-            parts.push(way.outside(vec![kit.flush_start()]));
-        }
     }
     parts.push(b.rows(&b.side, across, small));
     Node::column(kit.px(10.0), Bias::START, parts).with(Modifier::FillMaxWidth)
