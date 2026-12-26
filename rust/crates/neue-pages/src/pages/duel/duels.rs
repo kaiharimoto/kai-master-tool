@@ -730,6 +730,10 @@ impl Duels {
         if self.replay.is_some() {
             return self.insert(app, actions, seat);
         }
+        if let Some(why) = self.late_move(app, actions) {
+            self.refuse(why);
+            return false;
+        }
         // Insert here takes the person's next move only, never a step of a combo.
         if let Some(at) = self.insert_after
             && !self.networked()
@@ -815,6 +819,10 @@ impl Duels {
 
     /// `DuelReplays.insertPast(at, actions, seat)`: a move put into a phase gone by. It never re-deals what was dealt since.
     pub fn insert_past(&mut self, app: &App, at: i32, actions: &[DuelAction], seat: Option<i32>) -> bool {
+        if let Some(why) = self.late_move(app, actions) {
+            self.refuse(why);
+            return false;
+        }
         let before = self.game.clone();
         match self.past(app, at, actions, seat) {
             Ok(Ok(game)) => {

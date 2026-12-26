@@ -142,27 +142,37 @@ fn ticks(t: &mut Table) {
     t.window.settled();
 }
 
-/// A tool of Ai's run on the table, and its result waited for.
-fn does(t: &mut Table, tool: &str, input: &str) {
+/// What a tool of Ai's is answered at the table.
+fn asks(t: &mut Table, tool: &str, input: &str) -> String {
     let calls = t.window.hands.app.with(|host: &mut Host, _| host.calls());
     let input = neue_core::json::parse(input).expect("JSON").as_object().expect("an object").clone();
     let call = ToolUse { id: "call".into(), name: tool.into(), input, extra: None, extra_from: String::new() };
     let waiting = calls.ask(call, Caller::default);
-    until(t, tool, |_| waiting.now().is_some_and(|r| !r.is_error));
+    let said = std::cell::RefCell::new(None);
+    until(t, tool, |_| {
+        said.replace(waiting.now().map(|r| r.content));
+        said.borrow().is_some()
+    });
+    said.into_inner().expect("an answer")
 }
 
-/// Ai draws a card for its seat and is done.
-fn draws(t: &mut Table, made: &Made) {
-    let was = t.entries();
-    does(t, "duel_act", r#"{"ops": ["draw"], "pace_ms": 0}"#);
-    assert_eq!(t.entries(), was + 1);
+/// Ai says this and is done.
+fn answers(t: &mut Table, made: &Made, words: &str) {
     let mut session = made.0.borrow().begun.last().expect("begun").session.clone();
-    session.turns.push(ChatTurn::assistant("I drew.", 0));
+    session.turns.push(ChatTurn::assistant(words, 0));
     let mut kept = made.0.borrow_mut();
     kept.tells.push_back(Told::Session(Box::new(session)));
     kept.tells.push_back(Told::Over { problem: None, out_of_steps: false });
     drop(kept);
     ticks(t);
+}
+
+/// Ai draws a card for its seat and is done.
+fn draws(t: &mut Table, made: &Made) {
+    let was = t.entries();
+    asks(t, "duel_act", r#"{"ops": ["draw"], "pace_ms": 0}"#);
+    assert_eq!(t.entries(), was + 1);
+    answers(t, made, "I drew.");
 }
 
 /// Each cue of Ai's costs the person money: Undo and Redo give none, and the person's next move gives one.
@@ -231,7 +241,7 @@ fn an_answer_of_ai_s_under_way_ends_with_undo() {
 fn a_change_held_for_ai_and_taken_back_ends_its_answer() {
     let mut t = seated("model");
     let made = connected(&mut t.window.hands.app);
-    does(&mut t, "duel_watch", r#"{"action": "set", "on": ["phase_leave"]}"#);
+    asks(&mut t, "duel_watch", r#"{"action": "set", "on": ["phase_leave"]}"#);
     let phase = t.state().phase;
     t.duels(|d, app| assert!(d.act(app, &[DuelAction::EndTurn], Some(0)), "{:?}", d.problem));
     ticks(&mut t);
@@ -240,4 +250,39 @@ fn a_change_held_for_ai_and_taken_back_ends_its_answer() {
     ticks(&mut t);
     assert_eq!((begun(&made), made.0.borrow().stops), (1, 1));
     assert_eq!((t.state().phase, t.duel().waits_on_ai()), (phase, false));
+}
+
+/// What the person asked in words is answered whatever they take back, and paid for once; nothing Ai would move in it lands on a
+/// table that is not the one it was asked at, and a turn it has played is not asked for again.
+#[test]
+fn a_question_is_answered_through_undo_and_moves_nothing() {
+    let mut t = seated("model");
+    let made = connected(&mut t.window.hands.app);
+    end(&mut t);
+    ticks(&mut t);
+    draws(&mut t, &made);
+    loses(&mut t, -100);
+    ticks(&mut t);
+    assert_eq!(begun(&made), 1);
+    t.click("duel:say");
+    t.window.typed("How do you like your hand?");
+    t.key("enter");
+    ticks(&mut t);
+    assert_eq!(begun(&made), 2);
+    t.duels(|d, app| d.undo(app));
+    ticks(&mut t);
+    assert_eq!((begun(&made), made.0.borrow().stops), (2, 0));
+    let was = game(&t).cursor;
+    let said = asks(&mut t, "duel_act", r#"{"ops": ["draw"], "pace_ms": 0}"#);
+    assert!(said.contains("Moves were taken back since you were asked"), "{said}");
+    loses(&mut t, -200);
+    asks(&mut t, "duel_act", r#"{"ops": ["draw"], "pace_ms": 0}"#);
+    assert_eq!(game(&t).cursor, was + 1, "the person's move alone");
+    answers(&mut t, &made, "Well enough.");
+    assert_eq!(begun(&made), 2, "its turn was played before");
+    // Asked anew, it may move.
+    t.click(CUE);
+    ticks(&mut t);
+    assert_eq!(begun(&made), 3);
+    draws(&mut t, &made);
 }
