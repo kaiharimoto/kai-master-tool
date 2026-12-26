@@ -619,6 +619,7 @@ fn a_board_keeps_what_the_editor_cannot_draw() {
         ..board
     };
     let mut w = tall(Some(&with(&ais)));
+    until(&mut w, "the board on show", |w| w.has("goldfish:edit:t1"));
     w.click("goldfish:edit:t1");
     says(&w, "Edit end board");
     says(&w, "named this one. Saved here, it is yours.");
