@@ -726,8 +726,9 @@ impl Duels {
         let was = self.turn();
         let done = self.act_tagged(app, actions, seat, &[]);
         // A change held for Ai has not been made: it is said as it is.
-        if done && left.is_some() && self.turn() != was {
-            self.problem = left;
+        if done && self.turn() != was {
+            // Among what is still to be said, which neither the Spotlight nor the next move of a line takes back (B1272).
+            self.unsaid.extend(left);
         }
         done
     }
