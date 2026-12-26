@@ -193,9 +193,9 @@ fn pictures(n: usize) -> Vec<Attached> {
 fn a_run_reads_what_waits_up_to_the_first_with_a_picture_and_only_while_it_may() {
     let queue = Queue::default();
     let texts = |of: Vec<neue_core::ai::queued::Queued>| of.into_iter().map(|q| q.text).collect::<Vec<_>>();
-    queue.push("one", Vec::new());
-    queue.push("two", pictures(1));
-    queue.push("three", Vec::new());
+    queue.push("one", Vec::new(), 0);
+    queue.push("two", pictures(1), 0);
+    queue.push("three", Vec::new(), 0);
     assert!(queue.take().is_empty(), "no run reads it yet");
     queue.reads(true);
     assert_eq!(texts(queue.take()), ["one"]);
@@ -204,7 +204,7 @@ fn a_run_reads_what_waits_up_to_the_first_with_a_picture_and_only_while_it_may()
     let back: Vec<String> = queue.all_back().into_iter().map(|m| m.text).collect();
     assert_eq!(back, ["one", "two", "three"]);
     assert!(queue.is_empty());
-    queue.push("four", Vec::new());
+    queue.push("four", Vec::new(), 0);
     assert!(queue.take().is_empty(), "after a stop nothing reads it");
     queue.reads(true);
     assert_eq!(texts(queue.take()), ["four"]);
@@ -217,7 +217,7 @@ fn the_next_message_takes_as_many_as_one_message_s_pictures_allow() {
     let next = |of: &[usize]| {
         let queue = Queue::default();
         for n in of {
-            queue.push("m", pictures(*n));
+            queue.push("m", pictures(*n), 0);
         }
         (queue.next().len(), queue.waiting().len())
     };

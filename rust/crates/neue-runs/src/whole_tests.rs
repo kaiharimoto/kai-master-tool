@@ -154,3 +154,129 @@ fn ais_turn_at_the_table_is_asked_for_again_as_the_table_is_seen() {
     let first = asked.lock().expect("held")[before].clone();
     assert!(first.contains("Turn 2") && first.contains("The table now, as your seat sees it"));
 }
+
+/// What the box holds.
+fn box_of(room: &Room) -> String {
+    hands::field(&room.host.app).unwrap_or_default().to_string()
+}
+
+fn words_of(room: &Room) -> Vec<String> {
+    room.talk().map(|t| t.turns.iter().flat_map(ChatTurn::person_words).collect()).unwrap_or_default()
+}
+
+fn works(room: &mut Room) {
+    room.until("it is asked", |room| room.host.app.held::<AiState>()?.running().then_some(()));
+}
+
+/// Ended while a message waited for Ai to read it: it is in the box again, by itself after what was half written, and is sent once.
+#[test]
+fn a_queued_message_is_back_in_the_box() {
+    let (open, waits) = door();
+    let (mut room, _) = Room::new(move |_| {
+        waits();
+        Says::Words("There are three.")
+    });
+    room.says("How many lanterns?");
+    works(&mut room);
+    room.says("And how many paper ones?");
+    room.says("And glass ones?");
+    let mut after = room.cut();
+    open.store(true, Ordering::SeqCst);
+    // As the Kotlin app reads and writes it (`UnsentTest`).
+    let file = String::from_utf8(after.root.read("ai/run/unsent.json").expect("written")).expect("text");
+    assert!(file.starts_with(r#"{"queued":{""#) && file.contains(r#":[{"at":"#), "{file}");
+    assert!(file.contains(r#","text":"And how many paper ones?"},{"at":"#), "{file}");
+    opens_the_one(&mut after);
+    assert_eq!(box_of(&after), "And how many paper ones?\n\nAnd glass ones?");
+    // Ended again before a word is sent, it is there still.
+    let mut after = after.cut();
+    opens_the_one(&mut after);
+    after.host.dispatch(Input::Tick);
+    let words = box_of(&after);
+    after.says(&words);
+    after.answered();
+    let mut after = after.cut();
+    opens_the_one(&mut after);
+    assert_eq!((box_of(&after).as_str(), words_of(&after).len()), ("", 2), "{:?}", words_of(&after));
+}
+
+/// Ended once Ai had read it at a step: it is in the conversation, and not in the box as well; what was queued after that is.
+#[test]
+fn a_queued_message_ai_has_read_is_not_given_back() {
+    let (open, waits) = door();
+    let (step, steps) = door();
+    let (mut room, asked) = Room::new(move |body| {
+        if heard(body) == 0 {
+            steps();
+            return Says::Calls("get_deck", "{}");
+        }
+        waits();
+        Says::Words("There are three.")
+    });
+    room.says("How many lanterns?");
+    works(&mut room);
+    room.says("Yes");
+    step.store(true, Ordering::SeqCst);
+    room.until("it is read", |room| (words_of(room).len() == 2).then_some(()));
+    room.says("Yes");
+    ticks(&mut room, 400);
+    let mut after = room.cut();
+    open.store(true, Ordering::SeqCst);
+    opens_the_one(&mut after);
+    assert_eq!(words_of(&after), ["How many lanterns?", "Yes"]);
+    assert_eq!(box_of(&after), "Yes", "the second of the same words, and not the first: {}", count(&asked));
+}
+
+/// Stopped, what waited is in the box: ended then, it is there once; sent from there, it is nowhere else.
+#[test]
+fn a_stop_and_an_end_give_a_queued_message_back_once() {
+    let (open, waits) = door();
+    let (mut room, _) = Room::new(move |_| {
+        waits();
+        Says::Words("There are three.")
+    });
+    room.says("How many lanterns?");
+    works(&mut room);
+    room.says("And paper ones?");
+    hands::stops(&mut room.host.app);
+    room.host.dispatch(Input::Tick);
+    assert_eq!(box_of(&room), "And paper ones?");
+    let mut after = room.cut();
+    opens_the_one(&mut after);
+    assert_eq!(box_of(&after), "And paper ones?");
+    room.host.out_of_sight();
+    let mut after = room.cut();
+    opens_the_one(&mut after);
+    assert_eq!(box_of(&after), "And paper ones?");
+    open.store(true, Ordering::SeqCst);
+}
+
+/// A message waits in each of two conversations as the app is ended: each has its own back.
+#[test]
+fn each_conversation_has_its_own_queued_message_back() {
+    let (open, waits) = door();
+    let (mut room, _) = Room::new(move |_| {
+        waits();
+        Says::Words("There are three.")
+    });
+    room.says("How many lanterns?");
+    works(&mut room);
+    room.says("And paper ones?");
+    let first = room.talk().expect("it").id;
+    // The next app, the first conversation not opened in it.
+    let mut room = room.cut();
+    room.says("How many boats?");
+    works(&mut room);
+    room.says("And sails?");
+    let second = room.talk().expect("it").id;
+    assert_ne!(first, second);
+    let mut after = room.cut();
+    open.store(true, Ordering::SeqCst);
+    assert_eq!(box_of(&after), "");
+    hands::open_kept(&mut after.host.app, &second);
+    assert_eq!(box_of(&after), "And sails?");
+    after.says("And sails?");
+    after.answered();
+    hands::open_kept(&mut after.host.app, &first);
+    assert_eq!(box_of(&after), "And paper ones?");
+}
