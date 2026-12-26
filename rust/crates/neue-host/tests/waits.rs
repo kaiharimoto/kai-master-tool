@@ -652,6 +652,8 @@ impl crews::Engine for Busy {
 }
 
 impl crews::Campaigns for Busy {
+    fn deck_gone(&self, _: &str) {}
+
     fn last_unit(&self) -> String {
         String::new()
     }
