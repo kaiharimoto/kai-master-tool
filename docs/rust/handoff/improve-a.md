@@ -157,3 +157,7 @@ With kai: whether an Overnight swarm goes on unasked past four fifths of its bud
 
 **`:core`'s own tests where Maven refuses okhttp (429).** They compile, and only Gradle's run asks for it. They run from the compiled classes: `java -cp build/classes/kotlin/jvm/test:build/classes/kotlin/jvm/main:build/processedResources/jvm/main:<the jars of
 /root/.neue-maven, the newest of each> org.junit.runner.JUnitCore <classes>`, in `app/core`. So 69 passed on B1228's engine: the crew's, and `ParityFixturesTest` whole, which finds no answer changed.
+
+**26 December, 05:00.** B1229 is mended. Critic A's two shoulds are done: where the window that waits for a library cannot be made, the app says why and ends, as before LATER 35 (tried with the real program on Linux, the window's making taken out for the trial;
+no test holds it, since it takes a system that gives no window), and *Update cards* stands under the words over it, in both apps. Their could is left: before there is any card list every card is a number it does not know, and one may be dropped in the wrong
+section; the deck says so as soon as the list has come, and to ask for the list first would leave such a deck stiff again.
