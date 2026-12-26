@@ -585,6 +585,11 @@ fn foot(v: &View<'_>, width: i32) -> Option<Node> {
     let says = |words: &str, quiet: bool| line_of(kit, words, false, quiet, 1).weighted(1.0, true);
     let answer = answer.as_deref();
     let row = match duels.cue_now(app) {
+        // A table put back by Undo or Redo: the search does nothing on it by itself, and says that it waits.
+        _ if duels.search_waits(app) => {
+            let tip = "Search goes on from the table as it stands";
+            vec![says("Search waits for you", false), button(CUE, "Go on", true, tip, answer)]
+        }
         // Woken by a watch: the person's moves wait on its answer, unless they go on.
         AiCue::DontWait => {
             let waits = if duels.ai.answer.held.is_some() {
@@ -621,7 +626,11 @@ fn foot(v: &View<'_>, width: i32) -> Option<Node> {
             vec![
                 button(CUE, Cue::YourMove.both().0, true, &tip, answer),
                 button(CATCH_UP, Cue::CatchUp.both().0, false, &reads, catch.as_deref()),
-                Node::space().weighted(1.0, true),
+                if duels.ai_waits(app) {
+                    says(&format!("{ai} waits for you"), true)
+                } else {
+                    Node::space().weighted(1.0, true)
+                },
             ]
         }
     };

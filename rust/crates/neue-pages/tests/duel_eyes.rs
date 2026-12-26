@@ -122,7 +122,7 @@ fn nothing_named(mut t: Table, theirs: &str, ours: &str) {
         t.duels(|d, app| d.undo(app));
         silent(&t, theirs, "taken back");
     }
-    t.duels(|d, _| d.redo());
+    t.duels(|d, app| d.redo(app));
     for line in ["see om2", "read os2", "s o1", "a o1", "?hand"] {
         t.duels(|d, app| d.run_line(app, line));
         silent(&t, theirs, line);

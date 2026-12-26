@@ -837,7 +837,7 @@ fn the_persons_duel_waits_untouched_behind_a_match_whatever_is_asked_of_it() {
     t.duels(|d, app| {
         assert!(!d.act(app, &[draw(0)], Some(0)));
         d.undo(app);
-        d.redo();
+        d.redo(app);
         d.swap(app);
         d.placed = Some(Placed { uid: hand, kind: ZoneKind::Monster, seat: 0, until: i64::MAX });
         assert!(!d.replace(app, ZoneKind::Monster, 1));
