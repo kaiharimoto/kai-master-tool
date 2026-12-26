@@ -860,6 +860,5 @@ Undo, Redo, History, *Put back*, versions, *Before restoring*, *Don't save*, *Un
 | The duel's Undo | Steps over talk; at a table for two it is asked for; a logged end goes with it |
 
 - **Over to the other app and back**: no undo steps are kept on the disk by either, so none goes over. Versions, backups and what sync kept beside do.
-- **Not mended, small, no number yet.** (1) Undo in the review of what Ai learned puts a guide's chapter back whole, though somebody edited that same chapter since; crews and trials
-  refuse there. The review stands over the page, so only a sync or a crew can come between. (2) The Rust app never keeps a scanned deck's covers
-  (`imports.rs`, `code`); r64b's. In Kotlin they went to another deck when the scanned one was undone, or gone and undone since: mended, each deck owes its own.
+- **Not mended, small, no number yet.** Undo in the review of what Ai learned puts a guide's chapter back whole, though somebody edited that same chapter since; crews and trials
+  refuse there. The review stands over the page, so only a sync or a crew can come between.

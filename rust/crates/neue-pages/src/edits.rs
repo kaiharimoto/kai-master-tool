@@ -31,6 +31,8 @@ pub struct Identity {
     pub id: Option<String>,
     /// Its payload.
     pub extended: Option<Object>,
+    /// The covers a scanned deck still owes ([`BuilderState::owes`]), and no other deck's.
+    pub covers: Vec<i32>,
 }
 
 /// One step of the history (`HistoryEntry`): the deck as it was, and who it was and its groups only when the step
@@ -55,6 +57,7 @@ impl Entry {
                 name: entry.name.clone(),
                 id: Some(entry.id.clone()),
                 extended: extended.clone(),
+                covers: Vec::new(),
             }),
             groups: Some(deck_groups_codec::read(extended.as_ref())),
         }
@@ -118,7 +121,12 @@ impl BuilderState {
     }
 
     fn identity(&self) -> Identity {
-        Identity { name: self.name.clone(), id: self.deck_id.clone(), extended: self.extended.clone() }
+        Identity {
+            name: self.name.clone(),
+            id: self.deck_id.clone(),
+            extended: self.extended.clone(),
+            covers: self.owes.clone(),
+        }
     }
 
     /// `pushUndo`: the deck as it was before an edit, with who it was and its groups when the edit changes them. A new
@@ -175,6 +183,7 @@ impl BuilderState {
         self.stand_on(None);
         self.arrived += 1;
         self.extended = extended;
+        self.owes = Vec::new();
         self.apply_groups(groups);
         self.say_undo(format!("Imported {} cards.", self.deck.total_cards()));
     }
@@ -195,6 +204,7 @@ impl BuilderState {
         self.stand_on(Some(stored.entry.id));
         self.apply_groups(deck_groups_codec::read(stored.extended.as_ref()));
         self.extended = stored.extended;
+        self.owes = Vec::new();
         self.history = History::default();
         self.edited();
         self.dirty = false;
@@ -240,6 +250,17 @@ impl BuilderState {
         }
     }
 
+    /// The covers deck `id` owed are chosen, wherever it stands by now.
+    pub(crate) fn paid(&mut self, id: &str) {
+        if self.deck_id.as_deref() == Some(id) {
+            self.owes = Vec::new();
+        }
+        let entries = self.history.undo.iter_mut().chain(&mut self.history.redo);
+        for who in entries.filter_map(|entry| entry.identity.as_mut()).filter(|who| who.id.as_deref() == Some(id)) {
+            who.covers = Vec::new();
+        }
+    }
+
     /// `goneBehind`: deck `id` was deleted. Undo and Redo bring its cards back as a deck of its own, never saved, and not under the
     /// id of the one that is gone, which the next save would bring back here and on every other device (B1348).
     pub(crate) fn gone_behind(&mut self, id: &str) {
@@ -281,6 +302,7 @@ impl BuilderState {
         self.stand_on(None);
         self.arrived += 1;
         self.extended = None;
+        self.owes = Vec::new();
         self.apply_groups(StoredGroups::default());
         self.say_undo("Started a new deck.");
     }
@@ -571,6 +593,7 @@ impl BuilderState {
             self.name = identity.name;
             self.stand_on(identity.id);
             self.extended = identity.extended;
+            self.owes = identity.covers;
         }
         if let Some(groups) = entry.groups {
             self.apply_groups(groups);

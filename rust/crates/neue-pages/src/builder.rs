@@ -383,6 +383,8 @@ pub struct BuilderState {
     pub dirty: bool,
     /// The deck's id in the library, once it has been saved.
     pub deck_id: Option<String>,
+    /// The covers that came with a scanned deck, which are kept by its id: chosen once it is first saved (`afterFirstSave`).
+    pub(crate) owes: Vec<i32>,
     /// The deck's `.ydkx` payload as it was read, every key the builder does not own kept as it came.
     pub extended: Option<Object>,
     /// What undo and redo take back and put back (`DeckBuilderState`'s two stacks).
@@ -596,6 +598,7 @@ impl BuilderState {
             today: today.to_string(),
             dirty: false,
             deck_id: None,
+            owes: Vec::new(),
             extended: None,
             history: History::default(),
             selection: None,
