@@ -285,8 +285,13 @@ fn the_shell_beside_a_program_goes_with_it() {
         line.map(|l| l.split_ascii_whitespace().take(2).map(String::from).collect::<Vec<_>>())
     };
     let mut lines = programs::lines(&launch(&one.program, &[]), true, &Stop::new());
-    eventually("begun", || one.at("pid").exists());
-    let ids = beside().expect("the shell beside it");
+    // It stands there a moment after the program does.
+    let mut ids = None;
+    eventually("the shell beside it", || {
+        ids = beside();
+        ids.is_some()
+    });
+    let ids = ids.expect("seen");
     assert_eq!(ids[0], ids[1], "a group of its own");
     assert!(lines.say("go\n".into()));
     assert_eq!(all(&mut lines).0, ["done"]);
