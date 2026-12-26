@@ -208,4 +208,4 @@ Kotlin gets no test of the same: it has no shelf, and `take` says the same word 
 
 r67c, 15:42: **yes** to B1281 in both apps (`5194871b90`, `14debb0a38`).
 
-**26 December, 15:44.** The notes of 1.3.8 and 1.5.14 have B1311 to B1314, and the lead's words for B1301. Lines not joined yet end in `<!-- if joined: B… -->` (B1308 to B1310, B1318, B1319, B1321): take the mark or the whole line away before a release. No line for B1281, B1295 (in no release; Rust alone).
+**26 December, 15:44.** The notes of 1.3.8 and 1.5.14 have B1311 to B1314, and the lead's words for B1301. Lines not joined yet end in `<!-- if joined: B… -->` (B1308 to B1310, B1318, B1319, B1321, B1337): take the mark or the whole line away before a release. No line for B1281, B1295 (in no release; Rust alone).
