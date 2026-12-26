@@ -89,7 +89,7 @@ internal fun LibraryHeld(folder: String) = FromTheLeft {
  * they close it. [backed] is whether a backup lies in [backups].
  */
 @Composable
-internal fun LibraryUnopened(file: String, backups: String, backed: Boolean, why: String) {
+internal fun LibraryUnopened(file: String, backups: String, backed: Boolean, why: String) = FromTheLeft {
     val sans = TextStyle(fontSize = 14.sp, color = Color.Black)
     val mono = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Color.Black)
     SelectionContainer {

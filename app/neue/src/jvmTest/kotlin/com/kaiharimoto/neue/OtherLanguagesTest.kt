@@ -54,7 +54,7 @@ class OtherLanguagesTest {
     }
 
     @Test
-    fun soAreTheTwoDrawnWithoutTheTheme() = runComposeUiTest {
+    fun soAreThoseDrawnWithoutTheTheme() = runComposeUiTest {
         setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 Box(Modifier.size(800.dp, 600.dp)) { CrashReport("made up") {} }
@@ -62,7 +62,8 @@ class OtherLanguagesTest {
         }
         assertTrue(onNodeWithText("Copy").getUnclippedBoundsInRoot().left < onNodeWithText("Continue →").getUnclippedBoundsInRoot().left)
         val source = File("src/jvmMain/kotlin/com/kaiharimoto/neue/CrashReport.kt").readText()
-        assertEquals(2, Regex("internal fun \\w+\\([^)]*(\\(\\) -> Unit)?\\) = FromTheLeft \\{").findAll(source).count())
+        assertEquals(3, Regex("internal fun \\w+\\((?!label)").findAll(source).count(), "each window's, and not the button in them")
+        assertEquals(3, Regex("internal fun .*\\) = FromTheLeft \\{").findAll(source).count())
         assertTrue("android:supportsRtl=\"false\"" in File("../androidApp/src/main/AndroidManifest.xml").readText(), "and Android's, whole")
     }
 
