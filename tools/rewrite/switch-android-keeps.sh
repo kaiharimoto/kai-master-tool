@@ -157,6 +157,8 @@ if [ -n "$recent" ]; then
   front | grep -q "$id" && fail "the home screen did not come, so the recent apps prove nothing"
   adb shell input keyevent KEYCODE_APP_SWITCH
   sleep 4
+  # Android's word that the home screen does not answer would take the press: it is waited out here.
+  screen > /dev/null
   shot 8-recents
   adb shell input tap 540 1100
   sleep 12
@@ -199,12 +201,27 @@ else fail "the folder lent to sync is lent no more"; fi
 # The old app over the new one, as a person opens an APK, from the Files app: what Android tells them.
 adb root > /dev/null; adb wait-for-device; sleep 2
 adb push "$kotlin" /sdcard/Download/old.apk > /dev/null
+# Put there by adb, it is in the Files app's lists once Android has looked at it.
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/old.apk > /dev/null 2>&1
+adb shell content call --uri content://media --method scan_file --arg /sdcard/Download/old.apk > /dev/null 2>&1
 for files in com.google.android.documentsui com.android.documentsui; do adb shell appops set "$files" REQUEST_INSTALL_PACKAGES allow > /dev/null 2>&1; done
-adb shell am start -a android.intent.action.VIEW_DOWNLOADS > /dev/null 2>&1
-sleep 5
+# The Files app at its downloads, by the first way that brings it: in the trial of 25 December the plain asking brought nothing, and the
+# companion was still on the screen (run 51838869589).
+adb shell input keyevent KEYCODE_HOME
+files_app() { front | grep -q documentsui; }
+came=no
+for way in "-a android.intent.action.VIEW -t vnd.android.document/root -d content://com.android.providers.downloads.documents/root/downloads" \
+  "-a android.intent.action.VIEW_DOWNLOADS" "-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.google.android.documentsui" \
+  "-a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p com.android.documentsui"; do
+  # shellcheck disable=SC2086 # The words of one command.
+  adb shell am start $way > /dev/null 2>&1
+  for _ in 1 2 3 4 5; do
+    sleep 2
+    if files_app; then came=yes; break 2; fi
+  done
+done
 pressed=no
-if press "old.apk" 4; then
+if [ "$came" = yes ] && press "old.apk" 5; then
   shot 11a-pressed
   press "Package installer|Just once" 1 > /dev/null
   press "Update|Install|Update anyway" 4 && pressed=yes
@@ -219,6 +236,8 @@ shot 11-the-old-one-again
 said=$(screen | grep -oE 'text="[^"]+"' | sed 's/^text="//; s/"$//' | paste -sd'|' | cut -c1-300)
 if ! adb shell dumpsys package "$id" | tr -d '\r' | grep -E "versionName=$(basename "$rust" | sed -n 's/.*-\([0-9.]*\)\.apk/\1/p')" > /dev/null; then
   fail "the old APK went over the new one"
+elif [ "$came" = no ]; then
+  skip "the old APK opened from the Files app, which did not come up: \`$(front | cut -c1-160)\`"
 elif [ "$pressed" = no ]; then
   skip "the old APK opened from the Files app; the screen says: ${said:-nothing}"
 elif [ "$refused" = no ]; then

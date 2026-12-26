@@ -449,3 +449,8 @@ What telling the page costs, measured in a release build on a cloud machine, mil
 
 Four parts in a hundred of a frame, since only what stands on the page is told: a long log costs no more to tell. A page at rest is told nothing. *Not in it:* a real device, which
 is some times slower at all of it, and the notices Android's own thread sends to the service.
+
+**For the next switch trial**, `switch-android-keeps.sh` on the base bc39cd54b, read against the pictures of the last one (51838869589). *The recent apps*: the picture shows the old app's card and
+the new app opened by it, but the check of that day would have said so without; now home has to stand first, and Android's word that the launcher does not answer is waited out before the press. *The
+Files app's refusal*: the Files app never came up in that trial, and the companion was still on the screen; four ways to it are tried now, the refusal is waited for a minute, and each way it can fail is "not
+tried" by its own words. Both played on a made-up phone, neither run since. *A logout* is the Mac's (B1115): `switch-mac.sh` asks it, by r68a. Android has none of its own.
