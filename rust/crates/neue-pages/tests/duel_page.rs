@@ -187,6 +187,8 @@ fn a_phone_has_the_other_hands_on_the_page_or_under_table_and_new_duel_there_too
         assert!(t.window.menu().iter().any(|row| row.starts_with("New duel")), "{:?}", t.window.menu());
         if tall {
             t.key("escape");
+            let line = |name: &str| t.window.hands.page.press_at(name).unwrap_or_else(|| panic!("no {name}"))[1];
+            assert!((line("duel:bar:hand") - line("duel:bar:log")).abs() < 40.0, "the bar is one line");
             assert!(t.window.says("Hand 2 of 2") && t.window.why_not("duel:bar:hand:after").is_some());
             t.tap("duel:bar:hand:before");
         } else {

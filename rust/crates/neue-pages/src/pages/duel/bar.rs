@@ -138,7 +138,10 @@ pub(super) fn items(kit: &Kit, app: &App, duels: Option<&Duels>, fit: Fit) -> Ve
         if !phone {
             row.extend(super::room::who_hears(kit, duels));
         }
-        row.push(Node::space().with(Modifier::Width(kit.px(16.0))));
+        // "New hand" is longer than "New", and a phone's row holds the Log's word as well.
+        if !(alone && phone) {
+            row.push(Node::space().with(Modifier::Width(kit.px(16.0))));
+        }
         if duels.networked() {
             let left = duels.left();
             let style = ActionStyle { disabled: left, ..ActionStyle::default() };

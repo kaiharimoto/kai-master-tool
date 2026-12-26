@@ -303,14 +303,9 @@ impl Host {
                 Ok(None) => self.app.note("There is no picture on the clipboard."),
                 Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
             },
-            Ask::PasteWords => match system.words() {
+            asked @ (Ask::PasteWords | Ask::PasteDeck) => match system.words() {
+                Ok(words) if asked == Ask::PasteDeck => self.pasted_deck(&words.unwrap_or_default()),
                 Ok(words) => self.pasted(&words.unwrap_or_default()),
-                Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
-            },
-            Ask::PasteDeck => match system.words() {
-                Ok(words) => {
-                    self.pasted_deck(&words.unwrap_or_default());
-                }
                 Err(why) => self.app.note(format!("The clipboard could not be read: {why}")),
             },
             // A finger's: a desk offers none of them.
@@ -387,7 +382,7 @@ impl Host {
     pub fn pasted_deck(&mut self, words: &str) {
         if imports::pasted(&mut self.app, words).is_some() {
             self.edited(neue_pages::desk::Outcome { edited: true, ..Default::default() });
-        } else if !words.trim().is_empty() && self.app.builder.search_focused && !self.app.covered() {
+        } else if !neue_core::kotlin::is_blank(words) && self.app.builder.search_focused && !self.app.covered() {
             self.pasted(words);
         } else {
             self.app.note(imports::NOTHING_PASTED);

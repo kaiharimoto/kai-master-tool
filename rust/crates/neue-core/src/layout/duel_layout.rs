@@ -45,6 +45,8 @@ pub const PHASES_FULL: f32 = 7.2 * PHASE_MIN + 6.0 * PHASE_SPACING;
 pub const HAND_SCALE: f32 = 1.25;
 /// The most a whole hand's card is against the field's, where there is height left over for it. Not Kotlin's.
 const HAND_MOST: f32 = 1.55;
+/// How much of a card's width a larger hand leaves to the die and the coin at its end.
+const DICE_ASIDE: f32 = 1.4;
 /// `HAND_CUT`: the share of a hand's card past the window's edge.
 pub const HAND_CUT: f32 = 0.2;
 /// `DROP_WORDS`: how far over a spot the words of a drop begin, dp (B1076).
@@ -561,7 +563,11 @@ pub fn solve(asked: &Asked) -> DuelLayout {
     let hc = c * (HAND_SCALE + larger);
     let hch = hc * CARD_RATIO;
     let hand_top = max(field_bottom + g, height - hch * (1.0 - cut));
-    spots.push((DuelSpot::Hand(near), Slot { left: grid_left, top: hand_top, width: grid_w, height: hch }));
+    // Larger, it leaves the end under the Extra Deck to the die and the coin, which lie there where the field stands against
+    // the window's edge (`dice::stage`'s `home_for`).
+    let aside = if larger > 0.0 && grid_left < c { c * DICE_ASIDE } else { 0.0 };
+    let band = Slot { left: grid_left + aside, top: hand_top, width: grid_w - aside, height: hch };
+    spots.push((DuelSpot::Hand(near), band));
 
     // The score column: their score at the top, the turn, the phases, your score at the bottom.
     let col_left = grid_left + grid_w + g;

@@ -1,0 +1,238 @@
+# Redesigns that are ready, to choose from
+
+Eleven changes to how Neue is used, each built in the Rust app and each a commit that can be taken by itself, and one that is only drawn. None is in the app yet. They wait for the
+first day after the switch, and for kai's word. Kotlin's app gets none of them. Nothing stored is new in any of them, so taking one out again loses nothing.
+
+**Who tried them.** *Strangers* are agents given only the picture of the screen, a hand to click and type with, and a goal in a player's words. They show where words
+mislead. They are no count of people, and a real player may do otherwise. A *press* is a click, a tap, a key with a meaning, or a name typed. The cards in every picture are made up.
+
+They stand in the order I would take them: most given for least changed first.
+
+| | What | Before | Now | kai is asked |
+| --- | --- | ---: | ---: | --- |
+| 1 | [Another test hand](#1-another-test-hand) | 25 for four hands | 6 | nothing |
+| 2 | [Paste a deck](#2-paste-a-deck) | 22, gave up | 4 | nothing |
+| 3 | [The setup in three steps](#3-the-setup-in-three-steps) | 11 steps | 3 | two small things |
+| 4 | [An event, on one page](#4-an-event-on-one-page) | 199 | 126 | nothing |
+| 5 | [New duel asks who you play, and the app is one](#5-new-duel-asks-who-you-play-and-the-app-is-one) | 16 | 7 | **whether to offer it yet** |
+| 6 | [Ai set up by who you are](#6-ai-set-up-by-who-you-are) | 57 | 13 | nothing |
+| 7 | [A guide by hand, and to a friend](#7-a-guide-by-hand-and-to-a-friend) | 49 | 27 | nothing |
+| 8 | [The index says what each page is for](#8-the-index-says-what-each-page-is-for) | a guess | read | the words |
+| 9 | [An empty deck says what it is](#9-an-empty-deck-says-what-it-is) | "1 issue" | "Needs 40 more" | nothing |
+| 10 | [The whole hand on a phone](#10-the-whole-hand-on-a-phone) | cut at the foot | whole | nothing |
+| 11 | [The siding page keeps still](#11-the-siding-page-keeps-still) | the deck jumps | it stays | nothing |
+
+| 12 | [The pool says which cards are not legal](#12-the-pool-says-which-cards-are-not-legal) | 92 to a legal deck | not built | whether to build it |
+
+**I would take the first four together, on the first day**: they are what a player does most, they were tried most, and together they move the fewest things under a hand that
+knows the app. Then the fifth, once kai has answered its question.
+
+**What it costs to take one in.** All of them lie on the base c5d547556, each alone and all together, and only 2 and 3 meet in one place (`start.rs`); the way they go together is on
+`usability/practice`. The base passes every one of Kotlin's kept pictures and scripts that I ran, so each picture named below as moved is moved by that redesign, on purpose. Taking it means
+drawing those pictures afresh from the Rust app, or letting them go.
+
+## 1. Another test hand
+
+"Show me how this deck opens. Again. Again." Nothing on the table dealt another hand. *New hand* stands in the bar now, with *Previous hand* and *Next hand* beside
+it: each is as it was left. It is dealt from the deck as the Builder has it at that moment.
+
+| | Before | Now |
+| --- | ---: | ---: |
+| Four hands, a stranger | 25 | 6 |
+| Each hand after the first | 3 | 1 |
+
+![A test hand, with the hands before it](pictures/ready-hand.png)
+
+- **Tried by** three strangers at a desk and three on a phone, and one before. The first who had *New hand* gave up going back to a hand, because the way back was a note that went away: that is why
+  the two words stand in the bar. The two after went back without a wrong turn.
+- **For someone who knows the app:** at a table for one *New duel* moves one word to the right. On a phone it is under *Table*.
+- **Needs from kai:** nothing.
+- **To take it in:** 5 files, about 120 lines. **Kept pictures it moves:** 6: a table for one, and the questions asked at one.
+- Commit 43f77f82e. [More](test-hand.md)
+
+## 2. Paste a deck
+
+A friend's deck comes as a code in a chat, and the app has no way in for it at a desk. *Import* offers *Open a deck file…* or *Paste a deck*, and Ctrl V on the Builder and on
+Decks does the same. It reads a code, a deck file's lines, or a list of names with counts, and says which lines name no card. It works on Android too.
+
+| | Before | Now |
+| --- | ---: | ---: |
+| A friend's code in, at a desk | 22, gave up | 4 |
+| The same on a phone | 20, gave up | 4 |
+
+![Import, with a file or what was copied](pictures/ready-paste.png)
+
+- **Tried by** three strangers at a desk and three on a phone, all of whom got their deck in.
+- **For someone who knows the app:** a file is one press further by the mouse. Ctrl O still opens the file window at once.
+- **Needs from kai:** nothing.
+- **To take it in:** 11 files, about 300 lines, one of them Android's. **Kept pictures it moves:** 1: a phone's *More…*.
+- Commit d96ba654d. [More](first-deck.md)
+
+## 3. The setup in three steps
+
+Eleven steps stand before the first card, and most are about things nobody has met yet. Someone new is asked three: light or dark, what they play, and a first deck.
+Settings offers all the others, and someone who updates is told of a new step as before.
+
+| | Before | Now |
+| --- | ---: | ---: |
+| Steps before the first card, desk | 11 | 3 |
+| The same on a phone | 7 | 3 |
+
+![The third of three steps](pictures/ready-setup.png)
+
+- **Tried by** six strangers, at a desk and on a phone upright and lying down. None got stuck in it.
+- **For someone who knows the app:** nothing, but that a step in the list can be pressed, Enter goes on, and *Next* no longer moves about.
+- **Needs from kai:** (a) nobody new is asked about the two gigabytes of pictures any more, so they are not fetched until *Settings* is told to: I recommend that;
+  (b) the first step says *Light* and *Dark*, as Settings does, where it said *Paper* and *Ink*.
+- **To take it in:** 2 files, about 100 lines. **Kept pictures it moves:** 15: every step of the setup.
+- Commit 07311d85d. [More](first-deck.md)
+
+## 4. An event, on one page
+
+"A regional in three weeks. What are my chances, and what do I practise?" The decks one expects are typed where the event is, a name and a share each, with no trip to
+Format and no deck lists. The judge's list says whether the deck is legal that day. A round logged wrongly is mended by pressing it, and the page says what the
+record still asks for: "Win 4 of the 5 left for Top 8."
+
+| The whole event, a stranger each | Before | Now |
+| --- | ---: | ---: |
+| Desk | 199 | 126 |
+| Phone | 242 | 149 |
+| Of that, who one expects and one's chances (desk, phone) | 69, 73 | 16, 18 |
+
+![Plan, before and now](pictures/ready-event.png)
+
+- **Tried by** four strangers for the whole week, two before and two after, and two earlier ones for the field alone. Both who had it as it is would have quit at the field;
+  neither who had the redesign would.
+- **For someone who knows the app:** a web made on Format can still be chosen, and nothing is lost of it.
+- **Needs from kai:** nothing.
+- **To take it in:** 15 files, about 560 lines. **Kept pictures it moves:** 23: Prep's five tabs; and Kotlin's scripts for Prep (31 of 31) and Format (20 of 28), whose words it changes.
+- Commit 0386b88f7. [The week](event-week.md), [the field](event-field.md)
+
+## 5. New duel asks who you play, and the app is one
+
+New duel asks first: a test hand, both sides, the app, or a friend. *The app* sits down across from you, hides its hand, takes its own turns slowly enough to follow, and says
+beforehand how much of its deck it can play. Where that is next to nothing it takes a plain deck of Normal Monsters, made from your own card pool.
+
+| | Before | Now |
+| --- | ---: | ---: |
+| Until the app is playing, desk | 16 | 7 |
+| The same on a phone | 23 | 7 |
+
+![New duel, with the app chosen](pictures/ready-duel.png)
+
+- **Tried by** four strangers: two before (one nearly gave up), one after on a phone, one after at a desk. "Again tomorrow?" went from "not against the program" to "probably one more",
+  and then to "not against this opponent", because it plays weakly.
+- **For someone who knows the app:** hosting a table or joining one is a press further, under *A friend*. The last choice is remembered.
+- **Needs from kai, and this is the one real question here: may the app be offered as an opponent before it can play a modern deck?** It only uses cards whose effects have been written.
+  I recommend yes, because it says so beforehand and the plain deck gives a newcomer a real first game. If not, the other three choices still stand without it.
+- **To take it in:** 8 files, about 300 lines. **Kept pictures it moves:** 7: New duel, and the page for the app's own player.
+- Commit b048ae6cb. [More](duel-against-the-app.md)
+
+## 6. Ai set up by who you are
+
+The setup asks "Which of these is you?", and each answer says what it costs, the free one first. After that, what a talk costs is said in money where it said "47k".
+
+| | Before | Now, desk | Now, phone |
+| --- | ---: | ---: | ---: |
+| Ask it something, for nothing | 15 | 9 | 10 |
+| The deck mended, and put back | 28 | 3 | 10 |
+| What it costs | 14 | 1 | 20 |
+
+| Before | Now |
+| --- | --- |
+| ![As it is](pictures/ai-guide-now.png) | ![Which of these is you?](pictures/ai-guide-after.png) |
+
+- **Tried by** five strangers, one before and four after, two of them with the network off or dropping. **The answers came from a pretend Google on the test machine**, so nobody has tried this with a real key.
+- **For someone who knows the app:** a model is chosen after the first connection, by *Another model…*, and not during it.
+- **Needs from kai:** nothing to decide. A first real key, by kai or a friend, would say more than another stranger can.
+- **To take it in:** 12 files, about 600 lines. **Kept pictures it moves:** 62: all that show Ai's panel, for "Cost…" stands in it, and its setup.
+- Commit 475c4f743. [More](ai-and-guide.md)
+
+## 7. A guide by hand, and to a friend
+
+A deck with no guide offers *Write it myself* beside *Have Ai write it*. While editing, *+ Add a paragraph* and *+ Add a chapter* stand under what is there. *Share…* says
+what each way is for: a file for any browser, a PDF, a link. Private notes stay out, and it says so.
+
+| | Before | Now, desk | Now, phone |
+| --- | ---: | ---: | ---: |
+| A guide begun | 3 | 2 | 6 |
+| A sentence changed, and now a paragraph added too | 10 | 12 | 23 |
+| A private reminder | 27 | 9 | 3 |
+| The guide to a friend | 9 | 4 | 6 |
+
+Both are in the pictures above: *Publish…* and the refused chapter before, *No guide yet* and *Share the guide* now.
+
+- **Tried by** three strangers, one before and two after.
+- **For someone who knows the app:** *Publish…* is a press further, inside *Share…*.
+- **Needs from kai:** nothing.
+- **To take it in:** 9 files, about 460 lines. **Kept pictures it moves:** 77: all that show the guide's bar; and one of the kept scripts presses where *Edit* stood.
+- Commit ed3a56804. [More](ai-and-guide.md)
+
+## 8. The index says what each page is for
+
+Out over the page, the index says a few quiet words after each name ("Play, or draw a practice hand"). A phone's *More…* says the same. The tabs of a phone lying down are names, where they were
+numerals. *Duel* has *Shootout*'s place among a phone's tabs, as kai asked on 23 December, and *New deck*, *Import* and *Export* stand first in *More…*.
+
+| | Before | Now |
+| --- | ---: | ---: |
+| Where an opening hand is, in the index | three of three wavered between Prep and Duel | two of two went to Duel, "because its description said so" |
+| New deck on a phone | about twenty rows down | in sight |
+
+![The index, before and now](pictures/ready-index.png)
+
+![A phone's More, before and now](pictures/ready-more.png)
+
+- **Tried by** three strangers before and four after. It saves no press; it takes the guess away. Two who used a phone's tabs, which have no such words, still tried
+  Prep first and Duel second.
+- **For someone who knows the app:** out over the page the index is 400 pixels wide where it was 232. Pinned beside the page it is as it was. On a phone Shootout is in *More…*.
+- **Needs from kai:** a look at the eleven little sentences, which are in kai's app in my words.
+- **To take it in:** 5 files, about 60 lines. **Kept pictures it moves:** 6: the index, and a phone's tabs and *More…*.
+- Commit 6ab3fdb96. [More](first-deck.md)
+
+## 9. An empty deck says what it is
+
+Each of the three empty boxes says its name and how a card gets there, and it is gone with the first card. A deck that is only short says "Needs 40 more" and not "1 issue". A new deck
+says where the last one is kept, and what was searched for is cleared by a word.
+
+![An empty deck](pictures/ready-empty.png)
+
+- **Tried by** five strangers. Emptying the search letter by letter had cost one of them more than anything else.
+- **For someone who knows the app:** a deck with 40 cards looks as it did.
+- **Needs from kai:** nothing.
+- **To take it in:** 5 files, about 80 lines. **Kept pictures it moves:** none.
+- Commit b672d939a. [More](first-deck.md)
+
+## 10. The whole hand on a phone
+
+A test hand was cut by the foot of the screen, and the pictures on it were too small to tell apart. On a phone the hand stands whole and takes some of the room that is left over. At a desk
+nothing moves.
+
+![A test hand on a phone](pictures/ready-phone-hand.png)
+
+- **Tried by:** two strangers named the fault. One upright found the hand whole, but small; it is larger since, and **nobody has tried that, or a phone lying down.**
+- **Needs from kai:** nothing, but kai's own phone would say more than a window can.
+- **To take it in:** 6 files, about 80 lines. **Kept pictures it moves:** 6: a phone's table lying down.
+- Commit 461ec4137. [More](phone.md)
+
+## 11. The siding page keeps still
+
+The deck moved down a row as the first card was sided, so the next click met another card. The room is kept from the start.
+
+- **Tried by:** one stranger and I both clicked the wrong card before. It has a test, and nobody has tried it since. There is nothing new to see, so there is no picture.
+- **Needs from kai:** nothing.
+- **To take it in:** 1 file, 6 lines. **Kept pictures it moves:** 2: a plan with nothing in it.
+- Commit 701a2bebc. [More](siding.md)
+
+## 12. The pool says which cards are not legal
+
+**A drawing alone; nothing of it is built.** Critic A, who knows the app, put four cards that are not sold in the TCG into a deck in three rounds, three copies each, and was told nothing until the
+deck said "1 issue". A legal deck took 92 presses, about 40 of them for this. The ✕ that stands on such a card in the deck would stand on it in the pool too, and a sentence would say why as it goes in, as
+it does for a Forbidden card today.
+
+![The pool today, and with the marks](pictures/ready-pool.png)
+
+- **For someone who knows the app:** nothing moves. The card can still be added.
+- **To build it:** small. The pool asks of each card what Legality asks of the deck's.
+- **Needs from kai:** whether to build it. I would: it is the least work here for what it saves.
+
+**Critic A's other finding, that a duel against the app lies hidden under *Table…*, *Ai and combos…*, *Search*, is answered by [the fifth](#5-new-duel-asks-who-you-play-and-the-app-is-one).**
