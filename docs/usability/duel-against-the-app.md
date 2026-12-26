@@ -149,3 +149,19 @@ What they met, and what came of it:
 | The first screen says nothing of playing: Duel is under *More…* | Small | Open |
 
 **About this walk:** the friend's deck was given ordinary levels this time, and the pool fourteen plain monsters. The app's cards had no pictures, so five of them looked alike.
+
+## A stranger at *Slow*
+
+25 December, on the desk, after the walk above. *Slow* waits 900 ms before each of the app's moves, and its turn begins with a pause of its own. The gaps in the
+duel's log were read first, to be sure the build had it (908 ms).
+
+**7 turns, won 7800 to 0.** They could say after each of the app's turns what it had summoned and which card had attacked which. That was what the stranger on the phone
+could not do.
+
+| | How bad | |
+| --- | --- | --- |
+| A second attack declared before *Apply* drops the damage of the first, and nothing says so | Cost them a battle's damage | Open. The table is played by hand, so nothing is owed until *Apply* is pressed; the words for it are missing |
+| *End turn* pressed twice loses a turn, and Undo could not bring it back | Spoils a turn | B1160 |
+| The app summons a 1050 in Attack Position before an 1800, never Sets a monster, and trades its best card for nothing | "Again tomorrow? No, not against this opponent" | B1035 |
+
+So the pace is right, and what is left is how well the app plays. That is the search's own, and waits for its mends after the switch.
