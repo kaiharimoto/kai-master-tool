@@ -2,6 +2,7 @@ package com.kaiharimoto.neue.shootout
 
 import com.kaiharimoto.mastertool.core.files.writeWhole
 import com.kaiharimoto.mastertool.core.shootout.bench.ShootoutPatterns
+import com.kaiharimoto.neue.ai.notedByHand
 import com.kaiharimoto.neue.ai.AiCodeTools
 import com.kaiharimoto.mastertool.core.async.Background
 import com.kaiharimoto.mastertool.core.shootout.model.Estimate
@@ -851,6 +852,8 @@ class Shootouts(internal val dataDir: File, private val h: NeueHolders) {
                 val text = change(Rubric.read(now, t.deckName, t.opponentName))?.render() ?: return@withLock
                 // Written whole, then put in place, as the trials are: sync never reads half a rubric.
                 withContext(Dispatchers.IO) { f.writeWhole(text) }
+                // The person's own, whatever an interview about it writes beside it: its review never takes this back (B1350).
+                if (interviewing?.let(::reviewPath) == reviewPath(t)) h.ai.notedByHand(reviewPath(t), now, text)
                 if (rubricTarget() == t) {
                     rubricText = text
                     rubricAt = h.deps.now()
