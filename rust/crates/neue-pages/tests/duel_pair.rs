@@ -27,7 +27,7 @@ use neue_core::duel::effects::fx_ref;
 use neue_core::duel::log::DuelGame;
 use neue_core::duel::net::{duel_host, duel_wire};
 use neue_core::duel::search::ladder::bench;
-use neue_core::duel::state::{CardInst, DuelState};
+use neue_core::duel::state::{CardInst, DuelState, PileKind};
 use neue_core::duel::view::DuelSight;
 use neue_core::model::card::CardId;
 use neue_core::model::deck::Deck;
@@ -111,6 +111,13 @@ fn does(t: &mut Table, o: &Value) -> bool {
             t.window.hands.app.update_settings(|s| s.duel.windows = text("windows"));
             true
         }
+        "deck" => with(t, &mut |d, _| {
+            d.close_strip();
+            if yes {
+                d.open_pile(d.my_seat(), PileKind::Deck);
+            }
+            true
+        }),
         "leave" => with(t, &mut |d, _| {
             d.leave_table();
             true

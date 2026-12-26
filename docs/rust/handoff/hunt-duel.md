@@ -204,3 +204,17 @@ Brief: `docs/harness/briefs/hunt-duel.md`. Numbers B200 to B299; the next free o
 - `NEUE_EVENING` in Kotlin runs through Gradle's test task, so nothing else of Gradle's runs beside it.
 - Found: B230 to B233, all in how a seat the app plays is cued or plays. When they are mended the prints are written again
   (`duel-gate --write`), and the "did not resolve" lines are the ones that should go.
+
+## The two apps at one table for two
+
+- `tools/rewrite/pair-duel.py` sits Kotlin's app and Rust's at one table over a real socket, each in its own program, by the real pair
+  code: `Duels.host` and `join` in Kotlin, the setup dialog's own buttons in Rust. No window is opened. It stands between them as the
+  wire. After every step both show one table, one log and one wait, each side reads the other's messages and would write them back the
+  same, and no card the guest may not see is sent by its passcode, its name or its own number, nor the duel's seed.
+- What was played: a duel with everything in it, then random ones, with either app as the host: Rust against 1.3.6 as it is out, against
+  this branch's Kotlin, and with B1095's `look` against 1.3.6 and against itself. An older app passes `look`, `looks` and `deck` by,
+  and its guest is told why its Deck shows backs. A message, a field and a kind of move nobody knows never end the table.
+- The table for two has no rematch and no side decks: for another duel the host leaves it and opens a new one, in both apps. Matches
+  with siding are the Lounge's, whose page comes from the host's own app, so the two sides there are always one version. The host alone
+  keeps the duel's record, in both apps: a guest holds what it was shown and writes nothing.
+- An older release's Kotlin compiles in some twelve minutes the first time (`git worktree add <dir> neue-v1.3.6`).

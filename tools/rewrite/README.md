@@ -19,7 +19,9 @@ For the sessions that port, review and merge ([the fleet](../../docs/harness/FLE
 - **`pair-duel.py`**: the two apps at one table for two, each in a program of its own, over a real socket with the pair code: a duel
   with everything in it (the roll, a chain, a phase asked for, a take-back, the line cut, words nobody knows), then random ones, with
   each app as the host. After every step both show one table and one log, and nothing hidden from the guest is in what is sent.
-  `--kotlin DIR` takes an older release's tree. Twelve minutes for seven duels each way, once both are built. No Android SDK.
+  `--kotlin DIR` is a tree of Kotlin's (`git worktree add <dir> neue-v1.3.6`), `--newer looks look deck` the words it is too old to
+  know. `--wrong leak` (`number`, `life`, `words`, `drop`) spoils what the host sends, and every duel must then be at fault. Twelve
+  minutes for ten duels each way, once both are built. No Android SDK.
 - **`operator-night.py`**: twelve hours of Claude at your desk in twelve minutes, the Rust app's clock and waits hurried
   (`walk_clock.c`): crews and a Heavy Swarm campaign on a pretend model, clients that stop answering, a tunnel that ends, a restart
   and an end by force, and what the app held every half hour. Under `xvfb-run`, as `operator-walk.sh` calls the walk.
