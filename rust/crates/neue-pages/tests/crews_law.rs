@@ -106,7 +106,7 @@ fn what_decides_of_the_crews_is_the_persons_own_press() {
 /// or start as the person does, by a name neither law looks for.
 #[test]
 fn nothing_else_of_the_app_can_ask_as_the_page_does() {
-    const ANSWERS: [&str; 7] = [
+    const ANSWERS: [&str; 8] = [
         "neue-runs/src/brains.rs",
         "neue-runs/src/crews.rs",
         "neue-runs/src/crews_played_tests.rs",
@@ -114,6 +114,7 @@ fn nothing_else_of_the_app_can_ask_as_the_page_does() {
         "neue-runs/src/evening_tests.rs",
         "neue-runs/src/learning_tests.rs",
         "neue-runs/src/swarm_tests.rs",
+        "neue-runs/src/whole_tests.rs",
     ];
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let mut wrong = Vec::new();
