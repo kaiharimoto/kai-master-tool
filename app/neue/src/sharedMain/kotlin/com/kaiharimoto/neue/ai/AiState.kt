@@ -510,6 +510,9 @@ class AiState(internal val h: NeueHolders) {
     /** The duel answer being written is to the person's own words, not a cue (F.2): coaching, checked when it lands. */
     internal var duelAsked = false
 
+    /** The answer under way was handed the move at the duel table, by a cue or by its seat's turn; not asked in words. */
+    internal var handed = false
+
     // ---- voice (1.0.57) ---------------------------------------------------------
 
     /** The microphone is open. */
@@ -749,6 +752,8 @@ class AiState(internal val h: NeueHolders) {
         guide: Pair<String, () -> String>? = null,
         /** The person's own words, not a cue, which is the app's ([AiCue.BY]): the answer is coaching, and is checked (F.2). */
         asked: Boolean = false,
+        /** Handed the move, so that its answer is that and no more. */
+        handed: Boolean = false,
     ): String? {
         val text = words.trim()
         if (text.isEmpty() || running) return null
@@ -770,6 +775,7 @@ class AiState(internal val h: NeueHolders) {
         commit(next)
         // An answer that never started is no cue (1.0.85): the turn is asked again once the connection works.
         if (!respond(next, connection)) return null
+        this.handed = handed
         return next.id
     }
 

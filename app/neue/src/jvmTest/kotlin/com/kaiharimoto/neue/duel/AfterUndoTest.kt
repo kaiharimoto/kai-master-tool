@@ -163,7 +163,10 @@ class AfterUndoTest {
     private val asks = AtomicInteger()
 
     /** Ai connected: once [thought], it draws a card for its seat and says so. */
-    private fun seated(thought: CompletableDeferred<Unit>): NeueHolders {
+    private fun seated(thought: CompletableDeferred<Unit>): NeueHolders = seated { thought }
+
+    /** The same, each time it is asked by a thought of its own. */
+    private fun seated(thought: (Int) -> CompletableDeferred<Unit>): NeueHolders {
         val h = TestHolders.make(scope)
         val conn = AiConnection("c-undo", "anthropic", model = "scripted")
         h.ai.backend = "${conn.id}:${conn.model}:${conn.baseUrl}:${conn.program}" to object : ModelBackend {
@@ -171,7 +174,7 @@ class AfterUndoTest {
             override fun turn(request: TurnRequest) = flow {
                 val first = request.history.last().toolResults.isEmpty()
                 if (first) asks.incrementAndGet()
-                thought.await()
+                thought(asks.get()).await()
                 if (first) {
                     val draw = Part.ToolUse("d1", "duel_act", JsonObject(mapOf("ops" to JsonArray(listOf(JsonPrimitive("draw"))))))
                     emit(BackendEvent.Finished(StopReason.TOOL_USE, ChatTurn(Role.ASSISTANT, listOf(draw)), Usage(input = 10, output = 1)))
@@ -305,5 +308,33 @@ class AfterUndoTest {
         onMain { h.neue.note = null; h.duel.undo() }
         rest()
         assertEquals("${h.ai.name} waits for you: move, or press Your move in the Log.", h.neue.note?.message)
+    }
+
+    /**
+     * What the person asked in words is answered whatever they take back, and paid for once; nothing Ai would move in it lands on
+     * a table that is not the one it was asked at, and a turn it has played is not asked for again.
+     */
+    @Test
+    fun aQuestionIsAnsweredThroughUndoAndMovesNothing() = runDesktopComposeUiTest(1600, 900) {
+        val thought = listOf(CompletableDeferred(Unit), CompletableDeferred(), CompletableDeferred(Unit))
+        val h = seated { thought[it - 1] }
+        shows(h)
+        h.endTurn()
+        answered(h, 1)
+        onMain { h.duel.act(listOf(DuelAction.Lp(0, -100)), 0); cueAi(h, Cue.SAY, "Draw a card, please") }
+        until("Ai's thinking") { asks.get() == 2 && h.ai.running }
+        onMain { h.duel.undo() }
+        assertTrue(h.ai.running, "their question is still answered")
+        onMain { h.duel.act(listOf(DuelAction.Lp(0, -200)), 0) }
+        val was = h.duel.game!!.cursor
+        thought[1].complete(Unit)
+        answered(h, 2)
+        rest()
+        assertEquals(was to 2, h.duel.game!!.cursor to asks.get(), "it moves nothing, and its turn was played before")
+        assertTrue(h.ai.session!!.turns.any { t -> t.toolResults.any { "Moves were taken back since you were asked" in it.content } })
+        // Asked anew, it may move.
+        onMain { giveCue(h, aiCueNow(h, h.duel.game!!)) }
+        answered(h, 3)
+        assertTrue(h.duel.game!!.played.drop(was).any { it.action is DuelAction.Draw })
     }
 }
