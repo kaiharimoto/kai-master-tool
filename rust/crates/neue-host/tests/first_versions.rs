@@ -1,8 +1,10 @@
 //! Every deck's first version (`sweepVersions`; B1225): made after the first frame, a deck at a time and in the library's own
 //! order, so that it holds up nobody and undoes nothing the person does meanwhile.
 
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use neue_core::deck::deck_versions::{self, DeckVersion};
@@ -48,15 +50,19 @@ fn deck(i: usize) -> Deck {
 
 struct Window {
     host: Host,
+    said: Rc<RefCell<Vec<String>>>,
     surface: Surface,
 }
 
 impl Window {
     fn open(root: &DataRoot) -> Self {
-        let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, Box::new(|_| {}));
+        let said = Rc::new(RefCell::new(Vec::new()));
+        let heard = Rc::clone(&said);
+        let say = Box::new(move |words: &str| heard.borrow_mut().push(words.to_string()));
+        let mut host = Host::new(Fonts::new().expect("the fonts"), builder::own(Ok(root)), None, say);
         hold_still(&mut host.app, true);
         host.set_window(1600, 900, 1.0);
-        Window { host, surface: skia_safe::surfaces::raster_n32_premul((64, 64)).expect("a canvas") }
+        Window { host, said, surface: skia_safe::surfaces::raster_n32_premul((64, 64)).expect("a canvas") }
     }
 
     /// The window's own loop, once.
@@ -250,4 +256,24 @@ fn a_slow_close_leaves_the_deck_it_is_at_for_later() {
     assert_eq!(library::versions(&root, &open).len(), 1, "the one it was at, first");
     window.ends();
     assert_eq!(swept(&root), DECKS + 1);
+}
+
+/// One deck whose row holds what does not read goes without a version, and every deck after it has one. The log says so once.
+#[test]
+fn a_deck_that_does_not_read_keeps_no_other_from_its_version() {
+    let (_dir, root) = root();
+    let mut window = Window::open(&root);
+    // The last saved is looked at right after the open one.
+    let broken = id(DECKS - 1);
+    let library = window.host.app.library.as_ref().expect("one");
+    let sql = "UPDATE deckEntity SET createdAtEpochMs = 'no time' WHERE id = ?";
+    library.execute(sql, [&broken]).expect("broken");
+    assert!(decks::by_id(library, &broken).is_err(), "it does not read");
+    window.turn();
+    window.ends();
+    window.turn();
+    assert_eq!(swept(&root), DECKS, "the scene's own and all but one");
+    assert!(library::versions(&root, &broken).is_empty());
+    let said = window.said.borrow().iter().filter(|line| line.contains("kept no version of: 1")).count();
+    assert_eq!(said, 1);
 }

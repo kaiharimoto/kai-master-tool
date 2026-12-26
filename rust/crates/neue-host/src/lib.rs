@@ -1883,6 +1883,9 @@ impl Host {
         // After whatever the person asked of the library; its own thread wakes the window for the next.
         if open && self.drawn {
             neue_pages::library::sweep_versions(&mut self.app);
+            if let Some(without) = neue_pages::library::without_versions(&mut self.app) {
+                (self.say)(&format!("decks that do not read, and were kept no version of: {without}"));
+            }
         }
         // Asleep until something happens, but for a tick the page or a note asked for, a save that is owed or the round clock.
         let now = self.now();

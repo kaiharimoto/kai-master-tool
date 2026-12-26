@@ -8,6 +8,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -1013,16 +1014,26 @@ fn versioned(
 ///
 /// It goes the library's own ordered way, a deck at a time and each asked for only while nothing else is: what the person saves,
 /// renames or deletes meanwhile is done before the next, which is read as it then stands. A deck that is gone has none made, and
-/// an app closed half way goes on the next time it is opened, since a deck that has its version is passed by.
+/// an app closed half way goes on the next time it is opened, since a deck that has its version is passed by. One that does not
+/// read, or breaks it down, goes without one, and those after it are looked at all the same.
 pub(crate) struct Sweep {
     /// None until the library was asked which there are.
     left: Option<Vec<String>>,
-    asked: Option<Asked<Vec<String>>>,
+    asked: Option<Asked<Turned>>,
+    /// How many went without one, until that is said.
+    without: usize,
+}
+
+/// What a turn of it came to: the decks still left, and how many went without a version.
+#[derive(Default)]
+struct Turned {
+    left: Vec<String>,
+    without: usize,
 }
 
 impl Held for Sweep {
     fn make(_: &App) -> Self {
-        Sweep { left: None, asked: None }
+        Sweep { left: None, asked: None, without: 0 }
     }
 }
 
@@ -1035,7 +1046,10 @@ pub fn sweep_versions(app: &mut App) -> bool {
     app.with(|sweep: &mut Sweep, app| {
         match sweep.asked.as_ref().map(Asked::now) {
             Some(Answer::Waits) => return true,
-            Some(Answer::Came(left)) => sweep.left = Some(left),
+            Some(Answer::Came(turned)) => {
+                sweep.left = Some(turned.left);
+                sweep.without += turned.without;
+            }
             // One that broke it down would again: the next opening's.
             Some(Answer::Never) => sweep.left = Some(Vec::new()),
             None => {}
@@ -1057,6 +1071,14 @@ pub fn sweep_versions(app: &mut App) -> bool {
     })
 }
 
+/// How many decks went without a version since that was last asked, once none is left to be looked at: for the log.
+pub fn without_versions(app: &mut App) -> Option<usize> {
+    app.with(|sweep: &mut Sweep, _| {
+        let over = sweep.asked.is_none() && sweep.left.as_ref().is_some_and(Vec::is_empty);
+        Some(if over { std::mem::take(&mut sweep.without) } else { 0 }).filter(|n| *n > 0)
+    })
+}
+
 /// One turn of it: the decks looked at until one had a version made, and those still left. The deck that is `open` goes first,
 /// before a save can put other cards in the place of those the person left. Once `hurries` the deck it is at is left for later.
 fn swept(
@@ -1066,23 +1088,33 @@ fn swept(
     hurries: &AtomicBool,
     left: Option<Vec<String>>,
     open: Option<&str>,
-) -> Vec<String> {
+) -> Turned {
     let began = Instant::now();
     // The last is the next.
-    let mut left = left.unwrap_or_else(|| {
-        decks::all(library).unwrap_or_default().into_iter().rev().map(|stored| stored.entry.id).collect()
-    });
-    if let Some(at) = left.iter().position(|id| Some(id.as_str()) == open) {
-        let open = left.remove(at);
-        left.push(open);
+    let left = left.unwrap_or_else(|| decks::ids(library).unwrap_or_default().into_iter().rev().collect());
+    let mut turned = Turned { left, without: 0 };
+    if let Some(at) = turned.left.iter().position(|id| Some(id.as_str()) == open) {
+        let open = turned.left.remove(at);
+        turned.left.push(open);
     }
-    while let Some(id) = left.pop() {
-        // A library that does not answer went with its drive.
-        let Ok(stored) = decks::by_id(library, &id) else { return Vec::new() };
-        let Some(stored) = stored else { continue };
-        let made = versioned(hurries, root, &of_entry(&stored.entry), Some(&|id| cards.by_id(id)));
+    while let Some(id) = turned.left.pop() {
+        let made = catch_unwind(AssertUnwindSafe(|| {
+            decks::by_id(library, &id).map(|stored| {
+                let entry = stored?.entry;
+                versioned(hurries, root, &of_entry(&entry), Some(&|id| cards.by_id(id)))
+            })
+        }));
+        let made = match made {
+            Ok(Ok(made)) => made,
+            // A library that does not answer went with its drive, or another program has it: the next opening's.
+            Ok(Err(why)) if !decks::is_its_own_fault(&why) => return Turned { left: Vec::new(), ..turned },
+            Ok(Err(_)) | Err(_) => {
+                turned.without += 1;
+                continue;
+            }
+        };
         if hurries.load(Ordering::SeqCst) {
-            left.push(id);
+            turned.left.push(id);
             break;
         }
         if let Some((path, text)) = made {
@@ -1095,7 +1127,7 @@ fn swept(
             break;
         }
     }
-    left
+    turned
 }
 
 /// The names of the decks there are, by id.
