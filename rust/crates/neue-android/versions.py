@@ -8,7 +8,7 @@ go on Android 14 alone.
 What is looked at: the surface and its GL; the page between the system's bars, upright and lying down; Back by its key and by a
 finger's swipe, with something open and with nothing; a field low on the page over the keyboard, and what is typed in it; Settings, the
 duel and its dialog; the system's picker; a file another app hands over; the scanner; Ai at work out of sight, the question for
-notifications and the notification; the app ended by the system and opened again; and a crash told at the next start.
+notifications and the notification; the app swiped away while Ai answers; the app ended by the system and opened again; and a crash told at the next start.
 
 Walked on GitHub are 8, 9, 11, 13, 15 and 16 (rust-android-day.yml); 10 and 12 by nobody, and 14 by walk.sh and day.py.
 
@@ -581,6 +581,56 @@ class Versions(day.Day):
         phone.wait(1)
         self.comes_home()
 
+    def swiped_away(self):
+        """Swiped out of the recent apps by a finger while Ai answers, and opened again: what it had said so far is kept (B1300)."""
+        phone = self.phone
+        self.comes_home()
+        phone.tap("ai:badge", 2)
+        phone.tap("ai:box")
+        words = "Count the lanterns once more and take your time"
+        phone.types(words)
+        phone.wait(1)
+        since = phone.mark()
+        phone.tap("ai:send", 2)
+        self.asked.append(words)
+        # Its first word is said at once, and the rest in five minutes.
+        phone.wait(6)
+        phone.picture("12b-answering")
+        self.held("isForeground=true" in phone.shell(f"dumpsys activity services {phone.pkg}"), "a service holds it at work")
+        was = phone.pid()
+        phone.shell("input keyevent KEYCODE_APP_SWITCH")
+        phone.wait(4)
+        phone.picture("12c-recent-apps")
+        wide, tall = phone.screen()
+        for _ in range(3):
+            if phone.api < 28:
+                phone.swipe(wide // 4, tall // 2, wide - 5, tall // 2, 200)
+            else:
+                phone.swipe(wide // 2, tall // 2, wide // 2, tall // 20, 200)
+            if phone.says("NeueLife", "android_main ends", since, 6):
+                break
+        else:
+            phone.home()
+            raise Gone("the finger did not take the app out of the recent apps (12c-recent-apps.png)")
+        self.note(f"- its process, {was}, " + ("goes on without a window" if phone.pid() == was else "ended with it"))
+        phone.wait(2)
+        talk = next((talk for talk in self.sessions() if words in talk), "")
+        self.held("Three \u2026" in talk, "what Ai had said so far is in the conversation" if talk else "the conversation itself is gone")
+        phone.front()
+        self.held(phone.stands("card:main:0", 40) and phone.page()["total"] == self.cards, f"opened again with {phone.page()['total']} cards")
+        if not phone.stands("ai:box", 2):
+            phone.tap("ai:badge", 2)
+        phone.tap("ai:more")
+        phone.tap("ai:directory:scope:2")
+        phone.tap("ai:directory:row:0")
+        phone.tap("ai:directory:open")
+        phone.wait(2)
+        self.held(any("Three \u2026" in told for told in phone.read_aloud()), "and it is on the page")
+        phone.picture("12d-after-the-swipe")
+        phone.back()
+        phone.wait(1)
+        self.comes_home()
+
     def returns(self):
         """Brought back from the home screen, the app is never seen black before it has drawn."""
         phone = self.phone
@@ -771,6 +821,7 @@ class Versions(day.Day):
             return
         self.step("the picker", self.picks)
         self.step("Ai out of sight", self.works)
+        self.step("swiped away as Ai answers", self.swiped_away)
         self.step("brought back", self.returns)
         self.step("ended and opened", self.ends_and_opens)
         self.step("a file handed over", self.handed)
