@@ -24,8 +24,10 @@ use neue_script::Host;
 use neue_script::app::JsApp;
 use neue_script::store::{AppStore, threw};
 
+use super::desk::AGAIN_MS;
 use super::files::WorldFiles;
 use super::{NO_WORLD, Worlds, ui_words};
+use crate::library;
 use crate::shell::App;
 use crate::work::{Came, Work};
 
@@ -259,7 +261,7 @@ impl Apps {
 
     /// Every state that waits to be written, written now. Whether nothing was refused.
     pub(super) fn flush(&mut self, root: Option<&DataRoot>) -> bool {
-        self.write_due(root, i64::MAX)
+        self.write_due(root, (i64::MAX, library::now()))
     }
 
     /// Whether any waits.
@@ -267,13 +269,18 @@ impl Apps {
         self.hosts.iter().any(|host| host.save_at.is_some())
     }
 
-    fn write_due(&mut self, root: Option<&DataRoot>, now: i64) -> bool {
+    /// The states due by `due` written; one the disk refuses is still owed, a while after `now`.
+    fn write_due(&mut self, root: Option<&DataRoot>, (due, now): (i64, i64)) -> bool {
         let Some((root, world)) = root.zip(self.world.as_deref()) else { return true };
         let mut kept = true;
-        for host in self.hosts.iter_mut().filter(|h| h.save_at.is_some_and(|at| at <= now)) {
-            host.save_at = None;
-            // One whose app is gone is not written: its folder would come back with it.
-            kept &= AppStore::new(root, world).write_state(&host.slug, &host.state).is_ok();
+        for host in self.hosts.iter_mut().filter(|h| h.save_at.is_some_and(|at| at <= due)) {
+            let store = AppStore::new(root, world);
+            let written = store.write_state(&host.slug, &host.state).is_ok();
+            // One whose app is gone is not written, then or ever: its folder would come back with it.
+            let owed =
+                !written && store.manifest(&host.slug).is_some() && app_codec::state_problem(&host.state).is_none();
+            host.save_at = owed.then_some(now + AGAIN_MS);
+            kept &= written;
         }
         kept
     }
@@ -468,7 +475,7 @@ impl Worlds {
         // Off the page nothing looks at a clock: what is to be kept is kept at once.
         let due = if self.desk.avatar.shown { self.now() } else { i64::MAX };
         let root = self.disk.root().cloned();
-        self.apps.write_due(root.as_ref(), due);
+        self.apps.write_due(root.as_ref(), (due, self.now()));
         self.ask_apps(app);
         heard | self.hear_press(app)
     }
