@@ -509,3 +509,49 @@ fn a_picture_that_is_not_here_is_asked_for_once_until_the_folder_is_read_again()
     settle(&mut present);
     assert!(present.picture(&name).is_some());
 }
+
+/// Two edits wait as a restore puts both back: the copy kept of the first wrote the second over what came back (B1337).
+#[test]
+fn of_two_that_wait_neither_is_written_over_what_a_restore_put_back() {
+    for order in [["p", "q"], ["q", "p"]] {
+        for refused in [true, false] {
+            let (_dir, root) = folder();
+            let mut present = holder(&root);
+            for id in ["p", "q"] {
+                present.create(talk(id));
+                present.flush_now();
+            }
+            let files = Files::new(Some(root.clone()));
+            let as_it_was = files.read_all().library;
+            for id in ["p", "q"] {
+                let one = as_it_was.iter().find(|p| p.id == id).expect("there");
+                present.open_it(one);
+                present.rename(&format!("{id} edited"));
+                if refused {
+                    root.remove_file(&format!("present/{id}.json")).expect("gone");
+                    in_the_way(&root, id);
+                    present.flush_now();
+                }
+            }
+            if refused {
+                for one in &as_it_was {
+                    cleared(&root, &one.id);
+                    files.write(one, 1).expect("put back");
+                }
+            }
+            present.open = None;
+            let waited = present.pending.len();
+            let back = order.map(|id| Presentation::clone(as_it_was.iter().find(|p| p.id == id).expect("there")));
+            let said = present.put_back(back.to_vec());
+            present.flush_now();
+            settle(&mut present);
+            assert_eq!(said.matches("is kept as").count(), waited, "{said}");
+            let here = Files::new(Some(root.clone())).read_all().library;
+            assert_eq!(here.iter().filter(|p| p.name.ends_with(" edited (copy)")).count(), waited);
+            if refused {
+                assert_eq!(waited, 2);
+                assert!(["p", "q"].iter().all(|id| on_disk(&root, id).is_some_and(|p| p.name == "A made-up talk")));
+            }
+        }
+    }
+}
