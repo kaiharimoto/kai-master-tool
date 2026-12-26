@@ -1,8 +1,10 @@
 package com.kaiharimoto.neue.remote
 
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevice
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteDevices
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteFeed
 import com.kaiharimoto.mastertool.core.ai.remote.RemoteMail
+import com.kaiharimoto.mastertool.core.ai.remote.RemoteMessage
 import com.kaiharimoto.mastertool.core.ai.swarm.SwarmFeed
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeepJournal
 import com.kaiharimoto.mastertool.core.ai.swarm.keep.KeeperCalibration
@@ -48,10 +50,8 @@ internal suspend fun AiState.remoteMailDesk(now: Long = System.currentTimeMillis
         val replies = if (big) emptyList() else RemoteMail.readReplies(MailSeal.open(files.read(path), path, identity.fingerprint))
         val answered = replies.map { it.seq }.toSet()
         // A letter already answered (seen again at a later sync) is answered once.
-        val fresh = mine.filter { it.letter.seq !in answered }.map { j ->
-            val m = j.message
-            val said = if (m == null) "Refused: ${j.refusal}" else runCatching { withContext(Dispatchers.Main) { desk.apply(device, m) } }.fold({ it }, { "Not done: ${it.message}" })
-            RemoteMail.Reply(j.letter.seq, now, m != null && !said.startsWith("Not done"), said)
+        val fresh = lettersDone(device, mine.filter { it.letter.seq !in answered }, now, { RemoteDevices.read(files.read(RemoteDevices.PATH)) }) { m ->
+            withContext(Dispatchers.Main) { desk.apply(device, m) }
         }
         if (fresh.isNotEmpty()) {
             files.write(path, MailSeal.seal(identity, path, RemoteMail.writeReplies(replies + fresh)), whole = true)
@@ -102,4 +102,25 @@ private suspend fun AiState.showPhones(desk: RemoteDesk, identity: DeskCertifica
             }
         }
     }
+}
+
+/**
+ * [judged], one phone's, each done by [apply] in order, and what is said of each. The phone is looked for among [paired]
+ * again before each, as the line asks before each message: one unpaired meanwhile has no more of its letters done.
+ */
+internal suspend fun lettersDone(
+    device: RemoteDevice,
+    judged: List<RemoteMail.Judged>,
+    now: Long,
+    paired: suspend () -> List<RemoteDevice>,
+    apply: suspend (RemoteMessage) -> String,
+): List<RemoteMail.Reply> = judged.map { j ->
+    val m = j.message
+    val here = m == null || paired().any { it.fingerprint == device.fingerprint && it.approvalKey == device.approvalKey }
+    val said = when {
+        m == null -> "Refused: ${j.refusal}"
+        !here -> "Refused: this phone is not paired with the desk"
+        else -> runCatching { apply(m) }.fold({ it }, { "Not done: ${it.message}" })
+    }
+    RemoteMail.Reply(j.letter.seq, now, m != null && here && !said.startsWith("Not done"), said)
 }

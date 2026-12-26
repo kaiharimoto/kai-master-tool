@@ -439,7 +439,7 @@ fn a_code_another_phone_used_is_said_to_be_used() {
     assert!(one.files.names().is_empty() && one.phone.seen().desk.is_none());
     one.phone.pair(&one.code(), "x", 1).expect("paired");
     assert_eq!(held(&one.told.paired).len(), 2);
-    // Nobody there at all is another thing.
+    // Nobody there at all is another thing, once the closing desk has let go of its door.
     let gone = one.code();
     let at = remote_pairing::read(&gone).expect("a code").port;
     let at = (HERE, u16::try_from(at).expect("a port"));
@@ -861,6 +861,35 @@ fn a_letter_is_seen_before_it_is_done() {
     assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(true), 1));
     mail.folder.write(&remote_mail::replies(&print(&mail)), None).expect("written");
     assert_eq!((mail.take(&mut desk, now()), desk.applied.len()), (Ok(false), 1));
+}
+
+/// A phone unpaired while the desk does its letters: the one under way is done, and none after it.
+#[test]
+fn a_phone_unpaired_meanwhile_has_no_more_of_its_letters_done() {
+    struct Unpairs(Kept, usize);
+    impl mail_desk::Desk for Unpairs {
+        fn profiles(&self) -> Vec<String> {
+            vec!["study".into()]
+        }
+
+        fn apply(&mut self, _: &RemoteDevice, _: &RemoteMessage) -> Result<String, String> {
+            self.1 += 1;
+            self.0.put(remote_devices::PATH, &remote_devices::write(&[]).expect("written"));
+            Ok("Started.".into())
+        }
+
+        fn shown(&mut self) -> Vec<(String, String)> {
+            Vec::new()
+        }
+    }
+    let mail = Mail::new();
+    assert!(mail.one.phone.send_by_sync(&start(), now(), "") && mail.one.phone.send_by_sync(&stop(), now(), ""));
+    let who = mail.one.who.clone();
+    let mut desk = Unpairs(mail.folder.clone(), 0);
+    let took = mail_desk::take(&mail.folder, &mut desk, move || Ok(Arc::new(Own(who))), now());
+    assert_eq!((took, desk.1), (Ok(true), 1));
+    let refused = "Refused: this phone is not paired with the desk".to_string();
+    assert_eq!(answers(&mail), [(1, true, "Started.".into()), (2, false, refused)]);
 }
 
 /// Each answer of `mail`'s phone: its letter, whether it was done, and the words.
