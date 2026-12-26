@@ -3,22 +3,35 @@ package com.kaiharimoto.neue
 import androidx.compose.runtime.snapshots.Snapshot
 import com.kaiharimoto.mastertool.core.ai.AiSession
 import com.kaiharimoto.mastertool.core.ai.ChatTurn
+import com.kaiharimoto.mastertool.core.ai.Part
+import com.kaiharimoto.mastertool.core.ai.Role
 import com.kaiharimoto.mastertool.core.ai.crew.CrewEntry
 import com.kaiharimoto.mastertool.core.ai.crew.CrewLog
 import com.kaiharimoto.mastertool.core.ai.crew.RunProfile
-import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.duel.DuelHeader
 import com.kaiharimoto.mastertool.core.duel.SeatSetup
+import com.kaiharimoto.mastertool.core.model.CardId
 import com.kaiharimoto.mastertool.core.model.Deck
 import com.kaiharimoto.neue.duel.Duels
 import com.kaiharimoto.neue.perf.copyAtCrash
-import com.kaiharimoto.neue.platform.LastClose
-import com.kaiharimoto.neue.platform.Platform
 import com.kaiharimoto.neue.perf.keepForRestart
 import com.kaiharimoto.neue.perf.keptAs
 import com.kaiharimoto.neue.perf.leaveWord
-import com.kaiharimoto.neue.perf.sayWhatWasLeft
 import com.kaiharimoto.neue.perf.restartedNote
+import com.kaiharimoto.neue.perf.sayWhatWasLeft
+import com.kaiharimoto.neue.platform.DiagnosticLog
+import com.kaiharimoto.neue.platform.LastClose
+import com.kaiharimoto.neue.platform.Platform
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,16 +44,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import java.io.File
-import java.nio.file.Files
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.Executors
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 
 /** The app closed in the moment before Auto save comes to a changed deck (B702): the deck is kept, by whichever way out. */
 class ClosingTest {
@@ -92,6 +97,20 @@ class ClosingTest {
             h.closing()
         }
         assertEquals("There are three.", assertNotNull(h.ai.files.loadSession("s-closing")).turns.last().text)
+    }
+
+    /** One that cannot be written then: nobody is left to be told, so the log says it, by its kind, before the app has closed. */
+    @Test
+    fun aConversationThatCannotBeSavedAsTheAppClosesIsInTheLog() = onTheWindow { h ->
+        val input = Json.parseToJsonElement("""{"n":1e400}""") as JsonObject
+        withContext(Dispatchers.Main) {
+            h.ai.commit(AiSession("s-refused", title = "Lanterns", turns = listOf(ChatTurn(Role.ASSISTANT, listOf(Part.ToolUse("c", "calculate", input))))))
+            DiagnosticLog.event("the test closes")
+            h.closing()
+            val since = DiagnosticLog.lastLines(200).takeLastWhile { "the test closes" !in it }
+            assertEquals(1, since.count { "a conversation could not be saved: " in it && "Exception" in it }, "$since")
+            assertTrue(since.none { "Lanterns" in it })
+        }
     }
 
     /** A Stop, and the app closed at once: the swarm's log says that its run is over, though it waits for the conversation first. */
