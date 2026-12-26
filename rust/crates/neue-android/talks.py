@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Whether TalkBack says anything at the app's first page (B1196), on an emulator whose image has it.
 
-    talks.py --apk <apk> <out-folder>      on the emulator `adb` reaches, and on nothing else
+    talks.py --apk <apk> [--kotlin <apk>] <out-folder>      on the emulator `adb` reaches, and on nothing else
 
 What a service is told of the page is `versions.py`'s to ask. This asks the last of it: whether something is spoken. Nobody listens here,
 so Android is asked: it writes down each sound that begins, and whose it is, and a voice's is the speaking engine's. Android's own settings
 are opened first, with the same questions: where TalkBack says nothing there either, the emulator has no voice, and the app is not judged.
-What it says is not heard, only that it speaks; the pictures show which thing it stands on. An image without TalkBack is said, and ends red.
+Where TalkBack stands is seen by its green frame, which Settings has to show too. The finger is the emulator's own, below Android: a swipe of
+`input`'s goes past TalkBack to the app, and opened a card there (run 51886476354). What it says is kept where TalkBack writes it in the log.
+The Kotlin app is asked the same beside it, and held against nobody. An image without TalkBack is said, and ends red: Android 14's has none.
 """
 
 import argparse
@@ -29,10 +31,34 @@ def begun(said, uid):
     return [line.strip() for line in said.splitlines() for of in re.findall(r"piid:(\d+) .*event:started", line) if of in players]
 
 
+def framed(raw):
+    """Where TalkBack's green frame stands in a `screencap`: left, top, right and bottom, or nothing. Its sides are long: a card's green is not."""
+    wide, high = int.from_bytes(raw[:4], "little"), int.from_bytes(raw[4:8], "little")
+    head = len(raw) - wide * high * 4
+    if not wide or head < 0:
+        return None
+    rows, edges = [], []
+    for y in range(high):
+        row = raw[head + y * wide * 4:head + (y + 1) * wide * 4]
+        # The longest run of its green in this row.
+        best, run = (0, 0), 0
+        reds, greens, blues = row[0::4], row[1::4], row[2::4]
+        if 194 <= max(greens):
+            for x in range(wide):
+                run = run + 1 if 88 <= reds[x] <= 112 and 182 <= greens[x] <= 204 and 46 <= blues[x] <= 70 else 0
+                best = max(best, (run, x))
+        if best[0] >= 90:
+            rows.append(y)
+            edges.append((best[1] - best[0] + 1, best[1]))
+    if not rows or rows[-1] - rows[0] < 20:
+        return None
+    return min(l for l, _ in edges), rows[0], max(r for _, r in edges), rows[-1]
+
+
 class Talks(day.Day):
-    def __init__(self, phone, out):
+    def __init__(self, phone, out, kotlin):
         super().__init__(phone, out, 1, False)
-        self.voice = None
+        self.voice, self.kotlin = None, kotlin
 
     def spoken(self, name):
         said = self.phone.shell("dumpsys audio")
@@ -46,14 +72,27 @@ class Talks(day.Day):
         does()
         self.phone.wait(seconds)
         self.phone.picture(name)
+        frame = framed(self.phone.adb("exec-out", "screencap", text=False))
         new = [line for line in self.spoken(name) if line not in before]
-        self.note(f"- {name}: the voice began {len(new)} times{': ' + new[0][:160] if new else ''}")
-        return len(new)
+        self.note(f"- {name}: the voice began {len(new)} times, and TalkBack's frame is {'at ' + ','.join(map(str, frame)) if frame else 'nowhere'}")
+        return len(new), frame
 
     def next(self):
-        """A finger drawn to the right, which is TalkBack's word for the next thing."""
+        """A finger drawn quickly to the right, which is TalkBack's word for the next thing."""
         wide, high = map(int, re.findall(r"(\d+)x(\d+)", self.phone.shell("wm size"))[-1])
-        self.phone.swipe(wide // 4, high // 2, wide * 3 // 4, high // 2, 90)
+        for n in range(7):
+            self.phone.adb("emu", "event", "mouse", str(wide // 4 + wide * n // 12), str(high // 2), "0", "1" if n < 6 else "0")
+
+    def app(self, name, opens, ours):
+        """An app's first page and the three things after it."""
+        held = self.held if ours else lambda right, words: self.note(f"- the Kotlin app: {'yes' if right else 'no'}: {words}")
+        first, frame = self.speaks(f"{name}-first-page", opens, 20)
+        held(first > 0, f"at the app's first page the voice began {first} times")
+        held(bool(frame), "TalkBack stands on something of it")
+        for n in range(1, 4):
+            more, at = self.speaks(f"{name}-next-{n}", self.next, 8)
+            held(more > 0 and bool(at) and at != frame, f"at the next thing, {n}, it began {more} times, and TalkBack {'went on' if at != frame else 'stands where it did'}")
+            frame = at
 
     def lives(self):
         phone = self.phone
@@ -67,6 +106,7 @@ class Talks(day.Day):
         phone.begins()
         phone.shell(f"am force-stop {phone.pkg}")
         phone.shell(f"pm grant {READER} android.permission.POST_NOTIFICATIONS")
+        phone.shell("setprop log.tag.talkback VERBOSE; setprop log.tag.TalkBack VERBOSE")
         services = phone.shell("settings get secure enabled_accessibility_services").strip()
         try:
             self.speaks("0-turned-on", lambda: phone.shell(
@@ -76,31 +116,42 @@ class Talks(day.Day):
             # Its own first pages may stand over whatever comes: they are left.
             phone.home()
             phone.wait(5)
-            settings = self.speaks("1-settings", lambda: phone.shell("am start -a android.settings.SETTINGS"), 15)
-            settings += self.speaks("2-settings-next", self.next, 8)
-            if not settings:
-                raise Gone("TalkBack says nothing of Android's own settings either: this emulator has no voice, and the app is not judged")
-            first = self.speaks("3-first-page", phone.front, 20)
+            settings, frame = self.speaks("1-settings", lambda: phone.shell("am start -a android.settings.SETTINGS"), 15)
+            if not settings or not frame:
+                raise Gone("TalkBack says nothing of Android's own settings either, or shows no frame there: the app is not judged")
+            more, then = self.speaks("2-settings-next", self.next, 8)
+            if not more or not then or then == frame:
+                raise Gone("the finger does not reach TalkBack in Android's own settings either: the app is not judged")
+            self.app("3", phone.front, True)
             self.held(phone.in_front(), "the app is what the person looks at")
-            self.held(first > 0, f"at the app's first page the voice began {first} times")
-            for n in range(3):
-                more = self.speaks(f"4-next-{n + 1}", self.next, 8)
-                self.held(more > 0, f"at the next thing, {n + 1}, it began {more} times")
+            if self.kotlin:
+                self.beside()
         finally:
             if services in ("", "null"):
                 phone.shell("settings delete secure enabled_accessibility_services; settings put secure accessibility_enabled 0")
             else:
                 phone.shell(f"settings put secure enabled_accessibility_services '{services}'")
-            phone.shell("settings put secure touch_exploration_enabled 0")
+            phone.shell("settings put secure touch_exploration_enabled 0; setprop log.tag.talkback ''; setprop log.tag.TalkBack ''")
+
+    def beside(self):
+        phone, app = self.phone, "com.kaiharimoto.mastertool"
+        phone.home()
+        put = phone.adb("install", "-r", "-g", self.kotlin, seconds=300)
+        if "Success" not in put:
+            self.note(f"- the Kotlin app did not install: {put.strip()[-200:]}")
+            return
+        self.app("4-kotlin", lambda: phone.shell(f"monkey -p {app} -c android.intent.category.LAUNCHER 1"), False)
+        phone.shell(f"am force-stop {app}")
 
 
 def main():
     asked = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     asked.add_argument("out")
     asked.add_argument("--apk", required=True)
+    asked.add_argument("--kotlin")
     given = asked.parse_args()
     day.emulator_or_nothing()
-    right = day.walks(given.out, 2, lambda: Device(given.out, given.apk), lambda phone: Talks(phone, given.out),
+    right = day.walks(given.out, 2, lambda: Device(given.out, given.apk), lambda phone: Talks(phone, given.out, given.kotlin),
                       lambda phone: f"## TalkBack on Android {phone.shell('getprop ro.build.version.release').strip()} (API {phone.api})\n",
                       lambda walk: not walk.failed)
     sys.exit(0 if right else 1)

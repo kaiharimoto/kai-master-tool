@@ -473,3 +473,8 @@ app's first page and the next three things. **Not run yet**, and that the image 
 - Android 16, a phone: the walk's. The card opened 2.6 seconds after the tap, for the frame after it took a second and a half, and the walk looked after two. It waits twelve now.
 
 `only` with `versions` runs some of them: `26 35 36-pixel_7`.
+
+**The talks, run 51886476354** (`23805c5d0`, before the page was made ready first): Android 14's image has no TalkBack; Android 16's has it, with a voice. At the app's first page the voice began nine times over twenty
+seconds, so it is not silent; the reader had been handed nothing at its first look there too. But TalkBack's green frame, which stands on the first thing of Android's own Settings, stood on nothing of the app's. Whether
+that is the same fault, mended since, is what the next run says. The three swipes after it say nothing: `input`'s go past TalkBack, straight to the app, and one opened a card. The finger is the emulator's own now, the
+frame is looked for in each picture, the words are asked of TalkBack's own log, and the Kotlin app is asked the same beside it. Android 15 and 16.
