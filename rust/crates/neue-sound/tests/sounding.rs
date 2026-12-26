@@ -251,7 +251,12 @@ mod aloud {
             hush: Some(hush),
         }));
         let read = reading(&aloud);
-        thread::sleep(Duration::from_millis(200));
+        // Until it has begun, however long a busy computer takes to start it.
+        let begun = Instant::now();
+        while !std::fs::read_to_string(&said).is_ok_and(|said| said.ends_with('\n')) {
+            assert!(begun.elapsed() < Duration::from_secs(20), "it never began");
+            thread::sleep(Duration::from_millis(5));
+        }
         aloud.stop();
         read.join().expect("read");
         assert_eq!(std::fs::read_to_string(said).expect("a file"), "some words\n-S\n");
