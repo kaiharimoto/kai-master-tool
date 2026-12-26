@@ -107,7 +107,14 @@
 - **B1080's last two roads** (reviewer A's and critic A's finds): a deck opened before or during Ai's exam is the page's once the exam is over
   and the page is on its setup, in both apps. The first is joined (`8432f05d4`, `761286b3d`); critic A reads the second.
 - **Passed on `hunt/ai`**: B478 and B479's mends, B480, and B481 with B482 as three pairs and `ee4dcc752`, run at `281b2c8c7`. B1159 is what is left.
-- **B1150** and B1180 mended in both apps on `review/b`, *Is it better?* with them; critic A reads them.
+- **B1150** and B1180 mended in both apps, *Is it better?* with them, the last of it `1c99e85ff`; critic A says yes, and they are joined.
+- **Passed on `rust-work/r72a-decks`**: `dd22f0db5` (B966), `4ed84d106`, `820b9b56c`, `ee495f466` (B1187), `3ff97b4fa` (B1065), run, with every
+  lane at `8a63f80ca`. B614's Rust half too; its Kotlin half left Search waiting after a replay, mended in `203e1d2fc`, on which reviewer A
+  gives the word. By reading only, and older: in zen a deck just under the window's height, with very wide gaps, can pass the window.
+- **`rust-work/r62-book`'s patches for the referee** (`38a2dbebf`): not yet, for the page alone. They go in on `hunt/duel`'s tip, before and after
+  `switched.sh`. The page forgets the lanes `search-ratings` and `duel-stores`, and that `rust.yml` also unpacks the ladder's games.
+- **`hunt/platform`'s B576**: `0b1f45183` passed, run. `f2598bbf8` not yet, for the duel alone: the log's last line says "closed" where the duel's
+  file could not be read, or an earlier save of it had failed.
 - **Passed on `rust-work/r76b`**: B752 (`5f54589c8b`), run.
 - **Passed on `rust-work/r712`**: `120b19c32`, `5fa95bfa1`, `066ca2bcf`, `d38b98afd`, run; the browser's page is CI's to compile.
 - **Passed on `rust-work/r67b-apps`**: B790 in Kotlin, `451ce9a38` with `7c50eb522`.
