@@ -780,7 +780,16 @@ impl Pass<'_> {
             self.engine.store.ahead(out);
         }
         if !into.is_empty() {
-            self.engine.local.coming(into);
+            let here = self.engine.local.coming(into);
+            // Said now, for this sync may end before their turn: changed again where they came from, each would be taken for an edit made
+            // here, and a copy of it kept beside the newer one.
+            for step in steps {
+                if let Step::Take { path, version, republish: false } = step
+                    && here.contains(path)
+                {
+                    self.engine.local.took(path, version);
+                }
+            }
         }
     }
 
