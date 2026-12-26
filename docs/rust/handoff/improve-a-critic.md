@@ -614,4 +614,6 @@ scrolled out of sight while it is typed in, and typing does not bring it back, i
 **Half an hour on a phone, from nothing**: `docs/improve/half-hour-on-a-phone.md`, nine wrong turns, four of them new. To walk a phone's window, `4967c571d`'s
 change to `neue-app/src/main.rs` and `NEUE_PREVIEW_PHONE=360x800`; the window needs `xdotool windowfocus` before it hears a key.
 
-Expected: B1059's second round.
+**B1059, second round** (`54e206894`): yes.
+
+Expected: nothing.
