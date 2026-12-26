@@ -1677,3 +1677,18 @@ decisions are at the top of each section, each with its date (UTC).
     backup or a sync.
   - Of the redesigns: a table for two on a phone lying down is number 14 (a card 28 to 39 dp at 914 by 411), and one more stranger tries 13 and 14.
   - Numbers: B1349 (hunt/pages), B1350 (r68a), B1352 and B1353 (r713). The next free are B1351, B1354, LATER 63 and IMPROVEMENTS 122.
+- **26 December, 18:00 UTC. Everything is paused on kai's word until the week's usage is back, Monday 28 December, 18:00 UTC**, but for the sync release. Every session was asked to push what
+  it has and to write in its handoff note where it stands; none goes on before the lead writes.
+  - **The sync release (1.3.7 / 1.5.13)**: tree 48d8b8c82, whole run 51975223382. Where every job and every step of it is green: `main` onto that commit, then `release-neue.yml` (1.3.7,
+    `docs/releases/neue-v1.3.7.md`) and `release.yml` (1.5.13, the text of `docs/releases/v1.5.13.md`), then four installers and the APK looked for. On Monday: see first whether that has happened.
+  - **This line, pushed as it stands to be kept, and NOT a base for anybody**: clippy, the stores and the notices were clean at b24d25dd2; since then r713's seam (B1303, B1304, B1320, B1352,
+    B1353), r76b's covers (B1351, B1354) and the drafts are joined, with the source's own laws green and nothing built. To ask first: whole clippy, Android's lint, the stores, Kotlin's
+    compile and tests (ToolsFixtureTest, WaysBackTest, sync, backup, DeckGoneTest, LessonLosesItsDeckTest, `:core` whole), Rust's tests of sync, decks, webs, seminars, shootout and the site.
+  - **Joined since 17:25**: B1285 with B1328 (reviewer A YES, r62-book's 1,100 cut disks), B1348 with B1316's rest, pull request 26 with r67c's mend of its narrow header, and the above.
+  - **For 1.3.8 / 1.5.14, whose close moves from 20:00 UTC today to Monday, 23:00 UTC**: B909 (r710a: cc856c7539 Kotlin, f6bfe9a18a Rust; reviewer A reads it, r67c looks from the batches' side; if
+    it is not right the batches stay out, not the mend), B1357 (r713: the open deck's unsaved changes are kept in "Before restoring", then the restored deck is shown; for a sync the old rule
+    stays), and what reviewer C has in hand.
+  - Numbers: B1355 (r76b: Undo of a review puts an edited chapter back whole), B1356 (r713: a gone deck's files undone together with others), B1357 (above), B1358 to B1360 (r713's to use),
+    B1361 (critic A: a crew's file back after *Forget everything*, the app or the test), B1362 (r713: the Mapper's training of a deleted deck, Kotlin alone). The next free: B1363, LATER 63,
+    IMPROVEMENTS 122.
+  - Usability's page of redesigns is whole (`docs/usability/ready.md` on usability/practice at 9229dd6a6): thirteen commits, in the order to join them.
