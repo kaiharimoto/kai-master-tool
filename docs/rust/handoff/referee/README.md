@@ -2,7 +2,7 @@
 
 Twenty-two patches, Rust alone, in order, each with the test that failed first. Until the switch nothing of them goes into a crate.
 
-**The base they need**: `rust-work/r62-book` at `6153a087b`, which is the lead's base of 26 December, 05:15 UTC (`c93e80b3c`), with B1076 and B1077 joined. There all
+**The base they need**: `rust-work/r62-book` at `15657aa4e`, which is the lead's base of 26 December, 05:15 UTC (`c93e80b3c`), with B1076 and B1077 joined. There all
 twenty-two apply clean. **Patch 1 not applying is the sign of a wrong base**: `git am --abort`, and find what is missing. If a later one does not, the line has
 moved since, and the file it names says where.
 
@@ -84,8 +84,8 @@ import re, hashlib
      the step *The whole games that are kept* the three names `ladder/games.jsonl ladder/cues.jsonl ladder/kotlin.txt`: it unpacks each by name and
      fails without them;
    - `xtask/src/ladder.rs` and the command `ladder-gate` in `xtask/src/main.rs`, since nothing is left to feed them, and the word of it in `xtask/src/mapper.rs`'s head;
-   - `tools/rewrite/switched.sh` (lines 37, 119 and 125) and `whole-games.sh` run before the switch and are over by then; both are only wrong if played again;
-   - the pages that name it: `docs/rust/start/areas/duel.md:53`, `docs/rust/start/workflows.md:30`, `docs/rust/R0.md:105`. `docs/rust/R4.md` (227 and 451) is
+   - `tools/rewrite/switched.sh` (lines 40, 116 and 122) and `whole-games.sh` run before the switch and are over by then; both are only wrong if played again;
+   - the pages that name it: `docs/rust/start/areas/duel.md:59`, `docs/rust/start/workflows.md` (32 and 65), `docs/rust/R0.md:105`. `docs/rust/R4.md` (227 and 451) is
      the record of what was, and stays.
 
    `fixtures/whole/trace` and `trace-gate` stay, since the engine moves as it did. In the ladder's place stand the evening and the lane `search-ladder`.
