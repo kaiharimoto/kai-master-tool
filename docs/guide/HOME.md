@@ -167,3 +167,19 @@ The connector can use `reader_guide` with `action: "read_home"` to read a design
 ```
 
 Omitting a home field keeps it unchanged. Setting `finish` replaces the component settings object. To clear the design, use `action: "set_front"` with `reset_home: true`. Standard guides continue using the original layout.
+
+## Guide updates
+
+A site can keep a history of significant changes at `/updates/`, separate from the book. Add an ordinary public link
+labelled **Guide updates** to an existing text block such as Start here. Use the site's full HTTPS address ending in
+`/updates/`. The shared Kotlin and Rust home template promotes that link to **Updates** next to Contents and adds
+a return path in the footer. It does so only on the matching origin. Other sites, previews and older apps keep the
+ordinary text link. No new book field, request or publish permission is involved.
+
+For a small unread marker, a site may include a `guide-edition` meta tag with the latest public entry's stable
+`YYYY-MM-DD/slug`. The first visit establishes a baseline in local storage. Opening the site's history should set
+`guide:updates:last-seen` to the latest edition. No marker appears without the tag or if storage is blocked.
+
+Keep the history with the published site. Use permanent section IDs for links and keep drafts and test notes out
+of the repository. A new list, matchup, ruling or correction deserves a note when it changes a play or a decision.
+Publish the guide changes before announcing them. A typo or a fresh HTML export leaves the edition unchanged.

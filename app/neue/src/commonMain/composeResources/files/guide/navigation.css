@@ -191,3 +191,28 @@
   #chapter-progress i { background:Canvas }
 }
 @media print { #chapter-progress { display:none } }
+
+/* Guide updates · begin */
+@media screen {
+  .running-head:has(.guide-updates) {
+    --updates-end:calc(5em + clamp(16px, 2.4vw, 40px));
+    --updates-space:calc(var(--updates-end) + 5.5em);
+  }
+  .running-head .guide-updates {
+    position:absolute; z-index:1; inset-inline-end:var(--updates-end);
+    display:flex; min-height:44px; align-items:center; padding:0 6px;
+    text-decoration:none; font:inherit;
+  }
+  .running-head .guide-updates[data-new]::before {
+    content:""; width:5px; height:5px; background:currentColor; border-radius:50%;
+    position:absolute; inset-inline-start:-4px;
+  }
+  .running-head:has(.guide-updates) .running-location { inset-inline-end:var(--updates-space) }
+  .running-head:has(.guide-updates) #passage-return { max-width:calc(100% - var(--updates-space)) }
+  .reader-end .guide-updates { margin-inline-end:auto }
+  .running-head .guide-updates:is(:hover,:focus-visible),.reader-end .guide-updates:is(:hover,:focus-visible) {
+    text-decoration:underline; text-underline-offset:4px;
+  }
+}
+@media print { .guide-updates { display:none } }
+/* Guide updates · end */

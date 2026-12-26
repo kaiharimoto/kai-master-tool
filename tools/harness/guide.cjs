@@ -11,6 +11,51 @@ const root = path.join(__dirname, '../..')
 const guide = pathToFileURL(path.resolve(process.env.GUIDE_PAGES || path.join(root, 'app/neue/build/guide-browser'), 'index.html')).href
 const shots = path.join(root, 'shots/guide')
 
+async function checkUpdateNavigation(browser) {
+  // Real exported markup, with a local mock host and no requests to a person's website.
+  const original = fs.readFileSync(new URL(guide), 'utf8')
+  const url = 'https://fixture.invalid/'
+  const page = await browser.newPage({ viewport: { width: 320, height: 740 }, reducedMotion: 'reduce' })
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  let html = original
+  await page.route('https://**/*', route => route.request().url() === url
+    ? route.fulfill({ contentType: 'text/html; charset=utf-8', body: html })
+    : route.abort())
+  const updates = page.locator('.running-head .guide-updates')
+  await page.goto(url)
+  assert.equal(await updates.count(), 0, 'no opt-in')
+  const marker = '<div class="cg-block"'
+  assert.ok(original.includes(marker))
+  function withLink(address, label = 'Guide updates') {
+    return original.replace(marker, '<div class="cg-block"><div class="cg-links"><a href="' +
+      address + '" target="_blank" rel="noopener noreferrer">' + label +
+      '<span aria-hidden="true"> →</span></a></div></div>' + marker)
+  }
+  for (html of [withLink('https://another.invalid/updates/'), withLink(url + 'updates/', 'News'),
+    withLink(url + 'updates/?extra=1'), withLink(url + 'updates/other')]) {
+    await page.goto(url)
+    assert.equal(await updates.count(), 0, 'only the site’s own updates link may enter the header')
+  }
+  html = withLink(url + 'updates/')
+  await page.goto(url)
+  assert.equal(await updates.getAttribute('href'), '/updates/')
+  assert.equal(await page.locator('.reader-end .guide-updates').count(), 1)
+  assert.equal(await page.evaluate(() => localStorage.getItem('guide:updates:last-seen')), null)
+  for (const width of [320, 390, 844, 1440]) {
+    await page.setViewportSize({ width, height: 670 })
+    await updates.click({ trial: true, timeout: 3000 })
+    const rect = await updates.boundingBox()
+    const contents = await page.locator('#nav-button').boundingBox()
+    assert.ok(rect.height >= 44 && rect.x + rect.width <= contents.x, 'separate hit areas at ' + width)
+    await page.locator('#nav-button').click()
+    assert.ok(await page.locator('#contents').isVisible())
+    await page.keyboard.press('Escape')
+  }
+  assert.deepEqual(errors, [])
+  await page.close()
+}
+
 async function checkReadingBookmark(browser) {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 420 }, reducedMotion: 'reduce', offline: true,
@@ -502,6 +547,7 @@ async function main() {
   fs.mkdirSync(shots, { recursive: true })
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
   try {
+    await checkUpdateNavigation(browser)
     await checkReadingBookmark(browser)
     await check(browser, 1920, 1080)
     await check(browser, 1440, 900)
