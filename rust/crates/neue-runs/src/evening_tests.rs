@@ -775,6 +775,27 @@ fn the_app_closed_waits_for_a_slow_save() {
     assert!(kept.len() > 32_000_000, "{}", kept.len());
 }
 
+/// One that cannot be kept as the app closes: nobody asks any more, so the log says it by itself, and before `closes` is over.
+#[test]
+fn a_save_that_fails_as_the_app_closes_is_in_the_log() {
+    static SAID: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    crate::logs_to(|words| SAID.lock().expect("nobody fell").push(words.to_string()));
+    let models = Models::serve(evening());
+    let folder = DataRoot::scratch().expect("a folder");
+    let mut app = App::opens(folder.root(), &models.at);
+    app.says("How many lanterns?");
+    let mut left = app.answered();
+    app.until("it is kept", |app| app.kept().contains(&left).then_some(()));
+    // A folder where its file is to be.
+    left.id = "in-the-way".into();
+    folder.root().create_dir("ai/sessions/in-the-way.json/full").expect("a folder");
+    app.runs.window().talks.save(&left);
+    app.closes();
+    let said = SAID.lock().expect("nobody fell");
+    let of_it = |line: &&String| line.starts_with("a conversation could not be saved: ") && line.contains("in-the-way");
+    assert_eq!(said.iter().filter(of_it).count(), 1, "{said:?}");
+}
+
 /// The app closed while Ai answers: the question stands, what waited behind it is in the box again, and neither is told twice.
 #[test]
 fn the_app_closed_in_an_answer_keeps_what_waited() {
